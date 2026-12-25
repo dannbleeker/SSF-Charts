@@ -157,7 +157,6 @@ const host = vi.hoisted(() => ({
    * `onFailed` with the debris attached to the error. Modelling that is the
    * only way a test can see whether the caller sweeps.
    */
-  updateChartsStalls: new Map<number, string[]>(),
   /** Which items of a multi-chart update come back redrawn at a size the person gave them, by index. */
   updateChartsKept: new Map<number, { width: number; height: number }>(),
   /** Which items of a multi-chart update come back with `lost` set (the settle's answer for a chart it could not confirm), by index. */
@@ -284,7 +283,6 @@ const host = vi.hoisted(() => ({
     insertFile: [] as { b64: string; expected: number; width?: number; height?: number }[],
     deselected: [] as string[][],
     /** Sweeps of the litter a stalled redraw left behind, per recovery. */
-    swept: [] as { slideId: string; ids: string[] }[],
   },
 }));
 
@@ -375,34 +373,21 @@ vi.mock("../src/render/powerpoint", () => {
         host.calls.updateChart.push({ target, opts });
         if (host.updateGate) await host.updateGate;
         // A stop taken while this was in flight surfaces the way the renderer
-        // surfaces it: a marked error carrying whatever the halted redraw had
-        // already committed. Stopping mid-batch leaves the same debris a stall
-        // does, so the wreckage is not optional.
+        // surfaces it: a marked error.
         if (host.stopRequested) {
           const err = new Error("Stopped.") as Error & Record<string, unknown>;
           err.__powerchartStopped = true;
-          err.__powerchartWreckage = { slideId: "s1", at: { left: 40, top: 50 }, strayIds: ["stray-1"] };
           throw err;
         }
         // Models the live-canvas stall: the in-place redraw refuses, a picture
         // update (which draws one shape) does not.
         if (host.updateChartThrows && !opts.pictureBase64) {
-          // Carrying wreckage, because the real one always does: an update deletes
-          // the old chart and COMMITS that before it draws a single new shape, so
-          // a stall mid-redraw is never a no-op. A double that threw a bare error
-          // modelled a rollback the host does not have, and every fallback below
-          // was written against that fiction.
           const err = new Error("did not respond while drawing shapes 1-10") as Error & Record<string, unknown>;
-          err.__powerchartWreckage = { slideId: "s1", at: { left: 40, top: 50 }, strayIds: ["stray-1", "stray-2"] };
           throw err;
         }
         return host.updateResult;
       },
     ),
-    wreckageOf: (err: unknown) =>
-      err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartWreckage")
-        ? (err as Record<string, unknown>).__powerchartWreckage
-        : undefined,
     // Set only by an agenda insert, which `agenda-stop-says-what-it-took-back.test.ts` runs on the real renderer.
     agendaSlidesOf: () => undefined,
     untouchedOf: (err: unknown) =>
@@ -415,10 +400,8 @@ vi.mock("../src/render/powerpoint", () => {
       err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartMayNotMatch")
         ? (err as Record<string, unknown>).__powerchartMayNotMatch
         : undefined,
-    deleteShapesById: vi.fn(async (slideId: string, ids: string[]) => {
-      host.calls.swept.push({ slideId, ids });
-      return ids.length;
-    }),
+    // Only the harness modules import it; without it they throw when the pane loads.
+    deleteShapesById: vi.fn(async (_slideId: string, ids: string[]) => ids.length),
     // The cooperative stop. Modelled with the real semantics — a flag the render
     // loops read — so a test can press Stop mid-action and see what the pane does
     // with it, rather than only that the button exists.
@@ -452,28 +435,10 @@ vi.mock("../src/render/powerpoint", () => {
       return e;
     },
     updateChartsInSlides: vi.fn(
-      async (
-        items: { scene: unknown; target: { slideId?: string }; opts?: { tagData?: string } }[],
-        onFailed?: (item: unknown, err: unknown) => void,
-      ) => {
+      async (items: { scene: unknown; target: { slideId?: string }; opts?: { tagData?: string } }[]) => {
         host.calls.updateCharts.push(items);
         const offset = host.updateChartsSeen;
         host.updateChartsSeen += items.length;
-        // Report the stalls the test asked for, exactly as the renderer does:
-        // the error carries the wreckage, because that is the only channel the
-        // caller has for finding out what was left on the slide.
-        for (const [at, strayIds] of host.updateChartsStalls) {
-          const i = at - offset;
-          const item = items[i];
-          if (!item) continue;
-          const err = new Error("host stalled") as Error & Record<string, unknown>;
-          err.__powerchartWreckage = {
-            slideId: item.target?.slideId ?? `s${i}`,
-            at: { left: 0, top: 0 },
-            strayIds,
-          };
-          onFailed?.(item, err);
-        }
         // One target per chart the host RESOLVED — the real contract, and the
         // only channel a caller has for "this chart was dropped without a word".
         // The renderer's `live`/`alive` filters drop a chart whose slide or shape
@@ -547,7 +512,6 @@ vi.mock("../src/render/powerpoint", () => {
     readChartShapes: vi.fn(async () => null),
     // ... and whether an ungrouped chart's anchor is a picture; the double says it is, as the chart it loads is one.
     anchorIsPicture: vi.fn(async () => true),
-    removeOldChartIfBack: vi.fn(async () => "gone"),
     chartPiecesLeft: vi.fn(async () => false),
     // Explode with nothing selected reads the pane's own chart by its id; the double finds none, so it ends on its "nothing selected" note as before.
     loadChartFromTarget: vi.fn(async () => null),
@@ -636,6 +600,7 @@ vi.mock("../src/render/powerpoint", () => {
     wantsAutoPicture: vi.fn(() => host.autoPicture),
     takeUnnamedUntaggedInsert: vi.fn(() => false),
     takeUnnamedInsertLeft: vi.fn(() => ({})),
+    takePictureRefused: vi.fn(() => false),
     // What this host cannot draw AT ALL — empty for every test that does not say
     // otherwise, which is a host that can draw everything. A real export has to
     // be listed here or it arrives `undefined` and the call throws: this module
@@ -863,11 +828,9 @@ async function bootHostPane(opts?: {
   host.canPicture = true;
   host.updateResult = undefined;
   host.insertResult = null;
-  host.calls.swept.length = 0;
   host.calls.insertScene = [];
   host.calls.updateChart = [];
   host.calls.updateCharts = [];
-  host.updateChartsStalls.clear();
   host.updateChartsKept.clear();
   host.updateChartsLost.clear();
   host.updateChartsDrops = 0;
@@ -2033,48 +1996,6 @@ describe("Same scale", () => {
     // The selection-scoped guard names Ctrl-click, not the deck message.
     expect($("host-note").textContent?.toLowerCase()).toContain("ctrl-click");
   });
-
-  it("sweeps the debris every stalled redraw left behind, not just the first", async () => {
-    // Same Scale deletes each chart's old shapes and redraws them. A stall
-    // leaves whatever committed on the slide, and the single-chart path has
-    // swept that since updateChartResilient learned to — this path never did.
-    // It reported the charts "now empty" while half a chart sat on each one.
-    //
-    // TWO stalls on purpose. The renderer used to annotate only the FIRST
-    // failure with its wreckage and hand `onFailed` the raw error regardless,
-    // so a one-stall test would pass against a caller that swept nothing and a
-    // renderer that reported nothing. The second chart is what proves both
-    // halves are fixed.
-    host.deckCharts = [
-      { configJson: chartJson([10, 20, 30]), target: { slideId: "s1", shapeId: "a", left: 0, top: 0 } },
-      { configJson: chartJson([5, 90]), target: { slideId: "s2", shapeId: "b", left: 0, top: 0 } },
-      { configJson: chartJson([1, 40]), target: { slideId: "s3", shapeId: "c", left: 0, top: 0 } },
-    ];
-    host.updateChartsStalls.set(0, ["stray-a1", "stray-a2"]);
-    host.updateChartsStalls.set(2, ["stray-c1"]);
-    $("same-scale").click();
-    await settle();
-    // Both wrecks cleared, each against its OWN slide.
-    expect(host.calls.swept).toEqual([
-      { slideId: "s1", ids: ["stray-a1", "stray-a2"] },
-      { slideId: "s3", ids: ["stray-c1"] },
-    ]);
-    // And the user is still told which charts went blank.
-    expect($("host-note").textContent?.toLowerCase()).toContain("would not redraw");
-  });
-
-  it("sweeps nothing when every chart redraws", async () => {
-    // The other half of the contract: a clean run must not go poking at the
-    // slide. A sweep here would be deleting shapes that are the new chart.
-    host.deckCharts = [
-      { configJson: chartJson([10, 20, 30]), target: { slideId: "s1", shapeId: "a", left: 0, top: 0 } },
-      { configJson: chartJson([5, 90]), target: { slideId: "s2", shapeId: "b", left: 0, top: 0 } },
-    ];
-    $("same-scale").click();
-    await settle();
-    expect(host.calls.swept).toHaveLength(0);
-    expect($("host-note").textContent?.toLowerCase()).toContain("same scale applied");
-  });
 });
 
 /**
@@ -2720,126 +2641,11 @@ describe("updating a chart the live canvas will not redraw", () => {
     expect($("host-note").textContent).not.toMatch(/rebuilt that slide/i);
   });
 
-  /**
-   * The floor of the ladder, on the failure it exists for.
-   *
-   * Layer 1 deletes the old chart, COMMITS that, and only then draws — so a
-   * stall leaves half a chart on the slide and no shape at the target's id.
-   * Every layer below assumed the chart was still there: layer 2 checks the
-   * slide holds nothing but the chart and saw the litter, layer 3 re-resolved
-   * the id layer 1 had just destroyed, got nothing back, and the pane announced
-   * "that chart is no longer on the slide" over a half-drawn one. Three
-   * fallbacks, all disabled by the damage they were meant to repair.
-   */
-  it("sweeps the wreckage and draws the chart back, rather than calling it gone", async () => {
-    const raster = stubRaster();
-    try {
-      host.updateChartThrows = true; // layer 1 stalls — after the delete committed
-      host.slideHoldsOnlyChart = false; // layer 2 out of the picture, so this is the floor
-      host.insertResult = { slideId: "s1", shapeId: "grp-new", left: 40, top: 50 };
-      await loadThenUpdate();
-
-      // The half-drawn chart went first — otherwise the replacement lands on
-      // top of it and the user keeps both.
-      expect(host.calls.swept).toEqual([{ slideId: "s1", ids: ["stray-1", "stray-2"] }]);
-
-      // Then the chart was drawn back: onto the slide it came from, at the
-      // position it held, as one picture no live canvas can stall on.
-      const drawn = host.calls.insertScene.at(-1);
-      expect(drawn).toMatchObject({ slideId: "s1", left: 40, top: 50 });
-      expect(drawn?.pictureBase64).toBeTruthy();
-
-      // And NOT as a picture update against the shape layer 1 deleted — that
-      // call can only ever resolve nothing.
-      expect(host.calls.updateChart.filter((c) => c.opts.pictureBase64)).toHaveLength(0);
-      expect($("host-note").textContent).not.toMatch(/no longer on the slide/i);
-
-      /**
-       * AND IT SAYS THE CHART WAS DESTROYED AND REBUILT — which it could not,
-       * until 2026-09-04.
-       *
-       * `updateChartResilient` returns `{ next, picture, recovered }` together,
-       * and the ladder that read them returned on the first match. `next` came
-       * back here, so `recovered` was unreachable and the user was told only
-       * "Drawn as a picture" — nothing about the in-place update having deleted
-       * their chart and the pane having drawn it again from scratch.
-       *
-       * That is the fact a user would most want about their own document, and
-       * it was the one fact this path could not deliver.
-       */
-      const said = $("host-note").textContent ?? "";
-      expect(said, `never said the chart had been redrawn from scratch: ${said}`).toMatch(/redrawn from scratch/i);
-      expect($("host-note").className, "reported a destroyed-and-rebuilt chart as success").toMatch(/status-err/);
-    } finally {
-      raster.restore();
-    }
-  });
-
-  it("says the chart was rebuilt AND why it is a picture, not one or the other", async () => {
-    /**
-     * The update ladder used to pick one fact with an `else if`, so a
-     * too-dense chart that was destroyed and rebuilt reported the rebuild and
-     * swallowed `chartPicture`'s warn — the sentence that explains why it is a
-     * picture and what can still be done with it. Both are true at once and
-     * both are the user's business.
-     */
-    const raster = stubRaster();
-    try {
-      /**
-       * A warn WITHOUT a png, deliberately. `autoPicture` would also produce a
-       * warn, but it supplies a picture with it — and that picture sends the
-       * resilient ladder down a different route, so `next` comes back null and
-       * this branch never runs. A host that cannot insert pictures at all warns
-       * and hands over nothing, which is the combination this needs.
-       */
-      host.canPicture = false;
-      host.updateChartThrows = true; // wreckage, so the chart is rebuilt
-      host.slideHoldsOnlyChart = false;
-      host.insertResult = { slideId: "s1", shapeId: "grp-new", left: 40, top: 50 };
-      await loadThenUpdate();
-
-      const said = $("host-note").textContent ?? "";
-      expect(said, `never said the chart was rebuilt: ${said}`).toMatch(/redrawn from scratch/i);
-      expect(said, `swallowed the second fact: ${said}`).toMatch(/drawn as a picture/i);
-      // REBUILT LEADS. What happened to their document outranks how it was
-      // drawn, and the old ladder reported only the second of these.
-      expect(said.indexOf("redrawn from scratch"), `led with the wrong fact: ${said}`).toBeLessThan(
-        said.indexOf("Drawn as a picture"),
-      );
-    } finally {
-      host.canPicture = true;
-      raster.restore();
-    }
-  });
-
-  it("keeps the chart editable after that recovery, so the next edit still lands", async () => {
-    const raster = stubRaster();
-    try {
-      host.updateChartThrows = true;
-      host.slideHoldsOnlyChart = false;
-      host.insertResult = { slideId: "s1", shapeId: "grp-new", left: 40, top: 50 };
-      await loadThenUpdate();
-      // The button still reads Update, against the shape the recovery created —
-      // not the dead one, and not "Insert into slide".
-      expect(($("insert") as HTMLButtonElement).textContent).toMatch(/update/i);
-      host.updateChartThrows = false;
-      host.updateResult = { slideId: "s1", shapeId: "grp-newer", left: 40, top: 50 };
-      $("insert").click();
-      await settle();
-      expect(host.calls.updateChart.at(-1)?.target).toMatchObject({ shapeId: "grp-new" });
-    } finally {
-      raster.restore();
-    }
-  });
-
   it("still says 'gone' when the chart really is gone — nothing was destroyed to recover", async () => {
-    // The other side of the same coin: an update that found nothing to replace
-    // destroyed nothing, so there is no wreckage, no sweep, and no chart to
-    // draw back. Telling this user to insert again is right; doing it for the
-    // case above would have given them the chart twice.
+    // An update that found nothing to replace destroyed nothing and has no chart to draw back. Telling this user to insert again
+    // is right; drawing it back would give them the chart twice.
     host.updateResult = undefined; // resolved no shape — the user deleted it
     await loadThenUpdate();
-    expect(host.calls.swept).toHaveLength(0);
     expect(host.calls.insertScene).toHaveLength(0);
     expect($("host-note").textContent).toMatch(/no longer on the slide/i);
   });
@@ -3883,16 +3689,6 @@ describe("Stop", () => {
     const said = $("host-note").textContent?.toLowerCase() ?? "";
     expect(said).toContain("stopped");
     expect(said, "blamed the host for the user's own stop").not.toContain("failed");
-  });
-
-  it("still sweeps what the stopped redraw left on the slide", async () => {
-    // A stop mid-batch leaves a partial chart exactly as a stall does. Leaving
-    // it there would make Stop destructive — the one thing a cancel must not be.
-    const release = await startGatedUpdate();
-    ($("status-stop") as HTMLButtonElement).click();
-    release();
-    await settle();
-    expect(host.calls.swept).toEqual([{ slideId: "s1", ids: ["stray-1"] }]);
   });
 
   it("does not run the recovery ladder for a stop", async () => {

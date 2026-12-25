@@ -203,7 +203,7 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           // ("An internal error has occurred") and the useful part is in code
           // and debugInfo, which String(err) throws away.
           // Whatever failed on PowerPoint not answering ends with what helps, once: an Update, Explode, Same Scale or Edit that timed
-          // out before it deleted anything has no wreckage sentence to say it.
+          // out gets it here.
           addStalledHelpOnce(err);
           sayUntouched(err);
           note("Failed: {error}", "err", { error: errorLine(err) });

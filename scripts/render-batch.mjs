@@ -362,17 +362,19 @@ function highlightProblem(highlight, chapters) {
 function textProblem(cfg) {
   const bad = (v) => v !== null && typeof v === "object";
   const found = [];
+  let several = false;
   if (bad(cfg?.title)) found.push("the title");
   if (bad(cfg?.footnote)) found.push("the footnote");
   if (bad(cfg?.valueAxisTitle)) found.push("the value axis title");
   const count = (list, word) => {
     const n = Array.isArray(list) ? list.filter(bad).length : 0;
     if (n) found.push(`${n} ${word}${n === 1 ? "" : "s"}`);
+    if (n > 1) several = true;
   };
   count(cfg?.data?.categories, "category name");
   count(Array.isArray(cfg?.data?.series) ? cfg.data.series.map((x) => x?.name) : [], "series name");
   return found.length
-    ? `${found.join(", ")} could not be read as text (an object or a list, such as {"text":"Revenue"}) and is drawn blank — write a string`
+    ? `${found.join(", ")} could not be read as text (an object or a list, such as {"text":"Revenue"}) and ${several || found.length > 1 ? "are" : "is"} drawn blank — write a string`
     : null;
 }
 /** A tile map's categories that name no tile are left out without a mark: a note naming the first few and how many, or null. */
@@ -454,7 +456,7 @@ function agendaScene(cfg) {
     if (!agendaNoted.has(chapters.length)) {
       agendaNoted.add(chapters.length);
       console.error(
-        `note: an agenda holds at most ${AGENDA_MAX_CHAPTERS} chapters; the last ${over} of ${chapters.length} are left out`,
+        `note: an agenda holds at most ${AGENDA_MAX_CHAPTERS} chapters; ${over === 1 ? "the last chapter" : `the last ${over}`} of ${chapters.length} ${over === 1 ? "is" : "are"} left out`,
       );
     }
     if (Number.isInteger(cfg.highlight) && cfg.highlight >= AGENDA_MAX_CHAPTERS)

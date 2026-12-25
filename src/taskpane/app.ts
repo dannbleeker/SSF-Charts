@@ -10,7 +10,6 @@ import {
   errorText,
   isPowerPointHost,
   isStopped,
-  wreckageOf,
   onLateSync,
   readDeckStyle,
   requestStop,
@@ -55,7 +54,7 @@ import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
 import { guardHeldKeys } from "./held-key";
 import { wireTemplates } from "./template-ui";
 import { takeUpdateLandedClean, updateChartOnSlide, updateLeftShapes } from "./update-chart";
-import { inWriteTurn, stopNote } from "./write-turn";
+import { inWriteTurn } from "./write-turn";
 
 // Re-exported for the tests that reach them through the pane's entry module.
 export { layOutValueLines } from "./value-lines";
@@ -115,8 +114,7 @@ let leftByAutoPush: string | undefined;
 // The timer's write is the pane's own Update; it is handed over here because the
 // preview that arms it sits below the insert flow in the import graph.
 // A failure here has no clicked control to attribute it to, so it names itself;
-// a stop is the user's own doing and stays silent unless it took the chart with
-// it (see `stopNote`).
+// a stop is the user's own doing and stays silent.
 setAutoUpdatePush(() => {
   takeUpdateLandedClean();
   const stamp = noteStamp();
@@ -124,10 +122,7 @@ setAutoUpdatePush(() => {
   return doInsert(false)
     .catch((err: unknown) => {
       failure = err;
-      if (isStopped(err)) {
-        if (wreckageOf(err)) note(stopNote(err), "err");
-        return;
-      }
+      if (isStopped(err)) return;
       trace("pane", "auto-update failed", { error: errorText(err) });
       note("Auto-update failed: {error}", "err", { error: errorLine(err) });
     })
@@ -552,7 +547,7 @@ if (requestedTab) {
   // selector: ?tab=chart"] made querySelector THROW at module top level, which
   // aborted the rest of boot — no build stamp, no size inputs, and no
   // wireInsert(), leaving the Insert button enabled with no click handler.
-  // An unknown tab is now ignored silently, like a malformed share link.
+  // An unknown tab is ignored silently.
   [...document.querySelectorAll<HTMLButtonElement>(".tabs .tab")]
     .find((el) => el.dataset.tab === requestedTab)
     ?.click();

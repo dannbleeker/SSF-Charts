@@ -75,6 +75,9 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     cagr?: { from: number, to: number, series?: number },        // category indices
     difference?: { from, to, percent?, series?, fromValueLine? },
     valueLines?: ({mode:"mean"} | {mode:"value", value:number})[],
+                                      // drawn by stacked, clustered, waterfall, line, area, combo, boxplot,
+                                      // violin, candlestick; the other kinds (100% stacked, Marimekko,
+                                      // scatter, pie ...) draw none, and say nothing
     connectors?: boolean,             // lines joining stacked-segment boundaries between columns
     callouts?: [{ text, category, series?, dx?, dy? }],  // speech-bubble comments on a value
                                       // `series` (cagr / difference / callouts / variance) indexes
@@ -82,7 +85,10 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // end draws no arrow, and the mean skips blank categories.
     bands?: [{ axis:"x"|"y", from, to, color?, label? }], // shaded background region
                                       // (y = value range; x = category indices;
-                                      //  scatter/bubble: both axes in value units)
+                                      //  scatter/bubble: both axes in value units).
+                                      // y bands: the value-line kinds, scatter and bubble; x bands: those
+                                      // and 100% stacked and Marimekko; kinds with no axes (pie, radar,
+                                      // gantt ...) draw none
     hundredPercentNote?: boolean,     // "100% = N" note (pie/doughnut/stacked100)
     forecastFrom?: number,            // line: dashed segments + hollow markers from this index
     barStyle?: "bar"|"lollipop"|"dot"|"range",  // clustered: stems+dots / dots / dumbbell
@@ -392,7 +398,7 @@ The corrplot view for correlation / signed matrices.
 
 **Heatmap row clustering** (`heatmap.cluster`): reorder the rows by
 average-linkage similarity (Euclidean over each row's values) so similar rows
-sit together, and draw a dendrogram in a left gutter. Needs ≥3 rows.
+sit together, and draw a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order, with no warning.
 
 **Combo stacked-area base** (`combo.columns: "area"`): the base under the line
 series is a stacked area instead of columns — trend-of-mix plus a KPI line

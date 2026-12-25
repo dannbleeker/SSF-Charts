@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746 and #747.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747 and #748.
 
 ## Rules
 
@@ -35,3 +35,4 @@ How many issues each review round found, counted the same way every time. Source
 | 66 | 9 | 1 low | 11 | 24 | none | Two of the bugs were made by round 65: the parked labels of scatter points. |
 | 67 | 4 | 2 low | 14 | 29 | none | The fewest bugs since the count began; one was made by round 66: a combo's number left out. |
 | 68 | 6 | none | 8 | 23 | none | Two of the bugs were made by rounds 66 and 67. The hidden band name was there from the start. |
+| 69 | 4 | none | 28 | 42 | none | One bug was partly made by round 68: the plate of a long band name. Most nits were in the documents and in code nothing reached. |

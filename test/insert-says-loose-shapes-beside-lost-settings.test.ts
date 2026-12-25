@@ -92,7 +92,7 @@ describe("a chart no group holds and whose settings were refused", () => {
   it("CONTROL: grouping refused and the settings saved says the loose shapes only, as before", async () => {
     const { note, live } = await insertWith(noGroups);
     expect(note).toBe(
-      `${live - 1} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.`,
+      `${live - 1} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.`,
     );
   }, 30000);
 
@@ -116,7 +116,7 @@ describe("loose shapes beside settings that could not be confirmed, or a list of
     });
     expect(note).toMatch(/^The chart is on the slide, but PowerPoint would not confirm its settings were saved/);
     expect(note).toContain(
-      `At least ${live - 1} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.`,
+      `At least ${live - 1} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.`,
     );
   }, 30000);
 
@@ -146,7 +146,7 @@ describe("a rasterizer's warning beside the other setbacks", () => {
     hoisted.warn = WARN;
     const { note, live } = await insertWith(noGroups);
     expect(note).toBe(
-      `${live - 1} shapes could not be grouped and sit loose on the slide — move or delete them with their chart. ${WARN}`,
+      `${live - 1} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest. ${WARN}`,
     );
   }, 30000);
 

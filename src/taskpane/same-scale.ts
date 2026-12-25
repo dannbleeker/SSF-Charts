@@ -19,14 +19,7 @@ import {
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
-import {
-  addToError,
-  failedChartsSentences,
-  oldMayStay,
-  sayRemains,
-  shapesLeftIn,
-  sweepAllWreckage,
-} from "./failed-draw";
+import { oldMayStay, sayRemains, shapesLeftIn } from "./failed-draw";
 import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
 import { t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
@@ -553,78 +546,37 @@ async function prepareSameScale(scope: "deck" | "selection"): Promise<RescalePla
   return { rescaled, skipped, held, max };
 }
 
-/** What the redraw batch and the sweep after it leave for the notes. */
+/** What the redraw batch leaves for the notes. */
 interface RedrawOutcome {
   applied: UpdatedTargets;
-  /** What the sweep below could not clear, in words: said on the note or on the error that ends the run. */
-  debris: string;
   pictures: Awaited<ReturnType<typeof chartPicture>>[];
   fails: ReturnType<typeof collectRedrawFailures>;
 }
 
 /**
- * Rasterise the image-mode charts, redraw every chart one at a time and sweep what a failed redraw left behind. The sweep
- * is in a `finally`, so it runs when the batch throws too; the throw then goes on to `guard`.
+ * Rasterise the image-mode charts and redraw every chart one at a time. A chart whose redraw fails is left as it was (the new chart is
+ * drawn beside the old one first), and `fails` says which.
  */
 async function redrawAndSweep(rescaled: Rescaled): Promise<RedrawOutcome> {
   // Rasterise every image-mode chart before opening the request context — one
   // context for the whole deck is the property doSameScale exists to protect,
   // and awaiting a canvas inside it would be both slower and unsafe.
   const pictures = await Promise.all(rescaled.map((c) => chartPicture(c.cfg, c.scene)));
-  // A chart whose redraw fails before its old chart is touched stays as it was and is named; one whose old shapes were already
-  // deleted is left blank and the user has to be told which. Silence here meant a deck-wide operation could quietly empty charts
-  // the user never looked at.
   const fails = collectRedrawFailures();
-  const { stalledWreck, stoppedWreck, wreckage, destroyed } = fails;
-  let applied: UpdatedTargets;
-  /** What the sweep below could not clear, in words: said on the note or on the error that ends the run. */
-  let debris: string;
-  let thrown: unknown;
-  try {
-    applied = await updateOneByOne(
-      rescaled.map((c, i) => ({
-        scene: c.scene,
-        target: c.target,
-        opts: { tagData: JSON.stringify(c.cfg), pictureBase64: pictures[i].png },
-      })),
-      fails.onFailed,
-    );
-  } catch (err) {
-    // The batch THROWS when every chart it tried failed, which skips the "They are now empty" note of the
-    // partial path below. The charts it deleted are as gone: say so on the error `guard` prints. A Stop
-    // words its own (`guard`), and the sweep that follows (in the `finally`) adds what it could not clear.
-    thrown = err;
-    // Worded from what each delete took (`failedChartsSentences`): a host that ignored it left the old chart on the slide.
-    if (destroyed.length && !isStopped(err))
-      for (const said of failedChartsSentences([...stalledWreck.filter((w) => w), ...stoppedWreck]))
-        addToError(err, said);
-    throw err;
-  } finally {
-    // Sweep AFTER the batch, never from inside the callback. `onFailed` fires
-    // within updateChartsInSlides' own request context, and `deleteShapesById`
-    // opens a fresh one on purpose — the context that just stalled is precisely
-    // the one that cannot be trusted to carry the repair.
-    //
-    // IN A `finally`, because the batch THROWS when every chart it tried failed
-    // (`updateChartsInSlides` — that is the single-chart contract
-    // `updateChartResilient` relies on), and a throw jumps past a sweep written
-    // after the call. That is the commonest Stop there is: pressed during the
-    // FIRST chart's redraw, when it is the only chart that was tried. Measured
-    // against the real renderer on the fake host, that left ten shapes of a
-    // half-drawn chart on the slide, the original deleted, and the pane saying
-    // anything drawn was kept.
-    debris = await sweepAllWreckage(wreckage);
-    if (thrown && debris) sayRemains(thrown, debris);
-    // And the pane's chart, if the batch destroyed it: its target names the shape
-    // that delete removed, and a throw skips `followRescale` below.
-    for (const t of destroyed) dropTarget(t);
-  }
-  return { applied, debris, pictures, fails };
+  const applied = await updateOneByOne(
+    rescaled.map((c, i) => ({
+      scene: c.scene,
+      target: c.target,
+      opts: { tagData: JSON.stringify(c.cfg), pictureBase64: pictures[i].png },
+    })),
+    fails.onFailed,
+  );
+  return { applied, pictures, fails };
 }
 
 /** The note for a run in which PowerPoint would not redraw some charts: which, what they left, and what was never reached. */
 function sayStalled(fails: RedrawOutcome["fails"], missed: number, skipped: string, leftOver: string): void {
-  const { stalled, stalledWreck, stoppedWreck } = fails;
+  const { stalled } = fails;
   note(
     [
       tn(
@@ -633,7 +585,6 @@ function sayStalled(fails: RedrawOutcome["fails"], missed: number, skipped: stri
         "Same scale: PowerPoint would not redraw {n} charts — {which}.",
         { n: stalled.length, which: namesList(stalled) },
       ),
-      ...failedChartsSentences([...stalledWreck, ...stoppedWreck]),
       ...unchangedSentences(fails),
       missed > 0
         ? tn(
@@ -768,13 +719,12 @@ async function runSameScale(scope: "deck" | "selection") {
   if (!plan) return;
   const { rescaled, skipped } = plan;
   const outcome = await redrawAndSweep(rescaled);
-  const { applied, debris, fails } = outcome;
+  const { applied, fails } = outcome;
   // Before any of the early returns below: the pane's chart may have been
   // redrawn under a new id whichever way this ends.
   const paneLost = followRescale(rescaled, applied);
-  // What the run left on the slides: the debris of a stalled redraw it could not clear or name, and the
-  // old shapes of a chart it replaced without being able to list them.
-  const leftOver = [debris, shapesLeftIn(applied)].filter(Boolean).join(" ");
+  // What the run left on the slides: the old shapes of a chart it replaced without being able to list them.
+  const leftOver = shapesLeftIn(applied);
   // Charts the host silently declined to resolve at all.
   //
   // `updateChartsInSlides` drops those — its `live`/`alive` filters are early

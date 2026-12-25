@@ -2,19 +2,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
-import { wreck } from "../src/render/run-state";
 import { faults, hostSlideSize, installHost, makeSlide } from "./helpers/office-host";
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
 /**
- * A redraw deletes the old chart and then draws the new one. A host that IGNORES `delete()` throws nothing, so a Stop
- * (or a stall) after it used to print "the chart was removed and not redrawn. Undo restores it" over a slide that still
- * held the old chart. The slide's own listing, read behind the delete, says whether the shapes went; the failure carries
- * it and the pane words the note from it. Update, Explode and Same Scale all reach the one redraw and the one note.
+ * A host that IGNORES `delete()` throws nothing, so a Stop (or a stall) must not print "the chart was removed and not redrawn. Undo
+ * restores it" over a slide that still holds the old chart. Update, Explode and Same Scale all reach the one redraw and the one note.
  *
- * The delete now comes LAST, after the new chart is whole, so a Stop mid-redraw never follows a delete: the old chart is whole, the note
+ * The delete comes LAST, after the new chart is whole, so a Stop mid-redraw never follows a delete: the old chart is whole, the note
  * says nothing was changed, and no sentence says "removed" or offers an Undo. What a host that ignores delete() does at the delete of
- * the old chart is run in `failed-redraw-unverified-delete-is-not-removed`; the unit tests below pin the words of the wreckage notes.
+ * the old chart is run in `failed-redraw-unverified-delete-is-not-removed`.
  */
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -93,42 +90,4 @@ describe("a Stop mid-redraw on a host that ignores delete()", () => {
       expect(text).not.toMatch(/was removed and not redrawn/);
       expect(text).not.toMatch(/Undo \(Ctrl\+Z\) restores it\./);
     }, 60000);
-});
-
-describe("the note is worded from what the slide still listed", () => {
-  const target = { slideId: "s1", shapeId: "a1", left: 10, top: 10 };
-  const wrecked = (still: number, of: number) =>
-    wreck(new Error("Stopped."), true, target, { left: 10, top: 10 }, [], undefined, undefined, { still, of });
-
-  it("nothing removed: the old chart is still there", async () => {
-    const { stopNote } = await import("../src/taskpane/write-turn");
-    expect(stopNote(wrecked(4, 4))).toBe(
-      "Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.",
-    );
-  });
-
-  it("partly removed: says how many stay, and that Undo restores only the part that went", async () => {
-    const { stopNote } = await import("../src/taskpane/write-turn");
-    const said = stopNote(wrecked(2, 5));
-    expect(said).toMatch(/removed only part of the old chart: 2 of its shapes are still on the slide/);
-    expect(said).toMatch(/Undo \(Ctrl\+Z\) restores the part that was removed/);
-    expect(said).not.toMatch(/was removed and not redrawn/);
-  });
-
-  it("all removed: the old words stand", async () => {
-    const { stopNote } = await import("../src/taskpane/write-turn");
-    expect(stopNote(wrecked(0, 5))).toBe("Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it.");
-  });
-
-  it("a stall (not a Stop) says the same on the error the pane prints", async () => {
-    const { sayChartRemoved } = await import("../src/taskpane/failed-draw");
-    const { wreckageOf } = await import("../src/render/run-state");
-    const none = new Error("GeneralException");
-    const w = wreckageOf(
-      wreck(none, true, target, { left: 10, top: 10 }, [], undefined, undefined, { still: 3, of: 3 }),
-    );
-    sayChartRemoved(none, w);
-    expect(none.message).toMatch(/The chart was not redrawn, and PowerPoint did not remove the old one/);
-    expect(none.message).not.toMatch(/was removed and not redrawn/);
-  });
 });

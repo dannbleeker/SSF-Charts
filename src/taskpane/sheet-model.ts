@@ -329,6 +329,22 @@ export interface SheetReadReport {
   textCells: number;
 }
 
+/**
+ * How many of the formulas typed or pasted into the cells `[row, row + rows) x [col, col + cols)` give no number (the chart reads
+ * them as gaps). A formula over blank cells is 0, as in Excel, so it is not counted; the average of nothing is.
+ */
+export function countNoNumberFormulas(cells: string[][], row: number, col: number, rows: number, cols: number): number {
+  const formula = formulaReader(cells);
+  let n = 0;
+  for (let r = Math.max(1, row); r < row + rows && r < cells.length; r++)
+    for (let c = Math.max(1, col); c < col + cols && c < (cells[r]?.length ?? 0); c++) {
+      const raw = (cells[r][c] ?? "").trim();
+      if (raw.startsWith("=") && raw.length > 1 && raw.length <= MAX_DATA_CELL_CHARS && formula(raw.slice(1)) === null)
+        n++;
+    }
+  return n;
+}
+
 export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, report?: SheetReadReport): ChartData {
   const [head = [], ...rows] = sheet.cells;
   const nCats = Math.max(0, head.length - 1);

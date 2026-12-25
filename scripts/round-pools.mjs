@@ -1200,7 +1200,7 @@ export function poolDriverRuns(logs) {
  * RECORDED SINCE ROUND 041 AND READ BY NOTHING. `claimed the appended slide
  * though the id list churned` carries `before`, `after` and `fresh` on every
  * occurrence — 119 of them across 63 rounds — and no script has ever matched on
- * it. The comment in `powerpoint.ts` that describes the behaviour was written
+ * it. The comment in `src/render/deck-slides.ts` that describes the behaviour was written
  * before the archive existed, from seven hand-collected observations, and said
  * the count was ALWAYS two.
  *
@@ -1280,7 +1280,7 @@ export function poolFullestSlide(logs, n = RECENT_IN_A_ROW) {
  * reach eight:
  *
  *   eight grouped charts      eight shapes named `PowerChart` — `GROUP_NAME` is
- *                             a LOOKUP KEY in powerpoint.ts, so a grouped chart
+ *                             a LOOKUP KEY in chart-tags.ts, so a grouped chart
  *                             is ONE shape by that name. Rounds 443-455: eight
  *                             such rounds, every one benign.
  *   a title slide             `Title 1`, `Subtitle 2` and friends. Three rounds.
@@ -2222,8 +2222,8 @@ export function poolWithinRoundSpread(logs) {
 /**
  * WHERE AN UPDATE'S TIME WENT, sync by sync.
  *
- * `syncMs` is archived on every timed update and **`triage.mjs` has never read
- * it.** It is the field that settled the first-chart question — and that table
+ * `syncMs` is archived on every timed update and **`triage.mjs` never read
+ * it until this existed.** It is the field that settled the first-chart question — and that table
  * was rebuilt by hand, twice, from ad-hoc scripts, because the tool everyone
  * reads a round with could not show it.
  *
@@ -2701,7 +2701,7 @@ export function poolUpdateShortfalls(logs) {
     // box, and the next update deletes the group and walks past them.
     //
     // `atRisk` cannot see it. It is read from the host's own shape type at
-    // update time (`powerpoint.ts`), where a subset group and a whole one are
+    // update time (`update-chart.ts`), where a subset group and a whole one are
     // the same word, and telling them apart there would cost a load per chart.
     // The ROUND file has both halves though — the draw pass records
     // `partial=N left=i:k` — so the join belongs here, and a zero from `atRisk`

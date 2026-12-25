@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shapesLeftSentences, sweepWreckage } from "../src/taskpane/failed-draw";
+import { shapesLeftSentences } from "../src/taskpane/failed-draw";
 
 /**
  * A COUNT OF ONE TAKES A SINGULAR NOUN.
@@ -20,17 +20,9 @@ describe("failed-draw sentences", () => {
     expect(said).toBe("1 other old shape could not be identified and was left on the slide.");
   });
 
-  it("one unidentified shape left by a failed draw is '1 shape ... remains'", async () => {
-    const stub = new Error("host refused");
-    await sweepWreckage(stub, { slideId: "s1", at: { left: 0, top: 0 }, strayIds: [], unidentified: 1 });
-    expect(stub.message).toBe(
-      "host refused. Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed).",
-    );
-  });
-
   it("two or more keep the plural and the number", () => {
     expect(shapesLeftSentences({ oldNotRemoved: 3, leftBehind: 2 })).toEqual([
-      "Redrawn, but 3 old shapes could not be removed — delete them by hand.",
+      "3 old shapes could not be removed — delete them by hand.",
       "2 other old shapes could not be identified and were left on the slide.",
     ]);
   });

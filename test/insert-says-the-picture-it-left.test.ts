@@ -43,10 +43,10 @@ describe("Insert after the host refused the picture", () => {
     expect(cls).toContain("status-err");
   }, 120000);
 
-  it("control: a host that took the cleanup delete says nothing about it", async () => {
-    const { text, cls } = await insertWith(1, false);
-    expect(text).not.toMatch(/refused the picture/);
-    expect(cls).not.toContain("status-err");
+  it("control: a host that took the cleanup delete leaves nothing to say but that shapes were drawn", async () => {
+    const { text } = await insertWith(1, false);
+    expect(text).not.toMatch(/refused the picture and left/);
+    expect(text).toMatch(/refused the picture, so it was drawn as shapes instead/);
   }, 120000);
 
   it("control: a host that refuses nothing says nothing about it", async () => {

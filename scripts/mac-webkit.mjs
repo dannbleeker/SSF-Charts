@@ -14,7 +14,7 @@
  * WHAT IT DOES NOT DO, stated first so the result is not over-read:
  *
  *   - It is NOT PowerPoint on Mac. There is no Office.js, no host, no slide.
- *     Everything in `src/render/powerpoint.ts` past scene construction — every
+ *     Everything in `src/render/` that talks to Office.js, past scene construction — every
  *     `context.sync()`, the group call, the picture fallback — is untouched.
  *     A green run here says the geometry and the labels agree, not that the
  *     add-in works on a Mac.

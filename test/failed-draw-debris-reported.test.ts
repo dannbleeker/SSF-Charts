@@ -6,9 +6,7 @@ import {
   listChartsInDeck,
   untouchedOf,
   updateChartInSlide,
-  wreckageOf,
 } from "../src/render/powerpoint";
-import { sweepWreckage } from "../src/taskpane/failed-draw";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
@@ -20,8 +18,7 @@ import { faults, failSyncsOn, installHost, makeSlide, trips } from "./helpers/of
  * With `faults.refuseShapeIdLoads = 1` the host answers `InvalidParam passed to GetItem(id)` (5010)
  * to the first batch's id read. The batch's ten shapes are on the slide and the draw has no id for any
  * of them, so the sweep of a failed Insert (`if (!ids.length) return`) returned at once: ten loose
- * shapes and an error that said nothing about them. An Update, which had already deleted the old chart,
- * reported `strayIds: []` for a slide holding ten, and the pane said "removed and not redrawn" over them.
+ * shapes and an error that said nothing about them.
  *
  * The sweep now names the shapes the draw added by the slide's own listing against what it held before
  * the draw, and says so when it still cannot.
@@ -106,26 +103,11 @@ describe("a failed draw whose shapes the host will not name", () => {
     );
     faults.refuseShapeIdLoads = 0;
     expect(err, "the redraw was meant to fail").toBeTruthy();
-    expect(wreckageOf(err), "nothing was deleted, so there is no wreckage").toBeUndefined();
     expect(untouchedOf(err), "the error does not say the chart is untouched").toBeTruthy();
     expect(
       live(slide).map((s) => s.id),
       "the slide holds exactly the old chart: none of the failed redraw is left, none of the old chart is gone",
     ).toEqual(before);
     expect(live(slide).some((s) => s.tagStore.has(CHART_TAG))).toBe(true);
-  });
-
-  it("the pane's sweep removes what the wreckage names and says what it could not name", async () => {
-    const slide = makeSlide("s1");
-    installHost([slide], [], slide);
-    await insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), left: 20, top: 20 });
-    const strayIds = live(slide).map((s) => s.id);
-    expect(strayIds.length, "set-up: nothing on the slide").toBeGreaterThan(0);
-    const err = new Error("stalled");
-    await sweepWreckage(err, { slideId: "s1", at: { left: 0, top: 0 }, strayIds });
-    expect(live(slide).length, "the pane's sweep left the wreckage on the slide").toBe(0);
-    const stub = new Error("host refused");
-    await sweepWreckage(stub, { slideId: "s1", at: { left: 0, top: 0 }, strayIds: [], unidentified: 7 });
-    expect(stub.message).toMatch(/Up to 7 shapes from the failed draw remain on the slide/);
   });
 });

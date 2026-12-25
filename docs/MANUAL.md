@@ -326,7 +326,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   so there and back leaves the chart as it was (only while the pane holds the chart: not after an export or a re-open).
 - **Formulas**: cells starting with `=` evaluate A1-style references,
   `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
-  than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`). Absolute
+  than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`; `AVERAGE` is read as `AVG`). Absolute
   references (`$B$2`, `B$2`, `$B2`) read the cell they name — an index row such
   as `=C2/$B$2*100` works — and **⇄ Transpose** keeps each `$` on the row or
   column it was written on. A
@@ -612,7 +612,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   it stands, not what it says: the number of periods is counted between the
   categories as you authored them, so sorting by value never changes a growth
   rate (the difference arrow keeps the direction you set, sorted or not).
-- **Value line**: at the mean (drawn as "Ø") and/or fixed values. The mean is
+- **Value line**: at the mean (drawn as "Ø") and/or fixed values. Only the stacked, clustered, waterfall, line,
+  area, combo, boxplot, violin and candlestick charts draw one; the 100% stacked, Marimekko, scatter and the other kinds
+  draw nothing for it. The mean is
   of the categories that have data: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
@@ -832,9 +834,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   note that says so, and the pane is left as it was. A link damaged on the way is read after the characters a chat or
   mail client sticks to its end (a full stop, a line break, a bracket, a quote) are dropped; one that still cannot be read
   (cut short when it was copied) says *That link could not be read. It may have been cut short when it was copied.* and
-  the pane keeps its own chart. An empty `#c=` is no link and says nothing. So is a config, from a link, the JSON box or a
+  the pane keeps its own chart. An empty `#c=` is no link and says nothing. A config, from a link, the JSON box or a
   template, whose `kind` is not one of the chart types ("`notakind`" is not a chart type SSF Charts
-  knows): the engine would draw it as a plain column chart, so it is not stored as that kind. A config
+  knows) is refused too: the engine would draw it as a plain column chart, so it is not stored as that kind. A config
   with no `kind` is still accepted, from a link as from the JSON box, and opens as a stacked column chart. **Edit it** on a
   slide chart whose `kind` this version lacks (a deck from a newer one) refuses in words and leaves the pane as it was.
   **Insert batch** applies the same checks to each config in its list: one that is not a chart, or whose `kind` is
@@ -977,7 +979,7 @@ whose text is wider than the chart, a band label on a chart with no room below
 the plot, a quadrant label in a narrow zone: each is fitted or dropped by the
 same rules as any other label, rather than drawn over the slide.
 
-A band's name gives way to the totals, the growth arrows and their text, and to the data: the totals stand where they would without the band, and a name an arrow, a text or a data mark (a column, an area slice, a violin, a box, a marker) meets takes the first clear place in its own band (along the top, over the gap above a low column, then a quarter of a line lower, and so on down). A name a text or an arrow meets everywhere is shrunk, and left out below the label floor, as before. Where data covers the band all the way (a 100% stack, a Mekko) the name is drawn in front of the data at the top left of its band, clear of other text, on a small plate in the band's own colour (a shape named `band-plate-<n>`). A name wider than its band is left where it is. A name that is clear does not move.
+A band's name gives way to the totals, the growth arrows and their text, and to the data: the totals stand where they would without the band, and a name an arrow, a text or a data mark (a column, an area slice, a violin, a box, a marker) meets takes the first clear place in its own band (along the top, over the gap above a low column, then a quarter of a line lower, and so on down). A name a text or an arrow meets everywhere is shrunk, and left out below the label floor, as before. Where data covers the band all the way (a 100% stack, a Mekko) the name is drawn in front of the data at the top left of its band, clear of other text, on a small plate in the band's own colour (a shape named `band-plate-<n>`). A name wider than its band may spill over the band's edge, but it stays whole: it starts at the band's left edge if it fits there inside the canvas, else it ends at the band's right edge, else it is made smaller, else it is left out; where data covers any of it the plate is as wide as the name. A band's colour with transparency is judged, and its plate drawn, as it looks over the chart's background. A treemap and a sunburst have no axis, so they draw no band. A name that is clear does not move.
 
 The options that change a chart's shape are swept the same way — a broken axis, a
 semi-circle gauge, an exploded slice, a Pareto's second axis, and small multiples,
@@ -1056,7 +1058,8 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 
 - **Harvey ball** — fraction-filled circle; a Fill slider sets how much is filled, and the ball is always 24pt.
 - **Checkbox** — ✓ / ✗ / − status marks.
-- **Process flow** — chevron step bar with a highlighted step.
+- **Process flow** — chevron step bar with a highlighted step. It holds at most 12 steps (past that
+  the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out.
 - **KPI tile** — big number + delta arrow + caption; the arrow takes
   semantic colors from the delta's sign, and **↓ good** flips them for
   metrics where falling is better (costs, churn).

@@ -7,7 +7,7 @@ import { ppRun } from "./host-run";
 import { boundedRun } from "./host-deadline";
 import { BATCH_TIMEOUT_MS } from "./host-timing";
 import { supports } from "./host-support";
-import { shapesDrawnOn, slidesWithALostChart } from "./run-state";
+import { shapesDrawnOn } from "./run-state";
 import { isStopRequested, untilStopped } from "./run-stop";
 import { CHART_DRAW_TAG, drawNonceOf, GROUP_NAME } from "./chart-tags";
 
@@ -286,20 +286,8 @@ export async function slideShapeNames(slideId: string): Promise<string[] | null>
  * whose shapes are still sitting there unlisted reads non-zero and is refused.
  * Both halves come from the same subtraction.
  *
- * A LONE `PowerChart` IS THE CHART BEING UPDATED ONLY IF NONE WAS DESTROYED. The
- * single-group branch dates from before an update deleted its chart first, and
- * it never asked WHICH chart the one left was. It is asked after the failed
- * redraw's litter is swept, so on a slide that held charts A and B a failed
- * redraw of A leaves B alone — one group, or one picture, named `PowerChart` —
- * and the gate authorised replacing the slide with a generated one holding only
- * A. The user's note names notes, transitions and animation as the cost; a
- * second chart is not on the list. The slide cannot say which is which, so the
- * update's own record (`slidesWithALostChart`) decides: where a chart was
- * destroyed, whatever one is left is not it. The empty branch needs no such
- * record, because an empty slide has nothing else on it to lose.
- *
- * AND IT HAS TO BE THE TARGET'S OWN SHAPE, whether or not a chart was destroyed. A chart deleted by a co-author (not by
- * this update) leaves no record at all: with charts A and B on a slide and A gone, an update of A's stale target that
+ * A LONE `PowerChart` IS THE CHART BEING UPDATED ONLY IF IT IS THE TARGET'S OWN SHAPE.
+ * A chart deleted by a co-author: with charts A and B on a slide and A gone, an update of A's stale target that
  * failed its first sync found one `PowerChart` and swapped the slide for one holding only A, destroying B and bringing
  * A back. The lone shape must carry the target's shape id and, where the target has one, its draw nonce (a chart that
  * took A's freed id has another). A target with NO nonce (an older build's chart) is the lone shape only if that holds no
@@ -337,12 +325,6 @@ export async function slideHoldsOnlyChart(slideId: string, target: SwapTarget): 
     return true;
   }
   if (names.length !== 1 || names[0] !== GROUP_NAME) return false;
-  if (slidesWithALostChart.has(slideId)) {
-    trace("insert", "not offering the slide swap: the chart being updated was destroyed, so the one left is another", {
-      slideId,
-    });
-    return false;
-  }
   // A lone chart is the one being updated only if it IS the target: the other chart of a slide whose chart was deleted
   // is not, and the swap would replace it with the deleted one.
   // No nonce on the target: the lone chart must hold no draw tag either (see `bareAnchorVerdict` in `anchor-proof.ts`).

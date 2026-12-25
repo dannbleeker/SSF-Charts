@@ -11,7 +11,7 @@
  * before the release (`454303d`, 2026-09-10) and v0.6.1 itself: `elements.ts`
  * gained `desc` on all five builders, and `scene.desc` flows
  * `-> opts.altText -> Shape.altTextDescription` at three call sites in
- * `powerpoint.ts`. `altTextDescription` is a PowerPointApi **1.10** write, gated
+ * `src/render/`. `altTextDescription` is a PowerPointApi **1.10** write, gated
  * on `supports("1.10")`.
  *
  * One behaviour change, on a 1.10 write, on the buttons a certification tester
@@ -58,7 +58,7 @@ const DIR = "C:\\devtools\\SSF-Charts\\.pw-session";
  */
 /**
  * The name the renderer gives the group it forms, and where the description is
- * written. A LOOKUP KEY rather than a label — `powerpoint.ts` and `ooxml.ts`
+ * written. A LOOKUP KEY rather than a label — `chart-tags.ts` and `ooxml.ts`
  * each hold their own private copy, so this third one is checked against the
  * source by the test beside this file rather than trusted.
  */
@@ -557,7 +557,7 @@ async function main() {
   }
   if (undescribed.length) {
     console.log(`${undescribed.length} grouped and were not described: ${undescribed.join(", ")}.`);
-    console.log("This is the 1.10 `Shape.altTextDescription` write in `powerpoint.ts` — the only");
+    console.log("This is the 1.10 `Shape.altTextDescription` write in `src/render/` — the only");
     console.log("Office.js-reaching change in v0.6.1, and the thing no scenario covers.");
   }
   process.exit(code);

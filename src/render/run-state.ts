@@ -4,7 +4,7 @@
 import { loadedValue } from "./office-proxy-read";
 import { traceSubject } from "../core/trace";
 import { errorText } from "./office-error-text";
-import type { EditTarget, InsertOptions, SlideThunk, UpdateLeft } from "./render-types";
+import type { InsertOptions, SlideThunk, UpdateLeft } from "./render-types";
 
 /**
  * How many shapes THIS RUN has already put on each slide.
@@ -245,174 +245,6 @@ export function drawKey(): Record<string, unknown> {
 }
 
 /**
- * What a failed in-place update left on the slide.
- *
- * An update deletes before it draws, and the delete COMMITS. So a redraw that
- * dies half way is not a no-op that can be retried — it is a hole in the deck
- * with some of a chart in it. Every recovery above this layer needs to know
- * that, and none of it could: the call reported the same empty result for "the
- * user deleted this chart, nothing to do" as for "I deleted it and could not
- * put it back", so the pane told the user their chart was gone while half of it
- * sat on the slide, and the picture fallback re-resolved a shape id that this
- * very call had destroyed.
- */
-export interface UpdateWreckage {
-  /** The slide the chart was on — where a replacement has to go back. */
-  slideId: string;
-  /**
-   * The FRAME ORIGIN the chart was being redrawn at, so the replacement lands in
-   * the same place — pass it as `left`/`top` to `insertSceneIntoSlide`.
-   *
-   * Not the position of the tagged shape, which is the group's bounding box or
-   * `created[0]` and sits off the origin by the scene's ink margin; see
-   * `frameOriginAt`.
-   */
-  at: { left: number; top: number };
-  /** The partial chart the failed redraw committed, by shape id. */
-  strayIds: string[];
-  /**
-   * An upper bound on the shapes the failed redraw may have committed that could be neither named
-   * nor ruled out (see `draw-debris.ts`). Absent or 0 when every shape is accounted for.
-   */
-  unidentified?: number;
-  /**
-   * How many OTHER shapes of the old chart the failed redraw left on the slide, when it was an ungrouped chart
-   * with no list of parts: only its anchor was deleted, and nothing else was ever listed to take (the estimate of
-   * `unlistedOldShapes`, `parts-list-kept.ts`). The pane says them beside "the chart was removed": the chart is
-   * not gone, only its anchor is. Absent when nothing is known to remain.
-   */
-  leftBehind?: number;
-  /** `leftBehind` when shapes remain and the count would cost too much to build or cannot be believed. */
-  leftBehindUnknown?: true;
-  /**
-   * How many of the shapes the failed redraw's delete was queued for the slide's own listing still showed afterwards.
-   * A host that ignores `delete()` throws nothing, so the old chart (or part of it) is still there and "the chart was
-   * removed" would be false. Absent when every one went, or when the host would not answer for the listing.
-   */
-  oldNotRemoved?: number;
-  /** Set with `oldNotRemoved` when it is every shape the delete was queued for: nothing of the old chart was taken. */
-  oldNoneRemoved?: true;
-  /**
-   * Whether the old chart was removed was NOT confirmed: the listing read behind the delete was short (it cannot be the
-   * whole slide) or never answered, so "none of its shapes are listed" proves nothing. The old chart may still be on the
-   * slide under whatever replaces it. Set WITH `oldNotRemoved` when the listing named some of the old shapes but is not proven whole:
-   * that count is then a minimum, and of the rest nothing is known. When it is set the
-   * numbers that assume the delete worked (`leftBehind`, `leftBehindUnknown`) are not: the one sentence says the old
-   * chart may be there, which covers its other shapes. Nothing is swept or deleted on the strength of it: `strayIds` is
-   * only what the failed redraw drew.
-   */
-  oldUnconfirmed?: true;
-  /**
-   * The failure was PowerPoint not answering (`isTimeout`). A host that stops answering can lose changes it had already
-   * acknowledged (seen on the real host, 2026-12-22: a delete that answered was undone when PowerPoint crashed in the draw that
-   * followed), so what was read before the silence proves nothing after it, Undo is not promised, and the note tells the user to
-   * refresh the page and check the slide. `oldNotRemoved` / `oldUnconfirmed` are then read off a listing taken AFTER the silence.
-   */
-  hostTimedOut?: true;
-}
-
-const WRECKAGE_KEY = "__powerchartWreckage";
-
-/**
- * Slides on which this run has deleted a chart's shapes and not yet drawn it
- * back — the one thing the slide-swap gate cannot read off the slide.
- *
- * `slideHoldsOnlyChart` is asked AFTER a failed redraw, and by then the chart
- * being updated is gone and its litter swept. A lone `PowerChart` still on the
- * slide is therefore a DIFFERENT chart — a second group, or a picture chart,
- * which is one shape of that name — and the gate used to take it for the one
- * being updated, so the swap replaced a slide that held a chart the user never
- * touched with a generated one holding only the first. The slide cannot say
- * which chart is which: nothing on a shape names the chart an update was for.
- * Only the update knows, so it records the fact here.
- *
- * Module state rather than a parameter, for the reason `stopRequested` is: one
- * pane, one host, one operation at a time, and the gate's caller already holds
- * everything it is allowed to ask. Set where `wreck()` tags a failure that
- * destroyed a chart; cleared when the next update on the slide starts, so a
- * wreck that was dealt with (or a Ctrl-Z that undid it) cannot leave the slide
- * refusing swaps for ever.
- */
-export const slidesWithALostChart = new Set<string>();
-
-/**
- * Tag the host's own error with what the failure destroyed, rather than
- * replacing it. The message, `code` and `debugInfo` of a RichApi.Error are the
- * only evidence anyone gets about a host that stopped answering — wrapping it
- * in an error of our own would throw exactly that away.
- */
-export function wreck(
-  err: unknown,
-  destroyed: boolean,
-  target: EditTarget,
-  at: { left: number; top: number },
-  drawn: PowerPoint.Shape[],
-  /** What the slide's own listing showed the draw to have added; see `identifyDrawDebris`. */
-  found?: { ids: string[]; unidentified: number },
-  /** What `unlistedOldShapes` said of the chart that was deleted: how many of its other shapes stay, or "unknown". */
-  unlisted?: number | "unknown",
-  /** How many of the shapes the delete was queued for the slide still listed after it, out of how many it asked for. */
-  notRemoved?: { still: number; of: number },
-  /** The listing behind the delete was short or unanswered: whether the old chart went is not known (`UpdateWreckage.oldUnconfirmed`). */
-  unconfirmed?: boolean,
-  /** The failure was the host not answering: see `UpdateWreckage.hostTimedOut`. */
-  timedOut?: boolean,
-): unknown {
-  if (!destroyed) return err;
-  slidesWithALostChart.add(target.slideId);
-  const strayIds: string[] = [...(found?.ids ?? [])];
-  const named = new Set(strayIds);
-  for (const s of drawn) {
-    // Only the batches that COMMITTED have ids: `load("id")` resolves on the
-    // batch's own sync, and the batch that stalled never got one. Those shapes
-    // are unaddressable, so they are not sweepable either — read past them
-    // rather than letting a PropertyNotLoaded lose the ids we do have.
-    try {
-      if (typeof s.id === "string" && s.id && !named.has(s.id)) strayIds.push(s.id);
-    } catch {
-      /* never came back from the host — nothing to sweep by */
-    }
-  }
-  const wreckage: UpdateWreckage = {
-    slideId: target.slideId,
-    at,
-    strayIds,
-    ...(found?.unidentified ? { unidentified: found.unidentified } : {}),
-    ...(!unconfirmed && typeof unlisted === "number" ? { leftBehind: unlisted } : {}),
-    ...(!unconfirmed && unlisted === "unknown" ? { leftBehindUnknown: true as const } : {}),
-    ...(unconfirmed ? { oldUnconfirmed: true as const } : {}),
-    ...(timedOut ? { hostTimedOut: true as const } : {}),
-    // What the listing NAMES stayed, whether or not it is the whole slide; with `oldUnconfirmed` too it is a minimum.
-    ...(notRemoved && notRemoved.still > 0 ? { oldNotRemoved: notRemoved.still } : {}),
-    ...(notRemoved && notRemoved.still > 0 && notRemoved.still >= notRemoved.of
-      ? { oldNoneRemoved: true as const }
-      : {}),
-  };
-  if (err && typeof err === "object") {
-    try {
-      (err as Record<string, unknown>)[WRECKAGE_KEY] = wreckage;
-      return err;
-    } catch {
-      /* frozen error — fall through and carry the wreckage on a fresh one */
-    }
-  }
-  const carrier = new Error(errorText(err)) as Error & Record<string, unknown>;
-  carrier[WRECKAGE_KEY] = wreckage;
-  return carrier;
-}
-
-/** What an update destroyed before it failed, if it destroyed anything. */
-export function wreckageOf(err: unknown): UpdateWreckage | undefined {
-  if (!err || typeof err !== "object") return undefined;
-  // hasOwnProperty, not `in` or a bare read: an error whose prototype chain
-  // happens to carry this name would otherwise hand back something that is not
-  // a wreckage at all, and the recovery path would act on it.
-  if (!Object.prototype.hasOwnProperty.call(err, WRECKAGE_KEY)) return undefined;
-  const w = (err as Record<string, unknown>)[WRECKAGE_KEY];
-  return w && typeof w === "object" ? (w as UpdateWreckage) : undefined;
-}
-
-/**
  * Whether the last Insert drew a chart it could neither NAME nor TAG.
  *
  * `insertSceneIntoSlide` answers `null` when the host will not say where the new shape landed (no id
@@ -420,7 +252,7 @@ export function wreckageOf(err: unknown): UpdateWreckage | undefined {
  * landed, the chart is on the slide and can be selected and edited; "Done." is true. If it did not,
  * the chart is on the slide and is not an SSF chart, and with no id the settle has nothing to write
  * the tag onto. A target carries `lost` for that; `null` cannot, so the renderer says it here, the
- * way `slidesWithALostChart` says its fact: one pane, one host, one operation at a time, read once
+ * like the module state around it: one pane, one host, one operation at a time, read once
  * by the caller straight after the insert returns and reset by the next insert.
  */
 let unnamedVerdict: UnnamedInsertVerdict = "tagged";
@@ -458,6 +290,20 @@ let unnamedLeft: Partial<UpdateLeft> = {};
 /** Record what the Insert now ending left on the slide, for the caller that gets no target back. */
 export function noteUnnamedInsertLeft(left: Partial<UpdateLeft>): void {
   unnamedLeft = left;
+}
+
+let pictureRefused = false;
+
+/** Record that the draw now running was handed a picture and drew shapes instead (the host refused it, or this host takes none). */
+export function notePictureRefused(refused: boolean): void {
+  pictureRefused = refused;
+}
+
+/** Whether the Insert that just returned drew shapes where it was handed a picture, read once. */
+export function takePictureRefused(): boolean {
+  const was = pictureRefused;
+  pictureRefused = false;
+  return was;
 }
 
 /** What the Insert that just returned `null` left on the slide, read once. */

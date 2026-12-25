@@ -182,3 +182,24 @@ describe("the blocks of one cell", () => {
     expect(cellOf("<div> 42 </div>")).toBe("42\tx\r\n");
   });
 });
+
+describe("a layout table around the data table", () => {
+  const data = "<table><tr><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr></table>";
+  it("gives way to the table it holds", () => {
+    expect(tableTextFromHtml(`<table><tr><td>${data}</td></tr></table>`)).toBe("A\tB\r\n1\t2\r\n");
+    expect(
+      tableTextFromHtml(
+        `<table><tbody><tr><td><div>${`<table><tr><td>${data}</td></tr></table>`}</div></td></tr></tbody></table>`,
+      ),
+    ).toBe("A\tB\r\n1\t2\r\n");
+  });
+  it("keeps a real table whose cell holds a small table", () => {
+    expect(tableTextFromHtml(`<table><tr><td>${data}</td><td>x</td></tr></table>`)).toContain("\tx\r\n");
+  });
+  it("stops at a one-cell table that holds no table, and is bounded", () => {
+    expect(tableTextFromHtml("<table><tr><td>only</td></tr></table>")).toBe("only\r\n");
+    let html = "<table><tr><td>deep</td></tr></table>";
+    for (let i = 0; i < 100; i++) html = `<table><tr><td>${html}</td></tr></table>`;
+    expect(tableTextFromHtml(html)).not.toBeNull();
+  });
+});

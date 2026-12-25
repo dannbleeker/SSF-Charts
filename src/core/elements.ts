@@ -136,6 +136,12 @@ export function buildCheckbox(state: CheckState, size = 20): Scene {
   };
 }
 
+/**
+ * The most steps a process flow holds, so that a year in months fits. In the pane's 480 pt row, 12 chevrons leave each label about
+ * 32 pt (short words read), 20 leave 17 pt (nothing reads) and 200 leave a negative width. Steps past the cap are not drawn.
+ */
+export const PROCESS_FLOW_MAX_STEPS = 12;
+
 /** Process flow: a row of chevrons with the active step highlighted. */
 export function buildProcessFlow(steps: string[], highlight = -1, width = 480, height = 40): Scene {
   // A `string[]` in the types is not an array in the object someone passed.
@@ -143,7 +149,7 @@ export function buildProcessFlow(steps: string[], highlight = -1, width = 480, h
   // caller with no steps, or with a config field that came back undefined, gets
   // an empty flow rather than "Cannot read properties of undefined (reading
   // 'length')" out of a render. Same rule the config boundary already follows.
-  const list: string[] = Array.isArray(steps) ? steps.map((s) => String(s ?? "")) : [];
+  const list: string[] = Array.isArray(steps) ? steps.slice(0, PROCESS_FLOW_MAX_STEPS).map((s) => String(s ?? "")) : [];
   const n = Math.max(1, list.length);
   const overlap = height * 0.28; // chevron notch overlaps the previous step
   const stepW = (width + overlap * (n - 1)) / n;

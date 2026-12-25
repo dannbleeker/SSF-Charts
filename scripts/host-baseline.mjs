@@ -771,7 +771,7 @@ export const UNSTABLE_ANSWERS = {
   // ---------------------------------------------------------------------------
   "how-many-collection-reads-a-context-survives":
     "A COIN, and the cheap face is the common one: `short-at-1` 23 of the 25 rounds to 2026-08-28, `survives-12` twice. " +
-    "The first collection read in a context usually comes back short, which is what every readback in `powerpoint.ts` is " +
+    "The first collection read in a context usually comes back short, which is what every readback in `src/render/` is " +
     "written for. The danger is the other face: `survives-12` says a context can be trusted for a dozen reads, and two " +
     "rounds in twenty-five is not a licence to batch on that assumption.",
   "how-many-syncs-a-creation-handle-survives":
@@ -786,7 +786,7 @@ export const UNSTABLE_ANSWERS = {
     "THREE FACES over 25 rounds — `index-unreadable` 15, `both-answer` 9, `no-count` 1. The interesting one is " +
     "`both-answer`, because it says the collection answered BOTH ways in that round, and it is common enough (better " +
     "than one round in three) that a sheet catching it looks like good news about the host. It is not: the modal answer " +
-    "is that the index route answers where the list does not, which is what `shapes-by-index` in `powerpoint.ts` is for.",
+    "is that the index route answers where the list does not, which is what `shapes-by-index` in `src/render/` is for.",
   "shape-proxy-survives-one-sync":
     "office-js#2903, and A COIN rather than the flat refusal this project has described: `threw` 18 of 25, `yes` 7. " +
     "Moved here from `KNOWN_DIVERGENCES` on 2026-08-29, where it had read as a settled refusal — the fixture happened to " +
@@ -1045,7 +1045,7 @@ const WHAT_IT_MEANS = {
   "addgroup-returns-usable":
     "Whether a group can be used in the sync that made it. WITHDRAWN: the 2026-08-04 'unreadable' came from asking for the id one sync after the group was made, and from grouping members that were themselves a sync old — so it measured proxy age, which three other questions already establish. Members are resolved in the grouping batch now and the id is asked for in it.",
   "shapes-items-via-positional-slide":
-    "The partner to the question above, and the only one of the four contaminated answers that could not be cleaned up by re-resolving: a collection load is queued in one batch and read in the next by definition. If this reads back and the by-id form does not, the collection was never the problem and the parent handle was — which decides how every readback in `powerpoint.ts` should name its slide.",
+    "The partner to the question above, and the only one of the four contaminated answers that could not be cleaned up by re-resolving: a collection load is queued in one batch and read in the next by definition. If this reads back and the by-id form does not, the collection was never the problem and the parent handle was — which decides how every readback in `src/render/` should name its slide.",
   "load-isnullobject-populates":
     "`queueNullCheck` loads 'id' instead of 'isNullObject' precisely because the flag cannot be loaded by name. If a real host populates it, that whole comment is wrong for this host — and the workaround is merely harmless rather than necessary. ANSWERED: PowerPoint on the web (2026-08-04) said yes, and read the flag back as false. The negative is host-specific; the workaround stays because the host it was written for is real too.",
   "load-id-populates-isnullobject":
@@ -1077,7 +1077,7 @@ const WHAT_IT_MEANS = {
   "getitemat-past-end":
     "Nothing in this repo currently depends on the answer — it is here to find out before something does.",
   "untrack-available":
-    "The fake does not implement `untrack`, so every `untrack()` call in `powerpoint.ts` is a no-op under test and the proxy-release path is entirely unexercised. A real host saying 'yes' does not fix that; it means the path is real and still untested.",
+    "The fake does not implement `untrack`, so every `untrack()` call in `src/render/` is a no-op under test and the proxy-release path is entirely unexercised. A real host saying 'yes' does not fix that; it means the path is real and still untested.",
 };
 
 /**

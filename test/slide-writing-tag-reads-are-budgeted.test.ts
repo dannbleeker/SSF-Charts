@@ -1,15 +1,13 @@
 /**
- * TWO READS OVER MANY SHAPES MOVED EVERY TAG VALUE AT ONCE, WITH NO BUDGET.
+ * TWO READS OVER MANY SHAPES OF A SLIDE MOVED EVERY TAG VALUE AT ONCE, WITH NO BUDGET.
  *
  * A tag may hold 32 MiB and a host moves the whole value before its length is known. `chartPiecesLeft` asked the owner tag of
- * every engine-named shape (up to 2,000) in one sync and the parts list of every shape holding chart settings in another;
- * `removeOldChartIfBack` asked the owner tag of up to 200 shapes the deck's own parts list names in one. Both now go through
- * `readChartTagValues` under a budget, and a closed budget is the answer the read could not be made: false and "unknown".
+ * every engine-named shape (up to 2,000) in one sync and the parts list of every shape holding chart settings in another. Both now go through `readChartTagValues` under a budget, and a
+ * closed budget is the answer of a read that could not be made: false.
  * Counted by the characters a value load would have moved, never by the clock.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CHART_DRAW_TAG, CHART_OWNER_TAG, CHART_PARTS_TAG, CHART_TAG } from "../src/render/chart-tags";
-import { removeOldChartIfBack } from "../src/render/old-chart-back";
+import { CHART_OWNER_TAG, CHART_PARTS_TAG, CHART_TAG } from "../src/render/chart-tags";
 import { chartPiecesLeft } from "../src/render/pieces-left";
 
 const MIB = 1024 * 1024;
@@ -114,27 +112,5 @@ describe("chartPiecesLeft", () => {
     host(Array.from({ length: 100 }, (_, i) => shape(`bar-${i}`, { [CHART_OWNER_TAG]: "1".repeat(MIB) })));
     expect(await chartPiecesLeft(gone)).toBe(false);
     expect(moved).toBeLessThanOrEqual(5 * MIB);
-  });
-});
-
-describe("removeOldChartIfBack", () => {
-  const ids = Array.from({ length: 200 }, (_, i) => `bar-${i}`);
-  const old = { slideId: "s1", shapeId: "gone", nonce: "n1", partIds: ids };
-
-  it("control: the owned parts of an old chart that came back are taken out with it", async () => {
-    const parts = ids.map((id) => shape(id, { [CHART_OWNER_TAG]: "gone:n1" }));
-    const anchor = shape("gone", { [CHART_DRAW_TAG]: "n1" });
-    host([anchor, ...parts]);
-    expect(await removeOldChartIfBack(old)).toBe("removed");
-    expect(parts.every((p) => p.deleted)).toBe(true);
-  });
-
-  it("stops asking the owner tags the deck's list names once the budget has closed, and says unknown", async () => {
-    const parts = ids.map((id) => shape(id, { [CHART_OWNER_TAG]: "1".repeat(MIB) }));
-    const anchor = shape("gone", { [CHART_DRAW_TAG]: "n1" });
-    host([anchor, ...parts]);
-    expect(await removeOldChartIfBack(old)).toBe("unknown");
-    expect(moved).toBeLessThanOrEqual(5 * MIB);
-    expect(anchor.deleted).toBe(false);
   });
 });

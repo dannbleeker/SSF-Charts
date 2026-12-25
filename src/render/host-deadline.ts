@@ -3,7 +3,7 @@
  */
 import { trace } from "../core/trace";
 import { errorText } from "./office-error-text";
-import { resetHostFriction, shapesDrawnOnSlide, slideDrawRate, slidesWithALostChart } from "./run-state";
+import { resetHostFriction, shapesDrawnOnSlide, slideDrawRate } from "./run-state";
 import { BATCH_TIMEOUT_MS, READBACK_TIMEOUT_MS } from "./host-timing";
 import { ppRun, step, syncsOf, syncsPerContext } from "./host-run";
 import { creditedTimer, waitCredit } from "./view-settle";
@@ -229,7 +229,6 @@ export function _resetStallContextForTest(): void {
   lastStall = null;
   shapesDrawnOnSlide.clear();
   slideDrawRate.clear();
-  slidesWithALostChart.clear();
   resetHostFriction();
 }
 
@@ -472,10 +471,8 @@ export function joinSentences(message: string, sentence: string): string {
  * can lose changes it had already acknowledged and a crashed page does not come back by itself, so the slide has to be looked at
  * after a refresh.
  *
- * WHO SAYS IT. An Insert adds it to its error (`insert-chart.ts`); an Update, Explode or Same Scale that timed out AFTER it deleted
- * something says it through the wreckage sentences (`UpdateWreckage.hostTimedOut`); and any other action that failed on a timeout, an
- * Update, Explode, Same Scale or Edit that timed out BEFORE it deleted anything included, gets it from `guard`
- * (`addStalledHelpOnce`, which leaves a note that already ends with it alone). The pane says the same words through `t()`
+ * WHO SAYS IT. An Insert adds it to its error (`insert-chart.ts`); any other action that failed on a timeout, an
+ * Update, Explode, Same Scale or Edit, gets it from `guard` (`addStalledHelpOnce`, which leaves a note that already ends with it alone). The pane says the same words through `t()`
  * (`hostStalledHelp`); `test/failed-redraw-after-a-stall-rereads-the-slide.test.ts` holds the two equal and
  * `test/timeout-before-a-delete-says-what-helps.test.ts` holds the early timeouts.
  */

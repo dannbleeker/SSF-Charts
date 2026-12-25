@@ -523,28 +523,6 @@ describe("an update that throws after its delete", () => {
     return deck;
   }
 
-  it("lets go of the target it destroyed, as a Stop does", async () => {
-    const raster = failingRaster();
-    try {
-      await crowdedSlide();
-      // The renderer's own marker for "the old chart's delete has committed".
-      hold.updateAnswer = () => {
-        throw Object.assign(new Error("PowerPoint did not respond while drawing shapes 1-10"), {
-          __powerchartWreckage: { slideId: "s1", at: { left: 40, top: 50 }, strayIds: [] },
-        });
-      };
-      typeTitle("A edited");
-      $("insert").click();
-      await idle("the failed update to settle");
-      expect(noteText()).toMatch(/^Failed:/);
-      expect($("insert").textContent, "the pane still points an Update at the shape that update deleted").toBe(
-        "Insert into slide",
-      );
-    } finally {
-      raster.restore();
-    }
-  });
-
   it("keeps the target when the host refused before touching the chart", async () => {
     const raster = failingRaster();
     try {
@@ -1066,28 +1044,6 @@ describe("KILLED-stop — Stop during an Update", () => {
       expect($("insert").textContent, "the pane lost the chart it still holds").toBe("Update chart");
     });
   }
-
-  it("says so when a Stop took the chart an auto-update was rewriting", async () => {
-    // An auto-update is not a guarded action, so its stop used to be silent — the
-    // right call for a stop that cost nothing, and a chart that vanished with no
-    // word said for one that took it.
-    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
-    await bootPane();
-    userSelects(deck, "s1", deck.ids[0]);
-    await loadSelected("A");
-    await tickAutoUpdate();
-    hold.updateAnswer = () => {
-      throw Object.assign(new Error("Stopped."), {
-        __powerchartStopped: true,
-        __powerchartWreckage: { slideId: "s1", at: { left: 40, top: 50 }, strayIds: [] },
-      });
-    };
-    typeTitle("A edited");
-    await until("the auto-update to write", () => hold.updates.length === 1, 4000);
-    await until("the pane to say the chart was removed", () => /removed/.test(noteText()));
-    expect(noteText()).toMatch(/Ctrl\+Z/);
-    expect($("insert").textContent, "the pane still points an Update at the removed chart").toBe("Insert into slide");
-  });
 
   it("still says a stop that landed before anything was deleted kept the chart, and keeps its target", async () => {
     // The old wording is TRUE here, and so is the target: the stop took effect

@@ -1214,7 +1214,7 @@ if (isMain(import.meta.url, process.argv[1])) {
     //     `Title 1`, `Subtitle 2`            3 rounds   layout placeholders
     //     `PowerChart` + `category-0`, …     1 round    round 449, the real thing
     //
-    // `PowerChart` is `GROUP_NAME` in `powerpoint.ts` and is used there as a
+    // `PowerChart` is `GROUP_NAME` in `chart-tags.ts` and is used there as a
     // LOOKUP KEY, so a grouped chart is ONE shape by that name — and eight
     // grouped charts on one slide count eight, exactly like one chart that
     // failed to group. The comment above assumed only the failure could reach

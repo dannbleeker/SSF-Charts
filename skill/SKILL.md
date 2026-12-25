@@ -180,7 +180,8 @@ drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing
 Decorations (INSIDE the `decorations` object): `totals`, `cagr {from,to}`,
 `difference {from,to,series?,fromValueLine?}`, `valueLines`, `labelContent`,
 `connectors` (segment-boundary lines between stacked columns),
-`callouts` (speech-bubble comments), `bands` (shaded background regions),
+`callouts` (speech-bubble comments), `bands` (shaded background regions;
+`valueLines` and y bands draw nothing, silently, on 100% stacked, Marimekko, pie and some other kinds — reference.md lists which),
 `hundredPercentNote`, `stepped` (line/area staircase), `smooth` (line
 curves), `bridgeGaps` (line across nulls), `trajectory` (scatter/bubble trail),
 `summaryBars` (gantt sections), `radarBand` (radar peer range). These go at the
