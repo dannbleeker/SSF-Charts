@@ -1,5 +1,6 @@
 import { buildPaneScene } from "./guarded-build";
 import { carriedRowRoles } from "../core/chart";
+import { BAND_ROW } from "../core/layout/line-draw";
 import { clipDeckText } from "../core/deck-text";
 import { tilemapUnmatched } from "../core/layout/tilemap-layouts";
 import { PALETTES } from "../core/style";
@@ -109,6 +110,9 @@ export function syncCarriedRowHint(): void {
   if (!el) return;
   const names = seriesNamesOf(state.sheet);
   const roles = carriedRowRoles(state.kind, names);
+  // Only a line chart shades the band, and only from both rows: an area chart (or a lone row) takes them out and draws nothing.
+  const bounds = names.map((n) => BAND_ROW.exec(n.trim())?.[1]?.toLowerCase());
+  const bandDrawn = state.kind === "line" && bounds.includes("low") && bounds.includes("high");
   const text = names
     .flatMap((name, i) => {
       if (roles[i] === "error")
@@ -122,6 +126,13 @@ export function syncCarriedRowHint(): void {
           t('The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.', {
             name: name.trim(),
           }),
+        ];
+      if (roles[i] === "band" && !bandDrawn)
+        return [
+          t(
+            'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.',
+            { name: name.trim() },
+          ),
         ];
       return [];
     })

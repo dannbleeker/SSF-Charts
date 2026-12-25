@@ -675,6 +675,8 @@ export const EN = {
     'The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.',
   'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.':
     'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.',
+  'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.':
+    'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.',
   "Theme unavailable": "Theme unavailable",
   // Insert-phase words (the {phase} fill above).
   "opening PowerPoint…": "opening PowerPoint…",
