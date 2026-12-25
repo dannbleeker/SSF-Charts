@@ -580,7 +580,7 @@ export function rawCellValue(raw: string): { n: number; date: boolean } {
  * `Date.parse` reads it.
  */
 const NUMERIC_DATE =
-  /^(?:\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{4}\. ?\d{1,2}\. ?\d{1,2}\.?|\d{1,2}(?:([-/.]) ?\d{1,2}\1 ?\d{2,4}|\s\d{1,2}\s\d{4})|\d{1,2}[-/.]\d{4})(?: \d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[+-]\d{2}:?\d{2})?)?$/;
+  /^(?:\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{4}\. ?\d{1,2}\. ?\d{1,2}\.?|\d{4} \d{1,2} \d{1,2}|\d{1,2}(?:([-/.]) ?\d{1,2}\1 ?\d{2,4}|\s\d{1,2}\s\d{4})|\d{1,2}[-/.]\d{4})(?: \d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[+-]\d{2}:?\d{2})?)?$/;
 
 /** Text with a letter in it names a month, a weekday or a zone and is judged by `parseDateToken`'s own word list. */
 function mayBeDate(raw: string): boolean {
