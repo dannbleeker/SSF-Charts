@@ -704,13 +704,12 @@ export const LINE_LABEL_LIFT = 1.35;
 
 /**
  * How far right of the plot the series names start when the difference arrow stands past the last category of a
- * line, area or combo chart: the arrow is 10 pt out, its caption beside it, and the names come after both.
- * Nothing for any chart without that arrow or without those names.
+ * line or area chart: the arrow is 10 pt out, its caption beside it, and the names come after both. Nothing for a chart without
+ * that arrow or those names, and nothing for columns and combos, whose arrow stands inside the plot.
  */
 export function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
   const d = decor.difference;
-  const upright = cfg.kind === "line" || cfg.kind === "area" || cfg.kind === "combo";
-  if (!d || !decor.seriesLabels || !upright || cfg.horizontal) return 0;
+  if (!d || !decor.seriesLabels || cfg.horizontal || (cfg.kind !== "line" && cfg.kind !== "area")) return 0;
   if (Math.max(d.from, d.to) < cfg.data.categories.length - 1) return 0;
   return 13 + textWidth("+000%", style.fontSize, true) + 2;
 }

@@ -66,8 +66,7 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
       if (own.x - dx >= s0) at.push({ x: own.x - dx, y: own.y });
     }
     for (let d = h / 4; d <= h * 3; d += h / 4) at.push({ x: own.x, y: own.y + d });
-  }
-  if (line?.kind === "line") {
+  } else {
     const mid = (tail + tip) / 2;
     const step = h / 4;
     const reach = Math.max(0, (hi - lo - h) / 2);
