@@ -27,6 +27,7 @@
 import { spawnSync } from "child_process";
 import { readFileSync, existsSync, rmSync } from "fs";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 // Its own line: the grouped-import trap is documented in test/triage.test.ts and
 // has been paid for four times.
 import { RECEIPT_PATH } from "./round.mjs";
@@ -243,10 +244,14 @@ export function nextStep({ exitCode, receipt, gateStatus }) {
 }
 
 if (isMain(import.meta.url, process.argv[1])) {
-  const dirArg = process.argv.indexOf("--dir");
-  const dir = dirArg === -1 ? ".pw-session" : process.argv[dirArg + 1];
-  const retryArg = process.argv.indexOf("--retry");
-  const retry = retryArg === -1 ? "6" : process.argv[retryArg + 1];
+  // Read first: `--help` or a typo must exit before a round starts.
+  const { flags } = readArgs(process.argv.slice(2), {
+    usage: "usage: node scripts/cycle.mjs [--dir <session folder>] [--retry <n>]",
+    flags: { "--dir": true, "--retry": true },
+    max: 0,
+  });
+  const dir = flags["--dir"] ?? ".pw-session";
+  const retry = flags["--retry"] ?? "6";
   const plan = cyclePlan({
     wide: process.env.PW_DECK_16_9 ?? undefined,
     tall: process.env.PW_DECK_4_3 ?? undefined,

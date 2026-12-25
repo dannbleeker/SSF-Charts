@@ -13,6 +13,8 @@
  * path segment. Override with PAGES_ORIGIN if the host ever changes.
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 const DEV_ORIGIN = "https://localhost:3000";
 const PAGES_ORIGIN = (process.env.PAGES_ORIGIN ?? "https://ssf-chart.struktureretsundfornuft.dk").replace(/\/$/, "");
@@ -65,63 +67,75 @@ export function harnessManifest(xml) {
   return xml.replace(/DefaultValue="([^"]*taskpane\.html[^"]*)"/g, (_m, url) => `DefaultValue="${withHarness(url)}"`);
 }
 
-const check = process.argv.includes("--check");
-let stale = false;
+/** Write the manifests, or with `check` say which are stale and exit 1. */
+function build(check) {
+  let stale = false;
 
-for (const [dev, prod] of PAIRS) {
-  const src = readFileSync(dev, "utf8");
-  if (!src.includes(DEV_ORIGIN)) {
-    throw new Error(`${dev} has no ${DEV_ORIGIN} origin to rewrite — did the dev manifest change shape?`);
-  }
-  const out = src.replaceAll(DEV_ORIGIN, PAGES_ORIGIN);
-  if (out.includes(DEV_ORIGIN)) throw new Error(`${dev}: dev origin survived the swap`);
-  if (check) {
-    let current = null;
-    try {
-      current = readFileSync(prod, "utf8");
-    } catch {
-      /* missing → stale */
+  for (const [dev, prod] of PAIRS) {
+    const src = readFileSync(dev, "utf8");
+    if (!src.includes(DEV_ORIGIN)) {
+      throw new Error(`${dev} has no ${DEV_ORIGIN} origin to rewrite — did the dev manifest change shape?`);
     }
-    if (current !== out) {
-      stale = true;
-      console.error(`${prod} is stale — run \`npm run build:manifest\` and commit it`);
+    const out = src.replaceAll(DEV_ORIGIN, PAGES_ORIGIN);
+    if (out.includes(DEV_ORIGIN)) throw new Error(`${dev}: dev origin survived the swap`);
+    if (check) {
+      let current = null;
+      try {
+        current = readFileSync(prod, "utf8");
+      } catch {
+        /* missing → stale */
+      }
+      if (current !== out) {
+        stale = true;
+        console.error(`${prod} is stale — run \`npm run build:manifest\` and commit it`);
+      } else {
+        console.log(`${prod} is current`);
+      }
     } else {
-      console.log(`${prod} is current`);
+      writeFileSync(prod, out);
+      console.log(`wrote ${prod} → ${PAGES_ORIGIN}`);
     }
-  } else {
-    writeFileSync(prod, out);
-    console.log(`wrote ${prod} → ${PAGES_ORIGIN}`);
   }
+
+  // THE HARNESS MANIFEST, derived from the PROD one rather than from `manifest.xml`
+  // — so it can never drift from what ships in anything but the one parameter, and
+  // so it points at the deployed origin the driver already refuses to disagree with.
+  {
+    const src = readFileSync(HARNESS_FROM, "utf8");
+    const out = harnessManifest(src);
+    if (out === src) {
+      throw new Error(
+        `${HARNESS_FROM}: no taskpane.html URL took the harness parameter — did the manifest change shape?`,
+      );
+    }
+    if (check) {
+      let current = null;
+      try {
+        current = readFileSync(HARNESS_OUT, "utf8");
+      } catch {
+        /* missing → stale */
+      }
+      if (current !== out) {
+        stale = true;
+        console.error(`${HARNESS_OUT} is stale — run \`npm run build:manifest\` and commit it`);
+      } else {
+        console.log(`${HARNESS_OUT} is current`);
+      }
+    } else {
+      writeFileSync(HARNESS_OUT, out);
+      console.log(`wrote ${HARNESS_OUT} → every taskpane.html URL carries ?harness=1`);
+    }
+  }
+
+  if (check && stale) process.exit(1);
 }
 
-// THE HARNESS MANIFEST, derived from the PROD one rather than from `manifest.xml`
-// — so it can never drift from what ships in anything but the one parameter, and
-// so it points at the deployed origin the driver already refuses to disagree with.
-{
-  const src = readFileSync(HARNESS_FROM, "utf8");
-  const out = harnessManifest(src);
-  if (out === src) {
-    throw new Error(
-      `${HARNESS_FROM}: no taskpane.html URL took the harness parameter — did the manifest change shape?`,
-    );
-  }
-  if (check) {
-    let current = null;
-    try {
-      current = readFileSync(HARNESS_OUT, "utf8");
-    } catch {
-      /* missing → stale */
-    }
-    if (current !== out) {
-      stale = true;
-      console.error(`${HARNESS_OUT} is stale — run \`npm run build:manifest\` and commit it`);
-    } else {
-      console.log(`${HARNESS_OUT} is current`);
-    }
-  } else {
-    writeFileSync(HARNESS_OUT, out);
-    console.log(`wrote ${HARNESS_OUT} → every taskpane.html URL carries ?harness=1`);
-  }
+// Only when run directly: a test imports `harnessManifest` from here, and importing must not write the manifests.
+if (isMain(import.meta.url, process.argv[1])) {
+  const { flags } = readArgs(process.argv.slice(2), {
+    usage: "usage: node scripts/build-manifest.mjs [--check]",
+    flags: { "--check": false },
+    max: 0,
+  });
+  build(flags["--check"] === true);
 }
-
-if (check && stale) process.exit(1);

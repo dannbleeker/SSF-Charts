@@ -4167,7 +4167,10 @@ if (invokedDirectly) {
     usage: USAGE,
     flags: { "--all": false, "--json": false },
   });
-  const deckPath = paths.find((p) => p.endsWith(".pptx"));
+  const isDeck = (p) => /\.pptx$/i.test(p);
+  const deckPath = paths.find(isDeck);
+  // Neither a deck, a run log nor a folder: said below, not dropped without a word.
+  const unusable = [];
   // A DIRECTORY expands to the rounds inside it, which is how `npm run rounds`
   // stays correct as the archive grows. The obvious alternative — listing the
   // files in package.json, or `rounds/*.json` — fails twice over: the list has
@@ -4181,6 +4184,7 @@ if (invokedDirectly) {
     try {
       entries = readdirSync(p);
     } catch {
+      if (!isDeck(p)) unusable.push(p);
       return [];
     }
     // ROUNDS ONLY — `NNN-<build>.json`, the naming `test/rounds.test.ts`
@@ -4216,6 +4220,8 @@ if (invokedDirectly) {
    */
   const namedDirectly = paths.some((p) => p.endsWith(".json"));
   const logPath = namedDirectly ? logPaths[0] : logPaths[logPaths.length - 1];
+  if (unusable.length)
+    console.error(`not a .json run log, a .pptx deck or a folder, and left out: ${unusable.join(", ")}`);
   if (!logPath) {
     console.error(USAGE);
     process.exit(2);
