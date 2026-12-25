@@ -465,6 +465,8 @@ export const EN = {
     "{n} other old shapes could not be identified and were left on the slide.",
   "1 other old shape could not be identified and was left on the slide.":
     "1 other old shape could not be identified and was left on the slide.",
+  "At least 1 other old shape could not be identified and was left on the slide, and there may be more — check the slide.":
+    "At least 1 other old shape could not be identified and was left on the slide, and there may be more — check the slide.",
   "At least {n} other old shapes could not be identified and were left on the slide, and there may be more — check the slide.":
     "At least {n} other old shapes could not be identified and were left on the slide, and there may be more — check the slide.",
   "PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide.":
@@ -493,6 +495,8 @@ export const EN = {
     "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.",
   "PowerPoint refused the picture, so it was drawn as shapes instead.":
     "PowerPoint refused the picture, so it was drawn as shapes instead.",
+  "PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.":
+    "PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.",
   "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.":
     "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.",
   "A blank slide the add-in used while drawing could not be removed; delete it by hand.":

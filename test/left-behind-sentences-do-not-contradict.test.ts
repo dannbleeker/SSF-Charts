@@ -110,6 +110,11 @@ describe("shapesLeftIn over a deck-wide run", () => {
     expect(said).toMatch(/At least 2 other old shapes/);
     expect(said).not.toMatch(/could not be counted/);
   });
+  it("one old shape with 'there may be more' is singular", () => {
+    const said = shapesLeftIn([{ leftKept: 1, leftBehindUnknown: true }]);
+    expect(said).toMatch(/At least 1 other old shape could not be identified and was left/);
+    expect(said).not.toMatch(/1 other old shapes/);
+  });
   it("CONTROL: two different charts keep a sentence each", () => {
     expect(shapesLeftIn([{ leftBehind: 3 }, { leftBehindUnknown: true }])).toMatch(
       /3 other old shapes.*Other old shapes could not be counted/,

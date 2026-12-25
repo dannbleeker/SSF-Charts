@@ -307,10 +307,14 @@ function shapesLeft(
   const more = !!next.leftBehindUnknown && !next.oldUnconfirmed && !ofSeveralCharts;
   if (left && more)
     said.push(
-      t(
-        "At least {n} other old shapes could not be identified and were left on the slide, and there may be more — check the slide.",
-        { n: left },
-      ),
+      left === 1
+        ? t(
+            "At least 1 other old shape could not be identified and was left on the slide, and there may be more — check the slide.",
+          )
+        : t(
+            "At least {n} other old shapes could not be identified and were left on the slide, and there may be more — check the slide.",
+            { n: left },
+          ),
     );
   else if (left)
     said.push(
