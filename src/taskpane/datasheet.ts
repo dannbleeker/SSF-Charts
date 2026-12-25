@@ -281,7 +281,7 @@ function focusCell(host: HTMLElement, row: number, col: number) {
   }
 }
 
-/** Excel-style navigation: Enter ↓, arrows move at the text boundaries. */
+/** Excel-style navigation: Enter ↓, Shift+Enter ↑, arrows move at the text boundaries. */
 function handleNav(
   host: HTMLElement,
   shown: { rows: number; cols: number },
@@ -296,13 +296,18 @@ function handleNav(
   // already ended by the time keydown fires. Moving the cell here took the person out
   // of the box mid-word and left the candidate window open over the wrong cell.
   if (isImeKey(e)) return;
+  // Ctrl, Alt or Meta with a key, and Shift with an arrow (a selection), are the input's own: the caret moves, the browser's shortcuts run.
+  if (e.ctrlKey || e.altKey || e.metaKey || (e.shiftKey && e.key !== "Enter")) return;
   const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
   const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
   const move = (r: number, c: number) => {
     e.preventDefault();
     focusCell(host, r, c);
   };
-  if (e.key === "Enter" || e.key === "ArrowDown") {
+  if (e.key === "Enter" && e.shiftKey) {
+    // As in Excel, Shift+Enter goes up.
+    if (ri > 0) move(ri - 1, ci);
+  } else if (e.key === "Enter" || e.key === "ArrowDown") {
     if (ri < shown.rows - 1) move(ri + 1, ci);
   } else if (e.key === "ArrowUp") {
     if (ri > 0) move(ri - 1, ci);
