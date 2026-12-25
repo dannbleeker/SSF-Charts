@@ -273,8 +273,47 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
       if (!clear) node.y = startY;
       box = tightBox(node);
     }
+    if (!clear && node.name === "cagr-label") {
+      const arrow = nodes.find((n) => n.kind === "line" && n.name === "cagr-line");
+      if (arrow?.kind === "line" && alongArrow(node, arrow, settled, canvasH)) box = tightBox(node);
+    }
     settled.insert(box, box);
   }
+}
+
+/**
+ * The growth caption's last resort: a place of its own along its arrow, above it or below, before it stands on a
+ * number. It keeps the distance it has from the arrow and slides to the nearest spot, along the slope, that is clear
+ * of everything settled and of the arrow itself. Moves the node and answers true when it found one.
+ */
+function alongArrow(node: TextNode, arrow: LineNode, settled: BoxHash<Box>, canvasH?: number): boolean {
+  const home = tightBox(node);
+  const run = arrow.x2 - arrow.x1;
+  if (!run) return false;
+  const yAt = (x: number) => arrow.y1 + ((arrow.y2 - arrow.y1) * (x - arrow.x1)) / run;
+  const lo = Math.min(arrow.x1, arrow.x2) + home.w / 2;
+  const hi = Math.max(arrow.x1, arrow.x2) - home.w / 2;
+  const homeX = home.x + home.w / 2;
+  const gap = Math.max(2, Math.abs(yAt(homeX) - (home.y + home.h)));
+  const step = node.fontSize * 0.75;
+  for (let k = 0; k <= 400; k++) {
+    for (const sign of k ? [1, -1] : [1]) {
+      const cx = homeX + sign * k * step;
+      if (cx < lo || cx > hi) continue;
+      for (const top of [yAt(cx) - gap - home.h, yAt(cx) + gap]) {
+        const cand = { x: cx - home.w / 2, y: top, w: home.w, h: home.h };
+        if (cand.y < 0 || (canvasH != null && cand.y + cand.h > canvasH)) continue;
+        const pad = { x: cand.x - 3, y: cand.y - 3, w: cand.w + 6, h: cand.h + 6 };
+        if (settled.some(cand, (o) => overlaps(cand, o)) || segmentHitsBox(arrow.x1, arrow.y1, arrow.x2, arrow.y2, pad))
+          continue;
+        node.x += cand.x - home.x;
+        node.y += cand.y - home.y;
+        return true;
+      }
+    }
+    if (homeX + k * step > hi && homeX - k * step < lo) break;
+  }
+  return false;
 }
 
 /**
