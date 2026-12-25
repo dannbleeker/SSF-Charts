@@ -9,12 +9,16 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 76. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 77. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 77, the growth arrow.** Where a column between the arrow's ends is taller than they are, the chart is laid out once more with the room the arrow lacks, instead of the arrow being pushed in among the bars. On 3,196 random charts the arrow struck 155 bars where it struck 1,949. A chart with a set axis maximum keeps its plot. Test: `test/growth-arrow-lowers-past-labels.test.ts`.
+- **Round 77, other drawing.** A segment's number steps off a value line or difference level that runs through it. A Gantt bar's label keeps clear of the milestone at its end. Tests: `test/total-stands-clear-of-a-value-line.test.ts`, `test/gantt.test.ts`.
+- **Round 77, security.** A config at the size caps (callouts over thousands of categories, or thousands of points on one spot) could freeze the pane for 8 to 17 seconds; the work is now bounded. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
+- **Round 77, the pane and the Excel page.** A pasted column of long dates (Monday, January 5, 2026) stays one column. After an Update or Explode the view returns to the slide it was on also where PowerPoint names a selected slide without its suffix. A Same scale refused before it wrote anything says that nothing was changed. The Excel page's note lists labels as the chart shows them. Tests: `test/datasheet-paste-csv.test.ts`, `test/view-comes-back-when-the-host-keeps-the-old-selection.test.ts`.
 - **Round 76, drawing.** The growth arrow of a waterfall is no longer put down among the bars with its caption on one of them. A column total crossed by the dotted level of a difference arrow stands just over it. Tests: `test/growth-arrow-lowers-past-labels.test.ts`, `test/total-stands-clear-of-a-value-line.test.ts`.
 - **Round 76, the pane and the Excel page.** A failed Update that left shapes on the slide no longer says that nothing was changed. The Excel page's note about a missing header shows each value in its own cell's format (a percent could be 100 times off). Test: `test/excel-header-times-and-note-corner.test.ts`.
 - **Round 75, licences.** The published site carries the licence notices of the libraries it bundles (`third-party-notices.txt`), written by the build, which fails when a bundled package has no licence text. Test: `test/third-party-notices.test.ts`.
