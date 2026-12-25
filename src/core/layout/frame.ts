@@ -747,8 +747,12 @@ export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: Ch
   const arrows = cfg.kind === "stacked100" && !cfg.horizontal && decor.cagr;
   // A line's CAGR arrow also stands clear of the point labels over its two ends.
   const labelled = cfg.kind === "line" && !cfg.horizontal && decor.cagr && decor.segmentLabels;
+  // A Mekko's difference caption (no arrow is drawn) stands over its column's total: an untitled chart has no row above the totals for it.
+  const captionRow =
+    cfg.kind === "mekko" && !cfg.horizontal && decor.difference && !cfg.title ? style.fontSize * 1.3 : 0;
   return (
     band +
+    captionRow +
     (arrows ? style.fontSize * 1.4 + (decor.difference ? style.fontSize * 1.2 : 0) : 0) +
     (labelled ? style.fontSize * LINE_LABEL_LIFT : 0)
   );
