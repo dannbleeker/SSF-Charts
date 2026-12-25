@@ -87,4 +87,11 @@ describe("the difference caption", () => {
     const arrow = s.nodes.find((n) => n.name === "diff-line") as { x1: number };
     expect(caption(s)!.x).toBeCloseTo(arrow.x1 + 3, 6);
   });
+
+  it("a caption beside a short arrow stays there: its own arrow is no obstacle", () => {
+    const scene = buildChart(diff("line", 400, 260, 0, 1));
+    const arrow = scene.nodes.find((n) => n.kind === "line" && n.name === "diff-line");
+    if (arrow?.kind !== "line") throw new Error("no arrow");
+    expect(caption(scene)!.x).toBeCloseTo(arrow.x1 + 3, 5);
+  });
 });

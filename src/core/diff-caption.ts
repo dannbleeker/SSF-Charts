@@ -26,10 +26,9 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   const marks = dataMarks(nodes);
   const covering = new BoxHash<(typeof marks)[number]>(gridCellRobust(marks.map((m) => m.box)));
   for (const m of marks) covering.insert(m.box, m);
-  const arrows = nodes.filter(
-    (n) => n.kind === "line" && /^(?:cagr-line|diff-line|callout-tail-\d+)$/.test(n.name ?? ""),
-  );
-  const heads = nodes.filter((n) => n.kind === "arrowhead");
+  // Its own arrow is no obstacle: the caption stands three points beside it, as the layout puts it.
+  const arrows = nodes.filter((n) => n.kind === "line" && /^(?:cagr-line|callout-tail-\d+)$/.test(n.name ?? ""));
+  const heads = nodes.filter((n) => n.kind === "arrowhead" && n !== head);
 
   const struck = (b: Box) => {
     if (b.x < 0 || b.y < 0 || b.x + b.w > width || b.y + b.h > height) return true;
