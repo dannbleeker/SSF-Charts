@@ -181,11 +181,11 @@ if (!input) {
 const samePath = (a, b) =>
   process.platform === "win32" ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
 if (output.startsWith("-")) {
-  console.error(`"${output}" is not a file name — the output file is the second word, with no flag: node scripts/render-pptx.mjs charts.json deck.pptx`);
+  console.error(`"${plain(output)}" is not a file name — the output file is the second word, with no flag: node scripts/render-pptx.mjs charts.json deck.pptx`);
   process.exit(1);
 }
 if (samePath(input, output)) {
-  console.error(`the output is the input file (${input}), which would overwrite the config — name another file: node scripts/render-pptx.mjs charts.json deck.pptx`);
+  console.error(`the output is the input file (${plain(input)}), which would overwrite the config — name another file: node scripts/render-pptx.mjs charts.json deck.pptx`);
   process.exit(1);
 }
 
@@ -201,7 +201,7 @@ try {
   const text = readFileSync(input, "utf8");
   raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
 } catch (err) {
-  console.error(`couldn't read/parse ${input}: ${err?.message ?? err}`);
+  console.error(`couldn't read/parse ${plain(input)}: ${plain(err?.message ?? err)}`);
   process.exit(1);
 }
 // Accept one config or an array of them. A wrapper object like {"charts":[…]} or
@@ -217,7 +217,7 @@ if (!Array.isArray(raw) && !("kind" in raw) && !("data" in raw) && !("chapters" 
   const wrapped = Object.keys(raw).find((k) => Array.isArray(raw[k]));
   console.error(
     wrapped
-      ? `expected a ChartConfig or an array — did you mean the "${wrapped}" array inside this object?`
+      ? `expected a ChartConfig or an array — did you mean the "${plain(wrapped)}" array inside this object?`
       : "expected a ChartConfig (with a kind/data) or an array of them",
   );
   process.exit(1);
@@ -258,6 +258,23 @@ const isAgenda = (cfg) => !!cfg && cfg.kind === "agenda";
 
 // BEGIN shared with the other render script: one block, word for word the same in scripts/render-batch.mjs (shipped as
 // render-svg.mjs) and skill/scripts/render-pptx.mjs, because render-svg.mjs travels alone. test/skill-scripts-shared-block.test.ts holds them to it.
+
+/**
+ * Text out of the input, made safe to print on a terminal: JSON.stringify escapes U+0000 to U+001F only, so the rest of the C0/C1
+ * controls (U+009B is an 8-bit CSI), the line and paragraph separators and the direction marks and overrides are written out as \uXXXX.
+ */
+function plain(text) {
+  return String(text).replace(
+    // The controls are the point of the pattern.
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
+    (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+  );
+}
+/** A value from the input, quoted as JSON and cut to `max` characters, for a note. */
+function quoted(value, max = Infinity) {
+  return plain(JSON.stringify(value)?.slice(0, max));
+}
 
 /** Words people write for a kind this engine spells otherwise: the kind, and the option that makes it the right chart. */
 const KIND_ALIASES = new Map([
@@ -325,10 +342,10 @@ function kindProblem(cfg) {
   const list = `known kinds: ${known.join(", ")}, agenda`;
   const kind = cfg?.kind;
   if (kind === undefined) return `no "kind" — set one of the ${list}`;
-  if (typeof kind !== "string") return `"kind" must be text, not ${JSON.stringify(kind)?.slice(0, 40)} — ${list}`;
+  if (typeof kind !== "string") return `"kind" must be text, not ${quoted(kind, 40)} — ${list}`;
   if (known.includes(kind)) return null;
   const hint = kindHint(known, kind);
-  return `"${kind.slice(0, 40)}" is not a chart kind${hint ? ` — did you mean ${hint}?` : ""} (${list})`;
+  return `"${plain(kind.slice(0, 40))}" is not a chart kind${hint ? ` — did you mean ${hint}?` : ""} (${list})`;
 }
 
 /** The engine's own rule for a value cell (src/core/chart.ts `cell`): a finite number, or a string that spells one in plain decimal or exponent syntax. */
@@ -362,7 +379,7 @@ function valueCells(cfg) {
     names: [],
     need: { read: 0, blank: 0, first: null },
   };
-  const quote = (v) => JSON.stringify(v)?.slice(0, 40);
+  const quote = (v) => quoted(v, 40);
   const add = (target, ok, what, place) => {
     if (ok) target.read++;
     else {
@@ -417,7 +434,7 @@ function valueProblem(cfg) {
         fatal: `a gantt needs series named Start and End (or Milestone), and none of its series is: ${
           seen.names
             .slice(0, 5)
-            .map((n) => JSON.stringify(n.slice(0, 30)))
+            .map((n) => quoted(n.slice(0, 30)))
             .join(", ") || "no series with a name"
         } — see reference.md for the row names`,
       };
@@ -439,13 +456,13 @@ function chapterProblem(chapters) {
   if (chapters === undefined)
     return `the agenda has no "chapters" — add a list such as "chapters": ["Findings", "Next steps"] (check how the key is spelled)`;
   if (!Array.isArray(chapters))
-    return `"chapters" is ${JSON.stringify(chapters)?.slice(0, 40)}, not a list — write it as a list of strings such as ["Findings", "Next steps"]`;
+    return `"chapters" is ${quoted(chapters, 40)}, not a list — write it as a list of strings such as ["Findings", "Next steps"]`;
   if (!chapters.length)
     return `the agenda has no chapters: "chapters" is an empty list — write at least one, such as ["Findings"]`;
   for (let i = 0; i < Math.min(chapters.length, AGENDA_MAX_CHAPTERS); i++) {
     const c = chapters[i];
     if (typeof c === "string" || typeof c === "number") continue;
-    return `chapter ${i + 1} is ${JSON.stringify(c)?.slice(0, 40)}, not text — a chapter is a string such as "Findings"`;
+    return `chapter ${i + 1} is ${quoted(c, 40)}, not text — a chapter is a string such as "Findings"`;
   }
   return null;
 }
@@ -454,7 +471,7 @@ function highlightProblem(highlight, chapters) {
   if (highlight === undefined || highlight === null) return null;
   const last = Math.min(Array.isArray(chapters) ? chapters.length : 0, AGENDA_MAX_CHAPTERS) - 1;
   if (Number.isInteger(highlight) && highlight >= -1 && highlight <= last) return null;
-  return `highlight ${JSON.stringify(highlight)?.slice(0, 40)} would highlight nothing — use a whole number from -1 (no chapter highlighted) to ${last} (0 is the first chapter)`;
+  return `highlight ${quoted(highlight, 40)} would highlight nothing — use a whole number from -1 (no chapter highlighted) to ${last} (0 is the first chapter)`;
 }
 /** Which of a chart's text fields are an object or a list, so no text: the engine draws them blank. A note naming them, or null. */
 function textProblem(cfg) {
@@ -482,7 +499,7 @@ function tilemapProblem(cfg) {
     return null;
   }
   if (!names.length) return null;
-  const shown = names.slice(0, 3).map((n) => JSON.stringify(n.length > 24 ? n.slice(0, 23) + "…" : n));
+  const shown = names.slice(0, 3).map((n) => quoted(n.length > 24 ? n.slice(0, 23) + "…" : n));
   const more = names.length - shown.length;
   return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by US postal or ISO country code (UK and EL work), or by world region`;
 }
@@ -740,7 +757,7 @@ for (let i = 0; i < configs.length; i++) {
     // Exactly one slide per config, whichever half of the try failed.
     errorSlide(slide ?? deck.pres.addSlide(), i, err);
     // Listed one by one up to a point: thousands of identical lines would bury the sentence that ends a run.
-    if (failed <= 50) console.error(`chart ${i + 1}: ${err?.message ?? err}`);
+    if (failed <= 50) console.error(`chart ${i + 1}: ${plain(err?.message ?? err)}`);
     else if (failed === 51) console.error("more charts failed; their error slides name each one");
     // An error slide is not a chart: no group, nothing to re-edit.
     dressing.push({ group: false });
@@ -790,7 +807,7 @@ try {
       EACCES: "the file is read-only or locked — close it in PowerPoint, or write to another path",
       EBUSY: "the file is open in another program — close it in PowerPoint, or write to another path",
     }[err?.code] ?? String(err?.message ?? err);
-  console.error(`couldn't write ${output}: ${fix}${err?.code ? ` (${err.code})` : ""}`);
+  console.error(`couldn't write ${plain(output)}: ${plain(fix)}${err?.code ? ` (${err.code})` : ""}`);
   process.exit(1);
 }
 // A failed chart is an error slide, neither native shapes nor a picture, so it is in neither count.

@@ -42,4 +42,25 @@ describe("a tile map's unmatched categories are said in the pane", () => {
     await importConfig({ kind: "clustered", data: { categories: ["Germany"], series: [{ name: "S", values: [1] }] } });
     expect(hint().hidden).toBe(true);
   });
+
+  it("goes when the preview is paused for a large sheet, or could not be drawn: it would describe a preview that is not there", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { state } = await import("../src/taskpane/pane-state");
+    const { renderPreviewForEdit, drawPreview } = await import("../src/taskpane/preview");
+    await importConfig(tilemap(["DE", "Germany"]));
+    expect(hint().hidden).toBe(false);
+    const kept = state.sheet.cells;
+    state.sheet.cells = Array.from({ length: 41 }, () => Array.from({ length: 2441 }, () => "1"));
+    renderPreviewForEdit();
+    expect(hint().hidden, "paused").toBe(true);
+    expect(hint().textContent).toBe("");
+    state.sheet.cells = kept;
+    drawPreview();
+    expect(hint().hidden, "drawn again").toBe(false);
+    state.sheet.cells = null as never;
+    drawPreview();
+    expect($("preview").textContent, "precondition: the draw failed").toMatch(/Could not render/);
+    expect(hint().hidden, "could not be drawn").toBe(true);
+  });
 });

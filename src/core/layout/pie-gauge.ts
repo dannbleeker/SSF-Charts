@@ -1,11 +1,12 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
-import { MIN_LABEL_FS, footnoteH, titleHeight, titleInkBottom, titleNode } from "./frame";
+import { MIN_LABEL_FS, READABLE_FS, footnoteH, titleHeight, titleInkBottom, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
 import {
   clearDrawnLabels,
+  fitSliceLabel,
   isRightHalf,
   leaderNode,
   neighbourBudget,
@@ -179,14 +180,15 @@ interface GaugeLabel {
  * One slice's leader and name, or null when the name cannot be placed — in which
  * case NEITHER is drawn: a leader that points at nothing is a stub on the slide.
  *
- * FITTED TO THE ROOM BESIDE IT, then dropped.
+ * FITTED TO THE ROOM BESIDE IT, then cut, then dropped.
  *
  * A label runs away from the arc, so the room it has is the frame's edge on its
  * own side: the rest of the width is the arc's. It was clamped into the frame
  * instead, and a clamp cannot place a box wider than the room. It slid the label
  * back over the arc, and a left name and a right name that were each too wide
  * slid across the middle and were drawn through each other. Now the name is
- * shrunk to that room, to the floor, and goes if the floor will not do it — so a
+ * shrunk to that room, to the readable size, and below it the NAME is cut with an
+ * ellipsis and the percentage kept; it goes only if not even that fits — so a
  * left label stays left of the middle and a right one right of it, and the sides
  * never meet. The margin that sizes the arc is measured to make this room; it
  * only falls short on a chart too narrow to hold the names at all.
@@ -200,6 +202,8 @@ function gaugeSliceLabel(
   frame: GaugeFrame,
   totalBox: GaugeTotal["box"],
   label: string,
+  /** The label at size `f` in `room`: whole, or with the name cut short and the number kept; "" where not even that fits. */
+  fit: (f: number, room: number) => string,
   mid: number,
   /** The neighbour budget: the largest the label may be, or null when it is dropped. */
   budget: number | null,
@@ -216,9 +220,11 @@ function gaugeSliceLabel(
   const room = (rightHalf ? cfg.width - p.x : p.x) - 4;
   const top = titleInkBottom(cfg, style);
   let lf = Math.min(budget, (cfg.height - top) / GAUGE_LABEL_BOX);
-  while (lf > MIN_LABEL_FS && textWidth(label, lf) > room) lf -= 0.5;
-  if (lf < MIN_LABEL_FS || textWidth(label, lf) > room) return null;
-  const w = textWidth(label, lf) + 4;
+  const readable = Math.min(READABLE_FS, lf);
+  while (lf > readable && textWidth(label, lf) > room) lf = Math.max(readable, lf - 0.5);
+  const shown = fit(lf, room);
+  if (lf < MIN_LABEL_FS || !shown) return null;
+  const w = textWidth(shown, lf) + 4;
   // Both ends held inside the chart, exactly as the pie's own leaders are: a
   // pointer that is a little shorter still points.
   const leader = leaderNode(cfg, style, cx, cy, r + 1, r + fs * 0.65, mid, `leader-${name}`);
@@ -246,7 +252,7 @@ function gaugeSliceLabel(
     y: ly,
     w,
     h: lf * GAUGE_LABEL_BOX,
-    text: label,
+    text: shown,
     fontSize: lf,
     color: style.text,
     align: rightHalf ? "left" : "right",
@@ -256,6 +262,7 @@ function gaugeSliceLabel(
   const ring: RingLabel = {
     node,
     text: label,
+    clip: fit,
     inside: false,
     rightHalf,
     px: p.x,
@@ -317,7 +324,20 @@ export function layoutGauge(
       name: `slice-${c}`,
     });
     if (decor.segmentLabels) {
-      const l = gaugeSliceLabel(cfg, style, frame, centre.box, sliceLabel(v, c), angle + span / 2, gaugeFs[c], c, v);
+      const fit = (f: number, room: number) =>
+        fitSliceLabel(decor, data.categories[c], (n) => labelText(v, n), f, room);
+      const l = gaugeSliceLabel(
+        cfg,
+        style,
+        frame,
+        centre.box,
+        sliceLabel(v, c),
+        fit,
+        angle + span / 2,
+        gaugeFs[c],
+        c,
+        v,
+      );
       if (l) {
         nodes.push(l.leader, l.node);
         ringLabels.push(l.ring);

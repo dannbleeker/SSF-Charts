@@ -627,13 +627,13 @@ describe("combo — tightLabelPriority", () => {
   });
 
   it("defaults to keeping the columns: the totals stay, the colliding point labels go", () => {
-    const c = combo(80, 60);
+    const c = combo(80, 50);
     expect(named(c, /^total-/)).toHaveLength(4);
     expect(named(c, /^combo-label-/)).toEqual([]);
   });
 
   it('"line" reverses it — the point labels stay and the colliding totals go', () => {
-    const c = combo(80, 60, "line");
+    const c = combo(80, 50, "line");
     expect(named(c, /^combo-label-/)).toHaveLength(4);
     expect(named(c, /^total-/)).toEqual([]);
   });

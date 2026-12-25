@@ -149,7 +149,8 @@ export const EN = {
     "An agenda slide it may have added could not be told apart from yours and was left in the deck.",
   "Up to {n} agenda slides it may have added could not be told apart from yours and were left in the deck.":
     "Up to {n} agenda slides it may have added could not be told apart from yours and were left in the deck.",
-  "That chart is no longer on the slide — insert it again.": "That chart is no longer on the slide — insert it again.",
+  "That chart is no longer on the slide. If you undid the last update, select the chart on the slide and press Edit it. Otherwise insert it again.":
+    "That chart is no longer on the slide. If you undid the last update, select the chart on the slide and press Edit it. Otherwise insert it again.",
   "That chart is no longer on the slide, but loose chart shapes are. If you ungrouped it, its settings went with the group, and grouping the shapes again does not bring them back: delete its shapes before you insert it again.":
     "That chart is no longer on the slide, but loose chart shapes are. If you ungrouped it, its settings went with the group, and grouping the shapes again does not bring them back: delete its shapes before you insert it again.",
   "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.":
@@ -298,6 +299,9 @@ export const EN = {
     "A chart holds at most {maxSeries} series; nothing was added.",
   "A chart holds at most {maxCategories} categories; nothing was added.":
     "A chart holds at most {maxCategories} categories; nothing was added.",
+  // − Row or − Column with no cell chosen (datasheet.ts): a windowed sheet or a fresh grid has no cursor until one is clicked.
+  "Click a cell in the row to remove first.": "Click a cell in the row to remove first.",
+  "Click a cell in the column to remove first.": "Click a cell in the column to remove first.",
   // ⇄ Transpose refused (datasheet.ts): it would turn more categories into series than a chart holds.
   "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.":
     "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
@@ -628,7 +632,6 @@ export const EN = {
   // Explode.
   "Select an inserted chart first — Explode re-draws it as native shapes.":
     "Select an inserted chart first — Explode re-draws it as native shapes.",
-  "That chart is no longer on the slide.": "That chart is no longer on the slide.",
   "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane. Undo (Ctrl+Z) restores the picture.":
     "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane. Undo (Ctrl+Z) restores the picture.",
   "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track of them. Click the chart and press Edit it to carry on.":

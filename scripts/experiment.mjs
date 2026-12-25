@@ -19,6 +19,7 @@
 import { spawnSync } from "child_process";
 import { execFileSync } from "child_process";
 import { cli, refFor, recover, buildOf, refreshPane } from "./round.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 /** How long to wait for the pane to finish answering before giving up on it. */
 const ANSWER_BUDGET_MS = 90_000;
@@ -65,7 +66,9 @@ function askScript(id, budgetMs) {
 }
 
 async function main(argv) {
-  const id = argv[2] ?? "";
+  // Before the browser is touched: `--help` or a typo must not open the host.
+  const { files } = readArgs(argv.slice(2), { usage: "usage: node scripts/experiment.mjs [experiment-id]", max: 1 });
+  const id = files[0] ?? "";
   const sh = cli(spawnSync, process.cwd());
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let pane = refFor(sh, "Chart", /tab "Chart"/);

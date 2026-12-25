@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 64 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742 and #743; this page came on #731). Round 65, a bug hunt and security review, comes on `claude/hunt-65`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 65 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743 and #744; this page came on #731). Round 66, a bug hunt and security review, comes on `claude/hunt-66`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -25,7 +25,8 @@ Rounds 53 to 64 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 62:** 18 bugs, no security findings and 11 nits, merged in #741. The largest: where stacks stand side by side, growth arrows, the mean line, error bars and callouts follow the tallest stack; a slide somebody else adds while the pane adds its own keeps its title and text.
 - **Round 63:** 9 bugs, 1 security finding and 7 nits, merged in #742. The largest: a bridge whose first column is a total keeps it from open to update; a title or chart type out of a deck is cut where a note repeats it, so a made-up deck cannot freeze the pane.
 - **Round 64:** 11 bugs, no security findings and 15 nits, merged in #743. The largest: a chart ungrouped in PowerPoint is recognised at the next Update instead of being drawn twice; moved labels of a scatter chart follow their points when a column comes or goes.
-- **Round 65:** 10 bugs, no security findings and 14 nits, on `claude/hunt-65`. The largest: a tile map names the categories it cannot place; one long name no longer shrinks a radar or gauge to a dot; a moved scatter label follows its point while the sheet is typed in.
+- **Round 65:** 10 bugs, no security findings and 14 nits, merged in #744. The largest: a tile map names the categories it cannot place; one long name no longer shrinks a radar or gauge to a dot; a moved scatter label follows its point while the sheet is typed in.
+- **Round 66:** 9 bugs, 1 low security finding and 11 nits, on `claude/hunt-66`. The largest: the numbers of close lines no longer read as each other's; the line of a combo chart no longer runs through the column totals; a division by zero inside a formula is an error.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

@@ -487,6 +487,33 @@ export function leaderNode(
   return { kind: "line", x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: style.mutedText, strokeWidth: 0.75, name };
 }
 
+/**
+ * A slice label that fits `room` at size `lf`: the whole label, or with the NAME cut short and an ellipsis so that
+ * the number after it stays. The empty string where not even that fits, so that no label is drawn rather than one
+ * without its number. A label with no number in it is cut at its end, as ever. `textOf` spells the label for a name.
+ */
+export function fitSliceLabel(
+  decor: Decorations,
+  name: string,
+  textOf: (name: string) => string,
+  lf: number,
+  room: number,
+): string {
+  const full = textOf(name);
+  if (textWidth(full, lf) <= room) return full;
+  const content = decor.labelContent ?? ["category", "percent"];
+  if (!content.some((k) => k !== "category" && k !== "series") || !content.includes("category"))
+    return clipToWidth(full, lf, room);
+  const cut = (keep: number) => textOf(`${name.slice(0, keep).trimEnd()}…`);
+  let lo = -1;
+  for (let hi = name.length - 1; lo < hi;) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (textWidth(cut(mid), lf) <= room) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo >= 0 ? cut(lo) : "";
+}
+
 /** The label a slice gets — the same for the ring, the gauge and the breakout bar, so the fit measures the text that is drawn. */
 export function sliceLabeller(
   cfg: ChartConfig,

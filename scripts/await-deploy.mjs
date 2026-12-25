@@ -46,6 +46,7 @@
  */
 import { execFileSync } from "child_process";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 const POLL_MS = 15_000;
 
@@ -236,13 +237,22 @@ export async function awaitDeploy({
 }
 
 if (isMain(import.meta.url, process.argv[1])) {
-  const argv = process.argv.slice(2);
-  const at = argv.indexOf("--timeout-min");
+  const { flags } = readArgs(process.argv.slice(2), {
+    usage: "usage: node scripts/await-deploy.mjs [--timeout-min <minutes>]",
+    flags: { "--timeout-min": true },
+    max: 0,
+  });
+  if ("--timeout-min" in flags && !/^[1-9]\d*$/.test(flags["--timeout-min"])) {
+    console.error(
+      "--timeout-min needs a whole number of minutes, 1 or more\nusage: node scripts/await-deploy.mjs [--timeout-min <minutes>]",
+    );
+    process.exit(2);
+  }
   // THIRTY, not twenty. CI itself runs in three to four minutes, but GitHub can
   // leave a run uncreated for far longer — seventeen minutes on 2026-08-26 — and a
   // timeout tuned to the job rather than to the queue reports trouble that is not
   // there.
-  const minutes = at === -1 ? 30 : Number(argv[at + 1]) || 30;
+  const minutes = "--timeout-min" in flags ? Number(flags["--timeout-min"]) : 30;
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   process.exit(await awaitDeploy({ sha, minutes }));
 }

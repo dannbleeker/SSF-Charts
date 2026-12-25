@@ -52,6 +52,7 @@ import {
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 import { collectCrashEvidence } from "./crash-forensics.mjs";
 
 /**
@@ -4683,12 +4684,29 @@ function everyRoundEverFiled(dir) {
 
 if (isMain(import.meta.url, process.argv[1])) {
   const argv = process.argv.slice(2);
-  if (argv[0] === "--archive") {
-    if (!argv[1] || !existsSync(argv[1])) {
+  // Read first: `--help` or a typo must exit before a browser is opened or a round starts.
+  const { flags } = readArgs(argv, {
+    usage:
+      "usage: node scripts/round.mjs [--check] [--dir <session folder>] [--retry <n>] [--fresh] [--deep] [--wait-for-deploy]\n" +
+      "       node scripts/round.mjs --archive <ssf-charts-round.json>",
+    flags: {
+      "--check": false,
+      "--dir": true,
+      "--retry": true,
+      "--fresh": false,
+      "--deep": false,
+      "--wait-for-deploy": false,
+      "--archive": true,
+    },
+    max: 0,
+  });
+  if (flags["--archive"] !== undefined) {
+    const file = flags["--archive"];
+    if (!existsSync(file)) {
       console.error("usage: node scripts/round.mjs --archive <ssf-charts-round.json>");
       process.exit(2);
     }
-    console.log(`archived as rounds/${archive(argv[1], "rounds", readFileSync, writeFileSync, everyRoundEverFiled)}`);
+    console.log(`archived as rounds/${archive(file, "rounds", readFileSync, writeFileSync, everyRoundEverFiled)}`);
     process.exit(0);
   }
   process.exit(await main(argv));

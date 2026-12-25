@@ -6,8 +6,13 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { buildChart, sceneToSvg, sampleConfig, CHART_KINDS } from "../dist-lib/ssf-charts.js";
+import { readArgs } from "./cli-args.mjs";
 
-const outDir = process.argv[2] ?? "docs/gallery-svg";
+const { files } = readArgs(process.argv.slice(2), {
+  usage: "usage: node scripts/render-gallery.mjs [outDir]",
+  max: 1,
+});
+const outDir = files[0] ?? "docs/gallery-svg";
 mkdirSync(outDir, { recursive: true });
 for (const { kind } of CHART_KINDS) {
   const svg = sceneToSvg(buildChart(sampleConfig(kind)), { background: "#ffffff" });

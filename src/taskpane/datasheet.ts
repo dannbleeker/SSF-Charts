@@ -267,6 +267,70 @@ function relabelUnder(host: HTMLElement, cells: string[][], ri: number, ci: numb
   });
 }
 
+function focusCell(host: HTMLElement, row: number, col: number) {
+  const el = host.querySelector<HTMLInputElement>(`input[data-row="${row}"][data-col="${col}"]`);
+  if (el) {
+    el.focus();
+    el.select();
+  }
+}
+
+/** Excel-style navigation: Enter ↓, arrows move at the text boundaries. */
+function handleNav(
+  host: HTMLElement,
+  shown: { rows: number; cols: number },
+  e: KeyboardEvent,
+  ri: number,
+  ci: number,
+  input: HTMLInputElement,
+) {
+  // A KEY THAT BELONGS TO AN IME is not navigation. During a composition (Japanese,
+  // Chinese, Korean) Enter commits the text and the arrows pick a candidate; the
+  // browser reports that as `isComposing`, or as keyCode 229 where composition has
+  // already ended by the time keydown fires. Moving the cell here took the person out
+  // of the box mid-word and left the candidate window open over the wrong cell.
+  if (isImeKey(e)) return;
+  const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
+  const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+  const move = (r: number, c: number) => {
+    e.preventDefault();
+    focusCell(host, r, c);
+  };
+  if (e.key === "Enter" || e.key === "ArrowDown") {
+    if (ri < shown.rows - 1) move(ri + 1, ci);
+  } else if (e.key === "ArrowUp") {
+    if (ri > 0) move(ri - 1, ci);
+  } else if (e.key === "ArrowRight" && atEnd) {
+    if (ci < shown.cols - 1) move(ri, ci + 1);
+  } else if (e.key === "ArrowLeft" && atStart) {
+    if (ci > 0) move(ri, ci - 1);
+  }
+}
+
+/**
+ * "− Row" / "− Column" at the cursor: the cursor to keep, or null when nothing went. Removing the last row or column leaves
+ * it on the last one that is left (past the grid it was dropped, and every later press did nothing and said nothing). With no
+ * cursor it says what to do.
+ */
+function removeAtCursor(
+  cells: string[][],
+  cursor: { row: number; col: number } | null,
+  axis: "row" | "col",
+  onStructure: (change: SheetStructureChange) => void,
+  onNote: (message: string) => void,
+): { row: number; col: number } | null {
+  if (!cursor) {
+    onNote(axis === "row" ? "Click a cell in the row to remove first." : "Click a cell in the column to remove first.");
+    return null;
+  }
+  const done =
+    axis === "row" ? removeRow(cells, cursor.row, onStructure) : removeColumn(cells, cursor.col, onStructure);
+  if (!done) return null;
+  return axis === "row"
+    ? { ...cursor, row: Math.min(cursor.row, cells.length - 1) }
+    : { ...cursor, col: Math.min(cursor.col, cells[0].length - 1) };
+}
+
 /**
  * The part of `cells` the grid mounts, and its extent. Whatever handed the grid a sheet, it MOUNTS at most
  * MAX_SHEET_CELLS of it (a window from the top-left cell) and holds all of it: an edit lands on the same cell of
@@ -378,49 +442,18 @@ export function mountDatasheet(
    * "3 cells" two different keys, and neither would ever be translated.
    */
   onNote: (message: string, params?: Record<string, string | number>) => void = () => {},
+  /** Whether the owner follows which columns are scatter points (a nudge numbered among them); asked before every edit, since finding them reads the whole sheet. */
+  tracksPoints: () => boolean = () => true,
 ): { setSheet(next: SheetModel): void } {
   let model = sheet;
   /**
    * Last focused cell, so row/column operations act at the cursor. NULL when no mounted cell holds it: a new chart
    * was opened in a window, or the grid was rebuilt smaller than the cell the cursor was on. "− Row" / "− Column"
-   * then do nothing rather than delete a row or column the grid never showed.
+   * then say so rather than delete a row or column the grid never showed.
    */
   let cursor: { row: number; col: number } | null = { row: 1, col: 1 };
   /** The rows and columns of `model` the grid mounts: all of them unless the sheet is past the cell budget (a window). */
   let shown = { rows: 0, cols: 0 };
-
-  function focusCell(row: number, col: number) {
-    const el = host.querySelector<HTMLInputElement>(`input[data-row="${row}"][data-col="${col}"]`);
-    if (el) {
-      el.focus();
-      el.select();
-    }
-  }
-
-  /** Excel-style navigation: Enter ↓, arrows move at the text boundaries. */
-  function handleNav(e: KeyboardEvent, ri: number, ci: number, input: HTMLInputElement) {
-    // A KEY THAT BELONGS TO AN IME is not navigation. During a composition (Japanese,
-    // Chinese, Korean) Enter commits the text and the arrows pick a candidate; the
-    // browser reports that as `isComposing`, or as keyCode 229 where composition has
-    // already ended by the time keydown fires. Moving the cell here took the person out
-    // of the box mid-word and left the candidate window open over the wrong cell.
-    if (isImeKey(e)) return;
-    const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
-    const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
-    const move = (r: number, c: number) => {
-      e.preventDefault();
-      focusCell(r, c);
-    };
-    if (e.key === "Enter" || e.key === "ArrowDown") {
-      if (ri < shown.rows - 1) move(ri + 1, ci);
-    } else if (e.key === "ArrowUp") {
-      if (ri > 0) move(ri - 1, ci);
-    } else if (e.key === "ArrowRight" && atEnd) {
-      if (ci < shown.cols - 1) move(ri, ci + 1);
-    } else if (e.key === "ArrowLeft" && atStart) {
-      if (ci > 0) move(ri, ci - 1);
-    }
-  }
 
   function render() {
     // THE GRID IS REBUILT FROM SCRATCH, AND THE ELEMENT THE PERSON WAS ON GOES WITH
@@ -450,7 +483,7 @@ export function mountDatasheet(
         if (ri === 0 && ci === 0) input.disabled = true;
         input.setAttribute("aria-label", cellName(model.cells, ri, ci));
         input.addEventListener("input", () => {
-          editCell(model.cells, ri, ci, keptText(readBreaks(input.value), ri, ci), onStructure);
+          editCell(model.cells, ri, ci, keptText(readBreaks(input.value), ri, ci), onStructure, tracksPoints());
           if (ri === 0 || ci === 0) relabelUnder(host, model.cells, ri, ci);
           onChange(model, { row: ri, col: ci });
         });
@@ -465,7 +498,7 @@ export function mountDatasheet(
         input.addEventListener("focus", () => {
           cursor = { row: ri, col: ci };
         });
-        input.addEventListener("keydown", (e) => handleNav(e, ri, ci, input));
+        input.addEventListener("keydown", (e) => handleNav(host, shown, e, ri, ci, input));
         input.addEventListener("paste", (e) => handlePaste(e, ri, ci));
         td.appendChild(input);
         tr.appendChild(td);
@@ -497,18 +530,8 @@ export function mountDatasheet(
         onChange(model);
         focusColumnHeader(host, at);
       }),
-      button("− Row", () => {
-        if (cursor && removeRow(model.cells, cursor.row, onStructure)) {
-          render();
-          onChange(model);
-        }
-      }),
-      button("− Column", () => {
-        if (cursor && removeColumn(model.cells, cursor.col, onStructure)) {
-          render();
-          onChange(model);
-        }
-      }),
+      removeButton("− Row", "row"),
+      removeButton("− Column", "col"),
       button("⇄ Transpose", () => {
         // A transpose past what a chart holds would drop series without a word: refuse it. So is one of a sheet
         // that is only shown in part.
@@ -548,7 +571,12 @@ export function mountDatasheet(
     const namesBefore = seriesNamesOf(model);
     const firstCategory = model.cells[0]?.[1];
     // A block can blank an X or a Y, or fill one: the scatter labels are numbered among the points.
-    const converted = reportingPointFlips(model.cells, onStructure, () => pasteGrid(model.cells, grid, ri, ci));
+    const converted = reportingPointFlips(
+      model.cells,
+      onStructure,
+      () => pasteGrid(model.cells, grid, ri, ci),
+      tracksPoints(),
+    );
     reportRowFlips(was, model.cells, onStructure, namesBefore);
     // Another first category with its numbers is another table. The same one with new numbers, or its name alone, is not.
     if (ri === 0 && grid.length > 1 && model.cells[0]?.[1] !== firstCategory) onStructure({ kind: "replace" });
@@ -560,6 +588,16 @@ export function mountDatasheet(
     // their data and it has to be visible. The count is what makes it checkable:
     // it names how many cells moved, and they are all on screen.
     if (converted) onNote(...europeanNote(converted));
+  }
+
+  function removeButton(label: string, axis: "row" | "col"): HTMLButtonElement {
+    return button(label, () => {
+      const at = removeAtCursor(model.cells, cursor, axis, onStructure, onNote);
+      if (!at) return;
+      cursor = at;
+      render();
+      onChange(model);
+    });
   }
 
   function button(label: string, onClick: () => void): HTMLButtonElement {

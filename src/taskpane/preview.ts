@@ -133,12 +133,13 @@ export function syncCarriedRowHint(): void {
 /**
  * SAY WHEN A TILE MAP LEAVES CATEGORIES OUT. A category that names no tile (a typo, a country by its name) is not drawn, and
  * the map looked complete without it. Quiet under the preview, like `syncCarriedRowHint`: rewritten with every redraw, the
- * text touched only when it changes. Names come from the sheet, so they are cut short and few.
+ * text touched only when it changes. Names come from the sheet, so they are cut short and few. No `cfg` (a preview that could not be
+ * drawn, or is paused) clears the line: it would otherwise stay under a preview it does not describe.
  */
-export function syncUnmatchedRegionsHint(cfg: ChartConfig): void {
+export function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
   const el = document.getElementById("unmatched-regions-hint");
   if (!el) return;
-  const names = tilemapUnmatched(cfg);
+  const names = cfg ? tilemapUnmatched(cfg) : [];
   const text = names.length
     ? tn(
         names.length,
@@ -189,6 +190,7 @@ export function drawPreview() {
     // textContent, not innerHTML: the error message can carry config-derived
     // strings, and an innerHTML sink here would be a second injection path.
     preview.replaceChildren();
+    syncUnmatchedRegionsHint();
     const p = document.createElement("p");
     p.className = "hint";
     p.textContent =
@@ -242,6 +244,7 @@ export function renderPreviewForEdit() {
   note(PREVIEW_PAUSED_NOTE);
   // The preview stays as it was, but what the sheet says about its rows is current.
   syncCarriedRowHint();
+  syncUnmatchedRegionsHint();
 }
 
 export function renderPreview() {

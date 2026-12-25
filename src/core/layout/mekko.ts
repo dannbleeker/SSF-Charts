@@ -375,16 +375,12 @@ function categoryNameNodes(
   // neighbour: "Americas (42%)" and "APAC (27%)" collided by 6pt on an
   // ordinary 200x150 mekko, at the default font.
   const catRoom = (c: number) => widths[c] + gap;
-  // Rotating the chart rotates which side of the label is crowded, and this
-  // predicate used to answer `false` outright when horizontal — so the whole
-  // fit above was skipped and the names were drawn at `fs`, unclipped, in a
-  // gutter `computeFrameHorizontal` caps at 30% of the width. Sideways the
-  // room is that gutter, and it is the same for every row, so the axis still
-  // shrinks together and still reads at one size.
+  // Sideways the names stand in a gutter `computeFrameHorizontal` caps at 30% of
+  // the width, the same for every row, and a name wider than it is CUT to it
+  // below, not shrunk to: one long name took every row's name to 6pt.
   const gutter = Math.max(1, frame.x - 4);
-  const overflows = (f: number) =>
-    H ? catLabels.some((l) => textWidth(l, f) > gutter) : catLabels.some((l, c) => textWidth(l, f) > catRoom(c));
-  while (catFs > 6 && overflows(catFs)) catFs -= 0.5;
+  const overflows = (f: number) => catLabels.some((l, c) => textWidth(l, f) > catRoom(c));
+  while (!H && catFs > 6 && overflows(catFs)) catFs -= 0.5;
   for (let c = 0; c < n; c++) {
     const label = catLabels[c];
     if (H) {

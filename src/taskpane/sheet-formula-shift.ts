@@ -5,7 +5,7 @@
  * Moved out of datasheet.ts unchanged.
  */
 
-import { colLetters, refCell } from "./sheet-formula";
+import { colLetters, isFormulaText, refCell } from "./sheet-formula";
 
 /**
  * Swap the row and column of every A1 reference in a formula. A cell at (r,c)
@@ -121,7 +121,7 @@ export function shiftFormulas(cells: string[][], edit: ShiftEdit): void {
   for (let r = 1; r < cells.length; r++) {
     const row = cells[r];
     for (let c = 1; c < row.length; c++) {
-      if (row[c].startsWith("=")) row[c] = shiftFormula(row[c], edit);
+      if (isFormulaText(row[c])) row[c] = shiftFormula(row[c], edit);
     }
   }
 }

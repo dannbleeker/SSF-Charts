@@ -505,5 +505,8 @@ function sayNoChart(target: EditTarget, answer: UpdateAnswer): void {
     return;
   }
   dropTarget(target);
-  note("That chart is no longer on the slide.", "err");
+  note(
+    "That chart is no longer on the slide. If you undid the last update, select the chart on the slide and press Edit it. Otherwise insert it again.",
+    "err",
+  );
 }

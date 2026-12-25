@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { mountDatasheet } from "../src/taskpane/datasheet";
+import { setCellBudgetForTest } from "../src/taskpane/sheet-budget";
+import type { SheetModel } from "../src/taskpane/sheet-model";
+
+/**
+ * "− Row" and "− Column" act at the last focused cell. Removing the LAST row or column left that cell past the grid, so
+ * the cursor was dropped and every further press did nothing and said nothing. A sheet with no cursor (a windowed one
+ * before a cell is clicked) says what to do.
+ */
+const sheet = (rows: number, cols: number): SheetModel => ({
+  cells: Array.from({ length: rows }, (_, r) =>
+    Array.from({ length: cols }, (_, c) => (r && c ? "1" : r || c ? "x" + r + c : "")),
+  ),
+});
+const click = (host: HTMLElement, label: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>(".sheet-controls button")].find((b) => b.textContent === label)!.click();
+const focus = (host: HTMLElement, r: number, c: number) =>
+  host.querySelector<HTMLInputElement>(`input[data-row="${r}"][data-col="${c}"]`)!.dispatchEvent(new Event("focus"));
+function mount(model: SheetModel) {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const notes: unknown[][] = [];
+  const api = mountDatasheet(
+    host,
+    model,
+    () => {},
+    () => {},
+    (...n: unknown[]) => notes.push(n),
+  );
+  return { host, notes, api };
+}
+afterEach(() => {
+  document.body.innerHTML = "";
+  setCellBudgetForTest();
+});
+
+describe("− Row and − Column from the end of the sheet and with no cursor", () => {
+  it("− Column on the last column keeps working until the sheet is down to its minimum", () => {
+    const model = sheet(3, 5);
+    const { host } = mount(model);
+    focus(host, 1, 4);
+    for (let n = 0; n < 5; n++) click(host, "− Column");
+    expect(model.cells[0].length).toBe(2);
+  });
+
+  it("− Row on the last row keeps working until the sheet is down to its minimum", () => {
+    const model = sheet(5, 3);
+    const { host } = mount(model);
+    focus(host, 4, 1);
+    for (let n = 0; n < 5; n++) click(host, "− Row");
+    expect(model.cells.length).toBe(2);
+  });
+
+  it("with no cursor they change nothing and say what to do", () => {
+    setCellBudgetForTest(400);
+    const { host, notes, api } = mount(sheet(3, 3));
+    const big = sheet(12, 40);
+    api.setSheet(big); // a windowed sheet has no cursor until a cell is clicked
+    notes.length = 0; // the sheet's own "shows the first" note
+    click(host, "− Row");
+    click(host, "− Column");
+    expect(big.cells.length).toBe(12);
+    expect(big.cells[0].length).toBe(40);
+    expect(notes.map((n) => n[0])).toEqual([
+      "Click a cell in the row to remove first.",
+      "Click a cell in the column to remove first.",
+    ]);
+  });
+});

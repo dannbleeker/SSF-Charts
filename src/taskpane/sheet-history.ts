@@ -276,6 +276,7 @@ export function wireDatasheet(): void {
     // work in flight for a paste that had already finished. A neutral hint says
     // the one true thing — this happened, look at it — and claims nothing else.
     (message, params) => note(message, "none", params),
+    () => followsPoints(state),
   );
 
   snapshot();

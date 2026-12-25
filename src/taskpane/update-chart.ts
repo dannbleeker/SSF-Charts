@@ -534,7 +534,7 @@ async function sayChartGone(began: EditTarget): Promise<void> {
   note(
     (await chartPiecesLeft(began))
       ? "That chart is no longer on the slide, but loose chart shapes are. If you ungrouped it, its settings went with the group, and grouping the shapes again does not bring them back: delete its shapes before you insert it again."
-      : "That chart is no longer on the slide — insert it again.",
+      : "That chart is no longer on the slide. If you undid the last update, select the chart on the slide and press Edit it. Otherwise insert it again.",
     "err",
   );
 }
