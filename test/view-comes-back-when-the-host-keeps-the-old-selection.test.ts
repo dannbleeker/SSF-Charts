@@ -15,6 +15,8 @@ import { bootPane } from "./helpers/pane-boot";
  */
 afterEach(() => {
   faults.selectedSlidesLoadable = false;
+  faults.selectedSlideIdsLackSuffix = false;
+  faults.selectedSlideIdAs = null;
 });
 
 async function selectedIds(): Promise<string[]> {
@@ -49,6 +51,35 @@ describe("the view after a redraw", () => {
     );
     expect(await selectedIds(), "the user was left on the slide the redraw parked them on").toEqual(["s2"]);
   }, 30000);
+
+  it("is the user's slide where a selected slide's id lacks the deck id's suffix (office-js#2474)", async () => {
+    const slides = [makeSlide("s1#1"), makeSlide("s2#2")];
+    installHost(slides, [], slides[1]);
+    faults.selectedSlidesLoadable = true;
+    faults.selectedSlideIdsLackSuffix = true;
+    await bootPane();
+    const R = await import("../src/render/powerpoint");
+    let during: string[] = [];
+    await R.withSlideDeselected(["s2#2"], async () => (during = await selectedIds()));
+    expect(during, "precondition: the view was moved away").toEqual(["s1"]);
+    expect(await selectedIds()).toEqual(["s2"]);
+  });
+
+  it("dropping a shape selection names the slide as the deck does", async () => {
+    const slides = [makeSlide("s1#1"), makeSlide("s2#2")];
+    const ctx = installHost(slides, [], slides[1]) as { presentation: { setSelectedSlides(ids: string[]): void } };
+    faults.selectedSlideIdAs = "s2";
+    await bootPane();
+    const R = await import("../src/render/powerpoint");
+    const asked: string[][] = [];
+    const real = ctx.presentation.setSelectedSlides;
+    ctx.presentation.setSelectedSlides = (ids) => {
+      asked.push(ids);
+      real(ids);
+    };
+    expect(await R.dropShapeSelection()).toBe(true);
+    expect(asked).toEqual([["s2#2"]]);
+  });
 
   it("control: a host that replaces the selection ends on the same slide", async () => {
     const { R, cfg, target } = await setup(false);

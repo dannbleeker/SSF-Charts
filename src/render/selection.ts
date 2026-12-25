@@ -7,7 +7,7 @@ import { trace } from "../core/trace";
 import { boundedRun, isTimeout, withTimeout } from "./host-deadline";
 import type { EditTarget } from "./render-types";
 import { canSelectShapes, canWatchSelection, supports } from "./host-support";
-import { loadChartFromSelection } from "./selection-read";
+import { deckIdForSelectedSlide, loadChartFromSelection } from "./selection-read";
 import { SeveralChartsSelected } from "./several-charts";
 import { step } from "./host-run";
 import { syncViewMove, unwinding, waitCredit, withoutViewSettle } from "./view-settle";
@@ -399,8 +399,12 @@ export async function dropShapeSelection(budgetMs?: number): Promise<boolean> {
       async (context) => {
         const slide = context.presentation.getSelectedSlides().getItemAt(0);
         slide.load("id");
+        const all = context.presentation.slides;
+        all.load("items/id");
         await context.sync();
-        return loadedValue(() => slide.id);
+        const id = loadedValue(() => slide.id);
+        const deck = (loadedItems(all) ?? []).map((s) => s.id);
+        return deckIdForSelectedSlide(id, deck) ?? id;
       },
       budgetMs ?? SELECTION_TIMEOUT_MS,
       true, // the Insert goes on without it: see `withTimeout`'s `quiet`
@@ -413,8 +417,7 @@ export async function dropShapeSelection(budgetMs?: number): Promise<boolean> {
     // 2026-12-22 narrowed this: the move answers in 0.3-0.6 s and it is the call
     // issued straight AFTER it that gets no answer (`view-settle.ts`), so a read
     // that follows a move now waits out the settle first. The budget stays.
-    await clearShapeSelection(slideId, budgetMs ?? SELECTION_TIMEOUT_MS);
-    return true;
+    return await showSlide(slideId, budgetMs ?? SELECTION_TIMEOUT_MS);
   } catch {
     return false;
   }
@@ -507,8 +510,10 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
         const all = context.presentation.slides;
         all.load("items/id");
         await context.sync();
-        const previous = selected.items.map((s) => s.id);
-        const elsewhere = all.items.map((s) => s.id).find((id) => !slideIds.includes(id));
+        const deck = all.items.map((s) => s.id);
+        // As the deck names them: a selected slide's own id may lack the suffix (see `deckIdForSelectedSlide`).
+        const previous = selected.items.map((s) => deckIdForSelectedSlide(s.id, deck) ?? s.id);
+        const elsewhere = deck.find((id) => !slideIds.includes(id));
         // Nowhere to look YET. Report the selection anyway — the caller below
         // makes a slide to look at, and it still has to know where to put the
         // user back afterwards. Returning null here (as this did) threw that away.
@@ -594,7 +599,8 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
             const now = presentation.getSelectedSlides();
             now.load("items/id");
             await context.sync();
-            const ids = now.items.map((s) => s.id);
+            const known = [...new Set([parkedOn ?? "", ...restore])];
+            const ids = now.items.map((s) => deckIdForSelectedSlide(s.id, known) ?? s.id);
             // Untouched means: still on the slide we parked on, plus at most the slides they had selected before. The web host
             // left slides 1 AND 2 selected after an Explode (2026-12-23): a view that held the parked slide beside the ones
             // being restored was read as "the user moved", so nothing was put back and they stayed on slide 1.
