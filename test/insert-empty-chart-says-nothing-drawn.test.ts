@@ -92,9 +92,32 @@ describe("an insert that draws nothing", () => {
     $("json-insert-batch").click();
     await settle();
     const said = $("host-note").textContent ?? "";
-    expect(said).toContain("Nothing was drawn for 2 charts — a scatter or bubble chart needs rows named X and Y.");
-    expect(said).toContain("Nothing was drawn for 1 chart — it has no values to draw.");
-    expect(said).not.toContain("Nothing was drawn for 3 charts");
+    // Both reasons are one sentence, each with its own count.
+    expect(said).toContain(
+      "Nothing was drawn for 3 charts — 1 has no values to draw and 2 are scatter or bubble charts without rows named X and Y.",
+    );
+    expect(said.match(/Nothing was drawn/g)).toHaveLength(1);
+  }, 60000);
+
+  it("Insert batch counts each reason on its own in the one sentence, one chart of each included", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const scatter = {
+      kind: "scatter",
+      data: {
+        categories: ["A", "B"],
+        series: [
+          { name: "Price", values: [1, 2] },
+          { name: "Margin", values: [3, 2] },
+        ],
+      },
+    };
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify([scatter, EMPTY_PIE]);
+    $("json-insert-batch").click();
+    await settle();
+    expect($("host-note").textContent).toContain(
+      "Nothing was drawn for 2 charts — 1 has no values to draw and 1 is a scatter or bubble chart without rows named X and Y.",
+    );
   }, 60000);
 
   it("a chart with data still gets no such note", async () => {

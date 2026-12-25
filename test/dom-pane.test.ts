@@ -325,7 +325,15 @@ describe("mountDatasheet", () => {
     });
 
     it("reports a transpose as a reset, with the series and category counts it swapped", () => {
-      expect(events({ row: 1, col: 1 }, "⇄ Transpose")).toEqual([{ kind: "reset", series: 3, categories: 2 }]);
+      expect(events({ row: 1, col: 1 }, "⇄ Transpose")).toEqual([
+        {
+          kind: "reset",
+          series: 3,
+          categories: 2,
+          from: [false, false, true, true, true],
+          to: [false, true, true],
+        },
+      ]);
     });
   });
 

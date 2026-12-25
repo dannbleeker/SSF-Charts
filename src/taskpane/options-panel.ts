@@ -274,8 +274,29 @@ export function numberFormatDeadReason(kind: string, categories: () => readonly 
   return undefined;
 }
 
+/**
+ * WHY AXIS BREAK AND LOG SCALE WOULD CHANGE NOTHING, or undefined when they would: a sideways chart's value axis is never
+ * broken and never logarithmic (the layouts read neither with Horizontal on). The boxes are disabled with this reason and
+ * keep what was typed, so turning Horizontal off brings the break back.
+ */
+export function sidewaysDeadReason(horizontal: boolean): string | undefined {
+  return horizontal
+    ? "Not used on a sideways chart: switch Horizontal off to use it. What is typed here is kept."
+    : undefined;
+}
+
+/** Disable or re-enable the controls a sideways chart ignores, and say why. */
+function syncSidewaysControls(): void {
+  const reason = sidewaysDeadReason(state.horizontal);
+  for (const el of optionsHost.querySelectorAll<HTMLInputElement>("[data-sideways-dead]")) {
+    if (el instanceof HTMLInputElement) el.disabled = !!reason;
+    el.title = reason ? t(reason) : "";
+  }
+}
+
 /** Disable or re-enable the number-format controls for the data now in the sheet, and say why. Called when the panel is built and when the sheet changes. */
 export function syncDataGatedControls(): void {
+  syncSidewaysControls();
   for (const el of optionsHost.querySelectorAll<HTMLInputElement>("input[data-bound]")) setBound(el);
   const reason = numberFormatDeadReason(state.kind, () => sheetData(state.sheet, false).data.categories);
   for (const el of optionsHost.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-nf-control]")) {
@@ -378,6 +399,7 @@ function addToggles(G: Groups, d: Decor): void {
   rotCb.checked = state.horizontal;
   rotCb.addEventListener("change", () => {
     state.horizontal = rotCb.checked;
+    syncSidewaysControls();
     renderPreview();
   });
   rot.append(rotCb, "Horizontal (bar)");
@@ -537,6 +559,7 @@ function addScaleAndLayout(G: Groups): void {
     const [ab, abFrom, abTo] = numberPair(["Axis break from ", " to "], "none", ["breakFrom", "breakTo"]);
     abFrom.setAttribute("aria-label", "Axis break from value");
     abTo.setAttribute("aria-label", "Axis break to value");
+    for (const el of [ab, abFrom, abTo]) el.dataset.sidewaysDead = "";
     G.axes.body.appendChild(ab);
   }
 
@@ -584,6 +607,7 @@ function addAxisTitle(G: Groups): void {
     renderPreview();
   });
   axLog.setAttribute("aria-label", "Logarithmic scale");
+  axLog.dataset.sidewaysDead = "";
   axTitle.setAttribute("aria-label", "Axis title");
   ax.append("Axis title ", axTitle);
   if (offersControl(state.kind, "logScale")) ax.append(" ", axLog, " log scale");

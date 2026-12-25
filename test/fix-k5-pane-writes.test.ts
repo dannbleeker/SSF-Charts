@@ -337,7 +337,9 @@ describe("a clicked Update that waited behind a write which lost the chart is no
   });
 
   it("inserts nothing when the write ahead of it finds the chart gone", async () => {
-    const { slow } = await updateQueuedBehindAutoUpdate();
+    const { deck, slow } = await updateQueuedBehindAutoUpdate();
+    // Gone with everything it was drawn with; an ungrouped chart's shapes would be said to be still there.
+    for (const s of liveShapes(deck.slides[0])) s.deleted = true;
     hold.updateAnswer = () => null;
     hold.updateGate = null;
     slow.open();
@@ -1007,5 +1009,68 @@ describe("the note an Auto-update left behind", () => {
     typeCell("5");
     await until("the note to go", () => noteText() === "", 600);
     expect(hold.updates.length, "the push had already gone").toBe(before);
+  }, 30000);
+});
+
+/**
+ * A note that tells of shapes still on the slide ("Redrawn, but the old chart could not be removed") was remembered like a refusal, so
+ * the next clean push took it away with the shapes still standing.
+ */
+describe("the note of an Auto-update that left shapes on the slide", () => {
+  it("a note about HOW the chart was drawn goes with the next clean push", async () => {
+    // A browser that cannot load the picture says so at once.
+    vi.stubGlobal(
+      "Image",
+      class {
+        onerror?: () => void;
+        set src(_: string) {
+          queueMicrotask(() => this.onerror?.());
+        }
+      },
+    );
+    const deck = await deckWith([{ slide: "s1", cfg: { ...cfgOf("A", [1, 2, 3]), render: "image" } as never }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    await sleep(150);
+    tickAutoUpdate();
+    typeTitle("first edit");
+    await until("the push that could not make a picture", () => /inserted native shapes/.test(noteText()), 6000);
+    await idle();
+    const before = hold.updates.length;
+    const box = $<HTMLInputElement>("render-image");
+    box.checked = false;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    typeTitle("second edit");
+    await until("the next push to reach the host", () => hold.updates.length > before, 4000);
+    await idle();
+    await sleep(100);
+    expect(noteText(), "the chart was drawn as asked and the red note still stands").not.toMatch(/native shapes/);
+  }, 30000);
+
+  const addColumn = () => {
+    const b = [...document.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent === "+ Column");
+    if (!b) throw new Error("no + Column button");
+    b.click();
+  };
+  it("stays through the next clean push", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    await sleep(150);
+    tickAutoUpdate();
+    faults.refuseShapeDelete = true;
+    addColumn();
+    await until("the push that left shapes", () => /could not be removed/.test(noteText()), 6000);
+    await idle();
+    const said = noteText();
+    faults.refuseShapeDelete = false;
+    const before = hold.updates.length;
+    addColumn();
+    await until("the next push to reach the host", () => hold.updates.length > before, 4000);
+    await idle();
+    await sleep(100);
+    expect(noteText(), "the clean push took away a note about shapes that are still there").toBe(said);
   }, 30000);
 });

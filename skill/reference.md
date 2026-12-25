@@ -52,7 +52,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     dates?: true                      // set when values are days-since-epoch (Gantt)
   },
   decorations?: {
-    segmentLabels?: boolean,          // default true, auto-hidden when too small
+    segmentLabels?: boolean,          // default true; a column segment too small for its label hides it, a line's point labels do not (they step aside)
     seriesLabels?: boolean,           // default true (right of last column / legend)
     totals?: boolean,                 // column totals (one per stack on a clustered-stacked chart, sideways too)
     grandTotal?: boolean,             // sum of all category totals, top-right (stacked/clustered columns)
@@ -169,8 +169,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
             lineAxes?: "shared"|"independent" },  // "independent": each line its own scale + labels
   // (waterfall? is documented once above, with detailGroups)
   scale?: { min?: number, max?: number },   // pin the value axis
-  axisBreak?: { from: number, to: number }, // compress an out-of-scale range
-  logScale?: boolean,                       // clustered/line, positive data
+  axisBreak?: { from: number, to: number }, // compress an out-of-scale range; ignored when horizontal is true
+  logScale?: boolean,                       // clustered/line, positive data; ignored when horizontal is true
   gapWidth?: number,                        // column family: Excel gap width 0–500 (% of column width; default 50)
   overlap?: number,                         // clustered: Excel bar overlap −100…100 (default 0 = edge to edge)
   valueAxisTitle?: string,                  // units label, e.g. "€m"

@@ -289,9 +289,14 @@ function valueProblem(cfg) {
   return {};
 }
 
-/** Why an agenda's chapters cannot be written, or null: a chapter is text or a number, and an object would print "[object Object]". */
+/** Why an agenda's chapters cannot be written, or null: a list of at least one, each text or a number (an object would print "[object Object]"). */
 function chapterProblem(chapters) {
-  if (!Array.isArray(chapters)) return null;
+  if (chapters === undefined)
+    return `the agenda has no "chapters" — add a list such as "chapters": ["Findings", "Next steps"] (check how the key is spelled)`;
+  if (!Array.isArray(chapters))
+    return `"chapters" is ${JSON.stringify(chapters)?.slice(0, 40)}, not a list — write it as a list of strings such as ["Findings", "Next steps"]`;
+  if (!chapters.length)
+    return `the agenda has no chapters: "chapters" is an empty list — write at least one, such as ["Findings"]`;
   for (let i = 0; i < Math.min(chapters.length, AGENDA_MAX_CHAPTERS); i++) {
     const c = chapters[i];
     if (typeof c === "string" || typeof c === "number") continue;
@@ -400,7 +405,8 @@ function agendaScene(cfg) {
   if (lost) throw new Error(lost);
   return buildAgendaScene(chapters, {
     highlight: cfg.highlight,
-    title: cfg.title,
+    // An object or a list is no text: drawn blank, as a chart's title is (`textProblem` names it), not as "[object Object]".
+    title: cfg.title !== null && typeof cfg.title === "object" ? "" : cfg.title,
     width: cfg.width,
     height: cfg.height,
   });
@@ -411,6 +417,8 @@ function sceneFor(cfg, index) {
   if (isAgenda(cfg)) {
     // { kind:"agenda", chapters:[…], highlight?, title? } — buildChart has no
     // such kind, so routing it there threw and took the whole batch with it.
+    const text = textProblem(cfg);
+    if (text) console.error(`chart ${index + 1}: note: ${text}`);
     return agendaScene(cfg);
   }
   const problem = kindProblem(cfg);
@@ -455,7 +463,9 @@ configs.forEach((cfg, i) => {
     // (260 for the whole path on Windows, 255 per name elsewhere): the chart was
     // drawn, then the write failed with a bare ENOENT that said nothing of length.
     // Names stay unique because the one-based index in front is part of them.
-    const name = String(cfg?.title ?? cfg?.kind ?? `chart-${i}`)
+    // An object or a list is no title (drawn blank, `textProblem` names it): the name falls back to the kind, not "[object Object]".
+    const titled = cfg?.title !== null && typeof cfg?.title === "object" ? undefined : cfg?.title;
+    const name = String(titled ?? cfg?.kind ?? `chart-${i}`)
       .replace(/[^\w-]+/g, "-")
       .toLowerCase()
       .slice(0, SLUG_MAX)

@@ -125,9 +125,14 @@ export function history(rounds, neverAsked = new Set(["no-scratch-slide", "no-sc
 
 function main(argv) {
   const files = argv.filter((a) => !a.startsWith("--"));
-  if (!files.length) {
-    console.error("usage: node scripts/host-history.mjs <round1.json> <round2.json> …");
+  const usage = "usage: node scripts/host-history.mjs <round1.json> <round2.json> …";
+  if (argv.includes("--help") || argv.includes("-h")) {
+    console.log(usage);
     return;
+  }
+  if (!files.length) {
+    console.error(usage);
+    process.exit(2);
   }
   const rounds = files.map(readRound).sort(byRoundTime);
   console.log(`\n  ${rounds.length} round(s):`);

@@ -5,13 +5,13 @@
  * The budget counted ids named. A tag may be 2 MiB and name one id (the same id
  * over and over) or none (numbers), so 300 decoy shapes cost about 5 s of parsing
  * and spent none of the id budget. The tags of one slide are now read for
- * `MAX_CLAIM_BYTES_PER_SLIDE` in all; past it nothing more is parsed and the
+ * `MAX_CLAIM_CHARS_PER_SLIDE` in all; past it nothing more is parsed and the
  * slide counts as exhausted, which fails closed: its charts keep their parts.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
-import { buildClaimIndex, MAX_CLAIM_BYTES_PER_SLIDE } from "../src/render/parts-claims";
+import { buildClaimIndex, MAX_CLAIM_CHARS_PER_SLIDE } from "../src/render/parts-claims";
 import {
   CHART_PARTS_TAG,
   CHART_TAG,
@@ -38,7 +38,7 @@ describe("the byte budget of a slide's parts tags", () => {
     }));
     const index = buildClaimIndex(decoys);
     expect(index.exhausted).toBe(true);
-    expect(reads).toBeLessThanOrEqual(MAX_CLAIM_BYTES_PER_SLIDE / TWO_MIB);
+    expect(reads).toBeLessThanOrEqual(MAX_CLAIM_CHARS_PER_SLIDE / TWO_MIB);
   });
 
   it("ordinary tags are all read: a slide of a thousand small lists is not exhausted", () => {
@@ -53,9 +53,9 @@ describe("the byte budget of a slide's parts tags", () => {
   });
 
   it("a tag exactly at the budget is read, one byte over is not", () => {
-    const at = buildClaimIndex([{ id: "x", bytes: () => MAX_CLAIM_BYTES_PER_SLIDE, read: () => ["1"] }]);
+    const at = buildClaimIndex([{ id: "x", bytes: () => MAX_CLAIM_CHARS_PER_SLIDE, read: () => ["1"] }]);
     expect(at.exhausted).toBe(false);
-    const over = buildClaimIndex([{ id: "x", bytes: () => MAX_CLAIM_BYTES_PER_SLIDE + 1, read: () => ["1"] }]);
+    const over = buildClaimIndex([{ id: "x", bytes: () => MAX_CLAIM_CHARS_PER_SLIDE + 1, read: () => ["1"] }]);
     expect(over.exhausted).toBe(true);
   });
 

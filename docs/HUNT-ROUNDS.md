@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738 and #739.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742 and #743.
 
 ## Rules
 
@@ -30,3 +30,4 @@ How many issues each review round found, counted the same way every time. Source
 | 61 | 10 | none | 13 | 30 | none | |
 | 62 | 18 | none | 11 | 41 | 2 | Deferred: two nits, in `BACKLOG.md` items 33 and 34. |
 | 63 | 9 | 1 | 7 | 32 | none | Four of the bugs were made by round 62. |
+| 64 | 11 | none | 15 | 44 | none | Four of the bugs were made by round 63. |

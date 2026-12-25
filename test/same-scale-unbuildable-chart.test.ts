@@ -87,4 +87,25 @@ describe("Same scale with one chart whose scene will not build", () => {
       .map((c) => c.scale?.max);
     expect(scales).toEqual([0.3, 0.5].map(() => 0.5));
   });
+
+  it("names at most five of the charts it skipped and counts the rest, as the other lists do", async () => {
+    const slides = Array.from({ length: 8 }, (_, i) => makeSlide("s" + (i + 1)));
+    installHost(slides);
+    const renderer = await import("../src/render/powerpoint");
+    const good = cfgOf("A", [[0.1], [0.2]]);
+    await renderer.insertSceneIntoSlide(buildChart(good), { tagData: JSON.stringify(good), slideId: "s1" });
+    for (let i = 1; i < 8; i++) {
+      const bad = cfgOf("X", [[0.3]]);
+      await renderer.insertSceneIntoSlide(buildChart(bad), {
+        tagData: JSON.stringify({ ...bad, title: UNBUILDABLE }),
+        slideId: "s" + (i + 1),
+      });
+    }
+    await bootPane();
+    $("same-scale").click();
+    await until("same scale to finish", () => /Skipped/.test($("host-note").textContent ?? ""));
+    const note = $("host-note").textContent ?? "";
+    expect(note).toMatch(/Skipped 7 charts it could not draw — (this one throws, ){4}this one throws, and 2 more\./);
+    expect(note).not.toContain("…");
+  });
 });

@@ -50,18 +50,23 @@ export function removeColumn(
   // has to hear it or the next series takes its colour and type.
   const was = seriesRows(cells);
   const namesBefore = seriesNamesOf({ cells });
+  const points = pointColumns(cells);
   cells.forEach((r) => r.splice(at, 1));
   shiftFormulas(cells, { axis: "col", op: "remove", at });
-  onStructure({ kind: "category-remove", index: at - 1 });
+  onStructure({ kind: "category-remove", index: at - 1, points });
   reportRowFlips(was, cells, onStructure, namesBefore);
   return true;
 }
 
 /** ⇄ Transpose, saying BEFORE the swap what it replaces: the owner carries its per-series and per-category lists by these counts. */
 export function transposeAndReport(model: SheetModel, onStructure: (change: SheetStructureChange) => void): SheetModel {
-  const was = { series: seriesNamesOf(model).length, categories: Math.max(0, model.cells[0].length - 1) };
+  const was = {
+    series: seriesNamesOf(model).length,
+    categories: Math.max(0, model.cells[0].length - 1),
+    from: seriesRows(model.cells),
+  };
   const next = transposeSheet(model);
-  onStructure({ kind: "reset", ...was });
+  onStructure({ kind: "reset", ...was, to: seriesRows(next.cells) });
   return next;
 }
 
@@ -435,7 +440,8 @@ export function transposeSheet(sheet: SheetModel): SheetModel {
   const cells = Array.from({ length: cols }, (_, c) =>
     Array.from({ length: rows }, (_, r) => {
       const v = sheet.cells[r][c] ?? "";
-      return v.startsWith("=") ? transposeFormula(v) : v;
+      // A label (row 0, column 0) is text, never evaluated; its place is a label's place after the swap too.
+      return r > 0 && c > 0 && v.startsWith("=") ? transposeFormula(v) : v;
     }),
   );
   return { cells };
@@ -455,14 +461,31 @@ export type SheetStructureChange =
   | {
       kind: "series-insert" | "series-remove" | "category-insert" | "category-remove";
       index: number;
+      /** A column edit: `pointColumns` of the sheet BEFORE the splice (the grid reports after it). */
+      points?: boolean[];
       /** A series edit: the sheet's series names with the row in them, `index` its place. The engine numbers nodes by what it draws (`carriedRowRoles`). */
       names?: string[];
     }
-  | { kind: "reset"; series?: number; categories?: number }
+  /** A transpose: the counts and the series rows of the sheet before (`from`) and after (`to`), by sheet row. */
+  | { kind: "reset"; series?: number; categories?: number; from?: boolean[]; to?: boolean[] }
   /** No row came or went, but a name changed: which rows the engine draws may have (`was` the names before, `names` after). */
   | { kind: "series-roles"; names: string[]; was: string[] }
   /** A paste that brought another first category and its numbers: a new sheet, though no row or column moved. */
   | { kind: "replace" };
+
+/**
+ * Which categories are a scatter or bubble point (have both an X and a Y), by category, or undefined when the sheet has no X or no Y
+ * row. Read off the cells as they are NOW: a column edit says it BEFORE it splices, because the label numbers count these.
+ */
+export function pointColumns(cells: string[][]): boolean[] | undefined {
+  const names = seriesNamesOf({ cells });
+  if (!names.some((n) => /^x$/i.test(n)) || !names.some((n) => /^y$/i.test(n))) return undefined;
+  const data = sheetToData({ cells });
+  const row = (re: RegExp) => data.series.find((r) => re.test(r.name.trim()))?.values ?? [];
+  const xs = row(/^x$/i);
+  const ys = row(/^y$/i);
+  return data.categories.map((_, c) => xs[c] != null && ys[c] != null);
+}
 
 /**
  * How many SERIES rows precede sheet row `row` — i.e. the series index a row
@@ -590,7 +613,8 @@ export function editCell(
 
 /** A blank column at `at`: the cells, the formulas that point past it, and the owner's per-category lists. */
 export function insertColumn(cells: string[][], at: number, onStructure: (change: SheetStructureChange) => void): void {
+  const points = pointColumns(cells);
   cells.forEach((r) => r.splice(at, 0, ""));
   shiftFormulas(cells, { axis: "col", op: "insert", at });
-  onStructure({ kind: "category-insert", index: at - 1 });
+  onStructure({ kind: "category-insert", index: at - 1, points });
 }

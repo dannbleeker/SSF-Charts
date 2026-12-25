@@ -6,6 +6,7 @@ import { buildDeckBase64 } from "../render/pptx-deck";
 import { updateLeftOf, type UpdateAnswer, type UpdateLeft } from "../render/render-types";
 import {
   canInsertSlidesFromBase64,
+  chartPiecesLeft,
   chartsOnSlide,
   frameOriginAt,
   insertSceneIntoSlide,
@@ -311,6 +312,8 @@ async function afterTheOldChartMayHaveComeBack(target: EditTarget, w: UpdateWrec
 
 /** Whether the last `updateChartOnSlide` redrew the chart and had nothing to tell: Auto-update then takes away the refusal an earlier push left. */
 let landedClean = false;
+/** Whether the last `updateChartOnSlide` left old shapes or a slide standing (the sweep's sentences, a kept original, the old chart's shapes). */
+let leftShapes = false;
 /** What the redraw has to say, in red; nothing to say is a clean landing. */
 function sayOutcome(said: string): void {
   if (said) note(said, "err");
@@ -321,8 +324,12 @@ function sayOutcome(said: string): void {
 export function takeUpdateLandedClean(): boolean {
   const was = landedClean;
   landedClean = false;
+  leftShapes = false;
   return was;
 }
+
+/** Read before `takeUpdateLandedClean`, which spends it. */
+export const updateLeftShapes = (): boolean => leftShapes;
 
 /**
  * The Update half of `runInsert`: redraw `began` (the chart the action started
@@ -400,6 +407,7 @@ export async function updateChartOnSlide(
   const stayed = stayedOver ?? {};
   // What the failed redraw's sweep could not clear goes with it (`updateChartResilient` kept it off the discarded error).
   const swept = remains ?? [];
+  leftShapes = !!(swept.length || stopped || duplicated || shapesLeftSentences({ ...next, ...stayed }).length);
   if (stopped || duplicated) return sayOriginalKept(began, !!stopped);
   if (kept) return sayKept(swept, refused);
   if (swapped) {
@@ -512,12 +520,21 @@ export async function updateChartOnSlide(
     );
     return;
   }
-  // null means the target slide or shape is gone — nothing was written. The
-  // caller's guard saw an unchanged note and printed "Done." in green, and the
-  // stale target kept the button reading "Update chart", so every later push
-  // (including every auto-update) no-opped just as silently. Say so, and fall
-  // back to inserting a new chart.
+  return sayChartGone(began);
+}
+
+/**
+ * null means the target slide or shape is gone — nothing was written. The caller's guard saw an unchanged note and printed "Done."
+ * in green, and the stale target kept the button reading "Update chart", so every later push (including every auto-update)
+ * no-opped just as silently. Say so, and fall back to inserting a new chart.
+ */
+async function sayChartGone(began: EditTarget): Promise<void> {
   dropTarget(began);
-  note("That chart is no longer on the slide — insert it again.", "err");
-  return;
+  // Ungrouped in PowerPoint: the group (and the settings on it) went, its shapes did not, and inserting again would draw a second chart.
+  note(
+    (await chartPiecesLeft(began))
+      ? "That chart is no longer on the slide, but loose chart shapes are. If you ungrouped it, its settings went with the group, and grouping the shapes again does not bring them back: delete its shapes before you insert it again."
+      : "That chart is no longer on the slide — insert it again.",
+    "err",
+  );
 }

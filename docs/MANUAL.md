@@ -149,7 +149,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    banner appears for every chart except the one already open in the pane —
    including its copy on another slide after **Duplicate Slide**. With several
    charts selected there is no banner, and **Edit selected chart** and **Explode**
-   change nothing and ask you to select one chart.
+   change nothing and ask you to select one chart. Don't ungroup a chart you want
+   to edit again: the group holds its settings, and they go with it. **Update chart**
+   then says that loose shapes are left; delete them before you insert the chart
+   again.
 
    An update keeps the chart's place in front of and behind your other shapes: a
    callout you put over the chart stays over it, and a shape behind it stays
@@ -275,6 +278,11 @@ the grand total and the IBCS variance tier — are drawn only on an upright
 chart: they are built around a vertical value axis. The pane offers the toggle on
 those nine kinds only; on the other sixteen a `"horizontal": true` in the JSON
 does nothing at all, and leaves the chart exactly as it was.
+
+**Axis break** and **Log scale** are ignored on a sideways chart too: its value axis is never broken and
+never logarithmic. With Horizontal on, the pane greys both out and says why on hover; what was typed stays
+in the boxes and applies again when Horizontal is off. In the JSON, `axisBreak` and `logScale` on a
+`"horizontal": true` chart do nothing.
 
 ## The datasheet
 
@@ -545,8 +553,10 @@ kinds. Controls that need the right data to show a difference stay: the number
 formats on a violin or candlestick (they print numbers once the value axis is on), a
 grouped box plot's Series labels, a glyph tile map's, a clustered combo's log scale.
 
-- **Toggles**: Segment labels (auto-hidden when they don't fit),
-  Series labels, Column totals, **Grand total** (one label at the top-right of
+- **Toggles**: Segment labels (a column or bar segment too small for its label
+  hides it; a line's point labels are never hidden for size: they keep their size and
+  move out of each other's way, and one is left out only where it would stand outside
+  the chart), Series labels, Column totals, **Grand total** (one label at the top-right of
   a stacked/clustered column chart summing every category total — think-cell 14;
   independent of the per-column totals), Category labels, Value axis, Gridlines,
   **Connector lines** (joins stacked-segment boundaries between columns),

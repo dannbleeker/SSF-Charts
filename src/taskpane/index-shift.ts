@@ -1,6 +1,6 @@
 import { carriedRowRoles } from "../core/chart";
 import type { ChartKind } from "../core/types";
-import { sheetToData } from "./sheet-model";
+import { pointColumns } from "./sheet-model";
 import { EXPLODE_SEPARATORS, state, type AppState } from "./pane-state";
 
 /**
@@ -20,8 +20,11 @@ import { EXPLODE_SEPARATORS, state, type AppState } from "./pane-state";
  * spacer is dropped, a band and a detail group keep what is left of them.
  */
 
-/** `point`: for an insert, whether the column it brings back carries a scatter point (the inverse of a removal does). */
-type Edit = { insert: boolean; at: number; point?: boolean; names?: string[] };
+/**
+ * `point`: for an insert, whether the column it brings back carries a scatter point (the inverse of a removal does).
+ * `points`: `pointColumns` of the sheet BEFORE the edit, when the edit says so (the grid reports a column edit after its splice).
+ */
+type Edit = { insert: boolean; at: number; point?: boolean; points?: boolean[]; names?: string[] };
 
 /** Where index `i` lands after the edit, or null when it pointed at the removed one. Non-integers are not ours to move. */
 function move(i: number, e: Edit): number | null {
@@ -138,35 +141,21 @@ function nameAxes(kind: ChartKind, key: string): { m: RegExpExecArray; axes: (Ax
 /** Which axis each number of a nudge key follows for a chart of `kind`; null when the key is not a shape the engine emits. */
 export const nudgeAxes = (kind: ChartKind, key: string): (Axis | null)[] | null => nameAxes(kind, key)?.axes ?? null;
 
-/** Whether the category at `at` of `s`'s sheet is a scatter point (it has both an X and a Y). */
-function columnHasPoint(s: AppState, at: number): boolean {
-  const data = sheetToData(s.sheet);
-  const row = (re: RegExp) => data.series.find((r) => re.test(r.name.trim()))?.values ?? [];
-  return row(/^x$/i)[at] != null && row(/^y$/i)[at] != null;
-}
-
 /**
  * Where a scatter's point label lands after a column edit, or null when it cannot be told. The label
  * number counts the points that have an X and a Y (see `readScatterPoints` in `core/layout/scatter`), so it
- * is the column's place among those: read off the sheet as it is BEFORE the edit (the grid reports
- * the edit first). A column the grid inserts is blank, hence no point and no renumbering; one it
- * removes takes its point with it and renumbers the points behind it.
+ * is the column's place among those; `points` says which columns are points as they were BEFORE the edit. A column
+ * the grid inserts is blank, hence no point and no renumbering; one it removes takes its point with it and
+ * renumbers the points behind it.
  */
-function movePoint(s: AppState, n: number, e: Edit): number | null {
-  const data = sheetToData(s.sheet);
-  const row = (re: RegExp) => data.series.find((r) => re.test(r.name.trim()))?.values ?? [];
-  const xs = row(/^x$/i);
-  const ys = row(/^y$/i);
-  const has = (c: number) => xs[c] != null && ys[c] != null;
-  const cols = data.categories.map((_, c) => c).filter(has);
-  const col = cols[n];
+function movePoint(points: boolean[], n: number, e: Edit): number | null {
+  const col = points.flatMap((p, c) => (p ? [c] : []))[n];
   if (col === undefined) return null;
-  // A column the grid inserts is blank, so it takes no point and renumbers none. The inverse of a REMOVAL
-  // brings back a column that had one, and the points behind it move up by one: leaving them where they
-  // are put a nudge made since the removal onto the wrong point.
+  // The inverse of a REMOVAL brings back a column that had a point, and the points behind it move up by one:
+  // leaving them where they are put a nudge made since the removal onto the wrong point.
   if (e.insert) return n + (e.point && e.at <= col ? 1 : 0);
   if (col === e.at) return null;
-  return n - (e.at < col && has(e.at) ? 1 : 0);
+  return n - (e.at < col && points[e.at] ? 1 : 0);
 }
 
 /** The nudges, with every key that counts along `axis` moved by the edit, and those on the removed one dropped. */
@@ -174,13 +163,16 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   const offsets = s.extras.labelOffsets;
   if (!isObj(offsets)) return;
   const next: Record<string, unknown> = {};
+  // The sheet as it is now is the one BEFORE the edit only when an undo or a redo moves the fields; the grid says it itself.
+  let points: boolean[] | undefined = e.points;
+  const pointsOf = () => (points ??= pointColumns(s.sheet.cells) ?? []);
   for (const [key, value] of Object.entries(offsets)) {
     let name: string | null = key;
     const point =
       axis === "category" && (s.kind === "scatter" || s.kind === "bubble") ? /^label-(\d+)$/.exec(key) : null;
     if (point) {
       // A scatter's label is numbered among the points that HAVE both coordinates.
-      const moved = movePoint(s, Number(point[1]), e);
+      const moved = movePoint(pointsOf(), Number(point[1]), e);
       if (moved !== null) next[`label-${moved}`] = value;
       continue;
     }
@@ -373,18 +365,27 @@ export function shiftIndexFields(change: StructureChange): void {
     insert: change.kind.endsWith("insert"),
     at: change.index,
     point: change.hadPoint,
+    points: change.points,
     names: change.names,
   };
   // Said to the change itself, which the history keeps: a removal knows whether the column it takes had a
-  // point (the sheet still holds it, the grid reports the edit first), and its inverse has to be told.
+  // point, and its inverse has to be told.
   if (change.kind === "category-remove" && (state.kind === "scatter" || state.kind === "bubble"))
-    change.hadPoint = columnHasPoint(state, change.index);
+    change.hadPoint = (change.points ?? pointColumns(state.sheet.cells))?.[change.index] === true;
   if (change.kind.startsWith("category")) shiftCategoryFields(state, e);
   else if (change.kind.startsWith("series")) shiftSeriesFields(state, e);
 }
 
 /** One structure change the grid reported, as `shiftIndexFields` takes it. */
-export type StructureChange = { kind: string; index?: number; hadPoint?: boolean; names?: string[]; was?: string[] };
+export type StructureChange = {
+  kind: string;
+  index?: number;
+  hadPoint?: boolean;
+  /** `pointColumns` before a column edit the grid reported (see `Edit`). */
+  points?: boolean[];
+  names?: string[];
+  was?: string[];
+};
 
 const DECORATION_KEYS = ["cagr", "difference", "callouts", "bands", "forecastFrom", "variance", "fillBetween"] as const;
 
@@ -456,15 +457,23 @@ const inverseOf = (c: StructureChange): StructureChange =>
     ? { ...c, names: c.was, was: c.names }
     : {
         ...c,
+        // The sheet an undo moves the fields over is the one AFTER the edit, not the one the grid read.
+        points: undefined,
         kind: c.kind.endsWith("insert") ? c.kind.replace("insert", "remove") : c.kind.replace("remove", "insert"),
       };
 
-/** Whether a step of structure changes can be undone by moving the live fields: every change is a plain insert or remove. */
+/**
+ * Whether a step of structure changes can be undone by moving the live fields: every change is a plain insert or remove, a
+ * rename of roles, or a paste of another table (`replace`, whose one effect on the fields is the opening mark it takes: `pre` gives it back).
+ */
 export function isShiftable(changes: StructureChange[]): boolean {
   return (
     changes.length > 0 &&
     changes.every(
-      (c) => c.kind === "series-roles" || (/^(series|category)-(insert|remove)$/.test(c.kind) && c.index !== undefined),
+      (c) =>
+        c.kind === "series-roles" ||
+        c.kind === "replace" ||
+        (/^(series|category)-(insert|remove)$/.test(c.kind) && c.index !== undefined),
     )
   );
 }
@@ -481,7 +490,7 @@ export function isShiftable(changes: StructureChange[]): boolean {
  */
 export function undoStructureStep(changes: StructureChange[], pre: IndexFields, post: IndexFields): void {
   const now = indexFieldsOf(state);
-  for (const c of [...changes].reverse()) shiftIndexFields(inverseOf(c));
+  for (const c of [...changes].reverse()) if (c.kind !== "replace") shiftIndexFields(inverseOf(c));
   for (const k of new Set([...Object.keys(pre), ...Object.keys(post)])) {
     if (JSON.stringify(now[k]) === JSON.stringify(post[k])) setIndexField(k, pre[k]);
   }

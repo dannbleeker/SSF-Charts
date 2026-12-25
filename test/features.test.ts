@@ -323,12 +323,27 @@ describe("datasheet special rows and transpose", () => {
       ["T", "9", "1"],
     ];
     for (const f of ["=A12345", "=A5000", "=ZZZ1", "=SUM(A1:ZZZ9)"]) {
-      expect(transposeSheet({ cells: [[f]] }).cells[0][0], `${f} was rewritten`).toBe(f);
+      expect(
+        transposeSheet({
+          cells: [
+            ["", ""],
+            ["", f],
+          ],
+        }).cells[1][1],
+        `${f} was rewritten`,
+      ).toBe(f);
       expect(evaluateFormula(grid, f.slice(1)), `${f} became readable`).toBeNull();
     }
     // A reference INSIDE the address space still moves, so the guard above is
     // not simply "never rewrite anything".
-    expect(transposeSheet({ cells: [["=B999"]] }).cells[0][0]).toBe("=ALK2");
+    expect(
+      transposeSheet({
+        cells: [
+          ["", ""],
+          ["", "=B999"],
+        ],
+      }).cells[1][1],
+    ).toBe("=ALK2");
   });
 });
 

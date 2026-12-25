@@ -210,10 +210,12 @@ export function wireDatasheet(): void {
       // grid edit half-way.
       // A rename that changed no role is not a structure edit: most keystrokes in a series name.
       if (change.kind === "series-roles" && !rolesDiffer(state.kind, change.was, change.names)) return;
-      // A paste of another table matters to an opening total alone; said for every chart, its undo could not follow the rows.
+      // A paste of another table matters to an opening total alone.
       if (change.kind === "replace" && !hasOpeningMark(state)) return;
       // Said to the history first: it keeps the fields as they stand, for the undo.
       noteStructure(change);
+      // A transpose drops the mark (the swapped sheet has no opening total) and parks it for the way back.
+      const opening = hasOpeningMark(state);
       const before = JSON.stringify(indexFieldsOf(state));
       shiftIndexFields(change);
       if (JSON.stringify(indexFieldsOf(state)) !== before) fieldsMoved = true;
@@ -250,9 +252,12 @@ export function wireDatasheet(): void {
             state.seriesMeta,
             change.series ?? state.seriesMeta.length,
             change.categories ?? 0,
+            change.from && change.to ? { from: change.from, to: change.to } : undefined,
+            opening,
           );
           state.seriesColors = next.seriesColors;
           state.seriesMeta = next.seriesMeta;
+          if (next.opening) restoreOpeningMark({ totalIndices: [0] });
           break;
         }
       }
