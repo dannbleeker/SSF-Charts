@@ -87,7 +87,7 @@ export const CHART_DRAW_TAG = "POWERCHART_DRAW";
  */
 export const CHART_ORIGIN_TAG = "POWERCHART_ORIGIN";
 
-/**
+/*
  * THE TAG ANCHOR IS `created[0]`, AND MOVING IT TO THE LAST SHAPE WAS TRIED AND
  * MEASURED AT NO EFFECT. Recorded here because the reasoning is good enough that
  * somebody will have it again — it took four rounds and a host probe to build.

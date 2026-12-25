@@ -424,38 +424,6 @@ function reportTrace(trace) {
 }
 
 /**
- * Pool the rasterise/cheap-read arms across MANY rounds.
- *
- * `does a rasterise poison the next draw` is a counterbalanced control that
- * makes four draws a round — two after a rasterise, two after a cheap read,
- * interleaved so position cannot account for the difference. Four is enough to
- * spot a call that fails EVERY time and far too few for anything smaller, so
- * for eleven rounds it has correctly reported "no pattern" and correctly been
- * unable to say more.
- *
- * Pooled over eight rounds the same arms read 5 stalls in 16 draws after a
- * rasterise against 2 in 16 after a cheap read — 31% against 12.5%. That is a
- * direction, and it is still not an answer: Fisher's exact on those counts is
- * p≈0.39. Separating rates that close needs somewhere near 60-100 draws an arm,
- * which is 30-50 more rounds at two an arm each.
- *
- * So the verdict a single round can reach is not the interesting one, and the
- * evidence was accumulating in files nobody was adding up. This adds them up.
- *
- * A draw's outcome is NOT its `batch issued` line: that is logged before the
- * sync, deliberately, because the sync is where a bad host goes quiet — so
- * every stall has a `batch issued` of its own immediately before it. Pairing
- * the two is how a first pass at this produced 0 stalls in 32 draws, and then
- * an unrelated cut of the same data produced a 6x effect that was not there.
- * The outcome is whether a `gave up waiting` lands between this draw's step and
- * the next one.
- *
- * Both mistakes were made while that line was NAMED `batch committed`, which is
- * why it is not called that any more — but round files saved before 2026-08-11
- * still carry the old name, and this function reads neither, by design.
- */
-
-/**
  * The two populations a draw batch falls into, computed rather than eyeballed.
  *
  * "FAST IS THE BROKEN MODE" rests on the batch times being BIMODAL with an
@@ -1245,54 +1213,6 @@ function reportOriginTagLosses(logs) {
 }
 
 /**
- * Which slide size a round ran at — its PROFILE, as a comparable string.
- *
- * `16:9` for everything filed before 2026-08-16, and that default is a fact
- * rather than a guess: all 53 rounds archived before the field existed were run
- * on a widescreen deck, which `docs/ROUNDS.md` states once so no reader has to
- * infer it per file.
- *
- * The profile exists because a 4:3 round and a 16:9 round are DIFFERENT
- * EXPERIMENTS, and pooling them is the rounds 24-and-25 mistake — "differed only
- * in this, and were compared as though they did not". Round 077 scored 10 of 13
- * where 16:9 scored 13 of 13 twice, so the difference is large enough to swamp
- * anything a pooled number would say.
- */
-
-/**
- * Rounds whose two independent slide-size readings disagree.
- *
- * THE ROUND THAT MADE THIS NECESSARY: 115 and 116 recorded `720x540` from the
- * pane while the driver had read `960x540` off live `PageSetup`, twice, and
- * printed it before each round started. Every profile comparison in this file
- * groups by `slideSize`, so both rounds were filed into the wrong arm — the
- * exact failure `PW_EXPECT_SIZE` exists to prevent, sailing past it because the
- * guard and the archive read different sources and nobody compared them.
- *
- * A ROUND WITH NO DRIVER READING IS NOT A ROUND THAT AGREES. It is a round with
- * one opinion, and it is skipped rather than counted as a pass — every round
- * archived before `driverSlideSize` existed is in that state, and reporting 116
- * of them as "consistent" would be a lie told by a denominator.
- */
-
-/**
- * Is the SECOND round of a pair systematically worse than the first?
- *
- * The pair exists to separate a real fault from the host's mood, and both halves
- * have been read as two samples of ONE condition. They are not. Pooled over
- * every build this archive has run twice — 31 pairs on 2026-08-20 — the second
- * round had more post-retry failures in 15, fewer in 2, and tied in 14.
- *
- * TIES ARE NOT COIN FLIPS. Most are older rounds whose counters sat at zero
- * both times, so counting them as evidence of symmetry is how this nearly got
- * waved away as noise: 15 against 2 among the pairs that moved is not a mood.
- *
- * Only the first two rounds of a build count, so a build run three times cannot
- * vote twice — and if it is ever run three times deliberately, that is the
- * experiment this finding asks for.
- */
-
-/**
  * How long a round's own trace says it took, in seconds — or null.
  *
  * ALREADY IN EVERY ROUND FILE AND SURFACED BY NOTHING. Every entry carries an
@@ -1327,20 +1247,6 @@ export function roundSpanSeconds(log) {
   const span = Math.max(...ms) - Math.min(...ms);
   return span > 0 ? Math.round(span / 1000) : null;
 }
-
-/**
- * What the driver had to do before each round would start.
- *
- * A successful recovery erases its own evidence — the round that follows looks
- * like one that never needed rescuing — so `driverRun` records the attempts and
- * the stops behind them. This pools that across the archive.
- *
- * REPORTED AS COUNTS, NOT A RATE, and deliberately. `driverRun` is only as old
- * as round 150, so most of the archive carries nothing, and a percentage over a
- * denominator of four would be a number with a decimal point and no meaning.
- * `rounds` is the rounds that CARRY the field; anything older is not a clean
- * round, it is an unmeasured one.
- */
 
 /**
  * Trace signals a round RECORDS that no tool READS.
@@ -1788,8 +1694,6 @@ function reportBatchSpanVsGroup(logs) {
   );
 }
 
-/** The dead questions, named, so a starved probe stops reading as bad luck. */
-
 /**
  * How badly the host renumbers, printed so the comment in `src/render/deck-slides.ts`
  * stops being the only account of it.
@@ -1836,8 +1740,6 @@ function reportPartsListOutcome(logs) {
       `    that separates them is \`where\`, and it has been in the same object since round 142.`,
   );
 }
-
-/** Whether the positional guess grouped this chart's shapes or another's. */
 
 /**
  * Which scenario was in flight when the host died — the FOURTH OUTCOME CLASS.
@@ -2221,6 +2123,8 @@ function reportOccupancyCost(logs) {
   console.log("    `alone` is `one chart alone on a warm deck`, chart 1/1. It is NOT a first chart:");
   console.log("    pooling it with one would hide the very effect these two rows measure.");
 }
+
+/** Whether the positional guess grouped this chart's shapes or another's. */
 function reportPositionalGuess(logs) {
   const g = poolPositionalGuess(logs);
   if (!g.events) return;
@@ -2276,32 +2180,6 @@ function reportTagRoutes(logs) {
 ` + `    are failures without a denominator and no route can be compared to another on them.`,
     );
 }
-
-/**
- * What a batch of shapes costs on this host, split by whether the slide is the
- * one the user is LOOKING at.
- *
- * `batch issued` has carried `prevBatchMs` for the whole archive — 2,913 samples
- * across 169 rounds — and nothing had ever pooled it. It is the only instrument
- * that prices the product's biggest latency cost: a chart redraw takes about
- * twenty seconds, and the scenario that redraws eight of them is 38% of a round.
- *
- * READ `upTo` CAREFULLY. It is a RUNNING TOTAL, not a batch size, and the first
- * cut of this reader treated it as a size:
- *
- *     {upTo: 10, total: 16}                    <- ten sent so far
- *     {upTo: 16, total: 16, prevBatchMs: 9731} <- six more; 9731ms timed the FIRST
- *
- * Bucketing by `upTo` produced a tidy table showing 10-shape and 20-shape batches
- * costing the same, and therefore that payload was free and the batch size
- * should go up. Both buckets were batches of ten; the second was simply later in
- * a sequence. **There is no size variation anywhere in the archive** — every
- * batch is ten — so this data cannot compare batch sizes and must not be used
- * to. An aggregate over a misread field is clean, confident, and empty.
- *
- * `prevBatchMs` times the batch described by the PRECEDING line, so the size it
- * belongs to is that line's delta, not this one's.
- */
 
 /** Numeric fields that never move — suspect gauges, or genuinely quiet facts. */
 function reportFlatFields(logs) {
@@ -3607,6 +3485,7 @@ function reportSettleAsks(logs) {
   );
 }
 
+/** The dead questions, named, so a starved probe stops reading as bad luck. */
 function reportStarvedQuestions(logs) {
   const dead = poolStarvedQuestions(logs);
   if (!dead.length) return;

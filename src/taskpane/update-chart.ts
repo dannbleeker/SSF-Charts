@@ -87,7 +87,7 @@ function sayOriginalKept(began: EditTarget, stopped: boolean): void {
   );
 }
 
-/**
+/*
  * Updating the chart the pane is bound to, in place on its slide — and what to do
  * when PowerPoint will not redraw it in place (swap the slide, then fall back to
  * a picture). The pane's Update button and the auto-update timer both end here.

@@ -182,7 +182,7 @@ let clearOnEdit = false;
 let stopping = false;
 const STOPPING_NOTE = "Stopping — waiting for PowerPoint to finish the step it is on.";
 
-/**
+/*
  * WHAT THE NOTE SAYS, AND WHETHER IT SPEAKS ABOUT THE INPUT RATHER THAN THE PANE.
  *
  * A note is a statement with a premise, and the premise can stop holding while

@@ -211,8 +211,7 @@ export interface ScenarioResult {
    * red scenario the same way, so a round in which the host's shape collection
    * died read exactly like a round in which the add-in had a bug — and this
    * project has spent whole sessions on the difference. See `scenarioBlame`.
-   */
-  /**
+   *
    * ALL EIGHT COUNTERS, not the four that existed when this was written.
    *
    * The four-name list had gone stale in four places. A previous fix put the
@@ -5234,14 +5233,6 @@ export function setSelfTestPrompt(fn: (message: string) => void): void {
 export function setSelfTestRasterizer(fn: (scene: Scene) => Promise<string | undefined>): void {
   rasterizer = fn;
 }
-
-/**
- * Every scenario's name, in run order — for a picker that cannot drift.
- *
- * Derived from `SCENARIOS` rather than repeated beside it, because a list of
- * strings maintained by hand next to the list it describes is a rename away
- * from offering a scenario that does not exist.
- */
 
 /**
  * Everything the Scenario picker offers — including what a full run leaves out.
