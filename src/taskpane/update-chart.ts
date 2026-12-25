@@ -31,6 +31,7 @@ import {
   hostStalledHelp,
   refusedLookupSentence,
   oldMayStay,
+  type LeftOfAChart,
   remainsOf,
   sayChartRemoved,
   sayUntouchedRemains,
@@ -332,6 +333,20 @@ export function takeUpdateLandedClean(): boolean {
 /** Read before `takeUpdateLandedClean`, which spends it. */
 export const updateLeftShapes = (): boolean => leftShapes;
 
+/** The note's first sentence for a redraw the pane cannot come back to (see `next.lost`); Undo is promised only when the old chart is gone. */
+function lostChartSentence(next: LeftOfAChart, stayed: Partial<UpdateLeft>): string {
+  if (next.lost !== "no-config")
+    return (
+      "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. " +
+      "Click the chart and press Edit it to carry on."
+    );
+  return oldMayStay({ ...next, ...stayed })
+    ? "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable " +
+        "from the pane."
+    : "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable " +
+        "from the pane. Undo (Ctrl+Z) restores the version that was.";
+}
+
 /**
  * The Update half of `runInsert`: redraw `began` (the chart the action started
  * with, read before its first await) from `cfg`, and say what happened to it.
@@ -449,16 +464,7 @@ export async function updateChartOnSlide(
     // produced: four charts in one run lost their config tag and nothing
     // said so.
     dropTarget(began);
-    const lostText =
-      next.lost === "no-config"
-        ? // The old chart may still be on the slide: Undo would not be what restores it.
-          oldMayStay({ ...next, ...stayed })
-          ? "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable " +
-            "from the pane."
-          : "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable " +
-            "from the pane. Undo (Ctrl+Z) restores the version that was."
-        : "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. " +
-          "Click the chart and press Edit it to carry on.";
+    const lostText = lostChartSentence(next, stayed);
     note(insertOutcomeSentence([...shapesLeftSentences({ ...next, ...stayed }), ...swept], t(lostText)), "err");
     return;
   }

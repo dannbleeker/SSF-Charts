@@ -343,19 +343,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     // and Explode works on the selection, which need not be the chart open there.
     dropTarget(found.target);
     setSelectionBanner(false);
-    exploded(
-      next.lost === "no-config"
-        ? // The picture may still be there: Undo would not be what restores it.
-          oldMayStay(next)
-          ? "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no " +
-            "longer editable from the pane."
-          : "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no " +
-            "longer editable from the pane. Undo (Ctrl+Z) restores the picture."
-        : "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track " +
-            "of them. Click the chart and press Edit it to carry on.",
-      next,
-      "err",
-    );
+    exploded(lostSentence(next), next, "err");
     return;
   }
   // Adopt the returned target: every shape was replaced, so the old one is dead
@@ -412,6 +400,20 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
       : "Exploded to native shapes — edits now update them in place.",
     next,
   );
+}
+
+/** The first sentence of an Explode whose new shapes the pane cannot come back to; Undo is promised only when the picture is gone. */
+function lostSentence(next: LeftOfAChart): string {
+  if (next.lost !== "no-config")
+    return (
+      "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track " +
+      "of them. Click the chart and press Edit it to carry on."
+    );
+  return oldMayStay(next)
+    ? "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no " +
+        "longer editable from the pane."
+    : "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no " +
+        "longer editable from the pane. Undo (Ctrl+Z) restores the picture.";
 }
 
 /** What an Explode that drew says of what the redraw left, from the whole target (see `exploded`). */

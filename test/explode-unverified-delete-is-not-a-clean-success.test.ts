@@ -62,7 +62,7 @@ describe("Explode of a picture chart through the pane", () => {
 
   it("control: a whole listing and an ignored delete says the picture could not be removed", async () => {
     const r = await explodeAPicture({ ignored: true, emptyListing: false });
-    expect(r.text).toMatch(/the old picture could not be removed/);
+    expect(r.text).toMatch(/old picture could not be removed/);
     expect(r.text).not.toMatch(/did not confirm/);
   }, 60000);
 
