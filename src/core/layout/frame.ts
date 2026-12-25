@@ -31,6 +31,12 @@ export const MIN_PLOT_SIDE = 8;
 export const MIN_LABEL_FS = 5;
 
 /**
+ * An inside label is drawn at least this big (or at the chart's own label size, if that is smaller), else it goes
+ * outside; a name beside a ring is shrunk to it and, where it still does not fit, cut with an ellipsis.
+ */
+export const READABLE_FS = 8;
+
+/**
  * How far a label's ink may run past the box it is drawn in before
  * `clipTextToFrame` (scene.ts) acts on it, in points.
  *
