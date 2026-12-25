@@ -209,6 +209,17 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 | `Holiday` | Gantt: shade these dates |
 | `Bracket <label>` | Gantt: interval annotation spanning min→max of the row's values |
 | `Column <label>` | Gantt: numeric table column beside the task labels (right-aligned, own precision; unit goes in the label) |
+| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation; a chart with no other series draws the rows as ordinary series (the lib's `carriedRowRoles(kind, names)` says what each row becomes: "error", "target", "band" or null) |
+| `Target` | read by stacked/clustered/line/area/waterfall (in any other kind it is an ordinary series): bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); a total or point label the tick would strike stands above it; on waterfalls also a hatched gap-to-target segment + label |
+| `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon (rows never draw as lines) |
+| `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes |
+| `Mean` | boxplot mean marker (×) |
+| `Open`, `High`, `Low`, `Close` | candlestick OHLC prices per period (category) |
+| `Outlier <n>` | boxplot: extra outlier dots in precomputed mode |
+
+A series called `Error`, `Error+`, `Error-` or `Target` beside other series is read as the row above, in the kinds that read it
+(stacked, clustered, line, area; `Target` in waterfalls too), so it does not appear as a series: name a series of your own
+otherwise (for example `Errors`).
 
 `gantt: { lanes?: "owner" }` — regroup tasks under one synthesized header per
 Owner (the middle part of an `Activity | Owner | Remark` category). Opt-in: a
@@ -225,18 +236,6 @@ elapsed days (Mon→Mon = 5 units, not 7). `true` = Mon–Fri; an array of ISO
 weekday numbers (1=Mon … 7=Sun) sets a custom week, e.g. `[7,1,2,3,4]` for
 Sun–Thu. `Holiday` rows drop out of the scale too, and weekend/holiday shading
 switches off with it. Calendar timelines only; a no-op on a numeric one.
-
-| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation; a chart with no other series draws the rows as ordinary series (the lib's `carriedRowRoles(kind, names)` says what each row becomes: "error", "target", "band" or null) |
-| `Target` | read by stacked/clustered/line/area/waterfall (in any other kind it is an ordinary series): bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); a total or point label the tick would strike stands above it; on waterfalls also a hatched gap-to-target segment + label |
-| `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon (rows never draw as lines) |
-| `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes |
-| `Mean` | boxplot mean marker (×) |
-| `Open`, `High`, `Low`, `Close` | candlestick OHLC prices per period (category) |
-| `Outlier <n>` | boxplot: extra outlier dots in precomputed mode |
-
-A series called `Error`, `Error+`, `Error-` or `Target` beside other series is read as the row above, in the kinds that read it
-(stacked, clustered, line, area; `Target` in waterfalls too), so it does not appear as a series: name a series of your own
-otherwise (for example `Errors`).
 
 Gantt category conventions: `"Activity | Owner | Remark"` adds responsible and
 remark columns; a leading `">"` indents; a category with no Start/End/Milestone
