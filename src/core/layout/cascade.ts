@@ -124,11 +124,12 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
     const top = plot.y + (h - rowH * rows.length) / 2;
     // Line 0 is the one with the stage's name, as below.
     const first = d.categoryAxis && rows[0].startsWith(name) ? 0 : 1;
-    rows.forEach((text, i) =>
+    for (const [row, text] of rows.entries()) {
+      const i = first + row;
       nodes.push({
         kind: "text",
         x: x + 2,
-        y: top + i * rowH,
+        y: top + row * rowH,
         w: barW - 4,
         h: rowH,
         text: clipToWidth(text, fs, barW - 4),
@@ -136,9 +137,9 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
         color: ink,
         align: "center",
         valign: "middle",
-        name: `stage-label-${c}-${first + i}`,
-      }),
-    );
+        name: `stage-label-${c}-${i}`,
+      });
+    }
     return nodes;
   }
   for (const [i, line] of lines.entries()) {
