@@ -267,7 +267,7 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
         if (cand.y + cand.h > canvasH) break;
         if (cand.y > reach) break;
         // Below its own arrow it must still be under it, not a column further down.
-        if (own?.kind === "line" && cand.y - Math.max(own.y1, own.y2) > node.fontSize * 1.5) break;
+        if (own?.kind === "line" && cand.y - Math.max(own.y1, own.y2) > node.fontSize * 3) break;
         if (!settled.some(cand, (s) => overlaps(cand, s)) && !onOwn(cand)) {
           box = cand;
           clear = true;
@@ -1345,7 +1345,8 @@ export function clearTotalsOfValueLines(nodes: SceneNode[]): void {
     // Clear air of 0.6 em either side, so it never reads as one line with the text beside it ("Ø 92 74").
     const air = { ...moved, x: moved.x - t.fontSize * 0.6, w: moved.w + t.fontSize * 1.2 };
     if (moved.y < 0 || hash.some(air, (o) => o.node !== t && overlaps(air, o.box))) continue;
-    if (shapeHash.some(moved, (x) => x.hits(moved) && !x.hits(box))) continue;
+    const padded = { x: moved.x - 2, y: moved.y - 2, w: moved.w + 4, h: moved.h + 4 };
+    if (shapeHash.some(padded, (x) => x.hits(padded) && !x.hits(box))) continue;
     t.y += dy;
     hash.insert(moved, { node: t, box: moved });
   }
