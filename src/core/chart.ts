@@ -42,6 +42,7 @@ import {
   titleNode,
 } from "./layout/frame";
 import { bandNodes, decorationNodes } from "./decor";
+import { settleBandLabels } from "./band-labels";
 import {
   clearCallouts,
   clearComboLines,
@@ -49,7 +50,6 @@ import {
   trimCalloutTails,
   clearGrandTotal,
   resolveLabelCollisions,
-  settleBandLabels,
   unplaceableComboLabels,
   tickLabelsUnderPointLabels,
 } from "./collide";

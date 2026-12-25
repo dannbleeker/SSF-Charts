@@ -974,7 +974,7 @@ whose text is wider than the chart, a band label on a chart with no room below
 the plot, a quadrant label in a narrow zone: each is fitted or dropped by the
 same rules as any other label, rather than drawn over the slide.
 
-A band's name gives way to the totals, the growth arrows and their text: the totals stand where they would without the band, and a name an arrow or a text meets takes the first clear place in its own band (along the top: left, centre, right, then a line lower, above the columns). With none clear it is shrunk, and left out below the label floor, as before. A name that is clear does not move.
+A band's name gives way to the totals, the growth arrows and their text, and to the data: the totals stand where they would without the band, and a name an arrow, a text or a data mark (a column, an area slice, a violin, a box, a marker) meets takes the first clear place in its own band (along the top, over the gap above a low column, then a quarter of a line lower, and so on down). A name a text or an arrow meets everywhere is shrunk, and left out below the label floor, as before. Where data covers the band all the way (a 100% stack, a Mekko) the name is drawn in front of the data at the top left of its band, clear of other text, on a small plate in the band's own colour (a shape named `band-plate-<n>`). A name wider than its band is left where it is. A name that is clear does not move.
 
 The options that change a chart's shape are swept the same way — a broken axis, a
 semi-circle gauge, an exploded slice, a Pareto's second axis, and small multiples,
