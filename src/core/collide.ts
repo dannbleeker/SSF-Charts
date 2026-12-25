@@ -2,7 +2,6 @@ import type { SceneNode, TextNode } from "./scene";
 import { textWidth } from "./scene";
 import { maxOf, minOf } from "./agg";
 import { BoxHash, gridCellFor, gridCellRobust } from "./grid";
-import { MIN_LABEL_FS } from "./layout/frame";
 
 /**
  * Global label de-collision pass (a lightweight take on think-cell's
@@ -12,7 +11,7 @@ import { MIN_LABEL_FS } from "./layout/frame";
  * Inside-segment and axis labels stay fixed — they own their space.
  */
 
-interface Box {
+export interface Box {
   x: number;
   y: number;
   w: number;
@@ -138,7 +137,7 @@ export function tightBox(n: TextNode): Box {
   return { x, y, w, h };
 }
 
-const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+export const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): void {
   // A band's name settles last (`settleBandLabels`) and finds its own place: nothing here moves for it.
@@ -274,8 +273,47 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
       if (!clear) node.y = startY;
       box = tightBox(node);
     }
+    if (!clear && node.name === "cagr-label") {
+      const arrow = nodes.find((n) => n.kind === "line" && n.name === "cagr-line");
+      if (arrow?.kind === "line" && alongArrow(node, arrow, settled, canvasH)) box = tightBox(node);
+    }
     settled.insert(box, box);
   }
+}
+
+/**
+ * The growth caption's last resort: a place of its own along its arrow, above it or below, before it stands on a
+ * number. It keeps the distance it has from the arrow and slides to the nearest spot, along the slope, that is clear
+ * of everything settled and of the arrow itself. Moves the node and answers true when it found one.
+ */
+function alongArrow(node: TextNode, arrow: LineNode, settled: BoxHash<Box>, canvasH?: number): boolean {
+  const home = tightBox(node);
+  const run = arrow.x2 - arrow.x1;
+  if (!run) return false;
+  const yAt = (x: number) => arrow.y1 + ((arrow.y2 - arrow.y1) * (x - arrow.x1)) / run;
+  const lo = Math.min(arrow.x1, arrow.x2) + home.w / 2;
+  const hi = Math.max(arrow.x1, arrow.x2) - home.w / 2;
+  const homeX = home.x + home.w / 2;
+  const gap = Math.max(2, Math.abs(yAt(homeX) - (home.y + home.h)));
+  const step = node.fontSize * 0.75;
+  for (let k = 0; k <= 400; k++) {
+    for (const sign of k ? [1, -1] : [1]) {
+      const cx = homeX + sign * k * step;
+      if (cx < lo || cx > hi) continue;
+      for (const top of [yAt(cx) - gap - home.h, yAt(cx) + gap]) {
+        const cand = { x: cx - home.w / 2, y: top, w: home.w, h: home.h };
+        if (cand.y < 0 || (canvasH != null && cand.y + cand.h > canvasH)) continue;
+        const pad = { x: cand.x - 3, y: cand.y - 3, w: cand.w + 6, h: cand.h + 6 };
+        if (settled.some(cand, (o) => overlaps(cand, o)) || segmentHitsBox(arrow.x1, arrow.y1, arrow.x2, arrow.y2, pad))
+          continue;
+        node.x += cand.x - home.x;
+        node.y += cand.y - home.y;
+        return true;
+      }
+    }
+    if (homeX + k * step > hi && homeX - k * step < lo) break;
+  }
+  return false;
 }
 
 /**
@@ -366,14 +404,15 @@ const sharedArea = (a: Box, b: Box) =>
 export const movedPointLabels = new WeakSet<TextNode>();
 
 /**
- * Upright, the numbers of lines close together at one category are separated by `separatePointLabels` and can be
- * nudged back onto one another by the de-collision after it; the lower line's number then goes, not drawn through
- * the other's. Per category and in series order, so a category's cost is its square in the series count (capped).
+ * The numbers of lines close together at one category (upright they are separated by `separatePointLabels` and can be
+ * nudged back onto one another by the de-collision after it; sideways they stand beside their marks and meet when the
+ * values are close): of two on each other the one that was moved goes first, and otherwise the later line's, so the
+ * first is not drawn through. Per category and in series order, so a category's cost is its square in the series
+ * count (capped).
  */
 function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): void {
   const byCategory = new Map<string, TextNode[]>();
   for (const p of points) {
-    if (p.valign === "middle") continue; // sideways, a label stands beside its mark
     const c = (p.name ?? "").slice((p.name ?? "").lastIndexOf("-") + 1);
     const g = byCategory.get(c);
     if (g) g.push(p);
@@ -502,85 +541,6 @@ export function tickLabelsUnderPointLabels(nodes: SceneNode[]): Set<SceneNode> {
     if (t.name !== "x-axis" && t.name !== "y-axis") continue;
     const tb = tightBox(t);
     if (boxes.some((b) => overlaps(tb, b))) drop.add(t);
-  }
-  return drop;
-}
-
-/**
- * A band's name is decoration: secondary text that labels a stripe of the
- * background, and it sits where the stripe STARTS, wherever the data is. A
- * stacked sample with a y band from 7 to 22 drew "Target zone" straight through
- * the first category's value label.
- *
- * The data text, the arrows and their captions come first and nothing of theirs
- * moves for a name. A name struck by one of them takes the first clear place in
- * its own stripe, along the top (left, centre, right) and then a line lower, and
- * so on down, clear of the columns too (it stays on its stripe, which is what it
- * names). Only where there is none, or where it is struck by text alone, it is
- * made SMALLER until it clears every other text, down to the label floor, and
- * where it cannot it is left out - the same answer the CAGR caption and the tick
- * numbers give. A name is also a casualty to another band's name: of two that
- * meet, the one that settles later yields. A name that is clear stays where it is.
- *
- * Mutates the surviving names' position and font size in place (their box moves
- * with it, like the layout's own fit) and returns the ones to drop.
- */
-export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
-  const drop = new Set<SceneNode>();
-  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
-  const bands = texts.filter((t) => /^band-label-/.test(t.name ?? ""));
-  if (!bands.length) return drop;
-  const obstacles = texts.filter((t) => !/^band-label-/.test(t.name ?? "")).map(tightBox);
-  const arrows = nodes.filter(
-    (n) => n.kind === "line" && /^(?:cagr-line|diff-line|callout-tail-\d+)$/.test(n.name ?? ""),
-  );
-  const columns = nodes.filter((n) => n.kind === "rect" && /^seg-/.test(n.name ?? ""));
-  const struck = (b: Box) =>
-    obstacles.some((o) => overlaps(b, o)) ||
-    arrows.some((l) => l.kind === "line" && segmentHitsBox(l.x1, l.y1, l.x2, l.y2, b));
-  for (const band of bands) {
-    const fs0 = band.fontSize;
-    const h0 = band.h;
-    const stripe = nodes.find((n) => n.kind === "rect" && n.name === band.name!.replace("band-label-", "band-"));
-    const own = tightBox(band);
-    // A name wider than its band has no other place in it.
-    if (stripe?.kind === "rect" && own.w + 6 <= stripe.w && struck(own)) {
-      let moved = false;
-      const xs = [stripe.x + 3, stripe.x + (stripe.w - own.w) / 2, stripe.x + stripe.w - 3 - own.w];
-      // A quarter of a line at a time, at most twenty lines down.
-      for (let row = 0; row < 80; row++) {
-        const y = stripe.y + 1 + (row * own.h) / 4;
-        if (y + own.h > stripe.y + stripe.h) break;
-        const x = xs.find((cx) => {
-          const b = { x: cx, y, w: own.w, h: own.h };
-          return !struck(b) && !columns.some((c) => c.kind === "rect" && overlaps(b, c));
-        });
-        if (x === undefined) continue;
-        band.x = x;
-        band.y = y;
-        obstacles.push({ x, y, w: own.w, h: own.h });
-        moved = true;
-        break;
-      }
-      if (moved) continue;
-    }
-    const clear = () => {
-      const b = tightBox(band);
-      return !obstacles.some((o) => overlaps(b, o));
-    };
-    let fs = fs0;
-    while (!clear() && fs - 0.5 >= MIN_LABEL_FS) {
-      fs -= 0.5;
-      band.fontSize = fs;
-      band.h = h0 * (fs / fs0);
-    }
-    if (clear()) {
-      obstacles.push(tightBox(band));
-    } else {
-      band.fontSize = fs0;
-      band.h = h0;
-      drop.add(band);
-    }
   }
   return drop;
 }
@@ -758,7 +718,7 @@ const TAIL_TIP = 3;
 const MAX_CALLOUT_TESTS = 1_500_000;
 
 /** Whether the segment (x1,y1)-(x2,y2) passes through `b`. */
-const segmentHitsBox = (x1: number, y1: number, x2: number, y2: number, b: Box): boolean =>
+export const segmentHitsBox = (x1: number, y1: number, x2: number, y2: number, b: Box): boolean =>
   segmentEntry(x1, y1, x2, y2, b) !== null;
 
 /** Where along the segment (0 at its start, 1 at its end) it first enters `b`, or null when it misses it (Liang-Barsky). */
