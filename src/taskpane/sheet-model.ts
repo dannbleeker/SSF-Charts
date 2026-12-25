@@ -342,18 +342,31 @@ export const TEXT_CELLS_MANY =
   "{n} data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.";
 
 /**
- * How many value cells of `[row, row + rows) x [col, col + cols)` hold no number: the rule of `SheetReadReport.textCells`, asked of a
- * block (a paste). A blank, a label, a formula, a cell too long, and a waterfall's total token are not counted.
+ * How many of the value cells a paste WROTE hold no number: the rule of `SheetReadReport.textCells`, asked of the cells of `grid` landed at
+ * (`row`, `col`) in `cells`, and of those alone (a ragged block leaves the cells of its corner as they were). Not counted: a blank, a label,
+ * a formula, a cell too long, a cell of the "100%=" or "X extent" row (`sheetToData` reads those rows without a tally), and, on a waterfall,
+ * a total token (`e`, `=`, `σ`: the only kind that takes them as totals).
  */
-export function countTextCells(cells: string[][], row: number, col: number, rows: number, cols: number): number {
+export function countTextCells(
+  cells: string[][],
+  grid: string[][],
+  row: number,
+  col: number,
+  waterfall: boolean,
+): number {
   let n = 0;
-  for (let r = Math.max(1, row); r < row + rows && r < cells.length; r++)
-    for (let c = Math.max(1, col); c < col + cols && c < (cells[r]?.length ?? 0); c++) {
-      const raw = (cells[r][c] ?? "").trim();
-      if (raw === "" || raw.length > MAX_DATA_CELL_CHARS || isTotalToken(raw)) continue;
+  grid.forEach((line, dr) => {
+    const r = row + dr;
+    const name = (cells[r]?.[0] ?? "").trim();
+    if (r < 1 || HUNDRED_ROW.test(name) || XEXTENT_ROW.test(name)) return;
+    for (let dc = 0; dc < line.length; dc++) {
+      const c = col + dc;
+      const raw = c < 1 ? "" : (cells[r]?.[c] ?? "").trim();
+      if (raw === "" || raw.length > MAX_DATA_CELL_CHARS || (waterfall && isTotalToken(raw))) continue;
       if (raw.startsWith("=") && raw.length > 1) continue;
       if (!Number.isFinite(rawCellValue(raw).n) && countsAsTextCell(raw)) n++;
     }
+  });
   return n;
 }
 
