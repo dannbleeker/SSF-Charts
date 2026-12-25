@@ -347,6 +347,10 @@ lower floor _enlarges_ rather than narrows what Microsoft certifies, is in
   **Edit selected chart** — the pane reloads its data and "Update chart"
   replaces it in place.
 
+## Third-party licences
+
+The published site bundles pptxgenjs, jszip and the libraries inside jszip; their licence notices are in [`third-party-notices.txt`](https://ssf-chart.struktureretsundfornuft.dk/third-party-notices.txt), written by the build.
+
 ## Disclaimer
 
 SSF Charts is an independent open-source project. It is not affiliated with,
