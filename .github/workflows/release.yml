@@ -74,6 +74,8 @@ jobs:
       - uses: softprops/action-gh-release@ceb6a26d4ab1ac6773a072d0c1d6130913baae18 # v3.0.6 (Node 24; v2 is Node 20 and unmaintained)
         with:
           tag_name: ${{ inputs.version || github.ref_name }}
+          # The commit that was built: without it a manual run from another branch tags the head of main.
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: |
             skill-dist/ssf-charts.zip
