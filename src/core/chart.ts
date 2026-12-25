@@ -1856,7 +1856,6 @@ function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig[
   }
 }
 
-/** Build a renderer-agnostic scene from a chart config. Pure and synchronous. */
 /**
  * A scene of more nodes than this keeps its labels where the layout put them: the passes that move labels apart look at every pair of
  * neighbours, and nothing in it can be read anyway (a slide takes 5,000 shapes). A line chart of 256 series, every label and 256
@@ -1864,6 +1863,7 @@ function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig[
  */
 const MAX_TIDY_NODES = 30_000;
 
+/** Build a renderer-agnostic scene from a chart config. Pure and synchronous. */
 export function buildChart(rawCfg: ChartConfig): Scene {
   const cfg0 = normalizeConfig(rawCfg);
   const multiples = buildMultiples(cfg0);

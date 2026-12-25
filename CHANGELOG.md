@@ -9,12 +9,16 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 77. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 78. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 78, numbers that were missing.** A cascade's stage too short for three lines says its name, number and share on two or one. A violin and a box plot draw a category with a single reading. Tests: `test/cascade.test.ts`, `test/violin.test.ts`, `test/boxplot.test.ts`.
+- **Round 78, other drawing.** A waterfall's and a line's numbers step off a value line. A chart whose growth arrow is not drawn keeps its plot; an untitled Mekko makes room for its arrow's caption. The tile map's message fits a small chart. Tests: `test/total-stands-clear-of-a-value-line.test.ts`, `test/growth-arrow-lowers-past-labels.test.ts`.
+- **Round 78, security.** A drawing of over 30,000 shapes, which nobody can read and PowerPoint gets no part of, is not tidied, so 256 series take 3 seconds and not 41. The skill's picture mode refuses a chart too big for it before drawing it. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
+- **Round 78, the pane.** Pasted dates such as `Mon., Jan 5, 2026` and `January 5, 2026 14:00` stay in one column. A template with an empty name asks for one. Removing a row or column that a formula needs says that the formula gives no number. Tests: `test/datasheet-paste-csv.test.ts`, `test/template-name-row-open.test.ts`, `test/formula-note-ends-with-the-formula.test.ts`.
 - **Round 77, the growth arrow.** Where a column between the arrow's ends is taller than they are, the chart is laid out once more with the room the arrow lacks, instead of the arrow being pushed in among the bars. On 3,196 random charts the arrow struck 155 bars where it struck 1,949. A chart with a set axis maximum keeps its plot. Test: `test/growth-arrow-lowers-past-labels.test.ts`.
 - **Round 77, other drawing.** A segment's number steps off a value line or difference level that runs through it. A Gantt bar's label keeps clear of the milestone at its end. Tests: `test/total-stands-clear-of-a-value-line.test.ts`, `test/gantt.test.ts`.
 - **Round 77, security.** A config at the size caps (callouts over thousands of categories, or thousands of points on one spot) could freeze the pane for 8 to 17 seconds; the work is now bounded. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.

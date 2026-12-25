@@ -65,6 +65,28 @@ function groupHeaderNodes(d: CascadeDraw, groups: string[], titleH: number): Sce
 }
 
 /**
+ * What a bar too short for its three lines says: its number, on two lines under the name or on one in the middle, as much of it
+ * as fits `room`. Undefined when not even the value does.
+ */
+function shortStageRows(
+  d: CascadeDraw,
+  name: string,
+  value: string,
+  share: string | undefined,
+  room: number,
+  h: number,
+): string[] | undefined {
+  const fs = d.style.fontSize;
+  const number = share ? `${value} ${share}` : value;
+  const two = h >= fs * 2.8 && d.categoryAxis ? [number, value] : [];
+  const one = h >= fs * 1.3 ? [...(d.categoryAxis ? [`${name} ${number}`, `${name} ${value}`] : [number]), value] : [];
+  const fits = (text: string) => textWidth(text, fs) <= room;
+  const under = two.find(fits);
+  const alone = under ?? one.find(fits);
+  return under ? [name, under] : alone ? [alone] : undefined;
+}
+
+/**
  * Stage `c`'s bar at `x`, `h` tall, with its in-bar text: the stage name near the top,
  * the value and the share of the previous stage (`pct`) centred.
  */
@@ -94,41 +116,28 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
   // pairs at the DEFAULT font on a 200x150 cascade. So the real check is the
   // gap each line leaves the last one, measured rather than inferred.
   let lastCentre = -Infinity;
-  // A bar too short for its three lines still says its number: on two lines, or on one in the middle, as much of it as fits.
+  const roomy = h >= fs * (2.2 + (lines.length - 1) * 1.4) && h * 0.32 >= fs * 1.86;
   const [name, value, share] = lines.map((l) => l.text);
-  const roomy = h >= fs * (2.2 + (lines.length - 1) * 1.4) && h * 0.32 >= fs * 1.1;
-  if (d.segmentLabels && h >= fs * 1.3 && !roomy) {
-    const number = share ? `${value} ${share}` : value;
-    const named = d.categoryAxis ? `${name} ` : "";
-    const rows = [
-      ...(h >= fs * 2.8 && d.categoryAxis
-        ? [
-            [name, number],
-            [name, value],
-          ]
-        : []),
-      ...[[`${named}${number}`], [`${named}${value}`], ...(named ? [[value]] : [])],
-    ].find((r) => r.every((text, i) => (i === 0 && r.length > 1) || textWidth(text, fs) <= barW - 4));
-    if (rows) {
-      const rowH = fs * 1.3;
-      const top = plot.y + (h - rowH * rows.length) / 2;
-      rows.forEach((text, i) =>
-        nodes.push({
-          kind: "text",
-          x: x + 2,
-          y: top + i * rowH,
-          w: barW - 4,
-          h: rowH,
-          text: clipToWidth(text, fs, barW - 4),
-          fontSize: fs,
-          color: ink,
-          align: "center",
-          valign: "middle",
-          name: `stage-label-${c}-${i}`,
-        }),
-      );
-      return nodes;
-    }
+  const rows = d.segmentLabels && !roomy ? shortStageRows(d, name, value, share, barW - 4, h) : undefined;
+  if (rows) {
+    const rowH = fs * 1.3;
+    const top = plot.y + (h - rowH * rows.length) / 2;
+    rows.forEach((text, i) =>
+      nodes.push({
+        kind: "text",
+        x: x + 2,
+        y: top + i * rowH,
+        w: barW - 4,
+        h: rowH,
+        text: clipToWidth(text, fs, barW - 4),
+        fontSize: fs,
+        color: ink,
+        align: "center",
+        valign: "middle",
+        name: `stage-label-${c}-${i}`,
+      }),
+    );
+    return nodes;
   }
   for (const [i, line] of lines.entries()) {
     // Line 0 is the stage NAME; the value and the share are the segment labels.
