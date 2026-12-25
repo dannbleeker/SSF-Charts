@@ -169,9 +169,17 @@ export function sayOwnSlide(err: unknown, sentence: string): void {
   sayBeforeDetails(err, sentence);
 }
 
-/** A sentence the Stop note carries after what became of the added slide: how far a batch got before it was stopped. */
+const stopLeadOnError = new WeakMap<object, string>();
+
+/** A sentence the Stop note opens with: how far a batch or a Same scale got before it was stopped. */
 export function sayOnStop(err: unknown, sentence: string): void {
-  if (err && typeof err === "object") ownSlideOnError.set(err, [...(ownSlideOnError.get(err) ?? []), sentence]);
+  if (err && typeof err === "object") stopLeadOnError.set(err, sentence);
+}
+
+/** What `sayOnStop` put on the error that ended the action, as a list for the Stop note. */
+export function stopLeadOf(err: unknown): string[] {
+  const said = err && typeof err === "object" ? stopLeadOnError.get(err) : undefined;
+  return said ? [said] : [];
 }
 
 /** What became of the slide added for the chart that `err` ended, as a list for a note that is not the error's message. */

@@ -27,4 +27,11 @@ describe("the chart-type gallery", () => {
       expect(nameOf(tile).trim(), caption).toBe(caption);
     }
   });
+
+  it("gives each tile its full caption as a title, for a narrow pane that cuts the caption", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const tiles = [...document.querySelectorAll<HTMLButtonElement>(".gallery button.thumb")];
+    for (const tile of tiles) expect(tile.title, tile.dataset.kind).toBe(tile.querySelector(".thumb-cap")!.textContent);
+  });
 });

@@ -24,12 +24,15 @@ import { CHART_DRAW_TAG } from "../src/render/chart-tags";
  */
 type Real = typeof import("../src/render/powerpoint");
 const mode = {
+  noOccupancy: false,
   after: null as null | ((real: Real, args: Parameters<Real["updateChartInSlide"]>) => Promise<unknown>),
 };
 vi.mock("../src/render/powerpoint", async (orig) => {
   const real = await orig<Real>();
   return {
     ...real,
+    slideOccupancy: (...args: Parameters<Real["slideOccupancy"]>) =>
+      mode.noOccupancy ? Promise.resolve(new Map<string, number>()) : real.slideOccupancy(...args),
     updateChartInSlide: (...args: Parameters<Real["updateChartInSlide"]>) =>
       mode.after ? mode.after(real, args) : real.updateChartInSlide(...args),
   };
@@ -37,6 +40,7 @@ vi.mock("../src/render/powerpoint", async (orig) => {
 
 afterEach(() => {
   mode.after = null;
+  mode.noOccupancy = false;
   faults.refuseGroups = 0;
   vi.unstubAllGlobals();
 });
@@ -187,5 +191,17 @@ describe("Explode with nothing selected explodes the chart the pane is editing",
     failSyncsOn.clear();
     expect(text).toMatch(/^Failed: .*Nothing was changed\./);
     expect(live(sl.created.find((s) => s.id === target.shapeId)!), "the picture is still there").toBe(true);
+  }, 60000);
+
+  it("does not say the rebuilt chart is not there when the slide would not say what it holds", async () => {
+    const { sl, target } = await pictureChart(true);
+    mode.noOccupancy = true;
+    mode.after = async () => {
+      sl.created.find((s) => s.id === target.shapeId)!.deleted = true;
+      throw new Error(REFUSED);
+    };
+    const text = await explode();
+    expect(text).toMatch(/PowerPoint would not say what the slide holds/);
+    expect(text).not.toMatch(/rebuilt chart is not there either/);
   }, 60000);
 });

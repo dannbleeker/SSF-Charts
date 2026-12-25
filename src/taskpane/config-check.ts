@@ -56,7 +56,13 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
   if (one.kind !== undefined && typeof one.kind !== "string")
     return {
       text: 'The chart type ("kind") must be text, such as "stacked", not {value}.',
-      params: { value: clipDeckText(JSON.stringify(one.kind) ?? String(one.kind), 40) },
+      // 1e999 parses to Infinity, which JSON.stringify spells "null": a number is named as it is.
+      params: {
+        value: clipDeckText(
+          typeof one.kind === "number" ? String(one.kind) : (JSON.stringify(one.kind) ?? String(one.kind)),
+          40,
+        ),
+      },
     };
   if (one.kind !== undefined && !isChartKind(one.kind))
     return {
@@ -78,7 +84,45 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
  * length as a palette colour (`MAX_COLOUR_CHARS`, see `withShortSeriesColours`). The config passed in is not touched.
  */
 export function withSafeStyle(cfg: ChartConfig, fromDeck: boolean): ChartConfig {
-  return withShortSeriesColours(withRepairedStyle(cfg, fromDeck));
+  return withShortSeriesColours(withRepairedStyle(withPlainObjects(cfg), fromDeck));
+}
+
+/** The parts of a config that are objects: the pane and the engine spread them, and a string spread is one entry per character. */
+const OBJECT_PARTS = [
+  "numberFormat",
+  "labels",
+  "pie",
+  "waterfall",
+  "decorations",
+  "scale",
+  "axisBreak",
+  "boxplot",
+  "heatmap",
+  "combo",
+  "multiples",
+  "scatter",
+  "radar",
+  "gantt",
+  "butterfly",
+  "tilemap",
+  "otherBucket",
+  "labelOffsets",
+] as const;
+
+/**
+ * The config with every object-valued part that is not a plain object taken out (`"numberFormat": "0.0%"` is an easy slip by hand, and
+ * spread it became one entry per character: 100,000 characters went into the export, the tag, the template and the link as 1.2 MB).
+ * The SAME object comes back when every part is fine.
+ */
+function withPlainObjects(cfg: ChartConfig): ChartConfig {
+  const bad = OBJECT_PARTS.filter((k) => {
+    const v = (cfg as unknown as Record<string, unknown>)[k];
+    return v != null && (typeof v !== "object" || Array.isArray(v));
+  });
+  if (!bad.length) return cfg;
+  const out = { ...cfg } as unknown as Record<string, unknown>;
+  for (const k of bad) delete out[k];
+  return out as unknown as ChartConfig;
 }
 
 function withRepairedStyle(cfg: ChartConfig, fromDeck: boolean): ChartConfig {

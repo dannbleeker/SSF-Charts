@@ -19,7 +19,7 @@ import {
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
-import { oldMayStay, sayRemains, shapesLeftIn } from "./failed-draw";
+import { oldMayStay, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
 import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
 import { t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
@@ -715,6 +715,17 @@ function saySameScaleApplied(
   note(said.text, said.status);
 }
 
+/**
+ * How far a stopped run got, from what is known: the charts whose write was answered and confirmed are counted, one whose write was
+ * not confirmed is counted as neither, and a run that wrote nothing at all says so.
+ */
+function stoppedRunSentence(applied: UpdatedTargets, total: number): { text: string; written: number } {
+  const unsure = new Set([...applied.unconfirmed, ...applied.settingsGone]);
+  const written = applied.perItem.filter((p, k) => p != null && !unsure.has(k)).length;
+  if (written) return { text: t("Rescaled {n} of {total} charts.", { n: written, total }), written };
+  return { text: unsure.size ? "" : t("Nothing was changed."), written };
+}
+
 async function runSameScale(scope: "deck" | "selection") {
   const plan = await prepareSameScale(scope);
   if (!plan) return;
@@ -752,13 +763,16 @@ async function runSameScale(scope: "deck" | "selection") {
   // chart with it, which "anything already drawn was kept" does not say, so the
   // stop itself goes up and `guard` words it from what it carries.
   if (isStopRequested()) {
+    const how = stoppedRunSentence(applied, rescaled.length);
     if (fails.stoppedRedraw) {
       sayRemains(fails.stoppedRedraw, leftOver);
+      if (how.written) sayOnStop(fails.stoppedRedraw, how.text);
       throw fails.stoppedRedraw;
     }
     // The old shapes of a chart it replaced are still on the slide whether or not the Stop landed mid-redraw:
     // say so, and `guard` adds the Stop sentence after it.
-    if (leftOver) note(leftOver, "err");
+    const said = [how.written || !leftOver ? how.text : "", leftOver].filter(Boolean).join(" ");
+    if (said) note(said, "err");
     return;
   }
   if (missed > 0) {

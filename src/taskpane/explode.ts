@@ -191,6 +191,13 @@ async function readAfterAThrow(
         { held },
       ),
     );
+  } else if (held === undefined) {
+    // The slide was left out of the answer (or the read threw): nothing says the rebuilt chart is not there.
+    said.push(
+      t(
+        "Explode did not finish: the picture is no longer on the slide, and PowerPoint would not say what the slide holds. Press Undo (Ctrl+Z) to bring the picture back if the slide looks wrong, then check it.",
+      ),
+    );
   } else {
     said.push(
       t(

@@ -258,6 +258,9 @@ export function renderGallery() {
     gallery.appendChild(sec);
   }
   localizeTree(gallery);
+  // The caption is cut in a narrow pane: the tile carries its full (translated) name as its title.
+  for (const b of gallery.querySelectorAll<HTMLElement>(".thumb"))
+    b.title = b.querySelector(".thumb-cap")?.textContent ?? "";
   updateTypeSummary();
   applyTypeFilter();
 }

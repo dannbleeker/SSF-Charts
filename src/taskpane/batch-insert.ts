@@ -26,6 +26,8 @@ import { shapeRefusal, withSafeStyle } from "./config-check";
 import { insertRestOf, looseAsCounted, ownSlideSentence, sayOnStop, sayOwnSlide, shapesLeftIn } from "./failed-draw";
 import { errorLine, t, tn } from "./i18n";
 import { note } from "./status";
+import { clipChartData } from "./sheet-budget";
+import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
 
 /**
@@ -41,6 +43,8 @@ interface BatchOutcome {
   crowded: number;
   /** Of those, the ones that went there because the slide the add may have made could not be found: an empty slide may be in the deck. */
   unfoundSlide?: number;
+  /** Charts that went in cut to what a chart holds (`clipChartData`): their data past the limits is not in the deck. */
+  clipped?: number;
   /** Charts that could not be inserted: where they stood in the list, their title, and why. */
   skipped: { n: number; title: string; why: string }[];
   /** Skipped charts whose slide had already been added when they failed. */
@@ -158,6 +162,10 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
     try {
       // Its style is repaired the way a pasted chart's is (see `withSafeStyle`): a hostile one reached every tag.
       const requested = { ...DEFAULT_SIZE, ...withSafeStyle(c, false) };
+      // Cut here, as the JSON box, a link and a template cut it (`applyConfig`), and counted for the note once the chart is in.
+      const whole = clipChartData(requested.data);
+      const wasCut = whole !== requested.data;
+      requested.data = whole;
       const size = {
         width: clampDim(requested.width, DEFAULT_SIZE.width),
         height: clampDim(requested.height, DEFAULT_SIZE.height),
@@ -193,6 +201,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
         ...(slideId ? { slideId } : {}),
       });
       out.landed++;
+      if (wasCut) out.clipped = (out.clipped ?? 0) + 1;
       ownSlideId = undefined;
       // Drawn, and not an SSF chart: the single insert says so in red, and this
       // counted it as landed and said nothing. See `batchClauses`.
@@ -373,6 +382,15 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
         "1 chart went on the current slide because the slide PowerPoint may have added for it could not be found — an empty slide may have been left in the deck.",
         "{n} charts went on the current slide because the slides PowerPoint may have added for them could not be found — empty slides may have been left in the deck.",
         { n: r.unfoundSlide },
+      ),
+    );
+  if (r.clipped)
+    setbacks.push(
+      tn(
+        r.clipped,
+        "1 chart was cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of its data was left out.",
+        "{n} charts were cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of their data was left out.",
+        { n: r.clipped, maxSeries: MAX_SERIES, maxCategories: MAX_CATEGORIES },
       ),
     );
   if (r.skipped.length) {
