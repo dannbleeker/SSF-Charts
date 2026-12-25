@@ -826,7 +826,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   picture's longer side stays within 4,000 px, as in image mode) — handy for email or chat, where the native-shape output
   can't go. The real deliverable is still **Insert into slide** (editable shapes).
 - **Copy chart link** (overflow menu) copies a URL that reopens the exact chart
-  on the hosted gallery — the config rides in the link's `#c=` hash (never a
+  in the pane, in any browser — the config rides in the link's `#c=` hash (never a
   server log). Good for support or sharing a config without a file. The link holds the chart only: nothing of the address the pane was opened with (host, version, language, tab) goes into it. A link that
   does not hold a chart (no `data` with categories and series) is refused with a
   note that says so, and the pane is left as it was. So is a config, from a link, the JSON box or a

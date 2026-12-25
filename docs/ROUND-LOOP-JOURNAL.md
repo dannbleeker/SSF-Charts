@@ -1,6 +1,6 @@
 # Round loop journal — started 2026-08-14 20:50, hard stop 2026-08-15 04:50
 
-Brief: `loop-brief-v2.md` beside this file. One round per wake-up, five-part
+Brief: `ROUND-LOOP-BRIEF.md` beside this file. One round per wake-up, five-part
 protocol as a gate, journal before reporting.
 
 ## Round 29 — 3c09b6a — 10/12 pass (before the loop, kept for continuity)
