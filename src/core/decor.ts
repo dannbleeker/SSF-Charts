@@ -190,19 +190,21 @@ function anchorsDiffer(a: LayoutAnchors, from: number, to: number): boolean {
   return a.categoryX[from] !== a.categoryX[to];
 }
 
-/** How far a straight arrow between two ends (at `y1` for the pair's first category, `y2` for its last) must lift to stand `clear` over every column between them. */
+/** How far a straight arrow between two ends (at `y1` for the pair's first category, `y2` for its last) must lift to stand `clear` over every column between them, a label's `half` width to either side of its middle too: a steep arrow crosses it slanted. */
 function liftOverColumns(
   a: LayoutAnchors,
   pair: { first: number; last: number },
   y1: number,
   y2: number,
   clear: number,
+  half: number,
 ) {
   let need = 0;
   const dx = a.categoryX[pair.last] - a.categoryX[pair.first];
+  const slant = dx ? Math.abs((y2 - y1) / dx) * half : 0;
   for (let c = pair.first + 1; c < pair.last && dx; c++) {
     const along = y1 + ((y2 - y1) * (a.categoryX[c] - a.categoryX[pair.first])) / dx;
-    need = Math.max(need, along - a.columnTop[c] + clear);
+    need = Math.max(need, along - a.columnTop[c] + clear + slant);
   }
   return need;
 }
@@ -253,7 +255,8 @@ function lowerPastLabels(
 
 /**
  * How far the growth arrow is lifted: over the columns between its ends as far as the room under the title allows (the
- * caption needs none under the title where it stands right of the title's ink), lowered past a label row it would strike.
+ * caption needs none under the title where it stands right of the title's ink). Only where the room ends short of that is the
+ * arrow lowered again, to just under the number it would strike.
  * A column carries a label for each of: its total, its point label.
  */
 function liftBetween(
@@ -269,20 +272,21 @@ function liftBetween(
   tNode: { fontSize: number; text: string } | null,
 ): number {
   const fs = style.fontSize;
-  const rows = Math.max(
-    1,
-    (printsTotals(cfg, decor) ? 1 : 0) + (decor.segmentLabels && (cfg.kind === "line" || cfg.kind === "combo") ? 1 : 0),
-  );
+  const numbers =
+    (printsTotals(cfg, decor) ? 1 : 0) + (decor.segmentLabels && (cfg.kind === "line" || cfg.kind === "combo") ? 1 : 0);
+  const rows = Math.max(1, numbers);
   const capLeft = (a.categoryX[pair.from] + a.categoryX[pair.to]) / 2 - Math.max(90, textWidth(capText, fs, true)) / 2;
   const overTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? tNode.fontSize * 1.21 : 0;
   const roomUnder = Math.min(ends[0], ends[1]) - overTitle - fs * 1.7;
   const [yFirst, yLast] = pair.from < pair.to ? ends : [ends[1], ends[0]];
   const clear = fs * 1.5 * rows + 2;
-  const over = hasRate ? liftOverColumns(a, pair, yFirst, yLast, clear) : 0;
+  const half = fs * 0.9;
+  const over = hasRate ? liftOverColumns(a, pair, yFirst, yLast, clear, half) : 0;
   const lift0 = Math.max(wantLift, Math.min(over, roomUnder));
-  if (!hasRate || lift0 <= wantLift) return lift0;
+  const hasNumbers = numbers > 0 || cfg.kind === "waterfall";
+  if (over <= lift0 || lift0 <= wantLift || !hasNumbers) return lift0;
   const below = cfg.kind === "combo" && decor.segmentLabels ? fs * 2.5 : 0;
-  return lowerPastLabels(a, pair, yFirst, yLast, clear, lift0, wantLift, below, fs * 0.9);
+  return lowerPastLabels(a, pair, yFirst, yLast, clear, lift0, wantLift, below, half);
 }
 
 /** The CAGR arrow: a diagonal between two column tops, captioned with the rate. */

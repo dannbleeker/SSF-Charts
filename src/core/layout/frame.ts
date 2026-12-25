@@ -718,10 +718,10 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
   // categories, or from a value line to one measured category (then from may equal to); only at the last is it past the plot.
   const vls = decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []);
   const fromLine = d.fromValueLine != null && !!vls[d.fromValueLine];
+  // A series the chart no longer has is read as "any", as the arrow reads it.
+  const named = d.series != null ? cfg.data.series[d.series] : undefined;
   const measured = (c: number) =>
-    d.series != null
-      ? Number.isFinite(cfg.data.series[d.series]?.values[c])
-      : cfg.data.series.some((x) => Number.isFinite(x.values[c]));
+    named ? Number.isFinite(named.values[c]) : cfg.data.series.some((x) => Number.isFinite(x.values[c]));
   if (
     Number.isNaN(from + to) ||
     (from === to && !fromLine) ||
