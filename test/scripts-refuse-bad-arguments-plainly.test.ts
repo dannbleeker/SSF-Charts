@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -84,10 +84,29 @@ describe("triage.mjs", () => {
   });
 });
 
+describe("triage.mjs on an argument it cannot use", () => {
+  it("names a word that is no run log, deck or folder, and still prints the usage when nothing else is left", () => {
+    const r = run("triage.mjs", "notes.txt");
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("left out: notes.txt");
+    expect(r.stderr).toContain("usage: node scripts/triage.mjs");
+  });
+
+  it("reads a deck whose extension is in capitals as a deck", () => {
+    const deck = join(dir, "SHOWCASE.PPTX");
+    copyFileSync("examples/showcase.pptx", deck);
+    const r = run("triage.mjs", deck, file("norun-caps.json", JSON.stringify({ build: "x" })));
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("nothing to compare");
+    expect(r.stderr).not.toContain("left out");
+  });
+});
+
 // @ts-expect-error — a plain .mjs tool, no types.
 import { parseArgs } from "../scripts/cli-args.mjs";
 
 describe("cli-args.mjs", () => {
+  const DASH_HINT = "(a file name that starts with a dash goes after `--`)";
   const spec = { flags: { "--json": false, "--days": true }, min: 1, max: 2 };
   it("reads files and flags, a value after a space or an equals sign, and `--` as the end of the flags", () => {
     expect(parseArgs(["a", "--days=3", "--json"], spec)).toEqual({
@@ -100,8 +119,8 @@ describe("cli-args.mjs", () => {
     });
   });
   it("refuses what it does not know instead of letting it through", () => {
-    expect(parseArgs(["a", "--day=3"], spec)).toEqual({ problem: "unknown argument: --day=3" });
-    expect(parseArgs(["a", "-x"], spec)).toEqual({ problem: "unknown argument: -x" });
+    expect(parseArgs(["a", "--day=3"], spec)).toEqual({ problem: `unknown argument: --day=3 ${DASH_HINT}` });
+    expect(parseArgs(["a", "-x"], spec)).toEqual({ problem: `unknown argument: -x ${DASH_HINT}` });
     expect(parseArgs(["a", "--json=1"], spec)).toEqual({ problem: "--json takes no value" });
     expect(parseArgs(["a", "--days"], spec)).toEqual({ problem: "--days needs a value" });
     expect(parseArgs([], spec)).toEqual({ problem: "a file is needed" });

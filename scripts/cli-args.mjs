@@ -1,7 +1,7 @@
 /**
  * The command line of a tool script, read one way: `--help` (or `-h`) prints the usage on stdout and exits 0; an argument the
  * script does not know, a flag with no value, too few or too many files print the problem and the usage on stderr and exit 2.
- * Ten scripts each had their own reading, and each let some of those through without a word (`--days=3` read as 7, `--help`
+ * Scripts that each read their own arguments let some of those through without a word (`--days=3` read as 7, `--help`
  * taken as a file name). A script lists what it takes and gets the rest for nothing.
  *
  * spec: { usage: "usage: node scripts/x.mjs …", flags: { "--json": false, "--days": true }, min, max }
@@ -25,7 +25,8 @@ export function parseArgs(argv, spec) {
     } else {
       const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
       const name = eq === -1 ? arg : arg.slice(0, eq);
-      if (!Object.hasOwn(known, name)) return { problem: `unknown argument: ${arg}` };
+      if (!Object.hasOwn(known, name))
+        return { problem: `unknown argument: ${arg} (a file name that starts with a dash goes after \`--\`)` };
       if (!known[name]) {
         if (eq !== -1) return { problem: `${name} takes no value` };
         flags[name] = true;
