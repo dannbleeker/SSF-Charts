@@ -1180,7 +1180,7 @@ describe("a chart the update could not name afterwards", () => {
     // The whole fix. Bare, this returned `old` untouched, `lost` stayed
     // undefined, and the `no-config` filter that feeds the settle matched
     // nothing.
-    const back = targetWithNoTagResult(old, { drew: true, wrecked: false });
+    const back = targetWithNoTagResult(old, true);
     expect(back.lost, "a drawn, untagged, unnameable chart came back looking fine").toBe("no-config");
   });
 
@@ -1189,20 +1189,14 @@ describe("a chart the update could not name afterwards", () => {
     // chart is emphatically not gone; it just cannot be re-opened, and telling
     // the user otherwise sends them looking for something that is in front of
     // them.
-    const back = targetWithNoTagResult(old, { drew: true, wrecked: true });
+    const back = targetWithNoTagResult(old, true);
     expect(back.lost).toBe("no-config");
-  });
-
-  it("still reports a chart wrecked BEFORE it drew as unknown-shape", () => {
-    // The pre-existing rule, kept: the delete committed and nothing replaced
-    // it, so the old shapeId names something deleted.
-    expect(targetWithNoTagResult(old, { drew: false, wrecked: true }).lost).toBe("unknown-shape");
   });
 
   it("leaves a chart the stop caught before the delete completely alone", () => {
     // Its shapes are still there and its target is still true. Marking it would
     // be a false alarm, and an existing test caught a version that marked both.
-    const back = targetWithNoTagResult(old, { drew: false, wrecked: false });
+    const back = targetWithNoTagResult(old, false);
     expect(back.lost).toBeUndefined();
     expect(back).toEqual(old);
   });

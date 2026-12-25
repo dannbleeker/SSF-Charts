@@ -80,12 +80,10 @@ export function maybeAutoUpdate() {
      * rejection into an empty catch — so nothing reported it, and nothing else
      * was going to.
      *
-     * That matters more here than anywhere else, because `updateChartResilient`
-     * only throws AFTER its destructive first act: layer 1 deletes the old
-     * chart and `deleteShapesById` sweeps the wreckage, and if the slide swap
-     * and the picture fallback both fail as well, it rethrows. The visible
-     * outcome was a chart vanishing from the slide with the pane saying nothing
-     * at all — to a user who had pressed no button and had no reason to look.
+     * That matters more here than anywhere else: `updateChartResilient`
+     * throws only once the redraw, the slide swap and the picture fallback have
+     * all failed, and a user who pressed no button has no reason to look at the
+     * slide, so a push that failed left the chart stale with nothing said.
      *
      * Named rather than borrowing "Failed: {error}", because there is no
      * clicked control to attribute it to and the user needs to know WHICH thing
