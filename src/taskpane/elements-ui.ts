@@ -40,12 +40,12 @@ export function flowScene(): Scene {
   return buildProcessFlow(flowSteps(), hl, 480, 40);
 }
 
-/** The highlight box holds at most the number of steps drawn: a step past the last would highlight nothing, silently. */
+/**
+ * The highlight box goes up to the number of steps drawn. What it holds is left alone: this runs on every key in the steps box, and
+ * emptying that box to type it anew would lose the highlight for good.
+ */
 function boundFlowHighlight(): void {
-  const box = $("flow-highlight") as HTMLInputElement;
-  const drawn = Math.min(flowSteps().length, PROCESS_FLOW_MAX_STEPS);
-  box.max = String(drawn);
-  if (Number(box.value) > drawn) box.value = String(drawn);
+  ($("flow-highlight") as HTMLInputElement).max = String(Math.min(flowSteps().length, PROCESS_FLOW_MAX_STEPS));
 }
 
 /** How many steps the process-flow box holds past the cap (they are left out of the drawing). */

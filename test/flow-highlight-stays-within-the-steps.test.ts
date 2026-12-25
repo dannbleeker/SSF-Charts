@@ -8,17 +8,19 @@ afterAll(async () => {
 });
 
 describe("The process flow's highlight box", () => {
-  it("says what it does and cannot point past the last step", async () => {
+  it("says what it does, goes up to the last step, and keeps its value while the steps are typed anew", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
     expect($("flow-highlight").closest("label")!.textContent).toContain("0 = none");
     const box = $<HTMLInputElement>("flow-highlight");
-    box.value = "9";
-    box.dispatchEvent(new Event("input"));
-    expect(box.value).toBe("4");
-    expect(box.max).toBe("4");
-    box.value = "0";
-    box.dispatchEvent(new Event("input"));
-    expect(box.value).toBe("0");
+    const steps = $<HTMLInputElement>("flow-steps");
+    const type = (text: string) => {
+      steps.value = text;
+      steps.dispatchEvent(new Event("input"));
+    };
+    expect([box.value, box.max]).toEqual(["2", "4"]);
+    type("");
+    type("Plan, Do, Check");
+    expect([box.value, box.max]).toEqual(["2", "3"]);
   });
 });
