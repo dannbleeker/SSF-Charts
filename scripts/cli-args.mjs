@@ -1,0 +1,58 @@
+/**
+ * The command line of a tool script, read one way: `--help` (or `-h`) prints the usage on stdout and exits 0; an argument the
+ * script does not know, a flag with no value, too few or too many files print the problem and the usage on stderr and exit 2.
+ * Ten scripts each had their own reading, and each let some of those through without a word (`--days=3` read as 7, `--help`
+ * taken as a file name). A script lists what it takes and gets the rest for nothing.
+ *
+ * spec: { usage: "usage: node scripts/x.mjs …", flags: { "--json": false, "--days": true }, min, max }
+ * `flags` maps each flag to whether it takes a value, given as `--flag value` or `--flag=value`; `--` ends the flags.
+ */
+
+/** The pure half: what the arguments say, or the problem with them. Nothing is printed and nothing exits. */
+export function parseArgs(argv, spec) {
+  const { flags: known = {}, min = 0, max = Infinity } = spec;
+  const files = [];
+  const flags = {};
+  let rest = false;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (rest || arg === "-" || !arg.startsWith("-")) {
+      files.push(arg);
+    } else if (arg === "--") {
+      rest = true;
+    } else if (arg === "--help" || arg === "-h") {
+      return { help: true };
+    } else {
+      const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
+      const name = eq === -1 ? arg : arg.slice(0, eq);
+      if (!Object.hasOwn(known, name)) return { problem: `unknown argument: ${arg}` };
+      if (!known[name]) {
+        if (eq !== -1) return { problem: `${name} takes no value` };
+        flags[name] = true;
+      } else if (eq !== -1) {
+        flags[name] = arg.slice(eq + 1);
+      } else if (argv[i + 1] === undefined || argv[i + 1].startsWith("--")) {
+        return { problem: `${name} needs a value` };
+      } else {
+        flags[name] = argv[++i];
+      }
+    }
+  }
+  if (files.length < min) return { problem: min === 1 ? "a file is needed" : `${min} or more files are needed` };
+  if (files.length > max) return { problem: `unexpected argument: ${files[max]}` };
+  return { files, flags };
+}
+
+/** The arguments as `{ files, flags }`; on `--help` or a problem, says so and exits. */
+export function readArgs(argv, spec) {
+  const read = parseArgs(argv, spec);
+  if (read.help) {
+    console.log(spec.usage);
+    process.exit(0);
+  }
+  if (read.problem) {
+    console.error(`${read.problem}\n${spec.usage}`);
+    process.exit(2);
+  }
+  return read;
+}

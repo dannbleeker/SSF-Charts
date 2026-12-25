@@ -31,6 +31,7 @@ import { checkClaims } from "./claims.mjs";
 import { join } from "path";
 import { readDeck, faultsIn } from "./verify-deck.mjs";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 /**
  * THE POOLED READERS, which used to live here — see `round-pools.mjs`'s header.
  *
@@ -4162,9 +4163,10 @@ const USAGE = [
   "       node scripts/triage.mjs <round-*.json | rounds-dir>   (self-test and trace, pools the counterbalanced arms; no deck needed)",
 ].join("\n");
 if (invokedDirectly) {
-  const args = process.argv.slice(2);
-  const flags = args.filter((a) => a.startsWith("--"));
-  const paths = args.filter((a) => !a.startsWith("--"));
+  const { files: paths, flags } = readArgs(process.argv.slice(2), {
+    usage: USAGE,
+    flags: { "--all": false, "--json": false },
+  });
   const deckPath = paths.find((p) => p.endsWith(".pptx"));
   // A DIRECTORY expands to the rounds inside it, which is how `npm run rounds`
   // stays correct as the archive grows. The obvious alternative — listing the
@@ -4360,7 +4362,7 @@ if (invokedDirectly) {
     process.exit(2);
   }
   const faults = faultsIn(deck);
-  if (flags.includes("--json")) {
+  if (flags["--json"]) {
     console.log(
       JSON.stringify({ faults, selftest, runs: results.map(({ run, t }) => ({ path: run.path, ...t })) }, null, 2),
     );
@@ -4371,7 +4373,7 @@ if (invokedDirectly) {
       console.log(`\n  ${faults.length} STRUCTURAL FAULT(S) — this repo wrote the file wrong:`);
       for (const f of faults) console.log(`    - ${f}`);
     }
-    for (const { run, t } of results) report(deck, log, run, t, flags.includes("--all"));
+    for (const { run, t } of results) report(deck, log, run, t, !!flags["--all"]);
     reportDeckEvidence(log.deck);
     // The trace belongs to the FILE, like the faults above, and it was reachable
     // only from the no-deck branch. So the tool's own documented invocation —

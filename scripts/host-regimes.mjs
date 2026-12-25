@@ -38,6 +38,7 @@
 import { readFileSync } from "fs";
 import { NEVER_ASKED, RENAMED_ANSWERS, UNINFORMATIVE_ANSWERS, sheetOf } from "./host-baseline.mjs";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 /**
  * A question's answers in today's words.
@@ -393,16 +394,10 @@ function describe(id, r) {
 }
 
 function main(argv) {
-  const files = argv.filter((a) => !a.startsWith("--"));
-  const usage = "usage: node scripts/host-regimes.mjs <round1.json> <round2.json> …";
-  if (argv.includes("--help") || argv.includes("-h")) {
-    console.log(usage);
-    return;
-  }
-  if (!files.length) {
-    console.error(usage);
-    process.exit(2);
-  }
+  const { files } = readArgs(argv, {
+    usage: "usage: node scripts/host-regimes.mjs <round1.json> <round2.json> …",
+    min: 1,
+  });
   for (const round of files.map(readRoundSamples)) {
     console.log(`\n  ${round.build}   (${round.path})`);
 

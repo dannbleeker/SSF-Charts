@@ -83,3 +83,92 @@ describe("triage.mjs", () => {
     expect(r.stdout).not.toContain("agree on every");
   });
 });
+
+// @ts-expect-error — a plain .mjs tool, no types.
+import { parseArgs } from "../scripts/cli-args.mjs";
+
+describe("cli-args.mjs", () => {
+  const spec = { flags: { "--json": false, "--days": true }, min: 1, max: 2 };
+  it("reads files and flags, a value after a space or an equals sign, and `--` as the end of the flags", () => {
+    expect(parseArgs(["a", "--days=3", "--json"], spec)).toEqual({
+      files: ["a"],
+      flags: { "--days": "3", "--json": true },
+    });
+    expect(parseArgs(["--days", "3", "a", "--", "--json"], spec)).toEqual({
+      files: ["a", "--json"],
+      flags: { "--days": "3" },
+    });
+  });
+  it("refuses what it does not know instead of letting it through", () => {
+    expect(parseArgs(["a", "--day=3"], spec)).toEqual({ problem: "unknown argument: --day=3" });
+    expect(parseArgs(["a", "-x"], spec)).toEqual({ problem: "unknown argument: -x" });
+    expect(parseArgs(["a", "--json=1"], spec)).toEqual({ problem: "--json takes no value" });
+    expect(parseArgs(["a", "--days"], spec)).toEqual({ problem: "--days needs a value" });
+    expect(parseArgs([], spec)).toEqual({ problem: "a file is needed" });
+    expect(parseArgs(["a", "b", "c"], spec)).toEqual({ problem: "unexpected argument: c" });
+    expect(parseArgs(["a", "-h"], spec)).toEqual({ help: true });
+  });
+});
+
+describe("every tool script reads its command line the same way", () => {
+  const tools = [
+    "check-published-install.mjs",
+    "flaky.mjs",
+    "host-diff.mjs",
+    "host-history.mjs",
+    "host-regimes.mjs",
+    "mutation-scope.mjs",
+    "mutation-triage.mjs",
+    "red-in-every-run.mjs",
+    "test-count.mjs",
+    "triage.mjs",
+    "validate-ooxml.mjs",
+    "verify-deck.mjs",
+  ];
+  for (const script of tools) {
+    it(`${script}: --help and -h print the usage on stdout and exit 0; an unknown flag exits 2 with the usage on stderr`, () => {
+      for (const flag of ["--help", "-h"]) {
+        const help = run(script, flag);
+        expect(help.status, flag).toBe(0);
+        expect(help.stdout).toContain(`usage: node scripts/${script}`);
+        expect(help.stderr).toBe("");
+      }
+      const bad = run(script, "--no-such-flag");
+      expect(bad.status).toBe(2);
+      expect(bad.stderr).toContain("unknown argument: --no-such-flag");
+      expect(bad.stderr).toContain(`usage: node scripts/${script}`);
+      expect(bad.stderr).not.toContain("    at ");
+    });
+  }
+
+  it("mutation-scope.mjs takes --days=N, prints no scope for --help, and names a --since that is no commit", () => {
+    expect(run("mutation-scope.mjs", "--days=3").status).toBe(0);
+    expect(run("mutation-scope.mjs", "--days=abc").stderr).toContain("--days needs a whole number of days");
+    expect(run("mutation-scope.mjs", "--help").stdout).not.toContain("src/core");
+    const since = run("mutation-scope.mjs", "--since", "no-such-commit-anywhere");
+    expect(since.status).toBe(2);
+    expect(since.stderr).toContain(
+      '--since needs a commit, a branch or a tag that this repository has, not "no-such-commit-anywhere"',
+    );
+    expect(since.stderr).not.toContain("    at ");
+  });
+
+  it("test-count.mjs, red-in-every-run.mjs and the others with a file to read say so when given none, exit 2", () => {
+    for (const script of ["test-count.mjs", "red-in-every-run.mjs", "mutation-triage.mjs", "verify-deck.mjs"]) {
+      const r = run(script);
+      expect(r.status, script).toBe(2);
+      expect(r.stderr).toContain("a file is needed");
+    }
+  });
+
+  // Only arguments that are refused BEFORE the check goes to the network: this script asks GitHub when it runs.
+  it("check-published-install.mjs refuses --repo with no value or no owner/name, before it asks anyone", () => {
+    expect(run("check-published-install.mjs", "--repo").stderr).toContain("--repo needs a value");
+    for (const repo of ["--repo=", "--repo=nope"]) {
+      const r = run("check-published-install.mjs", repo);
+      expect(r.status, repo).toBe(2);
+      expect(r.stderr).toContain("--repo needs owner/name");
+    }
+    expect(run("check-published-install.mjs", "extra").stderr).toContain("unexpected argument: extra");
+  });
+});

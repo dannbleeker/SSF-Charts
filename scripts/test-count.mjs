@@ -23,6 +23,7 @@
  */
 import { readFileSync, writeFileSync } from "fs";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 const MARK_FILE = new URL("../test/fixtures/test-count.json", import.meta.url);
 
@@ -83,11 +84,18 @@ export function judgeCount(now, mark) {
 }
 
 function main() {
-  const [file, ...flags] = process.argv.slice(2);
-  if (!file) throw new Error("usage: test-count.mjs <vitest-json> [--update]");
+  const {
+    files: [file],
+    flags,
+  } = readArgs(process.argv.slice(2), {
+    usage: "usage: node scripts/test-count.mjs <vitest-json> [--update]",
+    flags: { "--update": false },
+    min: 1,
+    max: 1,
+  });
   const now = countOf(JSON.parse(readFileSync(file, "utf8")));
   const mark = JSON.parse(readFileSync(MARK_FILE, "utf8")).tests;
-  if (flags.includes("--update")) {
+  if (flags["--update"]) {
     writeFileSync(MARK_FILE, `${JSON.stringify({ tests: now }, null, 2)}\n`);
     process.stdout.write(`recorded ${now} tests\n`);
     return;

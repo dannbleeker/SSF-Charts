@@ -33,6 +33,7 @@
 import { readFileSync } from "node:fs";
 import { checkManifest, urlsIn } from "./manifest-rules.mjs";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 const REPO = "dannbleeker/SSF-Charts";
 
@@ -200,6 +201,15 @@ export async function main({
 }
 
 if (isMain(import.meta.url, process.argv[1])) {
-  const argRepo = process.argv.indexOf("--repo");
-  process.exitCode = await main({ repo: argRepo > -1 ? process.argv[argRepo + 1] : REPO });
+  const { flags } = readArgs(process.argv.slice(2), {
+    usage: "usage: node scripts/check-published-install.mjs [--repo owner/name]",
+    flags: { "--repo": true },
+    max: 0,
+  });
+  const repo = flags["--repo"] ?? REPO;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+    console.error(`--repo needs owner/name, not "${repo}"`);
+    process.exit(2);
+  }
+  process.exitCode = await main({ repo });
 }

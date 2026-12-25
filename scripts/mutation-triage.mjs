@@ -38,6 +38,7 @@
 
 import { readFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 import { inertTitle } from "./inert.mjs";
 
 /**
@@ -178,11 +179,9 @@ export function reportBody(fresh, all, rows) {
 }
 
 function main(argv) {
-  const path = argv[0];
-  if (!path) {
-    console.error("usage: node scripts/mutation-triage.mjs <mutation.json>");
-    process.exit(2);
-  }
+  const {
+    files: [path],
+  } = readArgs(argv, { usage: "usage: node scripts/mutation-triage.mjs <mutation.json>", min: 1, max: 1 });
   let report;
   try {
     report = JSON.parse(readFileSync(path, "utf8"));

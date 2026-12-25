@@ -18,6 +18,7 @@
 import { readFileSync } from "fs";
 import { basename } from "node:path";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 import { inertTitle } from "./inert.mjs";
 
 /**
@@ -74,17 +75,10 @@ export function reportBody(found, runCount) {
 }
 
 function main() {
-  const args = process.argv.slice(2);
-  const files = args.filter((a) => !a.startsWith("--"));
-  const usage = "usage: node scripts/flaky.mjs <run-1.json> <run-2.json> [...]   (two or more vitest JSON reports)";
-  if (args.includes("--help") || args.includes("-h")) {
-    console.log(usage);
-    return;
-  }
-  if (files.length < 2) {
-    console.error(usage);
-    process.exit(2);
-  }
+  const { files } = readArgs(process.argv.slice(2), {
+    usage: "usage: node scripts/flaky.mjs <run-1.json> <run-2.json> [...]   (two or more vitest JSON reports)",
+    min: 2,
+  });
   // A report that cannot be read is no run: exit 2, not 0 or 3, which say what the runs did.
   const runs = files.map((f) => {
     try {
