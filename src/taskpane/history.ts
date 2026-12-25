@@ -35,6 +35,8 @@ export interface HeldChart {
   json: string;
   target: EditTarget | null;
   cells?: string;
+  /** The nudges of scatter points whose X or Y was blank (`heldNudges`): the config no longer has them. */
+  nudges?: [number, unknown][];
 }
 
 /**

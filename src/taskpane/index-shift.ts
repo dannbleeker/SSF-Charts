@@ -170,6 +170,15 @@ export function forgetParkedNudges(): void {
   parked.clear();
 }
 
+/** The parked nudges, for a chart the history holds: undoing a swap brings the chart back with its X still blank. */
+export const heldNudges = (): [number, unknown][] => [...parked];
+
+/** Put back what `heldNudges` took, over a chart that has just come into the pane. */
+export function restoreHeldNudges(list: [number, unknown][] | undefined): void {
+  parked.clear();
+  for (const [col, value] of list ?? []) parked.set(col, value);
+}
+
 const POINT_KEY = /^label-(\d+)$/;
 
 /** Whether a scatter or bubble chart holds a nudge that a change of its points has to carry. */
@@ -255,11 +264,14 @@ function dropOpeningMark(s: AppState) {
 function shiftCategoryFields(s: AppState, e: Edit) {
   const d = s.decorations;
   shiftOffsets(s, e, "category");
-  for (const [col, value] of [...parked]) {
-    parked.delete(col);
+  // Built whole before the map is refilled: moving entry by entry let one land on a neighbour not yet moved.
+  const moved: [number, unknown][] = [];
+  for (const [col, value] of parked) {
     const to = move(col, e);
-    if (to !== null) parked.set(to, value);
+    if (to !== null) moved.push([to, value]);
   }
+  parked.clear();
+  for (const [to, value] of moved) parked.set(to, value);
   shiftArrow(d, "cagr", "category", e);
   shiftArrow(d, "difference", "category", e);
   if (Array.isArray(d.callouts)) {

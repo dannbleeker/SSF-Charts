@@ -11,6 +11,7 @@ import { gallery, setLiveDisplay } from "./dom";
 import { isImeKey } from "./ime-key";
 import { recordChartSwap, resetHistory, type HeldChart } from "./history";
 import { localizeTree } from "./i18n";
+import { forgetParkedNudges, heldNudges, restoreHeldNudges } from "./index-shift";
 import { renderOptions } from "./options-panel";
 import { currentConfig, newChartPicturePref, state, stateFromConfig } from "./pane-state";
 import { cancelPendingRender, drawPreview, renderActionState, renderPreview } from "./preview";
@@ -64,6 +65,8 @@ export function applyConfig(
   const cfg = withSafeStyle(config, editTarget !== null);
   const clipped = chartClipNote(cfg.data);
   Object.assign(state, stateFromConfig(cfg), { editTarget });
+  // Another chart: no cell of the last one is waiting for its point (an undo of a swap puts them back below).
+  forgetParkedNudges();
   if (fresh && cfg.render == null) state.renderImage = newChartPicturePref();
   // A chart the pane holds no target for is not one "edits will update in place".
   if (!editTarget) dropNote(CHART_LOADED_NOTE);
@@ -116,6 +119,7 @@ function holdChart(): HeldChart | null {
       json: JSON.stringify(currentConfig()),
       target: state.editTarget,
       cells: JSON.stringify(state.sheet.cells),
+      nudges: heldNudges(),
     };
   } catch {
     return null;
@@ -130,6 +134,7 @@ onRestoreChart((chart) => {
     setSheet(state.sheet);
     renderPreview();
   }
+  restoreHeldNudges(chart.nudges);
 }, holdChart);
 
 /** Miniature preview of a chart kind for the gallery (think-cell's Elements menu). */
