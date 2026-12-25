@@ -201,7 +201,8 @@ export function resolveFormat(values: number[], format?: Partial<NumberFormat> |
   // values of 1e-7..1e-9 that the axis (which widens on its tick step) resolved,
   // so a non-zero value read as zero under an axis that named it. A long label
   // beats a false zero; the author can always set `decimals`.
-  let decimals = maxAbs >= 10 ? 0 : maxAbs >= 1 ? 1 : 2;
+  // Data that is all zero (or empty) has no fraction to show: "0", not "0.00".
+  let decimals = maxAbs >= 10 || maxAbs === 0 ? 0 : maxAbs >= 1 ? 1 : 2;
   if (maxAbs > 0 && maxAbs < 1) {
     while (decimals < MAX_AUTO_DECIMALS && maxAbs * Math.pow(10, decimals) < 10) decimals++;
   }
