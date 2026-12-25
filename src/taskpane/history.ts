@@ -42,6 +42,8 @@ export interface HeldChart {
    * config alone lost the series colours the next Transpose gives back.
    */
   meta?: string;
+  /** `state.axisUnderDatamarks`: the plain value axis a Datamark tick replaced, which the untick gives back. */
+  underDatamarks?: boolean;
 }
 
 /**
