@@ -246,9 +246,8 @@ const readHex = (c) => {
 export const alphaOf = (c) => {
   const raw = paintText(c);
   if (/^transparent$/i.test(raw)) return 0;
-  const h = raw.replace("#", "");
-  if (/^[0-9a-fA-F]{8}$/.test(h)) return parseInt(h.slice(6), 16) / 255;
-  if (/^[0-9a-fA-F]{4}$/.test(h)) return parseInt(h[3] + h[3], 16) / 255;
+  if (/^#[0-9a-fA-F]{8}$/.test(raw)) return parseInt(raw.slice(7), 16) / 255;
+  if (/^#[0-9a-fA-F]{4}$/.test(raw)) return parseInt(raw[4] + raw[4], 16) / 255;
   // `rgb`/`hsl` as well as `rgba`/`hsla` — CSS Color 4 made them aliases, and
   // `readHex` above already reads the short spelling's channels.
   const m = /^(?:rgba?|hsla?)\(([^)]*)\)$/i.exec(raw);
