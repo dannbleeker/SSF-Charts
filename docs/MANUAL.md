@@ -326,7 +326,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   so there and back leaves the chart as it was (only while the pane holds the chart: not after an export or a re-open).
 - **Formulas**: cells starting with `=` evaluate A1-style references,
   `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
-  than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`). Absolute
+  than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`; `AVERAGE` is read as `AVG`). Absolute
   references (`$B$2`, `B$2`, `$B2`) read the cell they name — an index row such
   as `=C2/$B$2*100` works — and **⇄ Transpose** keeps each `$` on the row or
   column it was written on. A

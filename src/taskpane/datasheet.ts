@@ -23,6 +23,7 @@ import type { SheetModel, SheetStructureChange } from "./sheet-model";
 import {
   editCell,
   insertColumn,
+  countNoNumberFormulas,
   insertSeriesRow,
   removeColumn,
   removeRow,
@@ -116,6 +117,11 @@ const europeanNote = (n: number): [string, { n: number }] => [
   pluralKey(n, EUROPEAN_NOTE_ONE, EUROPEAN_NOTE_MANY),
   { n },
 ];
+
+const NO_NUMBER_NOTE_ONE =
+  "1 formula gave no number and its cell counts as empty (it is unreadable, or divides by zero, or names a text cell). Formulas know + - * / % ( ) and SUM, AVERAGE, MIN, MAX.";
+const NO_NUMBER_NOTE_MANY =
+  "{n} formulas gave no number and their cells count as empty (they are unreadable, or divide by zero, or name a text cell). Formulas know + - * / % ( ) and SUM, AVERAGE, MIN, MAX.";
 
 /** What the sheet keeps of a cell's typed text: its decimal-comma reading where there is one, else the text as it is. */
 function keptText(text: string, ri: number, ci: number): string {
@@ -601,6 +607,10 @@ export function mountDatasheet(
     // their data and it has to be visible. The count is what makes it checkable:
     // it names how many cells moved, and they are all on screen.
     if (converted) onNote(...europeanNote(converted));
+    // A formula that gives no number is a gap in the chart, and a pasted block can hold many: said once, after the paste, not per keystroke.
+    const wide = grid.reduce((w, r) => Math.max(w, r.length), 0);
+    const noNumber = countNoNumberFormulas(model.cells, ri, ci, grid.length, wide);
+    if (noNumber) onNote(pluralKey(noNumber, NO_NUMBER_NOTE_ONE, NO_NUMBER_NOTE_MANY), { n: noNumber });
   }
 
   function removeButton(label: string, axis: "row" | "col"): HTMLButtonElement {

@@ -321,7 +321,7 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
 
 /**
  * Evaluate a spreadsheet formula against the datasheet: A1-style refs
- * (row 1 = the category header row), + - * / ( ), and SUM/AVG/MIN/MAX
+ * (row 1 = the category header row), + - * / ( ), and SUM/AVG (also AVERAGE)/MIN/MAX
  * over ranges like B2:E2. Returns null on parse errors, cycles, or a formula
  * nested deeper than `MAX_NESTING` — never throws on the shape of the text.
  */
@@ -632,7 +632,7 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
       i++;
       return v;
     }
-    const fn = /^(SUM|AVG|MIN|MAX)\(/i.exec(s.slice(i));
+    const fn = /^(SUM|AVERAGE|AVG|MIN|MAX)\(/i.exec(s.slice(i));
     if (fn) {
       i += fn[0].length;
       // What the arguments came to: a range's entry (not copied), or one value.
@@ -664,7 +664,7 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
       }
       if (s[i] !== ")") return NaN; // the argument list ran off the end: an unclosed call
       i++;
-      const name = fn[1].toUpperCase();
+      const name = fn[1].toUpperCase() === "AVERAGE" ? "AVG" : fn[1].toUpperCase();
       return foldParts(name, parts, ctx);
     }
     // An exponent (`1e1`, `1E-3`, `2.5e+2`) is part of the literal. The reference patterns already refuse an
