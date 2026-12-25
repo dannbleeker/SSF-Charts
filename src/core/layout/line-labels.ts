@@ -28,11 +28,11 @@ const overlap = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < 
  * The nearest spot for `label` that no placed label covers and no other line's
  * marker is under: below its own point, just under the markers that lie below
  * it (so a pack of close lines is numbered under the pack, in the lines'
- * order), or flush under a label already placed below it. Only when none of those is clear and inside the plot (the foot of
- * the plot leaves no room) does it go above, flush against the top of a placed
- * label: a lower line's number stacked above a higher line's reads as the
- * higher line's. Moves the label there and returns its box, or null with the
- * label anywhere.
+ * order), or flush under a label already placed below it. Only when none of
+ * those is clear and inside the plot (the foot of the plot leaves no room) does
+ * it go above, flush against the top of a placed label: a lower line's number
+ * stacked above a higher line's reads as the higher line's. Moves the label
+ * there and returns its box, or null with the label anywhere.
  */
 function firstClearSpot(
   label: TextNode,

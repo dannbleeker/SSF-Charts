@@ -726,7 +726,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   overlapping after the de-collision pass are dropped, so a chart with room
   keeps both and nothing changes at ordinary sizes. A column total the line (or its marker) runs
   through is lifted above the line and above the line's own number when that is within about three font sizes of
-  its column and under the title; otherwise it stays. Sideways the total moves to the right, past the line, the marker and the line's number, within the same reach and inside the frame.
+  its column and under the title; otherwise it stays. Sideways the total moves to the right, past the line, the marker and the line's number, up to 6 font sizes and inside the frame.
 - **Hex tile maps** (`tilemap.shape: "hex"`): draw the cartogram with
   hexagonal tiles instead of squares.
 - **Tilemap mini-glyphs** (`tilemap.glyph: "bars"`): a mini bar chart per

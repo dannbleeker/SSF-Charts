@@ -1019,6 +1019,8 @@ function placeStruck(
 
 /** How far, in font sizes, a column total may be lifted off a combo's line and still read as its column's. */
 const MAX_LINE_LIFT = 3;
+/** The same sideways: the total stays on its bar's own row, so it may go further, past the line's number too. */
+const MAX_LINE_SHIFT = 6;
 
 /** What a combo's total must not stand on: a segment of the line (`seg`), a marker, or the line's own number. */
 interface LinePart {
@@ -1089,7 +1091,11 @@ export function clearComboLines(nodes: SceneNode[], top: number, right?: number)
     p.seg ? segmentHitsBox(p.seg.x1, p.seg.y1, p.seg.x2, p.seg.y2, b) : overlaps(b, p.box);
   for (const node of totals) {
     const home = turn(tightBox(node));
-    const floor = Math.max(limit, side ? -Infinity : 0, home.y - MAX_LINE_LIFT * node.fontSize);
+    const floor = Math.max(
+      limit,
+      side ? -Infinity : 0,
+      home.y - (side ? MAX_LINE_SHIFT : MAX_LINE_LIFT) * node.fontSize,
+    );
     let y = home.y;
     for (let step = 0; step < 16 && y >= floor; step++) {
       const cand = { ...home, y };
