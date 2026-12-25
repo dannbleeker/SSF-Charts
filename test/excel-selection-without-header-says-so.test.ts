@@ -26,9 +26,7 @@ describe("a selection with no header row says so", () => {
       ]),
     );
     expect(g.cfg).toBeDefined();
-    expect(g.note).toContain(
-      "The selection has no header row: its first row (Nord, 1, 2) was used as the category labels",
-    );
+    expect(g.note).toContain("The selection has no header row: its first row (1, 2) was used as the category labels");
     expect(g.note).toContain("select the header row too");
     expect(g.note).toMatch(/Paste into SSF Charts/);
   });
@@ -40,7 +38,7 @@ describe("a selection with no header row says so", () => {
         [7, 8, 9],
       ]),
     );
-    expect(g.note).toContain("its first row (1, 2, 3) was used as the category labels");
+    expect(g.note).toContain("its first row (2, 3) was used as the category labels");
   });
   it("transposed, it is the first column that became the labels", async () => {
     const g = await generate(
@@ -51,9 +49,9 @@ describe("a selection with no header row says so", () => {
       ]),
       true,
     );
-    expect(g.note).toContain("The selection has no header column: its first column (Nord, 1, 2)");
+    expect(g.note).toContain("The selection has no header column: its first column (1, 2)");
   });
-  it("a corner cell of 32,767 characters is cut in the note, not shown whole", async () => {
+  it("a corner cell of 32,767 characters is not in the note at all", async () => {
     const g = await generate(
       fill([
         ["x".repeat(32767), 1, 2],
@@ -62,7 +60,7 @@ describe("a selection with no header row says so", () => {
     );
     expect(g.note).toContain("The selection has no header row: its first row (");
     expect(g.note.length).toBeLessThan(1000);
-    expect(g.note).toContain("…");
+    expect(g.note).not.toContain("xxxx");
   });
   it("a long row is cut short in the note", async () => {
     const g = await generate(
@@ -71,7 +69,7 @@ describe("a selection with no header row says so", () => {
         ["b", 1, 2, 3, 4, 5, 6, 7],
       ]),
     );
-    expect(g.note).toContain("(a, 1, 2, 3, 4, 5, …)");
+    expect(g.note).toContain("(1, 2, 3, 4, 5, 6, …)");
   });
 });
 

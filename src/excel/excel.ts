@@ -26,7 +26,7 @@ import {
   thousandsHidden,
   trimBlankEdges,
 } from "./cell-text";
-import { isDate1904, isDateFormat } from "./serial-dates";
+import { isDate1904, isDateFormat, isTimeFormat } from "./serial-dates";
 import {
   BLANK,
   anyColumnVisibleBefore,
@@ -87,9 +87,9 @@ function withoutLeadingBlanks(selected: SelectedRange): SelectedRange {
   };
 }
 
-/** A number a header row can plausibly hold: a year (2023) or a date. Anything else is a quantity. */
+/** A number a header row can plausibly hold: a year (2023), a date or a time of day. Anything else is a quantity. */
 function isPlausibleHeaderNumber(v: number, format: unknown): boolean {
-  return isDateFormat(format) || (Number.isInteger(v) && v >= 1900 && v <= 2100);
+  return isDateFormat(format) || isTimeFormat(format) || (Number.isInteger(v) && v >= 1900 && v <= 2100);
 }
 
 /**
@@ -110,7 +110,7 @@ function percentStepsLookLikeHeaders(filled: { v: unknown; format: unknown }[]):
  * number a header would not hold (years and dates are headers), and the sentence names the row that was used.
  * Empty when the row looks like a header, which is every ordinary selection.
  */
-function headerlessSentence(selected: SelectedRange, transpose: boolean, names = false): string {
+function headerlessSentence(selected: SelectedRange, transpose: boolean, names = false, alsoHeader = false): string {
   const sel = withoutLeadingBlanks(selected);
   // The header row (the labels) is the first row; the names column (the series names) is the first column. Transposed, they swap.
   const byRow = names === transpose;
@@ -122,14 +122,17 @@ function headerlessSentence(selected: SelectedRange, transpose: boolean, names =
     filled.length > 0 &&
     filled.every((c) => typeof c.v === "number" && Number.isFinite(c.v) && !isPlausibleHeaderNumber(c.v, c.format));
   if (!quantities || percentStepsLookLikeHeaders(filled)) return "";
+  // The corner is neither a label nor a name, so the list starts after it.
   const shown = lead
-    .slice(0, 6)
+    .slice(1, 7)
     // A cell holds up to 32,767 characters and the note is read out whole: each shown value is cut as other people's text is.
     .map((v, i) => clipDeckText(cellText(v, leadFormat?.[i], undefined, { label: true, date1904: sel.date1904 })))
     .join(", ");
-  const which = `${shown}${lead.length > 6 ? ", …" : ""}`;
+  const which = `${shown}${lead.length > 7 ? ", …" : ""}`;
   const hidden = byRow ? selected.firstRowHidden : selected.firstColHidden;
   const what = names ? (transpose ? "row" : "column") : transpose ? "column" : "row";
+  if (names && alsoHeader)
+    return ` The first ${what} (${which}) holds quantities too${hidden ? `, and the ${what} you selected first is hidden` : ""}: if it holds data, ${hidden ? "unhide" : "select"} the names ${what}${hidden ? "" : " too"}.`;
   if (names)
     return ` The selection has no names ${what}: its first ${what} (${which}) was used as the series names${hidden ? `, and the ${what} you selected first is hidden` : ""}. If that ${what} holds data, ${hidden ? "unhide" : "select"} the names ${what}${hidden ? "" : " too"}.`;
   const use = transpose
@@ -138,6 +141,12 @@ function headerlessSentence(selected: SelectedRange, transpose: boolean, names =
   return hidden
     ? ` The selection has no header ${what} that can be seen: the one you selected first is hidden, so ${use}. If that ${what} holds data, unhide the header ${what}.`
     : ` The selection has no header ${what}: ${use}. If that ${what} holds data, select the header ${what} too.`;
+}
+
+/** The no-header and no-names sentences; where both are said, the second does not repeat what the first says was used. */
+function headerNote(sel: SelectedRange, transpose: boolean): string {
+  const header = headerlessSentence(sel, transpose);
+  return header + headerlessSentence(sel, transpose, true, header !== "");
 }
 
 /**
@@ -559,7 +568,7 @@ async function generate() {
         report,
       );
       ($("output") as HTMLTextAreaElement).value = JSON.stringify(cfg, null, 2);
-      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${textCellsSentence(report.textCells)}${scaledCellsSentence(sel)}${overLimits(cfg.data, sel.clip, sel.stopped)}${headerlessSentence(sel, transpose)}${headerlessSentence(sel, transpose, true)} Paste into SSF Charts → Automation → Import.`;
+      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${textCellsSentence(report.textCells)}${scaledCellsSentence(sel)}${overLimits(cfg.data, sel.clip, sel.stopped)}${headerNote(sel, transpose)} Paste into SSF Charts → Automation → Import.`;
     });
   } catch (err) {
     if (run === latestRun) note.textContent = failedNote(err);

@@ -27,6 +27,11 @@ export function isDateFormat(code: unknown): boolean {
   return /[yd]/i.test(bare) || (/m/i.test(bare) && !/[hs]/i.test(bare));
 }
 
+/** Whether a format shows a time of day or a duration (h:mm, hh:mm AM/PM, [h]:mm, mm:ss): an h or an s in the pattern, which also settles an m. */
+export function isTimeFormat(code: unknown): boolean {
+  return /[hs]/i.test(formatPattern(code));
+}
+
 /**
  * A FORMAT CODE WITH EVERYTHING THAT IS NOT PATTERN TAKEN OUT, leaving the
  * tokens Excel reads: `[$-409]` and `[Red]` are locale and colour sections,
