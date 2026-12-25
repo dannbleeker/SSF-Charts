@@ -320,6 +320,18 @@ export function alphaOf(color: string): number {
 }
 
 /**
+ * What the eye sees of a paint laid over a canvas: the paint blended over it by its own alpha, as `#RRGGBB`. An
+ * opaque paint is itself. A canvas that draws nothing (`transparent`, unreadable) is the white slide behind it.
+ */
+export function flatOver(paint: string, canvas: unknown): string {
+  const a = alphaOf(paint);
+  if (a >= 1) return paint;
+  const back = toRgb(layoutBackground(canvas) === "transparent" ? "#ffffff" : (canvas as string));
+  const top = toRgb(paint);
+  return rgbToHex(top.map((c, i) => c * a + back[i] * (1 - a)));
+}
+
+/**
  * The alpha argument of an `rgb()`/`hsl()` body, in either CSS syntax.
  *
  * The old rule split on `[,/]` and took the FOURTH part, which reads the legacy

@@ -485,7 +485,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
   const fs = style.fontSize;
   const n = data.categories.length;
   const titleH = titleHeight(cfg, style);
-  const headerH = fs * 1.6;
+  const headerH = fs * 2.2;
   const ranks = data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
   const maxRank = maxOf(ranks, 1);
   /**

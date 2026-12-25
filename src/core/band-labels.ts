@@ -1,6 +1,7 @@
 import type { RectNode, SceneNode, TextNode } from "./scene";
 import { maxOf, minOf } from "./agg";
-import { alphaOf } from "./color";
+import { alphaOf, flatOver } from "./color";
+import { textWidth } from "./scene";
 import { BoxHash, gridCellRobust } from "./grid";
 import { MIN_LABEL_FS } from "./layout/frame";
 import { overlaps, segmentHitsBox, tightBox, type Box } from "./collide";
@@ -10,6 +11,12 @@ const AIR = 2;
 
 /** A quarter of a line at a time, at most twenty lines down a band. */
 const MAX_ROWS = 80;
+
+/** The rows (and every sixty-four marks read for one) a chart's names may try between them: a pasted config with hundreds of bands must not freeze the pane. */
+const MAX_TRIES = 1000;
+
+/** The name as it is painted: its box is cut to the band's width, its ink is not. */
+const inkBox = (n: TextNode): Box => ({ ...tightBox(n), w: textWidth(n.text, n.fontSize, n.bold) });
 
 /** A filled shape drawn after the bands, which can hide a name: where it is in the draw order and its exact hit. */
 interface Mark {
@@ -90,24 +97,29 @@ function firstPlace(
   own: Box,
   struck: (b: Box) => boolean,
   spans: (row: Box) => [number, number][],
+  room: { width: number; tries: number },
 ): { x: number; y: number } | undefined {
-  // A name wider than its band would leave it, and so would its plate: it stays where it is.
-  if (own.w + 6 > stripe.w) return undefined;
   const lo = stripe.x + 3;
   const hi = stripe.x + stripe.w - 3;
+  // A name wider than its band spills over its edge: from the left edge if it fits the canvas, else to the right edge.
+  const wide = own.w + 6 > stripe.w;
   for (let row = 0; row < MAX_ROWS; row++) {
     const y = stripe.y + 1 + (row * own.h) / 4;
-    if (y + own.h > stripe.y + stripe.h) break;
-    const xs = [lo, (lo + hi - own.w) / 2, hi - own.w];
+    if (y + own.h > stripe.y + stripe.h || room.tries-- <= 0) break;
+    const xs = wide
+      ? [lo, hi - own.w].filter((x) => x >= 0 && x + own.w <= room.width)
+      : [lo, (lo + hi - own.w) / 2, hi - own.w];
     let at = lo;
     const free = (from: number, to: number) => {
       if (to - from >= own.w) xs.push(from, to - own.w);
     };
-    for (const [a, b] of spans({ x: lo, y, w: hi - lo, h: own.h })) {
-      if (a > at) free(at, a);
-      at = Math.max(at, b);
+    if (!wide) {
+      for (const [a, b] of spans({ x: lo, y, w: hi - lo, h: own.h })) {
+        if (a > at) free(at, a);
+        at = Math.max(at, b);
+      }
+      free(at, hi);
     }
-    free(at, hi);
     const x = xs.find((cx) => !struck({ x: cx, y, w: own.w, h: own.h }));
     if (x !== undefined) return { x, y };
   }
@@ -137,7 +149,7 @@ function firstPlace(
  * with it, like the layout's own fit), puts a plated name and its plate last in
  * `nodes`, and returns the names to drop.
  */
-export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
+export function settleBandLabels(nodes: SceneNode[], width: number, background: unknown): Set<SceneNode> {
   const drop = new Set<SceneNode>();
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
   const bands = texts.filter((t) => /^band-label-/.test(t.name ?? ""));
@@ -152,6 +164,7 @@ export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
   const covering = new BoxHash<Mark>(gridCellRobust(marks.map((m) => m.box)));
   for (const m of marks) covering.insert(m.box, m);
 
+  const room = { width, tries: MAX_TRIES };
   const textStruck = (b: Box) => standing.some(b, (o) => overlaps(b, o));
   const arrowStruck = (b: Box) => arrows.some((l) => l.kind === "line" && segmentHitsBox(l.x1, l.y1, l.x2, l.y2, b));
   const spans = (row: Box, after: number): [number, number][] => {
@@ -162,19 +175,25 @@ export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
     };
     standing.some(row, add);
     if (after >= 0) covering.some(paint(row), (m) => m.at > after && add(m.box));
+    // A row over thousands of marks costs what it takes to read them.
+    room.tries -= Math.floor(out.length / 64);
     return out.sort((a, b) => a[0] - b[0]);
   };
 
   const plated: { label: TextNode; plate: RectNode }[] = [];
+  const stripes = new Map<string, number>();
+  nodes.forEach((n, at) => {
+    if (n.kind === "rect" && /^band-\d+$/.test(n.name ?? "")) stripes.set(n.name!, at);
+  });
   for (const band of bands) {
-    const stripeAt = nodes.findIndex((n) => n.kind === "rect" && n.name === band.name!.replace("band-label-", "band-"));
+    const stripeAt = stripes.get(band.name!.replace("band-label-", "band-")) ?? -1;
     const stripe = stripeAt >= 0 ? (nodes[stripeAt] as RectNode) : undefined;
     const markStruck = (b: Box) => {
       const ink = paint(b);
       return covering.some(ink, (m) => m.at > stripeAt && overlaps(ink, m.box) && m.hits(ink));
     };
     const settle = (b: Box) => standing.insert(b, b);
-    const own = tightBox(band);
+    const own = inkBox(band);
     const text = textStruck(own);
     const hidden = markStruck(own);
     if (!text && !hidden && !arrowStruck(own)) {
@@ -184,32 +203,40 @@ export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
     const put = (at: { x: number; y: number }, box: Box) => {
       band.x = at.x;
       band.y = at.y;
-      if (stripe) band.w = Math.max(box.w + 4, stripe.x + stripe.w - 3 - at.x);
+      if (stripe) band.w = Math.min(Math.max(box.w + 4, stripe.x + stripe.w - 3 - at.x), Math.max(box.w, width - at.x));
       settle({ ...at, w: box.w, h: box.h });
     };
     if (stripe) {
       const all = (b: Box) => textStruck(b) || arrowStruck(b) || markStruck(b);
-      const spot = firstPlace(stripe, own, all, (row) => spans(row, stripeAt));
+      const spot = firstPlace(stripe, own, all, (row) => spans(row, stripeAt), room);
       if (spot) {
         put(spot, own);
         continue;
       }
       if (hidden) {
         const clearOfText = (b: Box) => textStruck(b) || arrowStruck(b);
-        const front = fitSmaller(band, (b) => firstPlace(stripe, b, clearOfText, (row) => spans(row, -1)));
+        const front = fitSmaller(band, (b) => firstPlace(stripe, b, clearOfText, (row) => spans(row, -1), room));
         if (front) {
           put(front.at, front.box);
           const { x, y } = front.at;
+          // As wide as the name, inside the canvas, and no taller than the stripe holds.
+          const [x0, x1] = [Math.max(0, x - AIR), Math.min(width, x + front.box.w + AIR)];
+          const [y0, y1] = [Math.max(stripe.y, y - 1), Math.min(stripe.y + stripe.h, y + front.box.h + 1)];
           const plate: RectNode = {
             kind: "rect",
-            x: x - AIR,
-            y: y - 1,
-            w: front.box.w + 2 * AIR,
-            h: front.box.h + 2,
-            fill: stripe.fill,
+            x: x0,
+            y: y0,
+            w: x1 - x0,
+            h: y1 - y0,
+            fill: flatOver(stripe.fill, background),
             name: band.name!.replace("band-label-", "band-plate-"),
           };
           plated.push({ label: band, plate });
+          continue;
+        }
+        // Hidden and nowhere to go: left out rather than left unreadable (unless the tries ran out, and it stays).
+        if (room.tries > 0) {
+          drop.add(band);
           continue;
         }
       }
@@ -237,7 +264,7 @@ function fitSmaller<P extends { x: number; y: number }>(
   for (let fs = fs0; ; fs -= 0.5) {
     band.fontSize = fs;
     band.h = h0 * (fs / fs0);
-    const box = tightBox(band);
+    const box = inkBox(band);
     const at = find(box);
     if (at) return { at, box };
     if (fs - 0.5 < MIN_LABEL_FS) break;
