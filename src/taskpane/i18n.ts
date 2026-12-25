@@ -299,10 +299,10 @@ export const EN = {
   "A chart holds at most {maxCategories} categories; nothing was added.":
     "A chart holds at most {maxCategories} categories; nothing was added.",
   // A paste or a typed cell whose formulas give no number (datasheet.ts).
-  "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.":
-    "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.",
-  "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.":
-    "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.",
+  "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).":
+    "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).",
+  "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).":
+    "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).",
   // − Row or − Column with no cell chosen (datasheet.ts): a windowed sheet or a fresh grid has no cursor until one is clicked.
   "Click a cell in the row to remove first.": "Click a cell in the row to remove first.",
   "Click a cell in the column to remove first.": "Click a cell in the column to remove first.",

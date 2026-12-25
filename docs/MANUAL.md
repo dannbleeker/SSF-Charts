@@ -294,7 +294,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   labels (column A) and the category row stay in view while you scroll, and the cell you Tab, arrow or paste into scrolls into view.
   Up to five data columns share the width as before.
 - **Navigation**: Enter/↓, ↑, and ←/→ at the text edges move between cells,
-  Excel-style. **+ Row / + Column** insert at the cursor; **− Row / −
+  Excel-style. Shift+Enter goes up; Ctrl, Alt or Meta with a key, and Shift with an arrow, stay in the cell (caret and selection). **+ Row / + Column** insert at the cursor; **− Row / −
   Column** delete at the cursor; **⇄ Transpose** swaps rows and columns.
   A transpose that would make more series than a chart holds (256) or more categories
   than it holds (4,096) is refused: the sheet stays as it is and a note says so.
@@ -326,7 +326,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   so there and back leaves the chart as it was (only while the pane holds the chart: not after an export or a re-open).
 - **Formulas**: cells starting with `=` evaluate A1-style references,
   `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
-  than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`; `AVERAGE` is read as `AVG`). Absolute
+  than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`; `AVERAGE` is read as `AVG`); arguments are told apart by commas (not `;`) and the decimal sign is a point (`=B2*1.05`, not `1,05`). A formula that gives no number (unreadable, a division by zero, a text cell in it) is a gap in the chart, and a paste or a typed cell that holds one says so. Absolute
   references (`$B$2`, `B$2`, `$B2`) read the cell they name — an index row such
   as `=C2/$B$2*100` works — and **⇄ Transpose** keeps each `$` on the row or
   column it was written on. A
@@ -1546,9 +1546,8 @@ numbers Excel stores:
   (`1.234,5`, `12,5`) is read as the number it says, by the same rule a paste uses:
   the text cells of the data block must agree on the convention, and a real number in the
   selection takes no part in that vote.
-- **A data cell that holds text and no number** ("n/a", "tbd", "-") is a gap in the chart, and the note under the JSON says how many
-  there were: *1 data cell holds text that is no number and was read as empty.* / *3 data cells hold text that is no number and
-  were read as empty.* Not counted: blank cells, labels, percents, dates, and the marks a waterfall takes as a total (`e`, `Σ`);
+- **A data cell that holds no number** (text such as "n/a", "tbd" or "-", an error such as `#N/A` or `#DIV/0!`, or `TRUE`/`FALSE`) is a gap in the chart, and the note under the JSON says how many
+  there were: *1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.* / *3 data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.* Not counted: blank cells, labels, percents, dates, and the marks a waterfall takes as a total (`e`, `Σ`);
   nor a text cell that starts with `=` (above), which is a gap by design.
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate

@@ -119,9 +119,9 @@ const europeanNote = (n: number): [string, { n: number }] => [
 ];
 
 const NO_NUMBER_NOTE_ONE =
-  "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.";
+  "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).";
 const NO_NUMBER_NOTE_MANY =
-  "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.";
+  "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).";
 /** The note for `n` formulas that gave no number, as the `[message, params]` an `onNote` takes. */
 const noNumberNote = (n: number): [string, { n: number }] => [
   pluralKey(n, NO_NUMBER_NOTE_ONE, NO_NUMBER_NOTE_MANY),
@@ -132,8 +132,12 @@ const noNumberNote = (n: number): [string, { n: number }] => [
  * What a paste says, as ONE note: the note line holds one note and a later one replaces an earlier, so notes said one after another
  * hid each other (a cut block's "the rest was left out" went under "rewrote 1 cell"). Said in the order given: data left out first.
  */
-function sayAll(onNote: (message: string, params?: Record<string, string | number>) => void, notes: SheetNote[]): void {
-  if (notes.length === 1) onNote(...notes[0]);
+function sayAll(
+  onNote: (message: string, params?: Record<string, string | number>, untilEdit?: boolean) => void,
+  notes: SheetNote[],
+  untilEdit = false,
+): void {
+  if (notes.length === 1) onNote(...notes[0], untilEdit);
   else if (notes.length) onNote(notes.map(([message, params]) => t(message, params)).join(" "));
 }
 
@@ -149,13 +153,13 @@ function wireTypedDecimal(
   ci: number,
   cells: () => string[][],
   changed: () => void,
-  said: (message: string, params: { n: number }) => void,
+  said: (message: string, params: { n: number }, untilEdit?: boolean) => void,
 ): void {
   input.addEventListener("change", () => {
     const out = typedDecimal(readBreaks(input.value), ri, ci);
     if (out === null) {
       // A formula that gives no number is a gap in the chart: said on leaving the cell, not on each keystroke.
-      if (countNoNumberFormulas(cells(), ri, ci, 1, 1)) said(...noNumberNote(1));
+      if (countNoNumberFormulas(cells(), ri, ci, 1, 1)) said(...noNumberNote(1), true);
       return;
     }
     cells()[ri][ci] = out;
@@ -483,7 +487,7 @@ export function mountDatasheet(
    * count must not be interpolated here: baking it in would make "2 cells" and
    * "3 cells" two different keys, and neither would ever be translated.
    */
-  onNote: (message: string, params?: Record<string, string | number>) => void = () => {},
+  onNote: (message: string, params?: Record<string, string | number>, untilEdit?: boolean) => void = () => {},
   /** Whether the owner follows which columns are scatter points (a nudge numbered among them); asked before every edit, since finding them reads the whole sheet. */
   tracksPoints: () => boolean = () => true,
 ): { setSheet(next: SheetModel): void } {
@@ -603,7 +607,9 @@ export function mountDatasheet(
     // the browser's default would leave it as a gap; `looksEuropean` is as sure
     // of one cell as of a column when the cell is "987,5".
     const oneCell = !cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci));
-    if (oneCell && !hasStandIn(text)) return;
+    // The browser pastes the clipboard's plain text, and a clipboard of HTML alone has none: that text is put in here.
+    const fromHtml = !e.clipboardData?.getData("text/plain") && !!e.clipboardData?.getData("text/html");
+    if (oneCell && !hasStandIn(text) && !fromHtml) return;
     e.preventDefault();
     if (oneCell) return insertShown(e.currentTarget as HTMLInputElement, grid[0][0]);
     // A block can blank a series row, fill a separator or append rows, and the
@@ -635,7 +641,9 @@ export function mountDatasheet(
     const wide = grid.reduce((w, r) => Math.max(w, r.length), 0);
     const noNumber = countNoNumberFormulas(model.cells, ri, ci, grid.length, wide);
     if (noNumber) notes.push(noNumberNote(noNumber));
-    sayAll(onNote, notes);
+    // The formula note speaks of the sheet as it is NOW, so it ends at the next edit or undo. Alone it is said so; joined with a cut or a
+    // rewrite (which are about the paste, and must stay) the whole note stays, because "the rest was left out" must not go early.
+    sayAll(onNote, notes, noNumber > 0 && notes.length === 1);
   }
 
   function removeButton(label: string, axis: "row" | "col"): HTMLButtonElement {

@@ -37,15 +37,17 @@ async function generate(values: unknown[][], kind = "stacked", transpose = false
   return document.getElementById("note")!.textContent ?? "";
 }
 
-const SAYS = /data cells? (?:holds?|hold) text that is no number/;
+const SAYS = /data cells? (?:holds?|hold) no number/;
 
-describe("the note counts data cells that hold text and no number", () => {
+describe("the note counts data cells that hold no number", () => {
   it("says one in the singular", async () => {
     const note = await generate([
       ["", "Q1", "Q2", "Q3"],
       ["Nord", 1, "n/a", 3],
     ]);
-    expect(note).toContain("1 data cell holds text that is no number and was read as empty.");
+    expect(note).toContain(
+      "1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.",
+    );
   });
 
   it("says several in the plural, in a transposed selection too", async () => {
@@ -56,10 +58,10 @@ describe("the note counts data cells that hold text and no number", () => {
       ["Q3", 5, "-"],
     ];
     expect(await generate(rows, "stacked", true)).toContain(
-      "3 data cells hold text that is no number and were read as empty.",
+      "3 data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.",
     );
     expect(await generate(rows, "stacked", false)).toContain(
-      "3 data cells hold text that is no number and were read as empty.",
+      "3 data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.",
     );
   });
 
@@ -89,6 +91,18 @@ describe("the note counts data cells that hold text and no number", () => {
       ["", "Q1", "Q2"],
       ["Nord", "tbd", 2],
     ]);
-    expect(note).toMatch(/^Generated from Sheet1!A1:D3.* 1 data cell holds text that is no number/);
+    expect(note).toMatch(/^Generated from Sheet1!A1:D3.* 1 data cell holds no number/);
+  });
+});
+
+describe("errors and TRUE/FALSE are counted, and the sentence says so", () => {
+  it("counts #N/A, #DIV/0! and TRUE/FALSE as cells that hold no number", async () => {
+    const note = await generate([
+      ["", "Q1", "Q2", "Q3", "Q4"],
+      ["Nord", "#N/A", "#DIV/0!", true, false],
+    ]);
+    expect(note).toContain(
+      "4 data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.",
+    );
   });
 });

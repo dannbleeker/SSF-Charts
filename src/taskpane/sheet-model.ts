@@ -321,7 +321,7 @@ export function categoriesOf(sheet: SheetModel): string[] {
 
 /**
  * `sheetToData`, and what it can say about the cells it read as gaps. `textCells` counts the DATA cells of the series rows that
- * hold text that is no number ("n/a", "tbd"): a gap in the chart, as documented, and the Excel page's note says how many. Not
+ * hold no number (text such as "n/a", an error such as #N/A, TRUE/FALSE): a gap in the chart, as documented, and the Excel page's note says how many. Not
  * counted: a blank cell, a label (row 1, column A), a formula (`=...`, its own answer), the words the data accepts (a waterfall's
  * "total", a percent, a date, a thousands-grouped number), or a cell past the length a data cell may have.
  */
