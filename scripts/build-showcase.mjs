@@ -12,6 +12,10 @@
 import { writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { sampleConfig, CHART_KINDS } from "../dist-lib/ssf-charts.js";
+import { readArgs } from "./cli-args.mjs";
+
+// Read first: `--help` or a typo must exit before the deck and its config are rewritten.
+readArgs(process.argv.slice(2), { usage: "usage: node scripts/build-showcase.mjs   (or: npm run showcase)", max: 0 });
 
 const day = (iso) => Math.round(Date.parse(iso) / 86400000);
 

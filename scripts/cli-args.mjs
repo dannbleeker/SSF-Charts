@@ -6,11 +6,12 @@
  *
  * spec: { usage: "usage: node scripts/x.mjs …", flags: { "--json": false, "--days": true }, min, max }
  * `flags` maps each flag to whether it takes a value, given as `--flag value` or `--flag=value`; `--` ends the flags.
+ * `whole` lists value flags that must be a whole number of 0 or more (`--retry 2.5` and `--retry x` were read as 0).
  */
 
 /** The pure half: what the arguments say, or the problem with them. Nothing is printed and nothing exits. */
 export function parseArgs(argv, spec) {
-  const { flags: known = {}, min = 0, max = Infinity } = spec;
+  const { flags: known = {}, whole = [], min = 0, max = Infinity } = spec;
   const files = [];
   const flags = {};
   let rest = false;
@@ -38,6 +39,10 @@ export function parseArgs(argv, spec) {
         flags[name] = argv[++i];
       }
     }
+  }
+  for (const name of whole) {
+    if (flags[name] !== undefined && !/^\d+$/.test(flags[name]))
+      return { problem: `${name} needs a whole number of 0 or more, not "${flags[name]}"` };
   }
   if (files.length < min) return { problem: min === 1 ? "a file is needed" : `${min} or more files are needed` };
   if (files.length > max) return { problem: `unexpected argument: ${files[max]}` };

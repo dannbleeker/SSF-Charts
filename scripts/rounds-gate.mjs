@@ -21,6 +21,7 @@
 import { readFileSync, readdirSync } from "fs";
 import { execFileSync } from "child_process";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 import {
   scenarioRegressions,
   profileDivergence,
@@ -421,6 +422,7 @@ export function spanAgainstUsual(rounds) {
 }
 
 if (isMain(import.meta.url, process.argv[1])) {
+  readArgs(process.argv.slice(2), { usage: "usage: node scripts/rounds-gate.mjs   (or: npm run rounds:gate)", max: 0 });
   // EXIT 2 MEANS "I COULD NOT DO MY JOB", and it has to be its own code. This
   // gate's whole value is that exit 1 means a scenario stopped passing — so a
   // gate that fell over on its own reading, exiting 1 the way node does for any

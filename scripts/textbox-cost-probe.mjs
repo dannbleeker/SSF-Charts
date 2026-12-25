@@ -49,6 +49,7 @@
 
 import { spawnSync } from "node:child_process";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 const CLI = process.env.PLAYWRIGHT_CLI_JS;
 const DIR = "C:\\devtools\\SSF-Charts\\.pw-session";
@@ -301,12 +302,11 @@ export function summarise(results) {
   return { by, verdict };
 }
 
-async function main() {
+async function main(repeats) {
   if (!CLI) {
     console.error("PLAYWRIGHT_CLI_JS is not set — nothing below was measured.");
     process.exit(2);
   }
-  const repeats = Number(process.argv[2]) || 4;
   const pw = (...args) => {
     const r = spawnSync(process.execPath, [CLI, "-s=ms", "--raw", ...args], {
       encoding: "utf8",
@@ -398,7 +398,16 @@ async function main() {
 }
 
 if (isMain(import.meta.url, process.argv[1])) {
-  main().catch((err) => {
+  // Read first: `--help` or a typo must exit before a pane is driven.
+  const { files } = readArgs(process.argv.slice(2), {
+    usage: "usage: node scripts/textbox-cost-probe.mjs [repeats]   (a whole number of 1 or more, default 4)",
+    max: 1,
+  });
+  if (files[0] !== undefined && !/^[1-9]\d*$/.test(files[0])) {
+    console.error(`repeats must be a whole number of 1 or more, not "${files[0]}"`);
+    process.exit(2);
+  }
+  main(Number(files[0] ?? 4)).catch((err) => {
     console.error(err);
     process.exit(2);
   });

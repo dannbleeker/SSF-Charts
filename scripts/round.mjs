@@ -52,7 +52,7 @@ import {
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { parseArgs, readArgs } from "./cli-args.mjs";
 import { collectCrashEvidence } from "./crash-forensics.mjs";
 
 /**
@@ -4148,13 +4148,35 @@ export async function waitForDeploy(
   return false;
 }
 
+/** The command line of this script, read in one place: by the entry below before anything starts, and again by `main`. */
+export const ROUND_ARGS = {
+  usage:
+    "usage: node scripts/round.mjs [--check] [--dir <session folder>] [--retry <n>] [--fresh] [--deep] [--wait-for-deploy]\n" +
+    "       node scripts/round.mjs --archive <ssf-charts-round.json>",
+  flags: {
+    "--check": false,
+    "--dir": true,
+    "--retry": true,
+    "--fresh": false,
+    "--deep": false,
+    "--wait-for-deploy": false,
+    "--archive": true,
+  },
+  whole: ["--retry"],
+  max: 0,
+};
+
 export async function main(argv, deps = {}) {
   const run = deps.run ?? spawnSync;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
-  const dirArg = argv.indexOf("--dir");
-  const sh = cli(run, dirArg === -1 ? process.cwd() : argv[dirArg + 1]);
-  const retryArg = argv.indexOf("--retry");
-  const max = retryArg === -1 ? 0 : Number(argv[retryArg + 1]) || 0;
+  const read = parseArgs(argv, ROUND_ARGS);
+  if (read.help || read.problem) {
+    console[read.help ? "log" : "error"](read.help ? ROUND_ARGS.usage : `${read.problem}\n${ROUND_ARGS.usage}`);
+    return read.help ? 0 : 2;
+  }
+  const { flags } = read;
+  const sh = cli(run, flags["--dir"] ?? process.cwd());
+  const max = Number(flags["--retry"] ?? 0);
 
   const write = deps.write ?? writeFileSync;
   // EVERY STOP THAT FORCED A RETRY, in order. A round that needed two
@@ -4685,21 +4707,7 @@ function everyRoundEverFiled(dir) {
 if (isMain(import.meta.url, process.argv[1])) {
   const argv = process.argv.slice(2);
   // Read first: `--help` or a typo must exit before a browser is opened or a round starts.
-  const { flags } = readArgs(argv, {
-    usage:
-      "usage: node scripts/round.mjs [--check] [--dir <session folder>] [--retry <n>] [--fresh] [--deep] [--wait-for-deploy]\n" +
-      "       node scripts/round.mjs --archive <ssf-charts-round.json>",
-    flags: {
-      "--check": false,
-      "--dir": true,
-      "--retry": true,
-      "--fresh": false,
-      "--deep": false,
-      "--wait-for-deploy": false,
-      "--archive": true,
-    },
-    max: 0,
-  });
+  const { flags } = readArgs(argv, ROUND_ARGS);
   if (flags["--archive"] !== undefined) {
     const file = flags["--archive"];
     if (!existsSync(file)) {

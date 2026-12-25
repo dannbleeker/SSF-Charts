@@ -38,6 +38,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 const CLI = process.env.PLAYWRIGHT_CLI_JS;
 const DIR = "C:\\devtools\\SSF-Charts\\.pw-session";
@@ -245,12 +246,11 @@ export const renderScript = (width = SHOT_WIDTH, budgetMs = 120_000) =>
   `new Promise((_, rej) => setTimeout(() => rej(new Error("budget")), ${budgetMs})) ]); ` +
   '} catch (e) { return "render-failed:" + (e && e.message ? e.message : "?"); } }';
 
-async function main() {
+async function main(outDir) {
   if (!CLI) {
     console.error("PLAYWRIGHT_CLI_JS is not set — nothing was captured.");
     process.exit(2);
   }
-  const outDir = process.argv[2] ?? "docs/store-shots";
   const refFor = (text, pattern) => {
     // `.out` — the accessibility tree is on stdout, checked rather than assumed.
     const line = pw("find", text)
@@ -480,7 +480,12 @@ async function main() {
 }
 
 if (isMain(import.meta.url, process.argv[1])) {
-  main().catch((err) => {
+  // Read first: `--help` or a typo must exit before a folder is made or a pane is driven.
+  const { files } = readArgs(process.argv.slice(2), {
+    usage: "usage: node scripts/store-shots.mjs [outDir]   (default docs/store-shots)",
+    max: 1,
+  });
+  main(files[0] ?? "docs/store-shots").catch((err) => {
     console.error(err);
     process.exit(2);
   });

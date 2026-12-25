@@ -10,6 +10,14 @@
  */
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
+import { readArgs } from "./cli-args.mjs";
+
+// Read first: `--help` or a typo must exit before dist/ is touched.
+readArgs(process.argv.slice(2), {
+  usage: "usage: node scripts/pages-postbuild.mjs   (run by npm run build:pages)",
+  max: 0,
+});
+
 const dist = "dist";
 
 // Ribbon icons referenced by the manifests (not bundled by Vite).

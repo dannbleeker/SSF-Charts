@@ -45,6 +45,7 @@ import { spawnSync } from "child_process";
 import { readFileSync } from "fs";
 import path from "path";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 /** The fast subset of CI's `test` job, in CI's order. Names, not commands. */
 export const GATE_STEPS = ["lint", "format:check", "typecheck", "test"];
@@ -111,4 +112,8 @@ export function runGate({
   return { ok: true, failedAt: null };
 }
 
-if (isMain(import.meta.url, process.argv[1])) process.exit(runGate().ok ? 0 : 1);
+if (isMain(import.meta.url, process.argv[1])) {
+  // Read first: `--help` or a typo must exit before the first step runs.
+  readArgs(process.argv.slice(2), { usage: "usage: node scripts/gate.mjs   (or: npm run gate)", max: 0 });
+  process.exit(runGate().ok ? 0 : 1);
+}
