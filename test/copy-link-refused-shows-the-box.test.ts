@@ -73,3 +73,30 @@ describe("A byte-order mark in the JSON box", () => {
     expect(note()).not.toContain("Invalid JSON");
   });
 });
+
+describe("Export after a refused link, and over text in the JSON box", () => {
+  it("drops the link note, nags only about the person's own text, and not about an earlier export", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error("denied")) },
+    });
+    try {
+      $("copy-link").click();
+      await sleep(20);
+      expect(note()).toContain("selected in the JSON box");
+      $("json-export").click();
+      expect(note(), "the link is no longer what is in the box").not.toContain("selected in the JSON box");
+      expect(note(), "an earlier link of ours is not the person's text").not.toContain("replaced");
+      $("json-export").click();
+      expect(note(), "a second Export does not nag").not.toContain("replaced");
+      $<HTMLTextAreaElement>("json-io").value = "my own notes";
+      $("json-export").click();
+      expect(note()).toBe("Export replaced what was in the JSON box.");
+    } finally {
+      // @ts-expect-error remove the stub
+      delete navigator.clipboard;
+    }
+  });
+});

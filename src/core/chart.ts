@@ -50,6 +50,7 @@ import {
   clearWhiskers,
   trimCalloutTails,
   clearGrandTotal,
+  clearTotalsOfValueLines,
   resolveLabelCollisions,
   unplaceableComboLabels,
   tickLabelsUnderPointLabels,
@@ -1949,6 +1950,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     resolveLabelCollisions(nodes, cfg.height);
     // The one fixed label the pass above cannot move: see `clearGrandTotal`.
     clearGrandTotal(nodes);
+    // A total a value line crosses stands just over the line instead.
+    clearTotalsOfValueLines(nodes);
     // And the bubble that no label can dodge: see `clearCallouts`.
     clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
   }

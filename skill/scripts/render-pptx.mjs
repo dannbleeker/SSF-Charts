@@ -160,30 +160,36 @@ async function rasterScene(scene, background, index) {
 }
 
 const USAGE = "usage: node scripts/render-pptx.mjs <charts.json> [out.pptx]";
-const [, , input, output = "ssf-charts.pptx"] = process.argv;
-// `--help` is the first thing an agent types at an unfamiliar CLI, and it was
-// taken for the input file: "couldn't read/parse --help: ENOENT", with no usage
-// line anywhere in sight (that printed only when argv held nothing at all).
-if (input === "--help" || input === "-h") {
-  console.log(
-    `${USAGE}\n\n` +
-      "  charts.json  one ChartConfig, or an array of them (one slide each) — see reference.md\n" +
-      "  out.pptx     where to write the deck; its folder must already exist (default ssf-charts.pptx)",
-  );
-  process.exit(0);
+// One way to read the command line, as the repository's other scripts do (the shipped skill cannot import their helper):
+// `--help` anywhere prints the usage and exits 0; an unknown flag, a missing or an extra file prints the problem and the usage and exits 2.
+const files = [];
+let flagsDone = false;
+for (const arg of process.argv.slice(2)) {
+  if (!flagsDone && arg === "--") flagsDone = true;
+  else if (!flagsDone && (arg === "--help" || arg === "-h")) {
+    console.log(
+      `${USAGE}\n\n` +
+        "  charts.json  one ChartConfig, or an array of them (one slide each) — see reference.md\n" +
+        "  out.pptx     where to write the deck; its folder must already exist (default ssf-charts.pptx)",
+    );
+    process.exit(0);
+  } else if (!flagsDone && arg !== "-" && arg.startsWith("-")) {
+    console.error(`unknown argument: ${plain(arg)} (a file name that starts with a dash goes after \`--\`)\n${USAGE}`);
+    process.exit(2);
+  } else files.push(arg);
 }
-if (!input) {
-  console.error(USAGE);
-  process.exit(1);
+if (files.length > 2) {
+  console.error(`unexpected argument: ${plain(files[2])}\n${USAGE}`);
+  process.exit(2);
 }
-// The word in the output place is the file name, so `c.json -o deck.pptx` wrote a file called "-o", and an output that
-// is the input overwrote the config. Resolved paths, compared case-insensitively on Windows, whose file names are.
+if (!files.length) {
+  console.error(`a file is needed\n${USAGE}`);
+  process.exit(2);
+}
+const [input, output = "ssf-charts.pptx"] = files;
+// An output that is the input overwrote the config. Resolved paths, compared case-insensitively on Windows, whose file names are.
 const samePath = (a, b) =>
   process.platform === "win32" ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
-if (output.startsWith("-")) {
-  console.error(`"${plain(output)}" is not a file name — the output file is the second word, with no flag: node scripts/render-pptx.mjs charts.json deck.pptx`);
-  process.exit(1);
-}
 const nameProblem = windowsNameProblem(output, "file");
 if (nameProblem) {
   console.error(nameProblem);

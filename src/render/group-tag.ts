@@ -3,7 +3,7 @@
  */
 import { trace, tracing } from "../core/trace";
 import { loadedValue } from "./office-proxy-read";
-import { shapeCountOf } from "./draw-debris";
+import { queueSlideShapeCount, shapeCountOf } from "./draw-debris";
 import { errorText } from "./office-error-text";
 import { type InsertOptions, type SlideThunk, targetRef, type TargetRef } from "./render-types";
 import {
@@ -500,7 +500,7 @@ async function reReadBeforeGrouping(
       // current rule: `never loads a bare items`.
       for (const c of collections) c.load("items/id");
       // The slide's own count, in the same sync: a listing is evidence of what is NOT on the slide only if it agrees with it.
-      const counts = pending.map(({ it }) => it.getSlide().shapes.getCount());
+      const counts = pending.map(({ it }) => queueSlideShapeCount(it.getSlide));
       const readFacts = await timedReReadSync(context, attempt, startedAt, pending.length);
       pending.forEach((entry, k) => {
         if (

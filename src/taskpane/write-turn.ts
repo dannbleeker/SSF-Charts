@@ -1,5 +1,5 @@
 import { agendaSlidesOf, mayNotMatchOf, untouchedOf } from "../render/powerpoint";
-import { mayNotMatchSentences, ownSlideOf, untouchedSentences } from "./failed-draw";
+import { mayNotMatchSentences, ownSlideOf, stopLeadOf, untouchedSentences } from "./failed-draw";
 import { t, tn } from "./i18n";
 
 /**
@@ -76,7 +76,11 @@ export async function inWriteTurn<T>(write: () => Promise<T>): Promise<T> {
  */
 export function stopNote(err?: unknown): string {
   // What became of a slide added for the chart ends every Stop note: it is on the deck whatever the chart's own fate was.
-  return [stopNoteOfChart(err), ...(err !== undefined ? ownSlideOf(err) : [])].join(" ");
+  return [
+    ...(err !== undefined ? stopLeadOf(err) : []),
+    stopNoteOfChart(err),
+    ...(err !== undefined ? ownSlideOf(err) : []),
+  ].join(" ");
 }
 
 /** What a Stop says of an agenda insert's slides: it took back the ones it had added, which "anything drawn was kept" would deny. */

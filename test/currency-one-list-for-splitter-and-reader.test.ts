@@ -70,6 +70,22 @@ describe("one list of currency words", () => {
       ["ne-NP", "NPR"],
       ["si-LK", "LKR"],
       ["uz-Latn-UZ", "UZS"],
+      ["uz-Cyrl-UZ", "UZS"],
+      ["ar-JO", "JOD"],
+      ["ar-KW", "KWD"],
+      ["ar-LB", "LBP"],
+      ["ar-IQ", "IQD"],
+      ["ar-QA", "QAR"],
+      ["ar-BH", "BHD"],
+      ["ar-OM", "OMR"],
+      ["ar-LY", "LYD"],
+      ["ar-SY", "SYP"],
+      ["ar-YE", "YER"],
+      ["sw-TZ", "TZS"],
+      ["sw-UG", "UGX"],
+      ["en-MV", "MVR"],
+      ["es-PA", "PAB"],
+      ["dz-BT", "BTN"],
     ];
     for (const [loc, cur] of cases)
       for (const v of [1234.5, -1234.5]) {

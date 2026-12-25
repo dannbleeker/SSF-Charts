@@ -228,6 +228,8 @@ domain (item 43). Deferred until after launch.
 - **Gantt capacity against load.** It is a stacked column with a `Target` row. The manual has the recipe.
 - **A dial with a needle.** Bullet charts replace it. The half-circle gauge did ship.
 - **Sankey, chord, arc, ridgeline and stream graphs.** They need curves, and few decks want them.
+- **A combo's point number clear of its own line on a small chart.** At 320 x 200 with a target row and a footnote a number can stand on the line it
+  belongs to. Making the line an obstacle was tried in round 72: it pushed other numbers onto text, because there is no room left.
 - **Pictograms with icon libraries.** Waffle covers the need.
 - **Histogram as a kind.** It is `clustered` with `gapWidth: 0`. Only sorting raw samples into bins is missing.
 - **Choropleth maps, 3D charts and drill-down.** Out of scope, see `CLAUDE.md`.

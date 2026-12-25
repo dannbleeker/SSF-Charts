@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 70 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748 and #749; this page came on #731). Round 71, a bug hunt and security review, comes on `claude/hunt-71`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 71 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749 and #750; this page came on #731). Round 72, a bug hunt and security review, comes on `claude/hunt-72`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -31,7 +31,8 @@ Rounds 53 to 70 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 68:** 6 bugs, no security finding and 8 nits, merged in #747. The largest: a band's name is no longer hidden under the data, and a damaged chart link says so.
 - **Round 69:** 4 bugs, no security finding and 28 nits, merged in #748. The largest: a band's name longer than its band is whole, and a formula that gives no number says so.
 - **Round 70:** 9 small bugs, no security finding and 20 nits, merged in #749. The most visible: a difference arrow's caption no longer stands on the next column.
-- **Round 71:** 9 small bugs, no security finding and 19 nits, on `claude/hunt-71`. The most visible: the difference arrow no longer runs through a series' name on a line chart, and amounts in złoty, koruna, lei and other currencies written as a word are read.
+- **Round 71:** 9 small bugs, no security finding and 19 nits, merged in #750. The most visible: the difference arrow no longer runs through a series' name on a line chart, and amounts in złoty, koruna, lei and other currencies written as a word are read.
+- **Round 72:** 14 small bugs, no security finding and 14 nits, on `claude/hunt-72`. The most visible: the growth arrow on a waterfall stands over the bars between its ends, and undo of a change of chart type keeps the series colours.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

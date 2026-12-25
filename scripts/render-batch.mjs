@@ -32,30 +32,36 @@ import {
   parseDateToken,
 } from "../dist-lib/ssf-charts.js";
 
-const [, self, input, outDir = "out"] = process.argv;
+const [, self] = process.argv;
 // Same file after resolving; case-insensitive on Windows, whose file names are.
 const sameFile = (a, b) =>
   process.platform === "win32" ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
 const usage = `usage: node scripts/${basename(self ?? "render-batch.mjs")} <charts.json> [outDir]`;
-// `--help` was taken for the input file ("Could not read --help as JSON: ENOENT"),
-// the usage line printing only when argv held nothing at all.
-if (input === "--help" || input === "-h") {
-  console.log(
-    `${usage}\n\n  charts.json  one ChartConfig, or an array of them\n  outDir       where the .svg previews go (created if missing; default out)`,
-  );
-  process.exit(0);
+// One way to read the command line, as the repository's other scripts do (the shipped copy cannot import their helper):
+// `--help` anywhere prints the usage and exits 0; an unknown flag, a missing or an extra file prints the problem and the usage and exits 2.
+const files = [];
+let flagsDone = false;
+for (const arg of process.argv.slice(2)) {
+  if (!flagsDone && arg === "--") flagsDone = true;
+  else if (!flagsDone && (arg === "--help" || arg === "-h")) {
+    console.log(
+      `${usage}\n\n  charts.json  one ChartConfig, or an array of them\n  outDir       where the .svg previews go (created if missing; default out)`,
+    );
+    process.exit(0);
+  } else if (!flagsDone && arg !== "-" && arg.startsWith("-")) {
+    console.error(`unknown argument: ${plain(arg)} (a file name that starts with a dash goes after \`--\`)\n${usage}`);
+    process.exit(2);
+  } else files.push(arg);
 }
-if (!input) {
-  console.error(usage);
-  process.exit(1);
+if (files.length > 2) {
+  console.error(`unexpected argument: ${plain(files[2])}\n${usage}`);
+  process.exit(2);
 }
-// The word in the output place is taken as the folder name, so `c.json -o out` made a folder called "-o".
-if (outDir.startsWith("-")) {
-  console.error(
-    `"${plain(outDir)}" is not a folder name — the folder is the second word, with no flag: node scripts/${basename(self ?? "render-batch.mjs")} charts.json out`,
-  );
-  process.exit(1);
+if (!files.length) {
+  console.error(`a file is needed\n${usage}`);
+  process.exit(2);
 }
+const [input, outDir = "out"] = files;
 const nameProblem = windowsNameProblem(outDir, "folder");
 if (nameProblem) {
   console.error(nameProblem);

@@ -2,7 +2,7 @@ import { isEmptyStyle, normalizeDeckStyle } from "../core/deck-style";
 import { readDeckStyleWithReason, writeDeckStyle } from "../render/powerpoint";
 import { $ } from "./dom";
 import { keepFocusWhile } from "./focus";
-import { readJsonBox } from "./json-box";
+import { putInJsonBox, readJsonBox } from "./json-box";
 import { syncHostOnlyButtons } from "./host-buttons";
 import { namedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleFile } from "./pane-state";
 import { drawPreview, renderPreview } from "./preview";
@@ -181,7 +181,7 @@ export function wireStyleButtons(): void {
     const current: StyleFile = { ...styleInForce() };
     if (state.paletteName === "Theme" && styleSources.theme) current.palette = styleSources.theme;
     else if (state.paletteName !== "Default") current.palette = namedPalette(state.paletteName);
-    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify(current, null, 2);
+    putInJsonBox(JSON.stringify(current, null, 2));
     note("Style exported — share the JSON as your corporate style file.", "ok");
   });
 

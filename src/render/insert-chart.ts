@@ -535,7 +535,8 @@ export async function addSlideForChartOutcome(): Promise<SlideForChart> {
   let added: boolean | undefined;
   const gave = (slideId: string | null): SlideForChart => ({
     slideId,
-    mayHaveAdded: slideId === null && (added ?? progress.committed),
+    // `added` is false when the deck's count stayed short of the adds (no thunk), though the adds were committed: slides may be there.
+    mayHaveAdded: slideId === null && (!!added || progress.committed),
   });
   try {
     /**

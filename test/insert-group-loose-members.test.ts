@@ -22,12 +22,27 @@ import { faults, installHost, makeSlide } from "./helpers/office-host";
 afterEach(() => {
   vi.unstubAllGlobals();
   faults.readsMissing = 0;
+  faults.faultShapeGetCount = false;
 });
 
 const cfg: ChartConfig = { ...sampleConfig("clustered"), title: "P", width: 480, height: 300 };
 const live = (s: { deleted?: boolean; type?: string }) => !s.deleted && s.type !== "group";
 
 describe("a chart grouped from a subset", () => {
+  it("still names the loose shapes when the host cannot count the shapes of a slide", async () => {
+    const slide = makeSlide("s1");
+    installHost([slide], [], slide);
+    faults.readsMissing = 3;
+    faults.faultShapeGetCount = true;
+    const t = await insertSceneIntoSlide(buildChart(cfg), {
+      tagData: JSON.stringify(cfg),
+      left: 20,
+      top: 20,
+      slideId: "s1",
+    });
+    expect(t?.looseShapes).toBe(3);
+  });
+
   it("a whole group says nothing", async () => {
     const slide = makeSlide("s1");
     installHost([slide], [], slide);

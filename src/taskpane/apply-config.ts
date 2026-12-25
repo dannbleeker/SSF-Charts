@@ -120,6 +120,8 @@ function holdChart(): HeldChart | null {
       target: state.editTarget,
       cells: JSON.stringify(state.sheet.cells),
       nudges: heldNudges(),
+      meta: JSON.stringify(state.seriesMeta),
+      underDatamarks: state.axisUnderDatamarks,
     };
   } catch {
     return null;
@@ -134,6 +136,9 @@ onRestoreChart((chart) => {
     setSheet(state.sheet);
     renderPreview();
   }
+  // What the config cannot say: the series fields a Transpose parked (`carry`, `opening`) and the rest of `seriesMeta` as it stood.
+  if (chart.meta) state.seriesMeta = JSON.parse(chart.meta) as typeof state.seriesMeta;
+  if (chart.underDatamarks !== undefined) state.axisUnderDatamarks = chart.underDatamarks;
   restoreHeldNudges(chart.nudges);
 }, holdChart);
 
@@ -258,6 +263,9 @@ export function renderGallery() {
     gallery.appendChild(sec);
   }
   localizeTree(gallery);
+  // The caption is cut in a narrow pane: the tile carries its full (translated) name as its title.
+  for (const b of gallery.querySelectorAll<HTMLElement>(".thumb"))
+    b.title = b.querySelector(".thumb-cap")?.textContent ?? "";
   updateTypeSummary();
   applyTypeFilter();
 }
