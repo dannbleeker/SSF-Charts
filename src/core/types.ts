@@ -181,6 +181,11 @@ export interface Decorations {
    */
   legendAlso?: { label: string; color: string; stroke?: string; strokeWidth?: number }[];
   /**
+   * Extra room over the plot, in points, for a growth arrow that must clear a column between its ends. Set by `buildChart`
+   * from a first layout (`arrowShortfall`), never by a caller: one that arrives in a config is ignored.
+   */
+  arrowRoom?: number;
+  /**
    * Value label inside each segment (hidden automatically when it doesn't fit). On a waterfall it
    * labels every bar (the total bars too, unless `totals` is set to false); on a cascade it is the
    * in-bar value and share and the remainder captions.

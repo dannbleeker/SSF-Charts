@@ -961,12 +961,19 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
     }
     if (decor.segmentLabels) {
       const label = spanLabel(s, e);
-      if (bw >= textWidth(label, style.fontSize * 0.9) + 4 && smallRowFs > 0) {
+      // The part of the bar its milestone leaves free: the longer side of the circle where it stands on the bar.
+      const at = rows.milestones[c];
+      const dot = at == null ? null : { from: toX(at) - barH * 0.45, to: toX(at) + barH * 0.45 };
+      const onBar = dot && dot.to > bx && dot.from < bx + bw;
+      const left = onBar ? Math.max(0, dot.from - bx) : bw;
+      const right = onBar ? Math.max(0, bx + bw - dot.to) : 0;
+      const free = left >= right ? { x: bx, w: left } : { x: bx + bw - right, w: right };
+      if (free.w >= textWidth(label, style.fontSize * 0.9) + 4 && smallRowFs > 0) {
         nodes.push({
           kind: "text",
-          x: bx,
+          x: free.x,
           y: cy - rowFs * 0.7,
-          w: bw,
+          w: free.w,
           h: rowFs * 1.4,
           text: label,
           fontSize: smallRowFs,
@@ -983,7 +990,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const m = rows.milestones[c];
   if (m != null) {
     const r = barH * 0.45;
-    // Diamond milestone marker.
+    // The milestone marker, a circle.
     nodes.push({
       kind: "ellipse",
       cx: toX(m),
@@ -1151,7 +1158,7 @@ function todayNodes(
 /**
  * Simplified Gantt / timeline: categories are activities; rows named
  * Start and End give each activity's span on a numeric timeline (week,
- * month index, year — any number). A row named Milestone adds a diamond
+ * month index, year — any number). A row named Milestone adds a circle
  * marker at that position. think-cell's calendar-based Gantt is richer;
  * this covers the project-on-a-slide case.
  */

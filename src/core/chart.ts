@@ -41,7 +41,7 @@ import {
   titleInkBottom,
   titleNode,
 } from "./layout/frame";
-import { bandNodes, decorationNodes } from "./decor";
+import { arrowShortfall, bandNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
 import { settleDifferenceCaption } from "./diff-caption";
 import {
@@ -1879,14 +1879,25 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // in the layouts below; the SVG and the slide still take their canvas from
   // `cfg.style.background` itself.
   const style: ChartStyle = resolveStyle(cfg.style);
-  const decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations };
+  let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, arrowRoom: undefined };
 
   // The layouts count their nodes against the node budget; the context says which of them the end of this
   // function may still remove (see `end-pass.ts`), so a scene that fits when it is returned is never stopped.
-  const result = withEndPass(
-    () => endPassContext(cfg, style, decor),
-    () => (LAYOUT_BY_KIND.get(cfg.kind) ?? layoutColumns)(cfg, style, decor),
-  );
+  const layOut = () =>
+    withEndPass(
+      () => endPassContext(cfg, style, decor),
+      () => (LAYOUT_BY_KIND.get(cfg.kind) ?? layoutColumns)(cfg, style, decor),
+    );
+  let result = layOut();
+  // A growth arrow with a taller column between its ends needs room over it, which only the drawn columns can say how much of:
+  // the chart is laid out once more with that room. Not on a pinned scale, whose charts are compared by height (Same Scale, panels).
+  if (decor.cagr && !cfg.horizontal && !DECORLESS_KINDS.has(cfg.kind) && collapsed.scale?.max == null) {
+    const arrowRoom = arrowShortfall(cfg, style, decor, result.anchors);
+    if (arrowRoom > 0) {
+      decor = { ...decor, arrowRoom };
+      result = layOut();
+    }
+  }
 
   // A treemap's layout skips a tile a hairline group has no room for, which the config alone cannot say: the tiles it
   // DREW are named for their category, so the description counts those instead of running the layout twice. A tile

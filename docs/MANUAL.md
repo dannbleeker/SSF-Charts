@@ -432,7 +432,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 
 ### Gantt
 
-`Start`/`End` values (numbers or dates) become bars; `Milestone` diamonds;
+`Start`/`End` values (numbers or dates) become bars; `Milestone` circles;
 `After` (1-based row number) draws dependency arrows; `Today` a dashed red
 line; `Holiday` shades dates; `Bracket <label>` spans an annotation.
 Category cells support `Activity | Owner | Remark` columns, a leading `>`
