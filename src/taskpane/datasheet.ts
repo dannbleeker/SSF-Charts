@@ -608,7 +608,7 @@ export function mountDatasheet(
     // of one cell as of a column when the cell is "987,5".
     const oneCell = !cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci));
     // The browser pastes the clipboard's plain text, and a clipboard of HTML alone has none: that text is put in here.
-    const fromHtml = !e.clipboardData?.getData("text/plain");
+    const fromHtml = !e.clipboardData?.getData("text/plain") && !!e.clipboardData?.getData("text/html");
     if (oneCell && !hasStandIn(text) && !fromHtml) return;
     e.preventDefault();
     if (oneCell) return insertShown(e.currentTarget as HTMLInputElement, grid[0][0]);

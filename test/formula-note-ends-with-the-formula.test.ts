@@ -24,7 +24,7 @@ async function bootPane() {
   const app = await import("../src/taskpane/app");
   await app.harnessReady;
   ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({
-    kind: "column",
+    kind: "line",
     width: 480,
     height: 300,
     data: { categories: ["A", "B", "C"], series: [{ name: "S", values: [1, 2, 3] }] },
