@@ -24,6 +24,9 @@ import {
   editCell,
   insertColumn,
   countNoNumberFormulas,
+  countTextCells,
+  TEXT_CELLS_MANY,
+  TEXT_CELLS_ONE,
   insertSeriesRow,
   removeColumn,
   removeRow,
@@ -648,6 +651,9 @@ export function mountDatasheet(
     if (noNumber) notes.push(noNumberNote(noNumber));
     // The formula note speaks of the sheet as it is NOW, so it ends at the next edit or undo. Alone it is said so; joined with a cut or a
     // rewrite (which are about the paste, and must stay) the whole note stays, because "the rest was left out" must not go early.
+    // A value cell that holds text becomes a gap: said as the Excel page says it (`sheet-model.ts`), once, after the other notes.
+    const textCells = countTextCells(model.cells, ri, ci, grid.length, wide);
+    if (textCells) notes.push([pluralKey(textCells, TEXT_CELLS_ONE, TEXT_CELLS_MANY), { n: textCells }]);
     sayAll(onNote, notes, noNumber > 0 && notes.length === 1);
   }
 

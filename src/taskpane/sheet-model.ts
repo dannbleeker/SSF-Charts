@@ -330,6 +330,34 @@ export interface SheetReadReport {
 }
 
 /**
+ * A cell the number reader refused is a text cell the user may not know about, unless it is the documented "text, not a formula" gap:
+ * a text cell that starts with "=" reaches the sheet with the apostrophe the Excel bridge puts in front of it (`cellText`).
+ */
+const countsAsTextCell = (raw: string): boolean => !raw.startsWith("'=");
+
+/** The note's two sentences, said by the Excel page after a read and by the pane after a paste. Said only when there are some. */
+export const TEXT_CELLS_ONE =
+  "1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.";
+export const TEXT_CELLS_MANY =
+  "{n} data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.";
+
+/**
+ * How many value cells of `[row, row + rows) x [col, col + cols)` hold no number: the rule of `SheetReadReport.textCells`, asked of a
+ * block (a paste). A blank, a label, a formula, a cell too long, and a waterfall's total token are not counted.
+ */
+export function countTextCells(cells: string[][], row: number, col: number, rows: number, cols: number): number {
+  let n = 0;
+  for (let r = Math.max(1, row); r < row + rows && r < cells.length; r++)
+    for (let c = Math.max(1, col); c < col + cols && c < (cells[r]?.length ?? 0); c++) {
+      const raw = (cells[r][c] ?? "").trim();
+      if (raw === "" || raw.length > MAX_DATA_CELL_CHARS || isTotalToken(raw)) continue;
+      if (raw.startsWith("=") && raw.length > 1) continue;
+      if (!Number.isFinite(rawCellValue(raw).n) && countsAsTextCell(raw)) n++;
+    }
+  return n;
+}
+
+/**
  * How many of the formulas typed or pasted into the cells `[row, row + rows) x [col, col + cols)` give no number (the chart reads
  * them as gaps). A formula over blank cells is 0, as in Excel, so it is not counted; the average of nothing is.
  */
@@ -373,7 +401,7 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, re
       if (!Number.isFinite(n)) {
         // A text cell of the sheet that starts with "=" reaches here with the apostrophe the Excel bridge puts in front of it (`cellText`):
         // the documented "text, not a formula" gap, which is not counted as a cell the user may not know about.
-        if (tally && !raw.startsWith("'=")) tally.textCells++;
+        if (tally && countsAsTextCell(raw)) tally.textCells++;
         return null;
       }
       if (date) sawDate = true;

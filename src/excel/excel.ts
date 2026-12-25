@@ -5,7 +5,13 @@
  * whenever the data changes — the feasible substitute for live data links.
  */
 import type { ChartConfig, ChartKind } from "../core/types";
-import { sheetToData, transposeSheet, type SheetReadReport } from "../taskpane/sheet-model";
+import {
+  sheetToData,
+  TEXT_CELLS_MANY,
+  TEXT_CELLS_ONE,
+  transposeSheet,
+  type SheetReadReport,
+} from "../taskpane/sheet-model";
 import { guardHeldKeys } from "../taskpane/held-key";
 import { CHART_KINDS } from "../core/samples";
 import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES, capText } from "../core/chart";
@@ -458,9 +464,7 @@ function counted(n: number, one: string, many: string): string {
  */
 function textCellsSentence(n: number): string {
   if (!n) return "";
-  return n === 1
-    ? " 1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty."
-    : ` ${n} data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.`;
+  return ` ${n === 1 ? TEXT_CELLS_ONE : TEXT_CELLS_MANY.replace("{n}", String(n))}`;
 }
 
 /** What the note says about the rows and columns the selection did not bring in. */

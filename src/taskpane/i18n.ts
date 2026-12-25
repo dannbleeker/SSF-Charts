@@ -300,6 +300,11 @@ export const EN = {
     "A chart holds at most {maxSeries} series; nothing was added.",
   "A chart holds at most {maxCategories} categories; nothing was added.":
     "A chart holds at most {maxCategories} categories; nothing was added.",
+  // A paste whose value cells hold text, which the chart reads as gaps (datasheet.ts; the Excel page says the same).
+  "1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.":
+    "1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.",
+  "{n} data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.":
+    "{n} data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.",
   // A paste or a typed cell whose formulas give no number (datasheet.ts).
   "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).":
     "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).",
