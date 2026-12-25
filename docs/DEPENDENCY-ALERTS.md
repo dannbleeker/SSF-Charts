@@ -134,7 +134,7 @@ rather than shrugging at.
   skill folder (`skill-dist/ssf-charts`, whose `package.json` has no overrides) gets the real `image-size@1.2.1` under
   `pptxgenjs`, and `npm audit` there lists the two high findings. Nothing changes for them: the pptxgenjs 4.0.1 they
   install has no `image-size` import in any file of its `dist/` (checked 2026-12-25), and the skill only hands it PNGs
-  it rasterised itself, so the parsers are never run. `npm audit fix --force` offers to move pptxgenjs back to 1.1.5;
+  it rasterised itself, so the parsers are never run. (`package-lock.json` resolves the override to `node_modules/pptxgenjs/vendor/image-size-stub`, which a clean `npm ci` may leave as a link to nothing; that is harmless, since nothing imports it.) `npm audit fix --force` offers to move pptxgenjs back to 1.1.5;
   do not.
 
 Revisit when pptxgenjs takes `image-size@2`. Do not downgrade pptxgenjs.
