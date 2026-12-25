@@ -45,12 +45,15 @@ function drawsNothingToRead(scene: Scene): boolean {
 const noRoomSentence = (what: string) =>
   t("No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.", { what });
 
+/** The empty-box sentence names the steps box; the placement note names what was placed, the process flow. */
+const FLOW_BOX = "process flow steps box";
+
 /** The Elements tab's insert buttons, each placed like a chart. */
 export function wireElementInserts(guard: Guard): void {
   for (const [id, scene, what] of [
     ["harvey-insert", harveyScene, "Harvey ball"],
     ["check-insert", checkScene, "checkbox"],
-    ["flow-insert", flowScene, "process flow steps box"],
+    ["flow-insert", flowScene, FLOW_BOX],
     ["kpi-insert", kpiScene, "KPI tile"],
     [
       "table-insert",
@@ -115,7 +118,8 @@ export function wireElementInserts(guard: Guard): void {
         // ON TOP OF WHAT IS THERE is said, because "Done." over an element that landed on a chart reads as a placement that worked.
         // Only when the slide was read: a host that would not describe it gets the cascade for want of anything better, and "no free
         // room" would be a claim about a slide nobody saw.
-        const over = occupied && at.moved === "cascade" ? noRoomSentence(what) : undefined;
+        const over =
+          occupied && at.moved === "cascade" ? noRoomSentence(what === FLOW_BOX ? "process flow" : what) : undefined;
         // What the draw left, in the words every flow uses; an element has no settings, so none of those are said of it.
         const pictureRefused = takePictureRefused();
         const left = inserted ?? takeUnnamedInsertLeft();
