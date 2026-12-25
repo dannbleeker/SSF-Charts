@@ -826,7 +826,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   note that says so, and the pane is left as it was. So is a config, from a link, the JSON box or a
   template, whose `kind` is not one of the chart types ("`notakind`" is not a chart type SSF Charts
   knows): the engine would draw it as a plain column chart, so it is not stored as that kind. A config
-  with no `kind` is still accepted.
+  with no `kind` is still accepted, from a link as from the JSON box, and opens as a stacked column chart. **Edit it** on a
+  slide chart whose `kind` this version lacks (a deck from a newer one) refuses in words and leaves the pane as it was.
   **Insert batch** applies the same checks to each config in its list: one that is not a chart, or whose `kind` is
   not a chart type, is skipped and the note says why (`chart 2: "notakind" is not a chart type SSF Charts knows`), and the
   rest go in; the `style` of each is repaired and cut to 64 palette colours before it is stored on the slide.
