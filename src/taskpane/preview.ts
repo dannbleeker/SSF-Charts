@@ -1,5 +1,7 @@
 import { buildPaneScene } from "./guarded-build";
 import { carriedRowRoles } from "../core/chart";
+import { clipDeckText } from "../core/deck-text";
+import { tilemapUnmatched } from "../core/layout/tilemap-layouts";
 import { PALETTES } from "../core/style";
 import type { ChartConfig } from "../core/types";
 import { SCENE_TOO_LARGE, SceneTooLargeError } from "../render/scene-limit";
@@ -10,7 +12,8 @@ import { autoUpdateArmed, maybeAutoUpdate } from "./auto-update";
 import { dropNote, editMade, note } from "./status";
 import { $, preview, optionsHost } from "./dom";
 import { endColourPick, recordColourPick } from "./history";
-import { localizeTree, t } from "./i18n";
+import { localizeTree, t, tn } from "./i18n";
+import { namesList } from "./same-scale-failures";
 import { currentConfig, mergedStyle, state } from "./pane-state";
 import { colourItems } from "./colour-items";
 import { displayHex } from "./colour-display";
@@ -128,6 +131,33 @@ export function syncCarriedRowHint(): void {
 }
 
 /**
+ * SAY WHEN A TILE MAP LEAVES CATEGORIES OUT. A category that names no tile (a typo, a country by its name) is not drawn, and
+ * the map looked complete without it. Quiet under the preview, like `syncCarriedRowHint`: rewritten with every redraw, the
+ * text touched only when it changes. Names come from the sheet, so they are cut short and few.
+ */
+export function syncUnmatchedRegionsHint(cfg: ChartConfig): void {
+  const el = document.getElementById("unmatched-regions-hint");
+  if (!el) return;
+  const names = tilemapUnmatched(cfg);
+  const text = names.length
+    ? tn(
+        names.length,
+        "1 category matches no tile of the map and is not drawn: {which}.",
+        "{n} categories match no tile of the map and are not drawn: {which}.",
+        {
+          n: names.length,
+          which: namesList(
+            names.map((n) => clipDeckText(n, 24)),
+            3,
+          ),
+        },
+      )
+    : "";
+  if (el.textContent !== text) el.textContent = text;
+  el.hidden = !text;
+}
+
+/**
  * The canvas colour an SVG is painted on. Forcing white here put a dark-theme
  * config's light text on a white rect (1.13:1 contrast) in the preview AND in
  * both downloads, while insertSceneIntoSlide drops the same shapes onto the real
@@ -149,6 +179,7 @@ export function drawPreview() {
     syncCarriedRowHint();
     const cfg = currentConfig();
     const scene = buildPaneScene(cfg);
+    syncUnmatchedRegionsHint(cfg);
     preview.innerHTML = sceneToSvg(scene, { background: canvasColor(cfg) });
     // The preview is current again, so a note that it was paused no longer holds.
     dropNote(PREVIEW_PAUSED_NOTE);
