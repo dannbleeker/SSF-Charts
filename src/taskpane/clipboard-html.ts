@@ -54,12 +54,12 @@ const COL_BOUND = MAX_SHEET_COLS + 1;
  */
 export function tableTextFromHtml(html: string): string | null {
   if (!html || !/<table[\s>]/i.test(html)) return null;
-  let table = new DOMParser().parseFromString(html, "text/html").querySelector("table");
+  let table: HTMLTableElement | null = new DOMParser().parseFromString(html, "text/html").querySelector("table");
   if (!table) return null;
   // A layout table (an e-mail's frame) is one cell that holds the real table: it gives way to it. A real table with a small
   // table in one of several cells stays the outer one. Bounded, for a page that nests a hundred.
   for (let depth = 0; depth < 8 && table.rows.length === 1 && table.rows[0].cells.length === 1; depth++) {
-    const inner = table.rows[0].cells[0].querySelector("table");
+    const inner: HTMLTableElement | null = table.rows[0].cells[0].querySelector("table");
     if (!inner) break;
     table = inner;
   }
