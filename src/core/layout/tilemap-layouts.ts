@@ -1,3 +1,5 @@
+import type { ChartConfig } from "../types";
+
 /**
  * Tile-grid cartogram layouts: [col, row], 0-indexed, col = west→east,
  * row = north→south.
@@ -157,6 +159,15 @@ export const WORLD_TILES: TileLayout = {
   OCE: [5, 3],
 };
 
+/** Codes people write for a tile that is named otherwise: the UK for GB, Greece for GR (the EU's own code). */
+const CODE_ALIASES: Record<string, string> = { UK: "GB", EL: "GR" };
+
+/** A category as the tile it names: trimmed, upper-cased, and with a common variant read as the code the tiles use. */
+export function tileCode(category: string): string {
+  const code = category.trim().toUpperCase();
+  return Object.prototype.hasOwnProperty.call(CODE_ALIASES, code) ? CODE_ALIASES[code] : code;
+}
+
 export const TILE_LAYOUTS: Record<string, TileLayout> = {
   us: US_TILES,
   europe: EUROPE_TILES,
@@ -171,7 +182,7 @@ export const TILE_LAYOUTS: Record<string, TileLayout> = {
  */
 export function detectLayout(codes: string[]): "us" | "eu" | "europe" | null {
   if (!codes.length) return null;
-  const upper = codes.map((c) => c.trim().toUpperCase());
+  const upper = codes.map(tileCode);
   const score = (layout: TileLayout) => upper.filter((c) => c in layout).length / upper.length;
   const us = score(US_TILES);
   const eu = score(EU_TILES);
@@ -221,6 +232,20 @@ export function resolveTileLayout(pinned: string | undefined, codes: string[]): 
   const named = (key: string | null | undefined): TileLayout | undefined =>
     key && Object.prototype.hasOwnProperty.call(TILE_LAYOUTS, key) ? TILE_LAYOUTS[key] : undefined;
   const pinnedLayout = named(pinned);
-  if (pinnedLayout && codes.some((c) => c.trim().toUpperCase() in pinnedLayout)) return pinnedLayout;
+  if (pinnedLayout && codes.some((c) => tileCode(c) in pinnedLayout)) return pinnedLayout;
   return named(detectLayout(codes)) ?? pinnedLayout;
+}
+
+/**
+ * The categories of a tile map that name no tile of the grid it draws, so are left out of it without a mark: a typo,
+ * a code of another map, a country by its name. Blank ones are no category. Empty when none are, or when no grid was
+ * found at all (the chart says so itself, in place of the tiles).
+ */
+export function tilemapUnmatched(cfg: ChartConfig): string[] {
+  // A config straight from a file may hold anything, so the categories are read as the text they are drawn as.
+  const cats: unknown = cfg.kind === "tilemap" ? cfg.data?.categories : null;
+  if (!Array.isArray(cats)) return [];
+  const names = cats.map(String);
+  const layout = resolveTileLayout(cfg.map, names);
+  return layout ? names.filter((c) => c.trim() && !(tileCode(c) in layout)) : [];
 }

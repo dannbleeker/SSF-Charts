@@ -99,6 +99,8 @@ describe("Remove style", () => {
     installHost([makeSlide("s1")]);
     await bootPane();
     await importStyle({ palette: ["#22aa33"] });
+    // The button is on the Automation tab: a person has it open, and focus is never handed to a tab that is not showing.
+    $("tab-automation").click();
     remove().focus();
     remove().click();
     await sleep(200);

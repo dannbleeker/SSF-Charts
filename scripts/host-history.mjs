@@ -41,6 +41,7 @@
 import { readFileSync } from "fs";
 import { FAKE_BASELINE, answersOf, diffAnswers, sheetOf } from "./host-baseline.mjs";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 /**
  * A round's answers, the build that produced them, and when the driver started it.
@@ -124,16 +125,10 @@ export function history(rounds, neverAsked = new Set(["no-scratch-slide", "no-sc
 }
 
 function main(argv) {
-  const files = argv.filter((a) => !a.startsWith("--"));
-  const usage = "usage: node scripts/host-history.mjs <round1.json> <round2.json> …";
-  if (argv.includes("--help") || argv.includes("-h")) {
-    console.log(usage);
-    return;
-  }
-  if (!files.length) {
-    console.error(usage);
-    process.exit(2);
-  }
+  const { files } = readArgs(argv, {
+    usage: "usage: node scripts/host-history.mjs <round1.json> <round2.json> …",
+    min: 1,
+  });
   const rounds = files.map(readRound).sort(byRoundTime);
   console.log(`\n  ${rounds.length} round(s):`);
   for (const r of rounds) console.log(`    ${r.build}`);

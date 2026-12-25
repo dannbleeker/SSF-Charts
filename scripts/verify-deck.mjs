@@ -27,6 +27,7 @@
 import { readFileSync } from "fs";
 import JSZip from "jszip";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 const CONFIG_TAG = "POWERCHART_CONFIG";
 const ORIGIN_TAG = "POWERCHART_ORIGIN";
@@ -394,13 +395,16 @@ function report(deck, faults) {
 // files mentioning `import.meta.url`, and this spelling never does, so the
 // sweep written to catch hand-rolled CLI guards could see neither of them.
 const invokedDirectly = isMain(import.meta.url, process.argv[1]);
-const [, , path, ...flags] = process.argv;
-if (!invokedDirectly) {
-  // imported — nothing to do
-} else if (!path) {
-  console.error("usage: node scripts/verify-deck.mjs <deck.pptx> [--json]");
-  process.exit(2);
-} else {
+if (invokedDirectly) {
+  const {
+    files: [path],
+    flags,
+  } = readArgs(process.argv.slice(2), {
+    usage: "usage: node scripts/verify-deck.mjs <deck.pptx> [--json]",
+    flags: { "--json": false },
+    min: 1,
+    max: 1,
+  });
   let deck;
   try {
     deck = await readDeck(path);
@@ -409,7 +413,7 @@ if (!invokedDirectly) {
     process.exit(2);
   }
   const faults = faultsIn(deck);
-  if (flags.includes("--json")) {
+  if (flags["--json"]) {
     // `configJson` is for programmatic callers, not for a report — a full
     // ChartConfig per slide would bury everything else in the output.
     const slides = deck.rows.map(({ configJson: _payload, ...row }) => row);

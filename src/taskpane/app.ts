@@ -523,13 +523,12 @@ if (requestedKind && CHART_KINDS.some((k) => k.kind === requestedKind)) {
 if (location.hash.startsWith(CONFIG_HASH)) {
   try {
     const cfg = JSON.parse(decodeURIComponent(atob(location.hash.slice(CONFIG_HASH.length)))) as ChartConfig;
-    if (cfg && typeof cfg === "object" && cfg.kind) {
-      // The same shape check as the JSON box and the templates: a link that is no chart says so, in words, and touches
-      // nothing. Said again once boot has drawn its first preview, which clears a note that is only about an input.
-      if (refusedShape(cfg, cfg, true)) setTimeout(() => refusedShape(cfg, cfg, true), 0);
-      else if (!applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, false, "baseline"))
-        note("Chart loaded from a shared link.", "ok");
-    }
+    // The same shape check as the JSON box and the templates, a config with no kind included (the box takes it as stacked): a link
+    // that is no chart says so, in words, and touches nothing. Said again once boot has drawn its first preview, which clears
+    // a note that is only about an input; "loaded" goes the same way, or the first preview wipes it before it is read.
+    if (refusedShape(cfg, cfg, true)) setTimeout(() => refusedShape(cfg, cfg, true), 0);
+    else if (!applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, false, "baseline"))
+      setTimeout(() => note("Chart loaded from a shared link.", "ok"), 0);
   } catch {
     /* malformed share link — fall through to the default chart */
   }

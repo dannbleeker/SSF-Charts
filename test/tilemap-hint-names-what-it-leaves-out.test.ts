@@ -1,0 +1,45 @@
+// @vitest-environment jsdom
+import { afterAll, describe, expect, it } from "vitest";
+import { installHost, makeSlide } from "./helpers/office-host";
+import { $, bootPane, importConfig, sleep } from "./helpers/pane-boot";
+
+afterAll(async () => {
+  await sleep(250);
+});
+
+/** The pane says, under the preview, which categories of a tile map name no tile and so are not drawn. */
+const hint = () => $<HTMLElement>("unmatched-regions-hint");
+const tilemap = (categories: string[], map = "europe") => ({
+  kind: "tilemap",
+  map,
+  data: { categories, series: [{ name: "S", values: categories.map((_, i) => 10 + i) }] },
+});
+
+describe("a tile map's unmatched categories are said in the pane", () => {
+  it("names the first few, cut short, and how many", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importConfig(tilemap(["DE", "FR", "Germany", "XX", "Spain", "Italia", "A very long name that is cut short"]));
+    expect(hint().hidden).toBe(false);
+    expect(hint().textContent).toBe(
+      "5 categories match no tile of the map and are not drawn: Germany, XX, Spain, and 2 more.",
+    );
+  });
+
+  it("says one in the singular, and goes when every category is drawn (UK and EL included)", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importConfig(tilemap(["DE", "Germany"]));
+    expect(hint().textContent).toBe("1 category matches no tile of the map and is not drawn: Germany.");
+    await importConfig(tilemap(["DE", "UK", "EL"]));
+    expect(hint().hidden).toBe(true);
+    expect(hint().textContent).toBe("");
+  });
+
+  it("says nothing for a chart that is not a tile map", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importConfig({ kind: "clustered", data: { categories: ["Germany"], series: [{ name: "S", values: [1] }] } });
+    expect(hint().hidden).toBe(true);
+  });
+});

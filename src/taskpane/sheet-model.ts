@@ -471,7 +471,9 @@ export type SheetStructureChange =
   /** No row came or went, but a name changed: which rows the engine draws may have (`was` the names before, `names` after). */
   | { kind: "series-roles"; names: string[]; was: string[] }
   /** A paste that brought another first category and its numbers: a new sheet, though no row or column moved. */
-  | { kind: "replace" };
+  | { kind: "replace" }
+  /** A typed cell or a paste changed which columns are scatter points (`pointColumns` before and after). */
+  | { kind: "points"; from: boolean[]; to: boolean[] };
 
 /**
  * Which categories are a scatter or bubble point (have both an X and a Y), by category, or undefined when the sheet has no X or no Y
@@ -597,7 +599,35 @@ export function insertSeriesRow(cells: string[][], at: number): number {
   return si;
 }
 
-/** One cell edited by hand, reporting any row it turned into (or out of) a series. */
+/**
+ * Say which columns an edit made a scatter point or took out of the points, so a label nudge (numbered among the points) follows its
+ * point. `was` is `pointColumns` before the edit; a sheet with no X or no Y row, before or after, has no numbering to follow.
+ */
+export function reportPointFlips(
+  was: boolean[] | undefined,
+  cells: string[][],
+  onStructure: (change: SheetStructureChange) => void,
+): void {
+  const now = was && pointColumns(cells);
+  if (!was || !now) return;
+  // A paste may add columns, which were no points before.
+  const differs = Array.from({ length: Math.max(was.length, now.length) }, (_, c) => !!was[c] !== !!now[c]);
+  if (differs.includes(true)) onStructure({ kind: "points", from: was, to: now });
+}
+
+/** `edit`, run over `cells`, with the points it made or unmade reported (`reportPointFlips`). */
+export function reportingPointFlips<T>(
+  cells: string[][],
+  onStructure: (change: SheetStructureChange) => void,
+  edit: () => T,
+): T {
+  const was = pointColumns(cells);
+  const out = edit();
+  reportPointFlips(was, cells, onStructure);
+  return out;
+}
+
+/** One cell edited by hand, reporting any row it turned into (or out of) a series, and any column it made a point or not. */
 export function editCell(
   cells: string[][],
   ri: number,
@@ -607,8 +637,10 @@ export function editCell(
 ): void {
   const was = seriesRows(cells);
   const namesBefore = seriesNamesOf({ cells });
-  cells[ri][ci] = text;
-  reportRowFlips(was, cells, onStructure, namesBefore);
+  reportingPointFlips(cells, onStructure, () => {
+    cells[ri][ci] = text;
+    reportRowFlips(was, cells, onStructure, namesBefore);
+  });
 }
 
 /** A blank column at `at`: the cells, the formulas that point past it, and the owner's per-category lists. */

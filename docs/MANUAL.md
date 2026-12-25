@@ -257,8 +257,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); an outside label is never printed over a slice (beside an exploded slice it hangs out to the exploded edge, and a name that still cannot be put clear is left out); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up |
-| Heatmap | value matrices | series = rows, categories = columns, one global color scale (diverging when data spans zero); marginal row/column totals optional |
-| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name) |
+| Heatmap | value matrices | series = rows, categories = columns, one global color scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
+| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `UK` and `EL` read as GB and GR); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labeled boxes |
 | Funnel | pipeline / conversion stages | centered bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
@@ -280,9 +280,10 @@ those nine kinds only; on the other sixteen a `"horizontal": true` in the JSON
 does nothing at all, and leaves the chart exactly as it was.
 
 **Axis break** and **Log scale** are ignored on a sideways chart too: its value axis is never broken and
-never logarithmic. With Horizontal on, the pane greys both out and says why on hover; what was typed stays
-in the boxes and applies again when Horizontal is off. In the JSON, `axisBreak` and `logScale` on a
-`"horizontal": true` chart do nothing.
+never logarithmic. With Horizontal on, the pane greys out every control a sideways chart ignores (Grand total, CAGR arrow,
+Difference arrow, Value line, Axis break and Log scale) and says why in one line under each group that holds one, as well as
+on hover; what was set stays in the boxes and applies again when Horizontal is off. In the JSON, those options (and `callouts`
+and the `variance` tier) on a `"horizontal": true` chart do nothing.
 
 ## The datasheet
 
@@ -322,7 +323,7 @@ in the boxes and applies again when Horizontal is off. In the JSON, `axisBreak` 
   What the grid cannot hold does survive a transpose: per-point colours and a
   Gantt bar's half days swap with their cells, and a series' own colour, combo
   type, pattern and scenario are parked and come back when you transpose again,
-  so there and back leaves the chart as it was.
+  so there and back leaves the chart as it was (only while the pane holds the chart: not after an export or a re-open).
 - **Formulas**: cells starting with `=` evaluate A1-style references,
   `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
   than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`). Absolute
@@ -416,7 +417,7 @@ in the boxes and applies again when Horizontal is off. In the JSON, `axisBreak` 
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
 | `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
-| `Target` | (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; on waterfalls also a hatched gap-to-target segment |
+| `Target` | (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; on waterfalls also a hatched gap-to-target segment |
 | `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
@@ -555,8 +556,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
 
 - **Toggles**: Segment labels (a column or bar segment too small for its label
   hides it; a line's point labels are never hidden for size: they keep their size and
-  move out of each other's way, and one is left out only where it would stand outside
-  the chart), Series labels, Column totals, **Grand total** (one label at the top-right of
+  move out of each other's way where the frame has room, and one is left out only where it would stand outside
+  the chart; in a very small frame, such as 120x90, they can still overlap), Series labels, Column totals, **Grand total** (one label at the top-right of
   a stacked/clustered column chart summing every category total — think-cell 14;
   independent of the per-column totals), Category labels, Value axis, Gridlines,
   **Connector lines** (joins stacked-segment boundaries between columns),
@@ -751,7 +752,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   decoration rotates with it — forecast styling, stepped, smooth, the
   plan-vs-actual ribbon, gap bridging and per-point highlights — and so do the
   `Band low`/`Band high` confidence ribbon and the date-proportional category
-  spacing. (`logScale` is the one exception, as on horizontal columns.)
+  spacing. (`logScale` is ignored sideways, as on horizontal columns.)
 - **Critical path** (`decorations.criticalPath` on Gantt): red-outlines the
   longest chain of `After`-dependent tasks — the tasks that drive the finish
   date — and draws its dependency arrows thicker in red.
@@ -825,7 +826,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   note that says so, and the pane is left as it was. So is a config, from a link, the JSON box or a
   template, whose `kind` is not one of the chart types ("`notakind`" is not a chart type SSF Charts
   knows): the engine would draw it as a plain column chart, so it is not stored as that kind. A config
-  with no `kind` is still accepted.
+  with no `kind` is still accepted, from a link as from the JSON box, and opens as a stacked column chart. **Edit it** on a
+  slide chart whose `kind` this version lacks (a deck from a newer one) refuses in words and leaves the pane as it was.
   **Insert batch** applies the same checks to each config in its list: one that is not a chart, or whose `kind` is
   not a chart type, is skipped and the note says why (`chart 2: "notakind" is not a chart type SSF Charts knows`), and the
   rest go in; the `style` of each is repaired and cut to 64 palette colours before it is stored on the slide.
@@ -957,7 +959,7 @@ font for a poster.
 **Nothing a chart draws leaves its own box.** Neither PowerPoint renderer wraps
 or clips a text box, so a label wider than its frame would be drawn across
 whatever sits next to the chart on the slide. That cannot happen: every kind is
-swept against **8 frame sizes × 7 font sizes** (60x300 through 960x540, 6pt
+swept against **8 frame sizes × 7 font sizes** (80x60 through 960x540, with a 60x300 sidebar among them; 6pt
 through 32pt) in CI, and nothing may put ink outside its own frame.
 
 That sweep covers the decorations too — every annotation on the Decorations tab,

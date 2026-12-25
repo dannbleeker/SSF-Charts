@@ -7,6 +7,15 @@ import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
 import { maxOf } from "../agg";
 
+/** The most of the frame the legend may take beside the grid: the grid gets the rest. */
+const LEGEND_SHARE = 0.4;
+
+/** The width of the legend beside the grid: as wide as its longest row, up to its share of the frame. */
+function legendWidth(cfg: ChartConfig, entries: { name: string; pct: string }[], fs: number): number {
+  const widest = maxOf(entries.map((e) => textWidth(`${e.name} ${e.pct}`.trimEnd(), fs)));
+  return Math.min(cfg.width * LEGEND_SHARE, widest + fs * 2.2);
+}
+
 /**
  * Waffle chart: a 10×10 unit grid where each cell is 1% — the honest
  * part-to-whole for a single dominant share. Categories are the parts
@@ -67,10 +76,8 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
         : formatPercent(values[c] / denom, shareDecimals(values[c] / denom, 0, 0.01), false, cfg.numberFormat?.locale),
     color: seriesColor(style, c, data.series[0]?.colors?.[c]),
   }));
-  const legendW =
-    decor.seriesLabels === false
-      ? 0
-      : maxOf(legendEntries.map((e) => textWidth(`${e.name} ${e.pct}`.trimEnd(), fs))) + fs * 2.2;
+  // Bounded, so one long name does not shrink the grid to a dot: the rows are cut to the room they have, below.
+  const legendW = decor.seriesLabels === false ? 0 : legendWidth(cfg, legendEntries, fs);
 
   const footH = footnoteH(cfg, style, decor);
   const availH = cfg.height - titleH - footH - 8;

@@ -5,7 +5,7 @@ import { formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { lerpColor, noDataFill, sequentialScale } from "../color";
 import { seriesColor } from "../style";
-import { resolveTileLayout, type TileLayout } from "./tilemap-layouts";
+import { resolveTileLayout, tileCode, type TileLayout } from "./tilemap-layouts";
 import {
   titleInkBottom,
   bandFontSize,
@@ -139,12 +139,12 @@ function tileScale(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): Til
   const values = new Map<string, number>();
   data.categories.forEach((code, c) => {
     const v = data.series[0]?.values[c];
-    if (v != null && code.trim().toUpperCase() in layout) values.set(code.trim().toUpperCase(), v);
+    if (v != null && tileCode(code) in layout) values.set(tileCode(code), v);
   });
   const cellColors = new Map<string, string>();
   data.categories.forEach((code, c) => {
     const col = data.series[0]?.colors?.[c];
-    if (col && code.trim().toUpperCase() in layout) cellColors.set(code.trim().toUpperCase(), col);
+    if (col && tileCode(code) in layout) cellColors.set(tileCode(code), col);
   });
   const vals = [...values.values()];
   const min = minOf(vals);
@@ -169,7 +169,7 @@ function glyphData(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): Gly
   const { data } = cfg;
   const seriesVals = new Map<string, (number | null)[]>();
   data.categories.forEach((code, c) => {
-    const key = code.trim().toUpperCase();
+    const key = tileCode(code);
     if (key in layout)
       seriesVals.set(
         key,
@@ -486,7 +486,7 @@ function tileNodes(
  * explains are still gray, and the reader loses a legend entry rather than gaining
  * ink outside the chart.
  */
-function noDataKeyNodes(cfg: ChartConfig, style: ChartStyle, x0: number, lw: number, ly: number): SceneNode[] {
+export function noDataKeyNodes(cfg: ChartConfig, style: ChartStyle, x0: number, lw: number, ly: number): SceneNode[] {
   const fs = style.fontSize;
   const swatchX = x0 + lw + fs;
   const textX = x0 + lw + fs * 2.1;

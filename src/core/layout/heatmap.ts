@@ -17,6 +17,7 @@ import {
   titleInkBottom,
 } from "./frame";
 import type { LayoutResult } from "./column";
+import { noDataKeyNodes } from "./tilemap";
 import { seriesColor } from "../style";
 import { checkNodeBudget } from "../node-budget";
 
@@ -474,6 +475,44 @@ function colTotalNodes(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat, g
   );
 }
 
+/** The legend of data that is all one value: one swatch and its number, and the "no data" key when a cell is blank. */
+function constantLegendNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  scale: HeatScale,
+  x: number,
+  ly: number,
+  foot: number,
+  blanks: boolean,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const { all, min, colorOf, fmt } = scale;
+  const nodes: SceneNode[] = [];
+  const swatchFs = bandFontSize(fs * 0.9, cfg.height - foot - ly, 1.35);
+  const text = all.length ? formatNumber(min, fmt) : "no data";
+  if (swatchFs > 0)
+    nodes.push(
+      { kind: "rect", x: x, y: ly, w: fs * 1.6, h: fs * 0.9, fill: colorOf(min), name: "legend-swatch" },
+      {
+        kind: "text",
+        x: x + fs * 1.9,
+        y: ly - fs * 0.25,
+        w: fs * 8,
+        h: fs * 1.4,
+        text,
+        fontSize: swatchFs,
+        color: style.mutedText,
+        align: "left",
+        valign: "middle",
+        name: "legend-min",
+      },
+    );
+  // With no value at all the caption already says "no data".
+  if (swatchFs > 0 && blanks && all.length)
+    pushAll(nodes, noDataKeyNodes(cfg, style, x, fs * 1.9 + textWidth(text, swatchFs), ly));
+  return nodes;
+}
+
 /**
  * Gradient legend: a strip of small steps with min/max (and 0) labels.
  *
@@ -489,9 +528,11 @@ function colTotalNodes(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat, g
 function heatLegendNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, grid: HeatGrid, scale: HeatScale) {
   const fs = style.fontSize;
   const { plot, totalsH } = grid;
-  const { all, min, max, mode, constant, colorOf, fmt } = scale;
+  const { min, max, mode, constant, colorOf, fmt } = scale;
   const nodes: SceneNode[] = [];
   const foot = footnoteH(cfg, style, decor);
+  // A blank cell is drawn grey, so the key the tile map gives its grey tiles goes after the colour scale.
+  const blanks = cfg.data.series.some((s) => cfg.data.categories.some((_, c) => s.values[c] == null));
   // FLOORED AT THE TITLE'S INK, not at zero. The clamp above keeps the legend
   // on the canvas; `Math.max(0, …)` then put it at y=0 on a chart whose plot has
   // been squeezed to the ceiling, and y=0 is where the title is — a 300x60
@@ -515,27 +556,7 @@ function heatLegendNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations
    * cannot be paid for is not drawn.
    */
   if (!(ly >= plot.y)) return nodes;
-  if (constant) {
-    const swatchFs = bandFontSize(fs * 0.9, cfg.height - foot - ly, 1.35);
-    if (swatchFs > 0)
-      nodes.push(
-        { kind: "rect", x: plot.x, y: ly, w: fs * 1.6, h: fs * 0.9, fill: colorOf(min), name: "legend-swatch" },
-        {
-          kind: "text",
-          x: plot.x + fs * 1.9,
-          y: ly - fs * 0.25,
-          w: fs * 8,
-          h: fs * 1.4,
-          text: all.length ? formatNumber(min, fmt) : "no data",
-          fontSize: swatchFs,
-          color: style.mutedText,
-          align: "left",
-          valign: "middle",
-          name: "legend-min",
-        },
-      );
-    return nodes;
-  }
+  if (constant) return constantLegendNodes(cfg, style, scale, plot.x, ly, foot, blanks);
   const lw = Math.min(plot.w * 0.5, fs * 14);
   const steps = 24;
   for (let i = 0; i < steps; i++) {
@@ -593,6 +614,7 @@ function heatLegendNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations
         name: "legend-max",
       },
     );
+  if (blanks) pushAll(nodes, noDataKeyNodes(cfg, style, plot.x, lw, ly));
   // Only mark zero when it actually lies inside the range. A FORCED diverging
   // mode over single-signed data (auto-diverging can't reach here) would place
   // the "0" tick off the end of the legend strip.
@@ -1035,6 +1057,8 @@ function calendarLayout(
       valign: "middle",
       name: "legend-more",
     });
+    if (values.some((v) => v == null))
+      pushAll(nodes, noDataKeyNodes(cfg, style, gridX, steps * (sw + 1) + 2 + fs * 2.2, ly));
   }
 
   return {

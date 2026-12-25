@@ -535,8 +535,9 @@ nobody clicks twice.
 
 ### The host self-test
 
-Eight paths existed only as items on this list for a human to remember to try,
-which in practice meant eight separate sessions. They are now one button:
+Paths that existed only as items on this list for a human to remember to try are now one button. The scenarios
+are in `src/taskpane/selftest.ts` (a full run leaves out the few that only the picker offers); the table says what the
+less obvious ones prove:
 
 | scenario | what it proves |
 | --- | --- |

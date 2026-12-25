@@ -1398,8 +1398,8 @@ input[type="checkbox"] {
   background: var(--panel);
   box-shadow: 0 -2px 8px rgba(20, 20, 18, 0.04);
 }
-/* `flex: 1 1 auto` and `min-width: 0`: at 175 CSS px (a 350 px pane at 200%) the button's own width pushed the ⋯ button
-   out of the pane and the pane scrolled sideways. It shrinks now, and its words wrap, instead. */
+/* `flex: 0 1 auto` and `min-width: 0`: at 175 CSS px (a 350 px pane at 200%) the button's own width pushed the ⋯ button
+   out of the pane and the pane scrolled sideways. It does not grow, but it shrinks, and its words wrap, instead. */
 .action-bar .primary {
   flex: 0 1 auto;
   min-width: 0;
@@ -1426,9 +1426,13 @@ input[type="checkbox"] {
 }
 
 /* footer "⋯" overflow menu for secondary actions */
+/* `margin-left: auto`: the primary button does not grow, so with room to spare the ⋯ button sat beside it, short of the pane's
+   right padding, and the menu (right-aligned on it) ran out past the pane's left edge by what was short. At the pane's right
+   padding it is, whatever the button beside it says ("Insert into slide" or the shorter "Update chart"). */
 .more-wrap {
   position: relative;
   flex: 0 0 auto;
+  margin-left: auto;
 }
 .more-btn {
   font: inherit;
@@ -1452,10 +1456,15 @@ input[type="checkbox"] {
   position: absolute;
   bottom: calc(100% + 6px);
   right: 0;
-  /* Right-aligned on the ⋯ button, which sits 13px (the action bar's padding) in from the pane: never wider than what is left of
-     it, so a 160px pane (320 at 200%) shows the menu whole. min-width is held to the same, or it would win over max-width. */
+  /* Right-aligned on the ⋯ button, which sits 13px (the action bar's padding) in from the pane's right edge (`.more-wrap`): never
+     wider than what is left of it, so a 160px pane (320 at 200%) shows the menu whole. min-width is held to the same, or it
+     would win over max-width. */
   min-width: min(180px, calc(100vw - 13px));
   max-width: calc(100vw - 13px);
+  /* It opens upward from the action bar (about 55px, more where the button's words wrap): its height is held to what is above,
+     and it scrolls, so on a pane under about 330px high the first items are not off the top where nothing can reach them. */
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
   padding: 5px;
   display: flex;
   flex-direction: column;

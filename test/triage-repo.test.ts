@@ -350,7 +350,7 @@ describe("the unread-signal detector knows every file the tool is made of", () =
 
     /**
      * Modules that hold no trace-message literal and are deliberately left out.
-     * Each one is a judgement, so each one is named: `is-main.mjs` is a
+     * Each one is a judgement, so each one is named: `cli-args.mjs` reads the command line, `is-main.mjs` is a
      * twenty-line entry-point check, `host-baseline.mjs` is the probe's answer
      * sheet and `verify-deck.mjs` reads OOXML. None of them matches on a trace
      * message, and the second half of this test READS them to check: this list
@@ -358,7 +358,7 @@ describe("the unread-signal detector knows every file the tool is made of", () =
      * and nothing could contradict it (r3-47). Add a file here only after
      * checking that, not to make this pass.
      */
-    const noMessages = new Set(["is-main.mjs", "host-baseline.mjs", "verify-deck.mjs"]);
+    const noMessages = new Set(["is-main.mjs", "cli-args.mjs", "host-baseline.mjs", "verify-deck.mjs"]);
 
     // Every `./*.mjs` the two tools import, plus the gate itself. Read out of
     // their imports rather than copied here, so a new tool module is caught the

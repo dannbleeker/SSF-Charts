@@ -275,22 +275,38 @@ export function numberFormatDeadReason(kind: string, categories: () => readonly 
 }
 
 /**
- * WHY AXIS BREAK AND LOG SCALE WOULD CHANGE NOTHING, or undefined when they would: a sideways chart's value axis is never
- * broken and never logarithmic (the layouts read neither with Horizontal on). The boxes are disabled with this reason and
- * keep what was typed, so turning Horizontal off brings the break back.
+ * WHY THESE CONTROLS WOULD CHANGE NOTHING ON A SIDEWAYS CHART, or undefined when they would. The engine skips its decoration stage
+ * when Horizontal is on (chart.ts `skipDecor`), so the Grand total, the CAGR and Difference arrows and the Value lines are not
+ * drawn, and the value axis is never broken or logarithmic. Found by building every rotatable kind upright and sideways with and
+ * without each option. Callouts and the IBCS variance tier (JSON only, no control here) are skipped the same way. The controls are
+ * disabled with this reason and keep what was set, so turning Horizontal off brings them back. A kind that cannot rotate ignores
+ * Horizontal, so nothing is greyed for it.
  */
-export function sidewaysDeadReason(horizontal: boolean): string | undefined {
-  return horizontal
-    ? "Not used on a sideways chart: switch Horizontal off to use it. What is typed here is kept."
+export function sidewaysDeadReason(kind: string, horizontal: boolean): string | undefined {
+  return horizontal && CONTROL_KINDS.horizontal.includes(kind)
+    ? "Greyed-out controls are not used on a sideways chart. Switch Horizontal off to use them; what is set is kept."
     : undefined;
 }
 
-/** Disable or re-enable the controls a sideways chart ignores, and say why. */
+/** Mark a control, or the label round several, as one a sideways chart ignores (see `syncSidewaysControls`). */
+function sidewaysDead<T extends HTMLElement>(el: T): T {
+  el.dataset.sidewaysDead = "";
+  return el;
+}
+
+/** Disable or re-enable the controls a sideways chart ignores, and say why: on each, and in one visible line under its group. */
 function syncSidewaysControls(): void {
-  const reason = sidewaysDeadReason(state.horizontal);
-  for (const el of optionsHost.querySelectorAll<HTMLInputElement>("[data-sideways-dead]")) {
-    if (el instanceof HTMLInputElement) el.disabled = !!reason;
+  const reason = sidewaysDeadReason(state.kind, state.horizontal);
+  for (const el of optionsHost.querySelectorAll<HTMLElement>("[data-sideways-dead]")) {
+    const inner = el.matches("input, select")
+      ? [el]
+      : Array.from(el.querySelectorAll<HTMLInputElement>("input, select"));
+    for (const box of inner) (box as HTMLInputElement).disabled = !!reason;
     el.title = reason ? t(reason) : "";
+  }
+  for (const note of optionsHost.querySelectorAll<HTMLElement>(".sideways-reason")) {
+    note.textContent = reason ? t(reason) : "";
+    note.hidden = !reason;
   }
 }
 
@@ -303,7 +319,7 @@ export function syncDataGatedControls(): void {
     el.disabled = !!reason;
     el.title = reason ? t(reason) : "";
   }
-  const hint = optionsHost.querySelector<HTMLElement>(".dead-reason");
+  const hint = optionsHost.querySelector<HTMLElement>(".dead-reason:not(.sideways-reason)");
   if (hint) {
     hint.textContent = reason ? t(reason) : "";
     hint.hidden = !reason;
@@ -372,6 +388,7 @@ function addToggles(G: Groups, d: Decor): void {
       renderPreview();
     });
     label.append(cb, t.label);
+    if (t.key === "grandTotal") sidewaysDead(label);
     t.group.togs.appendChild(label);
   }
 
@@ -431,10 +448,12 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   const cagrSeries = d.cagr?.series;
   if (offersControl(state.kind, "cagr")) {
     G.analysis.body.appendChild(
-      pairControl("CAGR arrow", d.cagr, nCats(), (pair) => {
-        d.cagr = pair ? { ...pair, series: cagrSeries } : undefined;
-        renderPreview();
-      }),
+      sidewaysDead(
+        pairControl("CAGR arrow", d.cagr, nCats(), (pair) => {
+          d.cagr = pair ? { ...pair, series: cagrSeries } : undefined;
+          renderPreview();
+        }),
+      ),
     );
   }
 
@@ -472,7 +491,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   diff.append(diffCb, "Difference arrow from ", dFrom, " to ", dTo);
   // The series box is read only where a series has a level to measure from.
   if (offersControl(state.kind, "differenceSeries")) diff.append(" series ", dSeries);
-  if (offersControl(state.kind, "difference")) G.analysis.body.appendChild(diff);
+  if (offersControl(state.kind, "difference")) G.analysis.body.appendChild(sidewaysDead(diff));
 
   // Value lines: mean and/or comma-separated fixed values.
   const vl = document.createElement("label");
@@ -507,7 +526,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   vlMean.setAttribute("aria-label", "Value line: mean");
   vlValues.setAttribute("aria-label", "Value line at fixed values");
   vl.append(vlMean, "Value line: mean Ø", " + values ", vlValues);
-  if (offersControl(state.kind, "valueLines")) G.analysis.body.appendChild(vl);
+  if (offersControl(state.kind, "valueLines")) G.analysis.body.appendChild(sidewaysDead(vl));
 }
 
 /** Segment order (think-cell's mini-toolbar menu), for the kinds that stack in an order. */
@@ -559,8 +578,7 @@ function addScaleAndLayout(G: Groups): void {
     const [ab, abFrom, abTo] = numberPair(["Axis break from ", " to "], "none", ["breakFrom", "breakTo"]);
     abFrom.setAttribute("aria-label", "Axis break from value");
     abTo.setAttribute("aria-label", "Axis break to value");
-    for (const el of [ab, abFrom, abTo]) el.dataset.sidewaysDead = "";
-    G.axes.body.appendChild(ab);
+    G.axes.body.appendChild(sidewaysDead(ab));
   }
 
   // Exploding slices (pie/doughnut only).
@@ -607,7 +625,7 @@ function addAxisTitle(G: Groups): void {
     renderPreview();
   });
   axLog.setAttribute("aria-label", "Logarithmic scale");
-  axLog.dataset.sidewaysDead = "";
+  sidewaysDead(axLog);
   axTitle.setAttribute("aria-label", "Axis title");
   ax.append("Axis title ", axTitle);
   if (offersControl(state.kind, "logScale")) ax.append(" ", axLog, " log scale");
@@ -878,6 +896,13 @@ export function renderOptions() {
     // the pointer.
     const was = openGroups.get(g.details.dataset.group ?? "");
     if (was !== undefined) g.details.open = was;
+    // One line for the group, not one per greyed control: written by `syncSidewaysControls`.
+    if (g.details.querySelector("[data-sideways-dead]")) {
+      const note = document.createElement("p");
+      note.className = "hint dead-reason sideways-reason";
+      note.hidden = true;
+      g.body.appendChild(note);
+    }
     optionsHost.appendChild(g.details);
   }
   syncDataGatedControls();

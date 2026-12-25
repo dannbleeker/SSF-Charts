@@ -40,6 +40,7 @@
  */
 import { validateFile } from "@xarsh/ooxml-validator";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 /**
  * Findings that are known, understood, and deliberately not fixed.
@@ -70,12 +71,12 @@ export async function unexpectedFindings(file) {
 }
 
 async function main(argv) {
-  const json = argv.includes("--json");
-  const files = argv.filter((a) => !a.startsWith("--"));
-  if (!files.length) {
-    console.error("usage: node scripts/validate-ooxml.mjs <deck.pptx> [more.pptx …] [--json]");
-    return 2;
-  }
+  const { files, flags } = readArgs(argv, {
+    usage: "usage: node scripts/validate-ooxml.mjs <deck.pptx> [more.pptx …] [--json]",
+    flags: { "--json": false },
+    min: 1,
+  });
+  const json = !!flags["--json"];
   const report = [];
   let bad = 0;
   let unreadable = 0;

@@ -130,12 +130,14 @@ describe("a radar with more spokes than perimeter", () => {
     // radar at 80x60 drops its whole perimeter ring, deliberately and long
     // before this — `ringFits`, because a label past the frame is worse than no
     // label — and at 200x150 in 18pt the same thing happens with these long
-    // names. The total across the sweep is the honest guard: 35 of a possible
-    // 80, measured with the crowding pass removed. If this number moves, the
-    // rule has started charging the uncrowded case.
+    // names. The total across the sweep is the honest guard: 65 of a possible
+    // 80, measured with the crowding pass removed (it was 35 until a long name
+    // was cut to a share of the frame instead of sizing the web, which drops the
+    // ring far less often). If this number moves, the rule has started charging
+    // the uncrowded case.
     let drawn = 0;
     for (const [w, h] of FRAMES) for (const fontSize of [10, 18]) drawn += namesOf(radar(5, w, h, fontSize)).length;
-    expect(drawn, "the crowding rule reached a five-spoke web").toBe(35);
+    expect(drawn, "the crowding rule reached a five-spoke web").toBe(65);
   });
 
   it("keeps every spoke, whatever happens to the names", () => {
