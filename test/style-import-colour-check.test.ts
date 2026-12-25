@@ -26,4 +26,16 @@ describe("style import accepts only colours the engine reads", () => {
       expect(checkStyleFields({ palette: [c], background: c }).dropped).toEqual([]);
     });
   }
+
+  it("an object is named by its JSON text, cut to 40 characters, never [object Object]", () => {
+    const r = checkStyleFields({ palette: [{ r: 1 }, { big: "x".repeat(5000) }], background: { a: [1, 2] } });
+    expect(r.rejected[0]).toBe('{"r":1}');
+    expect(r.rejected[1]).toHaveLength(40);
+    expect(r.rejected[1]!.startsWith('{"big":"xxx')).toBe(true);
+    expect(r.rejected[2]).toBe('{"a":[1,2]}');
+    expect(r.rejected.join("")).not.toMatch(/object Object/);
+  });
+  it("a value JSON has no text for is still named", () => {
+    expect(checkStyleFields({ palette: [undefined] }).rejected).toEqual(["undefined"]);
+  });
 });

@@ -1,4 +1,5 @@
 import { isReadableColor } from "../core/color";
+import { clipDeckText } from "../core/deck-text";
 import { PALETTE } from "../core/style";
 
 /**
@@ -64,6 +65,15 @@ function isColour(v: unknown): boolean {
   return c !== "" && c.length <= MAX_TEXT && isReadableColor(c);
 }
 
+/** A refused value as the note names it: an object by its JSON text (which is undefined for some values), cut to 40 characters. */
+function rejectedText(v: unknown): string {
+  try {
+    return clipDeckText(typeof v === "string" ? v : (JSON.stringify(v) ?? String(v)), 40);
+  } catch {
+    return "";
+  }
+}
+
 export interface StyleCheck {
   /** The style with every unusable known field removed. */
   style: Record<string, unknown>;
@@ -89,7 +99,7 @@ export function checkStyleFields(raw: Record<string, unknown>): StyleCheck {
     const list = all.slice(0, MAX_PALETTE);
     const bad = list.filter((c) => !isColour(c));
     if (list.length === 0 || bad.length > 0) {
-      for (const c of bad) rejected.push(String(c).slice(0, 40));
+      for (const c of bad) rejected.push(rejectedText(c));
       drop("palette");
     } else if (all.length > MAX_PALETTE) {
       style.palette = list;
@@ -106,7 +116,7 @@ export function checkStyleFields(raw: Record<string, unknown>): StyleCheck {
   }
   for (const key of COLOUR_KEYS) {
     if (!(key in raw) || isColour(raw[key])) continue;
-    rejected.push(String(raw[key]).slice(0, 40));
+    rejected.push(rejectedText(raw[key]));
     drop(key);
   }
   return { style, dropped, rejected, trimmed };
