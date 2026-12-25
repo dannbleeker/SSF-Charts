@@ -41,3 +41,21 @@ describe("the growth caption and its own arrow", () => {
       expect(crosses(arrow, cap)).toBe(false);
     });
 });
+
+describe("the growth caption of a titled Mekko that also has a difference caption", () => {
+  for (const [w, h] of [
+    [480, 300],
+    [320, 200],
+  ])
+    it(`is not shrunk below the chart font, ${w}x${h}`, () => {
+      const base = sampleConfig("mekko") as ChartConfig;
+      const cfg = {
+        ...base,
+        width: w,
+        height: h,
+        decorations: { ...base.decorations, cagr: { from: 0, to: 2 }, difference: { from: 0, to: 2 } },
+      } as ChartConfig;
+      const s = buildChart(cfg);
+      expect((s.nodes.find((n) => n.name === "cagr-label") as TextNode).fontSize).toBeGreaterThanOrEqual(10);
+    });
+});
