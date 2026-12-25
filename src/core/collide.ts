@@ -625,6 +625,7 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
   };
   // The CAGR and difference arrows: both ends are opaque-bubble obstacles like a label, the line between is kept off where there is room.
   const arrows = arrowObstacles(nodes);
+  const budget = { left: MAX_CHART_CALLOUT_TESTS };
   for (const text of texts) {
     const at = /^callout-text-(\d+)$/.exec(text.name ?? "");
     if (!at) continue;
@@ -654,6 +655,7 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
       arrows.lines,
       lineOnly,
       arrows.ends.length,
+      budget,
     );
     if (!spot) continue;
     text.x += spot.dx;
@@ -723,6 +725,8 @@ const CALLOUT_GAP = 4;
 const TAIL_TIP = 3;
 /** The most box-against-label tests one bubble's search may spend, so a crowded chart cannot stall it. */
 const MAX_CALLOUT_TESTS = 1_500_000;
+/** And the most all the bubbles of a chart may spend together: 256 callouts over 4096 categories froze the pane for 17 s. */
+const MAX_CHART_CALLOUT_TESTS = 3_000_000;
 
 /** Whether the segment (x1,y1)-(x2,y2) passes through `b`. */
 export const segmentHitsBox = (x1: number, y1: number, x2: number, y2: number, b: Box): boolean =>
@@ -771,9 +775,10 @@ function nearestClearSpot(
   canvasW: number,
   canvasH: number,
   top: number,
-  lines: Seg[] = [],
-  lineOnly = false,
-  endsN = 0,
+  lines: Seg[],
+  lineOnly: boolean,
+  endsN: number,
+  budget: { left: number },
 ): { dx: number; dy: number } | undefined {
   const cx = mine.x + mine.w / 2;
   const cy = mine.y + mine.h / 2;
@@ -827,11 +832,11 @@ function nearestClearSpot(
       .some((o) => !onAnchor(o) && segmentHitsBox(x1, y1, x1 + (tail.x2 - x1) * k, y1 + (tail.y2 - y1) * k, o));
   };
   const reach = mine.w + mine.h;
-  let tests = 0;
+  const most = Math.max(0, budget.left - MAX_CALLOUT_TESTS);
   let clear: { dx: number; dy: number; tier: number } | undefined;
   let least: { dx: number; dy: number; text: number; mark: number } | undefined;
   for (const c of cands) {
-    if ((clear && c.d > reach) || (tests += others.length + marks.length) > MAX_CALLOUT_TESTS) break;
+    if ((clear && c.d > reach) || (budget.left -= others.length + marks.length) < most) break;
     const moved = { ...mine, x: mine.x + c.dx, y: mine.y + c.dy };
     const mark = overlapArea(moved, marks);
     const text = overlapArea(moved, others);

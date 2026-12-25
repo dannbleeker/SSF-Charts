@@ -119,3 +119,64 @@ describe("the growth arrow over a waterfall", () => {
       expect(bars.filter((r) => cap.x0 < r.x + r.w && cap.x1 > r.x && cap.y0 < r.y + r.h && cap.y1 > r.y)).toEqual([]);
     });
 });
+
+describe("the plot makes room for the growth arrow", () => {
+  const box = (n: { x: number; y: number; w: number; h: number }, x1: number, x2: number, y: (x: number) => number) =>
+    n.x < x2 && n.x + n.w > x1 && y(n.x + n.w / 2) > n.y && y(n.x + n.w / 2) < n.y + n.h;
+  const chart = (
+    kind: "stacked" | "waterfall",
+    values: number[],
+    w: number,
+    h: number,
+    extra: Partial<ChartConfig> = {},
+  ) =>
+    buildChart({
+      kind,
+      width: w,
+      height: h,
+      data: { categories: values.map((_, i) => `C${i}`), series: [{ name: "A", values }] },
+      ...(kind === "waterfall" ? { waterfall: { totalIndices: [0, values.length - 1] } } : {}),
+      decorations: { totals: true, cagr: { from: 0, to: values.length - 1 } },
+      ...extra,
+    });
+  const struck = (s: ReturnType<typeof buildChart>) => {
+    const a = s.nodes.find((n) => n.name === "cagr-line") as LineNode;
+    const y = (x: number) => a.y1 + ((a.y2 - a.y1) * (x - a.x1)) / (a.x2 - a.x1);
+    return s.nodes.filter((n) => n.kind === "rect" && /^(seg|bar)-/.test(n.name ?? "") && box(n, a.x1, a.x2, y)).length;
+  };
+  for (const [w, h] of [
+    [480, 300],
+    [320, 200],
+  ])
+    it(`no bar is struck at ${w}x${h}`, () => {
+      for (const v of [
+        [121, 140, 148, 103],
+        [102, 142, 101, 83],
+        [40, 90, 70, 95, 60],
+        [10, 396, 10],
+      ])
+        expect(struck(chart("stacked", v, w, h)), v.join()).toBe(0);
+      for (const v of [
+        [35, 2, 9, 12, -4, -2, 0],
+        [82, 18, -1, 0],
+        [43, 16, -21, 17, 0],
+        [100, 40, -25, -18, -6, 0],
+      ])
+        expect(struck(chart("waterfall", v, w, h, { title: "Bridge" })), v.join()).toBe(0);
+    });
+
+  it("keeps the plot of a chart whose maximum is set, and ignores a room written into a config", () => {
+    const top = (s: ReturnType<typeof buildChart>) =>
+      Math.min(
+        ...s.nodes.filter((n) => n.kind === "rect" && /^seg-/.test(n.name ?? "")).map((n) => (n as { y: number }).y),
+      );
+    const v = [40, 90, 70, 95, 60];
+    const pinned = { scale: { min: 0, max: 95 } };
+    const plain = chart("stacked", v, 480, 300, { ...pinned, decorations: { totals: true, cagr: { from: 0, to: 1 } } });
+    expect(top(chart("stacked", v, 480, 300, pinned))).toBe(top(plain));
+    const forged = { totals: true, arrowRoom: 90 };
+    expect(top(chart("stacked", v, 480, 300, { decorations: forged }))).toBe(
+      top(chart("stacked", v, 480, 300, { decorations: { totals: true } })),
+    );
+  });
+});

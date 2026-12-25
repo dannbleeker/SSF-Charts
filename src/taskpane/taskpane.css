@@ -361,9 +361,6 @@ body.page-flow {
   /* A long unbroken word (a host's error id, a file name) wraps inside the pane instead of widening it. */
   overflow-wrap: anywhere;
 }
-/* Where a paragraph of design rationale used to sit. A hairline in the muted
-   colour separates the live step list from the buttons under it without
-   spending a reader's attention on why the list is ordered the way it is. */
 /* One runnable thing, plus the settings that change it. See the comment in
    taskpane.html: a flat row of eight buttons cannot say which select belongs to
    which button, and two of them belonged to nothing next to them. */
@@ -378,6 +375,7 @@ body.page-flow {
   color: var(--muted);
   margin: 0 0 4px;
 }
+/* A hairline in the muted colour separates the live step list from the buttons under it. */
 hr.rule {
   border: 0;
   border-top: 1px solid var(--muted);

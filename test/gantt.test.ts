@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SIZE, buildChart } from "../src/core/chart";
 import { layoutGantt } from "../src/core/layout/gantt";
 import { DEFAULT_DECOR, DEFAULT_STYLE } from "../src/core/style";
+import { sampleConfig } from "../src/core/samples";
 import { textWidth } from "../src/core/scene";
 import type { EllipseNode, LineNode, RectNode, TextNode } from "../src/core/scene";
 import type { ChartConfig, ChartStyle } from "../src/core/types";
@@ -694,5 +695,21 @@ describe("a gantt bar names the days it spans", () => {
 
   it("leaves a mid-month span exactly as it was", () => {
     expect(labels("2026-02-05", "2026-02-19")).toEqual(["5 Feb–19 Feb"]);
+  });
+});
+
+describe("a bar's label and the milestone at its end", () => {
+  it("the label's ink keeps clear of the circle, in the sample at 320x200", () => {
+    const s = buildChart({ ...sampleConfig("gantt"), width: 320, height: 200 });
+    let seen = 0;
+    s.nodes.forEach((n) => {
+      const c = /^bar-label-(\d+)$/.exec(n.name ?? "")?.[1];
+      const dot = c && s.nodes.find((m) => m.name === `milestone-${c}`);
+      if (!dot || dot.kind !== "ellipse" || n.kind !== "text") return;
+      seen++;
+      const right = n.x + n.w / 2 + textWidth(n.text, n.fontSize) / 2;
+      expect(right, n.text).toBeLessThanOrEqual(dot.cx - dot.rx + 0.5);
+    });
+    expect(seen).toBeGreaterThan(0);
   });
 });

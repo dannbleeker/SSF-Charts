@@ -109,5 +109,11 @@ describe("a total and the dotted level of a difference arrow", () => {
     const ink = inkOf(total);
     expect(line.x1 < ink.x0 && line.x2 > ink.x1, "the level passes the column").toBe(true);
     expect(ink.y1).toBeLessThanOrEqual(line.y1);
+    // The number inside the 2022 segment the level passes through steps off it too, and stays in its segment.
+    const inBar = inkOf(s.nodes.find((n) => n.name === "label-1-2") as TextNode);
+    const seg = s.nodes.find((n) => n.name === "seg-1-2") as { y: number; h: number };
+    expect(line.y1 > inBar.y0 && line.y1 < inBar.y1).toBe(false);
+    expect(inBar.y0).toBeGreaterThanOrEqual(seg.y);
+    expect(inBar.y1).toBeLessThanOrEqual(seg.y + seg.h);
   });
 });

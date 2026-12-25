@@ -591,7 +591,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   **Column totals** and **Grand total** take room above the plot only on a kind
   that prints them: the stacked, clustered and combo columns (the grand total
   upright only) and the Marimekko, whose totals are always on. A 100% column,
-  line, area, waterfall, box plot, violin or candlestick prints neither, so
+  line, area, box plot, violin or candlestick prints neither, so
   ticking the box there changes nothing about the chart, not even its margins. A
   CAGR or difference arrow still takes its own room on every kind that draws one.
 - **CAGR arrow** and **Difference arrow** between two categories (the
@@ -606,6 +606,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   measure between, so only the caption is drawn.
   The caption stands right of the arrow; where the next column, candle or text is there it takes the first clear place: right of the arrow at other heights, then left of it at each height, then past its head or its tail. It stays put where none is clear.
   On a line or area chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption (on a small chart, where the caption would take over a quarter of the plot, only the arrow's own width, and the caption then stands over or under the arrow's end). With no arrow drawn the caption stands over the later column, above its total.
+  Where a column between the CAGR arrow's two ends stands taller than they do, the plot gives up the room the arrow needs to pass
+  over it (at most a fifth of the chart's height). A chart whose axis maximum is set, by you or by Same scale, keeps its plot, so its columns still compare
+  with the others'.
   The CAGR arrow's "p.a." is per year. When every category is a plain calendar
   year (1800 to 2200, rising: 2018, 2020, 2025) it divides by the difference of
   the two years. On a line chart whose categories are dates it divides by the
