@@ -68,3 +68,18 @@ describe("a caption with no arrow", () => {
     expect(onText(s)).toEqual([]);
   });
 });
+
+describe("a caption with no arrow that stands clear of every text", () => {
+  for (const [w, h, from, to] of [
+    [240, 160, 0, 2],
+    [320, 200, 0, 1],
+    [320, 200, 1, 0],
+  ])
+    it(`is kept, titled ${w}x${h} ${from}->${to}`, () => {
+      const base = mekko(w, h, true);
+      const cfg = { ...base, decorations: { ...base.decorations, difference: { from, to } } } as ChartConfig;
+      const s = buildChart(cfg);
+      expect(s.nodes.some((n) => n.name === "diff-label")).toBe(true);
+      expect(onText(s)).toEqual([]);
+    });
+});
