@@ -51,6 +51,6 @@ describe("an Insert batch that was stopped", () => {
     expect(await stoppedBatch("between")).toMatch(/1 of 3 charts went in\..*Stopped/);
   }, 30000);
   it("in the middle of a chart says 1 of 3 charts went in", async () => {
-    expect(await stoppedBatch("inside")).toMatch(/Stopped.*1 of 3 charts went in\./);
+    expect(await stoppedBatch("inside")).toMatch(/1 of 3 charts went in\..*Stopped/);
   }, 30000);
 });

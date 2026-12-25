@@ -726,6 +726,9 @@ export const EN = {
   "{n} charts were cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of their data was left out.":
     "{n} charts were cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of their data was left out.",
   "Export replaced what was in the JSON box.": "Export replaced what was in the JSON box.",
+  "{n} of {total} charts were rescaled.": "{n} of {total} charts were rescaled.",
+  "Explode did not finish: the picture is no longer on the slide, and PowerPoint would not say what the slide holds. Press Undo (Ctrl+Z) to bring the picture back if the slide looks wrong, then check it.":
+    "Explode did not finish: the picture is no longer on the slide, and PowerPoint would not say what the slide holds. Press Undo (Ctrl+Z) to bring the picture back if the slide looks wrong, then check it.",
   "Nothing was changed.": "Nothing was changed.",
   "{n} of {total} charts went in.": "{n} of {total} charts went in.",
   "Inserted {n} of {total} charts.": "Inserted {n} of {total} charts.",
