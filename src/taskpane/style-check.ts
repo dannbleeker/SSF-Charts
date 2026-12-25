@@ -65,10 +65,11 @@ function isColour(v: unknown): boolean {
   return c !== "" && c.length <= MAX_TEXT && isReadableColor(c);
 }
 
-/** A refused value as the note names it: an object by its JSON text (which is undefined for some values), cut to 40 characters. */
+/** A refused value as the note names it: an object by its JSON text (which is undefined for some values), cut to 40 characters; an empty or blank one as "". */
 function rejectedText(v: unknown): string {
   try {
-    return clipDeckText(typeof v === "string" ? v : (JSON.stringify(v) ?? String(v)), 40);
+    const text = clipDeckText(typeof v === "string" ? v : (JSON.stringify(v) ?? String(v)), 40);
+    return text.trim() === "" ? '""' : text;
   } catch {
     return "";
   }

@@ -43,6 +43,7 @@
 
 import { spawnSync } from "node:child_process";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 const CLI = process.env.PLAYWRIGHT_CLI_JS;
 const DIR = "C:\\devtools\\SSF-Charts\\.pw-session";
@@ -563,6 +564,8 @@ async function main() {
 }
 
 if (isMain(import.meta.url, process.argv[1])) {
+  // Read first: `--help` or a typo must exit before a pane is driven.
+  readArgs(process.argv.slice(2), { usage: "usage: node scripts/elements-probe.mjs", max: 0 });
   main().catch((err) => {
     console.error(err);
     process.exit(2);

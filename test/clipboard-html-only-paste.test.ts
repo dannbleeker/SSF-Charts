@@ -162,3 +162,22 @@ describe("tableTextFromHtml", () => {
     expect(r.said[0].msg).toMatch(/^Pasted the first \{rows\} and \{cols\}/);
   });
 });
+
+describe("the blocks of one cell", () => {
+  const cellOf = (inner: string) => tableTextFromHtml(`<table><tr><td>${inner}</td><td>x</td></tr></table>`);
+  it("keeps a line break between paragraphs, divs and list items, as for a <br>", () => {
+    expect(cellOf("<p>Revenue</p><p>(EURm)</p>")).toBe('"Revenue\n(EURm)"\tx\r\n');
+    expect(cellOf("<div>Rev</div><div>EUR</div>")).toBe('"Rev\nEUR"\tx\r\n');
+    expect(cellOf("<ul><li>a</li><li>b</li></ul>")).toBe('"a\nb"\tx\r\n');
+    expect(cellOf("Rev<br>EUR")).toBe('"Rev\nEUR"\tx\r\n');
+  });
+  it("puts none at the start or the end, and one between neighbours", () => {
+    expect(cellOf("<p>Revenue</p>")).toBe("Revenue\tx\r\n");
+    expect(cellOf("<div><p>a</p></div><div><p>b</p></div>")).toBe('"a\nb"\tx\r\n');
+    expect(cellOf("\n  <p> a </p>\n  <p> b </p>\n")).toBe('"a\nb"\tx\r\n');
+  });
+  it("reads a number in one block as a number", () => {
+    expect(cellOf("<p>1,5</p>")).toBe("1,5\tx\r\n");
+    expect(cellOf("<div> 42 </div>")).toBe("42\tx\r\n");
+  });
+});

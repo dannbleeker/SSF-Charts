@@ -763,7 +763,7 @@ export const UNSTABLE_ANSWERS = {
   // 2026-08-28, in round-time order, counting faces. Re-run it before editing
   // any of them —
   //
-  //     node scripts/host-history.mjs --fixture rounds/2*.json
+  //     node scripts/host-history.mjs rounds/2*.json
   //
   // Five of the seven had never been in this table because they were sitting in
   // `PENDING_QUESTIONS` as "the sheet predates this question", which they had

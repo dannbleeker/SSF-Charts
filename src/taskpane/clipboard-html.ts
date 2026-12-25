@@ -15,14 +15,29 @@
  */
 import { MAX_SHEET_COLS, MAX_SHEET_ROWS } from "./clipboard-grid";
 
-/** The cell's own words: line breaks kept, runs of other whitespace made one space, and no script or style text, which nobody saw. */
+const BLOCKS =
+  "p, div, li, ul, ol, dl, dt, dd, blockquote, pre, h1, h2, h3, h4, h5, h6, section, article, figure, table, tr";
+/** Marks where a block starts or ends in the cell's text; a private-use character no cell holds. */
+const EDGE = "\uE000";
+
+/** The cell's own words: line breaks kept, a line break between blocks (as for a `<br>`), runs of other whitespace made one space, and no script or style text, which nobody saw. */
 function cellText(cell: Element): string {
   for (const unseen of Array.from(cell.querySelectorAll("script, style, template"))) unseen.remove();
   for (const br of Array.from(cell.querySelectorAll("br"))) br.replaceWith("\n");
+  for (const block of Array.from(cell.querySelectorAll(BLOCKS))) {
+    block.prepend(EDGE);
+    block.append(EDGE);
+  }
   return (cell.textContent ?? "")
-    .replace(/[^\S\n]+/g, " ")
-    .replace(/ ?\n ?/g, "\n")
-    .trim();
+    .split(EDGE)
+    .map((part) =>
+      part
+        .replace(/[^\S\n]+/g, " ")
+        .replace(/ ?\n ?/g, "\n")
+        .trim(),
+    )
+    .filter(Boolean)
+    .join("\n");
 }
 
 /** One cell as the clipboard writes it: quoted when it holds a tab, a line break or a quote. */

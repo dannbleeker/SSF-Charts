@@ -81,8 +81,12 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
   // A same-shape step is a typed value, and must not overwrite a CAGR arrow or an
   // explode list the user set in the panel since.
   const old = state.sheet.cells;
-  const reshaped = cells.length !== old.length || (cells[0]?.length ?? 0) !== (old[0]?.length ?? 0);
   const step = move.step;
+  // A transpose of a square sheet keeps the shape and is a structure edit all the same.
+  const reshaped =
+    cells.length !== old.length ||
+    (cells[0]?.length ?? 0) !== (old[0]?.length ?? 0) ||
+    !!step?.changes.some((c) => c.kind === "reset");
   const before = JSON.stringify(indexFieldsOf(state));
   const shapeBefore = dataShape(old);
   if (step && isShiftable(step.changes)) {

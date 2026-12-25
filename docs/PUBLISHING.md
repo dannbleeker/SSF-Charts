@@ -250,7 +250,7 @@ problem"* at 108 seconds. Neither produced a log. Two things cover that now:
 - Every step is also written to **browser storage** as it happens. Reopen the
   pane and a red note offers **Download the crashed run**. Send that file;
   `npm run triage` reads it on its own, with no deck
-  (`node scripts/triage.mjs powerchart-crashed-run.json`).
+  (`node scripts/triage.mjs ssf-charts-crashed-run.json`).
 - **The findings go to that same storage, not just the narration.** The probe's
   whole answer sheet is banked the moment the probe finishes, and each
   scenario's verdict the moment it lands. A round that dies half way through the

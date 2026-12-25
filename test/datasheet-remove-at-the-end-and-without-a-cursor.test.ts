@@ -69,3 +69,38 @@ describe("− Row and − Column from the end of the sheet and with no cursor", 
     ]);
   });
 });
+
+describe("− Row and − Column that cannot remove anything say why", () => {
+  it("the header row and the series-name column", () => {
+    const model = sheet(3, 3);
+    const { host, notes } = mount(model);
+    focus(host, 0, 1);
+    click(host, "− Row");
+    focus(host, 1, 0);
+    click(host, "− Column");
+    expect(model.cells.length).toBe(3);
+    expect(model.cells[0].length).toBe(3);
+    expect(notes.map((n) => n[0])).toEqual([
+      "The header row cannot be removed; click a cell in the row to remove first.",
+      "The series-name column cannot be removed; click a cell in the column to remove first.",
+    ]);
+  });
+
+  it("a sheet at its minimum, and nothing is said when something went", () => {
+    const model = sheet(2, 2);
+    const { host, notes } = mount(model);
+    focus(host, 1, 1);
+    click(host, "− Row");
+    click(host, "− Column");
+    expect(notes.map((n) => n[0])).toEqual([
+      "A sheet keeps at least one row of data, so nothing was removed.",
+      "A sheet keeps at least one column of data, so nothing was removed.",
+    ]);
+    const big = sheet(3, 3);
+    const m = mount(big);
+    focus(m.host, 1, 1);
+    click(m.host, "− Row");
+    click(m.host, "− Column");
+    expect(m.notes).toEqual([]);
+  });
+});

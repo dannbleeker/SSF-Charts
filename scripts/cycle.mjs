@@ -248,6 +248,7 @@ if (isMain(import.meta.url, process.argv[1])) {
   const { flags } = readArgs(process.argv.slice(2), {
     usage: "usage: node scripts/cycle.mjs [--dir <session folder>] [--retry <n>]",
     flags: { "--dir": true, "--retry": true },
+    whole: ["--retry"],
     max: 0,
   });
   const dir = flags["--dir"] ?? ".pw-session";

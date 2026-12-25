@@ -1162,6 +1162,30 @@ describe("task pane — shareable chart link", () => {
     expect($("host-note").textContent).toMatch(/PowerPoint/);
   });
 
+  it("copies a link with the chart in its hash and nothing of the query Office and the ribbon add", async () => {
+    // ?_host_Info= is host, OS, version and language; ?tab=&el= is the sender's ribbon; ?lang= the sender's language.
+    await bootPane("?_host_Info=Powerpoint$Windows$16.01$en-US&tab=elements&el=nocard&lang=da");
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (t: string) => {
+          copied = t;
+        },
+      },
+    });
+    try {
+      $("copy-link").click();
+      await new Promise((r) => setTimeout(r, 5));
+      expect(copied).toContain("#c=");
+      expect(copied).not.toContain("?");
+      expect(copied).not.toMatch(/_host_Info|tab=|el=|lang=/);
+    } finally {
+      // @ts-expect-error — remove the stub
+      delete navigator.clipboard;
+    }
+  });
+
   it("copies a link that round-trips the current chart through the clipboard", async () => {
     await bootPane();
     importConfig({ kind: "clustered", data: baseData, decorations: { grandTotal: true } });

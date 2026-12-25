@@ -5134,7 +5134,7 @@ export const PROBE_IDS: readonly string[] = [...PROBES.flatMap(withFollows), SCR
  *
  * The lesson for whoever adds the next mark: this list is downstream of the
  * FIXTURE. Swap the fixture when a newer sheet answers at least as much
- * (`scripts/host-history.mjs --fixture` counts it for you) and the marks
+ * (`scripts/host-history.mjs` counts it for you) and the marks
  * correct themselves.
  */
 export const RESAMPLE_IDS: readonly string[] = PROBES.flatMap(flatten)

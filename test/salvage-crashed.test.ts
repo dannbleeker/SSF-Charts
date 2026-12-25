@@ -13,6 +13,8 @@ import { trustedSlideSize } from "../scripts/salvage-crashed.mjs";
 import { verdictsFrom } from "../scripts/salvage-crashed.mjs";
 // @ts-expect-error — as above.
 import { expectedByBuild } from "../scripts/salvage-crashed.mjs";
+// @ts-expect-error — plain .mjs tool, no types.
+import { isRoundsArchive } from "../scripts/salvage-crashed.mjs";
 
 /**
  * A ROUND THAT RAN IS EVIDENCE EVEN WHEN NOTHING FILED IT.
@@ -280,5 +282,19 @@ describe("running the salvage twice", () => {
       holding({ "001-aaa.json": JSON.stringify({ build: "x" }) }),
     );
     expect(seen.size).toBe(0);
+  });
+});
+
+describe("the guard against filing into rounds/", () => {
+  it("compares resolved paths, so every spelling of the archive is refused", () => {
+    for (const into of ["rounds", "rounds/", "./rounds", "./rounds/", "sub/../rounds", "/repo/rounds"])
+      expect(isRoundsArchive(into, "linux", "/repo"), into).toBe(true);
+    expect(isRoundsArchive("Rounds", "win32", "C:\\repo")).toBe(true);
+    expect(isRoundsArchive("rounds\\", "win32", "C:\\repo")).toBe(true);
+  });
+
+  it("lets the other folders through, rounds-salvaged and the capital R on a system that tells them apart", () => {
+    for (const into of ["rounds-salvaged", "rounds/x", "out", "Rounds"])
+      expect(isRoundsArchive(into, "linux", "/repo"), into).toBe(false);
   });
 });

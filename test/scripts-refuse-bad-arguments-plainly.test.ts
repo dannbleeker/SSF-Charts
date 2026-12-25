@@ -135,24 +135,36 @@ describe("every tool script reads its command line the same way", () => {
     "await-deploy.mjs",
     "build-icons.mjs",
     "build-manifest.mjs",
+    "build-showcase.mjs",
+    "build-skill.mjs",
     "check-published-install.mjs",
     "cycle.mjs",
+    "elements-probe.mjs",
     "experiment.mjs",
     "flaky.mjs",
+    "gate.mjs",
     "host-diff.mjs",
     "host-history.mjs",
     "host-regimes.mjs",
     "issue-status.mjs",
+    "mac-webkit.mjs",
     "mutation-scope.mjs",
     "mutation-triage.mjs",
     "office-js-watch.mjs",
+    "pages-postbuild.mjs",
     "red-in-every-run.mjs",
     "render-gallery.mjs",
     "round.mjs",
+    "rounds-gate.mjs",
+    "salvage-crashed.mjs",
+    "slide-provenance.mjs",
+    "store-shots.mjs",
     "test-count.mjs",
+    "textbox-cost-probe.mjs",
     "triage.mjs",
     "validate-ooxml.mjs",
     "verify-deck.mjs",
+    "visible-charts.mjs",
   ];
   for (const script of tools) {
     it(`${script}: --help and -h print the usage on stdout and exit 0; an unknown flag exits 2 with the usage on stderr`, () => {
@@ -181,6 +193,24 @@ describe("every tool script reads its command line the same way", () => {
     expect(["manifest-prod.xml", "manifest-harness.xml", "assets/icon-80.png"].map((p) => statSync(p).mtimeMs)).toEqual(
       before,
     );
+  });
+
+  it("store-shots.mjs makes no folder of --help or a typo, and textbox-cost-probe.mjs takes only a whole number of repeats", () => {
+    for (const flag of ["--help", "--hlep"]) {
+      run("store-shots.mjs", flag);
+      expect(existsSync(flag), flag).toBe(false);
+    }
+    expect(run("store-shots.mjs", "a", "b").stderr).toContain("unexpected argument: b");
+    for (const bad of ["abc", "0", "2.5"]) {
+      const r = run("textbox-cost-probe.mjs", bad);
+      expect(r.status, bad).toBe(2);
+      expect(r.stderr).toContain("repeats must be a whole number of 1 or more");
+    }
+  });
+
+  it("salvage-crashed.mjs refuses a stray word and --into without a folder before it files anything", () => {
+    expect(run("salvage-crashed.mjs", "stray").stderr).toContain("unexpected argument: stray");
+    expect(run("salvage-crashed.mjs", "--into").stderr).toContain("--into needs a value");
   });
 
   it("await-deploy.mjs and cycle.mjs refuse a bad value or a stray word before they ask anyone or start a round", () => {
@@ -224,5 +254,52 @@ describe("every tool script reads its command line the same way", () => {
       expect(r.stderr).toContain("--repo needs owner/name");
     }
     expect(run("check-published-install.mjs", "extra").stderr).toContain("unexpected argument: extra");
+  });
+});
+
+// @ts-expect-error — a plain .mjs tool, no types.
+import * as roundDriver from "../scripts/round.mjs";
+
+describe("--retry and --dir, read in one place", () => {
+  it("parseArgs refuses a value that is no whole number of 0 or more, for a flag listed as whole", () => {
+    const spec = { flags: { "--retry": true }, whole: ["--retry"] };
+    expect(parseArgs(["--retry=3"], spec)).toEqual({ files: [], flags: { "--retry": "3" } });
+    expect(parseArgs(["--retry", "0"], spec)).toEqual({ files: [], flags: { "--retry": "0" } });
+    for (const bad of ["x", "2.5", "-1", "", "1e3"])
+      expect(parseArgs([`--retry=${bad}`], spec), bad).toEqual({
+        problem: `--retry needs a whole number of 0 or more, not "${bad}"`,
+      });
+  });
+
+  it("round.mjs and cycle.mjs refuse a --retry that is no whole number before anything starts", () => {
+    for (const script of ["round.mjs", "cycle.mjs"]) {
+      for (const bad of ["x", "2.5", "-1"]) {
+        const r = run(script, "--retry", bad);
+        expect(r.status, `${script} ${bad}`).toBe(2);
+        expect(r.stderr).toContain("--retry needs a whole number of 0 or more");
+      }
+    }
+  });
+
+  it("main reads --dir=X and --retry=N like --dir X, and refuses a bad --retry without an attempt", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "pc-round-dir-"));
+    const made = join(parent, "session");
+    let attempts = 0;
+    const deps = {
+      run: () => ({ stdout: "", status: 0 }),
+      head: "abc1234",
+      attempt: async () => {
+        attempts++;
+        return { code: 0, reason: "checked" };
+      },
+      write: () => {},
+      readSession: () => null,
+    };
+    expect(await roundDriver.main(["--check", `--dir=${made}`, "--retry=0"], deps)).toBe(0);
+    expect(existsSync(made), "the folder given as --dir=X is the session folder").toBe(true);
+    expect(attempts).toBe(1);
+    expect(await roundDriver.main(["--check", "--retry=2.5"], deps)).toBe(2);
+    expect(await roundDriver.main(["--check", "--bogus"], deps)).toBe(2);
+    expect(attempts, "a refused command line starts no attempt").toBe(1);
   });
 });

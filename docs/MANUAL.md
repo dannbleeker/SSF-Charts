@@ -418,7 +418,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 | `Trend` | OLS trend line with R² and p-value |
 | `Error`, `Error+`, `Error-` | read by the stacked, clustered, line and area charts (in any other kind, a waterfall included, the row is an ordinary series): error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
 | `Target` | read by the stacked, clustered, line, area and waterfall charts (in any other kind the row is an ordinary series); (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; on waterfalls also a hatched gap-to-target segment |
-| `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon |
+| `Band low`, `Band high` | line charts, when both rows are there: shaded confidence/uncertainty ribbon. On an area chart, or with only one of them, the row is taken out and draws nothing, and the pane says so under the preview, as for Error and Target (*The row "Band low" is not drawn: …*) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
 | `Start`, `End`, `Milestone`, `After`, `Today`, `Holiday`, `Bracket <label>` | Gantt — see below |
@@ -807,15 +807,15 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   its own, not yours: when you run it again after the data no longer needs it, it goes back to
   automatic. Typing a minimum into **Axis scale** makes it yours.
   It will refuse rather than half-do the job: if PowerPoint would not describe
-  every slide, or would not answer for some of the charts it was asked to
-  redraw, or a chart sits inside a group you made yourself (say, grouped with
+  every slide, or some of the charts it was asked to redraw are gone from the
+  slide or would not answer, or a chart sits inside a group you made yourself (say, grouped with
   its source note — the pane names the slide and asks you to ungroup it), the
   pane says which and changes nothing rather than reporting a shared scale the
   deck does not have. If the chart open in the pane is one of
   them, the pane follows it to its redrawn shape and takes over the shared
   axis scale, so the next **Update chart** does not undo it — also when the
   run reached only some of the charts, however many others share its slide. If
-  the run did not reach the open chart (PowerPoint would not answer for it, or
+  the run did not reach the open chart (it is no longer on the slide, PowerPoint would not answer for it, or
   you pressed Stop first) the pane stays on it as it was, with the scale it
   still has. A chart whose stored settings cannot be read — a tag that is not
   JSON, or one with no chart data in it, such as an agenda slide an older skill
@@ -827,7 +827,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   can't go. The real deliverable is still **Insert into slide** (editable shapes).
 - **Copy chart link** (overflow menu) copies a URL that reopens the exact chart
   on the hosted gallery — the config rides in the link's `#c=` hash (never a
-  server log). Good for support or sharing a config without a file. A link that
+  server log). Good for support or sharing a config without a file. The link holds the chart only: nothing of the address the pane was opened with (host, version, language, tab) goes into it. A link that
   does not hold a chart (no `data` with categories and series) is refused with a
   note that says so, and the pane is left as it was. So is a config, from a link, the JSON box or a
   template, whose `kind` is not one of the chart types ("`notakind`" is not a chart type SSF Charts
@@ -973,6 +973,8 @@ switched on one at a time, across every kind, frame and orientation. A callout
 whose text is wider than the chart, a band label on a chart with no room below
 the plot, a quadrant label in a narrow zone: each is fitted or dropped by the
 same rules as any other label, rather than drawn over the slide.
+
+A band's name gives way to the totals, the growth arrows and their text: the totals stand where they would without the band, and a name an arrow or a text meets takes the first clear place in its own band (along the top: left, centre, right, then a line lower, above the columns). With none clear it is shrunk, and left out below the label floor, as before. A name that is clear does not move.
 
 The options that change a chart's shape are swept the same way — a broken axis, a
 semi-circle gauge, an exploded slice, a Pareto's second axis, and small multiples,
@@ -1646,7 +1648,7 @@ numbers Excel stores:
   window changes that same cell of the chart. **+ Row**, **+ Column** and **⇄ Transpose** need the whole sheet
   in view, so on a chart like this they change nothing and say "This chart has more data than the sheet can
   show; edit its structure in Excel or reduce it first". **− Row** and **− Column** work on the whole sheet,
-  at the cell you last clicked (with no clicked cell in view, as after opening a new chart, they change nothing and say "Click a cell in the row to remove first" or "Click a cell in the column to remove first"),
+  at the cell you last clicked (with no clicked cell in view, as after opening a new chart, they change nothing and say "Click a cell in the row to remove first" or "Click a cell in the column to remove first"; on the header row, the series-name column or a sheet at its smallest they say why nothing was removed),
   and a paste goes in as far as the sheet already reaches (it never grows it, and the note says the sheet can't grow while only part of the chart is shown). Only a config past the
   chart's own limits (256 series, 4,096 categories) from the JSON box, a share link, a slide's tag or a
   template is cut, to its first series and categories, and a note says "Opened the first N series and M

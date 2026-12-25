@@ -38,4 +38,8 @@ describe("style import accepts only colours the engine reads", () => {
   it("a value JSON has no text for is still named", () => {
     expect(checkStyleFields({ palette: [undefined] }).rejected).toEqual(["undefined"]);
   });
+  it('an empty or blank value is shown as "", not as nothing', () => {
+    expect(checkStyleFields({ background: "" }).rejected).toEqual(['""']);
+    expect(checkStyleFields({ palette: ["   "] }).rejected).toEqual(['""']);
+  });
 });

@@ -125,7 +125,8 @@ export function wireExportIo(): void {
 
   $("copy-link").addEventListener("click", async () => {
     const json = JSON.stringify(currentConfig());
-    const link = location.origin + location.pathname + location.search + CONFIG_HASH + btoa(encodeURIComponent(json));
+    // No query: Office adds ?_host_Info= (host, OS, version, language) and the ribbon ?tab=&el=; the chart is all in the hash.
+    const link = location.origin + location.pathname + CONFIG_HASH + btoa(encodeURIComponent(json));
     try {
       await navigator.clipboard.writeText(link);
       note("Shareable chart link copied to the clipboard.", "ok");

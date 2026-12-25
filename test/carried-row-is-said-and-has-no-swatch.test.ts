@@ -89,4 +89,19 @@ describe("a row the engine draws as error bars or target marks is said, and offe
     );
     expect(swatchCaptions()).toEqual(["A", "B"]);
   });
+  it("Band rows are said where nothing shades them: on an area chart, and on a line with only one of them", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importConfig(chart("line", ["A", "Band low", "Band high"]));
+    expect(hint().hidden, "a line with both rows draws the ribbon").toBe(true);
+    await importConfig(chart("area", ["A", "Band low", "Band high"]));
+    expect(hint().hidden).toBe(false);
+    expect(hint().textContent).toContain('The row "Band low" is not drawn');
+    expect(hint().textContent).toContain('The row "Band high" is not drawn');
+    expect(swatchCaptions()).toEqual(["A"]);
+    await importConfig(chart("line", ["A", "Band low"]));
+    expect(hint().textContent).toContain('The row "Band low" is not drawn');
+    await importConfig(chart("clustered", ["A", "Band low", "Band high"]));
+    expect(hint().hidden, "a kind that draws them as series says nothing").toBe(true);
+  });
 });

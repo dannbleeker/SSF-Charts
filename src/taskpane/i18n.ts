@@ -302,6 +302,15 @@ export const EN = {
   // − Row or − Column with no cell chosen (datasheet.ts): a windowed sheet or a fresh grid has no cursor until one is clicked.
   "Click a cell in the row to remove first.": "Click a cell in the row to remove first.",
   "Click a cell in the column to remove first.": "Click a cell in the column to remove first.",
+  // The same buttons when the cursor is on what cannot go, or the sheet is at its smallest.
+  "The header row cannot be removed; click a cell in the row to remove first.":
+    "The header row cannot be removed; click a cell in the row to remove first.",
+  "The series-name column cannot be removed; click a cell in the column to remove first.":
+    "The series-name column cannot be removed; click a cell in the column to remove first.",
+  "A sheet keeps at least one row of data, so nothing was removed.":
+    "A sheet keeps at least one row of data, so nothing was removed.",
+  "A sheet keeps at least one column of data, so nothing was removed.":
+    "A sheet keeps at least one column of data, so nothing was removed.",
   // ⇄ Transpose refused (datasheet.ts): it would turn more categories into series than a chart holds.
   "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.":
     "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
@@ -620,10 +629,10 @@ export const EN = {
     "1 more was never reached — the deck is not on one scale.",
   "{missed} more were never reached — the deck is not on one scale.":
     "{missed} more were never reached — the deck is not on one scale.",
-  "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other one. The deck is not on one scale; try again.":
-    "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other one. The deck is not on one scale; try again.",
-  "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other {missed}. The deck is not on one scale; try again.":
-    "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other {missed}. The deck is not on one scale; try again.",
+  "Same scale reached {n} of {total} charts — the other one is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.":
+    "Same scale reached {n} of {total} charts — the other one is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.",
+  "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.":
+    "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
   "Skipped 1 chart it could not read — {which}.": "Skipped 1 chart it could not read — {which}.",
   "Skipped {n} charts it could not read — {which}.": "Skipped {n} charts it could not read — {which}.",
   "Skipped 1 chart it could not draw — {which}.": "Skipped 1 chart it could not draw — {which}.",
@@ -675,6 +684,8 @@ export const EN = {
     'The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.',
   'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.':
     'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.',
+  'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.':
+    'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.',
   "Theme unavailable": "Theme unavailable",
   // Insert-phase words (the {phase} fill above).
   "opening PowerPoint…": "opening PowerPoint…",

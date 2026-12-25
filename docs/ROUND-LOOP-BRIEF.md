@@ -151,7 +151,7 @@ before believing any difference.
    `.commit` field the document does not have. Both print the same tick as "not
    deployed yet", and a round waited ten minutes after its deploy had landed.
 3. Click `Download run log`, then
-   `node scripts/round.mjs --archive .pw-session/.playwright-cli/powerchart-run-log.json`
+   `node scripts/round.mjs --archive .pw-session/.playwright-cli/ssf-charts-run-log.json`
 4. `node scripts/triage.mjs rounds/0NN-<build>.json`, then `npm run rounds` for
    the pooled view.
 5. Five-part protocol below, journal it, gate, land it.
@@ -423,7 +423,7 @@ chart**, and click the **Automation** tab with
 If the pane offers **Download the crashed run**, take it BEFORE running: starting
 a round retires that record, and a wedged round is not an empty one.
 
-Downloaded log lands at `.pw-session/.playwright-cli/powerchart-run-log.json`,
+Downloaded log lands at `.pw-session/.playwright-cli/ssf-charts-run-log.json`,
 overwritten each time — archive before the next download.
 
 ## After a merge

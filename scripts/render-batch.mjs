@@ -56,6 +56,11 @@ if (outDir.startsWith("-")) {
   );
   process.exit(1);
 }
+const nameProblem = windowsNameProblem(outDir, "folder");
+if (nameProblem) {
+  console.error(nameProblem);
+  process.exit(1);
+}
 if (sameFile(input, outDir)) {
   console.error(
     `the output folder is the input file (${plain(input)}) — give a folder: node scripts/${basename(self ?? "render-batch.mjs")} charts.json out`,
@@ -130,6 +135,30 @@ function plain(text) {
 /** A value from the input, quoted as JSON and cut to `max` characters, for a note. */
 function quoted(value, max = Infinity) {
   return plain(JSON.stringify(value)?.slice(0, max));
+}
+
+/**
+ * Why Windows cannot make a file (`what` "file") or folder ("folder") of this path, in a sentence that names it, or null. A name
+ * with a colon is not refused there: it writes an empty file and puts the data in a hidden stream behind it, and the other
+ * forbidden characters come back as a false "the folder does not exist". `platform` is passed in so a test can ask on any system.
+ */
+function windowsNameProblem(path, what, platform = process.platform) {
+  if (platform !== "win32") return null;
+  const parts = path
+    .replace(/^\\\\[?.]\\/, "")
+    .replace(/^[a-zA-Z]:/, "")
+    .split(/[\\/]/)
+    .filter((part) => part !== "" && part !== "." && part !== "..");
+  for (const part of parts) {
+    const bad = [...part].find((c) => c.charCodeAt(0) < 32 || '<>:"|?*'.includes(c));
+    const reserved = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(part.split(".")[0].trimEnd());
+    if (bad === undefined && !reserved) continue;
+    const why = reserved
+      ? `"${plain(part.split(".")[0])}" is a reserved device name`
+      : `"${plain(bad)}" is not allowed in a name`;
+    return `Windows cannot make the ${what} "${plain(path)}": in "${plain(part)}", ${why} — ${reserved ? "name it something else" : 'leave out < > : " | ? * and control characters'}`;
+  }
+  return null;
 }
 
 /** Words people write for a kind this engine spells otherwise: the kind, and the option that makes it the right chart. */
@@ -512,7 +541,7 @@ configs.forEach((cfg, i) => {
       // and `outDir` may be deep enough that the whole path is what is too long.
       throw new Error(`could not write ${file}: ${err?.message ?? err}`, { cause: err });
     }
-    console.log(file);
+    console.log(plain(file));
   } catch (err) {
     failed++;
     console.error(`chart ${i + 1}: ${plain(err?.message ?? err)}`);
