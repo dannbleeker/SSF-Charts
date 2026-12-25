@@ -557,7 +557,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
 - **Toggles**: Segment labels (a column or bar segment too small for its label
   hides it; a line's point labels are never hidden for size: they keep their size and
   move out of each other's way where the frame has room (the lower line's number goes under its own point, and
-  above the stack only where there is no room below; so does a number that would stand on another line's marker),
+  above the stack only where there is no room below; so does a number that would stand on another line's marker;
+  a pack of close lines is numbered under the pack, in the order of the lines; a combo's numbers of close lines are kept
+  apart the same way, and one that no clear spot holds is left out),
   and one is left out only where it would stand outside
   the chart; in a very small frame, such as 120x90, they can still overlap), Series labels, Column totals, **Grand total** (one label at the top-right of
   a stacked/clustered column chart summing every category total — think-cell 14;
@@ -724,7 +726,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   overlapping after the de-collision pass are dropped, so a chart with room
   keeps both and nothing changes at ordinary sizes. A column total the line (or its marker) runs
   through is lifted above the line and above the line's own number when that is within about three font sizes of
-  its column and under the title; otherwise it stays (upright combos; a sideways combo's totals are not moved).
+  its column and under the title; otherwise it stays. Sideways the total moves to the right, past the line, the marker and the line's number, within the same reach and inside the frame.
 - **Hex tile maps** (`tilemap.shape: "hex"`): draw the cartogram with
   hexagonal tiles instead of squares.
 - **Tilemap mini-glyphs** (`tilemap.glyph: "bars"`): a mini bar chart per

@@ -1928,7 +1928,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
       titleInkBottom(cfg, style),
     );
   // A combo's totals off the line that runs through them.
-  if (cfg.kind === "combo" && !cfg.horizontal) clearComboLines(nodes, titleInkBottom(cfg, style));
+  if (cfg.kind === "combo") clearComboLines(nodes, titleInkBottom(cfg, style), cfg.horizontal ? cfg.width : undefined);
 
   // Footnote line: source citation and/or the "100% = N" note, bottom-left.
   const footParts = footnoteParts(cfg, decor);

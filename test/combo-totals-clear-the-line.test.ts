@@ -110,4 +110,20 @@ describe("combo column totals and the line", () => {
         .map((n) => (n as TextNode).y);
     expect(yOf(cfg)).toEqual(yOf(alone));
   });
+
+  it("sideways, a struck total goes to the right, past the marker and the line's own number", () => {
+    const cfg = combo([986, 1052, 1102, 1110], [1000, 1030, 1090, 1120], {
+      horizontal: true,
+      secondaryAxis: false,
+    });
+    const scene = buildChart(cfg);
+    const total = (c: number) => scene.nodes.find((n) => n.name === `total-${c}`) as TextNode;
+    const label = (c: number) => scene.nodes.find((n) => n.name === `combo-label-0-${c}`) as TextNode;
+    for (const c of [1, 2]) {
+      expect(inkOf(total(c)).x0, `category ${c}`).toBeGreaterThan(inkOf(label(c)).x1);
+      expect(struckBy(cfg).filter((p) => p.startsWith(`total-${c} `))).toEqual([]);
+    }
+    // within three font sizes of the bar's end, and inside the frame
+    for (const c of [1, 2]) expect(inkOf(total(c)).x1).toBeLessThanOrEqual(480);
+  });
 });
