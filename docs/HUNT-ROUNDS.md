@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744 and #745.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745 and #746.
 
 ## Rules
 
@@ -33,3 +33,4 @@ How many issues each review round found, counted the same way every time. Source
 | 64 | 11 | none | 15 | 44 | none | Four of the bugs were made by round 63. |
 | 65 | 10 | none | 14 | 22 | none | Two of the bugs were in round 64's own fixes and were mended before they shipped. |
 | 66 | 9 | 1 low | 11 | 24 | none | Two of the bugs were made by round 65: the parked labels of scatter points. |
+| 67 | 4 | 2 low | 14 | 29 | none | The fewest bugs since the count began; one was made by round 66: a combo's number left out. |
