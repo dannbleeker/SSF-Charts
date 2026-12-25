@@ -189,6 +189,8 @@ export const EN = {
   "Couldn't encode the PNG on this browser.": "Couldn't encode the PNG on this browser.",
   "Couldn't render the preview to PNG.": "Couldn't render the preview to PNG.",
   "Shareable chart link copied to the clipboard.": "Shareable chart link copied to the clipboard.",
+  "Clipboard blocked, so the link replaced what was in the JSON box and is selected there: copy it from there.":
+    "Clipboard blocked, so the link replaced what was in the JSON box and is selected there: copy it from there.",
   "Clipboard blocked, so the link is selected in the JSON box: copy it from there.":
     "Clipboard blocked, so the link is selected in the JSON box: copy it from there.",
   "Not running inside PowerPoint — use Download SVG, or sideload the manifest to insert native shapes.":
