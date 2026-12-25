@@ -129,6 +129,11 @@ function askTemplateName(suggested: string): Promise<string | null> {
   const input = $<HTMLInputElement>("template-name");
   const ok = $<HTMLButtonElement>("template-name-ok");
   const cancel = $<HTMLButtonElement>("template-name-cancel");
+  // A second press while the question is open leaves it alone: its listeners and the name typed so far stay as they are.
+  if (!row.hidden) {
+    input.focus();
+    return Promise.resolve(null);
+  }
   input.value = suggested;
   row.hidden = false;
   input.focus();
