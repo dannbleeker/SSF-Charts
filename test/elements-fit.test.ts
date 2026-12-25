@@ -90,12 +90,13 @@ describe("process-flow labels fit their chevron", () => {
 
   it("shrinks the font as steps crowd, and never draws a label off-frame", () => {
     check(["Requirements", "Design", "Development", "Testing", "Deployment", "Handover", "Benefits"]);
-    check(Array(13).fill("Discover"));
-    check(Array(20).fill("Discover"));
+    // The most a flow holds (`PROCESS_FLOW_MAX_STEPS`); a longer list is cut to it.
+    check(Array(8).fill("Discover"));
+    check(Array(8).fill("Workshop sessions"));
   });
 
   it("ellipsizes what no readable font size can fit", () => {
-    const labels = check(Array(20).fill("Discovery workshop"));
+    const labels = check(Array(8).fill("Discovery workshop sessions"));
     expect(labels[0].text.endsWith("…")).toBe(true);
   });
 

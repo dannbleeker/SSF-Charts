@@ -709,6 +709,10 @@ export const EN = {
     "Inserted the first {max} chapters — 1 more line was left out, as an agenda holds at most {max}.",
   "Inserted the first {max} chapters — {n} more lines were left out, as an agenda holds at most {max}.":
     "Inserted the first {max} chapters — {n} more lines were left out, as an agenda holds at most {max}.",
+  "Inserted the first {max} steps — 1 more was left out, as a process flow holds at most {max}.":
+    "Inserted the first {max} steps — 1 more was left out, as a process flow holds at most {max}.",
+  "Inserted the first {max} steps — {n} more were left out, as a process flow holds at most {max}.":
+    "Inserted the first {max} steps — {n} more were left out, as a process flow holds at most {max}.",
   "The agenda slide for chapter {list} is missing some of its shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.":
     "The agenda slide for chapter {list} is missing some of its shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.",
   "The agenda slides for chapters {list} are missing some of their shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.":

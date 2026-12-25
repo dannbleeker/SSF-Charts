@@ -1,5 +1,5 @@
 import { AGENDA_MAX_CHAPTERS, buildAgendaScene } from "../core/agenda";
-import { buildTableScene } from "../core/elements";
+import { buildTableScene, PROCESS_FLOW_MAX_STEPS } from "../core/elements";
 import type { Scene } from "../core/scene";
 import {
   insertAgendaSlides,
@@ -13,7 +13,7 @@ import { pictureForUndrawableMarks } from "./chart-picture";
 import { $ } from "./dom";
 import { insertLeftSentences, looseSaid } from "./failed-draw";
 import { pluralKey, t, tn } from "./i18n";
-import { checkScene, flowScene, harveyScene, kpiScene } from "./elements-ui";
+import { checkScene, flowScene, flowStepsLeftOut, harveyScene, kpiScene } from "./elements-ui";
 import { tableCells } from "./pane-state";
 import { placeOnCurrentSlide } from "./slide-placement";
 import { appendToNote, note } from "./status";
@@ -64,6 +64,8 @@ export function wireElementInserts(guard: Guard): void {
       "click",
       guard(async () => {
         const built = scene();
+        // Counted before the insert: the box can be edited while it runs.
+        const flowLeftOut = id === "flow-insert" ? flowStepsLeftOut() : 0;
         /**
          * A SCENE WITH NO NODES DRAWS NOTHING, and so does one whose every text is blank: a KPI
          * tile with no label, value or delta is an empty frame. `guard` would close either press
@@ -119,8 +121,17 @@ export function wireElementInserts(guard: Guard): void {
         const left = inserted ?? takeUnnamedInsertLeft();
         const leftSaid = [...insertLeftSentences(left, pictureRefused), ...looseSaid(left)];
         // The rescue's warning says a picture went in: only when one did.
-        const said = [undrawable && !pictureRefused ? undrawable.warn : "", ...leftSaid].filter(Boolean);
-        const status = leftSaid.length || (undrawable && !undrawable.png) ? "err" : "ok";
+        // Steps past the cap are not drawn, and a green "Done." over a shorter flow than was typed would hide that.
+        const cutSaid = flowLeftOut
+          ? tn(
+              flowLeftOut,
+              "Inserted the first {max} steps — 1 more was left out, as a process flow holds at most {max}.",
+              "Inserted the first {max} steps — {n} more were left out, as a process flow holds at most {max}.",
+              { max: PROCESS_FLOW_MAX_STEPS, n: flowLeftOut },
+            )
+          : "";
+        const said = [undrawable && !pictureRefused ? undrawable.warn : "", ...leftSaid, cutSaid].filter(Boolean);
+        const status = leftSaid.length || cutSaid || (undrawable && !undrawable.png) ? "err" : "ok";
         if (said.length) note(said.join(" "), status);
         if (over) {
           if (said.length) appendToNote(over, status);

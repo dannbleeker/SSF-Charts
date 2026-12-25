@@ -1056,7 +1056,8 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 
 - **Harvey ball** — fraction-filled circle; a Fill slider sets how much is filled, and the ball is always 24pt.
 - **Checkbox** — ✓ / ✗ / − status marks.
-- **Process flow** — chevron step bar with a highlighted step.
+- **Process flow** — chevron step bar with a highlighted step. It holds at most 8 steps (at 480pt wide, 8 chevrons leave each label about 52pt;
+  past that the labels shrink to nothing); steps past the eighth are not drawn, and the note after Insert says how many were left out.
 - **KPI tile** — big number + delta arrow + caption; the arrow takes
   semantic colors from the delta's sign, and **↓ good** flips them for
   metrics where falling is better (costs, churn).
