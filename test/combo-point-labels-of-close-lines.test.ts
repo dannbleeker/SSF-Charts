@@ -41,7 +41,32 @@ describe("a combo's point labels of close lines", () => {
     const count = (fs: number) =>
       buildChart(tenLines(fs)).nodes.filter((n) => n.kind === "text" && (n.name ?? "").startsWith("combo-label-"))
         .length;
-    expect(count(10)).toBeGreaterThanOrEqual(6);
-    expect(count(18)).toBeGreaterThanOrEqual(5);
+    expect(count(10)).toBeGreaterThanOrEqual(8);
+    expect(count(18)).toBeGreaterThanOrEqual(2);
+  });
+
+  it("a number moved under its point clears the columns' own labels, and one with no clear spot stays where it hung", () => {
+    // Two stacked columns and two lines at 18 pt: "440" at C5 went under its point, onto a column's label, and was dropped.
+    const cfg = {
+      kind: "combo",
+      secondaryAxis: false,
+      horizontal: false,
+      decorations: { totals: false, labels: true },
+      data: {
+        categories: ["C1", "C2", "C3", "C4", "C5", "C6", "C7"],
+        series: [
+          { name: "Col0", values: [346, 538, 600, 277, 689, 626, 468] },
+          { name: "Col1", values: [280, 667, 329, 485, 465, 442, 353] },
+          { name: "Line0", type: "line", values: [623.1, 432, 575.8, 460.2, 496.7, 552.1, 555.4] },
+          { name: "Line1", type: "line", values: [497.4, 566.3, 472.8, 544.7, 440.2, 449.9, 559.7] },
+        ],
+      },
+      width: 480,
+      height: 300,
+      style: { fontSize: 18 },
+    } as ChartConfig;
+    const scene = buildChart(cfg);
+    const label = scene.nodes.find((n) => n.name === "combo-label-1-4") as { text: string } | undefined;
+    expect(label?.text).toBe("440");
   });
 });

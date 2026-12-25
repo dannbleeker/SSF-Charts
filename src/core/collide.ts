@@ -338,10 +338,37 @@ export function nearestClearCentre(
 }
 
 /**
+ * Whether a box meets text that stands where it is for a combo's point labels: the column totals, every label that
+ * does not move for anyone (column labels, axes, names) and the line's own name. A spot a number is moved to must
+ * clear these, or the de-collision after it drops the number for standing there.
+ */
+export function standingTexts(nodes: SceneNode[]): (b: Box) => boolean {
+  const boxes = nodes
+    .filter(
+      (n): n is TextNode =>
+        n.kind === "text" &&
+        !!n.text &&
+        (/^(?:total|combo-series-label)-/.test(n.name ?? "") || movableRank(n.name) < 0),
+    )
+    .map(tightBox);
+  const hash = new BoxHash<Box>(gridCellRobust(boxes));
+  for (const b of boxes) hash.insert(b, b);
+  return (b) => hash.some(b, (o) => overlaps(b, o));
+}
+
+/**
  * Upright, the numbers of lines close together at one category are separated by `separatePointLabels` and can be
  * nudged back onto one another by the de-collision after it; the lower line's number then goes, not drawn through
  * the other's. Per category and in series order, so a category's cost is its square in the series count (capped).
  */
+/** The area two boxes share: the repo's rule for two numbers drawn through each other is more than a point squared. */
+const sharedArea = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/** The point labels `separatePointLabels` moved off where they hung: of two on each other, these go first. */
+export const movedPointLabels = new WeakSet<TextNode>();
+
 function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): void {
   const byCategory = new Map<string, TextNode[]>();
   for (const p of points) {
@@ -354,9 +381,13 @@ function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): v
   for (const g of byCategory.values()) {
     if (g.length > 48) continue;
     const kept: ReturnType<typeof tightBox>[] = [];
+    // The ones still where they hung come first and are kept; then the moved ones, each series after the last.
+    g.sort((p, q) => Number(movedPointLabels.has(p)) - Number(movedPointLabels.has(q)));
     for (const p of g) {
-      const b = tightBox(p);
-      if (kept.some((k) => overlaps(b, k))) drop.add(p);
+      // The paint, not the line box (which is a quarter taller): two numbers whose boxes touch are not on each other.
+      const t = tightBox(p);
+      const b = { x: t.x, y: t.y + p.fontSize * 0.2, w: t.w, h: p.fontSize * 1.01 };
+      if (kept.some((k) => sharedArea(b, k) > 1)) drop.add(p);
       else kept.push(b);
     }
   }

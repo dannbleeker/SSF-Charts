@@ -1,5 +1,5 @@
 import type { SceneNode, TextNode } from "../scene";
-import { tightBox } from "../collide";
+import { movedPointLabels, tightBox } from "../collide";
 
 type Box = ReturnType<typeof tightBox>;
 
@@ -91,16 +91,17 @@ function firstClearSpot(
  * and only to a spot that is clear and inside the plot, so a chart whose lines
  * are apart is untouched.
  *
- * `marks` maps a label's node name to the y of the point it names. Returns the labels that could be placed nowhere
- * clear (they stay where they hung; a caller that would rather not draw one through another drops them).
+ * `marks` maps a label's node name to the y of the point it names. `fixedAt` says whether a box meets text that
+ * stands where it is (a combo's column labels and totals): a new spot must clear it, a label that is clear of it
+ * where it hangs is not moved for it. A label that finds no clear spot stays where it hung.
  */
 export function separatePointLabels(
   nodes: SceneNode[],
   marks: ReadonlyMap<string, number>,
   fs: number,
   plotBottom: number,
-): TextNode[] {
-  const unplaced: TextNode[] = [];
+  fixedAt?: (b: Box) => boolean,
+): void {
   const byCategory = new Map<string, TextNode[]>();
   for (const n of nodes) {
     if (n.kind !== "text" || !n.name || !marks.has(n.name)) continue;
@@ -121,6 +122,7 @@ export function separatePointLabels(
       // On another line's marker (its own, and one at the very same place, are never under it).
       const struckByMark = (b: Box) =>
         ys.some((y) => Math.abs(y - markY) > 0.5 && b.y < y + MARK_R && b.y + b.h > y - MARK_R);
+      const blocked = (b: Box) => struckByMark(b) || !!fixedAt?.(b);
       if (placed.some((o) => overlap(box, o)) || struckByMark(box)) {
         const home = { y: label.y, valign: label.valign };
         const found = firstClearSpot(
@@ -131,17 +133,15 @@ export function separatePointLabels(
           fs,
           plotBottom,
           placed,
-          struckByMark,
+          blocked,
           ys.filter((y) => y > markY + 0.5),
         );
-        if (found) box = found;
-        else {
-          Object.assign(label, home);
-          unplaced.push(label);
-        }
+        if (found) {
+          box = found;
+          movedPointLabels.add(label);
+        } else Object.assign(label, home);
       }
       placed.push(box);
     }
   }
-  return unplaced;
 }
