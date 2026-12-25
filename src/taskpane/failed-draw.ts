@@ -1,4 +1,4 @@
-import { appendTo } from "../core/agg";
+import { appendTo, pushAll } from "../core/agg";
 import { HOST_STALLED_HELP, isTimeout, joinSentences } from "../render/host-deadline";
 import { isStopped, mayNotMatchOf, untouchedOf } from "../render/powerpoint";
 import { updateLeftOf, type EditTarget, type UpdateLeft } from "../render/render-types";
@@ -394,7 +394,7 @@ function shapesLeft(
             n: next.secondCopy,
           }),
     );
-  said.push(...pictureSentences(next, ofSeveralCharts));
+  pushAll(said, pictureSentences(next, ofSeveralCharts));
   // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
   if (loose.n) said.push(looseSentence(loose));
   return said;
