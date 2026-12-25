@@ -174,6 +174,11 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
     const startY = node.y;
     let box = tightBox(node);
     let tries = 0;
+    // The growth caption never settles on its own arrow, wherever else it goes.
+    const own = node.name === "cagr-label" ? nodes.find((n) => n.kind === "line" && n.name === "cagr-line") : undefined;
+    const onOwn = (b: Box) =>
+      own?.kind === "line" &&
+      segmentHitsBox(own.x1, own.y1, own.x2, own.y2, { x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 });
     let clear = !settled.some(box, (s) => overlaps(box, s));
     // How far a label anchored to a SINGLE MARK may travel before it stops being
     // that mark's label. The budget below is ten steps of 0.55 em, so without a
@@ -261,7 +266,9 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
         const cand = tightBox(node);
         if (cand.y + cand.h > canvasH) break;
         if (cand.y > reach) break;
-        if (!settled.some(cand, (s) => overlaps(cand, s))) {
+        // Below its own arrow it must still be under it, not a column further down.
+        if (own?.kind === "line" && cand.y - Math.max(own.y1, own.y2) > node.fontSize * 1.5) break;
+        if (!settled.some(cand, (s) => overlaps(cand, s)) && !onOwn(cand)) {
           box = cand;
           clear = true;
           break;
@@ -291,8 +298,8 @@ function alongArrow(node: TextNode, arrow: LineNode, settled: BoxHash<Box>, canv
   const run = arrow.x2 - arrow.x1;
   if (!run) return false;
   const yAt = (x: number) => arrow.y1 + ((arrow.y2 - arrow.y1) * (x - arrow.x1)) / run;
-  const lo = Math.min(arrow.x1, arrow.x2) + home.w / 2;
-  const hi = Math.max(arrow.x1, arrow.x2) - home.w / 2;
+  const lo = Math.min(arrow.x1, arrow.x2);
+  const hi = Math.max(arrow.x1, arrow.x2);
   const homeX = home.x + home.w / 2;
   const gap = Math.max(2, Math.abs(yAt(homeX) - (home.y + home.h)));
   const step = node.fontSize * 0.75;
@@ -1289,4 +1296,32 @@ function stepBeside(
   n.x += to.x - box.x;
   n.y += to.y - box.y;
   return true;
+}
+
+/**
+ * A column total a value line (the mean, a target) crosses is read through the line. It moves up to stand just over
+ * the line when that place is clear of other text and on the canvas, and stays where it is when there is none.
+ */
+export function clearTotalsOfValueLines(nodes: SceneNode[]): void {
+  const lines = nodes.filter(
+    (n): n is LineNode => n.kind === "line" && /^value-line-\d+$/.test(n.name ?? "") && n.y1 === n.y2,
+  );
+  if (!lines.length) return;
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  const boxes = texts.map(tightBox);
+  const hash = new BoxHash<{ node: TextNode; box: Box }>(gridCellRobust(boxes));
+  texts.forEach((t, i) => hash.insert(boxes[i], { node: t, box: boxes[i] }));
+  for (const t of texts) {
+    if (!/^total-\d+$/.test(t.name ?? "")) continue;
+    const box = tightBox(t);
+    const line = lines.find((l) => l.y1 > box.y && l.y1 < box.y + box.h && l.x1 < box.x + box.w && l.x2 > box.x);
+    if (!line) continue;
+    const dy = line.y1 - 2 - (box.y + box.h);
+    const moved = { ...box, y: box.y + dy };
+    // Clear air of 0.6 em either side, so it never reads as one line with the text beside it ("Ø 92 74").
+    const air = { ...moved, x: moved.x - t.fontSize * 0.6, w: moved.w + t.fontSize * 1.2 };
+    if (moved.y < 0 || hash.some(air, (o) => o.node !== t && overlaps(air, o.box))) continue;
+    t.y += dy;
+    hash.insert(moved, { node: t, box: moved });
+  }
 }

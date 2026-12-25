@@ -78,7 +78,11 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
       for (const x of [ax - w / 2, ax - w + 4, ax - 4]) at.push({ x, y });
   }
   const spot = at.find((p) => !struck({ x: p.x, y: p.y, w, h }));
-  if (!spot) return;
+  if (!spot) {
+    // Standing alone and nowhere clear: left out rather than drawn on another number, but only when its ink really is on one.
+    if (line?.kind !== "line" && standing.some(own, (o) => overlaps(own, o))) nodes.splice(nodes.indexOf(cap), 1);
+    return;
+  }
   cap.align = "left";
   cap.w = w + 2;
   cap.x = spot.x;

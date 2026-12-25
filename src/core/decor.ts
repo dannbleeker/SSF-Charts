@@ -190,6 +190,23 @@ function anchorsDiffer(a: LayoutAnchors, from: number, to: number): boolean {
   return a.categoryX[from] !== a.categoryX[to];
 }
 
+/** How far a straight arrow between two ends (at `y1` for the pair's first category, `y2` for its last) must lift to stand `clear` over every column between them. */
+function liftOverColumns(
+  a: LayoutAnchors,
+  pair: { first: number; last: number },
+  y1: number,
+  y2: number,
+  clear: number,
+) {
+  let need = 0;
+  const dx = a.categoryX[pair.last] - a.categoryX[pair.first];
+  for (let c = pair.first + 1; c < pair.last && dx; c++) {
+    const along = y1 + ((y2 - y1) * (a.categoryX[c] - a.categoryX[pair.first])) / dx;
+    need = Math.max(need, along - a.columnTop[c] + clear);
+  }
+  return need;
+}
+
 /** The CAGR arrow: a diagonal between two column tops, captioned with the rate. */
 function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
   const nodes: SceneNode[] = [];
@@ -258,7 +275,13 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     // callouts with it; each decoration is its own function now, and the flag
     // is what still keeps the arrow and its caption from parting company.
     const arrowFits = fromEnd.measured && toEnd.measured && liftMin <= liftMax;
-    const lift = Math.max(liftMin, Math.min(wantLift, liftMax));
+    // And over the columns between the two ends, whose labels a straight arrow between the ends would cut: lifted past
+    // them too while the caption still fits under the title.
+    const titleBottom = (titleNode(cfg, style) as { fontSize: number } | null)?.fontSize ?? 0;
+    const roomUnder = Math.min(fromEnd.y, toEnd.y) - titleBottom * 1.21 - fs * 1.7;
+    const [yFirst, yLast] = from < to ? [fromEnd.y, toEnd.y] : [toEnd.y, fromEnd.y];
+    const over = rate == null ? 0 : liftOverColumns(a, cagrPair, yFirst, yLast, fs * 1.5 + 2);
+    const lift = Math.max(liftMin, Math.min(Math.max(wantLift, Math.min(over, roomUnder)), liftMax));
     const x1 = a.categoryX[from];
     const y1 = fromEnd.y - lift;
     const x2 = a.categoryX[to];

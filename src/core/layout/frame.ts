@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { LINE_PITCH, extraLinesHeight, labelLines, lineCount, maxLineCount, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { niceTicks, axisTickLabel, segmentLabel } from "../format";
+import { niceTicks, axisTickLabel, segmentLabel, formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 
 export interface Frame {
@@ -709,9 +709,29 @@ export const LINE_LABEL_LIFT = 1.35;
  */
 export function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
   const d = decor.difference;
-  if (!d || !decor.seriesLabels || cfg.horizontal || (cfg.kind !== "line" && cfg.kind !== "area")) return 0;
-  if (Math.max(d.from, d.to) < cfg.data.categories.length - 1) return 0;
-  return 13 + textWidth("+000%", style.fontSize, true) + 2;
+  const names = cfg.data.series.map((x) => x.name).filter((x) => x.trim());
+  if (!d || !decor.seriesLabels || !names.length || cfg.horizontal) return 0;
+  if (cfg.kind !== "line" && cfg.kind !== "area") return 0;
+  const n = cfg.data.categories.length;
+  const [from, to] = [d.from, d.to].map((v) => Math.max(0, Math.min(n - 1, Math.round(Number(v)))));
+  // The arrow is drawn between two different, measured categories and only at the last one is it past the plot.
+  const measured = (c: number) => cfg.data.series.some((x) => Number.isFinite(x.values[c]));
+  if (Number.isNaN(from + to) || from === to || Math.max(from, to) < n - 1 || !measured(from) || !measured(to))
+    return 0;
+  const fs = style.fontSize;
+  // The caption as wide as its biggest number could be: a percentage, or the largest total with its sign.
+  const biggest = maxOf(cfg.data.series.map((x) => Math.abs(x.values[to] ?? 0)));
+  const caption =
+    (d.percent ?? true)
+      ? "+000%"
+      : "+" + formatNumber(biggest * cfg.data.series.length, resolveFormat([biggest], cfg.numberFormat));
+  const lead = 13 + textWidth(caption, fs, true) + 2;
+  // On a small chart the lead would eat the plot: only the arrow's own part of it (the names then stand right of the arrow and
+  // the caption finds its place over or under the arrow's end), and none when even that is over a quarter of the plot.
+  const labelsW = Math.min(cfg.width * 0.3, maxOf(names.map((x) => textWidth(x, fs))) + 14);
+  const plotW = cfg.width - (decor.valueAxis ? VALUE_AXIS_W : 2) - Math.max(labelsW, 28) - 2;
+  const arrowOnly = 13 + 2;
+  return lead <= plotW / 4 ? lead : arrowOnly <= plotW / 4 ? arrowOnly : 0;
 }
 
 export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
@@ -729,8 +749,15 @@ export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: Ch
   const arrows = cfg.kind === "stacked100" && !cfg.horizontal && decor.cagr;
   // A line's CAGR arrow also stands clear of the point labels over its two ends.
   const labelled = cfg.kind === "line" && !cfg.horizontal && decor.cagr && decor.segmentLabels;
+  // A Mekko's difference caption (no arrow is drawn) stands over its column's total: an untitled chart has no row above the
+  // totals for it, and a growth arrow over it is lifted that much higher, into the title, unless the band pays for it.
+  const captionRow =
+    cfg.kind === "mekko" && !cfg.horizontal && decor.difference
+      ? style.fontSize * (!cfg.title ? 1.3 : decor.cagr ? 1.2 : 0)
+      : 0;
   return (
     band +
+    captionRow +
     (arrows ? style.fontSize * 1.4 + (decor.difference ? style.fontSize * 1.2 : 0) : 0) +
     (labelled ? style.fontSize * LINE_LABEL_LIFT : 0)
   );
