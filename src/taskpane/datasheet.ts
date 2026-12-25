@@ -267,6 +267,46 @@ function relabelUnder(host: HTMLElement, cells: string[][], ri: number, ci: numb
   });
 }
 
+function focusCell(host: HTMLElement, row: number, col: number) {
+  const el = host.querySelector<HTMLInputElement>(`input[data-row="${row}"][data-col="${col}"]`);
+  if (el) {
+    el.focus();
+    el.select();
+  }
+}
+
+/** Excel-style navigation: Enter ↓, arrows move at the text boundaries. */
+function handleNav(
+  host: HTMLElement,
+  shown: { rows: number; cols: number },
+  e: KeyboardEvent,
+  ri: number,
+  ci: number,
+  input: HTMLInputElement,
+) {
+  // A KEY THAT BELONGS TO AN IME is not navigation. During a composition (Japanese,
+  // Chinese, Korean) Enter commits the text and the arrows pick a candidate; the
+  // browser reports that as `isComposing`, or as keyCode 229 where composition has
+  // already ended by the time keydown fires. Moving the cell here took the person out
+  // of the box mid-word and left the candidate window open over the wrong cell.
+  if (isImeKey(e)) return;
+  const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
+  const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+  const move = (r: number, c: number) => {
+    e.preventDefault();
+    focusCell(host, r, c);
+  };
+  if (e.key === "Enter" || e.key === "ArrowDown") {
+    if (ri < shown.rows - 1) move(ri + 1, ci);
+  } else if (e.key === "ArrowUp") {
+    if (ri > 0) move(ri - 1, ci);
+  } else if (e.key === "ArrowRight" && atEnd) {
+    if (ci < shown.cols - 1) move(ri, ci + 1);
+  } else if (e.key === "ArrowLeft" && atStart) {
+    if (ci > 0) move(ri, ci - 1);
+  }
+}
+
 /**
  * "− Row" / "− Column" at the cursor: the cursor to keep, or null when nothing went. Removing the last row or column leaves
  * it on the last one that is left (past the grid it was dropped, and every later press did nothing and said nothing). With no
@@ -402,6 +442,8 @@ export function mountDatasheet(
    * "3 cells" two different keys, and neither would ever be translated.
    */
   onNote: (message: string, params?: Record<string, string | number>) => void = () => {},
+  /** Whether the owner follows which columns are scatter points (a nudge numbered among them); asked before every edit, since finding them reads the whole sheet. */
+  tracksPoints: () => boolean = () => true,
 ): { setSheet(next: SheetModel): void } {
   let model = sheet;
   /**
@@ -412,39 +454,6 @@ export function mountDatasheet(
   let cursor: { row: number; col: number } | null = { row: 1, col: 1 };
   /** The rows and columns of `model` the grid mounts: all of them unless the sheet is past the cell budget (a window). */
   let shown = { rows: 0, cols: 0 };
-
-  function focusCell(row: number, col: number) {
-    const el = host.querySelector<HTMLInputElement>(`input[data-row="${row}"][data-col="${col}"]`);
-    if (el) {
-      el.focus();
-      el.select();
-    }
-  }
-
-  /** Excel-style navigation: Enter ↓, arrows move at the text boundaries. */
-  function handleNav(e: KeyboardEvent, ri: number, ci: number, input: HTMLInputElement) {
-    // A KEY THAT BELONGS TO AN IME is not navigation. During a composition (Japanese,
-    // Chinese, Korean) Enter commits the text and the arrows pick a candidate; the
-    // browser reports that as `isComposing`, or as keyCode 229 where composition has
-    // already ended by the time keydown fires. Moving the cell here took the person out
-    // of the box mid-word and left the candidate window open over the wrong cell.
-    if (isImeKey(e)) return;
-    const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
-    const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
-    const move = (r: number, c: number) => {
-      e.preventDefault();
-      focusCell(r, c);
-    };
-    if (e.key === "Enter" || e.key === "ArrowDown") {
-      if (ri < shown.rows - 1) move(ri + 1, ci);
-    } else if (e.key === "ArrowUp") {
-      if (ri > 0) move(ri - 1, ci);
-    } else if (e.key === "ArrowRight" && atEnd) {
-      if (ci < shown.cols - 1) move(ri, ci + 1);
-    } else if (e.key === "ArrowLeft" && atStart) {
-      if (ci > 0) move(ri, ci - 1);
-    }
-  }
 
   function render() {
     // THE GRID IS REBUILT FROM SCRATCH, AND THE ELEMENT THE PERSON WAS ON GOES WITH
@@ -474,7 +483,7 @@ export function mountDatasheet(
         if (ri === 0 && ci === 0) input.disabled = true;
         input.setAttribute("aria-label", cellName(model.cells, ri, ci));
         input.addEventListener("input", () => {
-          editCell(model.cells, ri, ci, keptText(readBreaks(input.value), ri, ci), onStructure);
+          editCell(model.cells, ri, ci, keptText(readBreaks(input.value), ri, ci), onStructure, tracksPoints());
           if (ri === 0 || ci === 0) relabelUnder(host, model.cells, ri, ci);
           onChange(model, { row: ri, col: ci });
         });
@@ -489,7 +498,7 @@ export function mountDatasheet(
         input.addEventListener("focus", () => {
           cursor = { row: ri, col: ci };
         });
-        input.addEventListener("keydown", (e) => handleNav(e, ri, ci, input));
+        input.addEventListener("keydown", (e) => handleNav(host, shown, e, ri, ci, input));
         input.addEventListener("paste", (e) => handlePaste(e, ri, ci));
         td.appendChild(input);
         tr.appendChild(td);
@@ -562,7 +571,12 @@ export function mountDatasheet(
     const namesBefore = seriesNamesOf(model);
     const firstCategory = model.cells[0]?.[1];
     // A block can blank an X or a Y, or fill one: the scatter labels are numbered among the points.
-    const converted = reportingPointFlips(model.cells, onStructure, () => pasteGrid(model.cells, grid, ri, ci));
+    const converted = reportingPointFlips(
+      model.cells,
+      onStructure,
+      () => pasteGrid(model.cells, grid, ri, ci),
+      tracksPoints(),
+    );
     reportRowFlips(was, model.cells, onStructure, namesBefore);
     // Another first category with its numbers is another table. The same one with new numbers, or its name alone, is not.
     if (ri === 0 && grid.length > 1 && model.cells[0]?.[1] !== firstCategory) onStructure({ kind: "replace" });

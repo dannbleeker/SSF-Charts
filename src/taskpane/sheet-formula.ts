@@ -242,6 +242,9 @@ interface EvalContext {
   lastCol: number;
 }
 
+/** Whether a cell's text is a formula: the evaluator trims it, so a leading space (" =B2*2") is no reason to treat it as text. */
+export const isFormulaText = (text: string): boolean => text.trim().startsWith("=");
+
 /** Numeric value of a cell, following "=" formulas with cycle protection. */
 function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalContext, met?: Set<number>): number {
   // A number, not a string: this is the innermost call of every formula and a

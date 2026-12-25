@@ -13,7 +13,7 @@ import { isTotalToken } from "../core/layout/waterfall";
 import { GANTT_DATE_ROW } from "../core/format";
 import { clipChartData } from "./sheet-budget";
 import { rawCellValue } from "./cell-number";
-import { formulaReader } from "./sheet-formula";
+import { formulaReader, isFormulaText } from "./sheet-formula";
 import { shiftFormulas, transposeFormula } from "./sheet-formula-shift";
 
 export interface SheetModel {
@@ -441,7 +441,7 @@ export function transposeSheet(sheet: SheetModel): SheetModel {
     Array.from({ length: rows }, (_, r) => {
       const v = sheet.cells[r][c] ?? "";
       // A label (row 0, column 0) is text, never evaluated; its place is a label's place after the swap too.
-      return r > 0 && c > 0 && v.startsWith("=") ? transposeFormula(v) : v;
+      return r > 0 && c > 0 && isFormulaText(v) ? transposeFormula(v) : v;
     }),
   );
   return { cells };
@@ -615,13 +615,15 @@ export function reportPointFlips(
   if (differs.includes(true)) onStructure({ kind: "points", from: was, to: now });
 }
 
-/** `edit`, run over `cells`, with the points it made or unmade reported (`reportPointFlips`). */
+/** `edit`, run over `cells`, with the points it made or unmade reported (`reportPointFlips`) unless `wanted` is false. */
 export function reportingPointFlips<T>(
   cells: string[][],
   onStructure: (change: SheetStructureChange) => void,
   edit: () => T,
+  wanted = true,
 ): T {
-  const was = pointColumns(cells);
+  // `pointColumns` reads the whole sheet: skipped when nothing is listening for the points (`followsPoints`).
+  const was = wanted ? pointColumns(cells) : undefined;
   const out = edit();
   reportPointFlips(was, cells, onStructure);
   return out;
@@ -634,13 +636,19 @@ export function editCell(
   ci: number,
   text: string,
   onStructure: (change: SheetStructureChange) => void,
+  tracksPoints = true,
 ): void {
   const was = seriesRows(cells);
   const namesBefore = seriesNamesOf({ cells });
-  reportingPointFlips(cells, onStructure, () => {
-    cells[ri][ci] = text;
-    reportRowFlips(was, cells, onStructure, namesBefore);
-  });
+  reportingPointFlips(
+    cells,
+    onStructure,
+    () => {
+      cells[ri][ci] = text;
+      reportRowFlips(was, cells, onStructure, namesBefore);
+    },
+    tracksPoints,
+  );
 }
 
 /** A blank column at `at`: the cells, the formulas that point past it, and the owner's per-category lists. */
