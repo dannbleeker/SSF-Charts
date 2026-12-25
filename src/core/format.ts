@@ -821,7 +821,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // 2001. A weekday with a year-month-day after it is a date still ("Mon, 2026-01-15"), as is a three-number date (read below).
   if (
     !THREE_NUMBER_DATE.test(t) &&
-    /^(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\.?[\s,\-/]+[\d\s.,/\-–:]+$/i.test(
+    /^(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\.?[\s,\-/][\d\s.,/\-–:]+$/i.test(
       t,
     ) &&
     !/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(t)

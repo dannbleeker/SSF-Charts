@@ -52,3 +52,12 @@ describe("a weekday followed only by digits and marks is a label", () => {
     expect(parseDateToken(t), t).not.toBeNull();
   });
 });
+
+describe("a weekday before a very long run of blanks", () => {
+  it("is read in time that grows with its length, not with its square", () => {
+    const cell = `sun${"\t".repeat(200_000)}x`;
+    const start = performance.now();
+    expect(parseDateToken(cell)).toBeNull();
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
