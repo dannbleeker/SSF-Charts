@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 74 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752 and #753; this page came on #731). Round 75, a bug hunt and security review, comes on `claude/hunt-75`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 75 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753 and #754; this page came on #731). Round 76, a bug hunt and security review, comes on `claude/hunt-76`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -35,7 +35,8 @@ Rounds 53 to 74 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 72:** 14 small bugs, no security finding and 14 nits, merged in #751. The most visible: the growth arrow on a waterfall stands over the bars between its ends, and undo of a change of chart type keeps the series colours.
 - **Round 73:** 6 small bugs, no security finding and 13 nits, merged in #752. The most visible: a whole-number table written 1.234.567 is read right, and a growth arrow no longer runs through a peak's number.
 - **Round 74:** 12 small bugs, no security finding and 18 nits, merged in #753. The most visible: every ending of Same scale and of a stopped Insert batch says what it left on the slide.
-- **Round 75:** 8 small bugs, no security finding and 12 nits, on `claude/hunt-75`. The most visible: a version number such as 2022.3.20 is a label again, and the published site carries the licence notices of the libraries it bundles.
+- **Round 75:** 8 small bugs, no security finding and 12 nits, merged in #754. The most visible: a version number such as 2022.3.20 is a label again, and the published site carries the licence notices of the libraries it bundles.
+- **Round 76:** 3 small bugs, no security finding and 6 nits, on `claude/hunt-76`. The most visible: the growth arrow of a waterfall stands over the bars.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open
