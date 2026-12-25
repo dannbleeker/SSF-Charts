@@ -122,6 +122,8 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
   if (rows) {
     const rowH = fs * 1.3;
     const top = plot.y + (h - rowH * rows.length) / 2;
+    // Line 0 is the one with the stage's name, as below.
+    const first = d.categoryAxis && rows[0].startsWith(name) ? 0 : 1;
     rows.forEach((text, i) =>
       nodes.push({
         kind: "text",
@@ -134,7 +136,7 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
         color: ink,
         align: "center",
         valign: "middle",
-        name: `stage-label-${c}-${i}`,
+        name: `stage-label-${c}-${first + i}`,
       }),
     );
     return nodes;
