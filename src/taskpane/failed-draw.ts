@@ -143,7 +143,7 @@ const saidRemains = new WeakSet<object>();
  * Put a sentence in the message of the error that ends the action, IN FRONT of any technical part (` | code=…`, ` | at=…`) the message
  * already carries: `errorLine` shows a person only the message and the sentences before the first technical part.
  */
-export function sayBeforeDetails(err: unknown, sentence: string): void {
+function sayBeforeDetails(err: unknown, sentence: string): void {
   if (!err || typeof err !== "object") return;
   const e = err as { message?: unknown };
   try {
@@ -270,6 +270,34 @@ export function shapesLeftSentences(next: LeftOfAChart, ofSeveralCharts = false,
 /** Whether the old chart is, or may be, still on the slide: a note that says so must not send the person to Undo for it. */
 export const oldMayStay = (x: LeftOfAChart): boolean => !!(x.oldNotRemoved || x.oldUnconfirmed);
 
+/** What a refused picture left: its rectangle on the slide (or no listing to say it did not), or only that the chart was drawn as shapes. */
+function pictureSentences(next: Partial<UpdateLeft>, ofSeveralCharts: boolean): string[] {
+  const said: string[] = [];
+  // The picture PowerPoint refused left its rectangle behind (or no listing could say it did not).
+  if (next.pictureLeft)
+    said.push(
+      next.pictureLeft === 1
+        ? t("PowerPoint refused the picture and left 1 shape of it on the slide — delete it by hand.")
+        : t("PowerPoint refused the picture and left {n} shapes of it on the slide — delete them by hand.", {
+            n: next.pictureLeft,
+          }),
+    );
+  else if (next.pictureLeftUnknown)
+    said.push(
+      t(
+        "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide — check the slide.",
+      ),
+    );
+  // Said unless the sentence about the refused rectangle already says the picture was refused.
+  if (next.pictureRefused && !next.pictureLeft && !next.pictureLeftUnknown)
+    said.push(
+      ofSeveralCharts
+        ? t("PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.")
+        : t("PowerPoint refused the picture, so it was drawn as shapes instead."),
+    );
+  return said;
+}
+
 /** `shapesLeftSentences` with the loose count already worked out (a deck-wide run counts each chart's own, then adds them). */
 function shapesLeft(
   next: Partial<UpdateLeft>,
@@ -366,28 +394,7 @@ function shapesLeft(
             n: next.secondCopy,
           }),
     );
-  // The picture PowerPoint refused left its rectangle behind (or no listing could say it did not).
-  if (next.pictureLeft)
-    said.push(
-      next.pictureLeft === 1
-        ? t("PowerPoint refused the picture and left 1 shape of it on the slide — delete it by hand.")
-        : t("PowerPoint refused the picture and left {n} shapes of it on the slide — delete them by hand.", {
-            n: next.pictureLeft,
-          }),
-    );
-  else if (next.pictureLeftUnknown)
-    said.push(
-      t(
-        "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide — check the slide.",
-      ),
-    );
-  // Said unless the sentence about the refused rectangle already says the picture was refused.
-  if (next.pictureRefused && !next.pictureLeft && !next.pictureLeftUnknown)
-    said.push(
-      ofSeveralCharts
-        ? t("PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.")
-        : t("PowerPoint refused the picture, so it was drawn as shapes instead."),
-    );
+  said.push(...pictureSentences(next, ofSeveralCharts));
   // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
   if (loose.n) said.push(looseSentence(loose));
   return said;
