@@ -10,7 +10,7 @@
 
 import { MAX_DATA_CELL_CHARS } from "../core/chart";
 import { localeTag, parseDateToken } from "../core/format";
-import { ISO_CURRENCY_PATTERN } from "./currency-codes";
+import { CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_PATTERN } from "./currency-codes";
 
 /** `numericValue`'s one-reading shape: "12", "-3", "0.5", "-12.75". */
 const PLAIN_DECIMAL = /^-?\d+(?:\.\d+)?$/;
@@ -111,7 +111,7 @@ const EU_DECIMAL = /^[+-]?\d*,\d+$/;
  * same integers converted the whole block.
  */
 // No `i` flag on these patterns: the ISO codes are capitals only, so the letters of "R$" and "kr" are spelled both ways here.
-const CURRENCY = String.raw`(?:[a-zA-Z]{0,3}\p{Sc}|[kK][rR]\.?|${ISO_CURRENCY_PATTERN})`;
+const CURRENCY = String.raw`(?:[a-zA-Z]{0,3}\p{Sc}|${CURRENCY_ABBREVIATION_PATTERN}\.?|${ISO_CURRENCY_PATTERN})`;
 const CURRENCY_ALL = new RegExp(CURRENCY, "gu");
 /** The minus signs a cell may open with: the true minus, the figure dash, the en dash, and the small and full-width hyphen-minus. */
 const MINUS_SIGNS = String.raw`\u{2212}\u{2012}\u{2013}\u{fe63}\u{ff0d}`;
