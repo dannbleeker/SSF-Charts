@@ -1,6 +1,8 @@
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
 import { execSync } from "node:child_process";
+// @ts-expect-error — a plain .mjs build helper, no types.
+import { thirdPartyNotices } from "./scripts/third-party-notices.mjs";
 
 /**
  * A build stamp the pane can show.
@@ -32,6 +34,7 @@ const BUILD_TARGET = ["chrome100", "safari15"];
 //  - src/taskpane/taskpane.html → the Office.js task pane loaded inside PowerPoint
 //  - src/excel/excel.html → the Excel companion pane
 export default defineConfig({
+  plugins: [thirdPartyNotices()],
   define: {
     __BUILD_STAMP__: JSON.stringify(buildStamp()),
   },

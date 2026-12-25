@@ -113,7 +113,7 @@ Numbers that ARE history — "it was 1 of 74 on 2026-08-15" — stay, and say so
   question after "the sheet measures a slide the product never uses" is what else
   was built on it. The answer is: no shipped decision. `src/render/powerpoint.ts` and the modules behind it
   do not import from `host-probe.ts` at all, and the only files referencing
-  `hostAnswers` are the probe itself and `app.ts`/`crashlog.ts`, which serialise
+  `hostAnswers` are `harness-ui.ts` (and a comment in `crashlog.ts`), which serialise
   the sheet into the run log and never branch on it.
   So the contamination reached this project through PROSE and through human
   reasoning — including the hand-written premise of the `groupReadRefused` latch,

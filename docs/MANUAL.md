@@ -1697,7 +1697,7 @@ numbers Excel stores:
   error for both, so the message names both. Close the pane and open it again.
   Your slides are untouched; nothing was lost, and the chart you were working on
   is still on the slide.
-- **Other languages** — the pane is translation-ready and localizes itself from
+- **Other languages** — the pane is translation-ready and localises itself from
   `Office.context.displayLanguage`, but **no dictionary ships today**: every
   string is English. Adding one is a single entry in `DICTS` in
   `src/taskpane/i18n.ts`, and it reaches the pane's status and error messages,

@@ -134,8 +134,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
               markers?: ("circle"|"square"|"diamond"|"triangle"|"plus")[],
                                       // point shape per Group row, cycled like the palette; the legend
                                       // draws the shapes. Off => every point a circle. Shape is a
-                                      // channel color cannot carry: it survives greyscale printing and
-                                      // red-green color blindness. Area is equalised across shapes, so
+                                      // channel colour cannot carry: it survives greyscale printing and
+                                      // red-green colour blindness. Area is equalised across shapes, so
                                       // a bubble's "area proportional to Size" still holds.
               trendDegree?: number },  // Trend row fit: 1 linear (default) … 4 quartic; a polynomial
                                       // above 1 draws as a sampled curve, clamped to points−2 and distinct x−2 (then the straight fit), R² stated
@@ -204,7 +204,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 | `100%=` | per-category denominator for `stacked100` (columns can stay short of 100%) |
 | `X extent` | Mekko-with-units: explicit column widths |
 | `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area (a negative `Size` draws as an outline at the size of its magnitude), point coloring (1..k) |
-| `Color` | scatter/bubble: numeric third variable on a sequential color ramp (with a gradient legend); supersedes `Group` coloring |
+| `Color` | scatter/bubble: numeric third variable on a sequential colour ramp (with a gradient legend); supersedes `Group` colouring |
 | `X line`, `Y line` | scatter partition lines at those values |
 | `Trend` | any value present → OLS trend line, labelled with its R² and p-value |
 | `Start`, `End`, `Milestone` | Gantt bars & milestone markers (numbers or day values) |
@@ -227,12 +227,12 @@ A series called `Error`, `Error+`, `Error-` or `Target` beside other series is r
 (stacked, clustered, line, area; `Target` in waterfalls too), so it does not appear as a series: name a series of your own
 otherwise (for example `Errors`).
 
-`gantt: { lanes?: "owner" }` — regroup tasks under one synthesized header per
+`gantt: { lanes?: "owner" }` — regroup tasks under one synthesised header per
 Owner (the middle part of an `Activity | Owner | Remark` category). Opt-in: a
 plan's row order is the plan, so nothing regroups on its own. A stable
 partition rather than a sort — rows keep their order inside a lane, unowned
 tasks stay together at the end under a header of their own (`Other`; a
-localized word goes in `labels: { other }`), so they are never read as the last
+localised word goes in `labels: { other }`), so they are never read as the last
 owner's tasks or counted by that owner's summary bar — and `After` is
 renumbered so the dependency arrows still join the same tasks.
 
@@ -274,12 +274,12 @@ Tukey 1.5×IQR fences with outliers drawn as dots — so a person called Max, or
 quarterly samples named `Q1`…`Q4`, stay observations.
 
 **Funnel**: one series of stage values (order ascending for a pyramid);
-centered bands with width ∝ value, conversion % vs the previous stage in
+centred bands with width ∝ value, conversion % vs the previous stage in
 the gaps, stage names on the left.
 
 **Waffle**: a 10×10 unit grid (1 cell = 1%), filling from the bottom-left.
 Categories are the parts (pie semantics, first series); shares round to
-whole cells by largest remainder and unassigned cells stay gray. The
+whole cells by largest remainder and unassigned cells stay grey. The
 denominator is the `100%=` row when present, else the value sum — except a
 single category ≤ 100 with no denominator, which reads as a literal
 percentage (`68` → 68 cells + a big "68%" beside the grid).
@@ -298,10 +298,10 @@ in datasheet (row) order with a trail and a direction arrowhead at each
 segment midpoint — a Gapminder-style path of one entity through the X/Y
 space over time. Order the categories chronologically.
 
-**Scatter/bubble continuous color** (a `Color` row): maps each point's numeric
-value onto a sequential color ramp and swaps the group chip legend for a
+**Scatter/bubble continuous colour** (a `Color` row): maps each point's numeric
+value onto a sequential colour ramp and swaps the group chip legend for a
 gradient legend with min/max labels. Encodes a third variable (or a fourth,
-on bubbles alongside `Size`). Supersedes `Group` coloring when both exist.
+on bubbles alongside `Size`). Supersedes `Group` colouring when both exist.
 
 **Smoothed lines** (`decorations.smooth`): draws smooth Catmull-Rom curves
 through the points instead of straight segments (sampled to a dense polyline
@@ -429,7 +429,7 @@ SVG/pptx, outlines in the live add-in (polygons have no freeform fill there).
 **Tilemap mini-glyphs** (`tilemap.glyph: "bars"`): with a multi-series
 datasheet (categories = regions, series = periods), each tile draws a mini bar
 chart of that region's values with a series legend, instead of a single value
-color. The legend wraps onto more rows when the names are wider than the chart,
+colour. The legend wraps onto more rows when the names are wider than the chart,
 and is left out when the room for it would cost the tiles their bars.
 
 **100% charts with negatives**: `stacked100` no longer clamps negatives — a
@@ -442,7 +442,7 @@ open centre.
 
 **Pareto** (`pareto: true` on a clustered/combo chart): sorts the categories by
 the (first non-line) series descending and overlays a computed "Cumulative %"
-line on a secondary axis — the 80/20 view; a localized name for the line goes in
+line on a secondary axis — the 80/20 view; a localised name for the line goes in
 `labels: { cumulative }` (the line and its axis read as percent whatever unit the bars
 carry). A `Target` or `Error` row is never the
 bar, wherever it is typed. Rewrites the chart into a combo.
@@ -478,7 +478,7 @@ them, negative opens a gap.
 
 **Slope chart**: `kind: "line"` + `decorations.slope: true` with (ideally)
 two categories — the before/after comparison. No value axis; vertical
-rails carry the two periods and every series gets a colored "Name value"
+rails carry the two periods and every series gets a coloured "Name value"
 label at both ends (labels de-overlap automatically).
 
 **Bar-of-pie** (`pie.breakout`): the listed category indices collapse into
@@ -495,7 +495,7 @@ low/high) are carried into every panel. `columns` overrides the grid
 
 **Cascade** (decomposition): each stage's bar is a subset of the previous
 one, top-aligned on one volume scale; the complement hangs as a muted
-labeled box at each split. Category syntax: `"Stage | Drop label | Group
+labelled box at each split. Category syntax: `"Stage | Drop label | Group
 header"` — part 2 captions the remainder of the split into this stage,
 consecutive stages sharing part 3 get one spanning header band.
 series[0] = kept counts per stage.
@@ -503,7 +503,7 @@ series[0] = kept counts per stage.
 **Radar**: categories = spokes (first at 12 o'clock, clockwise), series =
 translucent polygons; keep 5–10 spokes and ≤3 series. With no `scale` the rings
 follow the data from zero (or from the lowest negative value) up. **Heatmap**: series =
-rows, categories = columns; one global color scale (diverging through white
+rows, categories = columns; one global colour scale (diverging through white
 when the data spans zero). **Tilemap**: categories = region codes (US postal,
 ISO-2 for eu/europe, `UK` and `EL` read as GB and GR, or NA/LATAM/EU/MEA/SSA/CIS/SA/EA/SEA/OCE for world) —
 `us`, `eu` and `europe` are auto-detected from the codes when at least 90% of
@@ -512,7 +512,7 @@ auto-detected** (its macro codes collide with ISO-2): always set
 `map: "world"`. A pin that matches none of the codes gives way to the layout the
 codes name (US postal codes under `map: "europe"` draw the US grid); a pin that
 matches some of them stays. A set that matches no layout draws no tiles, only
-the hint "No recognized region codes — set map: …". A category that names no tile of
+the hint "No recognised region codes — set map: …". A category that names no tile of
 the grid drawn (including every one, under a `map` that matches none) is left out, and
 the render scripts say so on stderr, naming the first three and how many.
 
@@ -534,7 +534,7 @@ totals `#898781`. Override via `style.palette` or per-series `color`.
 ## Output
 
 `scripts/render-pptx.mjs` emits one 13.33×7.5in slide per config with the chart
-centered, every bar/label/line as a native PowerPoint shape, and exact pie
+centred, every bar/label/line as a native PowerPoint shape, and exact pie
 geometry (each wedge is a custom-geometry polygon sampled from the same polar
 maths as the preview; the OOXML pie preset is not used, so a wedge has no
 adjustment handles). The slide takes the chart's own `style.background`

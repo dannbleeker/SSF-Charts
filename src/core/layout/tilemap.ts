@@ -647,7 +647,7 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
       y: titleH + fs,
       w: cfg.width,
       h: fs * 1.5,
-      text: 'No recognized region codes — set map: "us" | "eu" | "europe" | "world"',
+      text: 'No recognised region codes — set map: "us" | "eu" | "europe" | "world"',
       fontSize: fs,
       color: style.mutedText,
       align: "center",

@@ -238,7 +238,7 @@ conventions, and every option.
 | Axis title, log scale, date-spaced line x-axis                                   | ✅                                                                                                                                          |
 | Difference arrows anchored to value lines, per-series CAGR                       | ✅                                                                                                                                          |
 | JSON automation (export/import/batch insert + `npm run render` CLI)              | ✅                                                                                                                                          |
-| Download the preview as SVG or PNG (for email / chat)                            | ✅ (overflow menu; PNG rasterized at 2×)                                                                                                    |
+| Download the preview as SVG or PNG (for email / chat)                            | ✅ (overflow menu; PNG rasterised at 2×)                                                                                                    |
 | Copy a shareable chart link (config in the URL hash)                             | ✅ (reopens the exact chart in the pane, in a browser)                                                                                      |
 | Datasheet undo/redo (Ctrl+Z / Ctrl+Y)                                            | ✅                                                                                                                                          |
 | Very dense charts auto-insert as a picture on the web (still editable)           | ✅ (past 105 shapes; **Explode** turns them back)                                                                                           |
@@ -346,6 +346,10 @@ lower floor _enlarges_ rather than narrows what Microsoft certifies, is in
 - **Re-editing**: select an inserted SSF chart on the slide and press
   **Edit selected chart** — the pane reloads its data and "Update chart"
   replaces it in place.
+
+## Third-party licences
+
+The published site bundles pptxgenjs, jszip and the libraries inside jszip; their licence notices are in [`third-party-notices.txt`](https://ssf-chart.struktureretsundfornuft.dk/third-party-notices.txt), written by the build.
 
 ## Disclaimer
 
