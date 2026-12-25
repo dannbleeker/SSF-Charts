@@ -10,7 +10,7 @@
 
 import { MAX_CATEGORIES, MAX_DATA_CELL_CHARS, MAX_SERIES } from "../core/chart";
 import { fromEuropeanNumber, rawCellValue } from "./cell-number";
-import { anyCase, CURRENCY_ABBREVIATIONS, ISO_CURRENCY_CODES } from "./currency-codes";
+import { anyCase, CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_CODES } from "./currency-codes";
 
 /**
  * A CLIPBOARD BLOCK READ AS QUOTED TSV, which is what Excel actually writes.
@@ -107,18 +107,19 @@ const WORDLIKE_CODES = new Set(
   "ALL ANG BAM BOB COP CUP DOP GEL KGS LAK MAD MNT MOP NAD PEN RON RUB SOS STN TOP TRY WST".split(" "),
 );
 /**
- * The words that may stand ahead of such a number as a currency. Any three capitals ("DKK", "TRY") match
- * through the pattern below. Listed here, read in ANY case ("dkk", "Dkk"), are the other ISO 4217 codes and
- * the abbreviations people actually write; the codes that are also words (WORDLIKE_CODES) are left out, so
+ * The ISO codes that may stand ahead of such a number as a currency. Any three capitals ("DKK", "TRY") match
+ * through the pattern below. Listed here, read in ANY case ("dkk", "Dkk"), are the other ISO 4217 codes (the abbreviations
+ * people write are `CURRENCY_ABBREVIATION_PATTERN`, shared with the reader); the codes that are also words (WORDLIKE_CODES) are left out, so
  * they match in capitals only. A whole list rather than "any short word", because "Week 1,5" and "Jan 5,3"
  * are a label and a value, and must still split.
  */
-const CURRENCY_WORDS = [...ISO_CURRENCY_CODES.filter((c) => !WORDLIKE_CODES.has(c)), ...CURRENCY_ABBREVIATIONS];
-const CURRENCY_PREFIX = [...CURRENCY_WORDS.map(anyCase), "[A-Z]{3}"].join("|");
+const CURRENCY_PREFIX = [...ISO_CURRENCY_CODES.filter((c) => !WORDLIKE_CODES.has(c)).map(anyCase), "[A-Z]{3}"].join(
+  "|",
+);
 const ONE_VALUE = new RegExp(
   // A currency sign, or a currency CODE or abbreviation ("DKK 1.234,50", "kr. 12,50", "Kč 12,50"), then the number, then
   // a unit ("3,5 kg", "1,234 units"). Not any short word: "Week 1,5" is a label and a value, and must split.
-  String.raw`^\s*(?:(?:${CURRENCY_PREFIX})\.?\s*|R\$\s*|[^\p{L}\p{N}\s,;]{1,3}\s*)?${COMMA_NUMBER}(?:\s*[^\p{N}\s,;][^\p{N},;]{0,15})?\s*$`,
+  String.raw`^\s*(?:(?:(?:${CURRENCY_PREFIX})\.?|${CURRENCY_ABBREVIATION_PATTERN})\s*|R\$\s*|[^\p{L}\p{N}\s,;]{1,3}\s*)?${COMMA_NUMBER}(?:\s*[^\p{N}\s,;][^\p{N},;]{0,15})?\s*$`,
   "u",
 );
 
