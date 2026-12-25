@@ -230,6 +230,9 @@ export const EN = {
     "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
   "Nothing was changed: the chart on the slide is as it was.":
     "Nothing was changed: the chart on the slide is as it was.",
+  "The chart on the slide is as it was.": "The chart on the slide is as it was.",
+  "Stopped — the chart on the slide is as it was.": "Stopped — the chart on the slide is as it was.",
+  "Stopped — nothing was changed.": "Stopped — nothing was changed.",
   "Stopped — nothing was changed: the chart on the slide is as it was.":
     "Stopped — nothing was changed: the chart on the slide is as it was.",
   "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press {control} again (or Undo).":

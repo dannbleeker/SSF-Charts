@@ -10,7 +10,7 @@ import { $, bootPane, sleep } from "./helpers/pane-boot";
  * restores it" over a slide that still holds the old chart. Update, Explode and Same Scale all reach the one redraw and the one note.
  *
  * The delete comes LAST, after the new chart is whole, so a Stop mid-redraw never follows a delete: the old chart is whole, the note
- * says nothing was changed, and no sentence says "removed" or offers an Undo. What a host that ignores delete() does at the delete of
+ * says the chart is as it was, and no sentence says "removed" or offers an Undo. What a host that ignores delete() does at the delete of
  * the old chart is run in `failed-redraw-unverified-delete-is-not-removed`.
  */
 afterEach(() => {
@@ -79,13 +79,13 @@ describe("a Stop mid-redraw on a host that ignores delete()", () => {
     ["Update of a grouped chart", false],
     ["Explode of a picture chart", true],
   ] as const)
-    it(`${what} says nothing was changed, and what of the half-drawn chart the host kept`, async () => {
+    it(`${what} says the old chart is as it was, and what of the half-drawn chart the host kept`, async () => {
       const { text, oldAnchor } = await stopMidRedraw(picture);
       expect(oldAnchor.deleted, "the old chart is on the slide whole").toBeFalsy();
       expect(text).toMatch(
         // CHANGED (patient delete reads, trace h2): the Stop ends the sweep's wait for a lagging listing, so the shapes the first read
         // still listed are "not confirmed removed" (may remain), not "could not be removed". Same shapes, weaker claim.
-        /^Stopped — nothing was changed: the chart on the slide is as it was\. Up to \d+ shapes? from the failed draw may remain on the slide \(PowerPoint did not confirm (it was|they were) removed\)\./,
+        /^Stopped — the chart on the slide is as it was\. Up to \d+ shapes? from the failed draw may remain on the slide \(PowerPoint did not confirm (it was|they were) removed\)\./,
       );
       expect(text).not.toMatch(/was removed and not redrawn/);
       expect(text).not.toMatch(/Undo \(Ctrl\+Z\) restores it\./);

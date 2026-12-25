@@ -71,13 +71,19 @@ export function sayRemains(err: unknown, sentence: string): void {
 export function untouchedSentences(err: unknown, stopped = false): string[] {
   const u = untouchedOf(err);
   if (!u) return [];
+  // With shapes of the failed draw beside it, only the chart is as it was: "nothing was changed" would deny the shapes.
+  const beside = !!(u.stayed || u.mayRemain);
   const said = [
     stopped
       ? // After a lead that says charts WERE changed ("Rescaled 1 of 3 charts."), this is about the chart it was drawing.
         stopLeadOf(err).length
         ? t("Stopped — the chart it was drawing is as it was.")
-        : t("Stopped — nothing was changed: the chart on the slide is as it was.")
-      : t("Nothing was changed: the chart on the slide is as it was."),
+        : beside
+          ? t("Stopped — the chart on the slide is as it was.")
+          : t("Stopped — nothing was changed: the chart on the slide is as it was.")
+      : beside
+        ? t("The chart on the slide is as it was.")
+        : t("Nothing was changed: the chart on the slide is as it was."),
   ];
   return [...said, ...failedDrawLeft(u)];
 }

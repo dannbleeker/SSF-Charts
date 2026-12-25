@@ -185,7 +185,7 @@ export async function warmCustomXmlSurface(): Promise<void> {
  * has somehow accumulated two styles reads here as carrying NONE, quietly, and
  * no branch in this function can tell that apart from an unbranded deck. The
  * test fake used to throw for that case and the claim was written from the fake.
- * `writeDeckStyle`'s delete-then-add is what keeps the state from arising.
+ * `writeDeckStyle` adding one part and deleting every other in the same sync is what keeps the state from arising.
  */
 export async function readDeckStyleWithReason(): Promise<{
   style: DeckStyle | null;

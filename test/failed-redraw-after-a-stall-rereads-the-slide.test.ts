@@ -96,7 +96,7 @@ describe("a redraw whose draw never answered after its delete did", () => {
       expect(anchorStillThere, "nothing deleted the old chart").toBe(true);
       expect(note).not.toMatch(/was removed and not redrawn/);
       expect(note).not.toMatch(UNDO);
-      expect(note).toMatch(/Nothing was changed: the chart on the slide is as it was\./);
+      expect(note).toMatch(/\. The chart on the slide is as it was\./);
       expect(note).toMatch(HELP);
     }, 60000);
 
