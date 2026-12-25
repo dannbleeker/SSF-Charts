@@ -119,9 +119,9 @@ const europeanNote = (n: number): [string, { n: number }] => [
 ];
 
 const NO_NUMBER_NOTE_ONE =
-  "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.";
+  "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).";
 const NO_NUMBER_NOTE_MANY =
-  "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.";
+  "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).";
 /** The note for `n` formulas that gave no number, as the `[message, params]` an `onNote` takes. */
 const noNumberNote = (n: number): [string, { n: number }] => [
   pluralKey(n, NO_NUMBER_NOTE_ONE, NO_NUMBER_NOTE_MANY),
