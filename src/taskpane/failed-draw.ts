@@ -464,9 +464,14 @@ export function shapesLeftIn(targets: LeftOfAChart[]): string {
   // A chart that carries both a count and "could not be counted" says it once (see `shapesLeftSentences`), apart from the rest.
   const counted = (x: (typeof targets)[number]) => (x.leftBehind ?? 0) + (x.leftKept ?? 0) > 0;
   const onOneChart = targets.filter((x) => x.leftBehindUnknown && !x.oldUnconfirmed && counted(x));
-  const merged = onOneChart.flatMap((x) =>
-    shapesLeftSentences({ leftBehind: x.leftBehind, leftKept: x.leftKept, leftBehindUnknown: true }),
-  );
+  // Said once for all of them, with the sum: the same sentence per chart would repeat itself.
+  const merged = onOneChart.length
+    ? shapesLeftSentences({
+        leftBehind: onOneChart.reduce((sum, x) => sum + (x.leftBehind ?? 0), 0),
+        leftKept: onOneChart.reduce((sum, x) => sum + (x.leftKept ?? 0), 0),
+        leftBehindUnknown: true,
+      })
+    : [];
   targets = targets.map((x) =>
     onOneChart.includes(x) ? { ...x, leftBehind: undefined, leftKept: undefined, leftBehindUnknown: undefined } : x,
   );
