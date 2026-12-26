@@ -39,7 +39,7 @@ import {
   splineSegments,
   type LineSeriesDraw,
 } from "./line-draw";
-import { separatePointLabels } from "./line-labels";
+import { separatePointLabels, separateSidewaysLabels } from "./line-labels";
 import { checkNodeBudget } from "../node-budget";
 import { layoutSlope, periodHeaderNodes, valueRange } from "./line-slope";
 
@@ -756,6 +756,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
     // rule here, because the categories run down the side.
     const divider = forecastDivider({ sideways: true, frame, centers }, decor.forecastFrom, style, n);
     if (divider) nodes.push(divider);
+    const pointMarks = new Map<string, number>();
     const lines: LineSeriesDraw = {
       cfg,
       style,
@@ -769,6 +770,8 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
         // `formatNumber(v)` whatever the pane's "Label content" said, so
         // rotating a chart silently discarded the setting.
         const text = pointLabelText(decor, v, s.name, data.categories[c], fmt);
+        const name = `label-${si}-${c}`;
+        pointMarks.set(name, pt.x);
         return {
           kind: "text",
           ...labelBesidePoint(pt.x, text, fs, 4, cfg.width, fs * 3),
@@ -778,7 +781,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
           fontSize: fs,
           color: style.text,
           valign: "middle",
-          name: `label-${si}-${c}`,
+          name,
         };
       },
       onPoint: (_si, c, pt) => {
@@ -786,6 +789,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
       },
     };
     data.series.forEach((s, si) => drawLineSeries(lines, s, si));
+    separateSidewaysLabels(nodes, pointMarks, fs, frame.x, cfg.width);
   }
 
   return {

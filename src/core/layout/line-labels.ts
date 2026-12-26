@@ -1,4 +1,5 @@
 import type { SceneNode, TextNode } from "../scene";
+import { textWidth } from "../scene";
 import { movedPointLabels, tightBox } from "../collide";
 
 type Box = ReturnType<typeof tightBox>;
@@ -161,5 +162,77 @@ export function separatePointLabels(
       placed.push(box);
     }
     inLineOrder(group);
+  }
+}
+
+/**
+ * `separatePointLabels` turned sideways: the lines' numbers of one category stand in one row, each beside its mark, so two
+ * values closer than a number is wide printed one on the other ("7076"). Per category, rightmost line first: a label that
+ * lands on one already placed, or on another line's marker, goes to the other side of its own point, or flush against a
+ * label placed there (never so far that it reads as another line's). Where none of those is clear it is dropped: two
+ * numbers on each other are not read at all, and one clear number is.
+ *
+ * `marks` maps a label's node name to the x of the point it names. Nodes are compacted in place.
+ */
+export function separateSidewaysLabels(
+  nodes: SceneNode[],
+  marks: ReadonlyMap<string, number>,
+  fs: number,
+  plotLeft: number,
+  canvasW: number,
+): void {
+  if (marks.size > MAX_LABELS) return;
+  const byCategory = new Map<string, TextNode[]>();
+  for (const n of nodes) {
+    if (n.kind !== "text" || !n.name || !marks.has(n.name)) continue;
+    const c = n.name.slice(n.name.lastIndexOf("-") + 1);
+    const group = byCategory.get(c);
+    if (group) group.push(n);
+    else byCategory.set(c, [n]);
+  }
+  const dropped = new Set<SceneNode>();
+  for (const group of byCategory.values()) {
+    if (group.length > MAX_SEPARATED) continue;
+    const markOf = (t: TextNode) => marks.get(t.name!)!;
+    group.sort((a, b) => markOf(b) - markOf(a));
+    const xs = group.map(markOf);
+    const placed: Box[] = [];
+    for (const label of group) {
+      const markX = markOf(label);
+      const ink = textWidth(label.text, label.fontSize, label.bold);
+      const homeX = label.align === "left" ? label.x : label.x + label.w - ink;
+      const home = { ...tightBox(label), x: homeX, w: ink };
+      const others = xs.filter((x) => Math.abs(x - markX) > 0.5);
+      // On another line's marker, or past one: a number beyond a mark reads as that line's.
+      const struckByMark = (b: Box) =>
+        others.some((x) => (b.x < x + MARK_R && b.x + b.w > x - MARK_R) || (x - markX) * (x - (b.x + b.w / 2)) < 0);
+      const clear = (b: Box) =>
+        b.x >= 0 && b.x + b.w <= canvasW && !placed.some((o) => overlap(b, o)) && !struckByMark(b);
+      let box = home;
+      if (!clear(home)) {
+        const reach = fs * MAX_TRAVEL + placed.length * ink;
+        // Its own point's other side first, then flush against what stands there, nearest its point first.
+        const flush = placed
+          .flatMap((o) => [o.x - AIR - ink, o.x + o.w + AIR])
+          .sort((p, q) => Math.abs(p - markX) - Math.abs(q - markX));
+        const spots = [markX - 4 - ink, ...flush].filter(
+          (x) => x >= plotLeft - 1 && Math.abs(x - homeX) <= reach + ink,
+        );
+        const found = spots.map((x) => ({ ...home, x })).find(clear);
+        if (found) {
+          box = found;
+          label.x = found.x;
+          label.w = ink + 4;
+          label.align = "left";
+          movedPointLabels.add(label);
+        } else dropped.add(label);
+      }
+      if (!dropped.has(label)) placed.push(box);
+    }
+  }
+  if (dropped.size) {
+    let k = 0;
+    for (const n of nodes) if (!dropped.has(n)) nodes[k++] = n;
+    nodes.length = k;
   }
 }
