@@ -92,7 +92,7 @@ PowerPoint. Every live result so far comes from one test browser, one account an
 **27. Design calls.**
 
 - `contrastInk` (white or dark text on a fill) switches at 0.35. Some fills get white text at under 3:1, such as `#1baf7a` at 2.82.
-  Recommended: go dark only where white falls under 3:1 (luminance 0.30 or less). It is one constant and a new set of snapshots.
+  Recommended: go dark only where white falls under 3:1 (luminance above 0.30). It is one constant and a new set of snapshots.
 - On a transparent chart the axis break hides nothing, so only its two zigzag lines mark the cut. Accept it, fill the band white, or split
   the bars around the gap (the proper fix). `candlestick` fills a rising body with the background for the same reason.
 - Pane borders and grid hairlines are under 3:1 contrast in both themes.
@@ -100,6 +100,9 @@ PowerPoint. Every live result so far comes from one test browser, one account an
 - With "Category + %", a Pareto's line points show the category and not the cumulative share. That is the line chart's rule.
 - A Pareto's first line marker and its "48%" sit on the first bar's own number when that bar's share is near half of the value axis. A value
   axis that ends at the total would start the line at the bar's top, as textbooks draw it, and lower every bar. Recommended after launch.
+- Automatic decimals print one decimal when the largest value is under ten, also where every value is whole: 3, 6 and 8 incidents read
+  "3.0", "6.0" and "8.0". Decimals 0 fixes it by hand. Recommended after launch: no decimal where all values are whole, which changes
+  charts people already have.
 
 **28. The value-axis unit.** Since round 82 the plot gives the unit a line of its own over the top number, while the plot keeps half the
 chart's height. What is left is charts too low for that, and long units: the unit is cut at 40% of the width and yields to the title. The
@@ -129,8 +132,7 @@ on one line where two lines of a readable size would fit. Not built.
 
 **34. Scatter.** `spreadCap` works out the ticks a second time instead of taking the layout's. The bubble size key is fitted against
 `chromeTop` where the other legends use `legendTop`. The trajectory joins the undisplaced points when `scatter.spread` has moved the
-markers. No gate sees that one: a fix needs a showcase chart with both options on. A point near the end of the trend line can have its name stand
-against the R² note (round 62, a nit): two points more air put the note across the line, so the note needs another place.
+markers. No gate sees that one: a fix needs a showcase chart with both options on.
 
 **35. Skill-made charts.** Their first edit in the add-in is a full redraw. Stamping the fingerprint was built and held back on purpose:
 members are matched by position, and a skill file's shapes have no names to check, so a reordered group could get text on the wrong bar.
@@ -231,6 +233,10 @@ domain (item 43). Deferred until after launch.
 - **Sankey, chord, arc, ridgeline and stream graphs.** They need curves, and few decks want them.
 - **A combo's point number clear of its own line on a small chart.** At 320 x 200 with a target row and a footnote a number can stand on the line it
   belongs to. Making the line an obstacle was tried in round 72: it pushed other numbers onto text, because there is no room left.
+- **A breakout pie's dashed line through a label with no room above it.** A label it crosses moves away from the bar, up to four lines. On a small chart
+  with a slice beside "Other" and another label over it there is nowhere to go, and the label stays by its slice.
+- **A combo's point number clear of a column's top edge.** Where a point stands just under the top of a column, its number crosses the edge. Lifted over
+  the edge it would stand where the column's own number does and read as that, so it stays by its point.
 - **Pictograms with icon libraries.** Waffle covers the need.
 - **Histogram as a kind.** It is `clustered` with `gapWidth: 0`. Only sorting raw samples into bins is missing.
 - **Choropleth maps, 3D charts and drill-down.** Out of scope, see `CLAUDE.md`.

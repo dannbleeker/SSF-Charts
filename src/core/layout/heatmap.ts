@@ -886,12 +886,13 @@ function monthNodes(
   // named for the month of its first day IN RANGE: its Monday can fall in the
   // month before the data starts (a Jan-Dec calendar's first column begins on
   // 29 December), which labelled it "Dec".
-  const monthLabels: { w: number; text: string }[] = [];
+  const monthLabels: { w: number; month: string; year: number }[] = [];
   let lastMonth = -1;
   for (let w = 0; w < nWeeks; w++) {
-    const mon = new Date(Math.max(minDay, weekStart + w * 7) * 86400000).getUTCMonth();
+    const at = new Date(Math.max(minDay, weekStart + w * 7) * 86400000);
+    const mon = at.getUTCMonth();
     if (mon !== lastMonth) {
-      monthLabels.push({ w, text: MONTHS[mon] });
+      monthLabels.push({ w, month: MONTHS[mon], year: at.getUTCFullYear() });
       lastMonth = mon;
     }
   }
@@ -899,25 +900,31 @@ function monthNodes(
   // names, which were printed through each other. Print every k-th, the smallest
   // k at which each printed name's measured ink clears the next one printed.
   const monthFs = fs * 0.85;
+  // Over several years the first name printed in each carries its year: "Jan" four times over said nothing of which.
+  const years = monthLabels.length > 0 && monthLabels[0].year !== monthLabels[monthLabels.length - 1].year;
+  const textAt = (i: number, k: number) => {
+    const { month, year } = monthLabels[i];
+    return years && year !== monthLabels[i - k]?.year ? `${month} ${year}` : month;
+  };
   const monthGap = fs * 0.3;
   const monthsClear = (k: number): boolean => {
     for (let i = k; i < monthLabels.length; i += k) {
       const a = monthLabels[i - k];
-      if ((a.w - monthLabels[i].w) * cell + textWidth(a.text, monthFs) + monthGap > 0) return false;
+      if ((a.w - monthLabels[i].w) * cell + textWidth(textAt(i - k, k), monthFs) + monthGap > 0) return false;
     }
     return true;
   };
   let monthStep = 1;
   while (monthStep < monthLabels.length && !monthsClear(monthStep)) monthStep++;
   for (let i = 0; i < monthLabels.length; i += monthStep) {
-    const { w, text } = monthLabels[i];
+    const { w } = monthLabels[i];
     nodes.push({
       kind: "text",
       x: gridX + w * cell,
       y: titleH,
       w: cell * 5,
       h: monthH,
-      text,
+      text: textAt(i, monthStep),
       fontSize: monthFs,
       color: style.mutedText,
       align: "left",
@@ -973,9 +980,10 @@ function calendarLayout(
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
-  // Weekday labels (every other row to reduce clutter).
+  // Weekday labels: every other row to reduce clutter, further apart where the rows are thin, none where even the first and last touch.
+  const wdStep = [2, 4, 6].find((k) => k * cell >= fs * 0.8 * 1.15) ?? 7;
   for (let r = 0; r < 7; r++) {
-    if (r % 2 === 0) {
+    if (r % wdStep === 0 && wdStep < 7) {
       nodes.push({
         kind: "text",
         x: 0,

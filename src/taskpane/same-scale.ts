@@ -18,10 +18,10 @@ import {
   type UpdatedTargets,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
-import { tooDeep } from "./config-check";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
 import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
 import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
+import { rescaleHeld } from "./history";
 import { t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
 import { state } from "./pane-state";
@@ -125,7 +125,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
       // A chart that could never be built is left out before anything walks it. It used to stay in `parsed`, so
       // `rescaleCharts` built every scene, this one threw, and every other scene was built a second time: one forged
       // tag doubled the build of a deck at the budget.
-      if (tooDeep(cfg) || !isBuildable(cfg)) {
+      if (!isBuildable(cfg)) {
         undrawable.push(tagName(cfg));
         continue;
       }
@@ -888,8 +888,10 @@ function followRescale(
   // let go of below, which answers why.
   rescaled.forEach((c, k) => {
     const to = applied.perItem[k];
-    if (to && !to.lost) followTarget(c.target, to);
-    else if (to && !sameChart(c.target, state.editTarget)) dropTarget(c.target);
+    if (to && !to.lost) {
+      followTarget(c.target, to);
+      rescaleHeld(to, c.was, c.cfg.scale);
+    } else if (to && !sameChart(c.target, state.editTarget)) dropTarget(c.target);
   });
   const i = rescaled.findIndex((c) => sameChart(c.target, state.editTarget));
   if (i < 0) return undefined;

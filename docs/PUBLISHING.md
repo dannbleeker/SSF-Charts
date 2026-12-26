@@ -937,7 +937,7 @@ returns 200. What follows is what those gates do not look at.
 Privacy and terms pages are live, specific and accurate — they disclose hosting
 logs and the Office.js CDN, and the "your data never leaves your device" claim
 holds: the shipped code contains exactly **one** network call,
-`fetch("/build.json")`, same-origin, sending nothing. The 300×300 store logo
+`fetch("/build.json")`, same-origin, sending nothing but the time (against a cached copy). The 300×300 store logo
 exists at the right dimensions. User-facing language is clean — 94 `note()`
 calls and 121 catalogue entries with no internal vocabulary leaking.
 

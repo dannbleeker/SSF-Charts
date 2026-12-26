@@ -128,11 +128,37 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
 
+  const bandW = (v: number) => Math.max(2, (v / vMax) * plot.w);
+  const said = (c: number, d: Decorations) => {
+    const text = stageLabel(cfg, d, fmt, raw[c] as number, values[0], c);
+    const ink = textWidth(text, labelFs, true);
+    const w = bandW(values[c]);
+    return {
+      text,
+      w: ink + 6,
+      inside: w >= ink + 8 && bandH >= labelFs * 1.3,
+      outside: cx + w / 2 + 4 + ink + 6 <= cfg.width,
+    };
+  };
+  // The number is what the label is for: where the whole does not fit, the names go before a number is cut. On every stage at once:
+  // a chart that named some of its stages and not others read as a mistake.
+  const numbers = Array.isArray(decor.labelContent)
+    ? decor.labelContent.filter((p) => p !== "category" && p !== "series")
+    : [];
+  const cramped = (c: number) => {
+    const at = said(c, decor);
+    return !at.inside && !at.outside;
+  };
+  const shown =
+    numbers.length && labelFs > 0 && raw.some((v, c) => v !== null && cramped(c))
+      ? { ...decor, labelContent: numbers }
+      : decor;
+
   const columnTop: number[] = [];
   values.forEach((v, c) => {
     const y = plot.y + c * (bandH + gap);
     columnTop.push(y);
-    const w = Math.max(2, (v / vMax) * plot.w);
+    const w = bandW(v);
     const fill = seriesColor(style, c, data.series[0]?.colors?.[c]);
     nodes.push({ kind: "rect", x: cx - w / 2, y, w, h: bandH, fill, name: `stage-${c}` });
 
@@ -155,8 +181,6 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     // both reach here as 0 and the label states it as measured. No value, no label
     // — which is what clustered and line have always done.
     if (decor.segmentLabels && labelFs > 0 && raw[c] !== null) {
-      const label = stageLabel(cfg, decor, fmt, raw[c] as number, values[0], c);
-      const labelW = textWidth(label, labelFs, true) + 6;
       // Outside means to the RIGHT of the band, and the widest band already
       // reaches the edge of the plot — so on a large font there is no room out
       // there and the label was drawn past the frame. `stage-value-0` landed at
@@ -168,9 +192,9 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
       // the label goes inside after all: the band that cannot fit a label beside
       // it is the WIDEST one, which is exactly the band with the most room in
       // it. A cramped label on the bar beats a missing number.
-      const roomOutside = cx + w / 2 + 4 + labelW <= cfg.width;
-      const fitsInside = w >= textWidth(label, labelFs, true) + 8 && bandH >= labelFs * 1.3;
-      const inside = fitsInside || !roomOutside;
+      const at = said(c, shown);
+      const { text: label, w: labelW } = at;
+      const inside = at.inside || !at.outside;
       if (label)
         nodes.push({
           kind: "text",
@@ -243,7 +267,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     nodes,
     anchors: {
       categoryX: values.map(() => cx),
-      categoryWidth: values.map((v) => Math.max(2, (v / vMax) * plot.w)),
+      categoryWidth: values.map(bandW),
       columnTop,
       columnValue: values,
       baselineY: plot.y + plot.h,

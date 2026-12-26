@@ -151,7 +151,7 @@ const INDEX_HOLES = new Set([
   "m.slices[i].c",
   "name",
   "names[i]",
-  "order[placed.index]",
+  "order[at.index]",
   "pts[i + 1].c",
   "r",
   "r.i",
@@ -165,6 +165,7 @@ const INDEX_HOLES = new Set([
   "suffix",
   "w",
   'side === 0 ? "l" : "r"',
+  "parent",
 ]);
 
 /** Every kebab-case literal in src/core and every template with a hole, with where it is. */

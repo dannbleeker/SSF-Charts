@@ -1768,7 +1768,11 @@ function widenScaleForMarks(
   const ticks = niceTicks(ext.min, ext.max, 5, tickStepFloor(cfg.numberFormat));
   return {
     ...cfg,
-    scale: { ...cfg.scale, min: cfg.scale?.min ?? ticks[0], max: cfg.scale?.max ?? ticks[ticks.length - 1] },
+    scale: {
+      ...cfg.scale,
+      min: cfg.scale?.min ?? ext.logMin ?? ticks[0],
+      max: cfg.scale?.max ?? ticks[ticks.length - 1],
+    },
   };
 }
 
@@ -2312,15 +2316,16 @@ function whiskerAnchors(cfg: ChartConfig): number[] | null {
   }
 }
 
-/** The lowest and highest end of any whisker, or null where there is none or the anchors are unknown. */
+/** The lowest and highest end of any whisker and the lowest above zero (Infinity for none: all a logarithmic axis can show), or null where there is none or the anchors are unknown. */
 function whiskerReach(
   cfg: ChartConfig,
   errors: { plus: (number | null)[]; minus: (number | null)[] } | null,
-): { min: number; max: number } | null {
+): { min: number; max: number; above: number } | null {
   const anchors = errors ? whiskerAnchors(cfg) : null;
   if (!errors || !anchors) return null;
   let min = Infinity;
   let max = -Infinity;
+  let above = Infinity;
   anchors.forEach((v, c) => {
     const plus = errors.plus[c];
     const minus = errors.minus[c];
@@ -2328,9 +2333,10 @@ function whiskerReach(
     const lo = v - Math.max(0, minus ?? 0);
     const hi = v + Math.max(0, plus ?? 0);
     if (Number.isFinite(lo)) min = Math.min(min, lo);
+    if (lo > 0) above = Math.min(above, lo);
     if (Number.isFinite(hi)) max = Math.max(max, hi);
   });
-  return { min, max };
+  return { min, max, above };
 }
 
 /**
@@ -2378,7 +2384,7 @@ function widenForAnatomy(
   };
   if (drawsLogAxis(cfg)) {
     const values = cfg.data.series.flatMap((s) => nums(s.values));
-    extent.logMin = decadeUnder(logFloor([...values, ...targetVals, ...lineVals], 0));
+    extent.logMin = decadeUnder(logFloor([...values, ...targetVals, ...lineVals, reach?.above ?? Infinity], 0));
   }
   return extent;
 }

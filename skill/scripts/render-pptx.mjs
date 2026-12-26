@@ -383,6 +383,7 @@ function kindHint(known, kind) {
     const hit = known.includes(w) ? [w] : KIND_ALIASES.get(w);
     if (hit) return `"${hit[0]}"${hit[1] ? ` with ${hit[1]}` : ""}`;
   }
+  if (singular.length > 40) return null;
   const near = known
     .map((k) => [k, editDistance(k, singular)])
     .sort((x, y) => x[1] - y[1])
@@ -428,11 +429,14 @@ function valueCells(cfg) {
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
   const categories = Array.isArray(data.categories) ? data.categories.slice(0, 4096) : [];
   const locale = typeof cfg.numberFormat?.locale === "string" ? cfg.numberFormat.locale : undefined;
-  const series = Array.isArray(data.series) ? data.series.slice(0, 256) : [];
+  // One series written without its list, or text, is one that cannot be read, and not a chart with none.
+  const loose = data.series != null && !Array.isArray(data.series);
+  const series = loose ? [data.series] : (data.series ?? []).slice(0, 256);
   const seen = {
     read: 0,
     blank: 0,
     first: null,
+    dates: false,
     series: series.length,
     names: [],
     need: { read: 0, blank: 0, first: null },
@@ -448,10 +452,11 @@ function valueCells(cfg) {
   series.forEach((s, si) => {
     const where = `series ${si + 1}`;
     if (s == null) return;
-    if (typeof s !== "object" || Array.isArray(s)) {
+    if (loose || typeof s !== "object" || Array.isArray(s)) {
       const missing = Math.max(1, categories.length);
       seen.blank += missing;
-      seen.first ??= `${quote(s)} (a series must be an object with name and values), ${where}`;
+      const must = loose ? '"series" must be a list, [{...}]' : "a series must be an object with name and values";
+      seen.first ??= `${quote(s)} (${must}), ${where}`;
       return;
     }
     const name = typeof s.name === "string" ? s.name.trim() : "";
@@ -469,7 +474,9 @@ function valueCells(cfg) {
     for (let c = 0; c < categories.length; c++) {
       const v = s.values[c];
       if (v == null) continue;
-      const ok = DATE_ROW.test(name) && typeof v === "string" ? parseDateToken(v, locale) != null : readsAsNumber(v);
+      const date = DATE_ROW.test(name) && typeof v === "string";
+      const ok = date ? parseDateToken(v, locale) != null : readsAsNumber(v);
+      if (date && !ok) seen.dates = true;
       add(seen, ok, quote(v), place(c));
       if (needed) add(seen.need, ok, quote(v), place(c));
     }
@@ -484,9 +491,14 @@ function valueCells(cfg) {
 function valueProblem(cfg) {
   const seen = valueCells(cfg);
   if (!seen) return {};
-  const HOW = 'numbers go in as numbers (35, not "35%"; 1234, not "1,234"), and null is the deliberate blank';
+  const named = cfg.data.categories;
+  if (named != null && !Array.isArray(named))
+    return {
+      fatal: `"categories" is ${quoted(named, 40)}, not a list — write it as a list of strings such as ["Q1", "Q2"]`,
+    };
+  const HOW = `${seen.dates ? 'dates go in as ISO dates ("2026-01-15"; "1/5/2026" can be read two ways), ' : ""}numbers go in as numbers (35, not "35%"; 1234, not "1,234"), and null is the deliberate blank`;
   const cells = (n) => `${n} value cell${n === 1 ? "" : "s"}`;
-  if (cfg.kind === "gantt" && seen.series > 0) {
+  if (cfg.kind === "gantt" && seen.series > 0 && Array.isArray(cfg.data.series)) {
     const { need } = seen;
     if (!seen.names.some((n) => GANTT_NEEDS.test(n)))
       return {

@@ -356,7 +356,12 @@ const BAD = "#d03b3b";
  *   "[up] +14%" / "[down] -3%" / "[flat] 0%"
  *   "[good] on track" / "[bad] at risk"
  */
-function parseCell(raw: string): { text: string; harvey?: number; trend?: "up" | "down" | "flat"; color?: string } {
+export function parseCell(raw: string): {
+  text: string;
+  harvey?: number;
+  trend?: "up" | "down" | "flat";
+  color?: string;
+} {
   // Coerced for the same reason `xmlText` and `textWidth` are: `cells` is typed
   // `string[][]` and arrives as JSON — from the skill's caller, from a template,
   // from the pane's datasheet. A cell holding the NUMBER 2024 is not exotic, it

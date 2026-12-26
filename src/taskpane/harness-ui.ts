@@ -574,7 +574,6 @@ async function insertDemoDeckAsFile(items: { scene: Scene; title: string; config
       };
     }
     added = after - before;
-    if (added <= 0) return null;
   }
   if (added <= 0) return null;
 

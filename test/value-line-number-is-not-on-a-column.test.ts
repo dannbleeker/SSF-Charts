@@ -96,6 +96,23 @@ describe("a value line's number is readable", () => {
     }
   });
 
+  it("steps clear of the first point's number on a line chart", () => {
+    const { nodes } = buildChart({
+      kind: "line",
+      width: 320,
+      height: 220,
+      data: {
+        categories: ["J", "F", "M", "A", "M", "J"],
+        series: [{ name: "S", values: [942, 521, 562, 517, 838, 597] }],
+      },
+      decorations: { valueAxis: true, segmentLabels: true, ...line(950) },
+    } as ChartConfig);
+    const number = tightBox(label(nodes));
+    const texts = nodes.filter((n): n is TextNode => n.kind === "text" && n.name !== "value-line-label-0");
+    expect(texts.map((t) => t.text)).toContain("942");
+    expect(texts.filter((t) => overlaps(tightBox(t), number)).map((t) => t.text)).toEqual([]);
+  });
+
   it.each([
     [640, 360, 12],
     [960, 540, 18],

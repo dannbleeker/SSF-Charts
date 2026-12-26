@@ -14,7 +14,7 @@ on:
         required: true
 
 jobs:
-  # TWO JOBS: `npm ci` and the build run dependency code, so `release` holds only
+  # TWO JOBS: the build runs dependency code, so `release` holds only
   # `contents: read` and no persisted token; `publish` can write releases and
   # checks nothing out. Job id `release` is kept for the name of the check.
   release:
@@ -44,7 +44,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run skill
       - run: npm run showcase

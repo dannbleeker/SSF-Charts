@@ -16,7 +16,7 @@ import {
 import { seriesColor } from "../style";
 import type { LayoutResult } from "./column";
 import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS } from "./frame";
-import { lerpColor, zoneFill } from "../color";
+import { contrastRatio, lerpColor, zoneFill } from "../color";
 import { maxOf, minOf, pushAll } from "../agg";
 
 /** A plot rectangle in points — the shape `fitPlot` returns. */
@@ -713,48 +713,38 @@ interface RowEnv {
   width: number;
 }
 
-/** A section header row: bold label, light band, no bar — and optionally the auto-summary bar over its children. */
-function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
-  const { rows, geo, scale, style, decor, width } = env;
-  const { slotH, barH, rowFs } = geo;
-  const { starts, ends, milestones, isHeader } = rows;
+/** The light band behind a section header row. */
+function sectionBandNodes({ geo, style, width }: RowEnv, c: number, cy: number): SceneNode[] {
+  const { slotH } = geo;
   // The band is the slot less a point of air either side; a slot under two points
   // has no room for one (the height went negative), and a header with no band is
   // still a header: its bold name and summary bar say so.
-  const nodes: SceneNode[] =
-    slotH > 2
-      ? [
-          {
-            kind: "rect",
-            x: 0,
-            y: cy - slotH / 2 + 1,
-            w: width,
-            h: slotH - 2,
-            fill: zoneFill(style.background, "#f0efec"),
-            name: `section-${c}`,
-          },
-        ]
-      : [];
-  if (rowFs > 0)
-    nodes.push({
-      kind: "text",
-      x: 0,
-      y: cy - rowFs * 0.75,
-      w: width,
-      h: rowFs * 1.5,
-      text: rows.acts[c],
-      fontSize: rowFs,
-      bold: true,
-      color: style.text,
-      align: "left",
-      valign: "middle",
-      name: `category-${c}`,
-    });
+  return slotH > 2
+    ? [
+        {
+          kind: "rect",
+          x: 0,
+          y: cy - slotH / 2 + 1,
+          w: width,
+          h: slotH - 2,
+          fill: zoneFill(style.background, "#f0efec"),
+          name: `section-${c}`,
+        },
+      ]
+    : [];
+}
+
+/** A section header row: bold label, no bar — and optionally the auto-summary bar over its children. */
+function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
+  const { rows, geo, scale, style, decor, width } = env;
+  const { barH, rowFs } = geo;
+  const { starts, ends, milestones, isHeader } = rows;
+  const nodes: SceneNode[] = [];
   // Auto-summary bar: span min(start)→max(end) of the child activities
   // (the rows below this header up to the next header), with end caps.
+  let s = Infinity;
+  let e = -Infinity;
   if (decor.summaryBars) {
-    let s = Infinity;
-    let e = -Infinity;
     for (let k = c + 1; k < isHeader.length && !isHeader[k]; k++) {
       for (const v of [starts[k], ends[k], milestones[k]]) {
         if (v != null) {
@@ -763,42 +753,59 @@ function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
         }
       }
     }
-    if (e > s) {
-      const x1 = scale.toX(s);
-      const x2 = scale.toX(e);
-      const sbH = barH * 0.4;
-      nodes.push(
-        {
-          kind: "rect",
-          x: x1,
-          y: cy - sbH / 2,
-          w: Math.max(x2 - x1, scale.minW),
-          h: sbH,
-          fill: style.text,
-          name: `summary-${c}`,
-        },
-        {
-          kind: "line",
-          x1,
-          y1: cy - sbH / 2,
-          x2: x1,
-          y2: cy + sbH * 1.4,
-          stroke: style.text,
-          strokeWidth: 1.25,
-          name: `summary-cap-a-${c}`,
-        },
-        {
-          kind: "line",
-          x1: x2,
-          y1: cy - sbH / 2,
-          x2,
-          y2: cy + sbH * 1.4,
-          stroke: style.text,
-          strokeWidth: 1.25,
-          name: `summary-cap-b-${c}`,
-        },
-      );
-    }
+  }
+  const bar = e > s;
+  if (rowFs > 0)
+    nodes.push({
+      kind: "text",
+      x: 0,
+      y: cy - rowFs * 0.75,
+      w: width,
+      h: rowFs * 1.5,
+      // It ends before the summary bar, which struck a long one.
+      text: bar ? clipToWidth(rows.acts[c], rowFs, scale.toX(s) - 4, true) : rows.acts[c],
+      fontSize: rowFs,
+      bold: true,
+      color: style.text,
+      align: "left",
+      valign: "middle",
+      name: `category-${c}`,
+    });
+  if (bar) {
+    const x1 = scale.toX(s);
+    const x2 = scale.toX(e);
+    const sbH = barH * 0.4;
+    nodes.push(
+      {
+        kind: "rect",
+        x: x1,
+        y: cy - sbH / 2,
+        w: Math.max(x2 - x1, scale.minW),
+        h: sbH,
+        fill: style.text,
+        name: `summary-${c}`,
+      },
+      {
+        kind: "line",
+        x1,
+        y1: cy - sbH / 2,
+        x2: x1,
+        y2: cy + sbH * 1.4,
+        stroke: style.text,
+        strokeWidth: 1.25,
+        name: `summary-cap-a-${c}`,
+      },
+      {
+        kind: "line",
+        x1: x2,
+        y1: cy - sbH / 2,
+        x2,
+        y2: cy + sbH * 1.4,
+        stroke: style.text,
+        strokeWidth: 1.25,
+        name: `summary-cap-b-${c}`,
+      },
+    );
   }
   return nodes;
 }
@@ -878,6 +885,15 @@ function taskLabelNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   return nodes;
 }
 
+/** The ink of a bar's label: the bar's own, the done part's where it stands on that alone, else the one that reads on both. */
+function labelInk(bar: string, done: string, doneTo: number, x: number, w: number): string {
+  if (x >= doneTo) return contrastInk(bar);
+  if (x + w <= doneTo) return contrastInk(done);
+  const worst = (ink: string) => Math.min(contrastRatio(ink, bar), contrastRatio(ink, done));
+  const [a, b] = [contrastInk(bar), contrastInk(done)];
+  return worst(b) > worst(a) ? b : a;
+}
+
 /** A task's marks on the timeline: the baseline ghost, the bar with its progress fill and span label, and the milestone. */
 function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const { rows, geo, scale, spanLabel, critical, style, decor } = env;
@@ -930,6 +946,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
     // what it promises. Blending toward the text ink darkens it on a light
     // canvas and brightens it on a dark one, always in the bar's own hue.
     const pct = rows.completes[c];
+    const doneFill = lerpColor(barFill, style.text, 0.35);
     if (pct != null && pct > 0) {
       nodes.push({
         kind: "rect",
@@ -937,7 +954,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
         y: cy - barH / 2,
         w: bw * pct,
         h: barH,
-        fill: lerpColor(barFill, style.text, 0.35),
+        fill: doneFill,
         name: `progress-${c}`,
       });
     }
@@ -950,6 +967,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
       const left = onBar ? Math.max(0, dot.from - bx) : bw;
       const right = onBar ? Math.max(0, bx + bw - dot.to) : 0;
       const free = left >= right ? { x: bx, w: left } : { x: bx + bw - right, w: right };
+      const labelW = textWidth(label, smallRowFs);
       if (free.w >= textWidth(label, style.fontSize * 0.9) + 4 && smallRowFs > 0) {
         nodes.push({
           kind: "text",
@@ -959,9 +977,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
           h: rowFs * 1.4,
           text: label,
           fontSize: smallRowFs,
-          // Ink chosen for the bar it sits on, like every other in-shape
-          // label: white vanished on a light palette colour.
-          color: contrastInk(barFill),
+          color: labelInk(barFill, doneFill, bx + bw * (pct ?? 0), free.x + (free.w - labelW) / 2, labelW),
           align: "center",
           valign: "middle",
           name: `bar-label-${c}`,
@@ -1195,8 +1211,13 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // Pushed one by one throughout: a spread of a data-sized array overflows the call stack.
   for (const n of timelineHeaderNodes(span, scale.toX, tickLabel, geo, style, cfg.width)) nodes.push(n);
 
-  // Behind the bars too: over them it struck their dates.
+  rows.isHeader.forEach((header, c) => {
+    if (header) pushAll(nodes, sectionBandNodes(env, c, plot.y + slotH * (c + 0.5)));
+  });
+  // Behind the bars too, both: over them they struck their dates. The arrows' heads are drawn last, on top of a milestone.
   pushAll(nodes, todayNodes(rows.today, span, scale.toX, plot, style));
+  const dependencies = dependencyNodes(env, predOf);
+  for (const n of dependencies) if (n.kind === "line") nodes.push(n);
 
   const columnTop: number[] = [];
   data.categories.forEach((_, c) => {
@@ -1205,7 +1226,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     for (const n of rows.isHeader[c] ? sectionRowNodes(env, c, cy) : taskRowNodes(env, c, cy)) nodes.push(n);
   });
   for (const n of gutterColumnNodes(env)) nodes.push(n);
-  for (const n of dependencyNodes(env, predOf)) nodes.push(n);
+  for (const n of dependencies) if (n.kind !== "line") nodes.push(n);
   return {
     nodes,
     anchors: {

@@ -1,6 +1,14 @@
 import type { ChartConfig, ChartStyle, Decorations, MarkerSymbol, NumberFormat } from "../types";
 import { arrowheadFits, markerScale, markerSymbolOf } from "../geometry";
-import { extraLinesHeight, lineCount, textWidth, type RectNode, type SceneNode, type TextNode } from "../scene";
+import {
+  extraLinesHeight,
+  lineCount,
+  textWidth,
+  type LineNode,
+  type RectNode,
+  type SceneNode,
+  type TextNode,
+} from "../scene";
 import { tightBox } from "../collide";
 import { BoxHash, gridCellRobust } from "../grid";
 import {
@@ -16,8 +24,9 @@ import {
   resolveAxisFormat,
   trendStats,
 } from "../format";
-import { placeLabels, type Box, type LabelRequest } from "../labels";
+import { placeLabels, type Box, type LabelRequest, type PlacedLabel } from "../labels";
 import { nodeObstacles, pickKeyCorner, type KeyCircle, type KeyFootprint, type KeyObstacles } from "./scatter-key";
+import { lineMeetsBox } from "./line-labels";
 import { spreadAlongAxis } from "../spread";
 import { PALETTE, paletteColor } from "../style";
 import { lerpColor, sequentialScale, zoneFill } from "../color";
@@ -1858,6 +1867,23 @@ function markNodes(
   return { nodes, boxes };
 }
 
+/** A line as the small boxes along it, some air included, so that a slanted one covers its own stroke and not the plot. */
+function alongLine(l: LineNode, fs: number): Box[] {
+  const [dx, dy] = [l.x2 - l.x1, l.y2 - l.y1];
+  const n = dx && dy ? Math.max(1, Math.ceil(Math.hypot(dx, dy) / Math.max(2, fs / 2))) : 1;
+  const air = dx && dy ? 1 : 3;
+  return Array.from({ length: n }, (_, i) => {
+    const [x, y] = [l.x1 + (dx * i) / n, l.y1 + (dy * i) / n];
+    const [ex, ey] = [l.x1 + (dx * (i + 1)) / n, l.y1 + (dy * (i + 1)) / n];
+    return {
+      x: Math.min(x, ex) - air,
+      y: Math.min(y, ey) - air,
+      w: Math.abs(ex - x) + 2 * air,
+      h: Math.abs(ey - y) + 2 * air,
+    };
+  });
+}
+
 /**
  * Greedy label placement, biggest bubbles first so important points win. Reads
  * the axis tick numbers off `nodes` (what has been drawn so far) as soft obstacles.
@@ -1962,54 +1988,50 @@ function pointLabelNodes(
   const tickBoxes: Box[] = nodes
     .filter((n): n is TextNode => n.kind === "text" && /^([xy]-axis$|quadrant-label-)/.test(n.name ?? "") && !!n.text)
     .map(tightBox);
-  // The two dashed quadrant lines are thin boxes of the same soft kind: a label crossing one is a place to leave if there is another.
-  for (const n of nodes)
-    if (n.kind === "line" && (n.name === "quadrant-x" || n.name === "quadrant-y"))
-      tickBoxes.push({
-        x: Math.min(n.x1, n.x2) - 3,
-        y: Math.min(n.y1, n.y2) - 3,
-        w: Math.abs(n.x2 - n.x1) + 6,
-        h: Math.abs(n.y2 - n.y1) + 6,
-      });
-  const firstPass = placeLabels(reqs, band, [...markerBoxes, ...tickBoxes], 2, true);
-  const dodged = new Set(firstPass.map((p) => p.index));
-  const restIndex: number[] = [];
-  const rest: LabelRequest[] = [];
-  reqs.forEach((r, i) => {
-    if (!dodged.has(i)) {
-      restIndex.push(i);
-      rest.push(r);
-    }
-  });
-  const secondPass = placeLabels(rest, band, [...markerBoxes, ...firstPass.map((p) => p.box)]).map((p) => ({
-    ...p,
-    index: restIndex[p.index],
-  }));
-  for (const placed of [...firstPass, ...secondPass]) {
-    const p = pts[order[placed.index]];
+  // The lines across the plot are the same soft kind: a label crossing one is a place to leave if there is another. The trend's come
+  // first to be given up: its points lie along it, so there is not always another.
+  const strokesOf = (names: RegExp) =>
+    nodes.flatMap((n) => (n.kind === "line" && names.test(n.name ?? "") ? alongLine(n, fs) : []));
+  const across = strokesOf(/^(quadrant-[xy]|[xy]-line)$/);
+  const placed: PlacedLabel[] = [];
+  let left = reqs.map((_, i) => i);
+  for (const soft of [[...tickBoxes, ...across, ...strokesOf(/^trend(-seg-\d+)?$/)], [...tickBoxes, ...across], []]) {
+    const found = placeLabels(
+      left.map((i) => reqs[i]),
+      band,
+      [...markerBoxes, ...placed.map((p) => p.box), ...soft],
+      2,
+      soft.length > 0,
+    ).map((p) => ({ ...p, index: left[p.index] }));
+    for (const p of found) placed.push(p);
+    const done = new Set(found.map((p) => p.index));
+    left = left.filter((i) => !done.has(i));
+  }
+  for (const at of placed) {
+    const p = pts[order[at.index]];
     out.push({
       kind: "text",
-      x: placed.box.x,
-      y: placed.box.y,
-      w: placed.box.w,
-      h: placed.box.h,
+      x: at.box.x,
+      y: at.box.y,
+      w: at.box.w,
+      h: at.box.h,
       text: pointLabel(p),
       fontSize: fs,
       color: style.text,
       align: "left",
       valign: "middle",
-      name: `label-${order[placed.index]}`,
+      name: `label-${order[at.index]}`,
     });
   }
   return out;
 }
 
 /**
- * THE FIT'S STATISTICS YIELD TO THE POINT LABELS, and here is the only place
+ * THE FIT'S STATISTICS YIELD TO THE POINTS AND THEIR LABELS, and here is the only place
  * they can.
  *
  * `trend-stats` is placed at the plot's right edge on the trend line's end and
- * is fitted against nothing: the point labels do not exist yet when it is
+ * is fitted against nothing: the points and their labels do not exist yet when it is
  * pushed. Nor can it fall back on the global de-collision pass — scatter is in
  * `DECORLESS_KINDS` (chart.ts), so `resolveLabelCollisions` never runs for this layout at all.
  * Adding `trend-stats` to that pass's MOVABLE list was tried first and is dead
@@ -2024,32 +2046,33 @@ function pointLabelNodes(
  * lines, trend, groups` and the quadratic-fit chart both drew it through a
  * point label at 480x300. See `test/showcase-overlap.test.ts`.
  */
-function settleTrendStats(nodes: SceneNode[], plot: PlotRect, fs: number): void {
+function settleTrendStats(nodes: SceneNode[], marks: readonly Box[], plot: PlotRect, fs: number): void {
   const stat = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "trend-stats");
   if (!stat) return;
-  const boxes = nodes
+  const texts = nodes
     .filter((n): n is TextNode => n.kind === "text" && n !== stat && !!String(n.text).trim())
     .map(tightBox);
-  const hits = () => {
-    const b = tightBox(stat);
-    return boxes.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
-  };
-  if (!hits()) return;
+  const lines = nodes.filter((n): n is LineNode => n.kind === "line" && /^(trend|quadrant)/.test(n.name ?? ""));
   const from = stat.y;
-  // Both ways, nearest first: the box already picks a side from the trend's
-  // slope, so neither direction is the wrong one. Clamped into the plot,
-  // because a statistic outside the plot labels nothing.
-  const room = [1, -1, 2, -2, 3, -3]
+  const clearOf = (y: number, boxes: readonly Box[], strokes: readonly LineNode[]) => {
+    const b = tightBox({ ...stat, y });
+    return (
+      !boxes.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y) &&
+      !strokes.some((l) => lineMeetsBox(l, b))
+    );
+  };
+  // Both ways, nearest first: the box already picks a side from the trend's slope, so neither direction is the wrong one.
+  // Clamped into the plot, because a statistic outside the plot labels nothing.
+  const spots = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]
     .map((k) => from + k * fs * 1.3)
-    .find((y) => {
-      if (y < plot.y || y + stat.h > plot.y + plot.h) return false;
-      stat.y = y;
-      return !hits();
-    });
-  // Restored when nothing is clear, for the reason the nudge pass restores:
-  // a label that moved and still collides has been put somewhere nobody
-  // chose.
-  stat.y = room ?? from;
+    .filter((y, i) => i === 0 || (y >= plot.y && y + stat.h <= plot.y + plot.h));
+  // Clear of everything, else of the texts and points (a line through it still reads), else of the texts. It stays where nothing is.
+  const points = [...texts, ...marks];
+  stat.y =
+    spots.find((y) => clearOf(y, points, lines)) ??
+    spots.find((y) => clearOf(y, points, [])) ??
+    spots.find((y) => clearOf(y, texts, [])) ??
+    from;
 }
 
 /**
@@ -2153,7 +2176,7 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // Pushed one by one: a spread of a per-point array overflows the call stack on a large cloud.
   for (const n of marks.nodes) nodes.push(n);
   for (const n of labelsAround(sizeLegend)) nodes.push(n);
-  settleTrendStats(nodes, plot, fs);
+  settleTrendStats(nodes, marks.boxes, plot, fs);
 
   return {
     nodes,

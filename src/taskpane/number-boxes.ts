@@ -88,6 +88,17 @@ export function refreshNumberBoxes(keys?: readonly NumberBoxKey[]): void {
 }
 
 /**
+ * The axis stops being logarithmic (its box, or the chart turned sideways): the foot Same scale gave the logarithmic axis goes
+ * with it. Left in, a column chart began at 100 instead of zero. A minimum the user typed stays.
+ */
+export function dropLogFoot(): void {
+  if (!(Number(state.scaleMin) > 0) || Number(state.scaleMin) !== state.scaleAutoMin) return;
+  state.scaleMin = "";
+  state.scaleAutoMin = undefined;
+  refreshNumberBoxes(["scaleMin"]);
+}
+
+/**
  * The chart's locale just changed from `was`: write every number box in the new
  * one. The state behind the four Axis boxes is plain digits and does not move —
  * only what the box SHOWS is spelled again ("1,5" in da-DK is "1.5" in en-US, and
