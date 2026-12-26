@@ -20,6 +20,20 @@ export interface ShapeRefusal {
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
+/** Levels of lists and objects inside one another in a chart; a real one has five or six. */
+const MAX_LEVELS = 32;
+
+/**
+ * Is the config nested deeper than any chart is? A field no one reads, a hundred thousand lists inside one another, is 200 KB in
+ * a deck and loads, and then no `JSON.stringify` can write the chart back: Update, Same scale over the whole deck, Explode and
+ * the exports all ended in "Maximum call stack size exceeded".
+ */
+export function tooDeep(value: unknown, levels = MAX_LEVELS): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  if (levels === 0) return true;
+  return (Array.isArray(value) ? value : Object.values(value)).some((v: unknown) => tooDeep(v, levels - 1));
+}
+
 /**
  * Why `one` is not a chart the pane can read, or null when it is. `parsed` is what was pasted (a list is refused when
  * empty); `one` is the config itself. `fromLink` words the refusal for a shared link, which has no JSON box to point at.
@@ -37,6 +51,8 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
         ? 'That link does not hold a chart: a chart is an object with a "data" part holding categories and series.'
         : 'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
     };
+  if (tooDeep(one))
+    return { text: "That chart has lists or objects nested deeper than any chart has, so it was not opened." };
   const { categories, series } = one.data;
   if (!Array.isArray(categories) || !Array.isArray(series))
     return {
@@ -116,7 +132,9 @@ function fewDecorations(decor: object): object {
   for (const [k, v] of Object.entries(decor)) {
     if (!Array.isArray(v)) out[k] = fewFields(v);
     else {
-      const kept = v.slice(0, MAX_DECORATION_ITEMS).map((e: unknown) => fewFields(e));
+      // Empty entries do not count, as they do not for the engine.
+      const entries = v.length > MAX_DECORATION_ITEMS ? v.filter((e) => e != null) : v;
+      const kept = entries.slice(0, MAX_DECORATION_ITEMS).map((e: unknown) => fewFields(e));
       if (kept.length < v.length || kept.some((e, i) => e !== v[i])) out[k] = kept;
     }
   }
