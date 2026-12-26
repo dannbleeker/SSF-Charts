@@ -228,7 +228,7 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
   const labelFs = 10;
   // Shrink the big number to fit the tile width.
   let valueFs = Math.min(26, height * 0.34);
-  while (valueFs > 11 && textWidth(opts.value, valueFs) > width - pad * 2) valueFs -= 1;
+  while (valueFs > 11 && textWidth(opts.value, valueFs, true) > width - pad * 2) valueFs -= 1;
 
   const nodes: SceneNode[] = [
     {

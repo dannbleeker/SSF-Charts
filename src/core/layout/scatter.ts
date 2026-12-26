@@ -9,7 +9,7 @@ import {
   type SceneNode,
   type TextNode,
 } from "../scene";
-import { tightBox } from "../collide";
+import { overlaps, tightBox } from "../collide";
 import { BoxHash, gridCellRobust } from "../grid";
 import {
   chartWideFormat,
@@ -378,10 +378,10 @@ function quadrantNodes(
 }
 
 /**
- * A quadrant's name stands in a corner of its zone that no mark covers: the top corner it has, the zone's other top corner,
+ * A quadrant's name stands in a corner of its zone that no mark and none of the `texts` covers: the top corner it has, the zone's other top corner,
  * then its bottom corners, as a band's name takes the first clear place in its stripe. With every corner covered it stays.
  */
-function settleQuadrantNames(quadrants: readonly SceneNode[], marks: Box[]): void {
+function settleQuadrantNames(quadrants: readonly SceneNode[], marks: Box[], texts: readonly Box[] = []): void {
   const hash = new BoxHash<Box>(gridCellRobust(marks));
   for (const m of marks) hash.insert(m, m);
   // The round mark itself, not the corners of the square around it.
@@ -409,7 +409,13 @@ function settleQuadrantNames(quadrants: readonly SceneNode[], marks: Box[]): voi
       name.valign = top ? "top" : "bottom";
       name.y = top ? zone.y + 2 : zone.y + zone.h - 2 - name.h;
       const ink = tightBox(name);
-      if (ink.y >= zone.y && ink.y + ink.h <= zone.y + zone.h && !hash.some(ink, (m) => covers(ink, m))) break;
+      if (
+        ink.y >= zone.y &&
+        ink.y + ink.h <= zone.y + zone.h &&
+        !hash.some(ink, (m) => covers(ink, m)) &&
+        !texts.some((t) => overlaps(ink, t))
+      )
+        break;
       Object.assign(name, home);
     }
   }
@@ -1898,9 +1904,10 @@ function pointLabelNodes(
   plot: PlotRect,
   markerBoxes: readonly Box[],
   nodes: readonly SceneNode[],
-): SceneNode[] {
+  offNames: boolean,
+): TextNode[] {
   const fs = style.fontSize;
-  const out: SceneNode[] = [];
+  const out: TextNode[] = [];
   if (decor.segmentLabels === false) return out;
   const order = pts.map((_, i) => i).sort((a, b) => bubbles.radius(pts[b]) - bubbles.radius(pts[a]));
   // Point label content: category (default), optionally with "(x, y)".
@@ -1956,8 +1963,9 @@ function pointLabelNodes(
   const bandTop = Math.max(plot.y, titleInkBottom(cfg, style));
   const band = { x: 0, y: bandTop, w: cfg.width, h: plot.y + plot.h + fs * 1.5 - bandTop };
   /**
-   * Tick numbers, and the quadrants' names, as SOFT obstacles: avoided if there is anywhere else to go,
-   * overwritten if there is not.
+   * Tick numbers as SOFT obstacles: avoided if there is anywhere else to go, overwritten if there is not. A quadrant's
+   * name is one of them until it has gone to its best corner, and then a HARD one, as a mark is (`offNames`): it stays on
+   * the chart, so a point's name over it leaves neither to be read.
    *
    * The AXIS labels are deliberately NOT hard obstacles, and that was measured
    * rather than assumed. Adding them removes 35 overlapping pairs at large
@@ -1985,9 +1993,10 @@ function pointLabelNodes(
    * chart it is starker than the total — a 200x150 scatter at 18pt keeps 5 of
    * its 10 rather than 2, and a 120x90 keeps 10 rather than 5.
    */
-  const tickBoxes: Box[] = nodes
-    .filter((n): n is TextNode => n.kind === "text" && /^([xy]-axis$|quadrant-label-)/.test(n.name ?? "") && !!n.text)
-    .map(tightBox);
+  const textBoxes = (names: RegExp): Box[] =>
+    nodes.filter((n): n is TextNode => n.kind === "text" && names.test(n.name ?? "") && !!n.text).map(tightBox);
+  const tickBoxes = textBoxes(offNames ? /^[xy]-axis$/ : /^([xy]-axis$|quadrant-label-)/);
+  const hard = offNames ? [...markerBoxes, ...textBoxes(/^quadrant-label-/)] : markerBoxes;
   // The lines across the plot are the same soft kind: a label crossing one is a place to leave if there is another. The trend's is
   // the first to be given up: its points lie along it, so there is not always another.
   const strokesOf = (names: RegExp) =>
@@ -2000,7 +2009,7 @@ function pointLabelNodes(
     let left = reqs.map((_, i) => i);
     let forced = 0;
     for (const soft of [...softs, []]) {
-      const taken = [...markerBoxes, ...placed.map((p) => p.box), ...soft];
+      const taken = [...hard, ...placed.map((p) => p.box), ...soft];
       const pass = (from: number[]) =>
         placeLabels(
           from.map((i) => reqs[i]),
@@ -2174,8 +2183,8 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
     circles: pts.map((p, i) => ({ cx: place.px(p, i), cy: place.py(p, i), r: bubbles.radius(p) })),
     ...nodeObstacles([...trend, ...groupLegend.nodes, ...quadrants.filter((n) => n.kind === "text")]),
   };
-  const labelsAround = (key: SizeKey) =>
-    pointLabelNodes(cfg, style, decor, pts, bubbles, place, plot, [...key.boxes, ...marks.boxes], nodes);
+  const labelsAround = (key: SizeKey, offNames = false) =>
+    pointLabelNodes(cfg, style, decor, pts, bubbles, place, plot, [...key.boxes, ...marks.boxes], nodes, offNames);
   const sizeLegend = settledSizeKey(
     (pinned) => sizeLegendNodes(cfg, style, pts, bubbles, frame, groupLegend.right, keyObstacles, pinned),
     (key) => labelsAround(key).length,
@@ -2200,7 +2209,15 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
 
   // Pushed one by one: a spread of a per-point array overflows the call stack on a large cloud.
   for (const n of marks.nodes) nodes.push(n);
-  for (const n of labelsAround(sizeLegend)) nodes.push(n);
+  let labels = labelsAround(sizeLegend);
+  const names = quadrants.filter((n): n is TextNode => n.kind === "text");
+  const inks = labels.map(tightBox);
+  if (names.map(tightBox).some((name) => inks.some((b) => overlaps(b, name)))) {
+    // The quadrant's name goes to a corner the points' names leave free; where there is none, the point's name keeps off it.
+    settleQuadrantNames(quadrants, marks.boxes, [...sizeLegend.boxes, ...inks]);
+    labels = labelsAround(sizeLegend, true);
+  }
+  for (const n of labels) nodes.push(n);
   settleTrendStats(nodes, marks.boxes, plot, fs);
 
   return {

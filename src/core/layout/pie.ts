@@ -832,7 +832,10 @@ function holeLabelNode(style: ChartStyle, frame: PieFrame, m: PieModel): SceneNo
   };
 }
 
-/** An outside label that a breakout's connector runs through goes off it, up or down, with its leader's end. */
+/**
+ * An outside label that a breakout's connector runs through goes off it, up or down, with its leader's end. It stays, and the
+ * connector stops short of it (`breakConnectors`), where every way off would draw a leader through a name.
+ */
 function clearConnectors(nodes: SceneNode[], ringLabels: RingLabel[], height: number): void {
   const lines = nodes.filter((n): n is LineNode => n.kind === "line");
   const conns = lines.filter((l) => /^breakout-conn-/.test(l.name ?? ""));
@@ -844,10 +847,11 @@ function clearConnectors(nodes: SceneNode[], ringLabels: RingLabel[], height: nu
     const others = texts.filter((t) => t !== ring.node).map(tightBox);
     const leader = lines.find((l) => l.name === ring.node.name!.replace("label", "leader"));
     const led = (d: number) => !leader || !others.some((o) => lineMeetsBox({ ...leader, y2: leader.y2 + d }, o));
+    const leaders = lines.filter((l) => l !== leader && /^leader-/.test(l.name ?? ""));
     const clear = (b: typeof home) =>
       b.y >= 0 &&
       b.y + b.h <= height &&
-      !conns.some((l) => lineMeetsBox(l, b)) &&
+      ![...conns, ...leaders].some((l) => lineMeetsBox(l, b)) &&
       !wedges.some((s) => {
         const dx = Math.max(b.x - s.cx, 0, s.cx - b.x - b.w);
         const dy = Math.max(b.y - s.cy, 0, s.cy - b.y - b.h);
@@ -857,8 +861,7 @@ function clearConnectors(nodes: SceneNode[], ringLabels: RingLabel[], height: nu
     // Away from the bar's middle, where the connectors open: the other way it would stand among the labels of "Other".
     const away = ring.cy < height / 2 ? -1 : 1;
     const tries = Array.from({ length: 16 }, (_, k) => (away * (k + 1) * home.h) / 4);
-    const open = tries.filter((d) => clear({ ...home, y: home.y + d }));
-    const by = open.find(led) ?? open[0];
+    const by = tries.find((d) => clear({ ...home, y: home.y + d }) && led(d));
     if (by === undefined) continue;
     ring.node.y += by;
     ring.cy += by;

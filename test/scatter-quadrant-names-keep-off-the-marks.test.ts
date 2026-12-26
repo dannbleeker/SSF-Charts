@@ -108,3 +108,74 @@ describe("a quadrant's name stands in a corner no mark covers", () => {
     }
   });
 });
+
+describe("a point's name and a quadrant's", () => {
+  it("never print over each other, however many points there are", () => {
+    let seed = 5;
+    const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const values = (n: number) => Array.from({ length: n }, () => Math.round(next() * 100));
+    for (let i = 0; i < 120; i++) {
+      const n = 6 + (i % 14);
+      const [width, height] = [
+        [320, 200],
+        [480, 300],
+        [640, 360],
+      ][i % 3];
+      const { nodes } = buildChart({
+        kind: i % 2 ? "bubble" : "scatter",
+        width,
+        height,
+        data: {
+          categories: values(n).map((_, c) => `Point ${c + 1}`),
+          series: ["X", "Y", ...(i % 2 ? ["Size"] : [])].map((name) => ({ name, values: values(n) })),
+        },
+        decorations: { segmentLabels: true, quadrants },
+      } as ChartConfig);
+      const texts = nodes.filter((t): t is TextNode => t.kind === "text" && !!t.text);
+      const points = texts.filter((t) => /^label-/.test(t.name ?? "")).map(tightBox);
+      expect(points.length).toBeGreaterThan(0);
+      for (const q of nameNodes(nodes).map(tightBox))
+        expect(
+          points.filter((p) => p.x < q.x + q.w && p.x + p.w > q.x && p.y < q.y + q.h && p.y + p.h > q.y),
+          `chart ${i}`,
+        ).toEqual([]);
+    }
+  });
+
+  it("leave the largest bubble its name: the quadrant's goes to another corner", () => {
+    const { nodes } = buildChart({
+      kind: "bubble",
+      width: 640,
+      height: 360,
+      title: "Products: price vs rating",
+      data: {
+        categories: [
+          "Alpha",
+          "Beta",
+          "Gamma",
+          "Delta",
+          "Epsilon Lite",
+          "Zeta",
+          "Eta",
+          "Theta",
+          "Iota",
+          "Kappa",
+          "Lambda",
+          "Mu",
+        ],
+        series: [
+          { name: "X", values: [99, 149, 299, 59, 39, 199, 129, 249, 79, 179, 89, 219] },
+          { name: "Y", values: [4.2, 4.5, 4.8, 3.6, 3.9, 4.4, 4.1, 4.7, 3.8, 4.3, 4.0, 4.6] },
+          { name: "Group", values: [1, 1, 2, 3, 3, 2, 1, 2, 3, 1, 3, 2] },
+          { name: "Size", values: [1200, 800, 300, 2500, 3100, 450, 900, 220, 1800, 600, 1400, 350] },
+        ],
+      },
+      decorations: {
+        segmentLabels: true,
+        quadrants: { x: 150, y: 4.2, labels: ["Premium", "Stars", "Budget", "Question marks"] },
+      },
+    } as ChartConfig);
+    expect(nodes.find((n) => n.name === "label-4")).toMatchObject({ text: "Epsilon Lite" });
+    expect(nameNodes(nodes).find((n) => n.text === "Budget")!.valign).toBe("bottom");
+  });
+});

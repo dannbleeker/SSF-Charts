@@ -3,7 +3,7 @@ import type { Scene, SceneNode } from "./scene";
 import { finiteNodes, textWidth } from "./scene";
 import { clipToWidth } from "./elements";
 import { clampDim, dropPaletteThatIsNoList } from "./chart";
-import { zoneFill } from "./color";
+import { contrastRatio, zoneFill } from "./color";
 import { resolveStyle } from "./style";
 
 /** Standard 16:9 slide in points. */
@@ -63,7 +63,10 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
   const highlight = opts.highlight ?? -1;
   // As `buildChart` reads a caller's style: the palette that is no list is dropped, and the rest is laid over the defaults.
   const s = resolveStyle(dropPaletteThatIsNoList(opts.style));
-  const accent = s.palette[0];
+  // Pale on a light slide (the literal, as it always was), a faint lift off a dark one.
+  const bar = zoneFill(s.background, "#eaf2fc");
+  // The accent, or the text's own colour where the accent does not stand out from the bar.
+  const accent = contrastRatio(s.palette[0], bar) >= 3 ? s.palette[0] : s.text;
 
   const marginX = width * 0.09;
   const titleY = height * 0.09;
@@ -136,8 +139,7 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
         y: y - rowH * 0.12,
         w: width - marginX * 2 + 20,
         h: rowH * 0.9,
-        // Pale on a light slide (the literal, as it always was), a faint lift off a dark one.
-        fill: zoneFill(s.background, "#eaf2fc"),
+        fill: bar,
         name: `agenda-hl-${i}`,
       });
     }

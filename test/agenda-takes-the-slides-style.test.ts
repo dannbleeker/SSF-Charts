@@ -18,7 +18,7 @@ const DARK = {
   text: "#f2f2f2",
   mutedText: "#b8b8c0",
   gridline: "#35353d",
-  palette: ["#6aa9f0"],
+  palette: ["#a9d0ff"],
 };
 const named = (scene: ReturnType<typeof buildAgendaScene>, name: string) => scene.nodes.find((n) => n.name === name)!;
 const ink = (n: unknown) => (n as { color: string }).color;
@@ -113,5 +113,19 @@ describe("the pane's agenda", () => {
     } finally {
       state.style = before;
     }
+  });
+});
+
+describe("the highlighted chapter's number", () => {
+  it("reads on its bar whatever the accent is", () => {
+    for (const background of ["#1b1b1b", "#0b1f3a", "#ffffff"])
+      for (const palette of [["#2a78d6"], ["#101010"], ["#f5f5f5"]]) {
+        const text = background === "#ffffff" ? "#0b0b0b" : "#f2f1ec";
+        const scene = buildAgendaScene(chapters, { highlight: 1, style: { ...DARK, background, text, palette } });
+        expect(
+          contrast(ink(named(scene, "agenda-num-1")), fill(named(scene, "agenda-hl-1"))),
+          `${palette[0]} on ${background}`,
+        ).toBeGreaterThanOrEqual(3);
+      }
   });
 });

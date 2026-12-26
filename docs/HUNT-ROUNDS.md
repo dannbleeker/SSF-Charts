@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774 and #775.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775 and #776.
 
 ## Rules
 
@@ -63,3 +63,4 @@ How many issues each review round found, counted the same way every time. Source
 | 94 | 10 | 0 | 7 | 57 | 0 | Eight bugs were drawings with a number or label that a line, a bar or an edge spoiled: two in the pass that keeps a line's numbers apart, a trend's note, a waterfall's detail columns, radial bars, a gantt date on a dark theme, a funnel label and a pie's breakout. The others: a combo's scale that cut a waterfall step, and an Excel setting changed while Generate ran. The security review found no way in for an outsider. |
 | 95 | 8 | 0 | 5 | 44 | 0 | Seven bugs were drawings: numbers and names struck by a line, two numbers run together, a pie's label behind its breakout bar and weekday names on each other. One of them came with round 94's own fix. The eighth: a very wide table was inserted with blank cells. The security review found no way in for an outsider. |
 | 96 | 4 | 2 | 7 | 54 | 0 | A long table ran off the slide under a green note, a breakout pie's dashed line crossed the label beside "Other", round 95's trend rule cost small scatters some axis numbers, and a sorted Marimekko with a negative cell was out of order. Both security items are in the script that checks a deck: a slide built to hang it, and terminal codes in a title. |
+| 97 | 6 | 3 low | 5 | 61 | 0 | One bug was a wrong value: a clustered-stacked segment's percent was of the whole category, not of its own stack. The others were drawings: a pie's line through a name, a point's name on a quadrant's name, a KPI number that vanished, a chapter number too dark to read and a table hung off the slide. The security items are all in the project's own checking scripts: terminal codes from a file, a deck and a crash report built to hang them. |

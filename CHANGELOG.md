@@ -9,12 +9,14 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 96. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 97. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 97, names, numbers and shares.** The percent on a segment of a clustered-stacked chart is its share of its own stack; it was divided by the whole category. No line to a pie's label runs through another slice's name beside a breakout. A scatter or bubble point's name never prints over a quadrant's name. A KPI tile's number is shrunk until all of it fits: "12.345.678" was not drawn at all and "4,2 mio. kr." was cut. The number of the current agenda chapter can be read on a dark slide. A table that just fits the slide goes up to its margin; under a title, or at 37 to 39 rows, its foot hung off the slide. Tests: `test/parts-of-a-whole-say-which-part.test.ts`, `test/pie-breakout-fit.test.ts`, `test/scatter-quadrant-names-keep-off-the-marks.test.ts`, `test/elements-fit.test.ts`, `test/agenda-takes-the-slides-style.test.ts`, `test/table-of-a-huge-sheet-is-refused-at-once.test.ts`.
+- **Round 97, security.** The project's own checking scripts print no terminal codes from a deck, a crash report or a log. A small deck that names one large tag thousands of times, or a crash report with one very long step, no longer holds them up. Tests: `test/verify-deck.test.ts`, `test/crash-forensics.test.ts`.
 - **Round 96, tables, pies, scatters and Marimekko.** A long table is drawn smaller to fit the slide, and the pane says so where it cannot be; its last rows hung off the slide under a note that all was well. The dashed line to a pie's breakout bar stops at a label it cannot miss, such as that of the slice beside "Other". A scatter's names that dodge the trend no longer cost the axis its numbers. A sorted Marimekko follows the widths it draws where a cell is negative. A calendar cuts no month at the right edge. Tests: `test/table-of-a-huge-sheet-is-refused-at-once.test.ts`, `test/labels-clear-of-the-marks-beside-them.test.ts`.
 - **Round 96, security.** The script that checks a deck reads a hostile slide once; 350 KB of broken XML held it for two minutes. It prints a deck's titles without the terminal codes in them. Test: `test/verify-deck.test.ts`.
 - **Round 95, names and numbers.** The names of scatter and bubble points keep off the partition lines and the trend where there is room. A line's number at a dip rises between the arms where another line stands under it, one beside an error bar takes the side its own line does not cross, and two close points no longer print theirs as one ("147146"). A pie's label beside the breakout bar ends before the bar, which hid its value, and more of them keep clear of the dashed lines. A calendar of several years prints no weekday on another and says which year its months are in. A funnel names every stage or none. Test: `test/labels-clear-of-the-marks-beside-them.test.ts`.

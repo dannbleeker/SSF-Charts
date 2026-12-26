@@ -288,3 +288,12 @@ describe("element text stays inside the element", () => {
     expect(clipToWidth(null as unknown as string, 10, 20)).toBe("");
   });
 });
+
+describe("a KPI tile's number", () => {
+  it("is shrunk until the whole of it fits, bold as it is drawn", () => {
+    for (const value of ["12.345.678", "1.234.567,89", "123.456.789", "-1.234.567,5", "4,2 mio. kr.", "1,2 mia. kr."]) {
+      const { nodes } = buildKpiTile({ label: "Omsætning", value, delta: "+1 %" });
+      expect(nodes.find((n) => n.name === "kpi-value")).toMatchObject({ text: value });
+    }
+  });
+});
