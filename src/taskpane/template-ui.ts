@@ -264,7 +264,15 @@ function wireUndoOffer(): void {
     const back = offered;
     if (!back) return;
     const all = loadTemplates();
-    // Whatever was saved under the name since is not ours to overwrite: the offer ends at the next action, and a save is one.
+    // Saved under the name since, by another pane (in this one any action ends the offer): not ours to overwrite.
+    if (hasTemplate(all, back.name)) {
+      endUndoOffer();
+      renderTemplateList();
+      note("A template named “{name}” was saved after the delete, so it was left as it is.", "err", {
+        name: back.name,
+      });
+      return;
+    }
     all[back.name] = back.cfg;
     if (
       !storeTemplates(

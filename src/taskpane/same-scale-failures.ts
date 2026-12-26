@@ -77,7 +77,7 @@ export function collectRedrawFailures(): RedrawFailures {
  */
 export function unchangedSentences(f: RedrawFailures): string[] {
   const out: string[] = [...mismatchedSentences(f)];
-  if (f.unchanged.length && f.unchanged.length >= f.stalled.length)
+  if (f.unchanged.length && f.unchanged.length >= f.stalled.length && !f.mismatched.length)
     out.push(
       tn(f.unchanged.length, "It was not rescaled and is unchanged.", "They were not rescaled and are unchanged."),
     );
@@ -109,7 +109,7 @@ export function unchangedSentences(f: RedrawFailures): string[] {
 }
 
 /**
- * The charts PowerPoint stopped part-way through rescaling: named, said plainly that they may no longer match their data, and what to
+ * The charts that were rescaled part-way, by a failure or by a Stop: named, said plainly that they may no longer match their data, and what to
  * do. Never "unchanged": an in-place write that did not finish may have run on the slide whatever the host answered.
  */
 function mismatchedSentences(f: RedrawFailures): string[] {
@@ -117,8 +117,8 @@ function mismatchedSentences(f: RedrawFailures): string[] {
   return [
     tn(
       f.mismatched.length,
-      "1 chart may no longer match its data: {which}. PowerPoint stopped part-way through rescaling it. Don't use it as it is. Press Same scale again (or Undo).",
-      "{n} charts may no longer match their data: {which}. PowerPoint stopped part-way through rescaling them. Don't use them as they are. Press Same scale again (or Undo).",
+      "1 chart may no longer match its data: {which}. It was only rescaled part-way. Don't use it as it is. Press Same scale again (or Undo).",
+      "{n} charts may no longer match their data: {which}. They were only rescaled part-way. Don't use them as they are. Press Same scale again (or Undo).",
       { n: f.mismatched.length, which: namesList(f.mismatched) },
     ),
   ];

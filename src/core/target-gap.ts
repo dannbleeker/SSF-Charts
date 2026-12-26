@@ -84,9 +84,10 @@ function besideRow(label: TextNode, row: readonly Box[], canvas: { from: number;
   const left = minOf(row.map((b) => b.x)) - 5;
   const right = maxOf(row.map((b) => b.x + b.w)) + 5;
   const [after, before] = [canvas.to - right, left - canvas.from].map((room) => gapLabel(amount, label.fontSize, room));
-  // On the side the gap is on, where the whole label fits there.
+  // On the side the gap is on, where the whole label fits there at its own size, or at all.
   const sides = row[0].x - left < right - row[0].x - row[0].w ? [before, after] : [after, before];
-  const drawn = sides.find((l) => l?.text.startsWith("Gap")) ?? sides[0] ?? sides[1];
+  const whole = sides.filter((l) => l?.text.startsWith("Gap"));
+  const drawn = whole.find((l) => l?.fontSize === label.fontSize) ?? whole[0] ?? sides[0] ?? sides[1];
   label.text = drawn?.text ?? "";
   if (!drawn) return;
   label.fontSize = drawn.fontSize;
@@ -134,7 +135,8 @@ export function clearTargetGap(
     if (!overlaps(ink, gap)) continue;
     const bar = bars.find((b) => b.name === n.name?.replace("label", "bar"));
     const [before, after] = bar ? [gap[at] - bar[at], end(bar) - end(gap)] : [0, 0];
-    if (bar && Math.max(before, after) >= ink[size]) {
+    const fits = bar && (horizontal || ink.w <= bar.w + 2) && Math.max(before, after) >= ink[size];
+    if (bar && fits) {
       const middle = before > after ? bar[at] + before / 2 : end(bar) - after / 2;
       n[at] += middle - ink[size] / 2 - ink[at];
     } else {

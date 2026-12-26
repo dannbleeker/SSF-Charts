@@ -235,7 +235,7 @@ function settleMeetingPairs(
  * had to go.
  *
  * WHY THIS EXISTS. Each inside label is fitted to the chord of its OWN slice
- * (`insideFs`) and to nothing beside it. On a small frame the shared size has
+ * (`pie-inside.ts`) and to nothing beside it. On a small frame the shared size has
  * already reached the floor and the slices are a few points apart, so two names
  * can meet: on a 300x60 pie of 30/25/20/15/10, "De…" and "E…" shared 0.57pt² of
  * ink, and the same pair at 60x300. The pie skips the decoration stage, so

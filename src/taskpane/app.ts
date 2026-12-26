@@ -308,8 +308,8 @@ async function wireInsert() {
           rescued: ran.rescued
             ? tn(
                 ran.rescued,
-                '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back.',
-                '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
+                '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back in the desktop app.',
+                '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back in the desktop app.',
                 { n: ran.rescued },
               )
             : "",

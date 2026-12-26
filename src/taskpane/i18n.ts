@@ -243,10 +243,10 @@ export const EN = {
     "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press {control} again (or Undo).",
   "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press {control} again (or Undo).":
     "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press {control} again (or Undo).",
-  "1 chart may no longer match its data: {which}. PowerPoint stopped part-way through rescaling it. Don't use it as it is. Press Same scale again (or Undo).":
-    "1 chart may no longer match its data: {which}. PowerPoint stopped part-way through rescaling it. Don't use it as it is. Press Same scale again (or Undo).",
-  "{n} charts may no longer match their data: {which}. PowerPoint stopped part-way through rescaling them. Don't use them as they are. Press Same scale again (or Undo).":
-    "{n} charts may no longer match their data: {which}. PowerPoint stopped part-way through rescaling them. Don't use them as they are. Press Same scale again (or Undo).",
+  "1 chart may no longer match its data: {which}. It was only rescaled part-way. Don't use it as it is. Press Same scale again (or Undo).":
+    "1 chart may no longer match its data: {which}. It was only rescaled part-way. Don't use it as it is. Press Same scale again (or Undo).",
+  "{n} charts may no longer match their data: {which}. They were only rescaled part-way. Don't use them as they are. Press Same scale again (or Undo).":
+    "{n} charts may no longer match their data: {which}. They were only rescaled part-way. Don't use them as they are. Press Same scale again (or Undo).",
   // A style import that kept some fields and dropped others (style-ui.ts).
   "Its font, {font}, was not used: charts keep Segoe UI, because they are measured with it.":
     "Its font, {font}, was not used: charts keep Segoe UI, because they are measured with it.",
@@ -370,6 +370,8 @@ export const EN = {
   "Undo delete": "Undo delete",
   "Deleted template “{name}”. Undo delete brings it back until your next action.":
     "Deleted template “{name}”. Undo delete brings it back until your next action.",
+  "A template named “{name}” was saved after the delete, so it was left as it is.":
+    "A template named “{name}” was saved after the delete, so it was left as it is.",
   "Restored template “{name}”.": "Restored template “{name}”.",
   "Couldn't restore that template — this browser is not letting the pane store data ({error}).":
     "Couldn't restore that template — this browser is not letting the pane store data ({error}).",
@@ -391,10 +393,10 @@ export const EN = {
   // The two clauses that qualify the line above. Catalogued because they are
   // now composed WITH it: uncatalogued, a localised pane got a sentence that
   // was translated up to the full stop and English after it.
-  '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back.':
-    '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back.',
-  '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.':
-    '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
+  '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back in the desktop app.':
+    '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back in the desktop app.',
+  '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back in the desktop app.':
+    '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back in the desktop app.',
   "1 image chart fell back to native shapes.": "1 image chart fell back to native shapes.",
   "{n} image charts fell back to native shapes.": "{n} image charts fell back to native shapes.",
   "Inserting demo slides… {done} of {total}": "Inserting demo slides… {done} of {total}",

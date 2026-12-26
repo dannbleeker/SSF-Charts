@@ -112,9 +112,9 @@ Pick the platform(s); the manifest file is `manifest-prod.xml` from Phase 1
 
 ### The standing test run
 
-What to do on **every** build that lands a real-host fix. Four items, ordered
-by risk. Two are one click each and run themselves; the other two are a scroll
-and a single click-and-edit — about three minutes of attention in total.
+What to do on **every** build that lands a real-host fix. The items are
+in the table below, ordered by risk: the starred row runs items 0 and 1 in one
+go, and only 3 and 4 need you to look and click.
 
 **The probe asks every question three times, spread across the round.** That is
 where the extra five to eight minutes went. A question asked ONCE has been

@@ -29,3 +29,9 @@ describe("reading a deck's style part from a deck we did not write", () => {
     expect(performance.now() - t0).toBeLessThan(250);
   });
 });
+
+it("writes no character XML may not hold, which JSON leaves as it is", () => {
+  const xml = styleToXml({ ...style, fontFamily: "Arial\uffff\ufffe" });
+  expect(xml).not.toMatch(/[\ufffe\uffff]/);
+  expect(styleFromXml(xml)?.fontFamily).toBe("Arial");
+});

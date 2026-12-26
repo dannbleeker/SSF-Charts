@@ -15,6 +15,7 @@ import {
   fitPlot,
   horizontalLegendFits,
   roomForEnds,
+  sidewaysLegendX,
   titleHeight,
   type EndLabel,
   type Frame,
@@ -146,7 +147,7 @@ function mekkoFrame(
     : computeFrame(cfg, style, decorFull, decor.seriesLabels ? data.series.map((s) => s.name) : []).frame;
   // The x the legend reservation was computed for, captured before the gutter
   // widening below moves `frame.x`.
-  const legendX = frame.x;
+  const legendX = sidewaysLegendX(cfg, style, frame.x);
   if (H && !units && decor.categoryAxis) {
     // Row labels carry a share suffix ("EMEA (32%)") the generic frame
     // reservation doesn't know about — widen the left gutter for it.

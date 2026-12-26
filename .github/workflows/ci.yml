@@ -114,7 +114,7 @@ jobs:
           path: visible-charts/
           if-no-files-found: ignore
 
-  # Microsoft's own manifest validator, on the four manifests this repo ships.
+  # Microsoft's own manifest validator, on the four manifests a person installs (`manifest-harness.xml` is the test panel's).
   #
   # A JOB OF ITS OWN, and deliberately not part of `test`. The validator is a
   # call to a Microsoft SERVICE, not a local schema check, so its availability is

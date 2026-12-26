@@ -1880,7 +1880,7 @@ function pointLabelNodes(
   const bandTop = Math.max(plot.y, titleInkBottom(cfg, style));
   const band = { x: 0, y: bandTop, w: cfg.width, h: plot.y + plot.h + fs * 1.5 - bandTop };
   /**
-   * Tick numbers as SOFT obstacles: avoided if there is anywhere else to go,
+   * Tick numbers, and the quadrants' names, as SOFT obstacles: avoided if there is anywhere else to go,
    * overwritten if there is not.
    *
    * The AXIS labels are deliberately NOT hard obstacles, and that was measured
@@ -1910,7 +1910,7 @@ function pointLabelNodes(
    * its 10 rather than 2, and a 120x90 keeps 10 rather than 5.
    */
   const tickBoxes: Box[] = nodes
-    .filter((n): n is TextNode => n.kind === "text" && (n.name === "x-axis" || n.name === "y-axis") && !!n.text)
+    .filter((n): n is TextNode => n.kind === "text" && /^([xy]-axis$|quadrant-label-)/.test(n.name ?? "") && !!n.text)
     .map(tightBox);
   const firstPass = placeLabels(reqs, band, [...markerBoxes, ...tickBoxes]);
   const dodged = new Set(firstPass.map((p) => p.index));

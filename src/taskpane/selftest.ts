@@ -3282,7 +3282,7 @@ const LATE_ANSWER_WAIT_MS = 3_000;
  * batches that DID answer took 29.2 seconds against a 45-second budget — so the
  * gap between 29s and 45s is empty and a stalled call looks like death rather
  * than slowness. That reading came out of a trace line's absence, though, and
- * absence is the evidence this project has most often misread: `settleUntagged`
+ * absence is the evidence this project has most often misread: `settleUntaggedCharts`
  * was diagnosed as "ran and failed" for two sessions when it had never run.
  *
  * So the report says which it was, in words, every time. A future round that

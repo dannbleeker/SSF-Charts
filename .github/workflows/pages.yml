@@ -17,7 +17,7 @@ name: Deploy Pages
 # THE COST, measured rather than guessed: CI on main runs a median 259s (p90
 # 270s) and the deploy itself a median 43s (p90 82s), so the site goes live
 # about five minutes after a push instead of about one. Both deploy waits
-# survive that with room — `scripts/await-deploy.mjs` allows 20 minutes by
+# survive that with room — `scripts/await-deploy.mjs` allows 30 minutes by
 # default, and `round.mjs`'s own wait is 40 polls x 20s = 13.3 minutes, which
 # goes from roughly eight times the old latency to a little over twice the new
 # one. Nothing needed retuning; if that changes, those are the two numbers.
