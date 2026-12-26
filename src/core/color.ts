@@ -553,3 +553,15 @@ export function contrastRatio(a: string, b: string): number {
   const y = relLuminance(toHex6(b));
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
+
+/** The least contrast a series colour needs against the canvas to be used as the colour of TEXT on it (WCAG's large-text floor). */
+export const TEXT_CONTRAST = 3;
+
+/**
+ * A series colour as the ink of a name or number written straight on the canvas: the colour itself while it reads there
+ * (3:1 or more), else `fallback`, the chart's own text colour. A palette is picked for marks, and on a dark canvas
+ * `#4a3aa7` (1.9:1) and `#008300` (3.3:1) sit near the background; a yellow on white is no better.
+ */
+export function inkOnCanvas(color: string, background: string, fallback: string): string {
+  return contrastRatio(color, background) >= TEXT_CONTRAST ? color : fallback;
+}

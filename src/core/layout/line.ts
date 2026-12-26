@@ -3,7 +3,7 @@ import { maxOf, minOf, pushAll } from "../agg";
 import { textWidth, type SceneNode } from "../scene";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
-import { lerpColor } from "../color";
+import { inkOnCanvas, lerpColor } from "../color";
 import { clipToWidth } from "../elements";
 import {
   MIN_LABEL_FS,
@@ -466,7 +466,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
           text: endText,
           fontSize: fs,
           bold: true,
-          color,
+          color: inkOnCanvas(color, style.background, style.text),
           align: "left",
           valign: "middle",
           name: `spark-end-${si}`,
@@ -574,6 +574,8 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
 
   data.series.forEach((s, si) => {
     const color = seriesColor(style, si, s.color);
+    // The name is written on the canvas: the line's colour where it reads there, else the chart's text colour.
+    const nameInk = inkOnCanvas(color, style.background, style.text);
     let prev: { x: number; y: number } | null = null;
     let firstC = -1;
     let lastC = -1;
@@ -631,7 +633,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
         text: clipToWidth(s.name, nameFs, nameRoom),
         fontSize: nameFs,
         bold: true,
-        color,
+        color: nameInk,
         align: "right",
         valign: "middle",
         name: `bump-label-l-${si}`,
@@ -651,7 +653,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
         text: clipToWidth(s.name, nameFs, nameRoom),
         fontSize: nameFs,
         bold: true,
-        color,
+        color: nameInk,
         align: "left",
         valign: "middle",
         name: `bump-label-r-${si}`,
