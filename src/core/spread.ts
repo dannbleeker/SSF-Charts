@@ -23,6 +23,8 @@ export interface SpreadItem {
 
 const PASSES = 12;
 const RELAX = 0.5;
+/** No further pass once this many pairs near each other have been measured: 4096 points on one spot took 8 s for the 12. */
+const MAX_PAIRS = 10_000_000;
 
 /**
  * Signed displacement along the spread axis, index-aligned with `items`.
@@ -48,7 +50,8 @@ export function spreadAlongAxis(
   // biggest bubbles win.
   const order = items.map((_, i) => i).sort((a, b) => items[b].r - items[a].r || a - b);
 
-  for (let pass = 0; pass < PASSES; pass++) {
+  let pairs = 0;
+  for (let pass = 0; pass < PASSES && pairs < MAX_PAIRS; pass++) {
     const delta = new Array<number>(n).fill(0);
     const contacts = new Array<number>(n).fill(0);
     for (let ai = 0; ai < order.length; ai++) {
@@ -60,6 +63,7 @@ export function spreadAlongAxis(
         const need = A.r + B.r + pad;
         const dc = Math.abs(A.c - B.c);
         if (dc >= need) continue; // the cross axis already separates them
+        pairs++;
         // How far apart they must be ALONG the spread axis, given the gap the
         // cross axis already provides.
         const minSep = Math.sqrt(need * need - dc * dc);

@@ -13,6 +13,8 @@ export const sheet = {
   cells: new Map<string, unknown>(),
   /** Number format codes by cell, for the cells that are not "General" (a date, say). */
   formats: new Map<string, string>(),
+  /** What a cell shows, for the cells that do not show their bare value ("30.0%"). */
+  texts: new Map<string, string>(),
   hiddenRows: new Set<number>(),
   hiddenCols: new Set<number>(),
   selection: { r0: 0, c0: 0, rows: 1, cols: 1 },
@@ -21,6 +23,7 @@ export const sheet = {
   reset() {
     this.cells = new Map();
     this.formats = new Map();
+    this.texts = new Map();
     this.hiddenRows = new Set();
     this.hiddenCols = new Set();
   },
@@ -95,7 +98,14 @@ class FakeRange {
     return out;
   }
   get text() {
-    return this.grid((v) => String(v));
+    const out = this.grid((v) => String(v));
+    if (out)
+      for (const [k, shown] of sheet.texts) {
+        const [r, c] = k.split(",").map(Number);
+        const [y, x] = [r - this.r0, c - this.c0];
+        if (y >= 0 && y < this.rowCount && x >= 0 && x < this.columnCount) out[y][x] = shown;
+      }
+    return out;
   }
   get rowHidden() {
     const n = [...Array(this.rowCount).keys()].filter((i) => sheet.hiddenRows.has(this.r0 + i)).length;

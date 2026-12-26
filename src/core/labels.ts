@@ -33,6 +33,9 @@ export interface PlacedLabel {
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
+/** The most box-against-box tests one placement may spend: 4096 points on one spot took 8 s. The labels not reached are hidden. */
+const MAX_PLACE_TESTS = 15_000_000;
+
 /** Candidate offsets: E, W, N, S, NE, NW, SE, SW of the anchor. */
 function candidates(req: LabelRequest, pad: number): Box[] {
   const { cx, cy, r, w, h } = req;
@@ -64,7 +67,9 @@ export function placeLabels(requests: LabelRequest[], bounds: Box, obstacles: Bo
   const cell = gridCellRobust([...obstacles, ...requests.map((r) => ({ w: r.w, h: r.h }))]);
   const taken = new BoxHash<Box>(cell);
   for (const o of obstacles) taken.insert(o, o);
+  let left = MAX_PLACE_TESTS;
   requests.forEach((req, index) => {
+    if (left < 0) return;
     const options = candidates(req, pad);
     for (let slot = 0; slot < options.length; slot++) {
       const box = options[slot];
@@ -76,7 +81,7 @@ export function placeLabels(requests: LabelRequest[], bounds: Box, obstacles: Bo
       ) {
         continue;
       }
-      if (taken.some(box, (t) => overlaps(box, t))) continue;
+      if (taken.some(box, (t) => (left--, overlaps(box, t)))) continue;
       placed.push({ index, box, slot });
       taken.insert(box, box);
       return;

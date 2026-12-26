@@ -945,6 +945,8 @@ export const faults = {
    * turns it on for itself.
    */
   selectedSlidesLoadable: false,
+  /** office-js#2474 for the loaded collection: every selected slide's id comes without the deck id's `#suffix`. */
+  selectedSlideIdsLackSuffix: false,
   /**
    * `Slide.exportAsBase64` never answers: the sync carrying it neither resolves
    * nor rejects.
@@ -4227,7 +4229,9 @@ export function installHost(
         ...(faults.selectedSlidesLoadable
           ? {
               get items() {
-                return [...alsoSelected, selectedSlide];
+                const all = [...alsoSelected, selectedSlide];
+                if (!faults.selectedSlideIdsLackSuffix) return all;
+                return all.map((s) => ({ id: String((s as { id: string }).id).replace(/#.*$/, "") }));
               },
               load() {},
             }

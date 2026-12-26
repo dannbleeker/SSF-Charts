@@ -625,6 +625,7 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
   };
   // The CAGR and difference arrows: both ends are opaque-bubble obstacles like a label, the line between is kept off where there is room.
   const arrows = arrowObstacles(nodes);
+  const budget = { left: MAX_CHART_CALLOUT_TESTS };
   for (const text of texts) {
     const at = /^callout-text-(\d+)$/.exec(text.name ?? "");
     if (!at) continue;
@@ -654,6 +655,7 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
       arrows.lines,
       lineOnly,
       arrows.ends.length,
+      budget,
     );
     if (!spot) continue;
     text.x += spot.dx;
@@ -723,6 +725,8 @@ const CALLOUT_GAP = 4;
 const TAIL_TIP = 3;
 /** The most box-against-label tests one bubble's search may spend, so a crowded chart cannot stall it. */
 const MAX_CALLOUT_TESTS = 1_500_000;
+/** And the most all the bubbles of a chart may spend together: 256 callouts over 4096 categories froze the pane for 17 s. */
+const MAX_CHART_CALLOUT_TESTS = 3_000_000;
 
 /** Whether the segment (x1,y1)-(x2,y2) passes through `b`. */
 export const segmentHitsBox = (x1: number, y1: number, x2: number, y2: number, b: Box): boolean =>
@@ -771,9 +775,10 @@ function nearestClearSpot(
   canvasW: number,
   canvasH: number,
   top: number,
-  lines: Seg[] = [],
-  lineOnly = false,
-  endsN = 0,
+  lines: Seg[],
+  lineOnly: boolean,
+  endsN: number,
+  budget: { left: number },
 ): { dx: number; dy: number } | undefined {
   const cx = mine.x + mine.w / 2;
   const cy = mine.y + mine.h / 2;
@@ -827,11 +832,11 @@ function nearestClearSpot(
       .some((o) => !onAnchor(o) && segmentHitsBox(x1, y1, x1 + (tail.x2 - x1) * k, y1 + (tail.y2 - y1) * k, o));
   };
   const reach = mine.w + mine.h;
-  let tests = 0;
+  const most = Math.max(0, budget.left - MAX_CALLOUT_TESTS);
   let clear: { dx: number; dy: number; tier: number } | undefined;
   let least: { dx: number; dy: number; text: number; mark: number } | undefined;
   for (const c of cands) {
-    if ((clear && c.d > reach) || (tests += others.length + marks.length) > MAX_CALLOUT_TESTS) break;
+    if ((clear && c.d > reach) || (budget.left -= others.length + marks.length) < most) break;
     const moved = { ...mine, x: mine.x + c.dx, y: mine.y + c.dy };
     const mark = overlapArea(moved, marks);
     const text = overlapArea(moved, others);
@@ -1301,7 +1306,8 @@ function stepBeside(
 /**
  * A column total a value line (the mean, a target) or a difference arrow's dotted level crosses is read through the line. It moves up to stand just over
  * the line when that place is clear of other text and on the canvas, and stays where it is when there is none. It never
- * lands on a line, arrowhead or box it does not already touch where it stands.
+ * lands on a line, arrowhead or box it does not already touch where it stands. A segment's own number steps over or under
+ * the line, whichever is nearer, inside its segment.
  */
 export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
   const lines = nodes.filter(
@@ -1336,19 +1342,30 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
   });
   const shapeHash = new BoxHash<(typeof shapes)[number]>(gridCellRobust(shapes.map((x) => x.box)));
   for (const x of shapes) shapeHash.insert(x.box, x);
+  const segments = new Map(
+    nodes.flatMap((n) => (n.kind === "rect" && n.name?.startsWith("seg-") ? [[n.name.slice(4), n] as const] : [])),
+  );
   for (const t of texts) {
-    if (!/^total-\d+$/.test(t.name ?? "")) continue;
+    const seg = t.name?.startsWith("label-") ? segments.get(t.name.slice(6)) : undefined;
+    if (!seg && !/^total-\d+$/.test(t.name ?? "")) continue;
     const box = tightBox(t);
     const line = lines.find((l) => l.y1 > box.y && l.y1 < box.y + box.h && l.x1 < box.x + box.w && l.x2 > box.x);
     if (!line) continue;
-    const dy = line.y1 - 2 - (box.y + box.h);
-    const moved = { ...box, y: box.y + dy };
-    // Clear air of 0.6 em either side, so it never reads as one line with the text beside it ("Ø 92 74").
-    const air = { ...moved, x: moved.x - t.fontSize * 0.6, w: moved.w + t.fontSize * 1.2 };
-    if (moved.y < 0 || hash.some(air, (o) => o.node !== t && overlaps(air, o.box))) continue;
-    const padded = { x: moved.x - 2, y: moved.y - 2, w: moved.w + 4, h: moved.h + 4 };
-    if (shapeHash.some(padded, (x) => x.hits(padded) && !x.hits(box))) continue;
+    const over = line.y1 - 2 - (box.y + box.h);
+    const under = line.y1 + 2 - box.y;
+    const steps = seg ? [over, under].sort((p, q) => Math.abs(p) - Math.abs(q)) : [over];
+    const dy = steps.find((step) => {
+      const moved = { ...box, y: box.y + step };
+      if (seg ? moved.y < seg.y || moved.y + moved.h > seg.y + seg.h : moved.y < 0) return false;
+      // Clear air of 0.6 em either side, so it never reads as one line with the text beside it ("Ø 92 74").
+      const air = { ...moved, x: moved.x - t.fontSize * 0.6, w: moved.w + t.fontSize * 1.2 };
+      if (hash.some(air, (o) => o.node !== t && overlaps(air, o.box))) return false;
+      const padded = { x: moved.x - 2, y: moved.y - 2, w: moved.w + 4, h: moved.h + 4 };
+      return !shapeHash.some(padded, (x) => x.hits(padded) && !x.hits(box));
+    });
+    if (dy === undefined) continue;
     t.y += dy;
-    hash.insert(moved, { node: t, box: moved });
+    const at = { ...box, y: box.y + dy };
+    hash.insert(at, { node: t, box: at });
   }
 }

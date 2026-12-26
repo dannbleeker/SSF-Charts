@@ -116,21 +116,20 @@ function headerlessSentence(selected: SelectedRange, transpose: boolean, names =
   const byRow = names === transpose;
   const lead = byRow ? (sel.values[0] ?? []) : sel.values.map((row) => row[0]);
   const leadFormat = byRow ? sel.numberFormat?.[0] : sel.numberFormat?.map((row) => row[0]);
-  const data = lead.map((v, i) => ({ v, format: leadFormat?.[i] })).slice(1);
+  const leadText = byRow ? sel.text?.[0] : sel.text?.map((row) => row[0]);
+  const data = lead.map((v, i) => ({ v, format: leadFormat?.[i], text: leadText?.[i] })).slice(1);
   const filled = data.filter((c) => c.v != null && String(c.v).trim() !== "");
   const quantities =
     filled.length > 0 &&
     filled.every((c) => typeof c.v === "number" && Number.isFinite(c.v) && !isPlausibleHeaderNumber(c.v, c.format));
   if (!quantities || percentStepsLookLikeHeaders(filled)) return "";
-  // The corner is neither a label nor a name, so the list starts after it.
-  // Blank cells at its end (a row shorter than the selection) are not listed.
-  const used = data.slice(0, data.indexOf(filled[filled.length - 1]) + 1);
-  const shown = used
+  // The corner is neither a label nor a name, so the list starts after it; blank cells are not listed. Each is shown as the chart shows it.
+  const shown = filled
     .slice(0, 6)
     // A cell holds up to 32,767 characters and the note is read out whole: each shown value is cut as other people's text is.
-    .map((c) => clipDeckText(cellText(c.v, c.format, undefined, { label: true, date1904: sel.date1904 })))
+    .map((c) => clipDeckText(cellText(c.v, c.format, c.text, { label: true, date1904: sel.date1904 })))
     .join(", ");
-  const which = `${shown}${used.length > 6 ? ", …" : ""}`;
+  const which = `${shown}${filled.length > 6 ? ", …" : ""}`;
   const hidden = byRow ? selected.firstRowHidden : selected.firstColHidden;
   const what = names ? (transpose ? "row" : "column") : transpose ? "column" : "row";
   if (names && alsoHeader)

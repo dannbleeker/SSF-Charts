@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754 and #755.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755 and #756.
 
 ## Rules
 
@@ -43,3 +43,4 @@ How many issues each review round found, counted the same way every time. Source
 | 74 | 12 | none | 18 | 54 | none | Four of the bugs came from round 73's fixes; the two in drawing were corrected in #752 before it was merged. |
 | 75 | 8 | none | 12 | 52 | none | Three of the bugs came from the fixes of rounds 73 and 74. No bug in the code that writes to the slide. A slow pattern in this round's own date fix was caught by CodeQL and corrected before the merge. |
 | 76 | 3 | none | 6 | 45 | none | Two of the bugs came from the fixes of rounds 74 and 75. The pane and the security review came back empty. |
+| 77 | 4 | 1 low | 10 | 49 | none | The growth arrow, found again in rounds 72 to 76, got a fix at its root: the plot makes room for it. The security item is a pane frozen for seconds by a config at the size caps. |

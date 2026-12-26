@@ -269,7 +269,7 @@ function liftBetween(
   hasRate: boolean,
   capText: string,
   tNode: { fontSize: number; text: string } | null,
-): number {
+): { lift: number; short: number } {
   const fs = style.fontSize;
   const numbers =
     (printsTotals(cfg, decor) ? 1 : 0) + (decor.segmentLabels && (cfg.kind === "line" || cfg.kind === "combo") ? 1 : 0);
@@ -283,9 +283,103 @@ function liftBetween(
   const over = hasRate ? liftOverColumns(a, pair, yFirst, yLast, clear, half) : 0;
   const lift0 = Math.max(wantLift, Math.min(over, roomUnder));
   const hasNumbers = numbers > 0 || cfg.kind === "waterfall";
-  if (over <= lift0 || lift0 <= wantLift || !hasNumbers) return lift0;
+  const short = Math.max(0, over - lift0);
+  if (short === 0 || lift0 <= wantLift || !hasNumbers) return { lift: lift0, short };
   const below = cfg.kind === "combo" && decor.segmentLabels ? fs * 2.5 : 0;
-  return lowerPastLabels(a, pair, yFirst, yLast, clear, lift0, wantLift, below, half);
+  return { lift: lowerPastLabels(a, pair, yFirst, yLast, clear, lift0, wantLift, below, half), short };
+}
+
+/** How far the arrowhead reaches back from its tip — see the SVG renderer. */
+const ARROW = 5;
+
+/** Where the CAGR arrow stands, its rate and its caption, and how much room over the plot it is `short` of. Null when there is none. */
+function cagrGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors) {
+  const fs = style.fontSize;
+  const cagrPair = decor.cagr ? clampPair(decor.cagr, a) : null;
+  if (!decor.cagr || !cagrPair || !anchorsDiffer(a, cagrPair.first, cagrPair.last)) return null;
+  // The pair arrives oriented (`cleanDecorations` puts an authored reverse pair
+  // the right way round, and a category sort moves both ends without swapping
+  // them), so it is read as it stands: the arrow runs from the start of the
+  // period to its end, wherever each now sits on the axis.
+  const { from, to } = cagrPair;
+  // Per-series CAGR when requested (think-cell computes on totals by default).
+  const si = decor.cagr.series;
+  const sVals = si != null ? cfg.data.series[si]?.values : undefined;
+  const vFrom = sVals ? (sVals[from] ?? 0) : a.columnValue[from];
+  const vTo = sVals ? (sVals[to] ?? 0) : a.columnValue[to];
+  // "p.a." is per YEAR, so the period count is the years between the two
+  // categories where they say so — plain years (2018, 2020, 2025) or, on a line
+  // chart that spaces its dates by time, the elapsed time. Anywhere else the
+  // categories are steps and n is how many of them lie between the two.
+  const periods =
+    (decor.cagr.periods != null && decor.cagr.periods > 0 ? decor.cagr.periods : null) ??
+    yearsBetween(cfg.data.categories, cagrPair.first, cagrPair.last, cfg.kind === "line") ??
+    cagrPair.last - cagrPair.first;
+  const rate = cagr(vFrom, vTo, periods);
+  // Where each end is anchored, and whether it stands on a measurement — see
+  // `cagrEnd`, which carries the reasons for both.
+  const fromEnd = cagrEnd(cfg, a, from, si);
+  const toEnd = cagrEnd(cfg, a, to, si);
+  // Clear the column totals row and difference arrows when shown — but never
+  // by more than the chart above the columns can pay for. The lift is
+  // legibility, not data: what the arrow claims is its two category anchors and
+  // the DIFFERENCE between its ends, and shortening the lift moves both ends by
+  // the same amount, so the slope and the anchors both survive. Letting it
+  // stand put the arrowhead 4pt above the top of a 60pt-tall stacked column.
+  const wantLift =
+    fs * 1.6 +
+    (printsTotals(cfg, decor) ? fs * 1.5 : 0) +
+    (decor.difference ? fs * 1.2 : 0) +
+    (cfg.kind === "line" && decor.segmentLabels ? fs * LINE_LABEL_LIFT : 0);
+  // BOUNDED AT BOTH ENDS, and dropped when the two bounds cross.
+  //
+  // The lift is subtracted, so a NEGATIVE one pushes the arrow down onto the
+  // columns — which is what a chart with no headroom needs. Floored at zero
+  // the arrow sat on a column top that was itself within the arrowhead's reach
+  // of the frame, and the head was drawn 1.4pt above the chart; a footnote is
+  // enough to squeeze a 300x60 one that far. Moving BOTH ends by the same
+  // amount is what this lift already does, and the comment above says why that
+  // is safe: the slope and the two anchors survive it.
+  //
+  // The floor that replaces zero is the FOOT of the chart, because a negative
+  // lift can only push the head down. Where the two bounds cross there is no
+  // height at which this arrow fits — a small-multiples panel a few points
+  // tall — and it is not drawn, like every other piece of chrome that cannot
+  // be paid for.
+  const highest = Math.min(fromEnd.y, toEnd.y);
+  const lowest = Math.max(fromEnd.y, toEnd.y);
+  const liftMax = highest - ARROW * 1.8;
+  const liftMin = lowest + ARROW * 1.8 - cfg.height;
+  // ONE FLAG gates the arrow and its caption together. It was a condition on
+  // the block, never an early return, while `decorationNodes` built one list
+  // for every decoration and a return here took the difference arrow and the
+  // callouts with it; each decoration is its own function now, and the flag
+  // is what still keeps the arrow and its caption from parting company.
+  const arrowFits = fromEnd.measured && toEnd.measured && liftMin <= liftMax;
+  const capText = rate == null ? "CAGR n/a" : `${formatPercent(rate, 1, true, cfg.numberFormat?.locale)} p.a.`;
+  const tNode = titleNode(cfg, style) as { fontSize: number; text: string } | null;
+  const between = liftBetween(
+    cfg,
+    style,
+    decor,
+    a,
+    cagrPair,
+    [fromEnd.y, toEnd.y],
+    wantLift,
+    rate != null,
+    capText,
+    tNode,
+  );
+  const lift = Math.max(liftMin, Math.min(between.lift, liftMax));
+  return { from, to, vFrom, vTo, rate, fromEnd, toEnd, arrowFits, capText, tNode, lift, short: between.short };
+}
+
+/**
+ * How much room over the plot the growth arrow lacks to clear every column between its ends, for `buildChart` to lay the chart
+ * out once more with it (`Decorations.arrowRoom`): at most a fifth of the chart, past which the arrow is lowered instead.
+ */
+export function arrowShortfall(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): number {
+  return Math.min(cagrGeometry(cfg, style, decor, a)?.short ?? 0, cfg.height / 5);
 }
 
 /** The CAGR arrow: a diagonal between two column tops, captioned with the rate. */
@@ -293,78 +387,9 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
   // --- CAGR arrow: diagonal arrow between two column tops with "+x.x% p.a." ---
-  const cagrPair = decor.cagr ? clampPair(decor.cagr, a) : null;
-  if (decor.cagr && cagrPair && anchorsDiffer(a, cagrPair.first, cagrPair.last)) {
-    // The pair arrives oriented (`cleanDecorations` puts an authored reverse pair
-    // the right way round, and a category sort moves both ends without swapping
-    // them), so it is read as it stands: the arrow runs from the start of the
-    // period to its end, wherever each now sits on the axis.
-    const { from, to } = cagrPair;
-    // Per-series CAGR when requested (think-cell computes on totals by default).
-    const si = decor.cagr.series;
-    const sVals = si != null ? cfg.data.series[si]?.values : undefined;
-    const vFrom = sVals ? (sVals[from] ?? 0) : a.columnValue[from];
-    const vTo = sVals ? (sVals[to] ?? 0) : a.columnValue[to];
-    // "p.a." is per YEAR, so the period count is the years between the two
-    // categories where they say so — plain years (2018, 2020, 2025) or, on a line
-    // chart that spaces its dates by time, the elapsed time. Anywhere else the
-    // categories are steps and n is how many of them lie between the two.
-    const periods =
-      (decor.cagr.periods != null && decor.cagr.periods > 0 ? decor.cagr.periods : null) ??
-      yearsBetween(cfg.data.categories, cagrPair.first, cagrPair.last, cfg.kind === "line") ??
-      cagrPair.last - cagrPair.first;
-    const rate = cagr(vFrom, vTo, periods);
-    // Where each end is anchored, and whether it stands on a measurement — see
-    // `cagrEnd`, which carries the reasons for both.
-    const fromEnd = cagrEnd(cfg, a, from, si);
-    const toEnd = cagrEnd(cfg, a, to, si);
-    /** How far the arrowhead reaches back from its tip — see the SVG renderer. */
-    const ARROW = 5;
-    // Clear the column totals row and difference arrows when shown — but never
-    // by more than the chart above the columns can pay for. The lift is
-    // legibility, not data: what the arrow claims is its two category anchors and
-    // the DIFFERENCE between its ends, and shortening the lift moves both ends by
-    // the same amount, so the slope and the anchors both survive. Letting it
-    // stand put the arrowhead 4pt above the top of a 60pt-tall stacked column.
-    const wantLift =
-      fs * 1.6 +
-      (printsTotals(cfg, decor) ? fs * 1.5 : 0) +
-      (decor.difference ? fs * 1.2 : 0) +
-      (cfg.kind === "line" && decor.segmentLabels ? fs * LINE_LABEL_LIFT : 0);
-    // BOUNDED AT BOTH ENDS, and dropped when the two bounds cross.
-    //
-    // The lift is subtracted, so a NEGATIVE one pushes the arrow down onto the
-    // columns — which is what a chart with no headroom needs. Floored at zero
-    // the arrow sat on a column top that was itself within the arrowhead's reach
-    // of the frame, and the head was drawn 1.4pt above the chart; a footnote is
-    // enough to squeeze a 300x60 one that far. Moving BOTH ends by the same
-    // amount is what this lift already does, and the comment above says why that
-    // is safe: the slope and the two anchors survive it.
-    //
-    // The floor that replaces zero is the FOOT of the chart, because a negative
-    // lift can only push the head down. Where the two bounds cross there is no
-    // height at which this arrow fits — a small-multiples panel a few points
-    // tall — and it is not drawn, like every other piece of chrome that cannot
-    // be paid for.
-    const highest = Math.min(fromEnd.y, toEnd.y);
-    const lowest = Math.max(fromEnd.y, toEnd.y);
-    const liftMax = highest - ARROW * 1.8;
-    const liftMin = lowest + ARROW * 1.8 - cfg.height;
-    // ONE FLAG gates the arrow and its caption together. It was a condition on
-    // the block, never an early return, while `decorationNodes` built one list
-    // for every decoration and a return here took the difference arrow and the
-    // callouts with it; each decoration is its own function now, and the flag
-    // is what still keeps the arrow and its caption from parting company.
-    const arrowFits = fromEnd.measured && toEnd.measured && liftMin <= liftMax;
-    const capText = rate == null ? "CAGR n/a" : `${formatPercent(rate, 1, true, cfg.numberFormat?.locale)} p.a.`;
-    const tNode = titleNode(cfg, style) as { fontSize: number; text: string } | null;
-    const lift = Math.max(
-      liftMin,
-      Math.min(
-        liftBetween(cfg, style, decor, a, cagrPair, [fromEnd.y, toEnd.y], wantLift, rate != null, capText, tNode),
-        liftMax,
-      ),
-    );
+  const geometry = cagrGeometry(cfg, style, decor, a);
+  if (geometry) {
+    const { from, to, vFrom, vTo, rate, fromEnd, toEnd, arrowFits, capText, tNode, lift } = geometry;
     const x1 = a.categoryX[from];
     const y1 = fromEnd.y - lift;
     const x2 = a.categoryX[to];

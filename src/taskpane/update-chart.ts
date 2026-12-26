@@ -44,7 +44,7 @@ const STOPPED_SWAP_NOTE =
   "Stopped before the original was removed — both slides are kept; delete the one you don't want.";
 
 /**
- * What follows "Nothing was changed" when the old chart is still there: a refused lookup says what the host would not do; a host that
+ * What follows "the chart on the slide is as it was" when the old chart is still there: a refused lookup says what the host would not do; a host that
  * stopped answering is told what helps, last (it may have lost changes it had acknowledged, and a refresh mends the page).
  */
 function keptTail(stall: unknown): { refused?: string } {
@@ -53,7 +53,7 @@ function keptTail(stall: unknown): { refused?: string } {
   return { refused: [refused ?? t("Try again."), isTimeout(stall) ? hostStalledHelp() : ""].filter(Boolean).join(" ") };
 }
 
-/** The old chart is as it was and so is its target: the note says nothing was changed, what a failed draw may have left, and to try again. */
+/** The old chart is as it was and so is its target: the note says so, what a failed draw may have left, and to try again. */
 function sayKept(swept: string[], refused?: string): void {
   // A refused lookup says what the host would not do (and ends on "Try again."); the host's own words are not in the note. A host
   // that stopped answering is told what helps, last: it may have lost changes it had acknowledged, and a refresh mends the page.
@@ -102,7 +102,7 @@ function sayOriginalKept(began: EditTarget, stopped: boolean): void {
  * chart that is shapes: one drawn as a picture stays a picture (the swap builds native shapes), so it is never offered.
  *
  * Returns `"swap"` (offer it), `"no"` (do not, and go on down the ladder), `"kept"` when the old chart is as it was (no swap and no
- * picture: the note says nothing was changed and to try again), or the whole new chart's target when the redraw landed after all (a
+ * picture: the note says the chart is as it was and to try again), or the whole new chart's target when the redraw landed after all (a
  * success: only something after it threw).
  */
 async function swapGate(
@@ -135,7 +135,7 @@ async function swapGate(
  *     (`swapGate`) shows the slide holds neither the old chart nor a whole new
  *     one, because the replacement is a new slide and does not carry the old
  *     one's notes or transitions: while the old chart is whole it is kept and
- *     the user is told nothing was changed. The chart keeps its left and top.
+ *     the user is told so. The chart keeps its left and top.
  *     The user is told when a swap happens, since their edit target moves.
  *  3. Draw it as a picture. Never stalls, keeps the config tag so the chart is
  *     still re-editable and can be exploded back to shapes — but it is a
@@ -154,7 +154,7 @@ async function updateChartResilient(
   picture?: boolean;
   /** What the sweep of the failed redraw could not clear: its own sentences, kept because `stall` is not thrown here. */
   remains?: string[];
-  /** The old chart is on the slide as it was (read fresh, id and nonce): nothing was changed, and the slide was not replaced. */
+  /** The old chart is on the slide as it was (read fresh, id and nonce), and the slide was not replaced. */
   kept?: boolean;
   /** For `kept`: the sentence for a host that refused an id lookup, or that stopped answering (then ending with what helps). */
   refused?: string;
