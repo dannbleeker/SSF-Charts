@@ -645,15 +645,18 @@ function knownStyle(style: ChartConfig["style"]): ChartConfig["style"] {
 /** More fields than any part of a chart's settings has (the most is about 40). */
 const MAX_FIELDS = 200;
 
+/** More label nudges than a person makes: they are one field a label, and a million of them cost seconds at every build. */
+export const MAX_OFFSETS = 10_000;
+
 /**
- * An object of settings with its first `MAX_FIELDS` fields; the SAME object when it has no more. Settings are copied at
+ * An object of settings with its first `max` fields; the SAME object when it has no more. Settings are copied at
  * every step of a build, so a million stray fields in a deck's chart cost up to fourteen seconds each time it was drawn.
  */
-export function fewFields<T>(rec: T): T {
+export function fewFields<T>(rec: T, max = MAX_FIELDS): T {
   if (!rec || typeof rec !== "object" || Array.isArray(rec)) return rec;
   const keys = Object.keys(rec);
-  if (keys.length <= MAX_FIELDS) return rec;
-  return Object.fromEntries(keys.slice(0, MAX_FIELDS).map((k) => [k, (rec as Record<string, unknown>)[k]])) as T;
+  if (keys.length <= max) return rec;
+  return Object.fromEntries(keys.slice(0, max).map((k) => [k, (rec as Record<string, unknown>)[k]])) as T;
 }
 
 /** The decorations that are an object or a list; every other one is a word, a number or a switch. */
@@ -826,7 +829,7 @@ const cleanedOffsets = new WeakSet<object>();
 function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<string, { dx: number; dy: number }> {
   if (cleanedOffsets.has(offs)) return offs;
   const out: Record<string, { dx: number; dy: number }> = {};
-  for (const [k, o] of Object.entries(offs)) {
+  for (const [k, o] of Object.entries(fewFields(offs, MAX_OFFSETS))) {
     if (o && Number.isFinite(o.dx) && Number.isFinite(o.dy)) out[k] = o;
   }
   cleanedOffsets.add(out);
@@ -1760,6 +1763,39 @@ function widenScaleForMarks(
 }
 
 /**
+ * The scale that also holds the value lines, or undefined where the drawn one does (or the author pinned it). A target of 800
+ * over columns of 610 was drawn on the top edge of an axis that ends at 700, labelled "800". Read off the drawn chart, whose
+ * map of values to heights stops at the plot's edge: a line past it stands where a slightly smaller one would.
+ */
+function scaleForValueLines(cfg: ChartConfig, decor: Decorations, a: LayoutAnchors): ChartConfig["scale"] | undefined {
+  const toY = a.valueToY;
+  const at = (decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []))
+    .map((l) => (l.mode === "value" ? l.value : NaN))
+    .filter(Number.isFinite);
+  if (!toY || !at.length) return undefined;
+  const upper = (v: number) => toY(v) < a.plot.y + a.plot.h / 2;
+  const past = (v: number, inward: number) => v !== 0 && toY(v) === toY(v + inward * Math.abs(v) * 1e-6);
+  const [lo, hi] = [minOf(at), maxOf(at)];
+  const over = cfg.scale?.max == null && upper(hi) && past(hi, -1);
+  const under = cfg.scale?.min == null && !cfg.logScale && !upper(lo) && past(lo, 1);
+  if (!over && !under) return undefined;
+  // An axis that follows its data (or is logarithmic) has no zero to count its round steps from: it ends at the line itself.
+  const exact = !!cfg.logScale || cfg.kind === "candlestick" || cfg.kind === "boxplot" || cfg.kind === "violin";
+  const ext = drawnExtent(cfg, null, null);
+  const ticks = niceTicks(
+    Math.min(0, lo, ext?.min ?? 0),
+    Math.max(0, hi, ext?.max ?? 0),
+    5,
+    tickStepFloor(cfg.numberFormat),
+  );
+  return {
+    ...cfg.scale,
+    ...(over ? { max: exact ? hi : ticks[ticks.length - 1] } : {}),
+    ...(under ? { min: exact ? lo : ticks[0] } : {}),
+  };
+}
+
+/**
  * Error bars from Error / Error+ / Error− rows: a whisker with caps at the
  * column total (or line point), on the shared value scale.
  *
@@ -2027,7 +2063,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // got the wrong chart, the wrong series count and the wrong order.
   const a11y = { title: collapsed.title, desc: describeChart(collapsed) };
   const { errors, targets } = extracted;
-  const cfg = widenScaleForMarks(collapsed, errors, targets);
+  let cfg = widenScaleForMarks(collapsed, errors, targets);
   // `resolveStyle` reads every spelling of "no canvas" as one answer for the maths
   // in the layouts below; the SVG and the slide still take their canvas from
   // `cfg.style.background` itself.
@@ -2037,6 +2073,11 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, headroom: gapRoom };
 
   let drawn = drawBody(cfg, style, decor, errors, targets);
+  const wider = drawn.skipDecor ? undefined : scaleForValueLines(cfg, decor, drawn.result.anchors);
+  if (wider) {
+    cfg = { ...cfg, scale: wider };
+    drawn = drawBody(cfg, style, decor, errors, targets);
+  }
   // The growth arrow goes over what is drawn between its ends, which only the drawn chart can say the height of: where it lacks
   // room the chart is drawn once more with it (and once more without the arrow's row where there is no arrow). Not on a pinned
   // scale, whose charts are compared by height (Same Scale, panels).

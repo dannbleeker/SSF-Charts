@@ -9,12 +9,14 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 88. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 89. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 89, value lines and totals.** A value line past the data makes the axis longer: a target of 2,000 over columns of 610 was drawn at the axis' last mark, 800. Of several value lines close together the ones in the middle have their number on the line itself, side by side, so none reads as another line's. On a small chart the grand total stands over the last column's own total, which it had pushed above itself. A comment's line stops at a waterfall step's number that moved over a value line. Tests: `test/value-line-past-the-axis.test.ts`, `test/numbers-that-stand-by-their-own-mark.test.ts`, `test/callout-tail-stops-above-the-label-on-its-anchor.test.ts`.
+- **Round 89, the pane and the scripts.** A chart in a deck with a million stray settings no longer holds the pane up at every edit. The red note that the browser would not delete a style stays red. The scripts refuse a tile map that would draw one line of text, name the codes of the map that is set, and name the right slide size for an agenda. Tests: `test/a-field-of-the-wrong-kind-costs-nothing.test.ts`, `test/style-remove-imported.test.ts`, `test/tilemap-names-what-it-leaves-out.test.ts`, `test/skill-scripts-unreadable-values.test.ts`, `test/skill-chart-larger-than-the-slide.test.ts`.
 - **Round 88, names and numbers on each other.** A bump chart names lines that share a rank under each other. Of three value lines close together the middle one's number stands on a plate, not under a line. The bars beside a bubble chart begin and end on its ticks, as a scatter's do. Tests: `test/bump-names-of-a-shared-rank.test.ts`, `test/numbers-that-stand-by-their-own-mark.test.ts`, `test/bubble-marginals-stand-on-the-ticks.test.ts`.
 - **Round 88, the pane and the Excel page.** The note after a style is imported, used or removed names the fields the open chart keeps (it said the chart kept its style when only its font size was its own). Copy in the Excel page outside Excel no longer points at a button that is off. Tests: `test/style-remove-imported.test.ts`, `test/excel-copy-nothing-says-so.test.ts`.
 - **Round 88, the skill.** A chart larger than the slide is fitted to it, and a note says so; it hung over both edges. Given two config files, `render-pptx.mjs` refuses; it wrote a deck over the second. Tests: `test/skill-chart-larger-than-the-slide.test.ts`, `test/skill-output-is-a-deck.test.ts`.

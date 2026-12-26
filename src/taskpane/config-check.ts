@@ -1,4 +1,4 @@
-import { MAX_CATEGORIES } from "../core/chart";
+import { fewFields, MAX_CATEGORIES, MAX_OFFSETS } from "../core/chart";
 import { MAX_COLOUR_CHARS } from "../core/color";
 import { clipDeckText } from "../core/deck-text";
 import { isChartKind } from "../core/samples";
@@ -112,17 +112,22 @@ const OBJECT_PARTS = [
 /**
  * The config with every object-valued part that is not a plain object taken out (`"numberFormat": "0.0%"` is an easy slip by hand, and
  * spread it became one entry per character: 100,000 characters went into the export, the tag, the template and the link as 1.2 MB).
- * The SAME object comes back when every part is fine.
+ * A part with more fields than any part has is cut as the engine cuts it (`fewFields`): a million stray ones in a deck's chart were
+ * copied and written out at every edit, up to seven seconds each time. The SAME object comes back when every part is fine.
  */
 function withPlainObjects(cfg: ChartConfig): ChartConfig {
-  const bad = OBJECT_PARTS.filter((k) => {
+  let out: Record<string, unknown> | undefined;
+  for (const k of OBJECT_PARTS) {
     const v = (cfg as unknown as Record<string, unknown>)[k];
-    return v != null && (typeof v !== "object" || Array.isArray(v));
-  });
-  if (!bad.length) return cfg;
-  const out = { ...cfg } as unknown as Record<string, unknown>;
-  for (const k of bad) delete out[k];
-  return out as unknown as ChartConfig;
+    if (v == null) continue;
+    const plain = typeof v === "object" && !Array.isArray(v);
+    const kept = plain ? fewFields(v, k === "labelOffsets" ? MAX_OFFSETS : undefined) : undefined;
+    if (kept === v) continue;
+    out ??= { ...cfg } as unknown as Record<string, unknown>;
+    if (plain) out[k] = kept;
+    else delete out[k];
+  }
+  return (out as unknown as ChartConfig | undefined) ?? cfg;
 }
 
 function withRepairedStyle(cfg: ChartConfig, fromDeck: boolean): ChartConfig {

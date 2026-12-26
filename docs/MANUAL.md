@@ -621,7 +621,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   rate (the difference arrow keeps the direction you set, sorted or not).
 - **Value line**: at the mean (drawn as "Ø") and/or fixed values. Only the stacked, clustered, waterfall, line,
   area, combo, boxplot, violin and candlestick charts draw one; the 100% stacked, Marimekko, scatter and the other kinds
-  draw nothing for it. Its number stands at
+  draw nothing for it. The value axis grows to hold a
+  fixed value past the data, unless you set the axis yourself (**Axis scale**): then the line stands at the axis' end. Its number stands at
   the left end of the line; where a column is under it there, it takes the first gap between two columns, or the space
   past the last, and with none wide enough it stays on a plate in the chart's background. A line with others close above and below it
   has its number on the line itself, which it breaks. The mean is

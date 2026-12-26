@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildChart } from "../src/core/chart";
+import { buildChart, normalizeConfig } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
+import { withSafeStyle } from "../src/taskpane/config-check";
 
 /** A chart's settings travel in the deck, and whoever made the deck wrote them. Every Update draws from them and prints the shapes as text. */
 const HUGE = 300_000;
@@ -40,6 +41,22 @@ describe("a setting that holds a huge list or object where one value belongs", (
     const { ms, chars } = cost(over, kind);
     expect(chars, "it is written into the shapes").toBeLessThan(60_000);
     expect(ms).toBeLessThan(1000);
+  });
+
+  it.each(["decorations", "numberFormat", "labels", "pie", "labelOffsets"] as const)(
+    "the pane keeps no stray fields of a deck's chart in %s",
+    (part) => {
+      const cfg = { ...sampleConfig("stacked"), [part]: { ...fields } } as unknown as ChartConfig;
+      expect(Object.keys(withSafeStyle(cfg, true)[part] ?? {}).length).toBeLessThan(HUGE / 10);
+      const plain = { ...sampleConfig("stacked"), [part]: { a: 1 } } as unknown as ChartConfig;
+      expect(withSafeStyle(plain, true)[part]).toBe(plain[part]);
+    },
+  );
+
+  it("reads the first ten thousand label nudges and no more", () => {
+    const nudges = Object.fromEntries(list.slice(0, HUGE).map((i) => [`x${i}`, { dx: 1, dy: 1 }]));
+    const kept = normalizeConfig({ ...sampleConfig("stacked"), labelOffsets: nudges }).labelOffsets ?? {};
+    expect(Object.keys(kept)).toHaveLength(10_000);
   });
 
   it("reads two bad decorations together as it reads each alone", () => {

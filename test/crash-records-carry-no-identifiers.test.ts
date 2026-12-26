@@ -62,7 +62,7 @@ describe("committed crash records", () => {
     // so the patterns are exercised against a record that should trip every
     // one of them.
     const planted = [
-      "https://onedrive.live.com/personal/911d2b9d99de05ee/_layouts/15/doc.aspx?resid=abc&cid=def",
+      "https://onedrive.live.com/personal/0123456789abcdef/_layouts/15/doc.aspx?resid=abc&cid=def",
       "someone@example.com",
       "Authorization: Bearer eyJhbGciOi",
     ].join("\n");
