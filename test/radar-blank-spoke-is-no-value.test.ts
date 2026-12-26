@@ -56,3 +56,21 @@ it("the band of the peers passes a spoke none of them has a value on", () => {
   expect(band("band-max").points).toHaveLength(4);
   expect(band("band-min").points).toHaveLength(4);
 });
+
+it("between only two measured spokes the band is drawn once", () => {
+  const nodes = buildChart({
+    kind: "radar",
+    width: 480,
+    height: 300,
+    decorations: { radarBand: true },
+    data: {
+      categories: ["A", "B", "C", "D", "E"],
+      series: [
+        { name: "P1", values: [3, 4, null, null, null] },
+        { name: "P2", values: [2, 5, null, null, null] },
+        { name: "Us", values: [4, 3, 2, 3, 3] },
+      ],
+    },
+  } as never).nodes;
+  expect(nodes.filter((n) => /^band-\d+$/.test(n.name ?? ""))).toHaveLength(1);
+});

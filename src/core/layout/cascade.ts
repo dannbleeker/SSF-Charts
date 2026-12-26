@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { contrastInk, ellipsizeName, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { formatNumber, formatPercent, resolveFormat } from "../format";
+import { formatNumber, formatPercent, resolveFormat, shareDecimals } from "../format";
 import { titleInkBottom, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
@@ -101,7 +101,7 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
     ...(pct != null
       ? [
           {
-            text: `(${formatPercent(pct, 1, false, cfg.numberFormat?.locale)})`,
+            text: `(${formatPercent(pct, shareDecimals(pct, 1), false, cfg.numberFormat?.locale)})`,
             y: plot.y + h * 0.5 + fs * 0.7,
             bold: false,
             size: fs,
@@ -310,7 +310,7 @@ function remainderNodes(d: CascadeDraw, c: number, x: number, h: number, rem: nu
   const remPct = prev > 0 ? rem / prev : null;
   const caption = dropLabel || cfg.labels?.other || "Other";
   const numbers = `${formatNumber(rem, fmt)}${
-    remPct != null ? ` (${formatPercent(remPct, 1, false, cfg.numberFormat?.locale)})` : ""
+    remPct != null ? ` (${formatPercent(remPct, shareDecimals(remPct, 1), false, cfg.numberFormat?.locale)})` : ""
   }`;
   const block: SceneNode = {
     kind: "rect",

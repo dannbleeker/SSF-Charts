@@ -2027,9 +2027,21 @@ function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {
   if (!vals.length) return null;
   switch (kind) {
     case "stacked": {
-      const pos = cats.map((c) => data.series.reduce((a, s) => a + Math.max(0, s.values[c] ?? 0), 0));
-      const neg = cats.map((c) => data.series.reduce((a, s) => a + Math.min(0, s.values[c] ?? 0), 0));
-      return { min: minOf(neg, 0), max: maxOf(pos, 0) };
+      // Each stack of a clustered-stacked chart on its own: the axis reaches the tallest of them, not their sum.
+      const stacks = new Map<number, ChartConfig["data"]["series"]>();
+      for (const s of data.series) stacks.set(s.stack ?? 0, [...(stacks.get(s.stack ?? 0) ?? []), s]);
+      const sums = (part: (v: number) => number) =>
+        [...stacks.values()].flatMap((list) => cats.map((c) => list.reduce((a, s) => a + part(s.values[c] ?? 0), 0)));
+      return {
+        min: minOf(
+          sums((v) => Math.min(0, v)),
+          0,
+        ),
+        max: maxOf(
+          sums((v) => Math.max(0, v)),
+          0,
+        ),
+      };
     }
     case "clustered":
     case "line":

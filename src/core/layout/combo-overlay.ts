@@ -7,7 +7,7 @@ import { contrastInk, textWidth, type TextNode } from "../scene";
 import { contrastRatio } from "../color";
 import { tightBox } from "../collide";
 import { clipToWidth } from "../elements";
-import { formatNumber, niceTicks, resolveFormat } from "../format";
+import { formatNumber, niceTicks, resolveFormat, shareDecimals } from "../format";
 import { seriesColor } from "../style";
 import { checkNodeBudget } from "../node-budget";
 import {
@@ -117,8 +117,12 @@ function comboPointText(
   lines: Series[],
   lineFmts: NumberFormat[],
 ): ComboOverlay["pointText"] {
-  return (li, c, v) =>
-    pointLabelText(decor, v, lines[li].name, cfg.data.categories[c], lineFmts[li]) || formatNumber(v, lineFmts[li]);
+  return (li, c, v) => {
+    let fmt = lineFmts[li];
+    // A Pareto's line is a running share: 99.6% is not "100%" two columns before the last.
+    if (cfg.pareto) fmt = { ...fmt, decimals: shareDecimals(v / 100, fmt.decimals === "auto" ? 0 : fmt.decimals) };
+    return pointLabelText(decor, v, lines[li].name, cfg.data.categories[c], fmt) || formatNumber(v, fmt);
+  };
 }
 
 /**

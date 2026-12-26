@@ -453,7 +453,8 @@ function peerBandNodes(
     maxPts.push(polar(cx, cy, toRc(Math.max(min, maxOf(vals)), c), angle(c)));
   }
   if (minPts.length < 2) return nodes;
-  for (let c = 0; c < minPts.length; c++) {
+  // Between two spokes there is one stretch, not one there and one back.
+  for (let c = 0; c < (minPts.length === 2 ? 1 : minPts.length); c++) {
     checkNodeBudget(held + nodes.length, nodes);
     const c2 = (c + 1) % minPts.length;
     nodes.push({
