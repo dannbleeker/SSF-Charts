@@ -12,7 +12,7 @@ on:
     - cron: "41 6 * * 1"
   workflow_dispatch:
 
-# READ-ONLY, FOR EVERY JOB THAT RUNS DEPENDENCY CODE. `npm ci` and `npx` run other people's install scripts and
+# READ-ONLY, FOR EVERY JOB THAT RUNS DEPENDENCY CODE. `npx` and the tools `npm ci` installs run other people's
 # binaries, and a token that can write issues should not be in the same process. The three sweeps below only find
 # things; the `report` job at the end, which checks nothing out and installs nothing, is the one with `issues: write`.
 permissions:
@@ -55,7 +55,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run build:lib
       # Under load on purpose. An idle runner reproduces almost nothing: the
       # bug this exists for only appears when a timer competes with real work,
@@ -189,7 +189,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Check what a user actually downloads
         id: install
         # The releases API refuses an unauthenticated caller once the runner's
@@ -252,7 +252,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # SCOPED TO THE WEEK'S DIFF, BECAUSE THE WHOLE-ENGINE RUN CANNOT FINISH.
       #
       # Measured rather than feared. GitHub's hard job ceiling is 6 hours and

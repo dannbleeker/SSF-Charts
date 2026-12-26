@@ -31,6 +31,9 @@ export interface AgendaOptions {
   style?: Partial<ChartStyle>;
 }
 
+/** The characters of a chapter or title that are measured: more than any slide's width holds, however long the text that was pasted. */
+const MEASURED_CHARS = 2000;
+
 /**
  * think-cell-style agenda (chapter) slide: the agenda list with the current
  * chapter highlighted and the others dimmed. One scene per chapter; insert
@@ -42,7 +45,7 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
   // with no chapters is an ordinary thing to ask for, not a crash. Same rule
   // and same reason as `buildProcessFlow`.
   const list: string[] = Array.isArray(chapters)
-    ? chapters.slice(0, AGENDA_MAX_CHAPTERS).map((c) => String(c ?? ""))
+    ? chapters.slice(0, AGENDA_MAX_CHAPTERS).map((c) => String(c ?? "").slice(0, MEASURED_CHARS))
     : [];
   // The same clamp `buildChart` puts on a chart's dimensions, for the same
   // reason and from the same place — that function's own comment says one rule
@@ -92,7 +95,7 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
   // title's ink ended at 1044.6 on a 960pt slide). Shrunk to half size, then
   // ellipsized, as the rows are. The rule below stays where it was.
   const titleW = width - marginX * 2;
-  const title = String(opts.title ?? "Agenda");
+  const title = String(opts.title ?? "Agenda").slice(0, MEASURED_CHARS);
   let titleFs = fsTitle;
   while (titleFs > fsTitle / 2 && textWidth(title, titleFs, true) > titleW) titleFs -= 0.5;
 

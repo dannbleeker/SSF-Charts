@@ -42,6 +42,19 @@ const grid = (name: string) => [
 ];
 
 describe("overlapping Generate presses", () => {
+  it("drops a run whose settings changed while Excel answered", async () => {
+    runs.push({ values: grid("OLD") });
+    const at = gates.length;
+    press();
+    await settle();
+    document.getElementById("transpose")!.dispatchEvent(new Event("change"));
+    gates[at]!();
+    await settle();
+    expect(out()).toBe("");
+    expect(note()).toBe("The settings changed. Press Generate again.");
+    gates.length = 0;
+  });
+
   it("lets the older, slower run finish last without overwriting the newer one", async () => {
     runs.push({ values: grid("OLD") }, { values: grid("NEW") });
     press();

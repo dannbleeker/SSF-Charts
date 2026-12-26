@@ -124,8 +124,8 @@ export async function findBlankAddedSlides(
     let title: string | null = null;
     if (raw) {
       try {
-        const parsed = JSON.parse(raw) as { title?: string | null };
-        title = parsed.title ?? null;
+        const parsed = JSON.parse(raw) as { title?: unknown };
+        title = typeof parsed.title === "string" ? parsed.title : null;
       } catch {
         /* not our shape of tag — leave title null */
       }

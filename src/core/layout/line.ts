@@ -39,7 +39,7 @@ import {
   splineSegments,
   type LineSeriesDraw,
 } from "./line-draw";
-import { separatePointLabels, separateSidewaysLabels } from "./line-labels";
+import { separateNeighbourLabels, separatePointLabels, separateSidewaysLabels } from "./line-labels";
 import { checkNodeBudget } from "../node-budget";
 import { layoutSlope, periodHeaderNodes, placeEndLabels, valueRange } from "./line-slope";
 
@@ -301,6 +301,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     };
     data.series.forEach((s, si) => drawLineSeries(lines, s, si));
     separatePointLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h);
+    separateNeighbourLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, cfg.kind !== "area");
   }
 
   nodes.push(baselineNode(frame, y0, style));
@@ -497,7 +498,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
  * axis (rank 1 at the top) with thick lines, round markers and a "Name" label
  * at both ends of every line.
  */
-function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): LayoutResult {
+function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
   const fs = style.fontSize;
   const n = data.categories.length;
@@ -574,19 +575,23 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
 
   // Two lines that end on one rank have their names under each other, not on each other. Ranks a row apart stay where they are.
   const nameGap = Math.min(nameFs * 1.25, maxRank === minRank ? Infinity : plot.h / (maxRank - minRank));
-  const nameYs = (rankOf: (known: number[]) => number | undefined) =>
+  const nameYs = (rankOf: (values: (number | null)[]) => number | null | undefined) =>
     placeEndLabels(
       data.series.map((s) => {
-        const rank = rankOf(s.values.filter((v): v is number => v != null));
-        return rank === undefined ? null : toY(rank);
+        const rank = rankOf(s.values);
+        return rank == null ? null : toY(rank);
       }),
       plot,
       fs,
       cfg.height,
       nameGap,
     );
-  const leftYs = nameYs((known) => known[0]);
-  const rightYs = nameYs((known) => known[known.length - 1]);
+  // A name stands at an edge its line reaches: beside the last column, the name of a line that stopped earlier read as its rank
+  // there. A line that reaches neither edge is named on the right, or it would have no name at all.
+  const leftYs = nameYs((values) => values[0]);
+  const rightYs = nameYs(
+    (values) => values[n - 1] ?? (values[0] == null ? values.filter((v) => v != null).pop() : null),
+  );
 
   data.series.forEach((s, si) => {
     const color = seriesColor(style, si, s.color);
@@ -596,7 +601,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
     s.values.forEach((v, c) => {
       checkNodeBudget(nodes.length, nodes);
       if (v == null) {
-        prev = null;
+        if (!decor.bridgeGaps) prev = null;
         return;
       }
       const pt = { x: xs[c], y: toY(v) };

@@ -644,10 +644,12 @@ function radialRingNodes(
   ticks: number[],
   toR: (v: number) => number,
   fmt: NumberFormat,
-): SceneNode[] {
+  onBar: (x: number, y: number) => boolean,
+): { rings: SceneNode[]; labels: SceneNode[] } {
   const fs = style.fontSize;
   const { cx, cy, r } = web;
   const nodes: SceneNode[] = [];
+  const labels: SceneNode[] = [];
   // The tick labels are fitted to the gap between the rings exactly as the radar web's are (see
   // ringNodes): shrunk to gap / 1.2 and dropped below 5pt, so a large font or a
   // small frame cannot stack them on top of each other.
@@ -669,21 +671,31 @@ function radialRingNodes(
       name: `grid-${t}`,
     });
     if (tickFs < 5) continue;
-    nodes.push({
+    const text = formatNumber(t, fmt);
+    const ink = textWidth(text, tickFs) + 2;
+    const h = fs * 1.2 * tickScale;
+    const y = cy - toR(t) - h / 2;
+    // Beside the 12 o'clock line, on the side no bar covers; where both do, on a plate over the bars, which hid half of it.
+    const covered = (x0: number) =>
+      [0, 0.25, 0.5, 0.75, 1].some((u) => [0.1, 0.5, 0.9].some((v) => onBar(x0 + ink * u, y + h * v)));
+    const right = !covered(cx + 3) || covered(cx - 3 - ink);
+    if (right && covered(cx + 3))
+      labels.push({ kind: "rect", x: cx + 2, y, w: ink, h, fill: style.background, name: `tick-plate-${t}` });
+    labels.push({
       kind: "text",
-      x: cx + 3,
-      y: cy - toR(t) - fs * 0.6 * tickScale,
+      x: right ? cx + 3 : cx - 3 - fs * 3.4,
+      y,
       w: fs * 3.4,
-      h: fs * 1.2 * tickScale,
-      text: formatNumber(t, fmt),
+      h,
+      text,
       fontSize: tickFs,
       color: style.mutedText,
-      align: "left",
+      align: right ? "left" : "right",
       valign: "middle",
       name: `tick-${t}`,
     });
   }
-  return nodes;
+  return { rings: nodes, labels };
 }
 
 /**
@@ -732,7 +744,14 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
 
-  pushAll(nodes, radialRingNodes(style, web, ticks, toR, fmt));
+  const onBar = (x: number, y: number) => {
+    const deg = ((Math.atan2(x - cx, cy - y) * 180) / Math.PI + 360) % 360;
+    const c = Math.floor(deg / sector);
+    const within = deg - angle(c) >= pad / 2 && deg - angle(c) <= sector - pad / 2;
+    return within && (catSum[c] ?? 0) > 0 && Math.hypot(x - cx, y - cy) <= toR(catSum[c]);
+  };
+  const scale = radialRingNodes(style, web, ticks, toR, fmt, onBar);
+  pushAll(nodes, scale.rings);
 
   // Perimeter names: shrunk then dropped by the same neighbour check the radar
   // web uses, at the angle each sector's name is actually drawn at.
@@ -779,6 +798,9 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       ),
     );
   });
+
+  // Over the bars: under them the first bar covered half of each number.
+  pushAll(nodes, scale.labels);
 
   // Series legend (multi-series stacks) — shared wrapping row, same as above.
   pushAll(nodes, radarLegendNodes(cfg, style, web));

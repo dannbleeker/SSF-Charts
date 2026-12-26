@@ -1,6 +1,7 @@
 import type { LineNode, RectNode, SceneNode, TextNode } from "../scene";
 import { textWidth } from "../scene";
 import { movedPointLabels, SPACE, tightBox } from "../collide";
+import { BoxHash, gridCellRobust } from "../grid";
 
 type Box = ReturnType<typeof tightBox>;
 
@@ -186,6 +187,114 @@ export function separatePointLabels(
       placed.push(box);
     }
     inLineOrder(group);
+  }
+}
+
+/** The most labels in one chart that step aside for their neighbours: past it they stand far closer than two rows can hold. */
+const MAX_NEIGHBOURS = 2000;
+
+/** The most spots tried for one number, the nearest first. */
+const MAX_SPOTS = 12;
+
+/** Two numbers side by side closer than this, in font sizes, read as one ("2,1002,600"). */
+const NEIGHBOUR_AIR = 0.15;
+
+/**
+ * The numbers along one line, kept off one another where the points stand closer than a number is wide: from the left, one that
+ * would touch the number before it goes under its own point, or over its neighbours where there is no room below (or `below` is false: an
+ * area's fill is there). A spot that no line runs through first. One that finds none stays where it hung.
+ */
+export function separateNeighbourLabels(
+  nodes: SceneNode[],
+  marks: ReadonlyMap<string, number>,
+  fs: number,
+  plotBottom: number,
+  below: boolean,
+): void {
+  const labels = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && marks.has(n.name ?? ""));
+  if (labels.length > MAX_NEIGHBOURS) return;
+  const centre = (t: TextNode) => t.x + t.w / 2;
+  labels.sort((a, b) => centre(a) - centre(b));
+  // Categories closer than a digit is wide, or more lines than can be told apart: no step aside makes them readable, and
+  // looking at everything around each number took half a minute for 2,000 points in a chart of 100 x 60. Those stay where they hang.
+  const columns: TextNode[][] = [];
+  for (const [i, t] of labels.entries())
+    if (i && centre(t) - centre(labels[i - 1]) <= 0.01) columns[columns.length - 1].push(t);
+    else columns.push([t]);
+  if (columns.length < 2) return;
+  const near = (a?: TextNode[], b?: TextNode[]) => !!a && !!b && centre(b[0]) - centre(a[0]) < fs * 0.5;
+  const stays = new Set<TextNode>();
+  columns.forEach((c, i) => {
+    if (c.length > MAX_SEPARATED || near(columns[i - 1], c) || near(c, columns[i + 1])) for (const t of c) stays.add(t);
+  });
+  const boxes = new Map(labels.map((t) => [t, tightBox(t)] as const));
+  const cell = gridCellRobust([...boxes.values()]);
+  const homes = new BoxHash<TextNode>(cell);
+  for (const [t, b] of boxes) homes.insert(b, t);
+  const placed = new BoxHash<Box>(cell);
+  const points = new BoxHash<Box>(cell);
+  for (const t of labels) {
+    const dot = { x: centre(t) - MARK_R, y: marks.get(t.name!)! - MARK_R, w: 2 * MARK_R, h: 2 * MARK_R };
+    points.insert(dot, dot);
+  }
+  const strokes = new BoxHash<LineNode>(cell);
+  for (const n of nodes)
+    if (n.kind === "line" && /^line-/.test(n.name ?? ""))
+      strokes.insert(
+        { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) },
+        n,
+      );
+  const settled = new Set<TextNode>();
+  for (const label of labels) {
+    const home = boxes.get(label)!;
+    const wide = (b: Box) => ({ ...b, x: b.x - fs * NEIGHBOUR_AIR, w: b.w + 2 * fs * NEIGHBOUR_AIR });
+    const touches = (b: Box) => placed.some(wide(b), (o) => overlap(wide(b), o));
+    const struck = (b: Box) => strokes.some(b, (l) => lineMeetsBox(l, b));
+    // At a dip both arms of the line run through the number over it. Under the point is clear, or it stays: over a neighbour is no better.
+    const free = !stays.has(label);
+    const inDip = free && below && struck({ ...home, x: home.x + fs * 0.1, w: home.w - fs * 0.2, h: home.h * 0.8 });
+    let box = home;
+    const crowded = free && touches(home);
+    if (crowded || inDip) {
+      const markY = marks.get(label.name!)!;
+      const under = markY + fs * 0.3;
+      const spots: Box[] = [];
+      // Flush over a neighbour, never so far that it reads as another point's.
+      homes.some({ ...home, y: home.y - 2 * home.h, h: 3 * home.h }, (t) => {
+        const o = boxes.get(t)!;
+        const y = o.y - home.h - AIR;
+        if (t !== label && y < home.y && y > home.y - 2 * home.h) spots.push({ ...home, y });
+        return false;
+      });
+      spots.sort((p, q) => q.y - p.y);
+      spots.length = Math.min(spots.length, MAX_SPOTS);
+      if (below) {
+        // Right under its point, or under the neighbours' points where those stand lower (the foot of a dip).
+        let foot = under;
+        points.some({ ...home, y: under, h: 2 * home.h }, (d) => {
+          if (d.x < home.x + home.w && d.x + d.w > home.x && d.y > markY - 2 * MARK_R && d.y < under + home.h)
+            foot = Math.max(foot, d.y + d.h + AIR);
+          return false;
+        });
+        for (const y of foot > under ? [foot, under] : [under])
+          if (y + home.h <= plotBottom) spots.unshift({ ...home, y });
+      }
+      const clear = spots.filter(
+        (b) =>
+          b.y >= 0 &&
+          !touches(b) &&
+          !homes.some(b, (t) => t !== label && !settled.has(t) && overlap(wide(b), boxes.get(t)!)) &&
+          !points.some(b, (d) => overlap(b, d)),
+      );
+      const spot = clear.find((b) => !struck(b) && (crowded || b.y >= under)) ?? (crowded ? clear[0] : undefined);
+      if (spot) {
+        label.y += spot.y - home.y;
+        box = spot;
+        movedPointLabels.add(label);
+      }
+    }
+    settled.add(label);
+    placed.insert(box, box);
   }
 }
 

@@ -298,6 +298,7 @@ export interface Decorations {
   difference?: {
     from: number;
     to: number;
+    /** Print the change in percent (the default) or, when false, as a number. */
     percent?: boolean;
     series?: number;
     /** Anchor the arrow's start at valueLines[fromValueLine] instead of a column. */

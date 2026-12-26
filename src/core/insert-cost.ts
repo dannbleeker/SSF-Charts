@@ -98,8 +98,8 @@
  * overstates a big plain one.
  *
  * TREAT THE OUTPUT AS A FLOOR, NOT A FORECAST, and do not tighten anything
- * against it. Re-expressing the 90-shape budget as a time threshold is ON HOLD
- * for exactly this reason; see BACKLOG item 3. What would fix it is a term for
+ * against it. Re-expressing the shape budget (105) as a time threshold was rejected
+ * for exactly this reason; see BACKLOG section 2. What would fix it is a term for
  * the chart, and a refit that is validated on rounds it was not fitted to —
  * which no version of these constants has ever been.
  *

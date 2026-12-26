@@ -40,7 +40,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
@@ -137,7 +137,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # Both dev manifests and both production ones. The prod pair is generated
       # from the dev pair and committed, and `test` already gates them for
       # staleness — but "current" and "valid" are different questions, and only
@@ -152,7 +152,7 @@ jobs:
   # Every merge to main refreshes the rolling "skill-latest" release, giving
   # the newest skill zip a stable download URL.
   #
-  # TWO JOBS: `npm ci` runs dependency scripts, so install and build hold only
+  # TWO JOBS: the build runs dependency code, so install and build hold only
   # `contents: read` and no persisted token, and the job that can write
   # releases checks nothing out and runs no repo code.
   release-skill:
@@ -169,7 +169,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run skill
       - uses: actions/upload-artifact@v6
         with:

@@ -155,8 +155,6 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     // both reach here as 0 and the label states it as measured. No value, no label
     // — which is what clustered and line have always done.
     if (decor.segmentLabels && labelFs > 0 && raw[c] !== null) {
-      const label = stageLabel(cfg, decor, fmt, raw[c] as number, values[0], c);
-      const labelW = textWidth(label, labelFs, true) + 6;
       // Outside means to the RIGHT of the band, and the widest band already
       // reaches the edge of the plot — so on a large font there is no room out
       // there and the label was drawn past the frame. `stage-value-0` landed at
@@ -168,9 +166,24 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
       // the label goes inside after all: the band that cannot fit a label beside
       // it is the WIDEST one, which is exactly the band with the most room in
       // it. A cramped label on the bar beats a missing number.
-      const roomOutside = cx + w / 2 + 4 + labelW <= cfg.width;
-      const fitsInside = w >= textWidth(label, labelFs, true) + 8 && bandH >= labelFs * 1.3;
-      const inside = fitsInside || !roomOutside;
+      const fit = (text: string) => {
+        const ink = textWidth(text, labelFs, true);
+        return {
+          text,
+          w: ink + 6,
+          inside: w >= ink + 8 && bandH >= labelFs * 1.3,
+          outside: cx + w / 2 + 4 + ink + 6 <= cfg.width,
+        };
+      };
+      const said = (d: Decorations) => fit(stageLabel(cfg, d, fmt, raw[c] as number, values[0], c));
+      let at = said(decor);
+      // The number is what the label is for: where the whole does not fit, the names go before the number is cut.
+      if (!at.inside && !at.outside && decor.labelContent) {
+        const numbers = decor.labelContent.filter((p) => p !== "category" && p !== "series");
+        if (numbers.length) at = said({ ...decor, labelContent: numbers });
+      }
+      const { text: label, w: labelW } = at;
+      const inside = at.inside || !at.outside;
       if (label)
         nodes.push({
           kind: "text",
