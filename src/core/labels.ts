@@ -36,10 +36,14 @@ const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y <
 /** The most box-against-box tests one placement may spend: 4096 points on one spot took 8 s. The labels not reached are hidden. */
 const MAX_PLACE_TESTS = 15_000_000;
 
-/** Candidate offsets: E, W, N, S, NE, NW, SE, SW of the anchor. */
+/** The gap of the last four candidates: a label's box is a line and a half tall, so its ink stands clear of a mark with less. */
+const SNUG = 0.5;
+
+/** Candidate offsets: E, W, N, S, NE, NW, SE, SW of the anchor, and E, W, N, S again closer in. */
 function candidates(req: LabelRequest, pad: number): Box[] {
   const { cx, cy, r, w, h } = req;
   const d = r + pad;
+  const s = r + Math.min(pad, SNUG);
   return [
     { x: cx + d, y: cy - h / 2, w, h },
     { x: cx - d - w, y: cy - h / 2, w, h },
@@ -49,6 +53,10 @@ function candidates(req: LabelRequest, pad: number): Box[] {
     { x: cx - d * 0.8 - w, y: cy - d * 0.8 - h, w, h },
     { x: cx + d * 0.8, y: cy + d * 0.8, w, h },
     { x: cx - d * 0.8 - w, y: cy + d * 0.8, w, h },
+    { x: cx + s, y: cy - h / 2, w, h },
+    { x: cx - s - w, y: cy - h / 2, w, h },
+    { x: cx - w / 2, y: cy - s - h, w, h },
+    { x: cx - w / 2, y: cy + s, w, h },
   ];
 }
 
