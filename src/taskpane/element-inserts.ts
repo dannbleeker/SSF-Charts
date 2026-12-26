@@ -140,9 +140,11 @@ export function wireElementInserts(guard: Guard): void {
           fill: false,
           fullSize: true,
         });
+        // A table that would hang off the foot of the slide goes up as far as the margin.
+        const top = Math.min(at.top, Math.max(TABLE_MARGIN, slideHeight - TABLE_MARGIN - built.height));
         const inserted = await insertSceneIntoSlide(
           built,
-          { left: at.left, top: at.top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },
+          { left: at.left, top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },
           phaseNote,
         );
         // AFTER the insert, like every other warning here: the insert's first
@@ -153,9 +155,9 @@ export function wireElementInserts(guard: Guard): void {
         // ON TOP OF WHAT IS THERE is said, because "Done." over an element that landed on a chart reads as a placement that worked.
         // Only when the slide was read: a host that would not describe it gets the cascade for want of anything better, and "no free
         // room" would be a claim about a slide nobody saw.
-        const tooTall = built.height > slideHeight;
+        const tooTall = top + built.height > slideHeight;
         const over =
-          occupied && at.moved === "cascade" && !tooTall
+          occupied?.length && at.moved === "cascade" && !tooTall
             ? noRoomSentence(what === FLOW_BOX ? "process flow" : what)
             : undefined;
         // What the draw left, in the words every flow uses; an element has no settings, so none of those are said of it.

@@ -82,7 +82,9 @@ function main() {
   // A report that cannot be read is no run: exit 2, not 0 or 3, which say what the runs did.
   const runs = files.map((f) => {
     try {
-      return outcomes(JSON.parse(readFileSync(f, "utf8")));
+      const read = outcomes(JSON.parse(readFileSync(f, "utf8")));
+      if (!read.size) throw new Error("no test in it");
+      return read;
     } catch (err) {
       console.error(`could not read ${f}: ${err?.message ?? err}`);
       process.exit(2);

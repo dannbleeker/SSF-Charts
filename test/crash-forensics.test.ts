@@ -1,6 +1,12 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — plain .mjs tool, no types.
 import * as forensics from "../scripts/crash-forensics.mjs";
+// @ts-expect-error — plain .mjs tool, no types.
+import { fatalScenarios, scenarioRuns } from "../scripts/triage.mjs";
 const { telemetryIndices, fatalWindow, collectCrashEvidence, scrub } = forensics;
 
 /**
@@ -151,4 +157,36 @@ describe("pulling PowerPoint's own account of a crash", () => {
     expect(report).toContain("could not read");
     expect(report, "the report is still a report").toContain("PowerPoint crash");
   });
+});
+
+describe("a crash report from outside", () => {
+  it("is read once, however long a step is", () => {
+    const steps = ["scenario starting name=".repeat(20_000), "scenario passed name=".repeat(20_000)];
+    const t = performance.now();
+    fatalScenarios([{ steps }]);
+    scenarioRuns([], [{ steps }]);
+    expect(performance.now() - t).toBeLessThan(500);
+  });
+
+  it("prints none of its terminal codes", () => {
+    const esc = String.fromCharCode(27);
+    const dir = mkdtempSync(join(tmpdir(), "ssf-crash-"));
+    const file = join(dir, "crash.json");
+    const crash = {
+      label: `x${esc}[2J`,
+      build: "b",
+      host: "h",
+      startedAt: "s",
+      steps: [`step ${esc}]0;x`],
+      finishedAt: null,
+    };
+    writeFileSync(file, JSON.stringify({ kind: "ssf-charts-crash-log", ...crash }));
+    const read = spawnSync(process.execPath, ["scripts/triage.mjs", file], { encoding: "utf8" });
+    writeFileSync(file, `${esc}[2J no report`);
+    const refused = spawnSync(process.execPath, ["scripts/triage.mjs", file], { encoding: "utf8" });
+    rmSync(dir, { recursive: true });
+    expect(read.stdout).toContain("\\u001b[2J");
+    expect(refused.stderr).toContain("\\u001b[2J");
+    expect(read.stdout + read.stderr + refused.stdout + refused.stderr).not.toContain(esc);
+  }, 60_000);
 });

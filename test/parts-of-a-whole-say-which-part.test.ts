@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildChart, valueExtent } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
 

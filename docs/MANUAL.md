@@ -1101,7 +1101,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   (`=SUM(B2:B3)`) and a waterfall's computed total (`e`) print as the number the
   chart shows, not as typed; every other cell prints exactly as typed. The table is 480 pt wide: a cell its
   column is too narrow for is cut short, and the note after Insert counts those. A table of so many columns that
-  none could be read is not inserted. A table of many rows is drawn smaller until it fits the slide, down to 6 pt text (36 rows under the header);
+  none could be read is not inserted. A table of many rows is drawn smaller until it fits the slide, down to 6 pt text (on a slide 7.5 inches high, 36 rows under the header);
   a longer one runs off the slide and the note says so.
 - An element with nothing to show is not inserted: an empty process-flow box, a KPI tile with
   no label, value or delta (spaces count as empty), or a table whose every cell is blank gets
@@ -1350,9 +1350,8 @@ run, unlike the two picked-only scenarios above (*Edit the chart YOU click* and
 host to render a slide before and after drawing, and compares: every other
 check in the add-in counts shapes and reads tags, all of which pass happily for
 a chart drawn in white, at zero size, or off the edge of the slide. It draws on a slide
-the run already added. On PowerPoint **on the web** it has
-never got as far as an answer: the host has refused to rasterise a freshly-added
-slide in three different ways across three rounds — a `GeneralException`, a
+the run already added. While it still borrowed a new one, PowerPoint **on the web**
+refused to rasterise that in three different ways across three rounds — a `GeneralException`, a
 call that returned nothing, and once by never answering at all — and each round
 ended with the tab gone. It gives up after twenty seconds rather than the
 ninety a deck read gets, since a rasterise that is going to answer answers in

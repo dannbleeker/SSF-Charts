@@ -27,6 +27,7 @@ it("a table of the whole sheet is refused before it is built", async () => {
 
 it.each([
   [24, null],
+  [37, null],
   [60, "taller than the slide"],
 ])(
   "a table of %i rows is shrunk to the slide, and says so where it cannot be",

@@ -1741,6 +1741,9 @@ function reportPartsListOutcome(logs) {
   );
 }
 
+/** The start of a crash step, where its markers are: past it a crash report can say anything, at any length. */
+const stepHead = (step) => String(step).slice(0, 2000);
+
 /**
  * Which scenario was in flight when the host died — the FOURTH OUTCOME CLASS.
  *
@@ -1783,7 +1786,7 @@ export function fatalScenarios(crashes) {
     if (!Array.isArray(steps) || !steps.length) continue;
     let open = null;
     for (const step of steps) {
-      const started = /scenario starting\s+name=(.+?)\s+(?:deckSlides|atMs)=/.exec(String(step));
+      const started = /scenario starting\s+name=(.+?)\s+(?:deckSlides|atMs)=/.exec(stepHead(step));
       if (started) {
         open = started[1];
         continue;
@@ -1811,7 +1814,7 @@ export function fatalScenarios(crashes) {
       // A skip closes the scenario too, and should: a skipped scenario ended
       // and the host outlived it. That is the opposite of the thing being
       // counted.
-      const ended = /scenario (?:passed|FAILED|failed|skipped)\s+name=(.+?)\s+detail=/.exec(String(step));
+      const ended = /scenario (?:passed|FAILED|failed|skipped)\s+name=(.+?)\s+detail=/.exec(stepHead(step));
       if (ended && ended[1] === open) open = null;
     }
     if (open) {
@@ -1846,7 +1849,7 @@ export function scenarioRuns(rounds, crashes) {
   }
   for (const c of crashes ?? []) {
     for (const step of c?.steps ?? []) {
-      const m = /scenario starting\s+name=(.+?)\s+(?:deckSlides|atMs)=/.exec(String(step));
+      const m = /scenario starting\s+name=(.+?)\s+(?:deckSlides|atMs)=/.exec(stepHead(step));
       if (m) runs[m[1]] = (runs[m[1]] ?? 0) + 1;
     }
   }
