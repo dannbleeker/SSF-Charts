@@ -121,7 +121,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
       const air = { ...b, x: b.x - beside, w: b.w + 2 * beside };
       return standing.some(air, (o) => overlaps(air, o)) || (!!total && overlaps(b, total.air));
     };
-    if (!onLine && !crossed && !total && !struck(ink) && !(wasAt !== undefined && onText(ink))) {
+    if (!onLine && !crossed && !total && !struck(ink) && !onText(ink)) {
       settle();
       continue;
     }

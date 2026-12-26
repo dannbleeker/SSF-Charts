@@ -26,7 +26,7 @@ const same = (cfgs: ChartConfig[]) =>
     })),
   ).rescaled;
 const ticks = (nodes: SceneNode[]) =>
-  nodes.flatMap((n) => (n.kind === "text" && /tick/.test(n.name ?? "") ? [n.text] : [])).join(" ");
+  nodes.flatMap((n) => (n.kind === "text" && n.name === "value-axis" ? [n.text] : [])).join(" ");
 
 describe("logarithmic charts on one scale", () => {
   it("Same scale gives them one foot, and the next run knows it for its own", () => {
@@ -35,6 +35,7 @@ describe("logarithmic charts on one scale", () => {
       { min: 0.1, max: 10000, autoMin: 0.1, autoMax: 10000 },
       { min: 0.1, max: 10000, autoMin: 0.1, autoMax: 10000 },
     ]);
+    expect(ticks(first[0].scene.nodes)).toContain("0.1 ");
     expect(ticks(first[0].scene.nodes)).toBe(ticks(first[1].scene.nodes));
     const next = same([first[0].cfg, chart([20, 100])]);
     expect(next.map((r) => r.cfg.scale?.min)).toEqual([1, 1]);
