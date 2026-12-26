@@ -534,11 +534,18 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
   // --- Value lines: dashed horizontals at fixed values or the mean of totals ---
   const valueLines = decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []);
   if (valueLines.length && a.valueToY) {
+    // The mean of what was MEASURED — see `meanOfMeasured` at the head of
+    // this file, which the difference arrow's anchor shares.
+    const values = valueLines.map((vl) => (vl.mode === "mean" ? meanOfMeasured(a) : vl.value));
+    const heights = values.map((v) => a.valueToY!(v));
+    // Is another line, or the foot of the plot, less than a number's height away on that side?
+    const near = (gap: number) => gap > 0.5 && gap < fs * 1.2;
     valueLines.forEach((vl, i) => {
-      // The mean of what was MEASURED — see `meanOfMeasured` at the head of
-      // this file, which the difference arrow's anchor shares.
-      const value = vl.mode === "mean" ? meanOfMeasured(a) : vl.value;
-      const y = a.valueToY!(value);
+      const value = values[i];
+      const y = heights[i];
+      // Its number would stand on the line over it and read as that line's: it goes under its own, where there is room.
+      const crowdedAbove =
+        heights.some((h) => near(y - h)) && !heights.some((h) => near(h - y)) && !near(a.plot.y + a.plot.h - y);
       /**
        * THE CHART'S OWN PRECISION, not `formatNumber`'s per-value fallback.
        *
@@ -565,7 +572,7 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
        * chart by up to ten points, or across the title of a titled one. Below the
        * line it keeps the room, as every other label hung over a mark does.
        */
-      const above = y - fs * 1.29 >= titleInkBottom(cfg, style);
+      const above = !crowdedAbove && y - fs * 1.29 >= titleInkBottom(cfg, style);
       nodes.push(
         {
           kind: "line",

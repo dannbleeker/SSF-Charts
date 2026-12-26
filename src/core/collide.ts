@@ -1072,9 +1072,10 @@ export function clearComboLines(nodes: SceneNode[], top: number, right?: number)
       home.y - (side ? MAX_LINE_SHIFT : MAX_LINE_LIFT) * node.fontSize,
     );
     // Sideways the line's number stands in the total's row: a space between them where there is room for one, else `AIR_GAP`.
-    for (const pad of side ? [node.fontSize * SPACE, 0] : [0]) {
-      // The foot of the box, which is the side of the line's number in the turned picture, reaches `pad` further.
-      const at = (y: number) => ({ ...home, y, h: home.h + pad });
+    for (const pad of side ? [node.fontSize * SPACE, AIR_GAP] : [0]) {
+      // The foot of the box, which is the side of the line's number in the turned picture, reaches `pad` further: a hair
+      // less, or a total that has just been moved `pad` away still counts as touching when the sum rounds up.
+      const at = (y: number) => ({ ...home, y, h: home.h + Math.max(0, pad - 0.01) });
       let y = home.y;
       for (let step = 0; step < 16 && y >= floor; step++) {
         const cand = at(y);

@@ -379,6 +379,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
       // `""`, `5` or `{}` was passed straight through as a fill by every kind that
       // reads a series colour; dropped here, the kind draws its palette colour.
       if (named.color != null && !isReadableColor(named.color)) delete named.color;
+      if (named.pattern && typeof named.pattern === "object") delete named.pattern;
       if (Array.isArray(named.colors)) {
         const pick = (c: number) => (isReadableColor(named.colors![c]) ? named.colors![c] : null);
         return { ...named, values, colors: Array.from({ length: n }, (_, c) => pick(c)) };
@@ -500,7 +501,7 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
     const objects = Array.isArray(v) ? v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) : [];
     const kept = objects
       .slice(0, MAX_DECORATION_ITEMS)
-      .map((e) => cleanEntryNumbers(key, e))
+      .map((e) => cleanEntryNumbers(key, singleValues(e as object)))
       .filter((e) => e !== null);
     // A no-op unless something was actually wrong, so a valid config keeps its
     // own array object and renders byte-identically.
@@ -508,6 +509,14 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
     out ??= { ...decor } as Record<string, unknown>;
     if (kept.length) out[key] = kept;
     else delete out[key];
+  }
+  for (const key of ["cagr", "difference", "variance", "valueLine"] as const) {
+    const v: unknown = (out ?? decor)[key];
+    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    const single = singleValues(v);
+    if (single === v) continue;
+    out ??= { ...decor } as Record<string, unknown>;
+    out[key] = single;
   }
   // The legacy single value line is held to the same rule as the list.
   const legacy: unknown = (out ?? decor).valueLine;
@@ -590,8 +599,55 @@ function knownNumberFormat(v: ChartConfig["numberFormat"]): ChartConfig["numberF
   if (v == null) return v;
   if (typeof v !== "object" || Array.isArray(v)) return undefined;
   const rec = v as unknown as Record<string, unknown>;
-  const known = NUMBER_FORMAT_FIELDS.filter((k) => rec[k] !== undefined);
+  const known = NUMBER_FORMAT_FIELDS.filter((k) => rec[k] !== undefined && !(rec[k] && typeof rec[k] === "object"));
   return Object.fromEntries(known.map((k) => [k, rec[k]])) as unknown as NumberFormat;
+}
+
+const STYLE_COLOURS = ["text", "mutedText", "axis", "gridline", "negative", "neutral", "background"] as const;
+const STYLE_FIELDS = [...STYLE_COLOURS, "fontFamily", "fontSize", "palette"] as const satisfies (keyof ChartStyle)[];
+/** No colour anyone writes is longer; a longer one is copied into every mark drawn in it. */
+const MAX_COLOUR_CHARS = 200;
+
+/**
+ * A `style` with only the fields a style has, and only text where a colour belongs. The style is copied for every
+ * part of a chart and its colours are written into every mark, so a million stray fields, or an object in place of
+ * `text`, cost ten to twenty seconds on every Update. The SAME object comes back when nothing needs changing.
+ */
+function knownStyle(style: ChartConfig["style"]): ChartConfig["style"] {
+  if (style == null) return style;
+  if (typeof style !== "object" || Array.isArray(style)) return undefined;
+  const rec = style as Record<string, unknown>;
+  const colours: ReadonlySet<string> = new Set(STYLE_COLOURS);
+  const usable = (k: string) =>
+    !colours.has(k) || (typeof rec[k] === "string" && (rec[k] as string).length <= MAX_COLOUR_CHARS);
+  const kept = STYLE_FIELDS.filter((k) => rec[k] !== undefined && usable(k));
+  if (kept.length === Object.keys(rec).length) return style;
+  return Object.fromEntries(kept.map((k) => [k, rec[k]])) as Partial<ChartStyle>;
+}
+
+/** The decorations that are an object or a list; every other one is a word, a number or a switch. */
+const OBJECT_DECORATIONS: ReadonlySet<string> = new Set<keyof Decorations>([
+  "legendAlso",
+  "variance",
+  "labelContent",
+  "cagr",
+  "difference",
+  "valueLines",
+  "valueLine",
+  "callouts",
+  "bands",
+  "quadrants",
+  "fillBetween",
+]);
+
+/** `rec` without the fields that hold an object or a list where a single value belongs: each reader would turn it to text again for every point drawn. */
+function singleValues<T extends object>(rec: T, mayBeObjects?: ReadonlySet<string>): T {
+  let out: T | undefined;
+  for (const k of Object.keys(rec) as (keyof T & string)[]) {
+    const v = rec[k];
+    if (v !== null && typeof v === "object" && !mayBeObjects?.has(k)) delete (out ??= { ...rec })[k];
+  }
+  return out ?? rec;
 }
 
 /**
@@ -790,10 +846,9 @@ export function normalizeConfig(cfg: ChartConfig): ChartConfig {
   // their own attributes (SVG does); none of them can put the chart back
   // where it belonged. Repaired here, once, on the way in, exactly as the
   // dimensions and the manual scale already are.
+  const own = knownStyle(cfg.style);
   const style = dropPaletteThatIsNoList(
-    cfg.style && clampFontSize(cfg.style.fontSize) !== cfg.style.fontSize
-      ? { ...cfg.style, fontSize: clampFontSize(cfg.style.fontSize) }
-      : cfg.style,
+    own && clampFontSize(own.fontSize) !== own.fontSize ? { ...own, fontSize: clampFontSize(own.fontSize) } : own,
   );
 
   // The authored counts and limits are arithmetic too, and every one of them
@@ -869,7 +924,7 @@ export function normalizeConfig(cfg: ChartConfig): ChartConfig {
     data: normalizeData(cfg.data, locale),
     decorations:
       cfg.decorations && typeof cfg.decorations === "object" && !Array.isArray(cfg.decorations)
-        ? cleanDecorations(cfg.decorations)
+        ? cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS))
         : cfg.decorations,
     labelOffsets: cfg.labelOffsets ? cleanOffsets(cfg.labelOffsets) : cfg.labelOffsets,
   });

@@ -30,6 +30,12 @@ function syncRemoveButton(): void {
     }, [$("style-import")]);
 }
 
+/** A chart opened with a style of its own keeps it (`mergedStyle`), so a change of style shows nothing on it: said, or the note reads as untrue. */
+function sayAnOpenChartKeepsItsOwn(): void {
+  if (Object.keys(state.style ?? {}).length > 0)
+    appendToNote(t("The chart that is open keeps the style it was made with."), "ok");
+}
+
 function wireRemoveButton(): void {
   $("style-remove").addEventListener("click", removeImportedStyle);
   syncRemoveButton();
@@ -58,8 +64,10 @@ function removeImportedStyle(): void {
   syncRemoveButton();
   renderPreview();
   const now = isEmptyStyle(styleSources.deck) ? t("the default style") : t("this deck's own style");
-  if (refused === undefined) note("Imported style removed — charts now use {now}.", "ok", { now });
-  else
+  if (refused === undefined) {
+    note("Imported style removed — charts now use {now}.", "ok", { now });
+    sayAnOpenChartKeepsItsOwn();
+  } else
     note(
       "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.",
       "err",
@@ -153,6 +161,7 @@ function importStyleFromBox(): void {
         },
       );
     else note("Style imported — applied to every chart from this pane.", "ok");
+    sayAnOpenChartKeepsItsOwn();
     // A font is stored and read back, but no renderer draws with it: labels are measured with Segoe UI, so another font would break every fit.
     const font = usable.fontFamily;
     if (
@@ -310,5 +319,6 @@ export function wireStyleButtons(): void {
     styleSources.prefer = "deck";
     renderPreview();
     note(styleSources.deck ? "Using this deck's own style." : "This deck carries no style — using yours.", "ok");
+    sayAnOpenChartKeepsItsOwn();
   });
 }

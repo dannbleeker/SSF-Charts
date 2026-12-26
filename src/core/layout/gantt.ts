@@ -569,11 +569,12 @@ interface TimeScale {
 function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plot: PlotBox): TimeScale {
   const { dates, t0, t1 } = span;
   const wdCfg = cfg.gantt?.workdays;
-  const workSet =
-    wdCfg === true ? new Set([1, 2, 3, 4, 5]) : Array.isArray(wdCfg) ? new Set(wdCfg.map((n) => Math.round(n))) : null;
+  // Only the numbers that name a weekday: with none of them (`["Mon"]`, `[0]`) no day would count, and every bar was a hairline.
+  const named = Array.isArray(wdCfg) ? wdCfg.map((n) => Math.round(n)).filter((n) => n >= 1 && n <= 7) : [];
+  const workSet = new Set(wdCfg === true ? [1, 2, 3, 4, 5] : named);
   // ~55 years. A mistyped date must not allocate a giant array.
   const SPAN_CAP = 20000;
-  const workdays = dates && !!workSet && workSet.size > 0 && t1 - t0 <= SPAN_CAP;
+  const workdays = dates && workSet.size > 0 && t1 - t0 <= SPAN_CAP;
   // ISO weekday, day 0 = Thursday. The (d%7+7)%7 fold also handles pre-1970
   // days, which the weekend-shading loop never did.
   const isoDow = (d: number) => (((((d % 7) + 7) % 7) + 3) % 7) + 1;
@@ -586,7 +587,7 @@ function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plo
       // it contains: Mon→Fri stays 4 units (as on the elapsed scale, so the
       // "End is an instant" convention is unchanged), Mon→Mon becomes 5, not 7.
       pre.push(n);
-      if (workSet!.has(isoDow(d)) && !offDays.has(d)) n++;
+      if (workSet.has(isoDow(d)) && !offDays.has(d)) n++;
     }
   }
   // The last prefix entry, not the running counter: it is by construction the

@@ -250,7 +250,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Mekko | two-dimensional composition | width ∝ column total; `X extent` row for explicit widths (a column whose width is blank or 0 is not drawn); only positive cells are drawn: a negative or blank cell draws no segment, and the column totals, percentages and widths are of the positive cells only |
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
-| Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale |
+| Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale (`butterfly.split` stacks more of them on each side) |
 | Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p, or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark covers (the top corner it has, the zone's other top corner, then its bottom corners) |
 | Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is); a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
@@ -932,7 +932,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   fields are **dropped**. Nothing is said about it, since there is no file to point at.
   The same repair is applied to a style written inside a chart's own settings (pasted JSON,
   a shared link, a saved template, a list given to Insert batch). A chart opened from a slide keeps its own palette
-  whole up to 4,096 colours, so an existing chart is not recoloured.
+  whole up to 4,096 colours, so an existing chart is not recoloured, and the note says so when you import, use or remove a style while it is open.
   **Remove style** (beside **Import style**, shown only while your browser holds an imported style) forgets that
   style: it is deleted from the browser, the preview is redrawn, and the note says what is in force now (this
   deck's own style when the deck carries one, else the defaults). The deck's own style is never touched. A browser

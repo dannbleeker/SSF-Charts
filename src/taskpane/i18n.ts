@@ -185,6 +185,8 @@ export const EN = {
   "This host cannot read a deck style (needs PowerPoint API 1.7).":
     "This host cannot read a deck style (needs PowerPoint API 1.7).",
   "Using this deck's own style.": "Using this deck's own style.",
+  "The chart that is open keeps the style it was made with.":
+    "The chart that is open keeps the style it was made with.",
   "This deck carries no style — using yours.": "This deck carries no style — using yours.",
   "The selection is not an SSF chart — select an inserted chart group first.":
     "The selection is not an SSF chart — select an inserted chart group first.",

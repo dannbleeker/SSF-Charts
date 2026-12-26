@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 85 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763 and #764; this page came on #731). Round 86, a bug hunt and security review, comes on `claude/hunt-86`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 86 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764 and #765; this page came on #731). Round 87, a bug hunt and security review, comes on `claude/hunt-87`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -46,7 +46,8 @@ Rounds 53 to 85 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 83:** 11 bugs, 1 low security finding and 12 nits, merged in #762. The most visible: a waterfall's number wider than its bar stands over the bar (`segmentLabelNode`).
 - **Round 84:** 13 bugs, 2 low security findings and 8 nits, merged in #763. The most visible: sideways line numbers no longer run together (`separateSidewaysLabels`), and a crowded date axis keeps whole dates (`spacedNames`).
 - **Round 85:** 8 bugs, 1 low security finding and 8 nits, merged in #764. The most visible: a crowded axis names every so many columns whatever its names are (`thinsOut`), and a stacked waterfall has a legend (`waterfallFrame`).
-- **Round 86:** 9 bugs, 1 low security finding and 13 nits, on `claude/hunt-86`. The most visible: a value line's number leaves a column that is under it (`settleValueLineLabels`), and a quadrant's name a bubble (`settleQuadrantNames`).
+- **Round 86:** 9 bugs, 1 low security finding and 13 nits, merged in #765. The most visible: a value line's number leaves a column that is under it (`settleValueLineLabels`), and a quadrant's name a bubble (`settleQuadrantNames`).
+- **Round 87:** 7 bugs, 1 low security finding and 10 nits, on `claude/hunt-87`. The most visible: Same scale on clustered-stacked charts (`dataExtent`), and a field of the wrong kind in stored settings is left out (`knownStyle`, `singleValues`).
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

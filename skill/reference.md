@@ -89,7 +89,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // y bands: the value-line kinds, scatter and bubble; x bands: those
                                       // and 100% stacked and Marimekko; kinds with no axes (pie, radar,
                                       // gantt ...) draw none
-    hundredPercentNote?: boolean,     // "100% = N" note (pie/doughnut/stacked100)
+    hundredPercentNote?: boolean,     // "100% = N" note (pie/doughnut; stacked100 where every column has the same total)
     forecastFrom?: number,            // line: dashed segments + hollow markers from this index
     barStyle?: "bar"|"lollipop"|"dot"|"range",  // clustered: stems+dots / dots / dumbbell
     fillBetween?: [number, number],   // line: shade the gap between two series (plan vs actual)
@@ -240,7 +240,8 @@ renumbered so the dependency arrows still join the same tasks.
 days collapse to zero width so a bar's length reads as working days, not
 elapsed days (Mon→Mon = 5 units, not 7). `true` = Mon–Fri; an array of ISO
 weekday numbers (1=Mon … 7=Sun) sets a custom week, e.g. `[7,1,2,3,4]` for
-Sun–Thu. `Holiday` rows drop out of the scale too, and weekend/holiday shading
+Sun–Thu; an entry that is no such number is ignored, and a list with none is
+the same as leaving `workdays` out. `Holiday` rows drop out of the scale too, and weekend/holiday shading
 switches off with it. Calendar timelines only; a no-op on a numeric one.
 
 Gantt category conventions: `"Activity | Owner | Remark"` adds responsible and
@@ -326,7 +327,7 @@ size) stay rectangular.
 mean ± 1 standard deviation with the centre line at the mean and whiskers to
 mean ± 2·SD — the scientific "mean and spread" summary rather than the
 quartile/order-statistic one. No mean × marker (the centre line is the mean);
-mutually exclusive with `notch`.
+with `notch` as well, `meanSd` wins and the box has no notch.
 
 **Gantt summary bars** (`decorations.summaryBars`): draws a capped summary bar
 on each section-header row (a category with no Start/End/Milestone), spanning

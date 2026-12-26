@@ -9,12 +9,16 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 86. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 87. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 87, values.** Same scale reads a clustered-stacked chart to its tallest stack, not to the sum of all of them. The shares of a cascade and the running share of a Pareto no longer read 100% before they are. A gantt's working week written as weekday names no longer flattens every bar. Tests: `test/parts-of-a-whole-say-which-part.test.ts`, `test/scatter-gantt.test.ts`.
+- **Round 87, numbers that ran together.** Of two value lines close together each has its number beside it; the lower one's stood on the upper line. In a sideways combo a total always keeps a gap from the line's number, and weeks W1 to W52 are thinned out before they touch. Test: `test/numbers-that-stand-by-their-own-mark.test.ts`.
+- **Round 87, the pane.** Importing, using or removing a style says when the chart that is open keeps its own. Test: `test/style-remove-imported.test.ts`.
+- **Round 87, security.** A deck or link whose chart settings hold a huge list or object where one value belongs (a text colour, the number language, the forecast's start) could freeze the pane for up to a minute; such a field is left out. Test: `test/a-field-of-the-wrong-kind-costs-nothing.test.ts`.
 - **Round 86, numbers and names that could not be read.** In a combo a column's number keeps a space from the line's number beside it; "250" and "4" read as "2504". A value line's number leaves the column that is under it, for a gap or a plate. A quadrant's name leaves a corner a bubble covers. Twenty quarters on an axis are thinned out rather than drawn at 5 points, and a gantt's month names say the year where it changes. Tests: `test/combo-numbers-keep-a-space-apart.test.ts`, `test/value-line-number-is-not-on-a-column.test.ts`, `test/scatter-quadrant-names-keep-off-the-marks.test.ts`, `test/crowded-date-axis-keeps-whole-dates.test.ts`, `test/gantt-month-header-keeps-one-regular-step.test.ts`.
 - **Round 86, values.** A value exactly on a histogram's edge counts to the bin above it, whatever its decimals. A share of 99.7% no longer prints "100%". The band of the peers in a radar passes a spoke none of them has a value on. Tests: `test/histogram-edge-value-goes-up.test.ts`, `test/share-decimals.test.ts`, `test/radar-blank-spoke-is-no-value.test.ts`.
 - **Round 86, the pane and security.** The agenda preview is repainted when its tab is reached with the arrow keys. A deck whose chart style held a huge object where a colour belongs could freeze the pane for a minute; only numbers are checked now. Tests: `test/agenda-takes-the-slides-style.test.ts`, `test/colour-that-is-an-object-costs-nothing.test.ts`.

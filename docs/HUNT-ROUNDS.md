@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764 and #765.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765 and #766.
 
 ## Rules
 
@@ -53,3 +53,4 @@ How many issues each review round found, counted the same way every time. Source
 | 84 | 13 | 2 low | 8 | 67 | 0 | Ten bugs were a name or number on top of something, cut off, missing or too faint; two were undo and Same scale notes in the pane, one a formula reference. The security items are in the skill's scripts: a deck check that a hostile slide could keep busy for a minute, and a wrong key printed at full length. |
 | 85 | 8 | 1 low | 8 | 49 | 0 | Every bug was in a drawing: axis names missing or too small, a line through a number or a name, a month skipped, a missing colour key, a blank drawn as zero, and an agenda in black on a dark slide. The security item was a chart file that could keep the skill's scripts busy. |
 | 86 | 9 | 1 low | 13 | 59 | 0 | Six bugs were in drawings: numbers run together, a number or name on a column or bubble, names too small, a year missing. Two were wrong values (a histogram's edge, a share rounded up to 100%), one the agenda preview by keyboard. The security item was a deck that could freeze the pane. Nearly all nits were stale sentences in the documents. |
+| 87 | 7 | 1 low | 10 | 47 | 0 | Four bugs were wrong values or a wrong scale (Same scale on clustered-stacked charts, shares near 100% in two more places, a working week in words), three were numbers or names that touched. The security item was chart settings with a huge list where one value belongs. Six of the nits were in the documents and a script. |

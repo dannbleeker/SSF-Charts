@@ -1136,8 +1136,8 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
 
   `test/frame-fit.test.ts` is the standing gate: nothing a chart draws leaves
   its own box, over every kind × eight frame sizes × seven fonts, plus no chart
-  overlapping its own text at the default font in EITHER orientation, at seven
-  of those frames — 60x300, 80x60, 120x90, 160x120, 200x150, 300x60 and
+  overlapping its own text at seven fonts from 6 to 32pt in EITHER orientation, at
+  seven frames — 60x300, 80x60, 120x90, 160x120, 200x150, 300x60 and
   480x300 (the overlap sweeps do not run 960x540).
 
   **And BOTH swept `sampleConfig(kind)`, so every decoration a sample does not
