@@ -392,7 +392,7 @@ const BUDGET: Record<string, number> = {
    * group no width remedy could touch.
    */
   "value-axis-title / legend#": 299,
-  "value-axis / value-axis-title": 158,
+  "value-axis / value-axis-title": 58,
   "value-axis-title / total#": 67,
   "total# / value-axis-title": 43,
   "value-axis-title / label#": 27,

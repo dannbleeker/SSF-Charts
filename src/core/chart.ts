@@ -1714,7 +1714,7 @@ function targetTickNodes(
   const names =
     drawn && !H ? nodes.flatMap((n) => (n.kind === "text" && /^category-/.test(n.name ?? "") ? [n.y] : [])) : [];
   const canvas = H
-    ? { from: 0, to: cfg.width }
+    ? { from: a.plot?.x ?? 0, to: cfg.width }
     : { from: titleInkBottom(cfg, style), to: Math.min(cfg.height, minOf(names)) };
   cfg.data.categories.forEach((_, c) => {
     checkNodeBudget(nodes.length, nodes);

@@ -145,7 +145,8 @@ export function layoutCombo(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const { gutterExtras, homeless, spareExtras } = overlay;
   const spread = gutterExtras.length ? gutterExtras : homeless.length ? spareExtras : [];
   const spreadApplied =
-    spread.length > 0 && applyGutterSpread(nodes, plan.colCfg, style, result.anchors, spread, spread === spareExtras);
+    spread.length > 0 &&
+    applyGutterSpread(nodes, plan.colCfg, style, decor, result.anchors, spread, spread === spareExtras);
   // No spread to be had, so each name without a place shrinks into the room there
   // is — down to the size below which no label in this engine is drawn — and is
   // left out only if there is none at that size either.

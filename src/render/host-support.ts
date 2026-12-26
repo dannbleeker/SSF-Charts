@@ -140,7 +140,7 @@ export const canInsertPicture = (): boolean => supports("1.8");
  * The requirement set is deliberately probed rather than asserted: Microsoft's
  * own docs disagree about which set carries this method (the 1.2 "what's new"
  * page announces slide insertion; the API reference cites 1.5), and the
- * manifests admit hosts from **1.8** since 2026-09-13 — which is above both
+ * manifests admit hosts from **1.10** since 2026-09-13 — which is above both
  * candidates, so the disagreement no longer bites at the shipped floor. The
  * probe stays anyway: it was written because the DOCS disagree, and raising a
  * floor does not settle a documentation conflict. A host that

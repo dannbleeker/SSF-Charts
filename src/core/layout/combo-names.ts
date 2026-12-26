@@ -7,7 +7,7 @@ import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors } from "../typ
 import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { MAX_NUDGE_TRAVEL, nearestClearCentre, resolveLabelCollisions, tightBox } from "../collide";
-import { footnoteH, titleInkBottom } from "./frame";
+import { footnoteH, nameGutter, titleInkBottom } from "./frame";
 import { seriesLabelNodes, type GutterName } from "./column-names";
 import { maxOf, minOf, pushAll } from "../agg";
 
@@ -277,13 +277,20 @@ export function applyGutterSpread(
   nodes: SceneNode[],
   colCfg: ChartConfig,
   style: ChartStyle,
+  decor: Decorations,
   anchors: LayoutAnchors,
   extras: GutterName[],
   fallback: boolean,
 ): boolean {
   // The anchors are there: the lines collected a name only for a base that
   // published them.
-  const gutter = seriesLabelNodes(colCfg, style, anchors.plot, anchors.seriesLabelAnchors!, extras);
+  const gutter = seriesLabelNodes(
+    colCfg,
+    style,
+    nameGutter(anchors.plot, colCfg, style, decor),
+    anchors.seriesLabelAnchors!,
+    extras,
+  );
   if (fallback && !gutter.length) return false;
   for (let i = nodes.length - 1; i >= 0; i--) {
     const name = nodes[i].name ?? "";

@@ -8,7 +8,7 @@ const AIR = 2;
 
 /**
  * The difference arrow's caption reads to the right of the arrow, and the column or candle after the arrow's is
- * often right there. It takes the first place clear of the data, the other text and the arrows: right of the
+ * often right there. It takes the first place clear of the data, the other text and the callouts' lines: right of the
  * arrow at each height along it, left of it, then past its head and past its tail. Where none is clear it stays
  * where the layout put it, and a caption that is clear already does not move.
  */
@@ -27,11 +27,13 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   const covering = new BoxHash<(typeof marks)[number]>(gridCellRobust(marks.map((m) => m.box)));
   for (const m of marks) covering.insert(m.box, m);
   // Its own arrow is no obstacle: the caption stands three points beside it, as the layout puts it.
-  const arrows = nodes.filter((n) => n.kind === "line" && /^(?:cagr-line|callout-tail-\d+)$/.test(n.name ?? ""));
+  // Nor is the growth arrow, which is placed later and passes over this caption.
+  const arrows = nodes.filter((n) => n.kind === "line" && /^callout-tail-\d+$/.test(n.name ?? ""));
   const heads = nodes.filter((n) => n.kind === "arrowhead" && n !== head);
 
   const struck = (b: Box) => {
-    if (b.x < 0 || b.y < 0 || b.x + b.w > width || b.y + b.h > height) return true;
+    // Bold glyphs draw up to a tenth wider than their estimate, and what is past the edge is cut off.
+    if (b.x < 0 || b.y < 0 || b.x + b.w * 1.1 > width || b.y + b.h > height) return true;
     const pad = { x: b.x - AIR, y: b.y - AIR, w: b.w + 2 * AIR, h: b.h + 2 * AIR };
     if (standing.some(pad, (o) => overlaps(pad, o))) return true;
     const ink = paint(b);
@@ -75,7 +77,7 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
         for (const side of d === 0 ? [0] : [-1, 1]) at.push({ x: ax + dx, y: mid + side * d - h / 2 });
     const past = (y: number, upward: boolean) => (upward ? y - h - AIR - 6 : y + AIR + 6);
     for (const y of [past(tip, up), past(tail, !up)])
-      for (const x of [ax - w / 2, ax - w + 4, ax - 4]) at.push({ x, y });
+      for (const x of [ax - w / 2, ax - w + 4, Math.min(ax - 4, width - w * 1.1)]) at.push({ x, y });
   }
   const spot = at.find((p) => !struck({ x: p.x, y: p.y, w, h }));
   if (!spot) {

@@ -695,15 +695,17 @@ export function printsGrandTotal(cfg: ChartConfig, decor: Decorations): boolean 
 export const LINE_LABEL_LIFT = 1.35;
 
 /**
- * How far right of the plot the series names start when the difference arrow stands past the last category of a
- * line or area chart: the arrow is 10 pt out, its caption beside it, and the names come after both. Nothing for a chart without
- * that arrow or those names, and nothing for columns and combos, whose arrow stands inside the plot.
+ * How far right of the plot the series names start when the difference arrow stands past the last category: the arrow is 10 pt
+ * out, its caption beside it, and on a line or area chart the names come after both. Beside columns they come after the arrow alone,
+ * as far as it stands outside the plot: with few columns the gap after the last one holds it. Nothing for a chart without that
+ * arrow or those names.
  */
 export function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
   const d = decor.difference;
   const names = cfg.data.series.map((x) => x.name).filter((x) => x.trim());
   if (!d || !decor.seriesLabels || !names.length || cfg.horizontal) return 0;
-  if (cfg.kind !== "line" && cfg.kind !== "area") return 0;
+  const columns = cfg.kind === "stacked" || cfg.kind === "clustered"; // and a combo, whose columns are laid out as one of them
+  if (!columns && cfg.kind !== "line" && cfg.kind !== "area") return 0;
   const n = cfg.data.categories.length;
   const [from, to] = [d.from, d.to].map((v) => Math.max(0, Math.min(n - 1, Math.round(Number(v)))));
   // Mirrors the conditions of `differenceArrowNodes` in decor.ts: the arrow is drawn between two different measured
@@ -734,9 +736,18 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
   // the caption finds its place over or under the arrow's end), and none when even that is over a quarter of the plot.
   const labelsW = Math.min(cfg.width * 0.3, maxOf(names.map((x) => textWidth(x, fs))) + 14);
   const plotW = cfg.width - (decor.valueAxis ? VALUE_AXIS_W : 2) - Math.max(labelsW, 28) - 2;
-  const arrowOnly = 13 + 2;
+  const gapWidth = Math.max(0, Math.min(500, cfg.gapWidth ?? 50));
+  const beside = columns ? (plotW / n / 2) * (gapWidth / (100 + gapWidth)) : 0;
+  const arrowOnly = Math.max(0, 13 + 2 - beside);
+  if (columns) return arrowOnly <= plotW / 4 ? arrowOnly : 0;
   return lead <= plotW / 4 ? lead : arrowOnly <= plotW / 4 ? arrowOnly : 0;
 }
+
+/** The plot as the series names see it: they start past the difference arrow. */
+export const nameGutter = (frame: Frame, cfg: ChartConfig, style: ChartStyle, decor: Decorations): Frame => ({
+  ...frame,
+  w: frame.w + differenceLead(cfg, decor, style),
+});
 
 /**
  * Height of the band above the plot that carries the totals row, or the gap
@@ -927,6 +938,19 @@ export function titleHeight(cfg: ChartConfig, style: ChartStyle): number {
   // grows by the lines past the first, at the size the title is DRAWN at. A
   // one-line title adds exactly 0 and keeps its old reservation.
   return cfg.title ? style.fontSize * 1.6 + 6 + extraLinesHeight(lineCount(cfg.title), titleFontSize(cfg, style)) : 0;
+}
+
+/** How far over the plot's top edge the axis title's box starts, in font sizes: a line of its own, clear of the top number. */
+const UNIT_LEAD = 2.1;
+
+/**
+ * What the plot gives up, past the `above` points it already has over it, so the value axis's title stands over the top number and
+ * not on it. Nothing where that would leave less than half the chart for the plot.
+ */
+function unitRoom(cfg: ChartConfig, style: ChartStyle, decor: Decorations, above: number, plotH: number): number {
+  if (!cfg.valueAxisTitle || !decor.valueAxis) return 0;
+  const want = Math.max(0, style.fontSize * UNIT_LEAD - above);
+  return plotH - want >= cfg.height / 2 ? want : 0;
 }
 
 /** The widest of `text`'s lines at `fontSize` - the width a multi-line label needs. */
@@ -1387,12 +1411,14 @@ export function computeFrame(
   const diffW = decor.difference ? 26 : 0;
   const lead = differenceLead(cfg, decor, style);
   const varianceH = varianceBandHeight(cfg, decor, style);
+  const plotH = cfg.height - titleH - totalsH - varianceH - categoryAxisH - footnoteH(cfg, style, decor);
+  const unitH = unitRoom(cfg, style, decor, totalsH, plotH);
   const place = (axisW: number): Frame =>
     fitPlot(cfg, {
       x: axisW,
-      y: titleH + totalsH,
+      y: titleH + totalsH + unitH,
       w: cfg.width - axisW - (lead ? seriesLabelsW + lead : Math.max(seriesLabelsW, diffW + 2)) - 2,
-      h: cfg.height - titleH - totalsH - varianceH - categoryAxisH - footnoteH(cfg, style, decor),
+      h: plotH - unitH,
     });
   let frame: Frame = place(valueAxisW);
   if (decor.valueAxis && scaleOf) {
@@ -1748,7 +1774,9 @@ export function chromeNodes(
      * and the two frames) rather than the arithmetic, which is why it survives
      * them and would still catch a rule that reached further.
      */
-    const bandTop = Math.max(0, frame.y - fs * 1.5);
+    const over = frame.y - fs * UNIT_LEAD;
+    // A plot too low to give the line up keeps the unit close to it, off the title.
+    const bandTop = over >= titleHeight(cfg, style) - 0.01 ? over : Math.max(0, frame.y - fs * 1.5);
     /**
      * A unit with a LINE BREAK rises. The box is anchored at its bottom, so the
      * last line stays exactly where a one-line unit sits and each earlier line

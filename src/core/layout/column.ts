@@ -9,6 +9,7 @@ import {
   computeFrame,
   computeFrameHorizontal,
   logFloor,
+  nameGutter,
   pointLabelText,
   roomForEnds,
   valueScale,
@@ -854,7 +855,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   nodes.push(H ? sidewaysBaselineNode(frame, y0, style) : baselineNode(frame, y0, style));
 
   if (decor.seriesLabels && !H) {
-    pushAll(nodes, seriesLabelNodes(cfg, style, frame, draw.lastSegMid));
+    pushAll(nodes, seriesLabelNodes(cfg, style, nameGutter(frame, cfg, style, decor), draw.lastSegMid));
   }
 
   return {

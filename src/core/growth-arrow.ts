@@ -1,6 +1,7 @@
 import { isDataMark, overlaps, segmentHitsBox, tightBox, type Box } from "./collide";
 import { BoxHash, gridCellRobust } from "./grid";
 import type { SceneNode } from "./scene";
+import { dataMarks, paint } from "./band-labels";
 
 /** The numbers a growth arrow keeps off. Not the names, the axis, or a callout, which finds its own place. */
 const NUMBER = /^((total|label|combo-label|median-label|target-gap-label|value-line-label)-|grand-total$|diff-label$)/;
@@ -91,8 +92,8 @@ export function arrowEnds(
 
 /**
  * The growth caption, drawn over the middle of its arrow, where that place is taken: the nearest one along the arrow, over it or
- * under it, that is clear of all other text and of the arrow. Where there is none, a chart too small for both, it is the one to go
- * (returned for `buildChart` to take out). A callout is not in its way: that moves off the caption.
+ * under it, that is clear of all other text and of the arrow, and of the data, the value lines and the difference levels where it can be. Where
+ * there is none, a chart too small for both, it is the one to go (returned for `buildChart` to take out). A callout is not in its way: that moves off the caption.
  */
 export function settleGrowthCaption(nodes: readonly SceneNode[], canvasW: number, canvasH: number): Set<SceneNode> {
   const cap = nodes.find((n) => n.kind === "text" && n.name === "cagr-label");
@@ -102,9 +103,18 @@ export function settleGrowthCaption(nodes: readonly SceneNode[], canvasW: number
     if (n.kind === "text" && n.text && n !== cap && !/^(callout-text|band-label)-/.test(n.name ?? ""))
       texts.push(tightBox(n));
   const home = tightBox(cap);
-  if (!texts.some((b) => overlaps(home, b))) return new Set();
+  const levels = nodes.filter((n) => n.kind === "line" && /^diff-level(-to)?$/.test(n.name ?? ""));
+  const marks = dataMarks(nodes.filter((n) => !n.name?.startsWith("callout-")));
+  const drawn = new BoxHash<(typeof marks)[number]>(gridCellRobust(marks.map((m) => m.box)));
+  for (const m of marks) drawn.insert(m.box, m);
+  /** On the data or a level line (`dataMarks` counts the value lines). */
+  const onInk = (b: Box) =>
+    levels.some((l) => l.kind === "line" && segmentHitsBox(l.x1, l.y1, l.x2, l.y2, b)) ||
+    drawn.some(paint(b), (m) => overlaps(paint(b), m.box) && m.hits(paint(b)));
+  const homeClear = !texts.some((b) => overlaps(home, b));
+  if (homeClear && !onInk(home)) return new Set();
   const arrow = nodes.find((n) => n.kind === "line" && n.name === "cagr-line");
-  if (arrow?.kind !== "line") return new Set([cap]);
+  if (arrow?.kind !== "line") return new Set(homeClear ? [] : [cap]);
   const taken = new BoxHash<Box>(gridCellRobust(texts));
   for (const b of texts) taken.insert(b, b);
   const [lo, hi] = arrow.x1 < arrow.x2 ? [arrow.x1, arrow.x2] : [arrow.x2, arrow.x1];
@@ -113,6 +123,13 @@ export function settleGrowthCaption(nodes: readonly SceneNode[], canvasW: number
   const homeX = home.x + home.w / 2;
   const gap = Math.max(4, yAt(homeX) - (home.y + home.h));
   const reach = (hi - lo + home.w) / 2;
+  /** The nearest place that is clear of all but the data and the levels: taken where no place is clear of those as well. */
+  let second: Box | undefined = homeClear ? home : undefined;
+  const put = (at: Box) => {
+    cap.x += at.x - home.x;
+    cap.y += at.y - home.y;
+    return new Set<SceneNode>();
+  };
   for (let off = 0; off <= reach; off += cap.fontSize / 4)
     for (const cx of off ? [homeX + off, homeX - off] : [homeX])
       for (const y of [home.y, yAt(cx) - gap - home.h, home.y - home.h, yAt(cx) + gap]) {
@@ -121,9 +138,11 @@ export function settleGrowthCaption(nodes: readonly SceneNode[], canvasW: number
         const pad = { x: at.x - 1, y: at.y - 1, w: at.w + 2, h: at.h + 2 };
         if (taken.some(at, (b) => overlaps(at, b)) || segmentHitsBox(arrow.x1, arrow.y1, arrow.x2, arrow.y2, pad))
           continue;
-        cap.x += at.x - home.x;
-        cap.y += at.y - home.y;
-        return new Set();
+        if (onInk(at)) {
+          second ??= at;
+          continue;
+        }
+        return put(at);
       }
-  return new Set([cap]);
+  return second ? put(second) : new Set([cap]);
 }
