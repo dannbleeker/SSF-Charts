@@ -1,7 +1,10 @@
-import type { SceneNode, TextNode } from "./scene";
+import { BOLD_INK, type SceneNode, type TextNode } from "./scene";
 import { BoxHash, gridCellRobust } from "./grid";
 import { overlaps, segmentHitsBox, tightBox, type Box } from "./collide";
 import { dataMarks, paint } from "./band-labels";
+
+/** The bold allowance of a crowded chart, where no place is clear at `BOLD_INK`. */
+const TIGHT_INK = 1.1;
 
 /** The air kept between the caption and what it stands beside, in points. */
 const AIR = 2;
@@ -10,9 +13,10 @@ const AIR = 2;
  * The difference arrow's caption reads to the right of the arrow, and the column or candle after the arrow's is
  * often right there. It takes the first place clear of the data, the other text, the callouts' lines and its own level lines: right of the
  * arrow at each height along it, left of it, then past its head and past its tail. Where none is clear it stays
- * where the layout put it, and a caption that is clear already does not move.
+ * where the layout put it, and a caption that is clear already does not move. Its bold ink is allowed `BOLD_INK` times its
+ * estimate; on a crowded chart with no such place it tries again with a tenth.
  */
-export function settleDifferenceCaption(nodes: SceneNode[], width: number, height: number): void {
+export function settleDifferenceCaption(nodes: SceneNode[], width: number, height: number, bold = BOLD_INK): void {
   const cap = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "diff-label");
   if (!cap || !cap.text) return;
   const own = tightBox(cap);
@@ -34,9 +38,10 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   const levels = nodes.filter((n) => n.kind === "line" && /^diff-level(-to)?$/.test(n.name ?? ""));
   const levelEnd = line?.kind === "line" ? line.x1 : Infinity;
 
-  const struck = (b: Box) => {
-    // Bold glyphs draw up to a tenth wider than their estimate, and what is past the edge is cut off.
-    if (b.x < 0 || b.y < 0 || b.x + b.w * 1.1 > width || b.y + b.h > height) return true;
+  const struck = (box: Box) => {
+    // The ink is wider than the estimate: it must clear the data and the text too, and what is past the edge is cut off.
+    const b = { ...box, w: box.w * bold };
+    if (b.x < 0 || b.y < 0 || b.x + b.w > width || b.y + b.h > height) return true;
     const pad = { x: b.x - AIR, y: b.y - AIR, w: b.w + 2 * AIR, h: b.h + 2 * AIR };
     if (standing.some(pad, (o) => overlaps(pad, o))) return true;
     const ink = paint(b);
@@ -77,12 +82,12 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
     const mid = (tail + tip) / 2;
     const step = h / 4;
     const reach = Math.max(0, (hi - lo - h) / 2);
-    for (const dx of [3, -3 - w])
+    for (const dx of [3, -3 - w * bold])
       for (let d = 0; d <= reach + 1e-6; d += step)
         for (const side of d === 0 ? [0] : [-1, 1]) at.push({ x: ax + dx, y: mid + side * d - h / 2 });
     const past = (y: number, upward: boolean) => (upward ? y - h - AIR - 6 : y + AIR + 6);
     const beside = (y: number) => {
-      for (const x of [ax - w / 2, ax - w + 4, Math.min(ax - 4, width - w * 1.1)]) at.push({ x, y });
+      for (const x of [ax - w / 2, ax - w + 4, Math.min(ax - 4, width - w * bold)]) at.push({ x, y });
     };
     for (const y of [past(tip, up), past(tail, !up)]) beside(y);
     // Then higher over the head, past the numbers at the columns' ends.
@@ -90,6 +95,8 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   }
   const spot = at.find((p) => !struck({ x: p.x, y: p.y, w, h }));
   if (!spot) {
+    // A crowded chart has no spot at the full allowance: the estimate and a tenth, which is what the caption always had.
+    if (bold > TIGHT_INK) return settleDifferenceCaption(nodes, width, height, TIGHT_INK);
     // Standing alone and nowhere clear: left out rather than drawn on another number, but only when its ink really is on one.
     if (line?.kind !== "line" && standing.some(own, (o) => overlaps(own, o))) nodes.splice(nodes.indexOf(cap), 1);
     return;

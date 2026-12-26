@@ -918,6 +918,9 @@ function ellipsizeLines(s: string, fontSize: number, bold: boolean, maxW: number
   return kept ? parts.join("") : "";
 }
 
+/** Bold glyphs, a short "+9%" most of all, draw up to a fifth wider than `textWidth` says: what has to stay inside an edge or clear of a mark allows for it. */
+export const BOLD_INK = 1.2;
+
 /**
  * Approximate rendered text width in points (average glyph ≈ 0.54 em for UI sans).
  *
