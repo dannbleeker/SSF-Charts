@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 90 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768 and #769; this page came on #731). Round 91, a bug hunt and security review, comes on `claude/hunt-91`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 91 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769 and #770; this page came on #731). Round 92, a bug hunt and security review, comes on `claude/hunt-92`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -51,7 +51,8 @@ Rounds 53 to 90 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 88:** 6 bugs, 2 low security findings and 10 nits, merged in #767. An object of settings is read to its first 200 fields (`fewFields` in `chart.ts`); the deck script fits a chart to the slide (`fitToSlide`) and does not write over a file that is no `.pptx`.
 - **Round 89:** 8 bugs, 1 low security finding and 10 nits, merged in #768. The most visible: a value line past the data was drawn at the axis' last mark; the axis now grows to hold it (`scaleForValueLines`).
 - **Round 90:** 9 bugs, 3 low security findings and 4 nits, merged in #769. The most visible: a value line typed as 99.5 was labelled "100".
-- **Round 91:** 8 bugs, 1 low security finding and 7 nits, on `claude/hunt-91`. The most visible: in a plan with overlapping tasks the dependency arrows ran through the bars and their dates.
+- **Round 91:** 8 bugs, 1 low security finding and 7 nits, merged in #770. The most visible: in a plan with overlapping tasks the dependency arrows ran through the bars and their dates.
+- **Round 92:** 9 bugs, 2 low security findings and 6 nits, on `claude/hunt-92`. The most visible: on a line chart with many points, neighbouring numbers ran together as one.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

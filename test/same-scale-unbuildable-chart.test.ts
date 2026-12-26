@@ -88,7 +88,7 @@ describe("Same scale with one chart whose scene will not build", () => {
     expect(scales).toEqual([0.3, 0.5].map(() => 0.5));
   });
 
-  it("skips a chart with a stray field nested past any chart, which could be read and built and never written back", async () => {
+  it("leaves out a chart with a stray field nested past any chart, which could be read and built and never written back", async () => {
     const slides = [makeSlide("s1"), makeSlide("s2"), makeSlide("s3")];
     installHost(slides);
     const renderer = await import("../src/render/powerpoint");
@@ -103,7 +103,7 @@ describe("Same scale with one chart whose scene will not build", () => {
     await bootPane();
     $("same-scale").click();
     await until("same scale to finish", () => /Same scale applied|Failed/.test($("host-note").textContent ?? ""));
-    expect($("host-note").textContent).toMatch(/Same scale applied to 2 charts.*Skipped 1 chart it could not draw/s);
+    expect($("host-note").textContent).toMatch(/Same scale applied to 2 charts/);
   });
 
   it("names at most five of the charts it skipped and counts the rest, as the other lists do", async () => {

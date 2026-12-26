@@ -559,7 +559,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   hides it; a line's point labels are never hidden for size: they keep their size and
   move out of each other's way where the frame has room (the lower line's number goes under its own point, and
   above the stack only where there is no room below; so does a number that would stand on another line's marker;
-  a pack of close lines is numbered under the pack, in the order of the lines; a combo's numbers of close lines are kept
+  a pack of close lines is numbered under the pack, in the order of the lines; where the points of a line chart stand closer than a
+  number is wide, every other number steps under its point or over its neighbours; a combo's numbers of close lines are kept
   apart the same way, and one that no clear spot holds is left out),
   and one is left out only where it would stand outside
   the chart; in a very small frame, such as 120x90, they can still overlap), Series labels, Column totals, **Grand total** (one label at the top-right of
@@ -724,8 +725,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   for it would leave the bars no plot.
 - **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its
   own maximum so mixed-unit KPIs compare by shape.
-- **Missing-data bridge** (`decorations.bridgeGaps`): connect a line straight across
-  missing (null) points instead of breaking it.
+- **Missing-data bridge** (`decorations.bridgeGaps`): connect a line (or a bump chart's
+  band) straight across missing (null) points instead of breaking it.
 - **Floating segments**: a stacked-column series with `color: "transparent"`
   reserves its space without drawing, floating the bars above it.
 - **Combo base modes** (`combo.columns`): put the lines over a waterfall

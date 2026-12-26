@@ -51,6 +51,26 @@ describe("Axis break and Log scale on a sideways chart", () => {
     expect(boxes().map((b) => b.value)).toEqual(["100", "700"]);
   }, 30_000);
 
+  it("take the foot Same scale gave the logarithmic axis with them, and leave one that was typed", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const log = { ...sampleConfig("clustered"), logScale: true };
+    const min = () => optionLabel("Axis scale min").querySelector<HTMLInputElement>("input")!.value;
+    for (const [box, on] of [
+      [logBox, false],
+      [horizontalBox, true],
+    ] as const) {
+      await importConfig({ ...log, scale: { min: 100, max: 10000, autoMin: 100, autoMax: 10000 } } as any);
+      expect(min()).toBe("100");
+      await tick(box(), on);
+      expect(min()).toBe("");
+      expect(exportCfg().scale).toEqual({ max: 10000, autoMax: 10000 });
+      await importConfig({ ...log, scale: { min: 100, max: 10000 } } as any);
+      await tick(box(), on);
+      expect(min()).toBe("100");
+    }
+  }, 30_000);
+
   it("are the engine's own ignorance: the break changes an upright chart and not a sideways one", () => {
     const base = { ...sampleConfig("clustered"), axisBreak: undefined } as any;
     const broken = { ...base, axisBreak: { from: 100, to: 700 } };

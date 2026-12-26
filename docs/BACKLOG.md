@@ -92,7 +92,7 @@ PowerPoint. Every live result so far comes from one test browser, one account an
 **27. Design calls.**
 
 - `contrastInk` (white or dark text on a fill) switches at 0.35. Some fills get white text at under 3:1, such as `#1baf7a` at 2.82.
-  Recommended: go dark only where white falls under 3:1 (luminance 0.30 or less). It is one constant and a new set of snapshots.
+  Recommended: go dark only where white falls under 3:1 (luminance above 0.30). It is one constant and a new set of snapshots.
 - On a transparent chart the axis break hides nothing, so only its two zigzag lines mark the cut. Accept it, fill the band white, or split
   the bars around the gap (the proper fix). `candlestick` fills a rising body with the background for the same reason.
 - Pane borders and grid hairlines are under 3:1 contrast in both themes.

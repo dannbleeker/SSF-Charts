@@ -4,6 +4,7 @@ import { clipDeckText } from "../core/deck-text";
 import { MAX_DECORATION_ITEMS } from "../core/node-estimate";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
+import { MAX_CONFIG_LEVELS } from "../render/chart-tags";
 import { hasStyleKeys, repairStoredStyle } from "./style-check";
 
 /**
@@ -20,15 +21,12 @@ export interface ShapeRefusal {
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** Levels of lists and objects inside one another in a chart; a real one has five or six. */
-const MAX_LEVELS = 32;
-
 /**
- * Is the config nested deeper than any chart is? A field no one reads, a hundred thousand lists inside one another, is 200 KB in
- * a deck and loads, and then no `JSON.stringify` can write the chart back: Update, Same scale over the whole deck, Explode and
- * the exports all ended in "Maximum call stack size exceeded".
+ * Is the config nested deeper than any chart is? A field no one reads, a hundred thousand lists inside one another, is 200 KB and
+ * loads, and then no `JSON.stringify` can write the chart: Insert and the exports ended in "Maximum call stack size exceeded". A
+ * deck's chart is asked before it is parsed (`configTagValue`).
  */
-export function tooDeep(value: unknown, levels = MAX_LEVELS): boolean {
+export function tooDeep(value: unknown, levels = MAX_CONFIG_LEVELS): boolean {
   if (typeof value !== "object" || value === null) return false;
   if (levels === 0) return true;
   return (Array.isArray(value) ? value : Object.values(value)).some((v: unknown) => tooDeep(v, levels - 1));
@@ -132,8 +130,9 @@ function fewDecorations(decor: object): object {
   for (const [k, v] of Object.entries(decor)) {
     if (!Array.isArray(v)) out[k] = fewFields(v);
     else {
-      // Empty entries do not count, as they do not for the engine.
-      const entries = v.length > MAX_DECORATION_ITEMS ? v.filter((e) => e != null) : v;
+      // Entries that are no object do not count, as they do not for the engine.
+      const entries =
+        v.length > MAX_DECORATION_ITEMS ? v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) : v;
       const kept = entries.slice(0, MAX_DECORATION_ITEMS).map((e: unknown) => fewFields(e));
       if (kept.length < v.length || kept.some((e, i) => e !== v[i])) out[k] = kept;
     }

@@ -39,7 +39,7 @@ import {
   splineSegments,
   type LineSeriesDraw,
 } from "./line-draw";
-import { separatePointLabels, separateSidewaysLabels } from "./line-labels";
+import { separateNeighbourLabels, separatePointLabels, separateSidewaysLabels } from "./line-labels";
 import { checkNodeBudget } from "../node-budget";
 import { layoutSlope, periodHeaderNodes, placeEndLabels, valueRange } from "./line-slope";
 
@@ -301,6 +301,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     };
     data.series.forEach((s, si) => drawLineSeries(lines, s, si));
     separatePointLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h);
+    separateNeighbourLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, cfg.kind !== "area");
   }
 
   nodes.push(baselineNode(frame, y0, style));
@@ -497,7 +498,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
  * axis (rank 1 at the top) with thick lines, round markers and a "Name" label
  * at both ends of every line.
  */
-function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): LayoutResult {
+function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
   const fs = style.fontSize;
   const n = data.categories.length;
@@ -596,7 +597,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
     s.values.forEach((v, c) => {
       checkNodeBudget(nodes.length, nodes);
       if (v == null) {
-        prev = null;
+        if (!decor.bridgeGaps) prev = null;
         return;
       }
       const pt = { x: xs[c], y: toY(v) };
