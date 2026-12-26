@@ -639,27 +639,29 @@ function timelineHeaderNodes(
   const { plot, headBand, headFs } = geo;
   const fs = style.fontSize;
   const nodes: SceneNode[] = [];
-  /**
-   * How far apart two date labels must be before both are drawn.
-   *
-   * `fs * 2.6` — a constant, and a constant cannot know how wide a date is.
-   * "Dec" clears it easily; "December 2024" is more than twice it at the same
-   * font, so the thinning below let two of them through side by side and they
-   * were drawn into each other. 36 pairs of `timeline` on `timeline` in the
-   * variant sweep, the third-largest shape left in it.
-   *
-   * The widest label the strip will draw, plus a two-point gutter, is what the
-   * gap actually has to be. Kept as a floor against the old constant so a strip
-   * of short labels thins exactly as it always did and no ordinary gantt moves.
-   */
-  const minLabelGap = Math.max(
-    fs * 2.6,
-    span.ticks.reduce((m, t, i) => Math.max(m, textWidth(tickLabel(t, i), headFs)), 0) + 2,
-  );
   // The ink of the last column head ends 6pt inside its gutter (`gutterColumnNodes`); the first label keeps 8pt past that.
   const headsRight =
     headFs > 0 && geo.fitted.length ? geo.catW + geo.fitted.reduce((w, col) => w + col.w, 0) - 6 + 8 : -Infinity;
-  let lastLabelX = -1e9;
+  // Where each label lands: centred on its tick, the first kept past the column heads and the last on the chart.
+  // Spacing is judged here, on the nudged position, because the nudge itself closes or opens gaps.
+  const labels = span.ticks.map((t, i) => {
+    const text = tickLabel(t, i);
+    const half = textWidth(text, headFs) / 2;
+    const at = Math.min(Math.max(toX(t), half, headsRight + half), Math.max(half, width - half));
+    return { text, half, at };
+  });
+  // One regular step for the whole strip (every tick, every second, every third ...): the smallest at which no two
+  // drawn names touch. Months differ in width, so a greedy keep-or-skip dropped a lone short month (28-day February).
+  const clear = (step: number) => {
+    for (let i = 0; i + step < labels.length; i += step) {
+      const a = labels[i];
+      const b = labels[i + step];
+      if (b.at - a.at < Math.max(fs * 2.6, a.half + b.half + 2)) return false;
+    }
+    return true;
+  };
+  let step = 1;
+  while (step < labels.length && !clear(step)) step++;
   span.ticks.forEach((t, i) => {
     const x = toX(t);
     nodes.push({
@@ -672,45 +674,20 @@ function timelineHeaderNodes(
       strokeWidth: 0.75,
       name: "gridline",
     });
-    // Thin out header labels when months are dense.
-    //
-    // THINNED ON THE NUDGED POSITION, not the raw tick. The nudge below moves
-    // the first label right and the last one left to keep them on the chart,
-    // and either move closes the gap this test had just verified — the same
-    // clamp-undoes-the-fit defect as the secondary axis and the scatter's x
-    // strip. Testing where the label actually lands costs nothing and needs no
-    // second rule.
-    const text = tickLabel(t, i);
-    const half = textWidth(text, headFs) / 2;
-    // A label centred on the first tick reaches left into the gutter, where the column heads are: it starts past them.
-    const at = Math.min(Math.max(x, half, headsRight + half), Math.max(half, width - half));
-    if (at - lastLabelX >= minLabelGap) {
-      // A tick label is CENTRED on its tick, so the last one puts half its width
-      // past the end of the timeline and off the chart — from a 14pt font, and
-      // separately from the milestone above: reserving the marker radius moved
-      // the last tick left far enough to hide this, so a gantt with no
-      // Milestone row still lost the right-hand end of its axis (+8.6pt at 30).
-      //
-      // Nudged by exactly the overflow rather than bounded by the 48pt box: the
-      // ink is what leaves the chart, the box is wider than the ink here, and a
-      // tick label that has moved further than it had to no longer reads as
-      // belonging to its tick. Every label that already fits is untouched.
-      if (headFs > 0)
-        nodes.push({
-          kind: "text",
-          x: at - 24,
-          y: plot.y - headBand,
-          w: 48,
-          h: headBand,
-          text,
-          fontSize: headFs,
-          color: style.mutedText,
-          align: "center",
-          valign: "middle",
-          name: "timeline",
-        });
-      lastLabelX = at;
-    }
+    if (headFs > 0 && i % step === 0)
+      nodes.push({
+        kind: "text",
+        x: labels[i].at - 24,
+        y: plot.y - headBand,
+        w: 48,
+        h: headBand,
+        text: labels[i].text,
+        fontSize: headFs,
+        color: style.mutedText,
+        align: "center",
+        valign: "middle",
+        name: "timeline",
+      });
   });
   return nodes;
 }

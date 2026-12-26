@@ -99,8 +99,8 @@ describe("a gantt's date strip", () => {
     expect(src, "the nudge went back to measuring at fs * 0.9").toMatch(/const half = textWidth\(text, headFs\) \/ 2/);
     // And the thinning is tested on the NUDGED position, not the raw tick —
     // otherwise the nudge closes the gap the thinning just verified.
-    expect(src, "thinning is back on the raw tick position").toMatch(/if \(at - lastLabelX >= minLabelGap\)/);
-    expect(src).toMatch(/lastLabelX = at;/);
+    expect(src, "thinning is back on the raw tick position").toMatch(/b\.at - a\.at < /);
+    expect(src).toMatch(/x: labels\[i\]\.at - 24/);
   });
 
   it("keeps both ends of the timeline on an ordinary gantt", () => {
