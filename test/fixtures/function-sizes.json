@@ -10,6 +10,7 @@
   "src/core/layout/heatmap.ts::calendarLayout": 114,
   "src/core/layout/line.ts::layoutSparkline": 113,
   "src/taskpane/options-panel.ts::addLabelsAndColours": 107,
+  "src/core/value-line-labels.ts::settleValueLineLabels": 106,
   "src/core/layout/column-chrome.ts::horizontalChrome": 105,
   "src/core/layout/tilemap.ts::tileNodes": 105,
   "src/taskpane/harness-ui.ts::wireRoundButton": 105,
