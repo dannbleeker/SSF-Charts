@@ -31,6 +31,30 @@ const MARK_R = 3.4;
 
 const overlap = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
+/** Whether a line's stretch (its 2pt stroke included) passes through a box: Liang-Barsky clipping of the segment. */
+export function lineMeetsBox(l: { x1: number; y1: number; x2: number; y2: number }, b: Box): boolean {
+  const dx = l.x2 - l.x1;
+  const dy = l.y2 - l.y1;
+  let t0 = 0;
+  let t1 = 1;
+  const edges = [
+    [-dx, l.x1 - (b.x - 1)],
+    [dx, b.x + b.w + 1 - l.x1],
+    [-dy, l.y1 - (b.y - 1)],
+    [dy, b.y + b.h + 1 - l.y1],
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return false;
+    } else if (p < 0) {
+      t0 = Math.max(t0, q / p);
+    } else {
+      t1 = Math.min(t1, q / p);
+    }
+  }
+  return t0 <= t1;
+}
+
 /**
  * The nearest spot for `label` that no placed label covers and no other line's
  * marker is under: below its own point, just under the markers that lie below

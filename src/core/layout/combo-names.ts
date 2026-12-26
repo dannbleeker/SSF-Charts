@@ -9,6 +9,7 @@ import { clipToWidth } from "../elements";
 import { MAX_NUDGE_TRAVEL, nearestClearCentre, resolveLabelCollisions, tightBox } from "../collide";
 import { footnoteH, nameGutter, titleInkBottom } from "./frame";
 import { seriesLabelNodes, type GutterName } from "./column-names";
+import { lineMeetsBox } from "./line-labels";
 import { maxOf, minOf, pushAll } from "../agg";
 
 /**
@@ -93,6 +94,8 @@ export function legendNamesItAndSomethingIsInTheWay(
   return (
     legendNamesIt &&
     nodes.some((n) => {
+      // A line's own stretch through the name reads as struck out, and the legend still names it.
+      if (n.kind === "line") return /^combo-line-/.test(n.name ?? "") && lineMeetsBox(n, box);
       if (n.kind !== "text") return false;
       const t = n as TextNode;
       if (!String(t.text ?? "").trim() || /^legend-/.test(t.name ?? "")) return false;
