@@ -1608,21 +1608,32 @@ export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, deco
 }
 
 /**
- * Where the names of an axis too crowded for all of them are dates: the ones to draw, whole and evenly spaced, from the first on.
- * A reader fills in the days between two dates; cut to their slots they were "2024…" under every column, or nothing at all.
- * Null for names that are not all dates, of which none can be left out.
+ * Whether a crowded axis is better off with every so many of its names than with all of them made small or cut: a reader fills in
+ * the days between two dates, and names cut to "2024…" under every column, or to nothing, say less than a few whole ones.
  */
-function spacedDates(
+function thinsOut(cfg: ChartConfig, names: readonly string[], drawn: readonly string[], shrink: number): boolean {
+  const named = names.filter((n) => n.trim());
+  if (named.every((n) => lineCount(n) === 1 && parseDateToken(n, cfg.numberFormat?.locale) != null))
+    return shrink < THIN_DATES_BELOW || drawn.some((d, i) => d !== names[i]);
+  const told = new Set(drawn.filter((d) => d.trim() && d !== "…"));
+  return told.size * 2 < new Set(named).size;
+}
+
+/** Dates are thinned out rather than drawn smaller than this share of the chart's size. */
+const THIN_DATES_BELOW = 0.7;
+
+/** Every so many of the names, whole and evenly spaced, from the first on. */
+function spacedNames(
   cfg: ChartConfig,
   style: ChartStyle,
-  names: readonly string[],
+  all: readonly string[],
   centers: readonly number[],
   y: number,
-): SceneNode[] | null {
-  if (!names.every((n) => !n.trim() || (lineCount(n) === 1 && parseDateToken(n, cfg.numberFormat?.locale) != null)))
-    return null;
+): SceneNode[] {
   const fs = style.fontSize;
   const out: SceneNode[] = [];
+  // Whole, but for one longer than half the chart.
+  const names = all.map((n) => clipToWidth(labelLines(n).join(" "), fs, cfg.width / 2));
   const widest = maxOf(names.map((n) => textWidth(n, fs)));
   // The first and the last move in from the chart's edges, and the rest keep that much further apart.
   const apart = widest + fs / 2 + Math.max(0, widest / 2 - centers[0]);
@@ -1694,9 +1705,8 @@ function categoryNameNodes(
       f = Math.max(MIN_LABEL_FS, f - 0.5);
     return f;
   })();
-  const crowded = names.some((c, i) => textWidth(c, catFs) > rooms[i]);
-  const dates = crowded ? spacedDates(cfg, style, names, centers, y) : null;
-  if (dates) return dates;
+  const drawn = names.map((c, i) => clipToWidth(c, catFs, rooms[i]));
+  if (thinsOut(cfg, names, drawn, catFs / fs)) return spacedNames(cfg, style, names, centers, y);
   return names.map((name, i) => ({
     kind: "text" as const,
     x: centers[i] - slots[i] / 2,
@@ -1706,7 +1716,7 @@ function categoryNameNodes(
     // its further lines; a name with none keeps the box it always had, even
     // beside one that has.
     h: catFs * 1.4 + extraLinesHeight(lineCount(name), catFs),
-    text: clipToWidth(name, catFs, rooms[i]),
+    text: drawn[i],
     fontSize: catFs,
     color: style.text,
     align: "center",

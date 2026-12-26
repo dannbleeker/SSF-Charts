@@ -524,19 +524,22 @@ function seriesPolygonNodes(
   drawIdx.forEach((si) => {
     const s = data.series[si];
     const color = seriesColor(style, si, s.color);
-    const pts = data.categories.map((_, c) => polar(cx, cy, toRc(s.values[c] ?? min, c), angle(c)));
-    nodes.push({
-      kind: "polygon",
-      points: pts,
-      fill: color,
-      fillOpacity: decor.fillOpacity ?? defaultOpacity,
-      stroke: color,
-      strokeWidth: 1.6,
-      name: `series-${si}`,
-    });
-    pts.forEach((p, c) => {
+    // A blank is not a value: the outline goes straight from its neighbour to the next, not in to the centre as if it were the least.
+    const measured = data.categories.map((_, c) => c).filter((c) => s.values[c] != null);
+    const pts = measured.map((c) => polar(cx, cy, toRc(s.values[c]!, c), angle(c)));
+    if (pts.length > 1)
+      nodes.push({
+        kind: "polygon",
+        points: pts,
+        fill: color,
+        fillOpacity: decor.fillOpacity ?? defaultOpacity,
+        stroke: color,
+        strokeWidth: 1.6,
+        name: `series-${si}`,
+      });
+    pts.forEach((p, i) => {
+      const c = measured[i];
       checkNodeBudget(held + nodes.length, nodes);
-      if (s.values[c] == null) return;
       nodes.push({
         kind: "ellipse",
         cx: p.x,

@@ -100,7 +100,7 @@ if (!Array.isArray(raw) && !("kind" in raw) && !("data" in raw) && !("chapters" 
   const wrapped = Object.keys(raw).find((k) => Array.isArray(raw[k]));
   console.error(
     wrapped
-      ? `expected a ChartConfig or an array — did you mean the "${plain(wrapped.slice(0, 40))}" array inside this object?`
+      ? `expected a ChartConfig or an array — did you mean the "${plain(short(wrapped))}" array inside this object?`
       : "expected a ChartConfig (with a kind/data) or an array of them",
   );
   process.exit(1);
@@ -125,6 +125,11 @@ const isAgenda = (cfg) => !!cfg && cfg.kind === "agenda";
 
 // BEGIN shared with the other render script: one block, word for word the same in scripts/render-batch.mjs (shipped as
 // render-svg.mjs) and skill/scripts/render-pptx.mjs, because render-svg.mjs travels alone. test/skill-scripts-shared-block.test.ts holds them to it.
+
+/** A name out of the caller's file, for a message: its first 40 characters, and a mark that there were more. */
+function short(text) {
+  return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+}
 
 /**
  * Text out of the input, made safe to print on a terminal: JSON.stringify escapes U+0000 to U+001F only, so the rest of the C0/C1
@@ -236,7 +241,7 @@ function kindProblem(cfg) {
   if (typeof kind !== "string") return `"kind" must be text, not ${quoted(kind, 40)} — ${list}`;
   if (known.includes(kind)) return null;
   const hint = kindHint(known, kind);
-  return `"${plain(kind.slice(0, 40))}" is not a chart kind${hint ? ` — did you mean ${hint}?` : ""} (${list})`;
+  return `"${plain(short(kind))}" is not a chart kind${hint ? ` — did you mean ${hint}?` : ""} (${list})`;
 }
 
 /** The engine's own rule for a value cell (src/core/chart.ts `cell`): a finite number, or a string that spells one in plain decimal or exponent syntax. */

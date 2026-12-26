@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { textWidth } from "../src/core/scene";
+import { DEFAULT_STYLE } from "../src/core/style";
 import type { ChartConfig } from "../src/core/types";
 
 const days = (n: number, step = 1) =>
@@ -45,8 +46,48 @@ describe("a column or line chart with more dates than its width has room for", (
     expect(new Set(at.slice(1).map((c, i) => c - at[i])).size).toBe(1);
   });
 
-  it("names that are not dates are all kept, shortened", () => {
-    const cats = Array.from({ length: 31 }, (_, i) => `Region number ${i + 1}`);
-    expect(names("clustered", cats, 700)).toHaveLength(31);
+  it("names that are not dates and still tell the columns apart are all kept, shortened", () => {
+    const cats = [
+      "Denmark",
+      "Norway",
+      "Sweden",
+      "Finland",
+      "Germany",
+      "Austria",
+      "Poland",
+      "Spain",
+      "Portugal",
+      "Italy",
+    ];
+    const drawn = names("clustered", cats, 220);
+    expect(drawn).toHaveLength(10);
+    expect(
+      drawn.some((n) => n.text.endsWith("…")),
+      "the chart is one that has to shorten",
+    ).toBe(true);
+  });
+
+  /** Fifty years at 480 had no name at all, sixty Danish months none, and forty quarters read "Q1…" forty times. */
+  const months = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+  for (const [what, cats] of [
+    ["fifty years", Array.from({ length: 50 }, (_, i) => String(1970 + i))],
+    ["sixty Danish months", Array.from({ length: 60 }, (_, i) => `${months[i % 12]} ${2020 + Math.floor(i / 12)}`)],
+    ["forty quarters", Array.from({ length: 40 }, (_, i) => `Q${(i % 4) + 1} ${2015 + Math.floor(i / 4)}`)],
+    ["numbered regions", Array.from({ length: 31 }, (_, i) => `Region number ${i + 1}`)],
+  ] as const)
+    for (const kind of ["clustered", "line"] as const)
+      it(`${what}, ${kind}: some names, each whole`, () => {
+        const drawn = names(kind, [...cats], 480);
+        expect(drawn.length).toBeGreaterThan(2);
+        for (const n of drawn) expect(cats).toContain(n.text);
+      });
+
+  it("a wider chart does not draw its dates smaller: they are thinned out before they shrink that far", () => {
+    const weeks = days(12, 7).map((d) => d.split("-").reverse().join("."));
+    for (const width of [480, 560, 640, 960]) {
+      const drawn = names("line", weeks, width);
+      expect(drawn.length).toBeGreaterThan(2);
+      for (const n of drawn) expect(n.fontSize, `${n.text} at ${width}`).toBeGreaterThanOrEqual(DEFAULT_STYLE.fontSize * 0.7);
+    }
   });
 });

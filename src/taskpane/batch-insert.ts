@@ -420,7 +420,7 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
       tn(
         r.stranded,
         "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.",
-        "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.",
+        "{n} slides added for skipped charts may be empty or half-drawn — delete them if so.",
         { n: r.stranded },
       ),
     );
