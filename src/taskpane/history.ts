@@ -1,4 +1,5 @@
 import type { EditTarget } from "../render/powerpoint";
+import type { ChartConfig } from "../core/types";
 import { forgetParkedNudges, indexFieldsOf, type IndexFields, type StructureChange } from "./index-shift";
 import { state } from "./pane-state";
 
@@ -262,6 +263,21 @@ export function retargetHeld(from: EditTarget, to: EditTarget | null): void {
   for (const e of [...undoStack, ...redoStack]) {
     for (const held of e.whole ? [e.whole.from, e.whole.to] : []) {
       if (held.target && held.target.slideId === from.slideId && held.target.shapeId === from.shapeId) held.target = to;
+    }
+  }
+}
+
+/**
+ * Same scale wrote a new axis to the slide chart `at`: a held copy of it that had the old axis gets the new one. Put back by Ctrl+Z
+ * without it, the next Update took the shared scale off the slide again and said "Done.".
+ */
+export function rescaleHeld(at: EditTarget, was: ChartConfig["scale"], scale: ChartConfig["scale"]): void {
+  const range = (s: ChartConfig["scale"]) => `${s?.min ?? ""}|${s?.max ?? ""}`;
+  for (const e of [...undoStack, ...redoStack]) {
+    for (const held of e.whole ? [e.whole.from, e.whole.to] : []) {
+      if (held.target?.slideId !== at.slideId || held.target.shapeId !== at.shapeId) continue;
+      const cfg = JSON.parse(held.json) as ChartConfig;
+      if (range(cfg.scale) === range(was)) held.json = JSON.stringify({ ...cfg, scale });
     }
   }
 }

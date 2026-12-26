@@ -264,7 +264,7 @@ we did not write can carry any tag. The guards, in the order they act
   config tag is read through one reader (`configTagValue`) capped at 32 MiB, which
   is 4096 x 256 numbers at their longest (25 bytes each, 26.2 MB) plus margin, and
   refused unparsed when it nests past 32 levels: 32 MiB of brackets took over ten
-  seconds to parse.
+  seconds to parse. The reader answers `{}` for that one, so it is named as a chart the pane cannot open.
   A scene whose native shape count passes 131,072 is refused before anything is
   drawn or deleted (`scene-limit.ts`; the engine can emit 3.1 million nodes), so
   a hostile config cannot make a slide draw 196,216 shapes. A list that is cut

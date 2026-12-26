@@ -614,6 +614,14 @@ function wire() {
     $("note").textContent = "Not running inside Excel — sideload manifest-excel.xml to use the data bridge.";
   }
   $("generate").addEventListener("click", () => void generate());
+  // The text was made with the earlier settings: left in, Copy handed over a chart of the type that is no longer chosen.
+  for (const id of ["kind", "title", "transpose"])
+    document.getElementById(id)?.addEventListener("change", () => {
+      const out = $("output") as HTMLTextAreaElement;
+      if (!out.value) return;
+      out.value = "";
+      $("note").textContent = "The settings changed. Press Generate again.";
+    });
   $("copy").addEventListener("click", () => {
     const out = ($("output") as HTMLTextAreaElement).value;
     if (!out) {

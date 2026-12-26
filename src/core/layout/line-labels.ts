@@ -193,6 +193,9 @@ export function separatePointLabels(
 /** The most labels in one chart that step aside for their neighbours: past it they stand far closer than two rows can hold. */
 const MAX_NEIGHBOURS = 2000;
 
+/** The most spots tried for one number, the nearest first. */
+const MAX_SPOTS = 12;
+
 /** Two numbers side by side closer than this, in font sizes, read as one ("2,1002,600"). */
 const NEIGHBOUR_AIR = 0.15;
 
@@ -212,6 +215,18 @@ export function separateNeighbourLabels(
   if (labels.length > MAX_NEIGHBOURS) return;
   const centre = (t: TextNode) => t.x + t.w / 2;
   labels.sort((a, b) => centre(a) - centre(b));
+  // Categories closer than a digit is wide, or more lines than can be told apart: no step aside makes them readable, and
+  // looking at everything around each number took half a minute for 2,000 points in a chart of 100 x 60.
+  let columns = 1;
+  for (let i = 1, held = 1; i < labels.length; i++) {
+    const step = centre(labels[i]) - centre(labels[i - 1]);
+    if (step > 0.01) {
+      if (step < fs * 0.5) return;
+      columns++;
+      held = 1;
+    } else if (++held > MAX_SEPARATED) return;
+  }
+  if (columns < 2) return;
   const boxes = new Map(labels.map((t) => [t, tightBox(t)] as const));
   const cell = gridCellRobust([...boxes.values()]);
   const homes = new BoxHash<TextNode>(cell);
@@ -247,7 +262,18 @@ export function separateNeighbourLabels(
         return false;
       });
       spots.sort((p, q) => q.y - p.y);
-      if (below && under + home.h <= plotBottom) spots.unshift({ ...home, y: under });
+      spots.length = Math.min(spots.length, MAX_SPOTS);
+      if (below) {
+        // Right under its point, or under the neighbours' points where those stand lower (the foot of a dip).
+        let foot = under;
+        points.some({ ...home, y: under, h: 2 * home.h }, (d) => {
+          if (d.x < home.x + home.w && d.x + d.w > home.x && d.y > markY - 2 * MARK_R && d.y < under + home.h)
+            foot = Math.max(foot, d.y + d.h + AIR);
+          return false;
+        });
+        for (const y of foot > under ? [foot, under] : [under])
+          if (y + home.h <= plotBottom) spots.unshift({ ...home, y });
+      }
       const clear = spots.filter(
         (b) =>
           b.y >= 0 &&

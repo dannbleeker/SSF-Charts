@@ -103,7 +103,7 @@ describe("Same scale with one chart whose scene will not build", () => {
     await bootPane();
     $("same-scale").click();
     await until("same scale to finish", () => /Same scale applied|Failed/.test($("host-note").textContent ?? ""));
-    expect($("host-note").textContent).toMatch(/Same scale applied to 2 charts/);
+    expect($("host-note").textContent).toMatch(/Same scale applied to 2 charts.*Skipped 1 .*an unreadable chart/s);
   });
 
   it("names at most five of the charts it skipped and counts the rest, as the other lists do", async () => {

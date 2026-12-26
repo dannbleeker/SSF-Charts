@@ -6,7 +6,7 @@
   "src/core/layout/waffle.ts::layoutWaffle": 139,
   "src/core/layout/treemap.ts::layoutTreemap": 134,
   "src/render/demo-deck.ts::runDemoDeck": 131,
-  "src/core/layout/line.ts::layoutBump": 125,
+  "src/core/layout/line.ts::layoutBump": 127,
   "src/core/layout/heatmap.ts::calendarLayout": 114,
   "src/core/layout/line.ts::layoutSparkline": 113,
   "src/core/value-line-labels.ts::settleValueLineLabels": 108,

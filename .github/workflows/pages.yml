@@ -36,8 +36,8 @@ on:
 #
 # This was one workflow-wide grant of `contents: read` + `pages: write` +
 # `id-token: write`, which handed BOTH jobs the token that can publish the
-# site. `build` is the job that runs `npm ci`, and `npm ci` executes whatever
-# lifecycle scripts the dependency tree ships — so the job with third-party
+# site. `build` is the job that installs the dependency tree and runs its code
+# (its install scripts too, until `--ignore-scripts`) — so the job with third-party
 # code in it held the credential for the origin PowerPoint loads the add-in
 # from, and had no use for it.
 #
@@ -103,8 +103,8 @@ jobs:
     # so a fork PR finishing CI fires this event. `branches: [main]` does not
     # stop it: that filter matches `head_branch`, and a fork's default branch is
     # called `main` too. Without the clauses below, anyone could open a PR from
-    # a fork, have this workflow check their commit out, run their lifecycle
-    # scripts through `npm ci`, and publish the result to the live site
+    # a fork, have this workflow check their commit out, run their build
+    # code, and publish the result to the live site
     # PowerPoint loads the add-in from.
     #
     # Two independent conditions, because one is a typo away from none: the
@@ -125,8 +125,8 @@ jobs:
       (github.event.workflow_run.event == 'push' ||
       github.event.workflow_run.event == 'workflow_dispatch'))
     runs-on: ubuntu-latest
-    # The checkout's read, and nothing else. This job runs third-party lifecycle
-    # scripts via `npm ci`; it must not be able to publish.
+    # The checkout's read, and nothing else. This job runs third-party build
+    # code; it must not be able to publish.
     permissions:
       contents: read
     steps:

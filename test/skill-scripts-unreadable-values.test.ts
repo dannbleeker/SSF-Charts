@@ -59,9 +59,10 @@ describe.each(SCRIPTS)("%s on value cells the engine cannot read", (_name, scrip
 
   it("refuses a series written without its list, which drew category names over nothing", () => {
     const one = { name: "Sales", values: [1, 2, 3] };
-    const r = runAll(script, out, [col(one as any), col("Sales" as any)]);
+    const gantt = { ...col({ ...one, name: "Start" } as any), kind: "gantt" };
+    const r = runAll(script, out, [col(one as any), col("Sales" as any), gantt]);
     expect(r.status).toBe(1);
-    for (const i of [0, 1]) expect(r.line(i)).toContain('"series" must be a list');
+    for (const i of [0, 1, 2]) expect(r.line(i)).toContain('"series" must be a list');
   });
 
   it("says how to write a date it could not read", () => {

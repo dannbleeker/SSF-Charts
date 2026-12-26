@@ -100,6 +100,9 @@ PowerPoint. Every live result so far comes from one test browser, one account an
 - With "Category + %", a Pareto's line points show the category and not the cumulative share. That is the line chart's rule.
 - A Pareto's first line marker and its "48%" sit on the first bar's own number when that bar's share is near half of the value axis. A value
   axis that ends at the total would start the line at the bar's top, as textbooks draw it, and lower every bar. Recommended after launch.
+- Automatic decimals print one decimal when the largest value is under ten, also where every value is whole: 3, 6 and 8 incidents read
+  "3.0", "6.0" and "8.0". Decimals 0 fixes it by hand. Recommended after launch: no decimal where all values are whole, which changes
+  charts people already have.
 
 **28. The value-axis unit.** Since round 82 the plot gives the unit a line of its own over the top number, while the plot keeps half the
 chart's height. What is left is charts too low for that, and long units: the unit is cut at 40% of the width and yields to the title. The

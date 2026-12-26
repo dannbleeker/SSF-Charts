@@ -343,7 +343,7 @@ function valueProblem(cfg) {
   if (!seen) return {};
   const HOW = `${seen.dates ? 'dates go in as ISO dates ("2026-01-15"; "1/5/2026" can be read two ways), ' : ""}numbers go in as numbers (35, not "35%"; 1234, not "1,234"), and null is the deliberate blank`;
   const cells = (n) => `${n} value cell${n === 1 ? "" : "s"}`;
-  if (cfg.kind === "gantt" && seen.series > 0) {
+  if (cfg.kind === "gantt" && seen.series > 0 && Array.isArray(cfg.data.series)) {
     const { need } = seen;
     if (!seen.names.some((n) => GANTT_NEEDS.test(n)))
       return {

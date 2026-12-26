@@ -575,19 +575,23 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
 
   // Two lines that end on one rank have their names under each other, not on each other. Ranks a row apart stay where they are.
   const nameGap = Math.min(nameFs * 1.25, maxRank === minRank ? Infinity : plot.h / (maxRank - minRank));
-  const nameYs = (rankOf: (known: number[]) => number | undefined) =>
+  const nameYs = (rankOf: (values: (number | null)[]) => number | null | undefined) =>
     placeEndLabels(
       data.series.map((s) => {
-        const rank = rankOf(s.values.filter((v): v is number => v != null));
-        return rank === undefined ? null : toY(rank);
+        const rank = rankOf(s.values);
+        return rank == null ? null : toY(rank);
       }),
       plot,
       fs,
       cfg.height,
       nameGap,
     );
-  const leftYs = nameYs((known) => known[0]);
-  const rightYs = nameYs((known) => known[known.length - 1]);
+  // A name stands at an edge its line reaches: beside the last column, the name of a line that stopped earlier read as its rank
+  // there. A line that reaches neither edge is named on the right, or it would have no name at all.
+  const leftYs = nameYs((values) => values[0]);
+  const rightYs = nameYs(
+    (values) => values[n - 1] ?? (values[0] == null ? values.filter((v) => v != null).pop() : null),
+  );
 
   data.series.forEach((s, si) => {
     const color = seriesColor(style, si, s.color);

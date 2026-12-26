@@ -152,7 +152,7 @@ jobs:
   # Every merge to main refreshes the rolling "skill-latest" release, giving
   # the newest skill zip a stable download URL.
   #
-  # TWO JOBS: `npm ci` runs dependency scripts, so install and build hold only
+  # TWO JOBS: the build runs dependency code, so install and build hold only
   # `contents: read` and no persisted token, and the job that can write
   # releases checks nothing out and runs no repo code.
   release-skill:

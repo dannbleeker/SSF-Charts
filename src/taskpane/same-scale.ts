@@ -21,6 +21,7 @@ import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
 import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
 import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
+import { rescaleHeld } from "./history";
 import { t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
 import { state } from "./pane-state";
@@ -887,8 +888,10 @@ function followRescale(
   // let go of below, which answers why.
   rescaled.forEach((c, k) => {
     const to = applied.perItem[k];
-    if (to && !to.lost) followTarget(c.target, to);
-    else if (to && !sameChart(c.target, state.editTarget)) dropTarget(c.target);
+    if (to && !to.lost) {
+      followTarget(c.target, to);
+      rescaleHeld(to, c.was, c.cfg.scale);
+    } else if (to && !sameChart(c.target, state.editTarget)) dropTarget(c.target);
   });
   const i = rescaled.findIndex((c) => sameChart(c.target, state.editTarget));
   if (i < 0) return undefined;

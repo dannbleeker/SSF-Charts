@@ -36,7 +36,7 @@ import { priorConfigOf } from "./prior-config";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { estimateOfficeShapes } from "../core/scene";
 import { trace } from "../core/trace";
-import { CHART_DRAW_TAG, CHART_PARTS_TAG, drawNonceOf, MAX_PART_IDS } from "./chart-tags";
+import { CHART_DRAW_TAG, CHART_PARTS_TAG, configTagValue, drawNonceOf, MAX_PART_IDS } from "./chart-tags";
 import { boundedSync, isTimeout } from "./host-deadline";
 import { ppRun } from "./host-run";
 import { supports } from "./host-support";
@@ -262,7 +262,7 @@ export function unlistedOldShapes(chart: {
   // A picture is ONE shape: whatever the config says or was never asked, there is nothing else of it to have been left.
   const anchorFill = loadedValue(() => String((chart.old as unknown as { fill: { type: unknown } }).fill.type));
   if (anchorFill?.toLowerCase() === PICTURE_FILL) return undefined;
-  const read = loadedValue(() => chart.config?.value);
+  const read = loadedValue(() => chart.config && configTagValue(chart.config));
   // The config the scan or selection read when it made this target stands in for a tag the re-resolve never loaded.
   const stored = typeof read === "string" ? read : priorConfigOf(chart.target);
   if (typeof stored !== "string") {
