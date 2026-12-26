@@ -6,7 +6,7 @@ import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { niceTicks, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { maxOf, minOf } from "../agg";
-import { layoutWaterfall, detailParents } from "./waterfall";
+import { layoutWaterfall, waterfallExtent } from "./waterfall";
 import { layoutMekko } from "./mekko";
 import { layoutLine } from "./line";
 import { layoutColumns, type LayoutResult } from "./column";
@@ -57,40 +57,6 @@ function splitComboSeries(all: Series[]): { lines: Series[]; cols: Series[] } {
 }
 
 /**
- * The highest and lowest level a waterfall base reaches, from the columns' running
- * total — which the per-category positive sum understates.
- */
-function waterfallRange(cfg: ChartConfig, cols: Series[]): { max: number; min: number } {
-  const totals = new Set(cfg.waterfall?.totalIndices ?? []);
-  const spacers = new Set(cfg.waterfall?.spacerIndices ?? []);
-  const detailOf = detailParents(cfg);
-  let running = 0;
-  let started = false;
-  let max = 0;
-  let min = 0;
-  cfg.data.categories.forEach((_, c) => {
-    // Match waterfallChain exactly: totals redraw the running level (no advance),
-    // spacers carry it across unchanged, and detail-group columns decompose their
-    // parent IN PLACE — none advance the chain. Counting spacer/detail columns
-    // here overstated the peak, so the line-overflow stretch never fired and a
-    // taller shared-axis line clipped off the top. Every column series
-    // contributes to a real step (layoutWaterfall stacks them all).
-    const step = cols.reduce((a, s) => a + (s.values[c] ?? 0), 0);
-    if (!totals.has(c) && !spacers.has(c) && !detailOf.has(c)) {
-      running += step;
-      started = true;
-    } else if (totals.has(c) && !spacers.has(c) && !started) {
-      // A total with nothing before it is the opening level, as `waterfallChain` draws it.
-      running = step;
-      started = true;
-    }
-    max = Math.max(max, running);
-    min = Math.min(min, running);
-  });
-  return { max, min };
-}
-
-/**
  * The scale the waterfall base is asked for when a shared-axis line reaches past what
  * its bars do: stretched up for a line above the cumulative peak, down for one below
  * the trough, and left exactly as authored otherwise — to preserve existing layouts.
@@ -105,7 +71,7 @@ function waterfallScale(
   // Waterfall columns reach their running cumulative total, not the per-category
   // positive sum, so `stackMax` understates them; track the cumulative peak so a
   // shared-axis line taller than it isn't clipped off the top of the plot.
-  const wf = waterfallRange(cfg, cols);
+  const wf = waterfallExtent({ ...cfg, data: { ...cfg.data, series: cols } });
   // A shared-axis line that overflows the waterfall's cumulative peak needs the
   // column scale stretched to fit it (only then — otherwise leave the
   // waterfall's own auto scale untouched to preserve existing layouts).

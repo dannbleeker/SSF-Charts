@@ -1,6 +1,14 @@
 import type { ChartConfig, ChartStyle, Decorations, MarkerSymbol, NumberFormat } from "../types";
 import { arrowheadFits, markerScale, markerSymbolOf } from "../geometry";
-import { extraLinesHeight, lineCount, textWidth, type RectNode, type SceneNode, type TextNode } from "../scene";
+import {
+  extraLinesHeight,
+  lineCount,
+  textWidth,
+  type LineNode,
+  type RectNode,
+  type SceneNode,
+  type TextNode,
+} from "../scene";
 import { tightBox } from "../collide";
 import { BoxHash, gridCellRobust } from "../grid";
 import {
@@ -18,6 +26,7 @@ import {
 } from "../format";
 import { placeLabels, type Box, type LabelRequest } from "../labels";
 import { nodeObstacles, pickKeyCorner, type KeyCircle, type KeyFootprint, type KeyObstacles } from "./scatter-key";
+import { lineMeetsBox } from "./line-labels";
 import { spreadAlongAxis } from "../spread";
 import { PALETTE, paletteColor } from "../style";
 import { lerpColor, sequentialScale, zoneFill } from "../color";
@@ -2005,11 +2014,11 @@ function pointLabelNodes(
 }
 
 /**
- * THE FIT'S STATISTICS YIELD TO THE POINT LABELS, and here is the only place
+ * THE FIT'S STATISTICS YIELD TO THE POINTS AND THEIR LABELS, and here is the only place
  * they can.
  *
  * `trend-stats` is placed at the plot's right edge on the trend line's end and
- * is fitted against nothing: the point labels do not exist yet when it is
+ * is fitted against nothing: the points and their labels do not exist yet when it is
  * pushed. Nor can it fall back on the global de-collision pass — scatter is in
  * `DECORLESS_KINDS` (chart.ts), so `resolveLabelCollisions` never runs for this layout at all.
  * Adding `trend-stats` to that pass's MOVABLE list was tried first and is dead
@@ -2024,32 +2033,33 @@ function pointLabelNodes(
  * lines, trend, groups` and the quadratic-fit chart both drew it through a
  * point label at 480x300. See `test/showcase-overlap.test.ts`.
  */
-function settleTrendStats(nodes: SceneNode[], plot: PlotRect, fs: number): void {
+function settleTrendStats(nodes: SceneNode[], marks: readonly Box[], plot: PlotRect, fs: number): void {
   const stat = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "trend-stats");
   if (!stat) return;
-  const boxes = nodes
+  const texts = nodes
     .filter((n): n is TextNode => n.kind === "text" && n !== stat && !!String(n.text).trim())
     .map(tightBox);
-  const hits = () => {
-    const b = tightBox(stat);
-    return boxes.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
-  };
-  if (!hits()) return;
+  const lines = nodes.filter((n): n is LineNode => n.kind === "line" && /^(trend|quadrant)/.test(n.name ?? ""));
   const from = stat.y;
-  // Both ways, nearest first: the box already picks a side from the trend's
-  // slope, so neither direction is the wrong one. Clamped into the plot,
-  // because a statistic outside the plot labels nothing.
-  const room = [1, -1, 2, -2, 3, -3]
+  const clearOf = (y: number, boxes: readonly Box[], strokes: readonly LineNode[]) => {
+    const b = tightBox({ ...stat, y });
+    return (
+      !boxes.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y) &&
+      !strokes.some((l) => lineMeetsBox(l, b))
+    );
+  };
+  // Both ways, nearest first: the box already picks a side from the trend's slope, so neither direction is the wrong one.
+  // Clamped into the plot, because a statistic outside the plot labels nothing.
+  const spots = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]
     .map((k) => from + k * fs * 1.3)
-    .find((y) => {
-      if (y < plot.y || y + stat.h > plot.y + plot.h) return false;
-      stat.y = y;
-      return !hits();
-    });
-  // Restored when nothing is clear, for the reason the nudge pass restores:
-  // a label that moved and still collides has been put somewhere nobody
-  // chose.
-  stat.y = room ?? from;
+    .filter((y, i) => i === 0 || (y >= plot.y && y + stat.h <= plot.y + plot.h));
+  // Clear of everything, else of the texts and points (a line through it still reads), else of the texts. It stays where nothing is.
+  const points = [...texts, ...marks];
+  stat.y =
+    spots.find((y) => clearOf(y, points, lines)) ??
+    spots.find((y) => clearOf(y, points, [])) ??
+    spots.find((y) => clearOf(y, texts, [])) ??
+    from;
 }
 
 /**
@@ -2153,7 +2163,7 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // Pushed one by one: a spread of a per-point array overflows the call stack on a large cloud.
   for (const n of marks.nodes) nodes.push(n);
   for (const n of labelsAround(sizeLegend)) nodes.push(n);
-  settleTrendStats(nodes, plot, fs);
+  settleTrendStats(nodes, marks.boxes, plot, fs);
 
   return {
     nodes,

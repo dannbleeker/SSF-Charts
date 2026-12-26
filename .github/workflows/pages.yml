@@ -37,7 +37,7 @@ on:
 # This was one workflow-wide grant of `contents: read` + `pages: write` +
 # `id-token: write`, which handed BOTH jobs the token that can publish the
 # site. `build` is the job that installs the dependency tree and runs its code
-# (its install scripts too, until `--ignore-scripts`) — so the job with third-party
+# (its install scripts too, until they were switched off) — so the job with third-party
 # code in it held the credential for the origin PowerPoint loads the add-in
 # from, and had no use for it.
 #

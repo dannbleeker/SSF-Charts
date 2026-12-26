@@ -234,6 +234,7 @@ function kindHint(known, kind) {
     const hit = known.includes(w) ? [w] : KIND_ALIASES.get(w);
     if (hit) return `"${hit[0]}"${hit[1] ? ` with ${hit[1]}` : ""}`;
   }
+  if (singular.length > 40) return null;
   const near = known
     .map((k) => [k, editDistance(k, singular)])
     .sort((x, y) => x[1] - y[1])
@@ -299,6 +300,8 @@ function valueCells(cfg) {
       target.first ??= `${what}, ${place}`;
     }
   };
+  if (data.categories != null && !Array.isArray(data.categories))
+    add(seen, false, `${quote(data.categories)} ("categories" must be a list)`, "the categories");
   series.forEach((s, si) => {
     const where = `series ${si + 1}`;
     if (s == null) return;
@@ -572,11 +575,17 @@ configs.forEach((cfg, i) => {
     // Names stay unique because the one-based index in front is part of them.
     // An object or a list is no title (drawn blank, `textProblem` names it): the name falls back to the kind, not "[object Object]".
     const titled = cfg?.title !== null && typeof cfg?.title === "object" ? undefined : cfg?.title;
-    const slug = String(titled ?? cfg?.kind ?? `chart-${i}`)
-      .replace(/[^\p{L}\p{M}\p{N}_-]+/gu, "-")
-      .toLowerCase();
-    // By character, so none is cut in half.
-    const name = Array.from(slug).slice(0, SLUG_MAX).join("").replace(/-+$/, "");
+    const slug = (text) =>
+      // By character, so none is cut in half.
+      Array.from(
+        String(text ?? "")
+          .replace(/[^\p{L}\p{M}\p{N}_-]+/gu, "-")
+          .toLowerCase(),
+      )
+        .slice(0, SLUG_MAX)
+        .join("")
+        .replace(/-+$/, "");
+    const name = slug(titled) || slug(cfg?.kind) || `chart-${i}`;
     const file = join(outDir, `${String(i + 1).padStart(2, "0")}-${name}.svg`);
     try {
       writeFileSync(file, svg);

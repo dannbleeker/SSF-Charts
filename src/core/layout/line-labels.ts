@@ -216,17 +216,17 @@ export function separateNeighbourLabels(
   const centre = (t: TextNode) => t.x + t.w / 2;
   labels.sort((a, b) => centre(a) - centre(b));
   // Categories closer than a digit is wide, or more lines than can be told apart: no step aside makes them readable, and
-  // looking at everything around each number took half a minute for 2,000 points in a chart of 100 x 60.
-  let columns = 1;
-  for (let i = 1, held = 1; i < labels.length; i++) {
-    const step = centre(labels[i]) - centre(labels[i - 1]);
-    if (step > 0.01) {
-      if (step < fs * 0.5) return;
-      columns++;
-      held = 1;
-    } else if (++held > MAX_SEPARATED) return;
-  }
-  if (columns < 2) return;
+  // looking at everything around each number took half a minute for 2,000 points in a chart of 100 x 60. Those stay where they hang.
+  const columns: TextNode[][] = [];
+  for (const [i, t] of labels.entries())
+    if (i && centre(t) - centre(labels[i - 1]) <= 0.01) columns[columns.length - 1].push(t);
+    else columns.push([t]);
+  if (columns.length < 2) return;
+  const near = (a?: TextNode[], b?: TextNode[]) => !!a && !!b && centre(b[0]) - centre(a[0]) < fs * 0.5;
+  const stays = new Set<TextNode>();
+  columns.forEach((c, i) => {
+    if (c.length > MAX_SEPARATED || near(columns[i - 1], c) || near(c, columns[i + 1])) for (const t of c) stays.add(t);
+  });
   const boxes = new Map(labels.map((t) => [t, tightBox(t)] as const));
   const cell = gridCellRobust([...boxes.values()]);
   const homes = new BoxHash<TextNode>(cell);
@@ -249,8 +249,13 @@ export function separateNeighbourLabels(
     const home = boxes.get(label)!;
     const wide = (b: Box) => ({ ...b, x: b.x - fs * NEIGHBOUR_AIR, w: b.w + 2 * fs * NEIGHBOUR_AIR });
     const touches = (b: Box) => placed.some(wide(b), (o) => overlap(wide(b), o));
+    const struck = (b: Box) => strokes.some(b, (l) => lineMeetsBox(l, b));
+    // At a dip both arms of the line run through the number over it. Under the point is clear, or it stays: over a neighbour is no better.
+    const free = !stays.has(label);
+    const inDip = free && below && struck({ ...home, x: home.x + fs * 0.1, w: home.w - fs * 0.2, h: home.h * 0.8 });
     let box = home;
-    if (touches(home)) {
+    const crowded = free && touches(home);
+    if (crowded || inDip) {
       const markY = marks.get(label.name!)!;
       const under = markY + fs * 0.3;
       const spots: Box[] = [];
@@ -281,7 +286,7 @@ export function separateNeighbourLabels(
           !homes.some(b, (t) => t !== label && !settled.has(t) && overlap(wide(b), boxes.get(t)!)) &&
           !points.some(b, (d) => overlap(b, d)),
       );
-      const spot = clear.find((b) => !strokes.some(b, (l) => lineMeetsBox(l, b))) ?? clear[0];
+      const spot = clear.find((b) => !struck(b) && (crowded || b.y >= under)) ?? (crowded ? clear[0] : undefined);
       if (spot) {
         label.y += spot.y - home.y;
         box = spot;

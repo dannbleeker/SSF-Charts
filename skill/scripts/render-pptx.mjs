@@ -383,6 +383,7 @@ function kindHint(known, kind) {
     const hit = known.includes(w) ? [w] : KIND_ALIASES.get(w);
     if (hit) return `"${hit[0]}"${hit[1] ? ` with ${hit[1]}` : ""}`;
   }
+  if (singular.length > 40) return null;
   const near = known
     .map((k) => [k, editDistance(k, singular)])
     .sort((x, y) => x[1] - y[1])
@@ -448,6 +449,8 @@ function valueCells(cfg) {
       target.first ??= `${what}, ${place}`;
     }
   };
+  if (data.categories != null && !Array.isArray(data.categories))
+    add(seen, false, `${quote(data.categories)} ("categories" must be a list)`, "the categories");
   series.forEach((s, si) => {
     const where = `series ${si + 1}`;
     if (s == null) return;
