@@ -1,4 +1,4 @@
-import { minOf } from "./agg";
+import { maxOf, minOf } from "./agg";
 import { overlaps, tightBox, type Box } from "./collide";
 import { formatNumber, resolveFormat } from "./format";
 import { MIN_LABEL_FS } from "./layout/frame";
@@ -7,7 +7,7 @@ import type { ChartConfig, ChartStyle, LayoutAnchors } from "./types";
 
 /**
  * Budget-vs-actual bridge: on a waterfall, a hatched gap segment shows the
- * distance from the achieved level to the target, with its signed size above it.
+ * distance from the achieved level to the target, with its signed size over or under it.
  */
 export function targetGapNodes(
   cfg: ChartConfig,
@@ -108,8 +108,8 @@ export function clearTargetGap(
   if (gap?.kind !== "rect") return;
   const [at, size] = horizontal ? (["x", "w"] as const) : (["y", "h"] as const);
   const end = (b: Box) => b[at] + b[size];
-  const from = Math.min(gap[at], ...bars.map((b) => b[at]));
-  const to = Math.max(end(gap), ...bars.map(end));
+  const from = Math.min(gap[at], minOf(bars.map((b) => b[at])));
+  const to = Math.max(end(gap), maxOf(bars.map(end)));
   for (const n of numbers) {
     const ink = tightBox(n);
     if (!overlaps(ink, gap)) continue;
