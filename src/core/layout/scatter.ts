@@ -1547,7 +1547,7 @@ function markerPlacement(
  * under them there: the key was pinned to that corner without looking at the
  * points, and lay over any bubble that reached it. It takes the first corner
  * (top right, top left, bottom right, bottom left) that is clear of the bubbles,
- * the trendline and its text and the group legend, and when none is, the one
+ * the trendline and its text, the group legend and the quadrants' names, and when none is, the one
  * with least under it (`pickKeyCorner`). Point labels are placed afterwards and
  * keep clear of the key (`boxes`); what that costs them is `settledSizeKey`'s
  * question. `legendRight` is how far the group legend's ink reaches (see
@@ -2041,7 +2041,8 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
   // Behind the gridlines and the points — push order is paint order.
-  if (decor.quadrants) pushAll(nodes, quadrantNodes(decor.quadrants, xAxis, yAxis, plot, style, fs));
+  const quadrants = decor.quadrants ? quadrantNodes(decor.quadrants, xAxis, yAxis, plot, style, fs) : [];
+  pushAll(nodes, quadrants);
   if (decor.bands) pushAll(nodes, bandNodes(decor.bands, xAxis, yAxis, plot, style, fs));
   pushAll(nodes, axisNodes(xAxis, yAxis, plot, style, fs, cfg));
   pushAll(nodes, partitionLineNodes(xLines, yLines, xAxis, yAxis, plot, style));
@@ -2055,7 +2056,7 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const place = markerPlacement(cfg, pts, frame, bubbles, enc.markerFor);
   const keyObstacles: KeyObstacles = {
     circles: pts.map((p, i) => ({ cx: place.px(p, i), cy: place.py(p, i), r: bubbles.radius(p) })),
-    ...nodeObstacles([...trend, ...groupLegend.nodes]),
+    ...nodeObstacles([...trend, ...groupLegend.nodes, ...quadrants.filter((n) => n.kind === "text")]),
   };
   const marks = markNodes(cfg, style, pts, enc, bubbles, place);
   const labelsAround = (key: SizeKey) =>

@@ -9,12 +9,15 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 81. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 82. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 82, texts that stood on something.** The axis title ("EURm") has a line of its own over the top number. The growth arrow's text keeps off the mean line and the columns, the difference arrow stands left of the series names however many columns there are, its text is never cut off at the right edge, the bubble size key keeps off the quadrant names, and the gaps of a sideways waterfall with a target are written in their own rows. Tests: `test/axis-title-stands-over-the-top-number.test.ts`, `test/growth-caption-off-the-mean-line.test.ts`, `test/difference-arrow-beside-many-columns.test.ts`, `test/bubble-key-off-the-quadrant-names.test.ts`, `test/waterfall-target-gap-labels.test.ts`.
+- **Round 82, Same scale.** Stopped after PowerPoint had refused another chart, it says which shapes may still be on the slide. Test: `test/same-scale-stop-after-a-stall-says-what-stayed.test.ts`.
+- **Round 82, security.** Where the slide size can only be read from the whole deck, a deck over 64 MB is not copied into memory for it. Test: `test/slide-size-export-cap.test.ts`.
 - **Round 81, the growth arrow.** It is placed after the labels have settled, so the grand total, a difference caption and the number it points at no longer stand on it, and its text takes the nearest free place along it. Test: `test/growth-arrow-is-drawn-after-the-labels-settle.test.ts`.
 - **Round 81, a waterfall with a target.** The hatched gap covers no number, and its label stands clear, inside the chart, and short where the columns are narrow. Test: `test/waterfall-target-gap-labels.test.ts`.
 - **Round 81, the pane and dates.** A chart selected before the pane opened is offered at once. Excel hours keep their hour in a narrow column and past midnight; a pasted row that starts "Mon, 1 Jan" stays in columns. A chart skipped in a batch takes its empty slide with it. Tests: `test/edit-it-opens-the-chart-tab.test.ts`, `test/excel-date-time-headers.test.ts`, `test/datasheet-paste-csv.test.ts`, `test/batch-insert-skipped-chart-leaves-no-empty-slide.test.ts`.

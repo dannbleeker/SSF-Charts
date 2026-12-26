@@ -6,7 +6,7 @@ import { BoxHash, gridCellFor, gridCellRobust } from "./grid";
 /**
  * Global label de-collision pass (a lightweight take on think-cell's
  * guaranteed non-overlapping labels): after layout + decorations, outside
- * labels (totals, CAGR/difference/value-line labels, series labels) are
+ * labels (totals, difference/value-line labels, series labels) are
  * nudged upward until they clear every other label's tight bounding box.
  * Inside-segment and axis labels stay fixed — they own their space.
  */
@@ -216,7 +216,7 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
        * Ten steps of 0.55 em is 5.5 em, and the first text-clear spot was taken
        * wherever it fell. A combo's "66" went from y 103 to 158 — 3.8 em under
        * its own marker, inside the column beneath it and under that column's "68"
-       * — because the CAGR caption had flipped into the space beneath the marker
+       * — because another label had flipped into the space beneath the marker
        * first and the only clear spot left was past it. That is the failure the
        * cap exists to prevent ("a label that far from its point is not labelling
        * it"), reached by the other direction. About 1% of random default-font

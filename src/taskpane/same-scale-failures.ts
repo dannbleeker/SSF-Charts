@@ -46,19 +46,20 @@ export function collectRedrawFailures(): RedrawFailures {
       const mismatch = mayNotMatchOf(err);
       // A chart the USER stopped is not a chart the host refused: naming it in "PowerPoint would not redraw…" would blame the host
       // for the user's own decision.
-      if (isStopped(err)) {
+      const stopped = isStopped(err);
+      if (stopped) {
         // Its note says which button to press again: this one, not Update chart.
         sayPressed(err, "Same scale");
         if (untouched || mismatch) f.stoppedRedraw ??= err;
-        return;
       }
       const title = clipDeckText(item.scene.title) || t("an untitled chart");
-      f.stalled.push(title);
+      if (!stopped) f.stalled.push(title);
+      // What it left behind is counted either way: a run that had a refused chart as well ends on that chart's note, not on the Stop's.
       if (mismatch) {
         f.mismatched.push(title);
         f.remaining += mismatch.mayRemain;
       } else if (untouched) {
-        f.unchanged.push(title);
+        if (!stopped) f.unchanged.push(title);
         f.remaining += untouched.mayRemain;
         f.stayed += untouched.stayed ?? 0;
       }

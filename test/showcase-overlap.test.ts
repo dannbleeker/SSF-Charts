@@ -58,17 +58,12 @@ const sharedArea = (a: ReturnType<typeof ink>, b: ReturnType<typeof ink>) => {
  *                                      de-collision pass because scatter is a
  *                                      `decorlessKind` and never runs it
  *
- * What is left is one shape of the `valueAxisTitle` family — the open decision
- * in docs/BACKLOG.md — and two that are their own small defects, named here so
- * they are not mistaken for it.
+ * What is left is one small defect of its own. The unit over the value axis has
+ * had a line of its own since round 82.
  */
 const BUDGET: Record<string, number> = {
   // The dumbbell's two end labels at one category.
   "label## / label##": 1,
-  // The bump chart's period heading over a rank label at the same end.
-  // The open decision: where a unit belongs when the band above the plot
-  // cannot hold the chart title, the unit and the topmost tick all three.
-  "value-axis / value-axis-title": 1,
 };
 
 function measure(): { total: number; byShape: Map<string, number>; charts: Map<string, number> } {

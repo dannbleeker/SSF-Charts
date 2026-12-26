@@ -116,6 +116,7 @@ export const MAX_PRESENTATION_XML_BYTES = 1024 * 1024;
 /**
  * The longest base64 export (in characters) the slide-size read will open at all: 64 MiB, about
  * 48 MB of file, far more than one slide with its pictures. Past it the export is not decoded.
+ * A whole deck of more bytes than this is not read either.
  */
 export const MAX_EXPORT_BASE64_CHARS = 64 * 1024 * 1024;
 
@@ -306,12 +307,13 @@ async function readExportedSize(rungStarted: number): Promise<SlideSize | null> 
  *     and that file's `ppt/presentation.xml` carries the SOURCE deck's
  *     `<p:sldSz>`. Bounded: an export over `MAX_EXPORT_BASE64_CHARS`, or a
  *     `presentation.xml` with no `<p:sldSz>` in its first `MAX_PRESENTATION_XML_BYTES`, is
- *     refused and the last good size stands. Exact, and jszip is already a dependency, but it is a whole
+ *     refused (the last good size stands, or rung 3 is asked where there is none). Exact, and jszip is already a dependency, but it is a whole
  *     file round-trip for two numbers.
  *  3. **`Office.context.document.getFileAsync`** (Common API, no PowerPointApi
  *     gate at all) returns the entire deck in 4MB slices. Same parse, and the
  *     only rung that works below 1.8 — but it copies the whole presentation,
- *     which on a large deck is seconds and tens of MB, so it is genuinely last.
+ *     which on a large deck is seconds and tens of MB, so it is genuinely last, and a deck over
+ *     `MAX_EXPORT_BASE64_CHARS` bytes is not read at all.
  *
  * Anything that fails falls through to the next rung, and a total failure
  * answers 16:9 marked `assumed` rather than throwing: a wrong-but-labelled
@@ -500,6 +502,11 @@ async function slideSizeFromDocumentFile(): Promise<{ width: number; height: num
       throw err;
     }
 
+    // The same limit as an exported slide's: a deck past it would be copied into the pane's memory whole, twice.
+    if (file.size > MAX_EXPORT_BASE64_CHARS) {
+      trace("host", "document file too large to read the slide size from", { bytes: file.size });
+      return null;
+    }
     const parts: Uint8Array[] = [];
     for (let i = 0; i < file.sliceCount; i++) {
       const slice = await withTimeout(

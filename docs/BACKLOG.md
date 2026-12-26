@@ -290,7 +290,7 @@ times it killed the host, it was deleting by id straight after such a failed rea
 Not defects. Each can be changed if someone minds: Insert batch puts every chart on a new slide, the first too. Clearing a series row drops
 its colour. A negative bubble is an outline. A half-typed boxplot summary is read as observations. A measured zero in a
 column or a waterfall draws no bar and prints no number, as a bar too short for its number prints none (a dot, a line and a funnel print it). A butterfly's legend is dropped when it
-would leave the bars under 8 pt. `none` as a background means transparent.
+would leave the bars under 8 pt. A waterfall's hatched gap to its target covers the part of the bar it lies over, a whole small bar at worst (its number moves out and stays readable); drawing the gap narrower than the bar would show both, and would change every waterfall that has a target. `none` as a background means transparent.
 
 ### Grouping and settings
 

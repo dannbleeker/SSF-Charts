@@ -244,7 +244,7 @@ consulting charts, CAGR, editable charts, data visualization
 
   **DONE 2026-09-27, and it works.** `docs/store-shots/03-pane-and-slide.png`
   is that frame: PowerPoint's own ribbon, the task pane, and the slide with a
-  selected chart, in one real window at 1225x816. Nothing composited, nothing
+  selected chart, in one real window (the image is 1366x768). Nothing composited, nothing
   from a headless renderer. The slide canvas that comes back blank through the
   page photographs perfectly at the OS level, because a desktop grab takes the
   pixels the GPU drew.
@@ -280,15 +280,9 @@ consulting charts, CAGR, editable charts, data visualization
     which is why "computer use on a desktop browser" reads as a dead end in
     `driving-powerpoint-for-the-web-unattended` and is not one here.
 
-  No longer a plan. Two things it still depends on: a signed-in profile (the
-  owner signs in once -- his alone), and BOTH tools, because computer use grants
-  browsers READ-ONLY. Playwright drives, computer use photographs; neither
-  alone is enough, which is why "computer use on a desktop browser" reads as a
-  dead end in the driving notes and is not one here.
-
   So the slide-with-chart is capturable, the pane is capturable only out of
   host, and **what is not available headlessly is one AUTHENTIC frame containing
-  both.** Three ways to close it, and the choice is the owner's:
+  both.** Three ways to close it were listed; the first, by the headed route above, is the one taken:
 
   1. **A real PowerPoint window on AITEST**, which is where the 2026-09-13
      Windows reading was taken. This yields a genuine screenshot of ribbon, pane

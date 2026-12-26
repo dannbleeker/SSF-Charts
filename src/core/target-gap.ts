@@ -78,6 +78,25 @@ function gapLabel(amount: string, size: number, room: number): { text: string; f
   return null;
 }
 
+/** A sideways gap's label stands in its own row, past everything in it: over the bar it would stand on the row above. The gap is the row's first box. */
+function besideRow(label: TextNode, row: readonly Box[], canvas: { from: number; to: number }): void {
+  const amount = label.text.replace(/^Gap /, "");
+  const left = minOf(row.map((b) => b.x)) - 5;
+  const right = maxOf(row.map((b) => b.x + b.w)) + 5;
+  const [after, before] = [canvas.to - right, left - canvas.from].map((room) => gapLabel(amount, label.fontSize, room));
+  // On the side the gap is on, where the whole label fits there.
+  const sides = row[0].x - left < right - row[0].x - row[0].w ? [before, after] : [after, before];
+  const drawn = sides.find((l) => l?.text.startsWith("Gap")) ?? sides[0] ?? sides[1];
+  label.text = drawn?.text ?? "";
+  if (!drawn) return;
+  label.fontSize = drawn.fontSize;
+  label.w = textWidth(drawn.text, drawn.fontSize, true) + 2;
+  label.x = drawn === after ? right : left - label.w;
+  label.align = drawn === after ? "left" : "right";
+  label.y = row[0].y + row[0].h / 2 - label.h / 2;
+  label.valign = "middle";
+}
+
 /** The bars and their numbers of a waterfall, by category. */
 export function barsByCategory(nodes: readonly SceneNode[]): Map<number, { bars: RectNode[]; numbers: TextNode[] }> {
   const out = new Map<number, { bars: RectNode[]; numbers: TextNode[] }>();
@@ -95,7 +114,7 @@ export function barsByCategory(nodes: readonly SceneNode[]): Map<number, { bars:
 /**
  * The hatched gap lies over the bar where the target is short of it, and over the bar's number with it. The number moves to
  * the part of its bar that is left, or beyond the gap where none is; then the gap's own label takes the first place over or
- * under the gap that is free, on the canvas and not on the bar.
+ * under the gap that is free, on the canvas and not on the bar (sideways: beside its row).
  */
 export function clearTargetGap(
   gapNodes: readonly SceneNode[],
@@ -125,8 +144,9 @@ export function clearTargetGap(
       n.color = color;
     }
   }
-  if (horizontal || label?.kind !== "text") return;
+  if (label?.kind !== "text") return;
   const ink = tightBox(label);
+  if (horizontal) return besideRow(label, [gap, ...bars, ...numbers.map(tightBox)], canvas);
   const taken = [...bars, ...numbers.map(tightBox)];
   // The last: over the bar's own number, where that had to leave the bar at the top.
   const places = [ink.y, end(gap) + 2, from - 2 - ink.h, to + 2, minOf(taken.map((b) => b.y)) - 2 - ink.h];

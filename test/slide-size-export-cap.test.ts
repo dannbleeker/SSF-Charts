@@ -93,6 +93,29 @@ describe("slide size read from an exported slide", () => {
     expect(load, "an export over the base64 cap was decoded").not.toHaveBeenCalled();
   });
 
+  it("does not read a whole deck over the cap, and closes the file", async () => {
+    installHost([makeSlide("s1")], [], undefined, () => false);
+    let slices = 0;
+    let closed = 0;
+    const file = {
+      size: MAX_EXPORT_BASE64_CHARS + 1,
+      sliceCount: 17,
+      getSliceAsync: (_i: number, cb: (r: unknown) => void) => {
+        slices++;
+        cb({ status: "succeeded", value: { data: new Uint8Array(4) } });
+      },
+      closeAsync: () => void closed++,
+    };
+    const office = globalThis as unknown as { Office: { FileType?: unknown; context: { document: object } } };
+    office.Office.FileType = { Compressed: "compressed" };
+    office.Office.context.document = {
+      getFileAsync: (_t: unknown, _o: unknown, cb: (r: unknown) => void) => cb({ status: "succeeded", value: file }),
+    };
+    expect((await slideSize()).source).toBe("assumed");
+    expect(slices, "slices of the deck were copied into memory").toBe(0);
+    expect(closed).toBe(1);
+  });
+
   it("keeps the last good size when a later export is oversized (host below 1.10)", async () => {
     installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
     expect(await slideSize()).toMatchObject({ width: 960, height: 540, source: "exportedSlide" });

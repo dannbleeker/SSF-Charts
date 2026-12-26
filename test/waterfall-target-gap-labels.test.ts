@@ -65,6 +65,16 @@ describe("the gap between a waterfall and its target", () => {
     }
   });
 
+  it("stands in its own row on a horizontal chart", () => {
+    const { texts, gaps } = parts(bridge(7, { horizontal: true }));
+    const labels = texts.filter((t) => t.name!.startsWith("target"));
+    expect(labels.length).toBeGreaterThan(3);
+    for (const t of labels) {
+      const row = gaps.find((g) => g.name === t.name!.replace("-label", ""))!;
+      expect(Math.abs(t.y + t.h / 2 - (row.y + row.h / 2)), `${t.text} left its row`).toBeLessThan(2);
+    }
+  });
+
   it('says the number alone where "Gap" does not fit over its column', () => {
     const said = (n: number) =>
       parts(bridge(n))
