@@ -15,9 +15,6 @@ import { insertLeftSentences, looseSaid } from "./failed-draw";
 import { pluralKey, t, tn } from "./i18n";
 import { checkScene, flowScene, flowStepsLeftOut, harveyScene, kpiScene } from "./elements-ui";
 import { tableCells } from "./pane-state";
-import { maxOf } from "../core/agg";
-import { MAX_PART_IDS } from "../render/chart-tags";
-import { SceneTooLargeError } from "../render/scene-limit";
 import { placeOnCurrentSlide } from "./slide-placement";
 import { appendToNote, note } from "./status";
 
@@ -60,12 +57,7 @@ export function wireElementInserts(guard: Guard): void {
     ["kpi-insert", kpiScene, "KPI tile"],
     [
       "table-insert",
-      () => {
-        const cells = tableCells();
-        // Every cell is a shape: refused before the build, which takes half a minute for the largest sheet.
-        if (cells.length * maxOf(cells.map((r) => r.length)) > MAX_PART_IDS) throw new SceneTooLargeError();
-        return buildTableScene(cells, 480, { totalRow: ($("table-total") as HTMLInputElement).checked });
-      },
+      () => buildTableScene(tableCells(), 480, { totalRow: ($("table-total") as HTMLInputElement).checked }),
       "table",
     ],
   ] as const) {
