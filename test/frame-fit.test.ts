@@ -768,7 +768,7 @@ describe("labels are not drawn on top of each other", () => {
         // ink (clamping it to the title's bottom was tried and measured and is
         // still refused — it moves the overlap onto the totals).
         //
-        // Every frame in the overflow sweep is now covered here, in both
+        // Every frame in the overflow sweep but 960x540 is covered here, in both
         // orientations.
         [60, 300],
         [80, 60],
@@ -933,10 +933,7 @@ describe("labels are not drawn on top of each other", () => {
         // and the legend was drawn into it anyway; that is the state this repo
         // measured as worse than not gating either side.
         //
-        // Note this list is now WIDER than the upright one, which stops at 120x90.
-        // Rotating a chart rotates which side of a label is crowded, so the two
-        // sweeps are not expected to cover the same frames — what is left upright
-        // at 300x60 and 80x60 is de-collision work on other kinds entirely.
+        // This list is the same as the upright one's.
         [60, 300],
         [80, 60],
         [120, 90],

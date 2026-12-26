@@ -656,7 +656,7 @@ we did not write can carry any tag. The guards, in the order they act
 - **A stored config is sized before it is built.** `assertBuildable` (in
   `scene-limit.ts`) asks an estimator about a config read out of a deck before
   `buildChart`, at every site that builds one (`buildStoredScene`: frame-origin,
-  in-place x3, explode, same-scale, guarded-build). The estimator has a real default, core's
+  in-place x3, list-fit, parts-list-kept, explode, same-scale, guarded-build). The estimator has a real default, core's
   `estimateNodeCount` divided by the kind's `PREBUILD_SLACK`; a test may swap it
   with `useNodeEstimator`, and an unlisted kind is not scaled. The estimate is loose on purpose
   (`PREBUILD_SLACK`), so a grid it admits can still pass `MAX_PART_IDS` once built, and building it
@@ -833,12 +833,11 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   answer) and answers undefined when the list is shorter than the count or the count is unanswered (`test/slide-list-short-is-not-gone.test.ts`).
 - **`topLevelElements` and `parseSlideSizeEmu` are linear.** They rescanned to the end of the text from every failed `<`; they now remember
   what a scan from a position finds (`test/ooxml-scan-is-linear.test.ts`, which compares their output with the regexes they replaced).
-- **What an update left is one type, carried whole.** `UpdateLeft` (`render-types.ts`) declares the nine fields once (`partsUnlisted`,
-  `partsUnlistedUnknown`, `looseShapes`, `looseUngrouped`, `leftBehind`, `leftKept`, `leftBehindUnknown`, `oldUnconfirmed`, `oldNotRemoved`);
+- **What an update left is one type, carried whole.** `UpdateLeft` (`render-types.ts`) declares the fields once (the keys of `UPDATE_LEFT_KEYS`);
   `EditTarget` extends it, `UPDATE_LEFT_KEYS` lists them and the compiler holds the list to the interface, and every layer that
   reports them takes the whole target (`updateLeftOf`) instead of naming fields: the answers a stripped target drops
   (`hasUpdateAnswer`, `withoutUpdateAnswer`; `looseShapes` and `looseUngrouped` stay, the next update reads them), the deck-wide
-  totals (`shapesLeftIn`, summed over every field), and Explode. Explode's note named five of the eight fields (not `oldUnconfirmed`, not `leftBehindUnknown`,
+  totals (`shapesLeftIn`, summed over every field), and Explode. Explode's note named five of the fields (not `oldUnconfirmed`, not `leftBehindUnknown`,
   not `leftBehind`) and so printed "Exploded to native shapes" in green over a picture whose delete nobody had verified
   (`test/explode-unverified-delete-is-not-a-clean-success.test.ts`). Two fields are NOT said after an Explode, and the reason is the
   point: `leftBehind` and `leftBehindUnknown` count the old chart's OTHER shapes, and what Explode replaces is a picture, one shape.
@@ -860,7 +859,7 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   (`oldUnconfirmed`). Closed as a class in four commits (C, A, B, D of the round-47 trace). **C:** the success path of `redrawChart` read
   a verifying listing that never answered (`verify` undefined, or its items never came back) as "none of ours listed" and added nothing
   to `unverified`; it now does. The failure path's `stays` uses the same test (`still === undefined`). A delete is always queued on
-  this path and the listing is the baseline API of every host the add-in runs on (manifests admit hosts from 1.8), so an old host has
+  this path and the listing is the baseline API of every host the add-in runs on (manifests admit hosts from 1.10), so an old host has
   no listing to distrust: this fires only for a host that refused the read (`test/update-unanswered-verifying-listing-is-unconfirmed.test.ts`).
   **A:** the anchor-seen test only judged a verifying listing short when the order read before it had NOT seen the anchor, so a host
   that went blind in between (an empty or short answer over a slide that held the user's shapes) cleared an ignored delete. The
