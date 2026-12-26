@@ -13,6 +13,7 @@ import {
   computeFrame,
   computeFrameHorizontal,
   legendRowCount,
+  sidewaysLegendX,
   titleHeight,
   valueScale,
   type Frame,
@@ -383,7 +384,7 @@ function boxplotPlane(
     ? computeFrameHorizontal(cfg, style, { ...decor, seriesLabels: false, totals: false })
     : computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf).frame;
   if (groupNames.length > 1 && decor.seriesLabels) {
-    const extraRows = legendRowCount(groupNames, fs, frame.x, cfg.width - 4) - 1;
+    const extraRows = legendRowCount(groupNames, fs, sidewaysLegendX(cfg, style, frame.x), cfg.width - 4) - 1;
     if (extraRows > 0) {
       const band = extraRows * fs * 1.6;
       frame = { ...frame, y: frame.y + band, h: frame.h - band };
@@ -730,7 +731,8 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   if (nG > 1 && decor.seriesLabels) {
     pushAll(
       nodes,
-      legendRow(cfg, style, frame.x, titleHeight(cfg, style), {
+      // Past the value axis's title, which stands on the same line, as a sideways chart's legend does.
+      legendRow(cfg, style, sidewaysLegendX(cfg, style, frame.x), titleHeight(cfg, style), {
         maxX: cfg.width - 4,
         entries: groupNames.map((g, gi) => ({
           label: g,

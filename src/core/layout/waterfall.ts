@@ -267,28 +267,38 @@ function waterfallLabelFs(
   return f;
 }
 
+type Rect = { x: number; y: number; w: number; h: number };
+
+/**
+ * A step that crosses zero has the baseline through the middle of its bar, where its number is centred, and the line
+ * strikes it. The number moves into the larger side of the bar where it fits there, and stays put where neither does.
+ */
+function offZeroLine(d: WaterfallDraw, r: Rect, label: string, labelFs: number): Rect {
+  const { H, frame, qOf } = d;
+  const z = H ? frame.x + qOf(0) : frame.y + frame.h - qOf(0);
+  const [p, len] = H ? [r.x, r.w] : [r.y, r.h];
+  const tw = textWidth(label, labelFs);
+  if (z <= p || z >= p + len || Math.abs(z - (p + len / 2)) >= (H ? tw / 2 + 1 : labelFs * 0.5)) return r;
+  const [q0, q1] = z - p >= p + len - z ? [p, z] : [z, p + len];
+  if (q1 - q0 < (H ? tw + 6 : labelFs * 1.25)) return r;
+  return H ? { ...r, x: q0, w: q1 - q0 } : { ...r, y: q0, h: q1 - q0 };
+}
+
 /**
  * The value label of one segment, or null where it is left out: inside its bar where it
  * fits, otherwise beside it (sideways) or above it (upright).
  */
-function segmentLabelNode(
-  d: WaterfallDraw,
-  b: Bar,
-  c: number,
-  seg: Seg,
-  r: { x: number; y: number; w: number; h: number },
-  fill: string,
-): SceneNode | null {
+function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rect, fill: string): SceneNode | null {
   const { cfg, style, H, stacked, centers, slotLen, fs } = d;
   const label = d.labelFor(b.isTotal, c, seg.value, seg.series);
   if (!label) return null; // an empty `labelContent` list prints nothing
-  // A point on either side: the measured width is the glyphs' advance, and their ink is a little less.
-  const wide = (f: number) => textWidth(label, f, b.isTotal) - 2;
+  const wide = (f: number) => textWidth(label, f, b.isTotal);
   // A segment of a stacked bar has nowhere but its own place for its number, so that one is made smaller to fit the bar.
   let labelFs = d.labelFs;
-  if (!H && stacked && !b.isTotal) while (labelFs > MIN_LABEL_FS && wide(labelFs) > r.w) labelFs -= 0.5;
+  if (!H && stacked && !b.isTotal) while (labelFs > MIN_LABEL_FS && wide(labelFs) > r0.w) labelFs -= 0.5;
   // Upright it has to fit the bar's width too: what runs past the bar is in the bar's ink, white on a white slide.
-  const fits = H ? r.w >= textWidth(label, labelFs) + 2 : r.h >= labelFs * 1.25 && wide(labelFs) <= r.w;
+  const fits = H ? r0.w >= textWidth(label, labelFs) + 2 : r0.h >= labelFs * 1.25 && wide(labelFs) <= r0.w;
+  const r = fits ? offZeroLine(d, r0, label, labelFs) : r0;
   // `labelFs` is 0 when the row is too thin for a legible label — the same
   // "no room" answer the other fits give, and what keeps a zero-size font
   // (which OOXML rejects) out of the scene.

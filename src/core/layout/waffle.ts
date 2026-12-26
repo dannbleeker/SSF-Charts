@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { ellipsizeName, textWidth, type SceneNode } from "../scene";
 import { formatPercent, shareDecimals } from "../format";
-import { noDataFill } from "../color";
+import { inkOnCanvas, noDataFill } from "../color";
 import { MIN_LABEL_FS, firstSeriesValues, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
@@ -165,7 +165,7 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
         text: legendEntries[0].pct,
         fontSize: fs * 2.6,
         bold: true,
-        color: legendEntries[0].color,
+        color: inkOnCanvas(legendEntries[0].color, style.background, style.text),
         align: "left",
         valign: "middle",
         name: "waffle-big-pct",

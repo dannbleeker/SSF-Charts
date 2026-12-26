@@ -6,26 +6,34 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
+import { markUntouched } from "../src/render/run-state";
 import { hostSlideSize, installHost, makeSlide } from "./helpers/office-host";
 import type { FakeSlide } from "./helpers/office-host";
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
-const hold = vi.hoisted(() => ({ decline: "", stopAt: 0 }));
+const hold = vi.hoisted(() => ({ decline: "", stopAt: 0, refuseAll: false }));
 
 vi.mock("../src/render/powerpoint", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/render/powerpoint")>();
   return {
     ...real,
     // The host dropping a chart without a word: the target names a shape the slide does not answer for.
-    updateChartsInSlides: (items: { scene: { title?: string }; target: object }[], onFailed?: unknown) =>
-      (real.updateChartsInSlides as (...a: unknown[]) => unknown)(
+    updateChartsInSlides: (items: { scene: { title?: string }; target: object }[], onFailed?: unknown) => {
+      if (hold.refuseAll) {
+        // What the renderer does with a chart the host refuses: names it, then throws.
+        const err = markUntouched(new Error("refused"), { slideId: "s1", mayRemain: 0 });
+        (onFailed as (item: unknown, e: unknown) => void)(items[0], err);
+        return Promise.reject(err);
+      }
+      return (real.updateChartsInSlides as (...a: unknown[]) => unknown)(
         items.map((it) =>
           hold.decline && it.scene.title === hold.decline
             ? { ...it, target: { ...it.target, shapeId: "no-such-shape" } }
             : it,
         ),
         onFailed,
-      ),
+      );
+    },
   };
 });
 
@@ -33,6 +41,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   hold.decline = "";
   hold.stopAt = 0;
+  hold.refuseAll = false;
 });
 
 /** Three charts, one per slide, the first slide refusing the first shape the redraw draws; the note Same scale ends on. */
@@ -92,6 +101,14 @@ describe("Same scale when one chart stalls and the others are rescaled", () => {
     const note = await deckWhereTheFirstChartStalls();
     expect(note, "set-up: the first chart did not stall").toMatch(/PowerPoint would not redraw 1 chart — C0\./);
     expect(note).toMatch(/1 more was never reached/);
+  }, 60000);
+
+  it("names every chart when all of them were refused, not the first one's error alone", async () => {
+    hold.refuseAll = true;
+    const note = await deckWhereTheFirstChartStalls();
+    expect(note).toMatch(
+      /PowerPoint would not redraw 3 charts — C0, C1, C2\. They were not rescaled and are unchanged\./,
+    );
   }, 60000);
 
   it("says the Stop too when the next chart is stopped before any chart was rescaled", async () => {

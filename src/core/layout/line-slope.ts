@@ -7,6 +7,7 @@ import { textWidth, type SceneNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
+import { inkOnCanvas } from "../color";
 import { clipToWidth } from "../elements";
 import { MIN_LABEL_FS, fitPlot, footnoteH, markInFrame, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
@@ -274,6 +275,8 @@ function slopeSeriesNodes(
   const nodes: SceneNode[] = [];
   data.series.forEach((s, si) => {
     const color = seriesColor(style, si, s.color);
+    // The end names are written on the canvas: the line's colour where it reads there, else the chart's text colour.
+    const nameInk = inkOnCanvas(color, style.background, style.text);
     let prev: { x: number; y: number } | null = null;
     for (let c = 0; c < n; c++) {
       checkNodeBudget(nodes.length, nodes);
@@ -321,7 +324,7 @@ function slopeSeriesNodes(
         h: fs * 1.5,
         text: clipToWidth(endLabel(s, 0), endFs, gutterL - 6),
         fontSize: endFs,
-        color,
+        color: nameInk,
         align: "right",
         valign: "middle",
         name: `slope-left-${si}`,
@@ -336,7 +339,7 @@ function slopeSeriesNodes(
         h: fs * 1.5,
         text: clipToWidth(endLabel(s, last), endFs, gutterR - 6),
         fontSize: endFs,
-        color,
+        color: nameInk,
         align: "left",
         valign: "middle",
         name: `slope-right-${si}`,

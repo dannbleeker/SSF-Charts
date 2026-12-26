@@ -100,7 +100,7 @@ if (!Array.isArray(raw) && !("kind" in raw) && !("data" in raw) && !("chapters" 
   const wrapped = Object.keys(raw).find((k) => Array.isArray(raw[k]));
   console.error(
     wrapped
-      ? `expected a ChartConfig or an array — did you mean the "${plain(wrapped)}" array inside this object?`
+      ? `expected a ChartConfig or an array — did you mean the "${plain(wrapped.slice(0, 40))}" array inside this object?`
       : "expected a ChartConfig (with a kind/data) or an array of them",
   );
   process.exit(1);

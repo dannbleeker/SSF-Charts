@@ -1,6 +1,6 @@
 import { pushAll } from "./agg";
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
-import { contrastInk, textWidth, type SceneNode } from "./scene";
+import { BOLD_INK, contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
 import { contrastRatio, flatOver, zoneFill } from "./color";
 import { arrowEnds, underArrow } from "./growth-arrow";
@@ -500,7 +500,7 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
     // frame-clip at the end of `buildChart` cut "+100%" down to "+…". Flip it to
     // the other side of the arrow when the right has no room: the ARROW is what
     // anchors the claim, and the caption says the same thing from either side.
-    const labelW = textWidth(label, fs, true) + 2;
+    const labelW = textWidth(label, fs, true) * BOLD_INK + 2;
     const flip = x + 3 + labelW > cfg.width;
     // With no arrow the caption is the later column's own: over it, not beside it where the next column stands.
     const alone = !measurable;

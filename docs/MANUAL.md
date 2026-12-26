@@ -762,12 +762,15 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
+- **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
   so categories run down the left and values extend to the right. Every line
   decoration rotates with it — forecast styling, stepped, smooth, the
   plan-vs-actual ribbon, gap bridging and per-point highlights — and so do the
   `Band low`/`Band high` confidence ribbon and the date-proportional category
-  spacing. (`logScale` is ignored sideways, as on horizontal columns.)
+  spacing. (`logScale` is ignored sideways, as on horizontal columns.) Where two
+  lines' values are closer than their numbers are wide, a number goes to the other
+  side of its mark, and is left out where neither side is clear.
 - **Critical path** (`decorations.criticalPath` on Gantt): red-outlines the
   longest chain of `After`-dependent tasks — the tasks that drive the finish
   date — and draws its dependency arrows thicker in red.
@@ -1044,6 +1047,11 @@ colour key is dropped and the title stays: it is the one label that says what
 the reader is looking at. A 300x60 banner at 24pt therefore shows its title and
 its bars, and no category names — give it more height, or a smaller font, and
 they come back.
+
+**A crowded date axis names every so many dates.** When the names under the columns
+or points are all dates and there is no room for each, the first one and then every
+second, third or fourth is written out whole, evenly spaced; names of any other
+kind are all kept and shortened.
 
 The **axis title** now follows the same rule, and until 2026-08-29 it was the one
 thing in that band that did not: on a chart with no room for both it was drawn
@@ -1471,7 +1479,7 @@ without its settings, the settings are written once more; if that does not help 
 the note says that nothing was changed.
 
 If all three fail you get PowerPoint's own message, followed by what the failure left. Usually that is *Nothing was changed: the chart on the slide is as it was.*, because the old chart goes only once the new one is whole. If the pane could not clear the shapes it had drawn beside the old chart, it says only *The chart on the slide is as it was.* and adds *The partly drawn chart remains on the slide (n of its shapes could not be removed)* or *Up to n shapes from the failed draw may remain on the slide ...*. **Explode to native shapes** has no ladder (it was asked for shapes): one refused redraw ends it the same way.
-A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *N charts were not rescaled and are unchanged: names*), adds the same leftovers sentences, and names a chart that may no longer match its data when PowerPoint stopped part-way through it.
+A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *N charts were not rescaled and are unchanged: names*), adds the same leftovers sentences, and names a chart that may no longer match its data when it was only rescaled part-way, by a failure or by a Stop.
 
 When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update chart again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
 

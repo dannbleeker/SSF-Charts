@@ -3,7 +3,7 @@ import { maxOf, minOf, pushAll } from "../agg";
 import { textWidth, type SceneNode } from "../scene";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
-import { lerpColor } from "../color";
+import { inkOnCanvas, lerpColor } from "../color";
 import { clipToWidth } from "../elements";
 import {
   MIN_LABEL_FS,
@@ -39,7 +39,7 @@ import {
   splineSegments,
   type LineSeriesDraw,
 } from "./line-draw";
-import { separatePointLabels } from "./line-labels";
+import { separatePointLabels, separateSidewaysLabels } from "./line-labels";
 import { checkNodeBudget } from "../node-budget";
 import { layoutSlope, periodHeaderNodes, valueRange } from "./line-slope";
 
@@ -466,7 +466,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
           text: endText,
           fontSize: fs,
           bold: true,
-          color,
+          color: inkOnCanvas(color, style.background, style.text),
           align: "left",
           valign: "middle",
           name: `spark-end-${si}`,
@@ -574,6 +574,8 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
 
   data.series.forEach((s, si) => {
     const color = seriesColor(style, si, s.color);
+    // The name is written on the canvas: the line's colour where it reads there, else the chart's text colour.
+    const nameInk = inkOnCanvas(color, style.background, style.text);
     let prev: { x: number; y: number } | null = null;
     let firstC = -1;
     let lastC = -1;
@@ -631,7 +633,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
         text: clipToWidth(s.name, nameFs, nameRoom),
         fontSize: nameFs,
         bold: true,
-        color,
+        color: nameInk,
         align: "right",
         valign: "middle",
         name: `bump-label-l-${si}`,
@@ -651,7 +653,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
         text: clipToWidth(s.name, nameFs, nameRoom),
         fontSize: nameFs,
         bold: true,
-        color,
+        color: nameInk,
         align: "left",
         valign: "middle",
         name: `bump-label-r-${si}`,
@@ -756,6 +758,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
     // rule here, because the categories run down the side.
     const divider = forecastDivider({ sideways: true, frame, centers }, decor.forecastFrom, style, n);
     if (divider) nodes.push(divider);
+    const pointMarks = new Map<string, number>();
     const lines: LineSeriesDraw = {
       cfg,
       style,
@@ -769,6 +772,8 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
         // `formatNumber(v)` whatever the pane's "Label content" said, so
         // rotating a chart silently discarded the setting.
         const text = pointLabelText(decor, v, s.name, data.categories[c], fmt);
+        const name = `label-${si}-${c}`;
+        pointMarks.set(name, pt.x);
         return {
           kind: "text",
           ...labelBesidePoint(pt.x, text, fs, 4, cfg.width, fs * 3),
@@ -778,7 +783,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
           fontSize: fs,
           color: style.text,
           valign: "middle",
-          name: `label-${si}-${c}`,
+          name,
         };
       },
       onPoint: (_si, c, pt) => {
@@ -786,6 +791,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
       },
     };
     data.series.forEach((s, si) => drawLineSeries(lines, s, si));
+    separateSidewaysLabels(nodes, pointMarks, fs, frame.x, cfg.width);
   }
 
   return {

@@ -3,6 +3,7 @@ import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { authoredDecimals, formatNumber, niceTicks, resolveFormat, segmentLabel, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
+import { inkOnCanvas } from "../color";
 import { legendRow, type LayoutResult, type LegendEntry } from "./column";
 import {
   MIN_LABEL_FS,
@@ -263,7 +264,7 @@ function headerNodes(
       text: name,
       fontSize: hf,
       bold: true,
-      color: seriesColor(style, entry?.si ?? i, entry?.s.color),
+      color: inkOnCanvas(seriesColor(style, entry?.si ?? i, entry?.s.color), style.background, style.text),
       align: "center",
       valign: "middle",
       name: `header-${i}`,

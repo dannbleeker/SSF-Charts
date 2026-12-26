@@ -44,9 +44,39 @@ it("a stacked bar's segment, which has no place over it, prints its number small
   const inside = nodes.filter((n): n is TextNode => n.kind === "text" && /^label-[1-8]-s\d$/.test(n.name ?? ""));
   expect(inside.length).toBeGreaterThan(4);
   for (const n of inside)
-    expect(textWidth(n.text, n.fontSize, n.bold) - 2, n.name).toBeLessThanOrEqual(
+    expect(textWidth(n.text, n.fontSize, n.bold), n.name).toBeLessThanOrEqual(
       bar(nodes, n.name!.replace("label", "bar")).w,
     );
+});
+
+/** "412" was a point too wide for its bar at 320x200, and "+156" lost half its 6 at 14pt: a white number has no slack. */
+it("no number drawn inside a bar is wider than the bar, by as little as a point", () => {
+  const ebit = [412, 38, 52, -14, -27, -61, -18, -33, -22, 9, 0];
+  let inside = 0;
+  for (const [width, height, fontSize] of [
+    [320, 200, 10],
+    [480, 300, 12],
+    [480, 300, 14],
+    [640, 360, 14],
+  ])
+    for (const k of [1, 3, 10]) {
+      const nodes = buildChart({
+        kind: "waterfall",
+        width,
+        height,
+        data: { categories: ebit.map((_, i) => `D${i}`), series: [{ name: "EBIT", values: ebit.map((v) => v * k) }] },
+        waterfall: { totalIndices: [0, 10] },
+        decorations: { segmentLabels: true, categoryAxis: true, valueAxis: true },
+        style: { fontSize },
+      }).nodes;
+      ebit.forEach((_, i) => {
+        const [text, rect] = [label(nodes, `label-${i}`), bar(nodes, `bar-${i}`)];
+        if (!text || text.y < rect.y - 1) return;
+        inside++;
+        expect(textWidth(text.text, text.fontSize, text.bold), `${text.text} at ${width}`).toBeLessThanOrEqual(rect.w);
+      });
+    }
+  expect(inside).toBeGreaterThan(10);
 });
 
 it("CONTROL: a number that fits its bar stays in it", () => {

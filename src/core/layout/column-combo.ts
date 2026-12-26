@@ -8,7 +8,7 @@ import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { comboBaseLayout, comboPlan } from "./combo-base";
 import { secondaryAxis } from "./combo-axis";
 import { comboOverlay, drawComboLine } from "./combo-overlay";
-import { separatePointLabels } from "./line-labels";
+import { clearSegmentLabelsOfMarks, separatePointLabels } from "./line-labels";
 import { standingTexts } from "../collide";
 import { applyGutterSpread } from "./combo-names";
 import type { LayoutResult } from "./column";
@@ -99,6 +99,8 @@ export function layoutCombo(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   }
   const overlay = comboOverlay(cfg, style, decor, plan, result, lineToY);
   lines.forEach((s: Series, li) => drawComboLine(overlay, s, li));
+  // The column's own numbers step off the line's marks, so the line's numbers below are placed against where they end up.
+  clearSegmentLabelsOfMarks(nodes, H);
   if (!H) {
     // Upright, the numbers of close lines are kept off one another as a line chart's are: a label hangs
     // `fontSize * 1.65` over its point, and one that cannot be placed clear is drawn where it hung (of a pair still

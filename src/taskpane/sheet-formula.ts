@@ -72,11 +72,11 @@ const REF = "\\$?([A-Za-z]{1,3})\\$?([0-9]{1,4})(?![0-9])";
 const REF_AT = new RegExp(`^${REF}`);
 const RANGE_AT = new RegExp(`^${REF}:${REF}`);
 const ONE_REF_AT = new RegExp(`^${REF}\\s*(?=[,)])`);
-/** A reference's cell, or null when it is outside the address space above. */
+/** A reference's cell, or null when it is outside the address space above, or in a row 0. */
 export function refCell(letters: string, digits: string): { row: number; col: number } | null {
   const col = colIndex(letters);
   const row = Number(digits) - 1;
-  return col > LAST_INDEX || row > LAST_INDEX ? null : { row, col };
+  return col > LAST_INDEX || row > LAST_INDEX || row < 0 ? null : { row, col };
 }
 
 /**

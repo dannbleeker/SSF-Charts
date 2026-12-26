@@ -308,3 +308,30 @@ describe("what the writer must never emit", () => {
     expect(out).toContain('<p:tags r:id="rId9"/>');
   });
 });
+
+describe("a hostile deck costs time in proportion to its size", () => {
+  const audit = async (slide: string, rels: string) => {
+    const zip = new JSZip();
+    zip.file("ppt/slides/slide1.xml", slide);
+    zip.file("ppt/slides/_rels/slide1.xml.rels", rels);
+    const bytes = await zip.generateAsync({ type: "uint8array" });
+    const from = performance.now();
+    await readDeckBytes(bytes);
+    return performance.now() - from;
+  };
+  const N = 60_000;
+  for (const [what, slide, rels] of [
+    ["tags that never end", "<p:spTree>" + "<a ".repeat(N) + "</p:spTree>", ""],
+    ["shape trees that never end", "<p:spTree>".repeat(N), ""],
+    ["names that never end", "<p:cNvPr ".repeat(N), ""],
+    ["relationships that never end", "", 'Id="a"'.repeat(N)],
+  ])
+    it(
+      what,
+      async () => {
+        // Seconds to minutes when each was read to the end of the text again from every start.
+        expect(await audit(slide, rels)).toBeLessThan(1500);
+      },
+      120_000,
+    );
+});
