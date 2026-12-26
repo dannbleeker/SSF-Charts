@@ -71,4 +71,27 @@ describe("band stripes and band names in draw order", () => {
       expect(labels.length).toBeGreaterThan(0);
       expect(Math.max(...stripes)).toBeLessThan(Math.min(...labels));
     });
+
+  it("a scatter's band lies over the quadrants' tints and under their names and lines", () => {
+    const { nodes } = buildChart({
+      kind: "scatter",
+      data: {
+        categories: ["Acme", "Bolt", "Core", "Delta"],
+        series: [
+          { name: "X", values: [12, 25, 40, 74] },
+          { name: "Y", values: [30, 55, 42, 60] },
+        ],
+      },
+      decorations: {
+        quadrants: { x: 45, y: 45, labels: ["Niche", "Stars", "Dogs", "Volume"] },
+        bands: [{ axis: "x", from: 50, to: 80, label: "Focus" }],
+      },
+      width: 480,
+      height: 300,
+    } as ChartConfig);
+    const at = (name: string) => nodes.findIndex((n) => n.name === name);
+    expect(at("band-0")).toBeGreaterThan(at("quadrant-3"));
+    for (const name of ["quadrant-label-1", "quadrant-label-3", "quadrant-x", "quadrant-y"])
+      expect(at(name), name).toBeGreaterThan(at("band-0"));
+  });
 });

@@ -2101,8 +2101,14 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   if (titleN) nodes.push(titleN);
   // Behind the gridlines and the points — push order is paint order.
   const quadrants = decor.quadrants ? quadrantNodes(decor.quadrants, xAxis, yAxis, plot, style, fs) : [];
-  pushAll(nodes, quadrants);
+  // A band over the quadrants' tints and under their names and lines, which it hid.
+  const tint = (n: SceneNode) => n.kind === "rect";
+  pushAll(nodes, quadrants.filter(tint));
   if (decor.bands) pushAll(nodes, bandNodes(decor.bands, xAxis, yAxis, plot, style, fs));
+  pushAll(
+    nodes,
+    quadrants.filter((n) => !tint(n)),
+  );
   pushAll(nodes, axisNodes(xAxis, yAxis, plot, style, fs, cfg));
   pushAll(nodes, partitionLineNodes(xLines, yLines, xAxis, yAxis, plot, style));
   const trend = wantTrend ? trendNodes(cfg, style, pts, xAxis, yAxis, plot) : [];

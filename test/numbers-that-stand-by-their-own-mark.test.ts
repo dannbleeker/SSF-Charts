@@ -160,4 +160,28 @@ describe("numbers that stand by their own mark", () => {
       expect(grand.y + grand.h).toBeLessThanOrEqual(own.y);
     },
   );
+
+  it.each([2100, 2150])("the first column's total steps over a line at %i, whose own number makes room", (value) => {
+    const { nodes } = buildChart({
+      kind: "stacked",
+      title: "Net sales 2026, DKK m",
+      data: {
+        categories: ["Nordics", "DACH", "UK & Ireland", "Benelux"],
+        series: [
+          { name: "Online", values: [1210, 1460, 1330, 1840] },
+          { name: "Stores", values: [820, 950, 870, 760] },
+        ],
+      },
+      decorations: { totals: true, valueLines: [{ mode: "value", value }] },
+      width: 420,
+      height: 300,
+    } as ChartConfig);
+    const total = tightBox(text(nodes, "total-0"));
+    const number = tightBox(text(nodes, "value-line-label-0"));
+    const y = line(nodes, "value-line-0").y1;
+    expect(y).toBeGreaterThanOrEqual(total.y + total.h);
+    expect(Math.max(number.x - total.x - total.w, total.x - number.x - number.w)).toBeGreaterThan(5);
+    for (const n of nodes)
+      if (n.kind === "rect" && /^seg-/.test(n.name ?? "")) expect(overlaps(n, number), n.name).toBe(false);
+  });
 });
