@@ -1045,6 +1045,11 @@ the reader is looking at. A 300x60 banner at 24pt therefore shows its title and
 its bars, and no category names — give it more height, or a smaller font, and
 they come back.
 
+**A crowded date axis names every so many dates.** When the names under the columns
+or points are all dates and there is no room for each, the first one and then every
+second, third or fourth is written out whole, evenly spaced; names of any other
+kind are all kept and shortened.
+
 The **axis title** now follows the same rule, and until 2026-08-29 it was the one
 thing in that band that did not: on a chart with no room for both it was drawn
 straight through the title, so the reader lost the title as well as the unit.
@@ -1471,7 +1476,7 @@ without its settings, the settings are written once more; if that does not help 
 the note says that nothing was changed.
 
 If all three fail you get PowerPoint's own message, followed by what the failure left. Usually that is *Nothing was changed: the chart on the slide is as it was.*, because the old chart goes only once the new one is whole. If the pane could not clear the shapes it had drawn beside the old chart, it says only *The chart on the slide is as it was.* and adds *The partly drawn chart remains on the slide (n of its shapes could not be removed)* or *Up to n shapes from the failed draw may remain on the slide ...*. **Explode to native shapes** has no ladder (it was asked for shapes): one refused redraw ends it the same way.
-A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *N charts were not rescaled and are unchanged: names*), adds the same leftovers sentences, and names a chart that may no longer match its data when PowerPoint stopped part-way through it.
+A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *N charts were not rescaled and are unchanged: names*), adds the same leftovers sentences, and names a chart that may no longer match its data when it was only rescaled part-way, by a failure or by a Stop.
 
 When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update chart again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
 

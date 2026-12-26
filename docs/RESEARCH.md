@@ -192,8 +192,8 @@ A **refusal** still throws: the host said no and is still talking, which is a
 different fact and a different diagnosis.
 
 `#1650` is marked fixed upstream. It is kept here because the pattern is not:
-the fix does not make silence mean failure, and #5022 is open with the same
-shape.
+the fix does not make silence mean failure, and #5022, since withdrawn by
+its reporter, described the same shape.
 
 ### Why the file path cannot become the DEFAULT for editing a chart
 

@@ -192,7 +192,7 @@ function ourIdsForTrace(created: readonly PowerPoint.Shape[]): { ourFirstId: str
  * **What the tracker says.** PowerPoint Online does not populate a slide's
  * shapes collection immediately after the slide is added; the workaround
  * everyone converges on is to wait a second or two before reading it
- * (office-js#2903, echoed in #5022 — the same issue `SETTLE_MS` above already
+ * (office-js#2903, echoed in the since withdrawn #5022 — the same issue `SETTLE_MS` above already
  * quotes for a different symptom).
  *
  * **Why it was not applied here sooner.** This repo had read #2903 and filed it

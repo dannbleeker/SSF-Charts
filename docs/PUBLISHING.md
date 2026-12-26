@@ -114,7 +114,7 @@ Pick the platform(s); the manifest file is `manifest-prod.xml` from Phase 1
 
 What to do on **every** build that lands a real-host fix. The items are
 in the table below, ordered by risk: the starred row runs items 0 and 1 in one
-go, and only 3 and 4 need you to look and click.
+go, and 2a to 4 need you to click and look.
 
 **The probe asks every question three times, spread across the round.** That is
 where the extra five to eight minutes went. A question asked ONCE has been
@@ -518,8 +518,8 @@ something this project measured: `picture-then-shape-read` (office-js#5022, a
 (#5849, `Shape.group` throwing — how `countGroupChildrenPage` reads every chart
 it checks), `slide-layout-readable` (#3826) and `layouts-readable` (#4906,
 #2328, reported only on decks built from a **custom template**, which is what the
-owner's are). All four are open upstream, all four sit under code this add-in
-ships, and none of them can be pinned on this host without asking.
+owner's are). Three are open upstream (#5022 was withdrawn by its
+reporter), all four sit under code this add-in ships, and none of them can be pinned on this host without asking.
 
 Some questions now ask their **own follow-up**, in the same run. When an answer
 admits two readings that lead opposite ways, the probe puts the partner question

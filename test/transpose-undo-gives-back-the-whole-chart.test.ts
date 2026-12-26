@@ -77,4 +77,25 @@ describe("Ctrl+Z after a Transpose", () => {
       expect(exported(), "after redo and undo").toEqual(before);
     });
   }
+
+  it("leaves off an arrow that was unticked just before the Transpose", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify(rich(3, 4));
+    $("json-import").click();
+    await sleep(60);
+    const tick = [...document.querySelectorAll<HTMLLabelElement>("label")]
+      .find((l) => /CAGR arrow/.test(l.textContent ?? ""))!
+      .querySelector<HTMLInputElement>("input[type=checkbox]")!;
+    expect(tick.checked).toBe(true);
+    tick.click();
+    await sleep(60);
+    const before = exported();
+    expect(before.decorations?.cagr).toBeUndefined();
+    transpose();
+    await sleep(60);
+    key("z");
+    await sleep(60);
+    expect(exported()).toEqual(before);
+  });
 });

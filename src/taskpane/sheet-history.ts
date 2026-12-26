@@ -96,7 +96,8 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
     // stays, as a separator) and drops its fill and variance, with the shape unchanged.
     if (direction === "undo") undoStructureStep(step.changes, step.pre, step.post);
     else redoStructureStep(step.changes);
-  } else if (reshaped) restoreIndexFields(idx);
+    // A transpose has no inverse to move them by: undone, they are what they were at the press, not at the last snapshot.
+  } else if (reshaped) restoreIndexFields(direction === "undo" && step ? step.pre : idx);
   else restoreOpeningMark(idx);
   state.sheet = { cells };
   state.seriesColors = seriesColors;

@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { LINE_PITCH, extraLinesHeight, labelLines, lineCount, maxLineCount, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { niceTicks, axisTickLabel, segmentLabel, formatNumber, resolveFormat } from "../format";
+import { niceTicks, axisTickLabel, segmentLabel, formatNumber, parseDateToken, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 
 export interface Frame {
@@ -263,8 +263,8 @@ export function pointLabelText(
  * chart and the problem is the one point at the edge: the label of an upright
  * point is also kept on the canvas, and "an overlapping label still reads where
  * an off-canvas one is lost" is the rule `layoutLine` already applies. Only a
- * point near the right edge ever flips; when neither side has the room the right
- * is kept, and the clip does what it has always done.
+ * point near the right edge ever flips; when neither side has the room, the
+ * roomier one is taken, and the clip does what it has always done.
  */
 export function labelBesidePoint(
   ptX: number,
@@ -943,7 +943,7 @@ export function titleHeight(cfg: ChartConfig, style: ChartStyle): number {
 /** How far over the plot's top edge the axis title's box starts, in font sizes: a line of its own, clear of the top number. */
 const UNIT_LEAD = 2.1;
 
-/** How much taller the axis title's box is than one of a single line. */
+/** How much taller the axis title's box is than one of a single line: it stands on its bottom line, and the earlier lines rise over that. */
 const unitRise = (cfg: ChartConfig, style: ChartStyle) =>
   extraLinesHeight(lineCount(cfg.valueAxisTitle), style.fontSize * 0.95);
 
@@ -1601,6 +1601,114 @@ export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, deco
   });
 }
 
+/**
+ * Where the names of an axis too crowded for all of them are dates: the ones to draw, whole and evenly spaced, from the first on.
+ * A reader fills in the days between two dates; cut to their slots they were "2024…" under every column, or nothing at all.
+ * Null for names that are not all dates, of which none can be left out.
+ */
+function spacedDates(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  names: readonly string[],
+  centers: readonly number[],
+  y: number,
+): SceneNode[] | null {
+  if (!names.every((n) => !n.trim() || (lineCount(n) === 1 && parseDateToken(n, cfg.numberFormat?.locale) != null)))
+    return null;
+  const fs = style.fontSize;
+  const out: SceneNode[] = [];
+  const widest = maxOf(names.map((n) => textWidth(n, fs)));
+  // The first and the last move in from the chart's edges, and the rest keep that much further apart.
+  const apart = widest + fs / 2 + Math.max(0, widest / 2 - centers[0]);
+  let last = -Infinity;
+  let end = -Infinity;
+  names.forEach((name, i) => {
+    if (!name.trim() || centers[i] - last < apart) return;
+    const w = textWidth(name, fs);
+    const x = onCanvas(centers[i], w / 2, cfg.width);
+    if (x - w / 2 < end + fs / 2) return;
+    out.push({
+      kind: "text",
+      x: x - w / 2 - 1,
+      y,
+      w: w + 2,
+      h: fs * 1.4,
+      text: name,
+      fontSize: fs,
+      color: style.text,
+      align: "center",
+      valign: "top",
+      name: `category-${i}`,
+    });
+    last = centers[i];
+    end = x + w / 2;
+  });
+  return out;
+}
+
+/** The names under the columns or points, in one row at `y`. */
+function categoryNameNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  frame: Frame,
+  centers: number[],
+  y: number,
+): SceneNode[] {
+  const fs = style.fontSize;
+  // Each name's own slot — the same width for all of them unless the centres
+  // are uneven (a date-spaced line); see `categoryRooms`.
+  const slots = categoryRooms(centers, frame.w, frame.x, frame.x + frame.w);
+  const names = cfg.data.categories.map((c) => String(c ?? ""));
+  const rooms = slots.map((s) => Math.max(1, s - 2));
+  /**
+   * One size for the whole axis, small enough that each name fits its slot.
+   *
+   * Every label is CENTRED in a slot `slots[i]` wide and none was ever fitted to
+   * it, so a name wider than its slot runs into its neighbours on both sides.
+   * That is the commonest text collision in this engine — 30 of the 73
+   * kind/font/frame combinations a sweep turned up — and it is one defect
+   * rather than seven because this axis is shared by every cartesian kind.
+   *
+   * Shrunk together, so the axis reads at one size rather than as a ransom
+   * note, then clipped for the name no floor can fit. Last resort as
+   * everywhere else: where the names already fit their slots this is `fs` and
+   * nothing moves.
+   *
+   * A name whose slot is narrower than an ellipsis at the floor is gone at
+   * every size, so it has no say in which size that is. With one slot width for
+   * the whole axis that excuses all of the names or none of them, and changes
+   * nothing; with a date-spaced line two points a day apart each get a slot of
+   * a few points, and letting them choose took every other name on the axis
+   * down to the 5pt floor with them.
+   */
+  const catFs = (() => {
+    const counts = rooms.map((room) => room >= textWidth("…", 5));
+    let f = fs;
+    while (f > MIN_LABEL_FS && names.some((c, i) => counts[i] && textWidth(c, f) > rooms[i]))
+      f = Math.max(MIN_LABEL_FS, f - 0.5);
+    return f;
+  })();
+  const crowded = names.some((c, i) => textWidth(c, catFs) > rooms[i]);
+  const dates = crowded ? spacedDates(cfg, style, names, centers, y) : null;
+  if (dates) return dates;
+  return names.map((name, i) => ({
+    kind: "text" as const,
+    x: centers[i] - slots[i] / 2,
+    y,
+    w: slots[i],
+    // Top-anchored, so a name with a line break grows DOWN by the pitch of
+    // its further lines; a name with none keeps the box it always had, even
+    // beside one that has.
+    h: catFs * 1.4 + extraLinesHeight(lineCount(name), catFs),
+    text: clipToWidth(name, catFs, rooms[i]),
+    fontSize: catFs,
+    color: style.text,
+    align: "center",
+    valign: "top",
+    name: `category-${i}`,
+  }));
+}
+
 /** Title, category labels, value axis, gridlines — shared chrome for all cartesian charts. */
 export function chromeNodes(
   cfg: ChartConfig,
@@ -1791,12 +1899,6 @@ export function chromeNodes(
     // A plot too low to give the line up keeps the unit close to it, off the title.
     const rise = unitRise(cfg, style);
     const bandTop = over - rise >= titleHeight(cfg, style) - 0.01 ? over : Math.max(0, frame.y - fs * 1.5);
-    /**
-     * A unit with a LINE BREAK rises. The box is anchored at its bottom, so the
-     * last line stays exactly where a one-line unit sits and each earlier line
-     * stacks above it, and the box grows upward by the pitch of the lines past
-     * the first. Zero for a unit with no break, so that unit's box is untouched.
-     */
     // The ink of the box as it will ACTUALLY be drawn — the clamped `y`, not the
     // raw one. Deciding on the unclamped position drops the unit from short
     // charts that have no title to collide with, which is a worse bug than the
@@ -1849,57 +1951,7 @@ export function chromeNodes(
   // the strip, and the names are all drawn or none for the reason above.
   const catInk = catY + fs * 1.21 + extraLinesHeight(categoryLines(cfg), fs);
   if (decor.categoryAxis && !printsOnTitle(cfg, style, catY) && catInk <= cfg.height) {
-    // Each name's own slot — the same width for all of them unless the centres
-    // are uneven (a date-spaced line); see `categoryRooms`.
-    const slots = categoryRooms(centers, frame.w, frame.x, frame.x + frame.w);
-    const names = cfg.data.categories.map((c) => String(c ?? ""));
-    const rooms = slots.map((s) => Math.max(1, s - 2));
-    /**
-     * One size for the whole axis, small enough that each name fits its slot.
-     *
-     * Every label is CENTRED in a slot `slots[i]` wide and none was ever fitted to
-     * it, so a name wider than its slot runs into its neighbours on both sides.
-     * That is the commonest text collision in this engine — 30 of the 73
-     * kind/font/frame combinations a sweep turned up — and it is one defect
-     * rather than seven because this axis is shared by every cartesian kind.
-     *
-     * Shrunk together, so the axis reads at one size rather than as a ransom
-     * note, then clipped for the name no floor can fit. Last resort as
-     * everywhere else: where the names already fit their slots this is `fs` and
-     * nothing moves.
-     *
-     * A name whose slot is narrower than an ellipsis at the floor is gone at
-     * every size, so it has no say in which size that is. With one slot width for
-     * the whole axis that excuses all of the names or none of them, and changes
-     * nothing; with a date-spaced line two points a day apart each get a slot of
-     * a few points, and letting them choose took every other name on the axis
-     * down to the 5pt floor with them.
-     */
-    const catFs = (() => {
-      const counts = rooms.map((room) => room >= textWidth("…", 5));
-      let f = fs;
-      while (f > MIN_LABEL_FS && names.some((c, i) => counts[i] && textWidth(c, f) > rooms[i]))
-        f = Math.max(MIN_LABEL_FS, f - 0.5);
-      return f;
-    })();
-    names.forEach((name, i) => {
-      nodes.push({
-        kind: "text",
-        x: centers[i] - slots[i] / 2,
-        y: catY,
-        w: slots[i],
-        // Top-anchored, so a name with a line break grows DOWN by the pitch of
-        // its further lines; a name with none keeps the box it always had, even
-        // beside one that has.
-        h: catFs * 1.4 + extraLinesHeight(lineCount(name), catFs),
-        text: clipToWidth(name, catFs, rooms[i]),
-        fontSize: catFs,
-        color: style.text,
-        align: "center",
-        valign: "top",
-        name: `category-${i}`,
-      });
-    });
+    pushAll(nodes, categoryNameNodes(cfg, style, frame, centers, catY));
   }
   return nodes;
 }

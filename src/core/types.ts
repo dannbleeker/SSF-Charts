@@ -784,7 +784,7 @@ export interface ChartConfig {
    * - `"shapes"` (default): native, editable PowerPoint shapes — the think-cell
    *   pattern the engine was built for. Re-editable via `POWERCHART_CONFIG`.
    * - `"image"`: one raster picture per chart, sidesteps the web host's
-   *   dense-shape wall (office-js #4272 / #5022 / #6498) and every
+   *   dense-shape wall (office-js #4272 / #6498) and every
    *   `slides.add()` drop that a chart-shape's own render can't. Not editable
    *   in PowerPoint after insert; loses theme colours and blurs on rescale.
    *   The config tag round-trips onto the picture, so "Edit selected chart"

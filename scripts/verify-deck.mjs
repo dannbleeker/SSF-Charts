@@ -53,14 +53,17 @@ function slidePartsInOrder(zip) {
 
 /** The shape tree's direct children, with nesting handled — see ooxml.ts. */
 function topLevel(xml) {
-  const tree = /<p:spTree>([\s\S]*)<\/p:spTree>/.exec(xml);
-  if (!tree) return [];
+  const open = xml.indexOf("<p:spTree>");
+  const close = xml.lastIndexOf("</p:spTree>");
+  if (open < 0 || close < open) return [];
+  const tree = xml.slice(open + "<p:spTree>".length, close);
   const out = [];
   let depth = 0;
   let start = -1;
-  const tag = /<(\/?)([A-Za-z0-9:_-]+)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g;
+  // Outside quotes a tag holds no `<`: without that, text with no `>` was read to its end again from every `<`.
+  const tag = /<(\/?)([A-Za-z0-9:_-]+)((?:"[^"]*"|'[^']*'|[^<>"'])*?)(\/?)>/g;
   let m;
-  while ((m = tag.exec(tree[1]))) {
+  while ((m = tag.exec(tree))) {
     if (m[4] === "/") {
       if (depth === 0) out.push(m[0]);
       continue;
@@ -68,7 +71,7 @@ function topLevel(xml) {
     if (m[1] === "/") {
       depth--;
       if (depth === 0 && start >= 0) {
-        out.push(tree[1].slice(start, m.index + m[0].length));
+        out.push(tree.slice(start, m.index + m[0].length));
         start = -1;
       }
       continue;
@@ -100,10 +103,11 @@ export async function readDeckBytes(bytes) {
     // The relationship ID travels with the part name from here on. Which
     // element points at a tag part is the whole question below, and the old
     // code threw the rid away on this line.
-    const tagRefs = [...rels.matchAll(/Id="([^"]+)"[^>]*Target="\.\.\/tags\/(tag\d+\.xml)"/g)].map((m) => ({
-      rid: m[1],
-      part: m[2],
-    }));
+    const tagRefs = (rels.match(/<Relationship\b[^<>]*>/g) ?? []).flatMap((r) => {
+      const rid = /\bId="([^"]+)"/.exec(r);
+      const tags = /\bTarget="\.\.\/tags\/(tag\d+\.xml)"/.exec(r);
+      return rid && tags ? [{ rid: rid[1], part: tags[1] }] : [];
+    });
 
     let slot = null;
     let slotMalformed = false;
@@ -281,7 +285,7 @@ export async function readDeckBytes(bytes) {
 function duplicateShapeIds(xml) {
   const seen = new Set();
   const dupes = new Set();
-  for (const m of xml.matchAll(/<p:cNvPr\b[^>]*\bid="(\d+)"/g)) {
+  for (const m of xml.matchAll(/<p:cNvPr\b[^<>]*\bid="(\d+)"/g)) {
     if (seen.has(m[1])) dupes.add(m[1]);
     else seen.add(m[1]);
   }

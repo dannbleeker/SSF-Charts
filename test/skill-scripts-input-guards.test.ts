@@ -112,6 +112,13 @@ describe("render-batch.mjs input guards", () => {
     expect(r.stderr).toContain("no chart configs in that file");
   });
 
+  for (const script of ["scripts/render-batch.mjs", "skill/scripts/render-pptx.mjs"])
+    it(`${script}: a long key of a wrapper object is cut, not printed whole`, () => {
+      const r = run([script, write("longkey.json", { ["k".repeat(3000)]: [good] }), join(dir, "o3.pptx")]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain(`did you mean the "${"k".repeat(40)}" array`);
+    });
+
   it("a wrapper object names the array inside it", () => {
     const r = run(["scripts/render-batch.mjs", write("wrapped.json", { charts: [good] }), join(dir, "o2")]);
     expect(r.status).toBe(1);
