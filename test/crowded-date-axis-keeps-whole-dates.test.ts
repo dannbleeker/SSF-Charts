@@ -87,7 +87,8 @@ describe("a column or line chart with more dates than its width has room for", (
     for (const width of [480, 560, 640, 960]) {
       const drawn = names("line", weeks, width);
       expect(drawn.length).toBeGreaterThan(2);
-      for (const n of drawn) expect(n.fontSize, `${n.text} at ${width}`).toBeGreaterThanOrEqual(DEFAULT_STYLE.fontSize * 0.7);
+      for (const n of drawn)
+        expect(n.fontSize, `${n.text} at ${width}`).toBeGreaterThanOrEqual(DEFAULT_STYLE.fontSize * 0.7);
     }
   });
 });

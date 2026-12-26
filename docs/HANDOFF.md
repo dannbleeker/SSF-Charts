@@ -44,7 +44,7 @@ Rounds 53 to 83 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 81:** 10 small bugs, no security finding and 12 nits, merged in #760. The growth arrow is placed after the labels have settled, and the gap labels of a waterfall with a target stand clear (`src/core/target-gap.ts`).
 - **Round 82:** 7 small bugs, 1 low security finding and 6 nits, merged in #761. The most visible: the axis title stands on a line of its own over the top number.
 - **Round 83:** 11 bugs, 1 low security finding and 12 nits, merged in #762. The most visible: a waterfall's number wider than its bar stands over the bar (`segmentLabelNode`).
-- **Round 84:** 13 bugs, 2 low security findings and 8 nits, on `claude/hunt-84`. The most visible: sideways line numbers no longer run together (`separateSidewaysLabels`), and a crowded date axis keeps whole dates (`spacedDates`).
+- **Round 84:** 13 bugs, 2 low security findings and 8 nits, on `claude/hunt-84`. The most visible: sideways line numbers no longer run together (`separateSidewaysLabels`), and a crowded date axis keeps whole dates (`spacedNames`).
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open
