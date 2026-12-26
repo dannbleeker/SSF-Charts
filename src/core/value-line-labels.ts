@@ -82,13 +82,18 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
   const lineOf = (l: TextNode) => lines.get(l.name!.replace("-label", ""));
   const onItsLine = labels.filter((l) => l.valign === "middle");
   const strayed = new Map(labels.flatMap((l) => (homeOf(l, lineOf(l)) === undefined ? [] : [[l, l.y] as const])));
-  const struck = (b: Box) => {
-    const ink = paint(b);
-    return covering.some(ink, (m) => overlaps(ink, m.box) && m.hits(ink));
-  };
   const strokes = nodes.filter(
     (n): n is LineNode => n.kind === "line" && /^(?:cagr-line|diff-|callout-tail-)/.test(n.name ?? ""),
   );
+  const struck = (b: Box) => {
+    const ink = paint(b);
+    // A stroke along the number's foot or over its head does not go through its digits.
+    const digits = { ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 };
+    return (
+      covering.some(ink, (m) => overlaps(ink, m.box) && m.hits(ink)) ||
+      strokes.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, digits))
+    );
+  };
   const totals = texts.filter((t) => /^total-\d+$/.test(t.name ?? ""));
   const most = placesFor(labels.length);
   const plated: { label: TextNode; plate: RectNode }[] = [];
@@ -110,9 +115,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
         ? totalUnderLine(totals, label, line, (b, own) => {
             const at = tightBox(own);
             const other = (o: Box) => overlaps(b, o) && !(o.x === at.x && o.y === at.y);
-            return (
-              struck(b) || standing.some(b, other) || strokes.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, b))
-            );
+            return struck(b) || standing.some(b, other);
           })
         : undefined;
     // One that comes back stands in the row of the totals, and is not to read as one line with them ("600 Ø 592").
