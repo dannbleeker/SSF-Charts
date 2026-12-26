@@ -943,6 +943,12 @@ export function titleHeight(cfg: ChartConfig, style: ChartStyle): number {
 /** How far over the plot's top edge the axis title's box starts, in font sizes: a line of its own, clear of the top number. */
 const UNIT_LEAD = 2.1;
 
+/**
+ * UNIT_LEAD for this chart. An upright mekko's columns all reach the plot's top, so its totals stand in the band over the plot, where
+ * a column chart has axis headroom; the title goes one more line up, clear of them.
+ */
+const unitLead = (cfg: ChartConfig) => UNIT_LEAD + (cfg.kind === "mekko" && !cfg.horizontal ? 0.8 : 0);
+
 /** How much taller the axis title's box is than one of a single line: it stands on its bottom line, and the earlier lines rise over that. */
 const unitRise = (cfg: ChartConfig, style: ChartStyle) =>
   extraLinesHeight(lineCount(cfg.valueAxisTitle), style.fontSize * 0.95);
@@ -953,7 +959,7 @@ const unitRise = (cfg: ChartConfig, style: ChartStyle) =>
  */
 function unitRoom(cfg: ChartConfig, style: ChartStyle, decor: Decorations, above: number, plotH: number): number {
   if (!cfg.valueAxisTitle || !decor.valueAxis) return 0;
-  const want = Math.max(0, style.fontSize * UNIT_LEAD + unitRise(cfg, style) - above);
+  const want = Math.max(0, style.fontSize * unitLead(cfg) + unitRise(cfg, style) - above);
   return plotH - want >= cfg.height / 2 ? want : 0;
 }
 
@@ -1895,7 +1901,7 @@ export function chromeNodes(
      * and the two frames) rather than the arithmetic, which is why it survives
      * them and would still catch a rule that reached further.
      */
-    const over = frame.y - fs * UNIT_LEAD;
+    const over = frame.y - fs * unitLead(cfg);
     // A plot too low to give the line up keeps the unit close to it, off the title.
     const rise = unitRise(cfg, style);
     const bandTop = over - rise >= titleHeight(cfg, style) - 0.01 ? over : Math.max(0, frame.y - fs * 1.5);
