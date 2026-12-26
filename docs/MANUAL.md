@@ -553,7 +553,7 @@ a 100% column) is not in the panel, and a group none of whose controls apply is 
 shown. The same fields in JSON are accepted and kept, and are ignored by those
 kinds. Controls that need the right data to show a difference stay: the number
 formats on a violin or candlestick (they print numbers once the value axis is on), a
-grouped box plot's Series labels, a glyph tile map's, a clustered combo's log scale.
+grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a clustered combo's log scale.
 
 - **Toggles**: Segment labels (a column or bar segment too small for its label
   hides it; a line's point labels are never hidden for size: they keep their size and
@@ -576,7 +576,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   sunburst) name them through **Label content**; the pane does not offer the box there. A sunburst whose categories are grouped (`Group | Item`) prints names and no values, so its **Decimals**, **Suffix** and **Thousands separator** are greyed out with the reason while it is grouped; what you typed in them is kept and works again on flat categories or another kind. **Series
   labels** switches off the series names, headers and legends: the column
   kinds, line, area, Marimekko, butterfly (headers and split legend), combo,
-  radar, waffle, a grouped box plot's group legend and a tile map's glyph
+  radar, waffle, a grouped box plot's group legend, a stacked waterfall's series legend (the total bars have no entry) and a tile map's glyph
   legend; a series with no data at all is named nowhere — not in the gutter, not in a
   legend; kinds that show one series, or none by name, ignore it, and the pane
   does not offer the box there. **Segment

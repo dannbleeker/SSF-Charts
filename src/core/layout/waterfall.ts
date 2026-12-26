@@ -14,10 +14,18 @@ import {
   chromeNodes,
   computeFrame,
   computeFrameHorizontal,
+  horizontalLegendFits,
+  legendRowCount,
+  legendSeriesIndexes,
+  seriesLegendLabels,
+  sidewaysLegendX,
+  titleHeight,
   valueScale,
   type Frame,
+  type ValueScale,
 } from "./frame";
 import { horizontalChrome, sidewaysBaselineNode } from "./column-chrome";
+import { legendRow } from "./column-legend";
 import type { LayoutResult } from "./column";
 import { checkNodeBudget } from "../node-budget";
 
@@ -428,6 +436,46 @@ function levelRules(
   return out;
 }
 
+/**
+ * The plot's frame, and the series names its legend row carries (none when it has none or no room).
+ * A stacked bridge names its series in a row on top; the total bars are one neutral colour and need no entry.
+ * One series, or a Target (taken out of `data` before this), has nothing to tell apart.
+ */
+function waterfallFrame(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  scaleOf: (f: Frame) => ValueScale,
+): { frame: Frame; legendNames: string[] } {
+  const H = !!cfg.horizontal;
+  const fs = style.fontSize;
+  const names = decor.seriesLabels ? seriesLegendLabels(cfg) : [];
+  const roomSideways = H && names.length > 1 && horizontalLegendFits(cfg, style, decor);
+  const frame = H
+    ? computeFrameHorizontal(cfg, style, { ...decor, seriesLabels: roomSideways })
+    : computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf).frame;
+  if (H) return { frame, legendNames: roomSideways ? names : [] };
+  // Upright, the rows are taken off the top of the plot, and only while they leave it most of its height.
+  const band = legendRowCount(names, fs, sidewaysLegendX(cfg, style, frame.x), cfg.width - 4) * fs * 1.6 + 4;
+  if (names.length < 2 || band > frame.h / 3) return { frame, legendNames: [] };
+  return { frame: { ...frame, y: frame.y + band, h: frame.h - band }, legendNames: names };
+}
+
+/** The legend row of `waterfallFrame`'s names, each keyed with the colour its series' segments are drawn in. */
+function legendNodes(cfg: ChartConfig, style: ChartStyle, frame: Frame, names: string[]): SceneNode[] {
+  const kept = legendSeriesIndexes(cfg);
+  return names.length
+    ? legendRow(cfg, style, sidewaysLegendX(cfg, style, frame.x), titleHeight(cfg, style) + 2, {
+        maxX: cfg.width - 4,
+        entries: names.map((label, k) => ({
+          label,
+          color: seriesColor(style, kept[k], cfg.data.series[kept[k]].color),
+          name: `legend-${k}`,
+        })),
+      })
+    : [];
+}
+
 export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
   const n = data.categories.length;
@@ -455,11 +503,9 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
       undefined,
       tickStepFloor(cfg.numberFormat),
     );
-  const frame = H
-    ? computeFrameHorizontal(cfg, style, { ...decor, seriesLabels: false })
-    : computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf).frame;
-  const scale = scaleOf(frame);
   const fs = style.fontSize;
+  const { frame, legendNames } = waterfallFrame(cfg, style, decor, scaleOf);
+  const scale = scaleOf(frame);
 
   // Category slots along x (vertical) or y (horizontal); value axis the other way.
   const catStart = H ? frame.y : frame.x;
@@ -479,6 +525,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
   const nodes: SceneNode[] = H
     ? horizontalChrome(cfg, style, { ...decor, seriesLabels: false }, frame, centers, scale, qOf)
     : chromeNodes(cfg, style, decor, frame, centers, scale);
+  pushAll(nodes, legendNodes(cfg, style, frame, legendNames));
   const zeroQ = qOf(0);
   const y0 = H ? frame.x + zeroQ : frame.y + frame.h - zeroQ;
   // The bridge's opening column rises from the zero baseline, so it reads as a

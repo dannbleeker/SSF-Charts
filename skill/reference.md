@@ -259,7 +259,7 @@ weekend shading), months, or quarters by span automatically.
 categories drawn from the baseline to the running total (think-cell's `e`); at
 index 0 there is nothing to sum, so a value given there is the opening level,
 drawn as a total column of that value.
-Multiple series → stacked waterfall (contributions stack per column).
+Multiple series → stacked waterfall (contributions stack per column); a legend row on top names the series (the total bars have no entry) unless `decorations.seriesLabels` is false.
 
 **Clustered-stacked**: give series `stack: 0`, `stack: 1`, … — same index
 stacks together; different indices sit side by side per category. The axis,
