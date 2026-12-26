@@ -392,3 +392,15 @@ describe("a sideways boxplot still draws its value bands", () => {
     expect(turned!.w).toBeLessThan(plot.w);
   });
 });
+
+describe("a box plot with one reading in a category", () => {
+  it("draws the reading, so a sheet of one row is not an empty chart", () => {
+    const s = buildChart({
+      kind: "boxplot",
+      width: 480,
+      height: 300,
+      data: { categories: ["A", "B", "C"], series: [{ name: "Obs 1", values: [10, 20, 30] }] },
+    } as ChartConfig);
+    expect(s.nodes.filter((n) => /^median-\d/.test(n.name ?? ""))).toHaveLength(3);
+  });
+});

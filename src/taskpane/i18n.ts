@@ -353,6 +353,7 @@ export const EN = {
     "“{name}” was already deleted, so there is nothing to delete.",
   "Pick one of your saved templates first, then press Delete.":
     "Pick one of your saved templates first, then press Delete.",
+  "A template needs a name.": "A template needs a name.",
   "You have not saved any templates, so there is nothing to delete.":
     "You have not saved any templates, so there is nothing to delete.",
   "Imported style removed — charts now use {now}.": "Imported style removed — charts now use {now}.",

@@ -149,7 +149,12 @@ function askTemplateName(suggested: string): Promise<string | null> {
       }, [$("template-save"), $("template-list")]);
       resolve(value);
     };
-    const onOk = () => done(input.value.trim() || null);
+    const onOk = () => {
+      const name = input.value.trim();
+      if (name) return done(name);
+      note("A template needs a name.", "err");
+      input.focus();
+    };
     const onCancel = () => done(null);
     // Enter and Escape both answer, because a text box that only takes the
     // mouse is a worse dialog than the native one this replaces.

@@ -24,4 +24,14 @@ describe("Save as template pressed while the name row is open", () => {
     expect(note).toContain("Saved template");
     expect(note).not.toContain("Replaced");
   });
+
+  it("an empty name is asked for again, not taken for a Cancel", async () => {
+    $("template-save").click();
+    $<HTMLInputElement>("template-name").value = "  ";
+    $("template-name-ok").click();
+    await sleep(30);
+    expect($("template-name-row").hidden).toBe(false);
+    expect($("host-note").textContent).toBe("A template needs a name.");
+    $("template-name-cancel").click();
+  });
 });

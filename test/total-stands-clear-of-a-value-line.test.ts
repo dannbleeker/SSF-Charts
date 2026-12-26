@@ -117,3 +117,26 @@ describe("a total and the dotted level of a difference arrow", () => {
     expect(inBar.y1).toBeLessThanOrEqual(seg.y + seg.h);
   });
 });
+
+describe("a waterfall's and a line's own numbers", () => {
+  it.each([
+    ["waterfall", [62, -8, 6, 5, -2, 63], [60, 66]],
+    ["waterfall", [100, 40, -25, -18, -6, 91], [50, 120]],
+    ["line", [48, 52, 55, 61, 66], [56]],
+  ] as const)("step off a value line: %s %j", (kind, values, at) => {
+    const s = buildChart({
+      kind,
+      width: 480,
+      height: 300,
+      title: "T",
+      data: { categories: values.map((_, i) => `C${i}`), series: [{ name: "A", values: [...values] }] },
+      ...(kind === "waterfall" ? { waterfall: { totalIndices: [0, values.length - 1] } } : {}),
+      decorations: { segmentLabels: true, valueLines: at.map((value) => ({ mode: "value" as const, value })) },
+    });
+    const lines = s.nodes.filter((n): n is LineNode => n.kind === "line" && /^value-line-\d+$/.test(n.name ?? ""));
+    const labels = s.nodes.filter((n): n is TextNode => n.kind === "text" && /^label-/.test(n.name ?? ""));
+    expect(lines).toHaveLength(at.length);
+    expect(labels).toHaveLength(values.length);
+    for (const l of labels) for (const v of lines) expect(v.y1 > inkOf(l).y0 && v.y1 < inkOf(l).y1, l.text).toBe(false);
+  });
+});

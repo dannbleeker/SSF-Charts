@@ -758,7 +758,11 @@ export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: Ch
       : style.fontSize * 0.8;
   // A 100% column reaches the plot ceiling, so unlike every other stack it has no free axis above it for the CAGR arrow
   // (lifted 1.6 em, then its caption 1.25 em) and a difference arrow's extra lift: the band pays for them.
-  const arrows = cfg.kind === "stacked100" && !cfg.horizontal && decor.cagr;
+  // So does a Mekko, where no title's row is above it.
+  const arrows =
+    (cfg.kind === "stacked100" || (cfg.kind === "mekko" && !cfg.title && !decor.difference)) &&
+    !cfg.horizontal &&
+    decor.cagr;
   // A line's CAGR arrow also stands clear of the point labels over its two ends.
   const labelled = cfg.kind === "line" && !cfg.horizontal && decor.cagr && decor.segmentLabels;
   // A Mekko's difference caption (no arrow is drawn) stands over its column's total: an untitled chart has no row above the

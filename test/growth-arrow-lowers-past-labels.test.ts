@@ -180,3 +180,42 @@ describe("the plot makes room for the growth arrow", () => {
     );
   });
 });
+
+describe("room for an arrow that is not there, or that a Mekko has no title's row for", () => {
+  it("a combo's growth on a line with its own axis draws no arrow and keeps its plot", () => {
+    const top = (cagr: boolean) => {
+      const s = buildChart({
+        kind: "combo",
+        width: 480,
+        height: 300,
+        title: "T",
+        secondaryAxis: true,
+        combo: { lineSeries: [1] },
+        data: {
+          categories: Array.from({ length: 6 }, (_, i) => `M${i}`),
+          series: [
+            { name: "a", values: [62, 58, 150, 92, 81, 104] },
+            { name: "b", values: [2, 3, 6, 5, 6, 8] },
+          ],
+        },
+        decorations: { totals: true, ...(cagr ? { cagr: { from: 0, to: 5, series: 1 } } : {}) },
+      } as ChartConfig);
+      expect(s.nodes.some((n) => n.name === "cagr-line")).toBe(false);
+      return (s.nodes.find((n) => n.name === "seg-0-2") as { y: number }).y;
+    };
+    expect(top(true)).toBeCloseTo(top(false), 5);
+  });
+
+  it("an untitled Mekko's caption stands clear over its arrow", () => {
+    const s = buildChart({
+      kind: "mekko",
+      width: 480,
+      height: 300,
+      data: { categories: ["A", "B", "C"], series: [{ name: "x", values: [84, 110, 70] }] },
+      decorations: { cagr: { from: 0, to: 2 } },
+    } as ChartConfig);
+    const line = s.nodes.find((n) => n.name === "cagr-line") as LineNode;
+    const cap = s.nodes.find((n) => n.name === "cagr-label") as { y: number; h: number };
+    expect(cap.y + cap.h).toBeLessThanOrEqual(Math.min(line.y1, line.y2));
+  });
+});

@@ -1306,8 +1306,8 @@ function stepBeside(
 /**
  * A column total a value line (the mean, a target) or a difference arrow's dotted level crosses is read through the line. It moves up to stand just over
  * the line when that place is clear of other text and on the canvas, and stays where it is when there is none. It never
- * lands on a line, arrowhead or box it does not already touch where it stands. A segment's own number steps over or under
- * the line, whichever is nearer, inside its segment.
+ * lands on a line, arrowhead or box it does not already touch where it stands. A value's own number (in a segment, at a
+ * waterfall's bar, at a line's point) steps over or under the line, whichever is nearer; one inside its bar stays inside it.
  */
 export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
   const lines = nodes.filter(
@@ -1342,18 +1342,22 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
   });
   const shapeHash = new BoxHash<(typeof shapes)[number]>(gridCellRobust(shapes.map((x) => x.box)));
   for (const x of shapes) shapeHash.insert(x.box, x);
-  const segments = new Map(
-    nodes.flatMap((n) => (n.kind === "rect" && n.name?.startsWith("seg-") ? [[n.name.slice(4), n] as const] : [])),
+  const bars = new Map(
+    nodes.flatMap((n) =>
+      n.kind === "rect" && /^(seg|bar)-/.test(n.name ?? "") ? [[n.name!.slice(4), n] as const] : [],
+    ),
   );
   for (const t of texts) {
-    const seg = t.name?.startsWith("label-") ? segments.get(t.name.slice(6)) : undefined;
-    if (!seg && !/^total-\d+$/.test(t.name ?? "")) continue;
+    const own = /^label-(\d.*)$/.exec(t.name ?? "")?.[1];
+    if (!own && !/^total-\d+$/.test(t.name ?? "")) continue;
     const box = tightBox(t);
+    const bar = own ? bars.get(own) : undefined;
+    const seg = bar && box.y >= bar.y && box.y + box.h <= bar.y + bar.h ? bar : undefined;
     const line = lines.find((l) => l.y1 > box.y && l.y1 < box.y + box.h && l.x1 < box.x + box.w && l.x2 > box.x);
     if (!line) continue;
     const over = line.y1 - 2 - (box.y + box.h);
     const under = line.y1 + 2 - box.y;
-    const steps = seg ? [over, under].sort((p, q) => Math.abs(p) - Math.abs(q)) : [over];
+    const steps = own ? [over, under].sort((p, q) => Math.abs(p) - Math.abs(q)) : [over];
     const dy = steps.find((step) => {
       const moved = { ...box, y: box.y + step };
       if (seg ? moved.y < seg.y || moved.y + moved.h > seg.y + seg.h : moved.y < 0) return false;
