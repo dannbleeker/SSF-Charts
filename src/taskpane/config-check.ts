@@ -132,8 +132,9 @@ function fewDecorations(decor: object): object {
   for (const [k, v] of Object.entries(decor)) {
     if (!Array.isArray(v)) out[k] = fewFields(v);
     else {
-      // Empty entries do not count, as they do not for the engine.
-      const entries = v.length > MAX_DECORATION_ITEMS ? v.filter((e) => e != null) : v;
+      // Entries that are no object do not count, as they do not for the engine.
+      const entries =
+        v.length > MAX_DECORATION_ITEMS ? v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) : v;
       const kept = entries.slice(0, MAX_DECORATION_ITEMS).map((e: unknown) => fewFields(e));
       if (kept.length < v.length || kept.some((e, i) => e !== v[i])) out[k] = kept;
     }
