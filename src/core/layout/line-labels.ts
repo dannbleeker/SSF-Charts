@@ -1,4 +1,4 @@
-import type { SceneNode, TextNode } from "../scene";
+import type { RectNode, SceneNode, TextNode } from "../scene";
 import { textWidth } from "../scene";
 import { movedPointLabels, tightBox } from "../collide";
 
@@ -234,5 +234,65 @@ export function separateSidewaysLabels(
     let k = 0;
     for (const n of nodes) if (!dropped.has(n)) nodes[k++] = n;
     nodes.length = k;
+  }
+}
+
+/** The clear gap kept between a column's number and a mark of the line. */
+const MARK_GAP = 1.5;
+
+/**
+ * A combo line's mark stands where its value puts it, which can be the middle of a column's own number ("60" under the marker).
+ * That number slides along its segment, to the left of the mark or else to its right, to the first place that is inside the
+ * segment and clear of every mark and every line number of its category. A segment too narrow for either keeps its place.
+ * Upright the line's number hangs above its mark and sideways it stands to the right, so the left is the free side in both.
+ */
+export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean): void {
+  const byCategory = new Map<string, { marks: Box[]; numbers: TextNode[] }>();
+  const segments = new Map<string, RectNode>();
+  const columnLabels: TextNode[] = [];
+  const entry = (c: string) => {
+    let e = byCategory.get(c);
+    if (!e) byCategory.set(c, (e = { marks: [], numbers: [] }));
+    return e;
+  };
+  for (const n of nodes) {
+    const name = n.name ?? "";
+    if (n.kind === "rect") {
+      const mark = /^combo-marker-\d+-(\d+)$/.exec(name);
+      if (mark) entry(mark[1]).marks.push({ x: n.x, y: n.y, w: n.w, h: n.h });
+      else if (/^seg-\d+-\d+$/.test(name)) segments.set(name.slice(4), n);
+    } else if (n.kind === "text" && n.text) {
+      const number = /^combo-label-\d+-(\d+)$/.exec(name);
+      if (number) entry(number[1]).numbers.push(n);
+      else if (/^label-\d+-\d+$/.test(name)) columnLabels.push(n);
+    }
+  }
+  if (!byCategory.size) return;
+  for (const label of columnLabels) {
+    const key = label.name!.slice(6);
+    const here = byCategory.get(key.slice(key.indexOf("-") + 1));
+    const seg = segments.get(key);
+    if (!here || !seg) continue;
+    const home = tightBox(label);
+    const near = (b: Box, m: Box) =>
+      overlap(b, { x: m.x - MARK_GAP, y: m.y - MARK_GAP, w: m.w + 2 * MARK_GAP, h: m.h + 2 * MARK_GAP });
+    const struck = here.marks.filter((m) => near(home, m));
+    if (!struck.length) continue;
+    // Upright the line's number hangs over its mark and climbs away from what stands beside it afterwards.
+    const numbers = sideways ? here.numbers.map(tightBox) : [];
+    const clear = (b: Box) =>
+      b.x >= seg.x &&
+      b.x + b.w <= seg.x + seg.w &&
+      !here.marks.some((m) => near(b, m)) &&
+      !numbers.some((o) => overlap(b, o));
+    for (const m of struck) {
+      const left = m.x - MARK_GAP - AIR - home.w;
+      const right = m.x + m.w + MARK_GAP + AIR;
+      const spot = [left, right].map((x) => ({ ...home, x })).find(clear);
+      if (spot) {
+        label.x += spot.x - home.x;
+        break;
+      }
+    }
   }
 }
