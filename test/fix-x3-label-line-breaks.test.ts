@@ -230,32 +230,36 @@ describe("the upright value axis", () => {
     });
   });
 
-  it("keeps the unit's last line where a one-line unit sits and lets the rest rise", () => {
-    // Totals band above the plot, a title above that: room for the lines to rise.
-    const unit = (valueAxisTitle: string): TextNode | undefined =>
-      buildChart(clustered({ valueAxisTitle, decorations: { valueAxis: true, totals: true, seriesLabels: false } }))
-        .nodes.filter((n): n is TextNode => n.kind === "text")
-        .find((n) => n.name === "value-axis-title");
-    const flat = unit("EUR m");
-    const broken = unit("Revenue\nEUR m");
+  it("keeps the unit's last line as near the top number as a one-line unit and lets the rest rise", () => {
+    const drawn = (valueAxisTitle: string) => {
+      const texts = buildChart(
+        clustered({ valueAxisTitle, decorations: { valueAxis: true, totals: true, seriesLabels: false } }),
+      ).nodes.filter((n): n is TextNode => n.kind === "text");
+      const top = Math.min(...texts.filter((n) => n.name === "value-axis").map((n) => n.y));
+      const unit = texts.find((n) => n.name === "value-axis-title");
+      return unit && { ...unit, y: unit.y - top };
+    };
+    const flat = drawn("EUR m");
+    const broken = drawn("Revenue\nEUR m");
     expect(flat, "the one-line unit is missing").toBeTruthy();
     expect(broken, "the two-line unit was dropped").toBeTruthy();
     const rise = flat!.fontSize * LINE_PITCH;
     expect(broken!.h - flat!.h).toBeCloseTo(rise, 9);
-    // Bottom-anchored: the bottom edge, and so the last line, has not moved.
+    // Bottom-anchored: the bottom edge, and so the last line, stands where it did over the top number.
     expect(broken!.y + broken!.h).toBeCloseTo(flat!.y + flat!.h, 9);
     expect(broken!.y).toBeCloseTo(flat!.y - rise, 9);
   });
 
-  it("drops a unit whose raised lines would leave the chart, rather than printing above it", () => {
-    // No title and no totals band: the unit already starts at the top edge.
+  it("gives a two-line unit room under the chart's top edge, and drops it where there is none", () => {
+    // No title and no totals band: a one-line unit already starts at the top edge.
     const bare = clustered({ valueAxisTitle: "Revenue\nEUR m", decorations: { valueAxis: true, seriesLabels: false } });
     bare.title = undefined;
     const unit = (cfg: ChartConfig) =>
       buildChart(cfg).nodes.find((n) => n.kind === "text" && n.name === "value-axis-title") as TextNode | undefined;
-    // Its first line would start 7pt above the chart (bandTop 0, ink top -7.4).
-    expect(unit(bare), "a unit drawn above the chart").toBeUndefined();
-    // The same unit on ONE line is untouched: only the lines it cannot hold go.
+    expect(unit(bare), "the two-line unit was dropped").toBeTruthy();
+    expect(unit(bare)!.y, "a unit drawn above the chart").toBeGreaterThanOrEqual(0);
+    expect(unit({ ...bare, height: 60 }), "a unit on a chart too low for it").toBeUndefined();
+    // The same unit on one line.
     const oneLine = clustered({ valueAxisTitle: "Revenue EUR m", decorations: bare.decorations });
     oneLine.title = undefined;
     expect(unit(oneLine), "the one-line unit was dropped too").toBeTruthy();
