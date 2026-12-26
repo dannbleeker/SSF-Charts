@@ -397,7 +397,7 @@ function degeneratePolygon(n: SceneNode): boolean {
  */
 function allNumbersFinite(n: SceneNode): boolean {
   for (const v of Object.values(n)) if (typeof v === "number" && !Number.isFinite(v)) return false;
-  if (n.kind === "polygon") return (n.points ?? []).every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+  if (n.kind === "polygon") return (n.points ?? []).every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y));
   return n.kind !== "line" || !Array.isArray(n.dash) || n.dash.every((d) => Number.isFinite(d));
 }
 
