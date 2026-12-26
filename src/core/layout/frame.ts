@@ -1651,7 +1651,7 @@ function spacedNames(
     out.push({
       kind: "text",
       x: x - w / 2 - 1,
-      y: y + style.fontSize - fs,
+      y: under ? y + style.fontSize * 0.3 : y,
       w: w + 2,
       h: fs * 1.4,
       text: name,
