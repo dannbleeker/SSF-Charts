@@ -652,7 +652,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
           color: nameInk,
           align,
           valign: "middle",
-          name: `bump-label-${side}-${si}`,
+          name: side === "l" ? `bump-label-l-${si}` : `bump-label-r-${si}`,
         });
   });
 
