@@ -762,13 +762,15 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
-- **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it reads against the background (3:1 or more), and use the chart's text colour where it does not, as a purple or a yellow does on a dark or a white canvas.
+- **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
   so categories run down the left and values extend to the right. Every line
   decoration rotates with it — forecast styling, stepped, smooth, the
   plan-vs-actual ribbon, gap bridging and per-point highlights — and so do the
   `Band low`/`Band high` confidence ribbon and the date-proportional category
-  spacing. (`logScale` is ignored sideways, as on horizontal columns.)
+  spacing. (`logScale` is ignored sideways, as on horizontal columns.) Where two
+  lines' values are closer than their numbers are wide, a number goes to the other
+  side of its mark, and is left out where neither side is clear.
 - **Critical path** (`decorations.criticalPath` on Gantt): red-outlines the
   longest chain of `After`-dependent tasks — the tasks that drive the finish
   date — and draws its dependency arrows thicker in red.

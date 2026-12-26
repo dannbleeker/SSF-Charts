@@ -39,12 +39,12 @@ const MAX_PLACE_TESTS = 15_000_000;
 /** The gap of the last four candidates: a label's box is a line and a half tall, so its ink stands clear of a mark with less. */
 const SNUG = 0.5;
 
-/** Candidate offsets: E, W, N, S, NE, NW, SE, SW of the anchor, and E, W, N, S again closer in. */
-function candidates(req: LabelRequest, pad: number): Box[] {
+/** Candidate offsets: E, W, N, S, NE, NW, SE, SW of the anchor, and with `snug` E, W, N, S again closer in. */
+function candidates(req: LabelRequest, pad: number, snug: boolean): Box[] {
   const { cx, cy, r, w, h } = req;
   const d = r + pad;
   const s = r + Math.min(pad, SNUG);
-  return [
+  const all = [
     { x: cx + d, y: cy - h / 2, w, h },
     { x: cx - d - w, y: cy - h / 2, w, h },
     { x: cx - w / 2, y: cy - d - h, w, h },
@@ -58,15 +58,22 @@ function candidates(req: LabelRequest, pad: number): Box[] {
     { x: cx - w / 2, y: cy - s - h, w, h },
     { x: cx - w / 2, y: cy + s, w, h },
   ];
+  return snug ? all : all.slice(0, 8);
 }
 
 /**
  * Place labels greedily. `bounds` clips candidates to the plot; `obstacles`
  * are boxes that must stay clear (e.g. all markers). Returns only the labels
  * that found a spot — the rest are hidden, as think-cell does when a chart
- * gets too dense.
+ * gets too dense. `snug` also tries places closer to the mark, to keep a label off what it should not cover.
  */
-export function placeLabels(requests: LabelRequest[], bounds: Box, obstacles: Box[] = [], pad = 2): PlacedLabel[] {
+export function placeLabels(
+  requests: LabelRequest[],
+  bounds: Box,
+  obstacles: Box[] = [],
+  pad = 2,
+  snug = false,
+): PlacedLabel[] {
   const placed: PlacedLabel[] = [];
   // Spatial hash over the taken boxes so a dense scatter's candidate test stays
   // near-linear instead of scanning every placed label/marker (the old
@@ -78,7 +85,7 @@ export function placeLabels(requests: LabelRequest[], bounds: Box, obstacles: Bo
   let left = MAX_PLACE_TESTS;
   requests.forEach((req, index) => {
     if (left < 0) return;
-    const options = candidates(req, pad);
+    const options = candidates(req, pad, snug);
     for (let slot = 0; slot < options.length; slot++) {
       const box = options[slot];
       if (

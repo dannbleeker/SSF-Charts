@@ -1912,7 +1912,7 @@ function pointLabelNodes(
   const tickBoxes: Box[] = nodes
     .filter((n): n is TextNode => n.kind === "text" && /^([xy]-axis$|quadrant-label-)/.test(n.name ?? "") && !!n.text)
     .map(tightBox);
-  const firstPass = placeLabels(reqs, band, [...markerBoxes, ...tickBoxes]);
+  const firstPass = placeLabels(reqs, band, [...markerBoxes, ...tickBoxes], 2, true);
   const dodged = new Set(firstPass.map((p) => p.index));
   const restIndex: number[] = [];
   const rest: LabelRequest[] = [];

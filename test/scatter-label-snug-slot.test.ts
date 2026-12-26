@@ -77,6 +77,8 @@ describe("point labels of a bubble chart with quadrants", () => {
       { x: 40, y: 109, w: 30, h: 17 },
       { x: 75, y: 127.6, w: 50, h: 12 },
     ];
-    expect(placeLabels([req], bounds, shut).map((p) => p.slot)).toEqual([11]);
+    expect(placeLabels([req], bounds, shut, 2, true).map((p) => p.slot)).toEqual([11]);
+    // The last-resort pass does not: there a closer slot only covers another axis number.
+    expect(placeLabels([req], bounds, shut)).toEqual([]);
   });
 });

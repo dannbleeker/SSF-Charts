@@ -554,14 +554,18 @@ export function contrastRatio(a: string, b: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-/** The least contrast a series colour needs against the canvas to be used as the colour of TEXT on it (WCAG's large-text floor). */
-export const TEXT_CONTRAST = 3;
+/**
+ * The least contrast a series colour needs against the canvas to be the colour of a NAME on it. Under the 3:1 that WCAG asks of large
+ * text, on purpose: the palette's own green and yellow are 2.8:1 and 2.2:1 on white, and at 3:1 half of an ordinary chart's names
+ * lose the colour that ties them to their line.
+ */
+const NAME_CONTRAST = 2;
 
 /**
  * A series colour as the ink of a name or number written straight on the canvas: the colour itself while it reads there
- * (3:1 or more), else `fallback`, the chart's own text colour. A palette is picked for marks, and on a dark canvas
- * `#4a3aa7` (1.9:1) and `#008300` (3.3:1) sit near the background; a yellow on white is no better.
+ * (`NAME_CONTRAST`), else `fallback`, the chart's own text colour. A palette is picked for marks: on a dark canvas
+ * `#4a3aa7` is 1.9:1, and `#ffd400` on white 1.4:1.
  */
 export function inkOnCanvas(color: string, background: string, fallback: string): string {
-  return contrastRatio(color, background) >= TEXT_CONTRAST ? color : fallback;
+  return contrastRatio(color, background) >= NAME_CONTRAST ? color : fallback;
 }

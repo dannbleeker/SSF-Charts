@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761 and #762.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762 and #763.
 
 ## Rules
 
@@ -50,3 +50,4 @@ How many issues each review round found, counted the same way every time. Source
 | 81 | 10 | none | 12 | 88 | none | Three were the growth arrow and its text, which labels moved onto after it was placed; it is now placed last. Two were Excel hours, one a chart grouped by a call PowerPoint answered too late. |
 | 82 | 7 | 1 low | 6 | 75 | 1 | Six bugs were a text standing on another text, a line or a column, the axis title on its top number the most visible. The security item is reading a very large deck whole for its slide size. Deferred: a waterfall's hatched gap covers the bar under it, a judgement call in `BACKLOG.md` §3. |
 | 83 | 11 | 1 low | 12 | 82 | 0 | The most visible bug: in a waterfall with many bars, white numbers wider than their bars ran out over the white slide. Six more were captions and labels on top of something, three were in what the pane says or does. The security item is a number suffix of thousands of characters. |
+| 84 | 13 | 2 low | 8 | 67 | 0 | Ten bugs were a name or number on top of something, cut off, missing or too faint; two were undo and Same scale notes in the pane, one a formula reference. The security items are in the skill's scripts: a deck check that a hostile slide could keep busy for a minute, and a wrong key printed at full length. |

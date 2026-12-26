@@ -268,7 +268,7 @@ exports[`SVG snapshots > sample butterfly 1`] = `
 <desc>butterfly chart. 2 data series: Women, Men. 5 categories: &lt;30, 30–39, 40–49, 50–59 and 1 more.</desc>
 <text x="0" y="12" font-size="12" fill="#0b0b0b" text-anchor="start" font-weight="600" data-name="title">Headcount by age band</text>
 <text x="127.25" y="33.6" font-size="10" fill="#2a78d6" text-anchor="middle" font-weight="600" data-name="header-0">Women</text>
-<text x="352.75" y="33.6" font-size="10" fill="#0b0b0b" text-anchor="middle" font-weight="600" data-name="header-1">Men</text>
+<text x="352.75" y="33.6" font-size="10" fill="#1baf7a" text-anchor="middle" font-weight="600" data-name="header-1">Men</text>
 <text x="240" y="69.2" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-0">&lt;30</text>
 <rect x="122.59" y="48.53" width="97.91" height="34.13" fill="#2a78d6" data-name="seg-0-0"/>
 <text x="171.54" y="69.2" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-0-0">420</text>
