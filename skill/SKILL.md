@@ -57,7 +57,7 @@ A title, footnote, category or series name that is an object or a list (`{"title
 
 **`render` (per config, optional):** `"shapes"` (default) inserts native,
 editable PowerPoint shapes — the think-cell pattern. `"image"` rasterises the
-scene into one picture object; the chart stays visible on the slide but is no
+scene into one picture object (any other value draws shapes); the chart stays visible on the slide but is no
 longer editable in PowerPoint. Reach for `"image"` only on the densest kinds
 (area, violin, sunburst, tile-map, waffle) when a shapes-mode render would
 push the deck past the PowerPoint-web shape wall — a picture sidesteps the

@@ -90,6 +90,7 @@ const {
   PREBUILD_ESTIMATE,
   drawsNoMarks,
   noMarksReason,
+  tilemapGrid,
   tilemapUnmatched,
   CHART_KINDS,
   parseDateToken,
@@ -110,6 +111,7 @@ for (const [name, fn] of Object.entries({
   PREBUILD_ESTIMATE,
   drawsNoMarks,
   noMarksReason,
+  tilemapGrid,
   tilemapUnmatched,
   parseDateToken,
 })) {
@@ -207,15 +209,7 @@ if (!/\.pptx$/i.test(output) && statSync(output, { throwIfNoEntry: false })?.isF
 
 let raw;
 try {
-  // A UTF-8 byte-order mark is stripped first. Windows PowerShell 5.1's
-  // `Set-Content -Encoding UTF8` and Notepad's "UTF-8 with BOM" both write one,
-  // `readFileSync(…, "utf8")` keeps it, and JSON.parse then refuses the file with
-  // "Unexpected token '<U+FEFF>'" — an invisible character, so nothing in the
-  // message says what is wrong with a config that looks fine in every editor.
-  // Tested by code point: an invisible character spelled out in a regex literal
-  // is the same trap in this file.
-  const text = readFileSync(input, "utf8");
-  raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  raw = JSON.parse(configText(readFileSync(input)));
 } catch (err) {
   console.error(`couldn't read/parse ${plain(input)}: ${plain(err?.message ?? err)}`);
   process.exit(1);
@@ -294,11 +288,19 @@ function plain(text) {
     (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
   );
 }
+/** A config file as text, without its byte-order mark: UTF-8, or the UTF-16 that Windows PowerShell 5.1's `>` writes. */
+function configText(bytes) {
+  const mark = bytes[0] * 256 + bytes[1];
+  const wide = mark === 0xfffe ? "utf-16le" : mark === 0xfeff ? "utf-16be" : null;
+  return new TextDecoder(wide ?? "utf-8").decode(bytes);
+}
+
 /** A value from the input, quoted as JSON and cut to `max` characters, for a note. */
 function quoted(value, max = Infinity) {
+  const text = JSON.stringify(value);
+  if (!(text?.length > max)) return plain(text);
   // Not cut in the middle of an emoji.
-  const text = JSON.stringify(value)?.slice(0, max);
-  return plain(text?.replace(/[\uD800-\uDBFF]$/, ""));
+  return `${plain(text.slice(0, max).replace(/[\uD800-\uDBFF]$/, ""))}…`;
 }
 
 /**
@@ -559,8 +561,7 @@ function tilemapProblem(cfg) {
     europe: "ISO country code (UK and EL work)",
     world: "region (NA, LATAM, EU, MEA, SSA, CIS, SA, EA, SEA, OCE)",
   };
-  const known = Object.keys(named).includes(cfg.map);
-  const by = known ? named[cfg.map] : 'US postal or ISO country code, or with "map": "world" by region';
+  const by = named[tilemapGrid(cfg)];
   return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by ${by}`;
 }
 

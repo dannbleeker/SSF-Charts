@@ -507,7 +507,7 @@ translucent polygons; keep 5–10 spokes and ≤3 series. With no `scale` the ri
 follow the data from zero (or from the lowest negative value) up. **Heatmap**: series =
 rows, categories = columns; one global colour scale (diverging through white
 when the data spans zero). **Tilemap**: categories = region codes (US postal,
-ISO-2 for eu/europe, `UK` and `EL` read as GB and GR, or NA/LATAM/EU/MEA/SSA/CIS/SA/EA/SEA/OCE for world) —
+ISO-2 for eu/europe, `EL` read as GR and `UK` as GB, which has a tile on `europe` only, or NA/LATAM/EU/MEA/SSA/CIS/SA/EA/SEA/OCE for world) —
 `us`, `eu` and `europe` are auto-detected from the codes when at least 90% of
 them match one layout, or pinned with `map:`. **`world` is never
 auto-detected** (its macro codes collide with ISO-2): always set

@@ -62,7 +62,7 @@ describe("tile map codes", () => {
 
 const LIB = "dist-lib/ssf-charts.js";
 beforeAll(() => {
-  if (existsSync(LIB) && readFileSync(LIB, "utf8").includes("tilemapUnmatched")) return;
+  if (existsSync(LIB) && readFileSync(LIB, "utf8").includes("tilemapGrid")) return;
   const r = spawnSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--config", "vite.config.lib.ts"], {
     encoding: "utf8",
   });
@@ -103,6 +103,25 @@ describe.each(SCRIPTS)("%s", (_name, script, out) => {
     const us = run("us", map(["CA", "XX"], { map: "us" })).stderr;
     expect(us).toContain("by US postal code");
     expect(us).not.toContain("UK");
+  });
+
+  it("names the codes of the grid that is drawn, where the codes overrule the map that was set", () => {
+    const r = run("other", map(["TX", "NY", "WA", "OH", "FL", "TN", "WY", "NV", "AZ", "OR", "ZZ"], { map: "europe" }));
+    expect(r.stderr).toContain('"ZZ" — tiles are named by US postal code');
+  });
+
+  it.each(["utf-16le", "utf-16be", "utf-8"])("reads a config saved as %s with a byte-order mark", (code) => {
+    const file = join(dir, `${code}.json`);
+    const wide = Buffer.from("\ufeff" + JSON.stringify(map(["DE", "Østrig"])), code === "utf-8" ? "utf8" : "utf16le");
+    writeFileSync(file, code === "utf-16be" ? wide.swap16() : wide);
+    const r = spawnSync(process.execPath, [script, file, out(code)], { encoding: "utf8", cwd: process.cwd() });
+    expect(r.stderr).toContain('"Østrig"');
+    expect(r.status).toBe(0);
+  });
+
+  it("marks a value it cuts short", () => {
+    const r = run("cut", { ...map(["DE"]), kind: { name: "clustered chart of the quarterly sales" } } as never);
+    expect(r.stderr).toContain('{"name":"clustered chart of the quarterl… — known kinds');
   });
 
   it("says nothing of a map that is fully matched, UK and EL included", () => {
