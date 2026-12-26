@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
-import { overlaps, tightBox } from "../src/core/collide";
+import { tightBox, type Box } from "../src/core/collide";
 import type { EllipseNode, RectNode, SceneNode, TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 
@@ -30,9 +31,10 @@ const bubbles = (): ChartConfig =>
   }) as ChartConfig;
 
 const marksOf = (nodes: SceneNode[]) =>
-  nodes
-    .filter((n): n is EllipseNode => n.kind === "ellipse" && /^point-\d+$/.test(n.name ?? ""))
-    .map((n) => ({ x: n.cx - n.rx, y: n.cy - n.ry, w: 2 * n.rx, h: 2 * n.ry }));
+  nodes.filter((n): n is EllipseNode => n.kind === "ellipse" && /^point-\d+$/.test(n.name ?? ""));
+/** Whether any of the box lies under the circle. */
+const covers = (b: Box, m: EllipseNode) =>
+  Math.hypot(m.cx - Math.min(Math.max(m.cx, b.x), b.x + b.w), m.cy - Math.min(Math.max(m.cy, b.y), b.y + b.h)) < m.rx;
 const nameNodes = (nodes: SceneNode[]) =>
   nodes.filter((n): n is TextNode => n.kind === "text" && /^quadrant-label-\d$/.test(n.name ?? ""));
 const zoneOf = (nodes: SceneNode[], name: TextNode) =>
@@ -47,7 +49,7 @@ describe("a quadrant's name stands in a corner no mark covers", () => {
       const ink = tightBox(name);
       const zone = zoneOf(nodes, name);
       expect(
-        marks.some((m) => overlaps(ink, m)),
+        marks.some((m) => covers(ink, m)),
         name.text,
       ).toBe(false);
       expect(ink.x >= zone.x && ink.x + ink.w <= zone.x + zone.w, `${name.text} inside its zone, across`).toBe(true);
@@ -67,6 +69,12 @@ describe("a quadrant's name stands in a corner no mark covers", () => {
       ["left", "top"],
       ["right", "top"],
     ]);
+  });
+
+  it("a round bubble whose square corner reaches the name does not move it", () => {
+    const items = JSON.parse(readFileSync("examples/showcase.json", "utf8")) as ChartConfig[];
+    const at = buildChart(items.find((c) => c.title === "Bubble size legend + quadrant matrix")!).nodes;
+    expect(nameNodes(at).find((n) => n.text === "Cash cows")!.valign).toBe("top");
   });
 
   it("with every corner covered the name stays where it was", () => {

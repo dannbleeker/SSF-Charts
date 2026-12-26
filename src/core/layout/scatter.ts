@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, MarkerSymbol, NumberFormat } from "../types";
 import { arrowheadFits, markerScale, markerSymbolOf } from "../geometry";
 import { extraLinesHeight, lineCount, textWidth, type RectNode, type SceneNode, type TextNode } from "../scene";
-import { overlaps, tightBox } from "../collide";
+import { tightBox } from "../collide";
 import { BoxHash, gridCellRobust } from "../grid";
 import {
   chartWideFormat,
@@ -375,6 +375,14 @@ function quadrantNodes(
 function settleQuadrantNames(quadrants: readonly SceneNode[], marks: Box[]): void {
   const hash = new BoxHash<Box>(gridCellRobust(marks));
   for (const m of marks) hash.insert(m, m);
+  // The round mark itself, not the corners of the square around it.
+  const covers = (ink: Box, m: Box) => {
+    const cx = m.x + m.w / 2;
+    const cy = m.y + m.h / 2;
+    const dx = cx - Math.min(Math.max(cx, ink.x), ink.x + ink.w);
+    const dy = cy - Math.min(Math.max(cy, ink.y), ink.y + ink.h);
+    return dx * dx + dy * dy < (m.w / 2) ** 2;
+  };
   let zone: RectNode | undefined;
   for (const name of quadrants) {
     // A zone is followed by its own name.
@@ -392,7 +400,7 @@ function settleQuadrantNames(quadrants: readonly SceneNode[], marks: Box[]): voi
       name.valign = top ? "top" : "bottom";
       name.y = top ? zone.y + 2 : zone.y + zone.h - 2 - name.h;
       const ink = tightBox(name);
-      if (ink.y >= zone.y && ink.y + ink.h <= zone.y + zone.h && !hash.some(ink, (m) => overlaps(ink, m))) break;
+      if (ink.y >= zone.y && ink.y + ink.h <= zone.y + zone.h && !hash.some(ink, (m) => covers(ink, m))) break;
       Object.assign(name, home);
     }
   }

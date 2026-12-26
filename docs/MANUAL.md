@@ -757,7 +757,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Small slices** (pie, doughnut, gauge, breakout): a drawn slice whose share is
   positive but under 0.5% is labelled with one decimal ("0.3%"), as the waffle
   does, instead of "0%"; a share too small even for that ("0.03%", "0.001%") gets
-  decimals added until a nonzero digit shows, up to three (a share under 0.0005% still prints "0.000%"). A true zero draws no
+  decimals added until a nonzero digit shows, up to three (a share under 0.0005% still prints "0.000%"). A share just under the whole gets them too, so it does not read "100%" beside another. A true zero draws no
   slice and no label. A tiny slice's label is left out when it would collide with a
   neighbour's.
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and
@@ -1051,9 +1051,9 @@ its bars, and no category names — give it more height, or a smaller font, and
 they come back.
 
 **A crowded axis names every so many columns.** When the names under the columns or
-points are all dates and there is no room for each at a readable size, the first one
+points are all dates, or more than six and alike but for their numbers ("Q1 22", "W1" to "W40"), and there is no room for each at a readable size, the first one
 and then every so many is written out whole, evenly spaced. Names of any other kind
-(years, "Q1 2020", regions) are made smaller and shortened, and thinned out in the
+(regions, products) are made smaller and shortened, and thinned out in the
 same way only where shortening would leave most of them alike or empty.
 
 The **axis title** now follows the same rule, and until 2026-08-29 it was the one

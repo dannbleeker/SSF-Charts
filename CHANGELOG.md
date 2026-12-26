@@ -9,12 +9,15 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 85. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 86. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 86, numbers and names that could not be read.** In a combo a column's number keeps a space from the line's number beside it; "250" and "4" read as "2504". A value line's number leaves the column that is under it, for a gap or a plate. A quadrant's name leaves a corner a bubble covers. Twenty quarters on an axis are thinned out rather than drawn at 5 points, and a gantt's month names say the year where it changes. Tests: `test/combo-numbers-keep-a-space-apart.test.ts`, `test/value-line-number-is-not-on-a-column.test.ts`, `test/scatter-quadrant-names-keep-off-the-marks.test.ts`, `test/crowded-date-axis-keeps-whole-dates.test.ts`, `test/gantt-month-header-keeps-one-regular-step.test.ts`.
+- **Round 86, values.** A value exactly on a histogram's edge counts to the bin above it, whatever its decimals. A share of 99.7% no longer prints "100%". The band of the peers in a radar passes a spoke none of them has a value on. Tests: `test/histogram-edge-value-goes-up.test.ts`, `test/share-decimals.test.ts`, `test/radar-blank-spoke-is-no-value.test.ts`.
+- **Round 86, the pane and security.** The agenda preview is repainted when its tab is reached with the arrow keys. A deck whose chart style held a huge object where a colour belongs could freeze the pane for a minute; only numbers are checked now. Tests: `test/agenda-takes-the-slides-style.test.ts`, `test/colour-that-is-an-object-costs-nothing.test.ts`.
 - **Round 85, axes and names.** A crowded axis of years, quarters or Danish months names every so many columns; it lost every name before. Months and other dates are thinned out rather than drawn at 5 points. A gantt's month names keep one regular step, so March is no longer the one that is missing. A blank cell in a radar is a corner the outline goes past, not a value of zero. Tests: `test/crowded-date-axis-keeps-whole-dates.test.ts`, `test/gantt-month-header-keeps-one-regular-step.test.ts`, `test/radar-blank-spoke-is-no-value.test.ts`.
 - **Round 85, lines through text.** In a combo the columns' numbers keep clear of the line as well as its marks, a sideways combo no longer strikes out the line's name, and a bubble's name keeps off the quadrant lines where another place is clear. Tests: `test/combo-segment-number-off-the-line-and-marks.test.ts`, `test/sideways-combo-line-name-not-struck-by-its-line.test.ts`, `test/quadrant-lines-keep-point-labels-clear.test.ts`.
 - **Round 85, colour keys and dark slides.** A stacked waterfall names its series in a legend, which **Series labels** switches off. The agenda is drawn in the colours the charts use, so it can be read on a dark slide, and the skill's agenda takes a `style`. Tests: `test/waterfall-stacked-has-a-series-legend.test.ts`, `test/agenda-takes-the-slides-style.test.ts`.

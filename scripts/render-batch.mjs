@@ -148,11 +148,8 @@ function plain(text) {
 /** A value from the input, quoted as JSON and cut to `max` characters, for a note. */
 function quoted(value, max = Infinity) {
   // Not cut in the middle of an emoji.
-  return plain(
-    JSON.stringify(value)
-      ?.slice(0, max)
-      .replace(/[\uD800-\uDBFF]$/, ""),
-  );
+  const text = JSON.stringify(value)?.slice(0, max);
+  return plain(text?.replace(/[\uD800-\uDBFF]$/, ""));
 }
 
 /**
