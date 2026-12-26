@@ -42,6 +42,24 @@ describe("numbers that stand by their own mark", () => {
     },
   );
 
+  it("the middle one of three value lines close together has a plate under its number, so no line strikes it", () => {
+    const { nodes } = buildChart({
+      kind: "clustered",
+      data: { categories: ["North", "South", "East"], series: [{ name: "2024", values: [300, 380, 610] }] },
+      decorations: { valueLines: [500, 480, 460].map((value) => ({ mode: "value" as const, value })) },
+      width: 640,
+      height: 360,
+    } as ChartConfig);
+    const at = (name: string) => nodes.findIndex((n) => n.name === name);
+    const box = tightBox(text(nodes, "value-line-label-1"));
+    const y = line(nodes, "value-line-0").y1;
+    expect(y > box.y && y < box.y + box.h, "the upper line passes there").toBe(true);
+    expect(at("value-line-plate-1")).toBeGreaterThan(at("value-line-0"));
+    expect(at("value-line-label-1")).toBeGreaterThan(at("value-line-plate-1"));
+    expect(at("value-line-plate-0")).toBe(-1);
+    expect(at("value-line-plate-2")).toBe(-1);
+  });
+
   it.each([
     [480, 360, 16],
     [400, 300, 11],

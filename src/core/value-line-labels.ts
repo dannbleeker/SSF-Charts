@@ -15,7 +15,7 @@ const MAX_PLACES = 200;
  * white and half on the grey of a waterfall's first total, which is unreadable. It stays where no shape is under it.
  * Else it takes the first place along its line, from the left, that holds it clear of the columns and the other text: the
  * gap between two columns, or past the last. Else it stays and a plate in the chart's background goes under it, as under a
- * band's name over a 100% stack (`settleBandLabels`).
+ * band's name over a 100% stack (`settleBandLabels`). So does the number of the middle one of three lines close together.
  *
  * Mutates a moved number's position in place, and puts a plated one and its plate last in `nodes`.
  */
@@ -43,8 +43,10 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
   const plated: { label: TextNode; plate: RectNode }[] = [];
   for (const label of labels) {
     const ink = inkBox(label);
-    if (!struck(ink)) continue;
     const line = lines.get(label.name!.replace("-label", ""));
+    // Another value line through it runs the whole way across, so no place along the line is clear of it: a plate.
+    const crossed = [...lines.values()].some((l) => l !== line && l.y1 > ink.y + 1 && l.y1 < ink.y + ink.h - 1);
+    if (!crossed && !struck(ink)) continue;
     // Each place a column or text ends is where a gap begins.
     const row = { x: line?.x1 ?? ink.x, y: ink.y, w: (line?.x2 ?? ink.x) - (line?.x1 ?? ink.x), h: ink.h };
     const starts: number[] = [];
@@ -54,7 +56,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     };
     covering.some(paint(row), (m) => end(m.box));
     standing.some(row, end);
-    const x = starts
+    const x = (crossed ? [] : starts)
       .sort((p, q) => p - q)
       .slice(0, MAX_PLACES)
       .find((s) => s + ink.w <= row.x + row.w && !blocked({ ...ink, x: s }));
