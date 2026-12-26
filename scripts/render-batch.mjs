@@ -128,7 +128,8 @@ const isAgenda = (cfg) => !!cfg && cfg.kind === "agenda";
 
 /** A name out of the caller's file, for a message: its first 40 characters, and a mark that there were more. */
 function short(text) {
-  return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+  // By character, so an emoji at the cut is not halved.
+  return text.length > 40 ? `${Array.from(text.slice(0, 80)).slice(0, 40).join("")}…` : text;
 }
 
 /**

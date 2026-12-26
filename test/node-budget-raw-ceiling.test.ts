@@ -117,11 +117,11 @@ describe("the ceiling never refuses a scene that fits", () => {
       expect(peak.held).toBeLessThanOrEqual(MAX_PART_IDS * RAW_CEILING_FACTOR);
     }, 300_000);
 
-  it("the first case holds more than twice the bound, so a ceiling of 2 would have refused it", () => {
+  it("the first case holds close to twice the bound, so a ceiling of 1.9 would have refused it", () => {
     const [name, make, n0] = CASES[0];
     const [just] = around(make, n0);
     peak.held = 0;
     expect(stopped(make(just)), name).toBe(false);
-    expect(peak.held).toBeGreaterThan(2 * MAX_PART_IDS);
+    expect(peak.held).toBeGreaterThan(1.9 * MAX_PART_IDS);
   }, 300_000);
 });

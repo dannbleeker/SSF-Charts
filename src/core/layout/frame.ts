@@ -1630,7 +1630,8 @@ function spacedNames(
   centers: readonly number[],
   y: number,
 ): SceneNode[] {
-  const fs = style.fontSize;
+  // A little smaller and lower than the axis numbers: the first one is centred on its column, and so reaches in under the "0".
+  const fs = style.fontSize * 0.85;
   const out: SceneNode[] = [];
   // Whole, but for one longer than half the chart.
   const names = all.map((n) => clipToWidth(labelLines(n).join(" "), fs, cfg.width / 2));
@@ -1647,7 +1648,7 @@ function spacedNames(
     out.push({
       kind: "text",
       x: x - w / 2 - 1,
-      y,
+      y: y + style.fontSize * 0.15,
       w: w + 2,
       h: fs * 1.4,
       text: name,
@@ -1706,7 +1707,8 @@ function categoryNameNodes(
     return f;
   })();
   const drawn = names.map((c, i) => clipToWidth(c, catFs, rooms[i]));
-  if (thinsOut(cfg, names, drawn, catFs / fs)) return spacedNames(cfg, style, names, centers, y);
+  const spaced = thinsOut(cfg, names, drawn, catFs / fs) ? spacedNames(cfg, style, names, centers, y) : [];
+  if (spaced.length > 1) return spaced;
   return names.map((name, i) => ({
     kind: "text" as const,
     x: centers[i] - slots[i] / 2,
