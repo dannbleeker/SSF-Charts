@@ -126,10 +126,11 @@ const isAgenda = (cfg) => !!cfg && cfg.kind === "agenda";
 // BEGIN shared with the other render script: one block, word for word the same in scripts/render-batch.mjs (shipped as
 // render-svg.mjs) and skill/scripts/render-pptx.mjs, because render-svg.mjs travels alone. test/skill-scripts-shared-block.test.ts holds them to it.
 
-/** A name out of the caller's file, for a message: its first 40 characters, and a mark that there were more. */
-function short(text) {
+/** A name out of the caller's file, for a message: its first `max` characters, and a mark that there were more. */
+function short(text, max = 40) {
   // By character, so an emoji at the cut is not halved.
-  return text.length > 40 ? `${Array.from(text.slice(0, 80)).slice(0, 40).join("")}…` : text;
+  const chars = Array.from(text.slice(0, 2 * max + 2));
+  return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
 }
 
 /**
@@ -146,7 +147,12 @@ function plain(text) {
 }
 /** A value from the input, quoted as JSON and cut to `max` characters, for a note. */
 function quoted(value, max = Infinity) {
-  return plain(JSON.stringify(value)?.slice(0, max));
+  // Not cut in the middle of an emoji.
+  return plain(
+    JSON.stringify(value)
+      ?.slice(0, max)
+      .replace(/[\uD800-\uDBFF]$/, ""),
+  );
 }
 
 /**
@@ -331,7 +337,7 @@ function valueProblem(cfg) {
         fatal: `a gantt needs series named Start and End (or Milestone), and none of its series is: ${
           seen.names
             .slice(0, 5)
-            .map((n) => quoted(n.slice(0, 30)))
+            .map((n) => quoted(short(n, 30)))
             .join(", ") || "no series with a name"
         } — see reference.md for the row names`,
       };
@@ -398,7 +404,7 @@ function tilemapProblem(cfg) {
     return null;
   }
   if (!names.length) return null;
-  const shown = names.slice(0, 3).map((n) => quoted(n.length > 24 ? n.slice(0, 23) + "…" : n));
+  const shown = names.slice(0, 3).map((n) => quoted(short(n, 24)));
   const more = names.length - shown.length;
   return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by US postal or ISO country code (UK and EL work), or by world region`;
 }

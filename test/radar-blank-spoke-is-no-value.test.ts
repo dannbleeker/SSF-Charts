@@ -36,3 +36,23 @@ it("a series with no value draws no outline, and one with a single value only it
 it("CONTROL: a measured zero keeps its point at the centre", () => {
   expect(outline(radar([3, 0, 4, 2, 5]))!.points).toHaveLength(5);
 });
+
+it("the band of the peers passes a spoke none of them has a value on", () => {
+  const nodes = buildChart({
+    kind: "radar",
+    width: 480,
+    height: 300,
+    decorations: { radarBand: true },
+    data: {
+      categories: ["A", "B", "C", "D", "E"],
+      series: [
+        { name: "P1", values: [3, null, 4, 2, 5] },
+        { name: "P2", values: [2, null, 3, 3, 4] },
+        { name: "Us", values: [4, 3, 2, 3, 3] },
+      ],
+    },
+  } as never).nodes;
+  const band = (name: string) => nodes.find((n) => n.name === name && n.kind === "polygon") as { points: unknown[] };
+  expect(band("band-max").points).toHaveLength(4);
+  expect(band("band-min").points).toHaveLength(4);
+});

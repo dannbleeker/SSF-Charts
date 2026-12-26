@@ -33,6 +33,15 @@ describe("shareDecimals", () => {
     expect(shareDecimals(0.00001)).toBe(3); // 0.001%
     expect(shareDecimals(0.00003)).toBe(3); // 0.003%
   });
+  it("adds decimals until a part of the whole no longer reads as all of it", () => {
+    expect(shareDecimals(0.997)).toBe(1); // 99.7%
+    expect(shareDecimals(0.9997)).toBe(2); // 99.97%
+    expect(shareDecimals(0.994)).toBe(0);
+    expect(shareDecimals(1), "all of it").toBe(0);
+    expect(shareDecimals(1 - 1e-12), "all of it, but for the arithmetic").toBe(0);
+    const drawn = labels("pie", [997, 3], { decorations: undefined });
+    expect(drawn.join(" ")).not.toMatch(/\b100%/);
+  });
   it("leaves a share of 0.05% or more where it was", () => {
     expect(shareDecimals(0.0005)).toBe(1);
     expect(shareDecimals(0.003)).toBe(1);

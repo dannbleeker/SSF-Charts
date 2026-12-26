@@ -73,6 +73,7 @@ describe("a column or line chart with more dates than its width has room for", (
     ["fifty years", Array.from({ length: 50 }, (_, i) => String(1970 + i))],
     ["sixty Danish months", Array.from({ length: 60 }, (_, i) => `${months[i % 12]} ${2020 + Math.floor(i / 12)}`)],
     ["forty quarters", Array.from({ length: 40 }, (_, i) => `Q${(i % 4) + 1} ${2015 + Math.floor(i / 4)}`)],
+    ["twenty quarters", Array.from({ length: 20 }, (_, i) => `Q${(i % 4) + 1} ${22 + Math.floor(i / 4)}`)],
     ["numbered regions", Array.from({ length: 31 }, (_, i) => `Region number ${i + 1}`)],
   ] as const)
     for (const kind of ["clustered", "line"] as const)

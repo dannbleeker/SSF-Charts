@@ -47,7 +47,10 @@ export function renderAgendaPreview(): void {
 /** Wire the live preview to the chapters textarea and paint the initial state. */
 export function wireAgendaPreview(): void {
   $("agenda-chapters").addEventListener("input", renderAgendaPreview);
-  // A style is imported or loaded on other tabs: the preview is repainted when one is opened.
-  document.querySelectorAll(".tabs .tab").forEach((tab) => tab.addEventListener("click", renderAgendaPreview));
+  // A style is imported or loaded on other tabs: the preview is repainted when one is opened, by a click or by the arrow keys,
+  // which move the focus.
+  document.querySelectorAll(".tabs .tab").forEach((tab) => {
+    for (const event of ["click", "focus"]) tab.addEventListener(event, renderAgendaPreview);
+  });
   renderAgendaPreview();
 }

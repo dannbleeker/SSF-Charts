@@ -1613,7 +1613,9 @@ export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, deco
  */
 function thinsOut(cfg: ChartConfig, names: readonly string[], drawn: readonly string[], shrink: number): boolean {
   const named = names.filter((n) => n.trim());
-  if (named.every((n) => lineCount(n) === 1 && parseDateToken(n, cfg.numberFormat?.locale) != null))
+  // "Q1 22", "Q2 22" or "W1" to "W40": names that differ in their numbers only are a run too.
+  const numbered = new Set(named.map((n) => n.replace(/\d+/g, "#"))).size === 1 && /\d/.test(named[0]);
+  if (numbered || named.every((n) => lineCount(n) === 1 && parseDateToken(n, cfg.numberFormat?.locale) != null))
     return shrink < THIN_DATES_BELOW || drawn.some((d, i) => d !== names[i]);
   const told = new Set(drawn.filter((d) => d.trim() && d !== "…"));
   return told.size * 2 < new Set(named).size;

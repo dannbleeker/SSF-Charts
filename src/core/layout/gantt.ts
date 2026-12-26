@@ -605,7 +605,8 @@ function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plo
 function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
   const { dates, years, quarters, weeks, ticks } = span;
   const fmt = resolveAxisFormat(ticks, cfg.numberFormat);
-  const tickLabel = (t: number, i: number) => {
+  // `before` is the tick whose name stands to the left of this one: a month says its year where that changes.
+  const tickLabel = (t: number, before?: number) => {
     if (!dates) return formatNumber(t, fmt);
     const d = new Date(t * 86400000);
     // A yearly tick is a year, not "Q1" of one — every tick would carry the
@@ -616,7 +617,7 @@ function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
     if (years) return String(d.getUTCFullYear());
     if (quarters) return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${String(d.getUTCFullYear()).slice(2)}`;
     if (weeks) return formatDay(t);
-    return formatDay(t, i === 0 || d.getUTCMonth() === 0);
+    return formatDay(t, before === undefined || new Date(before * 86400000).getUTCFullYear() !== d.getUTCFullYear());
   };
   // `formatDayRange`, not two `formatDay`s: a span's ends are two specific days,
   // and `formatDay`'s month-start shorthand belongs to the tick strip, where a
@@ -631,7 +632,7 @@ function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
 function timelineHeaderNodes(
   span: TimelineSpan,
   toX: (v: number) => number,
-  tickLabel: (t: number, i: number) => string,
+  tickLabel: (t: number, before?: number) => string,
   geo: GanttGeometry,
   style: ChartStyle,
   width: number,
@@ -644,15 +645,16 @@ function timelineHeaderNodes(
     headFs > 0 && geo.fitted.length ? geo.catW + geo.fitted.reduce((w, col) => w + col.w, 0) - 6 + 8 : -Infinity;
   // Where each label lands: centred on its tick, the first kept past the column heads and the last on the chart.
   // Spacing is judged here, on the nudged position, because the nudge itself closes or opens gaps.
-  const labels = span.ticks.map((t, i) => {
-    const text = tickLabel(t, i);
-    const half = textWidth(text, headFs) / 2;
-    const at = Math.min(Math.max(toX(t), half, headsRight + half), Math.max(half, width - half));
-    return { text, half, at };
-  });
+  const labelsAt = (step: number) =>
+    span.ticks.map((t, i) => {
+      const text = tickLabel(t, span.ticks[i - step]);
+      const half = textWidth(text, headFs) / 2;
+      const at = Math.min(Math.max(toX(t), half, headsRight + half), Math.max(half, width - half - 2));
+      return { text, half, at };
+    });
   // One regular step for the whole strip (every tick, every second, every third ...): the smallest at which no two
   // drawn names touch. Months differ in width, so a greedy keep-or-skip dropped a lone short month (28-day February).
-  const clear = (step: number) => {
+  const clear = (labels: ReturnType<typeof labelsAt>, step: number) => {
     for (let i = 0; i + step < labels.length; i += step) {
       const a = labels[i];
       const b = labels[i + step];
@@ -661,7 +663,8 @@ function timelineHeaderNodes(
     return true;
   };
   let step = 1;
-  while (step < labels.length && !clear(step)) step++;
+  let labels = labelsAt(step);
+  while (step < labels.length && !clear(labels, step)) labels = labelsAt(++step);
   span.ticks.forEach((t, i) => {
     const x = toX(t);
     nodes.push({
