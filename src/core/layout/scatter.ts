@@ -1,7 +1,8 @@
 import type { ChartConfig, ChartStyle, Decorations, MarkerSymbol, NumberFormat } from "../types";
 import { arrowheadFits, markerScale, markerSymbolOf } from "../geometry";
-import { extraLinesHeight, lineCount, textWidth, type SceneNode, type TextNode } from "../scene";
-import { tightBox } from "../collide";
+import { extraLinesHeight, lineCount, textWidth, type RectNode, type SceneNode, type TextNode } from "../scene";
+import { overlaps, tightBox } from "../collide";
+import { BoxHash, gridCellRobust } from "../grid";
 import {
   chartWideFormat,
   decimalMarkOf,
@@ -365,6 +366,36 @@ function quadrantNodes(
     },
   );
   return out;
+}
+
+/**
+ * A quadrant's name stands in a corner of its zone that no mark covers: the top corner it has, the zone's other top corner,
+ * then its bottom corners, as a band's name takes the first clear place in its stripe. With every corner covered it stays.
+ */
+function settleQuadrantNames(quadrants: readonly SceneNode[], marks: Box[]): void {
+  const hash = new BoxHash<Box>(gridCellRobust(marks));
+  for (const m of marks) hash.insert(m, m);
+  let zone: RectNode | undefined;
+  for (const name of quadrants) {
+    // A zone is followed by its own name.
+    if (name.kind === "rect" && /^quadrant-\d$/.test(name.name ?? "")) zone = name;
+    if (name.kind !== "text" || !zone || !/^quadrant-label-\d$/.test(name.name ?? "")) continue;
+    const home = { align: name.align, valign: name.valign, y: name.y };
+    const other = name.align === "left" ? "right" : "left";
+    for (const [align, top] of [
+      [name.align, true],
+      [other, true],
+      [name.align, false],
+      [other, false],
+    ] as const) {
+      name.align = align;
+      name.valign = top ? "top" : "bottom";
+      name.y = top ? zone.y + 2 : zone.y + zone.h - 2 - name.h;
+      const ink = tightBox(name);
+      if (ink.y >= zone.y && ink.y + ink.h <= zone.y + zone.h && !hash.some(ink, (m) => overlaps(ink, m))) break;
+      Object.assign(name, home);
+    }
+  }
 }
 
 /** Background bands (both axes in value units), behind gridlines and points. */
@@ -2063,11 +2094,13 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
 
   const bubbles = bubbleScale(cfg, pts, plot);
   const place = markerPlacement(cfg, pts, frame, bubbles, enc.markerFor);
+  const marks = markNodes(cfg, style, pts, enc, bubbles, place);
+  // Before the size legend and the point labels, which keep off the names where they stand.
+  settleQuadrantNames(quadrants, marks.boxes);
   const keyObstacles: KeyObstacles = {
     circles: pts.map((p, i) => ({ cx: place.px(p, i), cy: place.py(p, i), r: bubbles.radius(p) })),
     ...nodeObstacles([...trend, ...groupLegend.nodes, ...quadrants.filter((n) => n.kind === "text")]),
   };
-  const marks = markNodes(cfg, style, pts, enc, bubbles, place);
   const labelsAround = (key: SizeKey) =>
     pointLabelNodes(cfg, style, decor, pts, bubbles, place, plot, [...key.boxes, ...marks.boxes], nodes);
   const sizeLegend = settledSizeKey(
