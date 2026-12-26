@@ -57,6 +57,25 @@ describe.each(SCRIPTS)("%s on value cells the engine cannot read", (_name, scrip
     expect(line).toContain("null is the deliberate blank");
   });
 
+  it("refuses a series written without its list, which drew category names over nothing", () => {
+    const one = { name: "Sales", values: [1, 2, 3] };
+    const gantt = { ...col({ ...one, name: "Start" } as any), kind: "gantt" };
+    const r = runAll(script, out, [col(one as any), col("Sales" as any), gantt]);
+    expect(r.status).toBe(1);
+    for (const i of [0, 1, 2]) expect(r.line(i)).toContain('"series" must be a list');
+  });
+
+  it("says how to write a date it could not read", () => {
+    const row = (name: string, values: unknown[]) => ({ name, values });
+    const gantt = {
+      ...col([row("Start", ["2026-01-05", "1/5/2026", null]), row("End", ["2026-02-05", "2026-03-01", null])]),
+      kind: "gantt",
+    };
+    const r = runAll(script, out, [gantt]);
+    expect(r.line(0)).toContain('the first is "1/5/2026"');
+    expect(r.line(0)).toContain("dates go in as ISO dates");
+  });
+
   it("names a category that is an object by what it holds", () => {
     const r = runAll(script, out, [
       col([{ name: "Sales", values: [10, "35%", 3] }], ["Q1", { text: "Q2" }, "Q3"] as string[]),

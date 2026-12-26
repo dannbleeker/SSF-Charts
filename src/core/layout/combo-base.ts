@@ -10,6 +10,7 @@ import { layoutWaterfall, detailParents } from "./waterfall";
 import { layoutMekko } from "./mekko";
 import { layoutLine } from "./line";
 import { layoutColumns, type LayoutResult } from "./column";
+import { decadeUnder, logFloor } from "./frame";
 import { lineNumberFormat, secondaryStripRoom } from "./combo-axis";
 
 /** What a combo is made of, worked out from its config alone. */
@@ -201,6 +202,9 @@ function comboColumnConfig(
     lineMin < colMin
       ? niceTicks(lineMin, Math.max(stackMax, lineMax), 5, tickStepFloor(cfg.numberFormat))[0]
       : undefined;
+  // A logarithmic axis has a power of ten for its foot: the one under the lowest number drawn on it, the lines' among them.
+  const logs = cfg.logScale && !cfg.horizontal && columnsKind === "clustered";
+  const lowest = logs ? logFloor(numbers(independent ? cols : cfg.data.series), 0) : 0;
   return {
     ...cfg,
     kind: columnsKind,
@@ -212,12 +216,12 @@ function comboColumnConfig(
           ? cfg.scale
           : columnsKind === "waterfall"
             ? waterfallScale(cfg, cols, p)
-            : cfg.scale?.max != null || secondary
+            : secondary
               ? cfg.scale
               : {
                   ...cfg.scale,
-                  min: cfg.scale?.min ?? sharedFloor,
-                  max: sharedTop(cfg, stackMax, lineMax),
+                  min: cfg.scale?.min ?? (lowest > 0 ? decadeUnder(lowest) : sharedFloor),
+                  max: cfg.scale?.max ?? sharedTop(cfg, stackMax, lineMax),
                 },
   };
 }
