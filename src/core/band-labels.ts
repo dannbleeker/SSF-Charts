@@ -16,7 +16,7 @@ const MAX_ROWS = 80;
 const MAX_TRIES = 1000;
 
 /** The name as it is painted: its box is cut to the band's width, its ink is not. */
-const inkBox = (n: TextNode): Box => ({ ...tightBox(n), w: textWidth(n.text, n.fontSize, n.bold) });
+export const inkBox = (n: TextNode): Box => ({ ...tightBox(n), w: textWidth(n.text, n.fontSize, n.bold) });
 
 /** A filled shape drawn after the bands, which can hide a name: where it is in the draw order and its exact hit. */
 export interface Mark {
@@ -301,7 +301,7 @@ function fitSmaller<P extends { x: number; y: number }>(
 }
 
 /** Each plate and its name last in `nodes`, the name over the plate, both over the data. */
-function bringToFront(nodes: SceneNode[], plated: { label: TextNode; plate: RectNode }[]): void {
+export function bringToFront(nodes: SceneNode[], plated: { label: TextNode; plate: RectNode }[]): void {
   const moved = new Set<SceneNode>(plated.map((p) => p.label));
   let kept = 0;
   for (const n of nodes) if (!moved.has(n)) nodes[kept++] = n;

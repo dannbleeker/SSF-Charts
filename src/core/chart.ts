@@ -45,6 +45,7 @@ import { settleGrowthCaption } from "./growth-arrow";
 import { barsByCategory, clearTargetGap, targetGapNodes } from "./target-gap";
 import { arrowShortfall, bandNodes, cagrArrowNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
+import { settleValueLineLabels } from "./value-line-labels";
 import { settleDifferenceCaption } from "./diff-caption";
 import {
   clearCallouts,
@@ -1992,6 +1993,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // data, the other text and the arrows leave clear, or goes in front of the data on a plate, or
   // shrinks, or is left out. After the movable labels have settled, so it yields to where they ended up.
   if (tidy) removeNodes(nodes, settleBandLabels(nodes, cfg.width, style.background));
+  // A value line's number stands at the left end of its line and, where a column is under it there, takes a gap along the line or a plate.
+  if (tidy) settleValueLineLabels(nodes, style.background);
 
   // The other half of a trade this engine had already decided but not carried
   // out: a scatter or bubble point label is allowed into the strip where the

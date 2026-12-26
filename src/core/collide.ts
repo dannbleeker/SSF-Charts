@@ -490,6 +490,9 @@ export function tickLabelsUnderPointLabels(nodes: SceneNode[]): Set<SceneNode> {
 /** The gap a label shifted against another keeps from it, in points. */
 const AIR_GAP = 2;
 
+/** The gap kept between two numbers standing at one height, in font sizes: about a space. */
+export const SPACE = 0.4;
+
 /**
  * The grand total, stepped sideways off a label it still sits on.
  *
@@ -1068,23 +1071,29 @@ export function clearComboLines(nodes: SceneNode[], top: number, right?: number)
       side ? -Infinity : 0,
       home.y - (side ? MAX_LINE_SHIFT : MAX_LINE_LIFT) * node.fontSize,
     );
-    let y = home.y;
-    for (let step = 0; step < 16 && y >= floor; step++) {
-      const cand = { ...home, y };
-      let over = Infinity;
-      hash.some(cand, (p) => {
-        if (hits(cand, p)) over = Math.min(over, topOver(p, cand.x, cand.x + cand.w));
-        return false;
-      });
-      if (over === Infinity) break;
-      y = over - AIR_GAP - home.h;
-    }
-    // Struck at the start, and a clear spot inside the reach found.
-    if (y < home.y && y >= floor) {
-      const cand = { ...home, y };
-      if (!hash.some(cand, (p) => hits(cand, p))) {
-        if (side) node.x -= y - home.y;
-        else node.y += y - home.y;
+    // Sideways the line's number stands in the total's row: a space between them where there is room for one, else `AIR_GAP`.
+    for (const pad of side ? [node.fontSize * SPACE, 0] : [0]) {
+      // The foot of the box, which is the side of the line's number in the turned picture, reaches `pad` further.
+      const at = (y: number) => ({ ...home, y, h: home.h + pad });
+      let y = home.y;
+      for (let step = 0; step < 16 && y >= floor; step++) {
+        const cand = at(y);
+        let over = Infinity;
+        hash.some(cand, (p) => {
+          if (hits(cand, p)) over = Math.min(over, topOver(p, cand.x, cand.x + cand.w));
+          return false;
+        });
+        if (over === Infinity) break;
+        y = over - (pad || AIR_GAP) - home.h;
+      }
+      // Struck at the start, and a clear spot inside the reach found.
+      if (y < home.y && y >= floor) {
+        const cand = at(y);
+        if (!hash.some(cand, (p) => hits(cand, p))) {
+          if (side) node.x -= y - home.y;
+          else node.y += y - home.y;
+          break;
+        }
       }
     }
   }
