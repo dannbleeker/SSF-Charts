@@ -251,7 +251,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
 | Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale (`butterfly.split` stacks more of them on each side); a negative value is a bar of its size on its own side, labelled with its sign |
-| Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p (the note goes where no point, line or name is, if there is such a spot), or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark covers (the top corner it has, the zone's other top corner, then its bottom corners) |
+| Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p (the note goes where no point, line or name is, if there is such a spot; a point's name keeps off the trend and the partition lines in the same way), or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark covers (the top corner it has, the zone's other top corner, then its bottom corners) |
 | Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is); a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
 | Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
@@ -719,7 +719,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Other bucket** (`otherBucket`): collapse a long tail of stack segments
   into one "Other" series, keeping the largest few.
 - **Calendar heatmap** (`heatmap.calendar`): lay a daily date series out as a
-  weekday × week grid with month labels (contributions view). Only the first
+  weekday × week grid with month labels (contributions view), each year's first with the year where there are several. Only the first
   series is drawn, and the colour scale follows it alone.
 - **Butterfly stacked flanks** (`butterfly.split`): stack more than one
   series on each side of a butterfly chart. The series legend above them wraps

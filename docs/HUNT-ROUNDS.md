@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772 and #773.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773 and #774.
 
 ## Rules
 
@@ -61,3 +61,4 @@ How many issues each review round found, counted the same way every time. Source
 | 92 | 9 | 2 low | 6 | 59 | 0 | Four bugs were drawings: the numbers of close points on one line ran together, a plan's arrows struck dates, a phase name was struck by its bar, a value line's number was struck by a difference line. Three were axes and value lines in the engine, one a leftover minimum in the pane, one an unhelpful refusal in the skill. The security items were deeply nested settings read by paths that had no check of their own, and install scripts in the build. |
 | 93 | 6 | 0 | 9 | 53 | 0 | Three bugs came with round 92's own fixes: the pass that keeps a line's numbers apart took half a minute in a tiny crowded chart and could not use the spot under a point, and a chart nested too deep was passed over in silence. The others: a scale lost on undo, a bump chart's name at an edge its line does not reach, and a wrong refusal in the skill. The security review found no way in for an outsider. |
 | 94 | 10 | 0 | 7 | 57 | 0 | Eight bugs were drawings with a number or label that a line, a bar or an edge spoiled: two in the pass that keeps a line's numbers apart, a trend's note, a waterfall's detail columns, radial bars, a gantt date on a dark theme, a funnel label and a pie's breakout. The others: a combo's scale that cut a waterfall step, and an Excel setting changed while Generate ran. The security review found no way in for an outsider. |
+| 95 | 8 | 0 | 5 | 44 | 0 | Seven bugs were drawings: numbers and names struck by a line, two numbers run together, a pie's label behind its breakout bar and weekday names on each other. One of them came with round 94's own fix. The eighth: a very wide table was inserted with blank cells. The security review found no way in for an outsider. |

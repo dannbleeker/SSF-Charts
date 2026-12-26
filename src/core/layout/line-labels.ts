@@ -250,7 +250,8 @@ export function separateNeighbourLabels(
     const wide = (b: Box) => ({ ...b, x: b.x - fs * NEIGHBOUR_AIR, w: b.w + 2 * fs * NEIGHBOUR_AIR });
     const touches = (b: Box) => placed.some(wide(b), (o) => overlap(wide(b), o));
     const struck = (b: Box) => strokes.some(b, (l) => lineMeetsBox(l, b));
-    // At a dip both arms of the line run through the number over it. Under the point is clear, or it stays: over a neighbour is no better.
+    // At a dip both arms of the line run through the number over it. It goes under the point, or higher between the arms where they
+    // stand wider apart, or it stays: over a neighbour is no better.
     const free = !stays.has(label);
     const inDip = free && below && struck({ ...home, x: home.x + fs * 0.1, w: home.w - fs * 0.2, h: home.h * 0.8 });
     let box = home;
@@ -268,6 +269,8 @@ export function separateNeighbourLabels(
       });
       spots.sort((p, q) => q.y - p.y);
       spots.length = Math.min(spots.length, MAX_SPOTS);
+      if (inDip && !crowded)
+        spots.splice(0, spots.length, ...[1, 2, 3, 4, 5].map((k) => ({ ...home, y: home.y - k * 0.3 * home.h })));
       if (below) {
         // Right under its point, or under the neighbours' points where those stand lower (the foot of a dip).
         let foot = under;
@@ -279,14 +282,12 @@ export function separateNeighbourLabels(
         for (const y of foot > under ? [foot, under] : [under])
           if (y + home.h <= plotBottom) spots.unshift({ ...home, y });
       }
-      const clear = spots.filter(
-        (b) =>
-          b.y >= 0 &&
-          !touches(b) &&
-          !homes.some(b, (t) => t !== label && !settled.has(t) && overlap(wide(b), boxes.get(t)!)) &&
-          !points.some(b, (d) => overlap(b, d)),
+      const open = spots.filter((b) => b.y >= 0 && !touches(b) && !points.some(b, (d) => overlap(b, d)));
+      const clear = open.filter(
+        (b) => !homes.some(b, (t) => t !== label && !settled.has(t) && overlap(wide(b), boxes.get(t)!)),
       );
-      const spot = clear.find((b) => !struck(b) && (crowded || b.y >= under)) ?? (crowded ? clear[0] : undefined);
+      // A spot only a number still to come hangs over is better than touching one that is down: that one steps aside in its turn.
+      const spot = clear.find((b) => !struck(b)) ?? (crowded ? (clear[0] ?? open[0]) : undefined);
       if (spot) {
         label.y += spot.y - home.y;
         box = spot;

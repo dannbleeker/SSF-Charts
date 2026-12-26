@@ -24,7 +24,7 @@ import {
   resolveAxisFormat,
   trendStats,
 } from "../format";
-import { placeLabels, type Box, type LabelRequest } from "../labels";
+import { placeLabels, type Box, type LabelRequest, type PlacedLabel } from "../labels";
 import { nodeObstacles, pickKeyCorner, type KeyCircle, type KeyFootprint, type KeyObstacles } from "./scatter-key";
 import { lineMeetsBox } from "./line-labels";
 import { spreadAlongAxis } from "../spread";
@@ -1867,6 +1867,23 @@ function markNodes(
   return { nodes, boxes };
 }
 
+/** A line as the small boxes along it, some air included, so that a slanted one covers its own stroke and not the plot. */
+function alongLine(l: LineNode, fs: number): Box[] {
+  const [dx, dy] = [l.x2 - l.x1, l.y2 - l.y1];
+  const n = dx && dy ? Math.max(1, Math.ceil(Math.hypot(dx, dy) / Math.max(2, fs / 2))) : 1;
+  const air = dx && dy ? 1 : 3;
+  return Array.from({ length: n }, (_, i) => {
+    const [x, y] = [l.x1 + (dx * i) / n, l.y1 + (dy * i) / n];
+    const [ex, ey] = [l.x1 + (dx * (i + 1)) / n, l.y1 + (dy * (i + 1)) / n];
+    return {
+      x: Math.min(x, ex) - air,
+      y: Math.min(y, ey) - air,
+      w: Math.abs(ex - x) + 2 * air,
+      h: Math.abs(ey - y) + 2 * air,
+    };
+  });
+}
+
 /**
  * Greedy label placement, biggest bubbles first so important points win. Reads
  * the axis tick numbers off `nodes` (what has been drawn so far) as soft obstacles.
@@ -1971,43 +1988,39 @@ function pointLabelNodes(
   const tickBoxes: Box[] = nodes
     .filter((n): n is TextNode => n.kind === "text" && /^([xy]-axis$|quadrant-label-)/.test(n.name ?? "") && !!n.text)
     .map(tightBox);
-  // The two dashed quadrant lines are thin boxes of the same soft kind: a label crossing one is a place to leave if there is another.
-  for (const n of nodes)
-    if (n.kind === "line" && (n.name === "quadrant-x" || n.name === "quadrant-y"))
-      tickBoxes.push({
-        x: Math.min(n.x1, n.x2) - 3,
-        y: Math.min(n.y1, n.y2) - 3,
-        w: Math.abs(n.x2 - n.x1) + 6,
-        h: Math.abs(n.y2 - n.y1) + 6,
-      });
-  const firstPass = placeLabels(reqs, band, [...markerBoxes, ...tickBoxes], 2, true);
-  const dodged = new Set(firstPass.map((p) => p.index));
-  const restIndex: number[] = [];
-  const rest: LabelRequest[] = [];
-  reqs.forEach((r, i) => {
-    if (!dodged.has(i)) {
-      restIndex.push(i);
-      rest.push(r);
-    }
-  });
-  const secondPass = placeLabels(rest, band, [...markerBoxes, ...firstPass.map((p) => p.box)]).map((p) => ({
-    ...p,
-    index: restIndex[p.index],
-  }));
-  for (const placed of [...firstPass, ...secondPass]) {
-    const p = pts[order[placed.index]];
+  // The lines across the plot are the same soft kind: a label crossing one is a place to leave if there is another. The trend's come
+  // first to be given up: its points lie along it, so there is not always another.
+  const strokesOf = (names: RegExp) =>
+    nodes.flatMap((n) => (n.kind === "line" && names.test(n.name ?? "") ? alongLine(n, fs) : []));
+  const across = strokesOf(/^(quadrant-[xy]|[xy]-line)$/);
+  const placed: PlacedLabel[] = [];
+  let left = reqs.map((_, i) => i);
+  for (const soft of [[...tickBoxes, ...across, ...strokesOf(/^trend(-seg-\d+)?$/)], [...tickBoxes, ...across], []]) {
+    const found = placeLabels(
+      left.map((i) => reqs[i]),
+      band,
+      [...markerBoxes, ...placed.map((p) => p.box), ...soft],
+      2,
+      soft.length > 0,
+    ).map((p) => ({ ...p, index: left[p.index] }));
+    for (const p of found) placed.push(p);
+    const done = new Set(found.map((p) => p.index));
+    left = left.filter((i) => !done.has(i));
+  }
+  for (const at of placed) {
+    const p = pts[order[at.index]];
     out.push({
       kind: "text",
-      x: placed.box.x,
-      y: placed.box.y,
-      w: placed.box.w,
-      h: placed.box.h,
+      x: at.box.x,
+      y: at.box.y,
+      w: at.box.w,
+      h: at.box.h,
       text: pointLabel(p),
       fontSize: fs,
       color: style.text,
       align: "left",
       valign: "middle",
-      name: `label-${order[placed.index]}`,
+      name: `label-${order[at.index]}`,
     });
   }
   return out;

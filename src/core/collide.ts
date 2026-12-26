@@ -1123,6 +1123,7 @@ export function clearComboLines(nodes: SceneNode[], top: number, right?: number)
 class TextIndex {
   private readonly grid: BoxHash<{ node: TextNode; box: Box }>;
   private readonly bars: BoxHash<Box>;
+  private readonly strokes: BoxHash<LineNode>;
   private readonly now = new Map<TextNode, Box>();
 
   constructor(nodes: SceneNode[], whiskers: Box[]) {
@@ -1131,6 +1132,20 @@ class TextIndex {
     for (const t of texts) this.moved(t);
     this.bars = new BoxHash(gridCellRobust(whiskers));
     for (const w of whiskers) this.bars.insert(w, w);
+    const lines = nodes.filter((n): n is LineNode => n.kind === "line" && /^line-/.test(n.name ?? ""));
+    const boxOf = (l: LineNode) => ({
+      x: Math.min(l.x1, l.x2),
+      y: Math.min(l.y1, l.y2),
+      w: Math.abs(l.x2 - l.x1),
+      h: Math.abs(l.y2 - l.y1),
+    });
+    this.strokes = new BoxHash(gridCellRobust(lines.map(boxOf)));
+    for (const l of lines) this.strokes.insert(boxOf(l), l);
+  }
+
+  /** Does a chart's line run through `b`? */
+  struck(b: Box): boolean {
+    return this.strokes.some(b, (l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, b));
   }
 
   moved(node: TextNode): void {
@@ -1237,7 +1252,7 @@ function whiskerLabels(
 
 /**
  * A label beside the whisker: right or left of it upright, above or below it sideways, whichever is on the canvas and
- * clear of every other label. The whisker's own label takes the first one on the canvas when none is clear, as it
+ * clear of every other label, off the chart's own lines first. The whisker's own label takes the first one on the canvas when none is clear, as it
  * always did; another's is left where it is.
  */
 function stepBeside(
@@ -1256,7 +1271,8 @@ function stepBeside(
       : [reach.x + reach.w + gap, reach.x - gap - box.w].map((x) => ({ x, y: box.y, w: box.w, h: box.h })),
   );
   const onCanvas = cands.filter((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= canvasW);
-  const free = onCanvas.find((b) => !texts.hitsAnother(b, n));
+  const clear = onCanvas.filter((b) => !texts.hitsAnother(b, n));
+  const free = clear.find((b) => !texts.struck(b)) ?? clear[0];
   const to = free ?? (owner ? onCanvas[0] : undefined);
   if (!to) return false;
   n.x += to.x - box.x;

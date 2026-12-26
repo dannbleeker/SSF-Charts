@@ -120,6 +120,11 @@ describe("a funnel label with the stage's name in it", () => {
     expect(said.length).toBe(5);
     for (const t of said) expect(t).toMatch(/\d%$/);
     expect(said.join("")).not.toContain("…");
+    // On every stage or on none.
+    expect(
+      said.filter((t) => /[a-z]/i.test(t)),
+      said.join(" | "),
+    ).toEqual([]);
   });
 });
 
@@ -147,4 +152,196 @@ describe("the dashed lines to a pie's breakout bar", () => {
     expect(labels.length).toBe(4);
     for (const t of labels) for (const l of conns) expect(lineMeetsBox(l, tightBox(t)), t.text).toBe(false);
   });
+
+  it.each([
+    [480, 300, 12],
+    [640, 360, 12],
+    [960, 540, 18],
+  ])("run through no label where the slice beside them points up at %ix%i", (width, height, fontSize) => {
+    const nodes = nodesOf({
+      kind: "pie",
+      title: "Revenue by region",
+      width,
+      height,
+      style: { fontSize },
+      data: {
+        categories: ["Nordics", "DACH", "UK & Ireland", "Benelux", "France", "South", "Rest of world", "Baltics"],
+        series: [{ name: "Revenue", values: [34.2, 22.5, 14.8, 9.1, 7.3, 5.4, 3.2, 2.1] }],
+      },
+      pie: { breakout: [5, 6, 7] },
+      decorations: { segmentLabels: true },
+    });
+    const labels = nodes.filter((n): n is TextNode => n.kind === "text" && /^label-\d/.test(n.name ?? ""));
+    expect(labels.length).toBe(5);
+    for (const t of labels)
+      for (const l of lines(nodes, /^breakout-conn-/)) expect(lineMeetsBox(l, tightBox(t)), t.text).toBe(false);
+  });
+});
+
+describe("a slice's label beside a pie's breakout bar", () => {
+  it.each([
+    [[6], 480, 300],
+    [[2, 3], 400, 240],
+    [[5, 6], 320, 200],
+  ])("ends before the bar, its number kept (breakout %j)", (breakout, width, height) => {
+    const nodes = nodesOf({
+      kind: "pie",
+      title: "Revenue by region",
+      width,
+      height,
+      data: {
+        categories: ["Nordics", "DACH", "UK & Ireland", "Benelux", "France", "Southern Europe", "Rest of world"],
+        series: [{ name: "Revenue", values: [34.2, 22.5, 14.8, 9.1, 7.3, 5.4, 3.2] }],
+      },
+      pie: { breakout },
+      decorations: { segmentLabels: true },
+    });
+    const bars = nodes.filter((n): n is RectNode => n.kind === "rect" && n.x > width * 0.6);
+    expect(bars.length).toBe(breakout.length);
+    const labels = nodes.filter((n): n is TextNode => n.kind === "text" && /^label-\d/.test(n.name ?? ""));
+    expect(labels.length).toBe(7 - breakout.length);
+    for (const t of labels) {
+      expect(t.text).toMatch(/\d%$/);
+      const b = tightBox(t);
+      for (const r of bars)
+        expect(b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y, t.text).toBe(false);
+    }
+  });
+});
+
+describe("a calendar of several years", () => {
+  const calendar = (days: number, width = 640, height = 360) =>
+    nodesOf({
+      kind: "heatmap",
+      width,
+      height,
+      heatmap: { calendar: true },
+      data: {
+        categories: Array.from({ length: days }, (_, i) =>
+          new Date(Date.UTC(2023, 0, 1 + i)).toISOString().slice(0, 10),
+        ),
+        series: [{ name: "n", values: Array.from({ length: days }, (_, i) => (i * 7) % 13) }],
+      },
+    });
+  const texts = (nodes: SceneNode[], re: RegExp) =>
+    nodes.filter((n): n is TextNode => n.kind === "text" && re.test(n.name ?? ""));
+
+  it.each([
+    [300, 640, 360, 4],
+    [1460, 640, 360, 2],
+    [1500, 320, 200, 0],
+  ])("prints no weekday on another (%i days at %ix%i)", (days, width, height, count) => {
+    const names = texts(calendar(days, width, height), /^weekday-/);
+    expect(names.length).toBe(count);
+    for (let i = 1; i < names.length; i++) {
+      const [a, b] = [names[i - 1], names[i]];
+      expect(b.y + b.h / 2 - (a.y + a.h / 2)).toBeGreaterThan(a.fontSize);
+    }
+  });
+
+  it("says which year the months are in", () => {
+    const names = texts(calendar(730), /^month-/).map((t) => t.text);
+    expect(names.filter((t) => /\d/.test(t))).toEqual(["Jan 2023", "Jan 2024"]);
+    expect(texts(calendar(300), /^month-/).some((t) => /\d/.test(t.text))).toBe(false);
+  });
+});
+
+describe("a line's number", () => {
+  it("does not run into the next one where the points stand close", () => {
+    const a = Array.from({ length: 40 }, (_, i) => Math.round(50 + Math.abs(i - 20) * 8));
+    const nodes = nodesOf({
+      kind: "line",
+      width: 640,
+      height: 360,
+      data: {
+        categories: a.map((_, i) => `C${i}`),
+        series: [
+          { name: "a", values: a },
+          { name: "b", values: a.map((v, i) => Math.round(v * 0.8 + (i % 3) * 5)) },
+        ],
+      },
+      decorations: { segmentLabels: true },
+    });
+    const boxes = nodes
+      .filter((n): n is TextNode => n.kind === "text" && /^label-\d+-/.test(n.name ?? ""))
+      .map((t) => ({ t: t.text, ...tightBox(t) }));
+    expect(boxes.length).toBe(80);
+    const on = boxes.flatMap((p, i) =>
+      boxes
+        .slice(i + 1)
+        .filter((q) => p.x < q.x + q.w && p.x + p.w > q.x && p.y < q.y + q.h && p.y + p.h > q.y)
+        .map((q) => `${p.t} ${q.t}`),
+    );
+    expect(on).toEqual([]);
+  });
+
+  it("rises between the arms of a dip where another line stands under it", () => {
+    const nodes = nodesOf({
+      kind: "line",
+      title: "Sales",
+      width: 640,
+      height: 360,
+      data: {
+        categories: ["Jun", "Jul", "Aug", "Sep", "Oct", "Nov"],
+        series: [
+          { name: "Nordics", values: [300, 470, 520, 410, 530, 560] },
+          { name: "DACH", values: [340, 200, 350, 360, 310, 380] },
+        ],
+      },
+      decorations: { segmentLabels: true },
+    });
+    const dip = nodes.find((n): n is TextNode => n.kind === "text" && n.text === "410")!;
+    const ink = tightBox(dip);
+    for (const l of lines(nodes, /^line-/)) expect(lineMeetsBox(l, ink), l.name).toBe(false);
+  });
+
+  it("steps to the side of its error bar that its own line does not cross", () => {
+    const nodes = nodesOf({
+      kind: "line",
+      title: "Conversion rate with confidence",
+      width: 320,
+      height: 200,
+      data: {
+        categories: ["Q1 2025", "Q2 2025", "Q3 2025", "Q4 2025", "Q1 2026", "Q2 2026"],
+        series: [
+          { name: "Rate %", values: [2.1, 2.4, 2.2, 2.9, 3.1, 3.4] },
+          { name: "Error", values: [0.3, 0.3, 0.4, 0.5, 0.4, 0.6] },
+        ],
+      },
+      decorations: { segmentLabels: true, valueLines: [{ mode: "value", value: 2.5 }], valueAxis: true },
+    });
+    const first = tightBox(text(nodes, "label-0-0"));
+    for (const l of lines(nodes, /^line-/)) expect(lineMeetsBox(l, first), l.name).toBe(false);
+  });
+});
+
+describe("a scatter point's name", () => {
+  it.each([undefined, 2])(
+    "stands off the partition lines and the trend where there is room (degree: %s)",
+    (trendDegree) => {
+      const nodes = nodesOf({
+        kind: "scatter",
+        title: "Spend and revenue",
+        width: 640,
+        height: 400,
+        data: {
+          categories: ["Alpha", "Bravo", "Core", "Delta", "Echo", "Foxtrot"],
+          series: [
+            { name: "X", values: [12, 25, 40, 55, 62, 74] },
+            { name: "Y", values: [18, 30, 38, 52, 55, 68] },
+            { name: "Trend", values: [1, 1, 1, 1, 1, 1] },
+            { name: "X line", values: [45] },
+            { name: "Y line", values: [40] },
+          ],
+        },
+        ...(trendDegree ? { scatter: { trendDegree } } : {}),
+        decorations: { segmentLabels: true },
+      });
+      const names = nodes.filter((n): n is TextNode => n.kind === "text" && /^label-\d/.test(n.name ?? ""));
+      expect(names.length).toBe(6);
+      const across = lines(nodes, /^([xy]-line|trend)/);
+      expect(across.length).toBeGreaterThan(2);
+      for (const t of names) for (const l of across) expect(lineMeetsBox(l, tightBox(t)), t.text).toBe(false);
+    },
+  );
 });

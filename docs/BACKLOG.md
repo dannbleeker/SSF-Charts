@@ -233,6 +233,10 @@ domain (item 43). Deferred until after launch.
 - **Sankey, chord, arc, ridgeline and stream graphs.** They need curves, and few decks want them.
 - **A combo's point number clear of its own line on a small chart.** At 320 x 200 with a target row and a footnote a number can stand on the line it
   belongs to. Making the line an obstacle was tried in round 72: it pushed other numbers onto text, because there is no room left.
+- **A breakout pie's dashed line through a label with no room above it.** A label it crosses moves away from the bar, up to four lines. On a small chart
+  with a slice beside "Other" and another label over it there is nowhere to go, and the label stays by its slice.
+- **A combo's point number clear of a column's top edge.** Where a point stands just under the top of a column, its number crosses the edge. Lifted over
+  the edge it would stand where the column's own number does and read as that, so it stays by its point.
 - **Pictograms with icon libraries.** Waffle covers the need.
 - **Histogram as a kind.** It is `clustered` with `gapWidth: 0`. Only sorting raw samples into bins is missing.
 - **Choropleth maps, 3D charts and drill-down.** Out of scope, see `CLAUDE.md`.
