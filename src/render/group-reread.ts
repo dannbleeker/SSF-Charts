@@ -213,7 +213,7 @@ function ourIdsForTrace(created: readonly PowerPoint.Shape[]): { ourFirstId: str
  * that comes back short or empty, so it is not grouped, so its tag falls back to
  * a `created` handle — which this host refuses about seven times in ten.
  *
- * **1500ms, and the cost is bounded and rare.** It is paid per PASS and not per
+ * **1500ms (and a longer last one, below), and the cost is bounded and rare.** It is paid per PASS and not per
  * chart, because the whole batch re-reads in one sync — so a deck-wide update
  * that loses five charts waits once, not five times. It is paid ONLY when the
  * first read came back short or empty; a complete read costs nothing at all. And

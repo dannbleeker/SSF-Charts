@@ -82,6 +82,8 @@ export function watchSelection() {
   } catch {
     /* event unavailable on this host */
   }
+  // The event tells of changes only: a chart selected before the pane opened is offered as well.
+  void onSelectionChanged();
 }
 
 /**

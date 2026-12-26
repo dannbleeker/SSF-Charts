@@ -537,7 +537,11 @@ const groupMembersAgedProxy: Experiment = {
           read(() => collection.items),
           had,
         );
-        if (mine.length < 3) return { answer: "no-child-ids", detail: `named ${mine.length} of 3 new shapes` };
+        const mineIds = mine.map(idOf);
+        if (mine.length < 3) {
+          await takeBack(targetSlideId, mineIds);
+          return { answer: "no-child-ids", detail: `named ${mine.length} of 3 new shapes` };
+        }
         let groupId: string | undefined;
         try {
           const group = (target().shapes as unknown as { addGroup(shapes: unknown[]): PowerPoint.Shape }).addGroup(
@@ -547,9 +551,13 @@ const groupMembersAgedProxy: Experiment = {
           await ctx.sync();
           groupId = read(() => (group as unknown as { id?: string }).id);
         } catch (err) {
+          await takeBack(targetSlideId, mineIds);
           return { answer: "no-group", detail: String((err as { message?: string })?.message ?? err).slice(0, 140) };
         }
-        if (!groupId) return { answer: "no-group-id", detail: "the group would not name itself" };
+        if (!groupId) {
+          await takeBack(targetSlideId, mineIds);
+          return { answer: "no-group-id", detail: "the group would not name itself" };
+        }
         // AGE IT. A sync of its own, then a FRESH resolve by id off the slide —
         // which is how the update reaches a chart it did not just draw.
         await ctx.sync();
@@ -629,21 +637,28 @@ const addGroupReturnsUsableOnRealSlide: Experiment = {
           read(() => coll.items),
           had,
         );
-        if (mine.length < 2) return { answer: "no-child-ids", detail: `named ${mine.length} of 2` };
+        const mineIds = mine.map(idOf);
+        if (mine.length < 2) {
+          await takeBack(targetSlideId, mineIds);
+          return { answer: "no-child-ids", detail: `named ${mine.length} of 2` };
+        }
         let groupId: string | undefined;
         try {
           const group = (target().shapes as unknown as { addGroup(s: unknown[]): PowerPoint.Shape }).addGroup(mine);
           group.load("id");
           await ctx.sync();
           groupId = read(() => (group as unknown as { id?: string }).id);
-          if (!groupId) return { answer: "unreadable", detail: "addGroup returned a shape that would not name itself" };
+          if (!groupId) {
+            await takeBack(targetSlideId, mineIds);
+            return { answer: "unreadable", detail: "addGroup returned a shape that would not name itself" };
+          }
           // NAMING IT IS HALF THE QUESTION. The other half is whether it takes a
           // TAG, because that is what the product does with the group it gets
           // back and what re-editability depends on.
           (group as unknown as { tags: { add(k: string, v: string): void } }).tags.add("POWERCHART_EXPERIMENT", "x");
           await ctx.sync();
         } catch (err) {
-          if (groupId && targetSlideId) await deleteShapesById(targetSlideId, [groupId]).catch(() => 0);
+          await takeBack(targetSlideId, groupId ? [groupId] : mineIds);
           return { answer: "threw", detail: String((err as { message?: string })?.message ?? err).slice(0, 140) };
         }
         if (targetSlideId) await deleteShapesById(targetSlideId, [groupId]).catch(() => 0);

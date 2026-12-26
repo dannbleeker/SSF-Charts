@@ -173,7 +173,7 @@ describe("the plot makes room for the growth arrow", () => {
     const pinned = { scale: { min: 0, max: 95 } };
     const plain = chart("stacked", v, 480, 300, { ...pinned, decorations: { totals: true, cagr: { from: 0, to: 1 } } });
     expect(top(chart("stacked", v, 480, 300, pinned))).toBe(top(plain));
-    const forged = { totals: true, arrowRoom: 90 };
+    const forged = { totals: true, headroom: 90 };
     expect(top(chart("stacked", v, 480, 300, { decorations: forged }))).toBe(
       top(chart("stacked", v, 480, 300, { decorations: { totals: true } })),
     );

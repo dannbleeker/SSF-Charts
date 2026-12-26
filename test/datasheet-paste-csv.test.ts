@@ -67,6 +67,9 @@ describe("a pasted block with no tabs that is really CSV", () => {
       ["Mon, Jan 5, 2026", "Tue, Jan 6, 2026"],
       ["Mon., Jan 5, 2026", "Tue., Jan 6, 2026"],
       ["Jan 5, 2026, 10:30 AM", "Jan 6, 2026, 11:00 AM"],
+      ["Mon, 5 Jan 2026", "Tue, 6 Jan 2026"],
+      ["Mon, 5 Jan 2026 10:30", "Tue, 6 Jan 2026, 11:00"],
+      ["Monday, January 5, 2026, 10:30 AM", "Tuesday, January 6, 2026 11:00 AM"],
       ["Jan 5, 2026, 10:30 AM GMT+1", "Jan 6, 2026, 10:30:15.250"],
     ])
       expect(parseClipboardGrid(days.join("\r\n") + "\r\n")).toEqual(days.map((d) => [d]));
@@ -80,8 +83,10 @@ describe("a pasted block with no tabs that is really CSV", () => {
       "Jan 5,100,200\nJan 12,110,210",
       "Mar 1, 2026, 150\nMar 2, 2026, 160",
       "May 5,2026,1\nMay 6,2026,2",
+      "Mon, 5 Jan 2026, 150\nTue, 6 Jan 2026, 160",
     ])
       expect(parseClipboardGrid(table + "\n")[0]).toHaveLength(3);
+    expect(parseClipboardGrid("Monday, January 5, 2026, 150\nTuesday, January 6, 2026, 160\n")[0]).toHaveLength(4);
     expect(parseClipboardGrid("Jan 5,10\nJan 12,11\nJan 19,12\n")[0]).toHaveLength(2);
     expect(parseClipboardGrid("Week 5, 2026, 10\nWeek 6, 2026, 11\n")[0]).toHaveLength(3);
     expect(parseClipboardGrid("Jan,10,20\nFeb,11,21\n")).toEqual([

@@ -16,6 +16,7 @@ import {
   markMayNotMatch,
   markUntouched,
   mayNotMatchOf,
+  type MayNotMatchInfo,
   untouchedOf,
 } from "./run-state";
 import { boundedSync, isTimeout } from "./host-deadline";
@@ -375,8 +376,10 @@ async function abandonDraw(
 async function judgeAfterFailedDraw(half: HalfWrite, failure: unknown, slideId: string): Promise<unknown> {
   const final = await settleHalfWrite(half.w, half.reread, false);
   half.final = final;
-  if (final.verdict === "old" || final.verdict === "new") return failure;
-  return markMayNotMatch(failure, { slideId, state: final.verdict, mayRemain: untouchedOf(failure)?.mayRemain ?? 0 });
+  if (final.verdict === "old") return failure;
+  // The new scene: a caller that can count the chart as updated drops this failure; from any other it is not "untouched".
+  const state = final.verdict === "new" ? "unreadable" : final.verdict;
+  return markMayNotMatch(failure, { slideId, state, mayRemain: untouchedOf(failure)?.mayRemain ?? 0 });
 }
 
 /**
@@ -469,16 +472,20 @@ function configIsClaimed(t: Grouped[number] | undefined, tags: boolean): boolean
 
 /**
  * A failure that cleared several charts' shapes says what ALL of them left: `abandonDraw` marks the one error per chart, and the
- * last mark would stand alone. Sums what each chart's clearing reported.
+ * last mark would stand alone. Sums what each chart's clearing reported. One chart in doubt (`doubt`) puts the failure in doubt.
  */
-function sumUntouched(failure: unknown, parts: { mayRemain: number; stayed: number }[], slideId: string): unknown {
-  if (parts.length < 2) return failure;
+function sumUntouched(
+  failure: unknown,
+  parts: { mayRemain: number; stayed: number }[],
+  slideId: string,
+  doubt: MayNotMatchInfo | undefined,
+): unknown {
   const mayRemain = parts.reduce((n, p) => n + p.mayRemain, 0);
+  if (doubt) return markMayNotMatch(failure, { ...doubt, mayRemain });
+  if (parts.length < 2) return failure;
   const stayed = parts.reduce((n, p) => n + p.stayed, 0);
   const info = { slideId, mayRemain, ...(stayed > 0 ? { stayed } : {}) };
-  if (untouchedOf(failure)) return markUntouched(failure, info);
-  const mayNot = mayNotMatchOf(failure);
-  return mayNot ? markMayNotMatch(failure, { ...mayNot, mayRemain }) : failure;
+  return untouchedOf(failure) ? markUntouched(failure, info) : failure;
 }
 
 /**
@@ -494,13 +501,15 @@ async function abandonAll(
   let failure: unknown = err;
   const parts: { mayRemain: number; stayed: number }[] = [];
   let slideId = "";
+  let doubt: MayNotMatchInfo | undefined;
   for (const [i, first] of ledger.drawnFirst) {
     slideId = redraws.get(i)!.it.target.slideId;
     failure = await abandonDraw(err, slideId, first.before?.ids, first.drawn, ledger.halves.get(i), groups.get(i));
+    doubt ??= mayNotMatchOf(failure);
     const u = untouchedOf(failure) ?? mayNotMatchOf(failure);
     parts.push({ mayRemain: u?.mayRemain ?? 0, stayed: (u && "stayed" in u ? u.stayed : 0) ?? 0 });
   }
-  return sumUntouched(failure, parts, slideId);
+  return sumUntouched(failure, parts, slideId, doubt);
 }
 
 /**

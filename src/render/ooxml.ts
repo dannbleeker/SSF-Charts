@@ -340,7 +340,7 @@ function boundsOf(children: string[]): { x: number; y: number; cx: number; cy: n
 /** Highest `<p:cNvPr id>` on the slide — ids must be unique within a slide. */
 function maxShapeId(slideXml: string): number {
   let max = 0;
-  const ids = /<p:cNvPr[^>]*\bid="(\d+)"/g;
+  const ids = /<p:cNvPr[^<>]*\bid="(\d+)"/g;
   let m: RegExpExecArray | null;
   while ((m = ids.exec(slideXml))) max = Math.max(max, Number(m[1]));
   return max;
@@ -427,14 +427,14 @@ export function tagFirstShape(slideXml: string, rid: string, descr?: string): st
   // TREE itself — `<p:cNvPr id="1" name=""/>` inside `<p:nvGrpSpPr>` — so a
   // whole-document replace renamed the tree and left the shape as "Text 0",
   // which reads exactly like a fix and is none.
-  const NAMED = new RegExp('(<p:cNvPr[^>]*?name=")[^"]*(")');
+  const NAMED = new RegExp('(<p:cNvPr[^<>]*?name=")[^"]*(")');
   const head = slideXml.slice(0, at);
   // The same alt text `groupSlideShapes` gives a group, unless the shape already carries its own (the skill's picture does, with line breaks made spaces).
   const alt = descr ? ` descr="${altAttr(descr)}"` : "";
   const tail = slideXml
     .slice(at)
     .replace(NAMED, (_m, open, close) => open + GROUP_NAME + close)
-    .replace(/<p:cNvPr\b[^>]*>/, (tag) =>
+    .replace(/<p:cNvPr\b[^<>]*>/, (tag) =>
       alt && !/\sdescr="/.test(tag) ? tag.replace(/\/?>$/, (end) => alt + end) : tag,
     );
   slideXml = head + tail;
@@ -510,7 +510,7 @@ export function canonicalSlideSize(
   emu: { cx: number; cy: number } = CANONICAL_SLIDE_EMU,
 ): string {
   const size = usableSlideEmu(emu) ?? CANONICAL_SLIDE_EMU;
-  return presentationXml.replace(/<p:sldSz[^>]*\/>/, () => `<p:sldSz cx="${size.cx}" cy="${size.cy}"/>`);
+  return presentationXml.replace(/<p:sldSz[^<>]*\/>/, () => `<p:sldSz cx="${size.cx}" cy="${size.cy}"/>`);
 }
 
 /**

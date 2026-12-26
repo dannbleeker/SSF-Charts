@@ -143,9 +143,9 @@ export const canInsertPicture = (): boolean => supports("1.8");
  * manifests admit hosts from **1.8** since 2026-09-13 — which is above both
  * candidates, so the disagreement no longer bites at the shipped floor. The
  * probe stays anyway: it was written because the DOCS disagree, and raising a
- * floor does not settle a documentation conflict. Check the method actually
- * exists on the proxy, and treat any host that lacks it as a fallback case
- * rather than an error.
+ * floor does not settle a documentation conflict. A host that
+ * advertises the set and lacks the method throws at the insert, which the caller
+ * takes as the fallback case.
  */
 export function canInsertSlidesFromBase64(): boolean {
   return isPowerPointHost() && (supports("1.5") || supports("1.2"));

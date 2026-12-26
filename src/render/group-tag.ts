@@ -1188,15 +1188,16 @@ export async function groupAndTagAll(
   // cost is a sync the host is slow to answer, on a chart that is already loose,
   // and a user gains nothing from the answer. A round reads it.
   // GROUP LATE: a chart whose re-read never listed it and that is loose now, tagged, gets one more try in a context of its own.
-  const adopted = await adoptUnansweredGroups(run, { taggedOk, nonces });
-  const late = await groupLateWhereTheDrawingContextCouldNot(items, {
-    candidates: (reReadFaulted ? [] : refresher).filter(({ i }) => !adopted.found.has(i)),
+  // First, so that a grouping sync of its own that got no answer is looked for with the others.
+  const late = await groupLateWhereTheDrawingContextCouldNot(run, {
+    candidates: (reReadFaulted ? [] : refresher).filter(({ i }) => !run.groupUnanswered?.has(i)),
     tagTargets,
     taggedOk,
     nonces,
     wholeMatch,
     grouped,
   });
+  const adopted = await adoptUnansweredGroups(run, { taggedOk, nonces });
   for (const [i, found] of adopted.found) late.set(i, found);
   for (const [i] of late) {
     // Exactly an ordinary grouped chart from here: the group is the anchor, there is no parts list and no loose shape.
@@ -1264,7 +1265,7 @@ const writeGroupTags: WriteGroupTags = async (context, group, chart, getSlide) =
  * listing and is not here: asking again would only be refused again.
  */
 async function groupLateWhereTheDrawingContextCouldNot(
-  items: Grouping[],
+  run: GroupingRun,
   o: {
     candidates: { it: Grouping; i: number }[];
     tagTargets: (PowerPoint.Shape | undefined)[];
@@ -1280,7 +1281,11 @@ async function groupLateWhereTheDrawingContextCouldNot(
     const chart = lateChartOf(it, i, o.nonces.get(i), o.tagTargets[i]);
     if (chart) charts.push(chart);
   }
-  return groupLate(charts, writeGroupTags);
+  return groupLate(charts, writeGroupTags, (index) => {
+    run.groupUnanswered = new Set([...(run.groupUnanswered ?? []), index]);
+    const [earlier, own] = [run.groupSettle, abandonedSync()];
+    run.groupSettle = earlier && own ? Promise.all([earlier, own]).then(() => undefined) : (own ?? earlier);
+  });
 }
 
 /** A tagged, loose chart as the late stages take it: its nonce, anchor and every shape's id known, on a slide named by id. */

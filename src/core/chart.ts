@@ -41,7 +41,8 @@ import {
   titleInkBottom,
   titleNode,
 } from "./layout/frame";
-import { coveredGrowthCaption } from "./growth-arrow";
+import { settleGrowthCaption } from "./growth-arrow";
+import { barsByCategory, clearTargetGap, targetGapNodes } from "./target-gap";
 import { arrowShortfall, bandNodes, cagrArrowNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
 import { settleDifferenceCaption } from "./diff-caption";
@@ -1693,61 +1694,6 @@ function errorBarNodes(
   });
 }
 
-/**
- * Budget-vs-actual bridge: on a waterfall, a hatched gap segment shows the
- * distance from the achieved level to the target, with its signed size above it.
- */
-function targetGapNodes(
-  cfg: ChartConfig,
-  style: ChartStyle,
-  a: LayoutAnchors,
-  c: number,
-  t: number,
-  valueToPos: (v: number) => number,
-): SceneNode[] {
-  const H = !!cfg.horizontal;
-  const mid = a.categoryX[c];
-  const actual = a.columnValue[c];
-  const gap = t - actual;
-  if (Math.abs(gap) <= 1e-9) return [];
-  const v = valueToPos(t);
-  const vA = valueToPos(actual);
-  const thick = a.categoryWidth[c];
-  const lo = Math.min(v, vA);
-  const span = Math.abs(vA - v);
-  // The hatched gap runs ALONG the value axis and is as thick as the
-  // bar, whichever way round that is.
-  const box = H ? { x: lo, y: mid - thick / 2, w: span, h: thick } : { x: mid - thick / 2, y: lo, w: thick, h: span };
-  const fs = style.fontSize;
-  // Just clear of the bar on the cross axis, centred on the gap along
-  // the value axis — the same relationship in both orientations.
-  const labelBox = H
-    ? { x: lo - 4, y: mid - thick / 2 - fs * 1.5, w: span + 8, h: fs * 1.4 }
-    : { x: mid - thick / 2 - 4, y: lo - fs * 1.5, w: thick + 8, h: fs * 1.4 };
-  return [
-    {
-      kind: "rect",
-      ...box,
-      fill: style.neutral,
-      pattern: "diagonal",
-      stroke: style.mutedText,
-      strokeWidth: 0.75,
-      name: `target-gap-${c}`,
-    },
-    {
-      kind: "text",
-      ...labelBox,
-      text: `Gap ${formatNumber(gap, { ...resolveFormat([t, actual], cfg.numberFormat), forceSign: true })}`,
-      fontSize: fs * 0.95,
-      bold: true,
-      color: style.text,
-      align: "center",
-      valign: "bottom",
-      name: `target-gap-label-${c}`,
-    },
-  ];
-}
-
 const TARGET_TICK_WIDTH = 2.25;
 
 /**
@@ -1764,6 +1710,12 @@ function targetTickNodes(
   valueToPos: (v: number) => number,
 ): void {
   const H = !!cfg.horizontal;
+  const drawn = cfg.kind === "waterfall" ? barsByCategory(nodes) : null;
+  const names =
+    drawn && !H ? nodes.flatMap((n) => (n.kind === "text" && /^category-/.test(n.name ?? "") ? [n.y] : [])) : [];
+  const canvas = H
+    ? { from: 0, to: cfg.width }
+    : { from: titleInkBottom(cfg, style), to: Math.min(cfg.height, minOf(names)) };
   cfg.data.categories.forEach((_, c) => {
     checkNodeBudget(nodes.length, nodes);
     const t = targets[c];
@@ -1779,7 +1731,10 @@ function targetTickNodes(
       ? { x1: v, y1: mid - half, x2: v, y2: mid + half }
       : { x1: mid - half, y1: v, x2: mid + half, y2: v };
     nodes.push({ kind: "line", ...tick, stroke: style.text, strokeWidth: TARGET_TICK_WIDTH, name: `target-${c}` });
-    if (cfg.kind === "waterfall") pushAll(nodes, targetGapNodes(cfg, style, a, c, t, valueToPos));
+    if (!drawn) return;
+    const gap = targetGapNodes(cfg, style, a, c, t, valueToPos);
+    clearTargetGap(gap, drawn.get(c) ?? { bars: [], numbers: [] }, H, style.text, canvas);
+    pushAll(nodes, gap);
   });
 }
 
@@ -1865,8 +1820,8 @@ function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig[
 const MAX_TIDY_NODES = 15_000;
 
 /**
- * The chart without its growth arrow: bands, the layout's marks and labels, the other decorations, error bars and targets, with
- * the numbers those move already moved. `arrowAt` is where the arrow's nodes belong among them.
+ * The chart without its growth arrow, every label settled but the callouts: bands, the layout's marks and labels, the other
+ * decorations, error bars, targets and the footnote. `arrowAt` is where the arrow's nodes belong among them.
  */
 function drawBody(
   cfg: ChartConfig,
@@ -1920,6 +1875,25 @@ function drawBody(
   // A combo's totals off the line that runs through them.
   if (tidy && cfg.kind === "combo")
     clearComboLines(nodes, titleInkBottom(cfg, style), cfg.horizontal ? cfg.width : undefined);
+  // Footnote line: source citation and/or the "100% = N" note, bottom-left.
+  const footParts = footnoteParts(cfg, decor);
+  if (footParts.length) {
+    const foot = footnoteNode(cfg, style, footParts.join("   ·   "));
+    if (foot) nodes.push(foot);
+  }
+
+  // Global de-collision for outside labels (vertical cartesian charts).
+  if (tidy && !skipDecor) {
+    resolveLabelCollisions(nodes, cfg.height);
+    // The one fixed label the pass above cannot move: see `clearGrandTotal`.
+    clearGrandTotal(nodes);
+    // A total a value line or a difference level crosses stands just over the line instead.
+    clearTotalsOfLevelLines(nodes);
+    // And the bubble that no label can dodge: see `clearCallouts`.
+    clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
+  }
+  // The difference caption takes a place the data, the text and its own arrow leave clear.
+  if (tidy) settleDifferenceCaption(nodes, cfg.width, cfg.height);
   return { result, nodes, skipDecor, tidy, arrowAt: bands.length + result.nodes.length };
 }
 
@@ -1946,7 +1920,9 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // in the layouts below; the SVG and the slide still take their canvas from
   // `cfg.style.background` itself.
   const style: ChartStyle = resolveStyle(cfg.style);
-  let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, arrowRoom: undefined };
+  // A waterfall's highest gap to a target has its label over it.
+  const gapRoom = cfg.kind === "waterfall" && targets && !cfg.horizontal ? style.fontSize * 0.8 : 0;
+  let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, headroom: gapRoom };
 
   let drawn = drawBody(cfg, style, decor, errors, targets);
   // The growth arrow goes over what is drawn between its ends, which only the drawn chart can say the height of: where it lacks
@@ -1955,13 +1931,16 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   if (decor.cagr && !drawn.skipDecor) {
     const arrowRoom = arrowShortfall(cfg, style, decor, drawn.result.anchors, drawn.nodes);
     if (arrowRoom !== 0 && collapsed.scale?.max == null) {
-      decor = arrowRoom ? { ...decor, arrowRoom } : { ...decor, cagr: undefined };
+      decor = arrowRoom ? { ...decor, headroom: gapRoom + arrowRoom } : { ...decor, cagr: undefined };
       drawn = drawBody(cfg, style, decor, errors, targets);
     }
     const arrow = cagrArrowNodes(cfg, style, decor, drawn.result.anchors, drawn.nodes);
     arrow.forEach((n, i) => drawn.nodes.splice(drawn.arrowAt + i, 0, n));
+    removeNodes(drawn.nodes, settleGrowthCaption(drawn.nodes, cfg.width, cfg.height));
+    // The bubbles once more, off the arrow and its caption.
+    if (arrow.length && drawn.tidy) clearCallouts(drawn.nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
   }
-  const { result, nodes, skipDecor, tidy } = drawn;
+  const { result, nodes, tidy } = drawn;
 
   // A treemap's layout skips a tile a hairline group has no room for, which the config alone cannot say: the tiles it
   // DREW are named for their category, so the description counts those instead of running the layout twice. A tile
@@ -1975,24 +1954,6 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     a11y.desc = describeChart(collapsed, tiles);
   }
 
-  // Footnote line: source citation and/or the "100% = N" note, bottom-left.
-  const footParts = footnoteParts(cfg, decor);
-  if (footParts.length) {
-    const foot = footnoteNode(cfg, style, footParts.join("   ·   "));
-    if (foot) nodes.push(foot);
-  }
-
-  // Global de-collision for outside labels (vertical cartesian charts).
-  if (tidy && !skipDecor) {
-    resolveLabelCollisions(nodes, cfg.height);
-    // The one fixed label the pass above cannot move: see `clearGrandTotal`.
-    clearGrandTotal(nodes);
-    // A total a value line or a difference level crosses stands just over the line instead.
-    clearTotalsOfLevelLines(nodes);
-    // And the bubble that no label can dodge: see `clearCallouts`.
-    clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
-  }
-
   // A combo's totals and its line's point labels can both want one band on a
   // short frame, where neither can move (the flip below the point lands off the
   // bottom of the canvas). Whichever `tightLabelPriority` does not favour is
@@ -2004,11 +1965,6 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // needs it as much as an upright one: its line name sits at the line's last
   // point, in the same few points of canvas the last point labels want.
   if (tidy) removeNodes(nodes, unplaceableComboLabels(nodes, decor.tightLabelPriority ?? "columns"));
-
-  if (tidy) removeNodes(nodes, coveredGrowthCaption(nodes));
-
-  // The difference caption takes a place the data, the text and the arrows leave clear; a band's name then yields to it.
-  if (tidy) settleDifferenceCaption(nodes, cfg.width, cfg.height);
 
   // A band's name is decoration over the data and nothing else moves for it: it takes a place the
   // data, the other text and the arrows leave clear, or goes in front of the data on a plate, or

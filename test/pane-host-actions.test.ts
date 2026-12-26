@@ -3486,6 +3486,7 @@ describe("watchSelection", () => {
    * banner is visible inherited it by passing no budget at all.
    */
   it("gives the host a deadline of its own rather than the readback budget", async () => {
+    host.selectionBudgets = [];
     await host.selectionListener!();
     await settle();
     expect(host.selectionBudgets).toHaveLength(1);
@@ -3503,6 +3504,7 @@ describe("watchSelection", () => {
    */
   it("asks nothing while an action is running, then catches up once", async () => {
     let release!: () => void;
+    host.selectionBudgets = [];
     host.gate = new Promise<void>((r) => (release = r));
     $("insert").click();
     await settle();
@@ -3522,6 +3524,7 @@ describe("watchSelection", () => {
   /** Nothing to catch up on means nothing to ask — an action that never moved
    *  the selection must not provoke a read merely by finishing. */
   it("does not read the selection after an action that never moved it", async () => {
+    host.selectionBudgets = [];
     $("insert").click();
     await settle();
     expect(host.selectionBudgets).toHaveLength(0);
@@ -3535,6 +3538,7 @@ describe("watchSelection", () => {
    * serialise the two reads by hand and test the harness rather than the pane.
    */
   it("keeps only one selection read outstanding", async () => {
+    host.selectionBudgets = [];
     let release!: () => void;
     host.selectionGate = new Promise<void>((r) => (release = r));
     void host.selectionListener!();

@@ -132,6 +132,12 @@ export function precedesFirstDay(serial: number, date1904 = false): boolean {
 }
 
 /**
+ * A serial in milliseconds, to the nearest ten: a column filled with `=A2+1/24` drifts by up to a millisecond or so,
+ * and midnight must not come out as the evening before. The day and the time of a cell are both taken from this.
+ */
+export const serialMs = (serial: number): number => Math.round(serial * 8640000) * 10;
+
+/**
  * An Excel serial number as an ISO date.
  *
  * The epoch is 1899-12-30, not 1900-01-01: Excel deliberately reproduces Lotus
@@ -167,7 +173,7 @@ export function precedesFirstDay(serial: number, date1904 = false): boolean {
 export function excelSerialToISO(serial: number, date1904 = false): string {
   if (!Number.isFinite(serial) || Math.abs(serial) > 1e8) return "";
   if (precedesFirstDay(serial, date1904)) return "";
-  const ms = Math.round(serial * 86400000);
+  const ms = serialMs(serial);
   const day = Math.floor(ms / 86400000);
   // The phantom day sits at serial 60 (Excel's 1900-02-29), so the "two days early"
   // anchor below is right only from serial 61 on. Before it every serial is one day

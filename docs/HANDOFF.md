@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 79 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757 and #758; this page came on #731). Round 80, a bug hunt and security review, comes on `claude/hunt-80`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 80 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758 and #759; this page came on #731). Round 81, a bug hunt and security review, comes on `claude/hunt-81`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -40,7 +40,8 @@ Rounds 53 to 79 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 77:** 4 small bugs, 1 low security finding and 10 nits, merged in #756. The most visible: the chart makes room for its growth arrow, so the arrow passes over every column between its ends.
 - **Round 78:** 5 small bugs, 2 low security findings and 8 nits, merged in #757. The most visible: a short stage of a cascade says its number.
 - **Round 79:** 5 small bugs, 1 low security finding and 5 nits, merged in #758. The most visible: the growth arrow no longer runs through the marks at its own ends.
-- **Round 80:** 3 small bugs, no security finding and 4 nits, on `claude/hunt-80`. The growth arrow now follows one rule (`src/core/growth-arrow.ts`): it passes over everything drawn between its ends.
+- **Round 80:** 3 small bugs, no security finding and 4 nits, merged in #759. The growth arrow now follows one rule (`src/core/growth-arrow.ts`): it passes over everything drawn between its ends.
+- **Round 81:** 10 small bugs, no security finding and 12 nits, on `claude/hunt-81`. The growth arrow is placed after the labels have settled, and the gap labels of a waterfall with a target stand clear (`src/core/target-gap.ts`).
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

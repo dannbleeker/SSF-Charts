@@ -4561,7 +4561,7 @@ class ProbeRun {
     this.answers.push({
       id: SCRATCH_CLEANUP_ID,
       question: "Does the host give back the scratch slides this probe added?",
-      answer: scratchCleanupAnswer({ addedAny: this.scratchIds.length > 0, left, actually }),
+      answer: scratchCleanupAnswer({ addedAny: this.scratchIds.length + this.unnamedLeftBehind > 0, left, actually }),
       ms: Date.now() - cleanupStarted,
       detail:
         // `added`, not `scratchIds.length` — the same correction as `left`

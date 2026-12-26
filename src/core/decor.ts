@@ -247,7 +247,7 @@ function cagrGeometry(
   const hasArrow = rate != null || (vFrom > 0 && vTo === 0);
   const tops = a.columnTop.map((y, c) => ({ x: a.categoryX[c], y: y - fs * 0.4 }));
   const placed = arrowEnds(
-    underArrow(drawn, tops, x1, x2, fs),
+    underArrow(drawn, tops, x1, x2, fs, ARROW + 1),
     { x: x1, y: fromEnd.y },
     { x: x2, y: toEnd.y },
     a.categoryWidth[from] / 2,
@@ -265,7 +265,7 @@ function cagrGeometry(
 
 /**
  * How much room over the plot the growth arrow lacks to clear everything between its ends, for `buildChart` to draw the chart
- * once more with it (`Decorations.arrowRoom`): at most a fifth of the chart. Null when no arrow and no caption is drawn at all.
+ * once more with it (`Decorations.headroom`): at most a fifth of the chart. Null when no arrow and no caption is drawn at all.
  */
 export function arrowShortfall(...of: Parameters<typeof cagrGeometry>): number | null {
   const g = cagrGeometry(...of);

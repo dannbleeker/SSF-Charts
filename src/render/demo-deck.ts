@@ -152,11 +152,12 @@ async function stampSlide(
   title: string,
   detail: string,
 ): Promise<void> {
+  // 672 wide: inside a 4:3 slide (720) as well as a 16:9 one.
   const box = (
     getSlide().shapes as unknown as {
       addTextBox(text: string, box: { left: number; top: number; width: number; height: number }): PowerPoint.Shape;
     }
-  ).addTextBox(`${title} — ${detail}`, { left: 24, top: 12, width: 912, height: 46 });
+  ).addTextBox(`${title} — ${detail}`, { left: 24, top: 12, width: 672, height: 46 });
   box.name = NOT_COMPLETE_NAME;
   try {
     box.fill.setSolidColor("#c0392b");
@@ -471,7 +472,7 @@ export interface DemoItem {
    * exists to bail on charts whose wedge/polygon flood times out the web
    * host; text-only scenes (title, contents, results) are much cheaper per
    * shape and should always be attempted, even when the row count pushes
-   * them past 90. Without this, the run's own results slide is the first
+   * them past it. Without this, the run's own results slide is the first
    * casualty of a failure-heavy run — it's over budget precisely BECAUSE
    * there were failures to record.
    */

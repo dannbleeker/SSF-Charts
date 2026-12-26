@@ -422,7 +422,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
 | `Error`, `Error+`, `Error-` | read by the stacked, clustered, line and area charts (in any other kind, a waterfall included, the row is an ordinary series): error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
-| `Target` | read by the stacked, clustered, line, area and waterfall charts (in any other kind the row is an ordinary series); (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; on waterfalls also a hatched gap-to-target segment |
+| `Target` | read by the stacked, clustered, line, area and waterfall charts (in any other kind the row is an ordinary series); (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; on waterfalls also a hatched gap-to-target segment, with "Gap" and its size over or under it (the size alone where the columns are narrow); a bar's number moves out from under the hatching |
 | `Band low`, `Band high` | line charts, when both rows are there: shaded confidence/uncertainty ribbon. On an area chart, or with only one of them, the row is taken out and draws nothing, and the pane says so under the preview, as for Error and Target (*The row "Band low" is not drawn: …*) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
@@ -608,7 +608,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   On a line or area chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption (on a small chart, where the caption would take over a quarter of the plot, only the arrow's own width, and the caption then stands over or under the arrow's end). With no arrow drawn the caption stands over the later column, above its total.
   Where a column between the CAGR arrow's two ends stands taller than they do, the plot gives up the room the arrow needs to pass
   over it (at most a fifth of the chart's height). A chart whose axis maximum is set, by you or by Same scale, keeps its plot, so its columns still compare
-  with the others'.
+  with the others'; the row over the plot that the arrow stands in is kept there even when no arrow can be drawn.
   The CAGR arrow's "p.a." is per year. When every category is a plain calendar
   year (1800 to 2200, rising: 2018, 2020, 2025) it divides by the difference of
   the two years. On a line chart whose categories are dates it divides by the
@@ -651,7 +651,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   refused as not a number. That reading applies to the Axis scale and Axis break boxes only: in the
   Value line box a comma still separates entries (a lakh `1,00,000` is three lines, at 1, 0 and 0), so type
   `100000`, or separate the entries with semicolons, to mean one line at a lakh.
-- **Axis title** (`decorations.valueAxisTitle`) — a *short* unit at the top of the value
+- **Axis title** (`valueAxisTitle`) — a *short* unit at the top of the value
   axis: "€m", "%", "$m (log)". It shares the narrow band above the plot with
   the chart title and the topmost tick, so it is drawn at no more than 40% of
   the chart's width and anything longer is clipped. Put the explanation in the

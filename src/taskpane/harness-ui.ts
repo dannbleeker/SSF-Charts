@@ -1811,7 +1811,7 @@ function wireDemoInsert(guard: HarnessDeps["guard"], revealSteps: () => void): v
           msg +=
             ` Repaired: removed ${deleted} slide(s)` +
             (deleted ? ` (${dupPlanned} duplicate, ${emptyPlanned} empty)` : "") +
-            `, cleared ${unstamped} false banner(s), re-grouped ${regrouped} chart(s).`;
+            `, cleared ${unstamped} false banner(s), re-grouped or re-tagged ${regrouped} chart(s).`;
         if (reconcile.refused) msg += ` ⚠ ${reconcile.refused} repair step(s) the host refused.`;
       } else if (failedNames.length) msg += ` Host failed on: ${failedNames.join(", ")}.`;
       if (degradedAt !== undefined)

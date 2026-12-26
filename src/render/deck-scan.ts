@@ -175,7 +175,7 @@ export function scanGap(scan: DeckScan): string {
   if (scan.overBudget)
     parts.push(
       `${scan.overBudget} ${scan.overBudget === 1 ? "chart is" : "charts are"} too large to read with the others (a deck-wide read keeps at most ` +
-        `${DECK_SCAN_CONFIG_BUDGET / (1024 * 1024)} MiB of chart settings and part lists), so they were left out`,
+        `${DECK_SCAN_CONFIG_BUDGET / (1024 * 1024)} MiB of chart settings and part lists), so ${scan.overBudget === 1 ? "it was" : "they were"} left out`,
     );
   return parts.join("; ");
 }

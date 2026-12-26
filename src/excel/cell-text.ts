@@ -9,7 +9,7 @@
 import { MAX_DATA_CELL_CHARS } from "../core/chart";
 import { parseDateToken } from "../core/format";
 import { fromEuropeanNumber, looksEuropean } from "../taskpane/cell-number";
-import { excelSerialToISO, formatPattern, isDateFormat, precedesFirstDay } from "./serial-dates";
+import { excelSerialToISO, formatPattern, isDateFormat, precedesFirstDay, serialMs } from "./serial-dates";
 
 /**
  * IS THIS NUMBER FORMAT A PERCENT — does the cell show its value times 100?
@@ -152,8 +152,7 @@ function displayNamesTheDay(shown: string, iso: string, format: unknown): boolea
 function timeShown(serial: number, format: unknown): string {
   const pattern = formatPattern(format).toLowerCase();
   if (!/h/.test(pattern)) return "";
-  const seconds = Math.min(86399, Math.round((serial - Math.floor(serial)) * 86400));
-  return new Date(seconds * 1000)
+  return new Date(serialMs(serial))
     .toISOString()
     .slice(10, /s/.test(pattern) ? 19 : 16)
     .replace("T", " ");
@@ -212,7 +211,7 @@ export function cellText(
   if (typeof value === "number" && Number.isFinite(value)) {
     if (date) {
       const iso = excelSerialToISO(value, how.date1904);
-      if (iso) return iso;
+      if (iso) return how.label ? iso + timeShown(value, format) : iso;
       // Before the first day (0 from `=IF(done, date, 0)`, a negative) is no day,
       // and a date column's "no date" is a gap rather than the number 0, which
       // would be read as an ordinary quantity beside the ISO dates around it.

@@ -66,7 +66,6 @@ export function writtenAttrs(n: SceneNode, groups: readonly NodeChange[], at: { 
       out.fontSize = officeFontPt(n.fontSize);
       out.fontColor = officeHex(n.color);
       out.fontBold = !!n.bold;
-      // Written, never read back as evidence: a host answers the font it resolved, which is not always the one it was asked for.
     }
   }
   return out;

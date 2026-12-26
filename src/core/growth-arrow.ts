@@ -1,8 +1,9 @@
-import { isDataMark, overlaps, tightBox } from "./collide";
+import { isDataMark, overlaps, segmentHitsBox, tightBox, type Box } from "./collide";
+import { BoxHash, gridCellRobust } from "./grid";
 import type { SceneNode } from "./scene";
 
-/** The numbers a growth arrow keeps off: a column's total, a value, a gap. Not the names, the axis or the grand total. */
-const NUMBER = /^(total|label|combo-label|median-label|target-gap-label)-/;
+/** The numbers a growth arrow keeps off. Not the names, the axis, or a callout, which finds its own place. */
+const NUMBER = /^((total|label|combo-label|median-label|target-gap-label|value-line-label)-|grand-total$|diff-label$)/;
 /** The strokes data is drawn with, error bars and targets included. */
 const STROKE = /^(line|combo-line|error|target|whisker|cap|wick)-/;
 
@@ -11,13 +12,18 @@ export interface Point {
   y: number;
 }
 
-/** What a growth arrow from `x1` to `x2` has to pass over: `tops`, and both top corners of every mark and number, with their air. */
+/**
+ * What a growth arrow from `x1` to `x2` has to pass over: `tops`, and both top corners of every mark and number, with their air.
+ * The number the arrow points at gets `head`, the reach of the arrowhead to either side of the line; the one it starts over gets
+ * as much right under the start, so a steep fall has room to clear the number's end.
+ */
 export function underArrow(
   drawn: readonly SceneNode[],
   tops: readonly Point[],
   x1: number,
   x2: number,
   fs: number,
+  head: number,
 ): Point[] {
   const [lo, hi] = x1 < x2 ? [x1, x2] : [x2, x1];
   const out = tops.filter((p) => p.x >= lo && p.x <= hi);
@@ -30,7 +36,8 @@ export function underArrow(
   for (const n of drawn) {
     if (n.kind === "text" && n.text && NUMBER.test(n.name ?? "")) {
       const b = tightBox(n);
-      add(b, { x: b.x + b.w, y: b.y }, fs * 0.1);
+      add(b, { x: b.x + b.w, y: b.y }, b.x <= x2 && b.x + b.w >= x2 ? head : fs * 0.1);
+      if (b.x <= x1 && b.x + b.w >= x1) out.push({ x: x1, y: b.y - head });
     } else if (isDataMark(n)) add(n, { x: n.x + n.w, y: n.y }, fs * 0.4);
     else if (n.kind === "line" && STROKE.test(n.name ?? "")) add({ x: n.x1, y: n.y1 }, { x: n.x2, y: n.y2 }, fs * 0.4);
     else if (n.kind === "polygon" && /^violin-/.test(n.name ?? ""))
@@ -82,11 +89,41 @@ export function arrowEnds(
   return { ends: high === from ? [top, end] : [end, top], short: Math.max(wish, rise - lift, ceiling - top.y, 0) };
 }
 
-/** The growth caption where other text still stands on it after every legal move: a chart too small for both keeps its numbers. */
-export function coveredGrowthCaption(nodes: readonly SceneNode[]): Set<SceneNode> {
+/**
+ * The growth caption, drawn over the middle of its arrow, where that place is taken: the nearest one along the arrow, over it or
+ * under it, that is clear of all other text and of the arrow. Where there is none, a chart too small for both, it is the one to go
+ * (returned for `buildChart` to take out). A callout is not in its way: that moves off the caption.
+ */
+export function settleGrowthCaption(nodes: readonly SceneNode[], canvasW: number, canvasH: number): Set<SceneNode> {
   const cap = nodes.find((n) => n.kind === "text" && n.name === "cagr-label");
   if (cap?.kind !== "text") return new Set();
-  const box = tightBox(cap);
-  const covered = nodes.some((n) => n.kind === "text" && n.text && n !== cap && overlaps(box, tightBox(n)));
-  return new Set(covered ? [cap] : []);
+  const texts: Box[] = [];
+  for (const n of nodes)
+    if (n.kind === "text" && n.text && n !== cap && !/^(callout-text|band-label)-/.test(n.name ?? ""))
+      texts.push(tightBox(n));
+  const home = tightBox(cap);
+  if (!texts.some((b) => overlaps(home, b))) return new Set();
+  const arrow = nodes.find((n) => n.kind === "line" && n.name === "cagr-line");
+  if (arrow?.kind !== "line") return new Set([cap]);
+  const taken = new BoxHash<Box>(gridCellRobust(texts));
+  for (const b of texts) taken.insert(b, b);
+  const [lo, hi] = arrow.x1 < arrow.x2 ? [arrow.x1, arrow.x2] : [arrow.x2, arrow.x1];
+  const yAt = (x: number) =>
+    arrow.y1 + ((arrow.y2 - arrow.y1) * (Math.max(lo, Math.min(hi, x)) - arrow.x1)) / (arrow.x2 - arrow.x1);
+  const homeX = home.x + home.w / 2;
+  const gap = Math.max(4, yAt(homeX) - (home.y + home.h));
+  const reach = (hi - lo + home.w) / 2;
+  for (let off = 0; off <= reach; off += cap.fontSize / 4)
+    for (const cx of off ? [homeX + off, homeX - off] : [homeX])
+      for (const y of [home.y, yAt(cx) - gap - home.h, home.y - home.h, yAt(cx) + gap]) {
+        const at = { x: cx - home.w / 2, y, w: home.w, h: home.h };
+        if (at.x < 0 || at.y < 0 || at.x + at.w > canvasW || at.y + at.h > canvasH) continue;
+        const pad = { x: at.x - 1, y: at.y - 1, w: at.w + 2, h: at.h + 2 };
+        if (taken.some(at, (b) => overlaps(at, b)) || segmentHitsBox(arrow.x1, arrow.y1, arrow.x2, arrow.y2, pad))
+          continue;
+        cap.x += at.x - home.x;
+        cap.y += at.y - home.y;
+        return new Set();
+      }
+  return new Set([cap]);
 }
