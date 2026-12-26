@@ -262,7 +262,7 @@ export function unlistedOldShapes(chart: {
   // A picture is ONE shape: whatever the config says or was never asked, there is nothing else of it to have been left.
   const anchorFill = loadedValue(() => String((chart.old as unknown as { fill: { type: unknown } }).fill.type));
   if (anchorFill?.toLowerCase() === PICTURE_FILL) return undefined;
-  const read = loadedValue(() => chart.config && configTagValue(chart.config));
+  const read = loadedValue(() => chart.config && configTagValue({ isNullObject: false, value: chart.config.value }));
   // The config the scan or selection read when it made this target stands in for a tag the re-resolve never loaded.
   const stored = typeof read === "string" ? read : priorConfigOf(chart.target);
   if (typeof stored !== "string") {
