@@ -18,7 +18,6 @@ import {
   type UpdatedTargets,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
-import { tooDeep } from "./config-check";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
 import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
 import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
@@ -125,7 +124,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
       // A chart that could never be built is left out before anything walks it. It used to stay in `parsed`, so
       // `rescaleCharts` built every scene, this one threw, and every other scene was built a second time: one forged
       // tag doubled the build of a deck at the budget.
-      if (tooDeep(cfg) || !isBuildable(cfg)) {
+      if (!isBuildable(cfg)) {
         undrawable.push(tagName(cfg));
         continue;
       }

@@ -24,7 +24,6 @@ import {
 import { buildStoredScene } from "../render/scene-limit";
 import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
-import { tooDeep } from "./config-check";
 import { setSelectionBanner } from "./selection-banner";
 import { oldMayStay, sayNothingChanged, sayPressed, shapesLeftSentences, type LeftOfAChart } from "./failed-draw";
 import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
@@ -33,7 +32,7 @@ import { noMarksSentence } from "./no-marks";
 import { adoptKeptSize, dropTarget, followTarget, paneStillHolds, sameChart } from "./edit-target";
 import { state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
-import { lastLoad, oneSelectedChart, paneFingerprint, tagName } from "./selection-load";
+import { lastLoad, oneSelectedChart, paneFingerprint } from "./selection-load";
 import { CHART_SETTINGS_GONE, inPlaceNote, note } from "./status";
 import { inWriteTurn } from "./write-turn";
 
@@ -252,10 +251,6 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }, pha
   const heldAtStart = sameChart(targetAtStart, found.target);
   if (await refusedAsNative(found.target)) return;
   const cfg = { ...(JSON.parse(found.configJson) as ChartConfig), render: "shapes" as const };
-  if (tooDeep(cfg)) {
-    note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
-    return;
-  }
   // The config came out of the deck: sized before it is built.
   const scene = buildStoredScene(cfg);
   /**
