@@ -25,10 +25,26 @@ describe("a setting that holds a huge list or object where one value belongs", (
     ["the forecast's start", { decorations: { forecastFrom: list } }, "line"],
     ["a band's colour", { decorations: { bands: [{ axis: "y", from: 0, to: 9, color: fields }] } }],
     ["a series' pattern", { data: { ...rest, series: series.map((s) => ({ ...s, pattern: fields })) } }],
+    [
+      "a series' pattern as text",
+      { data: { ...rest, series: series.map((s) => ({ ...s, pattern: "A".repeat(HUGE) })) } },
+    ],
+    ["a band's colour as text", { decorations: { bands: [{ axis: "y", from: 0, to: 9, color: "A".repeat(HUGE) }] } }],
+    ["a radar's opacity as text", { decorations: { fillOpacity: "A".repeat(HUGE) } }, "radar"],
+    ["stray fields in the decorations", { decorations: fields }, "violin"],
+    ["stray fields in a series", { data: { ...rest, series: series.map((s) => ({ ...s, ...fields })) } }],
+    ["stray fields beside the kind", { ...fields }],
+    ["stray fields in the data", { data: { ...rest, series, ...fields } }],
+    ["stray fields in a value line", { decorations: { valueLines: [{ mode: "mean", ...fields }] } }],
   ])("%s is left out", (_name, over, kind) => {
     const { ms, chars } = cost(over, kind);
     expect(chars, "it is written into the shapes").toBeLessThan(60_000);
     expect(ms).toBeLessThan(1000);
+  });
+
+  it("reads two bad decorations together as it reads each alone", () => {
+    const decorations = { fillBetween: 5, labelContent: "percent" };
+    expect(() => buildChart({ ...sampleConfig("line"), decorations } as unknown as ChartConfig)).not.toThrow();
   });
 
   it("CONTROL: the settings around it still count", () => {

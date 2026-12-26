@@ -199,6 +199,11 @@ if (samePath(input, output)) {
   console.error(`the output is the input file (${plain(input)}), which would overwrite the config — name another file: node scripts/render-pptx.mjs charts.json deck.pptx`);
   process.exit(1);
 }
+// Two config files by mistake, or a glob: the second was overwritten with a deck.
+if (!/\.pptx$/i.test(output)) {
+  console.error(`the output must be a .pptx file (got ${plain(output)}): node scripts/render-pptx.mjs charts.json deck.pptx`);
+  process.exit(2);
+}
 
 let raw;
 try {

@@ -1,4 +1,4 @@
-import { clampDim, DEFAULT_SIZE } from "../core/chart";
+import { clampDim, DEFAULT_SIZE, fewFields } from "../core/chart";
 import { PALETTES } from "../core/style";
 import type { ChartConfig, ChartData, ChartKind, Decorations, Series } from "../core/types";
 import { resolveStyleFile, type DeckStyle, type StylePreference } from "../core/deck-style";
@@ -336,7 +336,7 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
     grouping: cfg.numberFormat?.grouping !== false,
     labelContent: labelContentList(cfg.decorations?.labelContent).join(","),
     paletteName: paletteNameFor(cfg.style?.palette),
-    style: cfg.style ? { ...cfg.style } : undefined,
+    style: cfg.style ? { ...fewFields(cfg.style) } : undefined,
     seriesColors: data.series.map((s) => s.color),
     // `colors` only as a LIST: it is spliced per category when a column is
     // added or removed, and a string there (`"colors": "#ff0000"`, a slip for

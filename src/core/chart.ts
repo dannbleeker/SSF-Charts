@@ -1,4 +1,13 @@
-import type { ChartConfig, ChartData, ChartKind, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
+import type {
+  ChartConfig,
+  ChartData,
+  ChartKind,
+  ChartStyle,
+  Decorations,
+  LayoutAnchors,
+  NumberFormat,
+  Series,
+} from "./types";
 import type { Scene } from "./scene";
 import { maxOf, minOf, pushAll } from "./agg";
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
@@ -282,6 +291,9 @@ const labelText = (v: unknown): string =>
 /** `capText` for a free-text field: an object or a list is no text and is dropped, rather than drawn as "[object Object]". */
 const textField = (v: unknown): unknown => (v !== null && typeof v === "object" ? undefined : capText(v));
 
+/** The hatches a series can have; the name is written into every mark of the series. */
+const PATTERNS: ReadonlySet<unknown> = new Set<Series["pattern"]>(["diagonal", "crosshatch", "dots", "horizontal"]);
+
 function normalizeData(raw: ChartData, locale?: string): ChartData {
   // A config with no data at all is REFUSED, deliberately and by name.
   //
@@ -300,7 +312,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error("chart config has no `data` object (needs at least `{ categories: [], series: [] }`)");
   }
-  const data = raw;
+  const data = fewFields(raw);
   const categories = (Array.isArray(data.categories) ? data.categories : []).slice(0, MAX_CATEGORIES).map(labelText);
   const n = categories.length;
   // A cell is a finite number, or a string that spells one in plain JS number
@@ -374,12 +386,12 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
       // And `""` does not give it a name: the only consumer that lists names
       // does `series.map((s) => s.name).filter(Boolean)`, which drops an empty
       // name exactly as it dropped an absent one.
-      const named = { ...s, name: labelText(s.name) };
+      const named = { ...fewFields(s), name: labelText(s.name) };
       // A colour is a string a renderer can read, or it is no colour. A hand-edited
       // `""`, `5` or `{}` was passed straight through as a fill by every kind that
       // reads a series colour; dropped here, the kind draws its palette colour.
       if (named.color != null && !isReadableColor(named.color)) delete named.color;
-      if (named.pattern && typeof named.pattern === "object") delete named.pattern;
+      if (named.pattern != null && !PATTERNS.has(named.pattern)) delete named.pattern;
       if (Array.isArray(named.colors)) {
         const pick = (c: number) => (isReadableColor(named.colors![c]) ? named.colors![c] : null);
         return { ...named, values, colors: Array.from({ length: n }, (_, c) => pick(c)) };
@@ -492,8 +504,7 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
   const content: unknown = decor.labelContent;
   const cleanContent = cleanLabelContent(content);
   if (cleanContent !== content) {
-    out = { ...decor } as Record<string, unknown>;
-    out.labelContent = cleanContent;
+    out = { ...(out ?? decor), labelContent: cleanContent };
   }
   for (const key of OBJECT_LIST_DECORATIONS) {
     const v: unknown = decor[key];
@@ -517,6 +528,11 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
     if (single === v) continue;
     out ??= { ...decor } as Record<string, unknown>;
     out[key] = single;
+  }
+  // An opacity is a number: text went into every polygon of a radar.
+  if (decor.fillOpacity !== undefined && !Number.isFinite(decor.fillOpacity)) {
+    out ??= { ...decor } as Record<string, unknown>;
+    delete out.fillOpacity;
   }
   // The legacy single value line is held to the same rule as the list.
   const legacy: unknown = (out ?? decor).valueLine;
@@ -562,7 +578,9 @@ function cleanEntryNumbers(key: (typeof OBJECT_LIST_DECORATIONS)[number], entry:
     return fixed;
   }
   if (key === "valueLines") return e.mode === "value" && (e.value === undefined || isLostNumber(e.value)) ? null : e;
-  return isLostNumber(e.from) || isLostNumber(e.to) ? null : e;
+  if (isLostNumber(e.from) || isLostNumber(e.to)) return null;
+  // A band is drawn in the default grey when its colour is none; text of any length there went into the shape as it was.
+  return e.color == null || isReadableColor(e.color) ? e : { ...e, color: undefined };
 }
 
 /**
@@ -623,6 +641,20 @@ function knownStyle(style: ChartConfig["style"]): ChartConfig["style"] {
   return Object.fromEntries(kept.map((k) => [k, rec[k]])) as Partial<ChartStyle>;
 }
 
+/** More fields than any part of a chart's settings has (the most is about 40). */
+const MAX_FIELDS = 200;
+
+/**
+ * An object of settings with its first `MAX_FIELDS` fields; the SAME object when it has no more. Settings are copied at
+ * every step of a build, so a million stray fields in a deck's chart cost up to fourteen seconds each time it was drawn.
+ */
+export function fewFields<T>(rec: T): T {
+  if (!rec || typeof rec !== "object" || Array.isArray(rec)) return rec;
+  const keys = Object.keys(rec);
+  if (keys.length <= MAX_FIELDS) return rec;
+  return Object.fromEntries(keys.slice(0, MAX_FIELDS).map((k) => [k, (rec as Record<string, unknown>)[k]])) as T;
+}
+
 /** The decorations that are an object or a list; every other one is a word, a number or a switch. */
 const OBJECT_DECORATIONS: ReadonlySet<string> = new Set<keyof Decorations>([
   "legendAlso",
@@ -639,7 +671,8 @@ const OBJECT_DECORATIONS: ReadonlySet<string> = new Set<keyof Decorations>([
 ]);
 
 /** `rec` without the fields that hold an object or a list where a single value belongs: each reader would turn it to text again for every point drawn. */
-function singleValues<T extends object>(rec: T, mayBeObjects?: ReadonlySet<string>): T {
+function singleValues<T extends object>(all: T, mayBeObjects?: ReadonlySet<string>): T {
+  const rec = fewFields(all);
   let out: T | undefined;
   for (const k of Object.keys(rec) as (keyof T & string)[]) {
     const v = rec[k];
@@ -808,7 +841,8 @@ function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<
  * size beats a stack trace in a headless render — and every branch is a no-op
  * unless the field is actually out of range, so valid configs render identically.
  */
-export function normalizeConfig(cfg: ChartConfig): ChartConfig {
+export function normalizeConfig(given: ChartConfig): ChartConfig {
+  const cfg = fewFields(given);
   const width = clampDim(cfg.width, DEFAULT_SIZE.width);
   const height = clampDim(cfg.height, DEFAULT_SIZE.height);
 
