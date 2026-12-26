@@ -1832,10 +1832,10 @@ describe("a run samples each question more than once", () => {
    */
   /**
    * Every acquisition goes through `takeScratch` — held by a SOURCE SCAN,
-   * because the fake cannot tell the five sites apart.
+   * because the fake cannot tell the six sites apart.
    *
-   * Five places take a scratch slide: the first one, the recovery after a
-   * question burned the last, the replacement after a never-asked, the
+   * Six places take a scratch slide: the first one, the recovery after a
+   * question burned the last, the re-acquire by position, the replacement after a never-asked, the
    * replacement for a partner question, and the second pass at the end of the
    * run. Bypassing any ONE of them leaves the generation counter and the `used`
    * flag stale, so the next question is stamped `reused-slide` for a slide that

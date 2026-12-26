@@ -360,7 +360,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   from outside (a template, a link, an imported file) cannot freeze the pane
   with a few hundred large ranges.
 - **Blank rows split stacks**: in a stacked chart, series separated by a
-  blank row form side-by-side sub-stacks (clustered-stacked). On such a chart the mean line, the CAGR and difference arrows, error bars and a callout without a series all speak of the tallest sub-stack of each category (the one the axis is scaled to), and a callout naming a series points at that series' own sub-stack.
+  blank row form side-by-side sub-stacks (clustered-stacked). On such a chart the mean line, the CAGR and difference arrows, error bars and a callout without a series all speak of the tallest sub-stack of each category (the one the axis is scaled to), and a callout naming a series points at that series' own sub-stack. On a clustered chart the mean line and the two arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
   Only a row that is blank all the way across is a separator. A series that has
   no name and no values in range is written as a row whose name cell is `""`
   (two double quotes), which reads back as that unnamed, empty series and keeps
@@ -599,7 +599,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   later of the two categories; when it points back at an earlier one, a dashed
   level line runs from its tip to that column as well. On 100% stacked and
   Marimekko charts, whose columns all reach the same top, there is no height to
-  measure between, so only the caption is drawn.
+  measure between, so only the caption is drawn. On a clustered chart the arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
   The caption stands right of the arrow; where the next column, candle or text is there it takes the first clear place: right of the arrow at other heights, then left of it at each height, then past its head or its tail. It stays put where none is clear.
   On a line or area chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption (on a small chart, where the caption would take over a quarter of the plot, only the arrow's own width, and the caption then stands over or under the arrow's end). Beside columns the names come after the arrow. With no arrow drawn the caption stands over the later column, above its total.
   Where a column between the CAGR arrow's two ends stands taller than they do, the plot gives up the room the arrow needs to pass

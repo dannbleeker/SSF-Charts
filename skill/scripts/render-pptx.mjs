@@ -260,8 +260,8 @@ Object.assign(deck.pres, { title: "SSF Charts", subject: "", author: "SSF Charts
 const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox });
 
 /**
- * An agenda is a slide of text, not a chart: it has no `data`, draws on a fixed
- * palette of its own, and the add-in inserts it loose and untagged
+ * An agenda is a slide of text, not a chart: it has no `data`, takes a `style`,
+ * and the add-in inserts it loose and untagged
  * (`insertAgendaSlides`). Every place below that treats a config as a chart asks
  * this first.
  */

@@ -584,7 +584,7 @@ threw`, `tags-on-fresh-shape: yes`, `untrack-available: no` among them — into
   this file has recorded before. It is CATEGORICAL — an age or a counter gives
   every sample its own value, and "every value maps to one answer" is then true
   for any data at all, which is the `untested` shape. It is on EVERY sample, not
-  only the odd ones. And every one of the five places that takes a scratch slide
+  only the odd ones. And every one of the six places that takes a scratch slide
   goes through `takeScratch`, held by a SOURCE SCAN in `test/host-probe.test.ts`
   — bypassing one leaves the counter stale and stamps `reused-slide` on a
   brand-new slide, and the behavioural test cannot see it, because `fresh-slide`
@@ -667,7 +667,7 @@ style` flips back. `resolveStyleFile` is the whole decision, and it never
   relate it AND reference it from `p:custDataLst`.
 
   **`getOnlyItemOrNullObject` REFUSES a namespace holding two parts**, it does
-  not pick one, so the write deletes every part in the namespace before adding.
+  not pick one, so the write queues the new part and then deletes every part in the namespace it read.
   A deck that quietly accumulated three styles would otherwise have no style at
   all, and the fake models the refusal so that stays true.
 
@@ -879,9 +879,9 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   neighbouring slices and, on a small frame, past the edge of the chart — where
   the frame clip cut it to an ellipsis and both the preview and the deck showed
   `mericas 38…`. The room a label in a wedge has is the CHORD of that wedge at
-  the radius the label sits on, and `insideChord` is the one arithmetic the
-  layout and its guard share, so the test cannot check a bound the layout never
-  promised. Same shrink-together-then-clip as the funnel's rows and the
+  the radius the label sits on, and `insideChord` (private to
+  `layout/pie.ts`) is the arithmetic the layout fits to; the test measures the
+  drawn ink, so it cannot check a bound the layout never promised. Same shrink-together-then-clip as the funnel's rows and the
   butterfly's names; only slices big enough to get an inside label take part, so
   a thin one cannot drag the rest down.
 
@@ -959,8 +959,8 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   axis fit shrinks a label to the room it has and answers whatever the
   arithmetic says — six y ticks 1.6pt apart on a 200x150 scatter at a 26pt font
   produced six ONE-POINT labels, ink no reader can resolve, from a fit that
-  reported success. Below `MIN_LABEL_FS` (5pt, `layout/frame.ts`, enforced for
-  every scene by `aboveLabelFloor`) the labels are dropped and the gridlines
+  reported success. Below `MIN_LABEL_FS` (5pt, `layout/frame.ts`, enforced once at the
+  end of every scene by `aboveLabelFloor`, unless the chart's own font is below 6pt) the labels are dropped and the gridlines
   kept, which is the answer the radar, sunburst, tilemap and pie reservations
   already gave when their band could not be met.
 
@@ -1127,21 +1127,18 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   adjacent, to the NEIGHBOUR as well.** The arc fit was necessary and not
   sufficient.
 
-  **The rotated sweep is now WIDER than the upright one.** It was four pairs at
+  **The rotated overlap sweep once had to be WIDER than the upright one.** It was four pairs at
   120x90 rotated, all one shape — a mekko's legend against its totals and its
   category names — which turned out not to be a fit written for the upright
   chart at all, but the legend's shared predicate having a call site nobody
-  wired. Gating it took every rotated frame to zero, so the rotated list carries
-  80x60, 120x90 and 300x60 while the upright one stops at 120x90. Do not expect
-  the two lists to match: rotating a chart rotates which side of a label is
-  crowded, and what is left upright at those two frames is de-collision work on
-  the stacked and combo kinds.
+  wired. Gating it took every rotated frame to zero. Both sweeps run the same
+  seven frames now; neither runs 960x540.
 
   `test/frame-fit.test.ts` is the standing gate: nothing a chart draws leaves
   its own box, over every kind × eight frame sizes × seven fonts, plus no chart
-  overlapping its own text at the default font in EITHER orientation, at every
-  one of those frames — 60x300, 80x60, 120x90, 160x120, 200x150, 300x60,
-  480x300 and 960x540. The overlap sweep and the overflow sweep finally cover the same list.
+  overlapping its own text at the default font in EITHER orientation, at seven
+  of those frames — 60x300, 80x60, 120x90, 160x120, 200x150, 300x60 and
+  480x300 (the overlap sweeps do not run 960x540).
 
   **And BOTH swept `sampleConfig(kind)`, so every decoration a sample does not
   switch on was swept by nothing — on a product whose selling point is
@@ -1345,7 +1342,7 @@ labels when the outer ring will not fit` passed on three nodes carrying the
   edge, and the category strip, the axis ticks and the line's own name are all
   placed FROM that edge — so they climb into the TITLE together. The category
   axis alone asks for `fs * 1.5 + 3`, which is 51 of the 60 points a 300x60
-  chart has at 24pt.
+  chart has at 32pt.
 
   `printsOnTitle` is the shared answer, and what it protects is the title:
   chrome that cannot be paid for is not drawn, and the title is the one label
@@ -1367,7 +1364,7 @@ labels when the outer ring will not fit` passed on three nodes carrying the
   **A gate can be widened into a test that was asserting nothing.** `drops a
 point label the name has taken the room from` measured 120x90, where the name
   is now dropped outright — so the trade it names cannot happen there and the
-  test passed on an empty premise. It measures 160x120 now. Same failure mode as
+  test passed on an empty premise. It measures 300x60 at 14pt now. Same failure mode as
   the sunburst assertion that passed on empty text nodes, one round later.
 
   **A mark is drawn AROUND its position**, so a point at the very edge of a plot
@@ -1491,8 +1488,9 @@ removed by a positional sweep after delete-by-id took none`, and the deck it
   where the round before left two — and the two were never a flaw in the clamp,
   only the price of an add the run could not claim, which this round did not
   have. `scratch-slides-returned` therefore answered `all` and came OFF
-  `KNOWN_DIVERGENCES`, exactly as that entry's own text said it should ("this
-  entry stays until the clean-up is fixed"). The clean-up is fixed.
+  `KNOWN_DIVERGENCES` that day, as that entry's own text said it should ("this
+  entry stays until the clean-up is fixed"). It is back in the table now
+  (`scripts/host-baseline.mjs`): read the table, not this paragraph.
 
 - **`getItemOrNullObject` is not the last word on whether a slide exists.**
   PowerPoint on the web resolved a freshly-added slide's id once and refused it
@@ -1574,8 +1572,9 @@ removed by a positional sweep after delete-by-id took none`, and the deck it
   line, which is indistinguishable from the code not being there; the reason had
   to be reasoned out of grouping traces and a deck inventory instead of read.
   It declines with `not updating in place — redrawing instead` and a `why` now,
-  because the reasons are not interchangeable: a grouped chart has no
-  node-to-shape mapping BY DESIGN and never will, a missing fingerprint means an
+  because the reasons are not interchangeable: a grouped chart had no
+  node-to-shape mapping until `findShapesForNodes` read its members off the
+  group, a missing fingerprint means an
   older build drew it and this very redraw fixes it, and a refused id readback is
   a fact about the host. Three different next steps behind one silent `return
 false`.
@@ -1586,7 +1585,8 @@ cannot be mapped to shapes`.** Not one other reason in the round — no
   fingerprint mismatch, no refused shape, no plan the differ declined. So the
   inference above is confirmed and can be stated: on this host the fast path's
   precondition is unavailable in BOTH branches. A grouped chart's shapes are
-  inside the group and its parts tag does not list them; an ungrouped chart's
+  inside the group and its parts tag does not list them (`findShapesForNodes`
+  reads them off the group now); an ungrouped chart's
   parts tag needs an id readback this host refuses. The in-place update is for
   healthier hosts, and here it costs one cheap check per chart and nothing else.
 
@@ -1724,8 +1724,8 @@ re-read came back empty`. So the fall-through to a collection read does not
   operation arriving before it settles takes the process with it. Rasterising a
   fresh slide killed five rounds; adding a second slide killed two more.
   **Nothing in this repo takes a scratch slide any more.** Both scenarios that
-  did have stopped, and `test/selftest.test.ts` asserts it for the whole battery
-  by slide count, so a new one cannot quietly reintroduce it. The host probe
+  did have stopped, and `test/selftest.test.ts` asserts it for a full round and the
+  degradation experiment by slide count, so a new one cannot quietly reintroduce it. The host probe
   still takes them — it has no alternative, every question is about a slide it
   owns — which is why it churns through so many and why its rounds are the ones
   that see `no-scratch-slide` windows.
@@ -2145,10 +2145,10 @@ or elapsed time, not the rasterise`. Same battery, same counterbalancing, two
   early, and no round before this one could see that.
 
   **Read those counts as an upper bound, not as the slide's contents.**
-  `onSlide` counts what this run DREW and is never decremented, so a chart
-  redrawn in place adds its whole node count again while the slide stays the
-  same size — 92 on the counter against 3 in the deck inventory, in round
-  `957aca0`. The battery's climb above is mostly genuine (its scenarios insert
+  `onSlide` counts what this run DREW, less what an update or a sweep deletes
+  (`forgetShapesDrawnOn`); it was never decremented in round `957aca0`, so a
+  chart redrawn in place added its whole node count again while the slide stayed
+  the same size — 92 on the counter against 3 in the deck inventory. The battery's climb above is mostly genuine (its scenarios insert
   rather than redraw) but the deck-wide rescale's is not, and the
   `FAST IS THE BROKEN MODE` gotcha carries the case that turns on it.
 
@@ -2366,8 +2366,8 @@ to: "257#1897035307", shapes: 10}`. Ten shapes each time, which is the batch
   behind a line saying the batch it killed had committed. It cost two hand
   analyses of the same data: one paired the lines with draws and reported 0
   stalls in 32, the other counted them as successes and produced a 6x rasterise
-  effect that was not there. `scripts/triage.mjs` and `test/triage.test.ts` both
-  carry comment blocks whose whole job was to warn the next reader off it — a
+  effect that was not there. `scripts/round-pools.mjs` carries a
+  comment block whose whole job was to warn the next reader off it — a
   workaround in every reader is the tell that the writer is wrong. It is `batch
 issued` now, which is what the line actually knows, and there is no commit line
   at all: the next batch's `issued` implies it and the last one's is the draw
@@ -2719,7 +2719,7 @@ deck`: nothing to group with, no fresh tag target, so the tag goes through a
   guard passes against the unfixed build.
 
   **A consequence of that swap worth knowing: `picture-then-shape-read` came
-  OFF `KNOWN_DIVERGENCES`.** The new sheet's row for it is `yes`, which is what
+  OFF `KNOWN_DIVERGENCES` (it is back in `scripts/host-baseline.mjs` now).** The new sheet's row for it is `yes`, which is what
   the fake says, so the gate correctly reports no divergence — but the host gave
   `unreadable` on the same round's other two passes. Nothing is lost, because
   that entry's content (office-js#5022, and `drawDemoItem` performing exactly
@@ -2804,8 +2804,8 @@ chart the user selected`, which selects a shape, DROPS the selection, then
   `the chart is actually visible` ran dead last precisely so its crash could not
   take other scenarios' verdicts — and it still cost every round, because the
   report is written when the battery RETURNS. Four rounds, four builds, always
-  within a step or two of `adding a scratch slide`, never once a verdict. It is
-  `pickedOnly` now. "Last" protects the verdicts; only "out of the routine list"
+  within a step or two of `adding a scratch slide`, never once a verdict. It was
+  `pickedOnly` for a while (routine again, below). "Last" protects the verdicts; only "out of the routine list"
   protects the report. Whether the scenario or the ten minutes in front of it is
   the killer has never been separated — running it alone is that experiment.
 - **Do not rasterise a slide the run just added. It kills PowerPoint.**
@@ -2845,8 +2845,8 @@ what the slide looks like (10064 → 15652 bytes)`, through PowerPoint's own
   is VISIBLE anywhere but in a human's eyes. Sharing a slide is the price of
   never rasterising a fresh one, and the bill came the same round: two full-size
   charts drawn over each other, which a rasteriser reads fine and a human calls
-  broken. The scenario's chart is 30% of the slide in the bottom-right corner
-  now — this battery leaves its slides in the deck for someone to look at, so
+  broken. The scenario's chart is a small one in its own slot below the first chart
+  now (`sideSlot`) — this battery leaves its slides in the deck for someone to look at, so
   "the measurement still works" is not the bar.
 
   **The three passes on record are not equally strong, and until 2026-08-11 the
@@ -3149,8 +3149,8 @@ prod manifests, the skill zip and the showcase deck (the latest tag is the curre
 
 What is left needs the owner, not the agent:
 
-- **Phase 2 — keep validating in real PowerPoint.** It HAS run now: three
-  answer sheets, several run logs and decks, and the fixes they produced are in
+- **Phase 2 — keep validating in real PowerPoint.** It HAS run now: answer
+  sheets, several run logs and decks, and the fixes they produced are in
   `git`. `test/fixtures/host-answers-web.json` is one of those recordings and is
   what the CI contract gate diffs against. So the standing question is no longer
   "does any of this work" but "what does the newest build answer".
@@ -3181,8 +3181,8 @@ What is left needs the owner, not the agent:
   because the probe's control arm committed the same batch WITHOUT a binding
   seconds earlier and it landed — which is exactly what that arm was added for,
   after an earlier round produced the same signal with nothing to compare it to.
-  The reading now lives in `KNOWN_DIVERGENCES`, where the fake is deliberately
-  left saying `yes`: nothing here makes a binding, so there is no caller to
+  The reading was filed in `KNOWN_DIVERGENCES` and reopened on 2026-08-29 (it is
+  in `UNSTABLE_ANSWERS` now); the fake is deliberately left saying `yes`: nothing here makes a binding, so there is no caller to
   protect, and the entry's job is to be what the next person reaching for
   bindings finds first.
 
@@ -3202,7 +3202,7 @@ What is left needs the owner, not the agent:
   a new one per session, and don't ask for the deck or a screenshot — the round's
   own file has carried both since the deck-evidence change.
 
-  **Eleven rounds have now run, and the battery reports.** The committed fixture
+  **Rounds have run, and the battery reports.** The committed fixture
   is whichever sheet last answered at least as much as the one before it — read
   its `build` field rather than trusting a commit named here, because this
   paragraph has already been wrong about that once. `layouts-readable` and
