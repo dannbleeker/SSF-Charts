@@ -769,6 +769,9 @@ function tidyCutEnd(s: string, end: number): number {
   return beforeCutNumber(s, wholeClusterEnd(s, end));
 }
 
+/** The first `keep` characters of `name` and an ellipsis, cut as every label is: no half emoji, no cut number. */
+export const cutName = (name: string, keep: number): string => `${name.slice(0, tidyCutEnd(name, keep)).trimEnd()}…`;
+
 /** The right-to-left mark an ellipsis carries after `kept` (see `RLM`), or nothing. */
 const ellipsisMark = (kept: string, rtl: boolean): string => (rtl && endsInRtl(kept) ? RLM : "");
 
@@ -877,7 +880,9 @@ function endsInRtl(text: string): boolean {
  */
 function wholeClusterEnd(s: string, end: number): number {
   for (;;) {
-    if (end > 0 && s.charCodeAt(end - 1) === 0x200d) {
+    const last = end > 0 ? s.charCodeAt(end - 1) : 0;
+    // A joiner, or the first half of a pair.
+    if (last === 0x200d || (last >= 0xd800 && last <= 0xdbff)) {
       end--;
       continue;
     }

@@ -720,13 +720,6 @@ const editOnVisibleSlide: Scenario = async (prefix) => {
 };
 
 /**
- * A deck-wide rescale, with a chart on screen.
- *
- * Every chart's shapes are deleted and redrawn in one request context. A chart
- * whose redraw stalls is left blank, so what matters is not only that it
- * finishes but that nothing is emptied on the way.
- */
-/**
  * Which probe chart the lone-run arm should use — the LAST one that does not
  * share the first chart's slide, or nothing.
  *
@@ -924,6 +917,13 @@ export function everyUnscaledIsUnconfirmed(
   return true;
 }
 
+/**
+ * A deck-wide rescale, with a chart on screen.
+ *
+ * Every chart's shapes are deleted and redrawn in one request context. A chart
+ * whose redraw stalls is left blank, so what matters is not only that it
+ * finishes but that nothing is emptied on the way.
+ */
 const sameScaleAcrossDeck: Scenario = async (prefix) => {
   const { found: charts, blind, gap } = await probeCharts(prefix);
   if (charts.length < 2)
@@ -1209,45 +1209,6 @@ function barInk(scene: Scene): number {
 }
 
 /**
- * Turning a degraded picture back into native shapes.
- *
- * The picture path is what the web host falls back to, and Explode is the only
- * way out of it. The claim it rests on — that a picture keeps its config and
- * can become shapes again — has never been checked anywhere but a fake.
- */
-/**
- * What a null return from an update MEANS, in words a verdict may use.
- *
- * `updateChartInSlide` answers null for two facts that are nothing alike: the
- * chart really is gone, or this host refused to name it. This scenario called
- * both "vanished" — a claim that the add-in destroyed the user's content — and
- * round `ee1741e` is the case that shows the cost. It reported `the picture
- * vanished while being exploded back to shapes`, and the deck inventory taken
- * at the end of the same run shows that slide holding one shape named
- * `PowerChart`. Nothing vanished. The update had just logged three
- * `InvalidParam passed to GetItem(id)` and an empty settle re-read, so the run
- * knew; only the verdict did not.
- *
- * Same defect as the empty-read one a few lines above, one step later in the
- * same scenario, and it wants the same treatment: decide from something outside
- * the answer. The friction counters are that something — they are kept for the
- * whole run anyway, so this costs a subtraction and no host call.
- *
- * Deliberately not a pass. Both outcomes are failures of the scenario; what
- * changes is which one a maintainer goes and investigates, and "the add-in
- * deleted a chart" and "the host would not answer for it" send them to
- * opposite ends of the codebase.
- */
-/**
- * Is that shape still on its slide? Three answers, and the third is the point.
- *
- * `true` and `false` are what they look like. `undefined` is "the slide would
- * not say", which must never be reported as destruction — this host refuses
- * collection reads routinely, and an empty read of a slide the run has drawn on
- * is the refusal rather than an empty slide (see the collapse readback above,
- * and `slideHoldsOnlyChart`).
- */
-/**
  * Delete the slide this scenario added, found by what the deck gained.
  *
  * WHY NOT JUST DELETE IT BY ITS ID. The id `addSlideForChart` returns is the
@@ -1386,6 +1347,15 @@ async function shapesOnAddedSlide(
   return { gone: true };
 }
 
+/**
+ * Is that shape still on its slide? Three answers, and the third is the point.
+ *
+ * `true` and `false` are what they look like. `undefined` is "the slide would
+ * not say", which must never be reported as destruction — this host refuses
+ * collection reads routinely, and an empty read of a slide the run has drawn on
+ * is the refusal rather than an empty slide (see the collapse readback above,
+ * and `slideHoldsOnlyChart`).
+ */
 async function stillThere(target: { slideId: string; shapeId?: string }): Promise<boolean | undefined> {
   if (!target.shapeId) return undefined;
   const shapes = await slideShapeList(target.slideId);
@@ -1417,6 +1387,29 @@ export function lossNoteIsInconclusive(refusalsDuring: number, stillOnSlide?: bo
   return stillOnSlide === false && refusalsDuring > 0;
 }
 
+/**
+ * What a null return from an update MEANS, in words a verdict may use.
+ *
+ * `updateChartInSlide` answers null for two facts that are nothing alike: the
+ * chart really is gone, or this host refused to name it. This scenario called
+ * both "vanished" — a claim that the add-in destroyed the user's content — and
+ * round `ee1741e` is the case that shows the cost. It reported `the picture
+ * vanished while being exploded back to shapes`, and the deck inventory taken
+ * at the end of the same run shows that slide holding one shape named
+ * `PowerChart`. Nothing vanished. The update had just logged three
+ * `InvalidParam passed to GetItem(id)` and an empty settle re-read, so the run
+ * knew; only the verdict did not.
+ *
+ * Same defect as the empty-read one a few lines above, one step later in the
+ * same scenario, and it wants the same treatment: decide from something outside
+ * the answer. The friction counters are that something — they are kept for the
+ * whole run anyway, so this costs a subtraction and no host call.
+ *
+ * Deliberately not a pass. Both outcomes are failures of the scenario; what
+ * changes is which one a maintainer goes and investigates, and "the add-in
+ * deleted a chart" and "the host would not answer for it" send them to
+ * opposite ends of the codebase.
+ */
 export function updateLossNote(what: string, refusalsDuring: number, stillOnSlide?: boolean): string {
   // AN ID REFUSAL ANYWHERE IN THIS SCENARIO MAKES EVERY ID IN IT SUSPECT, so a
   // missing shape stops being evidence of a missing shape.
@@ -1463,31 +1456,6 @@ export function updateLossNote(what: string, refusalsDuring: number, stillOnSlid
 }
 
 /**
- * The drag round trip, without a drag.
- *
- * `CHART_ORIGIN_TAG` records where a chart was first drawn so a later update can
- * shift the redraw by however far the user has since moved it. `docs/PUBLISHING.md`
- * says that round trip "needs a real drag and so cannot be scripted at all", and
- * so nothing has ever checked it — which stopped being acceptable when rounds
- * 070-072 moved every remaining failure onto exactly that tag: `writing the
- * chart's origin tag` 5010s three to seven times a round, while the config tag
- * stopped failing altogether.
- *
- * **A drag is only a shape whose `left`/`top` changed**, so this moves one
- * programmatically and then updates the chart. The document state is what a
- * mouse would have produced, so the update path cannot tell the difference.
- *
- * WHAT IT DOES AND DOES NOT PROVE. It proves the ARITHMETIC — that an update
- * redraws at the moved position rather than snapping back to where the chart was
- * first inserted, which is the visible symptom of a lost origin tag. It does not
- * prove a mouse drag, and the manual check that does is still owed; test 4 of the
- * standing run stays.
- *
- * No selection call anywhere in it. `setSelectedShapes` wedges this host's whole
- * selection subsystem, and risking that to simulate a drag would cost more than
- * the check is worth.
- */
-/**
  * Did the redraw keep the chart where the user left it?
  *
  * A chart that kept its origin redraws at the moved position; one that lost it
@@ -1527,6 +1495,31 @@ export function judgeOriginHeld(
   };
 }
 
+/**
+ * The drag round trip, without a drag.
+ *
+ * `CHART_ORIGIN_TAG` records where a chart was first drawn so a later update can
+ * shift the redraw by however far the user has since moved it. `docs/PUBLISHING.md`
+ * says that round trip "needs a real drag and so cannot be scripted at all", and
+ * so nothing has ever checked it — which stopped being acceptable when rounds
+ * 070-072 moved every remaining failure onto exactly that tag: `writing the
+ * chart's origin tag` 5010s three to seven times a round, while the config tag
+ * stopped failing altogether.
+ *
+ * **A drag is only a shape whose `left`/`top` changed**, so this moves one
+ * programmatically and then updates the chart. The document state is what a
+ * mouse would have produced, so the update path cannot tell the difference.
+ *
+ * WHAT IT DOES AND DOES NOT PROVE. It proves the ARITHMETIC — that an update
+ * redraws at the moved position rather than snapping back to where the chart was
+ * first inserted, which is the visible symptom of a lost origin tag. It does not
+ * prove a mouse drag, and the manual check that does is still owed; test 4 of the
+ * standing run stays.
+ *
+ * No selection call anywhere in it. `setSelectedShapes` wedges this host's whole
+ * selection subsystem, and risking that to simulate a drag would cost more than
+ * the check is worth.
+ */
 const dragThenUpdate: Scenario = async (prefix) => {
   const { found, blind, gap } = await probeCharts(prefix);
   const chart = leastLoadedChart(found, shapesDrawnOn);
@@ -2229,6 +2222,13 @@ const resizeThenEdit: Scenario = async (prefix) => {
   return note ? { ...verdict, detail: `${verdict.detail}${note}` } : verdict;
 };
 
+/**
+ * Turning a degraded picture back into native shapes.
+ *
+ * The picture path is what the web host falls back to, and Explode is the only
+ * way out of it. The claim it rests on — that a picture keeps its config and
+ * can become shapes again — has never been checked anywhere but a fake.
+ */
 const explodePicture: Scenario = async (prefix) => {
   if (!canInsertPicture()) return { ok: false, skipped: true, detail: "host has no picture fill (PowerPointApi 1.8)" };
   if (!rasterizer) return { ok: false, skipped: true, detail: "no rasteriser — cannot make a picture to explode" };
@@ -2402,52 +2402,6 @@ const explodePicture: Scenario = async (prefix) => {
 };
 
 /**
- * Drawing charts onto a slide that already has content on it.
- *
- * The everyday action — "insert a chart on the slide I am looking at" — and
- * until now the only path with no real-host coverage at all. Every other
- * scenario here, and the whole demo deck, works on slides the run added BLANK.
- *
- * That gap is not theoretical. The worst bug of the session lived in exactly
- * it: `insertSceneIntoSlide` could not ask for a fresh proxy re-fetch, because
- * the re-fetch identified a chart's shapes as "the last N on the slide" — true
- * of a blank slide a run just added, false of the slide a user is working on.
- * So a chart over ten shapes lost its group AND its config tag on the web,
- * silently, on the single most-used action in the add-in. A demo run would not
- * have caught it: the demo path opted into the re-fetch and the everyday path
- * could not.
- *
- * Two charts, onto a slide that starts with one. The second lands on a slide
- * holding two already, which is where a positional heuristic goes wrong.
- */
-/**
- * Where a scenario may draw so it lands on top of neither the chart already
- * there nor another scenario's.
- *
- * Several scenarios share a slide on purpose — `insertOntoUsedSlide` needs one
- * that already has a chart, `chartIsVisible` needs a before-and-after on a
- * surface the run already owns — and all of them pick the FIRST probe chart, so
- * they pick the same slide. Left to themselves they drew full-size at the
- * default origin and the owner opened a deck with four charts in a heap.
- *
- * The first fix put them in a fixed column down the right-hand edge, sized as a
- * share of the slide. That worked on 16:9 and failed on the first 4:3 deck it
- * met, exactly as its own test admitted it would: 720pt across leaves nothing
- * wide enough to clear a 480pt chart, and the round put the column at x=498
- * over a chart running to x=600. The test said the guarantee did not hold
- * there; it did not make the guarantee hold.
- *
- * The reason it could not is that the column's position was GUESSED. Nothing
- * asked where the chart actually was — the code assumed an origin of 60 and the
- * host had used 120. So: take the occupied box, which every caller already
- * holds, and lay the slots out in the band below it. That band exists on both
- * deck shapes, is computed rather than assumed, and does not care what the host
- * decided to do with the first chart.
- *
- * Pure, so the arithmetic that keeps them apart can be checked without a
- * PowerPoint.
- */
-/**
  * Five, not four: the four charts, plus the square of rectangles
  * `degradesOverTime` measures with. That grid used to be placed by hand at
  * (20, 430) with a comment claiming clearance from the old right-hand column —
@@ -2505,6 +2459,33 @@ export function fitInSlot(slot: Box, size: { width: number; height: number }, sl
   };
 }
 
+/**
+ * Where a scenario may draw so it lands on top of neither the chart already
+ * there nor another scenario's.
+ *
+ * Several scenarios share a slide on purpose — `insertOntoUsedSlide` needs one
+ * that already has a chart, `chartIsVisible` needs a before-and-after on a
+ * surface the run already owns — and all of them pick the FIRST probe chart, so
+ * they pick the same slide. Left to themselves they drew full-size at the
+ * default origin and the owner opened a deck with four charts in a heap.
+ *
+ * The first fix put them in a fixed column down the right-hand edge, sized as a
+ * share of the slide. That worked on 16:9 and failed on the first 4:3 deck it
+ * met, exactly as its own test admitted it would: 720pt across leaves nothing
+ * wide enough to clear a 480pt chart, and the round put the column at x=498
+ * over a chart running to x=600. The test said the guarantee did not hold
+ * there; it did not make the guarantee hold.
+ *
+ * The reason it could not is that the column's position was GUESSED. Nothing
+ * asked where the chart actually was — the code assumed an origin of 60 and the
+ * host had used 120. So: take the occupied box, which every caller already
+ * holds, and lay the slots out in the band below it. That band exists on both
+ * deck shapes, is computed rather than assumed, and does not care what the host
+ * decided to do with the first chart.
+ *
+ * Pure, so the arithmetic that keeps them apart can be checked without a
+ * PowerPoint.
+ */
 export function sideSlot(n: number, slide: { width: number; height: number }, occupied: Box): Box {
   const margin = slotMargin(slide);
   // A row, not a column: the free band on a slide holding one landscape chart
@@ -2528,6 +2509,25 @@ const boxOf = (c: { target: { left: number; top: number }; cfg: ChartConfig }): 
   height: c.cfg.height ?? 300,
 });
 
+/**
+ * Drawing charts onto a slide that already has content on it.
+ *
+ * The everyday action — "insert a chart on the slide I am looking at" — and
+ * until now the only path with no real-host coverage at all. Every other
+ * scenario here, and the whole demo deck, works on slides the run added BLANK.
+ *
+ * That gap is not theoretical. The worst bug of the session lived in exactly
+ * it: `insertSceneIntoSlide` could not ask for a fresh proxy re-fetch, because
+ * the re-fetch identified a chart's shapes as "the last N on the slide" — true
+ * of a blank slide a run just added, false of the slide a user is working on.
+ * So a chart over ten shapes lost its group AND its config tag on the web,
+ * silently, on the single most-used action in the add-in. A demo run would not
+ * have caught it: the demo path opted into the re-fetch and the everyday path
+ * could not.
+ *
+ * Two charts, onto a slide that starts with one. The second lands on a slide
+ * holding two already, which is where a positional heuristic goes wrong.
+ */
 const insertOntoUsedSlide: Scenario = async (prefix) => {
   const { found: hosts, blind, gap } = await probeCharts(prefix);
   const [host] = hosts;
@@ -2974,35 +2974,6 @@ const stopMidDraw: Scenario = async (prefix) => {
 };
 
 /**
- * A BIG chart on a slide of its own — the shipped feature nothing has tested.
- *
- * `offerOwnSlide` puts a chart on a freshly added slide when the current one is
- * crowded, and it fires precisely when the chart is BIG: that is the whole
- * point of the offer. So the shipped path is "add a slide, then draw a chart
- * across many batches onto it", and no scenario has ever walked it.
- *
- * WHY IT IS SUSPECTED. `stop a run mid-draw` moved onto its own slide in
- * `ca138f8` and has thrown `GeneralException` at `SlideCollection.getItem` on
- * every one of the six rounds since — after passing twice on the build before,
- * when it drew on the VISIBLE slide. That is a clean build boundary with one
- * `src/` change in it, and the elapsed times overlap (a pass at 488s, a failure
- * at 400s), so it is not the host tiring.
- *
- * WHAT THIS ISOLATES. That scenario also requests a STOP, so its failure has
- * two candidate causes and cannot separate them. This one changes exactly one
- * thing: same freshly-added slide, same multi-batch chart, NO stop. A failure
- * here means the shipped offer is broken for the charts it exists to serve. A
- * pass means the stop is implicated and the feature is safe.
- *
- * `insertSceneIntoSlide` holds ONE slide proxy for the whole draw — see the
- * long note above `getTargetSlide` — and that proxy came from
- * `slides.getItem(id)`. Office.js replays the statement chain on every sync, so
- * a `getItem` the host will not honour fails at the FIRST sync that uses it and
- * every one after. `addSlideForChart` is built to return a settled, positional
- * id precisely so that cannot happen; whether it is enough across eleven syncs
- * is the open question, and it is open because nothing has ever asked.
- */
-/**
  * The own-slide offer's OTHER route: a chart handed over as a generated file.
  *
  * `offerNativeInsteadOfPicture` gives a too-dense chart a slide of its own as
@@ -3084,6 +3055,35 @@ const chartAsItsOwnFile: Scenario = async (prefix) => {
   };
 };
 
+/**
+ * A BIG chart on a slide of its own — the shipped feature nothing has tested.
+ *
+ * `offerOwnSlide` puts a chart on a freshly added slide when the current one is
+ * crowded, and it fires precisely when the chart is BIG: that is the whole
+ * point of the offer. So the shipped path is "add a slide, then draw a chart
+ * across many batches onto it", and no scenario has ever walked it.
+ *
+ * WHY IT IS SUSPECTED. `stop a run mid-draw` moved onto its own slide in
+ * `ca138f8` and has thrown `GeneralException` at `SlideCollection.getItem` on
+ * every one of the six rounds since — after passing twice on the build before,
+ * when it drew on the VISIBLE slide. That is a clean build boundary with one
+ * `src/` change in it, and the elapsed times overlap (a pass at 488s, a failure
+ * at 400s), so it is not the host tiring.
+ *
+ * WHAT THIS ISOLATES. That scenario also requests a STOP, so its failure has
+ * two candidate causes and cannot separate them. This one changes exactly one
+ * thing: same freshly-added slide, same multi-batch chart, NO stop. A failure
+ * here means the shipped offer is broken for the charts it exists to serve. A
+ * pass means the stop is implicated and the feature is safe.
+ *
+ * `insertSceneIntoSlide` holds ONE slide proxy for the whole draw — see the
+ * long note above `getTargetSlide` — and that proxy came from
+ * `slides.getItem(id)`. Office.js replays the statement chain on every sync, so
+ * a `getItem` the host will not honour fails at the FIRST sync that uses it and
+ * every one after. `addSlideForChart` is built to return a settled, positional
+ * id precisely so that cannot happen; whether it is enough across eleven syncs
+ * is the open question, and it is open because nothing has ever asked.
+ */
 const bigChartOnItsOwnSlide: Scenario = async (prefix) => {
   /**
    * ITS OWN CONTROL, TAKEN SECONDS BEFORE, because without one this scenario
@@ -3242,21 +3242,6 @@ const bigChartOnItsOwnSlide: Scenario = async (prefix) => {
 };
 
 /**
- * Whether anything is actually VISIBLE.
- *
- * Every other assertion in this file counts shapes and reads tags. All of them
- * pass for a chart drawn entirely in white, or at zero size, or off the edge of
- * the slide — a chart that is structurally perfect and invisible. Nothing in
- * this project has ever checked otherwise except a human looking at a deck.
- *
- * `Slide.getImageAsBase64` (PowerPointApi 1.8) is the host's own rasteriser, so
- * this compares a slide holding a chart against the same slide before it had
- * one. Deliberately not a pixel comparison against the SVG renderer: two
- * different text shapers never agree, and a check that cries wolf gets ignored.
- * The question here is the crude one nobody was asking — did drawing the chart
- * change what the slide looks like at all.
- */
-/**
  * Whether a timed-out step was a SELECTION call, and so the known web-host wedge.
  *
  * Pure and exported because it is the whole of a diagnosis, and a diagnosis
@@ -3280,36 +3265,6 @@ export function wedgedSelection(err: unknown): boolean {
   return /select/i.test(step ?? "") || /select/i.test(msg);
 }
 
-/**
- * What two rasters and a naming outcome amount to.
- *
- * Pure and exported for the reason `targetWithNoTagResult` is: the state that
- * exposed the bug needs several simultaneous host failures to reach through the
- * fake, and every attempt to arm them overshot into a different failure. The
- * rule is the thing that was wrong; it should be checkable without a
- * PowerPoint.
- *
- * `named` is whether the insert handed back an edit target. It is NOT whether
- * anything was drawn, and reading it that way is the bug this replaces:
- * `insertSceneIntoSlide` returns null when it has no id to hand back, which on
- * PowerPoint web happens after a perfectly good draw. The 2026-08-08 round
- * committed all three batches (`upTo=24 total=24`) and then failed to name the
- * group — `shapes.getItem("51")`, annotated by the host as originally an
- * `addGroup`, refused with InvalidParam — and the scenario reported "nothing
- * was drawn, so there is
- * nothing to look at" over twenty-four shapes that were on the slide. Calling a
- * drawn chart undrawn is the one mistake a visibility check must not make.
- *
- * So the image decides, and `named` only colours the answer:
- *
- * - changed, named — the plain pass.
- * - changed, unnamed — still a pass. The chart is visible; that it carries no
- *   config is a real defect, and a different scenario's business.
- * - unchanged, named — the chart is on the slide and cannot be seen. This is
- *   the defect the scenario was written for.
- * - unchanged, unnamed — "nothing drew" and "it drew invisibly" both fit and
- *   the image cannot separate them. Say so rather than pick one.
- */
 /**
  * How long to keep listening for a call the scenario gave up on.
  *
@@ -3405,6 +3360,35 @@ export function renderDifference(before: string, after: string): { at: number; d
 }
 
 /**
+ * What two rasters and a naming outcome amount to.
+ *
+ * Pure and exported for the reason `targetWithNoTagResult` is: the state that
+ * exposed the bug needs several simultaneous host failures to reach through the
+ * fake, and every attempt to arm them overshot into a different failure. The
+ * rule is the thing that was wrong; it should be checkable without a
+ * PowerPoint.
+ *
+ * `named` is whether the insert handed back an edit target. It is NOT whether
+ * anything was drawn, and reading it that way is the bug this replaces:
+ * `insertSceneIntoSlide` returns null when it has no id to hand back, which on
+ * PowerPoint web happens after a perfectly good draw. The 2026-08-08 round
+ * committed all three batches (`upTo=24 total=24`) and then failed to name the
+ * group — `shapes.getItem("51")`, annotated by the host as originally an
+ * `addGroup`, refused with InvalidParam — and the scenario reported "nothing
+ * was drawn, so there is
+ * nothing to look at" over twenty-four shapes that were on the slide. Calling a
+ * drawn chart undrawn is the one mistake a visibility check must not make.
+ *
+ * So the image decides, and `named` only colours the answer:
+ *
+ * - changed, named — the plain pass.
+ * - changed, unnamed — still a pass. The chart is visible; that it carries no
+ *   config is a real defect, and a different scenario's business.
+ * - unchanged, named — the chart is on the slide and cannot be seen. This is
+ *   the defect the scenario was written for.
+ * - unchanged, unnamed — "nothing drew" and "it drew invisibly" both fit and
+ *   the image cannot separate them. Say so rather than pick one.
+ *
  * @param stable Whether two renders of the UNCHANGED slide came back identical.
  *   `undefined` when the control could not be taken. This is what separates
  *   "the chart is visible" from "this host's rasteriser is not deterministic",
@@ -3532,6 +3516,21 @@ const stepsOf =
     return fn();
   };
 
+/**
+ * Whether anything is actually VISIBLE.
+ *
+ * Every other assertion in this file counts shapes and reads tags. All of them
+ * pass for a chart drawn entirely in white, or at zero size, or off the edge of
+ * the slide — a chart that is structurally perfect and invisible. Nothing in
+ * this project has ever checked otherwise except a human looking at a deck.
+ *
+ * `Slide.getImageAsBase64` (PowerPointApi 1.8) is the host's own rasteriser, so
+ * this compares a slide holding a chart against the same slide before it had
+ * one. Deliberately not a pixel comparison against the SVG renderer: two
+ * different text shapers never agree, and a check that cries wolf gets ignored.
+ * The question here is the crude one nobody was asking — did drawing the chart
+ * change what the slide looks like at all.
+ */
 const chartIsVisible: Scenario = async (prefix) => {
   const attempt = stepsOf("visibility step");
 
@@ -3662,48 +3661,6 @@ const chartIsVisible: Scenario = async (prefix) => {
   return visibilityVerdict(before, after, !!drawn, control);
 };
 
-/**
- * Does a rasterise poison the next draw?
- *
- * Eight rounds of stalls have had every one of their candidate causes killed by
- * a later round: the scenario, the scenario before it, the tab's age, and the
- * idle gap before the sync. Round 10 left exactly one thing standing. With the
- * predecessor call recorded on EVERY first batch rather than only on stalls,
- * its populations separate cleanly:
- *
- *   survivors followed  moving the view to a slide, counting the deck's slides,
- *                       writing the chart's origin tag, re-reading a slide to
- *                       tag the chart it would not tag, selecting a shape,
- *                       reading the selected chart
- *   the stall followed  rasterising a slide
- *
- * Twenty-nine surviving first batches across two rounds, not one of them after
- * a rasterise; two stalls after a rasterise, in consecutive rounds. And
- * `selecting a shape` — round 9's other stall — turns up among round 10's
- * survivors, which is what a non-cause looks like.
- *
- * It is still confounded, and exactly. Only `chartIsVisible` rasterises before
- * drawing, so "the draw followed a rasterise" and "the draw was that scenario"
- * are the same event, one per round. This project has now been caught by that
- * shape three times, and reasoning has never once broken it.
- *
- * So: two arms, one scenario, one slide, seconds apart. The CONTROL draws after
- * a cheap read; the TEST draws after a rasterise. Everything a scenario-level
- * account could appeal to — which scenario, what ran before it, how old the tab
- * is, how loaded the deck is — is held identical between them, and the only
- * difference is the call immediately before the draw.
- *
- * - both arms draw          → the rasterise is innocent, and `chartIsVisible`
- *                             is stalling for a reason still unnamed.
- * - only the test arm stalls → the call is the cause, on a surface that is not
- *                             `chartIsVisible`, and there is finally something
- *                             to fix rather than to watch.
- * - both stall              → the slide or the moment, not the rasterise.
- *
- * Deliberately small charts. This is a measurement, not a specimen, and it runs
- * every round — a full-size pair would add a minute to a battery that already
- * takes ten.
- */
 /**
  * DOES THIS HOST PLACE A ROTATED SHAPE BY ITS ROTATED BOX, OR ITS UNROTATED ONE?
  *
@@ -3901,6 +3858,48 @@ const rotatedShapePlacement: Scenario = async (prefix) => {
   };
 };
 
+/**
+ * Does a rasterise poison the next draw?
+ *
+ * Eight rounds of stalls have had every one of their candidate causes killed by
+ * a later round: the scenario, the scenario before it, the tab's age, and the
+ * idle gap before the sync. Round 10 left exactly one thing standing. With the
+ * predecessor call recorded on EVERY first batch rather than only on stalls,
+ * its populations separate cleanly:
+ *
+ *   survivors followed  moving the view to a slide, counting the deck's slides,
+ *                       writing the chart's origin tag, re-reading a slide to
+ *                       tag the chart it would not tag, selecting a shape,
+ *                       reading the selected chart
+ *   the stall followed  rasterising a slide
+ *
+ * Twenty-nine surviving first batches across two rounds, not one of them after
+ * a rasterise; two stalls after a rasterise, in consecutive rounds. And
+ * `selecting a shape` — round 9's other stall — turns up among round 10's
+ * survivors, which is what a non-cause looks like.
+ *
+ * It is still confounded, and exactly. Only `chartIsVisible` rasterises before
+ * drawing, so "the draw followed a rasterise" and "the draw was that scenario"
+ * are the same event, one per round. This project has now been caught by that
+ * shape three times, and reasoning has never once broken it.
+ *
+ * So: two arms, one scenario, one slide, seconds apart. The CONTROL draws after
+ * a cheap read; the TEST draws after a rasterise. Everything a scenario-level
+ * account could appeal to — which scenario, what ran before it, how old the tab
+ * is, how loaded the deck is — is held identical between them, and the only
+ * difference is the call immediately before the draw.
+ *
+ * - both arms draw          → the rasterise is innocent, and `chartIsVisible`
+ *                             is stalling for a reason still unnamed.
+ * - only the test arm stalls → the call is the cause, on a surface that is not
+ *                             `chartIsVisible`, and there is finally something
+ *                             to fix rather than to watch.
+ * - both stall              → the slide or the moment, not the rasterise.
+ *
+ * Deliberately small charts. This is a measurement, not a specimen, and it runs
+ * every round — a full-size pair would add a minute to a battery that already
+ * takes ten.
+ */
 const rasteriseThenDraw: Scenario = async (prefix) => {
   const attempt = stepsOf("rasterise-draw step");
   const { found, blind, gap } = await probeCharts(prefix);
@@ -4333,31 +4332,6 @@ export function kindCostVerdict(drawn: KindDraw[]): { ok: boolean; detail: strin
 }
 
 /**
- * Order: the scenarios with a track record first, the new ones last.
- *
- * A battery is only worth its whole run if it survives to the end, and this one
- * has twice now failed to — a wedge at 1819s and a host killed outright at
- * 108s. When that happens every scenario AFTER the failure reports nothing, so
- * where an unproven scenario sits in this list decides how much of the run its
- * failure costs.
- *
- * The two added most recently — selection and stop — therefore run at the end.
- * The heaviest and least proven, `chartIsVisible`, ran dead last for the same
- * reason (it was 6th, and a crash there cost the verdicts of three scenarios
- * that had worked on a real host that morning). Last was not far enough: it
- * killed the tab in four consecutive rounds without ever returning a verdict,
- * and a battery that never returns never writes its report. It is `pickedOnly`
- * now — see its entry. New code must not be able to take the evidence for old
- * code with it, and "last" only buys that up to the point where the crash costs
- * the report itself.
- *
- * The first two remain first because everything else needs the probe charts
- * they insert. Beyond that the constraint is `explodePicture`: it inserts a
- * PICTURE, and on the web a picture cannot be inserted while a shape is
- * selected (office-js#3698) — so every scenario that selects must clear up
- * after itself, which `clearShapeSelection` does, wherever it runs.
- */
-/**
  * Consecutive host-trouble scenarios before the battery stops asking.
  *
  * Three, not one: a single failure is usually the finding this whole file
@@ -4498,6 +4472,15 @@ const editViaRealClick: Scenario = async () => {
 };
 
 /**
+ * What the ladder found, in a form the scenario after it can act on.
+ *
+ * A sentence in a report is for a person. This is for `editViaSelection`, which
+ * runs next and would otherwise spend a budget re-discovering it. Reset per run,
+ * because a stale answer from the last round is worse than none.
+ */
+let selectionWedged: string | null = null;
+
+/**
  * Which selection call wedges the host — asked once, properly.
  *
  * Two accounts, different culprits. This project measured
@@ -4516,15 +4499,6 @@ const editViaRealClick: Scenario = async () => {
  * result (the wedge is gone, or is not on this host), and marking that as a
  * failure would be the same mistake as marking the wedge itself as one.
  */
-/**
- * What the ladder found, in a form the scenario after it can act on.
- *
- * A sentence in a report is for a person. This is for `editViaSelection`, which
- * runs next and would otherwise spend a budget re-discovering it. Reset per run,
- * because a stale answer from the last round is worse than none.
- */
-let selectionWedged: string | null = null;
-
 const whichSelectionCallWedges: Scenario = async (prefix) => {
   if (!canSelectShapes()) return { ok: false, skipped: true, detail: "host cannot select shapes (PowerPointApi 1.5)" };
   const { found, blind, gap } = await probeCharts(prefix);
@@ -5003,6 +4977,31 @@ const degradesOverTime: Scenario = async (prefix) => {
   };
 };
 
+/**
+ * Order: the scenarios with a track record first, the new ones last.
+ *
+ * A battery is only worth its whole run if it survives to the end, and this one
+ * has twice now failed to — a wedge at 1819s and a host killed outright at
+ * 108s. When that happens every scenario AFTER the failure reports nothing, so
+ * where an unproven scenario sits in this list decides how much of the run its
+ * failure costs.
+ *
+ * The two added most recently — selection and stop — therefore run at the end.
+ * The heaviest and least proven, `chartIsVisible`, ran dead last for the same
+ * reason (it was 6th, and a crash there cost the verdicts of three scenarios
+ * that had worked on a real host that morning). Last was not far enough: it
+ * killed the tab in four consecutive rounds without ever returning a verdict,
+ * and a battery that never returns never writes its report. It is `pickedOnly`
+ * now — see its entry. New code must not be able to take the evidence for old
+ * code with it, and "last" only buys that up to the point where the crash costs
+ * the report itself.
+ *
+ * The first two remain first because everything else needs the probe charts
+ * they insert. Beyond that the constraint is `explodePicture`: it inserts a
+ * PICTURE, and on the web a picture cannot be inserted while a shape is
+ * selected (office-js#3698) — so every scenario that selects must clear up
+ * after itself, which `clearShapeSelection` does, wherever it runs.
+ */
 const SCENARIOS: {
   name: string;
   run: Scenario;
@@ -5208,15 +5207,6 @@ const SCENARIOS: {
 ];
 
 /**
- * Run every scenario, in order, and report all of them.
- *
- * A scenario that throws is a FAILED scenario, not a failed run: the four
- * after it are exactly the ones nobody has data for, and stopping at the first
- * error would spend a real-host session to learn one thing. Each verdict is
- * traced as it lands, so a run that takes the tab down still leaves a record
- * of how far it got.
- */
-/**
  * How the battery gets a picture, when it needs one.
  *
  * Rasterising needs a canvas, which lives in the pane — the same split
@@ -5252,6 +5242,7 @@ export function setSelfTestRasterizer(fn: (scene: Scene) => Promise<string | und
  * strings maintained by hand next to the list it describes is a rename away
  * from offering a scenario that does not exist.
  */
+
 /**
  * Everything the Scenario picker offers — including what a full run leaves out.
  *
@@ -5265,6 +5256,14 @@ export const SCENARIO_NAMES: readonly string[] = SCENARIOS.map((s) => s.name);
 export const ROUTINE_SCENARIO_NAMES: readonly string[] = SCENARIOS.filter((s) => !s.pickedOnly).map((s) => s.name);
 
 /**
+ * Run every scenario, in order, and report all of them.
+ *
+ * A scenario that throws is a FAILED scenario, not a failed run: the four
+ * after it are exactly the ones nobody has data for, and stopping at the first
+ * error would spend a real-host session to learn one thing. Each verdict is
+ * traced as it lands, so a run that takes the tab down still leaves a record
+ * of how far it got.
+ *
  * Run the battery, or ONE scenario of it.
  *
  * `only` exists because of what a full round costs. The first run that produced

@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { clipTextToFrame, polar, textWidth, type SceneNode, type TextNode } from "../scene";
+import { clipTextToFrame, cutName, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { authoredDecimals, resolveFormat, segmentLabel, shareDecimals } from "../format";
 import { MIN_LABEL_FS } from "./frame";
@@ -504,7 +504,7 @@ export function fitSliceLabel(
   const content = decor.labelContent ?? ["category", "percent"];
   if (!content.some((k) => k !== "category" && k !== "series") || !content.includes("category"))
     return clipToWidth(full, lf, room);
-  const cut = (keep: number) => textOf(`${name.slice(0, keep).trimEnd()}…`);
+  const cut = (keep: number) => textOf(cutName(name, keep));
   let lo = -1;
   for (let hi = name.length - 1; lo < hi;) {
     const mid = Math.ceil((lo + hi) / 2);

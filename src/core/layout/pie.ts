@@ -1,5 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import {
+  cutName,
   clipTextToFrame,
   contrastInk,
   polar,
@@ -73,7 +74,6 @@ interface PieFrame {
   outerLabelsFit: boolean;
 }
 
-/** The slice label for a value and a category (or "other"). */
 /** A slice's label; `name` stands in for the category name (a name cut short to make the label fit). */
 type SliceText = (v: number, c: number | "other", name?: string) => string;
 
@@ -333,7 +333,7 @@ function insidePlanner(
       a0: start,
       span,
       nameLen: name.length,
-      label: (keep) => (keep === null ? full : sliceText(v, c, `${name.slice(0, keep).trimEnd()}…`)),
+      label: (keep) => (keep === null ? full : sliceText(v, c, cutName(name, keep))),
       outsideHolds: f.outerLabelsFit && textWidth(full, f.outerFs) <= room - 4,
       outsideReadable: f.outerLabelsFit && textWidth(full, Math.min(f.outerFs, readableFs)) <= room - 4,
     };

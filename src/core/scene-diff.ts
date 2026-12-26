@@ -92,7 +92,6 @@ export function sceneFingerprint(scene: Scene): string {
   return (h >>> 0).toString(36);
 }
 
-/** Which shapes an in-place update would have to write to. */
 /**
  * The groups of shape properties an in-place write can set independently.
  *
@@ -112,6 +111,7 @@ export function sceneFingerprint(scene: Scene): string {
  */
 export type NodeChange = "box" | "fill" | "line" | "text" | "font" | "align";
 
+/** Which shapes an in-place update would have to write to. */
 export interface SceneUpdatePlan {
   /** Indices into `next.nodes`, ascending. Empty means nothing changed at all. */
   changed: number[];

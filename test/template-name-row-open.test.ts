@@ -33,5 +33,6 @@ describe("Save as template pressed while the name row is open", () => {
     expect($("template-name-row").hidden).toBe(false);
     expect($("host-note").textContent).toBe("A template needs a name.");
     $("template-name-cancel").click();
+    expect($("host-note").textContent).toBe("");
   });
 });

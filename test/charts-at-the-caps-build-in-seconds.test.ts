@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { placeLabels } from "../src/core/labels";
+import { withNodesHeld } from "../src/core/node-budget";
 import { sampleConfig } from "../src/core/samples";
+import type { TextNode } from "../src/core/scene";
 import { spreadAlongAxis } from "../src/core/spread";
+import type { ChartConfig } from "../src/core/types";
 
 /**
  * A config at the size caps comes from other people's decks and links. Three passes grew with the square of its size: 256 callouts
@@ -49,6 +52,48 @@ describe("work at the size caps is bounded", () => {
     };
     expect(seconds(() => buildChart(cfg))).toBeLessThan(12);
   }, 240000);
+
+  it("256 callouts, lines and bands and a grand total over 25,000 shapes", () => {
+    const every = Array.from({ length: 256 }, (_, i) => i);
+    const [cats, series] = [128, 96];
+    const build = () =>
+      buildChart({
+        ...sampleConfig("clustered"),
+        data: {
+          categories: every.slice(0, cats).map((i) => `C${i}`),
+          series: every.slice(0, series).map((j) => ({
+            name: `S${j}`,
+            values: every.slice(0, cats).map((i) => ((i * 37 + j * 91) % 101) - 10),
+          })),
+        },
+        decorations: {
+          segmentLabels: true,
+          totals: true,
+          grandTotal: true,
+          barStyle: "range",
+          callouts: every.map((i) => ({ category: Math.floor((i * cats) / 256), text: `Note ${i}` })),
+          valueLines: every.map((i) => ({ mode: "value", value: i / 3, label: `v${i}` })),
+          bands: every.map((i) => ({ axis: i % 2 ? "x" : "y", from: i / 3, to: i / 3 + 1, label: `band${i}` })),
+        },
+      });
+    expect(seconds(() => build())).toBeLessThan(4);
+  }, 240000);
+
+  it("the panels of small multiples count together", () => {
+    // Twelve columns, the last the tallest: the grand total steps aside for its total, unless the panels before it hold too much.
+    const values = [40, 42, 45, 50, 52, 55, 60, 66, 70, 80, 90, 98];
+    const cfg: ChartConfig = {
+      kind: "stacked",
+      width: 480,
+      height: 300,
+      data: { categories: values.map((_, i) => `C${i}`), series: [{ name: "S", values }] },
+      decorations: { totals: true, grandTotal: true },
+    };
+    const x = (held: number) =>
+      withNodesHeld(held, () => buildChart(cfg)).nodes.find((n): n is TextNode => n.name === "grand-total")!.x;
+    expect(x(10_000)).toBe(x(0));
+    expect(x(0)).toBeLessThan(x(15_000));
+  });
 
   it("labels of 30,000 points on one spot", () => {
     const requests = Array.from({ length: 30000 }, () => ({ cx: 50, cy: 50, r: 3, w: 20, h: 10 }));

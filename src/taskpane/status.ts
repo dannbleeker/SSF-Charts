@@ -191,6 +191,7 @@ const STOPPING_NOTE = "Stopping — waiting for PowerPoint to finish the step it
  * person has gone on to edit something else. `dropNote` takes away a note whose
  * premise just ended; `noteUntilEdit` posts one that ends at the next edit.
  */
+
 /** Clear the note if it is showing exactly this (English source) text. */
 export function dropNote(text: string): void {
   if (shownText === text) note("");

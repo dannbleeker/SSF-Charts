@@ -1960,6 +1960,7 @@ export function priorDrawsOnSlide(entries) {
  * rest are 24-node. The confound the surrounding section warns about swallowed
  * the result whole on the first pass.
  */
+
 /**
  * What the IN-PLACE UPDATE path costs — the product's largest latency number,
  * and the one the batch pooler below cannot see.

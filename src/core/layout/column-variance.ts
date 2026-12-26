@@ -5,7 +5,7 @@
  */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import type { SceneNode } from "../scene";
-import { authoredDecimals, formatNumber, formatPercent } from "../format";
+import { authoredDecimals, formatNumber, formatPercent, shareDecimals } from "../format";
 import { maxOf } from "../agg";
 import { checkNodeBudget } from "../node-budget";
 import type { Frame } from "./frame";
@@ -28,6 +28,13 @@ function varianceDeltas(cfg: ChartConfig, variance: NonNullable<Decorations["var
     if (a == null || r == null) return null;
     return mode === "percent" ? (r !== 0 ? ((a - r) / Math.abs(r)) * 100 : null) : a - r;
   });
+}
+
+/** `decimals`, or as many more (to three) as a delta needs not to read as zero beside its own bar; a delta still zero then (0.1 + 0.2 - 0.3) keeps `decimals`. */
+function showing(d: number, decimals: number | "auto"): number {
+  const own = decimals === "auto" ? 0 : decimals;
+  const n = shareDecimals(Math.abs(d) / 100, own);
+  return Number(d.toFixed(n)) === 0 ? own : n;
 }
 
 /**
@@ -67,6 +74,7 @@ export function varianceNodes(
     strokeWidth: 1,
     name: "variance-zero",
   });
+  const authored = authoredDecimals(cfg.numberFormat);
   deltas.forEach((d, c) => {
     checkNodeBudget(held + nodes.length, nodes);
     if (d == null) return;
@@ -98,11 +106,12 @@ export function varianceNodes(
     // German chart printed "+5%" beside its own CAGR's "+7,8 % p.a." and a
     // small unfavourable delta printed "0%" under a red bar whatever the
     // decimals said. Its sign stays this label's own, as above.
+    const sign = d >= 0 ? "+" : "";
     const text =
-      (d >= 0 ? "+" : "") +
+      sign +
       (mode === "percent"
-        ? formatPercent(d / 100, authoredDecimals(cfg.numberFormat) ?? 0, false, cfg.numberFormat?.locale)
-        : formatNumber(d, { ...fmt, forceSign: false }));
+        ? formatPercent(d / 100, authored ?? showing(d, 0), false, cfg.numberFormat?.locale)
+        : formatNumber(d, { ...fmt, decimals: authored ?? showing(d, fmt.decimals), forceSign: false }));
     nodes.push({
       kind: "text",
       x: centers[c] - slotLen / 2,

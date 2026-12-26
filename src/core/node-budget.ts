@@ -114,6 +114,9 @@ export function withNodesHeld<T>(held: number, build: () => T): T {
   }
 }
 
+/** How many nodes the small-multiples panels before this one hold; 0 for a chart of its own. */
+export const nodesHeldBefore = (): number => carried;
+
 /**
  * Run `build` (a chart's layout) knowing what the end of `buildChart` will do to what it builds. Only while a
  * bound is installed: an unbounded build asks nothing of the context, so it is not made.

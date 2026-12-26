@@ -367,17 +367,6 @@ export function markerScale(shape: MarkerSymbol): number {
 }
 
 /**
- * A config-supplied marker name, narrowed to one this codebase can draw.
- *
- * `MarkerSymbol` is a TypeScript union and nothing else — erased at runtime,
- * while `scatter.markers` is whatever the JSON held. An unknown name travelled
- * all the way to the renderers as a SymbolNode shape: `symbolPoints` has no
- * default case, so the SVG renderer threw on `.map()` of undefined, and both
- * PowerPoint renderers looked up an undefined preset. Unknown reads as "circle"
- * — the same bucket a point with no marker already falls into — and the
- * own-property check keeps `"constructor"`/`"__proto__"` out of the table.
- */
-/**
  * A symbol's OOXML preset name, or the circle every renderer can draw.
  *
  * Same reasoning as `markerSymbolOf`: a bare `SYMBOL_PRESET[name]` reaches
@@ -396,6 +385,17 @@ export function symbolPreset(shape: string): string {
  *  host has, and a dot reads as "a marker" wherever it lands. */
 const FALLBACK_PRESET = "ellipse";
 
+/**
+ * A config-supplied marker name, narrowed to one this codebase can draw.
+ *
+ * `MarkerSymbol` is a TypeScript union and nothing else — erased at runtime,
+ * while `scatter.markers` is whatever the JSON held. An unknown name travelled
+ * all the way to the renderers as a SymbolNode shape: `symbolPoints` has no
+ * default case, so the SVG renderer threw on `.map()` of undefined, and both
+ * PowerPoint renderers looked up an undefined preset. Unknown reads as "circle"
+ * — the same bucket a point with no marker already falls into — and the
+ * own-property check keeps `"constructor"`/`"__proto__"` out of the table.
+ */
 export function markerSymbolOf(v: unknown): MarkerSymbol {
   return typeof v === "string" && Object.prototype.hasOwnProperty.call(MARKER_AREA, v) ? (v as MarkerSymbol) : "circle";
 }

@@ -79,7 +79,7 @@ memory: a stacked chart of 4,096 categories x 16 series (65,553 shapes) takes ab
 bigger ones do not finish. A chart past it is refused on its own, naming it ("this one chart is too big to
 draw as shapes"), before it is built where it can be told from the config; the other charts in the file are still
 drawn and the run exits 1. Use fewer categories or fewer series, or `"render": "image"`, which draws the chart as one
-picture and takes up to a million elements (4,096 x 40 in six seconds); a picture past that is refused on its own too
+picture and takes up to a million elements (4,096 x 40 in six seconds, close to the million more than a minute); a picture past that is refused on its own too
 ("this one chart is too big to draw as a picture").
 
 **How big one SVG preview can be.** `render-svg.mjs` draws at most 50,000 shapes per chart (about 6 MB of SVG; a

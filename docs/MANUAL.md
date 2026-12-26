@@ -869,7 +869,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   below the columns showing an `actual` series' deviation from a `reference`
   (plan / previous year) per category, as signed bars from a zero line — absolute
   Δ (default) or relative `mode:"percent"`, written in the chart's number format
-  (its locale, and its decimals; whole percent when none are set). `goodIsUp`
+  (its locale, and its decimals; whole percent when none are set), with more
+  decimals where a small deviation would read as zero. `goodIsUp`
   (default true) colours the sign green (favourable) / red (not); set it false
   for cost-like metrics.
 - Advanced (JSON-only, survive re-editing): callouts (speech bubbles),

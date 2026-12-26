@@ -202,3 +202,24 @@ describe("the gauge's labels, which cannot move", () => {
     expect(budget[0]).not.toBeNull();
   });
 });
+
+describe("a pie label cut short", () => {
+  it("never keeps half an emoji", () => {
+    for (const [width, height] of [
+      [160, 120],
+      [200, 150],
+      [240, 160],
+    ]) {
+      const s = buildChart({
+        kind: "pie",
+        width,
+        height,
+        data: {
+          categories: Array.from({ length: 8 }, (_, i) => `${"🍕".repeat(6)} Pizza${i}`),
+          series: [{ name: "S", values: [22, 18, 15, 12, 11, 9, 7, 6] }],
+        },
+      } as ChartConfig);
+      for (const n of s.nodes) if (n.kind === "text") expect(n.text).not.toMatch(/\p{Surrogate}/u);
+    }
+  });
+});

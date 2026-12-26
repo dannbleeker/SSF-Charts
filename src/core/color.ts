@@ -33,39 +33,6 @@ function paintText(color: unknown): string {
 }
 
 /**
- * Parse any paint the renderer's allow-list accepts into RGB.
- *
- * A hex-only `parseInt(h, 16)` yields NaN for `rgb()`/`hsl()`, and the bitwise
- * ops then coerce that NaN to 0 — so every functional colour silently read as
- * PURE BLACK. Those forms are legitimate config (Series.color / Series.colors /
- * style.palette are plain strings, and svg.ts's PAINT_OK admits them), so the
- * mis-read reached contrastInk (white ink chosen for a near-white fill) and
- * lerpColor (tints lerping toward black instead of the real hue).
- *
- * Named CSS colours were a "known gap" here for as long as the table looked
- * like more weight than it was worth, and the gap cost more than the table:
- * every one of them read as MID GREY, which is not a sane fallback — it is a
- * confident wrong answer, and two helpers act on it.
- *
- *  - `contrastInk` chose WHITE ink for a `lightyellow` fill. Grey's luminance
- *    sits just under the threshold, so every light named colour got invisible
- *    labels.
- *  - `relLuminance(style.background)` decides whether the canvas is dark, so
- *    `background: "white"` put every canvas-aware helper into DARK mode: the
- *    same chart written `#ffffff` and `white` came out with different heatmap
- *    tints, zone fills and no-data greys.
- *
- * The table is the one the pptx sink has always carried. The two are separate
- * files on purpose (that one ships standalone inside the skill zip), and
- * `test/color.test.ts` now drives NAMED colours through both sinks, so they are
- * pinned to each other by a test rather than by hope.
- */
-/**
- * What an unparseable colour becomes. Mid grey, which is what every branch
- * below already falls back to — named here so the guard and the fallbacks stay
- * the same answer.
- */
-/**
  * The CSS Color 4 named colours as "name rrggbb" pairs — the same table the
  * headless pptx sink carries (`skill/scripts/pptx-paint.mjs`, which ships
  * standalone in the skill zip and so cannot import this one). `test/color.test.ts`
@@ -103,6 +70,11 @@ const CSS_NAMES: Record<string, string> = Object.fromEntries(
     .map((pair) => pair.trim().split(" ") as [string, string]),
 );
 
+/**
+ * What an unparseable colour becomes. Mid grey, which is what every branch
+ * below already falls back to — named here so the guard and the fallbacks stay
+ * the same answer.
+ */
 const UNREADABLE: [number, number, number] = [128, 128, 128];
 
 /**
@@ -118,6 +90,34 @@ export function isNamedColor(color: string): boolean {
   return Object.prototype.hasOwnProperty.call(CSS_NAMES, c);
 }
 
+/**
+ * Parse any paint the renderer's allow-list accepts into RGB.
+ *
+ * A hex-only `parseInt(h, 16)` yields NaN for `rgb()`/`hsl()`, and the bitwise
+ * ops then coerce that NaN to 0 — so every functional colour silently read as
+ * PURE BLACK. Those forms are legitimate config (Series.color / Series.colors /
+ * style.palette are plain strings, and svg.ts's PAINT_OK admits them), so the
+ * mis-read reached contrastInk (white ink chosen for a near-white fill) and
+ * lerpColor (tints lerping toward black instead of the real hue).
+ *
+ * Named CSS colours were a "known gap" here for as long as the table looked
+ * like more weight than it was worth, and the gap cost more than the table:
+ * every one of them read as MID GREY, which is not a sane fallback — it is a
+ * confident wrong answer, and two helpers act on it.
+ *
+ *  - `contrastInk` chose WHITE ink for a `lightyellow` fill. Grey's luminance
+ *    sits just under the threshold, so every light named colour got invisible
+ *    labels.
+ *  - `relLuminance(style.background)` decides whether the canvas is dark, so
+ *    `background: "white"` put every canvas-aware helper into DARK mode: the
+ *    same chart written `#ffffff` and `white` came out with different heatmap
+ *    tints, zone fills and no-data greys.
+ *
+ * The table is the one the pptx sink has always carried. The two are separate
+ * files on purpose (that one ships standalone inside the skill zip), and
+ * `test/color.test.ts` now drives NAMED colours through both sinks, so they are
+ * pinned to each other by a test rather than by hope.
+ */
 export function toRgb(color: string): [number, number, number] {
   const c = paintText(color);
   // The `transparent` keyword is no colour at all: it is the slide behind it,

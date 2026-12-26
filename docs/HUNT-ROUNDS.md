@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756 and #757.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757 and #758.
 
 ## Rules
 
@@ -45,3 +45,4 @@ How many issues each review round found, counted the same way every time. Source
 | 76 | 3 | none | 6 | 45 | none | Two of the bugs came from the fixes of rounds 74 and 75. The pane and the security review came back empty. |
 | 77 | 4 | 1 low | 10 | 49 | none | The growth arrow, found again in rounds 72 to 76, got a fix at its root: the plot makes room for it. The security item is a pane frozen for seconds by a config at the size caps. |
 | 78 | 5 | 2 low | 8 | 81 | 1 | Deferred: a measured zero in a column or a waterfall prints no number, kept as a judgement call in `BACKLOG.md` §3. One bug, room made for an arrow that is not drawn, came from round 77's fix. Both security items are work without a bound at the size caps. |
+| 79 | 5 | 1 low | 5 | 40 | none | One bug, a pasted table that starts on a date read as one column, came from round 78's fix. The security item is a chart of 25,000 shapes with 256 callouts, or many panels of one, that froze the pane for 7 to 25 seconds. |

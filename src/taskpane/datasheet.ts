@@ -23,6 +23,7 @@ import type { SheetModel, SheetStructureChange } from "./sheet-model";
 import {
   editCell,
   insertColumn,
+  countLostReferences,
   countNoNumberFormulas,
   countTextCells,
   TEXT_CELLS_MANY,
@@ -663,15 +664,15 @@ export function mountDatasheet(
 
   function removeButton(label: string, axis: "row" | "col"): HTMLButtonElement {
     return button(label, () => {
-      const lost = () => model.cells.flat().filter((c) => c?.startsWith("=") && c.includes("#REF!")).length;
-      const before = lost();
+      // What goes takes its own broken formulas along, so they are not in the count before.
+      const before = countLostReferences(model.cells, axis, cursor?.[axis]);
       const at = removeAtCursor(model.cells, cursor, axis, onStructure, onNote);
       if (!at) return;
       cursor = at;
       render();
       onChange(model);
       // A formula that named what was removed gives no number now, and its cell reads as a gap.
-      const broken = lost() - before;
+      const broken = countLostReferences(model.cells) - before;
       if (broken > 0) onNote(...noNumberNote(broken), true);
     });
   }

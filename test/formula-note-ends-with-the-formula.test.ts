@@ -93,4 +93,21 @@ describe("a paste's formula note", () => {
     expect(cell(1, 2).value).toContain("#REF!");
     expect(said()).toMatch(NOTE);
   });
+  it("is there when the row that goes held a broken formula of its own", async () => {
+    await bootPane();
+    type(1, 3, "=B2*2", true);
+    cell(1, 1).dispatchEvent(new Event("focus"));
+    const press = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>("#datasheet button")]
+        .find((b) => b.textContent === label)!
+        .click();
+    press("− Column"); // the formula reads "=#REF!*2" now, in column 2
+    type(1, 1, " =C2+1", true);
+    cell(1, 2).dispatchEvent(new Event("focus"));
+    type(1, 1, " =C2+1");
+    cell(1, 2).dispatchEvent(new Event("focus"));
+    press("− Column");
+    expect(cell(1, 1).value).toContain("#REF!");
+    expect(said()).toMatch(NOTE);
+  });
 });

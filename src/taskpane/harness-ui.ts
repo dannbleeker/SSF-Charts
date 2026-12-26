@@ -900,7 +900,6 @@ async function collectDeckEvidenceUnbounded(idsBefore: string[] | undefined): Pr
   }
 }
 
-/** Save an object as a JSON file, via the same Blob dance as Download SVG. */
 /**
  * Hand a file to the browser, and say whether the attempt even got that far.
  *
@@ -1091,7 +1090,6 @@ function wireStepsPanel(): { revealSteps: () => void } {
   return { revealSteps };
 }
 
-/** Wire the Testing panel. Called from `wireInsert` when the host is PowerPoint. */
 /** The scenario the Testing panel's picker is on, read at click time. */
 function pickedScenario(): string | undefined {
   return ($("demo-scenario") as HTMLSelectElement | null)?.value || undefined;
@@ -1883,6 +1881,7 @@ function wireDemoInsert(guard: HarnessDeps["guard"], revealSteps: () => void): v
   );
 }
 
+/** Wire the Testing panel. Called from `wireInsert` when the host is PowerPoint. */
 export function wireHarness(d: HarnessDeps): void {
   wired = d;
   const { guard, keepDisabled } = d;

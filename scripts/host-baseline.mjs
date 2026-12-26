@@ -10,6 +10,7 @@
  * Nothing here may reach for the filesystem, the network, or `process`. The
  * moment it does, the pane stops building and the reason will not be obvious.
  */
+
 /** The fake's frozen answers, as asserted in `test/host-probe.test.ts`. */
 export const FAKE_BASELINE = {
   // The fake's collection answers honestly, so both routes work there and the
@@ -259,32 +260,6 @@ export const KNOWN_DIVERGENCES = {
     "it wears changed when we changed the question. See BACKLOG, 'ROUND 254 IS OUR OWN COMMIT'.",
 };
 
-/**
- * Questions this host has answered DIFFERENTLY on different runs of one build.
- *
- * Deliberately not a `KNOWN_DIVERGENCES` entry, and the contract gate rejecting
- * the first attempt at that is the reason this list exists. A divergence is
- * "the fake and the real host disagree", which is a fact about two systems and
- * is either true or it is not. This is a fact about ONE system: the real host
- * gave answer A, then gave answer B, minutes apart, same build. The gate has
- * nothing to say about that and should not be made to.
- *
- * What it is for is stopping the next reader — human or agent — from building
- * on whichever answer a sheet happens to carry. `shape-add-positional-slide-
- * proxy: yes` is exactly the answer that makes a positional slide handle look
- * like the safe route out of the by-id refusals, and it is one of the two that
- * flipped.
- *
- * The mechanism is in the run log rather than inferred: three `scratch slide
- * landed but its id will not resolve` lines mid-run, two replacement scratch
- * slides taken, and every question asked inside that window answering
- * `no-scratch-slide` before the host came back. The host's ability to resolve a
- * freshly added slide's id comes and goes within a single 37-second run — the
- * same reversible bimodality the draw times show.
- *
- * A question in here has been SAMPLED, not answered. Removing an entry needs
- * several runs agreeing, not one.
- */
 /**
  * HOW OFTEN EACH SCENARIO KILLS THE HOST — a rate, and a ratchet.
  *
@@ -741,6 +716,32 @@ export const FATAL_SCENARIO_RATE = {
   // Their ABSENCE is load-bearing, per the rule above.
 };
 
+/**
+ * Questions this host has answered DIFFERENTLY on different runs of one build.
+ *
+ * Deliberately not a `KNOWN_DIVERGENCES` entry, and the contract gate rejecting
+ * the first attempt at that is the reason this list exists. A divergence is
+ * "the fake and the real host disagree", which is a fact about two systems and
+ * is either true or it is not. This is a fact about ONE system: the real host
+ * gave answer A, then gave answer B, minutes apart, same build. The gate has
+ * nothing to say about that and should not be made to.
+ *
+ * What it is for is stopping the next reader — human or agent — from building
+ * on whichever answer a sheet happens to carry. `shape-add-positional-slide-
+ * proxy: yes` is exactly the answer that makes a positional slide handle look
+ * like the safe route out of the by-id refusals, and it is one of the two that
+ * flipped.
+ *
+ * The mechanism is in the run log rather than inferred: three `scratch slide
+ * landed but its id will not resolve` lines mid-run, two replacement scratch
+ * slides taken, and every question asked inside that window answering
+ * `no-scratch-slide` before the host came back. The host's ability to resolve a
+ * freshly added slide's id comes and goes within a single 37-second run — the
+ * same reversible bimodality the draw times show.
+ *
+ * A question in here has been SAMPLED, not answered. Removing an entry needs
+ * several runs agreeing, not one.
+ */
 export const UNSTABLE_ANSWERS = {
   // ---------------------------------------------------------------------------
   // ADDED 2026-09-01, WHEN IT LEFT `PENDING_QUESTIONS` FOR THE COMMITTED SHEET.
@@ -1081,6 +1082,20 @@ const WHAT_IT_MEANS = {
 };
 
 /**
+ * Does this look like an answer sheet, under either name it has had?
+ *
+ * BOTH SPELLINGS, and the old one is not legacy cruft — 39 of the last 40
+ * archived rounds carry `powerchart-host-answers`. Accepting only the new name
+ * would make this file reject 257 rounds of evidence, which is the archive the
+ * whole project reasons from. Duplicated from `host-probe.ts` rather than
+ * imported because this is a plain `.mjs` tool with no build step; the two are
+ * kept in step by the test that reads a real archived round.
+ */
+function isHostAnswersKind(kind) {
+  return kind === "ssf-charts-host-answers" || kind === "powerchart-host-answers";
+}
+
+/**
  * Find the answer sheet inside whatever arrived — the sheet itself, or a whole
  * round's file with the sheet nested in it.
  *
@@ -1096,27 +1111,12 @@ const WHAT_IT_MEANS = {
  * "Run the whole round" writes one file for both halves precisely so there is
  * one thing to send; every reader of it has to unwrap the same way.
  */
-/**
- * Does this look like an answer sheet, under either name it has had?
- *
- * BOTH SPELLINGS, and the old one is not legacy cruft — 39 of the last 40
- * archived rounds carry `powerchart-host-answers`. Accepting only the new name
- * would make this file reject 257 rounds of evidence, which is the archive the
- * whole project reasons from. Duplicated from `host-probe.ts` rather than
- * imported because this is a plain `.mjs` tool with no build step; the two are
- * kept in step by the test that reads a real archived round.
- */
-function isHostAnswersKind(kind) {
-  return kind === "ssf-charts-host-answers" || kind === "powerchart-host-answers";
-}
-
 export function sheetOf(file) {
   if (isHostAnswersKind(file?.kind)) return file;
   if (file?.hostAnswers) return sheetOf(file.hostAnswers);
   return file ?? null;
 }
 
-/** Read a sheet, whichever shape it arrived in. */
 /**
  * Answers this project has RENAMED, keyed by the question that used to give them.
  *
@@ -1143,6 +1143,7 @@ export const RENAMED_ANSWERS = {
   "which-end-a-short-read-drops": { all: "not-a-short-read", none: "none-of-ours" },
 };
 
+/** Read a sheet, whichever shape it arrived in. */
 export function answersOf(file) {
   const sheet = sheetOf(file);
   if (isHostAnswersKind(sheet?.kind) && Array.isArray(sheet.answers)) {
@@ -1197,19 +1198,6 @@ export const UNINFORMATIVE_ANSWERS = new Set([
 ]);
 
 /**
- * Compare two answer sheets.
- *
- * Three ways a question can fail to be a match, and all three used to be one:
- *
- * - `onlyReal` / `onlyFake` — one side was never asked. A gap, not agreement.
- * - `notAsked` — the real host never got far enough to answer. The probe run
- *   says so in a word no probe can produce, because it learned the hard way
- *   what happens otherwise: PowerPoint on the web refused eight setups on
- *   2026-08-04 and this tool reported eight host divergences from questions
- *   nobody had asked.
- * - `differ` — the only one that is actually a finding.
- */
-/**
  * Which pending questions the ARCHIVE says the host has already answered.
  *
  * `PENDING_QUESTIONS` instructs, in its own comment, that an entry be deleted
@@ -1257,6 +1245,19 @@ export function pendingAlreadyAnswered(rounds, pending = PENDING_QUESTIONS) {
   }));
 }
 
+/**
+ * Compare two answer sheets.
+ *
+ * Three ways a question can fail to be a match, and all three used to be one:
+ *
+ * - `onlyReal` / `onlyFake` — one side was never asked. A gap, not agreement.
+ * - `notAsked` — the real host never got far enough to answer. The probe run
+ *   says so in a word no probe can produce, because it learned the hard way
+ *   what happens otherwise: PowerPoint on the web refused eight setups on
+ *   2026-08-04 and this tool reported eight host divergences from questions
+ *   nobody had asked.
+ * - `differ` — the only one that is actually a finding.
+ */
 export function diffAnswers(real, fake) {
   const ids = [...new Set([...Object.keys(real), ...Object.keys(fake)])].sort();
   const agree = [];

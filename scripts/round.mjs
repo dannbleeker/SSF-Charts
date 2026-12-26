@@ -917,23 +917,6 @@ export async function sideloadAddIn(sh, sleep, manifest = MANIFEST_PATH) {
 }
 
 /**
- * Bring the named deck's tab to the front, and say whether it is there at all.
- *
- * `PW_DECK` used to reach only `recover`, in the branch that reopens a browser
- * that died — so a cycle setting it per leg was choosing which deck a RECOVERY
- * would look for and nothing else. The ordinary path never selected a tab; it
- * ran against whatever happened to be fronted. The nightly cycle's third leg
- * therefore asked for a 4:3 deck, got the 16:9 one still open from leg two, and
- * refused with `wrong-size` every time — a stop no recovery addresses, so the
- * night ended there, reading as an operator's mistake when the runner had simply
- * never asked for the deck.
- *
- * Returns `true` when that deck is now fronted, `false` when no tab carries the
- * name. Never throws: a `tab-list` that could not be read is a reading not
- * taken, and `readiness` has its own, better-worded refusals for a browser that
- * is not answering.
- */
-/**
  * The name of the document currently in front, or null.
  *
  * WHY A CHECK MUST SAY WHICH DECK IT CHECKED. Every line the readiness block
@@ -957,32 +940,6 @@ export function frontedDeck(sh) {
   return m ? m[1] : null;
 }
 
-/**
- * The fronted deck's name IF THIS ARCHIVE IS ALLOWED TO PUBLISH IT.
- *
- * `rounds/*.json` and `crashes/*.json` are committed, and this repository is
- * public. `.gitignore` already says what that means, and says it about exactly
- * this field: crash reports are excluded because they carry "request URLs,
- * session ids, the document name. This repo is public. ... the reports never
- * leave the machine." The `.md` dumps were held back for it; the `.json` files
- * beside them were not, because until 2026-09-02 they never carried a name.
- *
- * Then `driverDeck` was added to break the deck/geometry confound and wrote
- * whatever `frontedDeck` read straight into a tracked file. On the test decks
- * that is harmless. The hazard is the ordinary path: with no `PW_DECK` the
- * driver runs against WHATEVER TAB IS IN FRONT, so one round started beside a
- * real presentation publishes its filename to a public repository.
- *
- * SO ONLY NAMES THE OPERATOR HIMSELF NAMED ARE PUBLISHED. `PW_DECK`,
- * `PW_DECK_16_9`, `PW_DECK_4_3` and the cycle's own defaults are decks somebody
- * configured on purpose; anything else is a document this archive has no
- * business naming, and is recorded as `undisclosed`.
- *
- * `undisclosed` is deliberately not null. Null already means "the tab list
- * would not say", and collapsing "we could not look" into "we looked and will
- * not tell" is the same defect this file spent the day removing from slide
- * counts. A reader can tell all three apart.
- */
 /**
  * The decks somebody CONFIGURED, and not one name this file invented.
  *
@@ -1025,11 +982,54 @@ export function isConfiguredDeck(name) {
   return configuredDeckNames().some((d) => d.replace(/\.pptx$/i, "").toLowerCase() === base);
 }
 
+/**
+ * The fronted deck's name IF THIS ARCHIVE IS ALLOWED TO PUBLISH IT.
+ *
+ * `rounds/*.json` and `crashes/*.json` are committed, and this repository is
+ * public. `.gitignore` already says what that means, and says it about exactly
+ * this field: crash reports are excluded because they carry "request URLs,
+ * session ids, the document name. This repo is public. ... the reports never
+ * leave the machine." The `.md` dumps were held back for it; the `.json` files
+ * beside them were not, because until 2026-09-02 they never carried a name.
+ *
+ * Then `driverDeck` was added to break the deck/geometry confound and wrote
+ * whatever `frontedDeck` read straight into a tracked file. On the test decks
+ * that is harmless. The hazard is the ordinary path: with no `PW_DECK` the
+ * driver runs against WHATEVER TAB IS IN FRONT, so one round started beside a
+ * real presentation publishes its filename to a public repository.
+ *
+ * SO ONLY NAMES THE OPERATOR HIMSELF NAMED ARE PUBLISHED. `PW_DECK`,
+ * `PW_DECK_16_9`, `PW_DECK_4_3` and the cycle's own defaults are decks somebody
+ * configured on purpose; anything else is a document this archive has no
+ * business naming, and is recorded as `undisclosed`.
+ *
+ * `undisclosed` is deliberately not null. Null already means "the tab list
+ * would not say", and collapsing "we could not look" into "we looked and will
+ * not tell" is the same defect this file spent the day removing from slide
+ * counts. A reader can tell all three apart.
+ */
 export function archivableDeck(name) {
   if (!name) return null;
   return isConfiguredDeck(name) ? name : "undisclosed";
 }
 
+/**
+ * Bring the named deck's tab to the front, and say whether it is there at all.
+ *
+ * `PW_DECK` used to reach only `recover`, in the branch that reopens a browser
+ * that died — so a cycle setting it per leg was choosing which deck a RECOVERY
+ * would look for and nothing else. The ordinary path never selected a tab; it
+ * ran against whatever happened to be fronted. The nightly cycle's third leg
+ * therefore asked for a 4:3 deck, got the 16:9 one still open from leg two, and
+ * refused with `wrong-size` every time — a stop no recovery addresses, so the
+ * night ended there, reading as an operator's mistake when the runner had simply
+ * never asked for the deck.
+ *
+ * Returns `true` when that deck is now fronted, `false` when no tab carries the
+ * name. Never throws: a `tab-list` that could not be read is a reading not
+ * taken, and `readiness` has its own, better-worded refusals for a browser that
+ * is not answering.
+ */
 export function selectDeck(sh, deckName) {
   if (!deckName) return true;
   const line = sh("tab-list")
@@ -1234,32 +1234,6 @@ export function cli(run, dir, entry = cliEntry(), ensure = ensureSessionDir) {
   return sh;
 }
 
-/** A `ref_N` for the first element matching `pattern` in a `find` result. */
-/**
- * Is the control THERE, whatever state it is in?
- *
- * `refFor` answers null for two situations that are not the same thing: no such
- * control, and a control that is present but DISABLED — a greyed-out button can
- * match the line and carry no ref.
- *
- * CAN, not does. "Playwright only issues a ref for something it could act on"
- * was the first version of this sentence and it is too strong: the add-in pane's
- * own `button "Use deck style" [disabled] [ref=f19e328]` has both, while the
- * PowerPoint ribbon's `button "Insert chart" [disabled]` has neither. Native
- * `disabled` and whatever Office marks its ribbon with are not treated alike.
- *
- * Which is the argument for asking the question directly rather than inferring
- * it: the rule to rely on is never "no ref means gone", in either direction.
- *
- * On 2026-08-19 that cost a round. PowerPoint's document went `Disconnected`
- * (the network again, the same fault that crashed round 089), which greys the
- * WHOLE ribbon. `canOpenPane` looked for `button "Insert chart"`, got no ref,
- * and concluded the add-in was gone — an un-retryable, owner-only refusal — for
- * a state a reload clears. The accessibility tree said `button "Insert chart"
- * [disabled]` the entire time, with the add-in loaded and fine.
- *
- * So: presence and usability are two questions, and the driver has to ask both.
- */
 /**
  * `find`'s answer with its MISS MESSAGE removed.
  *
@@ -1289,6 +1263,31 @@ export function findLines(sh, query) {
     .filter((l) => !/^\s*No matches found for /.test(l));
 }
 
+/**
+ * Is the control THERE, whatever state it is in?
+ *
+ * `refFor` answers null for two situations that are not the same thing: no such
+ * control, and a control that is present but DISABLED — a greyed-out button can
+ * match the line and carry no ref.
+ *
+ * CAN, not does. "Playwright only issues a ref for something it could act on"
+ * was the first version of this sentence and it is too strong: the add-in pane's
+ * own `button "Use deck style" [disabled] [ref=f19e328]` has both, while the
+ * PowerPoint ribbon's `button "Insert chart" [disabled]` has neither. Native
+ * `disabled` and whatever Office marks its ribbon with are not treated alike.
+ *
+ * Which is the argument for asking the question directly rather than inferring
+ * it: the rule to rely on is never "no ref means gone", in either direction.
+ *
+ * On 2026-08-19 that cost a round. PowerPoint's document went `Disconnected`
+ * (the network again, the same fault that crashed round 089), which greys the
+ * WHOLE ribbon. `canOpenPane` looked for `button "Insert chart"`, got no ref,
+ * and concluded the add-in was gone — an un-retryable, owner-only refusal — for
+ * a state a reload clears. The accessibility tree said `button "Insert chart"
+ * [disabled]` the entire time, with the add-in loaded and fine.
+ *
+ * So: presence and usability are two questions, and the driver has to ask both.
+ */
 export function namePresent(sh, query, pattern) {
   return findLines(sh, query).some((l) => pattern.test(l));
 }
@@ -1492,6 +1491,7 @@ export function deckLinkPattern(deckName) {
   return new RegExp(`link (?:"${name}|\\[ref=[a-z0-9]+\\](?: \\[[^\\]]*\\])*: ${name})`);
 }
 
+/** A `ref_N` for the first element matching `pattern` in a `find` result. */
 export function refFor(sh, query, pattern) {
   // Through `findLines`, so the miss message can never be matched as a hit —
   // see the note there. `refFor` was safe only because a ref-bearing pattern
@@ -1570,22 +1570,6 @@ export function slideResolveScript(budgetMs) {
 }
 
 /**
- * Ask the deck its slide size, so a round cannot lie about which one it ran.
- *
- * WHY THIS IS A PRECONDITION AND NOT A NICETY. Setting a deck to Widescreen
- * during the 2026-08-16 control run SILENTLY DID NOT TAKE — the click landed
- * while the document was in its greyed "Loading" state, the menu accepted it,
- * and nothing changed. It was caught only by reopening the menu and reading
- * which box was ticked.
- *
- * A round that believes it is 4:3 and is not proves exactly nothing, which is
- * the same harm as a round on a stale pane — and that is already a hard stop.
- * With a nightly cycle running 16:9 twice and 4:3 once, an unverified size means
- * filing a round under the wrong profile, which is worse than not running it.
- *
- * Points, via `pageSetup`, because that is what the add-in itself reads.
- */
-/**
  * Set the deck's slide size, so a dedicated 4:3 deck can be made 4:3 unattended.
  *
  * `PowerPoint.PageSetup.slideWidth` and `slideHeight` are WRITABLE at
@@ -1618,6 +1602,22 @@ export function setSlideSizeScript(size, budgetMs) {
   );
 }
 
+/**
+ * Ask the deck its slide size, so a round cannot lie about which one it ran.
+ *
+ * WHY THIS IS A PRECONDITION AND NOT A NICETY. Setting a deck to Widescreen
+ * during the 2026-08-16 control run SILENTLY DID NOT TAKE — the click landed
+ * while the document was in its greyed "Loading" state, the menu accepted it,
+ * and nothing changed. It was caught only by reopening the menu and reading
+ * which box was ticked.
+ *
+ * A round that believes it is 4:3 and is not proves exactly nothing, which is
+ * the same harm as a round on a stale pane — and that is already a hard stop.
+ * With a nightly cycle running 16:9 twice and 4:3 once, an unverified size means
+ * filing a round under the wrong profile, which is worse than not running it.
+ *
+ * Points, via `pageSetup`, because that is what the add-in itself reads.
+ */
 export function slideSizeScript(budgetMs) {
   return (
     "async () => { try { return await Promise.race([ " +
@@ -1707,25 +1707,6 @@ export function signInIsPopup(tabList) {
 }
 
 /**
- * Is there a BROWSER at all?
- *
- * The third thing that answers every pane read with nothing, after "the CLI
- * could not be run" and "the browser is signed out" — and the one that had no
- * name until it cost seven attempts on 2026-08-15. A round wedged, the browser
- * process died with it, and `recover` then reloaded and reopened a pane in a
- * window that did not exist, seven times, while the check reported "could not
- * read the pane's build stamp — is the add-in open?" The add-in was fine. There
- * was nothing to open it in.
- *
- * Worth its own precondition because the fix is specific and the loop can do it
- * unattended: reopen from the persistent profile, which still holds the
- * sign-in — **a dead browser is not a lost sign-in**, and believing otherwise
- * has now cost this project two separate stretches of hours.
- *
- * `pw list` answers `(no browsers)` in exactly this state, and that string is
- * what the daemon prints when it has no session for the working directory.
- */
-/**
  * Where the browser that survives a session lives.
  *
  * `scripts/pw.sh` parks the SESSION in the repo and the PROFILE here, and the
@@ -1748,6 +1729,25 @@ export const PROFILE_DIR = process.env.PW_PROFILE_DIR ?? "C:/devtools/pw-profile
  */
 export const DECK_NAME = process.env.PW_DECK ?? "Presentation64";
 
+/**
+ * Is there a BROWSER at all?
+ *
+ * The third thing that answers every pane read with nothing, after "the CLI
+ * could not be run" and "the browser is signed out" — and the one that had no
+ * name until it cost seven attempts on 2026-08-15. A round wedged, the browser
+ * process died with it, and `recover` then reloaded and reopened a pane in a
+ * window that did not exist, seven times, while the check reported "could not
+ * read the pane's build stamp — is the add-in open?" The add-in was fine. There
+ * was nothing to open it in.
+ *
+ * Worth its own precondition because the fix is specific and the loop can do it
+ * unattended: reopen from the persistent profile, which still holds the
+ * sign-in — **a dead browser is not a lost sign-in**, and believing otherwise
+ * has now cost this project two separate stretches of hours.
+ *
+ * `pw list` answers `(no browsers)` in exactly this state, and that string is
+ * what the daemon prints when it has no session for the working directory.
+ */
 export function noBrowser(listOutput) {
   return /\(no browsers\)/i.test(String(listOutput ?? ""));
 }
@@ -1925,15 +1925,6 @@ export function browserReachable(sh) {
 }
 
 /**
- * Did `find` actually FIND it, or is it echoing the query back?
- *
- * `playwright-cli find` answers a miss with `No matches found for "<query>"` —
- * which contains the query. Testing the output for the phrase searched for is
- * therefore always true, and a crash detector built that way would report a
- * crash on a perfectly healthy host, every time. Same family as the ref that
- * `buildOf` used to read out of its own haystack.
- */
-/**
  * How long to keep watching the pane after PowerPoint's crash dialog appears.
  *
  * The pane's own budget is `DECK_EVIDENCE_TIMEOUT_MS` — 45 seconds — and its
@@ -1986,6 +1977,15 @@ export async function paneFinishedAnyway(sh, sleep, started, graceMs = PANE_FINI
   return false;
 }
 
+/**
+ * Did `find` actually FIND it, or is it echoing the query back?
+ *
+ * `playwright-cli find` answers a miss with `No matches found for "<query>"` —
+ * which contains the query. Testing the output for the phrase searched for is
+ * therefore always true, and a crash detector built that way would report a
+ * crash on a perfectly healthy host, every time. Same family as the ref that
+ * `buildOf` used to read out of its own haystack.
+ */
 export function sawCrashDialog(found) {
   const text = String(found ?? "").trim();
   // Deliberately NOT "does the output contain the word dialog". That version
@@ -2546,75 +2546,7 @@ export async function attempt(argv, deps, sh, healed = false) {
  * way to name WHICH round, and guessing "the newest file in rounds/" is the
  * assumption that already produced one wrong overwrite diagnosis in this repo.
  */
-/**
- * Download the steps a CRASHED round managed to write, before a new one buries
- * them.
- *
- * A crashed round archives nothing: it never reaches the download button, so
- * the only thing left is the host's own console in `crashes/*.md`, which says
- * what PowerPoint thought and nothing about what WE were doing. Round 150
- * crashed six times in a row at 255-284s, and placing the crash needed the
- * scenario start times of OTHER rounds to guess at it.
- *
- * It did not have to. `crashlog.ts` flushes every step to `localStorage` as it
- * happens, and the next pane load calls `recoverCrashLog()` and un-hides
- * "Download the crashed run". The driver's own recovery reopens that pane, with
- * the same persistent profile and the same storage — so the button was sitting
- * there after every one of those six crashes and nobody pressed it. The one
- * crashed run in this repo's session directory was downloaded BY HAND, on
- * 2026-08-15.
- *
- * Kept beside the crash report rather than filed as a round: a partial run is
- * not a round, and `archive` is right to refuse it. Best-effort throughout —
- * a round is not worth failing over the paperwork of the round before it.
- */
-/**
- * What a retry actually recovered FROM, named rather than bucketed.
- *
- * `reason` for a readiness stop is always the single word "not-ready", and four
- * rounds running recorded exactly that — which reads as "the host needed
- * rescuing" and mostly does not mean it.
- *
- * Round 153's first attempt refused for TWO reasons. `pane-stale`, because a
- * build had just been deployed and the pane still held the previous one; and
- * `host-silent`, because the editing session had dropped while the browser sat
- * idle between rounds. The first is a property of how rounds are RUN and says
- * nothing about the host. The second is host health. Folded into one word they
- * cannot be told apart, and any claim about the host getting better or worse is
- * then drawn from a bucket.
- *
- * That is the residual-bucket mistake, made inside a field added three rounds
- * earlier to stop exactly that.
- *
- * Sorted, so the same pair of stops reads the same way in every round and can
- * be counted across the archive.
- */
-/**
- * Close the browser and build a new one, before a round is attempted.
- *
- * EVERY ROUND SO FAR HAS STARTED FROM WHATEVER THE LAST ONE LEFT BEHIND, gone
- * stale. Four rounds running needed a second attempt, and round 154 finally
- * named both reasons rather than bucketing them:
- *
- *     driverRun {"attempts":2,"recovered":["not-ready:host-silent+pane-stale"]}
- *
- * `host-silent` is the editing session dropping while the browser sits idle
- * between rounds. `pane-stale` is a build having been deployed since the pane
- * loaded. A fresh session should answer both — a new session is not silent, and
- * a pane loaded a moment ago is not stale.
- *
- * The argument is DETERMINISM, not speed. A round that starts from the previous
- * round's leftovers is a round whose starting conditions are a variable, and
- * every cross-round comparison in this archive rests on those being stable.
- *
- * CLOSE FIRST, THEN RECOVER. `recover` only opens a browser when there is not
- * one — `if (noBrowser(...))` — so recovering into a live browser reloads the
- * stale session instead of replacing it, which is the thing being avoided.
- *
- * Opt-in for now (`--fresh`). Whether it earns its place is a question
- * `driverRun.attempts` can answer, and it should be answered before it becomes
- * the default.
- */
+
 /**
  * The only directories `pruneProfileCaches` will ever delete.
  *
@@ -2734,6 +2666,7 @@ export function pruneProfileCaches(profile, { browserOpen, rm = rmSync, exists =
  * Anything with a destructive real-filesystem default has to be reachable only
  * through a seam a test can close.
  */
+
 /**
  * Tell the profile it exited on purpose, so the next start does not offer to
  * restore the pages we deliberately closed.
@@ -2775,6 +2708,32 @@ export function clearCrashFlag(profile, { read = readFileSync, write = writeFile
   }
 }
 
+/**
+ * Close the browser and build a new one, before a round is attempted.
+ *
+ * EVERY ROUND SO FAR HAS STARTED FROM WHATEVER THE LAST ONE LEFT BEHIND, gone
+ * stale. Four rounds running needed a second attempt, and round 154 finally
+ * named both reasons rather than bucketing them:
+ *
+ *     driverRun {"attempts":2,"recovered":["not-ready:host-silent+pane-stale"]}
+ *
+ * `host-silent` is the editing session dropping while the browser sits idle
+ * between rounds. `pane-stale` is a build having been deployed since the pane
+ * loaded. A fresh session should answer both — a new session is not silent, and
+ * a pane loaded a moment ago is not stale.
+ *
+ * The argument is DETERMINISM, not speed. A round that starts from the previous
+ * round's leftovers is a round whose starting conditions are a variable, and
+ * every cross-round comparison in this archive rests on those being stable.
+ *
+ * CLOSE FIRST, THEN RECOVER. `recover` only opens a browser when there is not
+ * one — `if (noBrowser(...))` — so recovering into a live browser reloads the
+ * stale session instead of replacing it, which is the thing being avoided.
+ *
+ * Opt-in for now (`--fresh`). Whether it earns its place is a question
+ * `driverRun.attempts` can answer, and it should be answered before it becomes
+ * the default.
+ */
 export async function startFresh(
   sh,
   sleep,
@@ -2798,13 +2757,13 @@ export async function startFresh(
   await recoverFn(sh, sleep);
 }
 
+/** Where the deck lives, and the one page recovery navigates back to. */
+export const DECK_HOME_URL = process.env.PW_DECK_HOME ?? "https://onedrive.live.com/";
+
 /**
  * Hosts that serve a sign-in popup. Nothing else is ever closed by the function
  * below, and the list is deliberately short and explicit.
  */
-/** Where the deck lives, and the one page recovery navigates back to. */
-export const DECK_HOME_URL = process.env.PW_DECK_HOME ?? "https://onedrive.live.com/";
-
 const AUTH_POPUP_HOSTS = /login\.live\.com|login\.microsoftonline\.com/;
 const AUTH_POPUP_HOSTNAME = /^(?:login\.live\.com|login\.microsoftonline\.com)$/;
 
@@ -2923,10 +2882,53 @@ export function closeStaleAuthPopups(sh, { hostAnswered } = {}) {
   return closed;
 }
 
+/**
+ * What a retry actually recovered FROM, named rather than bucketed.
+ *
+ * `reason` for a readiness stop is always the single word "not-ready", and four
+ * rounds running recorded exactly that — which reads as "the host needed
+ * rescuing" and mostly does not mean it.
+ *
+ * Round 153's first attempt refused for TWO reasons. `pane-stale`, because a
+ * build had just been deployed and the pane still held the previous one; and
+ * `host-silent`, because the editing session had dropped while the browser sat
+ * idle between rounds. The first is a property of how rounds are RUN and says
+ * nothing about the host. The second is host health. Folded into one word they
+ * cannot be told apart, and any claim about the host getting better or worse is
+ * then drawn from a bucket.
+ *
+ * That is the residual-bucket mistake, made inside a field added three rounds
+ * earlier to stop exactly that.
+ *
+ * Sorted, so the same pair of stops reads the same way in every round and can
+ * be counted across the archive.
+ */
 export function recoveryLabel(reason, codes) {
   return Array.isArray(codes) && codes.length ? `${reason}:${[...codes].sort().join("+")}` : String(reason);
 }
 
+/**
+ * Download the steps a CRASHED round managed to write, before a new one buries
+ * them.
+ *
+ * A crashed round archives nothing: it never reaches the download button, so
+ * the only thing left is the host's own console in `crashes/*.md`, which says
+ * what PowerPoint thought and nothing about what WE were doing. Round 150
+ * crashed six times in a row at 255-284s, and placing the crash needed the
+ * scenario start times of OTHER rounds to guess at it.
+ *
+ * It did not have to. `crashlog.ts` flushes every step to `localStorage` as it
+ * happens, and the next pane load calls `recoverCrashLog()` and un-hides
+ * "Download the crashed run". The driver's own recovery reopens that pane, with
+ * the same persistent profile and the same storage — so the button was sitting
+ * there after every one of those six crashes and nobody pressed it. The one
+ * crashed run in this repo's session directory was downloaded BY HAND, on
+ * 2026-08-15.
+ *
+ * Kept beside the crash report rather than filed as a round: a partial run is
+ * not a round, and `archive` is right to refuse it. Best-effort throughout —
+ * a round is not worth failing over the paperwork of the round before it.
+ */
 export async function keepCrashedRun(
   sh,
   sleep,
@@ -3147,6 +3149,29 @@ async function collectRound(sh, stamp, sleep, driverSize = null, driverRun = nul
 }
 
 /**
+ * Did a spawn fail because the tool is not there, or because the machine was busy?
+ *
+ * These want OPPOSITE treatment and had one handler between them. A missing
+ * binary is not going to appear on the second try, so failing fast is right. A
+ * spawn that TIMED OUT is the machine being busy, and retrying is the whole
+ * cure — but the unreachable-CLI stop returns before any code is assigned, so
+ * `--retry 6` never got a chance at it.
+ *
+ * WHAT IT COST: round 197, 2026-08-23. `spawnSync … node.exe ETIMEDOUT` on
+ * `eval () => String(window.innerWidth)` — the first call of the round, while the
+ * full 124-file vitest suite was running in the same session. The tool was
+ * installed and had run six rounds that day. The driver exited 1 on a condition
+ * that would have cleared by itself, and the message sent the reader to the
+ * install.
+ *
+ * Conservative on purpose: ONLY the errnos that mean "could not start it just
+ * now" are transient. Anything unrecognised stays fatal, because a stop that
+ * loops is worse than one that stops — this loop runs unattended for hours.
+ */
+export function spawnFailureIsTransient(errorText) {
+  return /ETIMEDOUT|EAGAIN|EBUSY|EMFILE|ENFILE|ENOMEM|SIGTERM|SIGKILL/i.test(String(errorText ?? ""));
+}
+/**
  * The stops a reload-and-reopen actually clears — which is to say, the stops
  * `recover` was written for.
  *
@@ -3193,29 +3218,6 @@ async function collectRound(sh, stamp, sleep, driverSize = null, driverRun = nul
  * silently re-making them would change what the round measures; the sign-in and
  * unreachable-CLI states never get here because they return before the codes do.
  */
-/**
- * Did a spawn fail because the tool is not there, or because the machine was busy?
- *
- * These want OPPOSITE treatment and had one handler between them. A missing
- * binary is not going to appear on the second try, so failing fast is right. A
- * spawn that TIMED OUT is the machine being busy, and retrying is the whole
- * cure — but the unreachable-CLI stop returns before any code is assigned, so
- * `--retry 6` never got a chance at it.
- *
- * WHAT IT COST: round 197, 2026-08-23. `spawnSync … node.exe ETIMEDOUT` on
- * `eval () => String(window.innerWidth)` — the first call of the round, while the
- * full 124-file vitest suite was running in the same session. The tool was
- * installed and had run six rounds that day. The driver exited 1 on a condition
- * that would have cleared by itself, and the message sent the reader to the
- * install.
- *
- * Conservative on purpose: ONLY the errnos that mean "could not start it just
- * now" are transient. Anything unrecognised stays fatal, because a stop that
- * loops is worse than one that stops — this loop runs unattended for hours.
- */
-export function spawnFailureIsTransient(errorText) {
-  return /ETIMEDOUT|EAGAIN|EBUSY|EMFILE|ENFILE|ENOMEM|SIGTERM|SIGKILL/i.test(String(errorText ?? ""));
-}
 export const RECOVERABLE_STOPS = new Set([
   // A spawn that timed out rather than a tool that is missing. See
   // `spawnFailureIsTransient` — the two states used to share one handler and
@@ -3263,27 +3265,6 @@ export const RECOVERABLE_STOPS = new Set([
   "reads-failed",
 ]);
 
-/**
- * Is another attempt worth making?
- *
- * IT USED TO BE A CRASH AND NOTHING ELSE, and the cost of that showed up on
- * 2026-08-15 in two places on one afternoon. Mid-round, the QUIET form of the
- * wedge exits as `silent` — the host stops answering with no dialog — and the
- * driver went home, though `docs/ROUNDS.md` says in as many words that a reload
- * clears both forms and `recover` already does exactly that. At check time, a
- * person then hand-fixed a silent host, a pane one build behind and an
- * eight-slide deck, in the same order `recover` does them, because a `not-ready`
- * was never retried either.
- *
- * So the question is no longer "was it a crash" but "does recovery address
- * everything that refused". A `not-ready` whose codes are all recoverable is
- * worth another attempt; one carrying a single stop recovery cannot touch is
- * not, and stopping on it is the behaviour the old comment was right about — a
- * round that retries a stale build until the night is gone measures nothing.
- *
- * `codes` is optional so the two reasons that carry none (`crashed`, `silent`)
- * read the same as they always did.
- */
 /**
  * What the recovery about to run is actually recovering FROM.
  *
@@ -3352,6 +3333,27 @@ export function onlyDirtyDeck(codes) {
   return Array.isArray(codes) && codes.length === 1 && codes[0] === "deck-dirty";
 }
 
+/**
+ * Is another attempt worth making?
+ *
+ * IT USED TO BE A CRASH AND NOTHING ELSE, and the cost of that showed up on
+ * 2026-08-15 in two places on one afternoon. Mid-round, the QUIET form of the
+ * wedge exits as `silent` — the host stops answering with no dialog — and the
+ * driver went home, though `docs/ROUNDS.md` says in as many words that a reload
+ * clears both forms and `recover` already does exactly that. At check time, a
+ * person then hand-fixed a silent host, a pane one build behind and an
+ * eight-slide deck, in the same order `recover` does them, because a `not-ready`
+ * was never retried either.
+ *
+ * So the question is no longer "was it a crash" but "does recovery address
+ * everything that refused". A `not-ready` whose codes are all recoverable is
+ * worth another attempt; one carrying a single stop recovery cannot touch is
+ * not, and stopping on it is the behaviour the old comment was right about — a
+ * round that retries a stale build until the night is gone measures nothing.
+ *
+ * `codes` is optional so the two reasons that carry none (`crashed`, `silent`)
+ * read the same as they always did.
+ */
 export function shouldRetry(reason, attempt, max, codes) {
   if (attempt >= max) return false;
   // A WEDGE MID-ROUND IS RECOVERABLE, and leaving `timeout` out of this stopped
