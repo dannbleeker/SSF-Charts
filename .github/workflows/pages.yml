@@ -151,7 +151,9 @@ jobs:
         with:
           node-version: 22
           # No npm cache: this job builds what gets published (CodeQL: cache poisoning).
-      - run: npm ci --ignore-scripts
+      - run: npm ci
+        env:
+          npm_config_ignore_scripts: "true"
       - run: npm run build:pages
       - uses: actions/upload-pages-artifact@v5
         with:
