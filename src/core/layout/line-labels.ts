@@ -1,4 +1,4 @@
-import type { RectNode, SceneNode, TextNode } from "../scene";
+import type { LineNode, RectNode, SceneNode, TextNode } from "../scene";
 import { textWidth } from "../scene";
 import { movedPointLabels, tightBox } from "../collide";
 
@@ -265,23 +265,33 @@ export function separateSidewaysLabels(
 const MARK_GAP = 1.5;
 
 /**
- * A combo line's mark stands where its value puts it, which can be the middle of a column's own number ("60" under the marker).
+ * A combo line's mark stands where its value puts it, which can be the middle of a column's own number ("60" under the marker),
+ * and the line's stretch can run through one.
  * That number slides along its segment, to the left of the mark or else to its right, to the first place that is inside the
- * segment and clear of every mark and every line number of its category. A segment too narrow for either keeps its place.
+ * segment and clear of every mark and every line number of its category. Where neither side has room (a three-digit number in a
+ * narrow column) it moves up or down inside its segment to the nearest place clear of the marks, the line's stretches through
+ * the column and the line's numbers. A segment with no such place keeps it.
  * Upright the line's number hangs above its mark and sideways it stands to the right, so the left is the free side in both.
  */
 export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean): void {
-  const byCategory = new Map<string, { marks: Box[]; numbers: TextNode[] }>();
+  const byCategory = new Map<string, { marks: Box[]; numbers: TextNode[]; lines: LineNode[] }>();
   const segments = new Map<string, RectNode>();
   const columnLabels: TextNode[] = [];
   const entry = (c: string) => {
     let e = byCategory.get(c);
-    if (!e) byCategory.set(c, (e = { marks: [], numbers: [] }));
+    if (!e) byCategory.set(c, (e = { marks: [], numbers: [], lines: [] }));
     return e;
   };
   for (const n of nodes) {
     const name = n.name ?? "";
-    if (n.kind === "rect") {
+    if (n.kind === "line") {
+      // The stretch named for category c runs from c - 1 to c, so it crosses both columns.
+      const stretch = /^combo-line-\d+-(\d+)$/.exec(name);
+      if (stretch) {
+        entry(stretch[1]).lines.push(n);
+        entry(String(Number(stretch[1]) - 1)).lines.push(n);
+      }
+    } else if (n.kind === "rect") {
       const mark = /^combo-marker-\d+-(\d+)$/.exec(name);
       if (mark) entry(mark[1]).marks.push({ x: n.x, y: n.y, w: n.w, h: n.h });
       else if (/^seg-\d+-\d+$/.test(name)) segments.set(name.slice(4), n);
@@ -301,22 +311,40 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean)
     const near = (b: Box, m: Box) =>
       overlap(b, { x: m.x - MARK_GAP, y: m.y - MARK_GAP, w: m.w + 2 * MARK_GAP, h: m.h + 2 * MARK_GAP });
     const struck = here.marks.filter((m) => near(home, m));
-    if (!struck.length) continue;
+    if (!struck.length && !here.lines.some((l) => lineMeetsBox(l, home))) continue;
     // Upright the line's number hangs over its mark and climbs away from what stands beside it afterwards.
     const numbers = sideways ? here.numbers.map(tightBox) : [];
-    const clear = (b: Box) =>
-      b.x >= seg.x &&
-      b.x + b.w <= seg.x + seg.w &&
-      !here.marks.some((m) => near(b, m)) &&
-      !numbers.some((o) => overlap(b, o));
-    for (const m of struck) {
-      const left = m.x - MARK_GAP - AIR - home.w;
-      const right = m.x + m.w + MARK_GAP + AIR;
-      const spot = [left, right].map((x) => ({ ...home, x })).find(clear);
-      if (spot) {
-        label.x += spot.x - home.x;
-        break;
+    // Off the line's stretches where it can be, and where that leaves no side, beside the mark all the same.
+    const slide = (offLines: boolean): boolean => {
+      const clear = (b: Box) =>
+        b.x >= seg.x &&
+        b.x + b.w <= seg.x + seg.w &&
+        !here.marks.some((m) => near(b, m)) &&
+        !(offLines && here.lines.some((l) => lineMeetsBox(l, b))) &&
+        !numbers.some((o) => overlap(b, o));
+      for (const m of struck) {
+        const left = m.x - MARK_GAP - AIR - home.w;
+        const right = m.x + m.w + MARK_GAP + AIR;
+        const spot = [left, right].map((x) => ({ ...home, x })).find(clear);
+        if (spot) {
+          label.x += spot.x - home.x;
+          return true;
+        }
       }
-    }
+      return false;
+    };
+    if (slide(true)) continue;
+    // The line's own numbers count at every angle here: the one over a mark is placed after this and keeps off the result.
+    const standing = here.numbers.map(tightBox);
+    const free = (b: Box) =>
+      b.y >= seg.y &&
+      b.y + b.h <= seg.y + seg.h &&
+      !here.marks.some((m) => near(b, m)) &&
+      !here.lines.some((l) => lineMeetsBox(l, b)) &&
+      !standing.some((o) => overlap(b, o));
+    let dy: number | undefined;
+    for (let d = 1; d <= seg.h && dy === undefined; d++) dy = [-d, d].find((k) => free({ ...home, y: home.y + k }));
+    if (dy !== undefined) label.y += dy;
+    else slide(false);
   }
 }
