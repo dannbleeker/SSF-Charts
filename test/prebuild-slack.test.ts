@@ -164,6 +164,7 @@ describe("the pre-build estimate never refuses a chart the exact check accepts",
       expect(drawn(grown(base, 4096, 253))).toBeLessThan(MAX_PART_IDS);
       expect(drawn(resized(base, 4096, 256))).toBeLessThan(MAX_PART_IDS);
       expect(PREBUILD_ESTIMATE(resized(base, 4096, 256))).toBe(0);
-    });
+      // Three builds at the grid caps: the slowest, a bubble's, takes 13 s on a usual CI machine and 21 s on a slow one.
+    }, 60_000);
   }
 });
