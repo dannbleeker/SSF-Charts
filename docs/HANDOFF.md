@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 94 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772 and #773; this page came on #731). Round 95, a bug hunt and security review, comes on `claude/hunt-95`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 95 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773 and #774; this page came on #731). Round 96, a bug hunt and security review, comes on `claude/hunt-96`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -55,7 +55,8 @@ Rounds 53 to 94 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 92:** 9 bugs, 2 low security findings and 6 nits, merged in #771. The most visible: on a line chart with many points, neighbouring numbers ran together as one.
 - **Round 93:** 6 bugs, no security finding and 9 nits, merged in #772. The most visible: Ctrl+Z after Same scale brought a chart back without the shared scale.
 - **Round 94:** 10 bugs, no security finding and 7 nits, merged in #773. The most visible: the ring numbers of radial bars were half hidden behind the first bar.
-- **Round 95:** 8 bugs, no security finding and 5 nits, on `claude/hunt-95`. The most visible: a scatter chart's names were struck by the trend and the partition lines.
+- **Round 95:** 8 bugs, no security finding and 5 nits, merged in #774. The most visible: a scatter chart's names were struck by the trend and the partition lines.
+- **Round 96:** 4 bugs, 2 low security findings and 7 nits, on `claude/hunt-96`. The most visible: a table of more than about 25 rows ran off the slide.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

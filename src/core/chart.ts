@@ -1098,7 +1098,9 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
     cfg.kind === "pie" || cfg.kind === "doughnut"
       ? data.series.slice(0, 1)
       : data.series.filter((_, i) => roles[i] == null);
-  const totals = data.categories.map((_, c) => ranked.reduce((a, s) => a + (s.values[c] ?? 0), 0));
+  // A Marimekko's columns are as wide as their positive cells, so those rank them.
+  const least = cfg.kind === "mekko" ? 0 : -Infinity;
+  const totals = data.categories.map((_, c) => ranked.reduce((a, s) => a + Math.max(least, s.values[c] ?? 0), 0));
   const sign = cfg.categorySort === "ascending" ? 1 : -1;
   const order = data.categories.map((_, c) => c).sort((a, b) => sign * (totals[a] - totals[b]));
   const pick = <T>(arr: T[] | undefined) => (arr ? order.map((c) => arr[c]) : undefined);

@@ -178,6 +178,35 @@ describe("the dashed lines to a pie's breakout bar", () => {
   });
 });
 
+describe("the dashed lines past the slice next to Other", () => {
+  it.each([
+    [320, 200, 8, [5, 6, 7]],
+    [480, 300, 10, [5, 6, 7]],
+    [640, 360, 12, [6, 7]],
+    [960, 540, 18, [5, 6, 7]],
+  ])("break where its label stands at %ix%i", (width, height, fontSize, breakout) => {
+    const nodes = nodesOf({
+      kind: "pie",
+      width,
+      height,
+      style: { fontSize },
+      data: {
+        categories: ["Danmark", "Sverige", "Norge", "Tyskland", "Holland", "Polen", "Storbritannien", "Øvrige"],
+        series: [{ name: "Salg", values: [412.4, 231.8, 188.2, 122.5, 64.1, 41.9, 38.7, 22.3] }],
+      },
+      pie: { breakout },
+      decorations: { segmentLabels: true },
+    });
+    const conns = lines(nodes, /^breakout-conn-/);
+    const bar = Math.min(
+      ...nodes.flatMap((n) => (/^breakout-seg-/.test(n.name ?? "") && n.kind === "rect" ? [n.x] : [])),
+    );
+    expect(conns.filter((l) => Math.abs(l.x2 - bar) < 0.01).length, "both reach the bar").toBe(2);
+    for (const t of nodes.filter((n): n is TextNode => n.kind === "text" && /^label-\d/.test(n.name ?? "")))
+      for (const l of conns) expect(lineMeetsBox(l, tightBox(t)), t.text).toBe(false);
+  });
+});
+
 describe("a slice's label beside a pie's breakout bar", () => {
   it.each([
     [[6], 480, 300],
@@ -237,6 +266,13 @@ describe("a calendar of several years", () => {
       const [a, b] = [names[i - 1], names[i]];
       expect(b.y + b.h / 2 - (a.y + a.h / 2)).toBeGreaterThan(a.fontSize);
     }
+  });
+
+  it("cuts no month at the right edge", () => {
+    const cut = Array.from({ length: 60 }, (_, i) => 200 + i * 20).flatMap((d) =>
+      texts(calendar(d, 320, 200), /^month-/).filter((t) => t.text.includes("…")),
+    );
+    expect(cut).toEqual([]);
   });
 
   it("says which year the months are in", () => {
@@ -344,4 +380,84 @@ describe("a scatter point's name", () => {
       for (const t of names) for (const l of across) expect(lineMeetsBox(l, tightBox(t)), t.text).toBe(false);
     },
   );
+});
+
+describe("a point label dodging the lines across a scatter", () => {
+  const points = (width: number, height: number, fontSize: number, X: number[], Y: number[], more: object[]) =>
+    nodesOf({
+      kind: more.length > 1 ? "bubble" : "scatter",
+      width,
+      height,
+      style: { fontSize },
+      data: {
+        categories: X.map((_, i) => `Point ${i + 1}`),
+        series: [{ name: "X", values: X }, { name: "Y", values: Y }, ...more],
+      },
+      decorations: { segmentLabels: true },
+    });
+
+  it("costs the axis none of its numbers", () => {
+    const X = [64, 50, 91, 5, 24, 17, 32, 14];
+    const Y = [80, 98, 24, 37, 38, 40, 64, 93];
+    const size = { name: "Size", values: [46, 52, 88, 0, 66, 93, 49, 47] };
+    const ticks = (more: object[]) =>
+      points(200, 120, 8, X, Y, more).filter((n) => n.kind === "text" && /^[xy]-axis$/.test(n.name ?? "") && n.text);
+    expect(ticks([size, { name: "Trend", values: [1] }]).length).toBe(ticks([size, {}]).length);
+  });
+
+  it("gets the spot a neighbour with a choice had taken", () => {
+    const names = [
+      "Alfa",
+      "Bravo",
+      "Charlie",
+      "Delta",
+      "Echo",
+      "Foxtrot",
+      "Golf",
+      "Hotel",
+      "India",
+      "Juliet",
+      "Kilo",
+      "Lima",
+    ];
+    const nodes = nodesOf({
+      kind: "scatter",
+      width: 640,
+      style: { fontSize: 12 },
+      height: 360,
+      data: {
+        categories: names,
+        series: [
+          { name: "X", values: [12, 25, 40, 55, 62, 74, 30, 48, 18, 66, 52, 36] },
+          { name: "Y", values: [30, 55, 42, 70, 35, 60, 22, 50, 40, 64, 48, 38] },
+        ],
+      },
+      decorations: { quadrants: { x: 45, y: 45 }, segmentLabels: true },
+    });
+    const labels = nodes.filter((n): n is TextNode => n.kind === "text" && names.includes(n.text));
+    expect(labels.length).toBe(12);
+    expect(lines(nodes, /^quadrant-[xy]$/).length).toBe(2);
+    for (const t of labels)
+      for (const l of lines(nodes, /^quadrant-[xy]$/)) expect(lineMeetsBox(l, tightBox(t)), t.text).toBe(false);
+  });
+});
+
+describe("a sorted Marimekko", () => {
+  it("puts its columns in the order of the widths it draws", () => {
+    const nodes = nodesOf({
+      kind: "mekko",
+      width: 480,
+      height: 300,
+      categorySort: "descending",
+      data: {
+        categories: ["A", "B"],
+        series: [
+          { name: "one", values: [10, 4] },
+          { name: "two", values: [-9, 0] },
+        ],
+      },
+    });
+    const at = (text: string) => nodes.find((n): n is TextNode => n.kind === "text" && n.text.startsWith(text))!.x;
+    expect(at("A (")).toBeLessThan(at("B ("));
+  });
 });

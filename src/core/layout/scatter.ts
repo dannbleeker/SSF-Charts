@@ -1988,25 +1988,50 @@ function pointLabelNodes(
   const tickBoxes: Box[] = nodes
     .filter((n): n is TextNode => n.kind === "text" && /^([xy]-axis$|quadrant-label-)/.test(n.name ?? "") && !!n.text)
     .map(tightBox);
-  // The lines across the plot are the same soft kind: a label crossing one is a place to leave if there is another. The trend's come
-  // first to be given up: its points lie along it, so there is not always another.
+  // The lines across the plot are the same soft kind: a label crossing one is a place to leave if there is another. The trend's is
+  // the first to be given up: its points lie along it, so there is not always another.
   const strokesOf = (names: RegExp) =>
     nodes.flatMap((n) => (n.kind === "line" && names.test(n.name ?? "") ? alongLine(n, fs) : []));
   const across = strokesOf(/^(quadrant-[xy]|[xy]-line)$/);
-  const placed: PlacedLabel[] = [];
-  let left = reqs.map((_, i) => i);
-  for (const soft of [[...tickBoxes, ...across, ...strokesOf(/^trend(-seg-\d+)?$/)], [...tickBoxes, ...across], []]) {
-    const found = placeLabels(
-      left.map((i) => reqs[i]),
-      band,
-      [...markerBoxes, ...placed.map((p) => p.box), ...soft],
-      2,
-      soft.length > 0,
-    ).map((p) => ({ ...p, index: left[p.index] }));
-    for (const p of found) placed.push(p);
-    const done = new Set(found.map((p) => p.index));
-    left = left.filter((i) => !done.has(i));
-  }
+  const trend = strokesOf(/^trend(-seg-\d+)?$/);
+  /** The labels that dodge each set of soft obstacles in turn, and last the ones that dodge none (`forced` of them). */
+  const placeAll = (softs: Box[][]) => {
+    const placed: PlacedLabel[] = [];
+    let left = reqs.map((_, i) => i);
+    let forced = 0;
+    for (const soft of [...softs, []]) {
+      const taken = [...markerBoxes, ...placed.map((p) => p.box), ...soft];
+      const pass = (from: number[]) =>
+        placeLabels(
+          from.map((i) => reqs[i]),
+          band,
+          taken,
+          2,
+          soft.length > 0,
+        ).map((p) => ({ ...p, index: from[p.index] }));
+      let found = pass(left);
+      if (soft.length && found.length < left.length) {
+        // The ones left over go first: a neighbour with a choice may have taken the only clear spot one of them had.
+        const had = new Set(found.map((p) => p.index));
+        const again = pass([...left.filter((i) => !had.has(i)), ...left.filter((i) => had.has(i))]);
+        if (again.length > found.length) found = again;
+      }
+      if (!soft.length) forced = found.length;
+      for (const p of found) placed.push(p);
+      const done = new Set(found.map((p) => p.index));
+      left = left.filter((i) => !done.has(i));
+    }
+    return { placed, forced };
+  };
+  // Dodging the trend must cost no label, nor print one more over the tick numbers.
+  const plain = placeAll([[...tickBoxes, ...across]]);
+  const dodged = trend.length
+    ? placeAll([
+        [...tickBoxes, ...across, ...trend],
+        [...tickBoxes, ...across],
+      ])
+    : plain;
+  const { placed } = dodged.placed.length >= plain.placed.length && dodged.forced <= plain.forced ? dodged : plain;
   for (const at of placed) {
     const p = pts[order[at.index]];
     out.push({

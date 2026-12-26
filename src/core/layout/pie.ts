@@ -866,6 +866,44 @@ function clearConnectors(nodes: SceneNode[], ringLabels: RingLabel[], height: nu
   }
 }
 
+/** The connectors stop short of a slice's label that could not be moved off them, and go on behind it. */
+function breakConnectors(nodes: SceneNode[]): SceneNode[] {
+  const boxes = nodes.filter((n): n is TextNode => n.kind === "text" && /^label-/.test(n.name ?? "")).map(tightBox);
+  let piece = 2;
+  return nodes.flatMap((line) => {
+    if (line.kind !== "line" || !/^breakout-conn-/.test(line.name ?? "")) return [line];
+    const [dx, dy] = [line.x2 - line.x1, line.y2 - line.y1];
+    /** The part of the line, from 0 to 1, that lies between two values on one axis. */
+    const within = (from: number, d: number, lo: number, hi: number) =>
+      d ? [(lo - from) / d, (hi - from) / d].sort((a, b) => a - b) : from > lo && from < hi ? [0, 1] : [1, 0];
+    let parts = [[0, 1]];
+    for (const b of boxes) {
+      const [x, y] = [within(line.x1, dx, b.x - 2, b.x + b.w + 2), within(line.y1, dy, b.y - 2, b.y + b.h + 2)];
+      const [from, to] = [Math.max(x[0], y[0]), Math.min(x[1], y[1])];
+      if (from >= to || !lineMeetsBox(line, b)) continue;
+      parts = parts.flatMap(([a, z]) =>
+        to <= a || from >= z
+          ? [[a, z]]
+          : [
+              [a, from],
+              [to, z],
+            ],
+      );
+    }
+    // A piece shorter than a dash and its gap says nothing.
+    parts = parts.filter(([a, z]) => (z - a) * Math.hypot(dx, dy) >= 6);
+    if (parts.length === 1 && parts[0][0] === 0 && parts[0][1] === 1) return [line];
+    return parts.map(([a, z], i) => ({
+      ...line,
+      x1: line.x1 + a * dx,
+      y1: line.y1 + a * dy,
+      x2: line.x1 + z * dx,
+      y2: line.y1 + z * dy,
+      name: i ? `breakout-conn-${piece++}` : line.name,
+    }));
+  });
+}
+
 /** The slices, the breakout bar and the hole's total, drawn once with the labels checked against their neighbours. */
 function drawSlices(ctx: SliceCtx, doughnut: boolean, base: number): SceneNode[] {
   const { cfg, style, model, frame, nodes } = ctx;
@@ -880,7 +918,7 @@ function drawSlices(ctx: SliceCtx, doughnut: boolean, base: number): SceneNode[]
     if (hole) nodes.push(hole);
   }
   // A copy: where nothing is left out the answer is `nodes` itself, which the next drawing starts again from.
-  return clearDrawnLabels(nodes, ctx.ringLabels, cfg.width).slice();
+  return breakConnectors(clearDrawnLabels(nodes, ctx.ringLabels, cfg.width));
 }
 
 /**

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 // @ts-expect-error — plain .mjs tool, no types; the audit is deliberately
 // independent of src/ so it cannot inherit a bug from the code it audits.
 import { readDeckBytes, faultsIn } from "../scripts/verify-deck.mjs";
@@ -334,4 +338,41 @@ describe("a hostile deck costs time in proportion to its size", () => {
       },
       120_000,
     );
+});
+
+describe("a slide written to hold the auditor up", () => {
+  const withTree = async (tree: string) =>
+    mutate(await deck(), "ppt/slides/slide1.xml", (xml) =>
+      xml.replace(/<p:spTree>[\s\S]*<\/p:spTree>/, () => `<p:spTree>${tree}</p:spTree>`),
+    );
+  it.each([
+    ["a tag name that never ends", () => "<a" + "x".repeat(200_000) + "<b".repeat(50_000)],
+    ["quotes that never pair", () => '<b "'.repeat(50_000)],
+  ])(
+    "%s is read once",
+    async (_what, tree) => {
+      const bytes = await withTree(tree());
+      const t = performance.now();
+      await readDeckBytes(bytes);
+      expect(performance.now() - t).toBeLessThan(5000);
+    },
+    120_000,
+  );
+});
+
+describe("the auditor's report", () => {
+  it("prints a deck's text without the escape codes in it", async () => {
+    const esc = String.fromCharCode(27);
+    const cfg = { ...sampleConfig("line"), title: "A" };
+    const built = await buildDeckBase64([
+      { scene: buildChart(cfg), title: `${esc}[41mA`, configJson: JSON.stringify(cfg), slot: 0, run: `r${esc}[2Jx` },
+    ]);
+    const dir = mkdtempSync(join(tmpdir(), "ssf-verify-"));
+    const file = join(dir, "deck.pptx");
+    writeFileSync(file, Buffer.from(built.base64, "base64"));
+    const out = spawnSync(process.execPath, ["scripts/verify-deck.mjs", file], { encoding: "utf8" }).stdout;
+    rmSync(dir, { recursive: true });
+    expect(out).toContain("\\u001b[2J");
+    expect(out).not.toContain(esc);
+  }, 60_000);
 });

@@ -101,7 +101,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    space left if it will not go at full size. The pane says which it did.
    Elements (Harvey ball, checkbox, process flow, KPI tile, table) are placed
    the same way, so two inserts never land on exactly the same spot; they keep
-   their own size and are never poured into a placeholder. An element is never scaled
+   their own size (a long table is made to fit the slide first) and are never poured into a placeholder. An element is never scaled
    to fit: when nothing beside or below the starting point is free at full size, the
    nearest free spot of its size anywhere on the slide is used, and when there is none
    it goes on top of what is there and the note says so (*No free room on the slide,
@@ -576,7 +576,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   waterfall, Marimekko, butterfly, combo, radar (and radial bars), box plot,
   heatmap, cascade, funnel, violin and candlestick. Kinds whose names ARE the
   marks (pie, doughnut, scatter, bubble, Gantt, tile map, waffle, treemap,
-  sunburst) name them through **Label content**; the pane does not offer the box there. A sunburst whose categories are grouped (`Group | Item`) prints names and no values, so its **Decimals**, **Suffix** and **Thousands separator** are greyed out with the reason while it is grouped; what you typed in them is kept and works again on flat categories or another kind. **Series
+  sunburst) ignore it, and the pane does not offer the box there; pie, doughnut, scatter and bubble leave the names out through
+  **Label content**. A sunburst whose categories are grouped (`Group | Item`) prints names and no values, so its **Decimals**, **Suffix** and **Thousands separator** are greyed out with the reason while it is grouped; what you typed in them is kept and works again on flat categories or another kind. **Series
   labels** switches off the series names, headers and legends: the column
   kinds, line, area, Marimekko, butterfly (headers and split legend), combo,
   radar, waffle, a grouped box plot's group legend, a stacked waterfall's series legend (the total bars have no entry) and a tile map's glyph
@@ -1098,7 +1099,8 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   (`=SUM(B2:B3)`) and a waterfall's computed total (`e`) print as the number the
   chart shows, not as typed; every other cell prints exactly as typed. The table is 480 pt wide: a cell its
   column is too narrow for is cut short, and the note after Insert counts those. A table of so many columns that
-  none could be read is not inserted.
+  none could be read is not inserted. A table of many rows is drawn smaller until it fits the slide, down to 6 pt text (36 rows under the header);
+  a longer one runs off the slide and the note says so.
 - An element with nothing to show is not inserted: an empty process-flow box, a KPI tile with
   no label, value or delta (spaces count as empty), or a table whose every cell is blank gets
   *Nothing inserted — the … is empty, so there is nothing to draw.* in place of a green "Done.".
@@ -1345,8 +1347,8 @@ run, unlike the two picked-only scenarios above (*Edit the chart YOU click* and
 *What makes a long run slow down*) — asks the
 host to render a slide before and after drawing, and compares: every other
 check in the add-in counts shapes and reads tags, all of which pass happily for
-a chart drawn in white, at zero size, or off the edge of the slide. It borrows
-a slide to do this and takes it away again. On PowerPoint **on the web** it has
+a chart drawn in white, at zero size, or off the edge of the slide. It draws on a slide
+the run already added. On PowerPoint **on the web** it has
 never got as far as an answer: the host has refused to rasterise a freshly-added
 slide in three different ways across three rounds — a `GeneralException`, a
 call that returned nothing, and once by never answering at all — and each round

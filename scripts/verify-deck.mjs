@@ -51,6 +51,27 @@ function slidePartsInOrder(zip) {
     .sort((a, b) => Number(/(\d+)/.exec(a)[1]) - Number(/(\d+)/.exec(b)[1]));
 }
 
+/**
+ * Every tag in `tree`, in order: where it starts, where it ends, and which kind it is. By hand, and no further than the first
+ * tag that never ends (the part is broken there): one regex for the whole tag read a long name, or quotes that never paired,
+ * again from every `<`, and a slide of 350 KB took two minutes.
+ */
+function* tagsOf(tree) {
+  const name = /<\/?[A-Za-z0-9:_-]/y;
+  const mark = /"[^"]*"|'[^']*'|["'>]/g;
+  for (let at = tree.indexOf("<"); at >= 0; at = tree.indexOf("<", at + 1)) {
+    name.lastIndex = at;
+    if (!name.test(tree)) continue;
+    mark.lastIndex = at;
+    let m = mark.exec(tree);
+    while (m && m[0].length > 1) m = mark.exec(tree);
+    if (!m || m[0] !== ">") return;
+    const end = m.index + 1;
+    yield { at, end, closes: tree[at + 1] === "/", empty: tree[end - 2] === "/" };
+    at = end - 1;
+  }
+}
+
 /** The shape tree's direct children, with nesting handled — see ooxml.ts. */
 function topLevel(xml) {
   const open = xml.indexOf("<p:spTree>");
@@ -60,23 +81,20 @@ function topLevel(xml) {
   const out = [];
   let depth = 0;
   let start = -1;
-  // Outside quotes a tag holds no `<`: without that, text with no `>` was read to its end again from every `<`.
-  const tag = /<(\/?)([A-Za-z0-9:_-]+)((?:"[^"]*"|'[^']*'|[^<>"'])*?)(\/?)>/g;
-  let m;
-  while ((m = tag.exec(tree))) {
-    if (m[4] === "/") {
-      if (depth === 0) out.push(m[0]);
+  for (const { at, end, closes, empty } of tagsOf(tree)) {
+    if (empty) {
+      if (depth === 0) out.push(tree.slice(at, end));
       continue;
     }
-    if (m[1] === "/") {
+    if (closes) {
       depth--;
       if (depth === 0 && start >= 0) {
-        out.push(tree.slice(start, m.index + m[0].length));
+        out.push(tree.slice(start, end));
         start = -1;
       }
       continue;
     }
-    if (depth === 0) start = m.index;
+    if (depth === 0) start = at;
     depth++;
   }
   // The first two children are the tree's own mandatory nvGrpSpPr/grpSpPr
@@ -352,10 +370,23 @@ export function chartTotals(rows) {
   return { objects, reEditable };
 }
 
+/**
+ * Text out of the input, made safe to print on a terminal: JSON.stringify escapes U+0000 to U+001F only, so the rest of the C0/C1
+ * controls (U+009B is an 8-bit CSI), the line and paragraph separators and the direction marks and overrides are written out as \uXXXX.
+ */
+function plain(text) {
+  return String(text).replace(
+    // The controls are the point of the pattern.
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
+    (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+  );
+}
+
 function report(deck, faults) {
   const { rows } = deck;
   const w = (s, n) =>
-    String(s ?? "-")
+    plain(s ?? "-")
       .padEnd(n)
       .slice(0, n);
   console.log(`${rows.length} slide(s)\n`);
@@ -379,14 +410,14 @@ function report(deck, faults) {
   const runs = [...new Set(rows.map((r) => r.run).filter(Boolean))];
   const { objects, reEditable } = chartTotals(rows);
   console.log(
-    `\n  runs in deck: ${runs.length ? runs.join(", ") : "none"}` +
+    `\n  runs in deck: ${runs.length ? plain(runs.join(", ")) : "none"}` +
       `\n  chart objects: ${objects} (${reEditable} re-editable, ${objects - reEditable} NOT re-editable)` +
       `\n  pictures: ${rows.filter((r) => r.picture).length}` +
       `\n  stamped NOT COMPLETE: ${rows.filter((r) => r.stamped).length}`,
   );
   if (faults.length) {
     console.log(`\n  ${faults.length} FAULT(S):`);
-    for (const f of faults) console.log(`   - ${f}`);
+    for (const f of faults) console.log(`   - ${plain(f)}`);
   } else {
     console.log(`\n  no structural faults`);
   }

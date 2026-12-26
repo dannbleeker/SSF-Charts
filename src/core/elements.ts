@@ -343,6 +343,8 @@ export interface TableOptions {
    * scannable (default 5; 0 disables).
    */
   groupRows?: number;
+  /** The height the rows are to fit, in points: the font shrinks for it as it does for the width, to the same floor. */
+  maxHeight?: number;
 }
 
 /** Semantic colors for in-cell effects. */
@@ -502,8 +504,15 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
       }),
     );
   };
+  const total = !!opts.totalRow;
+  // The height in rows: the separator gaps are parts of one, so the whole of it follows the font.
+  const gaps =
+    styleMode === "rules"
+      ? (groupEvery > 0 ? Math.max(0, Math.ceil((rows - (total ? 2 : 1)) / groupEvery) - 1) : 0) + (total ? 0.5 : 0)
+      : 0;
+  const tooTall = (f: number) => (rows + 0.4 * gaps) * f * 2.1 > (opts.maxHeight ?? Infinity) + 0.01;
   let fs = 10;
-  while (fs > MIN_TABLE_FS && !fits(fs)) fs -= 0.5;
+  while (fs > MIN_TABLE_FS && (tooTall(fs) || !fits(fs))) fs -= 0.5;
   const rowH = fs * 2.1;
   const gapH = rowH * 0.4;
   // Column widths proportional to their longest content (incl. effect glyphs).

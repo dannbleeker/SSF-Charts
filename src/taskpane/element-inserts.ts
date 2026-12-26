@@ -4,6 +4,7 @@ import type { Scene } from "../core/scene";
 import {
   insertAgendaSlides,
   insertSceneIntoSlide,
+  slideSize,
   takePictureRefused,
   takeUnnamedInsertLeft,
 } from "../render/powerpoint";
@@ -17,7 +18,6 @@ import { checkScene, flowScene, flowStepsLeftOut, harveyScene, kpiScene } from "
 import { tableCells } from "./pane-state";
 import { maxOf } from "../core/agg";
 import { MAX_PART_IDS } from "../render/chart-tags";
-import { SceneTooLargeError } from "../render/scene-limit";
 import { placeOnCurrentSlide } from "./slide-placement";
 import { appendToNote, note } from "./status";
 
@@ -29,6 +29,9 @@ import { appendToNote, note } from "./status";
 
 /** Where an element starts on a slide before anything on it moves it (they're compact shapes). */
 const ELEMENT_ORIGIN = { left: 120, top: 160 };
+
+/** What a tall table keeps clear above and below it on the slide. */
+const TABLE_MARGIN = 18;
 
 /**
  * Whether an element's scene would draw an empty frame: no nodes at all, or text nodes that are all
@@ -72,13 +75,8 @@ export function wireElementInserts(guard: Guard): void {
     ["kpi-insert", kpiScene, "KPI tile"],
     [
       "table-insert",
-      () => {
-        const cells = tableCells();
-        // Every cell is a shape: refused before the build, which takes up to half a minute. The grid mounts a window of
-        // 20,000 cells, but the sheet behind it holds up to 256 series of 4096 categories (`MAX_SHEET_CELLS`).
-        if (cells.length * maxOf(cells.map((r) => r.length)) > MAX_PART_IDS) throw new SceneTooLargeError();
-        return buildTableScene(cells, 480, { totalRow: ($("table-total") as HTMLInputElement).checked });
-      },
+      (maxHeight?: number) =>
+        buildTableScene(tableCells(), 480, { totalRow: ($("table-total") as HTMLInputElement).checked, maxHeight }),
       "table",
     ],
   ] as const) {
@@ -87,10 +85,18 @@ export function wireElementInserts(guard: Guard): void {
     btn.addEventListener(
       "click",
       guard(async () => {
-        const built = scene();
+        const table = id === "table-insert";
+        // Every cell is a shape: refused before the build, which takes up to half a minute. The grid mounts a window of
+        // 20,000 cells, but the sheet behind it holds up to 256 series of 4096 categories (`MAX_SHEET_CELLS`).
+        if (table && tableCells().length * maxOf(tableCells().map((r) => r.length)) > MAX_PART_IDS) {
+          note("Nothing inserted — the table has more cells than a slide can hold. Use fewer rows or columns.", "err");
+          return;
+        }
+        const slideHeight = table ? (await slideSize()).height : Infinity;
+        const built = scene(slideHeight - 2 * TABLE_MARGIN);
         // Counted before the insert: the box can be edited while it runs.
         const flowLeftOut = id === "flow-insert" ? flowStepsLeftOut() : 0;
-        const cellsCut = id === "table-insert" ? tableCellsCut(built) : 0;
+        const cellsCut = table ? tableCellsCut(built) : 0;
         /**
          * A SCENE WITH NO NODES DRAWS NOTHING, and so does one whose every text is blank: a KPI
          * tile with no label, value or delta is an empty frame. `guard` would close either press
@@ -147,8 +153,11 @@ export function wireElementInserts(guard: Guard): void {
         // ON TOP OF WHAT IS THERE is said, because "Done." over an element that landed on a chart reads as a placement that worked.
         // Only when the slide was read: a host that would not describe it gets the cascade for want of anything better, and "no free
         // room" would be a claim about a slide nobody saw.
+        const tooTall = built.height > slideHeight;
         const over =
-          occupied && at.moved === "cascade" ? noRoomSentence(what === FLOW_BOX ? "process flow" : what) : undefined;
+          occupied && at.moved === "cascade" && !tooTall
+            ? noRoomSentence(what === FLOW_BOX ? "process flow" : what)
+            : undefined;
         // What the draw left, in the words every flow uses; an element has no settings, so none of those are said of it.
         const pictureRefused = takePictureRefused();
         const left = inserted ?? takeUnnamedInsertLeft();
@@ -170,8 +179,15 @@ export function wireElementInserts(guard: Guard): void {
                 { n: cellsCut },
               )
             : "";
-        const said = [undrawable && !pictureRefused ? undrawable.warn : "", ...leftSaid, cutSaid].filter(Boolean);
-        const status = leftSaid.length || cutSaid || (undrawable && !undrawable.png) ? "err" : "ok";
+        const tallSaid = tooTall
+          ? t(
+              "The table is taller than the slide, so its last rows are off it. Remove rows, or split the table over two slides.",
+            )
+          : "";
+        const said = [undrawable && !pictureRefused ? undrawable.warn : "", ...leftSaid, cutSaid, tallSaid].filter(
+          Boolean,
+        );
+        const status = leftSaid.length || cutSaid || tallSaid || (undrawable && !undrawable.png) ? "err" : "ok";
         if (said.length) note(said.join(" "), status);
         if (over) {
           if (said.length) appendToNote(over, status);

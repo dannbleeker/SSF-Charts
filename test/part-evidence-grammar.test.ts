@@ -166,6 +166,7 @@ const INDEX_HOLES = new Set([
   "w",
   'side === 0 ? "l" : "r"',
   "parent",
+  "piece++",
 ]);
 
 /** Every kebab-case literal in src/core and every template with a hole, with where it is. */

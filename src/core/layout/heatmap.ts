@@ -879,6 +879,7 @@ function monthNodes(
   weekStart: number,
   minDay: number,
   nWeeks: number,
+  right: number,
 ): SceneNode[] {
   const fs = style.fontSize;
   const nodes: SceneNode[] = [];
@@ -917,14 +918,17 @@ function monthNodes(
   let monthStep = 1;
   while (monthStep < monthLabels.length && !monthsClear(monthStep)) monthStep++;
   for (let i = 0; i < monthLabels.length; i += monthStep) {
-    const { w } = monthLabels[i];
+    const { w, month } = monthLabels[i];
+    // At the right edge the name goes without its year, or not at all: "J…" names no month.
+    const text = [textAt(i, monthStep), month].find((s) => gridX + w * cell + textWidth(s, monthFs) <= right);
+    if (!text) continue;
     nodes.push({
       kind: "text",
       x: gridX + w * cell,
       y: titleH,
       w: cell * 5,
       h: monthH,
-      text: textAt(i, monthStep),
+      text,
       fontSize: monthFs,
       color: style.mutedText,
       align: "left",
@@ -999,7 +1003,7 @@ function calendarLayout(
       });
     }
   }
-  pushAll(nodes, monthNodes(style, titleH, monthH, gridX, cell, weekStart, minDay, nWeeks));
+  pushAll(nodes, monthNodes(style, titleH, monthH, gridX, cell, weekStart, minDay, nWeeks, cfg.width));
   // Day cells.
   days.forEach((d, i) => {
     const v = values[i];

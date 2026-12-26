@@ -20,7 +20,33 @@ it("a table of the whole sheet is refused before it is built", async () => {
   await importConfig({ kind: "stacked", data: { categories, series } } as any);
   $("table-insert").click();
   await sleep(300);
-  expect($("host-note").textContent).toContain("131,072");
+  expect($("host-note").textContent).toContain("the table has more cells than a slide can hold");
   expect(vi.mocked(buildTableScene)).not.toHaveBeenCalled();
   expect(slide.created.length).toBe(0);
 }, 60000);
+
+it.each([
+  [24, null],
+  [60, "taller than the slide"],
+])(
+  "a table of %i rows is shrunk to the slide, and says so where it cannot be",
+  async (rows, said) => {
+    const slide = makeSlide("s1");
+    const ctx: any = installHost([slide], []);
+    ctx.presentation.setSelectedSlides(["s1"]);
+    await bootPane();
+    const series = Array.from({ length: rows }, (_, s) => ({ name: `Product ${s + 1}`, values: [s, s + 1, s + 2] }));
+    await importConfig({ kind: "stacked", data: { categories: ["Q1", "Q2", "Q3"], series } } as any);
+    $("table-insert").click();
+    await sleep(600);
+    const note = $("host-note").textContent!;
+    expect(note).not.toContain("No free room");
+    const foot = Math.max(...slide.created.map((s: any) => s.top + s.height));
+    if (said) expect(note).toContain(said);
+    else {
+      expect(foot).toBeLessThanOrEqual(540);
+      expect(note).toContain("Done.");
+    }
+  },
+  60000,
+);
