@@ -540,12 +540,17 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     const heights = values.map((v) => a.valueToY!(v));
     // Is another line, or the foot of the plot, less than a number's height away on that side?
     const near = (gap: number) => gap > 0.5 && gap < fs * 1.2;
+    // Where the next number that stands on its own line begins: side by side, so none covers another.
+    let across = a.plot.x + 2;
     valueLines.forEach((vl, i) => {
       const value = values[i];
       const y = heights[i];
       // Its number would stand on the line over it and read as that line's: it goes under its own, where there is room.
-      const crowdedAbove =
-        heights.some((h) => near(y - h)) && !heights.some((h) => near(h - y)) && !near(a.plot.y + a.plot.h - y);
+      const lineOver = heights.some((h) => near(y - h));
+      const lineUnder = heights.some((h) => near(h - y));
+      const crowdedAbove = lineOver && !lineUnder && !near(a.plot.y + a.plot.h - y);
+      // With a line on both sides there is room on neither: it stands ON its own line (`settleValueLineLabels` gives it a plate).
+      const onLine = lineOver && lineUnder;
       /**
        * THE CHART'S OWN PRECISION, not `formatNumber`'s per-value fallback.
        *
@@ -573,6 +578,9 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
        * line it keeps the room, as every other label hung over a mark does.
        */
       const above = !crowdedAbove && y - fs * 1.29 >= titleInkBottom(cfg, style);
+      const text = (vl.mode === "mean" ? "Ø " : "") + formatNumber(value, vlFmt);
+      const x = onLine ? across : a.plot.x + 2;
+      if (onLine) across += textWidth(text, fs * 0.95) + fs;
       nodes.push(
         {
           kind: "line",
@@ -587,15 +595,15 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
         },
         {
           kind: "text",
-          x: a.plot.x + 2,
-          y: above ? y - fs * 1.5 : y + fs * 0.1,
+          x,
+          y: onLine ? y - fs * 0.7 : above ? y - fs * 1.5 : y + fs * 0.1,
           w: 100,
           h: fs * 1.4,
-          text: (vl.mode === "mean" ? "Ø " : "") + formatNumber(value, vlFmt),
+          text,
           fontSize: fs * 0.95,
           color: style.mutedText,
           align: "left",
-          valign: above ? "bottom" : "top",
+          valign: onLine ? "middle" : above ? "bottom" : "top",
           name: `value-line-label-${i}`,
         },
       );

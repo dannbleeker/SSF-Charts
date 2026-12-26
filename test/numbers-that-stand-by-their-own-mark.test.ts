@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import type { LineNode, SceneNode, TextNode } from "../src/core/scene";
-import { tightBox } from "../src/core/collide";
+import { overlaps, tightBox } from "../src/core/collide";
 import type { ChartConfig } from "../src/core/types";
 
 const text = (nodes: SceneNode[], name: string) =>
@@ -42,22 +42,44 @@ describe("numbers that stand by their own mark", () => {
     },
   );
 
-  it("the middle one of three value lines close together has a plate under its number, so no line strikes it", () => {
+  it.each(
+    (["clustered", "stacked", "line", "combo"] as const).flatMap((kind) =>
+      [
+        [500, 480, 460],
+        [500, 480, 460, 440],
+        [440, 500, 460, 480],
+        [500, 495, 490],
+      ].map((at) => [kind, at] as const),
+    ),
+  )("of several value lines close together no number reads as another's (%s, %j)", (kind, at) => {
     const { nodes } = buildChart({
-      kind: "clustered",
-      data: { categories: ["North", "South", "East"], series: [{ name: "2024", values: [300, 380, 610] }] },
-      decorations: { valueLines: [500, 480, 460].map((value) => ({ mode: "value" as const, value })) },
-      width: 640,
-      height: 360,
+      kind,
+      data: {
+        categories: ["North", "South", "East", "West"],
+        series: [
+          { name: "2023", values: [300, 380, 610, 450] },
+          { name: "2024", values: [320, 400, 560, 430] },
+        ],
+      },
+      decorations: { valueLines: at.map((value) => ({ mode: "value" as const, value })) },
+      width: 480,
+      height: 300,
     } as ChartConfig);
-    const at = (name: string) => nodes.findIndex((n) => n.name === name);
-    const box = tightBox(text(nodes, "value-line-label-1"));
-    const y = line(nodes, "value-line-0").y1;
-    expect(y > box.y && y < box.y + box.h, "the upper line passes there").toBe(true);
-    expect(at("value-line-plate-1")).toBeGreaterThan(at("value-line-0"));
-    expect(at("value-line-label-1")).toBeGreaterThan(at("value-line-plate-1"));
-    expect(at("value-line-plate-0")).toBe(-1);
-    expect(at("value-line-plate-2")).toBe(-1);
+    const index = (name: string) => nodes.findIndex((n) => n.name === name);
+    const height = (i: number) => line(nodes, `value-line-${i}`).y1;
+    const boxes = at.map((_, i) => tightBox(text(nodes, `value-line-label-${i}`)));
+    at.forEach((value, i) => {
+      const middle = (b: { y: number; h: number }) => b.y + b.h / 2;
+      const nearest = at
+        .map((_, k) => k)
+        .sort((p, q) => Math.abs(height(p) - middle(boxes[i])) - Math.abs(height(q) - middle(boxes[i])))[0];
+      expect(at[nearest], `the line nearest to ${value}`).toBe(value);
+      boxes.slice(0, i).forEach((b) => expect(overlaps(b, boxes[i]), `${value} on another number`).toBe(false));
+      // On its own line it stands on a plate, over every line; over or under it, no line strikes it.
+      const onLine = value !== Math.max(...at) && value !== Math.min(...at);
+      expect(index(`value-line-plate-${i}`) > index("value-line-2"), `a plate under ${value}`).toBe(onLine);
+      if (onLine) expect(index(`value-line-label-${i}`)).toBe(index(`value-line-plate-${i}`) + 1);
+    });
   });
 
   it.each([
@@ -112,4 +134,30 @@ describe("numbers that stand by their own mark", () => {
     expect(weeks("W")).toBeLessThan(30);
     expect(weeks("W")).toBeGreaterThan(8);
   });
+
+  it.each(["stacked", "clustered"] as const)(
+    "the grand total stands over the last column's own total, not under it (%s)",
+    (kind) => {
+      const { nodes } = buildChart({
+        kind,
+        title: "Revenue by region, EUR m",
+        data: {
+          categories: ["2020", "2021", "2022", "2023", "2024"],
+          series: [
+            { name: "Europe", values: [300, 340, 380, 420, 470] },
+            { name: "Asia", values: [220, 240, 250, 290, 310] },
+            { name: "Americas", values: [120, 140, 150, 170, 190] },
+          ],
+        },
+        decorations: { valueAxis: true, grandTotal: true, totals: true, cagr: { from: 0, to: 4 }, seriesLabels: true },
+        style: { fontSize: 16 },
+        width: 480,
+        height: 300,
+      } as ChartConfig);
+      const grand = tightBox(text(nodes, "grand-total"));
+      const own = tightBox(text(nodes, "total-4"));
+      expect(text(nodes, "total-4").text).toBe("970");
+      expect(grand.y + grand.h).toBeLessThanOrEqual(own.y);
+    },
+  );
 });

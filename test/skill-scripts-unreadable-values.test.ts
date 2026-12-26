@@ -65,7 +65,7 @@ describe.each(SCRIPTS)("%s on value cells the engine cannot read", (_name, scrip
     expect(r.line(0)).not.toContain("[object Object]");
   });
 
-  it("offers UK and EL only on a map that has them, and names the world's regions", () => {
+  it("offers UK and EL only on a map that has them", () => {
     const tiles = (map?: string) => ({
       kind: "tilemap",
       ...(map ? { map } : {}),
@@ -75,7 +75,6 @@ describe.each(SCRIPTS)("%s on value cells the engine cannot read", (_name, scrip
     expect(r.line(0)).toContain('"UK", "XX"');
     expect(r.line(0)).not.toContain("UK and EL work");
     expect(r.line(1)).toContain("UK and EL work");
-    expect(r.line(1)).toContain("NA, LATAM, EU, MEA, SSA, CIS, SA, EA, SEA, OCE");
   });
 
   it("counts null as a deliberate blank and says nothing of it", () => {

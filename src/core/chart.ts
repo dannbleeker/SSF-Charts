@@ -62,6 +62,7 @@ import {
   clearWhiskers,
   trimCalloutTails,
   clearGrandTotal,
+  liftGrandTotal,
   clearTotalsOfLevelLines,
   resolveLabelCollisions,
   unplaceableComboLabels,
@@ -1994,6 +1995,7 @@ function drawBody(
 
   // Global de-collision for outside labels (vertical cartesian charts).
   if (tidy && !skipDecor) {
+    liftGrandTotal(nodes, titleInkBottom(cfg, style));
     resolveLabelCollisions(nodes, cfg.height);
     // The one fixed label the pass above cannot move: see `clearGrandTotal`.
     clearGrandTotal(nodes);

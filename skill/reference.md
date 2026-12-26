@@ -189,7 +189,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                    forceSign?: boolean, locale?: "de-DE"|...,
                    grouping?: boolean },   // false: no thousands separator (years on a scatter's x axis: 2015, not 2,015). Default true
   style?: { palette?: string[], fontSize?, negative?, neutral?,   // series ink; fontSize is clamped to 2..2000pt
-            text?, mutedText?, axis?, gridline?, background? },   // canvas ink
+            text?, mutedText?, axis?, gridline?, background? },   // canvas ink; each has its own light-theme default, so a dark background needs all four inks
   render?: "shapes"|"image"                 // "shapes" (default): native, editable PPT shapes.
                                             // "image": one raster picture per chart —
                                             //   sidesteps the PowerPoint-web dense-shape wall,
@@ -354,7 +354,7 @@ the last series prominently on top — the "peer range + us" competitive
 profile. The legend collapses the peers into one "Peer range" swatch.
 
 **Other bucket** (`otherBucket.max`): for stacked/clustered/100% charts with
-many series, show at most `max` series: the `max - 1` largest (by absolute
+many series, show at most `max` series (2 or more): the `max - 1` largest (by absolute
 total) and one trailing "Other" segment that sums the rest — think-cell's "Move
 to Other Series". No-op when there are already `max` or fewer series.
 
@@ -376,7 +376,7 @@ two-series butterfly (series 0 vs series 1).
 
 **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its own
 maximum so spokes carrying different KPI units become comparable in shape; the
-shared numeric ticks give way to fraction rings (25/50/75/100 %).
+shared numeric ticks give way to unlabelled rings at a quarter, half, three quarters and the full scale.
 
 **Radial bar chart / coxcomb** (`radar.bars`): instead of connecting the spokes
 into a polygon, draw each category as an equal-angle wedge whose radius encodes
@@ -514,7 +514,7 @@ auto-detected** (its macro codes collide with ISO-2): always set
 `map: "world"`. A pin that matches none of the codes gives way to the layout the
 codes name (US postal codes under `map: "europe"` draw the US grid); a pin that
 matches some of them stays. A set that matches no layout draws no tiles, only
-the hint "No recognised region codes. Maps: …". A category that names no tile of
+the hint "Too few of these codes are on one map …" (the scripts refuse such a chart). A category that names no tile of
 the grid drawn (including every one, under a `map` that matches none) is left out, and
 the render scripts say so on stderr, naming the first three and how many.
 
@@ -552,7 +552,7 @@ since it would highlight nothing. A chapter is text or a number; an object (`{"t
 Both print, per chart, a note on stderr counting the value cells the engine read as blank ("35%", "1,234", an object; `null` is a deliberate
 blank and is not counted) and quoting the first with its place, and refuse a chart none of whose values can be read, and a gantt
 with no `Start`, `End` or `Milestone` row or no readable date in them. Both take the output as the second word, never a flag (`c.json deck.pptx`, not
-`c.json -o deck.pptx`), and refuse one that starts with `-` (unless `--` stands before it) or is the input file.
+`c.json -o deck.pptx`), and refuse one that starts with `-` (unless `--` stands before it) or is the input file; `render-pptx.mjs` also refuses one that would be written over a file that is no `.pptx`.
 They also say, once per chart, which text field is an object or a list (title, footnote, axis title, category names, series names): it is drawn blank, never as "[object Object]".
 
 Each chart lands as **one grouped object carrying its own config**, so a deck

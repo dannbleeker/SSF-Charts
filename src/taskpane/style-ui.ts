@@ -30,15 +30,15 @@ function syncRemoveButton(): void {
     }, [$("style-import")]);
 }
 
-/** A chart opened with a style of its own, or given a palette in the pane, keeps those fields (`mergedStyle`), so a change of style shows nothing of them on it: said, or the note reads as untrue. */
-function sayAnOpenChartKeepsItsOwn(): void {
+/** A chart opened with a style of its own, or given a palette in the pane, keeps those fields (`mergedStyle`), so a change of style shows nothing of them on it: said, or the note reads as untrue. `status` is the note's own: a sentence added to a refusal leaves it one. */
+function sayAnOpenChartKeepsItsOwn(status: "ok" | "err" = "ok"): void {
   const has: readonly string[] = [
     ...Object.keys(state.style ?? {}),
     ...(state.paletteName !== "Default" && !(state.paletteName === "Theme" && !styleSources.theme) ? ["palette"] : []),
   ];
   const own = STYLE_KEYS.filter((k) => has.includes(k));
   if (own.length > 0)
-    appendToNote(t("The chart that is open keeps its own {fields}.", { fields: own.join(", ") }), "ok");
+    appendToNote(t("The chart that is open keeps its own {fields}.", { fields: own.join(", ") }), status);
 }
 
 function wireRemoveButton(): void {
@@ -76,7 +76,7 @@ function removeImportedStyle(): void {
       "err",
       { error: refused, now },
     );
-  sayAnOpenChartKeepsItsOwn();
+  sayAnOpenChartKeepsItsOwn(refused === undefined ? "ok" : "err");
 }
 
 /**

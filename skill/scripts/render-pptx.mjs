@@ -202,7 +202,7 @@ if (samePath(input, output)) {
 // Two config files by mistake, or a glob: the second was overwritten with a deck.
 if (!/\.pptx$/i.test(output) && statSync(output, { throwIfNoEntry: false })?.isFile()) {
   console.error(`the output (${plain(output)}) is a file that exists and is no .pptx, which would be overwritten — name another file: node scripts/render-pptx.mjs charts.json deck.pptx`);
-  process.exit(2);
+  process.exit(1);
 }
 
 let raw;
@@ -553,8 +553,15 @@ function tilemapProblem(cfg) {
   if (!names.length) return null;
   const shown = names.slice(0, 3).map((n) => quoted(short(n, 24)));
   const more = names.length - shown.length;
-  const aliases = cfg.map === "eu" ? "" : " (UK and EL work)";
-  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by US postal or ISO country code${aliases}, or with "map": "world" by region (NA, LATAM, EU, MEA, SSA, CIS, SA, EA, SEA, OCE)`;
+  const named = {
+    us: "US postal code",
+    eu: "ISO country code",
+    europe: "ISO country code (UK and EL work)",
+    world: "region (NA, LATAM, EU, MEA, SSA, CIS, SA, EA, SEA, OCE)",
+  };
+  const known = Object.keys(named).includes(cfg.map);
+  const by = known ? named[cfg.map] : 'US postal or ISO country code, or with "map": "world" by region';
+  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by ${by}`;
 }
 
 // END shared with the other render script
@@ -621,8 +628,9 @@ function fitToSlide(cfg, index) {
   const by = Math.min(1, slideW / w, slideH / h);
   if (by === 1) return cfg;
   const at = { ...(w ? { width: Math.round(w * by) } : {}), ...(h ? { height: Math.round(h * by) } : {}) };
+  const unset = isAgenda(cfg) ? { width: slideW, height: slideH } : DEFAULT_SIZE;
   console.error(
-    `chart ${index + 1}: note: larger than the slide, which is ${slideW} x ${slideH} pt, so it is drawn at ${at.width ?? DEFAULT_SIZE.width} x ${at.height ?? DEFAULT_SIZE.height}`,
+    `chart ${index + 1}: note: larger than the slide, which is ${slideW} x ${slideH} pt, so it is drawn at ${at.width ?? unset.width} x ${at.height ?? unset.height}`,
   );
   return { ...cfg, ...at };
 }
@@ -648,6 +656,8 @@ function sceneFor(cfg, index) {
   const scene = boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
   // A chart with no values (an all-zero pie, an empty funnel) draws no mark, only its title and frame: say so, as the pane
   // does ("Nothing was drawn"), rather than write a slide of chrome with no tag that reports success.
+  if (scene.nodes.some((n) => n.name === "tilemap-error"))
+    throw new Error('nothing was drawn — too few of the categories are codes of one map; check them, or set "map" to "us", "eu", "europe" or "world"');
   if (drawsNoMarks(scene))
     throw new Error(
       noMarksReason(cfg) === "needs-xy-rows"

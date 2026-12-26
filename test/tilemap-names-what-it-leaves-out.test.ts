@@ -47,7 +47,7 @@ describe("tile map codes", () => {
   it("is silent when every category is drawn, for another kind, and when the chart says it itself", () => {
     expect(tilemapUnmatched(map(["DE", "FR"]))).toEqual([]);
     expect(tilemapUnmatched({ ...map(["Germany"]), kind: "clustered" })).toEqual([]);
-    // No map pinned and none found: the chart's own "No recognised region codes" line is the answer.
+    // No map pinned and none found: the chart's own "Too few of these codes" line is the answer.
     expect(tilemapUnmatched(map(["Germany", "France"], { map: undefined }))).toEqual([]);
     expect(tiles(map(["DE"]))).toContain("DE");
   });
@@ -88,6 +88,21 @@ describe.each(SCRIPTS)("%s", (_name, script, out) => {
     expect(r.stderr).toContain(
       'chart 1: note: 5 categories match no tile of the map and are not drawn: "Germany", "XX", "Spain", and 2 more',
     );
+  });
+
+  it("refuses a chart whose codes name no map, which drew one line of text and reported success", () => {
+    const r = run("none", map(["DE", "FR", "ZZ"], { map: undefined }));
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain("too few of the categories are codes of one map");
+  });
+
+  it("names the codes of the map that was set, and no other's", () => {
+    const world = run("world", map(["NA", "DE"], { map: "world" })).stderr;
+    expect(world).toContain("by region (NA, LATAM");
+    expect(world).not.toMatch(/ISO|postal/);
+    const us = run("us", map(["CA", "XX"], { map: "us" })).stderr;
+    expect(us).toContain("by US postal code");
+    expect(us).not.toContain("UK");
   });
 
   it("says nothing of a map that is fully matched, UK and EL included", () => {

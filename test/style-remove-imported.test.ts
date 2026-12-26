@@ -115,24 +115,38 @@ describe("Remove style", () => {
     expect($("preview").innerHTML.toLowerCase()).toContain("#22aa33");
     expect(note()).not.toContain(keeps);
   });
-  it("says the truth when the browser will not delete the stored copy", async () => {
-    installHost([makeSlide("s1")]);
-    await bootPane();
-    await importStyle({ palette: ["#22aa33"] });
-    const spy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
-      throw new Error("blocked by the browser");
-    });
-    try {
-      remove().click();
-      await sleep(50);
-    } finally {
-      spy.mockRestore();
-    }
-    expect(note()).toContain("would not delete the stored copy (blocked by the browser)");
-    expect(note()).toContain("it comes back when the pane reloads");
-    expect($("host-note").className).toContain("status-err");
-    expect(stored(), "the stored copy is still there, as the note says").not.toBeNull();
-  });
+  it.each([false, true])(
+    "says the truth when the browser will not delete the stored copy (chart with a palette: %s)",
+    async (own) => {
+      installHost([makeSlide("s1")]);
+      await bootPane();
+      if (own) {
+        const data = { categories: ["A", "B"], series: [{ name: "S", values: [1, 2] }] };
+        ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({
+          kind: "clustered",
+          data,
+          style: { palette: ["#aa0000"] },
+        });
+        $("json-import").click();
+        await sleep(100);
+      }
+      await importStyle({ palette: ["#22aa33"] });
+      const spy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+        throw new Error("blocked by the browser");
+      });
+      try {
+        remove().click();
+        await sleep(50);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(note()).toContain("would not delete the stored copy (blocked by the browser)");
+      expect(note()).toContain("it comes back when the pane reloads");
+      expect(note().includes("keeps its own palette")).toBe(own);
+      expect($("host-note").className).toContain("status-err");
+      expect(stored(), "the stored copy is still there, as the note says").not.toBeNull();
+    },
+  );
   it("hands focus to Import style when it disappears under the keyboard", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

@@ -524,6 +524,21 @@ export function clearGrandTotal(nodes: SceneNode[]): void {
 }
 
 /**
+ * The grand total over the column's total it would share a row with, where the title leaves room: nudged past it by
+ * `resolveLabelCollisions`, the column's own total stood ABOVE it, and the grand total, next to the column, read as its.
+ */
+export function liftGrandTotal(nodes: SceneNode[], top: number): void {
+  const grand = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "grand-total");
+  if (!grand) return;
+  const own = tightBox(grand);
+  const under = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && /^total-/.test(n.name ?? ""));
+  const hit = under.map(tightBox).filter((b) => overlaps(own, b));
+  if (!hit.length) return;
+  const dy = own.y + own.h - minOf(hit.map((b) => b.y)) + AIR_GAP;
+  if (own.y - dy >= top) grand.y -= dy;
+}
+
+/**
  * A callout bubble, moved off the text it sits on.
  *
  * A bubble hovers 4.2 font sizes over its anchor, and the clamp that keeps it on
@@ -627,22 +642,23 @@ const TAIL_END_GAP = 1.5;
  * crosses further from the anchor is not this one's business (`clearCallouts` keeps the tail off those).
  */
 export function trimCalloutTails(nodes: SceneNode[]): void {
-  let texts: Box[] | undefined;
+  let texts: { b: Box; lifted: number }[] | undefined;
   for (const tail of nodes) {
     if (tail.kind !== "line" || !/^callout-tail-\d+$/.test(tail.name ?? "")) continue;
     texts ??= nodes
       .filter((n): n is TextNode => n.kind === "text" && !!n.text && !/^callout-/.test(n.name ?? ""))
-      .map(tightBox);
+      // A column's number may stand a line higher, over a value line (`clearTotalsOfLevelLines`).
+      .map((n) => ({ b: tightBox(n), lifted: /^(total|label)-/.test(n.name ?? "") ? n.fontSize * 1.5 : 0 }));
     const { x1, y1, x2, y2 } = tail;
     const len = Math.hypot(x2 - x1, y2 - y1);
     if (!(len > 0)) continue;
     let end = 1;
-    for (const b of texts) {
+    for (const { b, lifted } of texts) {
       const near = {
         x: b.x - TAIL_ANCHOR_REACH,
         y: b.y - TAIL_ANCHOR_REACH,
         w: b.w + 2 * TAIL_ANCHOR_REACH,
-        h: b.h + 2 * TAIL_ANCHOR_REACH,
+        h: b.h + 2 * TAIL_ANCHOR_REACH + lifted,
       };
       if (x2 < near.x || x2 > near.x + near.w || y2 < near.y || y2 > near.y + near.h) continue;
       const t = segmentEntry(x1, y1, x2, y2, b);

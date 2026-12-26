@@ -85,7 +85,7 @@ try {
   const text = readFileSync(input, "utf8");
   raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
 } catch (err) {
-  console.error(`Could not read ${plain(input)} as JSON: ${plain(err.message)}`);
+  console.error(`couldn't read/parse ${plain(input)}: ${plain(err?.message ?? err)}`);
   process.exit(1);
 }
 // The same guards as render-pptx.mjs, worded alike (this file ships alone as render-svg.mjs, so they are not shared):
@@ -404,8 +404,15 @@ function tilemapProblem(cfg) {
   if (!names.length) return null;
   const shown = names.slice(0, 3).map((n) => quoted(short(n, 24)));
   const more = names.length - shown.length;
-  const aliases = cfg.map === "eu" ? "" : " (UK and EL work)";
-  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by US postal or ISO country code${aliases}, or with "map": "world" by region (NA, LATAM, EU, MEA, SSA, CIS, SA, EA, SEA, OCE)`;
+  const named = {
+    us: "US postal code",
+    eu: "ISO country code",
+    europe: "ISO country code (UK and EL work)",
+    world: "region (NA, LATAM, EU, MEA, SSA, CIS, SA, EA, SEA, OCE)",
+  };
+  const known = Object.keys(named).includes(cfg.map);
+  const by = known ? named[cfg.map] : 'US postal or ISO country code, or with "map": "world" by region';
+  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by ${by}`;
 }
 
 // END shared with the other render script
@@ -512,6 +519,10 @@ function sceneFor(cfg, index) {
   if (regions) console.error(`chart ${index + 1}: note: ${regions}`);
   const scene = boundedChart(cfg, index);
   // Refused as render-pptx.mjs refuses it: a frame with no mark is not a preview of the chart.
+  if (scene.nodes.some((n) => n.name === "tilemap-error"))
+    throw new Error(
+      'nothing was drawn — too few of the categories are codes of one map; check them, or set "map" to "us", "eu", "europe" or "world"',
+    );
   if (drawsNoMarks(scene))
     throw new Error(
       noMarksReason(cfg) === "needs-xy-rows"

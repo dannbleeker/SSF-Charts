@@ -514,7 +514,7 @@ function trajectoryNodes(
 }
 
 /**
- * Marginal distribution histograms in the reserved gutters.
+ * The counts of a marginal histogram, and where its bars stand along the axis.
  *
  * The bin count is a multiple of the axis's own tick intervals, so every tick is
  * a bin edge and a bar reads straight against the scale beside it. A rule keyed
@@ -522,10 +522,6 @@ function trajectoryNodes(
  * ticks, which is exactly what a chart-adjacent histogram must not do. The
  * multiplier is the only freedom and it stays bounded: past ~2 sub-bins per
  * interval the bars are a few points wide and read as noise, not shape.
- *
- * `fill` is passed already mixed rather than derived here, which is what keeps
- * this to six parameters instead of eight — it is the only thing the block
- * wanted from `style` and `cfg` together.
  */
 function tickBins(
   values: number[],
@@ -540,7 +536,10 @@ function tickBins(
   return { counts, at: (first - axis.lo) / span, step: (last - first) / span / counts.length };
 }
 
-/** The histograms of X over the plot and of Y to its right, on the bins of `tickBins`. */
+/**
+ * The histograms in the gutters: X over the plot and Y to its right, on the bins of `tickBins`.
+ * `fill` is passed already mixed: it is the only thing wanted from `style` and `cfg` together.
+ */
 function marginalNodes(
   pts: readonly { x: number; y: number }[],
   x: ScatterAxis,

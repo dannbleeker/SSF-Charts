@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
-import { trimCalloutTails } from "../src/core/collide";
+import { segmentHitsBox, tightBox, trimCalloutTails } from "../src/core/collide";
 import type { LineNode, SceneNode, TextNode } from "../src/core/scene";
+import type { ChartConfig } from "../src/core/types";
 import { sampleConfig } from "../src/core/samples";
 import { inkOf } from "./helpers/label-ink";
 
@@ -119,5 +120,30 @@ describe("a callout's tail stops above the label that sits over its anchor", () 
     it("leaves a tail that crosses a label far from its anchor", () => {
       expect(run([text(60, 60), tail(70, 40, 70, 150)]).y2).toBe(150);
     });
+  });
+
+  it("a waterfall step's number that stands over the mean line stops the tail too", () => {
+    const { nodes } = buildChart({
+      kind: "waterfall",
+      data: {
+        categories: ["2020", "2021", "2022", "2023", "2024"],
+        series: [{ name: "Bridge", values: [500, 120, -80, 60, 600] }],
+      },
+      decorations: {
+        segmentLabels: true,
+        totals: true,
+        callouts: [{ text: "Price rise", category: 2 }],
+        valueLines: [{ mode: "mean" }],
+      },
+      style: { fontSize: 12 },
+      width: 480,
+      height: 300,
+    } as ChartConfig);
+    const tail = nodes.find((n) => n.name === "callout-tail-0");
+    const step = nodes.find((n) => n.kind === "text" && /80$/.test(n.text));
+    if (tail?.kind !== "line" || step?.kind !== "text") throw new Error("not drawn");
+    const b = tightBox(step);
+    expect(segmentHitsBox(tail.x1, tail.y1, tail.x2, tail.y2, b)).toBe(false);
+    expect(b.y - tail.y2).toBeLessThan(5);
   });
 });

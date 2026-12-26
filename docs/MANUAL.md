@@ -250,7 +250,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Mekko | two-dimensional composition | width ∝ column total; `X extent` row for explicit widths (a column whose width is blank or 0 is not drawn); only positive cells are drawn: a negative or blank cell draws no segment, and the column totals, percentages and widths are of the positive cells only |
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
-| Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale (`butterfly.split` stacks more of them on each side) |
+| Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale (`butterfly.split` stacks more of them on each side); a negative value is a bar of its size on its own side, labelled with its sign |
 | Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p, or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark covers (the top corner it has, the zone's other top corner, then its bottom corners) |
 | Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is); a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
@@ -623,7 +623,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   area, combo, boxplot, violin and candlestick charts draw one; the 100% stacked, Marimekko, scatter and the other kinds
   draw nothing for it. Its number stands at
   the left end of the line; where a column is under it there, it takes the first gap between two columns, or the space
-  past the last, and with none wide enough it stays on a plate in the chart's background. The mean is
+  past the last, and with none wide enough it stays on a plate in the chart's background. A line with others close above and below it
+  has its number on the line itself, which it breaks. The mean is
   of the categories that have data: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
@@ -992,7 +993,7 @@ whose text is wider than the chart, a band label on a chart with no room below
 the plot, a quadrant label in a narrow zone: each is fitted or dropped by the
 same rules as any other label, rather than drawn over the slide.
 
-A band's name gives way to the totals, the growth arrows and their text, and to the data: the totals stand where they would without the band, and a name an arrow, a text or a data mark (a column, an area slice, a violin, a box, a marker, a line) meets takes the first clear place in its own band (along the top, over the gap above a low column, then a quarter of a line lower, and so on down). A name a text or an arrow meets everywhere is shrunk, and left out below the label floor, as before. Where data covers the band all the way (a 100% stack, a Mekko) the name is drawn in front of the data at the top left of its band, clear of other text, on a small plate in the band's own colour (a shape named `band-plate-<n>`). A name wider than its band may spill over the band's edge, but it stays whole: it starts at the band's left edge if it fits there inside the canvas, else it ends at the band's right edge, else it is made smaller, else it is left out; where data covers any of it the plate is as wide as the name. A band's colour with transparency is judged, and its plate drawn, as it looks over the chart's background. A treemap and a sunburst have no axis, so they draw no band. A name that is clear does not move. Every band's stripe is drawn before any band's name, so a later stripe never covers an earlier name.
+A band's name gives way to the totals, the growth arrows and their text, and to the data: the totals stand where they would without the band, and a name an arrow, a text or a data mark (a column, an area slice, a violin, a box, a marker, a line) meets takes the first clear place in its own band (along the top, over the gap above a low column, then a quarter of a line lower, and so on down). A name a text or an arrow meets everywhere is shrunk, and left out below the label floor, as before. Where the data leaves no clear place for it in the band (a 100% stack, a Mekko, columns closer together than the name is wide) the name is drawn in front of the data at the top left of its band, clear of other text, on a small plate in the band's own colour (a shape named `band-plate-<n>`). A name wider than its band may spill over the band's edge, but it stays whole: it starts at the band's left edge if it fits there inside the canvas, else it ends at the band's right edge, else it is made smaller, else it is left out; where data covers any of it the plate is as wide as the name. A band's colour with transparency is judged, and its plate drawn, as it looks over the chart's background. A treemap and a sunburst have no axis, so they draw no band. A name that is clear does not move. Every band's stripe is drawn before any band's name, so a later stripe never covers an earlier name.
 
 The options that change a chart's shape are swept the same way — a broken axis, a
 semi-circle gauge, an exploded slice, a Pareto's second axis, and small multiples,
@@ -1285,6 +1286,9 @@ only the long-context curve climbs, the context is the culprit and shorter
 contexts would fix it; if both climb together, the host itself is slowing and
 they would not. It takes a minute or so and leaves two slides of small
 rectangles behind. It reports *ok* only when neither curve climbs.
+
+**One experiment** asks PowerPoint a single question: pick it in the menu and press **Ask it**. The answer
+comes in seconds, in the pane; it uses a scratch slide and removes it again.
 
 **Run host self-test** runs the host checks the demo deck does not cover, among
 them inserting on top of an earlier run, two slides claiming one slot, editing a

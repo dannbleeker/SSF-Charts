@@ -13,7 +13,12 @@ it("render-pptx fits a chart larger than the slide to it, keeps its proportions,
     ...size,
     data: { categories: ["a", "b"], series: [{ name: "s", values: [1, 2] }] },
   });
-  const configs = [chart({ width: 1200, height: 700 }), chart({ width: 960, height: 540 }), chart({ height: 800 })];
+  const configs = [
+    chart({ width: 1200, height: 700 }),
+    chart({ width: 960, height: 540 }),
+    chart({ height: 800 }),
+    { kind: "agenda", chapters: ["a", "b"], width: 2000 },
+  ];
   writeFileSync(join(dir, "in.json"), JSON.stringify(configs));
   const r = spawnSync(
     process.execPath,
@@ -28,6 +33,9 @@ it("render-pptx fits a chart larger than the slide to it, keeps its proportions,
   );
   expect(r.stderr).not.toContain("chart 2: note");
   expect(r.stderr).toContain("chart 3: note: larger than the slide");
+  expect(r.stderr).toContain(
+    "chart 4: note: larger than the slide, which is 960 x 540 pt, so it is drawn at 960 x 540",
+  );
   const zip = await JSZip.loadAsync(readFileSync(join(dir, "out.pptx")));
   for (const n of [1, 2, 3]) {
     const xml = await zip.file(`ppt/slides/slide${n}.xml`)!.async("string");
