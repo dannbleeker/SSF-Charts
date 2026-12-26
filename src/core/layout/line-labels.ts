@@ -1,6 +1,6 @@
 import type { LineNode, RectNode, SceneNode, TextNode } from "../scene";
 import { textWidth } from "../scene";
-import { movedPointLabels, tightBox } from "../collide";
+import { movedPointLabels, SPACE, tightBox } from "../collide";
 
 type Box = ReturnType<typeof tightBox>;
 
@@ -312,16 +312,21 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean)
       overlap(b, { x: m.x - MARK_GAP, y: m.y - MARK_GAP, w: m.w + 2 * MARK_GAP, h: m.h + 2 * MARK_GAP });
     const struck = here.marks.filter((m) => near(home, m));
     if (!struck.length && !here.lines.some((l) => lineMeetsBox(l, home))) continue;
-    // Upright the line's number hangs over its mark and climbs away from what stands beside it afterwards.
-    const numbers = sideways ? here.numbers.map(tightBox) : [];
+    // Sideways the line's number stands beside its mark and is kept off. Upright it hangs over the mark and climbs away from what
+    // stands beside it afterwards, so it counts only through `apart`: a gap a space wide, where there is a place that gives it.
+    const numbers = here.numbers.map(tightBox);
+    const space = label.fontSize * SPACE;
+    const meetsNumber = (b: Box, pad: number) =>
+      numbers.some((o) => overlap(b, { ...o, x: o.x - pad, w: o.w + 2 * pad }));
     // Off the line's stretches where it can be, and where that leaves no side, beside the mark all the same.
-    const slide = (offLines: boolean): boolean => {
+    const slide = (offLines: boolean, apart: boolean): boolean => {
+      const pad = apart ? space : 0;
       const clear = (b: Box) =>
         b.x >= seg.x &&
         b.x + b.w <= seg.x + seg.w &&
         !here.marks.some((m) => near(b, m)) &&
         !(offLines && here.lines.some((l) => lineMeetsBox(l, b))) &&
-        !numbers.some((o) => overlap(b, o));
+        !((sideways || apart) && meetsNumber(b, pad));
       for (const m of struck) {
         const left = m.x - MARK_GAP - AIR - home.w;
         const right = m.x + m.w + MARK_GAP + AIR;
@@ -333,18 +338,21 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean)
       }
       return false;
     };
-    if (slide(true)) continue;
-    // The line's own numbers count at every angle here: the one over a mark is placed after this and keeps off the result.
-    const standing = here.numbers.map(tightBox);
-    const free = (b: Box) =>
-      b.y >= seg.y &&
-      b.y + b.h <= seg.y + seg.h &&
-      !here.marks.some((m) => near(b, m)) &&
-      !here.lines.some((l) => lineMeetsBox(l, b)) &&
-      !standing.some((o) => overlap(b, o));
-    let dy: number | undefined;
-    for (let d = 1; d <= seg.h && dy === undefined; d++) dy = [-d, d].find((k) => free({ ...home, y: home.y + k }));
-    if (dy !== undefined) label.y += dy;
-    else slide(false);
+    // Where neither side has room it moves up or down inside its segment. The line's own numbers count at every angle here: the
+    // one over a mark is placed after this and keeps off the result.
+    const nudge = (apart: boolean): boolean => {
+      const free = (b: Box) =>
+        b.y >= seg.y &&
+        b.y + b.h <= seg.y + seg.h &&
+        !here.marks.some((m) => near(b, m)) &&
+        !here.lines.some((l) => lineMeetsBox(l, b)) &&
+        !meetsNumber(b, apart ? space : 0);
+      let dy: number | undefined;
+      for (let d = 1; d <= seg.h && dy === undefined; d++) dy = [-d, d].find((k) => free({ ...home, y: home.y + k }));
+      if (dy === undefined) return false;
+      label.y += dy;
+      return true;
+    };
+    if (![true, false].some((apart) => slide(true, apart) || nudge(apart))) slide(false, false);
   }
 }
