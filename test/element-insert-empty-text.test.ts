@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { faults, installHost, makeSlide } from "./helpers/office-host";
-import { $, bootPane, sleep } from "./helpers/pane-boot";
+import { $, bootPane, importConfig, sleep } from "./helpers/pane-boot";
 
 /**
  * A KPI tile with no label, value or delta, and a table whose every cell is blank, build scenes
@@ -58,6 +58,38 @@ describe("an element whose every text is blank", () => {
     $("table-insert").click();
     await sleep(1500);
     expectRefused(slide, "table");
+  }, 30000);
+
+  const months = (n: number) => ({
+    kind: "clustered",
+    data: {
+      categories: Array.from({ length: n }, (_, i) => `2024-${i + 1}`),
+      series: [1, 2, 3].map((s) => ({ name: `Region ${s}`, values: Array.from({ length: n }, (_, i) => 100 + i * s) })),
+    },
+  });
+
+  it("a table of too many columns is refused for that, not as empty", async () => {
+    const slide = await boot();
+    await importConfig(months(48) as any);
+    $("table-insert").click();
+    await sleep(1500);
+    expect($("host-note").textContent).toContain("too many columns to read side by side");
+    expect(live(slide)).toBe(0);
+  }, 30000);
+
+  it("a table with cells cut short says how many, and one that fits does not", async () => {
+    const slide = await boot();
+    faults.groupHidesChildren = false;
+    await importConfig(months(26) as any);
+    $("table-insert").click();
+    await sleep(1500);
+    expect($("host-note").textContent).toMatch(/^\d+ cells of the table are cut short or blank/);
+    expect($("host-note").className).toContain("err");
+    expect(live(slide)).toBeGreaterThan(0);
+    await importConfig(months(6) as any);
+    $("table-insert").click();
+    await sleep(1500);
+    expect($("host-note").textContent).not.toContain("cut short");
   }, 30000);
 
   it("a KPI tile with a value still inserts", async () => {

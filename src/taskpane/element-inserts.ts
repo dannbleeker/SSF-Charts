@@ -1,5 +1,5 @@
 import { AGENDA_MAX_CHAPTERS } from "../core/agenda";
-import { buildTableScene, PROCESS_FLOW_MAX_STEPS } from "../core/elements";
+import { buildTableScene, parseCell, PROCESS_FLOW_MAX_STEPS } from "../core/elements";
 import type { Scene } from "../core/scene";
 import {
   insertAgendaSlides,
@@ -15,6 +15,9 @@ import { insertLeftSentences, looseSaid } from "./failed-draw";
 import { pluralKey, t, tn } from "./i18n";
 import { checkScene, flowScene, flowStepsLeftOut, harveyScene, kpiScene } from "./elements-ui";
 import { tableCells } from "./pane-state";
+import { maxOf } from "../core/agg";
+import { MAX_PART_IDS } from "../render/chart-tags";
+import { SceneTooLargeError } from "../render/scene-limit";
 import { placeOnCurrentSlide } from "./slide-placement";
 import { appendToNote, note } from "./status";
 
@@ -41,6 +44,18 @@ function drawsNothingToRead(scene: Scene): boolean {
   return texts.every((n) => !n.text.trim());
 }
 
+/** The table's cells whose words are not printed whole: a column too narrow for its text cuts it, down to nothing. */
+function tableCellsCut(scene: Scene): number {
+  const printed = new Map(scene.nodes.flatMap((n) => (n.kind === "text" ? [[n.name, n.text] as const] : [])));
+  let cut = 0;
+  tableCells().forEach((row, r) =>
+    row.forEach((raw, c) => {
+      if (printed.get(`cell-text-${r}-${c}`)?.trim() !== parseCell(raw).text.trim()) cut++;
+    }),
+  );
+  return cut;
+}
+
 /** What an element's note says when it had to be placed over what the slide already holds: no free spot of its size anywhere on it. */
 const noRoomSentence = (what: string) =>
   t("No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.", { what });
@@ -57,7 +72,13 @@ export function wireElementInserts(guard: Guard): void {
     ["kpi-insert", kpiScene, "KPI tile"],
     [
       "table-insert",
-      () => buildTableScene(tableCells(), 480, { totalRow: ($("table-total") as HTMLInputElement).checked }),
+      () => {
+        const cells = tableCells();
+        // Every cell is a shape: refused before the build, which takes up to half a minute. The grid mounts a window of
+        // 20,000 cells, but the sheet behind it holds up to 256 series of 4096 categories (`MAX_SHEET_CELLS`).
+        if (cells.length * maxOf(cells.map((r) => r.length)) > MAX_PART_IDS) throw new SceneTooLargeError();
+        return buildTableScene(cells, 480, { totalRow: ($("table-total") as HTMLInputElement).checked });
+      },
       "table",
     ],
   ] as const) {
@@ -69,6 +90,7 @@ export function wireElementInserts(guard: Guard): void {
         const built = scene();
         // Counted before the insert: the box can be edited while it runs.
         const flowLeftOut = id === "flow-insert" ? flowStepsLeftOut() : 0;
+        const cellsCut = id === "table-insert" ? tableCellsCut(built) : 0;
         /**
          * A SCENE WITH NO NODES DRAWS NOTHING, and so does one whose every text is blank: a KPI
          * tile with no label, value or delta is an empty frame. `guard` would close either press
@@ -76,6 +98,13 @@ export function wireElementInserts(guard: Guard): void {
          * Every element goes through the same check so the next one cannot be forgotten.
          */
         if (drawsNothingToRead(built)) {
+          if (cellsCut) {
+            note(
+              "Nothing inserted — the table has too many columns to read side by side. Remove some, or transpose the sheet.",
+              "err",
+            );
+            return;
+          }
           note("Nothing inserted — the {what} is empty, so there is nothing to draw.", "err", { what });
           return;
         }
@@ -133,7 +162,14 @@ export function wireElementInserts(guard: Guard): void {
               "Inserted the first {max} steps — {n} more were left out, as a process flow holds at most {max}.",
               { max: PROCESS_FLOW_MAX_STEPS, n: flowLeftOut },
             )
-          : "";
+          : cellsCut
+            ? tn(
+                cellsCut,
+                "1 cell of the table is cut short or blank: its column is too narrow. Shorten the text, remove columns, or transpose the sheet.",
+                "{n} cells of the table are cut short or blank: their columns are too narrow. Shorten the text, remove columns, or transpose the sheet.",
+                { n: cellsCut },
+              )
+            : "";
         const said = [undrawable && !pictureRefused ? undrawable.warn : "", ...leftSaid, cutSaid].filter(Boolean);
         const status = leftSaid.length || cutSaid || (undrawable && !undrawable.png) ? "err" : "ok";
         if (said.length) note(said.join(" "), status);

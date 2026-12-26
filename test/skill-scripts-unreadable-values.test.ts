@@ -68,7 +68,8 @@ describe.each(SCRIPTS)("%s on value cells the engine cannot read", (_name, scrip
   it("names categories written as one text", () => {
     const r = runAll(script, out, [col([{ name: "S", values: [1, 2, 3] }], "Q1,Q2,Q3" as any)]);
     expect(r.status).toBe(1);
-    expect(r.line(0)).toContain('"Q1,Q2,Q3" ("categories" must be a list)');
+    expect(r.line(0)).toContain('"categories" is "Q1,Q2,Q3", not a list');
+    expect(r.line(0)).not.toContain("value cell");
   });
 
   it("says how to write a date it could not read", () => {

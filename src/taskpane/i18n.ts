@@ -578,6 +578,12 @@ export const EN = {
     "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.",
   "Nothing inserted — the {what} is empty, so there is nothing to draw.":
     "Nothing inserted — the {what} is empty, so there is nothing to draw.",
+  "Nothing inserted — the table has too many columns to read side by side. Remove some, or transpose the sheet.":
+    "Nothing inserted — the table has too many columns to read side by side. Remove some, or transpose the sheet.",
+  "1 cell of the table is cut short or blank: its column is too narrow. Shorten the text, remove columns, or transpose the sheet.":
+    "1 cell of the table is cut short or blank: its column is too narrow. Shorten the text, remove columns, or transpose the sheet.",
+  "{n} cells of the table are cut short or blank: their columns are too narrow. Shorten the text, remove columns, or transpose the sheet.":
+    "{n} cells of the table are cut short or blank: their columns are too narrow. Shorten the text, remove columns, or transpose the sheet.",
   // Same scale.
   "Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.":
     "Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.",

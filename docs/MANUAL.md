@@ -1096,7 +1096,9 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   Cells accept effect tokens: `[hb:0.75]` mini harvey ball, `[up]` `[down]`
   `[flat]` trend arrows, `[good]` `[bad]` semantic colours. A formula
   (`=SUM(B2:B3)`) and a waterfall's computed total (`e`) print as the number the
-  chart shows, not as typed; every other cell prints exactly as typed.
+  chart shows, not as typed; every other cell prints exactly as typed. The table is 480 pt wide: a cell its
+  column is too narrow for is cut short, and the note after Insert counts those. A table of so many columns that
+  none could be read is not inserted.
 - An element with nothing to show is not inserted: an empty process-flow box, a KPI tile with
   no label, value or delta (spaces count as empty), or a table whose every cell is blank gets
   *Nothing inserted — the … is empty, so there is nothing to draw.* in place of a green "Done.".

@@ -449,8 +449,6 @@ function valueCells(cfg) {
       target.first ??= `${what}, ${place}`;
     }
   };
-  if (data.categories != null && !Array.isArray(data.categories))
-    add(seen, false, `${quote(data.categories)} ("categories" must be a list)`, "the categories");
   series.forEach((s, si) => {
     const where = `series ${si + 1}`;
     if (s == null) return;
@@ -493,6 +491,11 @@ function valueCells(cfg) {
 function valueProblem(cfg) {
   const seen = valueCells(cfg);
   if (!seen) return {};
+  const named = cfg.data.categories;
+  if (named != null && !Array.isArray(named))
+    return {
+      fatal: `"categories" is ${quoted(named, 40)}, not a list — write it as a list of strings such as ["Q1", "Q2"]`,
+    };
   const HOW = `${seen.dates ? 'dates go in as ISO dates ("2026-01-15"; "1/5/2026" can be read two ways), ' : ""}numbers go in as numbers (35, not "35%"; 1234, not "1,234"), and null is the deliberate blank`;
   const cells = (n) => `${n} value cell${n === 1 ? "" : "s"}`;
   if (cfg.kind === "gantt" && seen.series > 0 && Array.isArray(cfg.data.series)) {
