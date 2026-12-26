@@ -298,7 +298,8 @@ function valueCells(cfg) {
     }
     const name = typeof s.name === "string" ? s.name.trim() : "";
     seen.names.push(name);
-    const place = (c) => `${where} (${quote(name)}), category ${c + 1} (${quote(String(categories[c] ?? ""))})`;
+    const named = (c) => (typeof c === "object" && c !== null ? quote(c) : quote(String(c ?? "")));
+    const place = (c) => `${where} (${quote(name)}), category ${c + 1} (${named(categories[c])})`;
     if (s.values == null) return;
     if (!Array.isArray(s.values)) {
       const missing = Math.max(1, categories.length);
@@ -403,7 +404,8 @@ function tilemapProblem(cfg) {
   if (!names.length) return null;
   const shown = names.slice(0, 3).map((n) => quoted(short(n, 24)));
   const more = names.length - shown.length;
-  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by US postal or ISO country code (UK and EL work), or by world region`;
+  const aliases = cfg.map === "eu" ? "" : " (UK and EL work)";
+  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by US postal or ISO country code${aliases}, or with "map": "world" by region (NA, LATAM, EU, MEA, SSA, CIS, SA, EA, SEA, OCE)`;
 }
 
 // END shared with the other render script

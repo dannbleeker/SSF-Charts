@@ -80,7 +80,7 @@ describe("Remove style", () => {
   it("says that a chart opened with its own style keeps it, whatever is imported, used or removed", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
-    const keeps = "The chart that is open keeps the style it was made with.";
+    const keeps = "The chart that is open keeps its own palette.";
     const load = async (style?: object) => {
       const data = { categories: ["A", "B"], series: [{ name: "S", values: [1, 2] }] };
       ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ kind: "clustered", data, style });
@@ -97,6 +97,19 @@ describe("Remove style", () => {
     remove().click();
     await sleep(100);
     expect(note()).toContain(keeps);
+    // A palette picked in the pane is kept as well, and a style without one takes the imported colours.
+    await load();
+    const pick = [...document.querySelectorAll("select")].find((el) =>
+      [...el.options].some((o) => o.value === "Blues"),
+    )!;
+    pick.value = "Blues";
+    pick.dispatchEvent(new Event("change"));
+    await importStyle({ palette: ["#22aa33"] });
+    expect(note()).toContain(keeps);
+    await load({ fontSize: 12 });
+    await importStyle({ palette: ["#22aa33"] });
+    expect($("preview").innerHTML.toLowerCase()).toContain("#22aa33");
+    expect(note()).toContain("The chart that is open keeps its own fontSize.");
     await load();
     await importStyle({ palette: ["#22aa33"] });
     expect($("preview").innerHTML.toLowerCase()).toContain("#22aa33");

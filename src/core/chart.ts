@@ -3,7 +3,7 @@ import type { Scene } from "./scene";
 import { maxOf, minOf, pushAll } from "./agg";
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
-import { isReadableColor } from "./color";
+import { isReadableColor, MAX_COLOUR_CHARS } from "./color";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallChain, waterfallExtent } from "./layout/waterfall";
 import { clusteredTopValue } from "./layout/column-totals";
@@ -109,7 +109,7 @@ const ROTATABLE_KINDS: ReadonlySet<ChartKind> = new Set<ChartKind>([
  * what the user meets is PowerPoint's repair dialog. The renderer reported
  * success, and two of this repo's three gates disagreed about the file.
  *
- * 7200pt is already fifteen times the widest slide, so the ceiling costs
+ * 7200pt is already seven times the widest slide, so the ceiling costs
  * nothing real and turns an unopenable deck into a very large chart.
  *
  * 7199, NOT 7200, and the single point matters: pptxgenjs treats any number
@@ -605,12 +605,10 @@ function knownNumberFormat(v: ChartConfig["numberFormat"]): ChartConfig["numberF
 
 const STYLE_COLOURS = ["text", "mutedText", "axis", "gridline", "negative", "neutral", "background"] as const;
 const STYLE_FIELDS = [...STYLE_COLOURS, "fontFamily", "fontSize", "palette"] as const satisfies (keyof ChartStyle)[];
-/** No colour anyone writes is longer; a longer one is copied into every mark drawn in it. */
-const MAX_COLOUR_CHARS = 200;
 
 /**
  * A `style` with only the fields a style has, and only text where a colour belongs. The style is copied for every
- * part of a chart and its colours are written into every mark, so a million stray fields, or an object in place of
+ * part of a chart and its colours are written into every mark (one past `MAX_COLOUR_CHARS` too), so a million stray fields, or an object in place of
  * `text`, cost ten to twenty seconds on every Update. The SAME object comes back when nothing needs changing.
  */
 function knownStyle(style: ChartConfig["style"]): ChartConfig["style"] {

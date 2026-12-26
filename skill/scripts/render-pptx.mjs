@@ -442,7 +442,8 @@ function valueCells(cfg) {
     }
     const name = typeof s.name === "string" ? s.name.trim() : "";
     seen.names.push(name);
-    const place = (c) => `${where} (${quote(name)}), category ${c + 1} (${quote(String(categories[c] ?? ""))})`;
+    const named = (c) => (typeof c === "object" && c !== null ? quote(c) : quote(String(c ?? "")));
+    const place = (c) => `${where} (${quote(name)}), category ${c + 1} (${named(categories[c])})`;
     if (s.values == null) return;
     if (!Array.isArray(s.values)) {
       const missing = Math.max(1, categories.length);
@@ -547,7 +548,8 @@ function tilemapProblem(cfg) {
   if (!names.length) return null;
   const shown = names.slice(0, 3).map((n) => quoted(short(n, 24)));
   const more = names.length - shown.length;
-  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by US postal or ISO country code (UK and EL work), or by world region`;
+  const aliases = cfg.map === "eu" ? "" : " (UK and EL work)";
+  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by US postal or ISO country code${aliases}, or with "map": "world" by region (NA, LATAM, EU, MEA, SSA, CIS, SA, EA, SEA, OCE)`;
 }
 
 // END shared with the other render script
@@ -604,6 +606,20 @@ function agendaScene(cfg) {
     width: cfg.width,
     height: cfg.height,
   });
+}
+
+/** A chart or agenda larger than the slide, at the size that fits it in the same proportions: centred, it would hang over both edges. */
+function fitToSlide(cfg, index) {
+  const size = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+  const [w, h] = [size(cfg?.width), size(cfg?.height)];
+  const [slideW, slideH] = [Math.round(SLIDE.w / IN), Math.round(SLIDE.h / IN)];
+  const by = Math.min(1, slideW / w, slideH / h);
+  if (by === 1) return cfg;
+  const at = { ...(w ? { width: Math.round(w * by) } : {}), ...(h ? { height: Math.round(h * by) } : {}) };
+  console.error(
+    `chart ${index + 1}: note: larger than the slide, which is ${slideW} x ${slideH} pt, so it is drawn at ${at.width ?? DEFAULT_SIZE.width} x ${at.height ?? DEFAULT_SIZE.height}`,
+  );
+  return { ...cfg, ...at };
 }
 
 /** Build the scene for one config: an agenda slide, or a chart. */
@@ -679,7 +695,7 @@ let refusal = null;
 // injectGroupsAndTags call below. One entry per slide, in slide order.
 const dressing = [];
 for (let i = 0; i < configs.length; i++) {
-  const cfg = configs[i];
+  const cfg = fitToSlide(configs[i], i);
   // Isolate each config: one bad chart in a 50-slide batch must not throw away
   // the other 49 (the Office.js path isolates per item too). Stamp an error
   // slide and carry on, so partial output always survives.

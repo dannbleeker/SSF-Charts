@@ -263,8 +263,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes |
 | Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
-| Treemap | part-to-whole with many items | squarified rectangles, area ∝ value; categories named `"Group \| Item"` nest into two levels (group headers + child tiles) |
-| Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring |
+| Treemap | part-to-whole with many items | squarified rectangles, area ∝ value; categories named `"Group \| Item"` nest into two levels (group headers + child tiles); names without a bar beside such ones share one group with no name |
+| Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring; names without a bar share one group with no name |
 | Violin | full distribution per category | raw samples per column form a mirrored kernel-density shape with a median tick (fills degrade to outline in the live add-in) |
 | Candlestick | financial OHLC / price action | datasheet rows `Open`/`High`/`Low`/`Close`; green when the period rose, red when it fell |
 
@@ -325,7 +325,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   Gantt bar's half days swap with their cells, and a series' own colour, combo
   type, pattern and scenario are parked and come back when you transpose again,
   so there and back leaves the chart as it was (only while the pane holds the chart: not after an export or a re-open).
-- **Formulas**: cells starting with `=` evaluate A1-style references,
+- **Formulas** (a chart keeps their values and not their text, so a chart opened again from a slide shows numbers): cells starting with `=` evaluate A1-style references,
   `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
   than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`; `AVERAGE` is read as `AVG`); arguments are told apart by commas (not `;`) and the decimal sign is a point (`=B2*1.05`, not `1,05`). A formula that gives no number (unreadable, a division by zero, a text cell in it) is a gap in the chart, and a paste or a typed cell that holds one says so. Absolute
   references (`$B$2`, `B$2`, `$B2`) read the cell they name — an index row such
@@ -932,7 +932,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   fields are **dropped**. Nothing is said about it, since there is no file to point at.
   The same repair is applied to a style written inside a chart's own settings (pasted JSON,
   a shared link, a saved template, a list given to Insert batch). A chart opened from a slide keeps its own palette
-  whole up to 4,096 colours, so an existing chart is not recoloured, and the note says so when you import, use or remove a style while it is open.
+  whole up to 4,096 colours, so an existing chart is not recoloured, and the note names what it keeps when you import, use or remove a style while it is open.
   **Remove style** (beside **Import style**, shown only while your browser holds an imported style) forgets that
   style: it is deleted from the browser, the preview is redrawn, and the note says what is in force now (this
   deck's own style when the deck carries one, else the defaults). The deck's own style is never touched. A browser
@@ -1627,7 +1627,7 @@ numbers Excel stores:
   title or footnote is kept, and the chart makes room for every line: the plot
   starts below the last title line and ends above the first footnote line.
 - **Frame size** — a width or height above **7,199pt** is clamped to 7,199 (a
-  slide is 720pt wide); a size that is not a positive number falls back to the
+  slide is 960pt wide, or 720pt in the 4:3 format); a size that is not a positive number falls back to the
   default.
 - **Font size** — a chart's own font size is clamped to **2 to 2,000pt**.
 - **Smallest text** — a label is never drawn smaller than 5pt (a label inside a pie's slice, never under 8pt where it can hang outside the pie instead: see "A pie's inside labels" above). A label that

@@ -9,12 +9,15 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 87. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 88. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 88, names and numbers on each other.** A bump chart names lines that share a rank under each other. Of three value lines close together the middle one's number stands on a plate, not under a line. The bars beside a bubble chart begin and end on its ticks, as a scatter's do. Tests: `test/bump-names-of-a-shared-rank.test.ts`, `test/numbers-that-stand-by-their-own-mark.test.ts`, `test/bubble-marginals-stand-on-the-ticks.test.ts`.
+- **Round 88, the pane and the Excel page.** The note after a style is imported, used or removed names the fields the open chart keeps (it said the chart kept its style when only its font size was its own). Copy in the Excel page outside Excel no longer points at a button that is off. Tests: `test/style-remove-imported.test.ts`, `test/excel-copy-nothing-says-so.test.ts`.
+- **Round 88, the skill.** A chart larger than the slide is fitted to it, and a note says so; it hung over both edges. Test: `test/skill-chart-larger-than-the-slide.test.ts`.
 - **Round 87, values.** Same scale reads a clustered-stacked chart to its tallest stack, not to the sum of all of them. The shares of a cascade and the running share of a Pareto no longer read 100% before they are. A gantt's working week written as weekday names no longer flattens every bar. Tests: `test/parts-of-a-whole-say-which-part.test.ts`, `test/scatter-gantt.test.ts`.
 - **Round 87, numbers that ran together.** Of two value lines close together each has its number beside it; the lower one's stood on the upper line. In a sideways combo a total always keeps a gap from the line's number, and weeks W1 to W52 are thinned out before they touch. Test: `test/numbers-that-stand-by-their-own-mark.test.ts`.
 - **Round 87, the pane.** Importing, using or removing a style says when the chart that is open keeps its own. Test: `test/style-remove-imported.test.ts`.

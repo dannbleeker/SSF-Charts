@@ -527,6 +527,20 @@ function trajectoryNodes(
  * this to six parameters instead of eight — it is the only thing the block
  * wanted from `style` and `cfg` together.
  */
+function tickBins(
+  values: number[],
+  axis: ScatterAxis,
+  binMult: number,
+): { counts: number[]; at: number; step: number } {
+  // From the first tick to the last. A bubble chart's plot begins a little before its first tick, for the room a bubble needs.
+  const first = axis.ticks[0];
+  const last = axis.ticks[axis.ticks.length - 1];
+  const counts = histogramBins(values, first, last, (axis.ticks.length - 1) * binMult);
+  const span = axis.hi - axis.lo;
+  return { counts, at: (first - axis.lo) / span, step: (last - first) / span / counts.length };
+}
+
+/** The histograms of X over the plot and of Y to its right, on the bins of `tickBins`. */
 function marginalNodes(
   pts: readonly { x: number; y: number }[],
   x: ScatterAxis,
@@ -538,20 +552,19 @@ function marginalNodes(
   const out: SceneNode[] = [];
   const binMult = pts.length >= 15 ? 2 : 1;
   if (gutter.top > 0) {
-    const counts = histogramBins(
+    const { counts, at, step } = tickBins(
       pts.map((p) => p.x),
-      x.lo,
-      x.hi,
-      (x.ticks.length - 1) * binMult,
+      x,
+      binMult,
     );
     const peak = Math.max(1, maxOf(counts));
-    const bw = plot.w / counts.length;
+    const bw = plot.w * step;
     counts.forEach((n, i) => {
       if (!n) return;
       const h = (n / peak) * (gutter.top - 5);
       out.push({
         kind: "rect",
-        x: plot.x + i * bw,
+        x: plot.x + at * plot.w + i * bw,
         y: plot.y - 3 - h,
         w: Math.max(0.5, bw - 1),
         h,
@@ -561,14 +574,13 @@ function marginalNodes(
     });
   }
   if (gutter.right > 0) {
-    const counts = histogramBins(
+    const { counts, at, step } = tickBins(
       pts.map((p) => p.y),
-      y.lo,
-      y.hi,
-      (y.ticks.length - 1) * binMult,
+      y,
+      binMult,
     );
     const peak = Math.max(1, maxOf(counts));
-    const bh = plot.h / counts.length;
+    const bh = plot.h * step;
     counts.forEach((n, i) => {
       if (!n) return;
       const w = (n / peak) * (gutter.right - 5);
@@ -576,7 +588,7 @@ function marginalNodes(
       out.push({
         kind: "rect",
         x: plot.x + plot.w + 3,
-        y: plot.y + plot.h - (i + 1) * bh,
+        y: plot.y + plot.h - at * plot.h - (i + 1) * bh,
         w,
         h: Math.max(0.5, bh - 1),
         fill,

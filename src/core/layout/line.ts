@@ -41,7 +41,7 @@ import {
 } from "./line-draw";
 import { separatePointLabels, separateSidewaysLabels } from "./line-labels";
 import { checkNodeBudget } from "../node-budget";
-import { layoutSlope, periodHeaderNodes, valueRange } from "./line-slope";
+import { layoutSlope, periodHeaderNodes, placeEndLabels, valueRange } from "./line-slope";
 
 // The sampler lives in `line-draw.ts`, shared with the sideways layout; tests and other
 // layouts import it from here.
@@ -572,21 +572,33 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
       }),
     );
 
+  // Two lines that end on one rank have their names under each other, not on each other. Ranks a row apart stay where they are.
+  const nameGap = Math.min(nameFs * 1.25, maxRank === minRank ? Infinity : plot.h / (maxRank - minRank));
+  const nameYs = (rankOf: (known: number[]) => number | undefined) =>
+    placeEndLabels(
+      data.series.map((s) => {
+        const rank = rankOf(s.values.filter((v): v is number => v != null));
+        return rank === undefined ? null : toY(rank);
+      }),
+      plot,
+      fs,
+      cfg.height,
+      nameGap,
+    );
+  const leftYs = nameYs((known) => known[0]);
+  const rightYs = nameYs((known) => known[known.length - 1]);
+
   data.series.forEach((s, si) => {
     const color = seriesColor(style, si, s.color);
     // The name is written on the canvas: the line's colour where it reads there, else the chart's text colour.
     const nameInk = inkOnCanvas(color, style.background, style.text);
     let prev: { x: number; y: number } | null = null;
-    let firstC = -1;
-    let lastC = -1;
     s.values.forEach((v, c) => {
       checkNodeBudget(nodes.length, nodes);
       if (v == null) {
         prev = null;
         return;
       }
-      if (firstC < 0) firstC = c;
-      lastC = c;
       const pt = { x: xs[c], y: toY(v) };
       if (prev)
         nodes.push({
@@ -618,47 +630,30 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
           name: `bump-marker-${si}-${c}`,
         });
     });
-    // "Name" labels at both ends of the line.
-    if (firstC >= 0) {
-      const y = toY(s.values[firstC]!);
-      nodes.push({
-        kind: "text",
-        x: 0,
-        // Clamped into the canvas: the label is centred on its line's rank, and
-        // the top rank sits at the plot's own top edge, so `- fs * 0.75` put it
-        // above the chart at a large font.
-        y: Math.max(0, Math.min(y - fs * 0.75, cfg.height - fs * 1.5)),
-        w: nameRoom,
-        h: fs * 1.5,
-        text: clipToWidth(s.name, nameFs, nameRoom),
-        fontSize: nameFs,
-        bold: true,
-        color: nameInk,
-        align: "right",
-        valign: "middle",
-        name: `bump-label-l-${si}`,
-      });
-    }
-    if (lastC >= 0) {
-      const y = toY(s.values[lastC]!);
-      nodes.push({
-        kind: "text",
-        x: plot.x + plot.w + fs * 0.5,
-        // Clamped into the canvas: the label is centred on its line's rank, and
-        // the top rank sits at the plot's own top edge, so `- fs * 0.75` put it
-        // above the chart at a large font.
-        y: Math.max(0, Math.min(y - fs * 0.75, cfg.height - fs * 1.5)),
-        w: nameRoom,
-        h: fs * 1.5,
-        text: clipToWidth(s.name, nameFs, nameRoom),
-        fontSize: nameFs,
-        bold: true,
-        color: nameInk,
-        align: "left",
-        valign: "middle",
-        name: `bump-label-r-${si}`,
-      });
-    }
+    // The name at both ends of the line.
+    const ends = [
+      { side: "l", y: leftYs[si], x: 0, align: "right" },
+      { side: "r", y: rightYs[si], x: plot.x + plot.w + fs * 0.5, align: "left" },
+    ] as const;
+    for (const { side, y, x, align } of ends)
+      if (y != null)
+        nodes.push({
+          kind: "text",
+          x,
+          // Clamped into the canvas: the label is centred on its line's rank, and
+          // the top rank sits at the plot's own top edge, so `- fs * 0.75` put it
+          // above the chart at a large font.
+          y: Math.max(0, Math.min(y - fs * 0.75, cfg.height - fs * 1.5)),
+          w: nameRoom,
+          h: fs * 1.5,
+          text: clipToWidth(s.name, nameFs, nameRoom),
+          fontSize: nameFs,
+          bold: true,
+          color: nameInk,
+          align,
+          valign: "middle",
+          name: `bump-label-${side}-${si}`,
+        });
   });
 
   return {

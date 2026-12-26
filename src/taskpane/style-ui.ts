@@ -8,7 +8,7 @@ import { namedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleF
 import { drawPreview, renderPreview } from "./preview";
 import { appendToNote, note } from "./status";
 import { t } from "./i18n";
-import { checkStyleFields, MAX_PALETTE } from "./style-check";
+import { checkStyleFields, MAX_PALETTE, STYLE_KEYS } from "./style-check";
 
 /**
  * The style buttons: export / import the corporate style file as JSON, and move
@@ -30,10 +30,15 @@ function syncRemoveButton(): void {
     }, [$("style-import")]);
 }
 
-/** A chart opened with a style of its own keeps it (`mergedStyle`), so a change of style shows nothing on it: said, or the note reads as untrue. */
+/** A chart opened with a style of its own, or given a palette in the pane, keeps those fields (`mergedStyle`), so a change of style shows nothing of them on it: said, or the note reads as untrue. */
 function sayAnOpenChartKeepsItsOwn(): void {
-  if (Object.keys(state.style ?? {}).length > 0)
-    appendToNote(t("The chart that is open keeps the style it was made with."), "ok");
+  const has: readonly string[] = [
+    ...Object.keys(state.style ?? {}),
+    ...(state.paletteName !== "Default" && !(state.paletteName === "Theme" && !styleSources.theme) ? ["palette"] : []),
+  ];
+  const own = STYLE_KEYS.filter((k) => has.includes(k));
+  if (own.length > 0)
+    appendToNote(t("The chart that is open keeps its own {fields}.", { fields: own.join(", ") }), "ok");
 }
 
 function wireRemoveButton(): void {
@@ -64,15 +69,14 @@ function removeImportedStyle(): void {
   syncRemoveButton();
   renderPreview();
   const now = isEmptyStyle(styleSources.deck) ? t("the default style") : t("this deck's own style");
-  if (refused === undefined) {
-    note("Imported style removed — charts now use {now}.", "ok", { now });
-    sayAnOpenChartKeepsItsOwn();
-  } else
+  if (refused === undefined) note("Imported style removed — charts now use {now}.", "ok", { now });
+  else
     note(
       "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.",
       "err",
       { error: refused, now },
     );
+  sayAnOpenChartKeepsItsOwn();
 }
 
 /**
