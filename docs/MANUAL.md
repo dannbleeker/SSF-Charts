@@ -624,8 +624,9 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   draw nothing for it. The value axis grows to hold a
   fixed value past the data, unless you set that end of the axis yourself (**Axis scale**): then the line stands at the axis' end. Its number stands at
   the left end of the line; where a column is under it there, it takes the first gap between two columns, or the space
-  past the last, and with none wide enough it stays on a plate in the chart's background. A line with others close above and below it
-  has its number on the line itself, which it breaks. The mean is
+  past the last, and with none wide enough it stays on a plate in the chart's background. A line with others close above and below it,
+  or one of two close together at the top of the chart, has its number on the line itself, which it breaks. A fixed value
+  shows the decimals you typed, up to three, unless you set the decimals. The mean is
   of the categories that have data: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
