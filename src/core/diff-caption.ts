@@ -8,7 +8,7 @@ const AIR = 2;
 
 /**
  * The difference arrow's caption reads to the right of the arrow, and the column or candle after the arrow's is
- * often right there. It takes the first place clear of the data, the other text and the callouts' lines: right of the
+ * often right there. It takes the first place clear of the data, the other text, the callouts' lines and its own level lines: right of the
  * arrow at each height along it, left of it, then past its head and past its tail. Where none is clear it stays
  * where the layout put it, and a caption that is clear already does not move.
  */
@@ -30,6 +30,9 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   // Nor is the growth arrow, which is placed later and passes over this caption.
   const arrows = nodes.filter((n) => n.kind === "line" && /^callout-tail-\d+$/.test(n.name ?? ""));
   const heads = nodes.filter((n) => n.kind === "arrowhead" && n !== head);
+  // The dashed level lines, up to the arrow: the 4pt stub past it is where the caption's own side begins.
+  const levels = nodes.filter((n) => n.kind === "line" && /^diff-level(-to)?$/.test(n.name ?? ""));
+  const levelEnd = line?.kind === "line" ? line.x1 : Infinity;
 
   const struck = (b: Box) => {
     // Bold glyphs draw up to a tenth wider than their estimate, and what is past the edge is cut off.
@@ -39,6 +42,8 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
     const ink = paint(b);
     if (covering.some(ink, (m) => overlaps(ink, m.box) && m.hits(ink))) return true;
     if (arrows.some((l) => l.kind === "line" && segmentHitsBox(l.x1, l.y1, l.x2, l.y2, pad))) return true;
+    if (levels.some((l) => l.kind === "line" && segmentHitsBox(l.x1, l.y1, Math.min(l.x2, levelEnd), l.y2, pad)))
+      return true;
     return heads.some(
       (h) =>
         h.kind === "arrowhead" && overlaps(pad, { x: h.x - h.size, y: h.y - h.size, w: 2 * h.size, h: 2 * h.size }),
