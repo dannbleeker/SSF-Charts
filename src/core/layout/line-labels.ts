@@ -269,8 +269,10 @@ export function separateNeighbourLabels(
       });
       spots.sort((p, q) => q.y - p.y);
       spots.length = Math.min(spots.length, MAX_SPOTS);
-      if (inDip && !crowded)
-        spots.splice(0, spots.length, ...[1, 2, 3, 4, 5].map((k) => ({ ...home, y: home.y - k * 0.3 * home.h })));
+      if (inDip && !crowded) {
+        spots.length = 0;
+        for (let k = 1; k <= 5; k++) spots.push({ ...home, y: home.y - k * 0.3 * home.h });
+      }
       if (below) {
         // Right under its point, or under the neighbours' points where those stand lower (the foot of a dip).
         let foot = under;
