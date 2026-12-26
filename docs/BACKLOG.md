@@ -132,8 +132,7 @@ on one line where two lines of a readable size would fit. Not built.
 
 **34. Scatter.** `spreadCap` works out the ticks a second time instead of taking the layout's. The bubble size key is fitted against
 `chromeTop` where the other legends use `legendTop`. The trajectory joins the undisplaced points when `scatter.spread` has moved the
-markers. No gate sees that one: a fix needs a showcase chart with both options on. A point near the end of the trend line can have its name stand
-against the R² note (round 62, a nit): two points more air put the note across the line, so the note needs another place.
+markers. No gate sees that one: a fix needs a showcase chart with both options on.
 
 **35. Skill-made charts.** Their first edit in the add-in is a full redraw. Stamping the fingerprint was built and held back on purpose:
 members are matched by position, and a skill file's shapes have no names to check, so a reordered group could get text on the wrong bar.

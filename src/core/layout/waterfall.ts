@@ -1,5 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
+import { tightBox } from "../collide";
 import { clipToWidth } from "../elements";
 import { authoredDecimals, resolveFormat, segmentLabel, tickStepFloor } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
@@ -437,6 +438,34 @@ function levelRules(
 }
 
 /**
+ * The rule over a detail group runs through a number that stands over a bar just under it: that number goes to the rule's other
+ * side, where the chart has the room.
+ */
+function clearGroupRules(d: WaterfallDraw, detailOf: Map<number, number>): void {
+  if (!detailOf.size) return;
+  const { H, nodes, cfg, style } = d;
+  const rules = new Map(nodes.flatMap((n) => (n.kind === "line" ? [[n.name ?? "", n] as const] : [])));
+  const bars = new Map(nodes.flatMap((n) => (n.kind === "rect" ? [[n.name ?? "", n] as const] : [])));
+  for (const label of nodes) {
+    const at = label.kind === "text" ? /^label-(\d+)$/.exec(label.name ?? "") : null;
+    if (label.kind !== "text" || !at) continue;
+    const c = Number(at[1]);
+    const parent = detailOf.get(c);
+    const rule = rules.get(`connector-${parent}`);
+    const bar = bars.get(`bar-${c}`);
+    if (!rule || !bar) continue;
+    // A number inside its bar has the bar behind it, over the rule.
+    if (H ? label.x < bar.x + bar.w : label.y + label.h / 2 > bar.y) continue;
+    const ink = tightBox(label);
+    if (H) {
+      const x = rule.x1 + 2;
+      if (rule.x1 > ink.x && rule.x1 < ink.x + ink.w && x + ink.w <= cfg.width) label.x += x - ink.x;
+    } else if (rule.y1 > ink.y && rule.y1 < ink.y + ink.h && rule.y1 - 1.5 - ink.h >= titleInkBottom(cfg, style))
+      label.y += rule.y1 - 1.5 - ink.y - ink.h;
+  }
+}
+
+/**
  * The plot's frame, and the series names its legend row carries (none when it has none or no room).
  * A stacked bridge names its series in a row on top; the total bars are one neutral colour and need no entry.
  * One series, or a Target (taken out of `data` before this), has nothing to tell apart.
@@ -579,6 +608,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     pushAll(nodes, levelRules(draw, b, c, chain));
   });
 
+  clearGroupRules(draw, chain.detailOf);
   if (!H) placeBreakMarker(nodes, drawStart, frame, scale, style, cfg.width);
   nodes.push(H ? sidewaysBaselineNode(frame, y0, style) : baselineNode(frame, y0, style));
 

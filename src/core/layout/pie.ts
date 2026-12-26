@@ -10,7 +10,9 @@ import {
   type TextNode,
   type WedgeNode,
 } from "../scene";
+import { tightBox } from "../collide";
 import { formatNumber, resolveFormat } from "../format";
+import { lineMeetsBox } from "./line-labels";
 import { MIN_LABEL_FS, READABLE_FS, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
@@ -828,12 +830,40 @@ function holeLabelNode(style: ChartStyle, frame: PieFrame, m: PieModel): SceneNo
   };
 }
 
+/** An outside label that a breakout's connector runs through goes off it, up or down, with its leader's end. */
+function clearConnectors(nodes: SceneNode[], ringLabels: RingLabel[], height: number): void {
+  const lines = nodes.filter((n): n is LineNode => n.kind === "line");
+  const conns = lines.filter((l) => /^breakout-conn-/.test(l.name ?? ""));
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text");
+  for (const ring of ringLabels) {
+    if (ring.inside || !conns.some((l) => lineMeetsBox(l, tightBox(ring.node)))) continue;
+    const home = tightBox(ring.node);
+    const others = texts.filter((t) => t !== ring.node).map(tightBox);
+    const clear = (b: typeof home) =>
+      b.y >= 0 &&
+      b.y + b.h <= height &&
+      !conns.some((l) => lineMeetsBox(l, b)) &&
+      !others.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
+    // Away from the bar's middle, where the connectors open: never a leader's length from its slice.
+    const way = ring.cy < height / 2 ? -1 : 1;
+    const step = [1, 2, 3, 4, 5, 6, 7, 8].find((k) => clear({ ...home, y: home.y + way * k * 2 }));
+    if (!step) continue;
+    ring.node.y += way * step * 2;
+    ring.cy += way * step * 2;
+    const leader = lines.find((l) => l.name === ring.node.name!.replace("label", "leader"));
+    if (leader) leader.y2 += way * step * 2;
+  }
+}
+
 /** The slices, the breakout bar and the hole's total, drawn once with the labels checked against their neighbours. */
 function drawSlices(ctx: SliceCtx, doughnut: boolean, base: number): SceneNode[] {
   const { cfg, style, model, frame, nodes } = ctx;
   nodes.length = base;
   const otherStart = bestSliceNodes(ctx);
-  if (model.hasBreakout && model.otherSum > 0) pushAll(nodes, breakoutBarNodes(ctx, otherStart));
+  if (model.hasBreakout && model.otherSum > 0) {
+    pushAll(nodes, breakoutBarNodes(ctx, otherStart));
+    clearConnectors(nodes, ctx.ringLabels, cfg.height);
+  }
   if (doughnut) {
     const hole = holeLabelNode(style, frame, model);
     if (hole) nodes.push(hole);

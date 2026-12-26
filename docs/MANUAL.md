@@ -251,7 +251,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
 | Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale (`butterfly.split` stacks more of them on each side); a negative value is a bar of its size on its own side, labelled with its sign |
-| Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p, or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark covers (the top corner it has, the zone's other top corner, then its bottom corners) |
+| Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p (the note goes where no point, line or name is, if there is such a spot), or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark covers (the top corner it has, the zone's other top corner, then its bottom corners) |
 | Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is); a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
 | Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
@@ -451,7 +451,8 @@ break one step of a bridge into its parts, in line with the rest. The detail
 columns decompose that step's delta starting from its own base, and sit OFF the
 chain — they carry no running total, so every later total and the final one are
 unaffected no matter what the parts add up to — while the dashed connector
-steps over the whole group to the next real column. Name the parent (`of`); the
+steps over the whole group to the next real column, and a detail's number
+stands on the side of it where it is not struck. Name the parent (`of`); the
 engine never guesses it. If the parts don't sum to the parent, you get exactly
 the bars you typed — nothing is reconciled behind your back.
 
@@ -560,7 +561,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   move out of each other's way where the frame has room (the lower line's number goes under its own point, and
   above the stack only where there is no room below; so does a number that would stand on another line's marker;
   a pack of close lines is numbered under the pack, in the order of the lines; where the points of a line chart stand closer than a
-  number is wide, a number steps under its point or over its neighbours where a clear spot is near; a combo's numbers of close lines are kept
+  number is wide, a number steps under its point or over its neighbours where a clear spot is near, as does one at a dip
+  that its own line would strike; a combo's numbers of close lines are kept
   apart the same way, and one that no clear spot holds is left out),
   and one is left out only where it would stand outside
   the chart; in a very small frame, such as 120x90, they can still overlap), Series labels, Column totals, **Grand total** (one label at the top-right of
@@ -791,7 +793,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   put them all on one.
 - **Radial bar chart** (`radar.bars`): a circular bar chart / Nightingale rose —
   each category is an equal-angle wedge whose radius encodes its value; multiple
-  series stack outward.
+  series stack outward. A ring's number stands beside 12 o'clock, on the side no bar covers; where bars cover both sides it has a plate.
 - **Stacked radar** (`radar.stacked`): series stack cumulatively along each
   spoke as nested filled bands (part-to-whole across dimensions).
 - **Variable-radius pie** (`pie.variableRadius`, or a `Radius` datasheet row):

@@ -16,7 +16,7 @@ import {
 import { seriesColor } from "../style";
 import type { LayoutResult } from "./column";
 import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS } from "./frame";
-import { lerpColor, zoneFill } from "../color";
+import { contrastRatio, lerpColor, zoneFill } from "../color";
 import { maxOf, minOf, pushAll } from "../agg";
 
 /** A plot rectangle in points — the shape `fitPlot` returns. */
@@ -885,6 +885,15 @@ function taskLabelNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   return nodes;
 }
 
+/** The ink of a bar's label: the bar's own, the done part's where it stands on that alone, else the one that reads on both. */
+function labelInk(bar: string, done: string, doneTo: number, x: number, w: number): string {
+  if (x >= doneTo) return contrastInk(bar);
+  if (x + w <= doneTo) return contrastInk(done);
+  const worst = (ink: string) => Math.min(contrastRatio(ink, bar), contrastRatio(ink, done));
+  const [a, b] = [contrastInk(bar), contrastInk(done)];
+  return worst(b) > worst(a) ? b : a;
+}
+
 /** A task's marks on the timeline: the baseline ghost, the bar with its progress fill and span label, and the milestone. */
 function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const { rows, geo, scale, spanLabel, critical, style, decor } = env;
@@ -937,6 +946,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
     // what it promises. Blending toward the text ink darkens it on a light
     // canvas and brightens it on a dark one, always in the bar's own hue.
     const pct = rows.completes[c];
+    const doneFill = lerpColor(barFill, style.text, 0.35);
     if (pct != null && pct > 0) {
       nodes.push({
         kind: "rect",
@@ -944,7 +954,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
         y: cy - barH / 2,
         w: bw * pct,
         h: barH,
-        fill: lerpColor(barFill, style.text, 0.35),
+        fill: doneFill,
         name: `progress-${c}`,
       });
     }
@@ -957,6 +967,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
       const left = onBar ? Math.max(0, dot.from - bx) : bw;
       const right = onBar ? Math.max(0, bx + bw - dot.to) : 0;
       const free = left >= right ? { x: bx, w: left } : { x: bx + bw - right, w: right };
+      const labelW = textWidth(label, smallRowFs);
       if (free.w >= textWidth(label, style.fontSize * 0.9) + 4 && smallRowFs > 0) {
         nodes.push({
           kind: "text",
@@ -966,9 +977,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
           h: rowFs * 1.4,
           text: label,
           fontSize: smallRowFs,
-          // Ink chosen for the bar it sits on, like every other in-shape
-          // label: white vanished on a light palette colour.
-          color: contrastInk(barFill),
+          color: labelInk(barFill, doneFill, bx + bw * (pct ?? 0), free.x + (free.w - labelW) / 2, labelW),
           align: "center",
           valign: "middle",
           name: `bar-label-${c}`,
