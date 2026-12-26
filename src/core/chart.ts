@@ -703,7 +703,7 @@ const authoredAxis = (v: unknown): "x" | "y" | undefined => (v === "x" || v === 
  * indexes: `"palette": "Blues"` (the pane's own preset name) painted the series
  * "B", "l", "u", and `"#1c5cab"` (one brand colour) painted them "#", "1", "c".
  */
-function dropPaletteThatIsNoList(style: Partial<ChartStyle> | undefined): Partial<ChartStyle> | undefined {
+export function dropPaletteThatIsNoList(style: Partial<ChartStyle> | undefined): Partial<ChartStyle> | undefined {
   if (!style || typeof style !== "object" || !("palette" in style)) return style;
   const pal = style.palette;
   // An entry that is no colour (`""`, `"notacolor"`, a number) takes the default

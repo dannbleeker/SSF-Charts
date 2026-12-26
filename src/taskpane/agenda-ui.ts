@@ -6,7 +6,9 @@
  * host renderer); `agendaChapters` is exported so that handler can reuse it.
  */
 import { AGENDA_MAX_CHAPTERS, buildAgendaScene } from "../core/agenda";
+import type { Scene } from "../core/scene";
 import { sceneToSvg } from "../render/svg";
+import { mergedStyle } from "./pane-state";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -28,17 +30,24 @@ export function agendaDroppedCount(): number {
   return Math.max(0, agendaLines().length - AGENDA_MAX_CHAPTERS);
 }
 
+/** The agenda slide for chapter `highlight`, in the colours the pane's charts are using (a chart on a dark deck is not drawn in black ink). */
+export function agendaSlide(chapters: string[], highlight: number): Scene {
+  return buildAgendaScene(chapters, { highlight, style: mergedStyle() });
+}
+
 /** Repaint the agenda preview (the first chapter highlighted), or clear it. */
 export function renderAgendaPreview(): void {
   const chapters = agendaChapters();
   const host = $("agenda-preview");
   host.innerHTML = chapters.length
-    ? sceneToSvg(buildAgendaScene(chapters, { highlight: 0 }), { background: "#ffffff" })
+    ? sceneToSvg(agendaSlide(chapters, 0), { background: mergedStyle()?.background ?? "#ffffff" })
     : "";
 }
 
 /** Wire the live preview to the chapters textarea and paint the initial state. */
 export function wireAgendaPreview(): void {
   $("agenda-chapters").addEventListener("input", renderAgendaPreview);
+  // A style is imported or loaded on other tabs: the preview is repainted when one is opened.
+  document.querySelectorAll(".tabs .tab").forEach((tab) => tab.addEventListener("click", renderAgendaPreview));
   renderAgendaPreview();
 }

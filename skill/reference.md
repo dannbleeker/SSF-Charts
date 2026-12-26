@@ -539,7 +539,7 @@ geometry (each wedge is a custom-geometry polygon sampled from the same polar
 maths as the preview; the OOXML pie preset is not used, so a wedge has no
 adjustment handles). The slide takes the chart's own `style.background`
 (white by default, and white for a background that draws nothing — `transparent`,
-`rgba(0,0,0,0)`, `#0000` — or that cannot be read; an agenda is always white), so
+`rgba(0,0,0,0)`, `#0000` — or that cannot be read; an agenda reads `text`, `mutedText`, `gridline`, `background` and `palette` of the same `style`), so
 a dark-styled config stays readable.
 `scripts/render-svg.mjs` emits SVGs for fast visual QA, on the chart's own
 `style.background` too. Both accept an

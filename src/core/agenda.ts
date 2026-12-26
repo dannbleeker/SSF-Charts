@@ -1,8 +1,10 @@
+import type { ChartStyle } from "./types";
 import type { Scene, SceneNode } from "./scene";
 import { finiteNodes, textWidth } from "./scene";
 import { clipToWidth } from "./elements";
-import { clampDim } from "./chart";
-import { DEFAULT_STYLE } from "./style";
+import { clampDim, dropPaletteThatIsNoList } from "./chart";
+import { zoneFill } from "./color";
+import { resolveStyle } from "./style";
 
 /** Standard 16:9 slide in points. */
 export const SLIDE = { width: 960, height: 540 };
@@ -22,6 +24,11 @@ export interface AgendaOptions {
   highlight?: number;
   width?: number;
   height?: number;
+  /**
+   * The slide's colours, for an agenda on a dark or branded deck: `text`, `mutedText`, `gridline`, `background` and
+   * `palette` as in a chart's style, read as a chart reads them. Without it the agenda is drawn for a white slide.
+   */
+  style?: Partial<ChartStyle>;
 }
 
 /**
@@ -51,7 +58,8 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
   const width = clampDim(opts.width, SLIDE.width);
   const height = clampDim(opts.height, SLIDE.height);
   const highlight = opts.highlight ?? -1;
-  const s = DEFAULT_STYLE;
+  // As `buildChart` reads a caller's style: the palette that is no list is dropped, and the rest is laid over the defaults.
+  const s = resolveStyle(dropPaletteThatIsNoList(opts.style));
   const accent = s.palette[0];
 
   const marginX = width * 0.09;
@@ -125,7 +133,8 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
         y: y - rowH * 0.12,
         w: width - marginX * 2 + 20,
         h: rowH * 0.9,
-        fill: "#eaf2fc",
+        // Pale on a light slide (the literal, as it always was), a faint lift off a dark one.
+        fill: zoneFill(s.background, "#eaf2fc"),
         name: `agenda-hl-${i}`,
       });
     }

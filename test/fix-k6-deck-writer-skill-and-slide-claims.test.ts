@@ -152,8 +152,13 @@ describe("r3-29 / r3-27 — an agenda is not a chart", () => {
     const input = writeJson(dir, "agenda.json", [
       { kind: "agenda", chapters: ["Context", "Findings", "Recommendation"], highlight: 1 },
       chart,
-      // The deck-wide dark style copied onto an agenda, which takes no style.
-      { kind: "agenda", chapters: ["A", "B"], highlight: 0, style: { background: "#111111" } },
+      // The deck-wide dark style copied onto an agenda: it takes the colours, as a chart does.
+      {
+        kind: "agenda",
+        chapters: ["A", "B"],
+        highlight: 0,
+        style: { background: "#111111", text: "#f2f2f2", mutedText: "#b8b8c0" },
+      },
       // `render: "image"` is for dense charts; an agenda is a handful of text boxes.
       { kind: "agenda", chapters: ["A", "B"], highlight: 0, render: "image" },
     ]);
@@ -184,10 +189,11 @@ describe("r3-29 / r3-27 — an agenda is not a chart", () => {
     expect(JSON.stringify(all)).not.toContain("agenda");
   });
 
-  it("paints the agenda on white whatever style.background it was given", async () => {
-    // `buildAgendaScene` takes no style and inks #0b0b0b / #52514E; a #111111
-    // slide under it is near-black text on near-black.
-    expect(bgOf(await slideXmlOf(zip, 3))).toContain('val="FFFFFF"');
+  it("paints the agenda on its style.background, in the style's ink", async () => {
+    expect(bgOf(await slideXmlOf(zip, 3))).toContain('val="111111"');
+    const xml = await slideXmlOf(zip, 3);
+    expect(xml).toContain('val="F2F2F2"');
+    expect(xml).not.toContain('val="0B0B0B"');
   });
 
   it("draws an agenda as native shapes even when asked for an image", async () => {
@@ -301,7 +307,7 @@ describe("r3-72 / r3-57 — the SVG preview is drawn on the chart's own backgrou
     expect(canvasRect(svg("01-dark-deck.svg"))).toBe("#111111");
     expect(canvasRect(svg("02-only-bg.svg"))).toBe("#111111");
     expect(canvasRect(svg("03-plain.svg")), "a chart with no background lost its white").toBe("#ffffff");
-    expect(canvasRect(svg("04-agenda.svg")), "an agenda takes no style").toBe("#ffffff");
+    expect(canvasRect(svg("04-agenda.svg")), "an agenda takes the style's canvas").toBe("#111111");
   });
 });
 

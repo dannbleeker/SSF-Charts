@@ -1091,7 +1091,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   no label, value or delta (spaces count as empty), or a table whose every cell is blank gets
   *Nothing inserted — the … is empty, so there is nothing to draw.* in place of a green "Done.".
 - **Agenda** — inserts one chapter slide per line, each highlighting its own
-  chapter. If the host refuses part-way, the pane takes back the slides that run
+  chapter, in the text, muted-text, gridline and palette colours the pane's charts are using (so on a dark deck, with a dark style imported or loaded, it is drawn light on dark; the preview shows that background; the skill's agenda config takes the same `style`). If the host refuses part-way, the pane takes back the slides that run
   had already added and leaves yours alone; when some cannot be removed the note
   says how many slides were already added, so a retry does not double them. A Stop part-way does the same and
   says the slides it had added were removed, or how many may still be in the deck. An agenda holds

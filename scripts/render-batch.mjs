@@ -418,10 +418,9 @@ function tilemapProblem(cfg) {
  * from, so it has to show what the deck shows. `sceneToSvg` falls back to white
  * itself for a paint it cannot read.
  *
- * An agenda is drawn on white whatever it is given: `buildAgendaScene` takes no
- * style and inks a fixed palette for a white canvas, and the .pptx paints it so.
+ * An agenda reads the same `style` (text, mutedText, gridline, background, palette) and is painted on its background.
  */
-const backgroundFor = (cfg) => (isAgenda(cfg) ? "#ffffff" : (cfg?.style?.background ?? "#ffffff"));
+const backgroundFor = (cfg) => cfg?.style?.background ?? "#ffffff";
 
 /**
  * The most ONE preview may draw: 50,000 shapes, about 6 MB of SVG. render-pptx.mjs refuses a chart at once past its own
@@ -480,6 +479,7 @@ function agendaScene(cfg) {
   if (lost) throw new Error(lost);
   return buildAgendaScene(chapters, {
     highlight: cfg.highlight,
+    style: cfg.style,
     // An object or a list is no text: drawn blank, as a chart's title is (`textProblem` names it), not as "[object Object]".
     title: cfg.title !== null && typeof cfg.title === "object" ? "" : cfg.title,
     width: cfg.width,

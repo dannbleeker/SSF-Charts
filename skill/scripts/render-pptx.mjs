@@ -595,6 +595,7 @@ function agendaScene(cfg) {
   if (lost) throw new Error(lost);
   return buildAgendaScene(chapters, {
     highlight: cfg.highlight,
+    style: cfg.style,
     // An object or a list is no text: drawn blank, as a chart's title is (`textProblem` names it), not as "[object Object]".
     title: cfg.title !== null && typeof cfg.title === "object" ? "" : cfg.title,
     width: cfg.width,
@@ -702,12 +703,7 @@ for (let i = 0; i < configs.length; i++) {
     // invisible charts that opens cleanly and validates. The SVG renderer has
     // always fallen back to white here, so the two sinks disagreed. `hexOr` reads
     // a zero-alpha paint (`rgba(0,0,0,0)`, `#0000`, …) the same way.
-    //
-    // NOT AN AGENDA'S `style.background`. `buildAgendaScene` takes no style: it
-    // inks the slide #0b0b0b / #52514E whatever the config says, and the SVG
-    // previews draw it on white. A deck-wide dark `style.background` copied onto
-    // an agenda therefore made a #111111 slide under near-black text.
-    const bgHex = hexOr(agenda ? undefined : cfg?.style?.background, "#ffffff");
+    const bgHex = hexOr(cfg?.style?.background, "#ffffff");
     slide.background = { color: bgHex };
     // Centre the scene on the slide. Computed once, for both branches below and
     // for the origin tag: the frame origin the pane will anchor an edit to has to
