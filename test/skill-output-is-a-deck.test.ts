@@ -11,6 +11,6 @@ it("render-pptx given two config files refuses, and leaves the second as it was"
   for (const f of [a, b]) writeFileSync(f, config);
   const r = spawnSync(process.execPath, ["skill/scripts/render-pptx.mjs", a, b], { encoding: "utf8" });
   expect(r.status).not.toBe(0);
-  expect(r.stderr).toContain("the output must be a .pptx file");
+  expect(r.stderr).toContain("is a file that exists and is no .pptx");
   expect(readFileSync(b, "utf8")).toBe(config);
 });

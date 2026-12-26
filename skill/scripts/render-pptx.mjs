@@ -8,7 +8,7 @@
  * charts.json holds one ChartConfig or an array (one chart per slide).
  * Requires: `npm install` in the skill's folder (its package.json lists pptxgenjs and jszip).
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 // Pure paint + node mapping (split out so it is unit-testable and measurable —
@@ -200,8 +200,8 @@ if (samePath(input, output)) {
   process.exit(1);
 }
 // Two config files by mistake, or a glob: the second was overwritten with a deck.
-if (!/\.pptx$/i.test(output)) {
-  console.error(`the output must be a .pptx file (got ${plain(output)}): node scripts/render-pptx.mjs charts.json deck.pptx`);
+if (!/\.pptx$/i.test(output) && statSync(output, { throwIfNoEntry: false })?.isFile()) {
+  console.error(`the output (${plain(output)}) is a file that exists and is no .pptx, which would be overwritten — name another file: node scripts/render-pptx.mjs charts.json deck.pptx`);
   process.exit(2);
 }
 

@@ -48,7 +48,7 @@ Rounds 53 to 87 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 85:** 8 bugs, 1 low security finding and 8 nits, merged in #764. The most visible: a crowded axis names every so many columns whatever its names are (`thinsOut`), and a stacked waterfall has a legend (`waterfallFrame`).
 - **Round 86:** 9 bugs, 1 low security finding and 13 nits, merged in #765. The most visible: a value line's number leaves a column that is under it (`settleValueLineLabels`), and a quadrant's name a bubble (`settleQuadrantNames`).
 - **Round 87:** 7 bugs, 1 low security finding and 10 nits, merged in #766. The most visible: Same scale on clustered-stacked charts (`dataExtent`), and a field of the wrong kind in stored settings is left out (`knownStyle`, `singleValues`).
-- **Round 88:** 6 bugs, 2 low security findings and 10 nits, on `claude/hunt-88`. An object of settings is read to its first 200 fields (`fewFields` in `chart.ts`); the deck script fits a chart to the slide (`fitToSlide`) and writes only to a `.pptx`.
+- **Round 88:** 6 bugs, 2 low security findings and 10 nits, on `claude/hunt-88`. An object of settings is read to its first 200 fields (`fewFields` in `chart.ts`); the deck script fits a chart to the slide (`fitToSlide`) and does not write over a file that is no `.pptx`.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open
