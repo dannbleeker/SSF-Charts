@@ -292,8 +292,7 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   const { cfg, style, H, stacked, centers, slotLen, fs } = d;
   const label = d.labelFor(b.isTotal, c, seg.value, seg.series);
   if (!label) return null; // an empty `labelContent` list prints nothing
-  // A point on either side: the measured width is the glyphs' advance, and their ink is a little less.
-  const wide = (f: number) => textWidth(label, f, b.isTotal) - 2;
+  const wide = (f: number) => textWidth(label, f, b.isTotal);
   // A segment of a stacked bar has nowhere but its own place for its number, so that one is made smaller to fit the bar.
   let labelFs = d.labelFs;
   if (!H && stacked && !b.isTotal) while (labelFs > MIN_LABEL_FS && wide(labelFs) > r0.w) labelFs -= 0.5;

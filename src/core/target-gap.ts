@@ -135,7 +135,7 @@ export function clearTargetGap(
     if (!overlaps(ink, gap)) continue;
     const bar = bars.find((b) => b.name === n.name?.replace("label", "bar"));
     const [before, after] = bar ? [gap[at] - bar[at], end(bar) - end(gap)] : [0, 0];
-    const fits = bar && (horizontal || ink.w <= bar.w + 2) && Math.max(before, after) >= ink[size];
+    const fits = bar && (horizontal || ink.w <= bar.w) && Math.max(before, after) >= ink[size];
     if (bar && fits) {
       const middle = before > after ? bar[at] + before / 2 : end(bar) - after / 2;
       n[at] += middle - ink[size] / 2 - ink[at];
