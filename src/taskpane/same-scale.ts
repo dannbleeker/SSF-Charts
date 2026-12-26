@@ -438,7 +438,7 @@ export const doSameScale = (scope: "deck" | "selection" = "deck") => inWriteTurn
  * The sentence for the charts whose settings the settle could not confirm (`unknown-shape`: the host would not show the
  * slide, or would not give a shape's box, or the new shape's id was never read back). They were rescaled and are
  * most likely fine, so this is not the "no longer editable" sentence; it counts them, which nothing else did, and says
- * how to check one. The pane's own chart, when it was one of them, is already said (`paneLostTrack`) and not counted again.
+ * how to check one. The pane's own chart, when it was one of them, is already said (`paneLostSentence`) and not counted again.
  */
 function unconfirmedSentence(applied: { lost?: string }[], paneOwnSaid: boolean): string {
   const n = applied.filter((x) => x.lost === "unknown-shape").length - (paneOwnSaid ? 1 : 0);
@@ -467,6 +467,8 @@ async function updateOneByOne(
   const unconfirmed: number[] = [];
   const settingsGone: number[] = [];
   let firstFailure: unknown;
+  /** A chart the host refused, named by `onFailed`: a run that was stopped after it ends on the note that says both. */
+  let refused = false;
   let landed = 0;
   let stopped = false;
   for (const [k, item] of items.entries()) {
@@ -495,10 +497,11 @@ async function updateOneByOne(
       // back with its old target, as in a batch, so `missed` does not count it a second time. Any other throw is a chart nobody
       // named: left out of the targets, so the note counts it as missed instead of applied.
       if (isStopped(err)) stopped = true;
+      else if (named) refused = true;
       if (isStopped(err) || named) targets.push(item.target);
     }
   }
-  if (!landed && firstFailure !== undefined) throw firstFailure;
+  if (!landed && firstFailure !== undefined && !(stopped && refused)) throw firstFailure;
   Object.defineProperty(targets, "perItem", { value: perItem });
   Object.defineProperty(targets, "unconfirmed", { value: unconfirmed });
   Object.defineProperty(targets, "settingsGone", { value: settingsGone });
@@ -662,8 +665,8 @@ function saySameScaleApplied(
     rescued: rescued
       ? tn(
           rescued,
-          '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back.',
-          '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
+          '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back in the desktop app.',
+          '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back in the desktop app.',
           { n: rescued },
         )
       : "",

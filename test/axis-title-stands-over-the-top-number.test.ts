@@ -37,4 +37,43 @@ describe("the value axis's title", () => {
           expect(inkOf(unit).y1, at).toBeLessThan(Math.min(...ticks.map((t) => inkOf(t).y0)));
         }
   });
+
+  it("is drawn whole where it has two lines, in the room the plot gives up for it", () => {
+    const nodes = buildChart({
+      kind: "clustered",
+      title: "Sales",
+      width: 480,
+      height: 300,
+      valueAxisTitle: "Revenue\nEURm",
+      data: { categories: ["Q1", "Q2"], series: [{ name: "A", values: [120, 170] }] },
+      decorations: { valueAxis: true, categoryAxis: true },
+      style: { fontSize: 12 },
+    } as ChartConfig).nodes.filter((n): n is TextNode => n.kind === "text");
+    const unit = nodes.find((n) => n.name === "value-axis-title");
+    expect(unit?.text).toBe("Revenue\nEURm");
+    const ticks = nodes.filter((n) => n.name === "value-axis");
+    expect(inkOf(unit!).y1).toBeLessThan(Math.min(...ticks.map((t) => inkOf(t).y0)));
+  });
+
+  it("is clear of the legend of a sideways chart, which starts past it", () => {
+    for (const kind of ["clustered", "stacked", "line", "mekko"] as ChartKind[])
+      for (const valueAxis of [true, false]) {
+        const { nodes } = buildChart({
+          kind,
+          horizontal: true,
+          width: 480,
+          height: 300,
+          valueAxisTitle: "EURm",
+          data: {
+            categories: ["Q1", "Q2"],
+            series: ["Product", "Services"].map((name) => ({ name, values: [120, 170] })),
+          },
+          decorations: { valueAxis, categoryAxis: true, seriesLabels: true },
+        } as ChartConfig);
+        const unit = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "value-axis-title")!;
+        const chips = nodes.filter((n) => /^legend-/.test(n.name ?? "") && "x" in n);
+        expect(chips.length, kind).toBeGreaterThan(0);
+        for (const c of chips) if ("x" in c) expect(c.x, kind).toBeGreaterThan(inkOf(unit).x1);
+      }
+  });
 });

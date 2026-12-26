@@ -279,11 +279,16 @@ function segmentLabelNode(
   r: { x: number; y: number; w: number; h: number },
   fill: string,
 ): SceneNode | null {
-  const { cfg, style, H, stacked, centers, slotLen, fs, labelFs } = d;
+  const { cfg, style, H, stacked, centers, slotLen, fs } = d;
   const label = d.labelFor(b.isTotal, c, seg.value, seg.series);
   if (!label) return null; // an empty `labelContent` list prints nothing
-  const along = H ? r.w : r.h;
-  const fits = H ? along >= textWidth(label, labelFs) + 2 : along >= labelFs * 1.25;
+  // A point on either side: the measured width is the glyphs' advance, and their ink is a little less.
+  const wide = (f: number) => textWidth(label, f, b.isTotal) - 2;
+  // A segment of a stacked bar has nowhere but its own place for its number, so that one is made smaller to fit the bar.
+  let labelFs = d.labelFs;
+  if (!H && stacked && !b.isTotal) while (labelFs > MIN_LABEL_FS && wide(labelFs) > r.w) labelFs -= 0.5;
+  // Upright it has to fit the bar's width too: what runs past the bar is in the bar's ink, white on a white slide.
+  const fits = H ? r.w >= textWidth(label, labelFs) + 2 : r.h >= labelFs * 1.25 && wide(labelFs) <= r.w;
   // `labelFs` is 0 when the row is too thin for a legible label — the same
   // "no room" answer the other fits give, and what keeps a zero-size font
   // (which OOXML rejects) out of the scene.

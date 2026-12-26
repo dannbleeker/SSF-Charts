@@ -101,9 +101,10 @@ PowerPoint. Every live result so far comes from one test browser, one account an
 - A Pareto's first line marker and its "48%" sit on the first bar's own number when that bar's share is near half of the value axis. A value
   axis that ends at the total would start the line at the bar's top, as textbooks draw it, and lower every bar. Recommended after launch.
 
-**28. The value-axis unit.** When the band above the plot cannot hold the title, the unit and the top tick, something has to give. The unit
-is cut at 40% of the width and yields to the title. The alternatives are the end of the axis, inside the top tick, or a gutter of its
-own, and each redesigns every chart. It is the largest family left in `test/overlap-budget.test.ts`, and one overlap in the showcase.
+**28. The value-axis unit.** Since round 82 the plot gives the unit a line of its own over the top number, while the plot keeps half the
+chart's height. What is left is charts too low for that, and long units: the unit is cut at 40% of the width and yields to the title. The
+alternatives are the end of the axis, inside the top tick, or a gutter of its own, and each redesigns every chart. It is still the
+largest family in `test/overlap-budget.test.ts`, with none left in the showcase.
 
 **29. Issue #723.** Closing it is the owner's.
 

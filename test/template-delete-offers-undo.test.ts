@@ -62,6 +62,16 @@ describe("Undo after Delete template", () => {
     expect(note()).toBe("Restored template “Revenue”.");
   });
 
+  it("leaves a template another pane saved under the name since as it is", async () => {
+    await boot();
+    const all = JSON.parse(window.localStorage.getItem(TKEY)!);
+    window.localStorage.setItem(TKEY, JSON.stringify({ ...all, Revenue: { ...all.Margin, title: "Theirs" } }));
+    $("template-undo").click();
+    expect(JSON.parse(window.localStorage.getItem(TKEY)!).Revenue.title).toBe("Theirs");
+    expect(row().hidden).toBe(true);
+    expect(note()).toBe("A template named “Revenue” was saved after the delete, so it was left as it is.");
+  });
+
   it("is a keyboard path: focus on the button leaves for the picker when the offer ends", async () => {
     await boot();
     $("template-undo").focus();

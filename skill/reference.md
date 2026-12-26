@@ -202,7 +202,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 | Row name | Effect |
 |---|---|
 | `100%=` | per-category denominator for `stacked100` (columns can stay short of 100%) |
-| `X extent` | Mekko-with-units: explicit column widths |
+| `X extent` | Mekko-with-units: explicit column widths; a column whose width is blank or 0 is not drawn |
 | `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area (a negative `Size` draws as an outline at the size of its magnitude), point colouring (1..k) |
 | `Color` | scatter/bubble: numeric third variable on a sequential colour ramp (with a gradient legend); supersedes `Group` colouring |
 | `X line`, `Y line` | scatter partition lines at those values |
@@ -550,7 +550,7 @@ since it would highlight nothing. A chapter is text or a number; an object (`{"t
 Both print, per chart, a note on stderr counting the value cells the engine read as blank ("35%", "1,234", an object; `null` is a deliberate
 blank and is not counted) and quoting the first with its place, and refuse a chart none of whose values can be read, and a gantt
 with no `Start`, `End` or `Milestone` row or no readable date in them. Both take the output as the second word, never a flag (`c.json deck.pptx`, not
-`c.json -o deck.pptx`), and refuse one that starts with `-` or is the input file.
+`c.json -o deck.pptx`), and refuse one that starts with `-` (unless `--` stands before it) or is the input file.
 They also say, once per chart, which text field is an object or a list (title, footnote, axis title, category names, series names): it is drawn blank, never as "[object Object]".
 
 Each chart lands as **one grouped object carrying its own config**, so a deck

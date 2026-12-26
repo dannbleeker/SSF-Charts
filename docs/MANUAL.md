@@ -115,11 +115,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    below the point of being readable, so it goes underneath instead. Your
    deck's real slide size is read from PowerPoint on every insert, not assumed,
    so both cases come out right — including after you change the slide size
-   with the pane still open. (On PowerPoint 1.8 and 1.9 that read opens the exported
-   slide; only the start of the exported file's presentation part is inflated, and a deck whose
-   part shows no slide size in its first 1 MiB, against a few KB in a real deck, is not
-   read: the last size read stands. Neither is a size outside what PowerPoint itself allows,
-   1 to 56 inches on a side.)
+   with the pane still open.
 
    A slide with room in neither direction falls back to a small cascading
    offset, so the chart lands somewhere you can see and drag rather than off
@@ -251,7 +247,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Clustered | side-by-side comparison | bar styles: plain bars, lollipop (stem + dot), dot plot, or a two-series dumbbell range |
 | 100% | share of total | `100%=` row lets columns fall short of 100% |
 | Waterfall | bridges (EBITDA, headcount) | values are deltas; type `e` in a cell for a computed total (in the first column there is nothing to sum, so a value typed there is the opening level, drawn as a total column of that value, which the pane keeps while you edit the value and drops when another column becomes the first (a column added or deleted at the start, Transpose, or a paste that brings another first category) and while the cell is blank; a bare `e` is an empty total); multiple series stack, gains up and losses down from where the column starts |
-| Mekko | two-dimensional composition | width ∝ column total; `X extent` row for explicit widths; only positive cells are drawn: a negative or blank cell draws no segment, and the column totals, percentages and widths are of the positive cells only |
+| Mekko | two-dimensional composition | width ∝ column total; `X extent` row for explicit widths (a column whose width is blank or 0 is not drawn); only positive cells are drawn: a negative or blank cell draws no segment, and the column totals, percentages and widths are of the positive cells only |
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
 | Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale |
@@ -609,7 +605,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   Where a column between the CAGR arrow's two ends stands taller than they do, the plot gives up the room the arrow needs to pass
   over it (at most a fifth of the chart's height). A chart whose axis maximum is set, by you or by Same scale, keeps its plot, so its columns still compare
   with the others'; the row over the plot that the arrow stands in is kept there even when no arrow can be drawn.
-  The CAGR arrow's "p.a." is per year. When every category is a plain calendar
+  The CAGR arrow's caption takes the nearest free place along the arrow, clear of other text, the columns and the value lines.
+  Its "p.a." is per year. When every category is a plain calendar
   year (1800 to 2200, rising: 2018, 2020, 2025) it divides by the difference of
   the two years. On a line chart whose categories are dates it divides by the
   calendar time between them (2019-01-01 to 2020-01-01 is exactly one year) when
@@ -692,7 +689,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
 - **Explode slices** (pie/doughnut): the slices' numbers, counted from 1, separated by commas, semicolons or spaces (`1, 3`).
 - **Stepped line/area** (`decorations.stepped`: `"before"`, `"after"` or `"center"`): draws a
   staircase instead of sloped segments — good for rates that hold then jump.
-- **Area with negatives**: area charts now stack positives above the zero
+- **Area with negatives**: area charts stack positives above the zero
   line and negatives below it, so P&L-style series that go negative dip
   under the baseline instead of being clamped to zero.
 - **Scatter trajectory** (`decorations.trajectory`): connects scatter/bubble points in
@@ -745,7 +742,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   region from a multi-series datasheet. The series legend under the grid wraps
   onto more rows when the names do not fit one, and is left out when the room
   for it would cost the tiles their bars.
-- **100% charts with negatives**: `stacked100` now shows negative segments
+- **100% charts with negatives**: `stacked100` shows negative segments
   below the zero line instead of clamping them away.
 - **Semi-circle gauge** (`doughnut` + `pie.semi`): a half-doughnut scorecard. When
   it has slice labels, the arc starts below a band tall enough for a full-size
@@ -1020,7 +1017,8 @@ would be cut, the strip beside a sideways bar and a heatmap's row-total strip
 widen for the longest total, and the last tick of a sideways axis or of a
 scatter's x axis moves onto the chart by exactly the part that hung off it.
 Where even that cannot hold the number it shrinks toward 5pt, and below that it
-is not drawn. A chart whose numbers already fit keeps the plot it had.
+is not drawn. In a waterfall whose bars are narrower than their numbers, the numbers
+stand over the bars; a stacked bar's segments print theirs smaller. A chart whose numbers already fit keeps the plot it had.
 
 **A number is never cut with an ellipsis, wherever it is clipped.** The walk that
 shortens a label to its room (`ellipsize` in `scene.ts`, behind `clipToWidth` and
@@ -1127,7 +1125,8 @@ costs are real and worth reading before you tick it:
 
 - The chart is **not editable** in PowerPoint. **Explode to native shapes**
   (⋯ menu) turns it back — it reads the config off the picture and re-draws the
-  real shapes in place, so nothing is lost, but it is a manual step.
+  real shapes in place, so nothing is lost, but it is a manual step. PowerPoint on the web cannot draw a chart of
+  more than 105 shapes, so there such a chart stays a picture: explode it in the desktop app.
   If PowerPoint will not say whether the selected chart is a picture, Explode changes nothing and asks you to try again
   (guessing wrong on a native chart would draw a second copy beside it).
 - It ignores the deck theme and blurs when rescaled (it is rasterised at 2×).
@@ -1608,8 +1607,8 @@ numbers Excel stores:
 
 - **Text length** — every text on a chart (title, footnote, value-axis title,
   category and series names, the "Other" and "Cumulative %" labels, callout and band text, quadrant
-  corners, extra legend entries, the number suffix) holds at most **2,000
-  characters**. Text past that is cut and ends in `…`. Nothing a person writes
+  corners, extra legend entries) holds at most **2,000
+  characters**, and the number suffix, which is printed on every number, 60. Text past that is cut and ends in `…`. Nothing a person writes
   for a slide comes near it; it exists so that a pasted document in a cell
   cannot make a chart take seconds to draw.
 - **Line breaks in a title or footnote** — an Alt+Enter line break in the

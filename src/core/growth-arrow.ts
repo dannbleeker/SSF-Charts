@@ -135,6 +135,8 @@ export function settleGrowthCaption(nodes: readonly SceneNode[], canvasW: number
       for (const y of [home.y, yAt(cx) - gap - home.h, home.y - home.h, yAt(cx) + gap]) {
         const at = { x: cx - home.w / 2, y, w: home.w, h: home.h };
         if (at.x < 0 || at.y < 0 || at.x + at.w > canvasW || at.y + at.h > canvasH) continue;
+        // Past the arrow's end it reads as a number of the column it stands at.
+        if (at.x + at.w < lo || at.x > hi) continue;
         const pad = { x: at.x - 1, y: at.y - 1, w: at.w + 2, h: at.h + 2 };
         if (taken.some(at, (b) => overlaps(at, b)) || segmentHitsBox(arrow.x1, arrow.y1, arrow.x2, arrow.y2, pad))
           continue;

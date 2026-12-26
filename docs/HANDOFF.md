@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 81 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759 and #760; this page came on #731). Round 82, a bug hunt and security review, comes on `claude/hunt-82`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 82 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760 and #761; this page came on #731). Round 83, a bug hunt and security review, comes on `claude/hunt-83`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -42,7 +42,8 @@ Rounds 53 to 81 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 79:** 5 small bugs, 1 low security finding and 5 nits, merged in #758. The most visible: the growth arrow no longer runs through the marks at its own ends.
 - **Round 80:** 3 small bugs, no security finding and 4 nits, merged in #759. The growth arrow now follows one rule (`src/core/growth-arrow.ts`): it passes over everything drawn between its ends.
 - **Round 81:** 10 small bugs, no security finding and 12 nits, merged in #760. The growth arrow is placed after the labels have settled, and the gap labels of a waterfall with a target stand clear (`src/core/target-gap.ts`).
-- **Round 82:** 7 small bugs, 1 low security finding and 6 nits, on `claude/hunt-82`. The most visible: the axis title stands on a line of its own over the top number.
+- **Round 82:** 7 small bugs, 1 low security finding and 6 nits, merged in #761. The most visible: the axis title stands on a line of its own over the top number.
+- **Round 83:** 11 bugs, 1 low security finding and 12 nits, on `claude/hunt-83`. The most visible: a waterfall's number wider than its bar stands over the bar (`segmentLabelNode`).
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

@@ -17,6 +17,7 @@ import {
   legendLabelsFor,
   onCanvas,
   printsOnTitle,
+  sidewaysLegendX,
   titleHeight,
   type Frame,
   type ValueScale,
@@ -197,7 +198,7 @@ export function horizontalChrome(
   if (decor.seriesLabels && legendLabelsFor(cfg, decor).length > 1 && horizontalLegendFits(cfg, style, decor)) {
     pushAll(
       nodes,
-      legendRow(cfg, style, frame.x, titleHeight(cfg, style) + 2, {
+      legendRow(cfg, style, sidewaysLegendX(cfg, style, frame.x), titleHeight(cfg, style) + 2, {
         maxX: cfg.width - 4,
         entries: legendEntriesFor(cfg, style, decor),
       }),

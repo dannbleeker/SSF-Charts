@@ -943,13 +943,17 @@ export function titleHeight(cfg: ChartConfig, style: ChartStyle): number {
 /** How far over the plot's top edge the axis title's box starts, in font sizes: a line of its own, clear of the top number. */
 const UNIT_LEAD = 2.1;
 
+/** How much taller the axis title's box is than one of a single line. */
+const unitRise = (cfg: ChartConfig, style: ChartStyle) =>
+  extraLinesHeight(lineCount(cfg.valueAxisTitle), style.fontSize * 0.95);
+
 /**
  * What the plot gives up, past the `above` points it already has over it, so the value axis's title stands over the top number and
  * not on it. Nothing where that would leave less than half the chart for the plot.
  */
 function unitRoom(cfg: ChartConfig, style: ChartStyle, decor: Decorations, above: number, plotH: number): number {
   if (!cfg.valueAxisTitle || !decor.valueAxis) return 0;
-  const want = Math.max(0, style.fontSize * UNIT_LEAD - above);
+  const want = Math.max(0, style.fontSize * UNIT_LEAD + unitRise(cfg, style) - above);
   return plotH - want >= cfg.height / 2 ? want : 0;
 }
 
@@ -1431,6 +1435,13 @@ export function computeFrame(
   return { frame, res: { titleH, totalsH, categoryAxisH, valueAxisW, seriesLabelsW, varianceH } };
 }
 
+/** Where a sideways chart's legend starts: over the bars, and past the value axis's title, which stands on the same line. */
+export function sidewaysLegendX(cfg: ChartConfig, style: ChartStyle, plotX: number): number {
+  if (!cfg.valueAxisTitle) return plotX;
+  const fs = style.fontSize;
+  return Math.max(plotX, Math.min(widestLine(cfg.valueAxisTitle, fs * 0.95, false), cfg.width * 0.4) + fs * 0.7);
+}
+
 /**
  * Can this horizontal frame pay for its series legend?
  *
@@ -1453,7 +1464,7 @@ export function horizontalLegendFits(cfg: ChartConfig, style: ChartStyle, decor:
   const catW = decor.categoryAxis
     ? Math.min(cfg.width * 0.3, Math.max(0, maxOf(cfg.data.categories.map((c) => textWidth(c, fs)))) + 8)
     : 2;
-  const rows = legendRowCount(labels, fs, catW, cfg.width - 4);
+  const rows = legendRowCount(labels, fs, sidewaysLegendX(cfg, style, catW), cfg.width - 4);
   const legendH = rows > 0 ? rows * (fs * 1.6) + 4 : fs * 0.6;
   const left =
     cfg.height -
@@ -1576,7 +1587,9 @@ export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, deco
   // (cfg.width - 4), so this reservation and legendRow agree on the row count. A
   // one-row legend keeps the old fs*1.6+4 exactly, so snapshots stay identical.
   const legendLabels = decor.seriesLabels && horizontalLegendFits(cfg, style, decor) ? legendLabelsFor(cfg, decor) : [];
-  const legendRows = legendLabels.length ? legendRowCount(legendLabels, fs, catW, cfg.width - 4) : 0;
+  const legendRows = legendLabels.length
+    ? legendRowCount(legendLabels, fs, sidewaysLegendX(cfg, style, catW), cfg.width - 4)
+    : 0;
   const legendH = legendRows > 0 ? legendRows * (fs * 1.6) + 4 : fs * 0.6;
   const valueAxisH = horizontalValueAxisHeight(cfg, style, decor);
   const totalsW = printsTotals(cfg, decor) ? fs * 4 : fs * 0.8;
@@ -1776,19 +1789,19 @@ export function chromeNodes(
      */
     const over = frame.y - fs * UNIT_LEAD;
     // A plot too low to give the line up keeps the unit close to it, off the title.
-    const bandTop = over >= titleHeight(cfg, style) - 0.01 ? over : Math.max(0, frame.y - fs * 1.5);
+    const rise = unitRise(cfg, style);
+    const bandTop = over - rise >= titleHeight(cfg, style) - 0.01 ? over : Math.max(0, frame.y - fs * 1.5);
     /**
      * A unit with a LINE BREAK rises. The box is anchored at its bottom, so the
      * last line stays exactly where a one-line unit sits and each earlier line
      * stacks above it, and the box grows upward by the pitch of the lines past
      * the first. Zero for a unit with no break, so that unit's box is untouched.
      */
-    const unitRise = extraLinesHeight(lineCount(cfg.valueAxisTitle), unitFs);
     // The ink of the box as it will ACTUALLY be drawn — the clamped `y`, not the
     // raw one. Deciding on the unclamped position drops the unit from short
     // charts that have no title to collide with, which is a worse bug than the
     // one this fixes and is what the first version of this did.
-    const unitInkTop = bandTop + fs * 1.4 - unitFs * 1.05 - unitRise;
+    const unitInkTop = bandTop + fs * 1.4 - unitFs * 1.05 - rise;
     const titleInkBottom = titleFontSize(cfg, style) * 1.21;
     /** Only ever against a title that is drawn: nothing else is up there. */
     const yieldsToTitle = !!cfg.title && unitInkTop < titleInkBottom;
@@ -1800,7 +1813,7 @@ export function chromeNodes(
      * destination is free"). It cannot happen to a one-line unit, whose ink top
      * is `bandTop + 0.4 * fs` at the least, so only a unit with a break asks.
      */
-    const offCanvas = unitRise > 0 && unitInkTop < 0;
+    const offCanvas = rise > 0 && unitInkTop < 0;
     const unitText = yieldsToTitle || offCanvas ? "" : clipToWidth(cfg.valueAxisTitle, unitFs, room);
     // Nothing legible fits — drop rather than push an empty box into the scene,
     // which the de-collision pass and every readback would then have to carry.
@@ -1808,9 +1821,9 @@ export function chromeNodes(
       nodes.push({
         kind: "text",
         x: 0,
-        y: bandTop - unitRise,
+        y: bandTop - rise,
         w: Math.min(Math.max(frame.x - 4, textWidth(unitText, fs)), room),
-        h: fs * 1.4 + unitRise,
+        h: fs * 1.4 + rise,
         text: unitText,
         fontSize: unitFs,
         color: style.mutedText,

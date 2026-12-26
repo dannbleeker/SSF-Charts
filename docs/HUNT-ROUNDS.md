@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760 and #761.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761 and #762.
 
 ## Rules
 
@@ -49,3 +49,4 @@ How many issues each review round found, counted the same way every time. Source
 | 80 | 3 | none | 4 | 64 | none | Two bugs were the growth arrow again, so its placement became one rule in a file of its own. The security review came back empty. The third bug: Excel headers that are hours of one day all got the same name. |
 | 81 | 10 | none | 12 | 88 | none | Three were the growth arrow and its text, which labels moved onto after it was placed; it is now placed last. Two were Excel hours, one a chart grouped by a call PowerPoint answered too late. |
 | 82 | 7 | 1 low | 6 | 75 | 1 | Six bugs were a text standing on another text, a line or a column, the axis title on its top number the most visible. The security item is reading a very large deck whole for its slide size. Deferred: a waterfall's hatched gap covers the bar under it, a judgement call in `BACKLOG.md` §3. |
+| 83 | 11 | 1 low | 12 | 82 | 0 | The most visible bug: in a waterfall with many bars, white numbers wider than their bars ran out over the white slide. Six more were captions and labels on top of something, three were in what the pane says or does. The security item is a number suffix of thousands of characters. |

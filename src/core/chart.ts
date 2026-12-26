@@ -179,12 +179,15 @@ function clampFontSize(v: unknown): number {
  */
 const MAX_TEXT_CHARS = 2000;
 
-/** `text` cut to `MAX_TEXT_CHARS` with an ellipsis, never through a surrogate pair; anything else is returned as it came. */
-export function capText(text: string): string;
-export function capText(text: unknown): unknown;
-export function capText(text: unknown): unknown {
-  if (typeof text !== "string" || text.length <= MAX_TEXT_CHARS) return text;
-  let end = MAX_TEXT_CHARS - 1;
+/** The longest suffix: it is printed on every number, so one of 700 line breaks made a small config a 110 MB picture. */
+const MAX_SUFFIX_CHARS = 60;
+
+/** `text` cut to `max` characters with an ellipsis, never through a surrogate pair; anything else is returned as it came. */
+export function capText(text: string, max?: number): string;
+export function capText(text: unknown, max?: number): unknown;
+export function capText(text: unknown, max = MAX_TEXT_CHARS): unknown {
+  if (typeof text !== "string" || text.length <= max) return text;
+  let end = max - 1;
   const last = text.charCodeAt(end - 1);
   if (last >= 0xd800 && last <= 0xdbff) end--;
   return `${text.slice(0, end)}…`;
@@ -198,7 +201,7 @@ export function capText(text: unknown): unknown {
 function capTexts(cfg: ChartConfig): ChartConfig {
   const top = cleanFields(cfg, ["title", "footnote", "valueAxisTitle"], textField);
   const labels = cleanFields(top.labels, ["other", "cumulative"], textField);
-  const numberFormat = cleanFields(top.numberFormat, ["suffix"], textField);
+  const numberFormat = cleanFields(top.numberFormat, ["suffix"], (v) => capText(textField(v), MAX_SUFFIX_CHARS));
   const decorations = capDecorationText(top.decorations);
   if (labels === top.labels && numberFormat === top.numberFormat && decorations === top.decorations) return top;
   return {

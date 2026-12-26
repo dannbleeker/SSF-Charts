@@ -114,7 +114,8 @@ const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;"
  */
 export function styleToXml(style: DeckStyle): string {
   const json = JSON.stringify(normalizeDeckStyle(style));
-  const escaped = json.replace(/[&<>]/g, (c) => ESCAPES[c]);
+  // The two characters JSON writes as they are and XML may not hold: PowerPoint would offer to repair the deck.
+  const escaped = json.replace(/[\uFFFE\uFFFF]/g, "").replace(/[&<>]/g, (c) => ESCAPES[c]);
   return `<powerchartStyle xmlns="${DECK_STYLE_NS}" version="1">${escaped}</powerchartStyle>`;
 }
 

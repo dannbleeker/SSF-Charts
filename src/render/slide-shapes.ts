@@ -262,8 +262,7 @@ export async function slideShapeNames(slideId: string): Promise<string[] | null>
  * rested on. `slideShapeNames` corroborates the collection against
  * `getCount()`, and that is what catches a hollow read — but on that round BOTH
  * answered zero for a slide holding a shape named `PowerChart`, so an empty
- * answer and an empty slide were byte-for-byte the same answer. The fake can
- * now produce it (`faults.slideReadsEmptyAfterPicture`) and no amount of
+ * answer and an empty slide were byte-for-byte the same answer. No amount of
  * reading tells them apart.
  *
  * `shapesDrawnOn` is the one signal outside the collection, and it separates

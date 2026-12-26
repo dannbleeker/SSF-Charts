@@ -1,10 +1,10 @@
 name: quality sweep
 
-# Two checks that are too slow or too noisy to gate a PR, and too valuable to
+# Three checks that are too slow or too noisy to gate a PR, and too valuable to
 # never run. Same slot as the office-js sweep, same rule: report only what a
 # human would act on.
 #
-# Neither is a required check, deliberately. A mutation run takes minutes and a
+# None is a required check, deliberately. A mutation run takes minutes and a
 # flake hunt runs the suite several times — put either in front of every merge
 # and the first bad week gets it switched off.
 on:

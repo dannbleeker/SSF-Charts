@@ -76,8 +76,12 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
       for (let d = 0; d <= reach + 1e-6; d += step)
         for (const side of d === 0 ? [0] : [-1, 1]) at.push({ x: ax + dx, y: mid + side * d - h / 2 });
     const past = (y: number, upward: boolean) => (upward ? y - h - AIR - 6 : y + AIR + 6);
-    for (const y of [past(tip, up), past(tail, !up)])
+    const beside = (y: number) => {
       for (const x of [ax - w / 2, ax - w + 4, Math.min(ax - 4, width - w * 1.1)]) at.push({ x, y });
+    };
+    for (const y of [past(tip, up), past(tail, !up)]) beside(y);
+    // Then higher over the head, past the numbers at the columns' ends.
+    for (let d = h / 2; d <= h * 3; d += h / 2) beside(past(tip, up) + (up ? -d : d));
   }
   const spot = at.find((p) => !struck({ x: p.x, y: p.y, w, h }));
   if (!spot) {

@@ -67,8 +67,8 @@ export const canRotate = (): boolean => supports("1.10");
  * rather than guessing from the chart kind.
  *
  * MEASURED ACROSS THE SHIPPED DECK, 2026-08-31: 18 of 123 charts lose ink below
- * 1.10, and 8 of them lose their subject — pie 4/4, doughnut 2/2, sunburst 2/2
- * keep nothing but their labels, because the wedge IS the chart. The other 10
+ * 1.10, and 9 of them lose their subject — pie 4/4, doughnut 2/2, sunburst 2/2 and
+ * the radial-bar radar keep nothing but their labels, because the wedge IS the chart. The other 9
  * (gantt, stacked, waterfall, scatter, radar) lose annotation arrows and keep
  * their marks. Elements are not in that count: a Harvey ball is an empty ring at
  * every fraction between 1% and 99%, and a table `[up]`/`[down]` cell keeps its

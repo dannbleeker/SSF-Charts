@@ -10,7 +10,7 @@ import { hostSlideSize, installHost, makeSlide } from "./helpers/office-host";
 import type { FakeSlide } from "./helpers/office-host";
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
-const hold = vi.hoisted(() => ({ decline: "" }));
+const hold = vi.hoisted(() => ({ decline: "", stopAt: 0 }));
 
 vi.mock("../src/render/powerpoint", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/render/powerpoint")>();
@@ -32,6 +32,7 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
 afterEach(() => {
   vi.unstubAllGlobals();
   hold.decline = "";
+  hold.stopAt = 0;
 });
 
 /** Three charts, one per slide, the first slide refusing the first shape the redraw draws; the note Same scale ends on. */
@@ -42,7 +43,7 @@ async function deckWhereTheFirstChartStalls(): Promise<string> {
   hostSlideSize.cy = 6858000;
   const R = await import("../src/render/powerpoint");
   R._resetSlideSizeCache();
-  for (const [i, scale] of [1, 5, 10].entries()) {
+  for (const [i, scale] of (hold.stopAt ? [1, 300, 2000] : [1, 5, 10]).entries()) {
     const values = [1, 2, 3, 1, 2, 3, 1, 2].map((v) => v * scale);
     const cfg = {
       kind: "stacked",
@@ -61,6 +62,15 @@ async function deckWhereTheFirstChartStalls(): Promise<string> {
     if (++pushes === 1) throw new Error("GeneralException: the host refused a queued command");
     return realPush(...a);
   };
+  if (hold.stopAt) {
+    const second = slides[1].created;
+    const push = second.push.bind(second) as (...a: unknown[]) => number;
+    let n = 0;
+    (second as unknown as { push: (...a: unknown[]) => number }).push = (...a) => {
+      if (++n === hold.stopAt) R.requestStop();
+      return push(...a);
+    };
+  }
   $("same-scale").click();
   for (let i = 0; i < 400; i++) {
     await sleep(20);
@@ -82,5 +92,12 @@ describe("Same scale when one chart stalls and the others are rescaled", () => {
     const note = await deckWhereTheFirstChartStalls();
     expect(note, "set-up: the first chart did not stall").toMatch(/PowerPoint would not redraw 1 chart — C0\./);
     expect(note).toMatch(/1 more was never reached/);
+  }, 60000);
+
+  it("says the Stop too when the next chart is stopped before any chart was rescaled", async () => {
+    hold.stopAt = 2;
+    const note = await deckWhereTheFirstChartStalls();
+    expect(note).toMatch(/PowerPoint would not redraw 1 chart — C0\./);
+    expect(note).toMatch(/Stopped/);
   }, 60000);
 });
