@@ -1059,10 +1059,14 @@ function gutterColumnNodes(env: RowEnv): SceneNode[] {
   return nodes;
 }
 
-/** Dependency arrows ("After" row): elbow from the predecessor's end down to the successor's start. */
+/**
+ * Dependency arrows ("After" row): elbow from the predecessor's end down to the successor's start. Where the predecessor ends
+ * after a bar starts, the way there would run back through that bar and its dates, so it runs in the gap beside the bar and
+ * points at the bar's edge.
+ */
 function dependencyNodes(env: RowEnv, predOf: (c: number) => number): SceneNode[] {
   const { rows, geo, scale, critical, style } = env;
-  const { plot, slotH } = geo;
+  const { plot, slotH, barH } = geo;
   const nodes: SceneNode[] = [];
   rows.isHeader.forEach((_, c) => {
     const p = predOf(c);
@@ -1081,6 +1085,27 @@ function dependencyNodes(env: RowEnv, predOf: (c: number) => number): SceneNode[
     const critEdge = critical.has(c) && critical.has(p);
     const dcolor = critEdge ? style.negative : style.mutedText;
     const dw = critEdge ? 1.75 : 1;
+    const size = critEdge ? 4.2 : 3.5;
+    if (x1 > x2 && rows.starts[c] != null && rows.ends[c] != null) {
+      const side = c > p ? -1 : 1;
+      const edge = ySucc + (side * barH) / 2;
+      const run = edge + side * Math.min(size * 2, (slotH - barH) / 2);
+      const at = Math.min(x2 + size, x1);
+      nodes.push(
+        { kind: "line", x1, y1: yPred, x2: x1, y2: run, stroke: dcolor, strokeWidth: dw, name: `dep-v-${c}` },
+        { kind: "line", x1, y1: run, x2: at, y2: run, stroke: dcolor, strokeWidth: dw, name: `dep-h-${c}` },
+        {
+          kind: "arrowhead",
+          x: at,
+          y: edge + side,
+          angle: -90 * side,
+          size,
+          fill: dcolor,
+          name: `dep-head-${c}`,
+        },
+      );
+      return;
+    }
     nodes.push(
       { kind: "line", x1, y1: yPred, x2: x1, y2: ySucc, stroke: dcolor, strokeWidth: dw, name: `dep-v-${c}` },
       { kind: "line", x1, y1: ySucc, x2: x2 - 2, y2: ySucc, stroke: dcolor, strokeWidth: dw, name: `dep-h-${c}` },
@@ -1089,7 +1114,7 @@ function dependencyNodes(env: RowEnv, predOf: (c: number) => number): SceneNode[
         x: x2 - 1,
         y: ySucc,
         angle: x2 >= x1 ? 0 : 180,
-        size: critEdge ? 4.2 : 3.5,
+        size,
         fill: dcolor,
         name: `dep-head-${c}`,
       },
@@ -1170,6 +1195,9 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // Pushed one by one throughout: a spread of a data-sized array overflows the call stack.
   for (const n of timelineHeaderNodes(span, scale.toX, tickLabel, geo, style, cfg.width)) nodes.push(n);
 
+  // Behind the bars too: over them it struck their dates.
+  pushAll(nodes, todayNodes(rows.today, span, scale.toX, plot, style));
+
   const columnTop: number[] = [];
   data.categories.forEach((_, c) => {
     const cy = plot.y + slotH * (c + 0.5);
@@ -1178,8 +1206,6 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   });
   for (const n of gutterColumnNodes(env)) nodes.push(n);
   for (const n of dependencyNodes(env, predOf)) nodes.push(n);
-  pushAll(nodes, todayNodes(rows.today, span, scale.toX, plot, style));
-
   return {
     nodes,
     anchors: {

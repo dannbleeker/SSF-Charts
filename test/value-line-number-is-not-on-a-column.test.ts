@@ -95,4 +95,33 @@ describe("a value line's number is readable", () => {
       expect(p!.y + p!.h).toBeGreaterThanOrEqual(ink.y + ink.h);
     }
   });
+
+  it.each([
+    [640, 360, 12],
+    [960, 540, 18],
+    [480, 300, 10],
+  ])("a wide number stays by its line, and the first total steps off the line, at %sx%s", (width, height, fontSize) => {
+    const { nodes } = buildChart({
+      kind: "stacked",
+      width,
+      height,
+      title: "Net sales, DKK",
+      style: { fontSize },
+      data: {
+        categories: ["2021", "2022", "2023", "2024", "2025", "2026"],
+        series: [
+          { name: "Product", values: [12.4e6, 13.1e6, 14.8e6, 15.2e6, 16.1e6, 17.3e6] },
+          { name: "Services", values: [3.1e6, 3.4e6, 3.9e6, 4.3e6, 4.7e6, 5.2e6] },
+        ],
+      },
+      decorations: { totals: true, segmentLabels: true, valueLines: [{ mode: "value", value: 16e6 }] },
+    } as ChartConfig);
+    const at = (nodes.find((n) => n.name === "value-line-0") as LineNode).y1;
+    const number = tightBox(label(nodes));
+    expect(Math.abs(at - (number.y + number.h))).toBeLessThan(fontSize * 0.5);
+    const texts = nodes.filter((n): n is TextNode => n.kind === "text" && n.name !== "value-line-label-0");
+    expect(texts.filter((t) => overlaps(tightBox(t), number)).map((t) => t.text)).toEqual([]);
+    const total = tightBox(texts.find((t) => t.name === "total-0")!);
+    expect(at > total.y && at < total.y + total.h).toBe(false);
+  });
 });

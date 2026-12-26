@@ -35,6 +35,17 @@ function totalUnderLine(
 }
 
 /**
+ * Where decor `valueLineNodes` put a number that `resolveLabelCollisions` has since carried more than its own height up its
+ * line's side, off a text there (the first column's total): so far off it reads as another line's, or as nobody's.
+ */
+function homeOf(label: TextNode, line: LineNode | undefined): number | undefined {
+  if (!line || label.valign === "middle") return undefined;
+  const fs = label.fontSize / 0.95;
+  const home = label.valign === "top" ? line.y1 + fs * 0.1 : line.y1 - fs * 1.5;
+  return home - label.y > label.fontSize ? home : undefined;
+}
+
+/**
  * A value line's number stands at the left end of its line, where the first column can stand under it: "1,500" half on
  * white and half on the grey of a waterfall's first total, which is unreadable. It stays where no shape is under it.
  * Else it takes the first place along its line, from the left, that holds it clear of the columns and the other text: the
@@ -42,6 +53,9 @@ function totalUnderLine(
  * band's name over a 100% stack (`settleBandLabels`).
  *
  * Where the total of the first column wants its place (`totalUnderLine`), it leaves it in the same way, if there is another.
+ *
+ * A number that was carried off its line (`homeOf`) comes back to it, and takes a place along it as above, or one clear of the
+ * other text on a plate over a column.
  *
  * A line with others close over AND under it has its number ON it, in the middle of its height (decor `valueLineNodes`):
  * beside it, it would stand against another line and read as that one's. It keeps that height whatever the passes between
@@ -65,26 +79,32 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
   const standing = new BoxHash<Box>(gridCellRobust(texts.map(tightBox)));
   for (const t of texts) standing.insert(tightBox(t), tightBox(t));
 
+  const lineOf = (l: TextNode) => lines.get(l.name!.replace("-label", ""));
   const onItsLine = labels.filter((l) => l.valign === "middle");
+  const strayed = new Map(labels.flatMap((l) => (homeOf(l, lineOf(l)) === undefined ? [] : [[l, l.y] as const])));
   const struck = (b: Box) => {
     const ink = paint(b);
     return covering.some(ink, (m) => overlaps(ink, m.box) && m.hits(ink));
   };
-  const blocked = (b: Box) => struck(b) || standing.some(b, (o) => overlaps(b, o));
   const strokes = nodes.filter(
     (n): n is LineNode => n.kind === "line" && /^(?:cagr-line|diff-|callout-tail-)/.test(n.name ?? ""),
   );
   const totals = texts.filter((t) => /^total-\d+$/.test(t.name ?? ""));
   const most = placesFor(labels.length);
   const plated: { label: TextNode; plate: RectNode }[] = [];
-  for (const label of [...labels.filter((l) => l.valign !== "middle"), ...onItsLine]) {
-    const line = lines.get(label.name!.replace("-label", ""));
+  const inPlace = labels.filter((l) => l.valign !== "middle" && !strayed.has(l));
+  // The lowest first, as that pass carried them: one that finds no place goes back up, and the next must see it there.
+  const back = [...strayed.keys()].sort((a, b) => b.y - a.y);
+  for (const label of [...inPlace, ...back, ...onItsLine]) {
+    const line = lineOf(label);
+    const wasAt = strayed.get(label);
+    label.y = homeOf(label, line) ?? label.y;
     const onLine = label.valign === "middle" && !!line;
     if (onLine) label.y = line.y1 - label.h / 2;
     const ink = inkBox(label);
     // Another value line through it runs the whole way across, so no place along the line is clear of it: a plate.
     const crossed = [...lines.values()].some((l) => l !== line && l.y1 > ink.y + 1 && l.y1 < ink.y + ink.h - 1);
-    const settle = () => onItsLine.length && standing.insert(tightBox(label), tightBox(label));
+    const settle = () => (onItsLine.length || strayed.size) && standing.insert(tightBox(label), tightBox(label));
     const total =
       line && !onLine && !crossed
         ? totalUnderLine(totals, label, line, (b, own) => {
@@ -95,26 +115,38 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
             );
           })
         : undefined;
-    if (!onLine && !crossed && !total && !struck(ink)) {
+    // One that comes back stands in the row of the totals, and is not to read as one line with them ("600 Ø 592").
+    const beside = wasAt === undefined ? 0 : label.fontSize * 0.6;
+    const onText = (b: Box) => {
+      const air = { ...b, x: b.x - beside, w: b.w + 2 * beside };
+      return standing.some(air, (o) => overlaps(air, o)) || (!!total && overlaps(b, total.air));
+    };
+    if (!onLine && !crossed && !total && !struck(ink) && !(wasAt !== undefined && onText(ink))) {
       settle();
       continue;
     }
     // Each place a column or text ends is where a gap begins.
     const row = { x: line?.x1 ?? ink.x, y: ink.y, w: (line?.x2 ?? ink.x) - (line?.x1 ?? ink.x), h: ink.h };
     const starts: number[] = onLine ? [ink.x] : [];
-    const end = (b: Box) => {
-      if (overlaps(row, b)) starts.push(b.x + b.w + AIR);
+    const end = (b: Box, air = AIR) => {
+      if (overlaps(row, b)) starts.push(b.x + b.w + air);
       return false;
     };
     covering.some(paint(row), (m) => end(m.box));
-    standing.some(row, end);
+    standing.some(row, (b) => end(b, Math.max(AIR, beside + 0.01)));
     if (total) starts.push(total.air.x + total.air.w);
-    const taken = (b: Box) => blocked(b) || (!!total && overlaps(b, total.air));
-    const places = (crossed && !onLine ? [] : starts).sort((p, q) => p - q).slice(0, most);
+    const taken = (b: Box) => struck(b) || onText(b);
+    const mayCover = onLine || wasAt !== undefined;
+    const places = (crossed && !mayCover ? [] : starts).sort((p, q) => p - q).slice(0, most);
     const clear = (hit: (b: Box) => boolean) =>
       places.find((s) => s >= ink.x && s + ink.w <= row.x + row.w && !hit({ ...ink, x: s }));
-    // On its own line it may cover a column, never another text.
-    const x = clear(taken) ?? (onLine ? clear((b) => standing.some(b, (o) => overlaps(b, o))) : undefined);
+    // On its own line, or back at it, it may cover a column, never another text.
+    const x = clear(taken) ?? (mayCover ? clear(onText) : undefined);
+    if (x === undefined && wasAt !== undefined) {
+      label.y = wasAt;
+      settle();
+      continue;
+    }
     if (x !== undefined) {
       label.x = x;
       label.w = ink.w + 4;
@@ -125,7 +157,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
       }
     }
     settle();
-    if (!onLine && (x !== undefined || (!crossed && !struck(ink)))) continue;
+    if (!onLine && !crossed && !struck(ink)) continue;
     // Never past the line's own ends: on a narrow chart the number is wider than the plot, and a plate must not leave the frame.
     const left = Math.max(ink.x - AIR, row.x);
     const right = Math.min(ink.x + ink.w + AIR, row.x + row.w);
