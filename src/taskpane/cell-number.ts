@@ -286,7 +286,7 @@ const bareNumber = (cell: unknown): string => {
 };
 
 /**
- * The decimal mark a locale writes: "," for da-DK, de-DE and fr-FR, "." otherwise (and for a locale the runtime does not know).
+ * The decimal mark a locale writes: "," for da-DK, de-DE and fr-FR, "." otherwise (and for a tag that is no locale).
  *
  * Through `localeTag`, the engine's own reading of the string, so the pane parses
  * numbers in the locale the chart PRINTS in. It asked Intl for `de_DE` as written,
