@@ -184,7 +184,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   segmentOrder?: "sheet"|"reverse"|"ascending"|"descending",
   categorySort?: "ascending"|"descending",  // by column total; a pie/doughnut by its slices, the first series; a mekko by its widths, the positive cells (not waterfall/gantt)
   secondaryAxis?: boolean,                  // combo: right-hand axis for line series
-  labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges
+  labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges; the category in a name is its place as drawn, after any sort
   numberFormat?: { decimals?: number|"auto", suffix?: string,   // suffix: 60 characters at most, any other text 2,000; the rest is cut ("…")
                    forceSign?: boolean, locale?: "de-DE"|...,
                    grouping?: boolean },   // false: no thousands separator (years on a scatter's x axis: 2015, not 2,015). Default true

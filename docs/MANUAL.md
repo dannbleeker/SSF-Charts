@@ -317,7 +317,8 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   on) and a butterfly chart's `split` (a count of series on the left flank) follow
   the same edits. A nudge and a fill-between pair count the series the chart draws, so an `Error`, `Target` or
   `Band` row above the data rows (not a series, see the table below) does not move them; a callout, an arrow or a
-  variance pair count every row of the sheet. **⇄ Transpose** does
+  variance pair count every row of the sheet. The category in a nudge's name is its place as drawn, so a sort or a Pareto ranking renumbers it:
+  look the nudged labels over after switching one on or off. **⇄ Transpose** does
   not carry them: they stay as typed, so after a transpose each one names the label or column at the same position, which is
   now a different thing. A label nudge or a callout left behind then sits on another label (when the new chart has that
   position): look the labels over after a transpose, and move the nudge back or clear the setting (a callout in the JSON).
@@ -687,6 +688,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   A scatter or bubble point's value label is its `(x, y)` pair, joined with a comma
   (`(12.0, 30.0)`) and with a semicolon where the locale's decimal mark is itself a
   comma (`(12,0; 30,0)` in `de-DE`), so the pair cannot be misread as four numbers.
+  A column's `%` is the share of its positive total; where a category holds several stacks side by side, of the segment's own stack.
   Label content is read by the column kinds, line, combo, Marimekko, pie,
   doughnut, scatter, bubble, **waterfall** (`%` is the share of the opening
   bar), **butterfly** (`%` is the share of the row over both flanks) and

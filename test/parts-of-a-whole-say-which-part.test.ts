@@ -79,3 +79,26 @@ it("a total of a stacked waterfall is not labelled with one series' name", () =>
   cfg.data.series.pop();
   expect(texts(cfg, /^label-3/), "CONTROL: one series is the total's own").toEqual(["Price 115"]);
 });
+
+describe("a percent on a clustered-stacked chart", () => {
+  it.each([false, true])("is the share of the stack the segment stands in (sideways: %s)", (horizontal) => {
+    const scene = buildChart({
+      kind: "stacked",
+      width: 640,
+      height: 360,
+      horizontal,
+      data: {
+        categories: ["Q1"],
+        series: [
+          { name: "a1", values: [30], stack: 0 },
+          { name: "a2", values: [10], stack: 0 },
+          { name: "b1", values: [40], stack: 1 },
+          { name: "b2", values: [60], stack: 1 },
+        ],
+      },
+      decorations: { segmentLabels: true, labelContent: ["percent"] },
+    });
+    const said = [0, 1, 2, 3].map((s) => scene.nodes.find((n) => n.name === `label-${s}-0`));
+    expect(said.map((n) => n?.kind === "text" && n.text)).toEqual(["75%", "25%", "40%", "60%"]);
+  });
+});
