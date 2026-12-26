@@ -1626,12 +1626,15 @@ const THIN_DATES_BELOW = 0.7;
 function spacedNames(
   cfg: ChartConfig,
   style: ChartStyle,
+  plotX: number,
   all: readonly string[],
   centers: readonly number[],
   y: number,
 ): SceneNode[] {
-  // A little smaller and lower than the axis numbers: the first one is centred on its column, and so reaches in under the "0".
-  const fs = style.fontSize * 0.85;
+  // Where the first one, centred on its column, reaches in under the axis's "0", all are a little smaller and lower.
+  const first = all.find((n) => n.trim()) ?? "";
+  const under = centers[0] - textWidth(first, style.fontSize) / 2 < plotX;
+  const fs = under ? style.fontSize * 0.85 : style.fontSize;
   const out: SceneNode[] = [];
   // Whole, but for one longer than half the chart.
   const names = all.map((n) => clipToWidth(labelLines(n).join(" "), fs, cfg.width / 2));
@@ -1648,7 +1651,7 @@ function spacedNames(
     out.push({
       kind: "text",
       x: x - w / 2 - 1,
-      y: y + style.fontSize * 0.15,
+      y: y + style.fontSize - fs,
       w: w + 2,
       h: fs * 1.4,
       text: name,
@@ -1707,7 +1710,7 @@ function categoryNameNodes(
     return f;
   })();
   const drawn = names.map((c, i) => clipToWidth(c, catFs, rooms[i]));
-  const spaced = thinsOut(cfg, names, drawn, catFs / fs) ? spacedNames(cfg, style, names, centers, y) : [];
+  const spaced = thinsOut(cfg, names, drawn, catFs / fs) ? spacedNames(cfg, style, frame.x, names, centers, y) : [];
   if (spaced.length > 1) return spaced;
   return names.map((name, i) => ({
     kind: "text" as const,
