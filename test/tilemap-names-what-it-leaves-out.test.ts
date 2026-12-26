@@ -119,6 +119,13 @@ describe.each(SCRIPTS)("%s", (_name, script, out) => {
     expect(r.status).toBe(0);
   });
 
+  it("reads a config in the Windows code page, which PowerShell's Set-Content writes", () => {
+    const file = join(dir, "ansi.json");
+    writeFileSync(file, Buffer.from(JSON.stringify(map(["DE", "Østrig"])), "latin1"));
+    const r = spawnSync(process.execPath, [script, file, out("ansi")], { encoding: "utf8", cwd: process.cwd() });
+    expect(r.stderr).toContain('"Østrig"');
+  });
+
   it("marks a value it cuts short", () => {
     const r = run("cut", { ...map(["DE"]), kind: { name: "clustered chart of the quarterly sales" } } as never);
     expect(r.stderr).toContain('{"name":"clustered chart of the quarterl… — known kinds');

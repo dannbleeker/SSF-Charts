@@ -110,6 +110,20 @@ describe("triage.mjs on an argument it cannot use", () => {
   });
 });
 
+describe("an input file that is missing, no JSON or not the report the script reads", () => {
+  it.each(["host-history", "host-regimes", "test-count", "mutation-triage"])(
+    "is exit 2 and a sentence for %s",
+    (name) => {
+      for (const path of [join(dir, "missing.json"), file("garbage.json", "x"), file("empty.json", "{}")]) {
+        const r = run(`${name}.mjs`, path);
+        expect(r.status, path).toBe(2);
+        expect(r.stderr).toMatch(/could not read|no round's answers/);
+        expect(r.stderr).not.toContain("    at ");
+      }
+    },
+  );
+});
+
 // @ts-expect-error — a plain .mjs tool, no types.
 import { parseArgs } from "../scripts/cli-args.mjs";
 

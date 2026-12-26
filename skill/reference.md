@@ -202,8 +202,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 
 | Row name | Effect |
 |---|---|
-| `100%=` | per-category denominator for `stacked100` (columns can stay short of 100%) |
-| `X extent` | Mekko-with-units: explicit column widths; a column whose width is blank or 0 is not drawn |
+| `100%=` | the pane's datasheet only (in a config set `data.hundredPercent`, a row of this name is an ordinary series): per-category denominator for `stacked100` (columns can stay short of 100%) |
+| `X extent` | the pane's datasheet only (in a config set `data.xExtent`): Mekko-with-units: explicit column widths; a column whose width is blank or 0 is not drawn |
 | `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area (a negative `Size` draws as an outline at the size of its magnitude), point colouring (1..k) |
 | `Color` | scatter/bubble: numeric third variable on a sequential colour ramp (with a gradient legend); supersedes `Group` colouring |
 | `X line`, `Y line` | scatter partition lines at those values |
@@ -282,7 +282,7 @@ the gaps, stage names on the left.
 **Waffle**: a 10×10 unit grid (1 cell = 1%), filling from the bottom-left.
 Categories are the parts (pie semantics, first series); shares round to
 whole cells by largest remainder and unassigned cells stay grey. The
-denominator is the `100%=` row when present, else the value sum — except a
+denominator is `data.hundredPercent` (the pane's `100%=` row) when present, else the value sum — except a
 single category ≤ 100 with no denominator, which reads as a literal
 percentage (`68` → 68 cells + a big "68%" beside the grid).
 
@@ -507,7 +507,7 @@ translucent polygons; keep 5–10 spokes and ≤3 series. With no `scale` the ri
 follow the data from zero (or from the lowest negative value) up. **Heatmap**: series =
 rows, categories = columns; one global colour scale (diverging through white
 when the data spans zero). **Tilemap**: categories = region codes (US postal,
-ISO-2 for eu/europe, `EL` read as GR and `UK` as GB, which has a tile on `europe` only, or NA/LATAM/EU/MEA/SSA/CIS/SA/EA/SEA/OCE for world) —
+ISO-2 for eu/europe, `EL` reads as GR and `UK` as GB, which has a tile on `europe` only, or NA/LATAM/EU/MEA/SSA/CIS/SA/EA/SEA/OCE for world) —
 `us`, `eu` and `europe` are auto-detected from the codes when at least 90% of
 them match one layout, or pinned with `map:`. **`world` is never
 auto-detected** (its macro codes collide with ISO-2): always set

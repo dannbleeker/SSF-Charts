@@ -49,6 +49,19 @@ export function parseArgs(argv, spec) {
   return { files, flags };
 }
 
+/**
+ * What `read` makes of the input file `path`. One that is missing, is not JSON or is not the report the script reads is "not
+ * attempted", which is exit 2 and a sentence, not a stack and the 1 that says the script found something.
+ */
+export function readInput(path, read) {
+  try {
+    return read(path);
+  } catch (err) {
+    console.error(`could not read ${path}: ${err.message}`);
+    process.exit(2);
+  }
+}
+
 /** The arguments as `{ files, flags }`; on `--help` or a problem, says so and exits. */
 export function readArgs(argv, spec) {
   const read = parseArgs(argv, spec);

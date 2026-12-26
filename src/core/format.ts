@@ -108,7 +108,7 @@ export function localeTag(locale: string): string {
 
 /**
  * The decimal mark `locale` prints ("." or "," ...), read from the same formatter the labels use,
- * so `de_DE` is understood as `de-DE` an invalid tag answers a dot, and one Intl has no data for ("german") follows this computer's own locale, as the labels do.
+ * so `de_DE` is understood as `de-DE`, an invalid tag answers a dot, and one Intl has no data for ("german") follows this computer's own locale, as the labels do.
  */
 export function decimalMarkOf(locale?: string): string {
   const part = numberFormatter(locale ?? "en-US", 1)

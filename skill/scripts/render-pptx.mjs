@@ -288,11 +288,18 @@ function plain(text) {
     (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
   );
 }
-/** A config file as text, without its byte-order mark: UTF-8, or the UTF-16 that Windows PowerShell 5.1's `>` writes. */
+/**
+ * A config file as text, without its byte-order mark: UTF-8, or what Windows PowerShell 5.1 writes, UTF-16 for `>` and
+ * the Windows code page for `Set-Content` (read as UTF-8, every æ, ø and é in it became a replacement character).
+ */
 function configText(bytes) {
   const mark = bytes[0] * 256 + bytes[1];
   const wide = mark === 0xfffe ? "utf-16le" : mark === 0xfeff ? "utf-16be" : null;
-  return new TextDecoder(wide ?? "utf-8").decode(bytes);
+  try {
+    return new TextDecoder(wide ?? "utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder(wide ?? "windows-1252").decode(bytes);
+  }
 }
 
 /** A value from the input, quoted as JSON and cut to `max` characters, for a note. */

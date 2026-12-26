@@ -211,8 +211,13 @@ interface GanttRows {
 function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
   const { data } = cfg;
   const find = (re: RegExp) => data.series.find((s) => re.test(s.name.trim()));
-  const starts = find(/^start$/i)?.values ?? [];
-  const ends = find(/^end$/i)?.values ?? [];
+  const typedStarts = find(/^start$/i)?.values ?? [];
+  const typedEnds = find(/^end$/i)?.values ?? [];
+  // A pair typed end-before-start is a data-entry slip: the span in the order its two dates run, for the bar, the
+  // dependency arrows and the critical path alike.
+  const slipped = (c: number) => typedStarts[c] != null && typedEnds[c] != null && typedEnds[c]! < typedStarts[c]!;
+  const starts = typedStarts.map((v, c) => (slipped(c) ? typedEnds[c] : v));
+  const ends = typedEnds.map((v, c) => (slipped(c) ? typedStarts[c] : v));
   const milestones = find(/^milestone$/i)?.values ?? [];
   const after = find(/^(after|dep(endency)?)$/i)?.values ?? [];
   const today = (find(/^today$/i)?.values ?? []).find((v): v is number => v != null);
@@ -879,24 +884,20 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const { barH, rowFs, smallRowFs } = geo;
   const { toX, minW } = scale;
   const nodes: SceneNode[] = [];
-  // A pair typed end-before-start is a data-entry slip, not a reason to draw
-  // nothing: take the span in the order the two dates actually run.
-  const s0 = rows.starts[c];
-  const e0 = rows.ends[c];
-  const s = s0 != null && e0 != null ? Math.min(s0, e0) : s0;
-  const e = s0 != null && e0 != null ? Math.max(s0, e0) : e0;
+  const s = rows.starts[c];
+  const e = rows.ends[c];
   // Baseline ghost bar (the original plan), thin, beneath the actual bar.
-  // Read in the order the two dates run, as the actual bar is just above.
+  // Read in the order the two dates run, as the actual bar's are; a one-day plan is a hairline, as a one-day task is.
   const bs0 = rows.baseStarts[c];
   const be0 = rows.baseEnds[c];
   const bs = bs0 != null && be0 != null ? Math.min(bs0, be0) : bs0;
   const be = bs0 != null && be0 != null ? Math.max(bs0, be0) : be0;
-  if (bs != null && be != null && be > bs) {
+  if (bs != null && be != null) {
     nodes.push({
       kind: "rect",
       x: toX(bs),
       y: cy + barH * 0.55,
-      w: Math.max(toX(be) - toX(bs), minW),
+      w: Math.max(toX(be) - toX(bs), be === bs ? HAIRLINE : minW),
       h: barH * 0.4,
       // Like every other background tint in this file: unchanged on a light
       // canvas, a faint lift off a dark one instead of a light-grey glare.

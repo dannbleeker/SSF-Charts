@@ -49,6 +49,8 @@ import {
   titleHeight,
   titleInkBottom,
   titleNode,
+  decadeUnder,
+  logFloor,
 } from "./layout/frame";
 import { settleGrowthCaption } from "./growth-arrow";
 import { barsByCategory, clearTargetGap, targetGapNodes } from "./target-gap";
@@ -1519,12 +1521,12 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   // Per-panel extent that also covers the carried Error whiskers (base ± delta)
   // and Target rows — `valueExtent` alone treats an error row as a standalone
   // series, so a whisker or high target could render past the panel edge.
-  const panelExtent = (s: (typeof dataSeries)[number], si: number): { min: number; max: number } | null => {
+  const panelExtent = (s: (typeof dataSeries)[number], si: number): ValueExtent | null => {
     const pcfg = panelCfg(s, si);
     const { cfg: baseCfg, errors, targets } = extractErrorRows(pcfg);
     const base = valueExtent(baseCfg);
     if (!base) return null;
-    let { min, max } = base;
+    let { min, max, logMin } = base;
     const vals = baseCfg.data.series[0]?.values ?? [];
     if (errors) {
       vals.forEach((v, c) => {
@@ -1538,9 +1540,10 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
         if (t != null) {
           max = Math.max(max, t);
           min = Math.min(min, t);
+          if (logMin !== undefined && t > 0) logMin = Math.min(logMin, decadeUnder(t));
         }
     }
-    return { min, max };
+    return { min, max, logMin };
   };
 
   // Shared scale across panels; radar (no valueExtent) pins the global data range.
@@ -1552,6 +1555,8 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   // and only a scale the author pinned reaches it (`layoutSparkline` used to
   // ignore even that). A pinned `scale` still puts every row on one.
   let scale = cfg.scale;
+  // The panels with a logarithmic axis share its foot too, a decade each of them would take from its own lowest value.
+  let logPanels: { min: number; max?: number } | undefined;
   if (!cfg.decorations?.sparkline && (scale?.min == null || scale?.max == null)) {
     const exts = dataSeries.map((s, si) => panelExtent(s, si));
     // The fallback range (a radar has no `valueExtent`) is the data's own, not 0..max
@@ -1566,7 +1571,10 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     const global = exts.every((e) => e != null)
       ? { min: minOf(exts.map((e) => e!.min)), max: maxOf(exts.map((e) => e!.max)) }
       : { min: minOf(allVals, 0), max: maxOf(allVals, 0) || 1 };
-    scale = { min: scale?.min ?? global.min, max: scale?.max ?? global.max };
+    const feet = exts.map((e) => e?.logMin).filter((v): v is number => v !== undefined);
+    const max = scale?.max ?? global.max;
+    if (feet.length && scale?.min == null) logPanels = { min: minOf(feet), max };
+    scale = { min: scale?.min ?? global.min, max };
   }
 
   // The canvas passes the whole composition goes through, run on each part as it is placed so the node budget
@@ -1579,7 +1587,9 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   dataSeries.forEach((s, si) => {
     // Built as a build that already holds the panels before it: one panel is a small part of a scene the
     // budget bounds as a whole (750 panels of a 100-series chart was 140,751 nodes before the render layer said no).
-    const panel = withNodesHeld(nodes.length, () => buildChart({ ...panelCfg(s, si), scale }));
+    const pcfg = panelCfg(s, si);
+    const own = logPanels && drawsLogAxis(pcfg) ? logPanels : scale;
+    const panel = withNodesHeld(nodes.length, () => buildChart({ ...pcfg, scale: own }));
     const dx = (si % cols) * (panelW + gap);
     const dy = titleH + Math.floor(si / cols) * (panelH + gap);
     pushAll(nodes, fitToCanvas(translateNodes(panel.nodes, dx, dy, `p${si}-`)));
@@ -1762,6 +1772,14 @@ function widenScaleForMarks(
   };
 }
 
+/** Is the value axis drawn logarithmic? The setting stays with a chart whose kind changes, and most kinds take no notice of it. */
+function drawsLogAxis(cfg: ChartConfig): boolean {
+  if (!cfg.logScale || cfg.horizontal) return false;
+  if (cfg.kind !== "clustered" && cfg.kind !== "line" && !(cfg.kind === "combo" && cfg.combo?.columns === "clustered"))
+    return false;
+  return cfg.data.series.some((s) => s.values.some((v) => v != null && v > 0));
+}
+
 /**
  * The scale that also holds the value lines, or undefined where the drawn one does (or the author pinned it). A target of 800
  * over columns of 610 was drawn on the top edge of an axis that ends at 700, labelled "800". Read off the drawn chart, whose
@@ -1769,18 +1787,19 @@ function widenScaleForMarks(
  */
 function scaleForValueLines(cfg: ChartConfig, decor: Decorations, a: LayoutAnchors): ChartConfig["scale"] | undefined {
   const toY = a.valueToY;
+  const log = drawsLogAxis(cfg);
   const at = (decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []))
     .map((l) => (l.mode === "value" ? l.value : NaN))
-    .filter(Number.isFinite);
+    .filter((v) => Number.isFinite(v) && !(log && v <= 0));
   if (!toY || !at.length) return undefined;
   const upper = (v: number) => toY(v) < a.plot.y + a.plot.h / 2;
   const past = (v: number, inward: number) => v !== 0 && toY(v) === toY(v + inward * Math.abs(v) * 1e-6);
   const [lo, hi] = [minOf(at), maxOf(at)];
   const over = cfg.scale?.max == null && upper(hi) && past(hi, -1);
-  const under = cfg.scale?.min == null && !(cfg.logScale && lo <= 0) && !upper(lo) && past(lo, 1);
+  const under = cfg.scale?.min == null && !upper(lo) && past(lo, 1);
   if (!over && !under) return undefined;
   // An axis that follows its data (or is logarithmic) has no zero to count its round steps from: it ends at the line itself.
-  const exact = !!cfg.logScale || cfg.kind === "candlestick" || cfg.kind === "boxplot" || cfg.kind === "violin";
+  const exact = log || cfg.kind === "candlestick" || cfg.kind === "boxplot" || cfg.kind === "violin";
   const ext = drawnExtent(cfg, null, null);
   const ticks = niceTicks(
     Math.min(0, lo, ext?.min ?? 0),
@@ -2199,6 +2218,9 @@ function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {
   }
 }
 
+/** `logMin`: the foot of a logarithmic axis, which has no zero to start from; absent on every other chart. */
+type ValueExtent = { min: number; max: number; logMin?: number };
+
 /**
  * Value-axis extent of a chart (for think-cell's Same Scale): the range the
  * auto scale would cover. Null for charts without a value axis (100%, Mekko,
@@ -2212,7 +2234,7 @@ function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {
  * suppresses the auto-widen below, so anything this under-reports renders off
  * the shape.
  */
-export function valueExtent(cfg: ChartConfig): { min: number; max: number } | null {
+export function valueExtent(cfg: ChartConfig): ValueExtent | null {
   // The SAME normalisation `buildChart` runs before it lays anything out, in the
   // same order. Anything this skips is measured on data the chart does not draw.
   //
@@ -2246,7 +2268,7 @@ function drawnExtent(
   clean: ChartConfig,
   errors: { plus: (number | null)[]; minus: (number | null)[] } | null,
   targets: (number | null)[] | null,
-): { min: number; max: number } | null {
+): ValueExtent | null {
   const base = dataExtent(clean);
   // Nothing finite to report (every end overflowed or is not a number): no extent.
   if (!base || !(Number.isFinite(base.min) || Number.isFinite(base.max))) return null;
@@ -2323,7 +2345,7 @@ function widenForAnatomy(
   cfg: ChartConfig,
   errors: { plus: (number | null)[]; minus: (number | null)[] } | null,
   targets: (number | null)[] | null,
-): { min: number; max: number } {
+): ValueExtent {
   // Only FINITE numbers widen an extent. A value line with no number is NaN to
   // `Math.min`/`Math.max`, and an overflowing sum is Infinity; Same Scale takes
   // the min and max of every chart's extent, so either one written through here
@@ -2350,10 +2372,15 @@ function widenForAnatomy(
   const high = reach ? Math.max(base.max, reach.max) : base.max + maxPlus;
   const lowOk = Number.isFinite(low) ? low : 0;
   const highOk = Number.isFinite(high) ? high : 0;
-  return {
+  const extent: ValueExtent = {
     min: Math.min(lowOk, 0, minOf(targetVals), minOf(lineVals)),
     max: Math.max(highOk, 0, maxOf(targetVals), maxOf(lineVals)),
   };
+  if (drawsLogAxis(cfg)) {
+    const values = cfg.data.series.flatMap((s) => nums(s.values));
+    extent.logMin = decadeUnder(logFloor([...values, ...targetVals, ...lineVals], 0));
+  }
+  return extent;
 }
 
 /**

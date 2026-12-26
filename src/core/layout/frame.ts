@@ -396,6 +396,13 @@ export const logFloor = (values: readonly number[], dataMin: number): number => 
   return Number.isFinite(lo) ? lo : dataMin;
 };
 
+/** The decade a logarithmic axis starts at to show `v`: the power of ten under it, one lower where `v` is a power of ten itself. */
+export function decadeUnder(v: number): number {
+  const e = Math.log10(v);
+  const whole = Math.round(e);
+  return Math.pow(10, Math.abs(e - whole) < 1e-9 ? whole - 1 : Math.floor(e));
+}
+
 /**
  * Linear scale mapping [min, max] onto the plot height, snapped to nice ticks.
  * `override` pins either end manually (think-cell's axis-handle dragging).

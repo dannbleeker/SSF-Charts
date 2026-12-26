@@ -23,7 +23,7 @@
  */
 import { readFileSync, writeFileSync } from "fs";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { readArgs, readInput } from "./cli-args.mjs";
 
 const MARK_FILE = new URL("../test/fixtures/test-count.json", import.meta.url);
 
@@ -93,7 +93,7 @@ function main() {
     min: 1,
     max: 1,
   });
-  const now = countOf(JSON.parse(readFileSync(file, "utf8")));
+  const now = readInput(file, (path) => countOf(JSON.parse(readFileSync(path, "utf8"))));
   const mark = JSON.parse(readFileSync(MARK_FILE, "utf8")).tests;
   if (flags["--update"]) {
     writeFileSync(MARK_FILE, `${JSON.stringify({ tests: now }, null, 2)}\n`);

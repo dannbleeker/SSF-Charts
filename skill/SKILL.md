@@ -108,8 +108,8 @@ drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing
 | User asks for | kind |
 |---|---|
 | Bridge / walk / build-up / EBITDA waterfall | `waterfall` (`"e"` semantics via `waterfall.totalIndices`; several series → stacked waterfall) |
-| Market map with variable column widths | `mekko` (add an `X extent` row for explicit widths) |
-| Share-of-total over time | `stacked100` (optionally a `100%=` row) |
+| Market map with variable column widths | `mekko` (`data.xExtent` for explicit widths) |
+| Share-of-total over time | `stacked100` (optionally `data.hundredPercent`, the denominators) |
 | Revenue by segment / stacked bars | `stacked` (`horizontal: true` for bars; `stack` per series for clustered-stacked) |
 | Project / timeline slide | `gantt` (`Start`/`End`/`Milestone`/`After`/`Today`/`Holiday`/`Bracket …` rows; ISO dates supported) |
 | KPI line over columns | `combo` (`"type": "line"` on a series; `secondaryAxis: true` for %-on-right) |

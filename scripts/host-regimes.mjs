@@ -38,7 +38,7 @@
 import { readFileSync } from "fs";
 import { NEVER_ASKED, RENAMED_ANSWERS, UNINFORMATIVE_ANSWERS, sheetOf } from "./host-baseline.mjs";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { readArgs, readInput } from "./cli-args.mjs";
 
 /**
  * A question's answers in today's words.
@@ -398,7 +398,13 @@ function main(argv) {
     usage: "usage: node scripts/host-regimes.mjs <round1.json> <round2.json> …",
     min: 1,
   });
-  for (const round of files.map(readRoundSamples)) {
+  const rounds = files.map((f) => readInput(f, readRoundSamples));
+  // An old round without a sheet is one line in a long list; nothing but those is no input at all.
+  if (!rounds.some((r) => r.answers.length)) {
+    console.error(`no round's answers in ${files.join(", ")}`);
+    process.exit(2);
+  }
+  for (const round of rounds) {
     console.log(`\n  ${round.build}   (${round.path})`);
 
     const flippers = round.answers

@@ -68,4 +68,25 @@ describe("a value line past the axis", () => {
     const foot = Math.max(...nodes.map((n) => (n.kind === "rect" && /^seg-/.test(n.name ?? "") ? n.y + n.h : 0)));
     expect(at.y1).toBeLessThan(foot - 20);
   });
+
+  const at = (cfg: object, i = 0) => {
+    const { nodes } = buildChart({ width: 480, height: 300, ...cfg } as ChartConfig);
+    return (nodes.find((n) => n.name === `value-line-${i}`) as { y1: number }).y1;
+  };
+  const data = (values: number[]) => ({ categories: values.map((_, i) => "C" + i), series: [{ name: "S", values }] });
+  const lines = (...v: number[]) => ({ valueAxis: true, valueLines: v.map((value) => ({ mode: "value", value })) });
+
+  it("a line at zero does not stop a logarithmic axis from holding the line above it", () => {
+    const log = { kind: "clustered", logScale: true, data: data([10, 100, 1000]) };
+    expect(at({ ...log, decorations: lines(0.5, 0) })).toBeCloseTo(at({ ...log, decorations: lines(0.5) }), 6);
+  });
+
+  it.each([
+    ["stacked", [-300, -500, -610], -1000],
+    ["stacked", [300, 500, 610], 830],
+    ["clustered", [-300, -500, -610], -1000],
+  ] as const)("a log setting that a %s chart takes no notice of changes nothing", (kind, values, line) => {
+    const cfg = { kind, width: 480, height: 300, data: data([...values]), decorations: lines(line) } as ChartConfig;
+    expect(buildChart({ ...cfg, logScale: true }).nodes).toEqual(buildChart(cfg).nodes);
+  });
 });
