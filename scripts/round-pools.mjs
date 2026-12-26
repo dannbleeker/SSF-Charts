@@ -87,6 +87,37 @@ export function roundNumberOf(roundName) {
   return label ? Number(label) : NaN;
 }
 
+/**
+ * Pool the rasterise/cheap-read arms across MANY rounds.
+ *
+ * `does a rasterise poison the next draw` is a counterbalanced control that
+ * makes four draws a round — two after a rasterise, two after a cheap read,
+ * interleaved so position cannot account for the difference. Four is enough to
+ * spot a call that fails EVERY time and far too few for anything smaller, so
+ * for eleven rounds it has correctly reported "no pattern" and correctly been
+ * unable to say more.
+ *
+ * Pooled over eight rounds the same arms read 5 stalls in 16 draws after a
+ * rasterise against 2 in 16 after a cheap read — 31% against 12.5%. That is a
+ * direction, and it is still not an answer: Fisher's exact on those counts is
+ * p≈0.39. Separating rates that close needs somewhere near 60-100 draws an arm,
+ * which is 30-50 more rounds at two an arm each.
+ *
+ * So the verdict a single round can reach is not the interesting one, and the
+ * evidence was accumulating in files nobody was adding up. This adds them up.
+ *
+ * A draw's outcome is NOT its `batch issued` line: that is logged before the
+ * sync, deliberately, because the sync is where a bad host goes quiet — so
+ * every stall has a `batch issued` of its own immediately before it. Pairing
+ * the two is how a first pass at this produced 0 stalls in 32 draws, and then
+ * an unrelated cut of the same data produced a 6x effect that was not there.
+ * The outcome is whether a `gave up waiting` lands between this draw's step and
+ * the next one.
+ *
+ * Both mistakes were made while that line was NAMED `batch committed`, which is
+ * why it is not called that any more — but round files saved before 2026-08-11
+ * still carry the old name, and this function reads neither, by design.
+ */
 export function poolRasteriseArms(logs) {
   const arms = { rasterise: { ok: 0, stall: 0 }, "cheap read": { ok: 0, stall: 0 } };
   let rounds = 0;
@@ -1107,6 +1138,19 @@ export function poolInPlaceUpdates(logs) {
   };
 }
 
+/**
+ * What the driver had to do before each round would start.
+ *
+ * A successful recovery erases its own evidence — the round that follows looks
+ * like one that never needed rescuing — so `driverRun` records the attempts and
+ * the stops behind them. This pools that across the archive.
+ *
+ * REPORTED AS COUNTS, NOT A RATE, and deliberately. `driverRun` is only as old
+ * as round 150, so most of the archive carries nothing, and a percentage over a
+ * denominator of four would be a number with a decimal point and no meaning.
+ * `rounds` is the rounds that CARRY the field; anything older is not a clean
+ * round, it is an unmeasured one.
+ */
 export function poolDriverRuns(logs) {
   let rounds = 0,
     clean = 0;
@@ -1467,6 +1511,22 @@ export function poolFallbackRates(logs) {
   return out;
 }
 
+/**
+ * Is the SECOND round of a pair systematically worse than the first?
+ *
+ * The pair exists to separate a real fault from the host's mood, and both halves
+ * have been read as two samples of ONE condition. They are not. Pooled over
+ * every build this archive has run twice — 31 pairs on 2026-08-20 — the second
+ * round had more post-retry failures in 15, fewer in 2, and tied in 14.
+ *
+ * TIES ARE NOT COIN FLIPS. Most are older rounds whose counters sat at zero
+ * both times, so counting them as evidence of symmetry is how this nearly got
+ * waved away as noise: 15 against 2 among the pairs that moved is not a mood.
+ *
+ * Only the first two rounds of a build count, so a build run three times cannot
+ * vote twice — and if it is ever run three times deliberately, that is the
+ * experiment this finding asks for.
+ */
 export function poolPairPosition(logs) {
   const KIND = (m, d) => {
     const k = String(d.kind ?? "");
@@ -1510,6 +1570,21 @@ export function poolPairPosition(logs) {
   return { pairs, worse, better, tied, secondFresh };
 }
 
+/**
+ * Rounds whose two independent slide-size readings disagree.
+ *
+ * THE ROUND THAT MADE THIS NECESSARY: 115 and 116 recorded `720x540` from the
+ * pane while the driver had read `960x540` off live `PageSetup`, twice, and
+ * printed it before each round started. Every profile comparison in this file
+ * groups by `slideSize`, so both rounds were filed into the wrong arm — the
+ * exact failure `PW_EXPECT_SIZE` exists to prevent, sailing past it because the
+ * guard and the archive read different sources and nobody compared them.
+ *
+ * A ROUND WITH NO DRIVER READING IS NOT A ROUND THAT AGREES. It is a round with
+ * one opinion, and it is skipped rather than counted as a pass — every round
+ * archived before `driverSlideSize` existed is in that state, and reporting 116
+ * of them as "consistent" would be a lie told by a denominator.
+ */
 export function poolProfileDisagreements(logs) {
   const out = [];
   for (const log of logs ?? []) {
@@ -1530,6 +1605,20 @@ export function poolProfileDisagreements(logs) {
   return out;
 }
 
+/**
+ * Which slide size a round ran at — its PROFILE, as a comparable string.
+ *
+ * `16:9` for everything filed before 2026-08-16, and that default is a fact
+ * rather than a guess: all 53 rounds archived before the field existed were run
+ * on a widescreen deck, which `docs/ROUNDS.md` states once so no reader has to
+ * infer it per file.
+ *
+ * The profile exists because a 4:3 round and a 16:9 round are DIFFERENT
+ * EXPERIMENTS, and pooling them is the rounds 24-and-25 mistake — "differed only
+ * in this, and were compared as though they did not". Round 077 scored 10 of 13
+ * where 16:9 scored 13 of 13 twice, so the difference is large enough to swamp
+ * anything a pooled number would say.
+ */
 export function roundProfile(log) {
   const s = log?.slideSize;
   if (!s || typeof s.width !== "number" || typeof s.height !== "number") return "16:9";
@@ -1788,6 +1877,26 @@ export function crashStepKey(line) {
   return fields.slice(0, 2).join("  ").slice(0, 72) || "(no steps recorded)";
 }
 
+/**
+ * The REAL occupancy reading against what an update cost.
+ *
+ * `WHAT AN IN-PLACE UPDATE COSTS` says, in the archive's own words, that "there
+ * is no reliable occupancy measure in a round" and falls back to `onSlide`,
+ * which counts what THIS RUN drew and reports the same slide as 10 and as 42.
+ *
+ * There has been a real one since round 239. `same scale across the deck` calls
+ * `slideOccupancy` before it touches a chart and traces `what each slide held
+ * before the rescale`, ordered as the charts are — the host's own count, one
+ * call, outside the timed path. Nothing read it. The renderer recorded the
+ * answer for 29 rounds while the reader went on saying none existed.
+ *
+ * BUCKETED BY `of/changed`, and this section is the reason to insist on it. Read
+ * unbucketed, the archive says charts 2 and 3 are the CHEAPEST in the run at
+ * ~12.7s against ~18.4s for charts 4-8 — which reads as "a busier slide is
+ * faster" and is nothing of the kind. Charts 2 and 3 are 16-node charts and the
+ * rest are 24-node. The confound the surrounding section warns about swallowed
+ * the result whole on the first pass.
+ */
 export function poolOccupancyCost(logs) {
   const cells = new Map();
   let rounds = 0;
@@ -1939,27 +2048,6 @@ export function priorDrawsOnSlide(entries) {
   }
   return per;
 }
-
-/**
- * The REAL occupancy reading against what an update cost.
- *
- * `WHAT AN IN-PLACE UPDATE COSTS` says, in the archive's own words, that "there
- * is no reliable occupancy measure in a round" and falls back to `onSlide`,
- * which counts what THIS RUN drew and reports the same slide as 10 and as 42.
- *
- * There has been a real one since round 239. `same scale across the deck` calls
- * `slideOccupancy` before it touches a chart and traces `what each slide held
- * before the rescale`, ordered as the charts are — the host's own count, one
- * call, outside the timed path. Nothing read it. The renderer recorded the
- * answer for 29 rounds while the reader went on saying none existed.
- *
- * BUCKETED BY `of/changed`, and this section is the reason to insist on it. Read
- * unbucketed, the archive says charts 2 and 3 are the CHEAPEST in the run at
- * ~12.7s against ~18.4s for charts 4-8 — which reads as "a busier slide is
- * faster" and is nothing of the kind. Charts 2 and 3 are 16-node charts and the
- * rest are 24-node. The confound the surrounding section warns about swallowed
- * the result whole on the first pass.
- */
 
 /**
  * What the IN-PLACE UPDATE path costs — the product's largest latency number,

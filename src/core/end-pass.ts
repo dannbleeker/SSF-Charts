@@ -22,6 +22,7 @@ import { MIN_LABEL_FS } from "./layout/frame";
  *     combo line's point labels), where it still collides.
  *   - `settleBandLabels`: a band's name.
  *   - `tickLabelsUnderPointLabels`: an axis tick number.
+ *   - `settleGrowthCaption`: the growth arrow's caption, which is drawn after the layout has been counted.
  *   - `applyLabelOffsets`: moves a label a person chose, so it may leave the frame after it was counted.
  *
  * Nothing else the end of `buildChart` does takes a node away, and a non-text node survives all of it for a

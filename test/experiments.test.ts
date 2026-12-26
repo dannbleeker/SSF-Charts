@@ -151,6 +151,18 @@ describe("every registered experiment", () => {
     }
   });
 
+  it.each(["group-members-aged-proxy", "addgroup-usable-real-slide"])(
+    "takes its shapes back off the person's slide when the host refuses the group: %s",
+    async (id) => {
+      const own = makeSlide("s1");
+      installHost([own]);
+      faults.refuseGroups = 1;
+      await runExperiment(id);
+      expect(faults.refuseGroups, "no group was asked for").toBe(0);
+      expect(own.created.filter((s) => !s.deleted)).toHaveLength(0);
+    },
+  );
+
   it("survives a host that refuses shapes by id", async () => {
     const { EXPERIMENTS } = await import("../src/render/experiments");
     faults.refuseShapeById = true;

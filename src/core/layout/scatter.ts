@@ -580,6 +580,15 @@ function axisNodes(
 ): SceneNode[] {
   const out: SceneNode[] = [];
   /**
+   * How much of the chart font a tick strip may take, from the gap between its
+   * own ticks. Lives in `frame.ts` now — the secondary value axis needs exactly
+   * this and had no fit at all, which was the largest remaining shape in the
+   * overlap sweep. See `tickGapScale`.
+   */
+  const gapScale = (vals: number[], to: (v: number) => number, span: number, want: (t: number) => number) =>
+    tickGapScale(fs * 0.9, vals, to, span, want);
+
+  /**
    * The size each axis's tick labels are drawn at.
    *
    * One label per tick, each centred on its tick, so the room each has is the
@@ -601,14 +610,6 @@ function axisNodes(
    * a label that cannot be read is not there. The gridlines stay, since those
    * still carry the scale.
    */
-  /**
-   * How much of the chart font a tick strip may take, from the gap between its
-   * own ticks. Lives in `frame.ts` now — the secondary value axis needs exactly
-   * this and had no fit at all, which was the largest remaining shape in the
-   * overlap sweep. See `tickGapScale`.
-   */
-  const gapScale = (vals: number[], to: (v: number) => number, span: number, want: (t: number) => number) =>
-    tickGapScale(fs * 0.9, vals, to, span, want);
   const yTickScale = gapScale(yAxis.ticks, yAxis.to, plot.h, () => fs * 1.4);
   /**
    * And the width of the box the y labels stand in, which `layoutScatter` sized from

@@ -2534,20 +2534,6 @@ export async function attempt(argv, deps, sh, healed = false) {
 }
 
 /**
- * Download the run log, archive it, and leave the deck ready for the next round.
- *
- * `stamp` is the build the PANE was serving, checked against the log's own build
- * before anything is filed — see `archive`. That is what stops the previous
- * round's file being archived as a new one when a wedge left the download button
- * disabled and the click did nothing.
- *
- * Returns the name it filed, or null. The caller needs it for the outcome
- * receipt: a cycle runner that has just been told a round finished has no other
- * way to name WHICH round, and guessing "the newest file in rounds/" is the
- * assumption that already produced one wrong overwrite diagnosis in this repo.
- */
-
-/**
  * The only directories `pruneProfileCaches` will ever delete.
  *
  * Caches, and nothing else. What must SURVIVE, and why:
@@ -2654,20 +2640,6 @@ export function pruneProfileCaches(profile, { browserOpen, rm = rmSync, exists =
 }
 
 /**
- * `prune` is INJECTABLE, and that is not decoration.
- *
- * It defaults to the real thing, which deletes real directories with real
- * `rmSync`. A test that exercised this function without overriding it walked
- * `C:/devtools/pw-profile` and pruned 1.5GB of live caches — from a unit test,
- * in a suite run. The sign-in and the sideloaded manifest survived because the
- * exclusion list held, which is the design working; the call happening at all
- * is the design failing.
- *
- * Anything with a destructive real-filesystem default has to be reachable only
- * through a seam a test can close.
- */
-
-/**
  * Tell the profile it exited on purpose, so the next start does not offer to
  * restore the pages we deliberately closed.
  *
@@ -2739,6 +2711,17 @@ export async function startFresh(
   sleep,
   recoverFn = recover,
   profile = PROFILE_DIR,
+  // `prune` is INJECTABLE, and that is not decoration.
+  //
+  // It defaults to the real thing, which deletes real directories with real
+  // `rmSync`. A test that exercised this function without overriding it walked
+  // `C:/devtools/pw-profile` and pruned 1.5GB of live caches — from a unit test,
+  // in a suite run. The sign-in and the sideloaded manifest survived because the
+  // exclusion list held, which is the design working; the call happening at all
+  // is the design failing.
+  //
+  // Anything with a destructive real-filesystem default has to be reachable only
+  // through a seam a test can close.
   prune = pruneProfileCaches,
   clearFlag = clearCrashFlag,
 ) {
@@ -3027,6 +3010,19 @@ export async function keepCrashedRun(
   }
 }
 
+/**
+ * Download the run log, archive it, and leave the deck ready for the next round.
+ *
+ * `stamp` is the build the PANE was serving, checked against the log's own build
+ * before anything is filed — see `archive`. That is what stops the previous
+ * round's file being archived as a new one when a wedge left the download button
+ * disabled and the click did nothing.
+ *
+ * Returns the name it filed, or null. The caller needs it for the outcome
+ * receipt: a cycle runner that has just been told a round finished has no other
+ * way to name WHICH round, and guessing "the newest file in rounds/" is the
+ * assumption that already produced one wrong overwrite diagnosis in this repo.
+ */
 async function collectRound(sh, stamp, sleep, driverSize = null, driverRun = null) {
   let filed = null;
   try {

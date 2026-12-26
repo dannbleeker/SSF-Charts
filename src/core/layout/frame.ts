@@ -773,7 +773,7 @@ export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: Ch
     captionRow +
     (arrows ? style.fontSize * 1.4 + (decor.difference ? style.fontSize * 1.2 : 0) : 0) +
     (labelled ? style.fontSize * LINE_LABEL_LIFT : 0) +
-    (decor.arrowRoom ?? 0)
+    (decor.headroom ?? 0)
   );
 }
 

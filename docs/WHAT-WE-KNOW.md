@@ -785,8 +785,8 @@ Three notes said something false for the same reason: a look that saw nothing wa
   (`test/update-copy-of-ungrouped-chart-says-what-stays.test.ts`).
 - **An empty listing behind a delete is not "all removed" (D4).** `redrawChart` counted the old shapes its verifying listing still
   showed, and a listing that showed none counted as zero left. A host that ignored the delete and read the slide empty
-  (`slideReadsEmpty`) got a silent "Done." over the old chart. `listingIsShort` (`draw-debris.ts`) judges the listing against what
-  the batch already read before its first delete for the z-order (`ZOrderPlan.anchorSeenBefore`: no new sync): the chart's anchor was
+  (`slideReadsEmpty`) got a silent "Done." over the old chart. (Since replaced: a delete is now checked from a context of its own.) The listing was judged against what
+  the batch already read before its first delete for the z-order (no new sync): the chart's anchor was
   resolved moments ago, so a pre-read without it is a host showing less than the slide holds, and the delete is unverified. Said
   as the existing "could not be counted, and some may still be on the slide — check the slide", on a landed redraw and a failed one.
   An empty listing alone is never judged short: a slide that held only the chart lists nothing behind an honoured delete, and the
@@ -866,7 +866,7 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   that went blind in between (an empty or short answer over a slide that held the user's shapes) cleared an ignored delete. The
   slide's shape count is now queued in the SAME sync as the verifying listing (no sync added; `getCount` is the same API level as the
   listing and the sweep already queues it beside its deletes) and a listing is "proven whole" only when it answered, the count
-  answered, and they agree (`listingIsProvenWhole`). A slide that held only the chart reads 0 and 0 and is believed. The sweep of
+  answered, and they agree. A slide that held only the chart reads 0 and 0 and is believed. The sweep of
   a failed draw (`idsStillOnSlide`) read "nothing answered" as `0` stayed, so it counted every shape swept; it now reports them as
   unconfirmed (`deleteShapesById`'s optional `report`), and the pane says they MAY remain (never "could not be removed", which
   is the host refusing and is a different fact). THE FAKE WAS WRONG: `getCount` counted a group's members that its listing hid
@@ -917,7 +917,7 @@ file still had it. So the note was false: the delete had been queued and the hos
 This was seen through the pane's note and the later listings, not through a probe; we do not know why the host stalled.
 
 - **What the old code looked at.** After a draw that did not answer, `redrawChart` decided "removed or still there" from the listing it
-  had taken BEFORE the draw (`verify`, `anchorSeenBefore`). That listing cannot know whether the delete in the stalled batch landed, so
+  had taken BEFORE the draw (`verify`). That listing cannot know whether the delete in the stalled batch landed, so
   it called a delete it had queued "removed". Nothing re-read the slide for that decision. Which of "the re-read did not answer" and "the
   re-read was not used" the code shows: **was not used.** The re-read (`identifyDrawDebris`) did run, to find strays, and the "up to N
   shapes ... could not be identified" sentence is only produced when it did NOT answer; but its listing never reached the decision about
@@ -943,7 +943,7 @@ This was seen through the pane's note and the later listings, not through a prob
   when the deck's own listing, read on this failure path alone, shows that id last; otherwise the position is left out. It does NOT delete
   a leftover on the next action: on this host a slide id from an earlier call does not reliably resolve, and proving "empty and the
   scratch one" costs syncs a fault-free path must not pay. It is left and said.
-- **A fault-free Same Scale said "PowerPoint did not confirm the old chart was removed" in the FAKE and not on the real host (the real one said "Same scale applied to 2 charts (max 113)").** The product was right: the redraw queues the slide listing and count behind its delete on a windowed slide handle, and the fake answered the listing as the slide stood when the items were read (new shape included) and the count as of the delete, so `listingIsProvenWhole` saw 1 item against a count of 0. The measured host answers both at the delete and they agree (`docs/evidence/same-sync-listing-after-delete-2026-12-22.json`). The fake now does too (`test/same-scale-no-fault-says-no-doubt.test.ts`; it only shows on slides the session added, which the host hands back windowed).
+- **A fault-free Same Scale said "PowerPoint did not confirm the old chart was removed" in the FAKE and not on the real host (the real one said "Same scale applied to 2 charts (max 113)").** The product was right: the redraw queues the slide listing and count behind its delete on a windowed slide handle, and the fake answered the listing as the slide stood when the items were read (new shape included) and the count as of the delete, so the check saw 1 item against a count of 0. The measured host answers both at the delete and they agree (`docs/evidence/same-sync-listing-after-delete-2026-12-22.json`). The fake now does too (`test/same-scale-no-fault-says-no-doubt.test.ts`; it only shows on slides the session added, which the host hands back windowed).
 - **A size Excel reports as NaN.** `sizeOf` took any number. The window scan ends after `size` rows, never true of NaN, and the loop
   never synced, so the pane froze. A reported size must be a non-negative safe integer or the selection is refused with a note. The old
   loop cannot be made to fail an assertion (it never yields), so its proof is that the parent run hangs and is killed.

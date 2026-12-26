@@ -9,12 +9,19 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 79. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 81. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 81, the growth arrow.** It is placed after the labels have settled, so the grand total, a difference caption and the number it points at no longer stand on it, and its text takes the nearest free place along it. Test: `test/growth-arrow-is-drawn-after-the-labels-settle.test.ts`.
+- **Round 81, a waterfall with a target.** The hatched gap covers no number, and its label stands clear, inside the chart, and short where the columns are narrow. Test: `test/waterfall-target-gap-labels.test.ts`.
+- **Round 81, the pane and dates.** A chart selected before the pane opened is offered at once. Excel hours keep their hour in a narrow column and past midnight; a pasted row that starts "Mon, 1 Jan" stays in columns. A chart skipped in a batch takes its empty slide with it. Tests: `test/edit-it-opens-the-chart-tab.test.ts`, `test/excel-date-time-headers.test.ts`, `test/datasheet-paste-csv.test.ts`, `test/batch-insert-skipped-chart-leaves-no-empty-slide.test.ts`.
+- **Round 81, a slow host.** A chart grouped late, by a call PowerPoint answered too late, is found again and stays editable. Test: `test/late-grouping-that-times-out-is-looked-for.test.ts`.
+- **Round 80, the growth arrow.** One rule in `src/core/growth-arrow.ts` replaces four special cases: the arrow is placed last and passes over everything drawn between its ends, its own two columns and the labels that error bars and targets have moved included. Where the chart has no more height, its lower end comes up. "CAGR n/a" stands clear of the columns too. Test: `test/growth-arrow-passes-over-everything.test.ts`.
+- **Round 80, dates.** Excel headers that are hours of one day keep the hour, and a pasted date with a time zone stays one column. Tests: `test/excel-date-time-headers.test.ts`, `test/datasheet-paste-csv.test.ts`.
+- **Round 80, the code.** A dozen comments left behind by the function they describe went back to it, and the check that finds them sees past a blank line. Test: `test/doc-comment-stands-on-its-code.test.ts`.
 - **Round 79, the growth arrow.** The arrow clears the marks and labels at its own two ends, where another series stands higher than the one it measures. An arrow down to a zero passes over the columns between, and an untitled Mekko with both arrows keeps its caption clear. Test: `test/growth-arrow-lowers-past-labels.test.ts`.
 - **Round 79, other drawing.** A small variance is written with the decimals it needs instead of "+0", and a shortened pie name never ends in half an emoji. Tests: `test/variance-delta-is-never-a-false-zero.test.ts`, `test/pie-label-largest-first.test.ts`.
 - **Round 79, security.** A drawing of over 15,000 shapes is not tidied, and the panels of small multiples count together, so a chart at the caps with 256 callouts builds in 2 seconds and not 8. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.

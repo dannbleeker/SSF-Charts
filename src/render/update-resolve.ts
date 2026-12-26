@@ -695,8 +695,8 @@ export async function resolveChartsToUpdate(
   const withOldSettled = await settleListedParts(withOld, recovered, { foreign, leave, owned, another }, items);
 
   // A GROUP REFUSED IN THIS BATCH CANNOT BE RE-ASKED IN THIS BATCH. It is
-  // recovered by the NEXT one, and the reset at the top of this function is
-  // what does it.
+  // recovered by the NEXT one, and `forgetGroupReadRefusal()` at the top of
+  // the update (`update-chart.ts`) is what does it.
   //
   // Three rounds went into a retry here and it never once produced an in-place
   // update. Both routes into the group are closed, for different reasons, and

@@ -1,0 +1,137 @@
+import { maxOf, minOf } from "./agg";
+import { overlaps, tightBox, type Box } from "./collide";
+import { formatNumber, resolveFormat } from "./format";
+import { MIN_LABEL_FS } from "./layout/frame";
+import { textWidth, type RectNode, type SceneNode, type TextNode } from "./scene";
+import type { ChartConfig, ChartStyle, LayoutAnchors } from "./types";
+
+/**
+ * Budget-vs-actual bridge: on a waterfall, a hatched gap segment shows the
+ * distance from the achieved level to the target, with its signed size over or under it.
+ */
+export function targetGapNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  a: LayoutAnchors,
+  c: number,
+  t: number,
+  valueToPos: (v: number) => number,
+): SceneNode[] {
+  const H = !!cfg.horizontal;
+  const mid = a.categoryX[c];
+  const actual = a.columnValue[c];
+  const gap = t - actual;
+  if (Math.abs(gap) <= 1e-9) return [];
+  const v = valueToPos(t);
+  const vA = valueToPos(actual);
+  const thick = a.categoryWidth[c];
+  const lo = Math.min(v, vA);
+  const span = Math.abs(vA - v);
+  // The hatched gap runs ALONG the value axis and is as thick as the
+  // bar, whichever way round that is.
+  const box = H ? { x: lo, y: mid - thick / 2, w: span, h: thick } : { x: mid - thick / 2, y: lo, w: thick, h: span };
+  const fs = style.fontSize;
+  // Just clear of the bar on the cross axis, centred on the gap along
+  // the value axis — the same relationship in both orientations.
+  const labelBox = H
+    ? { x: lo - 4, y: mid - thick / 2 - fs * 1.5, w: span + 8, h: fs * 1.4 }
+    : { x: mid - thick / 2 - 4, y: lo - fs * 1.5, w: thick + 8, h: fs * 1.4 };
+  const amount = formatNumber(gap, { ...resolveFormat([t, actual], cfg.numberFormat), forceSign: true });
+  const drawn = gapLabel(
+    amount,
+    fs * 0.95,
+    H ? Infinity : a.categoryX.length > 1 ? a.categoryX[1] - a.categoryX[0] : cfg.width,
+  );
+  const hatch: SceneNode = {
+    kind: "rect",
+    ...box,
+    fill: style.neutral,
+    pattern: "diagonal",
+    stroke: style.mutedText,
+    strokeWidth: 0.75,
+    name: `target-gap-${c}`,
+  };
+  if (!drawn) return [hatch];
+  return [
+    hatch,
+    {
+      kind: "text",
+      ...labelBox,
+      ...drawn,
+      bold: true,
+      color: style.text,
+      align: "center",
+      valign: "bottom",
+      name: `target-gap-label-${c}`,
+    },
+  ];
+}
+
+/** "Gap -20" within its own column's `room`: a little smaller, else the number alone, down to the smallest size a label has. */
+function gapLabel(amount: string, size: number, room: number): { text: string; fontSize: number } | null {
+  for (const [text, floor] of [
+    [`Gap ${amount}`, size * 0.75],
+    [amount, 0],
+  ] as const)
+    for (let fontSize = size; fontSize >= Math.max(floor, Math.min(size, MIN_LABEL_FS)); fontSize -= 0.5)
+      if (textWidth(text, fontSize, true) <= room - 2) return { text, fontSize };
+  return null;
+}
+
+/** The bars and their numbers of a waterfall, by category. */
+export function barsByCategory(nodes: readonly SceneNode[]): Map<number, { bars: RectNode[]; numbers: TextNode[] }> {
+  const out = new Map<number, { bars: RectNode[]; numbers: TextNode[] }>();
+  for (const n of nodes) {
+    const m = /^(?:bar|label)-(\d+)(?:-s\d+)?$/.exec(n.name ?? "");
+    if (!m) continue;
+    const of = out.get(+m[1]) ?? { bars: [], numbers: [] };
+    if (n.kind === "rect") of.bars.push(n);
+    else if (n.kind === "text" && n.text) of.numbers.push(n);
+    out.set(+m[1], of);
+  }
+  return out;
+}
+
+/**
+ * The hatched gap lies over the bar where the target is short of it, and over the bar's number with it. The number moves to
+ * the part of its bar that is left, or beyond the gap where none is; then the gap's own label takes the first place over or
+ * under the gap that is free, on the canvas and not on the bar.
+ */
+export function clearTargetGap(
+  gapNodes: readonly SceneNode[],
+  { bars, numbers }: { bars: RectNode[]; numbers: TextNode[] },
+  horizontal: boolean,
+  color: string,
+  canvas: { from: number; to: number },
+): void {
+  const [gap, label] = gapNodes;
+  if (gap?.kind !== "rect") return;
+  const [at, size] = horizontal ? (["x", "w"] as const) : (["y", "h"] as const);
+  const end = (b: Box) => b[at] + b[size];
+  const from = Math.min(gap[at], minOf(bars.map((b) => b[at])));
+  const to = Math.max(end(gap), maxOf(bars.map(end)));
+  for (const n of numbers) {
+    const ink = tightBox(n);
+    if (!overlaps(ink, gap)) continue;
+    const bar = bars.find((b) => b.name === n.name?.replace("label", "bar"));
+    const [before, after] = bar ? [gap[at] - bar[at], end(bar) - end(gap)] : [0, 0];
+    if (bar && Math.max(before, after) >= ink[size]) {
+      const middle = before > after ? bar[at] + before / 2 : end(bar) - after / 2;
+      n[at] += middle - ink[size] / 2 - ink[at];
+    } else {
+      const past = to + 2 + ink[size] <= canvas.to ? to + 2 : from - 2 - ink[size];
+      if (past < canvas.from) continue;
+      n[at] += past - ink[at];
+      n.color = color;
+    }
+  }
+  if (horizontal || label?.kind !== "text") return;
+  const ink = tightBox(label);
+  const taken = [...bars, ...numbers.map(tightBox)];
+  // The last: over the bar's own number, where that had to leave the bar at the top.
+  const places = [ink.y, end(gap) + 2, from - 2 - ink.h, to + 2, minOf(taken.map((b) => b.y)) - 2 - ink.h];
+  const free = places.find(
+    (y) => y >= canvas.from && y + ink.h <= canvas.to && !taken.some((b) => overlaps({ ...ink, y }, b)),
+  );
+  if (free != null) label.y += free - ink.y;
+}

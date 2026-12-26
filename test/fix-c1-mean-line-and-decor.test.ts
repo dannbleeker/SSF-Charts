@@ -477,12 +477,6 @@ describe("r2-36: a flipped point label stays within reach of its marker", () => 
     expect(tightBox(point).y - 117).toBeLessThanOrEqual(2 * point.fontSize);
   });
 
-  it("leaves the CAGR caption's flip alone: its mark is a sloped arrow this pass cannot see", () => {
-    const caption = label({ y: 103, text: "+9% p.a.", name: "cagr-label" });
-    resolveLabelCollisions([...wall(60, 140), caption], 300);
-    expect(caption.y, "the caption lost the flip it has always had").toBeGreaterThan(103 + 2 * caption.fontSize);
-  });
-
   it("combo: every point label drawn sits within two em of its own marker", () => {
     // The report's chart: the CAGR caption flips under the 'C1' marker first, and
     // the point label '66' used to be pushed past it into the column beneath.

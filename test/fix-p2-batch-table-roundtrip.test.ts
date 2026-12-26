@@ -235,7 +235,7 @@ describe("r2-26 — one chart that cannot be inserted does not stop the rest", (
     expect(noteIsRed()).toBe(true);
   });
 
-  it("carries on past a chart the host refused, and counts the slide it left behind", async () => {
+  it("carries on past a chart the host refused, and takes its empty slide back", async () => {
     const slides = await deckWithPane();
     hold.refuseCall = 2;
     await insertBatch([chartCfg("a"), chartCfg("b"), chartCfg("c")]);
@@ -246,10 +246,9 @@ describe("r2-26 — one chart that cannot be inserted does not stop the rest", (
     expect(noteText()).toContain("2 of 3");
     expect(noteText()).toContain("chart 2");
     expect(noteText()).toContain("host refused the insert");
-    // The refused chart's slide had been added before the draw failed; the user
-    // has to be told there is a slide to look at.
-    expect(slides.length).toBe(4);
-    expect(noteText()).toMatch(/1 slide/);
+    // The refused chart's slide had been added before the draw failed: it is empty, so it goes again and the note asks for nothing.
+    expect(slides.filter((s) => !(s as { deleted?: boolean }).deleted)).toHaveLength(3);
+    expect(noteText()).not.toMatch(/half-drawn/);
     expect(noteIsRed()).toBe(true);
   });
 

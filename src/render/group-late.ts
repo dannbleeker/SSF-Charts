@@ -70,7 +70,7 @@ export interface LateGrouped {
 }
 
 /** The most charts one run groups late: each costs about six syncs, and a deck-wide run is not the case this is for. */
-export const MAX_LATE_CHARTS = 8;
+const MAX_LATE_CHARTS = 8;
 
 /** The tags the ordinary writer puts on a loose anchor, which a group does not carry on its members. */
 const ANCHOR_TAGS = [CHART_TAG, CHART_PARTS_TAG, CHART_DRAW_TAG, CHART_ORIGIN_TAG, CHART_SCENE_TAG];
@@ -181,7 +181,7 @@ async function dropTheOldTags(
   }
 }
 
-/** One chart, in one fresh context. Undefined for every way it does not end as a grouped, tagged chart. */
+/** One chart, in one fresh context: grouped and tagged, HELD where a group may hold it without its config, or undefined (loose, as it was). */
 async function groupOne(context: PowerPoint.RequestContext, chart: LateChart, writeTags: WriteGroupTags) {
   const getSlide: SlideThunk = () => context.presentation.slides.getItemOrNullObject(chart.slideId);
   if (!(await slideListsAll(context, chart, getSlide))) return undefined;
@@ -190,11 +190,12 @@ async function groupOne(context: PowerPoint.RequestContext, chart: LateChart, wr
   try {
     await boundedSync(context, "grouping the chart late");
   } catch (err) {
+    // Not answered is not refused: the group may still form, round the anchor that holds the only config.
+    if (isTimeout(err)) return HELD;
     trace("group", "late grouping: the host refused the group", { index: chart.index, error: errorText(err) });
     return undefined;
   }
-  const got = await tagTheGroup(context, group, chart, writeTags, getSlide);
-  return got && "held" in got ? undefined : got;
+  return tagTheGroup(context, group, chart, writeTags, getSlide);
 }
 
 /** The most groups on a slide whose members are read to find the one holding a chart: a slide with more is not searched. */
@@ -256,7 +257,7 @@ async function adoptOne(context: PowerPoint.RequestContext, chart: LateChart, wr
 
 /**
  * A group that holds the whole chart is made its anchor: tagged like any group, the anchor's own tags dropped.
- * When its config did not land: a group THIS stage made is taken apart again; a group found on the slide (a person's, or one a
+ * When its config did not land: a group THIS stage made is taken apart again (HELD when the host would not); a group found on the slide (a person's, or one a
  * sync made) is left as it is, nothing here made it, and is HELD.
  */
 async function tagTheGroup(
@@ -278,8 +279,7 @@ async function tagTheGroup(
     }
     // Grouped and carrying no config: the chart must not be left worse than loose-with-config.
     trace("group", "late grouping: the group's config did not land — taking it apart", { index: chart.index });
-    await undoTheGroup(context, group, chart);
-    return undefined;
+    return (await undoTheGroup(context, group, chart)) ? undefined : HELD;
   }
   await dropTheOldTags(context, target.id, chart, getSlide);
   trace("group", "grouped the loose chart late, in a context of its own", {
@@ -332,14 +332,23 @@ export async function adoptLateGroups(
 
 /**
  * Try to group each loose chart once more, in a context of its own. Answers the charts that ended grouped and tagged, by index;
- * every other chart is left exactly as it was. Never throws.
+ * every other chart is left exactly as it was, but for one a group may hold without its config: `onHeld` is told of it, and no more
+ * are tried. Never throws.
  */
-export async function groupLate(charts: LateChart[], writeTags: WriteGroupTags): Promise<Map<number, LateGrouped>> {
+export async function groupLate(
+  charts: LateChart[],
+  writeTags: WriteGroupTags,
+  onHeld: (index: number) => void,
+): Promise<Map<number, LateGrouped>> {
   const out = new Map<number, LateGrouped>();
   if (!charts.length || !supports("1.8")) return out;
   for (const chart of charts.slice(0, MAX_LATE_CHARTS)) {
     try {
       const got = await ppRun((context) => groupOne(context, chart, writeTags));
+      if (got && "held" in got) {
+        onHeld(chart.index);
+        break;
+      }
       if (got) out.set(chart.index, got);
     } catch (err) {
       trace("group", "late grouping: the attempt faulted and the chart stays loose", {

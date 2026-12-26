@@ -39,6 +39,22 @@ describe("Edit it in the selection banner", () => {
     }, 30_000);
   }
 
+  it("is offered for a chart that was selected before the pane opened", async () => {
+    const slides = [makeSlide("s1")];
+    const ctx: any = installHost(slides);
+    const renderer = await import("../src/render/powerpoint");
+    const cfg: any = sampleConfig("clustered");
+    const target: any = await renderer.insertSceneIntoSlide(buildChart(cfg), {
+      tagData: JSON.stringify(cfg),
+      slideId: "s1",
+    });
+    ctx.presentation.setSelectedSlides(["s1"]);
+    slides[0].setSelectedShapes([target.shapeId]);
+    await bootPane();
+    await sleep(200);
+    expect($("selection-banner").style.display).toBe("");
+  }, 30_000);
+
   it("is told by canTakeFocus that a control in a tab panel that is not showing cannot take focus", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

@@ -1320,8 +1320,7 @@ function wireRoundButton(guard: HarnessDeps["guard"], revealSteps: () => void): 
        * reads, and it works precisely because the pane outlives the host. The
        * button is a completion signal, not a safety net, and using it as both
        * made it a poor version of each.
-       */
-      /**
+       *
        * PERSISTED, because a variable does not survive what comes next.
        *
        * `lastRunLog` is a variable. Recovery RELOADS the tab after a crash, so
@@ -1812,7 +1811,7 @@ function wireDemoInsert(guard: HarnessDeps["guard"], revealSteps: () => void): v
           msg +=
             ` Repaired: removed ${deleted} slide(s)` +
             (deleted ? ` (${dupPlanned} duplicate, ${emptyPlanned} empty)` : "") +
-            `, cleared ${unstamped} false banner(s), re-grouped ${regrouped} chart(s).`;
+            `, cleared ${unstamped} false banner(s), re-grouped or re-tagged ${regrouped} chart(s).`;
         if (reconcile.refused) msg += ` ⚠ ${reconcile.refused} repair step(s) the host refused.`;
       } else if (failedNames.length) msg += ` Host failed on: ${failedNames.join(", ")}.`;
       if (degradedAt !== undefined)
@@ -1941,23 +1940,6 @@ export function wireHarness(d: HarnessDeps): void {
     note("Run log saved.", "ok");
   });
   /**
-   * Offer the last run that never reported finishing.
-   *
-   * Checked once, on the open that follows the crash — which is the only
-   * moment anyone is looking for it, and the moment before the natural next
-   * action (run it again) would otherwise bury it. Hidden entirely when
-   * there is nothing to recover, so a healthy pane carries no wreckage.
-   */
-  /**
-   * Ask this host the fixed question list and save what it says.
-   *
-   * The one diagnostic here that is not about a run at all. Everything else
-   * in this panel reports what the ADD-IN did; this reports what the HOST is,
-   * so the fake that every test in the repo stands on can finally be checked
-   * against the thing it stands for. One click, no deck changes — it works on
-   * a scratch slide and takes it back.
-   */
-  /**
    * ONE QUESTION, ANSWERED IN SECONDS.
    *
    * The round is the wrong instrument for settling a single "does this host do
@@ -1993,6 +1975,15 @@ export function wireHarness(d: HarnessDeps): void {
     );
   }
 
+  /**
+   * Ask this host the fixed question list and save what it says.
+   *
+   * The one diagnostic here that is not about a run at all. Everything else
+   * in this panel reports what the ADD-IN did; this reports what the HOST is,
+   * so the fake that every test in the repo stands on can finally be checked
+   * against the thing it stands for. One click, no deck changes — it works on
+   * a scratch slide and takes it back.
+   */
   $("demo-probe").addEventListener(
     "click",
     guard(async () => {
@@ -2069,6 +2060,15 @@ export function wireHarness(d: HarnessDeps): void {
       );
     }),
   );
+
+  /**
+   * Offer the last run that never reported finishing.
+   *
+   * Checked once, on the open that follows the crash — which is the only
+   * moment anyone is looking for it, and the moment before the natural next
+   * action (run it again) would otherwise bury it. Hidden entirely when
+   * there is nothing to recover, so a healthy pane carries no wreckage.
+   */
   const crashBtn = $("demo-crashlog") as HTMLButtonElement;
   const crashed = recoverCrashLog();
   if (crashed) {

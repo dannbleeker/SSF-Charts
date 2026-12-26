@@ -53,7 +53,7 @@ describe("the byte budget of a deck scan", () => {
     expect(scan.charts).toHaveLength(2);
     expect(scan.overBudget).toBe(1);
     expect(scanIsComplete(scan)).toBe(false);
-    expect(scanGap(scan)).toMatch(/1 chart is too large to read with the others/);
+    expect(scanGap(scan)).toMatch(/1 chart is too large to read with the others .*, so it was left out/);
   });
 
   it("stops at the first chart that does not fit: a smaller one after it is left out too, so the order is predictable", async () => {

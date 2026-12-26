@@ -134,14 +134,6 @@ export class ZOrderPlan {
   }
 
   /**
-   * Whether the slide's listing from before the batch's first delete held `anchorId`; `undefined` when the order was not read
-   * (a host below 1.8, a listing past the cap), which proves nothing.
-   */
-  anchorSeenBefore(slideId: string, anchorId: string): boolean | undefined {
-    return this.before.get(slideId)?.includes(anchorId);
-  }
-
-  /**
    * Chart `chart` of the batch has had its old shapes deleted and drawn again; the new ones are named once tagged.
    * `oldIds` are the ids the update DELETED (the anchor and the parts it judged its own), not the chart's raw parts tag.
    */

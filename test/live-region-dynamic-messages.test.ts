@@ -81,6 +81,7 @@ function watchReveal(el: HTMLElement) {
 describe("a live region with static text is revealed first and written after, like #host-note", () => {
   it("the selection banner has no text at the moment it is revealed, and has it after", async () => {
     installHost([makeSlide("s1")]);
+    sel.result = null; // a chart selected when the pane opens is offered at once
     await bootPane();
     const banner = $("selection-banner");
     const seen = watchReveal(banner);

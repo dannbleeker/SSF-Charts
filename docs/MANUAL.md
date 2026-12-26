@@ -422,7 +422,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
 | `Error`, `Error+`, `Error-` | read by the stacked, clustered, line and area charts (in any other kind, a waterfall included, the row is an ordinary series): error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
-| `Target` | read by the stacked, clustered, line, area and waterfall charts (in any other kind the row is an ordinary series); (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; on waterfalls also a hatched gap-to-target segment |
+| `Target` | read by the stacked, clustered, line, area and waterfall charts (in any other kind the row is an ordinary series); (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; on waterfalls also a hatched gap-to-target segment, with "Gap" and its size over or under it (the size alone where the columns are narrow); a bar's number moves out from under the hatching |
 | `Band low`, `Band high` | line charts, when both rows are there: shaded confidence/uncertainty ribbon. On an area chart, or with only one of them, the row is taken out and draws nothing, and the pane says so under the preview, as for Error and Target (*The row "Band low" is not drawn: …*) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
@@ -608,7 +608,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   On a line or area chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption (on a small chart, where the caption would take over a quarter of the plot, only the arrow's own width, and the caption then stands over or under the arrow's end). With no arrow drawn the caption stands over the later column, above its total.
   Where a column between the CAGR arrow's two ends stands taller than they do, the plot gives up the room the arrow needs to pass
   over it (at most a fifth of the chart's height). A chart whose axis maximum is set, by you or by Same scale, keeps its plot, so its columns still compare
-  with the others'.
+  with the others'; the row over the plot that the arrow stands in is kept there even when no arrow can be drawn.
   The CAGR arrow's "p.a." is per year. When every category is a plain calendar
   year (1800 to 2200, rising: 2018, 2020, 2025) it divides by the difference of
   the two years. On a line chart whose categories are dates it divides by the
@@ -690,25 +690,25 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
 - **Footnote / source** — every good chart cites its source; renders
   bottom-left.
 - **Explode slices** (pie/doughnut): the slices' numbers, counted from 1, separated by commas, semicolons or spaces (`1, 3`).
-- **Stepped line/area** (`stepped: "before"|"after"|"center"`): draws a
+- **Stepped line/area** (`decorations.stepped`: `"before"`, `"after"` or `"center"`): draws a
   staircase instead of sloped segments — good for rates that hold then jump.
 - **Area with negatives**: area charts now stack positives above the zero
   line and negatives below it, so P&L-style series that go negative dip
   under the baseline instead of being clamped to zero.
-- **Scatter trajectory** (`trajectory`): connects scatter/bubble points in
+- **Scatter trajectory** (`decorations.trajectory`): connects scatter/bubble points in
   row order with a direction trail (Gapminder-style path over time).
 - **Continuous colour** (`Color` row): colours scatter/bubble points on a
   sequential ramp by a numeric value, with a gradient legend — a third
   variable beyond X/Y (and Size).
-- **Smoothed lines** (`smooth`): draws line charts as smooth curves instead
+- **Smoothed lines** (`decorations.smooth`): draws line charts as smooth curves instead
   of straight segments.
-- **Waterfall spacers** (`spacerIndices`): blank grouping gaps that split a
+- **Waterfall spacers** (`waterfall.spacerIndices`): blank grouping gaps that split a
   long bridge into sections; the running total and connector bridge across.
-- **Gantt summary bars** (`summaryBars`): a capped summary bar on each
+- **Gantt summary bars** (`decorations.summaryBars`): a capped summary bar on each
   section-header row spanning its child activities' min start → max end.
-- **Notched boxplots** (`notch`): pinch each box at the median confidence
+- **Notched boxplots** (`boxplot.notch`): pinch each box at the median confidence
   interval — non-overlapping notches flag a significant median difference.
-- **Radar band** (`radarBand`): shade the peer min–max envelope and draw the
+- **Radar band** (`decorations.radarBand`): shade the peer min–max envelope and draw the
   last series on top — a "peer range + us" competitive profile.
 - **Other bucket** (`otherBucket`): collapse a long tail of stack segments
   into one "Other" series, keeping the largest few.
@@ -721,7 +721,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   for it would leave the bars no plot.
 - **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its
   own maximum so mixed-unit KPIs compare by shape.
-- **Missing-data bridge** (`bridgeGaps`): connect a line straight across
+- **Missing-data bridge** (`decorations.bridgeGaps`): connect a line straight across
   missing (null) points instead of breaking it.
 - **Floating segments**: a stacked-column series with `color: "transparent"`
   reserves its space without drawing, floating the bars above it.
@@ -798,7 +798,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   similarity so similar rows sit together, with a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order.
 - **Combo area base** (`combo.columns: "area"`): put the line series over a
   stacked-area base instead of columns — trend-of-mix plus a KPI line.
-- **Boxplot jitter** (`jitter`): overlays the raw observations as jittered
+- **Boxplot jitter** (`boxplot.jitter`): overlays the raw observations as jittered
   dots over each box (raw-sample mode).
 - **Gap width & overlap** (`gapWidth`, `overlap`): Excel's two column-spacing
   controls. Gap width (0–500%) sets how wide the columns are — 0 makes them
@@ -1534,7 +1534,8 @@ numbers Excel stores:
   them — `Jan-26`, `10%`, `2024`. A date header whose shown text the pane would
   read as a different day than the cell holds, or not at all — `05-01-2026` in a
   day-first workbook, which could be 5 January or 1 May and so reads as empty —
-  comes through as its ISO date (`2026-01-05`) instead.
+  comes through as its ISO date instead (`2026-01-05`, or `2026-01-05 10:30`
+  where the header shows the hour).
 - **Percent-formatted cells** arrive as percentage points: a cell showing
   `3.5%` is `3.5`, not `0.035`, so a `%` number-format suffix labels it `3.5%`.
 - **Cells shown in thousands or millions** (a number format such as `#,##0,` or `0.0,,"M"`) arrive as the full number the cell

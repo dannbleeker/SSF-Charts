@@ -273,7 +273,7 @@ export function insertOutcomeSentence(setbacks: string[], outcome: string): stri
   return [...setbacks, outcome].filter(Boolean).join(" ");
 }
 
-/**
+/*
  * `describeMs` LIVED HERE AND IS GONE, 2026-09-05, with the numbers it phrased.
  *
  * It turned 19,400 into "about 20 seconds" and had four tests of its own,

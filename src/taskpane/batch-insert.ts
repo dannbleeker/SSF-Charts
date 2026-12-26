@@ -118,8 +118,8 @@ interface BatchOutcome {
  * one batch that did not.
  *
  * BUILT BEFORE THE SLIDE IS ADDED, so the commonest reason to skip — a config
- * that cannot be built — leaves no blank slide behind. A host failure after the
- * slide exists can, and `stranded` counts those so the note can say.
+ * that cannot be built — leaves no blank slide behind. After a host failure the
+ * slide is taken back if it is empty, and `stranded` counts the others so the note can say.
  *
  * Only the user's Stop escapes the loop as a throw. It is not a chart that failed.
  */
@@ -233,7 +233,9 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       const why = errorLine(err);
       trace("pane", "a batch chart was skipped", { chart: i + 1, why: errorText(err), slideAdded });
       out.skipped.push({ n: i + 1, title: typeof c?.title === "string" ? c.title : "", why });
-      if (slideAdded) out.stranded++;
+      // Taken back when it is proved ours and empty, as at a Stop above.
+      const takenBack = !!ownSlideId && (await takeBackAddedSlide(ownSlideId)) === "removed";
+      if (slideAdded && !takenBack) out.stranded++;
     }
   }
   return out;

@@ -214,7 +214,7 @@ export async function readDeckStyleWithReason(): Promise<{
   //
   // So this is not a timeout to be tuned. It is one bad call at pane start, and
   // the answer is to spend it: attempt, and on any failure attempt once more in
-  // a new context. `attempt()` is the whole read, so the retry re-runs the
+  // a new context. `attemptDeckStyleRead()` is the whole read, so the retry re-runs the
   // count-first guard too.
   // REVERTED 2026-08-20, ON THE EVIDENCE THE RETRY ITSELF PRODUCED.
   //

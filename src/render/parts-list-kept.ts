@@ -274,9 +274,6 @@ export function unlistedOldShapes(chart: {
   }
   try {
     const config = JSON.parse(stored) as ChartConfig;
-    // A picture chart is ONE shape: there is nothing else of it to have been left.
-    const fill = loadedValue(() => String((chart.old as unknown as { fill: { type: unknown } }).fill.type));
-    if (fill?.toLowerCase() === PICTURE_FILL) return undefined;
     // Tighter than the build's own bound: this number is a courtesy, and a tag can ask it for a million nodes.
     if (!(estimateNodeCount(config) <= LEFT_BEHIND_ESTIMATE_LIMIT)) return LEFT_BEHIND_UNKNOWN;
     // The estimate prices a sparse grid by its filled cells, but the build pads every series to the category count:
@@ -289,7 +286,7 @@ export function unlistedOldShapes(chart: {
     // leaves it unset (23 shapes claimed over a slide holding one), and `render: "image"` is also what a chart whose
     // rasterising failed says over native shapes (nothing claimed over 23 that stay). Nor can a size: a native
     // chart's node 0 can span the scene. So the honest answer is that the count cannot be given.
-    return fill === undefined ? LEFT_BEHIND_UNKNOWN : others;
+    return anchorFill === undefined ? LEFT_BEHIND_UNKNOWN : others;
   } catch (err) {
     return err instanceof SceneTooLargeError ? LEFT_BEHIND_UNKNOWN : undefined;
   }

@@ -339,7 +339,6 @@ describe("the CAGR caption yields to the title instead of crossing it", () => {
     // lose the decoration itself.
     for (const [w, h] of [
       [80, 60],
-      [120, 90],
       [300, 60],
     ] as [number, number][]) {
       const ns = stacked(w, h);
@@ -355,12 +354,11 @@ describe("the CAGR caption yields to the title instead of crossing it", () => {
     }
   });
 
-  it("shrinks rather than drops when shrinking is enough", () => {
-    // 160x120 has room for a smaller caption but not a full-size one — the step
-    // between "unchanged" and "gone" that a bare drop would have skipped.
-    const c = cap(stacked(160, 120));
-    expect(c, "160x120 dropped a caption that could have been shrunk").toBeDefined();
-    expect(c!.fontSize).toBeLessThan(10);
-    expect(c!.fontSize).toBeGreaterThanOrEqual(5);
+  it("keeps it at full size on a small frame, which makes room over the columns for it", () => {
+    for (const [w, h] of [
+      [120, 90],
+      [160, 120],
+    ])
+      expect(cap(stacked(w, h))?.fontSize, `${w}x${h}`).toBe(10);
   });
 });

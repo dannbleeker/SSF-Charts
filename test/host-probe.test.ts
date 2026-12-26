@@ -2712,6 +2712,15 @@ describe("a slide add that lands more than it was asked for", () => {
     expect(unnamed, "counted the add, not the slides it landed").toBe(2);
   });
 
+  it("a run whose slides could not be named does not say that none were added", async () => {
+    installHost([makeSlide("s1")]);
+    faults.addLandsExtra = 1;
+    faults.newSlideResolvesTimes = 0;
+    const sheet = await runHostProbes("fake", "test", { only: ["tags-on-fresh-shape"] });
+    const cleanup = sheet.answers.find((a) => a.id === SCRATCH_CLEANUP_ID)!;
+    expect(cleanup.answer).not.toBe("none-added");
+  });
+
   it("reports nothing when the slide it added could be named", async () => {
     // The over-count guard. Trading an undercount for an over-count would have
     // the sweep clamp permit deleting a slide the run did NOT add, which is the

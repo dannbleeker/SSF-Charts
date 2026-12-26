@@ -83,7 +83,7 @@ describe("the late stages on a host that does not answer", () => {
     const charts = setup(4);
     const before = trips.contexts;
     stallSyncOn.add(trips.syncs + 1);
-    await groupLate(charts, landed);
+    await groupLate(charts, landed, () => {});
     expect(trips.contexts - before, "a chart after the silent one was asked").toBe(1);
   });
 });

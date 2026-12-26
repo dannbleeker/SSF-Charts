@@ -34,7 +34,6 @@ const MOVABLE = [
   // them can never cross.
   /^(?:combo-)?series-label-/,
   /^diff-label$/,
-  /^cagr-label$/,
   // The combo line's point labels, LAST so they are the ones that move: the
   // column's value label is anchored to the bar it sits on, where the line's
   // label is a floater above a point. They were absent, so on an ordinary
@@ -59,17 +58,8 @@ const MOVABLE = [
  * legal, the budget exhausted, and the collision merely relocated onto a worse
  * partner. Restricted to this list rather than opened to every movable label,
  * because a series label really can be reordered by moving down.
- *
- * The CAGR caption is here for the same reason and is worth its own note,
- * because the OTHER way of getting it off the title was tried and reverted:
- * flooring it at the title's bottom turned five `title x cagr-label` overlaps
- * into eight against the column totals. That was an unconditional move, and
- * this is not — the flip only takes a position already clear of everything
- * settled, and the totals rank ahead of it and are settled first. So it cannot
- * buy its way off the title by landing on a total; it stays put instead. Worth
- * 13 of the sweep's overlapping pairs against the earlier attempt's −3.
  */
-const FLIPPABLE = [/^combo-label-/, /^cagr-label$/];
+const FLIPPABLE = [/^combo-label-/];
 
 /**
  * The furthest a label anchored to a single mark may be nudged, in multiples of
@@ -89,14 +79,6 @@ export const MAX_NUDGE_TRAVEL = 5.5;
 /**
  * Flippable labels whose bound BELOW is measured from their mark: a combo's point
  * labels, which hang just above a marker they name.
- *
- * Not the CAGR caption, deliberately. Its mark is an ARROW, sloped, and the
- * caption legitimately flips past the whole of it — 3.3 em of travel in the
- * report that raised this, ending about one em under the arrow — while all this
- * pass can see of the arrow is the caption's own box. A bound read off the
- * caption would either refuse that flip or be no bound at all, and the flip is
- * worth its 13 pairs. The report's sweep over 6000 random combo and stacked
- * charts found it far from its arrow in 3 of ~230 flips, 45pt at the worst.
  */
 const POINT_LABEL = /^combo-label-/;
 
@@ -174,11 +156,6 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
     const startY = node.y;
     let box = tightBox(node);
     let tries = 0;
-    // The growth caption never settles on its own arrow, wherever else it goes.
-    const own = node.name === "cagr-label" ? nodes.find((n) => n.kind === "line" && n.name === "cagr-line") : undefined;
-    const onOwn = (b: Box) =>
-      own?.kind === "line" &&
-      segmentHitsBox(own.x1, own.y1, own.x2, own.y2, { x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 });
     let clear = !settled.some(box, (s) => overlaps(box, s));
     // How far a label anchored to a SINGLE MARK may travel before it stops being
     // that mark's label. The budget below is ten steps of 0.55 em, so without a
@@ -193,8 +170,7 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
     // below already does and for the same reason: a label that moved and did not
     // clear collides somewhere its author did not choose.
     //
-    // Only the anchored ones (`FLIPPABLE` — a combo's point labels and the CAGR
-    // caption). A series label names a LINE and reads correctly anywhere along
+    // Only the anchored ones (`FLIPPABLE`, a combo's point labels). A series label names a LINE and reads correctly anywhere along
     // it, and a total names the column beneath it however high it sits.
     const cap = canFlip(node.name) ? node.fontSize * MAX_ANCHORED_TRAVEL : Infinity;
     while (!clear && tries < 10) {
@@ -266,9 +242,7 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
         const cand = tightBox(node);
         if (cand.y + cand.h > canvasH) break;
         if (cand.y > reach) break;
-        // Below its own arrow it must still be under it, not a column further down.
-        if (own?.kind === "line" && cand.y - Math.max(own.y1, own.y2) > node.fontSize * 3) break;
-        if (!settled.some(cand, (s) => overlaps(cand, s)) && !onOwn(cand)) {
+        if (!settled.some(cand, (s) => overlaps(cand, s))) {
           box = cand;
           clear = true;
           break;
@@ -280,47 +254,8 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
       if (!clear) node.y = startY;
       box = tightBox(node);
     }
-    if (!clear && node.name === "cagr-label") {
-      const arrow = nodes.find((n) => n.kind === "line" && n.name === "cagr-line");
-      if (arrow?.kind === "line" && alongArrow(node, arrow, settled, canvasH)) box = tightBox(node);
-    }
     settled.insert(box, box);
   }
-}
-
-/**
- * The growth caption's last resort: a place of its own along its arrow, above it or below, before it stands on a
- * number. It keeps the distance it has from the arrow and slides to the nearest spot, along the slope, that is clear
- * of everything settled and of the arrow itself. Moves the node and answers true when it found one.
- */
-function alongArrow(node: TextNode, arrow: LineNode, settled: BoxHash<Box>, canvasH?: number): boolean {
-  const home = tightBox(node);
-  const run = arrow.x2 - arrow.x1;
-  if (!run) return false;
-  const yAt = (x: number) => arrow.y1 + ((arrow.y2 - arrow.y1) * (x - arrow.x1)) / run;
-  const lo = Math.min(arrow.x1, arrow.x2);
-  const hi = Math.max(arrow.x1, arrow.x2);
-  const homeX = home.x + home.w / 2;
-  const gap = Math.max(2, Math.abs(yAt(homeX) - (home.y + home.h)));
-  const step = node.fontSize * 0.75;
-  for (let k = 0; k <= 400; k++) {
-    for (const sign of k ? [1, -1] : [1]) {
-      const cx = homeX + sign * k * step;
-      if (cx < lo || cx > hi) continue;
-      for (const top of [yAt(cx) - gap - home.h, yAt(cx) + gap]) {
-        const cand = { x: cx - home.w / 2, y: top, w: home.w, h: home.h };
-        if (cand.y < 0 || (canvasH != null && cand.y + cand.h > canvasH)) continue;
-        const pad = { x: cand.x - 3, y: cand.y - 3, w: cand.w + 6, h: cand.h + 6 };
-        if (settled.some(cand, (o) => overlaps(cand, o)) || segmentHitsBox(arrow.x1, arrow.y1, arrow.x2, arrow.y2, pad))
-          continue;
-        node.x += cand.x - home.x;
-        node.y += cand.y - home.y;
-        return true;
-      }
-    }
-    if (homeX + k * step > hi && homeX - k * step < lo) break;
-  }
-  return false;
 }
 
 /**
@@ -885,7 +820,7 @@ function arrowObstacles(nodes: SceneNode[]): { ends: Box[]; lines: Seg[] } {
 }
 
 /** A filled mark the data is drawn with — not a band, a bubble or a legend chip. */
-function isDataMark(n: SceneNode): n is Extract<SceneNode, { kind: "rect" }> {
+export function isDataMark(n: SceneNode): n is Extract<SceneNode, { kind: "rect" }> {
   return n.kind === "rect" && !/^(band|callout-box|legend|plot|bg|background)/.test(n.name ?? "") && n.w > 0 && n.h > 0;
 }
 

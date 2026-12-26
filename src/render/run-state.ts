@@ -251,7 +251,7 @@ export function drawKey(): Record<string, unknown> {
  * to hand back), and that one answer covers two charts the pane has to tell apart. If the config tag
  * landed, the chart is on the slide and can be selected and edited; "Done." is true. If it did not,
  * the chart is on the slide and is not an SSF chart, and with no id the settle has nothing to write
- * the tag onto. A target carries `lost` for that; `null` cannot, so the renderer says it here, the
+ * the tag onto. A target carries `lost` for that; `null` cannot, so the renderer says it here,
  * like the module state around it: one pane, one host, one operation at a time, read once
  * by the caller straight after the insert returns and reset by the next insert.
  */
@@ -333,6 +333,7 @@ export interface UntouchedInfo {
 export function markUntouched(err: unknown, info: UntouchedInfo): unknown {
   if (err && typeof err === "object") {
     try {
+      delete (err as Record<string, unknown>)[MAY_NOT_MATCH_KEY];
       (err as Record<string, unknown>)[UNTOUCHED_KEY] = info;
       return err;
     } catch {

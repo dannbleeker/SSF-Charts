@@ -1,8 +1,9 @@
-import { minOf, pushAll } from "./agg";
+import { pushAll } from "./agg";
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
 import { contrastRatio, flatOver, zoneFill } from "./color";
+import { arrowEnds, underArrow } from "./growth-arrow";
 import { LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
@@ -190,122 +191,17 @@ function anchorsDiffer(a: LayoutAnchors, from: number, to: number): boolean {
   return a.categoryX[from] !== a.categoryX[to];
 }
 
-/**
- * The categories a growth arrow passes over marks of its own at: every one between its ends (at `y1` and `y2`), and an end where
- * another mark stands higher than the arrow's own (a line under another line).
- */
-function passedOver(a: LayoutAnchors, pair: { first: number; last: number }, y1: number, y2: number): number[] {
-  const all = a.categoryX.map((_, c) => c).slice(pair.first, pair.last + 1);
-  return all.filter(
-    (c) => (c !== pair.first || a.columnTop[c] < y1 - 1) && (c !== pair.last || a.columnTop[c] < y2 - 1),
-  );
-}
+/** How far the arrowhead reaches back from its tip — see the SVG renderer. */
+const ARROW = 5;
 
-/** How far a straight arrow between two ends (at `y1` for the pair's first category, `y2` for its last) must lift to stand `clear` over every column between them, a label's `half` width to either side of its middle too: a steep arrow crosses it slanted. */
-function liftOverColumns(
-  a: LayoutAnchors,
-  pair: { first: number; last: number },
-  y1: number,
-  y2: number,
-  clear: number,
-  half: number,
-) {
-  let need = 0;
-  const dx = a.categoryX[pair.last] - a.categoryX[pair.first];
-  const slant = dx ? Math.abs((y2 - y1) / dx) * half : 0;
-  if (!dx) return 0;
-  for (const c of passedOver(a, pair, y1, y2)) {
-    const along = y1 + ((y2 - y1) * (a.categoryX[c] - a.categoryX[pair.first])) / dx;
-    need = Math.max(need, along - a.columnTop[c] + clear + slant);
-  }
-  return need;
-}
-
-/**
- * The lift for an arrow that may only be lifted `lift0` over the columns between its ends: where that puts it through the
- * label row over a column (`clear` high over the column's top, and `below` into it) it is lowered to just inside that column's top, the
- * smallest lowering that strikes fewest rows, and never under `floor`.
- */
-function lowerPastLabels(
-  a: LayoutAnchors,
-  pair: { first: number; last: number },
-  y1: number,
-  y2: number,
-  clear: number,
-  lift0: number,
-  floor: number,
-  below: number,
-  half: number,
-): number {
-  const dx = a.categoryX[pair.last] - a.categoryX[pair.first];
-  if (!dx) return lift0;
-  // Read at the middle of the column's label and a label's half width to either side: a steep arrow crosses it slanted.
-  const along = (c: number, side: number) => y1 + ((y2 - y1) * (a.categoryX[c] + side - a.categoryX[pair.first])) / dx;
-  const sides = [-half, 0, half];
-  const struck = (c: number, lift: number) =>
-    sides.some((k) => {
-      const y = along(c, k) - lift;
-      return y > a.columnTop[c] - clear + 0.5 && y < a.columnTop[c] + below;
-    });
-  const between = passedOver(a, pair, y1, y2);
-  const now = between.filter((c) => struck(c, lift0));
-  // Just inside the top of each column struck now, the smallest lowering first (a handful: a few rows struck are the peaks).
-  const tries = now
-    .slice(0, 20)
-    .map((c) => minOf(sides.map((k) => along(c, k))) - a.columnTop[c] - below - 2)
-    .filter((t) => t < lift0 && t >= Math.max(floor, lift0 - half * 3))
-    .sort((p, q) => q - p);
-  let best = lift0;
-  let fewest = now.length;
-  for (const t of tries) {
-    const n = between.filter((c) => struck(c, t)).length;
-    if (n < fewest) [best, fewest] = [t, n];
-  }
-  return best;
-}
-
-/**
- * How far the growth arrow is lifted: over the columns between its ends as far as the room under the title allows (the
- * caption needs none under the title where it stands right of the title's ink). Only where the room ends short of that is the
- * arrow lowered again, to just under the number it would strike.
- * A column carries a label for each of: its total, its point label.
- */
-function liftBetween(
+/** Where the CAGR arrow stands over the `drawn` chart, its caption, and how much room over the plot it is `short` of. Null when there is none. */
+function cagrGeometry(
   cfg: ChartConfig,
   style: ChartStyle,
   decor: Decorations,
   a: LayoutAnchors,
-  pair: { from: number; to: number; first: number; last: number },
-  ends: [number, number],
-  wantLift: number,
-  drawn: boolean,
-  capText: string,
-  tNode: { fontSize: number; text: string } | null,
-): { lift: number; short: number } {
-  const fs = style.fontSize;
-  const numbers =
-    (printsTotals(cfg, decor) ? 1 : 0) + (decor.segmentLabels && (cfg.kind === "line" || cfg.kind === "combo") ? 1 : 0);
-  const rows = Math.max(1, numbers);
-  const capLeft = (a.categoryX[pair.from] + a.categoryX[pair.to]) / 2 - Math.max(90, textWidth(capText, fs, true)) / 2;
-  const overTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? tNode.fontSize * 1.21 : 0;
-  const roomUnder = Math.min(ends[0], ends[1]) - overTitle - fs * 1.7;
-  const [yFirst, yLast] = pair.from < pair.to ? ends : [ends[1], ends[0]];
-  const clear = fs * 1.5 * rows + 2;
-  const half = fs * 0.9;
-  const over = drawn ? liftOverColumns(a, pair, yFirst, yLast, clear, half) : 0;
-  const lift0 = Math.max(wantLift, Math.min(over, roomUnder));
-  const hasNumbers = numbers > 0 || cfg.kind === "waterfall";
-  const short = Math.max(0, over - lift0);
-  if (short === 0 || lift0 <= wantLift || !hasNumbers) return { lift: lift0, short };
-  const below = cfg.kind === "combo" && decor.segmentLabels ? fs * 2.5 : 0;
-  return { lift: lowerPastLabels(a, pair, yFirst, yLast, clear, lift0, wantLift, below, half), short };
-}
-
-/** How far the arrowhead reaches back from its tip — see the SVG renderer. */
-const ARROW = 5;
-
-/** Where the CAGR arrow stands, its rate and its caption, and how much room over the plot it is `short` of. Null when there is none. */
-function cagrGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors) {
+  drawn: readonly SceneNode[],
+) {
   const fs = style.fontSize;
   const cagrPair = decor.cagr ? clampPair(decor.cagr, a) : null;
   if (!decor.cagr || !cagrPair || !anchorsDiffer(a, cagrPair.first, cagrPair.last)) return null;
@@ -332,77 +228,61 @@ function cagrGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a
   // `cagrEnd`, which carries the reasons for both.
   const fromEnd = cagrEnd(cfg, a, from, si);
   const toEnd = cagrEnd(cfg, a, to, si);
-  // Clear the column totals row and difference arrows when shown — but never
-  // by more than the chart above the columns can pay for. The lift is
-  // legibility, not data: what the arrow claims is its two category anchors and
-  // the DIFFERENCE between its ends, and shortening the lift moves both ends by
-  // the same amount, so the slope and the anchors both survive. Letting it
-  // stand put the arrowhead 4pt above the top of a 60pt-tall stacked column.
+  if (!fromEnd.measured || !toEnd.measured) return null;
+  // Clear of the totals row and a difference arrow when shown, as far as the room allows; `arrowEnds` says what it must clear.
   const wantLift =
     fs * 1.6 +
     (printsTotals(cfg, decor) ? fs * 1.5 : 0) +
     (decor.difference ? fs * 1.2 : 0) +
     (cfg.kind === "line" && decor.segmentLabels ? fs * LINE_LABEL_LIFT : 0);
-  // BOUNDED AT BOTH ENDS, and dropped when the two bounds cross.
-  //
-  // The lift is subtracted, so a NEGATIVE one pushes the arrow down onto the
-  // columns — which is what a chart with no headroom needs. Floored at zero
-  // the arrow sat on a column top that was itself within the arrowhead's reach
-  // of the frame, and the head was drawn 1.4pt above the chart; a footnote is
-  // enough to squeeze a 300x60 one that far. Moving BOTH ends by the same
-  // amount is what this lift already does, and the comment above says why that
-  // is safe: the slope and the two anchors survive it.
-  //
-  // The floor that replaces zero is the FOOT of the chart, because a negative
-  // lift can only push the head down. Where the two bounds cross there is no
-  // height at which this arrow fits — a small-multiples panel a few points
-  // tall — and it is not drawn, like every other piece of chrome that cannot
-  // be paid for.
-  const highest = Math.min(fromEnd.y, toEnd.y);
-  const lowest = Math.max(fromEnd.y, toEnd.y);
-  const liftMax = highest - ARROW * 1.8;
-  const liftMin = lowest + ARROW * 1.8 - cfg.height;
-  // ONE FLAG gates the arrow and its caption together. It was a condition on
-  // the block, never an early return, while `decorationNodes` built one list
-  // for every decoration and a return here took the difference arrow and the
-  // callouts with it; each decoration is its own function now, and the flag
-  // is what still keeps the arrow and its caption from parting company.
-  const arrowFits = fromEnd.measured && toEnd.measured && liftMin <= liftMax;
   const capText = rate == null ? "CAGR n/a" : `${formatPercent(rate, 1, true, cfg.numberFormat?.locale)} p.a.`;
   const tNode = titleNode(cfg, style) as { fontSize: number; text: string } | null;
+  const [x1, x2] = [a.categoryX[from], a.categoryX[to]];
+  // The caption stands over the arrow, and under the title unless it is right of the title's ink.
+  const capLeft = (x1 + x2) / 2 - Math.max(90, textWidth(capText, fs, true)) / 2;
+  const overTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? tNode.fontSize * 1.21 : 0;
   // The ARROW needs a rate as well: a caption that says "CAGR n/a" stays (it tells the reader why), but an arrow over it claims
   // growth the caption denies, and on a mekko of zeros its anchors are placeholders. The one n/a that keeps its arrow is a
   // measured positive start that falls to a measured zero: there the arrow really does reach the baseline.
-  const drawn = arrowFits && (rate != null || (vFrom > 0 && vTo === 0));
-  const between = liftBetween(cfg, style, decor, a, cagrPair, [fromEnd.y, toEnd.y], wantLift, drawn, capText, tNode);
-  const lift = Math.max(liftMin, Math.min(between.lift, liftMax));
-  return { from, to, fromEnd, toEnd, arrowFits, drawn, capText, tNode, lift, short: between.short };
+  const hasArrow = rate != null || (vFrom > 0 && vTo === 0);
+  const tops = a.columnTop.map((y, c) => ({ x: a.categoryX[c], y: y - fs * 0.4 }));
+  const placed = arrowEnds(
+    underArrow(drawn, tops, x1, x2, fs, ARROW + 1),
+    { x: x1, y: fromEnd.y },
+    { x: x2, y: toEnd.y },
+    a.categoryWidth[from] / 2,
+    wantLift,
+    overTitle + fs * 1.7,
+  );
+  // Both ends stay inside the chart with the arrowhead's reach. Where they cannot, a small-multiples panel a few points tall,
+  // neither the arrow nor its caption is drawn, like every other piece of chrome that cannot be paid for.
+  const [y1, y2] = placed.ends.map((p) => p.y);
+  const highest = Math.min(y1, y2);
+  const down = Math.max(0, ARROW * 1.8 - highest);
+  const fits = Math.max(y1, y2) + down <= cfg.height - ARROW * 1.8;
+  return { x1, y1: y1 + down, x2, y2: y2 + down, fits, hasArrow, capText, tNode, short: placed.short };
 }
 
 /**
- * How much room over the plot the growth arrow lacks to clear every column between its ends, for `buildChart` to lay the chart
- * out once more with it (`Decorations.arrowRoom`): at most a fifth of the chart, past which the arrow is lowered instead.
+ * How much room over the plot the growth arrow lacks to clear everything between its ends, for `buildChart` to draw the chart
+ * once more with it (`Decorations.headroom`): at most a fifth of the chart. Null when no arrow and no caption is drawn at all.
  */
-export function arrowShortfall(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): number {
-  const g = cagrGeometry(cfg, style, decor, a);
-  // An arrow that is not drawn (no rate, or an end on a line's own axis) needs no room.
-  return g?.drawn ? Math.min(g.short, cfg.height / 5) : 0;
+export function arrowShortfall(...of: Parameters<typeof cagrGeometry>): number | null {
+  const g = cagrGeometry(...of);
+  return g && (g.hasArrow ? Math.min(g.short, of[0].height / 5) : 0);
 }
 
-/** The CAGR arrow: a diagonal between two column tops, captioned with the rate. */
-function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
+/** The CAGR arrow: a diagonal between two column tops, captioned with the rate. Placed over the `drawn` chart, so it comes last. */
+export function cagrArrowNodes(...of: Parameters<typeof cagrGeometry>): SceneNode[] {
+  const [cfg, style] = of;
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
   // --- CAGR arrow: diagonal arrow between two column tops with "+x.x% p.a." ---
-  const geometry = cagrGeometry(cfg, style, decor, a);
+  const geometry = cagrGeometry(...of);
   if (geometry) {
-    const { from, to, fromEnd, toEnd, arrowFits, drawn, capText, tNode, lift } = geometry;
-    const x1 = a.categoryX[from];
-    const y1 = fromEnd.y - lift;
-    const x2 = a.categoryX[to];
-    const y2 = toEnd.y - lift;
+    const { x1, y1, x2, y2, fits, hasArrow, capText, tNode } = geometry;
     const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-    if (drawn)
+    if (fits && hasArrow)
       nodes.push(
         { kind: "line", x1, y1, x2, y2, stroke: style.text, strokeWidth: 1.25, name: "cagr-line" },
         { kind: "arrowhead", x: x2, y: y2, angle, size: ARROW, fill: style.text, name: "cagr-head" },
@@ -451,7 +331,7 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     if (clearOfTitleX) cf = fs;
     // The caption goes with the arrow: it captions something that is not there
     // otherwise.
-    if (arrowFits && (clearOfTitleX || capFits(cf))) {
+    if (fits && (clearOfTitleX || capFits(cf))) {
       // Bounded by the frame, not a fixed 90pt box, and re-centred on the arrow
       // at whatever width it actually gets.
       const capW = capW0;
@@ -844,7 +724,6 @@ export function decorationNodes(
   // the decoration would emit NaN geometry. There is nothing to annotate.
   if (!a.categoryX.length) return [];
   return [
-    ...cagrArrowNodes(cfg, style, decor, a),
     ...differenceArrowNodes(cfg, style, decor, a),
     ...valueLineNodes(cfg, style, decor, a),
     ...calloutNodes(cfg, style, decor, a),
