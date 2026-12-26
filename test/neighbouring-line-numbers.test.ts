@@ -52,6 +52,27 @@ describe("the numbers along one line do not run into their neighbours", () => {
     expect(runTogether([a, b])).toEqual([]);
   });
 
+  it("puts the number of a dip under its point, where both arms of the line would run through it", () => {
+    const cfg = chart(480, 240, 10);
+    cfg.data.series[0].values = Array.from({ length: 10 }, (_, i) => (i % 2 ? 1500 : 1200));
+    const labels = numbers(cfg);
+    const dips = labels.filter((t) => t.text === "1,200").map((t) => tightBox(t).y);
+    const markers = buildChart(cfg).nodes.filter((m) => /^marker-0-/.test(m.name ?? ""));
+    const lowest = Math.max(...markers.map((m) => ("cy" in m ? m.cy : "y" in m ? m.y : 0)));
+    expect(dips).toHaveLength(5);
+    for (const y of dips) expect(y).toBeGreaterThan(lowest);
+  });
+
+  it("still separates the rest where two dates stand on each other", () => {
+    const at = (day: number) => new Date(Date.UTC(2024, 0, 1 + day)).toISOString().slice(0, 10);
+    const cfg = chart(640, 200, 24, 45_000);
+    cfg.data.categories = Array.from({ length: 24 }, (_, i) => at(i * 7));
+    cfg.data.categories.splice(12, 0, at(11 * 7 + 1));
+    cfg.data.series[0].values.splice(12, 0, 2000);
+    const pairs = runTogether(numbers(cfg).filter((t) => !/-(9|1[0-4])$/.test(t.name!)));
+    expect(pairs).toEqual([]);
+  });
+
   it("costs nothing where the points stand closer than a digit", () => {
     const cfg = chart(100, 60, 1999);
     buildChart(chart(480, 200, 24));

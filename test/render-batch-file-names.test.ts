@@ -38,6 +38,12 @@ describe("render-batch file names", () => {
     ]);
   });
 
+  it("a title with no letter or digit falls back to the kind", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rb-names-"));
+    render(dir, [pie(""), pie("???")], join(dir, "out"));
+    expect(readdirSync(join(dir, "out")).sort()).toEqual(["01-pie.svg", "02-pie.svg"]);
+  });
+
   it("a very long title still gets its preview, under a short name", () => {
     const dir = mkdtempSync(join(tmpdir(), "rb-names-"));
     const title = "Quarterly revenue growth by region and product line, with the new pricing model. ".repeat(4);
