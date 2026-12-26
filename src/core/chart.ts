@@ -1,4 +1,4 @@
-import type { ChartConfig, ChartData, ChartKind, ChartStyle, Decorations, LayoutAnchors } from "./types";
+import type { ChartConfig, ChartData, ChartKind, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import type { Scene } from "./scene";
 import { maxOf, minOf, pushAll } from "./agg";
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
@@ -575,6 +575,24 @@ function authoredNumber(v: unknown): number | undefined {
   return Number.isNaN(n) ? undefined : n;
 }
 
+const NUMBER_FORMAT_FIELDS: readonly string[] = [
+  "decimals",
+  "suffix",
+  "forceSign",
+  "locale",
+  "grouping",
+  "autoFrom",
+] satisfies (keyof NumberFormat)[];
+
+/** A `numberFormat` without anything that is no field of it, or undefined for what is not an object. */
+function knownNumberFormat(v: ChartConfig["numberFormat"]): ChartConfig["numberFormat"] {
+  if (v == null) return v;
+  if (typeof v !== "object" || Array.isArray(v)) return undefined;
+  const rec = v as unknown as Record<string, unknown>;
+  const known = NUMBER_FORMAT_FIELDS.filter((k) => rec[k] !== undefined);
+  return Object.fromEntries(known.map((k) => [k, rec[k]])) as unknown as NumberFormat;
+}
+
 /**
  * `numberFormat.decimals` out of authored JSON: a numeric string is the count it
  * spells, and everything else is left exactly as written.
@@ -685,7 +703,7 @@ const authoredAxis = (v: unknown): "x" | "y" | undefined => (v === "x" || v === 
  * indexes: `"palette": "Blues"` (the pane's own preset name) painted the series
  * "B", "l", "u", and `"#1c5cab"` (one brand colour) painted them "#", "1", "c".
  */
-function dropPaletteThatIsNoList(style: Partial<ChartStyle> | undefined): Partial<ChartStyle> | undefined {
+export function dropPaletteThatIsNoList(style: Partial<ChartStyle> | undefined): Partial<ChartStyle> | undefined {
   if (!style || typeof style !== "object" || !("palette" in style)) return style;
   const pal = style.palette;
   // An entry that is no colour (`""`, `"notacolor"`, a number) takes the default
@@ -827,7 +845,8 @@ export function normalizeConfig(cfg: ChartConfig): ChartConfig {
   // `numberFormat.decimals` is the one documented number that stayed out of that
   // sweep (`number | "auto"`): the string "2" printed no decimals at all while the
   // pane, which writes `Number()`, previewed two. See `authoredDecimalsCount`.
-  const numberFormat = cleanFields(cfg.numberFormat, ["decimals"], authoredDecimalsCount);
+  // Only the fields it has: the format is copied for every number drawn, and a list of 100,000 items in its place took 14 s.
+  const numberFormat = cleanFields(knownNumberFormat(cfg.numberFormat), ["decimals"], authoredDecimalsCount);
   const locale = typeof numberFormat?.locale === "string" ? numberFormat.locale : undefined;
 
   return capTexts({

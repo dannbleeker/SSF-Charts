@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 83 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761 and #762; this page came on #731). Round 84, a bug hunt and security review, comes on `claude/hunt-84`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 84 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762 and #763; this page came on #731). Round 85, a bug hunt and security review, comes on `claude/hunt-85`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -44,7 +44,8 @@ Rounds 53 to 83 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 81:** 10 small bugs, no security finding and 12 nits, merged in #760. The growth arrow is placed after the labels have settled, and the gap labels of a waterfall with a target stand clear (`src/core/target-gap.ts`).
 - **Round 82:** 7 small bugs, 1 low security finding and 6 nits, merged in #761. The most visible: the axis title stands on a line of its own over the top number.
 - **Round 83:** 11 bugs, 1 low security finding and 12 nits, merged in #762. The most visible: a waterfall's number wider than its bar stands over the bar (`segmentLabelNode`).
-- **Round 84:** 13 bugs, 2 low security findings and 8 nits, on `claude/hunt-84`. The most visible: sideways line numbers no longer run together (`separateSidewaysLabels`), and a crowded date axis keeps whole dates (`spacedDates`).
+- **Round 84:** 13 bugs, 2 low security findings and 8 nits, merged in #763. The most visible: sideways line numbers no longer run together (`separateSidewaysLabels`), and a crowded date axis keeps whole dates (`spacedNames`).
+- **Round 85:** 8 bugs, 1 low security finding and 8 nits, on `claude/hunt-85`. The most visible: a crowded axis names every so many columns whatever its names are (`thinsOut`), and a stacked waterfall has a legend (`waterfallFrame`).
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

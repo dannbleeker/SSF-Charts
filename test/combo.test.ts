@@ -751,12 +751,11 @@ describe("a horizontal combo's line name stays on the chart", () => {
             bad.push(`${w}x${h} at ${fontSize}pt: y=${n.y.toFixed(1)}..${(n.y + n.h).toFixed(1)} on a ${h}pt canvas`);
         }
       }
-    // 18 now, not 20-odd: where the legend names the series too, the name at the
-    // end of the line yields to anything it collides with, so three of these are
-    // deliberately not drawn. The floor is here to stop the sweep silently
-    // measuring nothing, not to pin a count — it is lowered with the reason, and
-    // eighteen names on-canvas is still eighteen names checked.
-    expect(seen, "no line names drawn at all, so this proves nothing").toBeGreaterThan(14);
+    // Few now: where the legend names the series too, the name at the end of the
+    // line yields to anything it collides with, its own line included, so most of
+    // these are deliberately not drawn. The floor is here to stop the sweep silently
+    // measuring nothing, not to pin a count.
+    expect(seen, "no line names drawn at all, so this proves nothing").toBeGreaterThan(0);
     expect(bad).toEqual([]);
   });
 

@@ -206,8 +206,8 @@ export type PaneControl =
  * control works for that chart: the number-format controls on the violin and the
  * candlestick (they print numbers only with the value axis on), the radar's thousands
  * separator (its sample pins the scale to 0-5), a flat sunburst's number format (a
- * grouped one prints no values), a grouped box plot's and a glyph tile map's series
- * labels, and a combo's log scale (only a clustered combo base reads it). The
+ * grouped one prints no values), a grouped box plot's, a glyph tile map's and a stacked
+ * waterfall's series labels, and a combo's log scale (only a clustered combo base reads it). The
  * documented data variants are in test/options-panel-no-dead-controls.test.ts.
  *
  * Not offered, and why: Column totals print on the stacked, clustered, combo and
@@ -234,6 +234,7 @@ export const CONTROL_KINDS: Record<PaneControl, readonly string[]> = {
     "waffle",
     "boxplot",
     "tilemap",
+    "waterfall",
   ],
   totals: ["stacked", "clustered", "waterfall", "combo"],
   grandTotal: ["stacked", "clustered", "combo"],

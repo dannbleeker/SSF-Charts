@@ -102,7 +102,7 @@ describe("the batch note counts its charts, slides and shapes (nit 9)", () => {
     ["crowded", 1, "1 chart went on the current slide because PowerPoint would not add a slide for it."],
     ["crowded", 2, "2 charts went on the current slide because PowerPoint would not add a slide for them."],
     ["stranded", 1, "1 slide added for a skipped chart may be empty or half-drawn — delete it if so."],
-    ["stranded", 3, "3 slides added for a skipped chart may be empty or half-drawn — delete them if so."],
+    ["stranded", 3, "3 slides added for skipped charts may be empty or half-drawn — delete them if so."],
     ["empty", 1, "Nothing was drawn for 1 chart — it has no values to draw."],
     ["empty", 2, "Nothing was drawn for 2 charts — they have no values to draw."],
     [

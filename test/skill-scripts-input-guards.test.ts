@@ -116,7 +116,7 @@ describe("render-batch.mjs input guards", () => {
     it(`${script}: a long key of a wrapper object is cut, not printed whole`, () => {
       const r = run([script, write("longkey.json", { ["k".repeat(3000)]: [good] }), join(dir, "o3.pptx")]);
       expect(r.status).toBe(1);
-      expect(r.stderr).toContain(`did you mean the "${"k".repeat(40)}" array`);
+      expect(r.stderr).toContain(`did you mean the "${"k".repeat(40)}…" array`);
     });
 
   it("a wrapper object names the array inside it", () => {

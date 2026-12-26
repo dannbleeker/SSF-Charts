@@ -21,6 +21,7 @@
  *  - two: every decoration on, plus a second copy of the first series. A series label
  *    and a difference arrow at a series need more than one series.
  *  - boxplot-grouped: rows named "Min | A" ... "Max | B": the group legend (series labels).
+ *  - two (waterfall): a second series makes the bridge stacked, which is when it has a legend (series labels).
  *  - tilemap-glyph: two series drawn as a bar glyph in each tile: its series legend.
  *  - sunburst-flat: category names without "|": a single ring, which prints values.
  *  - radar-free: the rich radar without its sample's pinned 0-5 scale (the thousands

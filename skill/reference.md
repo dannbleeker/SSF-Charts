@@ -259,7 +259,7 @@ weekend shading), months, or quarters by span automatically.
 categories drawn from the baseline to the running total (think-cell's `e`); at
 index 0 there is nothing to sum, so a value given there is the opening level,
 drawn as a total column of that value.
-Multiple series → stacked waterfall (contributions stack per column).
+Multiple series → stacked waterfall (contributions stack per column); a legend row on top names the series (the total bars have no entry) unless `decorations.seriesLabels` is false.
 
 **Clustered-stacked**: give series `stack: 0`, `stack: 1`, … — same index
 stacks together; different indices sit side by side per category. The axis,
@@ -539,7 +539,7 @@ geometry (each wedge is a custom-geometry polygon sampled from the same polar
 maths as the preview; the OOXML pie preset is not used, so a wedge has no
 adjustment handles). The slide takes the chart's own `style.background`
 (white by default, and white for a background that draws nothing — `transparent`,
-`rgba(0,0,0,0)`, `#0000` — or that cannot be read; an agenda is always white), so
+`rgba(0,0,0,0)`, `#0000` — or that cannot be read; an agenda reads `text`, `mutedText`, `gridline`, `background` and `palette` of the same `style`), so
 a dark-styled config stays readable.
 `scripts/render-svg.mjs` emits SVGs for fast visual QA, on the chart's own
 `style.background` too. Both accept an

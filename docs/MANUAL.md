@@ -257,9 +257,9 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
 | Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); an outside label is never printed over a slice (beside an exploded slice it hangs out to the exploded edge, and a name that still cannot be put clear is left out); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
-| Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up |
+| Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up; a blank cell has no point, and the outline goes straight past it |
 | Heatmap | value matrices | series = rows, categories = columns, one global colour scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
-| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `UK` and `EL` read as GB and GR); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
+| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `UK` and `EL` read as GB and GR); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). Of a region listed twice the last number counts. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes |
 | Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
@@ -553,7 +553,7 @@ a 100% column) is not in the panel, and a group none of whose controls apply is 
 shown. The same fields in JSON are accepted and kept, and are ignored by those
 kinds. Controls that need the right data to show a difference stay: the number
 formats on a violin or candlestick (they print numbers once the value axis is on), a
-grouped box plot's Series labels, a glyph tile map's, a clustered combo's log scale.
+grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a clustered combo's log scale.
 
 - **Toggles**: Segment labels (a column or bar segment too small for its label
   hides it; a line's point labels are never hidden for size: they keep their size and
@@ -576,7 +576,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   sunburst) name them through **Label content**; the pane does not offer the box there. A sunburst whose categories are grouped (`Group | Item`) prints names and no values, so its **Decimals**, **Suffix** and **Thousands separator** are greyed out with the reason while it is grouped; what you typed in them is kept and works again on flat categories or another kind. **Series
   labels** switches off the series names, headers and legends: the column
   kinds, line, area, Marimekko, butterfly (headers and split legend), combo,
-  radar, waffle, a grouped box plot's group legend and a tile map's glyph
+  radar, waffle, a grouped box plot's group legend, a stacked waterfall's series legend (the total bars have no entry) and a tile map's glyph
   legend; a series with no data at all is named nowhere — not in the gutter, not in a
   legend; kinds that show one series, or none by name, ignore it, and the pane
   does not offer the box there. **Segment
@@ -1048,10 +1048,11 @@ the reader is looking at. A 300x60 banner at 24pt therefore shows its title and
 its bars, and no category names — give it more height, or a smaller font, and
 they come back.
 
-**A crowded date axis names every so many dates.** When the names under the columns
-or points are all dates and there is no room for each, the first one and then every
-second, third or fourth is written out whole, evenly spaced; names of any other
-kind are all kept and shortened.
+**A crowded axis names every so many columns.** When the names under the columns or
+points are all dates and there is no room for each at a readable size, the first one
+and then every so many is written out whole, evenly spaced. Names of any other kind
+(years, "Q1 2020", regions) are made smaller and shortened, and thinned out in the
+same way only where shortening would leave most of them alike or empty.
 
 The **axis title** now follows the same rule, and until 2026-08-29 it was the one
 thing in that band that did not: on a chart with no room for both it was drawn
@@ -1090,7 +1091,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   no label, value or delta (spaces count as empty), or a table whose every cell is blank gets
   *Nothing inserted — the … is empty, so there is nothing to draw.* in place of a green "Done.".
 - **Agenda** — inserts one chapter slide per line, each highlighting its own
-  chapter. If the host refuses part-way, the pane takes back the slides that run
+  chapter, in the text, muted-text, gridline and palette colours the pane's charts are using (so on a dark deck, with a dark style imported or loaded, it is drawn light on dark; the preview shows that background; the skill's agenda config takes the same `style`). If the host refuses part-way, the pane takes back the slides that run
   had already added and leaves yours alone; when some cannot be removed the note
   says how many slides were already added, so a retry does not double them. A Stop part-way does the same and
   says the slides it had added were removed, or how many may still be in the deck. An agenda holds
@@ -1570,6 +1571,7 @@ numbers Excel stores:
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate
   ExcelApi 1.2 cannot report them; the note says so and every row is kept.)
+- **A merged cell** counts as its first cell only, so a header merged over two columns leaves the second without a name.
 - **Whole columns** (A:D) read like the same cells selected as a block. A blank first column stays the empty name column of a table whose
   rows have no names, so the series are called "Series 1", "Series 2" and no column of numbers is taken for names.
 - **A selection with no header row** — only data rows (Nord 1 2 / Syd 3 4), or only numbers — is still read

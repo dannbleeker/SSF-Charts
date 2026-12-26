@@ -455,8 +455,8 @@ function unconfirmedSentence(applied: { lost?: string }[], paneOwnSaid: boolean)
 /**
  * Same scale, ONE CHART AT A TIME: each chart is drawn, proven whole, grouped and tagged, and its old chart removed in a request context
  * of its own, so a failure, a stall or a stale proxy of one chart cannot touch the next, and a Stop is taken between charts. A chart whose
- * redraw fails stays as it was (the new chart is drawn first, see `draw-first.ts`) and the rest go on. A lone chart's failure is thrown,
- * for `guard` to word; of several charts that all failed, the note names each. Answers what one `updateChartsInSlides` call over all of them would: the targets, in order, and one answer per chart asked.
+ * redraw fails stays as it was (the new chart is drawn first, see `draw-first.ts`) and the rest go on. Where all of them failed, the note
+ * names each that PowerPoint refused; a failure nobody named, or a Stop alone, is thrown for `guard` to word. Answers what one `updateChartsInSlides` call over all of them would: the targets, in order, and one answer per chart asked.
  */
 async function updateOneByOne(
   items: { scene: Scene; target: EditTarget; opts?: InsertOptions }[],
@@ -501,7 +501,7 @@ async function updateOneByOne(
       if (isStopped(err) || named) targets.push(item.target);
     }
   }
-  if (!landed && firstFailure !== undefined && !(refused && (stopped || items.length > 1))) throw firstFailure;
+  if (!landed && firstFailure !== undefined && !refused) throw firstFailure;
   Object.defineProperty(targets, "perItem", { value: perItem });
   Object.defineProperty(targets, "unconfirmed", { value: unconfirmed });
   Object.defineProperty(targets, "settingsGone", { value: settingsGone });

@@ -744,8 +744,8 @@ export const EN = {
     "{n} charts went on the current slide because the slides PowerPoint may have added for them could not be found — empty slides may have been left in the deck.",
   "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.":
     "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.",
-  "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.":
-    "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.",
+  "{n} slides added for skipped charts may be empty or half-drawn — delete them if so.":
+    "{n} slides added for skipped charts may be empty or half-drawn — delete them if so.",
   "Inserted {n} of 1 chart.": "Inserted {n} of 1 chart.",
   "1 chart was cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of its data was left out.":
     "1 chart was cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of its data was left out.",

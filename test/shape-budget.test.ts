@@ -102,7 +102,7 @@ const BUDGET: Record<string, number> = {
   candlestick: 35,
   stacked100: 33,
   mekko: 32,
-  waterfall: 31,
+  waterfall: 34,
   treemap: 31,
   cascade: 30,
   funnel: 20,
@@ -130,8 +130,11 @@ const BUDGET: Record<string, number> = {
  *
  * 6396, from 6393, on 2026-12-24: error bars no longer pull the axis below 0 on positive data.
  * "Error bars (Error / Error+ / Error- rows)" +3 (0 to 80 in steps of 20 has more ticks).
+ *
+ * 6399, from 6396, on 2026-12-26: a stacked waterfall says which colour is which series.
+ * "Stacked waterfall + value-line-anchored difference" +3 (its legend).
  */
-const TOTAL_BUDGET = 6396;
+const TOTAL_BUDGET = 6399;
 
 function measure(): { byKind: Map<string, number>; total: number; worst: Map<string, string> } {
   const items = JSON.parse(readFileSync("examples/showcase.json", "utf8")) as ChartConfig[];

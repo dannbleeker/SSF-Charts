@@ -100,7 +100,7 @@ if (!Array.isArray(raw) && !("kind" in raw) && !("data" in raw) && !("chapters" 
   const wrapped = Object.keys(raw).find((k) => Array.isArray(raw[k]));
   console.error(
     wrapped
-      ? `expected a ChartConfig or an array — did you mean the "${plain(wrapped.slice(0, 40))}" array inside this object?`
+      ? `expected a ChartConfig or an array — did you mean the "${plain(short(wrapped))}" array inside this object?`
       : "expected a ChartConfig (with a kind/data) or an array of them",
   );
   process.exit(1);
@@ -125,6 +125,12 @@ const isAgenda = (cfg) => !!cfg && cfg.kind === "agenda";
 
 // BEGIN shared with the other render script: one block, word for word the same in scripts/render-batch.mjs (shipped as
 // render-svg.mjs) and skill/scripts/render-pptx.mjs, because render-svg.mjs travels alone. test/skill-scripts-shared-block.test.ts holds them to it.
+
+/** A name out of the caller's file, for a message: its first 40 characters, and a mark that there were more. */
+function short(text) {
+  // By character, so an emoji at the cut is not halved.
+  return text.length > 40 ? `${Array.from(text.slice(0, 80)).slice(0, 40).join("")}…` : text;
+}
 
 /**
  * Text out of the input, made safe to print on a terminal: JSON.stringify escapes U+0000 to U+001F only, so the rest of the C0/C1
@@ -236,7 +242,7 @@ function kindProblem(cfg) {
   if (typeof kind !== "string") return `"kind" must be text, not ${quoted(kind, 40)} — ${list}`;
   if (known.includes(kind)) return null;
   const hint = kindHint(known, kind);
-  return `"${plain(kind.slice(0, 40))}" is not a chart kind${hint ? ` — did you mean ${hint}?` : ""} (${list})`;
+  return `"${plain(short(kind))}" is not a chart kind${hint ? ` — did you mean ${hint}?` : ""} (${list})`;
 }
 
 /** The engine's own rule for a value cell (src/core/chart.ts `cell`): a finite number, or a string that spells one in plain decimal or exponent syntax. */
@@ -412,10 +418,9 @@ function tilemapProblem(cfg) {
  * from, so it has to show what the deck shows. `sceneToSvg` falls back to white
  * itself for a paint it cannot read.
  *
- * An agenda is drawn on white whatever it is given: `buildAgendaScene` takes no
- * style and inks a fixed palette for a white canvas, and the .pptx paints it so.
+ * An agenda reads the same `style` (text, mutedText, gridline, background, palette) and is painted on its background.
  */
-const backgroundFor = (cfg) => (isAgenda(cfg) ? "#ffffff" : (cfg?.style?.background ?? "#ffffff"));
+const backgroundFor = (cfg) => cfg?.style?.background ?? "#ffffff";
 
 /**
  * The most ONE preview may draw: 50,000 shapes, about 6 MB of SVG. render-pptx.mjs refuses a chart at once past its own
@@ -474,6 +479,7 @@ function agendaScene(cfg) {
   if (lost) throw new Error(lost);
   return buildAgendaScene(chapters, {
     highlight: cfg.highlight,
+    style: cfg.style,
     // An object or a list is no text: drawn blank, as a chart's title is (`textProblem` names it), not as "[object Object]".
     title: cfg.title !== null && typeof cfg.title === "object" ? "" : cfg.title,
     width: cfg.width,

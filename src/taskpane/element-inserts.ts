@@ -1,4 +1,4 @@
-import { AGENDA_MAX_CHAPTERS, buildAgendaScene } from "../core/agenda";
+import { AGENDA_MAX_CHAPTERS } from "../core/agenda";
 import { buildTableScene, PROCESS_FLOW_MAX_STEPS } from "../core/elements";
 import type { Scene } from "../core/scene";
 import {
@@ -8,7 +8,7 @@ import {
   takeUnnamedInsertLeft,
 } from "../render/powerpoint";
 import { phaseNote, type Guard } from "./action-guard";
-import { agendaChapters, agendaDroppedCount } from "./agenda-ui";
+import { agendaChapters, agendaDroppedCount, agendaSlide } from "./agenda-ui";
 import { pictureForUndrawableMarks } from "./chart-picture";
 import { $ } from "./dom";
 import { insertLeftSentences, looseSaid } from "./failed-draw";
@@ -177,7 +177,7 @@ export function wireAgendaInsert(guard: Guard): void {
         return;
       }
       const dropped = agendaDroppedCount();
-      const incomplete = await insertAgendaSlides(chapters.map((_, i) => buildAgendaScene(chapters, { highlight: i })));
+      const incomplete = await insertAgendaSlides(chapters.map((_, i) => agendaSlide(chapters, i)));
       // AFTER the insert, so its own phase notes do not overwrite it. Lines past the cap are not
       // inserted, and a green "Done." over a shorter agenda than was typed would hide that.
       if (dropped) {

@@ -95,7 +95,7 @@ written and the run exits 1. Use fewer categories or fewer series.
 
 `highlight` is the current chapter (0-based; omit or `-1` for an overview). For a
 section-divider before each chapter, pass an array with a different `highlight`
-per slide. An agenda has no `style` and is always drawn on a white slide. It holds at most 16 chapters: the
+per slide. An agenda takes the same `style` as a chart (`text`, `mutedText`, `gridline`, `background`, `palette`) and is drawn on its `background`; for a dark slide give `text` and `mutedText` too, or the ink stays near-black. It holds at most 16 chapters: the
 scripts print a note and leave the rest out, and a slide whose `highlight` is not a whole number from `-1` to the last chapter
 drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing), so a divider deck has slides for the first 16 chapters only.
 

@@ -1912,6 +1912,15 @@ function pointLabelNodes(
   const tickBoxes: Box[] = nodes
     .filter((n): n is TextNode => n.kind === "text" && /^([xy]-axis$|quadrant-label-)/.test(n.name ?? "") && !!n.text)
     .map(tightBox);
+  // The two dashed quadrant lines are thin boxes of the same soft kind: a label crossing one is a place to leave if there is another.
+  for (const n of nodes)
+    if (n.kind === "line" && (n.name === "quadrant-x" || n.name === "quadrant-y"))
+      tickBoxes.push({
+        x: Math.min(n.x1, n.x2) - 3,
+        y: Math.min(n.y1, n.y2) - 3,
+        w: Math.abs(n.x2 - n.x1) + 6,
+        h: Math.abs(n.y2 - n.y1) + 6,
+      });
   const firstPass = placeLabels(reqs, band, [...markerBoxes, ...tickBoxes], 2, true);
   const dodged = new Set(firstPass.map((p) => p.index));
   const restIndex: number[] = [];

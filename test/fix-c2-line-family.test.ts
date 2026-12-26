@@ -520,9 +520,9 @@ describe("r2-11: an upright combo names its line wherever its column names are n
     expect(lineName(scene).map((n) => n.text)).toEqual(["Margin %"]);
   });
 
-  it("control: a sideways combo names its line on the plot, through its legend too", () => {
+  it("control: a sideways combo's legend names its line, and the name on the plot yields where its own line strikes it", () => {
     const scene = buildChart(combo({ secondaryAxis: true, horizontal: true }, [480, 300]));
-    expect(lineName(scene).map((n) => n.text)).toEqual(["Margin %"]);
+    expect(lineName(scene).map((n) => n.text)).toEqual([]);
     expect(
       scene.nodes.some((n) => n.kind === "text" && /^legend-\d+$/.test(n.name ?? "") && n.text === "Margin %"),
     ).toBe(true);
