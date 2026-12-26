@@ -133,7 +133,7 @@ export const ENGINE_NAME_SHAPES: readonly string[] = (
   "summary-# summary-cap-a-# summary-cap-b-# target-# target-gap-# target-gap-label-# tick-% tick-%-l tick-%-r " +
   "tile-# tile-#-label tile-#-value tile-@ tile-code-# tile-code-@ tile-value-# tile-value-@ tilemap-error timeline " +
   "title today-label today-line total-# total-#-s# trajectory-# trajectory-head-# trend trend-seg-# trend-stats " +
-  "value-axis value-axis-title value-line value-line-# value-line-label value-line-label-# variance-bar-# " +
+  "value-axis value-axis-title value-line value-line-# value-line-label value-line-label-# value-line-plate-# variance-bar-# " +
   "variance-label-# variance-zero violin-# waffle-big-pct waffle-cell-# weekday-# weekend-% whisker-hi-# " +
   "whisker-lo-# wick-# x-axis x-line y-axis y-axis-line y-line"
 ).split(" ");

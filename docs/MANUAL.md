@@ -621,7 +621,9 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   rate (the difference arrow keeps the direction you set, sorted or not).
 - **Value line**: at the mean (drawn as "Ø") and/or fixed values. Only the stacked, clustered, waterfall, line,
   area, combo, boxplot, violin and candlestick charts draw one; the 100% stacked, Marimekko, scatter and the other kinds
-  draw nothing for it. The mean is
+  draw nothing for it. Its number stands at
+  the left end of the line; where a column is under it there, it takes the first gap between two columns, or the space
+  past the last, and with none wide enough it stays on a plate in the chart's background. The mean is
   of the categories that have data: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
