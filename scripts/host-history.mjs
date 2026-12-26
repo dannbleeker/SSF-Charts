@@ -40,7 +40,7 @@
 import { readFileSync } from "fs";
 import { FAKE_BASELINE, answersOf, diffAnswers, sheetOf } from "./host-baseline.mjs";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { readArgs, readInput } from "./cli-args.mjs";
 
 /**
  * A round's answers, the build that produced them, and when the driver started it.
@@ -128,7 +128,12 @@ function main(argv) {
     usage: "usage: node scripts/host-history.mjs <round1.json> <round2.json> …",
     min: 1,
   });
-  const rounds = files.map(readRound).sort(byRoundTime);
+  const rounds = files.map((f) => readInput(f, readRound)).sort(byRoundTime);
+  // An old round without a sheet is one line in a long list; nothing but those is no input at all.
+  if (!rounds.some((r) => Object.keys(r.answers).length)) {
+    console.error(`no round's answers in ${files.join(", ")}`);
+    process.exit(2);
+  }
   console.log(`\n  ${rounds.length} round(s):`);
   for (const r of rounds) console.log(`    ${r.build}`);
 

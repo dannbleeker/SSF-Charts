@@ -258,6 +258,12 @@ describe("gantt working-day timeline (gantt.workdays)", () => {
     expect(widthRatio(twoBars({ workdays: true }))).toBeCloseTo(5 / 4, 3); // Mon→Mon is 5, not 7
   });
 
+  it("a working week written in words, or with no weekday number in it, is no working week", () => {
+    for (const workdays of [["Mon", "Tue"], [0], [0, 8]] as unknown as number[][])
+      expect(widthRatio(twoBars({ workdays })), JSON.stringify(workdays)).toBeCloseTo(7 / 4, 3);
+    expect(widthRatio(twoBars({ workdays: [1, 2, 3, 4, 5, 9] }))).toBeCloseTo(5 / 4, 3);
+  });
+
   it("takes Holiday rows out of the working days too", () => {
     // A Wednesday holiday costs both bars a day: 4→3 and 5→4.
     expect(widthRatio(twoBars({ workdays: true }, "2026-01-07"))).toBeCloseTo(4 / 3, 3);

@@ -38,7 +38,7 @@
 
 import { readFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { readArgs, readInput } from "./cli-args.mjs";
 import { inertTitle } from "./inert.mjs";
 
 /**
@@ -182,15 +182,14 @@ function main(argv) {
   const {
     files: [path],
   } = readArgs(argv, { usage: "usage: node scripts/mutation-triage.mjs <mutation.json>", min: 1, max: 1 });
-  let report;
-  try {
-    report = JSON.parse(readFileSync(path, "utf8"));
-  } catch (err) {
-    // NOT exit 3. A report that cannot be read is "not attempted", and reporting
-    // it as the finding would file a missing file as a clean bill or a defect.
-    console.error(`could not read ${path}: ${err.message}`);
-    process.exit(2);
-  }
+  // NOT exit 3. A report that cannot be read is "not attempted", and reporting
+  // it as the finding would file a missing file as a clean bill or a defect.
+  const report = readInput(path, (p) => {
+    const json = JSON.parse(readFileSync(p, "utf8"));
+    if (typeof json?.files !== "object" || json.files === null)
+      throw new Error("that is not a Stryker report — no files in it");
+    return json;
+  });
   const all = survivorsOf(report);
   const fresh = all.filter((s) => !(s.key in KNOWN_SURVIVORS));
   console.log(reportBody(fresh, all, scoreByFile(report)));

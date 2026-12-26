@@ -57,7 +57,7 @@ A title, footnote, category or series name that is an object or a list (`{"title
 
 **`render` (per config, optional):** `"shapes"` (default) inserts native,
 editable PowerPoint shapes — the think-cell pattern. `"image"` rasterises the
-scene into one picture object; the chart stays visible on the slide but is no
+scene into one picture object (any other value draws shapes); the chart stays visible on the slide but is no
 longer editable in PowerPoint. Reach for `"image"` only on the densest kinds
 (area, violin, sunburst, tile-map, waffle) when a shapes-mode render would
 push the deck past the PowerPoint-web shape wall — a picture sidesteps the
@@ -108,8 +108,8 @@ drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing
 | User asks for | kind |
 |---|---|
 | Bridge / walk / build-up / EBITDA waterfall | `waterfall` (`"e"` semantics via `waterfall.totalIndices`; several series → stacked waterfall) |
-| Market map with variable column widths | `mekko` (add an `X extent` row for explicit widths) |
-| Share-of-total over time | `stacked100` (optionally a `100%=` row) |
+| Market map with variable column widths | `mekko` (`data.xExtent` for explicit widths) |
+| Share-of-total over time | `stacked100` (optionally `data.hundredPercent`, the denominators) |
 | Revenue by segment / stacked bars | `stacked` (`horizontal: true` for bars; `stack` per series for clustered-stacked) |
 | Project / timeline slide | `gantt` (`Start`/`End`/`Milestone`/`After`/`Today`/`Holiday`/`Bracket …` rows; ISO dates supported) |
 | KPI line over columns | `combo` (`"type": "line"` on a series; `secondaryAxis: true` for %-on-right) |

@@ -57,6 +57,26 @@ describe.each(SCRIPTS)("%s on value cells the engine cannot read", (_name, scrip
     expect(line).toContain("null is the deliberate blank");
   });
 
+  it("names a category that is an object by what it holds", () => {
+    const r = runAll(script, out, [
+      col([{ name: "Sales", values: [10, "35%", 3] }], ["Q1", { text: "Q2" }, "Q3"] as string[]),
+    ]);
+    expect(r.line(0)).toContain('category 2 ({"text":"Q2"})');
+    expect(r.line(0)).not.toContain("[object Object]");
+  });
+
+  it("offers UK and EL only on a map that has them", () => {
+    const tiles = (map?: string) => ({
+      kind: "tilemap",
+      ...(map ? { map } : {}),
+      data: { categories: ["UK", "DE", "FR", "XX"], series: [{ name: "S", values: [1, 2, 3, 4] }] },
+    });
+    const r = runAll(script, out, [tiles("eu"), tiles("europe")]);
+    expect(r.line(0)).toContain('"UK", "XX"');
+    expect(r.line(0)).not.toContain("UK and EL work");
+    expect(r.line(1)).toContain("UK and EL work");
+  });
+
   it("counts null as a deliberate blank and says nothing of it", () => {
     const r = runAll(script, out, [col([{ name: "S", values: [10, null, 30] }])]);
     expect(r.status).toBe(0);

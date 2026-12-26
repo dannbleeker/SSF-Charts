@@ -554,7 +554,8 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
       segmentLabel(decor.labelContent ?? ["value"], {
         value,
         fraction: openingValue ? value / openingValue : null,
-        series: data.series[series]?.name ?? "",
+        // A total of a stacked waterfall is no one series'.
+        series: isTotal && data.series.length > 1 ? "" : (data.series[series]?.name ?? ""),
         category: data.categories[c] ?? "",
         fmt: {
           ...fmt,

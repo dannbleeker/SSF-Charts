@@ -209,17 +209,17 @@ export function periodHeaderNodes(
  * One side's label positions: each label at its line end, pushed apart to a minimum
  * gap and clamped back inside the plot.
  */
-function placeEndLabels(
+export function placeEndLabels(
   ys: (number | null)[],
   plot: SlopeGeom["plot"],
   fs: number,
   canvasH: number,
+  minGap = fs * 1.5,
 ): (number | null)[] {
   const idx = ys
     .map((y, i) => ({ y, i }))
     .filter((e): e is { y: number; i: number } => e.y != null)
     .sort((a, b) => a.y - b.y);
-  const minGap = fs * 1.5;
   // `y` is the label's CENTRE and the box is fs*1.5 tall, so half a box of
   // headroom keeps it on the canvas.
   const top = Math.max(plot.y, fs * 0.75);

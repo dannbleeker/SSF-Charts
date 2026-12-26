@@ -618,7 +618,9 @@ function wire() {
     const out = ($("output") as HTMLTextAreaElement).value;
     if (!out) {
       // Said, not skipped: a press that does nothing reads as a broken button.
-      $("note").textContent = "Nothing to copy — press Generate first.";
+      $("note").textContent = inExcel
+        ? "Nothing to copy — press Generate first."
+        : "Nothing to copy — Generate works inside Excel only.";
       return;
     }
     /**

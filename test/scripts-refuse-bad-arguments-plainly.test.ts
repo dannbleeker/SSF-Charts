@@ -57,6 +57,14 @@ describe("mutation-scope.mjs --days", () => {
 });
 
 describe("validate-ooxml.mjs on a file it cannot read", () => {
+  it("with --json prints JSON and nothing else, the unreadable file included", () => {
+    const missing = join(dir, "missing.pptx");
+    const r = run("validate-ooxml.mjs", "examples/showcase.pptx", missing, "--json");
+    expect(r.status).toBe(2);
+    const report = JSON.parse(r.stdout) as { file: string; unreadable?: string }[];
+    expect(report.map((f) => f.file)).toEqual(["examples/showcase.pptx", missing]);
+    expect(report[1].unreadable).toBeTruthy();
+  });
   it("says so and exits 2, for a missing file and for one that is no zip", () => {
     for (const path of [join(dir, "missing.pptx"), file("not-a-zip.pptx", "not a zip")]) {
       const r = run("validate-ooxml.mjs", path);
@@ -100,6 +108,20 @@ describe("triage.mjs on an argument it cannot use", () => {
     expect(r.stderr).toContain("nothing to compare");
     expect(r.stderr).not.toContain("left out");
   });
+});
+
+describe("an input file that is missing, no JSON or not the report the script reads", () => {
+  it.each(["host-history", "host-regimes", "test-count", "mutation-triage"])(
+    "is exit 2 and a sentence for %s",
+    (name) => {
+      for (const path of [join(dir, "missing.json"), file("garbage.json", "x"), file("empty.json", "{}")]) {
+        const r = run(`${name}.mjs`, path);
+        expect(r.status, path).toBe(2);
+        expect(r.stderr).toMatch(/could not read|no round's answers/);
+        expect(r.stderr).not.toContain("    at ");
+      }
+    },
+  );
 });
 
 // @ts-expect-error — a plain .mjs tool, no types.

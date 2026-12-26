@@ -8,7 +8,7 @@ import { namedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleF
 import { drawPreview, renderPreview } from "./preview";
 import { appendToNote, note } from "./status";
 import { t } from "./i18n";
-import { checkStyleFields, MAX_PALETTE } from "./style-check";
+import { checkStyleFields, MAX_PALETTE, STYLE_KEYS } from "./style-check";
 
 /**
  * The style buttons: export / import the corporate style file as JSON, and move
@@ -28,6 +28,17 @@ function syncRemoveButton(): void {
     keepFocusWhile(btn, () => {
       btn.hidden = hidden;
     }, [$("style-import")]);
+}
+
+/** A chart opened with a style of its own, or given a palette in the pane, keeps those fields (`mergedStyle`), so a change of style shows nothing of them on it: said, or the note reads as untrue. `status` is the note's own: a sentence added to a refusal leaves it one. */
+function sayAnOpenChartKeepsItsOwn(status: "ok" | "err" = "ok"): void {
+  const has: readonly string[] = [
+    ...Object.keys(state.style ?? {}),
+    ...(state.paletteName !== "Default" && !(state.paletteName === "Theme" && !styleSources.theme) ? ["palette"] : []),
+  ];
+  const own = STYLE_KEYS.filter((k) => has.includes(k));
+  if (own.length > 0)
+    appendToNote(t("The chart that is open keeps its own {fields}.", { fields: own.join(", ") }), status);
 }
 
 function wireRemoveButton(): void {
@@ -65,6 +76,7 @@ function removeImportedStyle(): void {
       "err",
       { error: refused, now },
     );
+  sayAnOpenChartKeepsItsOwn(refused === undefined ? "ok" : "err");
 }
 
 /**
@@ -153,6 +165,7 @@ function importStyleFromBox(): void {
         },
       );
     else note("Style imported — applied to every chart from this pane.", "ok");
+    sayAnOpenChartKeepsItsOwn();
     // A font is stored and read back, but no renderer draws with it: labels are measured with Segoe UI, so another font would break every fit.
     const font = usable.fontFamily;
     if (
@@ -310,5 +323,6 @@ export function wireStyleButtons(): void {
     styleSources.prefer = "deck";
     renderPreview();
     note(styleSources.deck ? "Using this deck's own style." : "This deck carries no style — using yours.", "ok");
+    sayAnOpenChartKeepsItsOwn();
   });
 }

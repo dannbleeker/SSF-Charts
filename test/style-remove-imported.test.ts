@@ -77,24 +77,76 @@ describe("Remove style", () => {
     await sleep(150);
     expect(note()).toBe("Using this deck's own style.");
   });
-  it("says the truth when the browser will not delete the stored copy", async () => {
+  it("says that a chart opened with its own style keeps it, whatever is imported, used or removed", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
+    const keeps = "The chart that is open keeps its own palette.";
+    const load = async (style?: object) => {
+      const data = { categories: ["A", "B"], series: [{ name: "S", values: [1, 2] }] };
+      ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ kind: "clustered", data, style });
+      $("json-import").click();
+      await sleep(100);
+    };
+    await load({ palette: ["#aa0000"] });
     await importStyle({ palette: ["#22aa33"] });
-    const spy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
-      throw new Error("blocked by the browser");
-    });
-    try {
-      remove().click();
-      await sleep(50);
-    } finally {
-      spy.mockRestore();
-    }
-    expect(note()).toContain("would not delete the stored copy (blocked by the browser)");
-    expect(note()).toContain("it comes back when the pane reloads");
-    expect($("host-note").className).toContain("status-err");
-    expect(stored(), "the stored copy is still there, as the note says").not.toBeNull();
+    expect($("preview").innerHTML.toLowerCase()).toContain("#aa0000");
+    expect(note()).toContain(keeps);
+    $("style-from-deck").click();
+    await sleep(150);
+    expect(note()).toContain(keeps);
+    remove().click();
+    await sleep(100);
+    expect(note()).toContain(keeps);
+    // A palette picked in the pane is kept as well, and a style without one takes the imported colours.
+    await load();
+    const pick = [...document.querySelectorAll("select")].find((el) =>
+      [...el.options].some((o) => o.value === "Blues"),
+    )!;
+    pick.value = "Blues";
+    pick.dispatchEvent(new Event("change"));
+    await importStyle({ palette: ["#22aa33"] });
+    expect(note()).toContain(keeps);
+    await load({ fontSize: 12 });
+    await importStyle({ palette: ["#22aa33"] });
+    expect($("preview").innerHTML.toLowerCase()).toContain("#22aa33");
+    expect(note()).toContain("The chart that is open keeps its own fontSize.");
+    await load();
+    await importStyle({ palette: ["#22aa33"] });
+    expect($("preview").innerHTML.toLowerCase()).toContain("#22aa33");
+    expect(note()).not.toContain(keeps);
   });
+  it.each([false, true])(
+    "says the truth when the browser will not delete the stored copy (chart with a palette: %s)",
+    async (own) => {
+      installHost([makeSlide("s1")]);
+      await bootPane();
+      if (own) {
+        const data = { categories: ["A", "B"], series: [{ name: "S", values: [1, 2] }] };
+        ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({
+          kind: "clustered",
+          data,
+          style: { palette: ["#aa0000"] },
+        });
+        $("json-import").click();
+        await sleep(100);
+      }
+      await importStyle({ palette: ["#22aa33"] });
+      const spy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+        throw new Error("blocked by the browser");
+      });
+      try {
+        remove().click();
+        await sleep(50);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(note()).toContain("would not delete the stored copy (blocked by the browser)");
+      expect(note()).toContain("it comes back when the pane reloads");
+      expect(note().includes("keeps its own palette")).toBe(own);
+      expect($("host-note").className).toContain("status-err");
+      expect(stored(), "the stored copy is still there, as the note says").not.toBeNull();
+    },
+  );
   it("hands focus to Import style when it disappears under the keyboard", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

@@ -236,6 +236,13 @@ export function resolveTileLayout(pinned: string | undefined, codes: string[]): 
   return named(detectLayout(codes)) ?? pinnedLayout;
 }
 
+/** The name of the grid a tile map draws ("us", "eu", "europe", "world"), which can be another than its `map`; undefined for none. */
+export function tilemapGrid(cfg: ChartConfig): string | undefined {
+  const cats: unknown = cfg.data?.categories;
+  const layout = Array.isArray(cats) ? resolveTileLayout(cfg.map, cats.map(String)) : undefined;
+  return Object.keys(TILE_LAYOUTS).find((name) => TILE_LAYOUTS[name] === layout);
+}
+
 /**
  * The categories of a tile map that name no tile of the grid it draws, so are left out of it without a mark: a typo,
  * a code of another map, a country by its name. Blank ones are no category. Empty when none are, or when no grid was

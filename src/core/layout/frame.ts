@@ -396,6 +396,13 @@ export const logFloor = (values: readonly number[], dataMin: number): number => 
   return Number.isFinite(lo) ? lo : dataMin;
 };
 
+/** The decade a logarithmic axis starts at to show `v`: the power of ten under it, one lower where `v` is a power of ten itself. */
+export function decadeUnder(v: number): number {
+  const e = Math.log10(v);
+  const whole = Math.round(e);
+  return Math.pow(10, Math.abs(e - whole) < 1e-9 ? whole - 1 : Math.floor(e));
+}
+
 /**
  * Linear scale mapping [min, max] onto the plot height, snapped to nice ticks.
  * `override` pins either end manually (think-cell's axis-handle dragging).
@@ -1611,13 +1618,27 @@ export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, deco
  * Whether a crowded axis is better off with every so many of its names than with all of them made small or cut: a reader fills in
  * the days between two dates, and names cut to "2024…" under every column, or to nothing, say less than a few whole ones.
  */
-function thinsOut(cfg: ChartConfig, names: readonly string[], drawn: readonly string[], shrink: number): boolean {
+function thinsOut(
+  cfg: ChartConfig,
+  names: readonly string[],
+  drawn: readonly string[],
+  shrink: number,
+  tightest: number,
+): boolean {
   const named = names.filter((n) => n.trim());
-  if (named.every((n) => lineCount(n) === 1 && parseDateToken(n, cfg.numberFormat?.locale) != null))
+  // "Q1 22", "Q2 22" or "W1" to "W40": more than a handful of names that differ in their numbers only are a run too.
+  const numbered =
+    named.length > 6 && new Set(named.map((n) => n.replace(/\d+/g, "#"))).size === 1 && /\d/.test(named[0]);
+  // "W10" beside "W11": a W or an M is wider than the average letter the fit is measured with, and there is no narrow one beside it to make up for it.
+  if (numbered && maxOf(named.map((n) => (n.match(/[MW]/g) ?? []).length)) * WIDE_LETTER > tightest) return true;
+  if (numbered || named.every((n) => lineCount(n) === 1 && parseDateToken(n, cfg.numberFormat?.locale) != null))
     return shrink < THIN_DATES_BELOW || drawn.some((d, i) => d !== names[i]);
   const told = new Set(drawn.filter((d) => d.trim() && d !== "…"));
   return told.size * 2 < new Set(named).size;
 }
+
+/** How much wider than an average letter a W or an M is, in ems. */
+const WIDE_LETTER = 0.4;
 
 /** Dates are thinned out rather than drawn smaller than this share of the chart's size. */
 const THIN_DATES_BELOW = 0.7;
@@ -1710,7 +1731,10 @@ function categoryNameNodes(
     return f;
   })();
   const drawn = names.map((c, i) => clipToWidth(c, catFs, rooms[i]));
-  const spaced = thinsOut(cfg, names, drawn, catFs / fs) ? spacedNames(cfg, style, frame.x, names, centers, y) : [];
+  const tightest = minOf(slots.map((s, i) => (names[i].trim() ? s - textWidth(names[i], catFs) : Infinity))) / catFs;
+  const spaced = thinsOut(cfg, names, drawn, catFs / fs, tightest)
+    ? spacedNames(cfg, style, frame.x, names, centers, y)
+    : [];
   if (spaced.length > 1) return spaced;
   return names.map((name, i) => ({
     kind: "text" as const,

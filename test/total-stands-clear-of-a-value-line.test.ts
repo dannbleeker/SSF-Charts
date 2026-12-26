@@ -38,8 +38,7 @@ describe("a total and a value line", () => {
             return line.y1 > ink.y0 && line.y1 < ink.y1 && line.x1 < ink.x1 && line.x2 > ink.x0;
           })
           .map((t) => t.text);
-        // Where no clear place beside the line's caption exists the total stays where it was (320x200 with an Error row: "74").
-        expect(struck).toEqual(error && w === 320 ? ["74"] : []);
+        expect(struck).toEqual([]);
       });
 });
 

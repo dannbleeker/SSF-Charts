@@ -1,6 +1,7 @@
-import { MAX_CATEGORIES } from "../core/chart";
+import { fewFields, MAX_CATEGORIES, MAX_OFFSETS } from "../core/chart";
 import { MAX_COLOUR_CHARS } from "../core/color";
 import { clipDeckText } from "../core/deck-text";
+import { MAX_DECORATION_ITEMS } from "../core/node-estimate";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
 import { hasStyleKeys, repairStoredStyle } from "./style-check";
@@ -19,6 +20,20 @@ export interface ShapeRefusal {
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
+/** Levels of lists and objects inside one another in a chart; a real one has five or six. */
+const MAX_LEVELS = 32;
+
+/**
+ * Is the config nested deeper than any chart is? A field no one reads, a hundred thousand lists inside one another, is 200 KB in
+ * a deck and loads, and then no `JSON.stringify` can write the chart back: Update, Same scale over the whole deck, Explode and
+ * the exports all ended in "Maximum call stack size exceeded".
+ */
+export function tooDeep(value: unknown, levels = MAX_LEVELS): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  if (levels === 0) return true;
+  return (Array.isArray(value) ? value : Object.values(value)).some((v: unknown) => tooDeep(v, levels - 1));
+}
+
 /**
  * Why `one` is not a chart the pane can read, or null when it is. `parsed` is what was pasted (a list is refused when
  * empty); `one` is the config itself. `fromLink` words the refusal for a shared link, which has no JSON box to point at.
@@ -36,6 +51,8 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
         ? 'That link does not hold a chart: a chart is an object with a "data" part holding categories and series.'
         : 'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
     };
+  if (tooDeep(one))
+    return { text: "That chart has lists or objects nested deeper than any chart has, so it was not opened." };
   const { categories, series } = one.data;
   if (!Array.isArray(categories) || !Array.isArray(series))
     return {
@@ -109,20 +126,41 @@ const OBJECT_PARTS = [
   "labelOffsets",
 ] as const;
 
+/** The decorations with no more entries in a list than are drawn, and few fields in each; the SAME object when nothing is cut. */
+function fewDecorations(decor: object): object {
+  const out: Record<string, unknown> = { ...decor };
+  for (const [k, v] of Object.entries(decor)) {
+    if (!Array.isArray(v)) out[k] = fewFields(v);
+    else {
+      // Empty entries do not count, as they do not for the engine.
+      const entries = v.length > MAX_DECORATION_ITEMS ? v.filter((e) => e != null) : v;
+      const kept = entries.slice(0, MAX_DECORATION_ITEMS).map((e: unknown) => fewFields(e));
+      if (kept.length < v.length || kept.some((e, i) => e !== v[i])) out[k] = kept;
+    }
+  }
+  return Object.entries(decor).some(([k, v]) => out[k] !== v) ? out : decor;
+}
+
 /**
  * The config with every object-valued part that is not a plain object taken out (`"numberFormat": "0.0%"` is an easy slip by hand, and
  * spread it became one entry per character: 100,000 characters went into the export, the tag, the template and the link as 1.2 MB).
- * The SAME object comes back when every part is fine.
+ * A part with more fields than any part has is cut as the engine cuts it (`fewFields`): a million stray ones in a deck's chart were
+ * copied and written out at every edit, up to seven seconds each time. The SAME object comes back when every part is fine.
  */
 function withPlainObjects(cfg: ChartConfig): ChartConfig {
-  const bad = OBJECT_PARTS.filter((k) => {
+  let out: Record<string, unknown> | undefined;
+  for (const k of OBJECT_PARTS) {
     const v = (cfg as unknown as Record<string, unknown>)[k];
-    return v != null && (typeof v !== "object" || Array.isArray(v));
-  });
-  if (!bad.length) return cfg;
-  const out = { ...cfg } as unknown as Record<string, unknown>;
-  for (const k of bad) delete out[k];
-  return out as unknown as ChartConfig;
+    if (v == null) continue;
+    const plain = typeof v === "object" && !Array.isArray(v);
+    let kept = plain ? fewFields(v, k === "labelOffsets" ? MAX_OFFSETS : undefined) : undefined;
+    if (kept && k === "decorations") kept = fewDecorations(kept);
+    if (kept === v) continue;
+    out ??= { ...cfg } as unknown as Record<string, unknown>;
+    if (plain) out[k] = kept;
+    else delete out[k];
+  }
+  return (out as unknown as ChartConfig | undefined) ?? cfg;
 }
 
 function withRepairedStyle(cfg: ChartConfig, fromDeck: boolean): ChartConfig {

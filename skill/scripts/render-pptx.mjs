@@ -8,7 +8,7 @@
  * charts.json holds one ChartConfig or an array (one chart per slide).
  * Requires: `npm install` in the skill's folder (its package.json lists pptxgenjs and jszip).
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 // Pure paint + node mapping (split out so it is unit-testable and measurable —
@@ -90,6 +90,7 @@ const {
   PREBUILD_ESTIMATE,
   drawsNoMarks,
   noMarksReason,
+  tilemapGrid,
   tilemapUnmatched,
   CHART_KINDS,
   parseDateToken,
@@ -110,6 +111,7 @@ for (const [name, fn] of Object.entries({
   PREBUILD_ESTIMATE,
   drawsNoMarks,
   noMarksReason,
+  tilemapGrid,
   tilemapUnmatched,
   parseDateToken,
 })) {
@@ -199,18 +201,15 @@ if (samePath(input, output)) {
   console.error(`the output is the input file (${plain(input)}), which would overwrite the config — name another file: node scripts/render-pptx.mjs charts.json deck.pptx`);
   process.exit(1);
 }
+// Two config files by mistake, or a glob: the second was overwritten with a deck.
+if (!/\.pptx$/i.test(output) && statSync(output, { throwIfNoEntry: false })?.isFile()) {
+  console.error(`the output (${plain(output)}) is a file that exists and is no .pptx, which would be overwritten — name another file: node scripts/render-pptx.mjs charts.json deck.pptx`);
+  process.exit(1);
+}
 
 let raw;
 try {
-  // A UTF-8 byte-order mark is stripped first. Windows PowerShell 5.1's
-  // `Set-Content -Encoding UTF8` and Notepad's "UTF-8 with BOM" both write one,
-  // `readFileSync(…, "utf8")` keeps it, and JSON.parse then refuses the file with
-  // "Unexpected token '<U+FEFF>'" — an invisible character, so nothing in the
-  // message says what is wrong with a config that looks fine in every editor.
-  // Tested by code point: an invisible character spelled out in a regex literal
-  // is the same trap in this file.
-  const text = readFileSync(input, "utf8");
-  raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  raw = JSON.parse(configText(readFileSync(input)));
 } catch (err) {
   console.error(`couldn't read/parse ${plain(input)}: ${plain(err?.message ?? err)}`);
   process.exit(1);
@@ -260,8 +259,8 @@ Object.assign(deck.pres, { title: "SSF Charts", subject: "", author: "SSF Charts
 const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox });
 
 /**
- * An agenda is a slide of text, not a chart: it has no `data`, draws on a fixed
- * palette of its own, and the add-in inserts it loose and untagged
+ * An agenda is a slide of text, not a chart: it has no `data`, takes a `style`,
+ * and the add-in inserts it loose and untagged
  * (`insertAgendaSlides`). Every place below that treats a config as a chart asks
  * this first.
  */
@@ -270,10 +269,11 @@ const isAgenda = (cfg) => !!cfg && cfg.kind === "agenda";
 // BEGIN shared with the other render script: one block, word for word the same in scripts/render-batch.mjs (shipped as
 // render-svg.mjs) and skill/scripts/render-pptx.mjs, because render-svg.mjs travels alone. test/skill-scripts-shared-block.test.ts holds them to it.
 
-/** A name out of the caller's file, for a message: its first 40 characters, and a mark that there were more. */
-function short(text) {
+/** A name out of the caller's file, for a message: its first `max` characters, and a mark that there were more. */
+function short(text, max = 40) {
   // By character, so an emoji at the cut is not halved.
-  return text.length > 40 ? `${Array.from(text.slice(0, 80)).slice(0, 40).join("")}…` : text;
+  const chars = Array.from(text.slice(0, 2 * max + 2));
+  return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
 }
 
 /**
@@ -288,9 +288,26 @@ function plain(text) {
     (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
   );
 }
+/**
+ * A config file as text, without its byte-order mark: UTF-8, or what Windows PowerShell 5.1 writes, UTF-16 for `>` and
+ * the Windows code page for `Set-Content` (read as UTF-8, every æ, ø and é in it became a replacement character).
+ */
+function configText(bytes) {
+  const mark = bytes[0] * 256 + bytes[1];
+  const wide = mark === 0xfffe ? "utf-16le" : mark === 0xfeff ? "utf-16be" : null;
+  try {
+    return new TextDecoder(wide ?? "utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder(wide ?? "windows-1252").decode(bytes);
+  }
+}
+
 /** A value from the input, quoted as JSON and cut to `max` characters, for a note. */
 function quoted(value, max = Infinity) {
-  return plain(JSON.stringify(value)?.slice(0, max));
+  const text = JSON.stringify(value);
+  if (!(text?.length > max)) return plain(text);
+  // Not cut in the middle of an emoji.
+  return `${plain(text.slice(0, max).replace(/[\uD800-\uDBFF]$/, ""))}…`;
 }
 
 /**
@@ -439,7 +456,8 @@ function valueCells(cfg) {
     }
     const name = typeof s.name === "string" ? s.name.trim() : "";
     seen.names.push(name);
-    const place = (c) => `${where} (${quote(name)}), category ${c + 1} (${quote(String(categories[c] ?? ""))})`;
+    const named = (c) => (typeof c === "object" && c !== null ? quote(c) : quote(String(c ?? "")));
+    const place = (c) => `${where} (${quote(name)}), category ${c + 1} (${named(categories[c])})`;
     if (s.values == null) return;
     if (!Array.isArray(s.values)) {
       const missing = Math.max(1, categories.length);
@@ -475,7 +493,7 @@ function valueProblem(cfg) {
         fatal: `a gantt needs series named Start and End (or Milestone), and none of its series is: ${
           seen.names
             .slice(0, 5)
-            .map((n) => quoted(n.slice(0, 30)))
+            .map((n) => quoted(short(n, 30)))
             .join(", ") || "no series with a name"
         } — see reference.md for the row names`,
       };
@@ -542,9 +560,16 @@ function tilemapProblem(cfg) {
     return null;
   }
   if (!names.length) return null;
-  const shown = names.slice(0, 3).map((n) => quoted(n.length > 24 ? n.slice(0, 23) + "…" : n));
+  const shown = names.slice(0, 3).map((n) => quoted(short(n, 24)));
   const more = names.length - shown.length;
-  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by US postal or ISO country code (UK and EL work), or by world region`;
+  const named = {
+    us: "US postal code",
+    eu: "ISO country code",
+    europe: "ISO country code (UK and EL work)",
+    world: "region (NA, LATAM, EU, MEA, SSA, CIS, SA, EA, SEA, OCE)",
+  };
+  const by = named[tilemapGrid(cfg)];
+  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by ${by}`;
 }
 
 // END shared with the other render script
@@ -603,6 +628,21 @@ function agendaScene(cfg) {
   });
 }
 
+/** A chart or agenda larger than the slide, at the size that fits it in the same proportions: centred, it would hang over both edges. */
+function fitToSlide(cfg, index) {
+  const size = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+  const [w, h] = [size(cfg?.width), size(cfg?.height)];
+  const [slideW, slideH] = [Math.round(SLIDE.w / IN), Math.round(SLIDE.h / IN)];
+  const by = Math.min(1, slideW / w, slideH / h);
+  if (by === 1) return cfg;
+  const at = { ...(w ? { width: Math.round(w * by) } : {}), ...(h ? { height: Math.round(h * by) } : {}) };
+  const unset = isAgenda(cfg) ? { width: slideW, height: slideH } : DEFAULT_SIZE;
+  console.error(
+    `chart ${index + 1}: note: larger than the slide, which is ${slideW} x ${slideH} pt, so it is drawn at ${at.width ?? unset.width} x ${at.height ?? unset.height}`,
+  );
+  return { ...cfg, ...at };
+}
+
 /** Build the scene for one config: an agenda slide, or a chart. */
 function sceneFor(cfg, index) {
   if (isAgenda(cfg)) {
@@ -624,6 +664,8 @@ function sceneFor(cfg, index) {
   const scene = boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
   // A chart with no values (an all-zero pie, an empty funnel) draws no mark, only its title and frame: say so, as the pane
   // does ("Nothing was drawn"), rather than write a slide of chrome with no tag that reports success.
+  if (scene.nodes.some((n) => n.name === "tilemap-error"))
+    throw new Error('nothing was drawn — too few of the categories are codes of one map; check them, or set "map" to "us", "eu", "europe" or "world"');
   if (drawsNoMarks(scene))
     throw new Error(
       noMarksReason(cfg) === "needs-xy-rows"
@@ -676,7 +718,7 @@ let refusal = null;
 // injectGroupsAndTags call below. One entry per slide, in slide order.
 const dressing = [];
 for (let i = 0; i < configs.length; i++) {
-  const cfg = configs[i];
+  const cfg = fitToSlide(configs[i], i);
   // Isolate each config: one bad chart in a 50-slide batch must not throw away
   // the other 49 (the Office.js path isolates per item too). Stamp an error
   // slide and carry on, so partial output always survives.

@@ -397,8 +397,8 @@ function judgeReRead(
       // reports success.
       //
       // Narrow on purpose: this only fires when we HAVE our ids and none
-      // of them is in the tail. The branch below — no ids to match on at
-      // all — is untouched, because there the positional rule is the
+      // of them is in the tail. With no ids of ours to match on at all
+      // (`positionalGuessNamesOurs`) the positional rule stands: it is the
       // honest last resort it was written to be.
       if (!positionalGuessNamesOurs(mine, chosenIds)) {
         trace("group", "not grouping: the positional guess named no shape of ours", {
@@ -423,12 +423,6 @@ function judgeReRead(
         // reasoning that the guess is `created.length` long.)
       }
     }
-  } else if (items.length >= it.created.length) {
-    // No ids to match on at all — a host that would not read them back.
-    // The positional rule is still right for a slide this run added
-    // blank, which is every slide the demo path draws on.
-    // A guess, so not `wholeMatch`: see the positional branch above.
-    freshMembers.set(i, items.slice(items.length - it.created.length));
   }
   return false;
 }

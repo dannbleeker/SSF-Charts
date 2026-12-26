@@ -23,8 +23,8 @@ Do the phases in order — later phases depend on the hosted URLs.
 4. **[agent] Branch protection** — ✅ done: ruleset "main: require CI green"
    (active) requires the `test` check and blocks force-push and deletion of
    `main`. Only `test` is required because it is the only check that runs on
-   `pull_request` — `build`/`deploy` (Pages) and `release` fire on push/tag
-   only, so requiring them would deadlock every PR. Repo admins keep an
+   `pull_request` — `build`/`deploy` (Pages) fire after CI on `main` and
+   `release` on a tag, so requiring them would deadlock every PR. Repo admins keep an
    `always` bypass, so the owner can never be locked out of his own default
    branch.
 

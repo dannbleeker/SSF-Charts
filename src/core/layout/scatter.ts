@@ -1,7 +1,8 @@
 import type { ChartConfig, ChartStyle, Decorations, MarkerSymbol, NumberFormat } from "../types";
 import { arrowheadFits, markerScale, markerSymbolOf } from "../geometry";
-import { extraLinesHeight, lineCount, textWidth, type SceneNode, type TextNode } from "../scene";
+import { extraLinesHeight, lineCount, textWidth, type RectNode, type SceneNode, type TextNode } from "../scene";
 import { tightBox } from "../collide";
+import { BoxHash, gridCellRobust } from "../grid";
 import {
   chartWideFormat,
   decimalMarkOf,
@@ -367,6 +368,44 @@ function quadrantNodes(
   return out;
 }
 
+/**
+ * A quadrant's name stands in a corner of its zone that no mark covers: the top corner it has, the zone's other top corner,
+ * then its bottom corners, as a band's name takes the first clear place in its stripe. With every corner covered it stays.
+ */
+function settleQuadrantNames(quadrants: readonly SceneNode[], marks: Box[]): void {
+  const hash = new BoxHash<Box>(gridCellRobust(marks));
+  for (const m of marks) hash.insert(m, m);
+  // The round mark itself, not the corners of the square around it.
+  const covers = (ink: Box, m: Box) => {
+    const cx = m.x + m.w / 2;
+    const cy = m.y + m.h / 2;
+    const dx = cx - Math.min(Math.max(cx, ink.x), ink.x + ink.w);
+    const dy = cy - Math.min(Math.max(cy, ink.y), ink.y + ink.h);
+    return dx * dx + dy * dy < (m.w / 2) ** 2;
+  };
+  let zone: RectNode | undefined;
+  for (const name of quadrants) {
+    // A zone is followed by its own name.
+    if (name.kind === "rect" && /^quadrant-\d$/.test(name.name ?? "")) zone = name;
+    if (name.kind !== "text" || !zone || !/^quadrant-label-\d$/.test(name.name ?? "")) continue;
+    const home = { align: name.align, valign: name.valign, y: name.y };
+    const other = name.align === "left" ? "right" : "left";
+    for (const [align, top] of [
+      [name.align, true],
+      [other, true],
+      [name.align, false],
+      [other, false],
+    ] as const) {
+      name.align = align;
+      name.valign = top ? "top" : "bottom";
+      name.y = top ? zone.y + 2 : zone.y + zone.h - 2 - name.h;
+      const ink = tightBox(name);
+      if (ink.y >= zone.y && ink.y + ink.h <= zone.y + zone.h && !hash.some(ink, (m) => covers(ink, m))) break;
+      Object.assign(name, home);
+    }
+  }
+}
+
 /** Background bands (both axes in value units), behind gridlines and points. */
 function bandNodes(
   bands: NonNullable<Decorations["bands"]>,
@@ -475,7 +514,7 @@ function trajectoryNodes(
 }
 
 /**
- * Marginal distribution histograms in the reserved gutters.
+ * The counts of a marginal histogram, and where its bars stand along the axis.
  *
  * The bin count is a multiple of the axis's own tick intervals, so every tick is
  * a bin edge and a bar reads straight against the scale beside it. A rule keyed
@@ -483,10 +522,23 @@ function trajectoryNodes(
  * ticks, which is exactly what a chart-adjacent histogram must not do. The
  * multiplier is the only freedom and it stays bounded: past ~2 sub-bins per
  * interval the bars are a few points wide and read as noise, not shape.
- *
- * `fill` is passed already mixed rather than derived here, which is what keeps
- * this to six parameters instead of eight — it is the only thing the block
- * wanted from `style` and `cfg` together.
+ */
+function tickBins(
+  values: number[],
+  axis: ScatterAxis,
+  binMult: number,
+): { counts: number[]; at: number; step: number } {
+  // From the first tick to the last. A bubble chart's plot begins a little before its first tick, for the room a bubble needs.
+  const first = axis.ticks[0];
+  const last = axis.ticks[axis.ticks.length - 1];
+  const counts = histogramBins(values, first, last, (axis.ticks.length - 1) * binMult);
+  const span = axis.hi - axis.lo;
+  return { counts, at: (first - axis.lo) / span, step: (last - first) / span / counts.length };
+}
+
+/**
+ * The histograms in the gutters: X over the plot and Y to its right, on the bins of `tickBins`.
+ * `fill` is passed already mixed: it is the only thing wanted from `style` and `cfg` together.
  */
 function marginalNodes(
   pts: readonly { x: number; y: number }[],
@@ -499,20 +551,19 @@ function marginalNodes(
   const out: SceneNode[] = [];
   const binMult = pts.length >= 15 ? 2 : 1;
   if (gutter.top > 0) {
-    const counts = histogramBins(
+    const { counts, at, step } = tickBins(
       pts.map((p) => p.x),
-      x.lo,
-      x.hi,
-      (x.ticks.length - 1) * binMult,
+      x,
+      binMult,
     );
     const peak = Math.max(1, maxOf(counts));
-    const bw = plot.w / counts.length;
+    const bw = plot.w * step;
     counts.forEach((n, i) => {
       if (!n) return;
       const h = (n / peak) * (gutter.top - 5);
       out.push({
         kind: "rect",
-        x: plot.x + i * bw,
+        x: plot.x + at * plot.w + i * bw,
         y: plot.y - 3 - h,
         w: Math.max(0.5, bw - 1),
         h,
@@ -522,14 +573,13 @@ function marginalNodes(
     });
   }
   if (gutter.right > 0) {
-    const counts = histogramBins(
+    const { counts, at, step } = tickBins(
       pts.map((p) => p.y),
-      y.lo,
-      y.hi,
-      (y.ticks.length - 1) * binMult,
+      y,
+      binMult,
     );
     const peak = Math.max(1, maxOf(counts));
-    const bh = plot.h / counts.length;
+    const bh = plot.h * step;
     counts.forEach((n, i) => {
       if (!n) return;
       const w = (n / peak) * (gutter.right - 5);
@@ -537,7 +587,7 @@ function marginalNodes(
       out.push({
         kind: "rect",
         x: plot.x + plot.w + 3,
-        y: plot.y + plot.h - (i + 1) * bh,
+        y: plot.y + plot.h - at * plot.h - (i + 1) * bh,
         w,
         h: Math.max(0.5, bh - 1),
         fill,
@@ -2051,8 +2101,14 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   if (titleN) nodes.push(titleN);
   // Behind the gridlines and the points — push order is paint order.
   const quadrants = decor.quadrants ? quadrantNodes(decor.quadrants, xAxis, yAxis, plot, style, fs) : [];
-  pushAll(nodes, quadrants);
+  // A band over the quadrants' tints and under their names and lines, which it hid.
+  const tint = (n: SceneNode) => n.kind === "rect";
+  pushAll(nodes, quadrants.filter(tint));
   if (decor.bands) pushAll(nodes, bandNodes(decor.bands, xAxis, yAxis, plot, style, fs));
+  pushAll(
+    nodes,
+    quadrants.filter((n) => !tint(n)),
+  );
   pushAll(nodes, axisNodes(xAxis, yAxis, plot, style, fs, cfg));
   pushAll(nodes, partitionLineNodes(xLines, yLines, xAxis, yAxis, plot, style));
   const trend = wantTrend ? trendNodes(cfg, style, pts, xAxis, yAxis, plot) : [];
@@ -2063,11 +2119,13 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
 
   const bubbles = bubbleScale(cfg, pts, plot);
   const place = markerPlacement(cfg, pts, frame, bubbles, enc.markerFor);
+  const marks = markNodes(cfg, style, pts, enc, bubbles, place);
+  // Before the size legend and the point labels, which keep off the names where they stand.
+  settleQuadrantNames(quadrants, marks.boxes);
   const keyObstacles: KeyObstacles = {
     circles: pts.map((p, i) => ({ cx: place.px(p, i), cy: place.py(p, i), r: bubbles.radius(p) })),
     ...nodeObstacles([...trend, ...groupLegend.nodes, ...quadrants.filter((n) => n.kind === "text")]),
   };
-  const marks = markNodes(cfg, style, pts, enc, bubbles, place);
   const labelsAround = (key: SizeKey) =>
     pointLabelNodes(cfg, style, decor, pts, bubbles, place, plot, [...key.boxes, ...marks.boxes], nodes);
   const sizeLegend = settledSizeKey(

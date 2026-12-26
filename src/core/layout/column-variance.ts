@@ -33,7 +33,8 @@ function varianceDeltas(cfg: ChartConfig, variance: NonNullable<Decorations["var
 /** `decimals`, or as many more (to three) as a delta needs not to read as zero beside its own bar; a delta still zero then (0.1 + 0.2 - 0.3) keeps `decimals`. */
 function showing(d: number, decimals: number | "auto"): number {
   const own = decimals === "auto" ? 0 : decimals;
-  const n = shareDecimals(Math.abs(d) / 100, own);
+  // A delta is not a part of 100, so what `shareDecimals` does near the whole is not for it.
+  const n = shareDecimals(Math.min(Math.abs(d), 50) / 100, own);
   return Number(d.toFixed(n)) === 0 ? own : n;
 }
 

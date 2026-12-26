@@ -88,6 +88,24 @@ describe("Same scale with one chart whose scene will not build", () => {
     expect(scales).toEqual([0.3, 0.5].map(() => 0.5));
   });
 
+  it("skips a chart with a stray field nested past any chart, which could be read and built and never written back", async () => {
+    const slides = [makeSlide("s1"), makeSlide("s2"), makeSlide("s3")];
+    installHost(slides);
+    const renderer = await import("../src/render/powerpoint");
+    for (const [i, c] of [cfgOf("A", [[0.1], [0.2]]), cfgOf("B", [[0.5]]), cfgOf("X", [[0.3]])].entries()) {
+      const json = JSON.stringify(c);
+      const deep = `,"labels":{"zzz":${"[".repeat(100000)}${"]".repeat(100000)}}}`;
+      await renderer.insertSceneIntoSlide(buildChart(c), {
+        tagData: i === 2 ? json.slice(0, -1) + deep : json,
+        slideId: "s" + (i + 1),
+      });
+    }
+    await bootPane();
+    $("same-scale").click();
+    await until("same scale to finish", () => /Same scale applied|Failed/.test($("host-note").textContent ?? ""));
+    expect($("host-note").textContent).toMatch(/Same scale applied to 2 charts.*Skipped 1 chart it could not draw/s);
+  });
+
   it("names at most five of the charts it skipped and counts the rest, as the other lists do", async () => {
     const slides = Array.from({ length: 8 }, (_, i) => makeSlide("s" + (i + 1)));
     installHost(slides);

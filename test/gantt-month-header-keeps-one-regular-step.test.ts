@@ -89,3 +89,23 @@ describe("the gantt timeline header's step", () => {
       }
   });
 });
+
+it("a month whose January is not named says its year all the same", () => {
+  const nodes = buildChart({
+    kind: "gantt",
+    width: 480,
+    height: 260,
+    style: { fontSize: 12 },
+    data: {
+      dates: true,
+      categories: ["Plan", "Build"],
+      series: [
+        { name: "Start", values: [Date.UTC(2025, 11, 10) / 864e5, Date.UTC(2026, 5, 1) / 864e5] },
+        { name: "End", values: [Date.UTC(2026, 4, 1) / 864e5, Date.UTC(2026, 11, 20) / 864e5] },
+      ],
+    },
+  } as never).nodes;
+  const names = nodes.flatMap((n) => (n.kind === "text" && n.name === "timeline" ? [n.text] : []));
+  expect(names[0]).toMatch(/ 25$/);
+  expect(names.filter((n) => / 26$/.test(n))).toHaveLength(1);
+});

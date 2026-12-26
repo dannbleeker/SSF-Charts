@@ -185,6 +185,7 @@ export const EN = {
   "This host cannot read a deck style (needs PowerPoint API 1.7).":
     "This host cannot read a deck style (needs PowerPoint API 1.7).",
   "Using this deck's own style.": "Using this deck's own style.",
+  "The chart that is open keeps its own {fields}.": "The chart that is open keeps its own {fields}.",
   "This deck carries no style — using yours.": "This deck carries no style — using yours.",
   "The selection is not an SSF chart — select an inserted chart group first.":
     "The selection is not an SSF chart — select an inserted chart group first.",
@@ -258,6 +259,8 @@ export const EN = {
     "Style imported without {keys}, which could not be used — applied to every chart from this pane.",
   // JSON import: valid JSON that is not a chart, said without the JavaScript exception (config-check.ts).
   "That list has no charts in it.": "That list has no charts in it.",
+  "That chart has lists or objects nested deeper than any chart has, so it was not opened.":
+    "That chart has lists or objects nested deeper than any chart has, so it was not opened.",
   // A chart config whose "kind" is not one the engine draws (config-check.ts).
   'The chart type ("kind") must be text, such as "stacked", not {value}.':
     'The chart type ("kind") must be text, such as "stacked", not {value}.',

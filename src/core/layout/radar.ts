@@ -443,18 +443,20 @@ function peerBandNodes(
   const angle = spokeAngle(n);
   const nodes: SceneNode[] = [];
   const peers = data.series.slice(0, -1);
-  const peerMin: number[] = [];
-  const peerMax: number[] = [];
+  const minPts: ReturnType<typeof polar>[] = [];
+  const maxPts: ReturnType<typeof polar>[] = [];
   for (let c = 0; c < n; c++) {
     const vals = peers.map((s) => s.values[c]).filter((v): v is number => v != null);
-    peerMin[c] = vals.length ? Math.max(min, minOf(vals)) : min;
-    peerMax[c] = vals.length ? Math.max(min, maxOf(vals)) : min;
+    // A spoke no peer has a value on is passed, as a series' own outline passes its blanks.
+    if (!vals.length) continue;
+    minPts.push(polar(cx, cy, toRc(Math.max(min, minOf(vals)), c), angle(c)));
+    maxPts.push(polar(cx, cy, toRc(Math.max(min, maxOf(vals)), c), angle(c)));
   }
-  const minPts = data.categories.map((_, c) => polar(cx, cy, toRc(peerMin[c], c), angle(c)));
-  const maxPts = data.categories.map((_, c) => polar(cx, cy, toRc(peerMax[c], c), angle(c)));
-  for (let c = 0; c < n; c++) {
+  if (minPts.length < 2) return nodes;
+  // Between two spokes there is one stretch, not one there and one back.
+  for (let c = 0; c < (minPts.length === 2 ? 1 : minPts.length); c++) {
     checkNodeBudget(held + nodes.length, nodes);
-    const c2 = (c + 1) % n;
+    const c2 = (c + 1) % minPts.length;
     nodes.push({
       kind: "polygon",
       points: [minPts[c], minPts[c2], maxPts[c2], maxPts[c]],

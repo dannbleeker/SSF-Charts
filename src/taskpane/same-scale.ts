@@ -18,6 +18,7 @@ import {
   type UpdatedTargets,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
+import { tooDeep } from "./config-check";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
 import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
 import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
@@ -105,7 +106,7 @@ export function sameScaleNote(parts: {
  * word, as it always was; one that THROWS is named in the note.
  */
 function readChartsToRescale(charts: { target: EditTarget; configJson: string }[]): {
-  parsed: { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } }[];
+  parsed: Parsed[];
   skipped: string;
   /** Charts `buildStoredScene` would refuse alone: named in the "could not draw" note, never read or built. */
   undrawable: string[];
@@ -113,7 +114,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
 } {
   const undrawable: string[] = [];
   const unreadable = new Map<string, number>();
-  const parsed: { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } }[] = [];
+  const parsed: Parsed[] = [];
   let total = 0;
   let cells = 0;
   let tooLarge = false;
@@ -124,7 +125,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
       // A chart that could never be built is left out before anything walks it. It used to stay in `parsed`, so
       // `rescaleCharts` built every scene, this one threw, and every other scene was built a second time: one forged
       // tag doubled the build of a deck at the budget.
-      if (!isBuildable(cfg)) {
+      if (tooDeep(cfg) || !isBuildable(cfg)) {
         undrawable.push(tagName(cfg));
         continue;
       }
@@ -182,7 +183,8 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
  */
 export type StoredScale = NonNullable<ChartConfig["scale"]> & { autoMin?: number; autoMax?: number };
 
-type Parsed = { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } };
+type Extent = NonNullable<ReturnType<typeof valueExtent>>;
+type Parsed = { target: EditTarget; cfg: ChartConfig; extent: Extent };
 
 /**
  * Pin every chart to the union of their extents and build its scene.
@@ -232,8 +234,13 @@ export function rescaleCharts(
       if (typeof m !== "number" || !Number.isFinite(m) || m === w?.autoMin) return undefined;
       return tidy(m);
     };
-    const min = tidy(minOf(live.map((c) => setMin(c) ?? c.extent.min)));
-    const keepMin = min < 0 || live.some((c) => setMin(c) === min);
+    // A logarithmic axis has no zero: such charts share a foot of their own, the lowest any of them needs or was set to.
+    const isLog = (c: Parsed) => c.extent.logMin !== undefined;
+    const setFoot = (c: Parsed) => (isLog(c) && setMin(c)! > 0 ? setMin(c) : undefined);
+    const logMin = tidy(minOf(live.filter(isLog).map((c) => setFoot(c) ?? c.extent.logMin!)));
+    const linear = live.filter((c) => !isLog(c));
+    const min = tidy(minOf(linear.map((c) => setMin(c) ?? c.extent.min)));
+    const keepMin = min < 0 || linear.some((c) => setMin(c) === min);
     // The same for a MAXIMUM the user set (a score chart pinned at 100): it is part of what that chart says, and the
     // shared one is the largest of every extent and every set maximum. One Same scale wrote itself (`autoMax`, still
     // equal to `max`) follows the data again.
@@ -251,13 +258,14 @@ export function rescaleCharts(
     const failed: Parsed[] = [];
     for (const c of live) {
       // Written by us (not a minimum some chart set): remembered, so the next run can tell.
-      const wrote = keepMin && !live.some((l) => setMin(l) === min);
+      const foot = isLog(c) ? logMin : keepMin ? min : undefined;
+      const wrote = foot !== undefined && !live.some((l) => (isLog(c) ? setFoot(l) : setMin(l)) === foot);
       // The maximum is marked on every chart whose own was not the one that was kept: written by us, so it follows the data.
       const wroteMax = setMax(c) !== max;
       c.cfg.scale = {
-        min: keepMin ? min : undefined,
+        min: foot,
         max,
-        ...(wrote ? { autoMin: min } : {}),
+        ...(wrote ? { autoMin: foot } : {}),
         ...(wroteMax ? { autoMax: max } : {}),
       } as StoredScale;
       try {

@@ -1182,6 +1182,7 @@ function wireRoundButton(guard: HarnessDeps["guard"], revealSteps: () => void): 
       recordCrashFinding("hostAnswers", sheet);
       note(`Probe done — ${describeHostSheet(sheet)} Now the self-test…`, "busy");
       if (isStopRequested()) {
+        ($("demo-log") as HTMLButtonElement).disabled = false;
         const saved = downloadJson("ssf-charts-round.json", lastRunLog);
         note(
           saved

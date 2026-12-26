@@ -43,8 +43,9 @@ language is translation-only, no code changes:
 
 `localizePane` auto-selects the dictionary from the host display language (or
 `?lang=`); `t()` covers runtime status strings, including `{placeholder}`
-templates; and the one engine-injected word ("Other") is passed into the pure
-core via `ChartConfig.labels.other`. Chart _numbers_ localize via
+templates; and the engine-injected word "Other" is passed into the pure
+core via `ChartConfig.labels.other` (a Pareto's "Cumulative %" has `labels.cumulative`,
+which the pane does not set, so it stays English). Chart _numbers_ localize via
 `NumberFormat.locale`; everything else a chart prints does not — month names,
 "Today", "Less"/"More", "no data", "CAGR n/a", "Gap" and the alt text are
 English whatever the language, and so are the pane's JS-built control labels

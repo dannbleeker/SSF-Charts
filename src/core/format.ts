@@ -108,7 +108,7 @@ export function localeTag(locale: string): string {
 
 /**
  * The decimal mark `locale` prints ("." or "," ...), read from the same formatter the labels use,
- * so `de_DE` is understood as `de-DE` and an unknown locale answers what it prints, a dot.
+ * so `de_DE` is understood as `de-DE`, an invalid tag answers a dot, and one Intl has no data for ("german") follows this computer's own locale, as the labels do.
  */
 export function decimalMarkOf(locale?: string): string {
   const part = numberFormatter(locale ?? "en-US", 1)
@@ -341,7 +341,7 @@ const ROUNDS_TO_ZERO_SHARE = 0.005;
 const MAX_SHARE_DECIMALS = 3;
 
 /**
- * The decimals a share's percent label needs, so a drawn slice never reads 0%.
+ * The decimals a share's percent label needs, so a drawn slice never reads 0%, nor 100% beside another one.
  *
  * A positive share under `below` gets one decimal where `decimals` is none, and
  * a share that STILL rounds to zero at that precision gets decimals added until
@@ -355,6 +355,9 @@ export function shareDecimals(fraction: number, decimals = 0, below = ROUNDS_TO_
   if (!(fraction > 0)) return decimals;
   let d = fraction < below && decimals < 1 ? 1 : decimals;
   while (d < MAX_SHARE_DECIMALS && Number((fraction * 100).toFixed(d)) === 0) d++;
+  if (fraction < 1)
+    for (let more = d; more <= MAX_SHARE_DECIMALS; more++)
+      if (Number((fraction * 100).toFixed(more)) < 100) return more;
   return d;
 }
 
@@ -1358,7 +1361,8 @@ export function histogramBins(values: number[], lo: number, hi: number, k: numbe
   if (!(span > 0)) return counts;
   for (const v of values) {
     if (v < lo || v > hi) continue;
-    const i = Math.min(counts.length - 1, Math.floor(((v - lo) / span) * counts.length));
+    // The nudge is for an edge value: 1.4 between 0.6 and 1.6 comes out a hair under its own bin.
+    const i = Math.min(counts.length - 1, Math.floor(((v - lo) / span) * counts.length + 1e-9));
     counts[i]++;
   }
   return counts;

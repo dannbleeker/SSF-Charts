@@ -391,16 +391,14 @@ function degeneratePolygon(n: SceneNode): boolean {
   return n.kind === "polygon" && (n.points?.length ?? 0) < 2;
 }
 
-/** Every number anywhere in the node — including a polygon's point list. */
-function allNumbersFinite(value: unknown, depth = 0): boolean {
-  // Scene nodes are shallow; the bound is a cycle guard, not a shape claim.
-  if (depth > 6) return true;
-  if (typeof value === "number") return Number.isFinite(value);
-  if (Array.isArray(value)) return value.every((v) => allNumbersFinite(v, depth + 1));
-  if (value && typeof value === "object") {
-    for (const v of Object.values(value)) if (!allNumbersFinite(v, depth + 1)) return false;
-  }
-  return true;
+/**
+ * Every number in the node, a polygon's points and a line's dash included. Nothing else is walked: a colour out of a
+ * hostile file can be an object of 100,000 fields, and it is on every node painted in it.
+ */
+function allNumbersFinite(n: SceneNode): boolean {
+  for (const v of Object.values(n)) if (typeof v === "number" && !Number.isFinite(v)) return false;
+  if (n.kind === "polygon") return (n.points ?? []).every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y));
+  return n.kind !== "line" || !Array.isArray(n.dash) || n.dash.every((d) => Number.isFinite(d));
 }
 
 export interface Scene {

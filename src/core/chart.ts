@@ -1,9 +1,18 @@
-import type { ChartConfig, ChartData, ChartKind, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
+import type {
+  ChartConfig,
+  ChartData,
+  ChartKind,
+  ChartStyle,
+  Decorations,
+  LayoutAnchors,
+  NumberFormat,
+  Series,
+} from "./types";
 import type { Scene } from "./scene";
 import { maxOf, minOf, pushAll } from "./agg";
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
-import { isReadableColor } from "./color";
+import { isReadableColor, MAX_COLOUR_CHARS } from "./color";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallChain, waterfallExtent } from "./layout/waterfall";
 import { clusteredTopValue } from "./layout/column-totals";
@@ -40,11 +49,14 @@ import {
   titleHeight,
   titleInkBottom,
   titleNode,
+  decadeUnder,
+  logFloor,
 } from "./layout/frame";
 import { settleGrowthCaption } from "./growth-arrow";
 import { barsByCategory, clearTargetGap, targetGapNodes } from "./target-gap";
 import { arrowShortfall, bandNodes, cagrArrowNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
+import { settleValueLineLabels } from "./value-line-labels";
 import { settleDifferenceCaption } from "./diff-caption";
 import {
   clearCallouts,
@@ -52,6 +64,7 @@ import {
   clearWhiskers,
   trimCalloutTails,
   clearGrandTotal,
+  liftGrandTotal,
   clearTotalsOfLevelLines,
   resolveLabelCollisions,
   unplaceableComboLabels,
@@ -108,7 +121,7 @@ const ROTATABLE_KINDS: ReadonlySet<ChartKind> = new Set<ChartKind>([
  * what the user meets is PowerPoint's repair dialog. The renderer reported
  * success, and two of this repo's three gates disagreed about the file.
  *
- * 7200pt is already fifteen times the widest slide, so the ceiling costs
+ * 7200pt is already seven times the widest slide, so the ceiling costs
  * nothing real and turns an unopenable deck into a very large chart.
  *
  * 7199, NOT 7200, and the single point matters: pptxgenjs treats any number
@@ -281,6 +294,9 @@ const labelText = (v: unknown): string =>
 /** `capText` for a free-text field: an object or a list is no text and is dropped, rather than drawn as "[object Object]". */
 const textField = (v: unknown): unknown => (v !== null && typeof v === "object" ? undefined : capText(v));
 
+/** The hatches a series can have; the name is written into every mark of the series. */
+const PATTERNS: ReadonlySet<unknown> = new Set<Series["pattern"]>(["diagonal", "crosshatch", "dots", "horizontal"]);
+
 function normalizeData(raw: ChartData, locale?: string): ChartData {
   // A config with no data at all is REFUSED, deliberately and by name.
   //
@@ -299,7 +315,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error("chart config has no `data` object (needs at least `{ categories: [], series: [] }`)");
   }
-  const data = raw;
+  const data = fewFields(raw);
   const categories = (Array.isArray(data.categories) ? data.categories : []).slice(0, MAX_CATEGORIES).map(labelText);
   const n = categories.length;
   // A cell is a finite number, or a string that spells one in plain JS number
@@ -373,11 +389,12 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
       // And `""` does not give it a name: the only consumer that lists names
       // does `series.map((s) => s.name).filter(Boolean)`, which drops an empty
       // name exactly as it dropped an absent one.
-      const named = { ...s, name: labelText(s.name) };
+      const named = { ...fewFields(s), name: labelText(s.name) };
       // A colour is a string a renderer can read, or it is no colour. A hand-edited
       // `""`, `5` or `{}` was passed straight through as a fill by every kind that
       // reads a series colour; dropped here, the kind draws its palette colour.
       if (named.color != null && !isReadableColor(named.color)) delete named.color;
+      if (named.pattern != null && !PATTERNS.has(named.pattern)) delete named.pattern;
       if (Array.isArray(named.colors)) {
         const pick = (c: number) => (isReadableColor(named.colors![c]) ? named.colors![c] : null);
         return { ...named, values, colors: Array.from({ length: n }, (_, c) => pick(c)) };
@@ -490,8 +507,7 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
   const content: unknown = decor.labelContent;
   const cleanContent = cleanLabelContent(content);
   if (cleanContent !== content) {
-    out = { ...decor } as Record<string, unknown>;
-    out.labelContent = cleanContent;
+    out = { ...(out ?? decor), labelContent: cleanContent };
   }
   for (const key of OBJECT_LIST_DECORATIONS) {
     const v: unknown = decor[key];
@@ -499,7 +515,7 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
     const objects = Array.isArray(v) ? v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) : [];
     const kept = objects
       .slice(0, MAX_DECORATION_ITEMS)
-      .map((e) => cleanEntryNumbers(key, e))
+      .map((e) => cleanEntryNumbers(key, singleValues(e as object)))
       .filter((e) => e !== null);
     // A no-op unless something was actually wrong, so a valid config keeps its
     // own array object and renders byte-identically.
@@ -507,6 +523,19 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
     out ??= { ...decor } as Record<string, unknown>;
     if (kept.length) out[key] = kept;
     else delete out[key];
+  }
+  for (const key of ["cagr", "difference", "variance", "valueLine"] as const) {
+    const v: unknown = (out ?? decor)[key];
+    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    const single = singleValues(v);
+    if (single === v) continue;
+    out ??= { ...decor } as Record<string, unknown>;
+    out[key] = single;
+  }
+  // An opacity is a number: text went into every polygon of a radar.
+  if (decor.fillOpacity !== undefined && !Number.isFinite(decor.fillOpacity)) {
+    out ??= { ...decor } as Record<string, unknown>;
+    delete out.fillOpacity;
   }
   // The legacy single value line is held to the same rule as the list.
   const legacy: unknown = (out ?? decor).valueLine;
@@ -552,7 +581,9 @@ function cleanEntryNumbers(key: (typeof OBJECT_LIST_DECORATIONS)[number], entry:
     return fixed;
   }
   if (key === "valueLines") return e.mode === "value" && (e.value === undefined || isLostNumber(e.value)) ? null : e;
-  return isLostNumber(e.from) || isLostNumber(e.to) ? null : e;
+  if (isLostNumber(e.from) || isLostNumber(e.to)) return null;
+  // A band is drawn in the default grey when its colour is none; text of any length there went into the shape as it was.
+  return e.color == null || isReadableColor(e.color) ? e : { ...e, color: undefined };
 }
 
 /**
@@ -589,8 +620,71 @@ function knownNumberFormat(v: ChartConfig["numberFormat"]): ChartConfig["numberF
   if (v == null) return v;
   if (typeof v !== "object" || Array.isArray(v)) return undefined;
   const rec = v as unknown as Record<string, unknown>;
-  const known = NUMBER_FORMAT_FIELDS.filter((k) => rec[k] !== undefined);
+  const known = NUMBER_FORMAT_FIELDS.filter((k) => rec[k] !== undefined && !(rec[k] && typeof rec[k] === "object"));
   return Object.fromEntries(known.map((k) => [k, rec[k]])) as unknown as NumberFormat;
+}
+
+const STYLE_COLOURS = ["text", "mutedText", "axis", "gridline", "negative", "neutral", "background"] as const;
+const STYLE_FIELDS = [...STYLE_COLOURS, "fontFamily", "fontSize", "palette"] as const satisfies (keyof ChartStyle)[];
+
+/**
+ * A `style` with only the fields a style has, and only text where a colour belongs. The style is copied for every
+ * part of a chart and its colours are written into every mark (one past `MAX_COLOUR_CHARS` too), so a million stray fields, or an object in place of
+ * `text`, cost ten to twenty seconds on every Update. The SAME object comes back when nothing needs changing.
+ */
+function knownStyle(style: ChartConfig["style"]): ChartConfig["style"] {
+  if (style == null) return style;
+  if (typeof style !== "object" || Array.isArray(style)) return undefined;
+  const rec = style as Record<string, unknown>;
+  const colours: ReadonlySet<string> = new Set(STYLE_COLOURS);
+  const usable = (k: string) =>
+    !colours.has(k) || (typeof rec[k] === "string" && (rec[k] as string).length <= MAX_COLOUR_CHARS);
+  const kept = STYLE_FIELDS.filter((k) => rec[k] !== undefined && usable(k));
+  if (kept.length === Object.keys(rec).length) return style;
+  return Object.fromEntries(kept.map((k) => [k, rec[k]])) as Partial<ChartStyle>;
+}
+
+/** More fields than any part of a chart's settings has (the most is about 40). */
+const MAX_FIELDS = 200;
+
+/** More label nudges than a person makes: they are one field a label, and a million of them cost seconds at every build. */
+export const MAX_OFFSETS = 10_000;
+
+/**
+ * An object of settings with its first `max` fields; the SAME object when it has no more. Settings are copied at
+ * every step of a build, so a million stray fields in a deck's chart cost up to fourteen seconds each time it was drawn.
+ */
+export function fewFields<T>(rec: T, max = MAX_FIELDS): T {
+  if (!rec || typeof rec !== "object" || Array.isArray(rec)) return rec;
+  const keys = Object.keys(rec);
+  if (keys.length <= max) return rec;
+  return Object.fromEntries(keys.slice(0, max).map((k) => [k, (rec as Record<string, unknown>)[k]])) as T;
+}
+
+/** The decorations that are an object or a list; every other one is a word, a number or a switch. */
+const OBJECT_DECORATIONS: ReadonlySet<string> = new Set<keyof Decorations>([
+  "legendAlso",
+  "variance",
+  "labelContent",
+  "cagr",
+  "difference",
+  "valueLines",
+  "valueLine",
+  "callouts",
+  "bands",
+  "quadrants",
+  "fillBetween",
+]);
+
+/** `rec` without the fields that hold an object or a list where a single value belongs: each reader would turn it to text again for every point drawn. */
+function singleValues<T extends object>(all: T, mayBeObjects?: ReadonlySet<string>): T {
+  const rec = fewFields(all);
+  let out: T | undefined;
+  for (const k of Object.keys(rec) as (keyof T & string)[]) {
+    const v = rec[k];
+    if (v !== null && typeof v === "object" && !mayBeObjects?.has(k)) delete (out ??= { ...rec })[k];
+  }
+  return out ?? rec;
 }
 
 /**
@@ -737,7 +831,7 @@ const cleanedOffsets = new WeakSet<object>();
 function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<string, { dx: number; dy: number }> {
   if (cleanedOffsets.has(offs)) return offs;
   const out: Record<string, { dx: number; dy: number }> = {};
-  for (const [k, o] of Object.entries(offs)) {
+  for (const [k, o] of Object.entries(fewFields(offs, MAX_OFFSETS))) {
     if (o && Number.isFinite(o.dx) && Number.isFinite(o.dy)) out[k] = o;
   }
   cleanedOffsets.add(out);
@@ -753,7 +847,8 @@ function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<
  * size beats a stack trace in a headless render — and every branch is a no-op
  * unless the field is actually out of range, so valid configs render identically.
  */
-export function normalizeConfig(cfg: ChartConfig): ChartConfig {
+export function normalizeConfig(given: ChartConfig): ChartConfig {
+  const cfg = fewFields(given);
   const width = clampDim(cfg.width, DEFAULT_SIZE.width);
   const height = clampDim(cfg.height, DEFAULT_SIZE.height);
 
@@ -789,10 +884,9 @@ export function normalizeConfig(cfg: ChartConfig): ChartConfig {
   // their own attributes (SVG does); none of them can put the chart back
   // where it belonged. Repaired here, once, on the way in, exactly as the
   // dimensions and the manual scale already are.
+  const own = knownStyle(cfg.style);
   const style = dropPaletteThatIsNoList(
-    cfg.style && clampFontSize(cfg.style.fontSize) !== cfg.style.fontSize
-      ? { ...cfg.style, fontSize: clampFontSize(cfg.style.fontSize) }
-      : cfg.style,
+    own && clampFontSize(own.fontSize) !== own.fontSize ? { ...own, fontSize: clampFontSize(own.fontSize) } : own,
   );
 
   // The authored counts and limits are arithmetic too, and every one of them
@@ -868,7 +962,7 @@ export function normalizeConfig(cfg: ChartConfig): ChartConfig {
     data: normalizeData(cfg.data, locale),
     decorations:
       cfg.decorations && typeof cfg.decorations === "object" && !Array.isArray(cfg.decorations)
-        ? cleanDecorations(cfg.decorations)
+        ? cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS))
         : cfg.decorations,
     labelOffsets: cfg.labelOffsets ? cleanOffsets(cfg.labelOffsets) : cfg.labelOffsets,
   });
@@ -1427,12 +1521,12 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   // Per-panel extent that also covers the carried Error whiskers (base ± delta)
   // and Target rows — `valueExtent` alone treats an error row as a standalone
   // series, so a whisker or high target could render past the panel edge.
-  const panelExtent = (s: (typeof dataSeries)[number], si: number): { min: number; max: number } | null => {
+  const panelExtent = (s: (typeof dataSeries)[number], si: number): ValueExtent | null => {
     const pcfg = panelCfg(s, si);
     const { cfg: baseCfg, errors, targets } = extractErrorRows(pcfg);
     const base = valueExtent(baseCfg);
     if (!base) return null;
-    let { min, max } = base;
+    let { min, max, logMin } = base;
     const vals = baseCfg.data.series[0]?.values ?? [];
     if (errors) {
       vals.forEach((v, c) => {
@@ -1446,9 +1540,10 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
         if (t != null) {
           max = Math.max(max, t);
           min = Math.min(min, t);
+          if (logMin !== undefined && t > 0) logMin = Math.min(logMin, decadeUnder(t));
         }
     }
-    return { min, max };
+    return { min, max, logMin };
   };
 
   // Shared scale across panels; radar (no valueExtent) pins the global data range.
@@ -1460,6 +1555,8 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   // and only a scale the author pinned reaches it (`layoutSparkline` used to
   // ignore even that). A pinned `scale` still puts every row on one.
   let scale = cfg.scale;
+  // The panels with a logarithmic axis share its foot too, a decade each of them would take from its own lowest value.
+  let logPanels: { min: number; max?: number } | undefined;
   if (!cfg.decorations?.sparkline && (scale?.min == null || scale?.max == null)) {
     const exts = dataSeries.map((s, si) => panelExtent(s, si));
     // The fallback range (a radar has no `valueExtent`) is the data's own, not 0..max
@@ -1474,7 +1571,10 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     const global = exts.every((e) => e != null)
       ? { min: minOf(exts.map((e) => e!.min)), max: maxOf(exts.map((e) => e!.max)) }
       : { min: minOf(allVals, 0), max: maxOf(allVals, 0) || 1 };
-    scale = { min: scale?.min ?? global.min, max: scale?.max ?? global.max };
+    const feet = exts.map((e) => e?.logMin).filter((v): v is number => v !== undefined);
+    const max = scale?.max ?? global.max;
+    if (feet.length && scale?.min == null) logPanels = { min: minOf(feet), max };
+    scale = { min: scale?.min ?? global.min, max };
   }
 
   // The canvas passes the whole composition goes through, run on each part as it is placed so the node budget
@@ -1487,7 +1587,9 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   dataSeries.forEach((s, si) => {
     // Built as a build that already holds the panels before it: one panel is a small part of a scene the
     // budget bounds as a whole (750 panels of a 100-series chart was 140,751 nodes before the render layer said no).
-    const panel = withNodesHeld(nodes.length, () => buildChart({ ...panelCfg(s, si), scale }));
+    const pcfg = panelCfg(s, si);
+    const own = logPanels && drawsLogAxis(pcfg) ? logPanels : scale;
+    const panel = withNodesHeld(nodes.length, () => buildChart({ ...pcfg, scale: own }));
     const dx = (si % cols) * (panelW + gap);
     const dy = titleH + Math.floor(si / cols) * (panelH + gap);
     pushAll(nodes, fitToCanvas(translateNodes(panel.nodes, dx, dy, `p${si}-`)));
@@ -1667,6 +1769,48 @@ function widenScaleForMarks(
   return {
     ...cfg,
     scale: { ...cfg.scale, min: cfg.scale?.min ?? ticks[0], max: cfg.scale?.max ?? ticks[ticks.length - 1] },
+  };
+}
+
+/** Is the value axis drawn logarithmic? The setting stays with a chart whose kind changes, and most kinds take no notice of it. */
+function drawsLogAxis(cfg: ChartConfig): boolean {
+  if (!cfg.logScale || cfg.horizontal) return false;
+  if (cfg.kind !== "clustered" && cfg.kind !== "line" && !(cfg.kind === "combo" && cfg.combo?.columns === "clustered"))
+    return false;
+  return cfg.data.series.some((s) => s.values.some((v) => v != null && v > 0));
+}
+
+/**
+ * The scale that also holds the value lines, or undefined where the drawn one does (or the author pinned it). A target of 800
+ * over columns of 610 was drawn on the top edge of an axis that ends at 700, labelled "800". Read off the drawn chart, whose
+ * map of values to heights stops at the plot's edge: a line past it stands where a slightly smaller one would.
+ */
+function scaleForValueLines(cfg: ChartConfig, decor: Decorations, a: LayoutAnchors): ChartConfig["scale"] | undefined {
+  const toY = a.valueToY;
+  const log = drawsLogAxis(cfg);
+  const at = (decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []))
+    .map((l) => (l.mode === "value" ? l.value : NaN))
+    .filter((v) => Number.isFinite(v) && !(log && v <= 0));
+  if (!toY || !at.length) return undefined;
+  const upper = (v: number) => toY(v) < a.plot.y + a.plot.h / 2;
+  const past = (v: number, inward: number) => v !== 0 && toY(v) === toY(v + inward * Math.abs(v) * 1e-6);
+  const [lo, hi] = [minOf(at), maxOf(at)];
+  const over = cfg.scale?.max == null && upper(hi) && past(hi, -1);
+  const under = cfg.scale?.min == null && !upper(lo) && past(lo, 1);
+  if (!over && !under) return undefined;
+  // An axis that follows its data (or is logarithmic) has no zero to count its round steps from: it ends at the line itself.
+  const exact = log || cfg.kind === "candlestick" || cfg.kind === "boxplot" || cfg.kind === "violin";
+  const ext = drawnExtent(cfg, null, null);
+  const ticks = niceTicks(
+    Math.min(0, lo, ext?.min ?? 0),
+    Math.max(0, hi, ext?.max ?? 0),
+    5,
+    tickStepFloor(cfg.numberFormat),
+  );
+  return {
+    ...cfg.scale,
+    ...(over ? { max: exact ? hi : ticks[ticks.length - 1] } : {}),
+    ...(under ? { min: exact ? lo : ticks[0] } : {}),
   };
 }
 
@@ -1906,11 +2050,13 @@ function drawBody(
 
   // Global de-collision for outside labels (vertical cartesian charts).
   if (tidy && !skipDecor) {
+    liftGrandTotal(nodes, titleInkBottom(cfg, style));
     resolveLabelCollisions(nodes, cfg.height);
-    // The one fixed label the pass above cannot move: see `clearGrandTotal`.
-    clearGrandTotal(nodes);
     // A total a value line or a difference level crosses stands just over the line instead.
     clearTotalsOfLevelLines(nodes);
+    // The one fixed label the passes above cannot move: see `clearGrandTotal`.
+    liftGrandTotal(nodes, titleInkBottom(cfg, style));
+    clearGrandTotal(nodes);
     // And the bubble that no label can dodge: see `clearCallouts`.
     clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
   }
@@ -1937,7 +2083,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // got the wrong chart, the wrong series count and the wrong order.
   const a11y = { title: collapsed.title, desc: describeChart(collapsed) };
   const { errors, targets } = extracted;
-  const cfg = widenScaleForMarks(collapsed, errors, targets);
+  let cfg = widenScaleForMarks(collapsed, errors, targets);
   // `resolveStyle` reads every spelling of "no canvas" as one answer for the maths
   // in the layouts below; the SVG and the slide still take their canvas from
   // `cfg.style.background` itself.
@@ -1947,6 +2093,11 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, headroom: gapRoom };
 
   let drawn = drawBody(cfg, style, decor, errors, targets);
+  const wider = drawn.skipDecor ? undefined : scaleForValueLines(cfg, decor, drawn.result.anchors);
+  if (wider) {
+    cfg = { ...cfg, scale: wider };
+    drawn = drawBody(cfg, style, decor, errors, targets);
+  }
   // The growth arrow goes over what is drawn between its ends, which only the drawn chart can say the height of: where it lacks
   // room the chart is drawn once more with it (and once more without the arrow's row where there is no arrow). Not on a pinned
   // scale, whose charts are compared by height (Same Scale, panels).
@@ -1992,6 +2143,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // data, the other text and the arrows leave clear, or goes in front of the data on a plate, or
   // shrinks, or is left out. After the movable labels have settled, so it yields to where they ended up.
   if (tidy) removeNodes(nodes, settleBandLabels(nodes, cfg.width, style.background));
+  // A value line's number stands at the left end of its line and, where a column is under it there, takes a gap along the line or a plate.
+  if (tidy) settleValueLineLabels(nodes, style.background);
 
   // The other half of a trade this engine had already decided but not carried
   // out: a scatter or bubble point label is allowed into the strip where the
@@ -2024,9 +2177,21 @@ function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {
   if (!vals.length) return null;
   switch (kind) {
     case "stacked": {
-      const pos = cats.map((c) => data.series.reduce((a, s) => a + Math.max(0, s.values[c] ?? 0), 0));
-      const neg = cats.map((c) => data.series.reduce((a, s) => a + Math.min(0, s.values[c] ?? 0), 0));
-      return { min: minOf(neg, 0), max: maxOf(pos, 0) };
+      // Each stack of a clustered-stacked chart on its own: the axis reaches the tallest of them, not their sum.
+      const stacks = new Map<number, ChartConfig["data"]["series"]>();
+      for (const s of data.series) stacks.set(s.stack ?? 0, [...(stacks.get(s.stack ?? 0) ?? []), s]);
+      const sums = (part: (v: number) => number) =>
+        [...stacks.values()].flatMap((list) => cats.map((c) => list.reduce((a, s) => a + part(s.values[c] ?? 0), 0)));
+      return {
+        min: minOf(
+          sums((v) => Math.min(0, v)),
+          0,
+        ),
+        max: maxOf(
+          sums((v) => Math.max(0, v)),
+          0,
+        ),
+      };
     }
     case "clustered":
     case "line":
@@ -2053,6 +2218,9 @@ function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {
   }
 }
 
+/** `logMin`: the foot of a logarithmic axis, which has no zero to start from; absent on every other chart. */
+type ValueExtent = { min: number; max: number; logMin?: number };
+
 /**
  * Value-axis extent of a chart (for think-cell's Same Scale): the range the
  * auto scale would cover. Null for charts without a value axis (100%, Mekko,
@@ -2066,7 +2234,7 @@ function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {
  * suppresses the auto-widen below, so anything this under-reports renders off
  * the shape.
  */
-export function valueExtent(cfg: ChartConfig): { min: number; max: number } | null {
+export function valueExtent(cfg: ChartConfig): ValueExtent | null {
   // The SAME normalisation `buildChart` runs before it lays anything out, in the
   // same order. Anything this skips is measured on data the chart does not draw.
   //
@@ -2100,7 +2268,7 @@ function drawnExtent(
   clean: ChartConfig,
   errors: { plus: (number | null)[]; minus: (number | null)[] } | null,
   targets: (number | null)[] | null,
-): { min: number; max: number } | null {
+): ValueExtent | null {
   const base = dataExtent(clean);
   // Nothing finite to report (every end overflowed or is not a number): no extent.
   if (!base || !(Number.isFinite(base.min) || Number.isFinite(base.max))) return null;
@@ -2177,7 +2345,7 @@ function widenForAnatomy(
   cfg: ChartConfig,
   errors: { plus: (number | null)[]; minus: (number | null)[] } | null,
   targets: (number | null)[] | null,
-): { min: number; max: number } {
+): ValueExtent {
   // Only FINITE numbers widen an extent. A value line with no number is NaN to
   // `Math.min`/`Math.max`, and an overflowing sum is Infinity; Same Scale takes
   // the min and max of every chart's extent, so either one written through here
@@ -2204,10 +2372,15 @@ function widenForAnatomy(
   const high = reach ? Math.max(base.max, reach.max) : base.max + maxPlus;
   const lowOk = Number.isFinite(low) ? low : 0;
   const highOk = Number.isFinite(high) ? high : 0;
-  return {
+  const extent: ValueExtent = {
     min: Math.min(lowOk, 0, minOf(targetVals), minOf(lineVals)),
     max: Math.max(highOk, 0, maxOf(targetVals), maxOf(lineVals)),
   };
+  if (drawsLogAxis(cfg)) {
+    const values = cfg.data.series.flatMap((s) => nums(s.values));
+    extent.logMin = decadeUnder(logFloor([...values, ...targetVals, ...lineVals], 0));
+  }
+  return extent;
 }
 
 /**

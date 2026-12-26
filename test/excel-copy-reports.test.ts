@@ -105,6 +105,7 @@ describe("the Excel bridge's copy button reports its outcome", () => {
     document.getElementById("copy")!.click();
     await settle();
     expect(writeText).not.toHaveBeenCalled();
-    expect(note()).toBe("Nothing to copy — press Generate first.");
+    // Outside Excel here, where Generate is off.
+    expect(note()).toBe("Nothing to copy — Generate works inside Excel only.");
   });
 });

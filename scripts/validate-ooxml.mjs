@@ -89,6 +89,7 @@ async function main(argv) {
       // excuse to pass: that is what PowerPoint's repair dialog looks like
       // from the outside. Exit 2, as verify-deck.mjs does for a file it cannot read.
       console.error(`  ${file}: could not be read — ${err.message}`);
+      report.push({ file, unreadable: err.message });
       unreadable++;
       continue;
     }
@@ -103,7 +104,9 @@ async function main(argv) {
         console.error(`      ${e.description}`);
       }
     } else {
-      console.log(`  ${file}: schema-valid${baselined ? ` (${baselined} known finding(s) baselined)` : ""}`);
+      // With --json the report alone goes to standard output, so it can be read by a program.
+      const say = json ? console.error : console.log;
+      say(`  ${file}: schema-valid${baselined ? ` (${baselined} known finding(s) baselined)` : ""}`);
     }
   }
   if (json) console.log(JSON.stringify(report, null, 2));

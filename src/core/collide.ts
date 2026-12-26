@@ -490,6 +490,9 @@ export function tickLabelsUnderPointLabels(nodes: SceneNode[]): Set<SceneNode> {
 /** The gap a label shifted against another keeps from it, in points. */
 const AIR_GAP = 2;
 
+/** The gap kept between two numbers standing at one height, in font sizes: about a space. */
+export const SPACE = 0.4;
+
 /**
  * The grand total, stepped sideways off a label it still sits on.
  *
@@ -518,6 +521,21 @@ export function clearGrandTotal(nodes: SceneNode[]): void {
   shifts.sort((a, b) => a - b);
   const clear = shifts.find((d) => !others.some((o) => overlaps({ ...own, x: own.x - d }, o)));
   if (clear !== undefined) grand.x -= clear;
+}
+
+/**
+ * The grand total over the column's total it would share a row with, where the title leaves room: nudged past it by
+ * `resolveLabelCollisions`, the column's own total stood ABOVE it, and the grand total, next to the column, read as its.
+ */
+export function liftGrandTotal(nodes: SceneNode[], top: number): void {
+  const grand = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "grand-total");
+  if (!grand) return;
+  const own = tightBox(grand);
+  const under = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && /^total-/.test(n.name ?? ""));
+  const hit = under.map(tightBox).filter((b) => overlaps(own, b));
+  if (!hit.length) return;
+  const dy = own.y + own.h - minOf(hit.map((b) => b.y)) + AIR_GAP;
+  if (own.y - dy >= top) grand.y -= dy;
 }
 
 /**
@@ -624,22 +642,23 @@ const TAIL_END_GAP = 1.5;
  * crosses further from the anchor is not this one's business (`clearCallouts` keeps the tail off those).
  */
 export function trimCalloutTails(nodes: SceneNode[]): void {
-  let texts: Box[] | undefined;
+  let texts: { b: Box; lifted: number }[] | undefined;
   for (const tail of nodes) {
     if (tail.kind !== "line" || !/^callout-tail-\d+$/.test(tail.name ?? "")) continue;
     texts ??= nodes
       .filter((n): n is TextNode => n.kind === "text" && !!n.text && !/^callout-/.test(n.name ?? ""))
-      .map(tightBox);
+      // A column's number may stand a line higher, over a value line (`clearTotalsOfLevelLines`).
+      .map((n) => ({ b: tightBox(n), lifted: /^(total|label)-/.test(n.name ?? "") ? n.fontSize * 1.5 : 0 }));
     const { x1, y1, x2, y2 } = tail;
     const len = Math.hypot(x2 - x1, y2 - y1);
     if (!(len > 0)) continue;
     let end = 1;
-    for (const b of texts) {
+    for (const { b, lifted } of texts) {
       const near = {
         x: b.x - TAIL_ANCHOR_REACH,
         y: b.y - TAIL_ANCHOR_REACH,
         w: b.w + 2 * TAIL_ANCHOR_REACH,
-        h: b.h + 2 * TAIL_ANCHOR_REACH,
+        h: b.h + 2 * TAIL_ANCHOR_REACH + lifted,
       };
       if (x2 < near.x || x2 > near.x + near.w || y2 < near.y || y2 > near.y + near.h) continue;
       const t = segmentEntry(x1, y1, x2, y2, b);
@@ -1068,23 +1087,30 @@ export function clearComboLines(nodes: SceneNode[], top: number, right?: number)
       side ? -Infinity : 0,
       home.y - (side ? MAX_LINE_SHIFT : MAX_LINE_LIFT) * node.fontSize,
     );
-    let y = home.y;
-    for (let step = 0; step < 16 && y >= floor; step++) {
-      const cand = { ...home, y };
-      let over = Infinity;
-      hash.some(cand, (p) => {
-        if (hits(cand, p)) over = Math.min(over, topOver(p, cand.x, cand.x + cand.w));
-        return false;
-      });
-      if (over === Infinity) break;
-      y = over - AIR_GAP - home.h;
-    }
-    // Struck at the start, and a clear spot inside the reach found.
-    if (y < home.y && y >= floor) {
-      const cand = { ...home, y };
-      if (!hash.some(cand, (p) => hits(cand, p))) {
-        if (side) node.x -= y - home.y;
-        else node.y += y - home.y;
+    // Sideways the line's number stands in the total's row: a space between them where there is room for one, else `AIR_GAP`.
+    for (const pad of side ? [node.fontSize * SPACE, AIR_GAP] : [0]) {
+      // The foot of the box, which is the side of the line's number in the turned picture, reaches `pad` further: a hair
+      // less, or a total that has just been moved `pad` away still counts as touching when the sum rounds up.
+      const at = (y: number) => ({ ...home, y, h: home.h + Math.max(0, pad - 0.01) });
+      let y = home.y;
+      for (let step = 0; step < 16 && y >= floor; step++) {
+        const cand = at(y);
+        let over = Infinity;
+        hash.some(cand, (p) => {
+          if (hits(cand, p)) over = Math.min(over, topOver(p, cand.x, cand.x + cand.w));
+          return false;
+        });
+        if (over === Infinity) break;
+        y = over - (pad || AIR_GAP) - home.h;
+      }
+      // Struck at the start, and a clear spot inside the reach found.
+      if (y < home.y && y >= floor) {
+        const cand = at(y);
+        if (!hash.some(cand, (p) => hits(cand, p))) {
+          if (side) node.x -= y - home.y;
+          else node.y += y - home.y;
+          break;
+        }
       }
     }
   }
@@ -1243,6 +1269,7 @@ function stepBeside(
  * the line when that place is clear of other text and on the canvas, and stays where it is when there is none. It never
  * lands on a line, arrowhead or box it does not already touch where it stands. A value's own number (in a segment, at a
  * waterfall's bar, at a line's point) steps over or under the line, whichever is nearer; one inside its bar stays inside it.
+ * The grand total is no such text: it gives way after this (`liftGrandTotal`, `clearGrandTotal`).
  */
 export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
   const lines = nodes.filter(
@@ -1250,7 +1277,7 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
       n.kind === "line" && /^(value-line-\d+|diff-level(-to)?)$/.test(n.name ?? "") && n.y1 === n.y2,
   );
   if (!lines.length) return;
-  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && n.name !== "grand-total");
   const boxes = texts.map(tightBox);
   const hash = new BoxHash<{ node: TextNode; box: Box }>(gridCellRobust(boxes));
   texts.forEach((t, i) => hash.insert(boxes[i], { node: t, box: boxes[i] }));

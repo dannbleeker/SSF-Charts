@@ -27,6 +27,7 @@ import {
   PREBUILD_ESTIMATE,
   drawsNoMarks,
   noMarksReason,
+  tilemapGrid,
   tilemapUnmatched,
   CHART_KINDS,
   parseDateToken,
@@ -76,16 +77,9 @@ if (sameFile(input, outDir)) {
 
 let raw;
 try {
-  // A UTF-8 byte-order mark is stripped first: Windows PowerShell 5.1's
-  // `Set-Content -Encoding UTF8` and Notepad's "UTF-8 with BOM" write one,
-  // `readFileSync(…, "utf8")` keeps it, and JSON.parse then fails on an
-  // invisible U+FEFF that no editor shows. `render-pptx.mjs` reads the same way.
-  // Tested by code point: an invisible character spelled out in a regex literal
-  // is the same trap in this file.
-  const text = readFileSync(input, "utf8");
-  raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  raw = JSON.parse(configText(readFileSync(input)));
 } catch (err) {
-  console.error(`Could not read ${plain(input)} as JSON: ${plain(err.message)}`);
+  console.error(`couldn't read/parse ${plain(input)}: ${plain(err?.message ?? err)}`);
   process.exit(1);
 }
 // The same guards as render-pptx.mjs, worded alike (this file ships alone as render-svg.mjs, so they are not shared):
@@ -126,10 +120,11 @@ const isAgenda = (cfg) => !!cfg && cfg.kind === "agenda";
 // BEGIN shared with the other render script: one block, word for word the same in scripts/render-batch.mjs (shipped as
 // render-svg.mjs) and skill/scripts/render-pptx.mjs, because render-svg.mjs travels alone. test/skill-scripts-shared-block.test.ts holds them to it.
 
-/** A name out of the caller's file, for a message: its first 40 characters, and a mark that there were more. */
-function short(text) {
+/** A name out of the caller's file, for a message: its first `max` characters, and a mark that there were more. */
+function short(text, max = 40) {
   // By character, so an emoji at the cut is not halved.
-  return text.length > 40 ? `${Array.from(text.slice(0, 80)).slice(0, 40).join("")}…` : text;
+  const chars = Array.from(text.slice(0, 2 * max + 2));
+  return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
 }
 
 /**
@@ -144,9 +139,26 @@ function plain(text) {
     (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
   );
 }
+/**
+ * A config file as text, without its byte-order mark: UTF-8, or what Windows PowerShell 5.1 writes, UTF-16 for `>` and
+ * the Windows code page for `Set-Content` (read as UTF-8, every æ, ø and é in it became a replacement character).
+ */
+function configText(bytes) {
+  const mark = bytes[0] * 256 + bytes[1];
+  const wide = mark === 0xfffe ? "utf-16le" : mark === 0xfeff ? "utf-16be" : null;
+  try {
+    return new TextDecoder(wide ?? "utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder(wide ?? "windows-1252").decode(bytes);
+  }
+}
+
 /** A value from the input, quoted as JSON and cut to `max` characters, for a note. */
 function quoted(value, max = Infinity) {
-  return plain(JSON.stringify(value)?.slice(0, max));
+  const text = JSON.stringify(value);
+  if (!(text?.length > max)) return plain(text);
+  // Not cut in the middle of an emoji.
+  return `${plain(text.slice(0, max).replace(/[\uD800-\uDBFF]$/, ""))}…`;
 }
 
 /**
@@ -295,7 +307,8 @@ function valueCells(cfg) {
     }
     const name = typeof s.name === "string" ? s.name.trim() : "";
     seen.names.push(name);
-    const place = (c) => `${where} (${quote(name)}), category ${c + 1} (${quote(String(categories[c] ?? ""))})`;
+    const named = (c) => (typeof c === "object" && c !== null ? quote(c) : quote(String(c ?? "")));
+    const place = (c) => `${where} (${quote(name)}), category ${c + 1} (${named(categories[c])})`;
     if (s.values == null) return;
     if (!Array.isArray(s.values)) {
       const missing = Math.max(1, categories.length);
@@ -331,7 +344,7 @@ function valueProblem(cfg) {
         fatal: `a gantt needs series named Start and End (or Milestone), and none of its series is: ${
           seen.names
             .slice(0, 5)
-            .map((n) => quoted(n.slice(0, 30)))
+            .map((n) => quoted(short(n, 30)))
             .join(", ") || "no series with a name"
         } — see reference.md for the row names`,
       };
@@ -398,9 +411,16 @@ function tilemapProblem(cfg) {
     return null;
   }
   if (!names.length) return null;
-  const shown = names.slice(0, 3).map((n) => quoted(n.length > 24 ? n.slice(0, 23) + "…" : n));
+  const shown = names.slice(0, 3).map((n) => quoted(short(n, 24)));
   const more = names.length - shown.length;
-  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by US postal or ISO country code (UK and EL work), or by world region`;
+  const named = {
+    us: "US postal code",
+    eu: "ISO country code",
+    europe: "ISO country code (UK and EL work)",
+    world: "region (NA, LATAM, EU, MEA, SSA, CIS, SA, EA, SEA, OCE)",
+  };
+  const by = named[tilemapGrid(cfg)];
+  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by ${by}`;
 }
 
 // END shared with the other render script
@@ -507,6 +527,10 @@ function sceneFor(cfg, index) {
   if (regions) console.error(`chart ${index + 1}: note: ${regions}`);
   const scene = boundedChart(cfg, index);
   // Refused as render-pptx.mjs refuses it: a frame with no mark is not a preview of the chart.
+  if (scene.nodes.some((n) => n.name === "tilemap-error"))
+    throw new Error(
+      'nothing was drawn — too few of the categories are codes of one map; check them, or set "map" to "us", "eu", "europe" or "world"',
+    );
   if (drawsNoMarks(scene))
     throw new Error(
       noMarksReason(cfg) === "needs-xy-rows"
@@ -543,7 +567,7 @@ configs.forEach((cfg, i) => {
     // An object or a list is no title (drawn blank, `textProblem` names it): the name falls back to the kind, not "[object Object]".
     const titled = cfg?.title !== null && typeof cfg?.title === "object" ? undefined : cfg?.title;
     const name = String(titled ?? cfg?.kind ?? `chart-${i}`)
-      .replace(/[^\w-]+/g, "-")
+      .replace(/[^\p{L}\p{N}_-]+/gu, "-")
       .toLowerCase()
       .slice(0, SLUG_MAX)
       .replace(/-+$/, "");

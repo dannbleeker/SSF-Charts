@@ -119,6 +119,14 @@ describe("render-batch.mjs input guards", () => {
       expect(r.stderr).toContain(`did you mean the "${"k".repeat(40)}…" array`);
     });
 
+  for (const script of ["scripts/render-batch.mjs", "skill/scripts/render-pptx.mjs"])
+    it(`${script}: a name that is shown whole gets no mark of a cut, whatever it is written in`, () => {
+      const r = run([script, write("emojikind.json", { kind: "😀".repeat(25), data: {} }), join(dir, "o5.pptx")]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("😀".repeat(25));
+      expect(r.stderr).not.toContain("…");
+    });
+
   it("a wrapper object names the array inside it", () => {
     const r = run(["scripts/render-batch.mjs", write("wrapped.json", { charts: [good] }), join(dir, "o2")]);
     expect(r.status).toBe(1);

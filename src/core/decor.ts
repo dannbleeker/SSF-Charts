@@ -58,12 +58,15 @@ function meanOfMeasured(a: LayoutAnchors): number {
  * `resolveAxisFormat` already applies to a tick strip (`max(magnitude
  * precision, step precision)`). An authored `decimals` collapses both sides
  * onto itself, so it still wins outright.
+ *
+ * A number the author `typed` keeps its own decimals too, up to three: a target of 99.5 over whole columns said "100".
  */
-function finerFormat(around: number[], value: number, fmt: ChartConfig["numberFormat"]): NumberFormat {
+function finerFormat(around: number[], value: number, fmt: ChartConfig["numberFormat"], typed = false): NumberFormat {
   const context = resolveFormat(around, fmt);
   const own = resolveFormat([value], fmt);
   const dec = (f: NumberFormat) => (typeof f.decimals === "number" ? f.decimals : 0);
-  return { ...context, decimals: Math.max(dec(context), dec(own)) };
+  const given = typed && typeof fmt?.decimals !== "number" ? String(+value.toFixed(3)).split(".")[1]?.length : 0;
+  return { ...context, decimals: Math.max(dec(context), dec(own), given ?? 0) };
 }
 
 /**
@@ -534,11 +537,26 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
   // --- Value lines: dashed horizontals at fixed values or the mean of totals ---
   const valueLines = decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []);
   if (valueLines.length && a.valueToY) {
+    // The mean of what was MEASURED — see `meanOfMeasured` at the head of
+    // this file, which the difference arrow's anchor shares.
+    const values = valueLines.map((vl) => (vl.mode === "mean" ? meanOfMeasured(a) : vl.value));
+    const heights = values.map((v) => a.valueToY!(v));
+    // Is another line, or the foot of the plot, less than a number's height away on that side?
+    const near = (gap: number) => gap > 0.5 && gap < fs * 1.2;
+    const roomOver = (h: number) => h - fs * 1.29 >= titleInkBottom(cfg, style);
+    // Where the next number that stands on its own line begins: side by side, so none covers another.
+    let across = a.plot.x + 2;
     valueLines.forEach((vl, i) => {
-      // The mean of what was MEASURED — see `meanOfMeasured` at the head of
-      // this file, which the difference arrow's anchor shares.
-      const value = vl.mode === "mean" ? meanOfMeasured(a) : vl.value;
-      const y = a.valueToY!(value);
+      const value = values[i];
+      const y = heights[i];
+      // Its number would stand on the line over it and read as that line's: it goes under its own, where there is room.
+      const lineOver = heights.some((h) => near(y - h));
+      const lineUnder = heights.some((h) => near(h - y));
+      const crowdedAbove = lineOver && !lineUnder && !near(a.plot.y + a.plot.h - y);
+      // With a line on both sides there is room on neither: it stands ON its own line (`settleValueLineLabels` gives it a plate).
+      // So have two at the top of the chart, where neither number can stand over the upper one.
+      const atTop = lineOver ? heights.some((h) => near(y - h) && !roomOver(h)) : lineUnder && !roomOver(y);
+      const onLine = (lineOver && lineUnder) || atTop;
       /**
        * THE CHART'S OWN PRECISION, not `formatNumber`'s per-value fallback.
        *
@@ -555,7 +573,7 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
        * correct. On any chart where the two ladders already agree this is the
        * string it always was.
        */
-      const vlFmt = finerFormat(a.columnValue, value, cfg.numberFormat);
+      const vlFmt = finerFormat(a.columnValue, value, cfg.numberFormat, vl.mode === "value");
       /**
        * ABOVE THE LINE, unless that is off the chart or onto the title.
        *
@@ -565,7 +583,10 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
        * chart by up to ten points, or across the title of a titled one. Below the
        * line it keeps the room, as every other label hung over a mark does.
        */
-      const above = y - fs * 1.29 >= titleInkBottom(cfg, style);
+      const above = !crowdedAbove && roomOver(y);
+      const text = (vl.mode === "mean" ? "Ø " : "") + formatNumber(value, vlFmt);
+      const x = onLine ? across : a.plot.x + 2;
+      if (onLine) across += textWidth(text, fs * 0.95) + fs;
       nodes.push(
         {
           kind: "line",
@@ -580,15 +601,15 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
         },
         {
           kind: "text",
-          x: a.plot.x + 2,
-          y: above ? y - fs * 1.5 : y + fs * 0.1,
+          x,
+          y: onLine ? y - fs * 0.7 : above ? y - fs * 1.5 : y + fs * 0.1,
           w: 100,
           h: fs * 1.4,
-          text: (vl.mode === "mean" ? "Ø " : "") + formatNumber(value, vlFmt),
+          text,
           fontSize: fs * 0.95,
           color: style.mutedText,
           align: "left",
-          valign: above ? "bottom" : "top",
+          valign: onLine ? "middle" : above ? "bottom" : "top",
           name: `value-line-label-${i}`,
         },
       );

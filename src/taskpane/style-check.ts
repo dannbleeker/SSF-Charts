@@ -14,7 +14,7 @@ import { PALETTE } from "../core/style";
  */
 
 /** The fields of a `ChartStyle`: the only keys a stored or imported style keeps. */
-const STYLE_KEYS = [
+export const STYLE_KEYS = [
   "fontFamily",
   "fontSize",
   "palette",

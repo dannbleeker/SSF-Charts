@@ -211,8 +211,13 @@ interface GanttRows {
 function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
   const { data } = cfg;
   const find = (re: RegExp) => data.series.find((s) => re.test(s.name.trim()));
-  const starts = find(/^start$/i)?.values ?? [];
-  const ends = find(/^end$/i)?.values ?? [];
+  const typedStarts = find(/^start$/i)?.values ?? [];
+  const typedEnds = find(/^end$/i)?.values ?? [];
+  // A pair typed end-before-start is a data-entry slip: the span in the order its two dates run, for the bar, the
+  // dependency arrows and the critical path alike.
+  const slipped = (c: number) => typedStarts[c] != null && typedEnds[c] != null && typedEnds[c]! < typedStarts[c]!;
+  const starts = typedStarts.map((v, c) => (slipped(c) ? typedEnds[c] : v));
+  const ends = typedEnds.map((v, c) => (slipped(c) ? typedStarts[c] : v));
   const milestones = find(/^milestone$/i)?.values ?? [];
   const after = find(/^(after|dep(endency)?)$/i)?.values ?? [];
   const today = (find(/^today$/i)?.values ?? []).find((v): v is number => v != null);
@@ -569,11 +574,12 @@ interface TimeScale {
 function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plot: PlotBox): TimeScale {
   const { dates, t0, t1 } = span;
   const wdCfg = cfg.gantt?.workdays;
-  const workSet =
-    wdCfg === true ? new Set([1, 2, 3, 4, 5]) : Array.isArray(wdCfg) ? new Set(wdCfg.map((n) => Math.round(n))) : null;
+  // Only the numbers that name a weekday: with none of them (`["Mon"]`, `[0]`) no day would count, and every bar was a hairline.
+  const named = Array.isArray(wdCfg) ? wdCfg.map((n) => Math.round(n)).filter((n) => n >= 1 && n <= 7) : [];
+  const workSet = new Set(wdCfg === true ? [1, 2, 3, 4, 5] : named);
   // ~55 years. A mistyped date must not allocate a giant array.
   const SPAN_CAP = 20000;
-  const workdays = dates && !!workSet && workSet.size > 0 && t1 - t0 <= SPAN_CAP;
+  const workdays = dates && workSet.size > 0 && t1 - t0 <= SPAN_CAP;
   // ISO weekday, day 0 = Thursday. The (d%7+7)%7 fold also handles pre-1970
   // days, which the weekend-shading loop never did.
   const isoDow = (d: number) => (((((d % 7) + 7) % 7) + 3) % 7) + 1;
@@ -586,7 +592,7 @@ function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plo
       // it contains: Mon→Fri stays 4 units (as on the elapsed scale, so the
       // "End is an instant" convention is unchanged), Mon→Mon becomes 5, not 7.
       pre.push(n);
-      if (workSet!.has(isoDow(d)) && !offDays.has(d)) n++;
+      if (workSet.has(isoDow(d)) && !offDays.has(d)) n++;
     }
   }
   // The last prefix entry, not the running counter: it is by construction the
@@ -605,7 +611,8 @@ function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plo
 function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
   const { dates, years, quarters, weeks, ticks } = span;
   const fmt = resolveAxisFormat(ticks, cfg.numberFormat);
-  const tickLabel = (t: number, i: number) => {
+  // `before` is the tick whose name stands to the left of this one: a month says its year where that changes.
+  const tickLabel = (t: number, before?: number) => {
     if (!dates) return formatNumber(t, fmt);
     const d = new Date(t * 86400000);
     // A yearly tick is a year, not "Q1" of one — every tick would carry the
@@ -616,7 +623,7 @@ function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
     if (years) return String(d.getUTCFullYear());
     if (quarters) return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${String(d.getUTCFullYear()).slice(2)}`;
     if (weeks) return formatDay(t);
-    return formatDay(t, i === 0 || d.getUTCMonth() === 0);
+    return formatDay(t, before === undefined || new Date(before * 86400000).getUTCFullYear() !== d.getUTCFullYear());
   };
   // `formatDayRange`, not two `formatDay`s: a span's ends are two specific days,
   // and `formatDay`'s month-start shorthand belongs to the tick strip, where a
@@ -631,7 +638,7 @@ function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
 function timelineHeaderNodes(
   span: TimelineSpan,
   toX: (v: number) => number,
-  tickLabel: (t: number, i: number) => string,
+  tickLabel: (t: number, before?: number) => string,
   geo: GanttGeometry,
   style: ChartStyle,
   width: number,
@@ -644,15 +651,16 @@ function timelineHeaderNodes(
     headFs > 0 && geo.fitted.length ? geo.catW + geo.fitted.reduce((w, col) => w + col.w, 0) - 6 + 8 : -Infinity;
   // Where each label lands: centred on its tick, the first kept past the column heads and the last on the chart.
   // Spacing is judged here, on the nudged position, because the nudge itself closes or opens gaps.
-  const labels = span.ticks.map((t, i) => {
-    const text = tickLabel(t, i);
-    const half = textWidth(text, headFs) / 2;
-    const at = Math.min(Math.max(toX(t), half, headsRight + half), Math.max(half, width - half));
-    return { text, half, at };
-  });
+  const labelsAt = (step: number) =>
+    span.ticks.map((t, i) => {
+      const text = tickLabel(t, span.ticks[i - step]);
+      const half = textWidth(text, headFs) / 2;
+      const at = Math.min(Math.max(toX(t), half, headsRight + half), Math.max(half, width - half - 2));
+      return { text, half, at };
+    });
   // One regular step for the whole strip (every tick, every second, every third ...): the smallest at which no two
   // drawn names touch. Months differ in width, so a greedy keep-or-skip dropped a lone short month (28-day February).
-  const clear = (step: number) => {
+  const clear = (labels: ReturnType<typeof labelsAt>, step: number) => {
     for (let i = 0; i + step < labels.length; i += step) {
       const a = labels[i];
       const b = labels[i + step];
@@ -661,7 +669,8 @@ function timelineHeaderNodes(
     return true;
   };
   let step = 1;
-  while (step < labels.length && !clear(step)) step++;
+  let labels = labelsAt(step);
+  while (step < labels.length && !clear(labels, step)) labels = labelsAt(++step);
   span.ticks.forEach((t, i) => {
     const x = toX(t);
     nodes.push({
@@ -875,24 +884,20 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const { barH, rowFs, smallRowFs } = geo;
   const { toX, minW } = scale;
   const nodes: SceneNode[] = [];
-  // A pair typed end-before-start is a data-entry slip, not a reason to draw
-  // nothing: take the span in the order the two dates actually run.
-  const s0 = rows.starts[c];
-  const e0 = rows.ends[c];
-  const s = s0 != null && e0 != null ? Math.min(s0, e0) : s0;
-  const e = s0 != null && e0 != null ? Math.max(s0, e0) : e0;
+  const s = rows.starts[c];
+  const e = rows.ends[c];
   // Baseline ghost bar (the original plan), thin, beneath the actual bar.
-  // Read in the order the two dates run, as the actual bar is just above.
+  // Read in the order the two dates run, as the actual bar's are; a one-day plan is a hairline, as a one-day task is.
   const bs0 = rows.baseStarts[c];
   const be0 = rows.baseEnds[c];
   const bs = bs0 != null && be0 != null ? Math.min(bs0, be0) : bs0;
   const be = bs0 != null && be0 != null ? Math.max(bs0, be0) : be0;
-  if (bs != null && be != null && be > bs) {
+  if (bs != null && be != null) {
     nodes.push({
       kind: "rect",
       x: toX(bs),
       y: cy + barH * 0.55,
-      w: Math.max(toX(be) - toX(bs), minW),
+      w: Math.max(toX(be) - toX(bs), be === bs ? HAIRLINE : minW),
       h: barH * 0.4,
       // Like every other background tint in this file: unchanged on a light
       // canvas, a faint lift off a dark one instead of a light-grey glare.
@@ -1054,10 +1059,14 @@ function gutterColumnNodes(env: RowEnv): SceneNode[] {
   return nodes;
 }
 
-/** Dependency arrows ("After" row): elbow from the predecessor's end down to the successor's start. */
+/**
+ * Dependency arrows ("After" row): elbow from the predecessor's end down to the successor's start. Where the predecessor ends
+ * after a bar starts, the way there would run back through that bar and its dates, so it runs in the gap beside the bar and
+ * points at the bar's edge.
+ */
 function dependencyNodes(env: RowEnv, predOf: (c: number) => number): SceneNode[] {
   const { rows, geo, scale, critical, style } = env;
-  const { plot, slotH } = geo;
+  const { plot, slotH, barH } = geo;
   const nodes: SceneNode[] = [];
   rows.isHeader.forEach((_, c) => {
     const p = predOf(c);
@@ -1076,6 +1085,27 @@ function dependencyNodes(env: RowEnv, predOf: (c: number) => number): SceneNode[
     const critEdge = critical.has(c) && critical.has(p);
     const dcolor = critEdge ? style.negative : style.mutedText;
     const dw = critEdge ? 1.75 : 1;
+    const size = critEdge ? 4.2 : 3.5;
+    if (x1 > x2 && rows.starts[c] != null && rows.ends[c] != null) {
+      const side = c > p ? -1 : 1;
+      const edge = ySucc + (side * barH) / 2;
+      const run = edge + side * Math.min(size * 2, (slotH - barH) / 2);
+      const at = Math.min(x2 + size, x1);
+      nodes.push(
+        { kind: "line", x1, y1: yPred, x2: x1, y2: run, stroke: dcolor, strokeWidth: dw, name: `dep-v-${c}` },
+        { kind: "line", x1, y1: run, x2: at, y2: run, stroke: dcolor, strokeWidth: dw, name: `dep-h-${c}` },
+        {
+          kind: "arrowhead",
+          x: at,
+          y: edge + side,
+          angle: -90 * side,
+          size,
+          fill: dcolor,
+          name: `dep-head-${c}`,
+        },
+      );
+      return;
+    }
     nodes.push(
       { kind: "line", x1, y1: yPred, x2: x1, y2: ySucc, stroke: dcolor, strokeWidth: dw, name: `dep-v-${c}` },
       { kind: "line", x1, y1: ySucc, x2: x2 - 2, y2: ySucc, stroke: dcolor, strokeWidth: dw, name: `dep-h-${c}` },
@@ -1084,7 +1114,7 @@ function dependencyNodes(env: RowEnv, predOf: (c: number) => number): SceneNode[
         x: x2 - 1,
         y: ySucc,
         angle: x2 >= x1 ? 0 : 180,
-        size: critEdge ? 4.2 : 3.5,
+        size,
         fill: dcolor,
         name: `dep-head-${c}`,
       },
@@ -1165,6 +1195,9 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // Pushed one by one throughout: a spread of a data-sized array overflows the call stack.
   for (const n of timelineHeaderNodes(span, scale.toX, tickLabel, geo, style, cfg.width)) nodes.push(n);
 
+  // Behind the bars too: over them it struck their dates.
+  pushAll(nodes, todayNodes(rows.today, span, scale.toX, plot, style));
+
   const columnTop: number[] = [];
   data.categories.forEach((_, c) => {
     const cy = plot.y + slotH * (c + 0.5);
@@ -1173,8 +1206,6 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   });
   for (const n of gutterColumnNodes(env)) nodes.push(n);
   for (const n of dependencyNodes(env, predOf)) nodes.push(n);
-  pushAll(nodes, todayNodes(rows.today, span, scale.toX, plot, style));
-
   return {
     nodes,
     anchors: {

@@ -10,7 +10,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
       | "tilemap" | "cascade" | "funnel" | "waffle" | "treemap"
       | "sunburst" | "violin" | "candlestick",   // required, spelled exactly (lower case); the scripts refuse
                                           // any other word or a missing kind, naming the nearest one ("agenda" is a slide)
-  width?: 480, height?: 300,          // frame size in pt (a larger one is clamped to 7199)
+  width?: 480, height?: 300,          // frame size in pt; a slide is 960 x 540, and render-pptx fits a larger chart to it
+                                      // (render-svg draws it as it is, clamped to 7199)
   title?: string,
   horizontal?: boolean,               // rotate columns/waterfall/mekko/boxplot into bars/rows;
                                       // also line/area → a "profile chart" (categories down, values right)
@@ -89,7 +90,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // y bands: the value-line kinds, scatter and bubble; x bands: those
                                       // and 100% stacked and Marimekko; kinds with no axes (pie, radar,
                                       // gantt ...) draw none
-    hundredPercentNote?: boolean,     // "100% = N" note (pie/doughnut/stacked100)
+    hundredPercentNote?: boolean,     // "100% = N" note (pie/doughnut; stacked100 where every column has the same total)
     forecastFrom?: number,            // line: dashed segments + hollow markers from this index
     barStyle?: "bar"|"lollipop"|"dot"|"range",  // clustered: stems+dots / dots / dumbbell
     fillBetween?: [number, number],   // line: shade the gap between two series (plan vs actual)
@@ -188,7 +189,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                    forceSign?: boolean, locale?: "de-DE"|...,
                    grouping?: boolean },   // false: no thousands separator (years on a scatter's x axis: 2015, not 2,015). Default true
   style?: { palette?: string[], fontSize?, negative?, neutral?,   // series ink; fontSize is clamped to 2..2000pt
-            text?, mutedText?, axis?, gridline?, background? },   // canvas ink
+            text?, mutedText?, axis?, gridline?, background? },   // canvas ink; each has its own light-theme default, so a dark background needs all four inks
   render?: "shapes"|"image"                 // "shapes" (default): native, editable PPT shapes.
                                             // "image": one raster picture per chart —
                                             //   sidesteps the PowerPoint-web dense-shape wall,
@@ -201,8 +202,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 
 | Row name | Effect |
 |---|---|
-| `100%=` | per-category denominator for `stacked100` (columns can stay short of 100%) |
-| `X extent` | Mekko-with-units: explicit column widths; a column whose width is blank or 0 is not drawn |
+| `100%=` | the pane's datasheet only (in a config set `data.hundredPercent`, a row of this name is an ordinary series): per-category denominator for `stacked100` (columns can stay short of 100%) |
+| `X extent` | the pane's datasheet only (in a config set `data.xExtent`): Mekko-with-units: explicit column widths; a column whose width is blank or 0 is not drawn |
 | `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area (a negative `Size` draws as an outline at the size of its magnitude), point colouring (1..k) |
 | `Color` | scatter/bubble: numeric third variable on a sequential colour ramp (with a gradient legend); supersedes `Group` colouring |
 | `X line`, `Y line` | scatter partition lines at those values |
@@ -240,7 +241,8 @@ renumbered so the dependency arrows still join the same tasks.
 days collapse to zero width so a bar's length reads as working days, not
 elapsed days (Mon→Mon = 5 units, not 7). `true` = Mon–Fri; an array of ISO
 weekday numbers (1=Mon … 7=Sun) sets a custom week, e.g. `[7,1,2,3,4]` for
-Sun–Thu. `Holiday` rows drop out of the scale too, and weekend/holiday shading
+Sun–Thu; an entry that is no such number is ignored, and a list with none is
+the same as leaving `workdays` out. `Holiday` rows drop out of the scale too, and weekend/holiday shading
 switches off with it. Calendar timelines only; a no-op on a numeric one.
 
 Gantt category conventions: `"Activity | Owner | Remark"` adds responsible and
@@ -280,7 +282,7 @@ the gaps, stage names on the left.
 **Waffle**: a 10×10 unit grid (1 cell = 1%), filling from the bottom-left.
 Categories are the parts (pie semantics, first series); shares round to
 whole cells by largest remainder and unassigned cells stay grey. The
-denominator is the `100%=` row when present, else the value sum — except a
+denominator is `data.hundredPercent` (the pane's `100%=` row) when present, else the value sum — except a
 single category ≤ 100 with no denominator, which reads as a literal
 percentage (`68` → 68 cells + a big "68%" beside the grid).
 
@@ -326,7 +328,7 @@ size) stay rectangular.
 mean ± 1 standard deviation with the centre line at the mean and whiskers to
 mean ± 2·SD — the scientific "mean and spread" summary rather than the
 quartile/order-statistic one. No mean × marker (the centre line is the mean);
-mutually exclusive with `notch`.
+with `notch` as well, `meanSd` wins and the box has no notch.
 
 **Gantt summary bars** (`decorations.summaryBars`): draws a capped summary bar
 on each section-header row (a category with no Start/End/Milestone), spanning
@@ -352,7 +354,7 @@ the last series prominently on top — the "peer range + us" competitive
 profile. The legend collapses the peers into one "Peer range" swatch.
 
 **Other bucket** (`otherBucket.max`): for stacked/clustered/100% charts with
-many series, show at most `max` series: the `max - 1` largest (by absolute
+many series, show at most `max` series (2 or more): the `max - 1` largest (by absolute
 total) and one trailing "Other" segment that sums the rest — think-cell's "Move
 to Other Series". No-op when there are already `max` or fewer series.
 
@@ -374,7 +376,7 @@ two-series butterfly (series 0 vs series 1).
 
 **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its own
 maximum so spokes carrying different KPI units become comparable in shape; the
-shared numeric ticks give way to fraction rings (25/50/75/100 %).
+shared numeric ticks give way to unlabelled rings at a quarter, half, three quarters and the full scale.
 
 **Radial bar chart / coxcomb** (`radar.bars`): instead of connecting the spokes
 into a polygon, draw each category as an equal-angle wedge whose radius encodes
@@ -505,14 +507,14 @@ translucent polygons; keep 5–10 spokes and ≤3 series. With no `scale` the ri
 follow the data from zero (or from the lowest negative value) up. **Heatmap**: series =
 rows, categories = columns; one global colour scale (diverging through white
 when the data spans zero). **Tilemap**: categories = region codes (US postal,
-ISO-2 for eu/europe, `UK` and `EL` read as GB and GR, or NA/LATAM/EU/MEA/SSA/CIS/SA/EA/SEA/OCE for world) —
+ISO-2 for eu/europe, `EL` reads as GR and `UK` as GB, which has a tile on `europe` only, or NA/LATAM/EU/MEA/SSA/CIS/SA/EA/SEA/OCE for world) —
 `us`, `eu` and `europe` are auto-detected from the codes when at least 90% of
 them match one layout, or pinned with `map:`. **`world` is never
 auto-detected** (its macro codes collide with ISO-2): always set
 `map: "world"`. A pin that matches none of the codes gives way to the layout the
 codes name (US postal codes under `map: "europe"` draw the US grid); a pin that
 matches some of them stays. A set that matches no layout draws no tiles, only
-the hint "No recognised region codes. Maps: …". A category that names no tile of
+the hint "Too few of these codes are on one map …" (the scripts refuse such a chart). A category that names no tile of
 the grid drawn (including every one, under a `map` that matches none) is left out, and
 the render scripts say so on stderr, naming the first three and how many.
 
@@ -550,7 +552,7 @@ since it would highlight nothing. A chapter is text or a number; an object (`{"t
 Both print, per chart, a note on stderr counting the value cells the engine read as blank ("35%", "1,234", an object; `null` is a deliberate
 blank and is not counted) and quoting the first with its place, and refuse a chart none of whose values can be read, and a gantt
 with no `Start`, `End` or `Milestone` row or no readable date in them. Both take the output as the second word, never a flag (`c.json deck.pptx`, not
-`c.json -o deck.pptx`), and refuse one that starts with `-` (unless `--` stands before it) or is the input file.
+`c.json -o deck.pptx`), and refuse one that starts with `-` (unless `--` stands before it) or is the input file; `render-pptx.mjs` also refuses one that would be written over a file that is no `.pptx`.
 They also say, once per chart, which text field is an object or a list (title, footnote, axis title, category names, series names): it is drawn blank, never as "[object Object]".
 
 Each chart lands as **one grouped object carrying its own config**, so a deck

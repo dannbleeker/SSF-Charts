@@ -250,8 +250,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Mekko | two-dimensional composition | width ∝ column total; `X extent` row for explicit widths (a column whose width is blank or 0 is not drawn); only positive cells are drawn: a negative or blank cell draws no segment, and the column totals, percentages and widths are of the positive cells only |
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
-| Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale |
-| Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p, or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix |
+| Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale (`butterfly.split` stacks more of them on each side); a negative value is a bar of its size on its own side, labelled with its sign |
+| Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p, or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark covers (the top corner it has, the zone's other top corner, then its bottom corners) |
 | Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is); a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
 | Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
@@ -259,12 +259,12 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up; a blank cell has no point, and the outline goes straight past it |
 | Heatmap | value matrices | series = rows, categories = columns, one global colour scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
-| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `UK` and `EL` read as GB and GR); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). Of a region listed twice the last number counts. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
+| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). Of a region listed twice the last number counts. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes |
 | Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
-| Treemap | part-to-whole with many items | squarified rectangles, area ∝ value; categories named `"Group \| Item"` nest into two levels (group headers + child tiles) |
-| Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring |
+| Treemap | part-to-whole with many items | squarified rectangles, area ∝ value; categories named `"Group \| Item"` nest into two levels (group headers + child tiles); names without a bar beside such ones share one group with no name |
+| Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring; names without a bar share one group with no name |
 | Violin | full distribution per category | raw samples per column form a mirrored kernel-density shape with a median tick (fills degrade to outline in the live add-in) |
 | Candlestick | financial OHLC / price action | datasheet rows `Open`/`High`/`Low`/`Close`; green when the period rose, red when it fell |
 
@@ -325,7 +325,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   Gantt bar's half days swap with their cells, and a series' own colour, combo
   type, pattern and scenario are parked and come back when you transpose again,
   so there and back leaves the chart as it was (only while the pane holds the chart: not after an export or a re-open).
-- **Formulas**: cells starting with `=` evaluate A1-style references,
+- **Formulas** (a chart keeps their values and not their text, so a chart opened again from a slide shows numbers): cells starting with `=` evaluate A1-style references,
   `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
   than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`; `AVERAGE` is read as `AVG`); arguments are told apart by commas (not `;`) and the decimal sign is a point (`=B2*1.05`, not `1,05`). A formula that gives no number (unreadable, a division by zero, a text cell in it) is a gap in the chart, and a paste or a typed cell that holds one says so. Absolute
   references (`$B$2`, `B$2`, `$B2`) read the cell they name — an index row such
@@ -360,7 +360,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   from outside (a template, a link, an imported file) cannot freeze the pane
   with a few hundred large ranges.
 - **Blank rows split stacks**: in a stacked chart, series separated by a
-  blank row form side-by-side sub-stacks (clustered-stacked). On such a chart the mean line, the CAGR and difference arrows, error bars and a callout without a series all speak of the tallest sub-stack of each category (the one the axis is scaled to), and a callout naming a series points at that series' own sub-stack.
+  blank row form side-by-side sub-stacks (clustered-stacked). On such a chart the mean line, the CAGR and difference arrows, error bars and a callout without a series all speak of the tallest sub-stack of each category (the one the axis is scaled to), and a callout naming a series points at that series' own sub-stack. On a clustered chart the mean line and the two arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
   Only a row that is blank all the way across is a separator. A series that has
   no name and no values in range is written as a row whose name cell is `""`
   (two double quotes), which reads back as that unnamed, empty series and keeps
@@ -599,7 +599,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   later of the two categories; when it points back at an earlier one, a dashed
   level line runs from its tip to that column as well. On 100% stacked and
   Marimekko charts, whose columns all reach the same top, there is no height to
-  measure between, so only the caption is drawn.
+  measure between, so only the caption is drawn. On a clustered chart the arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
   The caption stands right of the arrow; where the next column, candle or text is there it takes the first clear place: right of the arrow at other heights, then left of it at each height, then past its head or its tail. It stays put where none is clear.
   On a line or area chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption (on a small chart, where the caption would take over a quarter of the plot, only the arrow's own width, and the caption then stands over or under the arrow's end). Beside columns the names come after the arrow. With no arrow drawn the caption stands over the later column, above its total.
   Where a column between the CAGR arrow's two ends stands taller than they do, the plot gives up the room the arrow needs to pass
@@ -621,7 +621,13 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   rate (the difference arrow keeps the direction you set, sorted or not).
 - **Value line**: at the mean (drawn as "Ø") and/or fixed values. Only the stacked, clustered, waterfall, line,
   area, combo, boxplot, violin and candlestick charts draw one; the 100% stacked, Marimekko, scatter and the other kinds
-  draw nothing for it. The mean is
+  draw nothing for it. The value axis grows to hold a
+  fixed value past the data, unless you set that end of the axis yourself (**Axis scale**): then the line stands at the axis' end. Its number stands at
+  the left end of the line; where a column is under it there, it takes the first gap between two columns, or the space
+  past the last, and with none wide enough it stays on a plate in the chart's background. A line with others close above and below it,
+  or one of two close together at the top of the chart, has its number on the line itself, which it breaks. A fixed value
+  shows the decimals you typed, up to three (more where a very small one needs them to show a digit), unless you set the
+  decimals. The mean is
   of the categories that have data: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
@@ -755,7 +761,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Small slices** (pie, doughnut, gauge, breakout): a drawn slice whose share is
   positive but under 0.5% is labelled with one decimal ("0.3%"), as the waffle
   does, instead of "0%"; a share too small even for that ("0.03%", "0.001%") gets
-  decimals added until a nonzero digit shows, up to three (a share under 0.0005% still prints "0.000%"). A true zero draws no
+  decimals added until a nonzero digit shows, up to three (a share under 0.0005% still prints "0.000%"). A share just under the whole gets them too, so it does not read "100%" beside another. A true zero draws no
   slice and no label. A tiny slice's label is left out when it would collide with a
   neighbour's.
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and
@@ -817,7 +823,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   you set, the shared axis cannot start there and the minimum goes back to automatic.
   A minimum that Same scale itself wrote (because another chart went below zero) is remembered as
   its own, not yours: when you run it again after the data no longer needs it, it goes back to
-  automatic. Typing a minimum into **Axis scale** makes it yours.
+  automatic. Typing a minimum into **Axis scale** makes it yours. Charts with a **Log scale** share a minimum of their
+  own, the power of ten that shows the smallest value of them all.
   It will refuse rather than half-do the job: if PowerPoint would not describe
   every slide, or some of the charts it was asked to redraw are gone from the
   slide or would not answer, or a chart sits inside a group you made yourself (say, grouped with
@@ -930,7 +937,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   fields are **dropped**. Nothing is said about it, since there is no file to point at.
   The same repair is applied to a style written inside a chart's own settings (pasted JSON,
   a shared link, a saved template, a list given to Insert batch). A chart opened from a slide keeps its own palette
-  whole up to 4,096 colours, so an existing chart is not recoloured.
+  whole up to 4,096 colours, so an existing chart is not recoloured, and the note names what it keeps when you import, use or remove a style while it is open.
   **Remove style** (beside **Import style**, shown only while your browser holds an imported style) forgets that
   style: it is deleted from the browser, the preview is redrawn, and the note says what is in force now (this
   deck's own style when the deck carries one, else the defaults). The deck's own style is never touched. A browser
@@ -990,7 +997,7 @@ whose text is wider than the chart, a band label on a chart with no room below
 the plot, a quadrant label in a narrow zone: each is fitted or dropped by the
 same rules as any other label, rather than drawn over the slide.
 
-A band's name gives way to the totals, the growth arrows and their text, and to the data: the totals stand where they would without the band, and a name an arrow, a text or a data mark (a column, an area slice, a violin, a box, a marker, a line) meets takes the first clear place in its own band (along the top, over the gap above a low column, then a quarter of a line lower, and so on down). A name a text or an arrow meets everywhere is shrunk, and left out below the label floor, as before. Where data covers the band all the way (a 100% stack, a Mekko) the name is drawn in front of the data at the top left of its band, clear of other text, on a small plate in the band's own colour (a shape named `band-plate-<n>`). A name wider than its band may spill over the band's edge, but it stays whole: it starts at the band's left edge if it fits there inside the canvas, else it ends at the band's right edge, else it is made smaller, else it is left out; where data covers any of it the plate is as wide as the name. A band's colour with transparency is judged, and its plate drawn, as it looks over the chart's background. A treemap and a sunburst have no axis, so they draw no band. A name that is clear does not move. Every band's stripe is drawn before any band's name, so a later stripe never covers an earlier name.
+A band's name gives way to the totals, the growth arrows and their text, and to the data: the totals stand where they would without the band, and a name an arrow, a text or a data mark (a column, an area slice, a violin, a box, a marker, a line) meets takes the first clear place in its own band (along the top, over the gap above a low column, then a quarter of a line lower, and so on down). A name a text or an arrow meets everywhere is shrunk, and left out below the label floor, as before. Where the data leaves no clear place for it in the band (a 100% stack, a Mekko, columns closer together than the name is wide) the name is drawn in front of the data at the top left of its band, clear of other text, on a small plate in the band's own colour (a shape named `band-plate-<n>`). A name wider than its band may spill over the band's edge, but it stays whole: it starts at the band's left edge if it fits there inside the canvas, else it ends at the band's right edge, else it is made smaller, else it is left out; where data covers any of it the plate is as wide as the name. A band's colour with transparency is judged, and its plate drawn, as it looks over the chart's background. A treemap and a sunburst have no axis, so they draw no band. A name that is clear does not move. Every band's stripe is drawn before any band's name, so a later stripe never covers an earlier name.
 
 The options that change a chart's shape are swept the same way — a broken axis, a
 semi-circle gauge, an exploded slice, a Pareto's second axis, and small multiples,
@@ -1049,9 +1056,9 @@ its bars, and no category names — give it more height, or a smaller font, and
 they come back.
 
 **A crowded axis names every so many columns.** When the names under the columns or
-points are all dates and there is no room for each at a readable size, the first one
+points are all dates, or more than six and alike but for their numbers ("Q1 22", "W1" to "W40"), and there is no room for each at a readable size, the first one
 and then every so many is written out whole, evenly spaced. Names of any other kind
-(years, "Q1 2020", regions) are made smaller and shortened, and thinned out in the
+(regions, products) are made smaller and shortened, and thinned out in the
 same way only where shortening would leave most of them alike or empty.
 
 The **axis title** now follows the same rule, and until 2026-08-29 it was the one
@@ -1283,6 +1290,9 @@ only the long-context curve climbs, the context is the culprit and shorter
 contexts would fix it; if both climb together, the host itself is slowing and
 they would not. It takes a minute or so and leaves two slides of small
 rectangles behind. It reports *ok* only when neither curve climbs.
+
+**One experiment** asks PowerPoint a single question: pick it in the menu and press **Ask it**. The answer
+comes in seconds, in the pane; it uses a scratch slide and removes it again.
 
 **Run host self-test** runs the host checks the demo deck does not cover, among
 them inserting on top of an earlier run, two slides claiming one slot, editing a
@@ -1625,7 +1635,7 @@ numbers Excel stores:
   title or footnote is kept, and the chart makes room for every line: the plot
   starts below the last title line and ends above the first footnote line.
 - **Frame size** — a width or height above **7,199pt** is clamped to 7,199 (a
-  slide is 720pt wide); a size that is not a positive number falls back to the
+  slide is 960pt wide, or 720pt in the 4:3 format); a size that is not a positive number falls back to the
   default.
 - **Font size** — a chart's own font size is clamped to **2 to 2,000pt**.
 - **Smallest text** — a label is never drawn smaller than 5pt (a label inside a pie's slice, never under 8pt where it can hang outside the pie instead: see "A pie's inside labels" above). A label that

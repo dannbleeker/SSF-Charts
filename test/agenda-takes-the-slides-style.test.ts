@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { buildAgendaScene } from "../src/core/agenda";
 import { contrastRatio as contrast } from "../src/core/color";
 import { sceneToSvg } from "../src/render/svg";
-import { agendaSlide, renderAgendaPreview } from "../src/taskpane/agenda-ui";
+import { agendaSlide, renderAgendaPreview, wireAgendaPreview } from "../src/taskpane/agenda-ui";
+import { wireTabs } from "../src/taskpane/pane-chrome";
 import { state } from "../src/taskpane/pane-state";
 
 /**
@@ -72,6 +73,25 @@ describe("the pane's agenda", () => {
       expect(ink(named(scene, "agenda-title"))).toBe(DARK.text);
       state.style = undefined;
       expect(ink(named(agendaSlide(chapters, 1), "agenda-title"))).toBe("#0b0b0b");
+    } finally {
+      state.style = before;
+    }
+  });
+
+  it("is repainted when its tab is reached with the arrow keys", () => {
+    document.body.innerHTML =
+      '<div class="tabs"><button class="tab active" data-tab="chart">C</button><button class="tab" data-tab="agenda">A</button></div>' +
+      '<textarea id="agenda-chapters">Context\nMarket</textarea><div id="agenda-preview"></div>';
+    const before = state.style;
+    try {
+      state.style = undefined;
+      wireTabs();
+      wireAgendaPreview();
+      state.style = { ...DARK };
+      const [chart, agenda] = document.querySelectorAll<HTMLElement>(".tab");
+      chart.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      expect(agenda.classList.contains("active")).toBe(true);
+      expect(document.getElementById("agenda-preview")!.innerHTML).toContain(DARK.background);
     } finally {
       state.style = before;
     }
