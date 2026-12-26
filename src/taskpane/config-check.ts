@@ -1,6 +1,7 @@
 import { fewFields, MAX_CATEGORIES, MAX_OFFSETS } from "../core/chart";
 import { MAX_COLOUR_CHARS } from "../core/color";
 import { clipDeckText } from "../core/deck-text";
+import { MAX_DECORATION_ITEMS } from "../core/node-estimate";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
 import { hasStyleKeys, repairStoredStyle } from "./style-check";
@@ -109,6 +110,19 @@ const OBJECT_PARTS = [
   "labelOffsets",
 ] as const;
 
+/** The decorations with no more entries in a list than are drawn, and few fields in each; the SAME object when nothing is cut. */
+function fewDecorations(decor: object): object {
+  const out: Record<string, unknown> = { ...decor };
+  for (const [k, v] of Object.entries(decor)) {
+    if (!Array.isArray(v)) out[k] = fewFields(v);
+    else {
+      const kept = v.slice(0, MAX_DECORATION_ITEMS).map((e: unknown) => fewFields(e));
+      if (kept.length < v.length || kept.some((e, i) => e !== v[i])) out[k] = kept;
+    }
+  }
+  return Object.entries(decor).some(([k, v]) => out[k] !== v) ? out : decor;
+}
+
 /**
  * The config with every object-valued part that is not a plain object taken out (`"numberFormat": "0.0%"` is an easy slip by hand, and
  * spread it became one entry per character: 100,000 characters went into the export, the tag, the template and the link as 1.2 MB).
@@ -121,7 +135,8 @@ function withPlainObjects(cfg: ChartConfig): ChartConfig {
     const v = (cfg as unknown as Record<string, unknown>)[k];
     if (v == null) continue;
     const plain = typeof v === "object" && !Array.isArray(v);
-    const kept = plain ? fewFields(v, k === "labelOffsets" ? MAX_OFFSETS : undefined) : undefined;
+    let kept = plain ? fewFields(v, k === "labelOffsets" ? MAX_OFFSETS : undefined) : undefined;
+    if (kept && k === "decorations") kept = fewDecorations(kept);
     if (kept === v) continue;
     out ??= { ...cfg } as unknown as Record<string, unknown>;
     if (plain) out[k] = kept;

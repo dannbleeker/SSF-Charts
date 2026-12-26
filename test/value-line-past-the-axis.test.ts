@@ -54,4 +54,18 @@ describe("a value line past the axis", () => {
     const scale = { max: 700 };
     expect(rest(chart("clustered", [900], { scale }))).toEqual(rest(chart("clustered", [], { scale })));
   });
+
+  it("a line under a logarithmic axis makes the axis longer downwards", () => {
+    const { nodes } = buildChart({
+      kind: "clustered",
+      width: 480,
+      height: 300,
+      logScale: true,
+      data: { categories: ["a", "b"], series: [{ name: "S", values: [300, 610] }] },
+      decorations: { valueAxis: true, valueLines: [{ mode: "value", value: 50 }] },
+    } as ChartConfig);
+    const at = nodes.find((n) => n.name === "value-line-0") as { y1: number };
+    const foot = Math.max(...nodes.map((n) => (n.kind === "rect" && /^seg-/.test(n.name ?? "") ? n.y + n.h : 0)));
+    expect(at.y1).toBeLessThan(foot - 20);
+  });
 });

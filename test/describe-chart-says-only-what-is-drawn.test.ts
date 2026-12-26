@@ -129,4 +129,15 @@ describe("a treemap's description counts the tiles the layout drew", () => {
     expect(scene.nodes.filter((n) => n.kind === "rect" && /^tile-\d+$/.test(n.name ?? "") && n.h > 0)).toHaveLength(2);
     expect(scene.desc).toBe("treemap. 1 data series: V. 2 categories: A, B.");
   });
+
+  it.each(["line", "area"] as const)("does not count the two band rows of a %s chart as series", (kind) => {
+    const series = ["V", "Band low", "Band high"].map((name, i) => ({ name, values: [2 + i, 3 + i] }));
+    const { desc } = buildChart({
+      kind,
+      width: 400,
+      height: 300,
+      data: { categories: ["a", "b"], series },
+    } as ChartConfig);
+    expect(desc).toContain("1 data series: V.");
+  });
 });

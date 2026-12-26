@@ -1,6 +1,7 @@
 import type { ChartConfig, Series } from "./types";
 import { drawsCalendar } from "./layout/heatmap";
 import { boxplotRowsAreObservations } from "./layout/boxplot";
+import { splitBandRows } from "./layout/line-draw";
 
 /** `describeChart` is public and may be handed a config nobody has cleaned. */
 export const asList = <T>(x: T[] | undefined): T[] => (Array.isArray(x) ? x : []);
@@ -38,6 +39,10 @@ export function drawnSeries(cfg: ChartConfig): Series[] {
       return cfg.butterfly?.split != null ? all : all.slice(0, 2);
     case "heatmap":
       return cfg.data && drawsCalendar(cfg) ? all.slice(0, 1) : all;
+    // The band rows are drawn as one ribbon behind the lines.
+    case "line":
+    case "area":
+      return cfg.data ? splitBandRows(cfg.data).data.series : all;
     default:
       return all;
   }

@@ -184,4 +184,61 @@ describe("numbers that stand by their own mark", () => {
     for (const n of nodes)
       if (n.kind === "rect" && /^seg-/.test(n.name ?? "")) expect(overlaps(n, number), n.name).toBe(false);
   });
+
+  const uptime = (values: number[], lines: number[], more = {}) =>
+    buildChart({
+      kind: "clustered",
+      width: 480,
+      height: 300,
+      data: { categories: ["Q1", "Q2", "Q3", "Q4"], series: [{ name: "Uptime", values }] },
+      decorations: { valueAxis: true, valueLines: lines.map((value) => ({ mode: "value", value })) },
+      ...more,
+    } as ChartConfig).nodes;
+
+  it("a value line's number is the number that was typed, not rounded to the columns' precision", () => {
+    const typed = (v: number, more = {}) => text(uptime([91, 96, 93, 95], [v], more), "value-line-label-0").text;
+    expect(typed(99.5)).toBe("99.5");
+    expect(typed(92.25)).toBe("92.25");
+    expect(typed(92)).toBe("92");
+    expect(typed(99.5, { numberFormat: { decimals: 0 } })).toBe("100");
+  });
+
+  it.each([
+    [600, 595],
+    [600, 597],
+  ])("two lines at the top of the chart (%i and %i) each show their number", (...pair) => {
+    const nodes = uptime([268, 490, 589, 503], pair);
+    const [a, b] = [0, 1].map((i) => tightBox(text(nodes, `value-line-label-${i}`)));
+    expect(overlaps(a, b)).toBe(false);
+    const order = (name: string) => nodes.findIndex((n) => n.name === name);
+    for (const [plate, label] of [
+      ["value-line-plate-0", "value-line-label-1"],
+      ["value-line-plate-1", "value-line-label-0"],
+    ]) {
+      const p = nodes[order(plate)];
+      if (p?.kind === "rect" && order(plate) > order(label))
+        expect(overlaps(p, label.endsWith("0") ? a : b)).toBe(false);
+    }
+  });
+
+  it("the last column's total steps over a value line where the grand total stood", () => {
+    const { nodes } = buildChart({
+      kind: "stacked",
+      title: "Revenue",
+      width: 480,
+      height: 300,
+      data: {
+        categories: ["2020", "2021", "2022", "2023", "2024"],
+        series: [
+          { name: "Europe", values: [300, 340, 380, 420, 470] },
+          { name: "Asia", values: [220, 240, 250, 290, 310] },
+          { name: "Americas", values: [120, 140, 150, 170, 190] },
+        ],
+      },
+      decorations: { valueAxis: true, totals: true, grandTotal: true, valueLines: [{ mode: "value", value: 1000 }] },
+    } as ChartConfig);
+    const total = tightBox(text(nodes, "total-4"));
+    expect(total.y + total.h).toBeLessThanOrEqual(line(nodes, "value-line-0").y1);
+    expect(overlaps(total, tightBox(text(nodes, "grand-total")))).toBe(false);
+  });
 });

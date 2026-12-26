@@ -1269,6 +1269,7 @@ function stepBeside(
  * the line when that place is clear of other text and on the canvas, and stays where it is when there is none. It never
  * lands on a line, arrowhead or box it does not already touch where it stands. A value's own number (in a segment, at a
  * waterfall's bar, at a line's point) steps over or under the line, whichever is nearer; one inside its bar stays inside it.
+ * The grand total is no such text: it gives way after this (`liftGrandTotal`, `clearGrandTotal`).
  */
 export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
   const lines = nodes.filter(
@@ -1276,7 +1277,7 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
       n.kind === "line" && /^(value-line-\d+|diff-level(-to)?)$/.test(n.name ?? "") && n.y1 === n.y2,
   );
   if (!lines.length) return;
-  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && n.name !== "grand-total");
   const boxes = texts.map(tightBox);
   const hash = new BoxHash<{ node: TextNode; box: Box }>(gridCellRobust(boxes));
   texts.forEach((t, i) => hash.insert(boxes[i], { node: t, box: boxes[i] }));

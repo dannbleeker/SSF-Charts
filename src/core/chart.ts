@@ -1777,7 +1777,7 @@ function scaleForValueLines(cfg: ChartConfig, decor: Decorations, a: LayoutAncho
   const past = (v: number, inward: number) => v !== 0 && toY(v) === toY(v + inward * Math.abs(v) * 1e-6);
   const [lo, hi] = [minOf(at), maxOf(at)];
   const over = cfg.scale?.max == null && upper(hi) && past(hi, -1);
-  const under = cfg.scale?.min == null && !cfg.logScale && !upper(lo) && past(lo, 1);
+  const under = cfg.scale?.min == null && !(cfg.logScale && lo <= 0) && !upper(lo) && past(lo, 1);
   if (!over && !under) return undefined;
   // An axis that follows its data (or is logarithmic) has no zero to count its round steps from: it ends at the line itself.
   const exact = !!cfg.logScale || cfg.kind === "candlestick" || cfg.kind === "boxplot" || cfg.kind === "violin";
@@ -2033,10 +2033,11 @@ function drawBody(
   if (tidy && !skipDecor) {
     liftGrandTotal(nodes, titleInkBottom(cfg, style));
     resolveLabelCollisions(nodes, cfg.height);
-    // The one fixed label the pass above cannot move: see `clearGrandTotal`.
-    clearGrandTotal(nodes);
     // A total a value line or a difference level crosses stands just over the line instead.
     clearTotalsOfLevelLines(nodes);
+    // The one fixed label the passes above cannot move: see `clearGrandTotal`.
+    liftGrandTotal(nodes, titleInkBottom(cfg, style));
+    clearGrandTotal(nodes);
     // And the bubble that no label can dodge: see `clearCallouts`.
     clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
   }

@@ -9,20 +9,21 @@ const AIR = 2;
 
 /** The places along a line tried for one number: a chart of thousands of columns must not make each number read them all. */
 const MAX_PLACES = 200;
+/** And with more lines than a person draws, fewer each: 256 lines over 4,096 columns took five seconds. */
+const placesFor = (labels: number) => (labels > 20 ? 4 : MAX_PLACES);
 
 /**
  * The total at the left end that its line strikes because the line's own number stands where the total would step to
  * (`clearTotalsOfLevelLines` keeps them apart), and the place just over the line it takes once that number is gone.
  */
 function totalUnderLine(
-  nodes: SceneNode[],
+  totals: TextNode[],
   label: TextNode,
   line: LineNode,
   blocked: (b: Box, own: TextNode) => boolean,
 ) {
   const number = tightBox(label);
-  for (const t of nodes) {
-    if (t.kind !== "text" || !t.text || !/^total-\d+$/.test(t.name ?? "")) continue;
+  for (const t of totals) {
     const box = tightBox(t);
     if (!(line.y1 > box.y && line.y1 < box.y + box.h)) continue;
     const to = { ...box, y: line.y1 - 2 - box.h };
@@ -73,6 +74,8 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
   const strokes = nodes.filter(
     (n): n is LineNode => n.kind === "line" && /^(?:cagr-line|diff-|callout-tail-)/.test(n.name ?? ""),
   );
+  const totals = texts.filter((t) => /^total-\d+$/.test(t.name ?? ""));
+  const most = placesFor(labels.length);
   const plated: { label: TextNode; plate: RectNode }[] = [];
   for (const label of [...labels.filter((l) => l.valign !== "middle"), ...onItsLine]) {
     const line = lines.get(label.name!.replace("-label", ""));
@@ -84,7 +87,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     const settle = () => onItsLine.length && standing.insert(tightBox(label), tightBox(label));
     const total =
       line && !onLine && !crossed
-        ? totalUnderLine(nodes, label, line, (b, own) => {
+        ? totalUnderLine(totals, label, line, (b, own) => {
             const at = tightBox(own);
             const other = (o: Box) => overlaps(b, o) && !(o.x === at.x && o.y === at.y);
             return (
@@ -107,7 +110,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     standing.some(row, end);
     if (total) starts.push(total.air.x + total.air.w);
     const taken = (b: Box) => blocked(b) || (!!total && overlaps(b, total.air));
-    const places = (crossed && !onLine ? [] : starts).sort((p, q) => p - q).slice(0, MAX_PLACES);
+    const places = (crossed && !onLine ? [] : starts).sort((p, q) => p - q).slice(0, most);
     const clear = (hit: (b: Box) => boolean) =>
       places.find((s) => s >= ink.x && s + ink.w <= row.x + row.w && !hit({ ...ink, x: s }));
     // On its own line it may cover a column, never another text.

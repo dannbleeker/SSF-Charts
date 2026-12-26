@@ -9,7 +9,7 @@
  */
 
 import { MAX_DATA_CELL_CHARS } from "../core/chart";
-import { localeTag, parseDateToken } from "../core/format";
+import { decimalMarkOf, localeTag, parseDateToken } from "../core/format";
 import { CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_PATTERN } from "./currency-codes";
 
 /** `numericValue`'s one-reading shape: "12", "-3", "0.5", "-12.75". */
@@ -293,15 +293,10 @@ const bareNumber = (cell: unknown): string => {
  * which Intl refuses, so a config that spelled its locale the POSIX way had a chart
  * printing 1.234,5 beside boxes that read the typed "3.000" as three (a dot-mark
  * locale's decimal) and "1,500" as fifteen hundred, the reverse of what a German
- * reader means by either.
+ * reader means by either. The chart's own cached formatter answers (a new one for each of 200,000 value lines took 20 seconds).
  */
 export function decimalMark(locale: string): "." | "," {
-  try {
-    return new Intl.NumberFormat(localeTag(locale)).format(1.5).includes(",") ? "," : ".";
-  } catch {
-    // `RangeError` for a tag the runtime cannot parse: a config's locale is user JSON.
-    return ".";
-  }
+  return decimalMarkOf(locale) === "," ? "," : ".";
 }
 
 /**

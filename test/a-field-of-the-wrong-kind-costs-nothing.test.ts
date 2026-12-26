@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildChart, normalizeConfig } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
+import { decimalMark } from "../src/taskpane/cell-number";
 import { withSafeStyle } from "../src/taskpane/config-check";
 
 /** A chart's settings travel in the deck, and whoever made the deck wrote them. Every Update draws from them and prints the shapes as text. */
@@ -72,5 +73,31 @@ describe("a setting that holds a huge list or object where one value belongs", (
     } as unknown as ChartConfig);
     expect(scene.nodes.some((n) => n.kind === "text" && n.color === "#123456")).toBe(true);
     expect(scene.nodes.some((n) => n.name === "value-line-0")).toBe(true);
+  });
+
+  it("the pane keeps as many value lines as are drawn, and few fields of each", () => {
+    const fields = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => ["x" + i, 1]));
+    const cfg = {
+      kind: "clustered",
+      data: { categories: ["a"], series: [{ name: "S", values: [1] }] },
+      decorations: {
+        valueLines: Array.from({ length: 5000 }, () => ({ mode: "value", value: 1, ...fields })),
+        cagr: { from: 0, to: 0, ...fields },
+      },
+    } as unknown as ChartConfig;
+    const { valueLines, cagr } = withSafeStyle(cfg, true).decorations!;
+    expect(valueLines).toHaveLength(256);
+    expect(Object.keys(valueLines![0]).length).toBeLessThanOrEqual(200);
+    expect(Object.keys(cagr!).length).toBeLessThanOrEqual(200);
+    const fine = { ...cfg, decorations: { valueLines: [{ mode: "mean" }] } } as ChartConfig;
+    expect(withSafeStyle(fine, true)).toBe(fine);
+  });
+
+  it("asks for a locale's decimal mark without a new formatter each time", () => {
+    decimalMark("da-DK");
+    const made = vi.spyOn(Intl, "NumberFormat");
+    for (let i = 0; i < 50; i++) expect(decimalMark("da-DK")).toBe(",");
+    expect(made).not.toHaveBeenCalled();
+    made.mockRestore();
   });
 });
