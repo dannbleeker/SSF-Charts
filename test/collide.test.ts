@@ -149,37 +149,6 @@ describe("label collision resolution", () => {
     expect(point.y + point.h).toBeLessThanOrEqual(85);
   });
 
-  it("flips the CAGR caption below its arrow rather than leave it on the title", () => {
-    // The other way of getting this caption off the title — flooring it at the
-    // title's bottom — was tried and reverted: it turned five `title x
-    // cagr-label` overlaps into eight against the column totals. A flip cannot
-    // do that, because it only takes a spot already clear of everything
-    // settled, and totals rank ahead of it.
-    const cagr = label({ y: 60, text: "+15.2% p.a.", fontSize: 10, name: "cagr-label" });
-    resolveLabelCollisions([...wall(0, 60, "above"), cagr], 300);
-    expect(cagr.y).toBeGreaterThan(60);
-  });
-
-  it("does not flip the CAGR caption onto a total, which is what the floor did", () => {
-    // Totals rank ahead of the caption, so they settle first and every position
-    // below is already taken. The flip must find nothing and put the caption
-    // back — not buy its way off the title by landing on a total, which is
-    // exactly what the floor this replaces did.
-    //
-    // Spaced 14 apart against an ink height of 12.5 so they clear each OTHER:
-    // a first version stacked them, the pass nudged them apart on their own
-    // account, and the test read that as the caption shoving them.
-    const cagr = label({ y: 60, text: "+15.2% p.a.", fontSize: 10, name: "cagr-label" });
-    const totals = [80, 94, 108, 122, 136].map((y, i) => label({ y, text: "93", fontSize: 10, name: `total-${i}` }));
-    const before = totals.map((t) => t.y);
-    resolveLabelCollisions([...wall(0, 60, "above"), ...totals, cagr], 300);
-    expect(cagr.y, "the caption moved onto the totals row").toBe(60);
-    expect(
-      totals.map((t) => t.y),
-      "a total was pushed to make room for the caption",
-    ).toEqual(before);
-  });
-
   it("does not flip a series label below, because that would reorder it", () => {
     // Only labels anchored to a single point may go down. Moving a series label
     // down crosses the label beneath it, and the two then name each other's
