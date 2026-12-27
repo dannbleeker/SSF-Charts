@@ -73,3 +73,56 @@ describe("Escape in the chart-type search", () => {
     expect(input().value).toBe("pie");
   });
 });
+
+describe("the chart-type search", () => {
+  it("finds a type by its other names, by what it draws, and with a word like chart after it", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const kinds = async (q: string) => {
+      await type(q);
+      return thumbs()
+        .filter((b) => b.style.display !== "none")
+        .map((b) => b.dataset.kind);
+    };
+    for (const [q, kind] of [
+      ["bar", "clustered"],
+      ["column", "stacked"],
+      ["Donut", "doughnut"],
+      ["box plot", "boxplot"],
+      ["heat map", "heatmap"],
+      ["bridge", "waterfall"],
+      ["pareto", "combo"],
+      ["gauge", "doughnut"],
+      ["marimekko", "mekko"],
+      ["spider", "radar"],
+      ["bullet graph", "clustered"],
+      ["pie chart", "pie"],
+      ["Scatter plot", "scatter"],
+    ])
+      expect(await kinds(q), q).toContain(kind);
+    expect(await kinds("pie chart")).toEqual(["pie"]);
+    // Several words, a plural, a word grown together with "chart", and no hit in the middle of a word ("timeline").
+    for (const [q, found] of [
+      ["stacked column", ["stacked", "stacked100"]],
+      ["Clustered bars", ["clustered"]],
+      ["100% stacked column", ["stacked100"]],
+      ["stacked area", ["area"]],
+      ["line and bar", ["combo"]],
+      ["piechart", ["pie"]],
+      ["scatterplots", ["scatter"]],
+      ["box & whisker", ["boxplot"]],
+      ["water fall", ["waterfall"]],
+      ["line", ["line", "combo"]],
+      ["map", ["heatmap", "tilemap"]],
+      // On the way to "pie chart" and "scatter plot": no flash of "no match".
+      ["pie c", ["pie"]],
+      ["pie char", ["pie"]],
+      ["scatter pl", ["scatter"]],
+      ["combination chart", ["combo"]],
+      ["%", ["stacked100"]],
+    ] as const)
+      expect((await kinds(q)).sort(), q).toEqual([...found].sort());
+    expect(await kinds("zebra")).toEqual([]);
+    expect(await kinds("chart")).toHaveLength(thumbs().length);
+  });
+});

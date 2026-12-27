@@ -4,7 +4,7 @@
  */
 import type { ChartConfig, ChartStyle, LayoutAnchors, NumberFormat } from "../types";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
-import { formatNumber, niceTicks, resolveAxisFormat, tickStepFloor } from "../format";
+import { formatNumber, niceTicks, percentSuffix, resolveAxisFormat, tickStepFloor } from "../format";
 import { CLIP_SLACK, MIN_LABEL_FS, printsOnTitle, tickGapScale, type Frame } from "./frame";
 import { tightBox } from "../collide";
 import { maxOf, minOf } from "../agg";
@@ -17,7 +17,7 @@ import { maxOf, minOf } from "../agg";
  */
 export function lineNumberFormat(cfg: ChartConfig): ChartConfig["numberFormat"] {
   if (!cfg.pareto) return cfg.numberFormat;
-  return { decimals: "auto", ...cfg.numberFormat, suffix: "%", forceSign: false };
+  return { decimals: "auto", ...cfg.numberFormat, suffix: percentSuffix(cfg.numberFormat?.locale), forceSign: false };
 }
 
 /**

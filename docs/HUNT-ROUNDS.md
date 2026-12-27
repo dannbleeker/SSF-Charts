@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784 and #785.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791 and #792.
 
 ## Rules
 
@@ -73,3 +73,10 @@ How many issues each review round found, counted the same way every time. Source
 | 104 | 8 | 1 low | 10 | 51 | 0 | Seven bugs were drawings where text and marks met, or a weak grey. The security item is in scripts, and came with round 103's own fix. |
 | 105 | 5 | 1 low | 7 | 44 | 0 | Five small drawing bugs, four of them older than round 104. The security item (a slow drawing) and one bug came with round 104's own fixes. |
 | 106 | 5 | 0 | 9 | 44 | 0 | Five small bugs: four came with round 105's own fixes, and one is an older sentence in Same scale that left the combos out without a word. |
+| 107 | 4 | 0 | 11 | 59 | 0 | Four small bugs: two came with round 106's own fixes. The other two are older: a number struck at a combo's low point, and Same scale taking small multiples for a stack. |
+| 108 | 10 | 1 low | 12 | 50 | 0 | Mostly older faults in corners not looked at before: Target marks over numbers, small multiples with a blank series, numbers written as text. One came with round 107. The security item: many Error rows in small multiples could hold the pane for 20 seconds or more. |
+| 109 | 5 | 0 | 5 | 48 | 0 | All five bugs are older than round 108 and small: numbers on marks in small combos, a mark on the edge of a band, band rows on a line chart. |
+| 110 | 6 | 0 | 11 | 54 | 0 | Two of the six bugs came with round 109 (a moved number on an error bar, the old sparkline pin in the pane); the others are older and small. |
+| 111 | 6 | 1 low | 6 | 34 | 0 | Three of the bugs and the security item came with rounds 109 and 110; the error bar through its bar's own number is the oldest and most visible. |
+| 112 | 9 | 0 | 7 | 47 | 0 | Two of the nine bugs came with round 111 (the pin a passing second row lost, the search while it is typed) and one was left over from it (error bars in small charts); the others are older and small. |
+| 113 | 7 | 0 | 8 | 59 | 0 | Two of the seven bugs came with round 112 (a panel with an arrow drew shorter bars, a held pin landed on the next chart); the others are older and small. |

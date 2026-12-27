@@ -7,6 +7,7 @@ import { legendRow, type LayoutResult, type LegendEntry } from "./column";
 import { columnPositiveTotal } from "./totals";
 import { maxOf, minOf, pushAll } from "../agg";
 import { checkNodeBudget } from "../node-budget";
+import { segmentHitsBox, tightBox, type Box } from "../collide";
 
 /**
  * Smallest a perimeter name may be drawn before it is dropped instead.
@@ -558,6 +559,29 @@ function seriesPolygonNodes(
   return nodes;
 }
 
+/** A ring's number stands right of the 12 o'clock spoke. Where an outline runs through it there and not on the left, it stands on the left. */
+function clearRingNumbers(nodes: SceneNode[], cx: number): void {
+  const outlines = nodes.flatMap((n) =>
+    n.kind === "polygon" && /^(series-|band-m)/.test(n.name ?? "") ? [n.points] : [],
+  );
+  const struck = (b: Box) =>
+    outlines.some((pts) =>
+      pts.some((p, i) => {
+        const q = pts[(i + 1) % pts.length];
+        return segmentHitsBox(p.x, p.y, q.x, q.y, b);
+      }),
+    );
+  for (const n of nodes) {
+    if (n.kind !== "text" || !/^tick-/.test(n.name ?? "")) continue;
+    const box = tightBox(n);
+    // The digits, without the air over and under them.
+    const ink = { ...box, y: box.y + box.h * 0.2, w: box.w * 0.9, h: box.h * 0.6 };
+    if (!struck(ink) || struck({ ...ink, x: 2 * cx - ink.x - ink.w })) continue;
+    n.x = 2 * cx - n.x - n.w;
+    n.align = "right";
+  }
+}
+
 /**
  * Legend entries: one per series, except in band mode, where the peers collapse
  * into one "Peer range" swatch plus the "us" series. Needed before the web is
@@ -621,6 +645,7 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     const drawIdx = band ? [data.series.length - 1] : data.series.map((_, i) => i);
     for (const n of seriesPolygonNodes(cfg, style, decor, web, min, toRc, drawIdx, nodes.length)) nodes.push(n);
   }
+  clearRingNumbers(nodes, cx);
   pushAll(nodes, radarLegendNodes(cfg, style, web));
 
   const angle = spokeAngle(n);

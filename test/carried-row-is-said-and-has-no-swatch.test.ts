@@ -67,6 +67,16 @@ describe("a row the engine draws as error bars or target marks is said, and offe
     expect(hint().getAttribute("aria-live")).toBeNull();
     expect(hint().getAttribute("role")).toBeNull();
   });
+  it("a second row of a drawn band is said, since the band takes the first", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importConfig(chart("line", ["A", "Band low", "Band high"]));
+    expect(hint().hidden, "a drawn band says nothing").toBe(true);
+    await importConfig(chart("line", ["A", "Band low", "Band high", "Band Low"]));
+    expect(hint().textContent).toBe(
+      'The row "Band Low" is not drawn: the band takes the first row of that name. Rename it to draw it as a series.',
+    );
+  });
   it("kinds that draw such a row as a series say nothing and offer its swatch", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

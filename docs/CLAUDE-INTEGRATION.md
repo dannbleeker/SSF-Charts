@@ -51,6 +51,7 @@ ssf-charts/
 │   ├── render-pptx.mjs # config JSON → .pptx with NATIVE shapes (+ pptx-paint.mjs)
 │   └── render-svg.mjs  # config JSON → SVG previews (scripts/render-batch.mjs)
 ├── lib/ssf-charts.js   # the engine (dist-lib/ssf-charts.js)
+├── LICENSE
 └── examples/charts.json
 ```
 

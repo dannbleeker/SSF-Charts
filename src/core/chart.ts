@@ -18,7 +18,7 @@ import { layoutWaterfall, waterfallChain, waterfallExtent } from "./layout/water
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
 import { layoutLine } from "./layout/line";
-import { BAND_ROW, splitBandRows } from "./layout/line-draw";
+import { BAND_HIGH, BAND_LOW, BAND_ROW, splitBandRows } from "./layout/line-draw";
 import { layoutButterfly } from "./layout/butterfly";
 import { layoutScatter, spreadCap } from "./layout/scatter";
 import { layoutGantt } from "./layout/gantt";
@@ -53,7 +53,8 @@ import {
   logFloor,
 } from "./layout/frame";
 import { settleGrowthCaption } from "./growth-arrow";
-import { barsByCategory, clearTargetGap, targetGapNodes } from "./target-gap";
+import { clearNumbersOfWhiskers } from "./whisker-numbers";
+import { barsByCategory, clearTargetGap, clearTargetTicks, targetGapNodes } from "./target-gap";
 import { arrowShortfall, bandNodes, cagrArrowNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
 import { inkOverZones } from "./zone-ink";
@@ -546,9 +547,11 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
   }
   // The legacy single value line is held to the same rule as the list.
   const legacy: unknown = (out ?? decor).valueLine;
-  if (legacy && typeof legacy === "object" && cleanEntryNumbers("valueLines", legacy) === null) {
+  const line = legacy && typeof legacy === "object" ? cleanEntryNumbers("valueLines", legacy) : legacy;
+  if (line !== legacy) {
     out ??= { ...decor } as Record<string, unknown>;
-    delete out.valueLine;
+    if (line) out.valueLine = line;
+    else delete out.valueLine;
   }
   // A CAGR pair reads left to right however it was written (the reverse pair is
   // the same rate), and it is put that way round HERE, before any category sort,
@@ -560,6 +563,15 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
     out.cagr = { ...c, from: c.to, to: c.from };
   }
   return (out as Partial<Decorations> | undefined) ?? decor;
+}
+
+/** The numbers an entry of each list is placed by. */
+const ENTRY_NUMBERS = { valueLines: ["value"], callouts: ["dx", "dy"], bands: ["from", "to"] } as const;
+
+/** `e` with a number written as text ("50") read as that number, and anything else that is none as null. */
+function spelledNumbers(e: Record<string, unknown>, fields: readonly string[]): Record<string, unknown> {
+  const odd = fields.filter((f) => e[f] != null && typeof e[f] !== "number");
+  return odd.length ? { ...e, ...Object.fromEntries(odd.map((f) => [f, authoredNumber(e[f]) ?? null])) } : e;
 }
 
 /** A number JSON cannot hold: null, NaN or an infinity. `JSON.stringify` turns the last two into null. */
@@ -579,7 +591,7 @@ function isLostNumber(v: unknown): boolean {
  * draw and are dropped. The SAME object comes back when nothing needs changing.
  */
 function cleanEntryNumbers(key: (typeof OBJECT_LIST_DECORATIONS)[number], entry: unknown): object | null {
-  const e = entry as Record<string, unknown>;
+  const e = spelledNumbers(entry as Record<string, unknown>, ENTRY_NUMBERS[key]);
   if (key === "callouts") {
     if (!isLostNumber(e.dx) && !isLostNumber(e.dy)) return e;
     const fixed = { ...e };
@@ -850,6 +862,21 @@ function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<
 }
 
 /**
+ * Did Same scale pin this table of sparklines (`autoMax` marks it), before it left them alone? Nobody chose that scale. With one
+ * series there is no table, and the chart takes part in Same scale as any other. Asked of a config nothing has checked yet.
+ */
+export function pinnedOnTable({ kind, multiples, decorations, scale, data }: ChartConfig): boolean {
+  if (!(multiples && decorations?.sparkline && scale?.max) || !MULTIPLES_KINDS.includes(kind)) return false;
+  if ((scale as { autoMax?: number }).autoMax !== scale.max) return false;
+  const rows: unknown[] = Array.isArray(data?.series) ? data.series : [];
+  const names = rows
+    .slice(0, MAX_SERIES)
+    .filter((s): s is Series => !!s && typeof s === "object")
+    .map((s) => labelText(s.name));
+  return carriedRowRoles(kind, names).filter((role) => role === null).length > 1;
+}
+
+/**
  * Coerce a possibly-malformed ChartConfig into one the layout engine can trust.
  *
  * buildChart is now fed by the Claude skill (arbitrary authored JSON) and by
@@ -879,7 +906,7 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
 
   // Order a reversed manual scale and drop non-finite ends — a NaN or inverted
   // bound reaches niceTicks and blanks the whole value axis.
-  let scale = cfg.scale;
+  let scale = pinnedOnTable(cfg) ? undefined : cfg.scale;
   if (scale) {
     let min = typeof scale.min === "number" && Number.isFinite(scale.min) ? scale.min : undefined;
     let max = typeof scale.max === "number" && Number.isFinite(scale.max) ? scale.max : undefined;
@@ -1100,7 +1127,7 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
   // by the sum of all of them ordered the slices by a quantity nobody could see.
   // A second year left over from a column chart, or the documented `Radius` row
   // for a variable-radius pie, decided the order — always, for the latter — and
-  // "descending" came out A 11% | B 56% | C 33%. Rank by what is drawn.
+  // "descending" came out A 11% | B 56% | C 33%. Rank by what is drawn: of a butterfly without `split`, the first two.
   const roles = carriedRowRoles(
     cfg.kind,
     data.series.map((s) => s.name),
@@ -1108,10 +1135,12 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
   const ranked =
     cfg.kind === "pie" || cfg.kind === "doughnut"
       ? data.series.slice(0, 1)
-      : data.series.filter((_, i) => roles[i] == null);
-  // A Marimekko's columns are as wide as their positive cells, so those rank them.
-  const least = cfg.kind === "mekko" ? 0 : -Infinity;
-  const totals = data.categories.map((_, c) => ranked.reduce((a, s) => a + Math.max(least, s.values[c] ?? 0), 0));
+      : cfg.kind === "butterfly" && cfg.butterfly?.split == null
+        ? data.series.slice(0, 2)
+        : data.series.filter((_, i) => roles[i] == null);
+  // A Marimekko's columns are as wide as their positive cells, so those rank them. A butterfly's negative is a bar of its size.
+  const size = cfg.kind === "mekko" ? (v: number) => Math.max(0, v) : cfg.kind === "butterfly" ? Math.abs : Number;
+  const totals = data.categories.map((_, c) => ranked.reduce((a, s) => a + size(s.values[c] ?? 0), 0));
   const sign = cfg.categorySort === "ascending" ? 1 : -1;
   const order = data.categories.map((_, c) => c).sort((a, b) => sign * (totals[a] - totals[b]));
   const pick = <T>(arr: T[] | undefined) => (arr ? order.map((c) => arr[c]) : undefined);
@@ -1445,12 +1474,43 @@ function panelNumberFormat(cfg: ChartConfig, dataSeries: ChartConfig["data"]["se
   return { ...cfg.numberFormat, autoFrom: maxOf(seen.map(Math.abs), 0) };
 }
 
+/** A small-multiples chart taken apart: its rows, and the grid its panels stand in. */
+interface PanelGrid {
+  /** The whole chart, its categories sorted. */
+  cfg: ChartConfig;
+  style: ChartStyle;
+  dataSeries: ChartConfig["data"]["series"];
+  /** The Error, Target and Band rows, which every panel carries. */
+  carried: ChartConfig["data"]["series"];
+  cols: number;
+  gap: number;
+  titleH: number;
+  panelW: number;
+  panelH: number;
+}
+
 /**
- * Small multiples: one single-series panel per data series, titled by the
- * series name, laid out in a grid and pinned to one shared value scale so
- * panels compare honestly. Null when the config doesn't call for it.
+ * The rows every panel carries, one of each: what several Error rows add up to is worked out here once. 200 of them read
+ * again in each of 56 panels took 20 seconds.
  */
-function buildMultiples(rawCfg: ChartConfig): Scene | null {
+function onceEach(cfg: ChartConfig, rows: ChartConfig["data"]["series"]): ChartConfig["data"]["series"] {
+  // Two Error rows, a Target and the two edges of a band.
+  if (rows.length <= 5) return rows;
+  const row = (name: string, values: (number | null)[]) => ({ name, values });
+  const series = [row("", []), ...rows];
+  const { cfg: rest, errors, targets } = extractErrorRows({ ...cfg, data: { ...cfg.data, series } });
+  // The band is drawn from the first row of each edge.
+  const edge = (name: RegExp) => rest.data.series.find((s) => name.test(s.name.trim()));
+  const edges = [edge(BAND_LOW), edge(BAND_HIGH)].filter((s) => s !== undefined);
+  return [
+    ...(errors ? [row("Error +", errors.plus), row("Error -", errors.minus)] : []),
+    ...(targets ? [row("Target", targets)] : []),
+    ...edges,
+  ];
+}
+
+/** The grid of a chart that is drawn as small multiples; null when the config doesn't call for it or it has no room. */
+function panelGrid(rawCfg: ChartConfig): PanelGrid | null {
   const multiples = rawCfg.multiples;
   if (!multiples || !MULTIPLES_KINDS.includes(rawCfg.kind)) return null;
   // Sort categories ONCE, ranked across the full data, so every panel shares one
@@ -1461,12 +1521,14 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     cfg.kind,
     cfg.data.series.map((s) => s.name),
   );
-  const carried = cfg.data.series.filter((_, i) => roles[i] != null);
+  const carried = onceEach(
+    cfg,
+    cfg.data.series.filter((_, i) => roles[i] != null),
+  );
   const dataSeries = cfg.data.series.filter((_, i) => roles[i] == null);
   if (dataSeries.length < 2) return null;
 
   const style: ChartStyle = resolveStyle(cfg.style);
-  const fs = style.fontSize;
   const n = dataSeries.length;
   // WHOLE columns. A fraction survived `Math.max`/`Math.min` untouched and went
   // into `si % cols`, so columns 2.5 on five series put THREE 186pt panels in
@@ -1477,7 +1539,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   const rows = Math.ceil(n / cols);
   const gap = 10;
   const titleH = titleHeight(cfg, style);
-  const footH = cfg.footnote ? fs * 1.3 : 0;
+  const footH = cfg.footnote ? style.fontSize * 1.3 : 0;
   const panelW = (cfg.width - gap * (cols - 1)) / cols;
   const panelH = (cfg.height - titleH - footH - gap * (rows - 1)) / rows;
   /**
@@ -1510,9 +1572,37 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
    * is what this engine does with every other reservation it cannot pay for.
    */
   if (!(panelW > 0) || !(panelH > 0)) return null;
+  return { cfg, style, dataSeries, carried, cols, gap, titleH, panelW, panelH };
+}
 
+/**
+ * A panel's decorations. A callout or an arrow that names a series belongs to that series' panel alone, and the variance
+ * pair compares two series no panel has; what names none is on every panel. Another panel's arrow still takes its room
+ * here, so that the panels' plots stay equally high; `notHere` names its nodes, to be left out.
+ */
+function panelDecorations(cfg: ChartConfig, dataSeries: ChartConfig["data"]["series"], own: number) {
+  const { callouts, cagr, difference, ...rest } = cfg.decorations ?? {};
+  const drawn = new Set(dataSeries.map((s) => cfg.data.series.indexOf(s)));
+  const ownIndex = cfg.data.series.indexOf(dataSeries[own]);
+  const elsewhere = (o: { series?: number } | undefined) => o?.series !== ownIndex && drawn.has(o?.series ?? -1);
+  const here = <T extends { series?: number }>(o: T): T => (drawn.has(o.series ?? -1) ? { ...o, series: 0 } : o);
+  const decorations: ChartConfig["decorations"] = {
+    ...rest,
+    seriesLabels: false,
+    variance: undefined,
+    callouts: callouts?.filter((c) => !elsewhere(c)).map(here),
+    cagr: cagr && here(cagr),
+    difference: difference && here(difference),
+  };
+  const notHere = [...(elsewhere(cagr) ? ["cagr-"] : []), ...(elsewhere(difference) ? ["diff-"] : [])];
+  return { decorations, notHere };
+}
+
+/** The chart each panel is, one per data series. */
+function panelConfigs(grid: PanelGrid): ChartConfig[] {
+  const { cfg, style, dataSeries, carried, panelW, panelH } = grid;
   const panelFormat = panelNumberFormat(cfg, dataSeries);
-  const panelCfg = (s: (typeof dataSeries)[number], si: number): ChartConfig => ({
+  return dataSeries.map((s, si) => ({
     ...cfg,
     multiples: undefined,
     categorySort: undefined, // already applied above, on the full data
@@ -1527,37 +1617,63 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     width: panelW,
     height: panelH,
     data: { ...cfg.data, series: [{ ...s, color: seriesColor(style, si, s.color) }, ...carried] },
-    decorations: { ...cfg.decorations, seriesLabels: false },
+    decorations: panelDecorations(cfg, dataSeries, si).decorations,
     numberFormat: panelFormat,
-  });
+  }));
+}
 
-  // Per-panel extent that also covers the carried Error whiskers (base ± delta)
-  // and Target rows — `valueExtent` alone treats an error row as a standalone
-  // series, so a whisker or high target could render past the panel edge.
-  const panelExtent = (s: (typeof dataSeries)[number], si: number): ValueExtent | null => {
-    const pcfg = panelCfg(s, si);
-    const { cfg: baseCfg, errors, targets } = extractErrorRows(pcfg);
-    const base = valueExtent(baseCfg);
-    if (!base) return null;
-    let { min, max, logMin } = base;
-    const vals = baseCfg.data.series[0]?.values ?? [];
-    if (errors) {
-      vals.forEach((v, c) => {
-        if (v == null) return;
-        if (errors.plus[c] != null) max = Math.max(max, v + errors.plus[c]!);
-        if (errors.minus[c] != null) min = Math.min(min, v - errors.minus[c]!);
-      });
-    }
-    if (targets) {
-      for (const t of targets)
-        if (t != null) {
-          max = Math.max(max, t);
-          min = Math.min(min, t);
-          if (logMin !== undefined && t > 0) logMin = Math.min(logMin, decadeUnder(t));
-        }
-    }
-    return { min, max, logMin };
+/**
+ * Per-panel extent that also covers the carried Error whiskers (base ± delta)
+ * and Target rows — `valueExtent` alone treats an error row as a standalone
+ * series, so a whisker or high target could render past the panel edge.
+ */
+function panelExtent(panel: ChartConfig): ValueExtent | null {
+  const { cfg: baseCfg, errors, targets } = extractErrorRows(panel);
+  const base = valueExtent(baseCfg);
+  if (!base) return null;
+  let { min, max, logMin } = base;
+  const vals = baseCfg.data.series[0]?.values ?? [];
+  if (errors) {
+    vals.forEach((v, c) => {
+      if (v == null) return;
+      if (errors.plus[c] != null) max = Math.max(max, v + errors.plus[c]!);
+      if (errors.minus[c] != null) min = Math.min(min, v - errors.minus[c]!);
+    });
+  }
+  if (targets) {
+    for (const t of targets)
+      if (t != null) {
+        max = Math.max(max, t);
+        min = Math.min(min, t);
+        if (logMin !== undefined && t > 0) logMin = Math.min(logMin, decadeUnder(t));
+      }
+  }
+  // An end that overflowed is no end: the bars' own stands, as in `widenForAnatomy`.
+  return { min: Number.isFinite(min) ? min : base.min, max: Number.isFinite(max) ? max : base.max, logMin };
+}
+
+/** The range that holds every panel's; a panel with no numbers has none and does not count. Null when no panel has one. */
+function unionExtent(panels: readonly (ValueExtent | null)[]): ValueExtent | null {
+  const exts = panels.filter((e) => e !== null);
+  if (!exts.length) return null;
+  const feet = exts.map((e) => e.logMin).filter((v) => v !== undefined);
+  return {
+    min: minOf(exts.map((e) => e.min)),
+    max: maxOf(exts.map((e) => e.max)),
+    ...(feet.length ? { logMin: minOf(feet) } : {}),
   };
+}
+
+/**
+ * Small multiples: one single-series panel per data series, titled by the
+ * series name, laid out in a grid and pinned to one shared value scale so
+ * panels compare honestly. Null when the config doesn't call for it.
+ */
+function buildMultiples(rawCfg: ChartConfig): Scene | null {
+  const grid = panelGrid(rawCfg);
+  if (!grid) return null;
+  const { cfg, style, dataSeries, cols, gap, titleH, panelW, panelH } = grid;
+  const panels = panelConfigs(grid);
 
   // Shared scale across panels; radar (no valueExtent) pins the global data range.
   //
@@ -1571,7 +1687,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   // The panels with a logarithmic axis share its foot too, a decade each of them would take from its own lowest value.
   let logPanels: { min: number; max?: number } | undefined;
   if (!cfg.decorations?.sparkline && (scale?.min == null || scale?.max == null)) {
-    const exts = dataSeries.map((s, si) => panelExtent(s, si));
+    const exts = panels.map(panelExtent);
     // The fallback range (a radar has no `valueExtent`) is the data's own, not 0..max
     // floored at 1: that clamped any multiples radar of fractions onto a 0..1 web
     // (rings 0.5 / 1.0 for data of 0.2-0.4, against 20 / 40 for the same numbers
@@ -1581,12 +1697,9 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     // value is not clamped onto the centre of its panel as the single radar's was
     // before r1-11.
     const allVals = dataSeries.flatMap((s) => s.values.filter((v): v is number => v != null));
-    const global = exts.every((e) => e != null)
-      ? { min: minOf(exts.map((e) => e!.min)), max: maxOf(exts.map((e) => e!.max)) }
-      : { min: minOf(allVals, 0), max: maxOf(allVals, 0) || 1 };
-    const feet = exts.map((e) => e?.logMin).filter((v): v is number => v !== undefined);
+    const global = unionExtent(exts) ?? { min: minOf(allVals, 0), max: maxOf(allVals, 0) || 1 };
     const max = scale?.max ?? global.max;
-    if (feet.length && scale?.min == null) logPanels = { min: minOf(feet), max };
+    if (global.logMin !== undefined && scale?.min == null) logPanels = { min: global.logMin, max };
     scale = { min: scale?.min ?? global.min, max };
   }
 
@@ -1597,15 +1710,16 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) pushAll(nodes, fitToCanvas([titleN]));
-  dataSeries.forEach((s, si) => {
+  panels.forEach((pcfg, si) => {
     // Built as a build that already holds the panels before it: one panel is a small part of a scene the
     // budget bounds as a whole (750 panels of a 100-series chart was 140,751 nodes before the render layer said no).
-    const pcfg = panelCfg(s, si);
     const own = logPanels && drawsLogAxis(pcfg) ? logPanels : scale;
     const panel = withNodesHeld(nodes.length, () => buildChart({ ...pcfg, scale: own }));
+    const { notHere } = panelDecorations(cfg, dataSeries, si);
+    const kept = notHere.length ? panel.nodes.filter((n) => !notHere.some((p) => n.name?.startsWith(p))) : panel.nodes;
     const dx = (si % cols) * (panelW + gap);
     const dy = titleH + Math.floor(si / cols) * (panelH + gap);
-    pushAll(nodes, fitToCanvas(translateNodes(panel.nodes, dx, dy, `p${si}-`)));
+    pushAll(nodes, fitToCanvas(translateNodes(kept, dx, dy, `p${si}-`)));
     // The panel's own labels and rectangles were not counted while it was built (the canvas passes may still cut
     // them); now they have been, so the count is exact, and a build past the bound stops here and not at the next
     // panel's first category.
@@ -2055,9 +2169,17 @@ function drawBody(
       cfg.width,
       titleInkBottom(cfg, style),
     );
+  if (tidy && targets && (cfg.kind === "stacked" || cfg.kind === "clustered"))
+    clearTargetTicks(
+      nodes,
+      !!cfg.horizontal,
+      style.text,
+      cfg.horizontal ? { from: 0, to: cfg.width } : { from: titleInkBottom(cfg, style), to: cfg.height },
+    );
+  if (tidy && errors && (cfg.kind === "stacked" || cfg.kind === "clustered"))
+    clearNumbersOfWhiskers(nodes, !!cfg.horizontal);
   // A combo's totals off the line that runs through them.
-  if (tidy && cfg.kind === "combo")
-    clearComboLines(nodes, titleInkBottom(cfg, style), cfg.horizontal ? cfg.width : undefined);
+  if (tidy && cfg.kind === "combo") clearComboLines(nodes, cfg.horizontal ? cfg.width : undefined);
   // Footnote line: source citation and/or the "100% = N" note, bottom-left.
   const footParts = footnoteParts(cfg, decor);
   if (footParts.length) {
@@ -2105,8 +2227,12 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // in the layouts below; the SVG and the slide still take their canvas from
   // `cfg.style.background` itself.
   const style: ChartStyle = resolveStyle(cfg.style);
-  // A waterfall's highest gap to a target has its label over it.
-  const gapRoom = cfg.kind === "waterfall" && targets && !cfg.horizontal ? style.fontSize * 0.8 : 0;
+  // A waterfall's highest gap to a target has its label over it, and over that the total's number where its bar is too narrow for
+  // it. A pinned scale (a panel's) leaves no air of its own for the second.
+  const gapRoom =
+    cfg.kind === "waterfall" && targets && !cfg.horizontal
+      ? style.fontSize * (collapsed.scale?.max != null ? 2.2 : 0.8)
+      : 0;
   let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, headroom: gapRoom };
 
   let drawn = drawBody(cfg, style, decor, errors, targets);
@@ -2274,8 +2400,29 @@ export function valueExtent(cfg: ChartConfig): ValueExtent | null {
   // through `buildChart` and threw a TypeError here. `doSameScale` maps this
   // over the deck without a guard, so one such chart aborted the whole
   // Same-Scale operation and nothing was rescaled.
-  const extracted = extractErrorRows(sortCategories(applyPareto(applyGanttLanes(normalizeConfig(cfg)))));
+  const clean = normalizeConfig(cfg);
+  // Small multiples come first, as in `buildChart`: each panel draws one series, so the axis reaches the tallest of them and
+  // not the stack of them all. A radar's panels have no extent, and nor has the chart. A table of sparklines has none either: each
+  // row scales to itself.
+  const grid = panelGrid(clean);
+  if (grid) {
+    if (grid.cfg.decorations?.sparkline) return null;
+    const exts = panelConfigs(grid).map(panelExtent);
+    return unionExtent(exts);
+  }
+  const extracted = extractErrorRows(sortCategories(applyPareto(applyGanttLanes(clean))));
   return drawnExtent(collapseOther(extracted.cfg), extracted.errors, extracted.targets);
+}
+
+/** The chart with the band rows it draws: the one pair of a line's ribbon, and none on an area. */
+function drawnBands(cfg: ChartConfig): ChartConfig {
+  const { data, bandLow, bandHigh } = splitBandRows(cfg.data);
+  if (cfg.kind === "area" || !bandLow || !bandHigh) return { ...cfg, data };
+  const edges = [
+    { name: "Band low", values: bandLow },
+    { name: "Band high", values: bandHigh },
+  ];
+  return { ...cfg, data: { ...data, series: [...data.series, ...edges] } };
 }
 
 /**
@@ -2284,10 +2431,11 @@ export function valueExtent(cfg: ChartConfig): ValueExtent | null {
  * find nothing left to extract and silently widen by zero.
  */
 function drawnExtent(
-  clean: ChartConfig,
+  cfg: ChartConfig,
   errors: { plus: (number | null)[]; minus: (number | null)[] } | null,
   targets: (number | null)[] | null,
 ): ValueExtent | null {
+  const clean = cfg.kind === "area" || cfg.kind === "line" ? drawnBands(cfg) : cfg;
   const base = dataExtent(clean);
   // Nothing finite to report (every end overflowed or is not a number): no extent.
   if (!base || !(Number.isFinite(base.min) || Number.isFinite(base.max))) return null;

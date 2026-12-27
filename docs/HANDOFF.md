@@ -1,11 +1,11 @@
-# Handoff, 2026-12-24
+# Handoff, 2026-12-27
 
 Where the work on SSF Charts stands, how the live tests are run, and what exists only on the computer they were run on. What the product
 does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open in `BACKLOG.md`; this page only points at them.
 
 ## Branch
 
-Rounds 53 to 105 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783 and #784; this page came on #731). Round 106, a bug hunt and security review, comes on `claude/hunt-106`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 112 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790 and #791; this page came on #731). Round 113, a bug hunt and security review, comes on `claude/hunt-113`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -66,7 +66,14 @@ Rounds 53 to 105 and the refactor are on `main` (pull requests #729, #730, #733,
 - **Round 103:** 6 bugs, 2 low security findings (in scripts) and 9 nits, merged in #782. The most visible: a sideways line ran through its own numbers.
 - **Round 104:** 8 bugs, 1 low security finding (in scripts) and 10 nits, merged in #783. The most visible: a scatter's trajectory ran through the names of its own points.
 - **Round 105:** 5 bugs, 1 low security finding and 7 nits, merged in #784. The most visible: a bubble chart's size key printed over the colour ramp's numbers or a quadrant's name.
-- **Round 106:** 5 bugs, no security finding and 9 nits, on `claude/hunt-106`. The most visible: a sideways combo's line name printed over the row totals, after round 105.
+- **Round 106:** 5 bugs, no security finding and 9 nits, merged in #785. The most visible: a sideways combo's line name printed over the row totals, after round 105.
+- **Round 107:** 4 bugs, no security finding and 11 nits, merged in #786. The most visible: in a combo with two or more lines, a number at a low point was struck by its own line.
+- **Round 108:** 10 bugs, 1 low security item and 12 nits, merged in #787. The most visible: a Target mark ran through the number of the bar it crosses.
+- **Round 109:** 5 bugs, no security item and 5 nits, merged in #788. The most visible: in a small combo a line's number stood on its own marker.
+- **Round 110:** 6 bugs, no security item and 11 nits, merged in #789. The most visible: the chart-type search found nothing for "bar", "column" or "donut".
+- **Round 111:** 6 bugs, 1 low security item and 6 nits, merged in #790. The most visible: an error bar ran through the number of its own bar.
+- **Round 112:** 9 bugs, no security item and 7 nits, merged in #791. The most visible: in small multiples a callout for one series stood on every panel.
+- **Round 113:** 7 bugs, no security item and 8 nits, on `claude/hunt-113`. The most visible: in small multiples the panel with a growth arrow drew shorter bars than the others.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

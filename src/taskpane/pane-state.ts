@@ -1,4 +1,4 @@
-import { clampDim, DEFAULT_SIZE, fewFields } from "../core/chart";
+import { clampDim, DEFAULT_SIZE, fewFields, pinnedOnTable } from "../core/chart";
 import { PALETTES } from "../core/style";
 import type { ChartConfig, ChartData, ChartKind, Decorations, Series } from "../core/types";
 import { resolveStyleFile, type DeckStyle, type StylePreference } from "../core/deck-style";
@@ -52,6 +52,8 @@ export interface AppState {
   scaleAutoMin: number | undefined;
   /** The maximum Same scale wrote into the chart (`StoredScale.autoMax`), while the box still holds it. */
   scaleAutoMax: number | undefined;
+  /** The Same scale pin the pane let go of when this sparkline became a table (`dropTablePin`), for when it is one row again. */
+  tablePin?: Pick<AppState, "scaleMin" | "scaleMax" | "scaleAutoMin" | "scaleAutoMax">;
   breakFrom: string;
   breakTo: string;
   decimals: string; // "auto" | "0" | "1" | "2"
@@ -310,6 +312,10 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
       else delete waterfall.totalIndices;
     }
   }
+  // A pin the drawing leaves out is not one to show, or to write back.
+  const scale = pinnedOnTable(cfg)
+    ? undefined
+    : (cfg.scale as (ChartConfig["scale"] & { autoMin?: number; autoMax?: number }) | undefined);
   return {
     // A config with no kind is drawn as a stacked column (`layoutColumns`): the pane shows, offers and exports it as one.
     kind: cfg.kind ?? "stacked",
@@ -323,10 +329,12 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
     width: clampDim(cfg.width, DEFAULT_SIZE.width),
     height: clampDim(cfg.height, DEFAULT_SIZE.height),
     segmentOrder: cfg.segmentOrder ?? "sheet",
-    scaleMin: finiteText(cfg.scale?.min),
-    scaleMax: finiteText(cfg.scale?.max),
-    scaleAutoMin: (cfg.scale as { autoMin?: number } | undefined)?.autoMin,
-    scaleAutoMax: (cfg.scale as { autoMax?: number } | undefined)?.autoMax,
+    scaleMin: finiteText(scale?.min),
+    scaleMax: finiteText(scale?.max),
+    scaleAutoMin: scale?.autoMin,
+    scaleAutoMax: scale?.autoMax,
+    // Written out: this is copied over the state, and another chart's held pin would stay in it.
+    tablePin: undefined,
     // A partial break ({from: 100}) must not print "undefined"/"null" into the box.
     breakFrom: finiteText(cfg.axisBreak?.from),
     breakTo: finiteText(cfg.axisBreak?.to),

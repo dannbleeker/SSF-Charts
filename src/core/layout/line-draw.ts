@@ -71,8 +71,8 @@ export function slabSteps(spanPx: number, stepped?: "before" | "after" | "center
 }
 
 // Band low/high rows shade an uncertainty ribbon instead of drawing lines.
-const BAND_LOW = /^band\s*low$/i;
-const BAND_HIGH = /^band\s*high$/i;
+export const BAND_LOW = /^band\s*low$/i;
+export const BAND_HIGH = /^band\s*high$/i;
 /** Either bound of a value band. */
 export const BAND_ROW = /^band\s*(low|high)$/i;
 const isBandRow = (s: Series) => BAND_LOW.test(s.name.trim()) || BAND_HIGH.test(s.name.trim());
@@ -87,8 +87,8 @@ const isBandRow = (s: Series) => BAND_LOW.test(s.name.trim()) || BAND_HIGH.test(
  * their own legend chips and no ribbon, which is neither what the reference
  * documents nor what the same config renders upright.
  *
- * Returns the input untouched when there is no band row, so the ordinary chart
- * is byte-identical.
+ * One edge alone draws nothing, so it is taken out and not returned. The input comes back untouched when there is no band row, so
+ * the ordinary chart is byte-identical.
  */
 export function splitBandRows(raw: ChartData): {
   data: ChartData;
@@ -98,7 +98,8 @@ export function splitBandRows(raw: ChartData): {
   const bandLow = raw.series.find((s) => BAND_LOW.test(s.name.trim()))?.values;
   const bandHigh = raw.series.find((s) => BAND_HIGH.test(s.name.trim()))?.values;
   if (!bandLow && !bandHigh) return { data: raw };
-  return { data: { ...raw, series: raw.series.filter((s) => !isBandRow(s)) }, bandLow, bandHigh };
+  const data = { ...raw, series: raw.series.filter((s) => !isBandRow(s)) };
+  return bandLow && bandHigh ? { data, bandLow, bandHigh } : { data };
 }
 
 /**
@@ -237,7 +238,7 @@ export interface LineShape {
   drawn: ChartConfig;
   n: number;
   area: boolean;
-  /** Every plotted value, band rows included. */
+  /** Every plotted value, the two edges of a drawn band included. */
   all: number[];
   /** Per-category positive and negative stack totals (an area stacks). */
   stackedPos: number[];

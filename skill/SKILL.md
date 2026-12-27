@@ -45,7 +45,7 @@ run exits 1. A chart that draws no mark, only its title and frame (an all-zero o
 its error slide says "nothing was drawn" and names the chart (a scatter or bubble chart with no rows named X and Y says so).
 A `kind` the engine does not know ("bar", "donut", "Waterfall" with a capital, a typo) or a config with no `kind` is bad in the same way: it is
 never drawn as a different chart. The error names the chart, the nearest kind (did you mean "clustered"?) and the known kinds;
-the words written most are understood ("bar chart", "column chart" and "histogram" name `clustered`, "stacked bar" names `stacked` with
+the words written most get the right kind named in that error, and are still refused ("bar chart", "column chart" and "histogram" name `clustered`, "stacked bar" names `stacked` with
 `"horizontal": true`, "pareto" names `clustered` with `"pareto": true`, "pie chart", "donut chart", "scatter plot", "marimekko", "spider" and "candle" name their kinds).
 **Values the engine cannot read are blank cells.** A value is a number, or a string that spells one plainly (`"10"`, `"2.5"`, `"1e2"`);
 `"35%"`, `"1,234"`, `"€5"`, an object, a series that is a string and `values` that is no list are blank, and a blank cell draws nothing.
@@ -129,7 +129,7 @@ drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing
 | Full distribution per category (not just quartiles) | `violin` (raw samples per column, mirrored density) |
 | Financial OHLC / price action | `candlestick` (`Open`/`High`/`Low`/`Close` rows) |
 | Share with a long tail ("top 3 + the rest in detail") | `pie` + `pie.breakout: [indices]` (bar-of-pie) |
-| Same chart repeated per series ("one panel per region") | any column/line/area/waterfall/radar kind + `multiples: {}` (shared scale) |
+| Same chart repeated per series ("one panel per region") | stacked, clustered, line, area, waterfall or radar + `multiples: {}` (shared scale) |
 | Before/after comparison of a few series | `line` + `decorations.slope: true` (slope chart: end rails, labels both ends) |
 | Trend over time | `line` (date categories space proportionally) or `stacked100`-style share via `area` |
 | Rates that hold then jump (policy rate, tiers) | `line`/`area` + `decorations.stepped: "after"` (staircase) |

@@ -257,12 +257,12 @@ export interface Decorations {
   valueAxis: boolean | "datamarks";
   /**
    * Tick placement for datamark axes: "nice" round values (default) or
-   * "data" — ticks at the actual data min/max (Tufte's range frame).
+   * "data" — ticks at the two ends of the scale only (Tufte's range frame, where the scale is the data's own range).
    */
   tickMode?: "nice" | "data";
   /** Radar: gridline web shape (default "polygon", business style). */
   gridShape?: "polygon" | "circle";
-  /** Radar: series fill opacity (default 0.18; 0.25 for a single series). */
+  /** Radar: series fill opacity (default 0.18; 0.25 for a single series, 0.55 stacked). */
   fillOpacity?: number;
   gridlines: boolean;
   /**
@@ -479,8 +479,8 @@ export interface ChartConfig {
   data: ChartData;
   /**
    * Rotate column charts into bar charts (think-cell's rotation handle).
-   * Applies to stacked/clustered/100%; decorations that assume a vertical
-   * value axis are skipped in horizontal orientation.
+   * Applies to stacked, clustered, 100%, waterfall, mekko, line, area, combo and boxplot; decorations that
+   * assume a vertical value axis are skipped in horizontal orientation.
    */
   horizontal?: boolean;
   /**
@@ -495,7 +495,7 @@ export interface ChartConfig {
   segmentOrder?: "sheet" | "reverse" | "ascending" | "descending";
   /**
    * Sort categories by column total (think-cell's category sorting).
-   * Column/Mekko/pie families only — order is meaningful for waterfall/Gantt.
+   * Column/Mekko/pie families and butterfly only — order is meaningful for waterfall/Gantt.
    */
   categorySort?: "ascending" | "descending";
   /**
@@ -564,7 +564,9 @@ export interface ChartConfig {
    * Small multiples: split a multi-series chart into a grid of
    * single-series panels titled by series name, sharing one value scale
    * (stacked/clustered/line/area/waterfall/radar). Special rows (Error,
-   * Target, Band low/high) are carried into every panel.
+   * Target, Band low/high) are carried into every panel. A callout or an
+   * arrow that names a `series` is drawn on that series' panel only, one that
+   * names none on every panel, and `variance` on none.
    */
   multiples?: { columns?: number };
   /**
@@ -640,7 +642,7 @@ export interface ChartConfig {
     /**
      * Hierarchical row clustering: reorder the rows by average-linkage
      * similarity and draw a dendrogram in a left gutter, so similar rows sit
-     * together. Needs ≥3 rows.
+     * together. Needs 3 to 64 rows and at least 2 columns.
      */
     cluster?: boolean;
   };

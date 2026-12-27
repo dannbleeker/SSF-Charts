@@ -17,11 +17,20 @@ const spot = (x: number, y: number): Box => ({ x: x - 0.5, y: y - 0.5, w: 1, h: 
 const spotsIn = (b: Box): Box[] =>
   [0.5, 0.2, 0.8].flatMap((fx) => [0.5, 0.3, 0.7].map((fy) => spot(b.x + b.w * fx, b.y + b.h * fy)));
 
-/** The same along a line, close enough that one of them falls between two bars it passes. */
-const spotsAlong = (l: LineNode): Box[] =>
-  [0.5, 0.05, 0.95, 0.15, 0.25, 0.35, 0.65, 0.75, 0.85].map((t) =>
-    spot(l.x1 + (l.x2 - l.x1) * t, l.y1 + (l.y2 - l.y1) * t),
+/** Half a line's stroke, and never less than half a spot. */
+const halfStroke = (l: LineNode) => Math.max(0.5, (l.strokeWidth ?? 1) / 2);
+
+/**
+ * The same along both sides of a line, close enough that one of them falls between two bars it passes. Both sides, since one
+ * on the very edge of a band lies half on it.
+ */
+const spotsAlong = (l: LineNode): Box[] => {
+  const [dx, dy] = [l.x2 - l.x1, l.y2 - l.y1];
+  const off = halfStroke(l) / (Math.hypot(dx, dy) || 1);
+  return [0.5, 0.05, 0.95, 0.15, 0.25, 0.35, 0.65, 0.75, 0.85].flatMap((t) =>
+    [-off, off].map((k) => spot(l.x1 + dx * t - dy * k, l.y1 + dy * t + dx * k)),
   );
+};
 
 /** What a node over a zone paints and in which colour: a text, a value line, a target mark, a growth or difference arrow. */
 function inked(n: SceneNode): { box: Box; spots: () => Box[]; color: string; set: (c: string) => void } | undefined {
@@ -35,7 +44,13 @@ function inked(n: SceneNode): { box: Box; spots: () => Box[]; color: string; set
   }
   if (n.kind !== "line" || !/^((target|value-line)-\d+|(cagr|diff)-line|diff-level(-to)?)$/.test(n.name ?? ""))
     return undefined;
-  const box = { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) };
+  const r = halfStroke(n);
+  const box = {
+    x: Math.min(n.x1, n.x2) - r,
+    y: Math.min(n.y1, n.y2) - r,
+    w: Math.abs(n.x2 - n.x1) + 2 * r,
+    h: Math.abs(n.y2 - n.y1) + 2 * r,
+  };
   return { box, spots: () => spotsAlong(n), color: n.stroke, set: (c) => (n.stroke = c) };
 }
 
@@ -66,7 +81,10 @@ export function inkOverZones(nodes: readonly SceneNode[], style: ChartStyle): vo
     if (!under.length && ink.color !== style.negative) return;
     const grounds = new Set<string>();
     for (const spot of ink.spots()) {
-      const zone = under.filter((z) => overlaps(spot, z.rect)).pop();
+      // The last drawn is the one on top.
+      let top = under.length - 1;
+      while (top >= 0 && !overlaps(spot, under[top].rect)) top--;
+      const zone = top < 0 ? undefined : under[top];
       const ground = zone ? flatOver(zone.rect.fill, style.background) : canvas;
       if (!grounds.has(ground) && !marked(spot, zone?.at ?? -1, at)) grounds.add(ground);
     }
@@ -74,6 +92,7 @@ export function inkOverZones(nodes: readonly SceneNode[], style: ChartStyle): vo
     if (reads(ink.color)) return;
     const [first] = grounds;
     const picked = inkOnCanvas(style.text, first, contrastInk(first));
-    ink.set(reads(picked) || !reads(MID) ? picked : MID);
+    // On a mid-grey slide neither the first ground's ink nor the grey between reads: black or white may.
+    ink.set([picked, MID, "#ffffff", "#000000"].find(reads) ?? picked);
   });
 }

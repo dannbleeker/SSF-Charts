@@ -150,3 +150,71 @@ describe("the pane's note after Same scale", () => {
     expect(note()).toBe("Same scale applied to 2 charts (max 80).");
   });
 });
+
+describe("a table of sparklines that an older Same scale pinned", () => {
+  const table = (scale?: unknown) =>
+    chart([10, 20, 15], stored(scale ?? null) ?? undefined, "line", {
+      multiples: { columns: 1 },
+      decorations: { sparkline: true },
+      data: {
+        categories: ["a", "b"],
+        series: [
+          { name: "A", values: [10, 20] },
+          { name: "B", values: [3, 4] },
+        ],
+      },
+    });
+  it("comes into the pane without that scale, which it is not drawn with", () => {
+    Object.assign(state, stateFromConfig(table({ min: 0, max: 120, autoMin: 0, autoMax: 120 })));
+    expect([state.scaleMin, state.scaleMax]).toEqual(["", ""]);
+    expect(currentConfig().scale).toBeUndefined();
+  });
+  it("is let go of when a pinned sparkline gets a second row and becomes a table", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { drawPreview } = await import("../src/taskpane/preview");
+    const pane = await import("../src/taskpane/pane-state");
+    const one = table({ min: 0, max: 120, autoMin: 0, autoMax: 120 });
+    one.data.series.pop();
+    Object.assign(pane.state, pane.stateFromConfig(one));
+    drawPreview();
+    expect(pane.state.scaleMax).toBe("120");
+    pane.state.sheet.cells.push(["B", "3", "4"]);
+    drawPreview();
+    expect([pane.state.scaleMin, pane.state.scaleMax]).toEqual(["", ""]);
+    expect(pane.currentConfig().scale).toBeUndefined();
+    // The row goes away again (undone, or it was a target row half typed): the pin is back.
+    pane.state.sheet.cells.pop();
+    drawPreview();
+    expect(pane.currentConfig().scale).toEqual({ min: 0, max: 120, autoMin: 0, autoMax: 120 });
+    // But not over a scale the user set meanwhile, nor after it.
+    pane.state.sheet.cells.push(["B", "3", "4"]);
+    drawPreview();
+    pane.state.scaleMax = "50";
+    drawPreview();
+    pane.state.scaleMax = "";
+    pane.state.sheet.cells.pop();
+    drawPreview();
+    expect(pane.currentConfig().scale).toBeUndefined();
+  });
+  it("is not given to the next chart the pane opens", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { drawPreview } = await import("../src/taskpane/preview");
+    const { applyConfig } = await import("../src/taskpane/apply-config");
+    const pane = await import("../src/taskpane/pane-state");
+    const one = table({ min: 0, max: 120, autoMin: 0, autoMax: 120 });
+    one.data.series.pop();
+    applyConfig(one, null);
+    pane.state.sheet.cells.push(["B", "3", "4"]);
+    drawPreview();
+    expect(pane.state.tablePin).toBeDefined();
+    applyConfig(chart([10, 20, 15], undefined, "clustered"), null);
+    drawPreview();
+    expect(pane.currentConfig().scale).toBeUndefined();
+  });
+  it("CONTROL: a scale the user typed stays", () => {
+    Object.assign(state, stateFromConfig(table({ min: 0, max: 120 })));
+    expect([state.scaleMin, state.scaleMax]).toEqual(["0", "120"]);
+  });
+});

@@ -11,6 +11,7 @@ import { comboOverlay, drawComboLine } from "./combo-overlay";
 import { clearSegmentLabelsOfMarks, separatePointLabels, separateSidewaysLabels } from "./line-labels";
 import { standingTexts } from "../collide";
 import { applyGutterSpread, settleSidewaysNames } from "./combo-names";
+import { settleDipNumbers } from "./combo-dips";
 import type { LayoutResult } from "./column";
 import { pushAll } from "../agg";
 
@@ -118,6 +119,7 @@ export function layoutCombo(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     for (const n of nodes)
       if (n.kind === "text" && n.name?.startsWith("combo-label-")) marks.set(n.name, n.y + n.fontSize * 1.65);
     separatePointLabels(nodes, marks, style.fontSize, anchors.plot.y + anchors.plot.h, standingTexts(nodes));
+    settleDipNumbers(nodes, style.background, anchors.plot.y + anchors.plot.h);
   }
   /**
    * ONE SPREAD OVER THE WHOLE GUTTER, replacing the column-only one.

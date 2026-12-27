@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellText } from "../src/excel/cell-text";
+import { cellText, misreadDateFormats } from "../src/excel/cell-text";
 
 /**
  * A header that shows day and hour ("1/5/2026 10:30") reads as another day than the cell holds, so the ISO day stood in for it,
@@ -41,5 +41,27 @@ describe("a date header with a time of day", () => {
 
   it("is the text shown where that names the day", () => {
     expect(label(46037.4375, "1/15/2026 10:30")).toBe("1/15/2026 10:30");
+  });
+});
+
+describe("a row of day-first date headers", () => {
+  const cells = [10, 11, 12, 13, 14].map((day) => ({
+    value: 46022 + day,
+    format: "dd-mm-yyyy",
+    shown: `${day}-01-2026`,
+  }));
+  it("has one spelling: every date is ISO as soon as one would be read as another day", () => {
+    const misread = misreadDateFormats(cells, false);
+    expect(cells.map((c) => cellText(c.value, c.format, c.shown, { label: true, date1904: false, misread }))).toEqual([
+      "2026-01-10",
+      "2026-01-11",
+      "2026-01-12",
+      "2026-01-13",
+      "2026-01-14",
+    ]);
+  });
+  it("CONTROL: dates that all read as they are shown stay as shown", () => {
+    expect(misreadDateFormats(cells.slice(3), false).size).toBe(0);
+    expect(misreadDateFormats([{ value: 46022, format: "mmm-yy", shown: "Dec-25" }], false).size).toBe(0);
   });
 });

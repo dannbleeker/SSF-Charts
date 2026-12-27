@@ -1629,7 +1629,7 @@ from 24 to 24`), but the cost is not the self-test's. The auto-picture fallback
     `ShapeCollection.getItem(key: string)` is documented in the office-js
     typings as _"Gets a shape using its unique ID"_, `@param key The ID of the
 shape` — ID only, on both the slide's collection and `ShapeScopedCollection`.
-    The `docs/powerpoint/shapes.md` article shows `slide.shapes.getItem("StatusCard")`
+    Microsoft's `powerpoint/shapes.md` article shows `slide.shapes.getItem("StatusCard")`
     and reads as a name lookup, which is what makes this worth a line: the
     ARTICLE is the misleading source and the typings are the authority. Read
     `node_modules/@types/office-js` before building on a docs example.

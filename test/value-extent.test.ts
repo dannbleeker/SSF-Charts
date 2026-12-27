@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SIZE, buildChart, valueExtent } from "../src/core/chart";
+import { DEFAULT_SIZE, buildChart, valueExtent, pinnedOnTable } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import { alphaOf } from "../src/core/color";
 import { textWidth } from "../src/core/scene";
@@ -994,4 +994,166 @@ describe("smooth and fillBetween, sideways", () => {
       expect(horizontal ? alongY > alongX : alongX > alongY, "the band marched along the wrong axis").toBe(true);
     }
   });
+});
+
+describe("small multiples share the scale their panels are drawn on", () => {
+  const cfg = (kind: string, extra = {}): ChartConfig =>
+    ({
+      kind,
+      width: 480,
+      height: 300,
+      multiples: {},
+      data: {
+        categories: ["A", "B", "C"],
+        series: [
+          { name: "One", values: [40, 50, 60] },
+          { name: "Two", values: [30, 40, 50] },
+          { name: "Three", values: [20, 30, 40] },
+        ],
+      },
+      ...extra,
+    }) as ChartConfig;
+
+  it("reaches the tallest panel, not the stack of them all", () => {
+    for (const kind of ["stacked", "area", "clustered", "line"])
+      expect([kind, valueExtent(cfg(kind))]).toEqual([kind, { min: 0, max: 60 }]);
+    // Panels come before a Pareto, as they do in the drawing.
+    expect(valueExtent(cfg("stacked", { pareto: true }))).toEqual({ min: 0, max: 60 });
+  });
+
+  it("has none for a radar's panels, and the whole chart's where there is no grid", () => {
+    expect(valueExtent(cfg("radar"))).toBeNull();
+    expect(valueExtent(cfg("stacked", { multiples: undefined }))?.max).toBe(150);
+  });
+
+  it("covers what a panel's Error and Target rows draw", () => {
+    const c = cfg("stacked");
+    c.data.series.push({ name: "Target", values: [90, 10, 10] });
+    expect(valueExtent(c)?.max).toBe(90);
+  });
+});
+
+describe("small multiples with a panel that holds no numbers", () => {
+  const blank = { name: "West", values: [null, null, null] };
+  const chart = (kind: string, extra: object[], ...rest: object[]) =>
+    ({
+      kind,
+      width: 560,
+      height: 300,
+      multiples: { columns: 2 },
+      data: {
+        categories: ["Start", "Up", "End"],
+        series: [{ name: "North", values: [100, 50, 30] }, { name: "South", values: [80, 60, 20] }, ...extra, ...rest],
+      },
+    }) as unknown as ChartConfig;
+
+  it.each(["waterfall", "clustered", "stacked", "line"])("%s: the panel does not change the others' scale", (kind) => {
+    const target = { name: "Target", values: [300, null, null] };
+    expect(valueExtent(chart(kind, [blank], target))).toEqual(valueExtent(chart(kind, [], target)));
+    const tops = (cfg: ChartConfig) =>
+      buildChart(cfg)
+        .nodes.filter((n) => /^p0-(bar|seg|marker)-/.test(n.name ?? ""))
+        .map((n) => (n.kind === "rect" ? n.y : 0));
+    const full = tops(chart(kind, [{ name: "West", values: [1, 1, 1] }], target));
+    expect(tops(chart(kind, [blank], target))).toEqual(full);
+    expect(full.length).toBeGreaterThan(0);
+  });
+
+  it("an overflowing whisker leaves the extent finite", () => {
+    const cfg = chart("clustered", [], { name: "Error", values: [1.7e308, 1, 1] });
+    cfg.data.series[0].values[0] = 1.7e308;
+    const extent = valueExtent(cfg)!;
+    expect(Number.isFinite(extent.max) && Number.isFinite(extent.min)).toBe(true);
+  });
+});
+
+it("a table of sparklines Same scale pinned before it left them alone is drawn with each row on its own scale", () => {
+  const chart = (scale?: object) =>
+    buildChart({
+      kind: "line",
+      width: 480,
+      height: 240,
+      multiples: { columns: 1 },
+      decorations: { sparkline: true },
+      ...(scale ? { scale } : {}),
+      data: {
+        categories: ["Q1", "Q2", "Q3"],
+        series: [
+          { name: "Signups", values: [40, 60, 90] },
+          { name: "Churn", values: [2, 3, 1] },
+        ],
+      },
+    } as unknown as ChartConfig).nodes;
+  expect(chart({ min: 0, max: 120, autoMax: 120 })).toEqual(chart());
+  // One the author typed is theirs.
+  expect(chart({ min: 0, max: 120 })).not.toEqual(chart());
+  expect(chart({ min: 0 })).not.toEqual(chart());
+});
+
+describe("a line chart's band rows on its axis", () => {
+  const line = (...series: [string, number[]][]) =>
+    ({
+      kind: "line",
+      width: 480,
+      height: 300,
+      data: { categories: ["a", "b", "c"], series: series.map(([name, values]) => ({ name, values })) },
+    }) as unknown as ChartConfig;
+  const a: [string, number[]] = ["A", [50, 52, 51]];
+  const error: [string, number[]] = ["Error", [100, 100, 100]];
+  const low: [string, number[]] = ["Band low", [10, 10, 10]];
+  const high: [string, number[]] = ["Band high", [90, 90, 90]];
+
+  it("written before the first line, leave the whiskers on the line and inside the plot", () => {
+    expect(valueExtent(line(low, high, a, error))).toEqual(valueExtent(line(a, error, low, high)));
+    const top = Math.min(
+      ...buildChart(line(low, high, a, error))
+        .nodes.filter((n): n is LineNode => n.kind === "line" && /^error-/.test(n.name ?? ""))
+        .map((n) => Math.min(n.y1, n.y2)),
+    );
+    expect(top).toBeGreaterThanOrEqual(0);
+  });
+
+  it("one edge alone, which draws nothing, does not stretch it", () => {
+    const plain = line(a, ["B", [12, 18, 16]]);
+    for (const lone of [
+      ["Band low", [-500, -500, -500]] as [string, number[]],
+      ["Band high", [900, 900, 900]] as [string, number[]],
+    ]) {
+      const cfg = line(a, ["B", [12, 18, 16]], lone);
+      expect(valueExtent(cfg)).toEqual(valueExtent(plain));
+      expect(buildChart(cfg).nodes).toEqual(buildChart(plain).nodes);
+    }
+  });
+});
+
+describe("a chart set up as a table of sparklines that has one series left", () => {
+  it("is no table, and is drawn on the scale Same scale gave it", () => {
+    const one = {
+      kind: "line",
+      width: 300,
+      height: 60,
+      multiples: {},
+      decorations: { sparkline: true },
+      data: { categories: ["a", "b", "c"], series: [{ name: "A", values: [10, 12, 11] }] },
+    } as unknown as ChartConfig;
+    expect(valueExtent(one)).not.toBeNull();
+    const pin = { min: 0, max: 100 };
+    const pinned = { ...one, scale: { ...pin, autoMin: 0, autoMax: 100 } } as ChartConfig;
+    expect(buildChart(pinned).nodes).toEqual(buildChart({ ...one, scale: pin }).nodes);
+    expect(buildChart(pinned).nodes).not.toEqual(buildChart(one).nodes);
+  });
+});
+
+it("a pinned table of sparklines with far too many series is read as fast as any other", () => {
+  const many = {
+    kind: "line",
+    multiples: {},
+    decorations: { sparkline: true },
+    scale: { max: 5, autoMax: 5 },
+    data: { categories: ["a"], series: Array.from({ length: 60_000 }, (_, i) => ({ name: `s${i}`, values: [1] })) },
+  } as unknown as ChartConfig;
+  const start = performance.now();
+  expect(pinnedOnTable(many)).toBe(true);
+  // Three seconds and more while every series was looked at.
+  expect(performance.now() - start).toBeLessThan(500);
 });

@@ -173,7 +173,7 @@ neutral place to ask a question: this host treats it differently from the slides
 the product actually runs on, and the sheet has been the project's main source of
 "what this host does".
 
-**Four conclusions were reversed in one day** by re-asking on a real slide with
+**Four answers were settled in one day, and three came back different,** by re-asking on a real slide with
 `scripts/experiment.mjs`:
 
 | the sheet says | on a real slide |
@@ -207,7 +207,7 @@ host gave both.
 
     shape-proxy-survives-one-sync unreadable   id-through-aged-slide-handle-reads: yes, 18/18
 
-Six of the sheet's weak answers have now been measured on a real slide and six
+Six of the sheet's weak answers have now been measured on a real slide and five
 came back different. The one above is contradicted by a green claim rather than
 by a re-ask, which is weaker evidence but points the same way.
 

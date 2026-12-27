@@ -191,10 +191,10 @@ export const EN = {
     "The selection is not an SSF chart — select an inserted chart group first.",
   "{n} charts are selected — select one chart and try again. Nothing was changed.":
     "{n} charts are selected — select one chart and try again. Nothing was changed.",
-  "Same scale needs at least two value-axis charts in the deck.":
-    "Same scale needs at least two value-axis charts in the deck.",
-  "Same scale needs at least two value-axis charts among the selected.":
-    "Same scale needs at least two value-axis charts among the selected.",
+  "Same scale needs at least two charts in the deck that can share an axis.":
+    "Same scale needs at least two charts in the deck that can share an axis.",
+  "Same scale needs at least two charts among the selected that can share an axis.":
+    "Same scale needs at least two charts among the selected that can share an axis.",
   "Select two or more charts (Ctrl-click), then apply Same scale.":
     "Select two or more charts (Ctrl-click), then apply Same scale.",
   "Couldn't encode the PNG on this browser.": "Couldn't encode the PNG on this browser.",
@@ -624,10 +624,10 @@ export const EN = {
     "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
   "Skipped 1 chart it could not read — {which}.": "Skipped 1 chart it could not read — {which}.",
   "Skipped {n} charts it could not read — {which}.": "Skipped {n} charts it could not read — {which}.",
-  "1 chart keeps its own scale: a combo, Pareto, violin or candlestick chart takes no part in Same scale.":
-    "1 chart keeps its own scale: a combo, Pareto, violin or candlestick chart takes no part in Same scale.",
-  "{n} charts keep their own scale: combo, Pareto, violin and candlestick charts take no part in Same scale.":
-    "{n} charts keep their own scale: combo, Pareto, violin and candlestick charts take no part in Same scale.",
+  "1 chart keeps its own scale: a combo, Pareto, radar, violin or candlestick chart, or a table of sparklines, takes no part in Same scale.":
+    "1 chart keeps its own scale: a combo, Pareto, radar, violin or candlestick chart, or a table of sparklines, takes no part in Same scale.",
+  "{n} charts keep their own scale: combo, Pareto, radar, violin and candlestick charts, and tables of sparklines, take no part in Same scale.":
+    "{n} charts keep their own scale: combo, Pareto, radar, violin and candlestick charts, and tables of sparklines, take no part in Same scale.",
   "Skipped 1 chart it could not draw — {which}.": "Skipped 1 chart it could not draw — {which}.",
   "Skipped {n} charts it could not draw — {which}.": "Skipped {n} charts it could not draw — {which}.",
   "an unreadable chart": "an unreadable chart",
@@ -681,6 +681,8 @@ export const EN = {
     'The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.',
   'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.':
     'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.',
+  'The row "{name}" is not drawn: the band takes the first row of that name. Rename it to draw it as a series.':
+    'The row "{name}" is not drawn: the band takes the first row of that name. Rename it to draw it as a series.',
   'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.':
     'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.',
   "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane.":

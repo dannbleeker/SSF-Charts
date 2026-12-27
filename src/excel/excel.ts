@@ -22,6 +22,7 @@ import {
   isPercentFormat,
   keepVisible,
   leadingBlank,
+  misreadDateFormats,
   readEuropeanText,
   thousandsHidden,
   trimBlankEdges,
@@ -179,13 +180,31 @@ function rangeToConfig(
   // Each cell's text is decided in `cellText` (dates, percents, labels); what
   // is left to settle here is the shape. A selection larger than its data
   // leaves blank edges that would become empty categories, so they are trimmed.
+  const labelAt = (r: number, c: number) => ({
+    value: sel.values[r]?.[c],
+    format: sel.numberFormat?.[r]?.[c],
+    shown: sel.text?.[r]?.[c],
+  });
+  const headRow = misreadDateFormats(
+    (sel.values[0] ?? []).slice(1).map((_, c) => labelAt(0, c + 1)),
+    sel.date1904,
+  );
+  const headColumn = misreadDateFormats(
+    sel.values.slice(1).map((_, r) => labelAt(r + 1, 0)),
+    sel.date1904,
+  );
   const cells = trimBlankEdges(
     readEuropeanText(
       sel.values,
       sel.values.map((row, r) =>
         row.map((v, c) => {
           const label = r === 0 || c === 0;
-          const text = cellText(v, sel.numberFormat?.[r]?.[c], sel.text?.[r]?.[c], { label, date1904: sel.date1904 });
+          const misread = r === 0 ? headRow : headColumn;
+          const text = cellText(v, sel.numberFormat?.[r]?.[c], sel.text?.[r]?.[c], {
+            label,
+            date1904: sel.date1904,
+            misread,
+          });
           // A label is held to what the engine keeps of one: =REPT("x",32767) is a legal cell, and 500
           // of them are 16 MB of JSON the pane would hand over only to have the engine cut them.
           return label ? capText(text) : text;

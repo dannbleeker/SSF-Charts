@@ -81,7 +81,8 @@ describe("triage.mjs", () => {
     const bare = run("triage.mjs", file("bare.json", JSON.stringify({ build: "x" })));
     expect(none.status).toBe(2);
     expect(bare.status).toBe(2);
-    expect(bare.stderr).toBe(none.stderr);
+    expect(bare.stderr.endsWith(none.stderr)).toBe(true);
+    expect(bare.stderr).toContain("nothing to report");
   });
 
   it("says there is nothing to compare for a log with no run joined to a deck, exit 2", () => {

@@ -612,7 +612,10 @@ function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plo
 /** How a tick and a span are written: calendar tiers on a calendar, the axis number format otherwise. */
 function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
   const { dates, years, quarters, weeks, ticks } = span;
-  const fmt = resolveAxisFormat(ticks, cfg.numberFormat);
+  const auto = resolveAxisFormat(ticks, cfg.numberFormat);
+  // Plain years (2024 to 2027) are no quantities: "2,024" names none.
+  const yearly = !dates && ticks.every((t) => t >= 1800 && t <= 2200);
+  const fmt = yearly ? { ...auto, grouping: false } : auto;
   // `before` is the tick whose name stands to the left of this one: a month says its year where that changes.
   const tickLabel = (t: number, before?: number) => {
     if (!dates) return formatNumber(t, fmt);

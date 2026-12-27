@@ -21,4 +21,8 @@ describe("a hex without its #", () => {
     expect(alphaOf(c)).toBeCloseTo(coreAlpha(c), 5);
     expect(alphaOf(c)).toBeLessThan(1);
   });
+
+  it.each(["12#3456", "a#bc", "##abc"])("is unreadable with a # anywhere but at its start (%s)", (c) => {
+    expect(hexOr(c, "ffffff")).toBe("ffffff");
+  });
 });

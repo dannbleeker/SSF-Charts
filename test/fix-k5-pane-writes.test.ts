@@ -548,7 +548,7 @@ describe("Same scale (deck) leaves out a chart whose config cannot be built and 
     $("same-scale").click();
     await idle("Same Scale to finish");
     expect(hold.batches).toHaveLength(0);
-    expect(noteText()).toMatch(/Same scale needs at least two value-axis charts in the deck\./);
+    expect(noteText()).toMatch(/Same scale needs at least two charts in the deck that can share an axis\./);
     expect(noteText()).toMatch(/Skipped 1 chart it could not read — kind "agenda"\./);
   });
 

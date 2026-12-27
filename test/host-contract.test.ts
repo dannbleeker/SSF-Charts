@@ -173,6 +173,9 @@ describe("the fake, against the real host it stands for", () => {
     // answers `all` and means it — every scratch slide came back. The table is
     // keyed by question for exactly this reason.
     expect(seen["scratch-slides-returned"], "translated another probe's real answer").toBe("all");
+    // Nor is a word every object knows read as a rename.
+    const own = read({ kind: realSheet.kind, answers: [{ id: "constructor", answer: "name" }] });
+    expect(own.constructor).toBe("name");
   });
 
   it("catches a pending question the ARCHIVE has already answered", async () => {

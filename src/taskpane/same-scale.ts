@@ -32,7 +32,7 @@ import { inWriteTurn } from "./write-turn";
 import { maxOf, minOf, pushAll } from "../core/agg";
 
 /**
- * Same scale: give every value-axis chart in the deck (or the selection) one
+ * Same scale: give every chart that can share an axis in the deck (or the selection) one
  * shared axis range, redraw them, and say how many made it.
  */
 
@@ -68,7 +68,7 @@ import { maxOf, minOf, pushAll } from "../core/agg";
  */
 export function sameScaleNote(parts: {
   base: string;
-  /** What decided the shared maximum when it was not the data. Information, never an error. */
+  /** What decided the shared maximum when it was not the data, and the charts left on a scale of their own. Never an error. */
   held?: string;
   rescued?: string;
   degraded?: string;
@@ -153,6 +153,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
           tooLarge = true;
           break;
         }
+        if (keepsOwnScale(cfg)) ownScale++;
         continue;
       }
       const extent = valueExtent(cfg);
@@ -181,14 +182,16 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
 
 /** Has the chart a value axis that Same scale does not set? Its lines or its data range decide it alone. */
 const keepsOwnScale = (cfg: ChartConfig): boolean =>
-  !!cfg.pareto || cfg.kind === "combo" || cfg.kind === "violin" || cfg.kind === "candlestick";
+  !!cfg.pareto ||
+  ["combo", "radar", "violin", "candlestick"].includes(cfg.kind) ||
+  !!(cfg.multiples && cfg.decorations?.sparkline);
 
 function ownScaleSentence(n: number): string {
   return n
     ? tn(
         n,
-        "1 chart keeps its own scale: a combo, Pareto, violin or candlestick chart takes no part in Same scale.",
-        "{n} charts keep their own scale: combo, Pareto, violin and candlestick charts take no part in Same scale.",
+        "1 chart keeps its own scale: a combo, Pareto, radar, violin or candlestick chart, or a table of sparklines, takes no part in Same scale.",
+        "{n} charts keep their own scale: combo, Pareto, radar, violin and candlestick charts, and tables of sparklines, take no part in Same scale.",
         { n },
       )
     : "";
@@ -338,9 +341,9 @@ function sayNeedsTwoCharts(scope: "deck" | "selection", skipped: string, selecte
   note(
     [
       scope === "deck"
-        ? t("Same scale needs at least two value-axis charts in the deck.")
+        ? t("Same scale needs at least two charts in the deck that can share an axis.")
         : selected >= 2
-          ? t("Same scale needs at least two value-axis charts among the selected.")
+          ? t("Same scale needs at least two charts among the selected that can share an axis.")
           : t("Select two or more charts (Ctrl-click), then apply Same scale."),
       skipped,
     ]
@@ -453,7 +456,7 @@ async function chartsToRescale(
 }
 
 /**
- * think-cell's Set Same Scale: pin every value-axis chart (in the deck, or
+ * think-cell's Set Same Scale: pin every chart that can share an axis (in the deck, or
  * just the selected ones) to the union of their extents and re-render them.
  *
  * It rewrites charts, so it takes a turn like any other write — see

@@ -13,7 +13,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   width?: 480, height?: 300,          // frame size in pt; a slide is 960 x 540, and render-pptx fits a larger chart to it
                                       // (render-svg draws it as it is, clamped to 7199)
   title?: string,
-  horizontal?: boolean,               // rotate columns/waterfall/mekko/boxplot into bars/rows;
+  horizontal?: boolean,               // rotate columns/waterfall/mekko/boxplot/combo into bars/rows;
                                       // also line/area → a "profile chart" (categories down, values right)
   data: {
     categories: string[],             // column headers (x categories / activities / points)
@@ -63,7 +63,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     categoryAxis?: boolean,           // default true
     valueAxis?: boolean | "datamarks", gridlines?: boolean,  // default false;
                                       // "datamarks" = Tufte ticks-only axis, no line
-    tickMode?: "nice" | "data",       // datamarks at round values or at data min/max
+    tickMode?: "nice" | "data",       // datamarks at round values or at the two ends of the scale
     tightLabelPriority?: "columns" | "line",  // combo: on a frame too small for both rows of
                                       // value labels, which survives. "columns" (default) keeps
                                       // the totals, "line" keeps the point labels. Only labels
@@ -217,7 +217,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 | `Bracket <label>` | Gantt: interval annotation spanning min→max of the row's values |
 | `Column <label>` | Gantt: numeric table column beside the task labels (right-aligned, own precision; unit goes in the label) |
 | `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation; a chart with no other series draws the rows as ordinary series (the lib's `carriedRowRoles(kind, names)` says what each row becomes: "error", "target", "band" or null) |
-| `Target` | read by stacked/clustered/line/area/waterfall (in any other kind it is an ordinary series): bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); a total or point label the tick would strike stands above it; on waterfalls also a hatched gap-to-target segment + label |
+| `Target` | read by stacked/clustered/line/area/waterfall (in any other kind it is an ordinary series): bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); a total or point label the tick would strike stands above it, and a bar's own number moves off it into the longer part of its bar or past the end of a short one; on waterfalls also a hatched gap-to-target segment + label |
 | `Band low`, `Band high` | line charts only, and both rows are needed: shaded confidence/uncertainty ribbon (the rows never draw as lines; on an area chart, or one row alone, they draw nothing) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes |
 | `Mean` | boxplot mean marker (×) |
@@ -395,11 +395,11 @@ no breakout).
 
 **Heatmap cell-size encoding** (`heatmap.sizeEncode`): each cell shrinks to a
 centred square whose area encodes the value's magnitude (colour still encodes
-the signed value) — near-zero cells fade to dots, strong cells fill their slot.
+the signed value) — near-zero cells fade to dots, strong cells fill their slot, and a blank cell is a full-size grey one.
 The corrplot view for correlation / signed matrices.
 
 **Heatmap row clustering** (`heatmap.cluster`): reorder the rows by
-average-linkage similarity (Euclidean over each row's values) so similar rows
+average-linkage similarity (Euclidean over the columns both rows have a number in) so similar rows
 sit together, and draw a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order, with no warning.
 
 **Combo stacked-area base** (`combo.columns: "area"`): the base under the line
@@ -492,7 +492,8 @@ share of the grand total.
 single-series panels titled by series name, pinned to one shared value
 scale and one automatic decimals count so panels compare honestly (a table of
 sparklines is the exception: each row scales to itself unless `scale` is pinned). Special rows (Error, Target, Band
-low/high) are carried into every panel. `columns` overrides the grid
+low/high) are carried into every panel; a callout, `cagr` or `difference` with a `series` goes on that series' panel
+only, and `variance` is left out. `columns` overrides the grid
 (default: one row up to 3 panels, else a near-square).
 
 **Cascade** (decomposition): each stage's bar is a subset of the previous
@@ -514,7 +515,7 @@ auto-detected** (its macro codes collide with ISO-2): always set
 `map: "world"`. A pin that matches none of the codes gives way to the layout the
 codes name (US postal codes under `map: "europe"` draw the US grid); a pin that
 matches some of them stays. A set that matches no layout draws no tiles, only
-the hint "Too few of these codes are on one map …" (the scripts refuse such a chart). A category that names no tile of
+the hint "Too few codes are on one map …" (the scripts refuse such a chart). A category that names no tile of
 the grid drawn (including every one, under a `map` that matches none) is left out, and
 the render scripts say so on stderr, naming the first three and how many.
 

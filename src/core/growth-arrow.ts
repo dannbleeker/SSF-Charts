@@ -111,9 +111,11 @@ export function settleGrowthCaption(nodes: readonly SceneNode[], canvasW: number
   const onInk = (b: Box) =>
     levels.some((l) => l.kind === "line" && segmentHitsBox(l.x1, l.y1, l.x2, l.y2, b)) ||
     drawn.some(paint(b), (m) => overlaps(paint(b), m.box) && m.hits(paint(b)));
-  const homeClear = !texts.some((b) => overlaps(home, b));
-  if (homeClear && !onInk(home)) return new Set();
   const arrow = nodes.find((n) => n.kind === "line" && n.name === "cagr-line");
+  // An arrow lifted to the top of the canvas leaves its caption no room over it.
+  const struck = arrow?.kind === "line" && segmentHitsBox(arrow.x1, arrow.y1, arrow.x2, arrow.y2, paint(home));
+  const homeClear = !struck && !texts.some((b) => overlaps(home, b));
+  if (homeClear && !onInk(home)) return new Set();
   if (arrow?.kind !== "line") return new Set(homeClear ? [] : [cap]);
   const taken = new BoxHash<Box>(gridCellRobust(texts));
   for (const b of texts) taken.insert(b, b);

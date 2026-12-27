@@ -36,7 +36,7 @@
  * not a measurement.
  */
 import { readFileSync } from "fs";
-import { NEVER_ASKED, RENAMED_ANSWERS, UNINFORMATIVE_ANSWERS, rowsOf, samplesOf, sheetOf } from "./host-baseline.mjs";
+import { NEVER_ASKED, UNINFORMATIVE_ANSWERS, rowsOf, samplesOf, sheetOf, todaysWord } from "./host-baseline.mjs";
 import { isMain } from "./is-main.mjs";
 import { parseOneLine, readArgs, readInput } from "./cli-args.mjs";
 
@@ -59,9 +59,7 @@ import { parseOneLine, readArgs, readInput } from "./cli-args.mjs";
  * back (see `RENAMED_ANSWERS`).
  */
 function inTodaysWords(a) {
-  const renamed = RENAMED_ANSWERS[a?.id];
-  if (!renamed) return a;
-  const word = (w) => renamed[w] ?? w;
+  const word = (w) => todaysWord(a.id, w);
   return {
     ...a,
     answer: word(a.answer),

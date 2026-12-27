@@ -1143,6 +1143,30 @@ export const RENAMED_ANSWERS = {
   "which-end-a-short-read-drops": { all: "not-a-short-read", none: "none-of-ours" },
 };
 
+/**
+ * An archived answer in today's words.
+ *
+ * `NEVER_ASKED` and `UNINFORMATIVE_ANSWERS` name only today's spellings, so
+ * a reader that bins a sheet's answers raw lets the pre-rename word through as a
+ * real answer. `which-end-a-short-read-drops` said `all` and `none` in the 87
+ * rounds before 2026-09-01 — `not-a-short-read` and `none-of-ours` now, both
+ * uninformative — and `probeFlipsWithinBuild` listed it as a probe that flipped
+ * within a build (builds 55630e7 and 557b10e) while `passPositionBias` split one
+ * answer across four rows. r2-58 mapped the samples in `host-regimes` and said so
+ * in its commit; those two readers of the same archive in `triage` were not looked at (r3-46).
+ *
+ * Mapped on read and never written back: a captured sheet is evidence. A reader
+ * that GROUPS or COMPARES answers goes through this; `triage`'s `judgePrediction` does not,
+ * because it matches one staked pattern against rounds made after the stake, and
+ * no prediction in `rounds/predictions.json` names a renamed question.
+ *
+ * Only the table's own entries: a hand-made sheet can ask "constructor".
+ */
+export function todaysWord(id, word) {
+  const renamed = Object.hasOwn(RENAMED_ANSWERS, id) ? RENAMED_ANSWERS[id] : {};
+  return Object.hasOwn(renamed, word) ? renamed[word] : word;
+}
+
 /** Whether a sheet answers at least one question this project asks: a JSON file of anything else is read as a bare map too. */
 export const answersAny = (answers) => Object.keys(answers ?? {}).some((id) => Object.hasOwn(FAKE_BASELINE, id));
 
@@ -1150,9 +1174,7 @@ export const answersAny = (answers) => Object.keys(answers ?? {}).some((id) => O
 export function answersOf(file) {
   const sheet = sheetOf(file);
   if (isHostAnswersKind(sheet?.kind) && Array.isArray(sheet.answers)) {
-    return Object.fromEntries(
-      sheet.answers.filter(Boolean).map((a) => [a.id, RENAMED_ANSWERS[a.id]?.[a.answer] ?? a.answer]),
-    );
+    return Object.fromEntries(sheet.answers.filter(Boolean).map((a) => [a.id, todaysWord(a.id, a.answer)]));
   }
   // A bare map, e.g. the committed baseline.
   if (sheet && typeof sheet === "object" && !Array.isArray(sheet)) return sheet;

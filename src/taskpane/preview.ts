@@ -1,5 +1,5 @@
 import { buildPaneScene } from "./guarded-build";
-import { carriedRowRoles } from "../core/chart";
+import { carriedRowRoles, pinnedOnTable } from "../core/chart";
 import { BAND_ROW } from "../core/layout/line-draw";
 import { clipDeckText } from "../core/deck-text";
 import { tilemapRepeated, tilemapUnmatched } from "../core/layout/tilemap-layouts";
@@ -134,6 +134,15 @@ export function syncCarriedRowHint(): void {
             { name: name.trim() },
           ),
         ];
+      if (roles[i] === "band" && bounds.indexOf(bounds[i]) < i)
+        return [
+          t(
+            'The row "{name}" is not drawn: the band takes the first row of that name. Rename it to draw it as a series.',
+            {
+              name: name.trim(),
+            },
+          ),
+        ];
       return [];
     })
     .join(" ");
@@ -184,6 +193,27 @@ export function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
 export const canvasColor = (cfg: ChartConfig) => cfg.style?.background ?? "#ffffff";
 
 /**
+ * A pinned sparkline that became a table of them (a row was added) is not drawn on that scale: the pane lets go of it, as it
+ * does on opening one. The row may be gone again a moment later (undone, or a target row half typed): then the pin is back,
+ * unless the user has set a scale since.
+ */
+function dropTablePin(): void {
+  const held = state.tablePin;
+  if (state.scaleMin !== "" || state.scaleMax !== "") state.tablePin = undefined;
+  else if (held) Object.assign(state, held);
+  if (state.scaleAutoMax === undefined) return;
+  const { scaleMin, scaleMax, scaleAutoMin, scaleAutoMax } = state;
+  const table = pinnedOnTable(currentConfig());
+  state.tablePin = table ? { scaleMin, scaleMax, scaleAutoMin, scaleAutoMax } : undefined;
+  if (table) Object.assign(state, { scaleMin: "", scaleMax: "", scaleAutoMin: undefined, scaleAutoMax: undefined });
+  if (table === !!held) return;
+  for (const key of ["scaleMin", "scaleMax"] as const) {
+    const box = optionsHost.querySelector<HTMLInputElement>(`input[data-number-key="${key}"]`);
+    if (box) box.value = state[key];
+  }
+}
+
+/**
  * Draw the preview from the pane's state — and nothing else. `renderPreviewNow`
  * is this plus the auto-update arm; the split is for a caller that has just
  * learned the state from the slide and must not push it straight back.
@@ -194,6 +224,7 @@ export function drawPreview() {
     // brought level in the one place every such change passes through.
     syncSeriesSwatches();
     syncCarriedRowHint();
+    dropTablePin();
     const cfg = currentConfig();
     const scene = buildPaneScene(cfg);
     syncUnmatchedRegionsHint(cfg);

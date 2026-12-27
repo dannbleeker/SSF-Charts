@@ -43,7 +43,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 
 1. **Pick a chart type** from the gallery — the types are grouped by family
    (columns & bars, line & area, parts of a whole, distribution, correlation,
-   matrix & spatial), with a search box to filter by name (Escape in the box clears it and shows every type again);
+   matrix & spatial), with a search box to filter by name, also by the other names of a type (bar, bridge, donut) and by what it can draw (Pareto, gauge) (Escape in the box clears it and shows every type again);
    thumbnails are live previews.
 2. **Type or paste your data** into the datasheet — row 1 is categories,
    column A is series names. Pasting a range from Excel (Ctrl+V) works.
@@ -260,7 +260,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up; a blank cell has no point, and the outline goes straight past it |
 | Heatmap | value matrices | series = rows, categories = columns, one global colour scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
-| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). Of a region listed twice the last number counts, and the pane says which. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
+| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected when at least 90 % of the codes are on one, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). Of a region listed twice the last number counts, and the pane says which. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes |
 | Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
@@ -318,7 +318,8 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   on) and a butterfly chart's `split` (a count of series on the left flank) follow
   the same edits. A nudge and a fill-between pair count the series the chart draws, so an `Error`, `Target` or
   `Band` row above the data rows (not a series, see the table below) does not move them; a callout, an arrow or a
-  variance pair count every row of the sheet. The category in a nudge's name is its place as drawn, so a sort or a Pareto ranking renumbers it:
+  variance pair count every row of the sheet. In small multiples each panel draws one series,
+  so `label-0-2` is the third label of every panel. The category in a nudge's name is its place as drawn, so a sort or a Pareto ranking renumbers it:
   look the nudged labels over after switching one on or off. **⇄ Transpose** does
   not carry them: they stay as typed, so after a transpose each one names the label or column at the same position, which is
   now a different thing. A label nudge or a callout left behind then sits on another label (when the new chart has that
@@ -420,8 +421,8 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
 | `Error`, `Error+`, `Error-` | read by the stacked, clustered, line and area charts (in any other kind, a waterfall included, the row is an ordinary series): error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
-| `Target` | read by the stacked, clustered, line, area and waterfall charts (in any other kind the row is an ordinary series); (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; on waterfalls also a hatched gap-to-target segment, with "Gap" and its size over or under it, or beside its bar on a horizontal chart (the size alone where there is little room); a bar's number moves out from under the hatching |
-| `Band low`, `Band high` | line charts, when both rows are there: shaded confidence/uncertainty ribbon. On an area chart, or with only one of them, the row is taken out and draws nothing, and the pane says so under the preview, as for Error and Target (*The row "Band low" is not drawn: …*) |
+| `Target` | read by the stacked, clustered, line, area and waterfall charts (in any other kind the row is an ordinary series); (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; a bar's own number moves off the tick, into the longer part of its bar or past the end of a short one; on waterfalls also a hatched gap-to-target segment, with "Gap" and its size over or under it, or beside its bar on a horizontal chart (the size alone where there is little room); a bar's number moves out from under the hatching |
+| `Band low`, `Band high` | line charts, when both rows are there: shaded confidence/uncertainty ribbon. On an area chart, or with only one of them, the row is taken out and draws nothing (nor does a second row of the same name), and the pane says so under the preview, as for Error and Target (*The row "Band low" is not drawn: …*) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
 | `Start`, `End`, `Milestone`, `After`, `Today`, `Holiday`, `Bracket <label>` | Gantt — see below |
@@ -565,7 +566,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   a pack of close lines is numbered under the pack, in the order of the lines; where the points of a line chart stand closer than a
   number is wide, a number steps under its point or over its neighbours where a clear spot is near, as does one at a dip
   that its own line would strike; a combo's numbers of close lines are kept
-  apart the same way, and one that no clear spot holds is left out),
+  apart the same way, one that no clear spot holds is left out, and one at a dip goes under its point where the place there is
+  clear),
   and one is left out only where it would stand outside
   the chart; in a very small frame, such as 120x90, they can still overlap), Series labels, Column totals, **Grand total** (one label at the top-right of
   a stacked/clustered column chart summing every category total — think-cell 14;
@@ -751,7 +753,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   overlapping after the de-collision pass are dropped, so a chart with room
   keeps both and nothing changes at ordinary sizes. A column total the line (or its marker) runs
   through is lifted above the line and above the line's own number when that is within about three font sizes of
-  its column and under the title; otherwise it stays. Sideways the total moves to the right, past the line, the marker and the line's number, up to 6 font sizes and inside the frame.
+  its column (four where the line runs through its digits) and clear of the title and the legend; otherwise it stays. Sideways the total moves to the right, past the line, the marker and the line's number, up to 6 font sizes and inside the frame.
 - **Hex tile maps** (`tilemap.shape: "hex"`): draw the cartogram with
   hexagonal tiles instead of squares.
 - **Tilemap mini-glyphs** (`tilemap.glyph: "bars"`): a mini bar chart per
@@ -810,9 +812,10 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   back to each slice, so a small slice's name is never printed over a larger one.
 - **Cell-size heatmap** (`heatmap.sizeEncode`): each cell's area encodes the
   value's magnitude (colour still encodes the signed value) — the corrplot view
-  for correlation / signed matrices.
+  for correlation / signed matrices. A blank cell is a full-size grey square.
 - **Heatmap clustering** (`heatmap.cluster`): reorder rows by average-linkage
   similarity so similar rows sit together, with a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order.
+  Two rows are compared over the columns both have a number in; a blank is not a zero.
 - **Combo area base** (`combo.columns: "area"`): put the line series over a
   stacked-area base instead of columns — trend-of-mix plus a KPI line.
 - **Boxplot jitter** (`boxplot.jitter`): overlays the raw observations as jittered
@@ -822,7 +825,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   touch for a histogram look; overlap (−100…100) sets how much clustered bars
   within a category overlap or gap.
 - **Same scale** (deck-wide or selection) re-renders charts on a common axis: stacked, clustered, line, area,
-  waterfall and box plot charts. Combo, Pareto, violin and candlestick charts have an axis but take no part, and the
+  waterfall and box plot charts. Combo, Pareto, radar, violin and candlestick charts, and tables of sparklines, take no part, and the
   note says how many kept their own scale.
   The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set, so a
   score chart pinned at 100 stays at 100 beside a chart whose data reach only 80; when a maximum you set
@@ -876,9 +879,10 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   browser (see Export style / Import style): repaired, with no note, and cut to 64 palette colours.
 - **Small multiples** (`multiples: {columns?}`, JSON): splits a multi-series
   chart into a grid of single-series panels titled by series name, on one
-  shared value scale and one automatic decimals count (column family,
-  line/area, waterfall, radar; a table of sparklines is the exception — each
-  row scales to itself).
+  shared value scale and one automatic decimals count (stacked,
+  clustered, line, area, waterfall and radar, not 100%; a table of sparklines is the exception — each
+  row scales to itself, unless the JSON sets a `scale`). A callout or an arrow that names a `series` is drawn on that
+  series' panel only; one that names none is on every panel. The variance tier compares two series and is left out.
 - **IBCS scenario notation** (`series.scenario`, JSON, column family): encodes
   the data's nature in the fill so actual vs plan vs forecast reads without a
   legend — **AC** solid, **PY** lighter, **PL** / **BU** outlined/hollow, **FC**
@@ -1506,7 +1510,7 @@ without its settings, the settings are written once more; if that does not help 
 the note says that nothing was changed.
 
 If all three fail you get PowerPoint's own message, followed by what the failure left. Usually that is *Nothing was changed: the chart on the slide is as it was.*, because the old chart goes only once the new one is whole. If the pane could not clear the shapes it had drawn beside the old chart, it says only *The chart on the slide is as it was.* and adds *The partly drawn chart remains on the slide (n of its shapes could not be removed)* or *Up to n shapes from the failed draw may remain on the slide ...*. **Explode to native shapes** has no ladder (it was asked for shapes): one refused redraw ends it the same way.
-A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *N charts were not rescaled and are unchanged: names*), adds the same leftovers sentences, and names a chart that may no longer match its data when it was only rescaled part-way, by a failure or by a Stop.
+A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *They were not rescaled and are unchanged.*, with the names where only some of the charts in the note were left as they were), adds the same leftovers sentences, and names a chart that may no longer match its data when it was only rescaled part-way, by a failure or by a Stop.
 
 When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update chart again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
 
@@ -1569,7 +1573,8 @@ numbers Excel stores:
   read as a different day than the cell holds, or not at all — `05-01-2026` in a
   day-first workbook, which could be 5 January or 1 May and so reads as empty —
   comes through as its ISO date instead (`2026-01-05`, or `2026-01-05 10:30`
-  where the header shows the hour).
+  where the header shows the hour), and the other dates of that row or column in
+  the same format do too, so one axis has one spelling.
 - **Percent-formatted cells** arrive as percentage points: a cell showing
   `3.5%` is `3.5`, not `0.035`, so a `%` number-format suffix labels it `3.5%`.
 - **Cells shown in thousands or millions** (a number format such as `#,##0,` or `0.0,,"M"`) arrive as the full number the cell

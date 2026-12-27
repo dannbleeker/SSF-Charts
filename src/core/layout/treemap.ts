@@ -291,7 +291,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // AND ONLY IF ITS NAME FITS THE CELL'S WIDTH — see `fitFs`. A group
       // whose name does not fit even at the floor is tiled whole, the same way.
       const room = gr.w - 6;
-      const headerFs = gr.h >= headerH + 2 ? fitFs(g.name, fs * 0.9, room, true) : 0;
+      const headerFs = gr.h >= headerH + 2 && g.name.trim() ? fitFs(g.name, fs * 0.9, room, true) : 0;
       const headed = headerFs > 0;
       if (headed)
         nodes.push({

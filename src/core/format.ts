@@ -331,6 +331,12 @@ export function formatPercent(v: number, decimals = 0, forceSign = false, locale
   return forceSign && v > 0 ? "+" + s : s;
 }
 
+/** The percent sign as the locale writes it after a number ("%", or " %" in Danish), for a value that is a percentage already. */
+export function percentSuffix(locale?: string): string {
+  // Turkish and Basque write the sign first: a suffix cannot, and says a plain "%".
+  return /^\p{Nd}+(\P{Nd}+)$/u.exec(formatPercent(1, 0, false, locale))?.[1] ?? "%";
+}
+
 /**
  * Below this share, a whole-percent label would print "0%" for a slice that is
  * drawn: half a percent rounds to zero.
@@ -352,8 +358,9 @@ const MAX_SHARE_DECIMALS = 3;
  * "0%".
  */
 export function shareDecimals(fraction: number, decimals = 0, below = ROUNDS_TO_ZERO_SHARE): number {
-  if (!(fraction > 0)) return decimals;
-  let d = fraction < below && decimals < 1 ? 1 : decimals;
+  const asked = safeDecimals(decimals);
+  if (!(fraction > 0)) return asked;
+  let d = fraction < below && asked < 1 ? 1 : asked;
   while (d < MAX_SHARE_DECIMALS && Number((fraction * 100).toFixed(d)) === 0) d++;
   if (fraction < 1)
     for (let more = d; more <= MAX_SHARE_DECIMALS; more++)

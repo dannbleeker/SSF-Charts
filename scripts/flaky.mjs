@@ -11,7 +11,8 @@
  * The comparison is per TEST, not per run: a suite that is red the same way
  * three times is a broken build and must not be filed as a flake, because the
  * two want completely different work. Exit 3 means "a test disagreed with
- * itself"; exit 0 means every run agreed, red or green.
+ * itself"; exit 0 means every run agreed, red or green; exit 2 means no test ran
+ * or a run's results could not be read.
  *
  * Usage: node scripts/flaky.mjs run-1.json run-2.json run-3.json
  */
