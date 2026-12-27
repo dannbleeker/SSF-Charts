@@ -44,8 +44,7 @@ import { varianceNodes } from "./column-variance";
 import { seriesLabelNodes, unmarkedAnchor } from "./column-names";
 import { checkNodeBudget } from "../node-budget";
 
-// The combo and the helpers other layouts import live in their own modules now;
-// everything that was exported from here still is.
+// Re-exported so importers of this module keep working: the combo and the helpers live in their own modules.
 export { layoutCombo } from "./column-combo";
 export { horizontalChrome } from "./column-chrome";
 export { legendEntriesFor, legendRow, type LegendEntry } from "./column-legend";
@@ -62,19 +61,11 @@ export interface LayoutResult {
 const LABEL_FIT = 1.25;
 
 /**
- * Where a bar sits and how thick it is — the geometry every late block in
- * `layoutColumns` needs and nothing else about the chart.
+ * Where a bar sits and how thick it is: the geometry every late block in `layoutColumns` needs and nothing else
+ * about the chart. A narrow bundle rather than a context object.
  *
- * A NARROW BUNDLE, not a context object. The alternative measured on
- * `layoutScatter` — one bag holding cfg, style, decor, the frame, both scales and
- * the font size — served a single caller fully and eight others at two to five of
- * nine fields while they each still needed three to seven arguments besides. This
- * holds five fields and every consumer uses all five.
- *
- * `H` rides along because the orientation decides what "thickness" means: in a
- * horizontal chart the category runs down y and the value along x, and every
- * consumer has to branch on it. Passing it separately would put the same boolean
- * beside the same four fields at every call site.
+ * `H` rides along because the orientation decides what "thickness" means: in a horizontal chart the category
+ * runs down y and the value along x.
  */
 interface ColumnGeom {
   /** Horizontal (bar) orientation: categories down y, values along x. */
@@ -89,13 +80,11 @@ interface ColumnGeom {
 }
 
 /**
- * Connector lines between adjacent stacked columns: one per segment boundary, so
- * the development of each segment is easy to follow.
+ * Connector lines between adjacent stacked columns: one per segment boundary, so the development of each segment
+ * is easy to follow.
  *
- * The `decor.connectors && stacked && nStacks === 1` gate stays at the call site:
- * two of those three are facts about the DATA's shape rather than about drawing a
- * connector, and reading them beside the other late blocks' gates is what makes
- * the tail of that function legible.
+ * The `decor.connectors && stacked && nStacks === 1` gate stays at the call site: two of those three are facts
+ * about the DATA's shape rather than about drawing a connector.
  */
 function connectorNodes(
   posBounds: readonly (number[] | undefined)[],
@@ -138,11 +127,8 @@ function connectorNodes(
 }
 
 /**
- * What the chart IS, read off the data before there is a frame to draw it in.
- *
- * Shared by the scale, the geometry and every mark, so it is worked out once and
- * handed over rather than re-derived by each: the totals below are summed over the
- * whole sheet and `fmt` is resolved over every value and total at once.
+ * What the chart IS, read off the data before there is a frame to draw it in. Worked out once and shared by the
+ * scale, the geometry and every mark.
  */
 interface ColumnShape {
   n: number;
@@ -201,9 +187,8 @@ function columnShape(cfg: ChartConfig): ColumnShape {
     denominators: data.categories.map((_, c) => {
       const d = data.hundredPercent?.[c];
       if (d != null && d > 0) return d;
-      // An all-negative category has no positive total; normalise against the
-      // negative magnitude so its segments fill down to -100% instead of
-      // collapsing to zero (v / 0).
+      // An all-negative category has no positive total; normalise against the negative magnitude so its segments
+      // fill down to -100% instead of dividing by 0.
       return posTotals[c] > 0 ? posTotals[c] : -negTotals[c];
     }),
     fmt: valueLabelFormat(
@@ -227,10 +212,8 @@ function columnDomain(cfg: ChartConfig, shape: ColumnShape, allValues: number[])
       data.series.reduce((a, s) => a + ((s.stack ?? 0) === id ? Math.max(0, s.values[c] ?? 0) : 0), 0);
     const stackNegTotals = (c: number, id: number) =>
       data.series.reduce((a, s) => a + ((s.stack ?? 0) === id ? Math.min(0, s.values[c] ?? 0) : 0), 0);
-    // Folded, not spread: this array is categories x stacks (up to 4096 x 256),
-    // which overflows the argument list and throws RangeError. The sibling
-    // branches below use `minOf`/`maxOf`, which fold too, so they
-    // are safe as-is.
+    // Folded, not spread: this array is categories x stacks, which can overflow the argument list and throw
+    // RangeError.
     return {
       dataMin: minOf(
         data.categories.flatMap((_, c) => stackIds.map((id) => stackNegTotals(c, id))),
@@ -255,24 +238,18 @@ const percentStepFloor = (fmt?: ChartConfig["numberFormat"]): number | undefined
 /** A 100% chart's value scale, as a function of the frame (see `columnScaleOf`). */
 function percentScaleOf(shape: ColumnShape, numberFormat?: ChartConfig["numberFormat"]): (f: Frame) => ValueScale {
   const { posTotals, negTotals, denominators } = shape;
-  // 100% charts: negatives are shares below the zero line. The axis drops to
-  // the most-negative column share (0 when all data is positive → unchanged).
+  // 100% charts: negatives are shares below the zero line, so the axis drops to the most-negative column share
+  // (0 when all data is positive).
   const pctNegMin = Math.min(0, minOf(denominators.map((d, c) => (d > 0 ? negTotals[c] / d : 0))));
-  // …and the ceiling is not always 100%. An authored "100% =" denominator can be
-  // SMALLER than the column it normalises — a multi-select survey ("100% = 500
-  // respondents", answers totalling 180%), or a typo. Pinning max at 1 painted
-  // those segments outside the plot and outside the chart frame; `waffle` already
-  // handles the same input. Left at exactly 1 whenever no column overflows, so
-  // every well-formed 100% chart is untouched.
+  // The ceiling is not always 100%: an authored "100% =" denominator can be SMALLER than the column it normalises
+  // (a multi-select survey, or a typo), and pinning max at 1 would paint those segments outside the plot. Exactly
+  // 1 whenever no column overflows.
   const pctPosMax = Math.max(1, maxOf(denominators.map((d, c) => (d > 0 ? posTotals[c] / d : 0))));
   return (f) => ({
     min: pctNegMin,
     max: pctPosMax,
     percent: true,
-    // Clamped to the domain, the way valueScale already filters its own:
-    // niceTicks rounds OUTWARD, so it returned ticks below pctNegMin, and
-    // toY mapped those past the plot — a gridline at y=301.6 on a 300pt
-    // canvas, with its label sitting on the category row.
+    // Clamped to the domain: niceTicks rounds OUTWARD, and a tick outside it maps past the plot.
     ticks:
       pctNegMin < 0 || pctPosMax > 1
         ? niceTicks(pctNegMin, pctPosMax, 5, percentStepFloor(numberFormat)).filter(
@@ -284,11 +261,9 @@ function percentScaleOf(shape: ColumnShape, numberFormat?: ChartConfig["numberFo
 }
 
 /**
- * The chart's value scale as a function of the frame, because the frame needs it: the
- * value-axis column is sized from the ticks this prints (`computeFrame`), and the
- * scale maps onto the plot the column leaves. Asked twice — against the frame at the
- * usual column width, then against the one it settles on — and the ticks are the same
- * on both.
+ * The chart's value scale as a function of the frame, because the frame needs it: the value-axis column is sized
+ * from the ticks this prints (`computeFrame`), and the scale maps onto the plot the column leaves. Asked twice
+ * (at the usual column width, then at the one it settles on); the ticks are the same on both.
  */
 function columnScaleOf(cfg: ChartConfig, shape: ColumnShape): (f: Frame) => ValueScale {
   if (shape.pct) return percentScaleOf(shape, cfg.numberFormat);
@@ -312,25 +287,16 @@ function columnScaleOf(cfg: ChartConfig, shape: ColumnShape): (f: Frame) => Valu
 /**
  * A bar's drawn thickness, after the 1pt gap that separates it from its neighbour.
  *
- * That gap is chrome, and a bar too thin to pay for it went NEGATIVE:
- * `thick - 1` is -0.3 for a clustered chart 14 points wide, or one 12x9,
- * and a negative-width rect is not a thin bar — SVG drops it and PowerPoint
- * clamps it to a sliver, so the chart loses its bars entirely while every
- * label around them still says what they are worth.
- *
- * The gap yields instead, down to half the bar. Identical for any bar 2pt or
- * wider, which is every chart at a sane size.
+ * A bar too thin to pay for the gap would go negative, and a negative-width rect is dropped by SVG and clamped to
+ * a sliver by PowerPoint, so the chart would lose its bars while every label still says what they are worth. The
+ * gap yields instead, down to half the bar; identical for any bar 2pt or wider.
  */
 const withGap = (t: number) => Math.max(t * 0.5, t - 1);
 
 /**
- * The state `layoutColumns` carries from one category to the next: the chart-wide
- * constants every mark reads, and the arrays the loop fills in.
- *
- * One bag, on purpose, and unlike `ColumnGeom` above: its only consumers are
- * `drawColumn` and the three helpers it calls, which between them read nearly every
- * field. Handing the same two dozen values to each of them as arguments would have made
- * four long signatures that say exactly what this says once.
+ * The state `layoutColumns` carries from one category to the next: the chart-wide constants every mark reads, and
+ * the arrays the loop fills in. One bag on purpose: `drawColumn` and its helpers between them read nearly every
+ * field.
  */
 interface ColumnDraw {
   cfg: ChartConfig;
@@ -355,14 +321,9 @@ interface ColumnDraw {
   nodes: SceneNode[];
   columnTop: number[];
   /**
-   * The DATA value `columnTop` is drawn at, per category.
-   *
-   * The pixel anchor and the number a decoration prints have to describe the
-   * same mark, and on a clustered chart they did not: `columnValue` published
-   * the SUM of every series while `columnTop` is the tallest single bar, which
-   * is drawn nowhere near it. Its sibling `seriesLevels` was fixed for exactly
-   * this ("clustered, each bar stands on the baseline") and this one was not
-   * swept with it.
+   * The DATA value `columnTop` is drawn at, per category. The pixel anchor and the number a decoration prints
+   * must describe the same mark: on a clustered chart `columnTop` is the tallest single bar, not the sum of every
+   * series.
    */
   drawnTopValue: number[];
   seriesLevels: number[][];
@@ -450,9 +411,8 @@ function placeSegment(d: ColumnDraw, band: ColumnBand, si: number, position: num
   if (v >= 0) {
     const r = segRect(catPos, thick, ups[sp], ups[sp] + v);
     ups[sp] += v;
-    // Key the boundary by SERIES, not push order: a zero/null segment
-    // pushes nothing, which used to shift every later boundary down an
-    // index and join mismatched series between columns.
+    // Key the boundary by SERIES, not push order: a zero/null segment pushes nothing and would shift every later
+    // boundary.
     if (nStacks === 1) (d.posBounds[c] ??= [])[si] = ups[sp];
     return r;
   }
@@ -484,45 +444,26 @@ function segmentLabelNode(
   const label = segmentLabel(decor.labelContent ?? (pct ? ["percent"] : ["value"]), {
     value: raw,
     /**
-     * SIGNED, because the segment is drawn signed.
-     *
-     * `Math.max(0, raw!)` sent every negative segment's fraction to 0, so
-     * a returns row of -25 against a positive total of 100 was DRAWN at a
-     * quarter of the stack's height and labelled "0%". The picture was
-     * right and the caption said the outflow never happened.
-     *
-     * The bar's positive total stays the denominator: it is the height the stack
-     * actually reaches, so -25/100 is exactly the share the eye measures
-     * off the drawing. The clamp belongs to geometry, where a negative
-     * must not shorten the positive stack — it had no business reaching a
-     * label, which is the same split `columnHasData` makes for totals.
+     * SIGNED, because the segment is drawn signed: clamping a negative segment's fraction to 0 would label a drawn
+     * outflow "0%". The bar's positive total stays the denominator, since it is the height the stack reaches. The
+     * clamp belongs to geometry, not to labels (the same split `columnHasData` makes for totals).
      */
     fraction: pct ? v : whole > 0 ? raw / whole : null,
     series: printedSeriesName(s),
     category: cfg.data.categories[c],
     fmt,
-    // An authored decimals count reaches the value axis through
-    // `resolveAxisFormat` and has to reach these too, or a 100% chart
-    // labels its axis "25.0%" and its segments "33%" — see `segmentLabel`.
+    // An authored decimals count reaches the value axis through `resolveAxisFormat` and has to reach these too, or
+    // a 100% chart labels its axis "25.0%" and its segments "33%" (see `segmentLabel`).
     percentDecimals: authoredDecimals(cfg.numberFormat),
   });
   const along = H ? r.w : r.h; // extent along the value axis
-  // A clustered bar the next one overlaps shows only its first `visible` points across the category axis, and the label
-  // is centred on that strip: centred on the whole bar it was half under the neighbour ("42" read "4").
+  // A clustered bar the next one overlaps shows only its first `visible` points across the category axis, and the
+  // label is centred on that strip: centred on the whole bar it would sit half under the neighbour.
   const across = Math.min(H ? r.h : r.w, visible ?? Infinity);
-  // The upright test has NO slack, and the two points it used to allow are
-  // the whole defect. The label is centred on the bar in a box `r.w + 8`
-  // wide, so `textWidth <= across + 2` lets its ink stand a point proud of
-  // the mark on each side — and in a CLUSTER the next bar's label is doing
-  // the same thing from the other direction. At 160x120 the bars in a
-  // cluster are a point or two apart and the two labels meet.
-  //
-  // Same shape as the mekko's `width + 8` against a 2pt column gap: a box
-  // wider than the mark it labels bleeds into the neighbour, and the room
-  // a label has is the mark itself. A label that no longer fits is dropped
-  // rather than drawn over its neighbour — one unreadable pair is worse
-  // than one missing number, which is the answer every other fit here
-  // gives.
+  // The upright test has NO slack: the label is centred on the bar in a box `r.w + 8` wide, so allowing
+  // `textWidth <= across + 2` lets its ink stand proud of the mark on each side, and in a cluster the neighbour's
+  // label does the same from the other side. A label that no longer fits is dropped rather than drawn over its
+  // neighbour.
   const fits = H
     ? along >= textWidth(label, fs) + 2 && across >= fs * LABEL_FIT
     : along >= fs * LABEL_FIT && textWidth(label, fs) <= across;
@@ -556,42 +497,21 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
   const fill = seriesColor(style, si, s.colors?.[c] ?? s.color);
 
   const sp = stackPos.get(s.stack ?? 0) ?? 0;
-  // The `!H` that used to be here forced every clustered chart back to
-  // plain rectangles the moment the rotation toggle went on — and a
-  // Cleveland dot plot and a dumbbell range chart are NORMALLY horizontal,
-  // which is the whole point of them: long category labels run down the
-  // left. `barStyle: "range"` sideways gave two full-length bars from zero
-  // instead of dot–line–dot, so the connector carrying the entire meaning
-  // was gone and the endpoints read as two independent magnitudes. Stacked
-  // is still excluded, because a stack has no single point to mark.
+  // Not forced to "bar" when horizontal: a Cleveland dot plot and a dumbbell range chart are normally horizontal,
+  // and plain rectangles would lose the connector that carries their meaning. Stacked is excluded, because a stack
+  // has no single point to mark.
   const barStyle = stacked ? "bar" : (decor.barStyle ?? "bar");
   /**
-   * A MEASURED ZERO IS A POINT; A ZERO-HEIGHT BAR IS NOTHING TO DRAW.
-   *
-   * `v !== 0` is right for a rectangle — a bar of no height is invisible
-   * whether or not it is emitted, so skipping it costs nothing. It is wrong
-   * for a DOT or a LOLLIPOP, where the mark is a point AT the value and
-   * zero is an ordinary place on the axis.
-   *
-   * Measured 2026-09-28, `[10, 0, 30]` against `[10, null, 30]` at
-   * `barStyle: "dot"` and `"lollipop"`: both produced the identical scene
-   * for category 1 — the axis heading and nothing else. No dot, no stem, no
-   * label. So a zero somebody measured and a cell nobody filled in were
-   * indistinguishable on the chart, which is this repo's blank-is-not-zero
-   * rule pointing the other way: the harm there is inventing data, the harm
-   * here is silently discarding it.
-   *
-   * `raw != null` still carries the blank, and stacked still forces "bar",
-   * so a stack's zero segment is unaffected.
+   * A measured zero is a point; a zero-height bar is nothing to draw. `v !== 0` is right for a rectangle, but a
+   * dot or lollipop is a point AT the value and zero is an ordinary place on the axis, so a zero somebody
+   * measured must not vanish like a cell nobody filled in. `raw != null` still carries the blank, and stacked
+   * forces "bar", so a stack's zero segment is unaffected.
    */
   const marksAPoint = barStyle === "dot" || barStyle === "lollipop";
   const r = raw != null && (v !== 0 || marksAPoint) ? placeSegment(d, band, si, position, sp, v) : null;
-  // Where THIS series' mark tops out, in value units — what a level-anchored
-  // decoration (difference arrow, callout) points at. Stacked, that is the
-  // cumulative level; clustered, each bar stands on the baseline, so it is
-  // the bar's own value. Publishing the cumulative sum for clustered too left
-  // it 0 for every series (ups/downs only advance in the stacked branch), so
-  // the arrow silently collapsed onto the axis instead of the bar top.
+  // Where THIS series' mark tops out, in value units: what a level-anchored decoration (difference arrow,
+  // callout) points at. Stacked, the cumulative level; clustered, each bar stands on the baseline, so the bar's
+  // own value (`ups`/`downs` only advance in the stacked branch).
   band.levels[si] = stacked ? ups[sp] + downs[sp] : v;
   // A range's two dots share one connector, on the category's centre; every other clustered mark stands in its own place.
   if (!stacked && barStyle !== "range")
@@ -614,8 +534,7 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
         v,
         centre: d.centers[c],
         fill,
-        // The label-content dropdown reaches a dot as it reaches a bar; this
-        // printed `formatNumber` whatever it said, like the sideways line did.
+        // The label-content dropdown reaches a dot as it reaches a bar.
         label: decor.segmentLabels
           ? pointLabelText(decor, raw!, printedSeriesName(s), cfg.data.categories[c], shape.fmt)
           : null,
@@ -668,12 +587,9 @@ function columnTotalNodes(d: ColumnDraw, band: ColumnBand, topQ: number): SceneN
     const geom = { frame, colThick: d.colThick, stackThick: band.stackThick, qOf: d.qOf };
     return stackTotalNodes(cfg, style, shape.fmt, c, centers[c], geom, shape.stackIds, band.ups);
   }
-  // `columnHasData` gates BOTH branches below, because both print the same
-  // number and a category with nothing in it has no total to print. It sums
-  // to 0 — "missing cells count as 0", which is right for the stack's reach
-  // and wrong for a label, and `total-3 = "0"` told the reader the business
-  // measured zero where the truth was an empty column. Gated here rather
-  // than inside each branch so a third one cannot be added past it.
+  // `columnHasData` gates BOTH branches below: both print the same number, and a category with nothing in it sums
+  // to 0 ("missing cells count as 0", right for the stack's reach, wrong for a label) and would print a total of
+  // "0" for an empty column. Gated here so a third branch cannot be added past it.
   if (!columnHasData(cfg.data.series, c)) return [];
   if (H) {
     // Listed above (`sidewaysTotals`), because the frame made room for them.
@@ -782,17 +698,11 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const frame = sideTotals.length ? roomForEnds(cfg, frame0, totalEnds(sideTotals.flat(), scaleOf(frame0))) : frame0;
   const scale: ValueScale = scaleOf(frame);
 
-  // Value coordinate: distance along the value axis from the scale minimum.
-  // Vertical charts route through toY so axis breaks apply; horizontal stays linear.
+  // Value coordinate: distance along the value axis from the scale minimum. Vertical charts route through toY so
+  // axis breaks apply; horizontal stays linear.
   //
-  // CLAMPED either way. `toY` clips to the plot and says why (frame.ts: "every
-  // charting tool draws a value above the axis maximum as a bar reaching the top
-  // of the plot"), so the vertical branch inherited that and the horizontal one
-  // — its own linear map — did not. Pin the axis to 0–100 on revenue data, which
-  // the pane invites since "Axis scale min / max" are free-text boxes, and the
-  // same config that draws a full-height bar upright drew a 30,128pt one
-  // sideways: off the slide, and past the OOXML coordinate limit that makes
-  // PowerPoint offer to repair the file.
+  // CLAMPED either way: `toY` clips to the plot, and the horizontal map must too, or a manual scale narrower than
+  // the data draws a bar far off the slide and past the OOXML coordinate limit.
   const valLen = H ? frame.w : frame.h;
   const qOf = H
     ? (v: number) => Math.max(0, Math.min(valLen, ((v - scale.min) / (scale.max - scale.min || 1)) * valLen))
@@ -839,17 +749,12 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   for (let c = 0; c < n; c++) drawColumn(draw, c);
   separateDotLabels(nodes, drawStart, frame, stacked ? "bar" : decor.barStyle);
 
-  // Grand total (think-cell 14): one label at the top-right showing the sum of
-  // every category total. A FIXED anchor in the de-collision pass, so a tall
-  // right-hand column's own (movable) total nudges around it. Vertical only, and
-  // never on a 100% chart, where every column totals the same 100%.
-  // Drawn only where the band above the plot is ON the canvas. `frame.y` is the
-  // title plus the totals row, and this sits `fs * 1.5` above it with no floor —
-  // so at a 32pt font on a short frame the whole label was drawn above y=0,
-  // 35.8pt past the top of an 80x60 chart. Clamping it down instead would put it
-  // in the title, which is the move this engine already measured and reverted
-  // for the CAGR caption: a fixed anchor that lands on other text is worse than
-  // one that is not drawn. It is a summary of numbers the chart already shows.
+  // Grand total (think-cell 14): one label at the top-right showing the sum of every category total. A FIXED
+  // anchor in the de-collision pass, so a tall right-hand column's own (movable) total nudges around it. Vertical
+  // only, and never on a 100% chart, where every column totals the same 100%.
+  // Drawn only where the band above the plot is ON the canvas: it sits `fs * 1.5` above `frame.y` with no floor.
+  // Clamping it down would put it in the title; a fixed anchor that lands on other text is worse than one not
+  // drawn, and it only summarises numbers the chart already shows.
   const grandY = frame.y - fs * 1.5;
   if (decor.grandTotal && !pct && !H && n > 0 && grandY >= 0)
     nodes.push(grandTotalNode(signedTotals, frame, grandY, fs, fmt, style));
@@ -881,30 +786,17 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
       categoryX: centers,
       categoryWidth: data.categories.map(() => colThick),
       columnTop: draw.columnTop,
-      // Stacked keeps the signed total, which IS the drawn column top there.
-      // Clustered takes the value `columnTop` was placed at — the tallest bar —
-      // because the sum of a clustered category is drawn nowhere on the chart.
-      // Two consumers put ink at whatever this says: the Error-row whiskers
-      // (`base = a.columnValue[c]`) and `decorations.valueLines: [{mode:"mean"}]`.
-      // With the sum, a 3-category 2-series chart anchored its whiskers at
-      // y = -3, -80 and -63 on a 300pt canvas, and its mean line at y = -141
-      // labelled "Ø 46" against a value axis topping out near 30 — real shapes
-      // on the slide ABOVE the chart, since the Office renderer applies no clamp.
-      // `decorations.difference`/`cagr` were hit more quietly: their Y came from
-      // `columnTop` and their NUMBER from here, so the arrow sat over a +25% rise
-      // and read "+29%".
+      // Stacked keeps the signed total, which IS the drawn column top there. Clustered takes the value `columnTop`
+      // was placed at (the tallest bar), because the sum of a clustered category is drawn nowhere on the chart, and
+      // consumers put ink at whatever this says: the Error-row whiskers, the mean value line, and the number of
+      // `decorations.difference` / `cagr`.
       columnValue: pct ? shape.posTotals : stacked && shape.nStacks === 1 ? signedTotals : draw.drawnTopValue,
-      // WHICH OF THOSE ARE MEASUREMENTS. All three arrays above are built with
-      // `?? 0`, so a category nobody filled in is a zero here, indistinguishable
-      // from a measured one — and the mean value line averaged it in, and
-      // counted it in the denominator. See LayoutAnchors. Every layout that
-      // builds `columnValue` with `?? 0` has to answer, not only this one: the
-      // line family draws `valueLines` too (see `firstSeriesHasData`), and this
-      // comment used to say otherwise.
+      // Which of those are measurements: the arrays above are built with `?? 0`, so an unfilled category is a zero
+      // here (see LayoutAnchors) and the mean value line must not average it in. Every layout that builds
+      // `columnValue` with `?? 0` has to answer this, not only this one.
       columnHasData: data.categories.map((_, c) => columnHasData(data.series, c)),
-      // What the right-margin names were ANCHORED to, before the spread moved
-      // them. The combo re-lays this gutter with its own line names added, and
-      // it needs where the columns started, not where they settled.
+      // What the right-margin names were ANCHORED to, before the spread moved them: the combo re-lays this gutter
+      // with its own line names added and needs where the columns started.
       seriesLabelAnchors: draw.lastSegMid,
       seriesLevels: draw.seriesLevels,
       seriesX: (stacked && shape.nStacks === 1) || H ? undefined : draw.seriesX,

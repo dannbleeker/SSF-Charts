@@ -48,7 +48,7 @@ interface PieModel {
   values: number[];
   /** The honest sum shown in the doughnut hole. */
   total: number;
-  /** `total`, guarded for the angle maths: all-zero data used to display the fallback "1" as the headline number. */
+  /** `total`, guarded against zero for the angle maths; `total` itself is what is displayed. */
   denom: number;
   fmt: ReturnType<typeof resolveFormat>;
   doughnut: boolean;
@@ -89,27 +89,20 @@ function pieModel(
 ): PieModel {
   const { data } = cfg;
   const denom = total || 1;
-  // Bar-of-pie breakout: these category indices collapse into one "Other"
-  // slice, detailed in a stacked bar on the right (pie only).
+  // Bar-of-pie breakout (pie only): these categories collapse into one "Other" slice.
   const breakout = !doughnut
     ? [...new Set((cfg.pie?.breakout ?? []).filter((c) => c >= 0 && c < values.length && values[c] > 0))]
     : [];
   const hasBreakout = breakout.length > 0;
-  // Variable-radius pie: angle still encodes the first series, radius encodes a
-  // second metric — a "Radius" datasheet row (or the second series). Pie only.
+  // Variable-radius pie (pie only): radius encodes a "Radius" row, or the second series.
   const radiusRow = data.series.find((s) => /^radius$/i.test(s.name.trim()))?.values;
   const radiusVals = radiusRow ?? (cfg.pie?.variableRadius ? data.series[1]?.values : undefined);
   const varR = !!radiusVals && !doughnut && !hasBreakout;
-  // `|| 1` guards only the all-zero Radius row. The floor of 1 that stood here also
-  // scaled any pie whose radius metric is below 1 against 1, so a Radius of 0.4 /
-  // 0.8 drew its slices at 0.70r / 0.90r where 40 / 80 drew 0.75r / 1.00r — the
-  // unit decided how much of the ring the largest slice reached.
+  // `|| 1` guards only the all-zero row: a metric below 1 must scale the same as its multiples.
   const radius = varR
     ? { vals: radiusVals!, max: Math.max(0, maxOf(radiusVals!.map((v) => Math.max(0, v ?? 0)))) || 1 }
     : null;
-  // Slice list: with a breakout, the collapsed categories become one muted
-  // "Other" slice drawn last, and the pie rotates so Other faces the bar
-  // (its midpoint at 3 o'clock).
+  // With a breakout the collapsed categories become one "Other" slice, drawn last.
   const otherSum = breakout.reduce((a, c) => a + values[c], 0);
   const slices: Slice[] = [
     ...values.map((v, c) => ({ v, c: c as number | "other" })).filter((s) => !breakout.includes(s.c as number)),
@@ -124,19 +117,8 @@ const startAngle = (m: PieModel) => (m.hasBreakout ? 90 + ((m.otherSum / m.denom
 /**
  * Where the ring sits and how much of the frame its labels may take.
  *
- * `LABEL_SHARE` is how much of a half-extent the outer labels may take from the arc.
- *
- * The margins they want are flat — `fs * 7` either side for the text and
- * `fs * 2.2` above and below for the ring — so on a small frame they are most
- * of it: a pie under ~140pt wide once had nothing left and fell to the 1pt
- * floor below, a 2pt dot with four labels drawn around it.
- *
- * Paying that bill ALL AT ONCE is what this share replaces. The margins used
- * to be taken in full the moment the frame could afford them, so the arc
- * collapsed at the threshold: growing a chart from 160 to 170 points wide took
- * its radius from 75 to 15, and a 280pt-wide pie was no bigger than a 160pt
- * one. A chart that gets SMALLER as its frame grows is the kind of thing a
- * user reads as a bug, because it is one.
+ * `LABEL_SHARE` is the share of a half-extent the outer labels may take from the arc, on both axes. The margins are
+ * capped by it so that the arc grows smoothly with the frame and never collapses at a threshold.
  */
 function pieFrame(cfg: ChartConfig, style: ChartStyle, decor: Decorations, m: PieModel): PieFrame {
   const fs = style.fontSize;
@@ -147,90 +129,36 @@ function pieFrame(cfg: ChartConfig, style: ChartStyle, decor: Decorations, m: Pi
   const availH = cfg.height - titleH - footH;
   const LABEL_SHARE = 0.5;
   const halfH = availH / 2;
-  /**
-   * The horizontal margin is SOFT: an outer label is clipped to the room it
-   * actually gets (see `room` in `sliceLabel`), so the margin can be any size and
-   * the labels simply say less. Capping it is therefore all this axis needs — the
-   * arc grows monotonically with the frame, and above ~280pt the full `fs * 7`
-   * fits inside the share and nothing moves at all.
-   */
+  // The horizontal margin is soft: an outer label is clipped to the room it gets (`room` in `sliceLabel`), so
+  // capping the margin is enough.
   const marginX = Math.min(fs * 7, cfg.width * 0.5 * LABEL_SHARE);
-  /**
-   * The vertical one is HARD in a way the horizontal is not: a label above or
-   * below the ring has nowhere to go, and clipping its text does not make it any
-   * shorter. What DOES make the band shorter is drawing the labels smaller, and
-   * the band is `outerFs * 2.2` — so the size the ring is drawn at is what pays
-   * for it, and this axis becomes a slope rather than a step too.
-   *
-   * Shrink-then-drop, which is the same order the inside labels take (see
-   * `insideLabelFs`) and the funnel's rows and the butterfly's names before them.
-   * Below the 5pt floor the ring is dropped outright and the arc takes the room,
-   * because a label nobody can read is not worth the chart it displaced — the
-   * answer the radar's web and the sunburst's ring give to the same question.
-   *
-   * `LABEL_SHARE` means the same thing on both axes — what the LABELS may take —
-   * which is worth stating because the two spend it differently and the senses
-   * are easy to invert. At 0.5 an inverted one is numerically identical, so the
-   * mistake would not show up until somebody tuned the constant and found the
-   * arc gaining width and losing height from the same edit.
-   *
-   * That leaves one residual step of about 6 points, where the floor is crossed
-   * at a frame roughly 66pt tall. It is inherent to having a floor at all, and
-   * it replaces a 17-point one; the horizontal step it sits beside was 60.
-   */
+  // The vertical margin is hard: a label above or below the ring cannot be clipped shorter, so the labels are
+  // drawn smaller instead (the band is `outerFs * 2.2`). Shrink, then drop: below `MIN_LABEL_FS` the outer labels
+  // go and the arc takes the room.
   const outerFs = Math.min(fs, (halfH * LABEL_SHARE) / 2.2);
   const outerLabelsFit = outerFs >= MIN_LABEL_FS;
   const rWidth = m.hasBreakout ? cfg.width * 0.24 : cfg.width * 0.5 - marginX;
   const rHeight = halfH - (outerLabelsFit ? outerFs * 2.2 : fs * 0.5);
-  // Floor at a positive radius: on a very narrow/short frame the terms above go
-  // negative, which would mirror wedges through the centre and hand the doughnut
-  // hole negative radii. Every sibling round chart (gauge, sunburst, radar)
-  // clamps the same way.
-  /**
-   * AND THE EXPLODE OFFSET COMES OUT OF THE RADIUS, not out of the reservation.
-   *
-   * An exploded slice is pushed `rr * 0.08` along its own midline, and both its
-   * arc and its outside label go with it — so the label anchored on the moved
-   * centre sits 8% of the radius beyond the band `rHeight` reserved for it, and
-   * on a 960x540 doughnut that is 9.6pt below the chart. Shrinking the radius by
-   * the same 8% puts the moved slice back inside the envelope the un-exploded
-   * one had. A pie with no exploded slice is untouched.
-   */
+  // The radius stays positive: on a tiny frame the terms above go negative, which would mirror the wedges.
+  // An exploded slice and its outside label move `rr * 0.08` outward, so the radius pays for that 8% here, not
+  // the reservation above.
   const explodes = (cfg.pie?.explode?.length ?? 0) > 0;
   const r = Math.max(1, Math.min(rWidth, rHeight) / (explodes ? 1.08 : 1));
-  // A doughnut is a RING: its slices stop at the hole's edge instead of running to
-  // the centre under a disc painted over them. That disc was filled with
-  // `style.background` (white by default) — an opaque 129pt patch on the user's
-  // real slide wherever the slide is not white, which the pane's own white canvas
-  // hides and no setting reaches. All three renderers draw annular wedges (the
-  // gauge and the sunburst already use them), so the hole is simply not drawn.
+  // A doughnut is a ring: its slices stop at the hole's edge, and no disc is painted over the centre.
   const holeR = m.doughnut ? r * 0.55 : 0;
   return { titleH, footH, cx, cy, r, holeR, outerFs, outerLabelsFit };
 }
 
 /**
- * The width of the chord across a slice at the radius its label sits on: the size the inside labels were first
- * shrunk to. It is only the UPPER bound of the size now (`planInside` measures the ink against the wedge itself),
- * since a chord is the width of a line at right angles to the wedge and a label lies along the page.
+ * The width of the chord across a slice at the radius its label sits on. Only an upper bound for the label size:
+ * `planInside` measures the ink against the wedge itself.
  */
 const insideChord = (r: number, spanDeg: number) => 2 * (r * 0.62) * Math.sin((Math.min(spanDeg, 180) * Math.PI) / 360);
 
 /**
- * One size for every inside label, small enough that each fits its own slice.
- *
- * These were drawn at the chart font and fitted to nothing: a name wider than
- * its own wedge ran across the neighbouring slices, and on a small frame past
- * the edge of the chart, where the frame clip cut it to an ellipsis. Both the
- * preview and the deck showed "mericas 38…" on a 200x150 pie.
- *
- * Shrunk TOGETHER, the way the funnel's rows and the butterfly's category names
- * are: a pie whose labels are each at a different size reads as a mistake
- * rather than as a fit. Only slices big enough to GET an inside label take
- * part, which is what bounds it — a thin slice is labelled outside and cannot
- * drag the rest down with it.
- *
- * Last resort, like its siblings: at any size where the labels already fit this
- * is `fs` and nothing moves, which is every pie at 300x200 and above.
+ * One size for every inside label, small enough that each fits its own slice. Shrunk together, because labels at
+ * different sizes read as a mistake. Only slices wide enough to get an inside label take part, so a thin slice
+ * (labelled outside) cannot drag the rest down. Where the labels already fit, this is `fs`.
  */
 function insideLabelFs(m: PieModel, sliceText: SliceText, r: number, fs: number, enabled: boolean): number {
   if (m.doughnut || m.radius || !enabled) return fs;
@@ -245,33 +173,14 @@ function insideLabelFs(m: PieModel, sliceText: SliceText, r: number, fs: number,
 /**
  * How big each OUTSIDE label may be, given the one next to it. `null` drops it.
  *
- * WHY THIS EXISTS. An outside label's only fit rule was `room` in `sliceLabel` —
- * horizontal distance to the frame edge — which cannot see a neighbour. With
- * a handful of slices that never mattered; at 24 it is 46 of this project's 75
- * known text overlaps, because adjacent labels sit two or three points apart
- * vertically and each one thinks it has the whole margin to itself.
+ * Labels are not de-collided by nudging, since a nudge past a neighbour would leave a label beside the wrong wedge.
+ * Instead: shrink, then drop, smallest slices first. A dropped label is put back, largest share first, where the
+ * standing labels leave it room (`placeOutsideLabels`); a small slice with no room at its own height may hang a
+ * little way along its side, in order, with its leader running to it. The wedges are always drawn.
  *
- * De-collision is NOT the fix here, and the reason is written in `collide.ts`:
- * `resolveLabelCollisions` nudges upward only, and pie labels are not in
- * `MOVABLE` precisely because a nudge past a neighbour would leave the label
- * beside the wrong wedge with its leader line pointing at it. "A label that
- * names someone else's line" is the failure that file exists to prevent.
- *
- * So: SHRINK, THEN DROP — the order this file already takes for the whole
- * ring, for inside labels, and that the funnel's rows and the butterfly's
- * names take before it (`neighbourBudget`) — and the smallest slices lose their
- * labels first: a dropped label is put back, largest share first, where the
- * labels that stand leave it room (`placeOutsideLabels`). Where a SMALL slice
- * has none on its own height, its label may hang a little way along its side,
- * keeping its order and with its leader running to it, so a wedge is not left
- * without a name; nothing passes a neighbour, so nothing ends up beside the
- * wrong slice. The wedges are all still drawn, so no data leaves the chart.
- *
- * AN ESTIMATE, judged from the full radius round the un-moved centre — which
- * is where every label is drawn unless its slice is exploded (a variable-radius pie hangs them on the ring's outer
- * edge, `outerRadius`, which is that radius). An exploded slice's label is checked again once drawn, by
- * `clearDrawnLabels` at the end of the layout; the budget is left as it is so that a chart it already got right does
- * not move.
+ * An estimate, judged from the full radius round the un-moved centre. An exploded slice's label is checked again
+ * once drawn, by `clearDrawnLabels` at the end of the layout; the budget is not redone, so a chart it already got
+ * right does not move.
  */
 function outsideLabelBudget(m: PieModel, f: PieFrame, ctx: SliceCtx): LabelPlan {
   if (!f.outerLabelsFit) return { size: m.slices.map(() => null), dy: m.slices.map(() => 0) };
@@ -399,10 +308,8 @@ interface DrawnSlice {
 }
 
 /**
- * Where an outside label hangs: on the circle round the slice's centre that every
- * outside label stands on, `dy` from the height its own slice puts it at. A label
- * moved along that circle stays clear of the ring wherever it lands, which one
- * moved straight up or down does not near the top and the foot of the pie.
+ * Where an outside label hangs: on the circle round the slice's centre, `dy` from the height its own slice puts it
+ * at. Moved along the circle it stays clear of the ring, which a straight vertical move does not near the poles.
  */
 function outsideLabelAt(s: DrawnSlice, radius: number): { x: number; y: number } {
   const p = polar(s.ecx, s.ecy, radius, s.mid);
@@ -413,25 +320,11 @@ function outsideLabelAt(s: DrawnSlice, radius: number): { x: number; y: number }
 }
 
 /**
- * One slice's label — and, outside the ring, its leader line — added to the
- * scene.
+ * One slice's label, and outside the ring its leader line, added to the scene.
  *
- * An OUTSIDE label runs away from the slice edge with nothing to stop it.
- * The radius reserves at most `fs * 7` for labels — a guess, where the
- * breakout path measures the widest label it actually has — so any category
- * name wider than that guess put ink off the chart. "A very long category label
- * indeed" on a 480pt frame reached x = 548: 68pt past the right edge, and
- * neither PowerPoint renderer wraps or clips a text box, so in a deck that is a
- * label lying across whatever sits beside the chart on the slide.
- *
- * Clipped to what is actually there, which is what `clipToWidth` is for and what
- * the agenda already does with its chapter titles.
- *
- * An inside label is bounded by its own SLICE rather than by the frame, so it
- * takes the text and the size `planInside` gave it (the chord, see `insideChord`, is only that size's upper bound).
- * Shrink first and clip second, the same order as the funnel's rows and the
- * butterfly's category names: shrinking keeps the whole word, and the clip is
- * only there for the label no floor can fit.
+ * An outside label is fitted to the room beside the ring, because the radius reserves only a guess (`fs * 7`) and
+ * neither PowerPoint renderer wraps or clips a text box. An inside label is bounded by its slice and takes the text
+ * and size `planInside` gave it. Shrink first, clip second.
  */
 function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   const { cfg, style, frame, nodes } = ctx;
@@ -457,12 +350,7 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   }
   const shown = place ? place.text : fitOutside(ctx, s, lf, room);
   const w = textWidth(shown, lf) + 4;
-  // `clipToWidth` answers the EMPTY STRING when not even one character and
-  // an ellipsis fit, and an empty text node is not nothing: it still has an
-  // origin, and that origin is computed from the label's own anchor out on
-  // the ring — 5pt left of a 60x300 doughnut, 2pt under an 80x60 pie. A node
-  // that draws no ink is still a shape on the slide, so it is not drawn at
-  // all, and the leader that would point at it goes with it.
+  // No ink: an empty text node would still be a shape on the slide, so it is not drawn, nor is its leader.
   if (!shown) return;
   // Leader line from the arc edge toward the label, both ends held inside the chart.
   const leaderName = other ? "leader-other" : `leader-${c}`;
@@ -477,9 +365,7 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
     h: lf * 1.5,
     text: shown,
     fontSize: lf,
-    // Inside a slice the ink must contrast with THAT slice: a pale fill (the
-    // default palette's #eda100, or any custom/per-point colour) printed white
-    // on light — invisible. Outside, the label sits on the canvas.
+    // Inside, the ink must contrast with its own slice; outside, the label sits on the canvas.
     color: inside ? contrastInk(fill) : style.text,
     align: inside ? "center" : rightHalf ? "left" : "right",
     valign: "middle",
@@ -522,14 +408,9 @@ function sliceRadius(m: PieModel, r: number, c: number | "other"): number {
  * The radius the outside labels hang from, which is the edge of the largest slice as drawn: `r` for a plain pie, and
  * for a variable-radius pie the biggest radius among the slices that have an arc.
  *
- * A label hung on its OWN slice's edge sat over a neighbour drawn at a larger radius (63 of 200 pies of 3 to 7 slices):
- * the small slice's name printed on the big one. On the ring's outer edge every label is clear of every wedge, as the
- * budget (`outsideLabelBudget`) already assumed, and its leader runs radially from its own slice's edge out to it,
- * inside that slice's own sector, so it crosses no other wedge either.
- *
- * In a variable-radius pie with a slice exploded the neighbours' labels hang 8% further out (`sliceNodes`), which is how far an exploded wedge
- * stands out from the centre, so none of them sits on it. The exploded slice's own label hangs from its own, moved,
- * centre and needs no more.
+ * On the ring's outer edge every label is clear of every wedge (a label on its own smaller slice's edge would sit over
+ * a larger neighbour), and its leader runs radially inside its own sector. With a slice exploded, the neighbours'
+ * labels hang 8% further out (`sliceNodes`); the exploded slice's own label hangs from its moved centre.
  */
 function outerRadius(m: PieModel, r: number): number {
   if (!m.radius) return r;
@@ -546,7 +427,7 @@ function sliceNodes(ctx: SliceCtx): number {
   const { slices, denom, radius } = model;
   const outsideFs = outsideLabelBudget(model, frame, ctx);
   const edge = outerRadius(model, r);
-  // In a variable-radius pie an exploded slice stands out to 1.08 of its radius, and a label beside it must clear that too: see `outerRadius`.
+  // In a variable-radius pie an exploded slice stands out to 1.08 of its radius; labels beside it clear that (`outerRadius`).
   const clear = radius && (cfg.pie?.explode?.length ?? 0) > 0 ? edge * 1.08 : edge;
   let angle = startAngle(model);
   let otherStart = 0;
@@ -555,11 +436,8 @@ function sliceNodes(ctx: SliceCtx): number {
     if (span <= 0) return;
     const other = c === "other";
     if (other) otherStart = angle;
-    // Per-slice outer radius: full r normally, scaled by the radius metric in
-    // variable-radius mode (floored at half r so small slices stay visible).
     const rr = sliceRadius(model, r, c);
     const fill = other ? style.neutral : seriesColor(style, c as number, cfg.data.series[0]?.colors?.[c as number]);
-    // Exploding slice: offset the wedge radially to highlight it.
     const exploded = !other && (cfg.pie?.explode?.includes(c as number) ?? false);
     const off = exploded ? polar(0, 0, rr * 0.08, angle + span / 2) : { x: 0, y: 0 };
     const ecx = cx + off.x;
@@ -579,9 +457,7 @@ function sliceNodes(ctx: SliceCtx): number {
       name: other ? "slice-other" : `slice-${c}`,
     });
     const place = ctx.insidePlan.at[sliceIndex];
-    // An outside label now needs room from its NEIGHBOUR as well as from the
-    // ring — `outsideFs` is null when even the 5pt floor will not fit between
-    // this label and the one next to it on the same side.
+    // A null budget: even the floor size does not fit between this label and its neighbour.
     const budget = outsideFs.size[sliceIndex];
     if (decor.segmentLabels && (place || (outerLabelsFit && budget !== null)))
       sliceLabel(ctx, {
@@ -703,14 +579,8 @@ function breakoutBarBox(ctx: Pick<SliceCtx, "cfg" | "style" | "frame">) {
 }
 
 /**
- * The detail bar for the breakout categories, joined to the "Other" slice by
- * connector lines.
- *
- * The bar is `fs * 2.8` wide at 64% of the frame and as tall as the ring allows
- * less two lines of text, so a small frame at a large font leaves it a NEGATIVE
- * height, and a narrow one leaves it hanging off the right edge. A bar that does
- * not fit is not drawn — nor its connectors and labels: "Other" is still there,
- * labelled, and says what the slice is.
+ * The detail bar for the breakout categories, joined to the "Other" slice by connector lines. A bar that does not
+ * fit (`breakoutBarBox`) is dropped with its connectors and labels; "Other" stays, labelled.
  */
 function breakoutBarNodes(ctx: SliceCtx, otherStart: number): SceneNode[] {
   const { cfg, style, decor, model, frame } = ctx;
@@ -751,8 +621,7 @@ function breakoutBarNodes(ctx: SliceCtx, otherStart: number): SceneNode[] {
     },
   );
   let y = barY;
-  // Each name fitted against the next one down — see `breakoutLabelSizes`. The
-  // text is the one a slice of the same size gets on the ring.
+  // Each name is fitted against the next one down (`breakoutLabelSizes`).
   const labelX = barX + barW + 5;
   const segs = breakout.map((c) => ({ v: values[c], text: ctx.sliceText(values[c], c) }));
   const labelFs = breakoutLabelSizes(segs, barY, barH, otherSum, fs, cfg.width - labelX);
@@ -792,16 +661,8 @@ function breakoutBarNodes(ctx: SliceCtx, otherStart: number): SceneNode[] {
 }
 
 /**
- * The total in the middle of a doughnut, fitted to the HOLE it sits in — or
- * nothing, when no size above the floor fits.
- *
- * It was drawn at `fs * 1.3` whatever the ring's size, so on a small frame at a
- * large font the number was taller than the whole chart — 22.3pt below the foot
- * of an 80x60 doughnut at 32pt — and wider than the hole it is supposed to be
- * inside at almost any cramped size. A label is fitted to the mark it sits on;
- * here the mark is a circle of radius `holeR`, so the bound is that circle's own
- * box, and past the floor there is no number rather than one lying across the
- * ring.
+ * The total in the middle of a doughnut, fitted to the hole it sits in (at most `fs * 1.3`), or null when no size
+ * above the floor fits: no number rather than one lying across the ring.
  */
 function holeLabelNode(style: ChartStyle, frame: PieFrame, m: PieModel): SceneNode | null {
   const fs = style.fontSize;
@@ -810,10 +671,7 @@ function holeLabelNode(style: ChartStyle, frame: PieFrame, m: PieModel): SceneNo
   const text = formatNumber(m.total, m.fmt);
   let holeFs = Math.min(fs * 1.3, holeBox / 1.8);
   while (holeFs > MIN_LABEL_FS && textWidth(text, holeFs, true) > holeBox * 0.9) holeFs -= 0.5;
-  // The box moves with the font, and is `fs` ITSELF where the font was not
-  // shrunk: `holeFs / 1.3` is 13.999999999999998 for an `fs` of 14, which
-  // can round to a different EMU and move a slide by a tenth of a
-  // point. A last resort that changes an ordinary chart is not one.
+  // `fs` itself where the font was not shrunk: `holeFs / 1.3` is inexact and can round to another EMU.
   const holeUnit = holeFs === fs * 1.3 ? fs : holeFs / 1.3;
   if (holeFs < MIN_LABEL_FS || textWidth(text, holeFs, true) > holeBox * 0.9) return null;
   return {
@@ -927,11 +785,10 @@ function drawSlices(ctx: SliceCtx, doughnut: boolean, base: number): SceneNode[]
 /**
  * The scene, with no outside label printed over a wedge that is not its own.
  *
- * An exploded slice stands out to 1.08 of its radius, and (outside a variable-radius pie) a neighbour's label hangs at 1 of it, so a name next to it could
- * end up over the pushed-out wedge and read as that slice's name (about a tenth of exploded pies of 2 to 36 slices). A pie
- * with none printed over a wedge is drawn once, as it always was. Otherwise the slices whose label collides are drawn
- * again with it hung out to the exploded edge (`hungOut`) and the label passes, which move and route as they did before,
- * decide the rest; where that does not clear them the names that are still over a wedge go.
+ * An exploded slice stands out to 1.08 of its radius, so a neighbour's label hung at 1 of it could end up over the
+ * pushed-out wedge and read as that slice's name. A pie with no such label is drawn once. Otherwise the slices whose
+ * label collides are drawn again with it hung out to the exploded edge (`hungOut`), up to six passes; the names still
+ * over a wedge then go.
  */
 function drawSlicesClearOfExploded(ctx: SliceCtx, doughnut: boolean): SceneNode[] {
   const base = ctx.nodes.length;
@@ -975,10 +832,9 @@ const labelSizes = (nodes: SceneNode[], width: number) =>
   );
 
 /**
- * The pie drawn with its inside labels no smaller than `readable` (`planInside`), and never with a name fewer or a label
- * smaller than the pie drew before that rule (`plan(MIN_LABEL_FS)` is that): a label that went outside and
- * was not drawn there, or drawn smaller than it was, goes back inside, below `readable` as it always could, since
- * there is no room for it outside. Where putting them back does not answer it, the pie is drawn as it was.
+ * The pie drawn with its inside labels no smaller than `readable` (`planInside`), and never with fewer names or smaller
+ * labels than `plan(MIN_LABEL_FS)` gives: a label that went outside and was not drawn there, or drawn smaller, goes
+ * back inside, below `readable`. Where that does not answer it, the pie is drawn as `plan(MIN_LABEL_FS)` has it.
  */
 function drawNoWorse(
   m: PieModel,
@@ -1017,20 +873,14 @@ function drawNoWorse(
 }
 
 /**
- * Pie / doughnut chart from the first series; one slice per category,
- * colored by category. Slices start at 12 o'clock, clockwise, largest-first
- * ordering left to the data (think-cell keeps sheet order too).
+ * Pie / doughnut chart from the first series; one slice per category, in sheet order, clockwise from 12 o'clock.
  * Labels sit inside the slice when it is wide enough, otherwise outside.
  */
 export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
   const values = data.categories.map((_, c) => Math.max(0, data.series[0]?.values[c] ?? 0));
-  // `total` is the honest sum shown in the doughnut hole / gauge centre;
-  // `denom` guards the angle math against all-zero data (which used to display
-  // the fallback "1" as the headline number).
   const total = values.reduce((a, b) => a + b, 0);
-  // The total is printed in the hole (or the gauge centre) beside the slices, so it is one of the values
-  // the shared precision is chosen from — three 9s were "9.0" under a hole that said "27.0".
+  // The total is printed in the hole (or the gauge centre), so it takes part in choosing the shared precision.
   const fmt = resolveFormat([...values, total], cfg.numberFormat);
   const doughnut = cfg.kind === "doughnut";
   // Semi-circle gauge: a half-doughnut scorecard (180° arc).

@@ -244,7 +244,7 @@ function cagrGeometry(
   const [x1, x2] = [a.categoryX[from], a.categoryX[to]];
   // The caption stands over the arrow, and under the title unless it is right of the title's ink.
   const capLeft = (x1 + x2) / 2 - Math.max(90, textWidth(capText, fs, true)) / 2;
-  const overTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? tNode.fontSize * 1.21 : 0;
+  const overTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? titleInkBottom(cfg, style) : 0;
   // The ARROW needs a rate as well: a caption that says "CAGR n/a" stays (it tells the reader why), but an arrow over it claims
   // growth the caption denies, and on a mekko of zeros its anchors are placeholders. The one n/a that keeps its arrow is a
   // measured positive start that falls to a measured zero: there the arrow really does reach the baseline.
@@ -311,14 +311,11 @@ export function cagrArrowNodes(...of: Parameters<typeof cagrGeometry>): SceneNod
     // band is taller than the text in it, and the caption has always been free to
     // sit inside that band — bounding by the reservation dropped the caption on
     // 120x90 and 160x120 charts where nothing was overlapping at all.
-    // A valign-top title's ink runs from its baseline (y + fontSize) down by the
-    // descender, so its bottom is `fontSize * 1.21`.
-    const titleInkBottom = tNode ? tNode.fontSize * 1.21 : 0;
     const titleInkRight = tNode ? textWidth(tNode.text, tNode.fontSize, true) : 0;
     // The caption is valign-bottom in a `cf * 1.4` box sitting `cf * 1.6` above
     // the arrow, so its ink top is `min(y1, y2) - cf * 1.25`. Clearing the title
     // means keeping that at or below the title's ink bottom.
-    const capFits = (f: number) => Math.min(y1, y2) - f * 1.25 >= titleInkBottom;
+    const capFits = (f: number) => Math.min(y1, y2) - f * 1.25 >= titleInkBottom(cfg, style);
     let cf = fs;
     while (cf > MIN_LABEL_FS && !capFits(cf)) cf -= 0.5;
     // The box is 90pt at least, but never narrower than its own text. A caption
