@@ -196,8 +196,8 @@ export function recordCrashFinding(key: string, value: unknown): void {
   const at = live.findings.findIndex((f) => f.key === key);
   if (at >= 0) live.findings[at] = { key, value: stored };
   else live.findings.push({ key, value: stored });
-  // Oldest out (so the first-recorded finding, the answer sheet, is what a 41st distinct key drops).
-  while (live.findings.length > MAX_FINDINGS) live.findings.shift();
+  // Oldest out, but never the first: it is the host's answer sheet, which the scenarios after it are read against.
+  while (live.findings.length > MAX_FINDINGS) live.findings.splice(1, 1);
   schedule();
 }
 

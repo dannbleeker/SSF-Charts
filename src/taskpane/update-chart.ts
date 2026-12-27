@@ -110,7 +110,7 @@ async function swapGate(
   // The new chart is whole on the slide: the redraw landed and something after it threw.
   if (seen.fresh) return { ...seen.fresh, ...(seen.oldThere ? { oldNotRemoved: 1 } : {}) };
   if (seen.oldThere) return "kept";
-  return seen.complete && !seen.oldThere && (await slideHoldsOnlyChart(target.slideId, target)) ? "swap" : "no";
+  return seen.complete && (await slideHoldsOnlyChart(target.slideId, target)) ? "swap" : "no";
 }
 
 /**

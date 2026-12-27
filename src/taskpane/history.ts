@@ -1,5 +1,6 @@
 import type { EditTarget } from "../render/powerpoint";
 import type { ChartConfig } from "../core/types";
+import type { StoredScale } from "./same-scale";
 import { forgetParkedNudges, indexFieldsOf, type IndexFields, type StructureChange } from "./index-shift";
 import { state } from "./pane-state";
 
@@ -214,14 +215,16 @@ export function retargetHeld(from: EditTarget, to: EditTarget | null): void {
   }
 }
 
-/** Same scale wrote a new axis to the slide chart `at`: a held copy that had the old axis gets the new one. */
+/** Same scale wrote a new axis to the slide chart `at`: a held copy gets each end that it still had as it was. */
 export function rescaleHeld(at: EditTarget, was: ChartConfig["scale"], scale: ChartConfig["scale"]): void {
-  const range = (s: ChartConfig["scale"]) => `${s?.min ?? ""}|${s?.max ?? ""}`;
   for (const e of [...undoStack, ...redoStack]) {
     for (const held of e.whole ? [e.whole.from, e.whole.to] : []) {
       if (held.target?.slideId !== at.slideId || held.target.shapeId !== at.shapeId) continue;
       const cfg = JSON.parse(held.json) as ChartConfig;
-      if (range(cfg.scale) === range(was)) held.json = JSON.stringify({ ...cfg, scale });
+      const { min, autoMin, max, autoMax }: StoredScale = scale ?? {};
+      const low = (cfg.scale?.min ?? null) === (was?.min ?? null) ? { min, autoMin } : {};
+      const high = (cfg.scale?.max ?? null) === (was?.max ?? null) ? { max, autoMax } : {};
+      held.json = JSON.stringify({ ...cfg, scale: { ...cfg.scale, ...low, ...high } });
     }
   }
 }

@@ -791,20 +791,22 @@ function followRescale(
     return back.lost;
   }
   state.editTarget = back;
-  // The scale only over a pane that still holds the slide's own, as the size below: a scale the person typed and
-  // has not pushed is theirs.
+  // Each end only over a box that still holds the slide's own: a number the person typed and has not pushed is theirs,
+  // and the other end left behind would undo the rescale at the next Update.
   const scaleText = (n: number | undefined) => (n != null ? String(n) : "");
   const was = rescaled[i].was;
-  if (state.scaleMin === scaleText(was?.min) && state.scaleMax === scaleText(was?.max)) {
-    const scale = rescaled[i].cfg.scale;
+  const scale: StoredScale | undefined = rescaled[i].cfg.scale;
+  if (state.scaleMin === scaleText(was?.min)) {
     state.scaleMin = scaleText(scale?.min);
-    state.scaleMax = scaleText(scale?.max);
-    state.scaleAutoMin = (scale as StoredScale | undefined)?.autoMin;
-    state.scaleAutoMax = (scale as StoredScale | undefined)?.autoMax;
-    // The two scale boxes in place (`refreshNumberBoxes`): rebuilding the panel would destroy the focused control,
-    // and a run takes seconds.
-    refreshNumberBoxes(["scaleMin", "scaleMax"]);
+    state.scaleAutoMin = scale?.autoMin;
   }
+  if (state.scaleMax === scaleText(was?.max)) {
+    state.scaleMax = scaleText(scale?.max);
+    state.scaleAutoMax = scale?.autoMax;
+  }
+  // The two scale boxes in place (`refreshNumberBoxes`): rebuilding the panel would destroy the focused control,
+  // and a run takes seconds.
+  refreshNumberBoxes(["scaleMin", "scaleMax"]);
   // The pane is learning what the slide shows, not editing it: drawn, but not pushed back by Auto-update.
   // (`adoptKeptSize` draws too.) The kept size only over a pane whose size is the slide's own: a different one was
   // typed and not pushed, and "only the scale is taken over" promises it survives.
