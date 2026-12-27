@@ -9,40 +9,19 @@ import type { InsertOptions, SlideThunk, UpdateLeft } from "./render-types";
 /**
  * How many shapes THIS RUN has already put on each slide.
  *
- * The input to this project's main performance claim and the one number it has
- * never recorded. `what makes a long run slow down` measured that drawing cost
- * grows with the shapes already on the slide — a round costs about
- * `2339 + 630(n-1)` ms for the nth twelve — and every reading of a stalled draw
- * since has had to guess at n. It is free: the draw loop already knows how many
- * shapes it queued and onto which slide.
+ * Drawing cost grows with the shapes already on the slide (measured), so a stalled draw needs n to be read. It is free: the draw
+ * loop already knows how many shapes it queued and onto which slide.
  *
- * Counts this run's NET contribution to a slide, which is the honest limit and
- * is stated on the trace line: a slide that arrived with fifty shapes reads as
- * zero here.
- *
- * Net, not cumulative, and that took a round to notice. The line used to say
- * "a chart redrawn in place accumulates exactly as the host sees it", which is
- * the opposite of true — a redraw deletes twenty-four shapes and adds
- * twenty-four, the slide does not change size, and the counter went up by
- * twenty-four anyway. Round `957aca0` drove slide 257's counter to **92** while
- * the deck inventory taken at the end of the same run shows that slide holding
- * **3** shapes, so every reading of "shapes already on the slide" taken from an
- * update path was inflated — including the flip in `same scale across the
- * deck`, which is the one measurement that turns on it.
- *
- * `forgetShapesDrawnOn` is the other half. Flooring at zero is what makes the
- * arithmetic right in both directions: a chart this run drew nets out to what
- * it drew, and a chart that predates the run nets out to zero rather than
- * going negative, which is the correct answer for a slide whose size the run
- * has not changed.
+ * Counts this run's NET contribution to a slide: a slide that arrived with fifty shapes reads as zero here, and a redraw that
+ * deletes twenty-four shapes and adds twenty-four leaves it unchanged. `forgetShapesDrawnOn` is the other half; flooring at zero
+ * makes a chart that predates the run net out to zero rather than going negative.
  */
 export const shapesDrawnOnSlide = new Map<string, number>();
 
 /**
  * Take shapes back off a slide's count when the run deletes them.
  *
- * Floored at zero: the deleted shapes are not necessarily ones this run drew,
- * and a count that can go negative is worse than one that under-reports.
+ * Floored at zero: the deleted shapes are not necessarily ones this run drew, and a negative count is worse than an under-report.
  */
 export function forgetShapesDrawnOn(slideId: string | undefined, n: number): void {
   if (n <= 0) return;
@@ -51,29 +30,14 @@ export function forgetShapesDrawnOn(slideId: string | undefined, n: number): voi
 }
 
 /**
- * How many shapes a redraw's delete took off the slide — which is NOT the
- * number of `delete()` calls it made.
+ * How many shapes a redraw's delete took off the slide, which is NOT the number of `delete()` calls it made: deleting a GROUP takes
+ * its children with it in a single call, and a grouped chart's parts tag does not list them.
  *
- * Deleting a GROUP takes its children with it in a single call, and a grouped
- * chart's parts tag does not list those children (that is the same absence
- * `tryInPlaceUpdate` refuses on), so the call count says 1 for a chart that
- * occupied twenty-four shapes. Left at 1 the counter keeps 23 shapes that are
- * no longer there, which is the inflation round `957aca0` recorded — slide
- * 257's counter at 92 against 3 shapes in the deck.
+ * - More than one delete went out: the parts tag enumerated the chart, so the calls ARE the shapes.
+ * - Exactly one did: either a group went (children unknown) or the chart really was one shape. Both are a chart being replaced by
+ *   a chart, so the least-wrong answer is the size of the one going back: a same-size redraw nets to zero.
  *
- * Two ways of knowing, and the caller cannot pick between them:
- *
- * - **More than one delete went out.** The parts tag enumerated the chart, so
- *   the calls ARE the shapes and the count is exact.
- * - **Exactly one did.** Either a group went (children unknown) or the chart
- *   really was one shape. Both are a chart being replaced by a chart, so the
- *   least-wrong answer is the size of the one going back — a same-size redraw
- *   then nets to zero, which is the truth about the slide, and a chart that
- *   grew nets the growth.
- *
- * `forgetShapesDrawnOn` floors at zero, so the second case cannot drive the
- * count negative when it overshoots (a one-shape picture exploded into
- * twenty-four is the case that does).
+ * `forgetShapesDrawnOn` floors at zero, so the second case cannot drive the count negative when it overshoots.
  */
 export function replacedShapeCount(deleteCalls: number, redrawnShapes: number): number {
   return deleteCalls > 1 ? deleteCalls : redrawnShapes;
@@ -85,16 +49,11 @@ export const VISIBLE_SLIDE_KEY = "(visible)";
 /**
  * Which slide a draw's shapes should be counted against.
  *
- * `opts.slideId` when the caller named one. Otherwise the slide's OWN id, if
- * the host has answered it — `insertSceneIntoSlide` queues `slide.load("id")`
- * before the first batch, so every batch after the first can have it for free.
- * `(visible)` only when neither is available, which is the first batch of an
- * unnamed draw and any caller that never queued the load.
+ * `opts.slideId` when the caller named one. Otherwise the slide's OWN id, if the host has answered it (the first batch of an unnamed
+ * draw has none yet). `(visible)` only when neither is available.
  *
- * Read through `loadedValue` because an unloaded property THROWS
- * `PropertyNotLoaded` on access rather than answering undefined, and a counter
- * must never be able to take a draw down with it. An empty-string id is
- * rejected for the same reason a null one is: it is not a slide.
+ * Read through `loadedValue` because an unloaded property THROWS `PropertyNotLoaded` on access, and a counter must never be able
+ * to take a draw down with it. An empty-string id is rejected like a null one: it is not a slide.
  */
 export function slideKeyFor(opts: InsertOptions, getSlide: SlideThunk): string {
   if (opts.slideId) return opts.slideId;
@@ -105,85 +64,36 @@ export function slideKeyFor(opts: InsertOptions, getSlide: SlideThunk): string {
 /**
  * How many shapes THIS RUN has already drawn on a slide.
  *
- * Exported so a caller can avoid the slide it has been filling. Drawing cost on
- * this host grows with what is already on the target — about +0.44s per shape
- * present, measured — so a long run that keeps picking the same slide makes
- * each of its own later draws slower than the last, quadratically.
+ * Exported so a caller can avoid the slide it has been filling: drawing cost on this host grows with what is already on the target
+ * (about +0.44 s per shape present, measured), so a long run that keeps picking the same slide makes each later draw slower,
+ * quadratically.
  *
- * The self-test was doing exactly that: eight of its ten scenarios take the
- * FIRST chart the deck scan returns, which is the same chart on the same slide
- * every time. Round `275a76a` recorded that slide going 20 → 68 → 92 → 116 →
- * 140 → 144 → 165 shapes while nothing else in the deck passed 34, and the
- * draw at 144 stalled — a nine-shape chart, timed out at 45 seconds, which
- * ~63 seconds of per-slide overhead entirely accounts for.
- *
- * A count this run kept itself, with no host call to make. It cannot see what
- * the user's deck already held, which is the honest limit: it steers away from
- * slides this run has loaded, not from slides that were busy to begin with.
+ * A count this run kept itself, with no host call. It cannot see what the user's deck already held: it steers away from slides
+ * this run has loaded, not from slides that were busy to begin with.
  */
 export function shapesDrawnOn(slideId: string | undefined): number {
   return shapesDrawnOnSlide.get(slideId ?? "(visible)") ?? 0;
 }
 
 /**
- * Running counts of the ways this host refuses, since the run began.
+ * Running counts of the ways this host refuses, since the run began, so a self-test verdict says how the host had been behaving.
  *
- * The self-test's scenarios are the things that actually fail, and they carry
- * no host-state context at all — the probe's `regime` is stamped on probe
- * answers, and no probe answer happens while the battery runs. So a verdict
- * says "the host stopped answering" with nothing beside it saying how the host
- * had been behaving in the seconds before.
- *
- * These are cumulative on purpose. A scenario records the delta across itself,
- * which makes the number comparable between a scenario that passed and one that
- * did not — the property four fields in this project have been built without.
+ * Cumulative on purpose: a scenario records the delta across itself, which makes the number comparable between a scenario that
+ * passed and one that did not.
  */
 export const hostFriction = {
   errors: 0,
   idRefusals: 0,
   generalExceptions: 0,
   emptyReReads: 0,
-  /**
-   * Re-reads that named SOME of a chart's shapes and not all, after the settled
-   * retry had its go. The sibling of `emptyReReads`: the two are the only ways
-   * the pre-grouping re-read fails, they drive different branches, and a round
-   * that reports one total cannot say which it hit.
-   */
+  /** Re-reads that named SOME of a chart's shapes and not all, after the settled retry. They drive a different branch from `emptyReReads`. */
   shortReReads: 0,
-  /**
-   * Re-reads that listed shapes but named NONE of ours, after the retry.
-   *
-   * The third way the pre-grouping re-read fails, and the one that hid behind
-   * the other two: it produced only `not grouping … refreshed: 0`, which reads
-   * exactly like an empty read. Rounds 066/067 could distinguish them only by
-   * the ABSENCE of a settle-delay line beside the decline.
-   *
-   * It is a different fault with a different fix — the host listed the slide
-   * quite happily, and the join to our own ids is what failed.
-   */
+  /** Re-reads that listed shapes but named NONE of ours, after the retry: the host listed the slide, and the join to our own ids failed. */
   unmatchedReReads: 0,
   /**
-   * Charts whose re-read was short or empty FIRST and complete after a pause.
-   *
-   * The number that says whether `REREAD_RETRY_MS` is buying anything on the
-   * real host — measured in production, on every round, rather than argued from
-   * the fake. A round where this stays 0 while the two above climb is the round
-   * that says the settling-slide theory is wrong.
-   *
-   * REDEFINED 2026-12-15, so it is not one series across the archive. Before,
-   * every chart still pending on the LAST attempt was counted, because nothing
-   * goes round again then: a chart whose re-read named none of its shapes was
-   * booked as repaired (round 541: `unmatchedReReads 1, reReadsRepaired 1`, one
-   * chart, which failed). Now only a chart whose re-read came back whole on a
-   * retry counts. A pooled drop across that build is the definition changing,
-   * not the host. One edge still counts: a positional guess on the last attempt
-   * is whole by construction, and is booked as repaired.
-   *
-   * IT ALSO MOVES VERDICTS, not only pooled totals. `scenarioBlame` offsets
-   * `idRefusals` by this. A failing scenario whose friction is one id refusal
-   * and one chart left SHORT on the last read was "ours" before (that chart was
-   * booked as repaired) and is "host" from this build. Neither the host nor our
-   * code changed there, only this count.
+   * Charts whose re-read was short or empty FIRST and complete after a pause: says whether `REREAD_RETRY_MS` is buying anything on
+   * the real host. Only a chart whose re-read came back whole on a retry counts. `scenarioBlame` offsets `idRefusals` by this, so
+   * it moves verdicts and not only totals.
    */
   reReadsRepaired: 0,
 };
@@ -194,18 +104,7 @@ export function hostFrictionCounts(): Readonly<typeof hostFriction> {
 }
 
 /**
- * Reset alongside the stall context — same lifetime, same reason.
- *
- * WRITTEN AS A LOOP BECAUSE THE HAND-MAINTAINED LIST WENT STALE. It named only
- * the first few counters: `shortReReads`, `unmatchedReReads` and `reReadsRepaired`
- * were each added later, each with a docstring about what it
- * measures, and none was added here. Only `_resetStallContextForTest` calls this,
- * so the cost was test isolation rather than production — one test's re-read
- * failures leaking into the next one's counts, which is the kind of pollution
- * that makes a suite pass in one order and fail in another.
- *
- * A list you must remember to extend is a list that will be short. This one
- * cannot be.
+ * Reset alongside the stall context. A loop, not a list, so a counter added later cannot be forgotten.
  */
 export function resetHostFriction(): void {
   for (const key of Object.keys(hostFriction) as (keyof typeof hostFriction)[]) hostFriction[key] = 0;
@@ -214,29 +113,11 @@ export function resetHostFriction(): void {
 /**
  * A per-draw key for the trace, minted only when the caller has not named one.
  *
- * WHY IT IS HERE AND NOT AT THE CALL SITES. `traceAbout({ item: "i/n" })` wraps
- * `runDemoDeck`, and `.item` has appeared in **0 of 203 archived rounds** — the
- * self-test never calls `insertDemoDeck`, so the label lives on a path no round
- * exercises. Every draw a round makes comes through `insertSceneIntoSlide`
- * unlabelled, which means the `onSlide` readings those draws emit cannot be
- * attributed to a chart.
+ * Minted at the RENDERER so every draw's trace readings (`onSlide`) can be attributed to a chart, whichever scenario drew it; a
+ * label left to the call sites gets forgotten.
  *
- * That blinded `WHICH SLIDE THE CHART LANDED ON`. Its pooling keys on `chart`,
- * so it only ever saw the rescale's redraw fallback; when in-place updates
- * started succeeding the redraws stopped, the window fell to 0/0, and the report
- * printed "freshly added, empty — 5 chart(s), 5 grouped = 100%" against a
- * documented 1% baseline. A flagship finding looked reversed on five samples
- * from one unrepresentative path.
- *
- * At the RENDERER, because a label at the call sites is how this happened: it
- * has to be remembered by every scenario, and the scenario added on 2026-08-24
- * would have forgotten it exactly as the others did. A renderer cannot forget.
- *
- * ONLY WHEN ABSENT. `traceAbout` merges inner over outer, so minting
- * unconditionally would clobber the rescale's readable `1/8` with an opaque
- * ordinal — losing the label that makes a deck run's trace readable in order to
- * fix a different one. The caller's name wins; this only guarantees there is a
- * name at all.
+ * ONLY WHEN ABSENT. `traceAbout` merges inner over outer, so minting unconditionally would clobber a caller's readable name
+ * (a deck run's `1/8`) with an opaque ordinal.
  */
 let drawSeq = 0;
 export function drawKey(): Record<string, unknown> {
@@ -247,13 +128,10 @@ export function drawKey(): Record<string, unknown> {
 /**
  * Whether the last Insert drew a chart it could neither NAME nor TAG.
  *
- * `insertSceneIntoSlide` answers `null` when the host will not say where the new shape landed (no id
- * to hand back), and that one answer covers two charts the pane has to tell apart. If the config tag
- * landed, the chart is on the slide and can be selected and edited; "Done." is true. If it did not,
- * the chart is on the slide and is not an SSF chart, and with no id the settle has nothing to write
- * the tag onto. A target carries `lost` for that; `null` cannot, so the renderer says it here,
- * like the module state around it: one pane, one host, one operation at a time, read once
- * by the caller straight after the insert returns and reset by the next insert.
+ * `insertSceneIntoSlide` answers `null` when the host will not say where the new shape landed (no id to hand back), and that one
+ * answer covers two charts the pane has to tell apart: if the config tag landed, the chart can be selected and edited; if not, it is
+ * on the slide but is not an SSF chart. A target carries `lost` for that and `null` cannot, so it is said here, like the module
+ * state around it: one operation at a time, read once by the caller straight after the insert returns, reset by the next insert.
  */
 let unnamedVerdict: UnnamedInsertVerdict = "tagged";
 
@@ -376,10 +254,9 @@ export function agendaSlidesOf(err: unknown): AgendaSlidesInfo | undefined {
 /**
  * A failure after an in-place write STARTED, with the chart on the slide not proven to be either scene.
  *
- * The opposite of `markUntouched`, and the two never travel together on one error: "untouched" says the old chart is as it was, and
- * once a write has started that is only said when a fresh read of the shapes proved it (`half-write.ts`). This one says the shapes may
- * no longer match the chart's data: some are the old scene's, some the new one's, or the host would not say. The note names it and
- * tells the person not to use the chart as it is. Read by every consumer of `untouchedOf` (update, Same scale, Stop, Explode).
+ * The opposite of `markUntouched`, and the two never travel together on one error: once a write has started, "untouched" is only
+ * said when a fresh read of the shapes proved it. This one says the shapes may no longer match the chart's data: some are the old
+ * scene's, some the new one's, or the host would not say. The note tells the person not to use the chart as it is.
  */
 const MAY_NOT_MATCH_KEY = "__powerchartMayNotMatch";
 

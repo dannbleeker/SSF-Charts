@@ -1,35 +1,11 @@
 /**
- * ONE QUESTION, ON DEMAND, WITHOUT A ROUND.
+ * One host question, answered on demand from the pane, outside a round. Experiments touch no production
+ * path; they are not scenarios (nothing asserts the product works) and not probes (a fixed scheduled sheet).
  *
- * A round costs fourteen minutes and answers thirty-odd questions at once. That
- * is the right shape for watching the product, and the wrong shape for settling
- * a single "does this host do X?" that a change depends on.
- *
- * The gap is not theoretical. `grouped-child-by-id-from-slide` sat in the probe
- * sheet for 125 rounds and was never once answered — it followed a question that
- * burns its scratch slide, so it always found the slide gone — and was retired
- * as moot. It is live again (see `docs/BACKLOG.md`), and the alternative to this
- * file was adding a speculative host call to the drawing batch, which is the
- * most trap-laden path in the renderer: loading an id on a creation handle
- * poisons it into `shapes.getItem(id)`, the mechanism behind 235 tagging
- * failures.
- *
- * So: experiments run from the pane, on their own scratch slide, and touch no
- * production path. They are not scenarios — nothing here asserts the product
- * works — and they are not probes, which run as a fixed sheet on a schedule.
- * They are the thing you reach for when a decision needs one fact.
- *
- * Rules that make them cheap enough to keep:
- *
- *   - Own scratch slide, always given back, even on the failure path.
- *   - A question that has to be asked on a REAL slide (the scratch slide
- *     misreports collections) names what the slide holds first, draws only
- *     beside it, and takes back what it drew by id on every answer. See
- *     `heldIds`: two experiments forgot that the slide was the user's.
- *   - Answer in a fixed vocabulary, like the probe sheet, so an archive of them
- *     can be compared rather than read.
- *   - Say what was actually observed in `detail`, because the vocabulary will be
- *     wrong for something eventually and the detail is what survives that.
+ * Rules: every experiment gets its own scratch slide, given back on every path. A question that must be asked
+ * on a real slide (the scratch slide misreports collections) names what the slide holds first, draws only
+ * beside it, and takes back what it drew by id on every answer (`heldIds`). Answers use a fixed vocabulary so
+ * runs compare; `detail` records what was actually observed.
  */
 import { addScratchSlide, deleteSlideById, deleteShapesById, withProbeContext, type ProbeContext } from "./powerpoint";
 import { trace } from "../core/trace";
@@ -54,13 +30,7 @@ export interface Experiment {
 /** How long one experiment may take before it counts as unanswered. */
 const EXPERIMENT_BUDGET_MS = 20_000;
 
-/**
- * Read a property that may not be loaded, without taking the experiment down.
- *
- * An unloaded read is `PropertyNotLoaded` on a real host, and that is an ANSWER
- * here rather than a crash — "the host populated nothing" is one of the things
- * these questions are asking about.
- */
+/** Read a property that may not be loaded. An unloaded read throws `PropertyNotLoaded` on a real host; that is an answer here, not a crash. */
 const read = <T>(f: () => T): T | undefined => {
   try {
     return f();
@@ -76,27 +46,13 @@ const idOf = (s: unknown): string | undefined => {
 };
 
 /**
- * What the deck's first slide already holds, named BEFORE an experiment draws
- * on it — or `undefined` when the host would not list it.
+ * Ids of what the deck's first slide already holds, read BEFORE an experiment draws on it, or `undefined`
+ * when the host would not list it.
  *
- * THE FIRST SLIDE IS THE USER'S, NOT A SCRATCH SLIDE. Every experiment below
- * that works on a real slide draws its own shapes beside whatever is there, and
- * has to tell the two apart afterwards: grouping "whatever the slide holds"
- * swallows the user's own shapes, and the tidy-up then deletes them with the
- * group. `grouped-child-by-id` and `group-members-real-slide` did exactly that —
- * they passed the slide's whole collection to `addGroup`, painted the first
- * shape red, and deleted the group — because their comment said "the scratch
- * slide is empty until this experiment fills it" and they had moved to slide 0
- * without anyone rewriting it. The three written after the move had the repair
- * inline; the two older ones never did, and nothing compared them.
- *
- * `undefined` IS NOT AN EMPTY SLIDE. A collection the host never answered used to
- * read as "nothing was there", which made every shape on the slide look like the
- * experiment's own — the same swallow, reached by a flaky read instead of a
- * missing one. The three that had the repair inline had this hole as well: it
- * takes `PropertyNotLoaded` on `items` to open it, and the real host raises that
- * for a collection it has not populated. An experiment that cannot say what was
- * on the slide first does not start.
+ * The first slide is the user's, so an experiment must tell its own shapes from theirs: grouping the slide's
+ * whole collection would swallow the user's shapes and the tidy-up would delete them with the group.
+ * `undefined` is not an empty slide (a collection the host did not populate would make every shape look like
+ * the experiment's own), so an experiment that cannot say what was there first does not start.
  */
 async function heldIds(ctx: ProbeContext, target: () => PowerPoint.Slide): Promise<Set<string> | undefined> {
   const before = target().shapes;
@@ -120,64 +76,30 @@ const addedSince = <T>(items: T[] | undefined, had: Set<string>): T[] =>
     return id !== undefined && !had.has(id);
   });
 
-/**
- * Take back what an experiment put on the user's own slide, by id.
- *
- * Best-effort and silent, like the runner's own slide hand-back: a tidy-up that
- * fails must not become the experiment's answer, and a shape left behind is
- * named in the next run's `heldIds` rather than folded into its group.
- */
+/** Delete what an experiment put on the user's slide, by id. Best-effort and silent: a failed tidy-up must not become the answer. */
 const takeBack = async (slideId: string | undefined, ids: (string | undefined)[]): Promise<void> => {
   const named = ids.filter((id): id is string => id !== undefined);
   if (slideId && named.length) await deleteShapesById(slideId, named).catch(() => 0);
 };
 
 /**
- * Can a shape INSIDE a group still be resolved by id off the slide?
- *
- * THE QUESTION THAT DECIDES A REAL FIX. Two of every three redraws in the
- * archive are a grouped chart the update cannot map to its shapes: the group
- * route (`shape.group.shapes`) answers `unreadable` in 34 of 40 rounds, and a
- * grouped chart carries no parts list. If a child resolves by id, those charts
- * can be updated in place instead of redrawn; if it does not, the fix is dead
- * and nobody should spend a week on it.
- *
- * Asked WITHOUT the drawing batch on purpose. Plain shapes grouped on a scratch
- * slide put the same question to the host — is a grouped child addressable by id
- * — while touching none of the renderer's trap-laden paths.
- *
- * The write matters as much as the read. An id that resolves and then refuses a
- * property change buys nothing: the update has to WRITE through these proxies.
+ * Can a shape inside a group still be resolved by id off the slide? If so, a grouped chart can be updated in
+ * place instead of redrawn. Asked with plain shapes, outside the drawing batch. The write matters as much as
+ * the read: the update has to write through these proxies.
  */
 const groupedChildById: Experiment = {
   id: "grouped-child-by-id",
   asks: "Can a shape inside a group still be resolved, and written to, by id off the slide?",
   async run(slideId) {
     return withProbeContext(slideId, EXPERIMENT_BUDGET_MS, async (ctx) => {
-      // THE DECK'S OWN FIRST SLIDE, not the scratch slide, and the scratch slide
-      // is still held so the runner's bookkeeping is unchanged.
-      //
-      // Measured live on 2026-08-26, three times: on a scratch slide this host
-      // names ZERO of three shapes — by `load("id")`, by reading `.id`, and by a
-      // collection read alike. That is not news, it is
-      // `shapes-items-count-honest` answering `unreadable` in 92% of rounds, and
-      // the probe file says why in as many words: that question "is measured on
-      // the SCRATCH SLIDE and is strictly worse than a real one".
-      //
-      // Production reads collections off real slides constantly and they answer —
-      // 2,135 charts grouped by id-match. So the scratch slide cannot host this
-      // question at all, and asking it there measures the slide rather than the
-      // group.
+      // The deck's first slide, not the scratch slide: measured, the host names zero of three new shapes on a
+      // scratch slide (by `load("id")`, by `.id` and by a collection read), so the question cannot be asked there.
       const target = () => ctx.slides.getItemAt(0);
-      // Its id, captured ONCE, because the clean-up needs to name the slide and
-      // a handle cannot be held across the syncs between here and there.
+      // Its id, captured once: the clean-up has to name the slide and a handle cannot be held across syncs.
       const named = target();
       named.load("id");
       await ctx.sync();
       const targetSlideId = read(() => (named as unknown as { id?: string }).id);
-      // WHAT IS ALREADY ON IT, named before anything is drawn. This slide is the
-      // user's, so the three rectangles below have to be told apart from the
-      // shapes beside them afterwards — see `heldIds`.
       const had = await heldIds(ctx, target);
       if (!had) return UNLISTED;
       const made = [0, 1, 2].map((n) =>
@@ -188,45 +110,17 @@ const groupedChildById: Experiment = {
           height: 30,
         }),
       );
-      // ONE SYNC, AND NO `load("id")`. Measured live on 2026-08-26: create three
-      // shapes, sync, call `load("id")`, sync again — this host names ZERO of
-      // three. That is not the experiment failing, it is the wall
-      // `shape-resolve-held-slide-proxy` hit for 216 rounds; `scratchShapes`
-      // takes exactly that route and starved every time.
-      //
-      // The renderer knows the way round it and says so in as many words:
-      // "`loadedValue(() => sh.id)` already answers on `it.created` — the
-      // drawing batch's own sync populated them, and reading a populated
-      // property issues no host call at all". Asking with `load()` is what
-      // rewrites a creation proxy into `shapes.getItem(id)`, which this host
-      // refuses — the mechanism behind 235 tagging failures.
+      // No `load("id")` on the creation proxies: measured, the host then names zero of three, and `load()` is
+      // what rewrites a creation proxy into `shapes.getItem(id)`, which the host refuses. A by-id lookup is
+      // refused; a collection read is honoured, so ids come from a collection read below.
       await ctx.sync();
-      // A COLLECTION READ, which is the one route this host honours.
-      //
-      // Measured live, twice, in under a minute each: `load("id")` on the
-      // creation proxies names 0 of 3, and reading `.id` off them without a load
-      // names 0 of 3 as well. So the renderer's `withOwnId: 7 of 7` does not come
-      // from either — it comes from the pre-grouping re-read, which asks the
-      // SLIDE for its shapes rather than asking each shape for itself.
-      //
-      // The asymmetry is written down all over this repo: "a by-id lookup is the
-      // one thing PowerPoint on the web reliably refuses, and a collection read
-      // is the one thing it reliably honours". The slide is NOT empty — it is the
-      // user's — so what comes back is filtered below to what it did not hold
-      // before. (This sentence used to say the scratch slide was empty until the
-      // experiment filled it, which stopped being true when the question moved to
-      // slide 0, and the code under it went on trusting it.)
       let ids: string[] = [];
       let groupId: string | undefined;
       try {
         const collection = target().shapes;
         collection.load("items/id");
         await ctx.sync();
-        // ONLY THE THREE THIS DREW. Grouping the slide's whole collection put the
-        // user's own shapes in the group, painted the first of them red, and
-        // deleted the lot on a `yes`; on any other answer it left them grouped
-        // with the test rectangles on slide 1, where the next run grouped that
-        // group into a new one (`child 5 of group 9`, `child 9 of group 13`).
+        // Only the shapes this drew: grouping the slide's whole collection would swallow the user's shapes.
         const members = addedSince(
           read(() => collection.items),
           had,
@@ -235,14 +129,9 @@ const groupedChildById: Experiment = {
         if (ids.length < made.length) {
           return { answer: "no-child-ids", detail: `named ${ids.length} of ${made.length} before grouping` };
         }
-        // GROUPED FROM THE COLLECTION READ, not from the creation proxies.
-        //
-        // The renderer does the same — `freshMembers` — and the reason is the one
-        // this file keeps meeting: a creation proxy whose path Office.js has
-        // rewritten to `shapes.getItem(id)` is refused by this host, and the fake
-        // models it, answering `InvalidParam passed to GetItem(id)`, code 5010,
-        // errorLocation `ShapeCollection.getItem`. Handing those proxies to
-        // `addGroup` throws before the question is ever put.
+        // Grouped from the collection read, not the creation proxies: a creation proxy rewritten to
+        // `shapes.getItem(id)` is refused (`InvalidParam passed to GetItem(id)`, code 5010, errorLocation
+        // `ShapeCollection.getItem`), so `addGroup` would throw before the question is put.
         let group;
         try {
           group = (target().shapes as unknown as { addGroup(shapes: unknown[]): PowerPoint.Shape }).addGroup(members);
@@ -255,14 +144,8 @@ const groupedChildById: Experiment = {
           };
         }
         groupId = read(() => (group as unknown as { id?: string }).id);
-        // THE QUESTION. A fresh proxy off the slide, by the id the child had
-        // before the group swallowed it.
-        //
-        // CAUGHT, because a refusal here IS the answer. This host answers
-        // `InvalidParam passed to GetItem(id)`, code 5010, errorLocation
-        // `ShapeCollection.getItem` — the same 5010 that blocks the parts list —
-        // and letting that escape as `threw` would file the answer under "the
-        // experiment broke" instead of under "the host said no".
+        // The question: a fresh proxy by the child's pre-group id. Caught because a refusal here is the answer
+        // (the host throws the same 5010 `GetItem(id)` error), not an experiment failure.
         let child;
         try {
           child = target().shapes.getItemOrNullObject(ids[0]);
@@ -282,8 +165,7 @@ const groupedChildById: Experiment = {
             detail: `child ${ids[0]} of group ${String(groupId)} read back as ${String(back)}`,
           };
         }
-        // AND CAN IT BE WRITTEN TO? An id that resolves and then refuses a
-        // property change buys nothing — the update writes through these proxies.
+        // Can it be written to? The update writes through these proxies.
         try {
           (child as unknown as { fill: { setSolidColor(c: string): void } }).fill.setSolidColor("FF0000");
           await ctx.sync();
@@ -295,12 +177,7 @@ const groupedChildById: Experiment = {
           };
         }
       } finally {
-        // TAKE IT BACK OFF THE USER'S SLIDE, on EVERY answer. The scratch slide is
-        // returned by the runner; shapes put on a real slide are this experiment's
-        // to remove — the group once there is one (deleting a group deletes what
-        // is in it), the loose rectangles it could name until then. This used to
-        // run on `yes` alone, so the answer the real host actually gave
-        // (`no-such-shape`, three runs in a row) left a group behind each time.
+        // On every answer: the group once there is one (deleting a group deletes its children), else the loose rectangles.
         await takeBack(targetSlideId, groupId ? [groupId] : ids);
       }
     });
@@ -308,33 +185,15 @@ const groupedChildById: Experiment = {
 };
 
 /**
- * Does a tag written on a SLIDE read back — and does writing it twice overwrite?
- *
- * PRODUCTION DEPENDS ON THIS. `DEMO_SLOT_TAG` is written onto slides and read
- * back to find which slot a demo slide belongs to; if a slide tag does not land,
- * that path is silently broken.
- *
- * The probe sheet has asked a version of this 224 times and answered `other`
- * every time — the word this project classes as UNINFORMATIVE — with
- * `value=undefined`. Since 2026-08-26 it also says "no such tag on the slide",
- * which reads as "the write did not land".
- *
- * IT IS ASKED ON THE SCRATCH SLIDE, and that is now a known-bad environment for
- * questions like this: the same slide answers `unreadable` for its shape
- * collection in 92% of rounds, and the grouped-child question could not be
- * asked there at all. So the probe's answer may be about the slide rather than
- * about tags, and production writes its slot tags to REAL slides.
- *
- * Same question, real slide. The tag is removed afterwards.
+ * Does a tag written on a real slide read back, and does writing it twice overwrite? `DEMO_SLOT_TAG` is
+ * written onto slides and read back to find a demo slide's slot. The probe asks this on the scratch slide,
+ * which misreports; this asks on a real slide and removes the tag afterwards.
  */
 const slideTagRoundTrip: Experiment = {
   id: "slide-tag-round-trip",
   asks: "Does a tag written on a real slide read back, and does a second write overwrite it?",
   async run(slideId) {
-    // SLIDELESS. This question works on the deck's first slide, so charging it
-    // the scratch slide's liveness check would fail it for a reason that has
-    // nothing to do with tags — the same mistake that made
-    // `shape-resolve-held-slide-proxy` answer `no-scratch-slide` for years.
+    // Slideless (last argument true): this works on the deck's first slide, so the scratch slide's liveness check does not apply.
     return withProbeContext(
       slideId,
       EXPERIMENT_BUDGET_MS,
@@ -355,13 +214,12 @@ const slideTagRoundTrip: Experiment = {
         await ctx.sync();
         const absent = read(() => back.isNullObject) === true;
         const value = read(() => back.value);
-        // Best-effort tidy: a tag left on the user's first slide is litter, and
-        // never allowed to change what this reports.
+        // Best-effort tidy; never changes what this reports.
         try {
           (target() as unknown as { tags: { delete(k: string): void } }).tags.delete(KEY);
           await ctx.sync();
         } catch {
-          /* the next round's sweep does not touch tags; this is a nuisance only */
+          /* a tag left behind is a nuisance only */
         }
         if (absent) return { answer: "no-such-tag", detail: "the write did not land on a real slide either" };
         if (value === "second") return { answer: "overwrites", detail: "second write replaced the first" };
@@ -375,22 +233,9 @@ const slideTagRoundTrip: Experiment = {
 };
 
 /**
- * Can a group ENUMERATE its children on a real slide?
- *
- * THE LINCHPIN OF TODAY'S CONCLUSION, and it had not been checked where it
- * matters. `grouped-child-by-id` proved a group's child is not addressable BY ID
- * on a real slide, and production reports "no readable group members" on 56 of
- * 86 redraws — but the probe's own version of this question,
- * `group-children-via-getcount`, is measured on the SCRATCH slide, which today
- * has been shown three separate times to answer differently from a real one.
- *
- * If `shape.group.shapes` DOES enumerate on a real slide, then a grouped chart's
- * update can map its nodes after all, the 56 redraws per 30 rounds are
- * avoidable, and "the redraw is the only correct behaviour available" — now
- * written into the backlog and `WHAT-WE-KNOW.md` — is wrong.
- *
- * Two seconds to check, against a conclusion resting on a slide known to
- * misreport.
+ * Can a group enumerate its children (`shape.group.shapes`) on a real slide? The probe asks this on the
+ * scratch slide, which answers differently from a real one. If it enumerates, a grouped chart's update can
+ * map its nodes instead of redrawing.
  */
 const groupMembersOnRealSlide: Experiment = {
   id: "group-members-real-slide",
@@ -405,10 +250,6 @@ const groupMembersOnRealSlide: Experiment = {
         named.load("id");
         await ctx.sync();
         const targetSlideId = read(() => (named as unknown as { id?: string }).id);
-        // What the user's slide holds BEFORE this draws on it. The group below is
-        // made of the three rectangles added here and nothing else — it used to be
-        // made of the slide's whole collection, which took the user's shapes into
-        // the group and deleted them with it. See `heldIds`.
         const had = await heldIds(ctx, target);
         if (!had) return UNLISTED;
         for (const n of [0, 1, 2]) {
@@ -442,11 +283,8 @@ const groupMembersOnRealSlide: Experiment = {
             return { answer: "no-group", detail: String((err as { message?: string })?.message ?? err).slice(0, 140) };
           }
           groupId = read(() => (group as unknown as { id?: string }).id);
-          // THE QUESTION, asked exactly as production asks it: `shape.group.shapes`
-          // loaded for `items/id`, which is what `queueGroupMembers` does.
-          // Declared without a placeholder value: every path below assigns both,
-          // and a default here would be a value nothing can ever read — which is
-          // also what the linter says.
+          // Asked as production asks it: `shape.group.shapes` loaded for `items/id`. No default values: every
+          // path assigns both (the linter flags an unread default).
           let answer: string;
           let detail: string;
           try {
@@ -458,9 +296,7 @@ const groupMembersOnRealSlide: Experiment = {
             const withIds = kids
               .map((k) => read(() => (k as { id?: string }).id))
               .filter((id): id is string => typeof id === "string" && id.length > 0);
-            // THREE OUTCOMES, not two. A group that lists children without naming
-            // them is not the same as one that lists none: the first is a host that
-            // half-answers, the second is the flat refusal production sees.
+            // Three outcomes: listing children without naming them is a half answer, listing none is a flat refusal.
             answer = withIds.length ? "yes" : kids.length ? "listed-but-unnamed" : "empty";
             detail = `group ${String(groupId)} listed ${kids.length} child(ren), ${withIds.length} named`;
           } catch (err) {
@@ -469,8 +305,7 @@ const groupMembersOnRealSlide: Experiment = {
           }
           return { answer, detail };
         } finally {
-          // Every answer, not only the three that got as far as the question: a
-          // group that would not form leaves its rectangles loose on the slide.
+          // Every answer: a group that would not form leaves its rectangles loose on the slide.
           await takeBack(targetSlideId, groupId ? [groupId] : drew);
         }
       },
@@ -481,27 +316,9 @@ const groupMembersOnRealSlide: Experiment = {
 };
 
 /**
- * Can a group enumerate its children through an AGED proxy?
- *
- * `group-members-real-slide` answered `yes` — a group created moments ago lists
- * and names its children on a real slide. That reversed one conclusion and must
- * not be allowed to install a wrong one in its place, because production DOES
- * fail: "the chart has no parts list and no readable group members", 56 times in
- * 30 rounds, on real slides.
- *
- * The difference between the two is not the slide. It is the PROXY. My
- * experiment enumerated a group it had just made; production enumerates one it
- * resolved from a config tag at update time, minutes later, through a slide
- * handle of its own. This repo's whole history says that difference is decisive
- * — a creation handle is refused once Office.js rewrites its path, a shape proxy
- * is `unreadable` a sync later, a slide id stops resolving while the slide sits
- * in the deck.
- *
- * So: the same enumeration, on a group re-resolved by id off the slide rather
- * than held from its creation. If THIS answers yes, the update's failure is not
- * the host refusing groups and there is a fix to find. If it answers no, the
- * aged proxy is the wall, and that is a far more precise statement than "group
- * children are unreachable".
+ * Can a group enumerate its children through an aged proxy? The same enumeration as
+ * `group-members-real-slide`, but on a group re-resolved by id off the slide, which is how the update
+ * reaches a chart it did not just draw, rather than the proxy that created it.
  */
 const groupMembersAgedProxy: Experiment = {
   id: "group-members-aged-proxy",
@@ -530,9 +347,7 @@ const groupMembersAgedProxy: Experiment = {
         const collection = target().shapes;
         collection.load("items/id");
         await ctx.sync();
-        // ONLY THE THREE THIS EXPERIMENT ADDED. Grouping whatever the slide
-        // already held would swallow the user's own shapes and delete them in
-        // the tidy-up below.
+        // Only the three this added: grouping the user's shapes would delete them in the tidy-up.
         const mine = addedSince(
           read(() => collection.items),
           had,
@@ -558,8 +373,7 @@ const groupMembersAgedProxy: Experiment = {
           await takeBack(targetSlideId, mineIds);
           return { answer: "no-group-id", detail: "the group would not name itself" };
         }
-        // AGE IT. A sync of its own, then a FRESH resolve by id off the slide —
-        // which is how the update reaches a chart it did not just draw.
+        // Age it: a sync of its own, then a fresh resolve by id off the slide.
         await ctx.sync();
         let answer: string;
         let detail: string;
@@ -588,24 +402,7 @@ const groupMembersAgedProxy: Experiment = {
   },
 };
 
-/**
- * Three questions the sheet answers one way and production answers the other.
- *
- * Each of these is a WEAK answer taken on the scratch slide that the product
- * contradicts every round without anyone re-asking:
- *
- *     addgroup-returns-usable       unreadable   charts group 110 of 112
- *     tags-on-fresh-shape           threw        config tags land every round
- *     shape-proxy-survives-one-sync unreadable   id-through-aged... : yes, 15/15
- *
- * Four such contradictions were checked on 2026-08-26 and every one came back
- * different on a real slide — two of them reversing a conclusion this repo had
- * built code on. These are the remaining three, asked the same way.
- *
- * They are deliberately NOT written as "the probe is wrong". The probe measures
- * the scratch slide faithfully; what has been wrong is reading its answers as
- * facts about the slides a user's charts live on.
- */
+/** Is the shape `addGroup` hands back usable, so it can be named and tagged? Asked on a real slide; the scratch slide's answers are not facts about real slides. */
 const addGroupReturnsUsableOnRealSlide: Experiment = {
   id: "addgroup-usable-real-slide",
   asks: "Is the shape addGroup hands back usable — can it be named and tagged?",
@@ -652,9 +449,7 @@ const addGroupReturnsUsableOnRealSlide: Experiment = {
             await takeBack(targetSlideId, mineIds);
             return { answer: "unreadable", detail: "addGroup returned a shape that would not name itself" };
           }
-          // NAMING IT IS HALF THE QUESTION. The other half is whether it takes a
-          // TAG, because that is what the product does with the group it gets
-          // back and what re-editability depends on.
+          // Naming it is half the question; the product also tags the group it gets back.
           (group as unknown as { tags: { add(k: string, v: string): void } }).tags.add("POWERCHART_EXPERIMENT", "x");
           await ctx.sync();
         } catch (err) {
@@ -740,13 +535,7 @@ export const EXPERIMENTS: Experiment[] = [
   tagOnFreshShapeRealSlide,
 ];
 
-/**
- * Run one experiment, on a slide of its own, and give the slide back.
- *
- * The slide comes back on EVERY path — answered, refused, or thrown. An
- * experiment that litters is one nobody runs twice, and this one is meant to be
- * run casually while a decision is being made.
- */
+/** Run one experiment on a slide of its own; the slide is given back on every path (answered, refused or thrown). */
 export async function runExperiment(
   id: string,
   add = addScratchSlide,
@@ -775,13 +564,11 @@ export async function runExperiment(
     trace("experiment", "an experiment threw", { id: experiment.id, error: detail });
     return { id: experiment.id, asks: experiment.asks, answer: "threw", detail, ms: Date.now() - started };
   } finally {
-    // Best-effort, and never allowed to mask the answer: a slide left behind is
-    // a nuisance, an experiment that reports a cleanup failure as its result is
-    // a lie about the host.
+    // Best-effort: a cleanup failure must not mask the answer.
     try {
       await remove(slideId);
     } catch {
-      /* the sweep in the next round will find it */
+      /* the next round's sweep finds a slide left behind */
     }
   }
 }

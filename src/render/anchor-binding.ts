@@ -1,35 +1,28 @@
 /**
- * A chart's anchor as a shape binding (PowerPointApi 1.8): an EXTRA proof beside the draw nonce and the owner tags, never instead of
- * them, and never able to overrule a failed nonce or owner check.
+ * A chart's anchor as a shape binding (PowerPointApi 1.8): an extra proof beside the draw nonce and the owner tags, never instead
+ * of them, and never able to overrule a failed nonce or owner check.
  *
- * WHAT A BINDING IS, as measured on PowerPoint for the web on 2026-12-23 (`docs/evidence/bindings-2026-12-23.md`): it names the shape
- * itself. It survived a reopen (3 of 3 test shapes, 3 of 3 chart bindings). A Ctrl+D copy on the same slide gets a new shape id and the
- * binding stays on the original. A copied slide's shapes keep the original's ids, the binding stays on the original while it exists, and
- * once the original is deleted it resolves to the twin on the other slide (2 of 2). A bound shape that is deleted makes `getShape()` throw
- * `GeneralException`, also after a reopen. When the freed id was handed out again after a reopen the binding did NOT resolve to the
- * stranger, it still threw (1 of 1). Not tried: a copy into another deck, undo, co-authoring, desktop PowerPoint.
+ * What a binding does, measured on PowerPoint for the web (`docs/evidence/bindings-2026-12-23.md`): it names the shape itself and
+ * survives a reopen. A Ctrl+D copy on the same slide gets a new shape id and the binding stays on the original. A copied slide's
+ * shapes keep the original's ids; the binding stays on the original while it exists and, once that is deleted, resolves to the twin
+ * on the other slide. `getShape()` of a deleted bound shape throws `GeneralException`, also after a reopen, and a freed id handed
+ * out again after a reopen did not resolve to the stranger. Not tried: a copy into another deck, undo, co-authoring, desktop.
  *
- * THE ID SAYS WHICH CHART IT IS. `powerchart-a.<slide>.n<nonce>` for a chart that has a draw nonce (the binding the draw takes, so it
- * costs no sync), `powerchart-a.<slide>.s<shape id>` for a chart that has none (an older build's chart, bound at its first proven
- * touch). The slide id is IN the id, so the chart's own slide, shape id and nonce are all it needs to ask for its binding after a
- * reopen, and:
- *   - a twin on a copied slide computes another id (its slide differs) and finds nothing, which is the slide check the findings ask for;
- *   - a copy on the same slide computes another id from its own shape id, or (nonce) the same id and finds the ORIGINAL's shape;
- *   - a stranger that took a freed id finds a binding that throws.
- * A binding "proves" an anchor only when it resolves AND the shape it resolves to has the anchor's own id. Everything else (absent, a
- * throw, silence, another id) proves nothing and is never read as proof of the opposite: a throw is also what a busy host gives.
+ * The id says which chart it is: `powerchart-a.<slide>.n<nonce>` for a chart with a draw nonce (the binding the draw takes, at no
+ * sync), `powerchart-a.<slide>.s<shape id>` for one without (an older build's chart, bound at its first proven touch). A twin on a
+ * copied slide computes another id and finds nothing; a copy on the same slide computes another id from its own shape id, or (nonce)
+ * the same id and finds the original's shape; a stranger that took a freed id finds a binding that throws. A binding proves an
+ * anchor only when it resolves and the shape it resolves to has the anchor's own id. Anything else (absent, a throw, silence,
+ * another id) proves nothing and is never read as proof of the opposite: a throw is also what a busy host gives.
  *
- * WHAT IT ADDS, exactly. For a chart with owner tags, nothing: the nonce and the owners decide, as they did. For a chart without them
- * it is the one thing that can say "this anchor is the original, and was dragged away from its parts" (`list-fit.ts` cannot tell that
- * from a Ctrl+D copy by geometry). It protects no part: parts are not bound (a chart of 100 shapes would add 100 bindings), so a listed
- * part id that now names a stranger is protected by what protected it before (the owner tag, the name grammar, and for the dragged anchor
- * the size, name and shift of every part the update deletes, `list-fit.ts`). A chart that was never bound at a proven touch has no binding to
- * look up and is judged as before.
+ * It adds nothing for a chart with owner tags (the nonce and the owners decide). For a chart without them it is the one thing that
+ * can say "this anchor is the original, dragged away from its parts" (`list-fit.ts` cannot tell that from a Ctrl+D copy by
+ * geometry). Parts are not bound (a chart of 100 shapes would add 100 bindings). A chart never bound at a proven touch is judged as before.
  *
- * NO PILE-UP. A redraw makes a new anchor and a new binding, so the old anchor's binding is deleted with it (`tidyBindings`, ids we
- * derived, listed first so nothing is asked for that is not there). Bindings of this build's older scheme (`powerchart-<n>-<ms>`) cannot
- * be derived from a chart; a bounded sweep removes the ones whose shape is dead (`SWEEP_PER_RUN` a run, only above `PILE_LIMIT`, and
- * only after two reads that both failed while the host answered another). Only ids starting `powerchart-` are ever touched.
+ * No pile-up: a redraw makes a new anchor and binding, so the old anchor's binding is deleted with it (`tidyBindings`, ids we
+ * derived, listed first so nothing is asked for that is not there). Bindings of the older scheme (`powerchart-<n>-<ms>`) cannot be
+ * derived from a chart; a bounded sweep removes those whose shape is dead (`SWEEP_PER_RUN` a run, only above `PILE_LIMIT`, and only
+ * after two reads that both failed while the host answered another). Only ids starting `powerchart-` are ever touched.
  */
 import { trace } from "../core/trace";
 import { bareSync } from "./host-deadline";
@@ -108,8 +101,8 @@ export async function anchorIsBoundHere(ref: AnchorRef): Promise<boolean> {
 }
 
 /**
- * A run of its own, given up on after the budget: a host that never answers a binding call must not hold the update's context, whose
- * next sync would wait behind it. What the run was doing is abandoned, never awaited; a refusal or a throw is "no answer".
+ * A run of its own, given up on after the budget: a host that never answers a binding call must not hold the update's context,
+ * whose next sync would wait behind it. The abandoned run is never awaited; a refusal or a throw is "no answer".
  */
 async function inOwnContext<T>(fn: (context: PowerPoint.RequestContext) => Promise<T>): Promise<T | undefined> {
   if (!supports("1.8")) return undefined;
@@ -199,9 +192,9 @@ async function sweepDead(
 }
 
 /**
- * The bindings' housekeeping after an update, best effort and never thrown: bind the legacy anchors that were proven this run, delete
- * the bindings of the anchors it replaced, and look for dead ones of ours when there are many. ONE sync carries the adds and the listing;
- * a second only when there is something of ours to delete. A host that refuses or never answers costs the budget of one sync and no note.
+ * The bindings' housekeeping after an update, best effort and never thrown: bind the legacy anchors proven this run, delete the
+ * bindings of the anchors it replaced, and look for dead ones of ours when there are many. One sync carries the adds and the listing;
+ * a second only when there is something of ours to delete. A host that refuses or never answers costs one sync's budget and no note.
  */
 export async function tidyBindings(context: PowerPoint.RequestContext, chores: BindingChores): Promise<void> {
   const bindings = supports("1.8") ? bindingsOf(context) : undefined;

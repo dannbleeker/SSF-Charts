@@ -1,14 +1,9 @@
-/**
- * Minting the ids that bind a tag write to the shape it belongs to.
- */
 import { supports } from "./host-support";
 
 /**
- * A binding id for one chart, unique within the presentation.
- *
- * The id is OURS to choose — `BindingCollection.add` takes it rather than
- * returning one — so it only has to be unique and to survive being carried from
- * the drawing batch to the settle. It is never parsed.
+ * A binding id for one chart, unique within the presentation. The id is ours to choose (`BindingCollection.add` takes it), it only
+ * has to survive being carried from the drawing batch to the settle, and it is never parsed. Used when the id cannot be derived
+ * from the slide and nonce (`drawBindingId`).
  */
 let bindingSeq = 0;
 export function mintBindingId(): string {
@@ -17,36 +12,14 @@ export function mintBindingId(): string {
 }
 
 /**
- * Bind the chart's tag target, so a later pass has a handle that is not an id.
+ * Bind the chart's tag target, so a later pass has a handle that is not an id. The settle pass puts a config tag back on a chart the
+ * drawing context could not tag and resolves the chart by id, but this host gives no usable id back for a shape it has just made, and
+ * its pre-grouping re-read lists a fresh slide's shapes under other ids than those handed back at creation (measured), so neither an
+ * id nor a collection read reaches our own shapes. `BindingCollection.add` takes the live Shape proxy inside the batch that made it,
+ * so it needs neither. The document persists the binding (it survived a reopen, measured), and a deleted shape leaves it behind with
+ * a `getShape()` that throws; `anchor-binding.ts` deletes it with a redraw and sweeps the dead ones.
  *
- * THE PROBLEM THIS IS FOR, stated as the rounds measured it. The settle pass
- * exists to put a config tag back on a chart the drawing context could not tag,
- * and it resolves the chart BY ID — but this host gives no usable id back for a
- * shape it has just made. `withId: 0` on every failure across six rounds is that
- * fact as a number: the repair is not failing, it is unreachable.
- *
- * Rounds 068/069 then named the same wall from the other side. The pre-grouping
- * re-read lists a freshly drawn slide's shapes under ids that are NOT the ones
- * it handed back at creation — `withOwnId` 7 of 7 with zero matches — so neither
- * an id nor a collection read reaches our own shapes.
- *
- * `BindingCollection.add` takes the LIVE Shape proxy inside the batch that made
- * it, so it needs neither. The document persists the binding (it survived a reopen,
- * 3 of 3, 2026-12-23), and a deleted shape leaves it behind with a `getShape()` that throws: the id is derived from the slide and the
- * nonce where there is one, so a redraw deletes it and a sweep removes the dead ones (`anchor-binding.ts`).
- *
- * **1.8, and that gate is free.** `addGroup` is already 1.8 and already behind
- * `supports("1.8")`, so any chart reaching this path is on a 1.8 host by
- * construction. The manifest stays pinned at 1.4 — that governs whether the
- * add-in LOADS, and this is a runtime feature check, the same shape grouping
- * already uses.
- *
- * **What is NOT known, and is the whole reason to ship it:** whether
- * `binding.getShape()` returns a handle that dodges `shapes.getItem(id)`, or is
- * that lookup wearing a different name. Nothing here can answer it — the probe
- * asked eight times across eight rounds and never once reached its own question.
- * Production can, which is what the settled retry established as the cheaper
- * route. The trace says `from: "binding"` when it works.
+ * Runs only behind `supports("1.8")`, a runtime feature check; the manifest requirement governs whether the add-in loads.
  */
 export function bindTagTarget(
   context: PowerPoint.RequestContext,
@@ -61,26 +34,16 @@ export function bindTagTarget(
       }
     ).bindings;
     if (!bindings?.add) return false;
-    // "Shape" as a literal: `PowerPoint.BindingType.shape` is 1.8 and this file
-    // runs against hosts that do not define the enum at all, where reading it
-    // would throw before the `supports` guard could help anyone.
+    // "Shape" as a literal: `PowerPoint.BindingType` is 1.8, and reading the enum throws on a host that does not define it.
     bindings.add(target, "Shape", bindingId);
     return true;
   } catch {
-    // Best effort, exactly like the tag write it accompanies. A host that
-    // refuses the binding must not cost the chart the tag that was about to be
-    // written in the same batch.
+    // Best effort, like the tag write it accompanies: a refused binding must not cost the chart that tag.
     return false;
   }
 }
 
-/**
- * The shape a binding names, inside THIS context — or undefined if unavailable.
- *
- * Separate from the repair pass, which opens its own `PowerPoint.run`: this one has to join
- * the batch already in flight so the write lands in the same sync as everything
- * around it.
- */
+/** The shape a binding names, inside this context (it joins the batch in flight, unlike the repair pass's own run), or undefined if unavailable. */
 export function bindingShape(context: PowerPoint.RequestContext, bindingId: string): PowerPoint.Shape | undefined {
   if (!supports("1.8")) return undefined;
   try {
@@ -91,8 +54,7 @@ export function bindingShape(context: PowerPoint.RequestContext, bindingId: stri
     ).bindings;
     return bindings?.getItem ? bindings.getItem(bindingId).getShape() : undefined;
   } catch {
-    // Best effort, like the binding itself. A host that will not resolve it
-    // leaves the caller on the handle it already had.
+    // Best effort: the caller stays on the handle it already had.
     return undefined;
   }
 }

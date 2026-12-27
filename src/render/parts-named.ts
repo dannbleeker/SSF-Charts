@@ -1,108 +1,57 @@
 /**
  * Which of an update's listed parts are the updated chart's to rewrite or delete.
  *
- * Split out of `update-chart.ts` (now `update-resolve.ts`); the index and the evidence it reads are pure
- * and live in `parts-claims.ts`.
+ * An ungrouped chart's identity is its parts tag: the anchor lists the ids of the chart's other shapes and the update
+ * treats whatever it finds there as the chart. A deck we did not write can put any tag on its own shapes: a forged list
+ * naming a neighbour's parts, a Ctrl+D copy whose tag is the original's verbatim, a list that overlaps another's.
  *
- * An ungrouped chart's identity is its parts tag: the anchor carries the ids of
- * the chart's other shapes, and the update resolves them on the slide and treats
- * whatever it finds as the chart. That is only true while the tag is on the
- * shape that drew them, and a deck we did not write can put any tag on its own
- * shapes: a forged list naming a neighbour's parts, a Ctrl+D copy whose tag is
- * the original's verbatim, a list that overlaps another's.
+ * THE PARTS SAY WHOSE THEY ARE. Every part this build draws carries `POWERCHART_OWNER`: the id of the anchor that drew
+ * it and that anchor's draw nonce (`owner-tags.ts`). A forger cannot write a tag on its victim's shapes, so a listed
+ * part is the updating chart's to delete only when its owner IS the anchor's id and the nonce the anchor holds now (an
+ * id can be reused after a delete, a nonce is new for every draw). A Ctrl+D copy has a new anchor id and its parts' tags
+ * name the original: the original deletes its own parts, the copy deletes none of the original's. Cut and paste changes
+ * the ids, so the owner no longer matches: strays, never a wrong delete.
  *
- * THE PARTS SAY WHOSE THEY ARE. Every part this build draws carries
- * `POWERCHART_OWNER`, the id of the anchor that drew it and that anchor's draw nonce (`owner-tags.ts`). A
- * forger controls its own shapes and their tags and cannot write a tag on its
- * victim's shapes, and a shape id is unique on its slide, so the evidence cannot
- * be forged: a listed part is the updating chart's to delete only when its owner
- * IS the updating chart's anchor id and the nonce its anchor holds now (an id
- * can be reused after a delete, a nonce is new for every draw). A Ctrl+D copy has a new anchor id and its
- * parts' tags are copied verbatim, so the copy's tags name the original: the
- * original deletes its own parts whatever else lists them (but see the nonce rule
- * below), and the copy deletes none of the original's.
+ * A NONCE ANOTHER SHAPE HOLDS IS NO PROOF. The nonce is deck content and a copy carries it, so the claims sync reads the
+ * draw tag of every shape on the slide (`sharedNonces`; an absent or empty tag holds no nonce, only a failed read is
+ * silent). An updating anchor whose nonce any other shape holds, or whose neighbours would not answer, has its
+ * nonce-owned parts left alone (strays); the redraw mints a fresh nonce.
  *
- * A NONCE ANOTHER SHAPE HOLDS IS NO PROOF. The nonce is deck content and a copy carries
- * it, so a shape that took a freed id and the copy's nonce would pass the test above.
- * The claims sync reads the draw tag of every shape on the slide (`sharedNonces`; an empty or
- * absent tag holds no nonce, only a failed read is silent). PLACEHOLDERS ARE READ TOO, though
- * every other sweep skips them (office-js#6237: the web's date placeholder rejects any call
- * addressed to it, a tag read included, and the whole sync): their draw tag alone is read after
- * the claims sync (`readPlaceholderDraws`), in syncs of at most 200 whatever the slide holds (a
- * photo-grid slide with many placeholders is read in full, never counted as silent). THE KNOWN REFUSERS ARE NOT ASKED: a placeholder carrying one of PowerPoint's whole default furniture names ("Date
- * Placeholder 3", "Footer Placeholder 4", "Slide Number Placeholder 5", "Header Placeholder 2", Danish "Pladsholder til
- * dato 3"; `isFurniturePlaceholder`, read off the listing sync, so no call is addressed to it)
- * counts as holding no nonce without a read. A web deck with Header & Footer holds three per slide, and
- * the bisect below, which finds one refuser per few syncs, spent its whole budget on the first slides
- * and failed every other slide closed: the cost of the whole read is now four syncs for any number
- * of slides, plus one more per further `PLACEHOLDERS_PER_SYNC` (200) placeholders to be asked. A refuser the name does not give away (another language, a renamed shape) rejects the read
- * and is bisected to, in about log2(n) + 2 syncs per refuser and inside one `BATCH_TIMEOUT_MS` for the
- * whole read, and the name it is found under spares every same-named placeholder of the other slides.
- * The bisecting syncs are bounded by `MAX_BISECT_SYNCS` (300) for the whole read (with no count at all, 200 refusers named one
- * each cost 1,390 syncs and 45 s; a count of 40 failed a German or French web deck, whose three furniture names are
- * unknown to us, on every slide past the first group: 100 slides of one layout failed 50, 400 failed all). Every group
- * is asked, in order, and a rejected one is searched AT ONCE, so the names found refusing spare every later group
- * before it is asked (one layout of 3 names over 1,500 slides: 45 syncs; two layouts over 600: 56). The search probes
- * at the average gap between the refusers found, so a group dense in refusers is not halved from the top for each
- * (one uniquely named refuser a slide over 50 slides: 249 syncs, none failed). A slide in a group that answered is read
- * whatever the refusers elsewhere cost; what the budget leaves unasked fails its slide closed. A name that only STARTS like furniture
- * ("Footer notes", "Header image", "Date picker") is not furniture: it is read, and bisected to if it refuses.
- * RESIDUAL: a readable placeholder a deck gives exactly a default furniture name is not read.
- * A HUNG read is bounded by that same deadline, not by 45 s each. TWO DIFFERENT THINGS can leave a
- * placeholder unread, and they are judged differently: a placeholder the host rejects ALONE (the date
- * and footer placeholders on the web) counts as holding no nonce, but a placeholder left unasked
- * because the deadline ran out is unknown, and its slide FAILS CLOSED (recorded as a
- * failed read: the nonce-owned parts are left, and may be left as strays). Calling them "no nonce"
- * hid a readable placeholder that held the chart's nonce behind a refuser or behind padding. Failing closed for a placeholder rejected alone
- * would leave strays on every update of any web deck with Header & Footer. RESIDUAL: such a
- * placeholder can hold a copied nonce unseen, the same class as the cross-slide copy. A readable
- * placeholder is counted like any shape. They stay out of
- * the parts index, the owner and config reads and `byId`, as before. An
- * updating anchor whose nonce any other shape holds, or whose neighbours would not
- * answer, has its nonce-owned parts left alone (strays). The redraw mints a fresh nonce:
- * the cost is one update after a Ctrl+D, and only this slide is read.
+ * PLACEHOLDERS ARE READ TOO, though every other sweep skips them (office-js#6237: the web's date placeholder rejects any
+ * call addressed to it, a tag read included, and with it the whole sync). Only their draw tag is read, after the claims
+ * sync (`readPlaceholderDraws`), in syncs of at most 200. Placeholders carrying one of PowerPoint's default furniture
+ * names (`isFurniturePlaceholder`; "Date Placeholder 3", Danish "Pladsholder til dato 3", ...) are not asked and count
+ * as holding no nonce. A refuser the name does not give away (another language, a renamed shape) rejects its read and is
+ * bisected to; the name it is found under spares every same-named placeholder of the other slides. A name that only
+ * STARTS like furniture ("Footer notes") is read. RESIDUAL: a readable placeholder named exactly like default furniture
+ * is not read.
+ * Two things leave a placeholder unread and they are judged differently: one the host rejects ALONE counts as holding no
+ * nonce (failing closed would leave strays on every update of a web deck with Header & Footer), but one left unasked
+ * because the deadline or `MAX_BISECT_SYNCS` ran out is unknown, and its slide FAILS CLOSED. RESIDUAL: such a
+ * placeholder can hold a copied nonce unseen. Placeholders stay out of the parts index, the owner and config reads and
+ * `byId`.
  *
- * A BARE-ID OWNER is what the build before nonces wrote (and its anchor holds no nonce). On
- * an anchor with no nonce it is the proof it was: the part names this anchor and a Ctrl+D copy
- * has another id. Residual, as before nonces: a freed id plus a bare owner can be taken.
+ * A BARE-ID OWNER is what the build before nonces wrote. On an anchor holding no nonce it is the proof it was (the part
+ * names this anchor; a copy has another id). Residual: a freed id plus a bare owner can be taken.
  *
- * Cut and paste changes the ids and so the owner no
- * longer matches: strays, never a wrong delete. A part whose owner is somebody
- * else's, or whose tag the host would not answer for, is never touched.
+ * A PART WITH NO OWNER TAG was drawn by an older build (or its write was refused: `owner-tags.ts`). It falls back to: a
+ * chart whose list no other shape names, and whose shapes carry an engine-style name (`part-evidence.ts`). An IDENTICAL
+ * list shared with any other chart deletes nothing (a copy and a forgery cannot be told apart by the shapes, and
+ * geometry is no proof), and a list that overlaps another's without being identical loses the shared ids. The next
+ * redraw writes owners.
  *
- * A PART WITH NO OWNER TAG was drawn by an older build (or its write was refused:
- * `owner-tags.ts`). It falls back to what was all there was: a chart whose list
- * no other shape names, and whose shapes carry an engine-style name
- * (`part-evidence.ts`). For those parts, an IDENTICAL list shared with any other
- * chart deletes nothing (a Ctrl+D copy and a forgery cannot be told apart by the
- * shapes, and there is no proof from geometry: the first one was forgeable by the
- * claimant, the next by nudging the victim), and a list that overlaps another's
- * without being identical loses the shared ids. The next redraw writes owners, so
- * a legacy chart is in that state for one update.
+ * The legacy rules read every other shape's parts tag into one inverted index per slide (`parts-claims.ts`), and none
+ * at all when no chart has a parts list. The owner tags ride the same syncs, so owners cost no more reads than the
+ * slide's own shapes. The index is budgeted in ids and characters (`parts-claims.ts`); a slide past the budget rules out
+ * nothing, so its legacy parts are left alone. Owner tags are not behind that budget.
  *
- * The legacy rules read every other shape's parts tag into one inverted index per
- * slide (`parts-claims.ts`), three syncs for the whole batch (the listing, which tags are there, their
- * text) and none at all when no chart has a parts list. THE OWNER TAGS RIDE THE SAME SYNCS as that index: the
- * listed shapes are read for the owner tag alongside, so owners cost no sync of
- * their own and no more reads than the slide's own shapes (the lists are
- * intersected with the slide before they reach here).
+ * WHAT STAYS IS SAID. `PartsVerdict.another` is the part of `leave` that provably belongs to another chart; the rest of
+ * what an update kept is reported as `leftKept` (`shapesKeptOnTheSlide`).
  *
- * BOUNDED: the index is budgeted in ids and characters (`parts-claims.ts`); a slide
- * past the budget rules out nothing, so its legacy parts are left alone. Owner
- * tags are not behind that budget: a part that names its chart needs no neighbour.
- *
- * WHAT STAYS IS SAID. A part this judging leaves is safe and was once silent. `PartsVerdict.another` is the part of
- * `leave` that provably belongs to another chart; the rest of what an update kept, counted from the list it was asked
- * about after the redraw (`shapesKeptOnTheSlide`), is reported as `leftKept`.
- *
- * FAILS CLOSED. A read that throws (a refused sync, the batch deadline a slide
- * full of heavy decoy tags can cause) and a slide the host would not list both
- * leave the question unanswered, and an unanswered question is not "nobody names
- * these parts": every chart whose answer is missing is treated as FOREIGN, so
- * its parts are neither rewritten in place nor deleted by a redraw and only the
- * anchor is redrawn. An owner tag the host would not answer for leaves THAT part
- * alone. The cost is a stray under a redraw on a host that is failing anyway;
- * the alternative was deleting another chart's shapes.
+ * FAILS CLOSED. A read that throws (a refused sync, the batch deadline) and a slide the host would not list leave the
+ * question unanswered, and that is not "nobody names these parts": every chart whose answer is missing is treated as
+ * FOREIGN, so its parts are neither rewritten nor deleted and only the anchor is redrawn. An owner tag the host would
+ * not answer for leaves THAT part alone. The cost is a stray; the alternative was deleting another chart's shapes.
  */
 import { trace } from "../core/trace";
 import {
@@ -235,8 +184,8 @@ export const CLAIM_SHAPES_PER_SYNC = 8;
 /**
  * The most shapes one claims sync asks for once the ramp has grown. The ramp starts at `CLAIM_SHAPES_PER_SYNC`,
  * multiplies by 4 after each sync whose tags came back ordinary (at most `CLAIM_SMALL_BYTES` a tag) and drops back at
- * the first that did not, so a slide with a chart of a thousand parts is not a hundred syncs. What a hostile deck can
- * still do is put ordinary shapes first and then this many shapes of 32 MiB tags: one batch, bounded and not small.
+ * the first that did not. A hostile deck can still put ordinary shapes first and then this many shapes of 32 MiB tags:
+ * one bounded batch.
  */
 export const CLAIM_SHAPES_PER_SYNC_MAX = 64;
 const CLAIM_SMALL_BYTES = 4 * 1024;
@@ -255,10 +204,9 @@ export { MAX_NONCE_TAG_CHARS };
 
 /**
  * The syncs the claims read may spend on tag text: `MAX_CLAIM_VALUE_SYNCS`, and one more per `CLAIM_SHAPES_PER_SYNC_MAX`
- * anchors and listed parts' owners. A real deck's listed parts are owner tags of ~40 characters: fifty ungrouped
- * charts of 60 parts are 3,000 of them, and a flat 40 syncs left 578 old parts on the slides (Same Scale, "kept N").
- * Every OTHER shape's tags stay under the flat cap, since the shapes of a slide are the hostile deck's to multiply;
- * the byte budgets bound a read whose tags are not ordinary (the budget plus one ramped batch) whatever the syncs allow.
+ * anchors and listed parts' owners. Owners scale with the charts' parts (50 charts of 60 parts are 3,000 tags), so a
+ * flat cap left old parts on the slides. Every OTHER shape's tags stay under the flat cap, since a hostile deck
+ * multiplies shapes; the byte budgets bound a read of tags that are not ordinary.
  */
 function claimValueSyncs(items: ValueItem[]): number {
   return MAX_CLAIM_VALUE_SYNCS + Math.ceil(items.filter((it) => it.kind !== 2).length / CLAIM_SHAPES_PER_SYNC_MAX);
@@ -309,16 +257,11 @@ function claimValueItems(slides: SlideClaims[], asked: ClaimAsk[]): ValueItem[] 
 /**
  * The text of the tags the key sync found, and no other, under one budget for the whole read.
  *
- * Every shape's parts tag and draw tag used to be transferred whole and counted against
- * `MAX_CLAIM_CHARS_PER_SLIDE` afterwards, and a 32 MiB tag of repeated bytes is ~32 KB in a .pptx. Then the owners
- * of the listed parts and the draw tags of the updated anchors were asked whole in the first sync whatever their
- * length (200 owner tags of 32 MiB: 6,400 MiB), and a slide's budget was its own, so twelve slides took twelve
- * (6,144 MiB). Now EVERY tag text goes through the batches below, anchors first, then the listed parts' owners, then
- * every other shape in slide order: a batch of `CLAIM_SHAPES_PER_SYNC` shapes that ramps while the tags are ordinary,
- * charged to its slide AND to `MAX_CLAIM_CHARS_PER_RUN`, and at most `claimValueSyncs(items)` syncs in all (`MAX_CLAIM_VALUE_SYNCS` and one more per 64 anchors and owners). What is
- * left is NOT asked and counts as unreadable (`ClaimAsk.unread`, `SlideClaims.unreadOwners`, `unreadDraws`), so its
- * slide fails closed: its charts' parts are left where they are. An owner or draw tag past `MAX_NONCE_TAG_CHARS`
- * is unusable the same way. An ordinary slide is read in the one sync it always was.
+ * Every tag text goes through the batches below, anchors first, then the listed parts' owners, then every other shape in
+ * slide order: a batch of `CLAIM_SHAPES_PER_SYNC` shapes that ramps while the tags are ordinary, charged to its slide
+ * AND to `MAX_CLAIM_CHARS_PER_RUN`, and at most `claimValueSyncs(items)` syncs in all. What is left is NOT asked and
+ * counts as unreadable (`ClaimAsk.unread`, `SlideClaims.unreadOwners`, `unreadDraws`), so its slide fails closed: its
+ * charts' parts are left where they are. An owner or draw tag past `MAX_NONCE_TAG_CHARS` is unusable the same way.
  */
 async function readClaimValues(
   context: PowerPoint.RequestContext,
@@ -372,7 +315,7 @@ async function readClaimValues(
     });
 }
 
-/** Three syncs for the whole batch: list the slides, ask which shapes carry a parts or draw tag (and which listed ones an owner), read the text of those. */
+/** Reads the whole batch in a listing sync, a key sync, then the tag text in ramped batches (`readClaimValues`). */
 async function readSlideClaims<E extends NamedEntry>(
   context: PowerPoint.RequestContext,
   bySlide: Map<string, E[]>,
@@ -388,12 +331,9 @@ async function readSlideClaims<E extends NamedEntry>(
   for (const { slideId, shapes } of reads) {
     const items = loadedItems(shapes);
     if (!items) continue;
-    // EVERY shape on the slide has its parts tag read, whatever any list says.
-    // This used to skip the shapes the updated charts' lists NAMED (they were
-    // "ours"), and a list is the one thing a hostile deck controls: naming
-    // victim B's anchor id kept B's tag from being read, the comparison
-    // never ran, and B's parts were deleted. A chart is skipped against ITSELF
-    // only (`claimsAgainst`), which is the only exemption there is.
+    // EVERY shape has its parts tag read, whatever any list says: a list is the one thing a hostile deck controls, and
+    // skipping the shapes it names would let it hide a victim's anchor from the comparison. A chart is skipped against
+    // ITSELF only (`claimsAgainst`).
     const anchors = new Set(bySlide.get(slideId)!.map((e) => e.it.target.shapeId));
     const listedBy = new Set(bySlide.get(slideId)!.flatMap((e) => e.it.target.partIds ?? []));
     const slide: SlideClaims = {
@@ -412,10 +352,8 @@ async function readSlideClaims<E extends NamedEntry>(
       read: [],
     };
     for (const shape of items) {
-      // Not a placeholder's, in THIS sync: see `isPlaceholderShape`. One on the slide
-      // rejected this sync, the catch answered "nobody else names these
-      // parts", and an edit of a Ctrl+D copy wrote over the original. Its draw tag alone is
-      // read afterwards, in syncs of its own (`readPlaceholderDraws`).
+      // Not a placeholder's, in THIS sync (`isPlaceholderShape`): one rejecting it fails the sync, and the catch would
+      // answer "nobody else names these parts". Their draw tag is read afterwards (`readPlaceholderDraws`).
       if (isPlaceholderShape(shape)) {
         slide.placeholders.push(shape);
         continue;
@@ -424,8 +362,8 @@ async function readSlideClaims<E extends NamedEntry>(
       if (typeof id !== "string") continue;
       slide.byId.set(id, shape);
       if (listedBy.has(id)) {
-        // A listed id that is ITSELF a chart's anchor (it carries a config tag)
-        // is another chart, never this chart's part: see `leave`. Only whether it is there is asked, never its text.
+        // A listed id that is itself a chart's anchor (it has a config tag) is another chart, never this chart's part
+        // (`leave`). Only whether it is there is asked.
         const config = keyOf(shape, CHART_TAG);
         slide.configs.set(id, config);
         // And who drew it, which is what makes a listed part deletable.
@@ -433,9 +371,8 @@ async function readSlideClaims<E extends NamedEntry>(
         slide.owners.set(id, owner);
         slide.read.push(owner);
       }
-      // The draw tag of EVERY shape: the nonce is readable deck content, a copy carries it, and
-      // an anchor whose nonce a second shape holds cannot prove it drew its parts. An updated
-      // anchor's own is the nonce it holds NOW, read before its redraw replaces it.
+      // The draw tag of EVERY shape: a copy carries the nonce, so an anchor whose nonce a second shape holds cannot
+      // prove it drew its parts. An updated anchor's own is the nonce it holds NOW, read before the redraw replaces it.
       const draw = keyOf(shape, CHART_DRAW_TAG);
       (anchors.has(id) ? slide.draws : slide.drawsOfOthers).set(id, draw);
       slide.read.push(draw);
@@ -469,13 +406,11 @@ async function readSlideClaims<E extends NamedEntry>(
 const PLACEHOLDERS_PER_SYNC = 200;
 
 /**
- * The most syncs ONE placeholder read spends hunting for refusers, for all its rejected groups together.
- * A refuser costs about log2(n) + 2 once per distinct NAME (the name then spares every placeholder that
- * holds it), so this is room for a dozen names and for one uniquely named refuser on each of 50 slides; 200
- * refusing placeholders with a name each (a deck that is hostile, not a web deck, whose refusers share
- * two or three names) cost 1,390 syncs and 45 s with only the deadline to stop them, and cost 352 syncs
- * for 50 such slides now (the groups asked first included). What the budget leaves unread fails its slide
- * closed, like what the deadline leaves, and never reads as "no nonce".
+ * The most syncs ONE placeholder read spends hunting for refusers, all rejected groups together. A refuser costs about
+ * log2(n) + 2 once per distinct NAME (the name then spares every same-named placeholder). Measured: with no cap, 200
+ * refusers named one each cost 1,390 syncs and 45 s; a cap of 40 failed a German or French web deck, whose three
+ * furniture names are unknown to us, on every slide past the first group. What the budget leaves unread fails its slide
+ * closed, never reads as "no nonce".
  */
 export const MAX_BISECT_SYNCS = 300;
 
@@ -487,18 +422,12 @@ interface PlaceholderAsk {
 /**
  * Read the draw tag of every placeholder, apart from the sweep that skips them.
  *
- * A placeholder is skipped by every sweep over a slide's shapes because the date one rejects ANY
- * call addressed to it on the web, and takes the whole sync with it (`isPlaceholderShape`). But the
- * add-in never tagging one proves nothing about a deck we did not write: a placeholder can hold a
- * chart's draw nonce, and a nonce another shape holds is what `sharedNonces` counts. So the tags are
- * read here, every slide's placeholders in syncs of at most `PLACEHOLDERS_PER_SYNC`: a crowded slide
- * (a photo-grid layout) is read in full and is never treated as silent. A rejected sync is bisected
- * to find the refusers, in further syncs inside ONE
- * `BATCH_TIMEOUT_MS` for the whole read, so a refuser costs its own half of a sync and not a sync
- * per placeholder of the deck. Placeholders named like page furniture are not asked (the known #6237
- * refusers: they count as holding no nonce), and one rejected even alone counts the same. Any not yet
- * read when the syncs or the time run out are unknown and fail their slide closed (the residual is in
- * the header).
+ * Every other sweep skips placeholders because the web's date one rejects ANY call addressed to it and takes the whole
+ * sync with it (`isPlaceholderShape`). But a placeholder in a deck we did not write can hold a chart's draw nonce, which
+ * is what `sharedNonces` counts. So the tags are read here in syncs of at most `PLACEHOLDERS_PER_SYNC`; a rejected sync
+ * is bisected to find the refusers, inside ONE `BATCH_TIMEOUT_MS` for the whole read. Furniture-named placeholders are
+ * not asked and, like one rejected even alone, count as holding no nonce. Any not yet read when the syncs or the time
+ * run out are unknown and fail their slide closed.
  */
 async function readPlaceholderDraws(context: PowerPoint.RequestContext, slides: SlideClaims[]): Promise<void> {
   const everyone: PlaceholderAsk[] = slides.flatMap((slide) => slide.placeholders.map((shape) => ({ slide, shape })));
@@ -511,28 +440,23 @@ async function readPlaceholderDraws(context: PowerPoint.RequestContext, slides: 
     cleared: 0,
     found: 0,
   };
-  // The date, footer and slide-number placeholders are the known refusers and are not asked at all: a
-  // deck with Header & Footer holds three per slide, and bisecting for them one slide at a time spent the
-  // whole budget on the first slides and failed every other slide closed. They count as holding no nonce,
-  // the same decision as for any placeholder the host rejects alone.
+  // Date, footer and slide-number placeholders are the known refusers and are not asked: bisecting for them slide by
+  // slide spent the whole budget on the first slides and failed every other slide closed. They count as holding no nonce.
   const askable = everyone.filter(({ slide, shape }) => {
     if (!isFurniturePlaceholder(shape)) return true;
     slide.placeholderDraws.push({ state: "none" });
     return false;
   });
-  // EVERY group is asked, in order, whatever the refusers of another group cost: asking is not bisecting and is
-  // never counted against the budget, so a slide in a group that answered is read in full. A group that is
-  // rejected is searched AT ONCE, so the names it is found refusing under spare every later group before it is
-  // asked (a web deck in another language holds the same three furniture names on every slide: they cost one
-  // search, not one per group of 200). The searches spend one budget of `MAX_BISECT_SYNCS` for the whole read.
+  // EVERY group is asked, in order, whatever an earlier group's refusers cost: asking is never counted against the
+  // budget. A rejected group is searched AT ONCE so the names found refusing spare every later group.
   for (let at = 0; at < askable.length; at += PLACEHOLDERS_PER_SYNC) {
     const group = skipRefuserNames(run, askable.slice(at, at + PLACEHOLDERS_PER_SYNC));
     if (!group.length) continue;
     if (run.deadline - Date.now() <= 0) pushAll(run.unread, group);
     else if (!(await askPlaceholders(run, group))) await findRefusers(run, group);
   }
-  // Groups the budget or the deadline left unasked hold readable placeholders as likely as a refuser:
-  // those slides cannot be proven free of a copied nonce, so they fail closed like any failed read.
+  // Groups the budget or the deadline left unasked fail their slide closed: they may hold a readable nonce as well as a
+  // refuser.
   for (const { slide } of run.unread) slide.placeholderDraws.push({ state: "failed" });
   if (run.unread.length)
     trace("update", "placeholders were left unread when the syncs or the time ran out — their slides fail closed", {
@@ -563,9 +487,8 @@ function askBisect(run: PlaceholderRun, group: PlaceholderAsk[]): Promise<boolea
 }
 
 /**
- * How many suspects the next probe asks. The first is half (one refuser among n costs about log2(n) syncs);
- * once refusers have been found the probe is the average gap between them, so a group that is DENSE in refusers
- * is not halved from the top for every one of them (50 refusers among 250 placeholders cost 8 syncs each).
+ * How many suspects the next probe asks: half at first (one refuser among n costs about log2(n) syncs); once refusers
+ * have been found, the average gap between them, so a group dense in refusers is not halved from the top for each.
  */
 function probeSize(run: PlaceholderRun, suspects: number): number {
   const half = Math.ceil(suspects / 2);
@@ -613,17 +536,12 @@ async function askPlaceholders(run: PlaceholderRun, group: PlaceholderAsk[]): Pr
 /**
  * Find the refusers in a group whose whole read was rejected.
  *
- * Only the first half of the suspects is asked each time: answered, the refuser is in the other half;
- * rejected, it is in this one, and the other half is set aside UNASKED and read together with every
- * other such remainder in one sync at the end (a second refuser rejects that read and is searched
- * for the same way). One refuser among n costs about log2(n) + 2 syncs. The suspect left at the end
- * is ASKED ALONE before it is judged: when the others answered, it was only inferred to be the refuser,
- * and a rejection with no refuser in it (a read too big for the host, a transient failure) would
- * otherwise hide a readable nonce holder behind it. A placeholder rejected alone is the #6237 refuser
- * and holds no nonce. The syncs are bounded twice: by the deadline of the whole read and by this
- * read's `MAX_BISECT_SYNCS` (every group is asked whatever the search of an earlier one spent, so a
- * hostile group costs a later one its search and never its read). Whatever
- * either bound leaves unasked goes to `run.unread`, which fails its slide closed: never "no nonce".
+ * Only the first part of the suspects is asked each time: answered, the refuser is in the rest; rejected, it is in this
+ * part, and the rest is set aside UNASKED and read together with every other remainder in one sync at the end. The
+ * suspect left at the end is ASKED ALONE before it is judged, since a rejection with no refuser in it (a read too big
+ * for the host, a transient failure) would otherwise hide a readable nonce holder. A placeholder rejected alone is the
+ * #6237 refuser and holds no nonce. Whatever the deadline or `MAX_BISECT_SYNCS` leaves unasked goes to `run.unread`,
+ * which fails its slide closed: never "no nonce".
  */
 async function findRefusers(run: PlaceholderRun, group: PlaceholderAsk[]): Promise<void> {
   let suspects = group;
@@ -674,11 +592,9 @@ function canAsk(run: PlaceholderRun): boolean {
 /**
  * What a draw tag says about the nonce its shape holds.
  *
- * `failed`: the host did not answer (a null-object flag or value that did not load): the
- * shape might hold anything, so the answer must fail closed. `none`: the host answered and
- * the shape holds no nonce (no such tag, or an EMPTY one: an empty string is no nonce, and
- * treating it as a failed read let one hostile shape with `POWERCHART_DRAW=""` poison every
- * chart on its slide). `nonce`: the value held.
+ * `failed`: the host did not answer, so the shape might hold anything and the answer fails closed. `none`: the host
+ * answered and the shape holds no nonce (no such tag, or an EMPTY one: treating an empty value as a failed read let one
+ * hostile shape with `POWERCHART_DRAW=""` poison every chart on its slide). `nonce`: the value held.
  */
 type DrawRead = { state: "failed" } | { state: "none" } | { state: "nonce"; value: string };
 
@@ -694,11 +610,8 @@ function readDraw(tag: { isNullObject: boolean; value: string }): DrawRead {
 /**
  * The updated anchors whose draw nonce any other shape on the slide holds.
  *
- * A shape whose draw tag the host would not answer for might hold it, so it counts: the
- * answer fails closed, and it is those charts' nonce-owned parts that are left alone. A
- * shape that answers with no nonce (absent or empty) holds none and counts for nothing.
- * Every tag is read once and the nonces are counted in one map, so the cost is linear in
- * the shapes on the slide however many charts it holds.
+ * A shape whose draw tag the host would not answer for might hold it, so it counts and the answer fails closed. Every
+ * tag is read once and the nonces are counted in one map.
  */
 function sharedNonces(slide: SlideClaims): Set<string> {
   const shared = new Set<string>();
@@ -752,12 +665,10 @@ type Owner = { kind: "mine" } | { kind: "other"; by: string } | { kind: "none" }
 /**
  * Whose the listed shape says it is: this chart's, another's (named), none yet, or unknown.
  *
- * "Mine" takes both halves: the owner is `<anchor id>:<the nonce the anchor holds now>`.
- * An owner that names this id with another nonce, or with the anchor holding none, is
- * another draw's (a deleted chart's, whose id this one holds), and so is not mine. A bare
- * id is what a build before nonces wrote: when it names this chart and the anchor holds NO
- * nonce it is "mine" (`bareOwner`); beside a nonce it is no proof and is judged like a part with
- * no owner (by its name and the claims on it). It is another chart's when it names another.
+ * "Mine" takes both halves: the owner is `<anchor id>:<the nonce the anchor holds now>`. An owner naming this id with
+ * another nonce, or with the anchor holding none, is another draw's (a deleted chart's whose id this one holds). A bare
+ * id is "mine" only when the anchor holds NO nonce (`bareOwner`); beside a nonce it is no proof and is judged like a
+ * part with no owner. It is another chart's when it names another.
  */
 function ownerOf(slide: SlideClaims, id: string, anchorId: string): Owner {
   const tag = slide.owners.get(id);
@@ -785,11 +696,9 @@ function ownerOf(slide: SlideClaims, id: string, anchorId: string): Owner {
 /**
  * A part whose owner is the bare anchor id, which is what the build before nonces wrote.
  *
- * On an anchor that holds NO draw nonce the bare id is the proof it always was: the part names
- * this very anchor (a Ctrl+D copy has another id, so it never matches), and the original keeps
- * deleting its own parts after an ordinary copy. On an anchor that holds a nonce a bare id is
- * no proof (this build never writes one beside a nonce) and the part is judged by name and claims.
- * Residual, as it was before nonces: a freed id plus a bare owner can be taken by a forger.
+ * On an anchor holding NO draw nonce it is the proof it always was (a Ctrl+D copy has another id). On an anchor holding
+ * a nonce it is no proof (this build never writes one beside a nonce) and the part is judged by name and claims.
+ * Residual: a freed id plus a bare owner can be taken by a forger.
  */
 function bareOwner(slide: SlideClaims, anchorId: string): Owner {
   const draw = slide.draws.get(anchorId);

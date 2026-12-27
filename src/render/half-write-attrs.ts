@@ -1,14 +1,12 @@
 /**
  * What an in-place write leaves on a shape, as values a read of the shape can be compared with.
  *
- * `applyNodeInPlace` writes a closed set of properties per node and per property group (`NodeChange`). When such a write stopped
- * part-way (a sync the host never answered), the only way to know which nodes took it is to read the shapes back and ask, of each
- * attribute the write sets, whether it holds the value of the OLD scene or of the NEW one. An attribute is evidence only where the two
- * scenes differ: a left edge that did not move says nothing about whether the node was written.
+ * When an in-place write stopped part-way (a sync the host never answered), the only way to know which nodes took it is
+ * to read the shapes back and ask, of each attribute the write sets, whether it holds the value of the OLD scene or the
+ * NEW one. An attribute is evidence only where the two scenes differ: a left edge that did not move says nothing.
  *
- * No host calls here: the values (`writtenAttrs`), the loads a read needs (`queueAttrLoads`), what a loaded shape says (`readAttrs`)
- * and the verdicts over them (`judgeNode`, `judgeChart`). The same statements `applyNodeInPlace` writes, kept in step by the test that
- * writes a node and reads it back (`test/half-written-in-place-update-is-read-back.test.ts`).
+ * No host calls here. The values are the statements `applyNodeInPlace` writes, kept in step by
+ * `test/half-written-in-place-update-is-read-back.test.ts`.
  */
 import type { SceneNode } from "../core/scene";
 import type { NodeChange } from "../core/scene-diff";
@@ -91,13 +89,11 @@ function same(key: AttrKey, a: AttrValue, b: AttrValue): boolean {
 export type NodeVerdict = "new" | "old" | "both" | "mixed" | "unread";
 
 /**
- * Which scene a node is at, from the attributes this write sets.
- *
- * An attribute counts only where the scenes DIFFER (`both` otherwise: the node agrees with either, so it is no evidence). One the host
- * answered with a value that is NEITHER scene's makes the node `unread`: it is not proven whole, and calling it new would put "the chart
- * is as it should be" over a write the host took in part. The price is a note over a chart that is fine, on a host that normalises a
- * value, and only on the paths where a write already failed. `old` is absent for a chart that was already mixed before this write
- * (healing), where only "is it the new scene" can be asked.
+ * Which scene a node is at, from the attributes this write sets. An attribute counts only where the scenes DIFFER
+ * (`both` otherwise). One the host answered with a value that is NEITHER scene's makes the node `unread`: calling it new
+ * would put "the chart is as it should be" over a write the host took in part, and the price is a note over a chart that
+ * is fine, on a host that normalises a value. `old` is absent for a chart already mixed before this write (healing),
+ * where only "is it the new scene" can be asked.
  */
 export function judgeNode(next: Attrs, old: Attrs | undefined, live: Attrs): NodeVerdict {
   let fresh = 0;
@@ -121,11 +117,11 @@ export function judgeNode(next: Attrs, old: Attrs | undefined, live: Attrs): Nod
     if (isNew) fresh++;
     else stale++;
   }
-  // Nothing to tell the scenes apart by: either the write changed nothing the read can see, or the host answered for none of it.
   if (fresh && stale) return "mixed";
-  // An attribute the host answered with a value that is NEITHER scene's (a write it took in part, or refused and kept something else) is
-  // a node nobody can call whole: the read of it proves nothing, whatever the other attributes say.
+  // A value the host answered that is NEITHER scene's (a write taken in part, or refused with something else kept)
+  // makes the node unprovable, whatever the other attributes say.
   if (third) return "unread";
+  // Nothing to tell the scenes apart by: either the write changed nothing the read can see, or the host answered for none of it.
   if (!known) return keysTellApart(next, old) ? "unread" : "both";
   return fresh ? "new" : "old";
 }

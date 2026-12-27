@@ -57,46 +57,13 @@ function noteChurn(churn: Map<string, SlideChurn>, it: UpdateItem, old: PowerPoi
   c.drew += estimateOfficeShapes(it.scene);
   c.charts += 1;
   if (it.target.partIds?.length) c.withParts += 1;
-  // THE POPULATION THE QUESTION IS ABOUT. Ungrouped, and with no parts
-  // list to delete by — so this update could name only its anchor and
-  // the rest of the chart is what might be left behind. `partIds` alone
-  // cannot say which is which because a grouped chart has none either.
-  //
-  // "A GROUP IS NOT AT RISK HOWEVER MANY SHAPES IT HOLDS" was the rest
-  // of this sentence, and #586 ended it on 2026-08-19: a subset group
-  // holds the majority the host would name and leaves the remainder
-  // loose in the chart's own box, out of the parts tag on purpose. Such
-  // a chart IS at risk and this line calls it safe.
-  //
-  // Deliberately not fixed here. The host says `group` for both, so
-  // telling them apart costs a member-count load per chart on the update
-  // path — and the round file already carries the other half from the
-  // draw pass (`partial=N left=i:k`). `poolUpdateShortfalls` does that
-  // join and prints the loose shapes beside this count, so the number
-  // below is honest as long as it is never read alone. If the subset
-  // branch ever starts firing on this host, buy the load.
-  //
-  // Read from the host's own `type`, defaulting to NOT-at-risk when it
-  // could not be read: inventing risk from an unread property would
-  // make the instrument cry wolf on a host that simply went quiet.
-  // CASE-FOLDED, because `PowerPoint.ShapeType` spells it `group` and a
-  // capitalised comparison counts every grouped chart as exposure —
-  // which would have made the reading say the whole deck was at risk on
-  // a round where nothing was.
+  // At risk: ungrouped with no parts list, so this update could name only its anchor and the rest of the chart
+  // may be left behind. A subset group (the host named only some members; the rest sit loose in the chart's box)
+  // is also at risk but reads `group` here: telling them apart costs a member-count load per chart, so the
+  // number is honest only read beside the loose-shape count from the draw pass (`poolUpdateShortfalls`).
+  // `kind` is the host's own `type`, case-folded (`group`); an unread type counts as not at risk.
   const kind = String(loadedValue(() => (old as unknown as { type?: string }).type) ?? "").toLowerCase();
-  // AND IT HAS TO BE ABLE TO LEAVE SOMETHING BEHIND. Without this the
-  // count was a false positive in every non-zero reading it has ever
-  // produced: all NINE across 69 rounds came from `explode a degraded
-  // picture`, always `atRisk=1, charts=1`, and always the same thing —
-  // the second update replaces `pictured`, the single picture shape the
-  // collapse just made. One shape, deleted by its own id, with nothing
-  // behind it. Not `group`, no `partIds`, so it scored.
-  //
-  // `docs/ROUNDS.md` read those as "three at-risk charts, all with zero
-  // growth — three is not five", i.e. three real exposures sampled and
-  // found clean. Zero were. A chart that drew one shape cannot strand a
-  // second one, so the honest count over this archive is 0 and the
-  // stranding question is still waiting for its first sample.
+  // A chart that drew one shape cannot strand a second, so it does not count.
   const couldStrand = estimateOfficeShapes(it.scene) > 1;
   if (kind && kind !== "group" && !it.target.partIds?.length && couldStrand) c.atRisk += 1;
   churn.set(it.target.slideId, c);
@@ -194,14 +161,11 @@ class DrawNotWhole extends Error {
 }
 
 /**
- * HALF ONE OF A REDRAW: draw the new chart BESIDE the old one, and prove it whole.
- *
- * DRAW FIRST, DELETE AFTER (see `draw-first.ts`). The new chart is drawn at its place while the old one is still on the slide, then
- * a fresh context counts the slide: it must hold what it held plus what was drawn (`judgeDrawnWhole`). A batch the host answered and
- * never landed (PowerPoint for the web, 2026-12-23: "drew 40, matched 30") is missing for certain, and costs one repair: what landed
- * is removed and the chart drawn again once, in the same way. Whole, the chart goes on to be grouped and tagged and the old one is
- * removed by `removeOldChart`. Anything failing here (a stall, a Stop, a chart that is not whole twice) clears what was drawn and
- * leaves the OLD CHART UNTOUCHED: the failure is marked so, handed to `onFailed`, and returned so the batch can go on.
+ * Half one of a redraw: draw the new chart beside the old one and prove it whole (draw first, delete after; see `draw-first.ts`).
+ * A fresh context counts the slide: it must hold what it held plus what was drawn (`judgeDrawnWhole`). Measured: PowerPoint for the
+ * web can answer a batch and never land it ("drew 40, matched 30"); that is missing for certain and costs one repair (what landed is
+ * removed and the chart drawn again once). Anything failing here (a stall, a Stop, a chart not whole twice) clears what was drawn
+ * and leaves the old chart untouched: the failure is marked so, handed to `onFailed`, and returned so the batch can go on.
  * Returns undefined when the chart was drawn.
  */
 async function drawNewChart(
@@ -224,14 +188,14 @@ async function drawNewChart(
   };
   let before: SlideFacts | undefined;
   try {
-    // A Stop that came while an in-place write was stalled ends the update here: no redraw over a chart that may be half written.
+    // A Stop during a stalled in-place write ends the update here: no redraw over a possibly half-written chart.
     if (half) throwIfStopped();
-    // Where the chart sits in the slide's stack, read before anything changes (`z-order.ts`).
+    // Read the chart's place in the stack before anything changes (`z-order.ts`).
     await zOrder.remember(context, slideId, getSlide);
     before = await slideFactsHere(context, getSlide, "counting the slide before drawing the new chart");
     const drewAt = Date.now();
     let drawn = newAttempt();
-    // The draw says whether it fell back from a picture on the run's one flag: read here, after each chart's own draw, so the answer is per chart.
+    // The run's one picture-refused flag is reset before and read after each chart's own draw, so the answer is per chart.
     notePictureRefused(false);
     let created = await step("redrawing the chart's shapes", () =>
       renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
@@ -247,10 +211,9 @@ async function drawNewChart(
       });
       if (judged.landedIds.length) await sweepShapesById(slideId, judged.landedIds);
       before = await freshSlideFacts(slideId);
-      // The first attempt may still land, late: remember what it was (see `clearLateCopies`).
+      // The first attempt may still land late: remember it (see `clearLateCopies`).
       superseded = drawn;
       drawn = newAttempt();
-      // The attempt that stands decides whether the picture was refused.
       notePictureRefused(false);
       created = await step("redrawing the chart's shapes once more", () =>
         renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
@@ -271,7 +234,7 @@ async function drawNewChart(
     rendered.push({ getSlide, created, opts });
   } catch (err) {
     const failure = await abandonDraw(err, slideId, before?.ids, attempts.flat(), half);
-    // A redraw that failed over a chart an in-place write had started on: the second read decided what the chart is.
+    // The second read of a chart an in-place write had started on decides what the chart is.
     if (half?.final?.verdict === "new") {
       trace("draw", "the redraw failed, and the chart's shapes read as the new scene all the same", { index: i });
       return undefined;
@@ -317,8 +280,7 @@ export async function redrawChart(
 ): Promise<unknown> {
   const { entry, i, frame, seen, half } = c;
   let { opts } = c;
-  // `entry.it` too, because the return below reads each chart's config from `alive` and the settle pass writes THAT one back if the tag
-  // did not land.
+  // `entry.it` is updated too: the settle pass writes `alive`'s config back if the tag did not land.
   const kept = keepResizedSize(entry.it, seen);
   if (kept) {
     entry.it = kept.it;
@@ -357,7 +319,7 @@ async function abandonDraw(
     const found = await identifyDrawDebris(slideId, before, drawn, isTimeout(err), groupId ? [groupId] : []);
     const report = { unconfirmed: 0 };
     const swept = found.ids.length ? await sweepShapesById(slideId, found.ids, report) : 0;
-    // What the slide still lists after the delete is THERE; what no answer vouches for, and what could not be named, "may" be.
+    // What the slide still lists after the delete is there; what no answer vouches for, and what could not be named, may be.
     stayed = found.ids.length - swept - report.unconfirmed;
     mayRemain = report.unconfirmed + found.unidentified;
   } catch (sweepErr) {
@@ -383,9 +345,9 @@ async function judgeAfterFailedDraw(half: HalfWrite, failure: unknown, slideId: 
 }
 
 /**
- * HALF TWO OF A REDRAW: the new chart is whole, grouped and tagged, so take the old one away, and check it is gone from a context of
- * its own. The delete is the last thing done to the slide: a host that does not answer it (or answers and rolls it back) leaves both
- * charts on the slide, and the note says which is the old one (`oldUnconfirmed`). Never throws.
+ * Half two of a redraw: the new chart is whole, grouped and tagged, so delete the old one and check it is gone from a context of its
+ * own. A host that does not answer the delete (or answers and rolls it back) leaves both charts on the slide, and the note says which
+ * is the old one (`oldUnconfirmed`). Never throws.
  */
 async function removeOldChart(
   context: PowerPoint.RequestContext,
@@ -401,8 +363,8 @@ async function removeOldChart(
   const delStartedAt = Date.now();
   wrecked.add(i);
   const sibling = confirmedParts(parts, listedParts);
-  // WHAT THIS UPDATE DELETES, by id: the anchor and the parts it judged its own. The new chart's place in the stack comes from these and
-  // from nothing else (the raw list is deck content). Each id once.
+  // What this update deletes, by id (each once): the anchor and the parts it judged its own. The new chart's stack place comes from
+  // these alone, never the raw list (deck content).
   const deletedIds = [...new Set([it.target.shapeId, ...confirmedAt(parts, listedParts).map((k) => partIds[k])])];
   try {
     old.delete();
@@ -425,15 +387,13 @@ async function removeOldChart(
   forgetShapesDrawnOn(slideId, replacedShapeCount(1 + sibling.length, estimateOfficeShapes(it.scene)));
   forgetNamedShape([it.target.shapeId]);
   if (watching) noteChurn(churn, it, old, 1 + sibling.length);
-  // CHECKED GONE FROM A FRESH CONTEXT: a listing taken in the deleting context is cold (empty for seconds on the web host), and said
-  // "10 of its shapes could not be removed" over a slide that held none. A shape still named by a listing is there; "gone" needs a whole one.
-  // PATIENT, on the draw's own schedule: one early read that still lists a delete is not "the host ignored it" (trace h2). A Stop ends the
-  // wait and leaves the old chart "unverified" (it may remain), never "could not be removed".
+  // Checked gone from a fresh context: a listing taken in the deleting context is cold (measured: empty for seconds on the web host).
+  // A shape a listing still names is there; "gone" needs a whole listing. Patient, on the draw's own schedule: one early read that
+  // still lists a delete is not "the host ignored it". A Stop ends the wait and leaves the old chart "unverified", never "could not be removed".
   const read = await readUntilGone(slideId, deletedIds, (left) => sweepShapesById(slideId, left));
   const now = read.facts;
   const stayed = read.stopped ? undefined : read.left;
-  // A listing that does not show the NEW chart, which is on the slide, cannot be the whole slide (a hollow or empty answer agrees with
-  // its own empty count): it proves nothing about the old one.
+  // A listing that does not show the new chart cannot be the whole slide (a hollow answer agrees with its own empty count).
   const believed = !!now?.whole && (!newIds.length || newIds.some((id) => now!.ids!.has(id)));
   if (stayed === undefined || (!believed && stayed.length < deletedIds.length)) unverified.add(i);
   if (stayed?.length) notRemoved.set(i, stayed.length);
@@ -443,8 +403,7 @@ async function removeOldChart(
   const kept = shapesKeptOnTheSlide(among, { fallback: it.target.partIds ?? [], deletedIds, another });
   if (kept) keptOld.set(i, kept);
   zOrder.replacedChart(i, slideId, deletedIds);
-  // A first attempt the host shows late would be a second copy of the chart: watched by the ids it was answered with, at the very end of
-  // the update (`clearLateCopies`), after every other sync that could carry it onto the slide.
+  // A first attempt the host shows late is a second copy: watched by id at the very end of the update (`clearLateCopies`).
   const ids = first.superseded.flatMap((sh) => idOf(sh) ?? []);
   if (ids.length) ledger.lateWatch.set(i, { slideId, ids });
 }
@@ -463,8 +422,8 @@ class NewChartNotThere extends Error {
 type Grouped = Awaited<ReturnType<typeof groupAndTagAll>>;
 
 /**
- * Whether the config is expected on the new chart: the draw tags it, and the grouping said the write landed (or could not say). A write
- * the host REFUSED is not claimed: that chart is the settle's to tag after the run and the pane says "no config" over it.
+ * Whether the config is expected on the new chart: the draw tags it, and the grouping said the write landed (or could not say). A
+ * refused write is not claimed: the settle tags that chart after the run and the pane says "no config".
  */
 function configIsClaimed(t: Grouped[number] | undefined, tags: boolean): boolean {
   return tags && supports("1.3") && !!(t?.tagged || t?.tagUnconfirmed);
@@ -513,10 +472,10 @@ async function abandonAll(
 }
 
 /**
- * THE LAST LOOK BEFORE THE OLD CHARTS GO (`new-chart-proof.ts`): a fresh context reads each new chart off its slide, and a chart it
- * CONTRADICTS (own shapes loose and no group, or no config on the group) is not allowed to cost its old chart. A missing config is
- * written once more by the settle; what is still contradicted keeps its old chart and has its new shapes cleared, as a draw that failed
- * does. Charts nothing is known of (no answer, a refusal, a short listing) go on. Answers the charts that failed; a Stop throws.
+ * The last look before the old charts go (`new-chart-proof.ts`): a fresh context reads each new chart off its slide, and a chart it
+ * contradicts (own shapes loose and no group, or no config on the group) does not cost its old chart. A missing config is written once
+ * more by the settle; what is still contradicted keeps its old chart and has its new shapes cleared, as a failed draw does. Charts
+ * nothing is known of (no answer, a refusal, a short listing) go on. Answers the charts that failed; a Stop throws.
  */
 async function proveBeforeDelete(
   ledger: RedrawLedger,
@@ -542,13 +501,13 @@ async function proveBeforeDelete(
         wantConfig: configIsClaimed(tagged[ri!], !!opts.tagData),
       },
     });
-    // A group the draw did not make loose is a new shape of its own: cleared by its id when the chart is not allowed to stay.
+    // A group that is not one of the draw's own shapes is cleared by its id if the chart may not stay.
     if (!drawnIds.includes(shapeId)) {
       groups.set(i, shapeId);
       made.set(i, shapeId);
     }
   }
-  // Held from the answer until a WHOLE listing of the slide does not show it: a group that never landed is nothing to clear or count.
+  // A group stays held until a whole listing of the slide does not show it: a group that never landed is nothing to clear or count.
   const indexOf = new Map(asked.map((a) => [a.chart, a.i]));
   const states = await proveNewCharts(
     asked.map((a) => a.chart),
@@ -571,7 +530,7 @@ async function proveBeforeDelete(
       chart: i,
       state: states[k],
     });
-    // A group that IS on the slide, bare, is cleared by its id (its members go with it); loose shapes are cleared one by one.
+    // A bare group is cleared by its id (its members go with it); loose shapes one by one.
     const bareGroup = states[k] === "bare" ? groups.get(i) : undefined;
     const failure = await abandonDraw(
       err,
@@ -638,16 +597,15 @@ async function settleBare(
 }
 
 /**
- * The settle wrote the config (and a nonce of its own) alone. The rest of what rode the refused sync is written by id once more, as the
- * post-run settle does (`keepSettledPartsListed`), for every chart in ONE sync: an ungrouped chart's parts list, and the origin and scene
- * tags the grouping never reached. A list the host refuses again is said on the answer (`partsUnlisted`), because the next Update would
- * delete the anchor alone.
+ * The settle wrote the config (and a nonce of its own) alone. The rest of what rode the refused sync is written by id once more for
+ * every chart in one sync, as the post-run settle does (`keepSettledPartsListed`): an ungrouped chart's parts list, and the origin and
+ * scene tags the grouping never reached. A list refused again is said on the answer (`partsUnlisted`).
  *
- * THE ANSWER NAMES THE NONCE THE ANCHOR HOLDS, or the next Update finds no chart. Only an ungrouped chart's parts carry an owner tag (the
- * first draw's nonce, and a part is deleted only on a match), so only its by-id write moves the anchor from the settle's nonce to that one;
- * a grouped chart keeps the settle's. The first nonce is answered once the write is known to have landed, the settle's when it was
- * refused. A write nobody answered is read back once for all such charts; a read that fails too is answered with the settle's, the only
- * nonce known to be there (a wrong guess finds no chart and says so, it never takes another chart's shapes), and still said "may".
+ * The answer must name the nonce the anchor holds, or the next Update finds no chart. Only an ungrouped chart's parts carry an owner
+ * tag (the first draw's nonce; a part is deleted only on a match), so only its by-id write moves the anchor from the settle's nonce to
+ * that one; a grouped chart keeps the settle's. The first nonce is answered once the write is known to have landed, the settle's when
+ * it was refused. A write nobody answered is read back once for all such charts; if that read fails too, the answer carries the
+ * settle's nonce, the only one known to be there (a wrong guess finds no chart; it never takes another chart's shapes).
  */
 async function keepRolledBackTags(
   charts: { answer: Grouped[number]; chart: RedrawChart; first: string | undefined }[],
@@ -695,9 +653,9 @@ async function keepRolledBackTags(
 }
 
 /**
- * Steps 4-6 of an update, once every chart is drawn BESIDE its old one: group and tag the new charts (one sync each, however many),
- * prove each is on the slide, and only then take the old ones away. A refusal while grouping clears the new shapes and leaves every
- * old chart as it was; so does a chart the slide contradicts (`proveBeforeDelete`), alone, while the others go on.
+ * Once every chart is drawn beside its old one: group and tag the new charts (one sync each, however many), prove each is on the
+ * slide, then delete the old ones. A refusal while grouping clears the new shapes and leaves every old chart as it was; a chart the
+ * slide contradicts (`proveBeforeDelete`) does the same for itself alone while the others go on.
  */
 export async function groupThenRemoveOld(
   context: PowerPoint.RequestContext,
@@ -706,25 +664,23 @@ export async function groupThenRemoveOld(
   route: Pick<RedrawRoute, "onFailed">,
 ): Promise<Grouped> {
   const { rendered } = ledger;
-  // 4-5. Group, then tag — one sync each, however many charts. The OLD charts are all still on the slide: a refusal here
-  //    clears the new shapes and leaves them as they were.
+  // Group, then tag, one sync each however many charts. The old charts are all still on the slide.
   let tagged: Grouped;
   const groups = new Map<number, string>();
   try {
     tagged = await step("grouping and tagging the redrawn charts", () =>
       groupAndTagAll(
         context,
-        // An update redraws every shape, so the same multi-batch staleness that
-        // costs a fresh insert its group costs an edit its group too.
+        // Multi-batch staleness costs an update its group as it costs an insert.
         rendered.map((r) => ({ ...r, refreshShapes: r.refreshShapes || needsPreGroupRefresh(r.created, r.opts) })),
       ),
     );
-    // 5b. ANSWERED IS NOT LANDED: read the new charts off the slide before any old chart is deleted.
+    // Answered is not landed: read the new charts off the slide before any old chart is deleted.
     ledger.failed = await proveBeforeDelete(ledger, redraws, tagged, groups, route);
   } catch (err) {
     throw await abandonAll(err, ledger, redraws, groups);
   }
-  // 6. The new charts are whole, grouped and tagged. NOW the old ones go, each checked gone from a context of its own.
+  // The new charts are whole, grouped and tagged: now the old ones go.
   for (const [i, first] of ledger.drawnFirst) {
     const ri = ledger.placed.get(i);
     const group = ri === undefined ? undefined : tagged[ri]?.target?.id;
@@ -735,38 +691,22 @@ export async function groupThenRemoveOld(
   return tagged;
 }
 
-/**
- * The options one chart's redraw is drawn with: the caller's own, and the four
- * things only the batch knows. One reader for the first attempt and for the
- * redraw that keeps a resized chart's size, which has a different scene to
- * fingerprint and the same frame to land on.
- */
+/** The options one chart's redraw is drawn with: the caller's own plus what only the batch knows (slide, scene tag, frame, alt text). */
 export function redrawOptions(
   it: { scene: Scene; target: EditTarget; opts?: InsertOptions },
   frame: Frame,
 ): InsertOptions {
   return {
     ...it.opts,
-    // Which slide this redraw is aimed at. Read ONLY by the per-slide shape
-    // counter in the trace — the slide itself comes from the redraw loop's
-    // `getSlide`, and must go on doing so: `getTargetSlide`, the other reader
-    // of this field, resolves by `slides.getItem(id)`, which this host refuses
-    // for any slide a run has just added.
-    //
-    // Absent until now, so the counter pooled every chart in a deck-wide
-    // rescale under one `(visible)` key and reported 260 shapes on a slide
-    // that held 24.
+    // Read only by the per-slide shape counter in the trace. The slide itself must keep coming from the redraw
+    // loop's `getSlide`: `getTargetSlide`, the other reader of this field, resolves by `slides.getItem(id)`,
+    // which this host refuses for a slide the run has just added.
     slideId: it.target.slideId,
-    // What this redraw will have drawn, for the NEXT update to diff against.
+    // What this redraw will have drawn, for the next update to diff against.
     sceneTag: sceneFingerprint(it.scene),
-    // The recorded frame origin, shifted by however far the user has dragged
-    // the chart since it was tagged (livePos - anchor). Untouched, that delta
-    // is zero and the chart re-renders exactly where it is; dragged, it
-    // follows the drag. Measured against the LIVE shape (`at`), never the
-    // caller's snapshot — the pane holds one EditTarget from when the chart
-    // was loaded and reuses it for every update, so a snapshot-based delta
-    // reports no movement and puts a dragged chart back. Charts with no
-    // usable origin tag fall back to the shape's own position.
+    // The recorded frame origin shifted by how far the user dragged the chart since it was tagged, measured against
+    // the live shape (`at`), never the caller's snapshot: the pane reuses one EditTarget from when the chart was
+    // loaded, so a snapshot delta would show no movement and put a dragged chart back.
     left: frame.left,
     top: frame.top,
     altText: it.scene.desc,

@@ -1,28 +1,24 @@
 /**
  * Keeping a redrawn chart where it sat in the slide's stack.
  *
- * An update that redraws deletes the old shapes and draws new ones, and a new shape lands on
- * TOP of the slide, so a chart a user had put behind their callout came back in front of it.
- * This remembers the slide's order before the first delete, and after the redraw is grouped and
- * tagged brings every shape that was above the chart back to the front, in its old order, so the
- * new chart sits where the old one did.
+ * An update that redraws deletes the old shapes and a new shape lands on TOP of the slide, so a chart a user had put
+ * behind their callout came back in front of it. This remembers the slide's order before the first delete and, after the
+ * redraw is grouped and tagged, brings every shape that was above the chart back to the front in its old order.
  *
- * WHAT IS RELIED ON, and not verified on a real host: `slide.shapes.items` lists shapes in
- * z-order, bottom first (`Shape.zOrderPosition`, "0 representing the bottom of the order stack",
- * is documented; the collection's order is read as the same thing), and `Shape.setZOrder`
- * (PowerPointApi 1.8, `@types/office-js`: `ShapeZOrder.bringToFront`) is queued with the rest of a
- * batch. Both are 1.8, which the manifest's 1.10 floor guarantees (`supports` is a guard, not a branch a user reaches); when anything here throws, the chart stays where it
- * landed, which is what every redraw did before: a z-order is never worth failing an update over.
+ * RELIED ON, and not verified on a real host: `slide.shapes.items` lists shapes in z-order, bottom first
+ * (`Shape.zOrderPosition`, "0 representing the bottom of the order stack", is documented; the collection's order is read
+ * as the same thing), and `Shape.setZOrder` (PowerPointApi 1.8) is queued with the rest of a batch. The manifest's 1.10
+ * floor guarantees 1.8 (`supports` is a guard, not a branch a user reaches). When anything here throws, the chart stays
+ * where it landed: a z-order is never worth failing an update over.
  *
- * BOUNDED: up to three syncs per slide that had a chart redrawn (the read before, the read after and
- * the moves; two when nothing moves), and no more than `MOST_MOVES` shapes moved on a slide; past that the chart stays on top.
- * A slide listing more than `MOST_SHAPES` shapes is not restored at all: its order is dropped right
- * after the first read, so the second read and the order work are never done. What remains is
- * linear in the slide's shapes (sets and maps, no `includes` or `findIndex` per shape).
+ * BOUNDED: up to three syncs per slide that had a chart redrawn (the read before, the read after and the moves; two when
+ * nothing moves), and no more than `MOST_MOVES` shapes moved on a slide; past that the chart stays on top. A slide
+ * listing more than `MOST_SHAPES` shapes is not restored at all: its order is dropped right after the first read. The
+ * rest is linear in the slide's shapes.
  *
- * WHERE THE CHART LANDS comes from the shapes the update DELETED (`replacedChart`'s `oldIds`), never
- * from the anchor's raw parts list: the lowest place a deleted shape held is the slot, and a listed
- * shape the host still lists (one the owner check left alive) does not steer beside a deleted one.
+ * WHERE THE CHART LANDS comes from the shapes the update DELETED (`replacedChart`'s `oldIds`), never from the anchor's
+ * raw parts list: the lowest place a deleted shape held is the slot, and a listed shape the host still lists does not
+ * steer beside a deleted one.
  */
 import { trace } from "../core/trace";
 import { boundedSync } from "./host-deadline";
@@ -33,11 +29,9 @@ import { loadedValue } from "./office-proxy-read";
 export const MOST_MOVES = 300;
 
 /**
- * The most shapes a slide may hold for its order to be restored at all. MOST_MOVES caps the
- * moves, but only after the order was read and worked out, and a slide of tens of thousands of
- * shapes (a deck we did not write can hold any number) made that work the cost of an Update.
- * Past this the order is not remembered, so there is no second read and nothing to compute:
- * the chart stays on top, as it did before this file existed. A real slide holds tens.
+ * The most shapes a slide may hold for its order to be restored at all. `MOST_MOVES` caps the moves only after the order
+ * was read and worked out, and a deck we did not write can hold tens of thousands of shapes. Past this the chart stays
+ * on top. A real slide holds tens.
  */
 export const MOST_SHAPES = 5000;
 
@@ -63,11 +57,10 @@ export function desiredOrder(original: string[], current: string[], replaced: Re
   original.forEach((id, at) => {
     if (!placeOf.has(id)) placeOf.set(id, at);
   });
-  // The slot is the lowest place a shape that is GONE had. A listed shape the host still lists
-  // survived the redraw, so beside one that is gone it must not steer where the chart lands (a
-  // list is deck content: one naming the slide's bottom shape would bury the chart under all).
-  // Only when none of a chart's old shapes is gone (the host refused the delete) do the listed
-  // ones set the slot, as they always did.
+  // The slot is the lowest place a shape that is GONE had: a listed shape the host still lists survived the redraw and
+  // must not steer where the chart lands (a list is deck content: one naming the slide's bottom shape would bury the
+  // chart under all). Only when none of a chart's old shapes is gone (the host refused the delete) do the listed ones
+  // set the slot.
   const lowest = (ids: string[], only: (id: string) => boolean) => {
     let at = -1;
     for (const id of ids) {

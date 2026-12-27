@@ -1,43 +1,26 @@
 /**
  * Write, on every part an ungrouped chart drew, which chart drew it.
  *
- * See `CHART_OWNER_TAG` for what the tag is and `parts-named.ts` for how Update
- * reads it. This is the writing half: after the config tag has committed the
- * anchor's id is known (it is loaded in that same sync), and the part ids are the
- * ones the parts tag lists. Two things are written: a random NONCE on the anchor
- * (`CHART_DRAW_TAG`), and on each part the owner `<anchorId>:<nonce>`.
+ * See `CHART_OWNER_TAG` for the tag and `parts-named.ts` for how Update reads it. This is the writing half: a random
+ * NONCE on the anchor (`CHART_DRAW_TAG`), and on each part the owner `<anchorId>:<nonce>`.
  *
- * WHY A NONCE. The id alone could be held by another shape: a shape's id is freed
- * when it is deleted, a Ctrl+D copy keeps parts that name the deleted original, and
- * a chart pasted onto the slide keeps its file's id when that id is free. A part is
- * the updating chart's only when its owner names that chart's id AND the nonce the
- * chart's anchor holds now. The nonce is new for every draw: a chart that
- * lands on a freed id has none or another. It is written on the anchor in the config tag's own sync (`group-tag.ts`),
- * and parts are tagged only for a chart whose config sync landed, so no part is ever tagged with a nonce its anchor
- * does not hold. A chart that arrives here without one (a caller that wrote none) is given a fresh one, written
- * FIRST and in its own sync; a chart whose nonce write is refused gets no part tags and updates by the older rules. A redraw makes a new anchor, so it
- * makes a new nonce, and what the redraw deletes is judged against the OLD anchor's
- * nonce, read before the delete (`parts-named.ts`).
+ * WHY A NONCE. A shape id alone could be held by another shape: ids are freed on delete, and a Ctrl+D copy or a pasted
+ * chart can keep an id that names a different chart. A part is the updating chart's only when its owner names that
+ * chart's id AND the nonce its anchor holds now; the nonce is new for every draw. The nonce is normally written with the
+ * config tag (`group-tag.ts`), and parts are tagged only for a chart whose config sync landed, so no part carries a
+ * nonce its anchor lacks. A chart that arrives without one is given a fresh one, written FIRST in its own sync. A redraw
+ * makes a new anchor and nonce; what it deletes is judged against the OLD anchor's nonce, read before the delete.
  *
- * BY ID, THROUGH A FRESH SLIDE HANDLE, IN ITS OWN SYNCS. The creation proxies are
- * a sync or more old by now and the web host rewrites an old proxy into
- * `shapes.getItem(id)` and refuses it; a by-id lookup off a handle taken now is
- * the route the repair pass already tags through. It is its own sync, never the
- * config tag's or the origin tag's: a refused write rejects the whole sync, and a
- * chart must not lose its config because a part would not take a tag.
+ * BY ID, THROUGH A FRESH SLIDE HANDLE, IN ITS OWN SYNCS. The web host rewrites an old creation proxy into
+ * `shapes.getItem(id)` and refuses it (measured). A refused write rejects the whole sync, and a chart must not lose its
+ * config because a part would not take a tag, so these writes never share the config tag's sync.
  *
- * BEST EFFORT, SAFE WHEN IT FAILS, AND A REFUSAL COSTS ONLY ITS OWN CHART. A part
- * that carries no owner is one the update treats as drawn by an older build: it is
- * deleted only by a chart whose list nobody else names, as before. Charts share a
- * sync to keep the count down, so a refused sync cannot say which chart it was
- * about: each chart in it is asked again alone, and only a chart whose own sync is
- * refused loses its owner proof (traced, never thrown). A host that never answers
- * stops the lot: silence is a fact about the host, not about one chart.
+ * BEST EFFORT, AND A REFUSAL COSTS ONLY ITS OWN CHART. A part with no owner is treated as drawn by an older build. Charts
+ * share a sync, so a refused sync cannot say which chart it was about: each chart in it is retried alone, and only a chart
+ * whose own sync is refused loses its owner proof (traced, never thrown). A host that never answers stops the lot.
  *
- * A GROUPED CHART HAS NO PARTS TO TAG. Its shapes are members of the group, which
- * Update deletes whole by reading the group; no list names them, so none of this
- * runs for it. Its anchor gets its nonce the same way, with its config tag,
- * for the edit target's proof of the anchor (`anchor-proof.ts`).
+ * A grouped chart has no parts to tag (Update deletes the group whole); only its anchor gets a nonce, with its config
+ * tag, for the edit target's proof of the anchor (`anchor-proof.ts`).
  */
 import { trace } from "../core/trace";
 import { CHART_DRAW_TAG, CHART_OWNER_TAG } from "./chart-tags";
@@ -46,14 +29,14 @@ import { errorText } from "./office-error-text";
 import { targetRef, type SlideThunk } from "./render-types";
 import { supports } from "./host-support";
 
-/** The most tag writes one sync carries; a chart of thousands of shapes is tagged over several, like it was drawn. */
+/** The most tag writes one sync carries. */
 export const OWNER_WRITES_PER_SYNC = 40;
 
 /** A chart's parts, to be tagged with its anchor's id and nonce. */
 interface OwnerWrite {
-  /** The chart's place in the run, so the nonce it was given can be handed back. */
+  /** The chart's place in the run. */
   index: number;
-  /** The anchor already holds `nonce` (it was written with the config tag): only the parts are tagged with it. */
+  /** The anchor already holds `nonce` (written with the config tag): only the parts are tagged. */
   onAnchor: boolean;
   getSlide: SlideThunk;
   anchorId: string;
@@ -67,7 +50,7 @@ interface Op {
   queue: (shapes: PowerPoint.ShapeCollection) => void;
 }
 
-/** The ids a parts tag value lists; the value is one this build wrote, but a malformed one is simply no list. */
+/** The ids a parts tag value lists; a malformed value is no list. */
 function listedIds(json: string | undefined): string[] {
   if (!json) return [];
   try {
@@ -92,10 +75,8 @@ export const ownerValue = (anchorId: string, nonce: string): string => `${anchor
 /**
  * Run the writes in syncs of `OWNER_WRITES_PER_SYNC`, and return the charts whose writes were refused.
  *
- * A refused sync is retried per chart, so one chart the host will not tag does not
- * take the rest of the batch with it. A chart that failed is skipped from then on.
- * Writing a tag twice is the same as writing it once, so a retry after a partial
- * commit is harmless. A timeout is not a refusal and is thrown.
+ * A refused sync is retried per chart, and a chart that failed is skipped from then on. A retry after a partial commit is
+ * harmless: writing a tag twice equals once. A timeout is not a refusal and is thrown.
  */
 async function writeOps(context: PowerPoint.RequestContext, ops: Op[], what: string): Promise<Set<OwnerWrite>> {
   const failed = new Set<OwnerWrite>();
@@ -136,16 +117,14 @@ async function writeOps(context: PowerPoint.RequestContext, ops: Op[], what: str
 /**
  * Tag the parts of each ungrouped chart whose config tag committed with its anchor's id and nonce.
  *
- * `tagTargets[i]` is chart i's anchor, loaded by the config write's sync;
- * `partsJson[i]` is the parts tag value written for it; `committed` holds the
- * charts whose config tag landed. A chart missing any of the three is skipped.
+ * `tagTargets[i]` is chart i's anchor, loaded by the config write's sync; `partsJson[i]` is the parts tag value written
+ * for it; `committed` holds the charts whose config tag landed. A chart missing any of the three is skipped.
  *
- * `onAnchor` holds the nonces the config tag's own sync wrote on the anchors of the charts whose config committed
- * (`group-tag.ts`): such a chart's parts are tagged with that nonce and the anchor is not written again. Any other
- * chart is given a fresh nonce, written on its anchor first.
+ * `onAnchor` holds the nonces the config sync already wrote on anchors (`group-tag.ts`): those charts' parts are tagged
+ * with that nonce and the anchor is not written again. Any other chart is given a fresh nonce, written first.
  *
- * Answers the nonce each chart's anchor now holds, by index: it is the target's `nonce` (`EditTarget.nonce`), what
- * tells the anchor from another chart that took its id. A chart whose nonce write was refused has none.
+ * Returns, by index, the nonce each chart's anchor now holds (`EditTarget.nonce`); a chart whose nonce write was
+ * refused has none.
  */
 export async function tagPartsWithTheirOwner(
   context: PowerPoint.RequestContext,

@@ -8,15 +8,9 @@ const STOPPED_KEY = "__powerchartStopped";
 /**
  * Whether the user has asked the work in flight to stop.
  *
- * Cooperative, and it has to be: Office.js has no abort. A `context.sync()`
- * already handed to PowerPoint runs to completion (or to `BATCH_TIMEOUT_MS`)
- * whatever we want, so the only honest place to stop is BETWEEN batches — and
- * the only honest promise to make the user is "no more after this one".
- *
- * Module state rather than a token threaded through every signature, for the
- * same reason `lastAddsLost` is: one pane, one host, one operation at a time.
- * `guard()` clears it before every action, so a stop can never leak into the
- * next one.
+ * Cooperative: Office.js has no abort, so a `context.sync()` already handed to PowerPoint runs to completion (or to
+ * `BATCH_TIMEOUT_MS`). A stop can only take effect between batches. Module state: one pane, one operation at a time.
+ * `guard()` clears it before every action.
  */
 let stopRequested = false;
 
@@ -39,12 +33,7 @@ export function isStopRequested(): boolean {
   return stopRequested;
 }
 
-/**
- * The error a stopped render throws.
- *
- * Marked with an own property rather than an `instanceof` check: a marker survives an error re-carried on a fresh Error
- * where a subclass would not.
- */
+/** The error a stopped render throws. Marked with an own property, not `instanceof`: a marker survives re-wrapping. */
 function stopped(): Error {
   const e = new Error("Stopped.") as Error & Record<string, unknown>;
   e[STOPPED_KEY] = true;
@@ -52,9 +41,8 @@ function stopped(): Error {
 }
 
 /**
- * `work`, or `whenStopped` the moment a Stop is requested (at once when one already is). For a wait that has no
- * batch boundary of its own, a host read bounded only by its deadline (45 s on a wedged host): the read keeps running
- * unanswered, which is all a host read can do, but the caller is no longer held by it.
+ * `work`, or `whenStopped` the moment a Stop is requested (at once when one already is). For a wait with no batch
+ * boundary, such as a host read bounded only by its deadline: the read keeps running, but the caller is released.
  */
 export function untilStopped<T>(work: Promise<T>, whenStopped: T): Promise<T> {
   if (stopRequested) return Promise.resolve(whenStopped);
@@ -91,11 +79,8 @@ export function throwIfStopped(): void {
 }
 
 /**
- * Be woken by the NEXT Stop, whether or not one is already pending; returns how to stop listening.
- *
- * `untilStopped` answers at once when a Stop is already standing, which is right for a wait that has no business starting. A wait
- * that belongs to the unwind a Stop causes (the view-settle wait before the call that puts the view back) does have business,
- * and must end only when the user presses Stop DURING it.
+ * Be woken by the NEXT Stop, whether or not one is already pending; returns how to stop listening. For a wait that
+ * belongs to the unwind a Stop causes (the view-settle wait) and must end only on a Stop pressed DURING it.
  */
 export function onNextStop(wake: () => void): () => void {
   stopWaiters.add(wake);
