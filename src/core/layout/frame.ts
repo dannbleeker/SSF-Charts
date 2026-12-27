@@ -621,8 +621,8 @@ export function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartSt
  * pushed after the labels — so a value label centred inside the band, which is
  * where a bar that crosses the cut puts it, was painted over and silently
  * invisible. Text is drawn last instead (the draw order the section had, minus
- * the marks that came after a label), and a segment label whose centre would
- * still stand in the cut is moved into the larger visible part of its own bar.
+ * the marks that came after a label), and a segment label that would still
+ * stand in the cut, or half in it, is moved into the larger visible part of its own bar.
  * A label with no bar of its own to move into (a total over a short column) is
  * only redrawn on top, which is enough to read it.
  */
@@ -643,7 +643,8 @@ export function placeBreakMarker(
   for (const t of texts) {
     if (t.kind !== "text" || !t.name?.startsWith("label-")) continue;
     const cy = t.y + t.h / 2;
-    if (!(cy > yHigh && cy < yLow)) continue;
+    const half = (t.text.split("\n").length * t.fontSize) / 2;
+    if (!(cy + half > yHigh && cy - half < yLow)) continue;
     const rest = t.name.slice("label-".length);
     const bar = marks.find(
       (m) =>

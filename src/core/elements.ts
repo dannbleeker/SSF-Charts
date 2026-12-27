@@ -220,7 +220,14 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
   // rather than at the one call that happened to be strict.
   const delta = opts.delta == null || opts.delta === "" ? undefined : String(opts.delta);
   const dir =
-    opts.direction ?? (delta ? (/^\s*[-−▼]/.test(delta) ? "down" : /^\s*[+▲]/.test(delta) ? "up" : "flat") : undefined);
+    opts.direction ??
+    (delta
+      ? /^\s*(?:[-−▼]|[–—]\s?\S{0,3}\d)/.test(delta)
+        ? "down"
+        : /^\s*[+▲]/.test(delta)
+          ? "up"
+          : "flat"
+      : undefined);
   const goodIsUp = opts.goodIsUp ?? true;
   const deltaColor = dir === "flat" || dir == null ? S.mutedText : (dir === "up") === goodIsUp ? "#0ca30c" : "#d03b3b";
 
@@ -300,14 +307,16 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
     }
     // Strip a leading arrow glyph — the arrowhead node already shows it.
     const text = delta.replace(/^\s*[▲▼]\s*/, "");
+    let deltaFs = labelFs;
+    while (deltaFs > 8 && textWidth(text, deltaFs, true) > width - dx - pad) deltaFs -= 0.5;
     nodes.push({
       kind: "text",
       x: dx,
       y: dy - labelFs * 0.75,
       w: width - dx - pad,
       h: labelFs * 1.5,
-      text: clipToWidth(text, labelFs, width - dx - pad, true),
-      fontSize: labelFs,
+      text: clipToWidth(text, deltaFs, width - dx - pad, true),
+      fontSize: deltaFs,
       bold: true,
       color: deltaColor,
       align: "left",

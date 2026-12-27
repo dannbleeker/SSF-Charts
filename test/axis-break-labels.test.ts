@@ -52,4 +52,29 @@ describe("an axis break does not hide the labels of the bars that cross it", () 
       expect(inBand(l, band), l.name).toBe(false);
     }
   });
+
+  it("no label stands half in the band", () => {
+    const { nodes } = buildChart({
+      kind: "clustered",
+      width: 480,
+      height: 300,
+      axisBreak: { from: 200, to: 600 },
+      data: {
+        categories: ["Nordjylland", "Midtjylland", "Syddanmark"],
+        series: [
+          { name: "2025", values: [820, 910, 860] },
+          { name: "2026", values: [870, 980, 845] },
+        ],
+      },
+      decorations: { segmentLabels: true },
+    } as never);
+    const band = find(nodes, "axis-break") as RectNode;
+    const labels = nodes.filter((n): n is TextNode => n.kind === "text" && /^label-/.test(n.name ?? ""));
+    expect(labels).toHaveLength(6);
+    for (const l of labels) {
+      const cy = l.y + l.h / 2;
+      const half = l.fontSize * 0.4;
+      expect(cy + half <= band.y || cy - half >= band.y + band.h, l.text).toBe(true);
+    }
+  });
 });

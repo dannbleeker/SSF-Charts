@@ -488,8 +488,8 @@ export function leaderNode(
 }
 
 /**
- * A slice label that fits `room` at size `lf`: the whole label, or with the NAME cut short and an ellipsis so that
- * the number after it stays. The empty string where not even that fits, so that no label is drawn rather than one
+ * A slice label that fits `room` at size `lf`: the whole label, or with the NAME cut short, to the ellipsis alone if need be,
+ * so that the number after it stays: the leader says which slice it is. The empty string where not even that fits, so that no label is drawn rather than one
  * without its number. A label with no number in it is cut at its end, as ever. `textOf` spells the label for a name.
  */
 export function fitSliceLabel(
