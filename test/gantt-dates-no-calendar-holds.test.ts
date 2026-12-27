@@ -32,3 +32,16 @@ it.each([
 ])("a gantt whose dates are no dates is drawn, case %#", (cfg) => {
   expect(buildChart(cfg).nodes.length).toBeGreaterThan(3);
 });
+
+it("a plan with an open end (9999) has its years along the whole axis, and says which 99 it means", () => {
+  const day = (iso: string) => Date.parse(iso) / 86400000;
+  const { nodes } = buildChart(
+    gantt([
+      ["Start", [day("2025-01-01"), day("2025-06-01")]],
+      ["End", [day("2025-03-01"), day("9999-12-31")]],
+    ]),
+  );
+  const texts = nodes.flatMap((n) => (n.kind === "text" ? [n.text] : []));
+  expect(texts).toContain("1 Jun 2025–31 Dec 9999");
+  expect(texts.filter((t) => /^[2-9]\d{3}$/.test(t)).length).toBeGreaterThan(3);
+});

@@ -437,6 +437,8 @@ export const EN = {
     "The chart is on the slide, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert again.",
   "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.":
     "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.",
+  "No free room on the slide, so the chart was placed over what is there. Drag it where you want it.":
+    "No free room on the slide, so the chart was placed over what is there. Drag it where you want it.",
   "Scaled to stay on the slide, and placed over what is there — drag or resize it as you like.":
     "Scaled to stay on the slide, and placed over what is there — drag or resize it as you like.",
   "Scaled to fit the space left on the slide — drag or resize it as you like.":

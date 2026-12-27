@@ -21,7 +21,7 @@
 import { readFileSync, readdirSync } from "fs";
 import { execFileSync } from "child_process";
 import { isMain } from "./is-main.mjs";
-import { parseOneLine, readArgs } from "./cli-args.mjs";
+import { oneLine, parseOneLine, readArgs } from "./cli-args.mjs";
 import {
   scenarioRegressions,
   profileDivergence,
@@ -434,7 +434,7 @@ if (isMain(import.meta.url, process.argv[1])) {
   try {
     rounds = loadRounds();
   } catch (err) {
-    console.error(`  the gate could not read rounds/: ${err?.message ?? err}`);
+    console.error(`  the gate could not read rounds/: ${oneLine(String(err?.message ?? err))}`);
     console.error("  Nothing was judged. This is not a regression — see docs/ROUNDS.md.");
     process.exit(2);
   }

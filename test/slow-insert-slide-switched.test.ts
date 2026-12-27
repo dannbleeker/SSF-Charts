@@ -214,7 +214,7 @@ describe("answering the slow-insert question after moving to another slide", () 
     expect(b.top).toBe(90);
     expect(b.right - b.left, "scaled down on a slide with room").toBeGreaterThanOrEqual(470);
     expect(b.bottom - b.top).toBeGreaterThanOrEqual(290);
-    expect(note()).not.toMatch(/beside the last chart|scaled to fit/i);
+    expect(note()).not.toMatch(/beside what is on the slide|scaled to fit/i);
     expect(note()).toBe("Done.");
   }, 60000);
 

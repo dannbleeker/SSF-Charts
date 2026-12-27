@@ -81,7 +81,7 @@ export const oneLine = (text) => plain(text).replace(/[\r\n\t]/g, (c) => JSON.st
 /** `JSON.parse` of a file whose texts are printed: a line break in one of them is read as the two characters it is written with. */
 export const parseOneLine = (json) =>
   JSON.parse(
-    json.replace(/\\(?:u000([ad])|[^])/gi, (m, code) =>
+    json.replace(/\\(?:u000([adAD])|[^])/g, (m, code) =>
       /^.[nr]$/.test(m) ? "\\" + m : code ? "\\\\" + (/a/i.test(code) ? "n" : "r") : m,
     ),
   );

@@ -83,7 +83,7 @@ export interface Placement {
   shrunk: boolean;
   /**
    * Which way the chart had to move to find room. `"none"` means it landed on
-   * the requested origin. Surfaced so the pane can say what it did — a chart
+   * the requested origin, or clear of everything at the fallback, and `"cascade"` that it is over something. Surfaced so the pane can say what it did — a chart
    * that quietly appears beside the last one is a surprise worth one sentence.
    */
   moved: "none" | "beside" | "below" | "elsewhere" | "cascade";
@@ -276,8 +276,10 @@ export function placeChart(
     (slide.width - MARGIN - fallback.left) / size.width,
     (slide.height - MARGIN - fallback.top) / size.height,
   );
-  if (opts.fullSize || !(scale > 0 && scale < 1)) return { ...fallback, ...size, shrunk: false, moved: "cascade" };
-  const [width, height] = [Math.round(size.width * scale), Math.round(size.height * scale)];
+  const shrunk = !opts.fullSize && scale > 0 && scale < 1;
+  const [width, height] = shrunk
+    ? [Math.round(size.width * scale), Math.round(size.height * scale)]
+    : [size.width, size.height];
   const over = occupied.some((r) => overlaps({ ...fallback, width, height }, r));
-  return { ...fallback, width, height, shrunk: true, moved: over ? "cascade" : "none" };
+  return { ...fallback, width, height, shrunk, moved: over ? "cascade" : "none" };
 }

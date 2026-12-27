@@ -18,10 +18,12 @@ import {
   bandFontSize,
   markInFrame,
   MIN_LABEL_FS,
+  printedSeriesName,
 } from "./frame";
 import type { LayoutResult } from "./column";
 import type { ComboPlan } from "./combo-base";
 import { lineNumberFormat } from "./combo-axis";
+import { lineMeetsBox } from "./line-labels";
 import { horizontalNameY, legendNamesItAndSomethingIsInTheWay, ownNamePlacer, uprightNameY } from "./combo-names";
 import type { GutterName } from "./column-names";
 import { maxOf, minOf } from "../agg";
@@ -537,7 +539,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
    * collected".
    */
   const extra: GutterName = {
-    name: s.scenario ? `${s.name} (${s.scenario})` : s.name,
+    name: printedSeriesName(s),
     color,
     y: end.y,
     nodeName: `combo-series-label-${li}`,
@@ -681,11 +683,36 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
     // is the same "no room" answer the label placers give elsewhere — drawn
     // anyway it would be a zero-size font, which OOXML rejects.
     const label = inkOverFill(comboPointLabel(ov, li, c, v, pt, r, neighbourFs), fills);
-    if (label) nodes.push(label);
+    if (label) {
+      const after = s.values[c + 1];
+      const next = after != null && c + 1 < anchors.categoryX.length ? pointAt(toY(after), c + 1) : null;
+      if (!H && !markersOnly && plan.lines.length === 1) underItsDip(label, pt, [prev, next], anchors.columnTop[c]);
+      nodes.push(label);
+    }
     prev = pt;
     last = pt;
   }
   if (decor.seriesLabels && last != null) comboLineName(ov, s, li, last, color);
+}
+
+/**
+ * At a dip both arms of the line run through a wide number over the point. It goes under the point, as on a line chart, where
+ * the column (its top at `columnTop`) leaves room for it and for the column's own total.
+ */
+function underItsDip(
+  label: TextNode,
+  pt: { x: number; y: number },
+  arms: ({ x: number; y: number } | null)[],
+  columnTop: number,
+): void {
+  const ends = arms.filter((p) => p != null);
+  if (!ends.length || ends.some((p) => p.y > pt.y)) return;
+  const ink = tightBox(label);
+  const core = { x: ink.x + 1, y: ink.y, w: ink.w - 2, h: ink.h * 0.8 };
+  if (!ends.some((p) => lineMeetsBox({ x1: pt.x, y1: pt.y, x2: p.x, y2: p.y }, core))) return;
+  const top = pt.y + label.fontSize * 0.3;
+  if (top + ink.h + label.fontSize * 1.6 > columnTop) return;
+  label.y += top - ink.y;
 }
 
 /**

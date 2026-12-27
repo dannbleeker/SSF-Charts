@@ -29,6 +29,9 @@ it("a dash before a number is a minus", () => {
     "-DKK3m",
     "-kr3",
     "DKK -3m",
+    "\u20113",
+    "Zł -3",
+    "-3% vs 2020",
     "kr. -3",
     "$ -3",
     "↓ 3 %",
@@ -39,7 +42,23 @@ it("a dash before a number is a minus", () => {
   }
   for (const delta of ["↑ 3 %", "▴ 3 %", "＋3", "$+3", "DKK +3m", "kr. +3", "+12% vs LY"])
     expect(tile(delta).arrow, delta).toEqual(tile("+3").arrow);
-  for (const delta of ["-", "- n/a", "–", "— vs 2024", "+0,0 %", "+0", "— Q3 vs Q2", "—FY24", "12% vs LY", "(new)"])
+  for (const delta of [
+    "-",
+    "- n/a",
+    "–",
+    "— vs 2024",
+    "+0,0 %",
+    "+0",
+    "+0% vs 2025",
+    "▲ 0,0 % vs Q2",
+    "(0) vs 2025",
+    "+ TBD",
+    "+n/a",
+    "— Q3 vs Q2",
+    "—FY24",
+    "12% vs LY",
+    "(new)",
+  ])
     expect(tile(delta).arrow, delta).toBeUndefined();
 });
 

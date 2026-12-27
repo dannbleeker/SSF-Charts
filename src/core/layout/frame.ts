@@ -740,7 +740,7 @@ export const LINE_LABEL_LIFT = 1.35;
  */
 export function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
   const d = decor.difference;
-  const names = cfg.data.series.map((x) => x.name).filter((x) => x.trim());
+  const names = cfg.data.series.filter((x) => x.name.trim()).map(printedSeriesName);
   if (!d || !decor.seriesLabels || !names.length || cfg.horizontal) return 0;
   const columns = cfg.kind === "stacked" || cfg.kind === "clustered"; // and a combo, whose columns are laid out as one of them
   if (!columns && cfg.kind !== "line" && cfg.kind !== "area") return 0;
@@ -1273,11 +1273,11 @@ export function legendRowCount(labels: string[], fs: number, x0: number, maxX: n
  * set and their wrap walks land on the same row count.
  */
 export function seriesLegendLabels(cfg: ChartConfig): string[] {
-  return legendSeriesIndexes(cfg).map((i) => legendSeriesLabel(cfg.data.series[i]));
+  return legendSeriesIndexes(cfg).map((i) => printedSeriesName(cfg.data.series[i]));
 }
 
-/** A legend label: the series name, scenario-qualified. */
-function legendSeriesLabel(s: ChartConfig["data"]["series"][number]): string {
+/** A series' name as a legend and a gutter print it: scenario-qualified. */
+export function printedSeriesName(s: Pick<ChartConfig["data"]["series"][number], "name" | "scenario">): string {
   return s.scenario ? `${s.name} (${s.scenario})` : s.name;
 }
 
@@ -1311,7 +1311,7 @@ export function legendLabelsFor(cfg: ChartConfig, decor: Decorations): string[] 
   const extra = (decor.legendAlso ?? []).map((e) => e.label);
   if (!extra.length) return seriesLegendLabels(cfg);
   const own = cfg.data.series.filter((s) => s.values.some((v) => v != null));
-  return [...own.map(legendSeriesLabel), ...extra];
+  return [...own.map(printedSeriesName), ...extra];
 }
 
 /** The value-axis column of a chart whose tick labels fit it, in points. */

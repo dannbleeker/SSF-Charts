@@ -219,7 +219,9 @@ function segmentNodes(env: MekkoEnv, col: MekkoColumn, lastSegMid: (number | nul
     // PowerPoint sinks paint it: the pptx maps a bare word to mid grey and
     // Office.js hands "transparent" to setSolidColor, which it rejects.
     if (fill === "transparent") return;
-    nodes.push({ kind: "rect", ...r, fill, stroke: style.background, strokeWidth: 0.75, name: `seg-${si}-${c}` });
+    // A column with no width is no shape at all, not a hairline of its outline.
+    if (ext > 0)
+      nodes.push({ kind: "rect", ...r, fill, stroke: style.background, strokeWidth: 0.75, name: `seg-${si}-${c}` });
     if (c === n - 1) lastSegMid[si] = H ? r.x + r.w / 2 : r.y + r.h / 2;
     // The label is centred in r.h and spans r.w in BOTH orientations, so the
     // vertical fit is r.h either way. (Gating it on r.w for horizontal mekko

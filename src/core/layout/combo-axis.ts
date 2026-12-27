@@ -54,9 +54,9 @@ function sidewaysStripShift(ats: number[], inks: number[], boxW: number, half: n
 
 /**
  * The width the plot gives up so the upright SECONDARY value axis has a gutter of its
- * own — or 0 while its labels are not cut, which is every chart whose numbers fit.
+ * own, or 0 while its labels are neither cut nor against the last bar, which is most charts of up to five columns.
  *
- * The strip reserves no gutter: the plot runs to the canvas edge and the strip
+ * Without it the strip reserves no gutter: the plot runs to the canvas edge and the strip
  * overlaps its last few points rather than draw off the chart, and its box is
  * `fs * 3.4` pinned at the canvas's edge, whatever the numbers in it are. A label of
  * eight figures is 49pt, so the frame clip made "20,00…" of 20,000,000. Reserving a
@@ -93,8 +93,8 @@ export function secondaryStripRoom(
   if (scale <= 0) return 0;
   const boxW = fs * 3.4 * scale;
   const left = Math.max(0, Math.min(right + 2, canvasW - boxW));
-  // Or the strip starts on the last bar, whose fill its grey numbers are lost on.
-  if (left < barsRight - 1) return Math.min(right + Math.max(ink + 4, boxW + 2) - canvasW, canvasW * 0.4);
+  // Or the strip starts on the last bar, whose fill its grey numbers are lost on, or against it.
+  if (left < barsRight + 2) return Math.min(right + Math.max(ink + 4, boxW + 2) - canvasW, canvasW * 0.4);
   if (left + ink <= canvasW + CLIP_SLACK) return 0;
   return Math.min(right + ink + 4 - canvasW, canvasW * 0.4);
 }

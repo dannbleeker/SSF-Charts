@@ -540,7 +540,7 @@ function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
   const ticks = dates
     ? weeks
       ? weekStarts(lo - 7, hi + 7)
-      : monthStarts(lo - 31, hi + 31, years ? 12 : quarters ? 3 : 1)
+      : monthStarts(lo - 31, hi + 31, years ? 12 * Math.ceil((hi - lo) / 73000) : quarters ? 3 : 1)
     : niceTicks(lo, hi, 6, tickStepFloor(cfg.numberFormat));
   const t0 = dates ? Math.min(lo, ticks[0] ?? lo) : ticks[0];
   const t1 = dates ? Math.max(hi, ticks[ticks.length - 1] ?? hi) : ticks[ticks.length - 1];

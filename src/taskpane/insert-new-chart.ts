@@ -560,9 +560,11 @@ function ownInsertOutcome(
         : "Placed beside what is on the slide — drag or resize it as you like.",
       status: "ok",
     };
-  if (at.shrunk && at.moved === "cascade")
+  if (at.moved === "cascade")
     return {
-      text: "Scaled to stay on the slide, and placed over what is there — drag or resize it as you like.",
+      text: at.shrunk
+        ? "Scaled to stay on the slide, and placed over what is there — drag or resize it as you like."
+        : "No free room on the slide, so the chart was placed over what is there. Drag it where you want it.",
       status: "ok",
     };
   if (at.shrunk)

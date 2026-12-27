@@ -56,7 +56,7 @@
 
 import { readFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
-import { parseOneLine, readArgs } from "./cli-args.mjs";
+import { oneLine, readArgs } from "./cli-args.mjs";
 
 /**
  * The first stack frame that lands in this repo rather than in a dependency.
@@ -110,7 +110,7 @@ function main(argv) {
   const reports = [];
   for (const path of files) {
     try {
-      reports.push(parseOneLine(readFileSync(path, "utf8")));
+      reports.push(JSON.parse(readFileSync(path, "utf8")));
     } catch {
       // A missing or truncated report is not this script's failure to report:
       // the run that should have written it already failed loudly.
@@ -122,7 +122,7 @@ function main(argv) {
     return;
   }
   console.error(`  ${red.length} test(s) red in EVERY run:`);
-  for (const r of red) console.error(`    ${r.name}${r.where ? `\n        ${r.where}` : ""}`);
+  for (const r of red) console.error(`    ${oneLine(r.name)}${r.where ? `\n        ${r.where}` : ""}`);
   console.error("");
   console.error("  The json reporter does not carry WHY — vitest writes a STACK_TRACE_ERROR");
   console.error("  placeholder. Scroll up to the default reporter's output in the same log, or");

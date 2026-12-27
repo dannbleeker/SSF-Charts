@@ -23,6 +23,7 @@ import {
   type Frame,
   type ValueScale,
   nameGutter,
+  printedSeriesName,
 } from "./frame";
 import { horizontalChrome, namesWithoutMark, seriesLabelNodes, type LayoutResult } from "./column";
 import { columnHasData } from "./totals";
@@ -177,7 +178,7 @@ function lineFrame(
   shape: ReturnType<typeof lineShape>,
   scaleOf: (frame: Frame) => ValueScale,
 ): Frame {
-  const names = decor.seriesLabels ? shape.data.series.map((s) => s.name) : [];
+  const names = decor.seriesLabels ? shape.data.series.map(printedSeriesName) : [];
   const { frame } = computeFrame(cfg, style, decor, names, scaleOf);
   if (shape.area || !decor.segmentLabels) return frame;
   const short = style.fontSize * 1.65 - scaleOf(frame).toY(shape.dataMax);

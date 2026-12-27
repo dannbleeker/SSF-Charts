@@ -2,7 +2,7 @@ import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../type
 import { contrastInk, ellipsizeName, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, formatPercent, resolveFormat, shareDecimals } from "../format";
-import { titleInkBottom, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
+import { MIN_LABEL_FS, titleInkBottom, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
 import { maxOf, pushAll } from "../agg";
@@ -220,10 +220,16 @@ function remainderLabels(
   c: number,
   x: number,
   seg: { y: number; h: number },
-  words: { caption: string; numbers: string },
+  words: { caption: string; value: string; numbers: string },
 ): SceneNode[] {
   const { cfg, style, fs, barW } = d;
-  const { caption, numbers } = words;
+  const { caption } = words;
+  // Set smaller before anything goes, and then the share goes: a number cut in half is no number.
+  let numbersFs = fs * 0.9;
+  while (numbersFs > MIN_LABEL_FS && textWidth(words.numbers, numbersFs) > barW - 4) numbersFs -= 0.5;
+  const whole = textWidth(words.numbers, numbersFs) <= barW - 4;
+  const numbers = whole ? words.numbers : words.value;
+  if (!whole) numbersFs = fs * 0.9;
   const oneLine = `${caption}: ${numbers}`;
   const ink = contrastInk(style.neutral);
   const segY = seg.y;
@@ -263,8 +269,8 @@ function remainderLabels(
         y: segY + segH / 2,
         w: barW - 4,
         h: fs * 1.4,
-        text: clipToWidth(numbers, fs * 0.9, barW - 4),
-        fontSize: fs * 0.9,
+        text: clipToWidth(numbers, numbersFs, barW - 4),
+        fontSize: numbersFs,
         color: ink,
         align: "center",
         valign: "middle",
@@ -272,14 +278,14 @@ function remainderLabels(
       },
     ];
   }
-  const inside = (text: string, name: string): SceneNode => ({
+  const inside = (text: string, name: string, size = fs * 0.9): SceneNode => ({
     kind: "text",
     x: x + 2,
     y: segY,
     w: barW - 4,
     h: segH,
-    text: clipToWidth(text, fs * 0.9, barW - 4),
-    fontSize: fs * 0.9,
+    text: clipToWidth(text, size, barW - 4),
+    fontSize: size,
     color: ink,
     align: "center",
     valign: "middle",
@@ -289,7 +295,7 @@ function remainderLabels(
   if (segH >= fs * 1.3 && fitsOneLine) return [inside(oneLine, `drop-label-${c}`)];
   // Room for one line but the caption is long: numbers inside, caption just below the block.
   if (segH >= fs * 1.3)
-    return [inside(numbers, `drop-value-${c}`), captionBelow(d, x, segY + segH, caption, `drop-label-${c}`)];
+    return [inside(numbers, `drop-value-${c}`, numbersFs), captionBelow(d, x, segY + segH, caption, `drop-label-${c}`)];
   // Segment too thin for any text: full label below the block.
   return [captionBelow(d, x, segY + segH, caption, `drop-label-${c}`, numbers)];
 }
@@ -324,7 +330,10 @@ function remainderNodes(d: CascadeDraw, c: number, x: number, h: number, rem: nu
     name: `drop-${c}`,
   };
   if (!d.segmentLabels) return [block];
-  return [block, ...remainderLabels(d, c, x, { y: segY, h: segH }, { caption, numbers })];
+  return [
+    block,
+    ...remainderLabels(d, c, x, { y: segY, h: segH }, { caption, value: formatNumber(rem, fmt), numbers }),
+  ];
 }
 
 /**

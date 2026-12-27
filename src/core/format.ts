@@ -1028,7 +1028,9 @@ export function formatDayRange(from: number, to: number): string {
     !Number.isNaN(new Date(from * DAY_MS).getTime()) &&
     !Number.isNaN(new Date(to * DAY_MS).getTime()) &&
     year(from) !== year(to);
-  const yy = (v: number) => ` ${String(year(v)).slice(2)}`;
+  // Two digits, unless the ends are in different centuries: "99" for 9999 reads as 1999.
+  const cut = crossesYears && Math.floor(year(from) / 100) === Math.floor(year(to) / 100) ? 2 : 0;
+  const yy = (v: number) => ` ${String(year(v)).slice(cut)}`;
   const a = day(from);
   const b = day(to);
   return `${a}${a && crossesYears ? yy(from) : ""}–${b}${b && crossesYears ? yy(to) : ""}`;

@@ -70,9 +70,10 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
 
   const marginX = width * 0.09;
   const titleY = height * 0.09;
-  const listY = height * 0.28;
-  const rowH = Math.min(46, (height * 0.62) / Math.max(1, list.length));
   const fsTitle = 28;
+  // Under the title's rule, which on a very low slide stands lower than the list's usual place.
+  const listY = Math.max(height * 0.28, titleY + fsTitle * 1.8 + 8);
+  const rowH = Math.min(46, (height * 0.62 - (listY - height * 0.28)) / Math.max(1, list.length));
   // The chapter text starts after the number column (fs * 2.6) and its box ends
   // at width - marginX. The row font came from the chapter COUNT alone, so a
   // long title ran off the right edge of the slide — and neither PowerPoint

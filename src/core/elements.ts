@@ -208,17 +208,18 @@ export interface KpiTileOptions {
 }
 
 /** A currency as it stands before a number: "€", "US$", "DKK", "kr.", with the space after it. */
-const MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}|[Kk]r\.?|Kč|zł|Ft|RM)\s?)?`;
-const MINUS = String.raw`[-−‒-―﹣－]\s{0,3}`;
+const MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}|[Kk]r\.?|Kč|[Zz]ł|Ft|RM)\s?)?`;
+const MINUS = String.raw`[-−\u2010-\u2015﹣－]\s{0,3}`;
 /** A minus or a dash and then its number: "-3", "– 3", "-US$ 3m", "DKK -3m". "(3)" is an accountant's -3. */
 const FALL = new RegExp(`^(?:${MONEY}${MINUS}${MONEY}[.,]?\\d|\\((?:${MINUS})?${MONEY}[.,]?\\d[^()]*\\))`, "u");
-const RISE = new RegExp(`^${MONEY}[+＋]`, "u");
+const RISE = new RegExp(`^${MONEY}[+＋]\\s{0,3}${MONEY}[.,]?\\d`, "u");
 
-/** Which way a change goes, by the mark it starts with. A dash with no number after it ("- n/a", "— Q3 vs Q2") is no change. */
+/** Which way a change goes, by the mark it starts with. A sign with no number after it ("- n/a", "— Q3 vs Q2", "+ TBD") is no change. */
 function directionOf(delta: string): "up" | "down" | "flat" {
   const text = delta.trim();
-  // "+0,0 %" is no change, whatever its sign.
-  if (/\d/.test(text) && !/[1-9]/.test(text)) return "flat";
+  // "+0,0 % vs 2025" is no change, whatever its sign: the first number is the change.
+  const first = /\d[\d.,]*/.exec(text);
+  if (first && !/[1-9]/.test(first[0])) return "flat";
   if (/^[▼▾↓]/.test(text) || FALL.test(text)) return "down";
   return /^[▲▴↑]/.test(text) || RISE.test(text) ? "up" : "flat";
 }

@@ -119,3 +119,126 @@ it("the groups' names beside a colour ramp get the rows they wrap to", () => {
   expect(group).toHaveLength(3);
   for (const n of group) expect(tightBox(n).y + tightBox(n).h).toBeLessThanOrEqual(top + 1);
 });
+
+it("the second axis's numbers keep a gap to the last bar", () => {
+  for (const n of [4, 5, 6, 7, 9]) {
+    const categories = Array.from({ length: n }, (_, i) => `Q${i + 1}`);
+    const row = (v: number, step: number) => categories.map((_, i) => v + i * step);
+    const series = [
+      { name: "A", values: row(10, 1) },
+      { name: "L", values: row(50, 3), type: "line" },
+    ];
+    const nodes = draw({
+      kind: "combo",
+      combo: { columns: "stacked" },
+      secondaryAxis: true,
+      data: { categories, series },
+    });
+    const bars = Math.max(...rects(nodes, /^seg-/).map((r) => r.x + r.w));
+    const numbers = texts(nodes, /^secondary-axis$/);
+    expect(numbers.length).toBeGreaterThan(2);
+    for (const t of numbers) expect(t.x, `${n} columns`).toBeGreaterThanOrEqual(bars + 2);
+  }
+});
+
+it("a Mekko column with no width is no shape", () => {
+  const series = [
+    { name: "A", values: [15, 4] },
+    { name: "B", values: [3, 6] },
+  ];
+  const data = { categories: ["a", "b"], series, xExtent: [null, 8] };
+  const segments = rects(draw({ kind: "mekko", data }), /^seg-/);
+  expect(segments).toHaveLength(2);
+  for (const r of segments) expect(r.w).toBeGreaterThan(100);
+});
+
+it("a word half on a band and a target mark on one read there too", () => {
+  const PALE = "#e8f0e4";
+  const names = texts(
+    draw({
+      kind: "scatter",
+      width: 300,
+      height: 200,
+      style: dark,
+      data: { categories: NAMES, series: POINTS },
+      decorations: { bands: [{ axis: "x", from: 36, to: 60, color: PALE }] },
+    }),
+    /^label-/,
+  );
+  const half = names.find((n) => n.text === "Charlie")!;
+  for (const ground of [PALE, dark.background])
+    expect(contrastRatio(half.color, ground), ground).toBeGreaterThanOrEqual(2);
+  expect(names.find((n) => n.text === "Echo")!.color).toBe(dark.text);
+
+  const lines = draw({
+    kind: "clustered",
+    style: dark,
+    data: {
+      categories: ["a", "b"],
+      series: [
+        { name: "A", values: [42, 48] },
+        { name: "Target", values: [50, 52] },
+      ],
+    },
+    decorations: { bands: [{ axis: "y", from: 0, to: 60, color: PALE }], valueLines: [{ mode: "mean" }] },
+  }).flatMap((n) => (n.kind === "line" && /^(target|value-line)-\d+$/.test(n.name ?? "") ? [n.stroke] : []));
+  expect(lines).toHaveLength(3);
+  for (const stroke of lines) expect(contrastRatio(stroke, PALE)).toBeGreaterThanOrEqual(2);
+});
+
+it("a combo's number at a dip stands under its point, clear of the line's two arms", () => {
+  const dip = (low: number, column: number) => {
+    const nodes = draw({
+      kind: "combo",
+      combo: { columns: "stacked" },
+      numberFormat: { decimals: 0, locale: "da-DK" },
+      data: {
+        categories: ["2021", "2022", "2023", "2024", "2025"],
+        series: [
+          { name: "Nord", values: [column, column, column, column, column] },
+          { name: "Resultat", type: "line", values: [4000000, 4200000, low, 4400000, 4300000] },
+        ],
+      },
+      decorations: { segmentLabels: true },
+    });
+    const label = texts(nodes, /^combo-label-0-2$/)[0];
+    const marker = rects(nodes, /^combo-marker-0-2$/)[0];
+    return { ink: tightBox(label), mark: marker.y + marker.h / 2 };
+  };
+  const roomy = dip(3800000, 3000000);
+  expect(roomy.ink.y).toBeGreaterThan(roomy.mark);
+  // Over a column there is no room under the point: it stays where it was.
+  const tight = dip(3800000, 3700000);
+  expect(tight.ink.y).toBeLessThan(tight.mark);
+});
+
+it("a cascade's dropped number is set smaller, or loses its share, and is never cut", () => {
+  const box = (width: number) =>
+    texts(
+      draw({
+        kind: "cascade",
+        width,
+        numberFormat: { decimals: 0, locale: "da-DK", suffix: " mio. kr." },
+        data: {
+          categories: ["Total", "Answered | Dropped", "With a case | Without a case"],
+          series: [{ name: "N", values: [4986, 4616, 3405] }],
+        },
+      }),
+      /^drop-value-2$/,
+    )[0];
+  for (const width of [360, 300]) expect(box(width).text).toMatch(/^1\.211 mio\. kr\. \(26,2\s%\)$/);
+  expect(box(300).fontSize).toBeLessThan(box(480).fontSize);
+  expect(box(130).text).not.toMatch(/\(.*…/);
+});
+
+it("a name printed with its scenario gets the room for it", () => {
+  for (const kind of ["line", "stacked"]) {
+    const series = [
+      { name: "Omsætning", scenario: "FC", values: [1, 2, 3] },
+      { name: "B", values: [2, 3, 5] },
+    ];
+    const names = texts(draw({ kind, data: { categories: ["a", "b", "c"], series } }), /^series-label/);
+    expect(names.map((n) => n.text)).toContain("Omsætning (FC)");
+    for (const n of names) expect(n.fontSize, kind).toBe(10);
+  }
+});

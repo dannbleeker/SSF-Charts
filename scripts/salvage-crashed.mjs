@@ -63,7 +63,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync, unlinkSync, mkdirSync } from "fs";
 import { posix, win32 } from "path";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { oneLine, readArgs } from "./cli-args.mjs";
 import { archive } from "./round.mjs";
 
 /** The verdicts a crash record kept, in the order it recorded them. */
@@ -366,7 +366,7 @@ if (isMain(import.meta.url, process.argv[1])) {
       const part = out.round.salvagedPartial
         ? `  PARTIAL ${out.round.salvagedPartial.reached}/${out.round.salvagedPartial.of}`
         : "";
-      console.log(`  would file  ${f}  ${build}  ${size}${part}`);
+      console.log(oneLine(`  would file  ${f}  ${build}  ${size}${part}`));
       filed++;
       continue;
     }
@@ -390,5 +390,5 @@ if (isMain(import.meta.url, process.argv[1])) {
   );
   // NAMED, never a bare count. A refusal here is the interesting half: it says
   // which rounds died before they had anything worth keeping.
-  for (const [f, why] of refused) console.log(`    ${f}: ${why}`);
+  for (const [f, why] of refused) console.log(oneLine(`    ${f}: ${why}`));
 }

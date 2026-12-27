@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
 import { placeChart } from "../src/core/placement";
-import { hostSlideSize, installHost, makeSlide } from "./helpers/office-host";
-import { $, bootPane, sleep } from "./helpers/pane-boot";
+import { buildAgendaScene } from "../src/core/agenda";
+import { hostSlideSize, installHost, makeShape, makeSlide } from "./helpers/office-host";
+import { $, bootPane, importConfig, sleep } from "./helpers/pane-boot";
 
 const ORIGIN = { left: 60, top: 90 };
 
@@ -61,3 +62,37 @@ it.each([
   },
   30000,
 );
+
+/** Over a full slide only a chart that had to be scaled said so; one of the usual size went in under "Done.". */
+it.each([
+  [480, 300, "No free room on the slide, so the chart was placed over what is there. Drag it where you want it."],
+  [900, 500, "Scaled to stay on the slide, and placed over what is there — drag or resize it as you like."],
+])(
+  "a chart of %i x %i on a full slide is said to stand over what is there",
+  async (width, height, said) => {
+    const slide = makeSlide("s1");
+  slide.created.push(makeShape("GeometricShape", "Rectangle", { left: 0, top: 0, width: 960, height: 540 }));
+    const ctx = installHost([slide], []) as any;
+    ctx.presentation.setSelectedSlides(["s1"]);
+    await bootPane();
+    const data = { categories: ["A", "B"], series: [{ name: "S", values: [3, 4] }] };
+    await importConfig({ kind: "stacked", width, height, data });
+    $("insert").click();
+    const note = document.getElementById("host-note")!;
+    for (let i = 0; i < 60 && !/Done|over what/.test(note.textContent ?? ""); i++) await sleep(100);
+    expect(note.textContent).toBe(said);
+  },
+  30000,
+);
+
+it("an agenda's list stands under the title's rule on a very low slide too", () => {
+  for (const [width, height] of [
+    [288, 216],
+    [960, 540],
+  ]) {
+    const { nodes } = buildAgendaScene(["Results", "Market"], { width, height, highlight: 0 });
+    const rule = nodes.find((n) => n.name === "agenda-rule") as any;
+    const bar = nodes.find((n) => n.name === "agenda-hl-0") as any;
+    expect(bar.y).toBeGreaterThan(rule.y1);
+  }
+});

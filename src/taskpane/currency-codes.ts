@@ -237,7 +237,6 @@ export const AS_WRITTEN_WORDS: readonly string[] = [
 // NOT listed, because the same letters are a unit or a label: "kn" (the kuna went when Croatia took the euro in 2023; knots,
 // kilonewtons), "R" (rand; a row, a ratio), "K" (kyat; a thousand), "Q" (guatemalan quetzal; a quarter), "KM" (convertible mark;
 // kilometres), "Ar" (the Malagasy ariary; argon, an are) and "RF" (the Rwandan franc as Kinyarwanda prints it, "FRw" is listed; radio frequency).
-export const CURRENCY_ABBREVIATIONS: readonly string[] = [...ANY_CASE_WORDS, ...AS_WRITTEN_WORDS];
 
 /** A word as a pattern that reads it exactly as written. */
 const asWritten = (word: string): string => word.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");

@@ -15,6 +15,7 @@ import {
   valueScale,
   type Frame,
   type ValueScale,
+  printedSeriesName,
 } from "./frame";
 import { columnHasData, columnNegativeTotal, columnPositiveTotal, columnSignedTotal } from "./totals";
 import { segmentOrder } from "./segment-order";
@@ -754,7 +755,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
 
   const vframe = H
     ? null
-    : computeFrame(cfg, style, decor, decor.seriesLabels ? data.series.map((s) => s.name) : [], scaleOf);
+    : computeFrame(cfg, style, decor, decor.seriesLabels ? data.series.map(printedSeriesName) : [], scaleOf);
   const frame0 = H ? computeFrameHorizontal(cfg, style, decor) : vframe!.frame;
 
   // Category slots run along x (vertical) or y (horizontal).
