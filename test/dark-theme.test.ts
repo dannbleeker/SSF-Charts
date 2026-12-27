@@ -30,7 +30,7 @@ const luminance = (hex: string): number => {
  * a dark background, where a near-white box would glare.
  */
 describe("zoneFill", () => {
-  it("returns the light tint unchanged on a light background (byte-identical)", () => {
+  it("returns the light tint unchanged on a white background (byte-identical)", () => {
     for (const c of ["#efe7e7", "#f4f3f0", "#f0efec", "#f2f1ec", "#faf9f6"]) {
       expect(zoneFill("#ffffff", c)).toBe(c);
     }
@@ -45,6 +45,15 @@ describe("zoneFill", () => {
     const lum = (h: string) => parseInt(h.slice(1, 3), 16) + parseInt(h.slice(3, 5), 16) + parseInt(h.slice(5, 7), 16);
     expect(lum(out)).toBeLessThan(lum("#f2f1ec"));
     expect(lum(out)).toBeGreaterThan(lum(dark));
+  });
+
+  it("darkens a light grey or cream canvas as far as it darkens a white one", () => {
+    for (const canvas of ["#f2f2f2", "#fdf6e3", "#d0d0d0"])
+      for (const c of ["#efe7e7", "#f4f3f0", "#f0efec", "#cfcdc5"]) {
+        const out = zoneFill(canvas, c);
+        expect(contrastRatio(out, canvas), `${c} on ${canvas}`).toBeCloseTo(contrastRatio(c, "#ffffff"), 1);
+        expect(contrastRatio(out, "#000000")).toBeLessThan(contrastRatio(canvas, "#000000"));
+      }
   });
 
   it("stands off a dark canvas as far as off a white one", () => {

@@ -177,7 +177,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   // (waterfall? is documented once above, with detailGroups)
   scale?: { min?: number, max?: number },   // pin the value axis
   axisBreak?: { from: number, to: number }, // compress an out-of-scale range; ignored when horizontal is true
-  logScale?: boolean,                       // clustered/line, positive data; ignored when horizontal is true
+  logScale?: boolean,                       // clustered, line, and combo with columns "clustered"; positive data; ignored when horizontal is true
   gapWidth?: number,                        // column family: Excel gap width 0–500 (% of column width; default 50)
   overlap?: number,                         // clustered: Excel bar overlap −100…100 (default 0 = edge to edge)
   valueAxisTitle?: string,                  // units label, e.g. "€m"

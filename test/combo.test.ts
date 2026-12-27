@@ -665,7 +665,7 @@ describe("the combo line's series label uses the gutter it actually has", () => 
       (n): n is TextNode => n.kind === "text" && n.name === "combo-series-label-0",
     );
 
-  it("is drawn at every frame, never dropped", () => {
+  it("is drawn also at very small and very flat frames", () => {
     // The floor exists so this name survives a plot that reaches the edge. It
     // must not become collateral of the fit.
     for (const [w, h] of [

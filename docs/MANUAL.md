@@ -647,6 +647,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   Ascending and descending rank the series by their value in EACH category, so
   the order can differ from one category to the next; the legend and series names
   stay in datasheet order.
+- **Log scale** (upright clustered columns, lines, and a combo over clustered columns): each step of the value axis is ten times
+  the one before. It has no zero, so a value of zero or less has no height on it.
 - **Axis scale** min/max pinning and **Axis break** (compresses an
   out-of-scale range, clearly marked; a column's total stands clear of the break's
   lines, and a label a bar has no height for beside the break is left out). The numbers typed into these two and into
@@ -679,7 +681,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   so two of them never carry the same label (on "auto" the axis adds decimals
   instead). On "auto", values under 1 widen the decimals until the largest shows two
   significant digits, down to twelve decimals (1e-12), so a value of 3e-9 reads
-  0.0000000030 rather than a plain 0, matching the axis; a percent label of a
+  0.0000000030 rather than a plain 0, matching the axis (on a **Log scale** each value under 1 keeps two digits of its own, also beside values in the hundreds); a percent label of a
   drawn part widens the same way and never reads 0%,
   **Thousands separator** (`numberFormat.grouping`, ticked unless the chart says
   `false`: untick it for numbers that are not quantities, so a scatter whose X
@@ -774,7 +776,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Small slices** (pie, doughnut, gauge, breakout): a drawn slice whose share is
   positive but under 0.5% is labelled with one decimal ("0.3%"), as the waffle
   does, instead of "0%"; a share too small even for that ("0.03%", "0.001%") gets
-  decimals added until a nonzero digit shows, up to three (a share under 0.0005% still prints "0.000%"). A share just under the whole gets them too, so it does not read "100%" beside another. A true zero draws no
+  decimals added until a nonzero digit shows, up to three (a share under 0.0005% still prints "0.000%"). A share just under the whole gets them too, so it does not read "100%" beside another (past 99.9995% it still does). A true zero draws no
   slice and no label. A tiny slice's label is left out when it would collide with a
   neighbour's.
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and

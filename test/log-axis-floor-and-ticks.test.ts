@@ -73,3 +73,25 @@ it("a value under 1 keeps its digits beside values in the hundreds", () => {
     expect(texts(kind, { decimals: 1 }), kind).toEqual(["0.0", "0.1", "12.0", "300.0"]);
   }
 });
+
+it("a combo's lines print a value under 1 as its columns do on their log axis, and a sideways line chart is not logarithmic", () => {
+  const texts = (over: object, re: RegExp) =>
+    buildChart({
+      width: 480,
+      height: 300,
+      logScale: true,
+      data: {
+        categories: ["A", "B", "C"],
+        series: [
+          { name: "S", values: [0.001, 20, 300] },
+          { name: "L", type: "line", values: [0.002, 40, 500] },
+        ],
+      },
+      decorations: { segmentLabels: true, valueAxis: true },
+      ...over,
+    } as never).nodes.flatMap((n) => (n.kind === "text" && re.test(n.name ?? "") ? [n.text] : []));
+  expect(texts({ kind: "combo", combo: { columns: "clustered" } }, /^combo-label-/)).toContain("0.0020");
+  const sideways = texts({ kind: "line", horizontal: true }, /label-/);
+  expect(sideways).toContain("300");
+  expect(sideways.some((t) => t.startsWith("0.00"))).toBe(false);
+});

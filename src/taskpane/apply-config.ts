@@ -233,6 +233,10 @@ function thumbButton(kind: ChartKind, label: string): HTMLButtonElement {
 }
 
 export function renderGallery() {
+  // Undo (Ctrl+Z) from a tile rebuilds the tiles: focus goes back to the same kind, not to the top of the page.
+  const focused = gallery.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.kind
+    : undefined;
   gallery.innerHTML = "";
   const labelOf = new Map(CHART_KINDS.map((k) => [k.kind, k.label] as const));
   const grouped = new Set<ChartKind>();
@@ -271,6 +275,7 @@ export function renderGallery() {
     b.title = b.querySelector(".thumb-cap")?.textContent ?? "";
   updateTypeSummary();
   applyTypeFilter();
+  if (focused) gallery.querySelector<HTMLElement>(`.thumb[data-kind="${focused}"]`)?.focus({ preventScroll: true });
 }
 
 /** Filter the grouped picker by the search box; hide families with no match. */

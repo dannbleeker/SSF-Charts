@@ -850,7 +850,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // text of the same numbers, read like any other ISO date (never `Date.parse` with dots). A date only in the forms Excel writes: month and day
   // both two digits, or a space after a point, or the closing point. "2022.3.20" is a version, and a label; "2026.01" is a number.
   const yearFirst =
-    /^(\d{4})\.( ?)(\d{1,2})\.( ?)(\d{1,2})(\.?)(?:[T ] ?(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*([+-]\d{2}(?::?\d{2})?)?)?$/.exec(
+    /^(\d{4})\.( ?)(\d{1,2})\.( ?)(\d{1,2})(\.?)(?:[T ] ?(\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?)\s*([+-]\d{2}(?::?\d{2})?)?)?$/.exec(
       t,
     );
   if (yearFirst) {
@@ -889,7 +889,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // mode. Two shape rules first — a date is spelled with digits and date
   // punctuation only, and every word in it names a month, a weekday, or a
   // timezone/meridiem marker.
-  if (/[^A-Za-z0-9 ,./:+\-–]/.test(t)) return null;
+  if (/[^A-Za-z0-9\t ,./:+\-–]/.test(t)) return null;
   for (const w of t.match(/[A-Za-z]+/g) ?? []) {
     if (!DATE_WORDS.has(w.toLowerCase())) return null;
   }

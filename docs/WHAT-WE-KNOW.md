@@ -109,7 +109,7 @@ Numbers that ARE history — "it was 1 of 74 on 2026-08-15" — stay, and say so
   refusal turned every remaining chart into a redraw. In-place updates after the
   first refusal: **0 across rounds 254-261, 1 in each of 262-264**. Redraw rate
   **21.4% to 14.3%**, seven identical rounds against three.
-- **✓ NO RUNTIME CODE READS A PROBE ANSWER — checked 2026-08-26.** The obvious
+- **NO RUNTIME CODE READS A PROBE ANSWER — checked 2026-08-26.** The obvious
   question after "the sheet measures a slide the product never uses" is what else
   was built on it. The answer is: no shipped decision. `src/render/powerpoint.ts` and the modules behind it
   do not import from `host-probe.ts` at all, and the only files referencing

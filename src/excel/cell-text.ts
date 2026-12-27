@@ -133,7 +133,8 @@ function percentPoints(fraction: number): number {
  * from month ("05-01-2026"), or two round a slash ("01/26"), which it takes for a fraction. That the CELL is a date is already settled by its
  * format, so there the serial speaks.
  */
-const NUMERIC_DAY = /^(?:\d{1,4}[-/. ]\d{1,2}[-/. ]\d{1,4}|\d{1,2}\/\d{1,2})(?: \d{1,2}:\d{2}(?::\d{2})?)?$/;
+const NUMERIC_DAY =
+  /^(?:\d{1,4}[-/. ]\d{1,2}[-/. ]\d{1,4}|\d{1,2}\/\d{1,2})(?:,?\s+\d{1,2}[:.]\d{2}(?:[:.]\d{2}(?:[.,]\d+)?)?(?:\s*[ap]\.?m\.?)?)?$/i;
 
 function displayNamesTheDay(shown: string, iso: string, format: unknown): boolean {
   const day = parseDateToken(shown);

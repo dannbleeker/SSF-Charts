@@ -89,3 +89,41 @@ it("a region given twice shows its mini bars from the last row with a value in a
   expect(tileCategories(cfg)).toEqual([1, 2]);
   expect(tileCategories({ ...cfg, tilemap: undefined })).toEqual([0, 1]);
 });
+
+it.each(["line", "area", "mekko", "waterfall", "combo"] as const)(
+  "a %s chart is not described by a row with no number in it either",
+  (kind) => {
+    const desc = described({
+      kind,
+      width: 480,
+      height: 300,
+      data: {
+        categories: ["Q1", "Q2", "Q3"],
+        series: [
+          { name: "North", values: [1, 2, 3] },
+          { name: "Empty", values: [null, null, null] },
+          { name: "South", values: [4, 5, 6] },
+        ],
+      },
+    });
+    expect(desc).toContain("2 data series: North, South.");
+  },
+);
+
+it("small multiples name the row with no number, whose panel and title they draw", () => {
+  const scene = buildChart({
+    kind: "clustered",
+    width: 480,
+    height: 300,
+    multiples: { columns: 3 },
+    data: {
+      categories: ["Q1", "Q2"],
+      series: [
+        { name: "North", values: [1, 2] },
+        { name: "Empty", values: [null, null] },
+      ],
+    },
+  } as unknown as ChartConfig);
+  expect(scene.nodes.some((n) => n.kind === "text" && n.text === "Empty")).toBe(true);
+  expect(scene.desc).toContain("2 data series: North, Empty.");
+});

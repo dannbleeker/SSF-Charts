@@ -126,6 +126,19 @@ describe("tilemap mini-glyphs", () => {
     },
   };
 
+  it("keeps the mini bars inside a hexagon", () => {
+    const nodes = buildChart({ ...cfg, tilemap: { glyph: "bars", shape: "hex" } }).nodes;
+    const tile = nodes.find((n): n is SymbolNode => n.kind === "symbol" && n.name === "tile-CA")!;
+    const right = (y: number) => tile.cx + tile.size * (1 - Math.abs(y - tile.cy) / tile.size / 2);
+    const bars = nodes.filter((n): n is RectNode => n.kind === "rect" && !!n.name?.startsWith("glyph-CA-"));
+    expect(bars).toHaveLength(3);
+    for (const b of bars)
+      for (const y of [b.y, b.y + b.h]) {
+        expect(b.x + b.w).toBeLessThanOrEqual(right(y) + 0.5);
+        expect(b.x).toBeGreaterThanOrEqual(2 * tile.cx - right(y) - 0.5);
+      }
+  });
+
   it("draws one mini bar per series inside each region tile", () => {
     const s = buildChart(cfg);
     const caBars = s.nodes.filter((n): n is RectNode => n.kind === "rect" && !!n.name?.match(/^glyph-CA-\d$/));

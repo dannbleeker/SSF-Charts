@@ -412,8 +412,8 @@ re-sideload that does not take, a failed scenario, a changed count, a round that
 does not complete, or a sign-in prompt — take `args` back out and keep the bar.
 A yellow bar is worth less than a working sideload.
 
-**NOT YET VALIDATED.** It was written while the host was blocked on a sign-in
-wall, so no round has launched with it. The first round after sign-in is the test.
+It was written while the host was blocked on a sign-in wall; every round archived
+since (164 onwards) launched with it.
 
 Then: click the deck (**it opens in a NEW TAB and the CLI stays on the old one** —
 `pw tab-list`, `pw tab-select <n>`), open the pane from Home ▸ Add-ins ▸ **Insert

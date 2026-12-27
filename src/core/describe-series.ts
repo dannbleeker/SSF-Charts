@@ -44,17 +44,23 @@ export function drawnSeries(cfg: ChartConfig): Series[] {
     // The band rows are drawn as one ribbon behind the lines.
     case "line":
     case "area":
-      return cfg.data ? splitBandRows(cfg.data).data.series : all;
-    // A row with no number in it draws no bar and has no name on the chart (`legendSeriesIndexes`).
+      return withNumbers(cfg.data ? splitBandRows(cfg.data).data.series : all);
     case "stacked":
     case "clustered":
-    case "stacked100": {
-      const drawn = all.filter((s) => asList(s?.values).some((v) => v != null));
-      return drawn.length ? drawn : all;
-    }
+    case "stacked100":
+    case "combo":
+    case "mekko":
+    case "waterfall":
+      return withNumbers(all);
     default:
       return all;
   }
+}
+
+/** The rows with a number in them: one with none draws nothing and has no name on the chart (`legendSeriesIndexes`). All of them where none has. */
+function withNumbers(rows: Series[]): Series[] {
+  const drawn = rows.filter((s) => asList(s?.values).some((v) => v != null));
+  return drawn.length ? drawn : rows;
 }
 
 /** "N things" for what is drawn, naming those that have a name: "3 data series, 2 named: A, B". */

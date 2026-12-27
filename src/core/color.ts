@@ -473,8 +473,9 @@ export function layoutBackground(background: unknown): string {
 /**
  * A background panel/zone tint (weekend shading, marginal-total strips, scatter
  * quadrants) that stays subtle on either theme. The charts hardcode tints tuned
- * for a light canvas; on a LIGHT background this returns that literal UNCHANGED
- * (so default charts are byte-identical), but on a DARK background a light-grey
+ * for a white canvas. A LIGHT background is darkened as the tint darkens white (a multiply, which gives
+ * the literal back on white): the literal itself all but vanished on a light grey or cream slide and
+ * was BRIGHTER than a middle grey one. On a DARK background a light-grey
  * box would glare, so the canvas is lifted just as far as the tint stands off white:
  * by the same CONTRAST RATIO (as `noDataFill` does). An equal step in linear light, which
  * it was, made weekend stripes of 1.1:1 on white 2.8:1 on a dark slide, louder than the gridlines.
@@ -482,7 +483,11 @@ export function layoutBackground(background: unknown): string {
 export function zoneFill(background: string, lightFill: string): string {
   const canvas = canvasOf(background);
   const lum = relLuminance(canvas);
-  if (lum >= 0.5) return lightFill;
+  if (lum >= 0.5) {
+    const tint = hexToRgb(lightFill);
+    const on = hexToRgb(canvas);
+    return on.every((c) => c === 255) ? lightFill : rgbToHex(tint.map((c, i) => toSrgb(toLin(c) * toLin(on[i]))));
+  }
   const ratio = 1.05 / (relLuminance(lightFill) + 0.05);
   return lerpColor(canvas, "#ffffff", Math.min(1, ((ratio - 1) * (lum + 0.05)) / (1 - lum)));
 }

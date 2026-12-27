@@ -607,13 +607,22 @@ function medianLabelNode(
    * repo keeps meeting: where a fit and a placement disagree, test the fit
    * on the placed position.
    */
-  const medInkClearsMean = (() => {
+  const usual = qMed - fs * 1.5 * medScale;
+  const boxInk = fs * 1.3 * medScale - medFs * 0.25;
+  const clearsMean = (boxY: number) => {
     if (H || meanY == null || medFs <= 0) return true;
-    const boxY = qMed - fs * 1.5 * medScale;
-    const base = boxY + fs * 1.3 * medScale - medFs * 0.25;
+    const base = boxY + boxInk;
     return base + medFs * 0.21 <= meanY - meanFs * 0.8 || base - medFs * 0.8 >= meanY + meanFs * MEAN_INK_DOWN;
-  })();
-  if (!(medFs > 0 && medInkClearsMean && gBoxW >= fs * 1.2 && (H || gBoxW >= textWidth(label, medFs) + 4))) return null;
+  };
+  // In a low box the usual place strikes the number through with the box's top edge: closer to the median then, or under
+  // it. Where neither half of the box has the height, the usual place stays.
+  const medY =
+    [usual, qOf(b.q3) + 1 + medFs * 0.72 - boxInk, qMed + 1.2 + medFs * 0.72 - boxInk].find((boxY, i) => {
+      const [top, foot] = i < 2 ? [qOf(b.q3) + 0.9, qMed - 1] : [qMed + 1.1, qOf(b.q1) - 0.6];
+      const base = boxY + boxInk;
+      return base - medFs * 0.72 >= top && base <= foot && clearsMean(boxY);
+    }) ?? usual;
+  if (!(medFs > 0 && clearsMean(medY) && gBoxW >= fs * 1.2 && (H || gBoxW >= textWidth(label, medFs) + 4))) return null;
   return H
     ? {
         kind: "text",
@@ -637,7 +646,7 @@ function medianLabelNode(
         // fits. Written as `medFs * 1.667` first, and that rounding
         // moved the boxplot's snapshot by a hundredth of a point on a
         // chart nothing was wrong with.
-        y: qMed - fs * 1.5 * medScale,
+        y: medY,
         w: gBoxW,
         h: fs * 1.3 * medScale,
         text: label,

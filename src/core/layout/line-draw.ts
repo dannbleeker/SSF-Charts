@@ -273,7 +273,7 @@ export function lineShape(cfg: ChartConfig): LineShape {
     stackedNeg,
     dataMax: area ? maxOf(stackedPos, 0) : maxOf(all, 0),
     dataMin: area ? minOf(stackedNeg, 0) : minOf(all, 0),
-    fmt: valueLabelFormat(all, cfg.numberFormat, !area && !!cfg.logScale),
+    fmt: valueLabelFormat(all, cfg.numberFormat, !area && !cfg.horizontal && !!cfg.logScale),
   };
 }
 

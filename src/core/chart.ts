@@ -14,7 +14,7 @@ import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
 import { isReadableColor, MAX_COLOUR_CHARS } from "./color";
 import { layoutColumns, layoutCombo } from "./layout/column";
-import { layoutWaterfall, waterfallChain, waterfallExtent } from "./layout/waterfall";
+import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
 import { layoutLine } from "./layout/line";
@@ -634,12 +634,17 @@ const NUMBER_FORMAT_FIELDS: readonly string[] = [
   "autoFrom",
 ] satisfies (keyof NumberFormat)[];
 
-/** A `numberFormat` without anything that is no field of it, or undefined for what is not an object. */
+/** The longest locale kept. A real one is under twenty characters; one of a million was gone over for every label, seconds a build. */
+const MAX_LOCALE_CHARS = 256;
+
+/** A `numberFormat` without anything that is no field of it or a locale longer than any, or undefined for what is not an object. */
 function knownNumberFormat(v: ChartConfig["numberFormat"]): ChartConfig["numberFormat"] {
   if (v == null) return v;
   if (typeof v !== "object" || Array.isArray(v)) return undefined;
   const rec = v as unknown as Record<string, unknown>;
-  const known = NUMBER_FORMAT_FIELDS.filter((k) => rec[k] !== undefined && !(rec[k] && typeof rec[k] === "object"));
+  const usable = (k: string) =>
+    !(rec[k] && typeof rec[k] === "object") && !(k === "locale" && String(rec[k]).length > MAX_LOCALE_CHARS);
+  const known = NUMBER_FORMAT_FIELDS.filter((k) => rec[k] !== undefined && usable(k));
   return Object.fromEntries(known.map((k) => [k, rec[k]])) as unknown as NumberFormat;
 }
 
@@ -1738,7 +1743,8 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     // `buildChart` used to describe the config as it arrived, so a screen reader
     // announced "3 data series: North, South, Error" over two panels and read the
     // categories in an order no panel uses.
-    desc: describeChart({ ...cfg, data: { ...cfg.data, series: dataSeries } }),
+    // A row with no number in it has its panel and its title too.
+    desc: describeChart({ ...cfg, data: { ...cfg.data, series: dataSeries } }, undefined, dataSeries),
   };
 }
 
@@ -1778,7 +1784,11 @@ const KIND_LABEL: Record<ChartKind, string> = {
  * is what the data model calls them). Deliberately concise; it is a summary,
  * not a data table.
  */
-export function describeChart(cfg: ChartConfig, drawnIndices?: ReadonlySet<number>): string {
+export function describeChart(
+  cfg: ChartConfig,
+  drawnIndices?: ReadonlySet<number>,
+  series: ChartData["series"] = drawnSeries(cfg),
+): string {
   // hasOwnProperty, not a bare lookup: `kind: "constructor"` otherwise reaches
   // Object.prototype and `??` does not catch it, because a function is not
   // nullish. The chart's accessible description then opened with
@@ -1793,7 +1803,6 @@ export function describeChart(cfg: ChartConfig, drawnIndices?: ReadonlySet<numbe
     .filter((c, i) => drawn.has(i) && !(spacers.has(i) && !c))
     .map((c) => spokenCategory(cfg.kind, c));
   const cats = allCats.filter(Boolean);
-  const series = drawnSeries(cfg);
   const seriesNames = series.map((s) => s.name).filter(Boolean);
   const list = (xs: string[], n = 4) =>
     xs.length <= n ? xs.join(", ") : `${xs.slice(0, n).join(", ")} and ${xs.length - n} more`;
@@ -2473,8 +2482,6 @@ function whiskerAnchors(cfg: ChartConfig): number[] | null {
         return top > 0 ? top : minOf(downs, 0);
       });
     }
-    case "waterfall":
-      return waterfallChain(cfg).map((b) => (b.isTotal ? b.value : b.level));
     default:
       return null;
   }
@@ -2492,7 +2499,7 @@ function whiskerReach(
   let above = Infinity;
   // The categories `errorBarNodes` draws none for: a line's whisker is its first series'.
   const rows = cfg.kind === "line" ? cfg.data.series.slice(0, 1) : cfg.data.series;
-  const blank = (c: number) => cfg.kind !== "waterfall" && rows.every((s) => s.values[c] == null);
+  const blank = (c: number) => rows.every((s) => s.values[c] == null);
   anchors.forEach((v, c) => {
     const plus = errors.plus[c];
     const minus = errors.minus[c];

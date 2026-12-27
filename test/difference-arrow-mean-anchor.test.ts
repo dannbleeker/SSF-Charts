@@ -86,3 +86,22 @@ describe("a difference arrow anchored to a mean value line", () => {
     ).toBe(label(filled));
   });
 });
+
+it("an arrow asked to start at a mean line that is not drawn starts at its column", () => {
+  const texts = (fromValueLine?: number) =>
+    buildChart({
+      kind: "line",
+      width: 480,
+      height: 300,
+      data: {
+        categories: ["A", "B", "C", "D"],
+        series: [
+          { name: "Empty", values: [null, null, null, null] },
+          { name: "S", values: [10, 20, 30, 40] },
+        ],
+      },
+      decorations: { valueLines: [{ mode: "mean" }], difference: { from: 0, to: 3, series: 1, fromValueLine } },
+    } as never).nodes.flatMap((n) => (n.kind === "text" && n.name === "diff-label" ? [n.text] : []));
+  expect(texts()).toHaveLength(1);
+  expect(texts(0)).toEqual(texts());
+});

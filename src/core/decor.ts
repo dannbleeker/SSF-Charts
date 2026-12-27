@@ -424,8 +424,12 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
       const vl = vls[vlIdx];
       // The SAME basis the value line itself is drawn on — see `meanOfMeasured`.
       // These were two computations and they disagreed on any blank category.
-      vFrom = vl.mode === "mean" ? (meanOfMeasured(a) ?? 0) : vl.value;
-      yFrom = a.valueToY(vFrom);
+      // No mean line drawn (nothing is measured): the arrow stays on its column.
+      const level = vl.mode === "mean" ? meanOfMeasured(a) : vl.value;
+      if (level != null) {
+        vFrom = level;
+        yFrom = a.valueToY(vFrom);
+      }
     }
     // Ten points right of the last category, but held inside the frame: a sparkline
     // has no margin, so its last category sits at the edge and the arrow, its level

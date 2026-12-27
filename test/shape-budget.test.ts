@@ -133,8 +133,11 @@ const BUDGET: Record<string, number> = {
  *
  * 6399, from 6396, on 2026-12-26: a stacked waterfall says which colour is which series.
  * "Stacked waterfall + value-line-anchored difference" +3 (its legend).
+ *
+ * 6400, from 6399, on 2026-12-27: a median number the mean's mark was in the way of stands under the median.
+ * "Boxplot from raw samples (Tukey whiskers, outliers)" +1.
  */
-const TOTAL_BUDGET = 6399;
+const TOTAL_BUDGET = 6400;
 
 function measure(): { byKind: Map<string, number>; total: number; worst: Map<string, string> } {
   const items = JSON.parse(readFileSync("examples/showcase.json", "utf8")) as ChartConfig[];

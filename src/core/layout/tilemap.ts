@@ -393,9 +393,11 @@ function tileNodes(
     const svals = glyph.seriesVals.get(code);
     if (svals && tile >= fs * GLYPH_MIN_TILE) {
       const nb = svals.length;
-      const bw = (tile * 0.78) / nb;
-      const bx0 = x + tile * 0.11;
-      const bBase = y + tile * 0.86;
+      // A hexagon narrows towards its foot: its bars stand a little higher, and as wide as it is there.
+      const span = tile * (hex ? 0.6 : 0.78);
+      const bw = span / nb;
+      const bx0 = x + (tile - span) / 2;
+      const bBase = y + tile * (hex ? 0.79 : 0.86);
       // The tallest bar, which every such map has, ends just under the region's code.
       const bMax = tile * 0.42;
       const zeroY = bBase + (glyph.min / glyph.span) * bMax;

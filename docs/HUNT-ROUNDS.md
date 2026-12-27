@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794 and #795.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795 and #796.
 
 ## Rules
 
@@ -83,3 +83,4 @@ How many issues each review round found, counted the same way every time. Source
 | 114 | 3 | 0 | 6 | 54 | 0 | All three bugs are older and small, two of them in the Gantt. The security review and the review of the pane, PowerPoint and Excel found nothing. |
 | 115 | 7 | 0 | 5 | 59 | 0 | All seven bugs are small and older, except that round 114's rule for the critical path could start at a section header. The security review found nothing. |
 | 116 | 7 | 2 low | 12 | 74 | 0 | One bug came with round 115's date rule (a time zone written "+02"); the others are older. Both security items cost a hostile file some seconds. |
+| 117 | 9 | 1 low | 16 | 46 | 0 | Four of the bugs finish what round 116 fixed in one place only; the drawing ones are older. The security item costs a hostile file some seconds. |
