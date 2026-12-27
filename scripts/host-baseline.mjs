@@ -1143,11 +1143,16 @@ export const RENAMED_ANSWERS = {
   "which-end-a-short-read-drops": { all: "not-a-short-read", none: "none-of-ours" },
 };
 
+/** Whether a sheet answers at least one question this project asks: a JSON file of anything else is read as a bare map too. */
+export const answersAny = (answers) => Object.keys(answers ?? {}).some((id) => Object.hasOwn(FAKE_BASELINE, id));
+
 /** Read a sheet, whichever shape it arrived in. */
 export function answersOf(file) {
   const sheet = sheetOf(file);
   if (isHostAnswersKind(sheet?.kind) && Array.isArray(sheet.answers)) {
-    return Object.fromEntries(sheet.answers.map((a) => [a.id, RENAMED_ANSWERS[a.id]?.[a.answer] ?? a.answer]));
+    return Object.fromEntries(
+      sheet.answers.filter(Boolean).map((a) => [a.id, RENAMED_ANSWERS[a.id]?.[a.answer] ?? a.answer]),
+    );
   }
   // A bare map, e.g. the committed baseline.
   if (sheet && typeof sheet === "object" && !Array.isArray(sheet)) return sheet;
@@ -1174,6 +1179,12 @@ export function answersOf(file) {
  * equal, so the next word cannot be added to one side alone.
  */
 export const NEVER_ASKED = new Set(["no-scratch-slide", "no-scratch-shape", "no-named-slide", "not-asked"]);
+
+/** The rows of an answer sheet: a file from elsewhere can hold anything in their place. */
+export const rowsOf = (answers) => (Array.isArray(answers) ? answers.filter((a) => a && typeof a === "object") : []);
+
+/** The samples of one row that hold an answer. */
+export const samplesOf = (row) => rowsOf(row?.samples).filter((s) => typeof s.answer === "string");
 
 /**
  * Answers that mean the question WAS put and produced nothing to name.

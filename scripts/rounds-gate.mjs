@@ -21,7 +21,7 @@
 import { readFileSync, readdirSync } from "fs";
 import { execFileSync } from "child_process";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { oneLine, parseOneLine, readArgs } from "./cli-args.mjs";
 import {
   scenarioRegressions,
   profileDivergence,
@@ -262,7 +262,7 @@ export function loadCrashRecords(dir = "crashes", list = readdirSync, read = rea
       .sort()
       .map((f) => {
         try {
-          const parsed = JSON.parse(read(`${dir}/${f}`, "utf8"));
+          const parsed = parseOneLine(read(`${dir}/${f}`, "utf8"));
           if (parsed && typeof parsed === "object") parsed._file = f;
           return parsed;
         } catch {
@@ -320,7 +320,7 @@ export function loadRounds(dir = "rounds", list = readdirSync, read = readFileSy
     .sort((a, b) => Number(/^(\d+)-/.exec(a)?.[1] ?? 0) - Number(/^(\d+)-/.exec(b)?.[1] ?? 0))
     .map((f) => {
       try {
-        return JSON.parse(read(`${dir}/${f}`, "utf8"));
+        return parseOneLine(read(`${dir}/${f}`, "utf8"));
       } catch {
         unreadable.push(f);
         return null;
@@ -434,7 +434,7 @@ if (isMain(import.meta.url, process.argv[1])) {
   try {
     rounds = loadRounds();
   } catch (err) {
-    console.error(`  the gate could not read rounds/: ${err?.message ?? err}`);
+    console.error(`  the gate could not read rounds/: ${oneLine(String(err?.message ?? err))}`);
     console.error("  Nothing was judged. This is not a regression — see docs/ROUNDS.md.");
     process.exit(2);
   }

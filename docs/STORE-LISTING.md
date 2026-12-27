@@ -462,7 +462,7 @@ consulting charts, CAGR, editable charts, data visualization
           select the chart on the slide   -> the pane's banner appears:
                                             "An SSF chart is selected on the
                                             slide." with an "Edit it" button
-          press "Edit it"                -> "Chart loaded -- edits will update
+          press "Edit it"                -> "Chart loaded — edits will update
                                             it in place." and the primary button
                                             changes from "Insert into slide" to
                                             "Update chart"

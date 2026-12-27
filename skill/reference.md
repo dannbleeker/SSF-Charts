@@ -182,7 +182,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   overlap?: number,                         // clustered: Excel bar overlap −100…100 (default 0 = edge to edge)
   valueAxisTitle?: string,                  // units label, e.g. "€m"
   segmentOrder?: "sheet"|"reverse"|"ascending"|"descending",
-  categorySort?: "ascending"|"descending",  // by column total; a pie/doughnut by its slices, the first series; a mekko by its widths, the positive cells (not waterfall/gantt)
+  categorySort?: "ascending"|"descending",  // by column total; a pie/doughnut by its slices, the first series; a mekko by its widths, the positive cells (stacked, clustered, 100%, mekko, pie, doughnut and butterfly only)
   secondaryAxis?: boolean,                  // combo: right-hand axis for line series
   labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges; the category in a name is its place as drawn, after any sort
   numberFormat?: { decimals?: number|"auto", suffix?: string,   // suffix: 60 characters at most, any other text 2,000; the rest is cut ("…")
@@ -218,7 +218,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 | `Column <label>` | Gantt: numeric table column beside the task labels (right-aligned, own precision; unit goes in the label) |
 | `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation; a chart with no other series draws the rows as ordinary series (the lib's `carriedRowRoles(kind, names)` says what each row becomes: "error", "target", "band" or null) |
 | `Target` | read by stacked/clustered/line/area/waterfall (in any other kind it is an ordinary series): bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); a total or point label the tick would strike stands above it; on waterfalls also a hatched gap-to-target segment + label |
-| `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon (rows never draw as lines) |
+| `Band low`, `Band high` | line charts only, and both rows are needed: shaded confidence/uncertainty ribbon (the rows never draw as lines; on an area chart, or one row alone, they draw nothing) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes |
 | `Mean` | boxplot mean marker (×) |
 | `Open`, `High`, `Low`, `Close` | candlestick OHLC prices per period (category) |

@@ -31,6 +31,10 @@ describe("a date header with a time of day", () => {
       );
   });
 
+  it("reads the hour of Excel's last days", () => {
+    expect(label(2958465.25, "########")).toBe("9999-12-31 06:00");
+  });
+
   it("is the day alone where the format shows no hour", () => {
     expect(label(46027.4375, "05-01-2026", "dd-mm-yyyy")).toBe("2026-01-05");
   });

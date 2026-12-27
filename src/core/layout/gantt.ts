@@ -5,6 +5,7 @@ import {
   chartWideFormat,
   formatDay,
   formatDayRange,
+  shortYear,
   formatNumber,
   monthStarts,
   niceTicks,
@@ -506,7 +507,6 @@ interface TimelineSpan {
 }
 
 function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
-  const dates = !!cfg.data.dates;
   const all = [
     ...rows.starts,
     ...rows.ends,
@@ -521,6 +521,8 @@ function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
   ].filter((v): v is number => v != null);
   const lo = minOf(all.length ? all : [0]);
   const hi = maxOf(all.length ? all : [1]);
+  // Numbers no calendar holds (a timestamp in nanoseconds, say) are drawn as numbers. Past 2^53 a walk from day to day also never ends.
+  const dates = !!cfg.data.dates && Math.max(-lo, hi) <= 1e8;
   // Calendar granularity by span: weeks → months → quarters → years.
   //
   // The years tier is what keeps a long plan's axis under it. Quarters used to
@@ -539,7 +541,7 @@ function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
   const ticks = dates
     ? weeks
       ? weekStarts(lo - 7, hi + 7)
-      : monthStarts(lo - 31, hi + 31, years ? 12 : quarters ? 3 : 1)
+      : monthStarts(lo - 31, hi + 31, years ? 12 * Math.ceil((hi - lo) / 73000) : quarters ? 3 : 1)
     : niceTicks(lo, hi, 6, tickStepFloor(cfg.numberFormat));
   const t0 = dates ? Math.min(lo, ticks[0] ?? lo) : ticks[0];
   const t1 = dates ? Math.max(hi, ticks[ticks.length - 1] ?? hi) : ticks[ticks.length - 1];
@@ -621,7 +623,7 @@ function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
     // century is exactly the case this tier exists for and `00` does not say
     // which one.
     if (years) return String(d.getUTCFullYear());
-    if (quarters) return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${String(d.getUTCFullYear()).slice(2)}`;
+    if (quarters) return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${shortYear(d.getUTCFullYear())}`;
     if (weeks) return formatDay(t);
     return formatDay(t, before === undefined || new Date(before * 86400000).getUTCFullYear() !== d.getUTCFullYear());
   };

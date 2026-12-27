@@ -196,9 +196,8 @@ same host, three of them still open (checked 2026-08-01):
   Directly shapes how much a caller can safely read back at once.
 - [OfficeDev/office-js#2903](https://github.com/OfficeDev/office-js/issues/2903) —
   content added to a newly created slide lands on the wrong slide on PowerPoint
-  web, with `InvalidParam passed to GetItem(id)`. **Closed as "not planned"**
-  after inactivity, which is a decision about the report rather than a fix for
-  the behaviour.
+  web, with `InvalidParam passed to GetItem(id)`. **Closed as "not planned"**,
+  without a comment and without a fix.
 
 Taken together with this report, the common thread is that the web client
 acknowledges a mutation, then fails to reflect it in the model a subsequent

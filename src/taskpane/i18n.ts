@@ -140,10 +140,10 @@ export const EN = {
   Stop: "Stop",
   "No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.":
     "No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.",
-  "Placed beside the last chart — drag or resize it as you like.":
-    "Placed beside the last chart — drag or resize it as you like.",
-  "Placed beside the last chart and scaled to fit — drag or resize it as you like.":
-    "Placed beside the last chart and scaled to fit — drag or resize it as you like.",
+  "Placed beside what is on the slide — drag or resize it as you like.":
+    "Placed beside what is on the slide — drag or resize it as you like.",
+  "Placed beside what is on the slide and scaled to fit — drag or resize it as you like.":
+    "Placed beside what is on the slide and scaled to fit — drag or resize it as you like.",
   "Stopping…": "Stopping…",
   "Stopping — waiting for PowerPoint to finish the step it is on.":
     "Stopping — waiting for PowerPoint to finish the step it is on.",
@@ -437,6 +437,10 @@ export const EN = {
     "The chart is on the slide, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert again.",
   "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.":
     "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.",
+  "No free room on the slide, so the chart was placed over what is there. Drag it where you want it.":
+    "No free room on the slide, so the chart was placed over what is there. Drag it where you want it.",
+  "Scaled to stay on the slide, and placed over what is there — drag or resize it as you like.":
+    "Scaled to stay on the slide, and placed over what is there — drag or resize it as you like.",
   "Scaled to fit the space left on the slide — drag or resize it as you like.":
     "Scaled to fit the space left on the slide — drag or resize it as you like.",
   "Building a slide for it…": "Building a slide for it…",
@@ -456,7 +460,8 @@ export const EN = {
     "Explode did not finish: only 1 of the rebuilt chart's {shapes} shapes is on the slide.",
   "Explode did not finish: only {found} of the rebuilt chart's {shapes} shapes are on the slide.":
     "Explode did not finish: only {found} of the rebuilt chart's {shapes} shapes are on the slide.",
-  "The picture is still on the slide under it.": "The picture is still on the slide under it.",
+  "The picture is still on the slide under it. Delete the new shapes, then try again.":
+    "The picture is still on the slide under it. Delete the new shapes, then try again.",
   "Press Undo (Ctrl+Z) to bring the picture back, then check the slide.":
     "Press Undo (Ctrl+Z) to bring the picture back, then check the slide.",
   "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.":
@@ -619,6 +624,10 @@ export const EN = {
     "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
   "Skipped 1 chart it could not read — {which}.": "Skipped 1 chart it could not read — {which}.",
   "Skipped {n} charts it could not read — {which}.": "Skipped {n} charts it could not read — {which}.",
+  "1 chart keeps its own scale: a combo, Pareto, violin or candlestick chart takes no part in Same scale.":
+    "1 chart keeps its own scale: a combo, Pareto, violin or candlestick chart takes no part in Same scale.",
+  "{n} charts keep their own scale: combo, Pareto, violin and candlestick charts take no part in Same scale.":
+    "{n} charts keep their own scale: combo, Pareto, violin and candlestick charts take no part in Same scale.",
   "Skipped 1 chart it could not draw — {which}.": "Skipped 1 chart it could not draw — {which}.",
   "Skipped {n} charts it could not draw — {which}.": "Skipped {n} charts it could not draw — {which}.",
   "an unreadable chart": "an unreadable chart",
@@ -662,7 +671,8 @@ export const EN = {
   "Could not read this deck's style — leaving yours in place. Try again.":
     "Could not read this deck's style — leaving yours in place. Try again.",
   "Could not render: {error}": "Could not render: {error}",
-  "More than one row for {which}: the last value is drawn.": "More than one row for {which}: the last value is drawn.",
+  "Listed more than once: {which}. The last value of each is drawn.":
+    "Listed more than once: {which}. The last value of each is drawn.",
   "1 category matches no tile of the map and is not drawn: {which}.":
     "1 category matches no tile of the map and is not drawn: {which}.",
   "{n} categories match no tile of the map and are not drawn: {which}.":

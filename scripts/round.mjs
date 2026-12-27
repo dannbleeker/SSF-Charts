@@ -52,7 +52,7 @@ import {
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { isMain } from "./is-main.mjs";
-import { parseArgs, readArgs } from "./cli-args.mjs";
+import { oneLine, parseArgs, readArgs } from "./cli-args.mjs";
 import { collectCrashEvidence } from "./crash-forensics.mjs";
 
 /**
@@ -2999,7 +2999,9 @@ export async function keepCrashedRun(
       write(to, JSON.stringify(log, null, 2) + "\n");
       stamped = true;
     } catch (err) {
-      console.error(`  (could not stamp the crashed run, keeping the bytes as they came: ${err?.message ?? err})`);
+      console.error(
+        `  (could not stamp the crashed run, keeping the bytes as they came: ${oneLine(String(err?.message ?? err))})`,
+      );
     }
     if (!stamped) copy(from, to);
     console.log(`  kept the steps of a round that never finished — ${to}`);

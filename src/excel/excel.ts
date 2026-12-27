@@ -557,6 +557,7 @@ async function generate() {
   // Cleared first, so a failure below cannot leave the previous chart's JSON under a "Failed"
   // note for Copy to hand on.
   ($("output") as HTMLTextAreaElement).value = "";
+  note.textContent = "Reading the selection…";
   try {
     await Excel.run(async (context) => {
       const transpose = ($("transpose") as HTMLInputElement | null)?.checked ?? false;
@@ -630,6 +631,8 @@ function wire() {
     });
   $("copy").addEventListener("click", () => {
     const out = ($("output") as HTMLTextAreaElement).value;
+    // The note says the selection is being read, which is why there is nothing to copy yet.
+    if (generating) return;
     if (!out) {
       // Said, not skipped: a press that does nothing reads as a broken button.
       $("note").textContent = inExcel

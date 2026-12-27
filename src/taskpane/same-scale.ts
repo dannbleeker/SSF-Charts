@@ -103,13 +103,16 @@ export function sameScaleNote(parts: {
  * `normalizeConfig`, which throws on purpose for a config it cannot draw.
  *
  * A chart with no value axis (a pie) answers null and is passed over without a
- * word, as it always was; one that THROWS is named in the note.
+ * word, as it always was; one with an axis the run cannot set (`keepsOwnScale`)
+ * is counted, and one that THROWS is named in the note.
  */
 function readChartsToRescale(charts: { target: EditTarget; configJson: string }[]): {
   parsed: Parsed[];
   skipped: string;
   /** Charts `buildStoredScene` would refuse alone: named in the "could not draw" note, never read or built. */
   undrawable: string[];
+  /** How many have a value axis and take no part. */
+  ownScale: number;
   tooLarge: boolean;
 } {
   const undrawable: string[] = [];
@@ -117,6 +120,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
   const parsed: Parsed[] = [];
   let total = 0;
   let cells = 0;
+  let ownScale = 0;
   let tooLarge = false;
   for (const c of charts) {
     let cfg: ChartConfig | undefined;
@@ -155,7 +159,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
       if (extent) {
         total += cost;
         parsed.push({ target: c.target, cfg, extent });
-      }
+      } else if (keepsOwnScale(cfg)) ownScale++;
     } catch {
       // The same name twice is counted.
       const name = tagName(cfg);
@@ -172,7 +176,22 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
         { n: unreadableCount, which: namesList(names) },
       )
     : "";
-  return { parsed, skipped, undrawable, tooLarge };
+  return { parsed, skipped, undrawable, ownScale, tooLarge };
+}
+
+/** Has the chart a value axis that Same scale does not set? Its lines or its data range decide it alone. */
+const keepsOwnScale = (cfg: ChartConfig): boolean =>
+  !!cfg.pareto || cfg.kind === "combo" || cfg.kind === "violin" || cfg.kind === "candlestick";
+
+function ownScaleSentence(n: number): string {
+  return n
+    ? tn(
+        n,
+        "1 chart keeps its own scale: a combo, Pareto, violin or candlestick chart takes no part in Same scale.",
+        "{n} charts keep their own scale: combo, Pareto, violin and candlestick charts take no part in Same scale.",
+        { n },
+      )
+    : "";
 }
 
 /**
@@ -523,7 +542,7 @@ interface RescalePlan {
   rescaled: Rescaled;
   /** The charts left out as unbuildable, in words: said on whichever note ends the run. */
   skipped: string;
-  /** What decided the shared maximum when it was not the data. */
+  /** What decided the shared maximum when it was not the data, and the charts that keep a scale of their own. */
   held: string;
   max: number;
 }
@@ -548,12 +567,13 @@ async function prepareSameScale(scope: "deck" | "selection"): Promise<RescalePla
   const built = rescaleCharts(read.parsed, read.undrawable);
   const parsed = built.rescaled;
   const skipped = [read.skipped, built.skipped].filter(Boolean).join(" ");
+  const ownScale = ownScaleSentence(read.ownScale);
   if (parsed.length < 2) {
-    sayNeedsTwoCharts(scope, skipped, charts.length);
+    sayNeedsTwoCharts(scope, [ownScale, skipped].filter(Boolean).join(" "), charts.length);
     return undefined;
   }
   const { max, rescaled } = built;
-  const held = heldMaxSentence(max, built.heldMax);
+  const held = [heldMaxSentence(max, built.heldMax), ownScale].filter(Boolean).join(" ");
   return { rescaled, skipped, held, max };
 }
 

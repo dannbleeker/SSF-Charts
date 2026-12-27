@@ -14,6 +14,7 @@ import {
   endLabelNode,
   fitPlot,
   horizontalLegendFits,
+  printedSeriesName,
   roomForEnds,
   sidewaysLegendX,
   titleHeight,
@@ -144,7 +145,7 @@ function mekkoFrame(
   const decorFull = { ...decor, totals: true };
   let frame = H
     ? computeFrameHorizontal(cfg, style, { ...decorFull, totals: true })
-    : computeFrame(cfg, style, decorFull, decor.seriesLabels ? data.series.map((s) => s.name) : []).frame;
+    : computeFrame(cfg, style, decorFull, decor.seriesLabels ? data.series.map(printedSeriesName) : []).frame;
   // The x the legend reservation was computed for, captured before the gutter
   // widening below moves `frame.x`.
   const legendX = sidewaysLegendX(cfg, style, frame.x);
@@ -219,7 +220,9 @@ function segmentNodes(env: MekkoEnv, col: MekkoColumn, lastSegMid: (number | nul
     // PowerPoint sinks paint it: the pptx maps a bare word to mid grey and
     // Office.js hands "transparent" to setSolidColor, which it rejects.
     if (fill === "transparent") return;
-    nodes.push({ kind: "rect", ...r, fill, stroke: style.background, strokeWidth: 0.75, name: `seg-${si}-${c}` });
+    // A column with no width is no shape at all, not a hairline of its outline.
+    if (ext > 0)
+      nodes.push({ kind: "rect", ...r, fill, stroke: style.background, strokeWidth: 0.75, name: `seg-${si}-${c}` });
     if (c === n - 1) lastSegMid[si] = H ? r.x + r.w / 2 : r.y + r.h / 2;
     // The label is centred in r.h and spans r.w in BOTH orientations, so the
     // vertical fit is r.h either way. (Gating it on r.w for horizontal mekko
@@ -234,7 +237,7 @@ function segmentNodes(env: MekkoEnv, col: MekkoColumn, lastSegMid: (number | nul
     const roomAcross = r.h >= fs * 1.25;
     const roomAlong = !H || r.w >= fs * 1.25;
     if (decor.segmentLabels && roomAcross && roomAlong) {
-      const label = segmentText(cfg, decor, fmt, v, totals[c], s.name, data.categories[c]);
+      const label = segmentText(cfg, decor, fmt, v, totals[c], printedSeriesName(s), data.categories[c]);
       if (label && textWidth(label, fs) <= r.w + 2) {
         nodes.push({
           kind: "text",
@@ -381,7 +384,7 @@ function categoryNameNodes(
   // the width, the same for every row, and a name wider than it is CUT to it
   // below, not shrunk to: one long name took every row's name to 6pt.
   const gutter = Math.max(1, frame.x - 4);
-  const overflows = (f: number) => catLabels.some((l, c) => textWidth(l, f) > catRoom(c));
+  const overflows = (f: number) => catLabels.some((l, c) => widths[c] > 0 && textWidth(l, f) > catRoom(c));
   while (!H && catFs > 6 && overflows(catFs)) catFs -= 0.5;
   for (let c = 0; c < n; c++) {
     if (H) {

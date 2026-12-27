@@ -117,7 +117,9 @@ describe("saying what went wrong before saying what happened", () => {
   });
 
   it("is just the outcome when nothing went wrong", () => {
-    expect(insertOutcomeSentence([], "Placed beside the last chart.")).toBe("Placed beside the last chart.");
+    expect(insertOutcomeSentence([], "Placed beside what is on the slide.")).toBe(
+      "Placed beside what is on the slide.",
+    );
   });
 
   it("is empty when there is nothing to say, so the caller can stay silent", () => {

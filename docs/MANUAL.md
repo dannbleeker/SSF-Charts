@@ -253,7 +253,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Area | stacked trends | |
 | Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale (`butterfly.split` stacks more of them on each side); a negative value is a bar of its size on its own side, labelled with its sign |
 | Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p (the note goes where no point, line or name is, if there is such a spot; a point's name keeps off the trend and the partition lines in the same way, and never stands over a quadrant's name), or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic; its R² stands in the first corner of the plot the curve and the points leave free); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark or point's name covers (the top corner it has, the zone's other top corner, then its bottom corners) |
-| Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is); a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
+| Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend, the colour ramp or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is), and left out where its numbers could only stand on a quadrant's name; a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
 | Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
 | Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); an outside label is never printed over a slice (beside an exploded slice it hangs out to the exploded edge, and a name that still cannot be put clear is left out); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
@@ -264,7 +264,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes |
 | Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
-| Treemap | part-to-whole with many items | squarified rectangles, area ∝ value; categories named `"Group \| Item"` nest into two levels (group headers + child tiles); names without a bar beside such ones share one group with no name |
+| Treemap | part-to-whole with many items | squarified rectangles, area ∝ value (in two levels, within each group: a group's header and margins take their room first); categories named `"Group \| Item"` nest into two levels (group headers + child tiles); names without a bar beside such ones share one group with no name |
 | Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring; names without a bar share one group with no name |
 | Violin | full distribution per category | raw samples per column form a mirrored kernel-density shape with a median tick (fills degrade to outline in the live add-in) |
 | Candlestick | financial OHLC / price action | datasheet rows `Open`/`High`/`Low`/`Close`; green when the period rose, red when it fell |
@@ -707,7 +707,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   line and negatives below it, so P&L-style series that go negative dip
   under the baseline instead of being clamped to zero.
 - **Scatter trajectory** (`decorations.trajectory`): connects scatter/bubble points in
-  row order with a direction trail (Gapminder-style path over time).
+  row order with a direction trail (Gapminder-style path over time). A point's name goes to a side the trail
+  does not cross where there is one.
 - **Continuous colour** (`Color` row): colours scatter/bubble points on a
   sequential ramp by a numeric value, with a gradient legend — a third
   variable beyond X/Y (and Size). The ramp starts at a tint that still shows on
@@ -777,7 +778,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
-- **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one.
+- **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it. So do a value line, a target mark and the growth and difference arrows over one.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
   so categories run down the left and values extend to the right. Every line
   decoration rotates with it — forecast styling, stepped, smooth, the
@@ -785,7 +786,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   `Band low`/`Band high` confidence ribbon and the date-proportional category
   spacing. (`logScale` is ignored sideways, as on horizontal columns.) Where two
   lines' values are closer than their numbers are wide, a number goes to the other
-  side of its mark, and is left out where neither side is clear.
+  side of its mark, and is left out where neither side is clear. A number its own line runs through, as at a low point,
+  goes to the other side too where that is free, and else a little higher or lower.
 - **Critical path** (`decorations.criticalPath` on Gantt): red-outlines the
   longest chain of `After`-dependent tasks — the tasks that drive the finish
   date — and draws its dependency arrows thicker in red.
@@ -819,7 +821,9 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   controls. Gap width (0–500%) sets how wide the columns are — 0 makes them
   touch for a histogram look; overlap (−100…100) sets how much clustered bars
   within a category overlap or gap.
-- **Same scale** (deck-wide or selection) re-renders charts on a common axis.
+- **Same scale** (deck-wide or selection) re-renders charts on a common axis: stacked, clustered, line, area,
+  waterfall and box plot charts. Combo, Pareto, violin and candlestick charts have an axis but take no part, and the
+  note says how many kept their own scale.
   The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set, so a
   score chart pinned at 100 stays at 100 beside a chart whose data reach only 80; when a maximum you set
   is what decided the axis, the note names that chart and says to clear its **Axis scale** max to let the
@@ -1096,7 +1100,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out,
   or have their names cut short.
 - **KPI tile** — big number + delta arrow + caption; the arrow takes
-  semantic colours from the delta's sign (`+`, a minus or a dash before the number, or an arrow; a lone `-` is no change), and **↓ good** flips them for
+  semantic colours from the delta's sign (`+`, a minus or a dash before the number, with or without a currency, a number in brackets, or an arrow; a dash with no number after it is no change), and **↓ good** flips them for
   metrics where falling is better (costs, churn).
 - **Table from datasheet** — rule-based table (lines top/header/bottom only,
   never side borders, a gap every 5 rows, optional bold **Total row**).
@@ -1110,8 +1114,8 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 - An element with nothing to show is not inserted: an empty process-flow box, a KPI tile with
   no label, value or delta (spaces count as empty), or a table whose every cell is blank gets
   *Nothing inserted — the … is empty, so there is nothing to draw.* in place of a green "Done.".
-- **Agenda** — inserts one chapter slide per line, each highlighting its own
-  chapter, in the text, muted-text, gridline and palette colours the pane's charts are using (so on a dark deck, with a dark style imported or loaded, it is drawn light on dark; the preview shows that background; the skill's agenda config takes the same `style`). If the host refuses part-way, the pane takes back the slides that run
+- **Agenda** — inserts one chapter slide per line, made to the deck's slide size, each highlighting its own
+  chapter, in the text, muted-text, gridline and palette colours the pane's charts are using (so on a dark deck, with a dark style imported or loaded, it is drawn light on dark; the preview shows that background, always on a 16:9 slide; the skill's agenda config takes the same `style`). If the host refuses part-way, the pane takes back the slides that run
   had already added and leaves yours alone; when some cannot be removed the note
   says how many slides were already added, so a retry does not double them. A Stop part-way does the same and
   says the slides it had added were removed, or how many may still be in the deck. An agenda holds
@@ -1691,6 +1695,8 @@ numbers Excel stores:
   waterfall total and spacer indices, and the pie's explode and breakout
   indices; the rest are ignored. A chart that needs more than that is not a
   chart a slide can carry. They count toward the shapes-per-chart estimate below.
+- **Label nudges** (`labelOffsets`) — the first **10,000** entries are read. A distance that is not a
+  number, or is longer than 10,000 points, is ignored. They add no shapes.
 - **Shapes per chart** — a chart that would need more than **131,072**
   shapes on the slide is refused, before anything is drawn or deleted, with
   the line "This chart is too large to draw". The chart already on the slide

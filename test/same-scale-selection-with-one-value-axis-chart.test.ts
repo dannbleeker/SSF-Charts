@@ -48,6 +48,13 @@ describe("Same scale on a selection with fewer than two value-axis charts", () =
     expect($("host-note").className).toContain("status-err");
   }, 60000);
 
+  it("a column chart and a combo: says the combo keeps its own scale", async () => {
+    selected(["stacked", "combo"]);
+    expect(await pressSameScaleOnSelection()).toBe(
+      "Same scale needs at least two value-axis charts among the selected. 1 chart keeps its own scale: a combo, Pareto, violin or candlestick chart takes no part in Same scale.",
+    );
+  }, 60000);
+
   it("two pies say the same", async () => {
     selected(["pie", "doughnut"]);
     expect(await pressSameScaleOnSelection()).toBe(

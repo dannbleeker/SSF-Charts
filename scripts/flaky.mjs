@@ -18,7 +18,7 @@
 import { readFileSync } from "fs";
 import { basename } from "node:path";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { oneLine, readArgs } from "./cli-args.mjs";
 import { inertTitle } from "./inert.mjs";
 
 /**
@@ -84,7 +84,7 @@ function main() {
     try {
       return outcomes(JSON.parse(readFileSync(f, "utf8")));
     } catch (err) {
-      console.error(`could not read ${f}: ${err?.message ?? err}`);
+      console.error(`could not read ${f}: ${oneLine(String(err?.message ?? err))}`);
       process.exit(2);
     }
   });

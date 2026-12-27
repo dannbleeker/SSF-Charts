@@ -10,7 +10,7 @@ import { layoutWaterfall, waterfallExtent } from "./waterfall";
 import { layoutMekko } from "./mekko";
 import { layoutLine } from "./line";
 import { layoutColumns, type LayoutResult } from "./column";
-import { decadeUnder, logFloor } from "./frame";
+import { decadeUnder, logFloor, printedSeriesName } from "./frame";
 import { lineNumberFormat, secondaryStripRoom } from "./combo-axis";
 
 /** What a combo is made of, worked out from its config alone. */
@@ -256,7 +256,7 @@ export function comboBaseLayout(
     variance: columnVariance(cfg, cols, decor.variance),
     legendAlso: decor.seriesLabels
       ? lines.map((s, li) => ({
-          label: s.scenario ? `${s.name} (${s.scenario})` : s.name,
+          label: printedSeriesName(s),
           color: seriesColor(style, cols.length + li, s.color),
         }))
       : undefined,
@@ -281,6 +281,12 @@ export function comboBaseLayout(
         style.fontSize,
         result.anchors.plot,
         cfg.width,
+        maxOf(
+          result.nodes.flatMap((n) =>
+            n.kind === "rect" && n.x < result.anchors.plot.x + result.anchors.plot.w ? [n.x + n.w] : [],
+          ),
+          0,
+        ),
       )
     : 0;
   return stripRoom > 0 && !cfg.horizontal ? baseAt({ ...colCfg, width: cfg.width - stripRoom }) : result;

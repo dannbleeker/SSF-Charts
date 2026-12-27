@@ -6,7 +6,7 @@ import type { ChartConfig, ChartStyle, Series } from "../types";
 import { extraLinesHeight, lineCount, maxLineCount, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { seriesColor } from "../style";
-import { MIN_LABEL_FS, titleHeight, type Frame } from "./frame";
+import { MIN_LABEL_FS, printedSeriesName, titleHeight, type Frame } from "./frame";
 
 /**
  * Does a series that drew NO mark in the last column still get its name in the
@@ -98,7 +98,7 @@ export function seriesLabelNodes(
    */
   const own: GutterName[] = cfg.data.series
     .map((s, i) => ({
-      name: s.scenario ? `${s.name} (${s.scenario})` : s.name,
+      name: printedSeriesName(s),
       color: seriesColor(style, i, s.color),
       y: midYs[i],
     }))

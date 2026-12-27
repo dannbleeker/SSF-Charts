@@ -2,7 +2,7 @@ import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../type
 import { contrastInk, ellipsizeName, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, formatPercent, resolveFormat, shareDecimals } from "../format";
-import { titleInkBottom, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
+import { MIN_LABEL_FS, titleInkBottom, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
 import { maxOf, pushAll } from "../agg";
@@ -13,6 +13,9 @@ interface CascadeDraw {
   style: ChartStyle;
   fs: number;
   plot: { x: number; y: number; w: number; h: number };
+  /** The size of every stage's numbers, and of every stage's name: smaller than `fs` where the bars are too narrow for it. */
+  numberFs: number;
+  nameFs: number;
   /** One stage's slot and the bar width inside it. */
   slotW: number;
   barW: number;
@@ -76,7 +79,7 @@ function shortStageRows(
   room: number,
   h: number,
 ): string[] | undefined {
-  const fs = d.style.fontSize;
+  const fs = Math.min(d.numberFs, d.nameFs);
   const number = share ? `${value} ${share}` : value;
   const two = h >= fs * 2.8 && d.categoryAxis ? [number, value] : [];
   const one = h >= fs * 1.3 ? [...(d.categoryAxis ? [`${name} ${number}`, `${name} ${value}`] : [number]), value] : [];
@@ -86,25 +89,51 @@ function shortStageRows(
   return under ? [name, under] : alone ? [alone] : undefined;
 }
 
+/** A stage's share of the one before it, as the bar prints it. */
+const shareText = (cfg: ChartConfig, pct: number): string =>
+  `(${formatPercent(pct, shareDecimals(pct, 1), false, cfg.numberFormat?.locale)})`;
+
+/** Whether stage `c` and the one before it are both counts a share can be taken of. */
+const isKnown = (raw: readonly (number | null)[], c: number): boolean =>
+  raw[c] !== null && raw[c - 1] !== null && raw[c]! >= 0 && raw[c - 1]! >= 0;
+
+/** Stage `c`'s share of the one before it, or null where there is none to print. */
+const shareOf = (raw: readonly (number | null)[], values: readonly number[], c: number): number | null =>
+  c > 0 && isKnown(raw, c) && values[c - 1] > 0 ? values[c] / values[c - 1] : null;
+
+/** The largest size from `from` down to `floor` at which every text fits `room`; `floor` where none does. */
+function sizeForAll(texts: string[], room: number, from: number, floor: number, bold: boolean): number {
+  let fs = from;
+  while (fs > floor && texts.some((x) => textWidth(x, bold ? fs * 1.05 : fs, bold) > room))
+    fs = Math.max(floor, fs - 0.5);
+  return fs;
+}
+
+/** Stage names are set up to a quarter smaller where that shows all of them whole; else the long ones are cut at full size. */
+function stageNameSize(stages: string[], room: number, fs: number): number {
+  const size = sizeForAll(stages, room, fs, fs * 0.75, false);
+  return stages.every((x) => textWidth(x, size) <= room) ? size : fs;
+}
+
 /**
  * Stage `c`'s bar at `x`, `h` tall, with its in-bar text: the stage name near the top,
  * the value and the share of the previous stage (`pct`) centred.
  */
 function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: number, h: number, pct: number | null) {
-  const { cfg, style, fs, plot, barW, fmt } = d;
-  const fill = seriesColor(style, c, cfg.data.series[0]?.colors?.[c]);
+  const { style, fs, plot, barW, fmt, numberFs, nameFs } = d;
+  const fill = seriesColor(style, c, d.cfg.data.series[0]?.colors?.[c]);
   const ink = contrastInk(fill);
   const nodes: SceneNode[] = [{ kind: "rect", x, y: plot.y, w: barW, h, fill, name: `stage-${c}` }];
   const lines = [
-    { text: stage, y: plot.y + h * 0.18, bold: false, size: fs },
-    { text: formatNumber(v, fmt), y: plot.y + h * 0.5 - fs * 0.75, bold: true, size: fs * 1.05 },
+    { text: stage, y: plot.y + h * 0.18, bold: false, size: nameFs },
+    { text: formatNumber(v, fmt), y: plot.y + h * 0.5 - fs * 0.75, bold: true, size: numberFs * 1.05 },
     ...(pct != null
       ? [
           {
-            text: `(${formatPercent(pct, shareDecimals(pct, 1), false, cfg.numberFormat?.locale)})`,
+            text: shareText(d.cfg, pct),
             y: plot.y + h * 0.5 + fs * 0.7,
             bold: false,
-            size: fs,
+            size: numberFs,
           },
         ]
       : []),
@@ -120,6 +149,7 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
   const [name, value, share] = lines.map((l) => l.text);
   const rows = d.segmentLabels && !roomy ? shortStageRows(d, name, value, share, barW - 4, h) : undefined;
   if (rows) {
+    const size = Math.min(numberFs, nameFs);
     const rowH = fs * 1.3;
     const top = plot.y + (h - rowH * rows.length) / 2;
     // Line 0 is the one with the stage's name, as below.
@@ -132,8 +162,8 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
         y: top + row * rowH,
         w: barW - 4,
         h: rowH,
-        text: clipToWidth(text, fs, barW - 4),
-        fontSize: fs,
+        text: clipToWidth(text, size, barW - 4),
+        fontSize: size,
         color: ink,
         align: "center",
         valign: "middle",
@@ -147,6 +177,8 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
     if (i > 0 && !d.segmentLabels) break;
     if (i === 0 && !d.categoryAxis) continue;
     if (h < fs * (2.2 + i * 1.4)) break; // bar too short for more lines
+    // A number that does not fit at the smallest size is left out, not cut.
+    if (i > 0 && textWidth(line.text, line.size, line.bold) > barW - 4) continue;
     // Both are centred in a `fs * 1.4` box, so their centres carry the spacing.
     const centre = line.y + fs * 0.7;
     if (centre - lastCentre < line.size * 1.05) break;
@@ -220,10 +252,16 @@ function remainderLabels(
   c: number,
   x: number,
   seg: { y: number; h: number },
-  words: { caption: string; numbers: string },
+  words: { caption: string; value: string; numbers: string },
 ): SceneNode[] {
   const { cfg, style, fs, barW } = d;
-  const { caption, numbers } = words;
+  const { caption } = words;
+  // Set smaller before anything goes, and then the share goes: a number cut in half is no number.
+  const sizeOf = (text: string) => sizeForAll([text], barW - 4, fs * 0.9, MIN_LABEL_FS, false);
+  const fits = (text: string) => textWidth(text, sizeOf(text)) <= barW - 4;
+  const numbers = fits(words.numbers) ? words.numbers : words.value;
+  const numbersFs = sizeOf(numbers);
+  const holds = fits(numbers);
   const oneLine = `${caption}: ${numbers}`;
   const ink = contrastInk(style.neutral);
   const segY = seg.y;
@@ -241,7 +279,7 @@ function remainderLabels(
   const fitsOneLine = textWidth(oneLine, fs * 0.9) <= barW - 6;
   const clearOfTitle = segY >= titleInkBottom(cfg, style);
   if (!clearOfTitle) return []; // nothing: the block is inside the title's band
-  if (segH >= fs * 2.9 && !fitsOneLine) {
+  if (segH >= fs * 2.9 && !fitsOneLine && holds) {
     // Tall enough for two lines: caption over numbers, inside.
     return [
       {
@@ -263,8 +301,8 @@ function remainderLabels(
         y: segY + segH / 2,
         w: barW - 4,
         h: fs * 1.4,
-        text: clipToWidth(numbers, fs * 0.9, barW - 4),
-        fontSize: fs * 0.9,
+        text: clipToWidth(numbers, numbersFs, barW - 4),
+        fontSize: numbersFs,
         color: ink,
         align: "center",
         valign: "middle",
@@ -272,14 +310,14 @@ function remainderLabels(
       },
     ];
   }
-  const inside = (text: string, name: string): SceneNode => ({
+  const inside = (text: string, name: string, size = fs * 0.9): SceneNode => ({
     kind: "text",
     x: x + 2,
     y: segY,
     w: barW - 4,
     h: segH,
-    text: clipToWidth(text, fs * 0.9, barW - 4),
-    fontSize: fs * 0.9,
+    text: clipToWidth(text, size, barW - 4),
+    fontSize: size,
     color: ink,
     align: "center",
     valign: "middle",
@@ -288,9 +326,9 @@ function remainderLabels(
   // One comfortable line, inside.
   if (segH >= fs * 1.3 && fitsOneLine) return [inside(oneLine, `drop-label-${c}`)];
   // Room for one line but the caption is long: numbers inside, caption just below the block.
-  if (segH >= fs * 1.3)
-    return [inside(numbers, `drop-value-${c}`), captionBelow(d, x, segY + segH, caption, `drop-label-${c}`)];
-  // Segment too thin for any text: full label below the block.
+  if (segH >= fs * 1.3 && holds)
+    return [inside(numbers, `drop-value-${c}`, numbersFs), captionBelow(d, x, segY + segH, caption, `drop-label-${c}`)];
+  // Segment too thin for any text, or too narrow for its number: full label below the block.
   return [captionBelow(d, x, segY + segH, caption, `drop-label-${c}`, numbers)];
 }
 
@@ -324,7 +362,10 @@ function remainderNodes(d: CascadeDraw, c: number, x: number, h: number, rem: nu
     name: `drop-${c}`,
   };
   if (!d.segmentLabels) return [block];
-  return [block, ...remainderLabels(d, c, x, { y: segY, h: segH }, { caption, numbers })];
+  return [
+    block,
+    ...remainderLabels(d, c, x, { y: segY, h: segH }, { caption, value: formatNumber(rem, fmt), numbers }),
+  ];
 }
 
 /**
@@ -391,6 +432,22 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const groupsFit = !hasGroups || plot.y >= titleH + groupH;
   const slotW = plot.w / Math.max(1, n);
   const barW = slotW * 0.91;
+  const fmt = resolveFormat(values, cfg.numberFormat);
+  // The share of each stage that prints one, "(100.0%)" being wider than most.
+  const shares = values.flatMap((v, c) => {
+    const pct = shareOf(raw, values, c);
+    return pct === null ? [] : [shareText(cfg, pct)];
+  });
+  const numberFs = Math.min(
+    sizeForAll(
+      values.map((v) => formatNumber(v, fmt)),
+      barW - 4,
+      fs,
+      Math.min(fs, MIN_LABEL_FS),
+      true,
+    ),
+    sizeForAll(shares, barW - 4, fs, Math.min(fs, MIN_LABEL_FS), false),
+  );
   const draw: CascadeDraw = {
     cfg,
     style,
@@ -399,7 +456,9 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     slotW,
     barW,
     toH: (v) => (v / v0) * plot.h,
-    fmt: resolveFormat(values, cfg.numberFormat),
+    fmt,
+    numberFs,
+    nameFs: stageNameSize(stages, barW - 4, fs),
     segmentLabels: decor.segmentLabels,
     categoryAxis: decor.categoryAxis,
   };
@@ -411,6 +470,9 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
 
   const columnTop: number[] = [];
   const centers: number[] = [];
+  // On a chart too low for its title the bars stand in the title's band, and no label goes there.
+  const underTitle = titleInkBottom(cfg, style);
+  const clear = (t: SceneNode) => t.kind !== "text" || t.y + ((t.h ?? 0) - t.fontSize) / 2 >= underTitle;
   values.forEach((v, c) => {
     const x = plot.x + slotW * c + (slotW - barW) / 2;
     centers.push(x + barW / 2);
@@ -429,9 +491,9 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
      * A cascade stage is a surviving count. Negative is not a 100% drop; it is
      * a number no share can be taken of.
      */
-    const known = raw[c] !== null && raw[c - 1] !== null && raw[c]! >= 0 && raw[c - 1]! >= 0;
-    const pct = c > 0 && known && values[c - 1] > 0 ? values[c] / values[c - 1] : null;
-    pushAll(nodes, stageNodes(draw, c, stages[c], v, x, h, pct));
+    const known = isKnown(raw, c);
+    const pct = shareOf(raw, values, c);
+    pushAll(nodes, stageNodes(draw, c, stages[c], v, x, h, pct).filter(clear));
 
     // Remainder box: what the previous stage lost at this split.
     // `known`, or the remainder is invented: with a blank stage clamped to 0 the

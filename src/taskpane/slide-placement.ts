@@ -84,7 +84,7 @@ export async function placeOnCurrentSlide(
   let at: Placed;
   if (slot) at = { left: slot.left, top: slot.top, width: slot.width, height: slot.height };
   else if (occupied) at = placeChart(occupied, size, origin, cascade, await slideSize(), { fullSize: opts.fullSize });
-  else at = { ...cascade, ...size, shrunk: false, moved: "cascade" };
+  else at = { ...cascade, ...size, shrunk: false };
   insertOffset = (insertOffset + 14) % 84;
   return { at, occupied };
 }

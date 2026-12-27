@@ -1,5 +1,5 @@
 import type { ChartStyle, Decorations } from "./types";
-import { layoutBackground } from "./color";
+import { contrastRatio, layoutBackground, lerpColor } from "./color";
 
 /**
  * Default series palette: the validated brand-neutral categorical set from the
@@ -30,6 +30,9 @@ export const PALETTES: Record<string, string[]> = {
   Grayscale: ["#1a1a19", "#3d3d3b", "#5f5e5b", "#82817d", "#a5a49e", "#c3c2b7", "#dcdbd2", "#8a3ffc"],
 };
 
+/** The least contrast a total bar's grey has with the slide. */
+const NEUTRAL_CONTRAST = 1.5;
+
 export const DEFAULT_STYLE: ChartStyle = {
   fontFamily: "Segoe UI, Arial, sans-serif",
   fontSize: 10,
@@ -57,6 +60,12 @@ export const DEFAULT_STYLE: ChartStyle = {
 export function resolveStyle(over?: Partial<ChartStyle>): ChartStyle {
   const style: ChartStyle = { ...DEFAULT_STYLE, ...over };
   style.background = layoutBackground(style.background);
+  // The default grey is hard to see on a mid-grey slide. A grey the chart names itself is kept.
+  if (!over?.neutral) {
+    const to = contrastRatio("#ffffff", style.background) > 5 ? "#ffffff" : "#000000";
+    for (let t = 0.45; t < 1 && contrastRatio(style.neutral, style.background) < NEUTRAL_CONTRAST; t += 0.1)
+      style.neutral = lerpColor(DEFAULT_STYLE.neutral, to, t);
+  }
   return style;
 }
 

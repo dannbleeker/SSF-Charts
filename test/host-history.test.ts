@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a plain .mjs tool with no types.
 import { history, byRoundTime } from "../scripts/host-history.mjs";
+// @ts-expect-error — a plain .mjs tool with no types.
+import { answersAny, FAKE_BASELINE } from "../scripts/host-baseline.mjs";
 
 /**
  * The arithmetic behind `UNSTABLE_ANSWERS` and the fixture-swap decision.
@@ -42,6 +44,15 @@ describe("host-history", () => {
     expect(h[0].distinct).toHaveLength(2);
     expect(h[0].streak, "a settled tail was invisible").toBe(3);
     expect(h[0].latest).toBe("unreadable");
+  });
+
+  it("counts no word for a question that was never put", async () => {
+    // @ts-expect-error — plain .mjs tool, no types.
+    const { NEVER_ASKED } = await import("../scripts/host-baseline.mjs");
+    for (const word of NEVER_ASKED as Set<string>) {
+      const [h] = history([round({ q: "yes" }), round({ q: "yes" }), round({ q: word })]);
+      expect([h.distinct, h.latest], word).toEqual([["yes"], "yes"]);
+    }
   });
 
   it("reports a question no round could put as asked zero times, not as settled", () => {
@@ -100,4 +111,9 @@ describe("rounds are ordered by their own timestamp, not by argv", () => {
     const a = [r("real · 2026-08-11 09:00Z"), r("?"), r("older · 2026-08-11 08:00Z")];
     expect([...a].sort(byRoundTime).map((x) => x.build.split(" ")[0])).toEqual(["older", "real", "?"]);
   });
+});
+
+it("a JSON file of something else is no answer sheet", () => {
+  expect(answersAny({ name: "ssf-charts", version: "0.7.0" })).toBe(false);
+  expect(answersAny(FAKE_BASELINE)).toBe(true);
 });

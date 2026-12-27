@@ -214,7 +214,7 @@ describe("answering the slow-insert question after moving to another slide", () 
     expect(b.top).toBe(90);
     expect(b.right - b.left, "scaled down on a slide with room").toBeGreaterThanOrEqual(470);
     expect(b.bottom - b.top).toBeGreaterThanOrEqual(290);
-    expect(note()).not.toMatch(/beside the last chart|scaled to fit/i);
+    expect(note()).not.toMatch(/beside what is on the slide|scaled to fit/i);
     expect(note()).toBe("Done.");
   }, 60000);
 
@@ -224,6 +224,6 @@ describe("answering the slow-insert question after moving to another slide", () 
     await answer("slow-offer-here");
     expect(live(deck[1])).toBe(0);
     expect(live(deck[0])).toBeGreaterThan(100);
-    expect(note()).toMatch(/Placed beside the last chart|Scaled to fit/);
+    expect(note()).toMatch(/Placed beside what is on the slide|Scaled to fit/);
   }, 60000);
 });

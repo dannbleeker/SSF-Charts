@@ -8,9 +8,9 @@ import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { comboBaseLayout, comboPlan } from "./combo-base";
 import { secondaryAxis } from "./combo-axis";
 import { comboOverlay, drawComboLine } from "./combo-overlay";
-import { clearSegmentLabelsOfMarks, separatePointLabels } from "./line-labels";
+import { clearSegmentLabelsOfMarks, separatePointLabels, separateSidewaysLabels } from "./line-labels";
 import { standingTexts } from "../collide";
-import { applyGutterSpread } from "./combo-names";
+import { applyGutterSpread, settleSidewaysNames } from "./combo-names";
 import type { LayoutResult } from "./column";
 import { pushAll } from "../agg";
 
@@ -99,8 +99,17 @@ export function layoutCombo(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   }
   const overlay = comboOverlay(cfg, style, decor, plan, result, lineToY);
   lines.forEach((s: Series, li) => drawComboLine(overlay, s, li));
+  if (H) {
+    // Sideways, the numbers of close lines stand beside their marks in one row, as a sideways line chart's do.
+    const marks = new Map<string, number>();
+    for (const n of nodes)
+      if (n.kind === "rect" && n.name?.startsWith("combo-marker-"))
+        marks.set(n.name.replace("marker", "label"), n.x + n.w / 2);
+    separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, anchors.plot.x + anchors.plot.w);
+  }
   // The column's own numbers step off the line's marks, so the line's numbers below are placed against where they end up.
-  clearSegmentLabelsOfMarks(nodes, H);
+  clearSegmentLabelsOfMarks(nodes, H, anchors.plot, style.text);
+  if (H) settleSidewaysNames(nodes, cfg.width);
   if (!H) {
     // Upright, the numbers of close lines are kept off one another as a line chart's are: a label hangs
     // `fontSize * 1.65` over its point, and one that cannot be placed clear is drawn where it hung (of a pair still

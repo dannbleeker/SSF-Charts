@@ -147,7 +147,7 @@ you to the pane while the site still served the previous build, which reads as
 Open the pane and check the **build stamp** under the title is the commit you
 mean to test — PowerPoint caches the pane aggressively, and a whole session can
 otherwise go into testing code the host never fetched. Hard-reload if it is
-older. Then tick **Verbose trace** in the Testing section and leave it on.
+older. **Verbose trace** in the Testing section is on by default: leave it on.
 
 **AND THE WAIT CAN NEVER END, which is not the same as slow — met 2026-09-27.**
 `pages.yml` builds `workflow_run.head_sha`, the commit CI actually tested, which
@@ -286,8 +286,8 @@ beginning, never its end.
 | 1 | **Run host self-test.** One click, every routine scenario (below), and the Live steps list names each one as it starts. Chasing one failure? Set **Scenario** to it first — it runs that plus the two inserts it needs, in seconds rather than minutes. Read the verdicts, and if the run does not finish, read the last line. | Nearly everything that used to be tests 1, 2, 3 and 7 of this table. The battery now selects shapes itself (`Slide.setSelectedShapes`, PowerPointApi 1.5), stops its own run, and asks the host to render a slide before and after drawing so it can tell a chart that is *there* from a chart that is *visible*. A verdict of **skipped** is not a failure. |
 | 2a | **Demo deck — file path.** Path → **One file insert** → **Insert demo deck**. ~6 s. | The file half must report **38 of 38 complete** — anything less is a regression. |
 | 2b | **Demo deck — shape path, on a FRESH deck.** Close the deck from 2a without saving, open a new one, then Path → **Shape by shape**. 1–2 minutes. | What the everyday path costs at 38× scale. Some items running short is the *measurement*, not a defect. This is the one thing no battery can stand in for: it is the only test at real scale, and scale is what crashes the tab. |
-| 3 | **Look at the deck.** Scroll the slides the demo run added: 38 charts and elements, a title slide and a results slide. | The judgement a machine does not have. The battery's visibility check answers "did anything render"; it does not answer "is this the right chart, drawn well". Look for charts off the slide edge, overlapping labels, and anything that is visibly not what the gallery shows. |
-| 4 | **One selection round trip, by hand.** Click a chart. The pane says "An SSF chart is selected." Press **Edit it**, change a number, **Update chart**. Drag the chart, then edit it again. | The battery drives the same machinery through `setSelectedShapes`, which is Office.js selecting a shape — not a human clicking one. Those are the same call in theory. This is the check that they are the same in practice, plus the drag-delta round trip (`POWERCHART_ORIGIN`), which needs a real drag and so cannot be scripted at all. |
+| 3 | **Look at the deck.** Scroll the slides the demo run added: a title slide, two contents slides, 35 charts and elements and a results slide. | The judgement a machine does not have. The battery's visibility check answers "did anything render"; it does not answer "is this the right chart, drawn well". Look for charts off the slide edge, overlapping labels, and anything that is visibly not what the gallery shows. |
+| 4 | **One selection round trip, by hand.** Click a chart. The pane says "An SSF chart is selected on the slide." Press **Edit it**, change a number, **Update chart**. Drag the chart, then edit it again. | The battery drives the same machinery through `setSelectedShapes`, which is Office.js selecting a shape — not a human clicking one. Those are the same call in theory. This is the check that they are the same in practice, plus the drag-delta round trip (`POWERCHART_ORIGIN`), which needs a real drag and so cannot be scripted at all. |
 
 **Why 2a and 2b are now two tests on two decks.** They used to be one click —
 *Both, one after the other* — and that click has twice ended in PowerPoint's

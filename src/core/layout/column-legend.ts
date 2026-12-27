@@ -7,7 +7,7 @@ import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { extraLinesHeight, lineCount, textWidth, type SceneNode } from "../scene";
 import { seriesColor } from "../style";
 import { lerpColor } from "../color";
-import { legendSeriesIndexes, legendWrapWalk, seriesLegendLabels } from "./frame";
+import { legendSeriesIndexes, legendWrapWalk, printedSeriesName, seriesLegendLabels } from "./frame";
 
 /** How one series' rectangles are painted, once IBCS notation is applied. */
 export interface MarkPaint {
@@ -92,7 +92,7 @@ export function legendEntriesFor(cfg: ChartConfig, style: ChartStyle, decor: Dec
           const paint = markPaint(style, seriesColor(style, si, s.color), s);
           return [
             {
-              label: s.scenario ? `${s.name} (${s.scenario})` : s.name,
+              label: printedSeriesName(s),
               color: paint.fill,
               stroke: paint.stroke,
               strokeWidth: paint.strokeWidth,

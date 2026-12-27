@@ -278,14 +278,14 @@ function short(text, max = 40) {
 
 /**
  * Text out of the input, made safe to print on a terminal: JSON.stringify escapes U+0000 to U+001F only, so the rest of the C0/C1
- * controls (U+009B is an 8-bit CSI), the line and paragraph separators and the direction marks and overrides are written out as \uXXXX.
+ * controls (U+009B is an 8-bit CSI), the line and paragraph separators, the direction marks and other characters nobody sees are written out as \uXXXX.
  */
 function plain(text) {
   return String(text).replace(
     // The controls are the point of the pattern.
     // eslint-disable-next-line no-control-regex
-    /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
-    (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+    /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u2800\p{Cs}]|(?!\u200c|\u200d|\ufe0e|\ufe0f)[\p{DI}\p{Cf}]/gu,
+    (c) => c.replace(/[^]/g, (u) => "\\u" + u.charCodeAt(0).toString(16).padStart(4, "0")),
   );
 }
 /**
@@ -674,7 +674,7 @@ function sceneFor(cfg, index) {
   const regions = tilemapProblem(cfg);
   if (regions) console.error(`chart ${index + 1}: note: ${regions}`);
   const scene = boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
-  // A chart with no values (an all-zero pie, an empty funnel) draws no mark, only its title and frame: say so, as the pane
+  // A chart with no values (an all-zero pie, a funnel with no stages) draws no mark, only its title and frame: say so, as the pane
   // does ("Nothing was drawn"), rather than write a slide of chrome with no tag that reports success.
   if (scene.nodes.some((n) => n.name === "tilemap-error"))
     throw new Error('nothing was drawn — too few of the categories are codes of one map; check them, or set "map" to "us", "eu", "europe" or "world"');

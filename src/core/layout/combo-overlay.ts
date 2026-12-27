@@ -18,11 +18,20 @@ import {
   bandFontSize,
   markInFrame,
   MIN_LABEL_FS,
+  printedSeriesName,
 } from "./frame";
 import type { LayoutResult } from "./column";
 import type { ComboPlan } from "./combo-base";
 import { lineNumberFormat } from "./combo-axis";
-import { horizontalNameY, legendNamesItAndSomethingIsInTheWay, ownNamePlacer, uprightNameY } from "./combo-names";
+import { lineMeetsBox, MAX_LABELS, MAX_SEPARATED } from "./line-labels";
+import {
+  NAME_FLOOR,
+  stepAsideOfNames,
+  horizontalNameY,
+  legendNamesItAndSomethingIsInTheWay,
+  ownNamePlacer,
+  uprightNameY,
+} from "./combo-names";
 import type { GutterName } from "./column-names";
 import { maxOf, minOf } from "../agg";
 import { FillIndex } from "./combo-fill-index";
@@ -121,7 +130,7 @@ function comboPointText(
     let fmt = lineFmts[li];
     // A Pareto's line is a running share: 99.6% is not "100%" two columns before the last.
     if (cfg.pareto) fmt = { ...fmt, decimals: shareDecimals(v / 100, fmt.decimals === "auto" ? 0 : fmt.decimals) };
-    return pointLabelText(decor, v, lines[li].name, cfg.data.categories[c], fmt) || formatNumber(v, fmt);
+    return pointLabelText(decor, v, printedSeriesName(lines[li]), cfg.data.categories[c], fmt) || formatNumber(v, fmt);
   };
 }
 
@@ -196,7 +205,7 @@ function comboLineScales(
 
 /**
  * Sideways, how big each point label may be given the OTHER SERIES' labels on
- * the same category row. Zero means it is not drawn.
+ * the same category row, on a chart with more lines or labels than are moved apart. Zero means it is not drawn.
  *
  * `pointFs` bounds these by the row pitch, which is the right bound for one
  * label per row and no bound at all for ten. A horizontal combo with ten line
@@ -220,6 +229,8 @@ function comboRowFontSizes(
   const { H, pointFs, toYs, pointText } = ov;
   const blank = lines.map((s) => s.values.map(() => pointFs));
   if (!ov.labelOnAll || pointFs <= 0 || lines.length < 2) return blank;
+  // Sideways they keep their size and are moved apart: `separateSidewaysLabels`.
+  if (H && lines.length <= MAX_SEPARATED && lines.length * nCats <= MAX_LABELS) return blank;
   const out = lines.map((s) => s.values.map(() => 0));
   for (let c = 0; c < nCats; c++) {
     // Every series that labels this category, ordered along the axis their
@@ -464,6 +475,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
   const { cfg, style, plan, H, rowPitch, pointFs, names } = ov;
   const { anchors, nodes } = ov.result;
   const fs = style.fontSize;
+  const shown = printedSeriesName(s);
   // The combo line's own series label, with the gutter fit `seriesLabelNodes`
   // now does for the column one — this is the same node under a different
   // name, and it overflowed the same way.
@@ -484,9 +496,14 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
   // stayed at the chart font and was drawn across the column series labels
   // that share the same margin — two names for two different series, on top
   // of each other.
-  const lw = H ? 80 : gutter >= MIN_LABEL_FS * 3 ? gutter : Math.max(fs * 3.4, gutter);
+  // Sideways the name has the plot to itself between two rows, so it is as wide as it needs, up to half the chart.
+  const lw = H
+    ? Math.max(80, Math.min(cfg.width / 2, textWidth(shown, fs) + 4))
+    : gutter >= MIN_LABEL_FS * 3
+      ? gutter
+      : Math.max(fs * 3.4, gutter);
   const lx = H
-    ? Math.max(0, Math.min(end.x - 40, cfg.width - 80))
+    ? Math.max(0, Math.min(end.x - lw / 2, cfg.width - lw))
     : Math.max(0, Math.min(anchors.plot.x + anchors.plot.w + 4, cfg.width - lw));
   // Sideways this name sits ON the plot beside the line's last point, and it
   // was the one label there still drawn at the full chart font: at 18pt on a
@@ -512,7 +529,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
   // no position for it, so no size for it either.
   const nameFs = H ? bandFontSize(fs, Math.max(0, rowPitch - pointFs * 1.4), 1.05) : fs;
   let lf = nameFs;
-  while (lf > MIN_LABEL_FS && textWidth(s.name, lf) > lw) lf = Math.max(MIN_LABEL_FS, lf - 0.5);
+  while (lf > MIN_LABEL_FS && textWidth(shown, lf) > lw) lf = Math.max(MIN_LABEL_FS, lf - 0.5);
   let nameY = H
     ? horizontalNameY(end.y, nameFs, cfg.height, rowPitch)
     : uprightNameY(end.y, fs, cfg.height, titleInkBottom(cfg, style));
@@ -537,7 +554,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
    * collected".
    */
   const extra: GutterName = {
-    name: s.scenario ? `${s.name} (${s.scenario})` : s.name,
+    name: shown,
     color,
     y: end.y,
     nodeName: `combo-series-label-${li}`,
@@ -547,8 +564,8 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
     return;
   }
   if (!H && anchors.seriesLabelAnchors) ov.spareExtras.push(extra);
-  /** The name at `y`, drawn at size `f`. */
-  const emitName = (y: number, f: number) => {
+  /** The name at `y`, drawn at size `f`; false where another line's name leaves it no place there. */
+  const emitName = (y: number, f: number, onBars = false): boolean => {
     const nameNode: TextNode = {
       kind: "text",
       x: lx,
@@ -563,15 +580,18 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
       y,
       w: lw,
       h: nameFs * 1.4,
-      text: clipToWidth(s.name, f, lw),
+      text: clipToWidth(shown, f, lw),
       fontSize: f,
       color: style.text,
       align: H ? "center" : "left",
       valign: "middle",
       name: `combo-series-label-${li}`,
     };
+    if (H && !stepAsideOfNames(nameNode, nodes, end.x, cfg, (rowPitch - pointFs * 1.4 - f * 1.25) / 2, onBars))
+      return false;
     nodes.push(nameNode);
     if (!H) names.book(nameNode, end.y, li);
+    return true;
   };
   /**
    * UPRIGHT, WHERE THE NAME DRAWS ITSELF, IT STANDS WHERE NOTHING ELSE DOES.
@@ -582,7 +602,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
    */
   if (!H && nameY != null) {
     const natural = nameY;
-    const stands = (from: number, to: number) => names.slot(natural, end.y, li, s.name, from, to, lx, lw);
+    const stands = (from: number, to: number) => names.slot(natural, end.y, li, shown, from, to, lx, lw);
     nameY = stands(lf, lf)?.y ?? null;
     if (nameY == null)
       ov.homeless.push(() => {
@@ -620,7 +640,12 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
    * once.
    */
   const nameBox = { x: lx, y: nameY ?? 0, w: lw, h: nameFs * 1.4 };
-  if (nameFs > 0 && nameY != null && !legendNamesItAndSomethingIsInTheWay(nodes, s.name, nameBox)) emitName(nameY, lf);
+  if (nameFs <= 0 || nameY == null || legendNamesItAndSomethingIsInTheWay(nodes, shown, nameBox)) return;
+  // Smaller where it has no place at its size, and over a bar's edge only where it has none at any.
+  const step = Math.max(1, lf / 24);
+  const least = plan.lines.length <= MAX_SEPARATED ? NAME_FLOOR : lf;
+  for (let f = lf; f === lf || f >= least; f -= step) if (emitName(nameY, f)) return;
+  emitName(nameY, lf, true);
 }
 
 /** Draws line (or marker series) `li` over the base chart: its segments, markers, point labels and name. */
@@ -681,11 +706,36 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
     // is the same "no room" answer the label placers give elsewhere — drawn
     // anyway it would be a zero-size font, which OOXML rejects.
     const label = inkOverFill(comboPointLabel(ov, li, c, v, pt, r, neighbourFs), fills);
-    if (label) nodes.push(label);
+    if (label) {
+      const after = s.values[c + 1];
+      const next = after != null && c + 1 < anchors.categoryX.length ? pointAt(toY(after), c + 1) : null;
+      if (!H && !markersOnly && plan.lines.length === 1) underItsDip(label, pt, [prev, next], anchors.columnTop[c]);
+      nodes.push(label);
+    }
     prev = pt;
     last = pt;
   }
   if (decor.seriesLabels && last != null) comboLineName(ov, s, li, last, color);
+}
+
+/**
+ * At a dip both arms of the line run through a wide number over the point. It goes under the point, as on a line chart, where
+ * the column (its top at `columnTop`) leaves room for it and for the column's own total.
+ */
+function underItsDip(
+  label: TextNode,
+  pt: { x: number; y: number },
+  arms: ({ x: number; y: number } | null)[],
+  columnTop: number,
+): void {
+  const ends = arms.filter((p) => p != null);
+  if (!ends.length || ends.some((p) => p.y > pt.y)) return;
+  const ink = tightBox(label);
+  const core = { x: ink.x + 1, y: ink.y, w: ink.w - 2, h: ink.h * 0.8 };
+  if (!ends.some((p) => lineMeetsBox({ x1: pt.x, y1: pt.y, x2: p.x, y2: p.y }, core))) return;
+  const top = pt.y + label.fontSize * 0.3;
+  if (top + ink.h + label.fontSize * 1.6 > columnTop) return;
+  label.y += top - ink.y;
 }
 
 /**

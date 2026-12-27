@@ -167,6 +167,9 @@ correctness.
 **40. Crowded slides.** A chart on a new slide goes in as a file, in under a second. On a slide with content it is drawn shape by shape, and every
 shape already there makes the next batch slower. The pane offers the chart a slide of its own instead. The cost itself is not removed.
 
+**46. Combos in Same scale.** Combo, Pareto, violin and candlestick charts take no part: the run sets the axis of the kinds whose range it can
+work out from the columns alone, and says how many it left. Recommended, if someone asks for it: combos whose lines share the columns' axis first.
+
 **45. English built outside the catalogue.** `scanGap` in `src/render/deck-scan.ts`, and the error texts of `src/render`, reach a pane note as
 finished English. It matters only when the pane gets a second language, and is best done then, all at once.
 
@@ -238,6 +241,8 @@ domain (item 43). Deferred until after launch.
 - **Pictograms with icon libraries.** Waffle covers the need.
 - **Histogram as a kind.** It is `clustered` with `gapWidth: 0`. Only sorting raw samples into bins is missing.
 - **Choropleth maps, 3D charts and drill-down.** Out of scope, see `CLAUDE.md`.
+- **A read-only permission for the Excel companion.** It only reads, but Office needs `ReadWriteDocument` for the Excel API it reads with.
+- **GitHub's own workflow actions pinned by commit.** They are pinned by version tag; a third party's action is pinned by commit.
 - **Population pyramid, dot chart and radar markers.** Already there: `butterfly`, `decorations.barStyle: "dot"`, and radar's own markers.
 
 ## 3. Findings from the round archive

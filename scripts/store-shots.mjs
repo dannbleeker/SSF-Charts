@@ -55,7 +55,7 @@ export const SHOT_WIDTH = 1366;
  * first impression and placeholder text reads as unfinished.
  */
 export const SHOTS = [
-  { file: "01-waterfall.png", kind: "waterfall", title: "Revenue bridge FY25", w: 780, h: 420 },
+  { file: "01-waterfall.png", kind: "waterfall", title: "Revenue bridge FY24", w: 780, h: 420 },
   { file: "02-stacked.png", kind: "stacked", title: "Revenue by segment", w: 780, h: 420 },
 ];
 

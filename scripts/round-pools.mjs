@@ -1730,7 +1730,9 @@ export function poolBatchSpanVsGroup(logs) {
  * and should be left alone.
  */
 export function poolStarvedQuestions(logs) {
-  const NEVER = /^no-scratch/;
+  // The words of `NEVER_ASKED` in `host-baseline.mjs`, which a test holds this to: this file imports nothing.
+  const NEVER = /^(no-scratch-slide|no-scratch-shape|no-named-slide|not-asked)$/;
+  const rowsOf = (answers) => (Array.isArray(answers) ? answers.filter((a) => a && typeof a === "object") : []);
   // EVERY WAY THE HOST DECLINES, not just the one word.
   //
   // This was `/^unreadable/`, and everything else counted as an ANSWER — so a
@@ -1765,12 +1767,12 @@ export function poolStarvedQuestions(logs) {
   // the host died mid-probe, which would read a live question as retired; three
   // non-empty sheets is enough that a genuinely live probe appears in one, and
   // few enough that a retirement shows up within a round or two of landing.
-  const recent = logs.filter((l) => (l?.hostAnswers?.answers ?? []).length).slice(-3);
-  const live = new Set(recent.flatMap((l) => (l.hostAnswers.answers ?? []).map((a) => a?.id)));
+  const recent = logs.filter((l) => rowsOf(l?.hostAnswers?.answers).length).slice(-3);
+  const live = new Set(recent.flatMap((l) => rowsOf(l.hostAnswers.answers).map((a) => a.id)));
   const seen = new Map();
   for (const log of logs) {
-    for (const a of log?.hostAnswers?.answers ?? []) {
-      if (!a?.id) continue;
+    for (const a of rowsOf(log?.hostAnswers?.answers)) {
+      if (!a.id) continue;
       const v = a.answer == null ? "(none)" : String(a.answer);
       const t = seen.get(a.id) ?? { rounds: 0, never: 0, unanswerable: 0, answered: 0, last: "" };
       t.rounds++;
@@ -2455,7 +2457,9 @@ export function poolDrawCostCurve(logs) {
  * with `git log --reverse --oneline -S "REREAD_ATTEMPTS = 2" -- src/render/powerpoint.ts`
  * if the constant ever stops matching a round in the archive, and take the
  * FIRST line: the build of 2026-12-15 that raised the constant to 3 removed it,
- * and `-S` lists a removal as readily as an addition.
+ * and `-S` lists a removal as readily as an addition. The history has been
+ * rewritten since: git shows that commit under another name, and this is the
+ * name the archived rounds carry.
  */
 export const SECOND_ASK_BUILD = "2912802";
 

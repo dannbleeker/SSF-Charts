@@ -69,9 +69,32 @@ describe("Explode", () => {
     expect(said).toMatch(/1 other old shape could not be identified and was left on the slide/);
   });
 
+  it("keeps what was left in the note when Auto-update changes what edits do", async () => {
+    await explode({ ...target, leftKept: 1 });
+    const auto = $("auto-update") as HTMLInputElement;
+    const before = noteText();
+    auto.checked = !auto.checked;
+    auto.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(noteText()).not.toBe(before);
+    expect(noteText()).toMatch(/^Exploded to native shapes.*1 other old shape could not be identified/);
+  });
+
   it("stays plain when nothing was left", async () => {
     const said = await explode({ ...target });
     expect(said).toMatch(/Exploded to native shapes/);
     expect(said).not.toMatch(/loose|identified/);
+  });
+
+  it("a sentence added while nothing settled is showing is the note, on an open strip", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { note, appendToNote, noteIsBusy } = await import("../src/taskpane/status");
+    for (const before of ["", "busy"] as const) {
+      note(before && "Working…", before || "none");
+      appendToNote("A blank slide was left.", "err");
+      expect(noteText()).toBe("A blank slide was left.");
+      expect($("status-strip").hasAttribute("hidden")).toBe(false);
+      expect(noteIsBusy()).toBe(false);
+    }
   });
 });

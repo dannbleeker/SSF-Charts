@@ -454,7 +454,7 @@ if (invokedDirectly) {
   try {
     deck = await readDeck(path);
   } catch (err) {
-    console.error(`could not read ${path}: ${err?.message ?? err}`);
+    console.error(`could not read ${path}: ${oneLine(String(err?.message ?? err))}`);
     process.exit(2);
   }
   const faults = faultsIn(deck);

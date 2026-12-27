@@ -911,6 +911,19 @@ describe("triage — logs that are not inserts", () => {
     expect(b.singleGrouped).toBe(1);
   });
 
+  it("knows every word for a question that was never put", async () => {
+    // @ts-expect-error — plain .mjs tool, no types.
+    const { NEVER_ASKED } = await import("../scripts/host-baseline.mjs");
+    for (const word of NEVER_ASKED as Set<string>) {
+      const logs = [1, 2, 3].map(() => ({ hostAnswers: { answers: [{ id: "q", answer: word }] } }));
+      expect(
+        (poolStarvedQuestions(logs) as { id: string }[]).map((d) => d.id),
+        word,
+      ).toEqual(["q"]);
+    }
+    for (const answers of [{ a: 1 }, "abc"]) expect(poolStarvedQuestions([{ hostAnswers: { answers } }])).toEqual([]);
+  });
+
   it("names the questions that have never once answered, and splits them by whose fault it is", () => {
     // SIX QUESTIONS WERE 0-FOR-41 and nothing said so. The per-round report
     // names what was "never put" in THAT round, so a permanently dead question
@@ -4845,6 +4858,10 @@ describe("the sheet reports pass 1, so pass 1 gets checked", () => {
   it("names a question whose first answer is not like its later ones", async () => {
     // @ts-expect-error - plain .mjs tool, no types.
     const { passPositionBias } = await import("../scripts/triage.mjs");
+    const holed = [{ hostAnswers: { answers: [null, { id: "q", samples: [null, { answer: "yes", pass: 1 }] }] } }];
+    expect(() => passPositionBias(holed)).not.toThrow();
+    for (const answers of [{ a: 1 }, "abc", [{ id: "q", samples: "abc" }]])
+      expect(() => passPositionBias([{ hostAnswers: { answers } }])).not.toThrow();
     // `record` keeps the FIRST real answer, so the sheet's headline is a COLD
     // answer. If cold differs, every archived answer inherits that — measured
     // at up to 19 points on 2026-08-25.

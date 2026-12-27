@@ -67,7 +67,7 @@ describe("an Insert whose pane is edited while the slow-insert question is open"
     expect(JSON.stringify(tagged[0])).not.toContain("Edited");
     const n = $("host-note");
     // The placement sentence the insert had of its own comes first, the clause last.
-    expect(n.textContent).toMatch(/^Placed beside the last chart/);
+    expect(n.textContent).toMatch(/^Placed beside what is on the slide/);
     expect(n.textContent?.endsWith(CLAUSE)).toBe(true);
     expect(n.className).toMatch(/status-ok/);
   }, 60000);
@@ -102,7 +102,7 @@ describe("an Insert whose pane is edited while the slow-insert question is open"
     await idle();
     expect(taggedConfigs(deck[0])).toHaveLength(1);
     expect($("host-note").textContent).not.toContain(CLAUSE);
-    expect($("host-note").textContent).toMatch(/^Placed beside the last chart/);
+    expect($("host-note").textContent).toMatch(/^Placed beside what is on the slide/);
   }, 60000);
 
   it("adds nothing to an insert that asked no question, whatever the pane holds when it ends", async () => {

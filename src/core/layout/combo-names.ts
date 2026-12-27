@@ -4,12 +4,12 @@
  * `column.ts`; `layoutCombo` is the only caller.
  */
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors } from "../types";
-import { textWidth, type SceneNode, type TextNode } from "../scene";
+import { textWidth, type LineNode, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { MAX_NUDGE_TRAVEL, nearestClearCentre, resolveLabelCollisions, tightBox } from "../collide";
+import { type Box, MAX_NUDGE_TRAVEL, nearestClearCentre, resolveLabelCollisions, tightBox } from "../collide";
 import { footnoteH, nameGutter, titleInkBottom } from "./frame";
 import { seriesLabelNodes, type GutterName } from "./column-names";
-import { lineMeetsBox } from "./line-labels";
+import { lineMeetsBox, MAX_SEPARATED } from "./line-labels";
 import { maxOf, minOf, pushAll } from "../agg";
 
 /**
@@ -325,4 +325,114 @@ export function applyGutterSpread(
       nodes.splice(i, 1);
   }
   return true;
+}
+
+/** The size a sideways line's name is made no smaller than to find a place of its own. */
+export const NAME_FLOOR = 6;
+
+/**
+ * A sideways line's name that a line runs through, or that lies on another text (a bar's number, a row's total, a category), goes
+ * along its row to the nearest place clear of both, a quarter smaller at most. Where there is none it goes clear of the texts, a line
+ * across it or not, at whatever size that takes, and it keeps the smallest size where there is no place at all.
+ */
+export function settleSidewaysNames(nodes: readonly SceneNode[], canvasW: number): void {
+  const lines = nodes.filter((n): n is LineNode => n.kind === "line" && /^combo-line-/.test(n.name ?? ""));
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  const names = texts.filter((n) => /^combo-series-label-/.test(n.name ?? ""));
+  if (names.length > MAX_SEPARATED) return;
+  const boxes = new Map(texts.map((t) => [t, tightBox(t)]));
+  for (const name of names) {
+    const row = boxes.get(name)!;
+    const across = lines.filter((l) => lineMeetsBox(l, { ...row, x: 0, w: canvasW }));
+    const others: Box[] = [];
+    boxes.forEach((o, t) => {
+      if (t !== name && row.y < o.y + o.h && row.y + row.h > o.y) others.push(o);
+    });
+    const step = Math.max(1, name.fontSize / 24);
+    const full = name.fontSize;
+    const least = Math.min(NAME_FLOOR, full);
+    const placed = [
+      { strokes: across, floor: Math.max(least, full * 0.75) },
+      { strokes: [], floor: least },
+    ].some(({ strokes, floor }) => {
+      for (let size = full; size >= floor; size -= step) {
+        const box = tightBox({ ...name, fontSize: size });
+        const x = placeInRow(box, strokes, others, size, canvasW);
+        if (x === undefined) continue;
+        name.fontSize = size;
+        name.x += x - box.x;
+        return true;
+      }
+      return false;
+    });
+    if (!placed) name.fontSize = least;
+    boxes.set(name, tightBox(name));
+  }
+}
+
+/** Where `box` stands clear along its row, at home if it does there and near it otherwise. */
+function placeInRow(box: Box, lines: LineNode[], texts: Box[], size: number, canvasW: number): number | undefined {
+  const apart = size * 0.8;
+  const inRow = (o: Box) => box.y < o.y + o.h && box.y + box.h > o.y;
+  const clear = (x: number, pad: number) =>
+    x >= 0 &&
+    x + box.w <= canvasW &&
+    !lines.some((l) => lineMeetsBox(l, { ...box, x })) &&
+    !texts.some((o) => inRow(o) && x < o.x + o.w + pad && x + box.w + pad > o.x);
+  if (clear(box.x, 0)) return box.x;
+  const spots = texts.filter(inRow).flatMap((o) => [o.x - apart - box.w - 0.01, o.x + o.w + apart + 0.01]);
+  for (const l of lines) {
+    // The part of the line inside the name's own height.
+    const at = (y: number) => {
+      const t = l.y1 === l.y2 ? 0 : Math.min(1, Math.max(0, (y - l.y1) / (l.y2 - l.y1)));
+      return l.x1 + (l.x2 - l.x1) * t;
+    };
+    const [a, b] = [at(box.y), at(box.y + box.h)];
+    spots.push(Math.min(a, b) - 3 - box.w, Math.max(a, b) + 3);
+  }
+  return spots
+    .filter((x) => Math.abs(x - box.x) <= box.w / 2 + size * 3 && clear(x, apart))
+    .sort((a, b) => Math.abs(a - box.x) - Math.abs(b - box.x))[0];
+}
+
+/**
+ * A sideways line's name that would land on another line's goes beside it, on the side its own line ends, or else a line
+ * higher or lower in the clear air between the rows (`reach` each way), off the bars unless `onBars`. False where there is no such place.
+ */
+export function stepAsideOfNames(
+  name: TextNode,
+  nodes: readonly SceneNode[],
+  endX: number,
+  canvas: { width: number; height: number },
+  reach: number,
+  onBars: boolean,
+): boolean {
+  const names = nodes.filter((n): n is TextNode => n.kind === "text" && /^combo-series-label-/.test(n.name ?? ""));
+  const box = tightBox(name);
+  let x = box.x;
+  const met = () =>
+    names.map(tightBox).find((o) => x < o.x + o.w && x + box.w > o.x && box.y < o.y + o.h && box.y + box.h > o.y);
+  for (let i = 0, o = met(); o && i <= names.length; i++, o = met())
+    x = endX < o.x + o.w / 2 ? o.x - 6 - box.w : o.x + o.w + 6;
+  if (x >= 0 && x + box.w <= canvas.width && !met()) {
+    name.x += x - box.x;
+    return true;
+  }
+  const taken: Box[] = [];
+  for (const n of nodes) {
+    if (n.kind === "text" && n.text) taken.push(tightBox(n));
+    else if (!onBars && n.kind === "rect" && /^(bar|seg)-/.test(n.name ?? "")) taken.push(n);
+  }
+  const free = (y: number) =>
+    y >= 0 &&
+    y + box.h <= canvas.height &&
+    !taken.some((o) => box.x < o.x + o.w && box.x + box.w > o.x && y < o.y + o.h && y + box.h > o.y);
+  const step = box.h + 1;
+  for (let d = step; d <= reach; d += step)
+    for (const dy of [-d, d])
+      if (free(box.y + dy)) {
+        name.y += dy;
+        return true;
+      }
+  return false;
 }

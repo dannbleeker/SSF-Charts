@@ -83,7 +83,7 @@ const sameSlide = (a: string, b: string): boolean => a.split("#")[0] === b.split
  * nothing to say about neighbours.
  *
  * The plan made on the crowded slide is no use there. It had the chart scaled into that slide's free corner and
- * `moved: "beside"`, so a chart on its new blank slide came out shrunk and the note said "Placed beside the last chart
+ * `moved: "beside"`, so a chart on its new blank slide came out shrunk and the note said "Placed beside what is on the slide
  * and scaled to fit". Worked out for the empty slide the answer is the ordinary one: full size, at the origin.
  */
 export async function planOnOwnSlide(

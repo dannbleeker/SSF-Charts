@@ -83,8 +83,10 @@ export interface Placement {
   shrunk: boolean;
   /**
    * Which way the chart had to move to find room. `"none"` means it landed on
-   * the requested origin. Surfaced so the pane can say what it did — a chart
-   * that quietly appears beside the last one is a surprise worth one sentence.
+   * the requested origin, or clear of everything at the fallback, and
+   * `"cascade"` that it is over something. Surfaced so the pane can say what it
+   * did — a chart that quietly appears beside the last one is a surprise worth
+   * one sentence.
    */
   moved: "none" | "beside" | "below" | "elsewhere" | "cascade";
 }
@@ -168,6 +170,10 @@ function placeBelow(
   if (origin.left + fitted.width > slide.width - MARGIN) return null;
   return { left: origin.left, top, ...fitted, moved: top === origin.top ? "none" : "below" };
 }
+
+/** Where a thing of `size` starts on one side of the slide so that it does not hang off: up or left to the margin, past it only where that keeps it on. */
+export const startOnSlide = (start: number, size: number, side: number): number =>
+  Math.min(start, Math.max(0, Math.min(MARGIN, side - size), side - MARGIN - size));
 
 const area = (p: Placement) => p.width * p.height;
 
@@ -276,7 +282,17 @@ export function placeChart(
     (slide.width - MARGIN - fallback.left) / size.width,
     (slide.height - MARGIN - fallback.top) / size.height,
   );
-  if (opts.fullSize || !(scale > 0 && scale < 1)) return { ...fallback, ...size, shrunk: false, moved: "cascade" };
-  const [width, height] = [Math.round(size.width * scale), Math.round(size.height * scale)];
-  return { ...fallback, width, height, shrunk: true, moved: "cascade" };
+  const shrunk = !opts.fullSize && scale > 0 && scale < 1;
+  const [width, height] = shrunk
+    ? [Math.round(size.width * scale), Math.round(size.height * scale)]
+    : [size.width, size.height];
+  // What cannot be scaled is pulled onto the slide instead, and judged where it then stands.
+  const at = opts.fullSize
+    ? {
+        left: startOnSlide(fallback.left, width, slide.width),
+        top: startOnSlide(fallback.top, height, slide.height),
+      }
+    : fallback;
+  const over = occupied.some((r) => overlaps({ ...at, width, height }, r));
+  return { ...at, width, height, shrunk, moved: over ? "cascade" : "none" };
 }

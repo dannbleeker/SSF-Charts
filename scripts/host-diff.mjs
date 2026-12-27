@@ -23,6 +23,7 @@
  */
 import { readFileSync } from "fs";
 import {
+  answersAny,
   FAKE_BASELINE,
   KNOWN_DIVERGENCES,
   PENDING_QUESTIONS,
@@ -36,7 +37,7 @@ import {
   pendingAlreadyAnswered,
 } from "./host-baseline.mjs";
 import { isMain } from "./is-main.mjs";
-import { oneLine, readArgs } from "./cli-args.mjs";
+import { oneLine, parseOneLine, readArgs } from "./cli-args.mjs";
 
 // Re-exported so the tables have ONE home and every existing importer keeps
 // working: two copies of this data is how a claim quietly stops matching its
@@ -65,8 +66,8 @@ if (isMain(import.meta.url, process.argv[1])) {
   });
   let realSheet, fakeSheet;
   try {
-    realSheet = JSON.parse(readFileSync(realPath, "utf8"));
-    fakeSheet = fakePath ? JSON.parse(readFileSync(fakePath, "utf8")) : FAKE_BASELINE;
+    realSheet = parseOneLine(readFileSync(realPath, "utf8"));
+    fakeSheet = fakePath ? parseOneLine(readFileSync(fakePath, "utf8")) : FAKE_BASELINE;
   } catch (err) {
     console.error(`could not read the answer sheets: ${oneLine(err.message)}`);
     process.exit(2);
@@ -87,7 +88,7 @@ if (isMain(import.meta.url, process.argv[1])) {
   //
   // The honest test is not the shape of the file, it is whether it answered
   // anything: a sheet with no answers in this vocabulary is not a sheet.
-  if (!Object.keys(real).length) {
+  if (!answersAny(real)) {
     console.error("that file answers no host questions — is it an answer sheet, or did the probe never run?");
     process.exit(2);
   }

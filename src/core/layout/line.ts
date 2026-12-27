@@ -23,6 +23,7 @@ import {
   type Frame,
   type ValueScale,
   nameGutter,
+  printedSeriesName,
 } from "./frame";
 import { horizontalChrome, namesWithoutMark, seriesLabelNodes, type LayoutResult } from "./column";
 import { columnHasData } from "./totals";
@@ -158,7 +159,7 @@ function uprightPointLabel(
       y: Math.max(0, pt.y - fs * 1.65),
       w: 60,
       h: fs * 1.4,
-      text: pointLabelText(decor, v, s.name, p.categories[c], p.fmt),
+      text: pointLabelText(decor, v, printedSeriesName(s), p.categories[c], p.fmt),
       fontSize: fs,
       bold: !!cellColor,
       color: cellColor ?? style.text,
@@ -177,7 +178,7 @@ function lineFrame(
   shape: ReturnType<typeof lineShape>,
   scaleOf: (frame: Frame) => ValueScale,
 ): Frame {
-  const names = decor.seriesLabels ? shape.data.series.map((s) => s.name) : [];
+  const names = decor.seriesLabels ? shape.data.series.map(printedSeriesName) : [];
   const { frame } = computeFrame(cfg, style, decor, names, scaleOf);
   if (shape.area || !decor.segmentLabels) return frame;
   const short = style.fontSize * 1.65 - scaleOf(frame).toY(shape.dataMax);
@@ -771,7 +772,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
         // `labelContent` is read here as it is upright: this emitter printed
         // `formatNumber(v)` whatever the pane's "Label content" said, so
         // rotating a chart silently discarded the setting.
-        const text = pointLabelText(decor, v, s.name, data.categories[c], fmt);
+        const text = pointLabelText(decor, v, printedSeriesName(s), data.categories[c], fmt);
         const name = `label-${si}-${c}`;
         pointMarks.set(name, pt.x);
         return {

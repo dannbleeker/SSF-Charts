@@ -84,8 +84,9 @@ let shownBusy = false;
 /** How many notes have been written, so a caller can tell that something was said while it ran. */
 let notesWritten = 0;
 export const noteStamp = (): number => notesWritten;
-/** The note showing when it is a settled error, in the source text `dropNote` compares with; else undefined. */
-export const standingError = (): string | undefined => (shownStatus === "err" && !shownBusy ? shownText : undefined);
+/** The note showing when it is a settled error, in the source text `dropNote` compares with; else undefined, as for a standing note with an error added. */
+export const standingError = (): string | undefined =>
+  shownStatus === "err" && !shownBusy && !added ? shownText : undefined;
 let shownStatus: "ok" | "err" | "busy" | "none" = "none";
 
 /** What `loadChartFromSelection` calls its read: the banner makes it in the background and an action makes it to proceed. */
@@ -111,7 +112,7 @@ export function noteLateAnswer(msg = ""): void {
   if (!actionOutcome || shownStatus !== "err" || shownBusy || msg.startsWith(SELECTION_READ)) return;
   const said = t("PowerPoint answered late, after the pane had stopped waiting. Check the slide before trying again.");
   // Several calls can come back late; one sentence covers them.
-  if (!shownText.includes(said)) appendToNote(said, "err");
+  if (!hostNote.textContent?.includes(said)) appendToNote(said, "err");
 }
 
 let testRunRecording: () => boolean = () => false;
@@ -161,14 +162,20 @@ export function swapStandingNote(): void {
     const now = inPlaceNote(of);
     const other =
       of === "loaded" ? [CHART_LOADED_NOTE, CHART_LOADED_MANUAL_NOTE] : [EXPLODED_IN_PLACE_NOTE, EXPLODED_MANUAL_NOTE];
-    if (shownText !== now && other.includes(shownText)) note(now, shownStatus === "err" ? "err" : "ok");
+    if (shownText !== now && other.includes(shownText)) restate(now);
   }
 }
 /** The four texts that say what an edit does to the chart on the slide: one list for the swap and for the drop. */
 const STANDING_NOTES = [CHART_LOADED_NOTE, CHART_LOADED_MANUAL_NOTE, EXPLODED_IN_PLACE_NOTE, EXPLODED_MANUAL_NOTE];
 /** The loaded and exploded notes end with the target they described (a gallery pick, a template, an import, Insert as new), whichever was showing. */
 export function dropChartLoadedNote(): void {
-  for (const text of STANDING_NOTES) dropNote(text);
+  if (STANDING_NOTES.includes(shownText)) restate("");
+}
+/** Put `text` in the place of a standing note, before whatever was added to it. */
+function restate(text: string): void {
+  const [status, rest] = [shownStatus === "err" ? "err" : "ok", added] as const;
+  note(text || rest, status);
+  if (text && rest) appendToNote(rest, status);
 }
 /**
  * What an Update or Explode says when the shape under its target is there and holds no chart settings (a chart whose settings
@@ -177,6 +184,8 @@ export function dropChartLoadedNote(): void {
 export const CHART_SETTINGS_GONE =
   "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.";
 let shownText = "";
+/** What was added to one of the STANDING_NOTES: it stays when the note is swapped or dropped, for it is still true. */
+let added = "";
 let clearOnEdit = false;
 /** Stop was pressed and the run has not ended: a busy note says so, whoever writes it. A settled note ends it (see `note`). */
 let stopping = false;
@@ -225,6 +234,7 @@ export function note(
 ) {
   notesWritten++;
   shownText = text;
+  added = "";
   shownBusy = status === "busy";
   shownStatus = status;
   clearOnEdit = false;
@@ -274,13 +284,16 @@ export function note(
  * landed after the work was done). `sentence` is already in the pane's language, as `stopNote` returns it.
  */
 export function appendToNote(sentence: string, status: "ok" | "err"): void {
+  // Nothing settled is showing: the sentence is the note, with the strip open and the progress bar put away.
+  if (shownBusy || !shownText) return note(sentence, status);
   notesWritten++;
   hostNote.textContent = `${hostNote.textContent ?? ""} ${sentence}`.trim();
   hostNote.className = `hint status-${status}`;
   shownBusy = false;
   shownStatus = status;
   // No longer the English source text `dropNote` compares with, and no longer only about the input.
-  shownText = hostNote.textContent;
+  if (STANDING_NOTES.includes(shownText)) added = `${added} ${sentence}`.trim();
+  else shownText = hostNote.textContent;
   clearOnEdit = false;
 }
 

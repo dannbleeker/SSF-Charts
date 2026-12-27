@@ -56,7 +56,7 @@
 
 import { readFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { oneLine, readArgs } from "./cli-args.mjs";
 
 /**
  * The first stack frame that lands in this repo rather than in a dependency.
@@ -65,10 +65,13 @@ import { readArgs } from "./cli-args.mjs";
  * test. Returns "" when no frame qualifies rather than guessing.
  */
 export function repoFrame(stack) {
-  for (const line of String(stack ?? "").split("\n")) {
+  for (const line of String(stack ?? "").split("\n", 200)) {
     if (line.includes("node_modules")) continue;
-    const m = line.match(/([A-Za-z]:\/|\/)?[\w./\\-]*\/((?:test|src|scripts)\/[\w./\\-]+:\d+:\d+)/);
-    if (m) return m[2];
+    // Cut, and in two steps: a frame is short, and one match for it all took minutes on long lines of slashes.
+    for (const [path] of line.slice(0, 1000).matchAll(/[\w./\\-]+:\d+:\d+/g)) {
+      const m = path.match(/^.*\/((?:test|src|scripts)\/.+)$/);
+      if (m) return m[1];
+    }
   }
   return "";
 }
@@ -122,7 +125,7 @@ function main(argv) {
     return;
   }
   console.error(`  ${red.length} test(s) red in EVERY run:`);
-  for (const r of red) console.error(`    ${r.name}${r.where ? `\n        ${r.where}` : ""}`);
+  for (const r of red) console.error(`    ${oneLine(r.name)}${r.where ? `\n        ${r.where}` : ""}`);
   console.error("");
   console.error("  The json reporter does not carry WHY — vitest writes a STACK_TRACE_ERROR");
   console.error("  placeholder. Scroll up to the default reporter's output in the same log, or");

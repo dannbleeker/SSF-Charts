@@ -272,7 +272,6 @@ describe("r1-6: a sideways line chart keeps the label of the point at the edge, 
     const marker = nodesOf(scene, "marker-0-1")[0] as RectNode;
     const label = nodesOf(scene, "label-0-1")[0] as TextNode | undefined;
     expect(label, "the label of the maximum was dropped").toBeDefined();
-    expect(label!.align).toBe("right");
     expect(inkOf(label!).x1).toBeLessThan(marker.x);
   });
 
@@ -295,7 +294,8 @@ describe("r1-6: a sideways line chart keeps the label of the point at the edge, 
 
   // CONTROLS
   it("control: a label with room on the right stays where it was, to the right of its point", () => {
-    const scene = buildChart(sideways([12, 18]));
+    // Close values: the line runs almost straight down, clear of both labels.
+    const scene = buildChart(sideways([17.5, 18]));
     for (const n of nodesOf(scene, "label-0-").filter((x): x is TextNode => x.kind === "text")) {
       const marker = nodesOf(scene, n.name!.replace("label", "marker"))[0] as RectNode;
       expect(n.align, n.name).toBe("left");
@@ -316,7 +316,8 @@ describe("r1-6: a sideways line chart keeps the label of the point at the edge, 
         .filter((n): n is TextNode => n.kind === "text")
         .map((n) => [n.x, n.y, n.align]);
     expect(placed(withTotals)).toEqual(placed(plain));
-    expect((nodesOf(withTotals, "label-0-1")[0] as TextNode).align).toBe("right");
+    const [label] = nodesOf(withTotals, "label-0-1") as TextNode[];
+    expect(inkOf(label).x1).toBeLessThan((nodesOf(withTotals, "marker-0-1")[0] as RectNode).x);
   });
 });
 

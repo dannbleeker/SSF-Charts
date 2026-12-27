@@ -156,6 +156,9 @@ describe("pickKeyCorner and keyOverlap", () => {
   });
 
   it("counts a trendline, a text box and a number's box", () => {
+    // A long line through a small number, between any two of a handful of points along it.
+    const number = { circles: [], numbers: [{ x: 93, y: 40, w: 17, h: 14 }] };
+    expect(keyOverlap(number, { ...none, segments: [{ x1: 0, y1: 0, x2: 480, y2: 240 }] })).toBeGreaterThan(0);
     expect(keyOverlap(key(100, 20), { ...none, segments: [{ x1: 80, y1: 20, x2: 140, y2: 20 }] })).toBeGreaterThan(0);
     expect(keyOverlap(key(100, 20), { ...none, boxes: [{ x: 95, y: 20, w: 30, h: 10 }] })).toBeGreaterThan(0);
     expect(keyOverlap(key(100, 20), { ...none, segments: [{ x1: 90, y1: -3, x2: 110, y2: -3 }] })).toBeGreaterThan(0);

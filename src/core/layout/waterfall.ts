@@ -24,6 +24,7 @@ import {
   valueScale,
   type Frame,
   type ValueScale,
+  printedSeriesName,
 } from "./frame";
 import { horizontalChrome, sidewaysBaselineNode } from "./column-chrome";
 import { legendRow } from "./column-legend";
@@ -585,7 +586,8 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
         value,
         fraction: openingValue ? value / Math.abs(openingValue) : null,
         // A total of a stacked waterfall is no one series'.
-        series: isTotal && data.series.length > 1 ? "" : (data.series[series]?.name ?? ""),
+        series:
+          isTotal && data.series.length > 1 ? "" : data.series[series] ? printedSeriesName(data.series[series]) : "",
         category: data.categories[c] ?? "",
         fmt: {
           ...fmt,

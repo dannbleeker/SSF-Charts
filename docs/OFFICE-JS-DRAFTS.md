@@ -23,8 +23,8 @@ ready to paste.** Where an older section says "filable", this one wins.
   1,572 of them (96%) listed every shape after one or two retries 1.5 s apart.
   The two may differ because the add-in retries inside the run that drew, while
   Draft D polled from new runs; `docs/repro/new-slide-shape-list.yaml` asks both.
-  File only what it shows, as a NEW issue: #2903 was closed `not planned` with a
-  request to open one. #7049 (2026-11-09) independently mentions a late
+  File only what it shows, as a NEW issue: #2903 was closed `not planned`,
+  without a comment. #7049 (2026-11-09) independently mentions a late
   `slides.add()` and is worth citing.
 - **Drafts A and B stay dead.**
 - **The report worth making now is not below: #7111**, `setSelectedSlides()`
@@ -96,8 +96,8 @@ the corroboration target has moved.
   shape — #6237's trigger, not #2903's. It is in the placeholder family, not
   the new-slide family, and reading it as a re-file put the closest prior art
   in the wrong bucket for two days. What stands from this bullet: **#2903 is
-  not the dead end `KNOWN_ISSUES` treats it as** — its closure was an automated
-  inactivity sweep, not an engineering decision. See DRAFT D's own duplicate
+  not the dead end `KNOWN_ISSUES` treats it as** — it was closed as not
+  planned, without a comment. See DRAFT D's own duplicate
   search, which is the current one.
 
 ## On the Script Lab repro
@@ -234,8 +234,7 @@ placeholders, so every trial "filled" on the placeholders at the first read and
 never looked at the rectangle at all. A trigger that cannot fail is not a
 measurement. See the corrected numbers below.
 
-**#2903 is CLOSED — by an automated inactivity sweep, not by an engineering
-decision.** That is worth saying plainly to whoever reads the filing.
+**#2903 is CLOSED as `not planned`, on 2024-04-01, with no comment that says why.** That is worth saying plainly to whoever reads the filing.
 
 Two corrections to what this file said before:
 
@@ -282,7 +281,7 @@ choice is the owner's:
                           because the issue is closed and stale
     file fresh, citing    gets attention; costs a duplicate if a maintainer
     #2903 as prior art    disagrees. Say in the first line that #2903 reported
-                          it in 2023, was closed by inactivity, and that this
+                          it in 2022, was closed as not planned, and that this
                           adds the number its reporter guessed at
 
 ### Still to do before it goes out
@@ -341,8 +340,8 @@ Everything below this line is the issue body. Nothing above it is.
 >
 > #2903 reports what I believe is the same defect — `slides.add()`, then
 > `getItemAt()`, then content that does not appear, with
-> `InvalidParam passed to GetItem(id)` in the console. It was closed by an
-> inactivity sweep rather than by an engineering decision. Its reporter found
+> `InvalidParam passed to GetItem(id)` in the console. It was closed as
+> not planned, without a comment. Its reporter found
 > that a 2-second delay after slide creation "partially resolves" it; the
 > measurement above says two seconds is not enough, and that the shape is not
 > merely late but absent from the collection for at least two minutes while
@@ -728,8 +727,7 @@ session
 > batch, which costs a round trip per batch.
 >
 > Possibly related: #2903 describes a freshly added slide not being usable
-> immediately on Online, and was closed by an inactivity sweep rather than a
-> decision.
+> immediately on Online, and was closed as not planned, without a comment.
 
 ---
 

@@ -149,7 +149,7 @@ describe("the notes for certification still describe this product", () => {
    */
   describe("step 4: the chart type section", () => {
     it("names the section heading the pane renders", () => {
-      const heading = /<span class="acc-title">([^<]*Chart type[^<]*)<\/span>/.exec(PANE)?.[1]?.trim();
+      const heading = /<span class="acc-title"[^>]*>([^<]*Chart type[^<]*)<\/span\s*>/.exec(PANE)?.[1]?.trim();
       expect(heading, "no 'Chart type' accordion heading in taskpane.html").toBeTruthy();
       expect(draft).toContain(heading as string);
     });

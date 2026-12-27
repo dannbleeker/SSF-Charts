@@ -56,6 +56,7 @@ import { settleGrowthCaption } from "./growth-arrow";
 import { barsByCategory, clearTargetGap, targetGapNodes } from "./target-gap";
 import { arrowShortfall, bandNodes, cagrArrowNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
+import { inkOverZones } from "./zone-ink";
 import { settleValueLineLabels } from "./value-line-labels";
 import { settleDifferenceCaption } from "./diff-caption";
 import {
@@ -225,6 +226,8 @@ function capTexts(cfg: ChartConfig): ChartConfig {
   };
 }
 
+const isNamed = (e: { label: string } | null) => typeof e?.label === "string";
+
 function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Decorations> | undefined {
   if (!decor || typeof decor !== "object") return decor;
   let out: Partial<Decorations> | undefined;
@@ -235,7 +238,8 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
   };
   const callouts = entries(decor.callouts, ["text"]);
   const bands = entries(decor.bands, ["label"]);
-  const legendAlso = entries(decor.legendAlso, ["label"]);
+  const also = Array.isArray(decor.legendAlso) ? entries(decor.legendAlso, ["label"]) : undefined;
+  const legendAlso = also?.every(isNamed) ? also : also?.filter(isNamed);
   if (callouts !== decor.callouts) out = { ...decor, callouts };
   if (bands !== decor.bands) out = { ...(out ?? decor), bands };
   if (legendAlso !== decor.legendAlso) out = { ...(out ?? decor), legendAlso };
@@ -820,11 +824,15 @@ export function dropPaletteThatIsNoList(style: Partial<ChartStyle> | undefined):
   return rest;
 }
 
+/** Points; nobody nudges a label past the largest chart. */
+const MAX_NUDGE = 10_000;
+const isNudge = (d: unknown) => typeof d === "number" && Math.abs(d) <= MAX_NUDGE;
+
 /** The label nudges `cleanOffsets` has returned, which it does not go over again. */
 const cleanedOffsets = new WeakSet<object>();
 
 /**
- * Drop label nudges carrying a non-finite delta (they corrupt a node's coords).
+ * Drop label nudges that are no number or longer than `MAX_NUDGE` (they corrupt a node's coords): the label stays where it was laid.
  *
  * What it returns is remembered, and handed back as it is when it comes in again: small multiples spread the
  * config into every panel and each panel is normalised, so the same entries were gone over once a panel (64
@@ -835,7 +843,7 @@ function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<
   if (cleanedOffsets.has(offs)) return offs;
   const out: Record<string, { dx: number; dy: number }> = {};
   for (const [k, o] of Object.entries(fewFields(offs, MAX_OFFSETS))) {
-    if (o && Number.isFinite(o.dx) && Number.isFinite(o.dy)) out[k] = o;
+    if (o && isNudge(o.dx) && isNudge(o.dy)) out[k] = o;
   }
   cleanedOffsets.add(out);
   return out;
@@ -2168,6 +2176,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   if (cfg.labelOffsets) applyLabelOffsets(nodes, cfg.labelOffsets);
   // Last of the labels to move: a callout's tail stops at the label over its anchor, wherever that ended up.
   if (tidy) trimCalloutTails(nodes);
+  // Where every text ended up, in an ink that reads there.
+  if (tidy) inkOverZones(nodes, style);
   // Last gate before the scene leaves the engine — see `finiteNodes`. The
   // PowerPoint renderers write a file, and a NaN coordinate makes it one
   // PowerPoint may refuse to open.
