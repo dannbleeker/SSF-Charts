@@ -860,6 +860,10 @@ function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<
   return out;
 }
 
+/** Did Same scale pin this table of sparklines (`autoMax` marks it), before it left them alone? Nobody chose that scale. */
+const pinnedOnTable = ({ multiples, decorations, scale }: ChartConfig): boolean =>
+  !!(multiples && decorations?.sparkline && scale?.max) && (scale as { autoMax?: number }).autoMax === scale.max;
+
 /**
  * Coerce a possibly-malformed ChartConfig into one the layout engine can trust.
  *
@@ -890,7 +894,7 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
 
   // Order a reversed manual scale and drop non-finite ends — a NaN or inverted
   // bound reaches niceTicks and blanks the whole value axis.
-  let scale = cfg.scale;
+  let scale = pinnedOnTable(cfg) ? undefined : cfg.scale;
   if (scale) {
     let min = typeof scale.min === "number" && Number.isFinite(scale.min) ? scale.min : undefined;
     let max = typeof scale.max === "number" && Number.isFinite(scale.max) ? scale.max : undefined;
@@ -2127,7 +2131,12 @@ function drawBody(
       titleInkBottom(cfg, style),
     );
   if (tidy && targets && (cfg.kind === "stacked" || cfg.kind === "clustered"))
-    clearTargetTicks(nodes, !!cfg.horizontal);
+    clearTargetTicks(
+      nodes,
+      !!cfg.horizontal,
+      style.text,
+      cfg.horizontal ? { from: 0, to: cfg.width } : { from: titleInkBottom(cfg, style), to: cfg.height },
+    );
   // A combo's totals off the line that runs through them.
   if (tidy && cfg.kind === "combo")
     clearComboLines(nodes, titleInkBottom(cfg, style), cfg.horizontal ? cfg.width : undefined);
@@ -2365,6 +2374,17 @@ export function valueExtent(cfg: ChartConfig): ValueExtent | null {
   return drawnExtent(collapseOther(extracted.cfg), extracted.errors, extracted.targets);
 }
 
+/** The chart with the band rows it draws: the one pair of a line's ribbon, and none on an area. */
+function drawnBands(cfg: ChartConfig): ChartConfig {
+  const { data, bandLow, bandHigh } = splitBandRows(cfg.data);
+  if (cfg.kind === "area" || !bandLow || !bandHigh) return { ...cfg, data };
+  const edges = [
+    { name: "Band low", values: bandLow },
+    { name: "Band high", values: bandHigh },
+  ];
+  return { ...cfg, data: { ...data, series: [...data.series, ...edges] } };
+}
+
 /**
  * valueExtent for a config whose carried rows are already extracted — the state
  * buildChart is in by the time it needs the scale. Re-extracting there would
@@ -2375,8 +2395,7 @@ function drawnExtent(
   errors: { plus: (number | null)[]; minus: (number | null)[] } | null,
   targets: (number | null)[] | null,
 ): ValueExtent | null {
-  // An area draws nothing for a band row; a line's ribbon counts.
-  const clean = cfg.kind === "area" ? { ...cfg, data: splitBandRows(cfg.data).data } : cfg;
+  const clean = cfg.kind === "area" || cfg.kind === "line" ? drawnBands(cfg) : cfg;
   const base = dataExtent(clean);
   // Nothing finite to report (every end overflowed or is not a number): no extent.
   if (!base || !(Number.isFinite(base.min) || Number.isFinite(base.max))) return null;

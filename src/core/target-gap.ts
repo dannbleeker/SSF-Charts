@@ -3,6 +3,7 @@ import { overlaps, tightBox, type Box } from "./collide";
 import { formatNumber, resolveFormat } from "./format";
 import { MIN_LABEL_FS } from "./layout/frame";
 import { textWidth, type RectNode, type SceneNode, type TextNode } from "./scene";
+import { BoxHash, gridCellRobust } from "./grid";
 import type { ChartConfig, ChartStyle, LayoutAnchors } from "./types";
 
 /**
@@ -162,9 +163,15 @@ export function clearTargetGap(
 
 /**
  * A number inside its bar that the Target tick runs through goes to the longer part of the bar beside the tick, where it fits
- * there clear of the other numbers.
+ * there clear of the other numbers. Where neither part holds it, it goes past the end of the bar in `color`, where that is
+ * clear and on the canvas.
  */
-export function clearTargetTicks(nodes: readonly SceneNode[], horizontal: boolean): void {
+export function clearTargetTicks(
+  nodes: readonly SceneNode[],
+  horizontal: boolean,
+  color: string,
+  canvas: { from: number; to: number },
+): void {
   const [at, size] = horizontal ? (["x", "w"] as const) : (["y", "h"] as const);
   const bars = new Map<string, RectNode>();
   const ticks = new Map<string, Box>();
@@ -181,6 +188,9 @@ export function clearTargetTicks(nodes: readonly SceneNode[], horizontal: boolea
       numbers.set(c, of);
     }
   }
+  let around: BoxHash<SceneNode> | undefined;
+  const boxOf = (n: SceneNode): Box | undefined =>
+    n.kind === "rect" && n.name?.startsWith("seg-") ? n : n.kind === "text" && n.text ? tightBox(n) : undefined;
   ticks.forEach((tick, c) => {
     const here = numbers.get(c) ?? [];
     for (const { node, key } of here) {
@@ -195,7 +205,29 @@ export function clearTargetTicks(nodes: readonly SceneNode[], horizontal: boolea
         .filter((p) => p.room >= ink[size])
         .map((p) => p.from + (p.room - ink[size]) / 2)
         .find((v) => !here.some((o) => o.node !== node && overlaps({ ...ink, [at]: v }, tightBox(o.node))));
-      if (spot != null) node[at] += spot - ink[at];
+      if (spot != null) {
+        node[at] += spot - ink[at];
+        continue;
+      }
+      if (!around) {
+        const things = nodes.flatMap((n) => {
+          const box = boxOf(n);
+          return box ? [{ n, box }] : [];
+        });
+        around = new BoxHash(gridCellRobust(things.map((t) => t.box)));
+        for (const t of things) around.insert(t.box, t.n);
+      }
+      const after = Math.max(bar[at] + bar[size], tick[at] + tick[size]) + 2;
+      const before = Math.min(bar[at], tick[at]) - 2 - ink[size];
+      const past = (horizontal ? [after, before] : [before, after]).find((v) => {
+        const b = { ...ink, [at]: v };
+        if (v < canvas.from || v + ink[size] > canvas.to) return false;
+        return !overlaps(b, tick) && !around!.some(b, (n) => n !== node && overlaps(b, boxOf(n)!));
+      });
+      if (past == null) continue;
+      node[at] += past - ink[at];
+      node.color = color;
+      around.insert(tightBox(node), node);
     }
   });
 }

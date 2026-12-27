@@ -2,6 +2,7 @@ import type { SceneNode, TextNode } from "./scene";
 import { textWidth } from "./scene";
 import { maxOf, minOf } from "./agg";
 import { BoxHash, gridCellFor, gridCellRobust } from "./grid";
+import { MIN_LABEL_FS } from "./layout/frame";
 
 /**
  * Global label de-collision pass (a lightweight take on think-cell's
@@ -121,6 +122,19 @@ export function tightBox(n: TextNode): Box {
 
 export const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
+/** A point's number a little smaller where it hangs over its mark, where that clears it: `true`, or `false` and as it was. */
+function smallerAtHome(node: TextNode, settled: BoxHash<Box>): boolean {
+  const { fontSize } = node;
+  if (node.valign !== "bottom") return false;
+  for (let f = fontSize - 0.5; f >= Math.max(MIN_LABEL_FS, fontSize * 0.7); f -= 0.5) {
+    node.fontSize = f;
+    const box = tightBox(node);
+    if (!settled.some(box, (s) => overlaps(box, s))) return true;
+  }
+  node.fontSize = fontSize;
+  return false;
+}
+
 export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): void {
   // A band's name settles last (`settleBandLabels`) and finds its own place: nothing here moves for it.
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && !/^band-label-/.test(n.name ?? ""));
@@ -237,21 +251,29 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
         : canLower(node.name)
           ? home.y + node.fontSize * MAX_LOWER
           : Infinity;
+      // On the way down a point's number passes its own mark: a place there is the last one taken.
+      const past = POINT_LABEL.test(node.name ?? "") ? markY + node.fontSize * 0.25 : -Infinity;
+      let onMark: number | undefined;
       for (let down = 0; down < 10; down++) {
         node.y += node.fontSize * 0.55;
         const cand = tightBox(node);
         if (cand.y + cand.h > canvasH) break;
         if (cand.y > reach) break;
         if (!settled.some(cand, (s) => overlaps(cand, s))) {
-          box = cand;
-          clear = true;
-          break;
+          if (cand.y < past) onMark ??= node.y;
+          else {
+            clear = true;
+            break;
+          }
         }
       }
       // Neither direction cleared: leave it where the layout put it. A label
       // moved and still colliding is strictly worse than one that never moved —
       // it collides somewhere its author did not choose.
-      if (!clear) node.y = startY;
+      if (!clear) {
+        node.y = startY;
+        if (onMark !== undefined && !smallerAtHome(node, settled)) node.y = onMark;
+      }
       box = tightBox(node);
     }
     settled.insert(box, box);

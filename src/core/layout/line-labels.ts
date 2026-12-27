@@ -532,7 +532,8 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
     const near = (b: Box, m: Box) =>
       overlap(b, { x: m.x - MARK_GAP, y: m.y - MARK_GAP, w: m.w + 2 * MARK_GAP, h: m.h + 2 * MARK_GAP });
     const struck = here.marks.filter((m) => near(home, m));
-    if (!struck.length && !here.lines.some((l) => lineMeetsBox(l, home))) continue;
+    const crossed = struck.length || here.lines.some((l) => lineMeetsBox(l, home));
+    if (!crossed && (sideways || !here.numbers.some((n) => overlap(home, tightBox(n))))) continue;
     // Only a waterfall has air beside its bars: in the other kinds the next segment, or its number, is there.
     if (sideways && here.bars.length && (home.x < seg.x || home.x + home.w > seg.x + seg.w)) {
       stepBesideBar(label, here, plot, ink);
@@ -579,6 +580,11 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       label.y += dy;
       return true;
     };
+    if (!crossed) {
+      // Only on a line's number: that has no other place over its mark, and this one has its whole segment.
+      if (!nudge(true, true)) nudge(true, false);
+      continue;
+    }
     if (
       ![true, false].some((apart) => slide(true, apart) || nudge(true, apart)) &&
       !(!sideways && here.bars.length === 1 && stepOffBar(label, here, plot, ink)) &&

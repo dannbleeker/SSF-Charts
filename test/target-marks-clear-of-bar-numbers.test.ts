@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { buildChart } from "../src/core/chart";
+import { contrastRatio } from "../src/core/color";
 import { overlaps, tightBox } from "../src/core/collide";
 import { lineMeetsBox } from "../src/core/layout/line-labels";
 import type { LineNode, RectNode, SceneNode, TextNode } from "../src/core/scene";
@@ -65,6 +66,32 @@ describe("a Target tick across a bar", () => {
       expect(struck({ kind, horizontal, data: data([40, 22, 30], [20, 12, 15]) }).map((t) => t.text)).toEqual([]);
   });
 
+  it("a number neither part of a short bar holds goes past the end of the bar", () => {
+    const small = { kind: "clustered", width: 240, height: 160, data: data([11, 82, 41, 48], [6, 52, 22, 40]) };
+    for (const horizontal of [false, true]) expect(struck({ ...small, horizontal }).map((t) => t.text)).toEqual([]);
+    const nodes = nodesOf(small);
+    const [number] = texts(nodes, /^label-0-0$/);
+    const bar = nodes.find((n): n is RectNode => n.kind === "rect" && n.name === "seg-0-0")!;
+    expect(tightBox(number).y + tightBox(number).h).toBeLessThan(bar.y);
+    expect(number.color).not.toBe("#ffffff");
+  });
+
+  it("on the very edge of a band is drawn in an ink that reads on the band and on the dark slide", () => {
+    for (const horizontal of [false, true]) {
+      const nodes = nodesOf({
+        kind: "clustered",
+        horizontal,
+        width: 480,
+        height: 300,
+        style: { background: "#1a1a1a", text: "#f2f2f2" },
+        data: data([42, 48], [50, 55]),
+        decorations: { bands: [{ axis: "y", from: 0, to: 55, color: "#efeee8" }] },
+      });
+      const [, edge] = linesOf(nodes, /^target-/);
+      for (const ground of ["#efeee8", "#1a1a1a"]) expect(contrastRatio(edge.stroke, ground)).toBeGreaterThan(2);
+    }
+  });
+
   it("the number stays inside its bar, and one the tick does not touch stays in the middle", () => {
     const nodes = nodesOf({ kind: "stacked", width: 480, height: 300, data: data([40, 40], [20, 38]) });
     const [moved, still] = texts(nodes, /^label-0-/).map(tightBox);
@@ -124,5 +151,35 @@ describe("a sideways line's name that goes further along its row", () => {
     const own = nodes.find((n): n is RectNode => n.name === "combo-marker-2-6")!;
     // Beside its own point in July, which is at the left, and not past the other lines' points there.
     expect(tightBox(name).x - (own.x + own.w)).toBeLessThan(40);
+  });
+});
+
+describe("a combo line's number in a small chart", () => {
+  const showcase: ChartConfig[] = [];
+  const walk = (o: unknown): void => {
+    if (!o || typeof o !== "object") return;
+    const c = o as ChartConfig;
+    if (c.kind && c.data) showcase.push(c);
+    else Object.values(o).forEach(walk);
+  };
+  walk(JSON.parse(readFileSync("examples/showcase.json", "utf8")));
+  const combos = showcase.filter((c) => c.kind === "combo" && !c.horizontal);
+
+  it.each([12, 14, 16])("stands clear of its own marker at %d pt", (fontSize) => {
+    expect(combos.length).toBeGreaterThan(4);
+    const on: string[] = [];
+    for (const cfg of combos) {
+      const nodes = nodesOf({ ...cfg, width: 320, height: 220, style: { ...cfg.style, fontSize } });
+      for (const t of texts(nodes, /^combo-label-/)) {
+        const mark = nodes.find(
+          (n): n is RectNode => n.kind === "rect" && n.name === t.name!.replace("label", "marker"),
+        );
+        const b = tightBox(t);
+        // The digits, not the line box round them.
+        const digits = { ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 };
+        if (mark && overlaps(digits, mark)) on.push(`${cfg.title}: ${t.text}`);
+      }
+    }
+    expect(on).toEqual([]);
   });
 });

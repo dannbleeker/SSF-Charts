@@ -1066,3 +1066,62 @@ describe("small multiples with a panel that holds no numbers", () => {
     expect(Number.isFinite(extent.max) && Number.isFinite(extent.min)).toBe(true);
   });
 });
+
+it("a table of sparklines Same scale pinned before it left them alone is drawn with each row on its own scale", () => {
+  const chart = (scale?: object) =>
+    buildChart({
+      kind: "line",
+      width: 480,
+      height: 240,
+      multiples: { columns: 1 },
+      decorations: { sparkline: true },
+      ...(scale ? { scale } : {}),
+      data: {
+        categories: ["Q1", "Q2", "Q3"],
+        series: [
+          { name: "Signups", values: [40, 60, 90] },
+          { name: "Churn", values: [2, 3, 1] },
+        ],
+      },
+    } as unknown as ChartConfig).nodes;
+  expect(chart({ min: 0, max: 120, autoMax: 120 })).toEqual(chart());
+  // One the author typed is theirs.
+  expect(chart({ min: 0, max: 120 })).not.toEqual(chart());
+  expect(chart({ min: 0 })).not.toEqual(chart());
+});
+
+describe("a line chart's band rows on its axis", () => {
+  const line = (...series: [string, number[]][]) =>
+    ({
+      kind: "line",
+      width: 480,
+      height: 300,
+      data: { categories: ["a", "b", "c"], series: series.map(([name, values]) => ({ name, values })) },
+    }) as unknown as ChartConfig;
+  const a: [string, number[]] = ["A", [50, 52, 51]];
+  const error: [string, number[]] = ["Error", [100, 100, 100]];
+  const low: [string, number[]] = ["Band low", [10, 10, 10]];
+  const high: [string, number[]] = ["Band high", [90, 90, 90]];
+
+  it("written before the first line, leave the whiskers on the line and inside the plot", () => {
+    expect(valueExtent(line(low, high, a, error))).toEqual(valueExtent(line(a, error, low, high)));
+    const top = Math.min(
+      ...buildChart(line(low, high, a, error))
+        .nodes.filter((n): n is LineNode => n.kind === "line" && /^error-/.test(n.name ?? ""))
+        .map((n) => Math.min(n.y1, n.y2)),
+    );
+    expect(top).toBeGreaterThanOrEqual(0);
+  });
+
+  it("one edge alone, which draws nothing, does not stretch it", () => {
+    const plain = line(a, ["B", [12, 18, 16]]);
+    for (const lone of [
+      ["Band low", [-500, -500, -500]] as [string, number[]],
+      ["Band high", [900, 900, 900]] as [string, number[]],
+    ]) {
+      const cfg = line(a, ["B", [12, 18, 16]], lone);
+      expect(valueExtent(cfg)).toEqual(valueExtent(plain));
+      expect(buildChart(cfg).nodes).toEqual(buildChart(plain).nodes);
+    }
+  });
+});

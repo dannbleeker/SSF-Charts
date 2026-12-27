@@ -129,7 +129,7 @@ drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing
 | Full distribution per category (not just quartiles) | `violin` (raw samples per column, mirrored density) |
 | Financial OHLC / price action | `candlestick` (`Open`/`High`/`Low`/`Close` rows) |
 | Share with a long tail ("top 3 + the rest in detail") | `pie` + `pie.breakout: [indices]` (bar-of-pie) |
-| Same chart repeated per series ("one panel per region") | any column/line/area/waterfall/radar kind + `multiples: {}` (shared scale) |
+| Same chart repeated per series ("one panel per region") | stacked, clustered, line, area, waterfall or radar + `multiples: {}` (shared scale) |
 | Before/after comparison of a few series | `line` + `decorations.slope: true` (slope chart: end rails, labels both ends) |
 | Trend over time | `line` (date categories space proportionally) or `stacked100`-style share via `area` |
 | Rates that hold then jump (policy rate, tiers) | `line`/`area` + `decorations.stepped: "after"` (staircase) |

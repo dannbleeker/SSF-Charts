@@ -207,7 +207,7 @@ host gave both.
 
     shape-proxy-survives-one-sync unreadable   id-through-aged-slide-handle-reads: yes, 18/18
 
-Six of the sheet's weak answers have now been measured on a real slide and six
+Six of the sheet's weak answers have now been measured on a real slide and five
 came back different. The one above is contradicted by a green claim rather than
 by a re-ask, which is weaker evidence but points the same way.
 

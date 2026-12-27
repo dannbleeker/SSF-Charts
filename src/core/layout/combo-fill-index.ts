@@ -66,7 +66,8 @@ export class FillIndex {
 /**
  * A line's value label keeps the chart's ink (or its series colour), unless it stands on a column, bar, area or marker fill
  * that ink cannot be read on (under 3:1: a #0b0b0b label on a violet column was 2.30:1, 1.27:1 on the dark palette). It then
- * takes the ink that is read best on all it stands on: at an area's end that is the fill and the canvas both.
+ * takes the one of those fills' own inks (`contrastInk`) that is read best on all it stands on: at an area's end that is the fill
+ * and the canvas both.
  */
 export function inkOverFill(label: TextNode, fills: FillIndex, background: string): void {
   const b = tightBox(label);
