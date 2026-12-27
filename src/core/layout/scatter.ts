@@ -2212,9 +2212,11 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   let labels = labelsAround(sizeLegend);
   const names = quadrants.filter((n): n is TextNode => n.kind === "text");
   const inks = labels.map(tightBox);
-  if (names.map(tightBox).some((name) => inks.some((b) => overlaps(b, name)))) {
-    // The quadrant's name goes to a corner the points' names leave free; where there is none, the point's name keeps off it.
-    settleQuadrantNames(quadrants, marks.boxes, [...sizeLegend.boxes, ...inks]);
+  const texts = [...sizeLegend.boxes, ...inks];
+  if (names.map(tightBox).some((name) => texts.some((b) => overlaps(b, name)))) {
+    // The quadrant's name goes to a corner the points' names and the size key leave free; where there is none, the point's
+    // name keeps off it.
+    settleQuadrantNames(quadrants, marks.boxes, texts);
     labels = labelsAround(sizeLegend, true);
   }
   for (const n of labels) nodes.push(n);

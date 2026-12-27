@@ -49,6 +49,16 @@ describe("decorations.labelContent is read by the waterfall, butterfly and funne
     expect(wf(["series"])).toEqual(["Rev", "Rev", "Rev", "Rev"]);
     expect(wf(["percent"])).toEqual(["100%", "20%", "-10%", "110%"]);
   });
+  it("waterfall: a gain from an opening loss is a gain in percent too", () => {
+    const values = [-100, 20, -10, 15, 0];
+    const nodes = build({
+      kind: "waterfall",
+      data: { categories: ["Start", "Up", "Down", "Up again", "End"], series: [{ name: "Rev", values }] },
+      waterfall: { totalIndices: [4] },
+      decorations: { labelContent: ["percent"] },
+    });
+    expect(texts(nodes, /^label-/).map((t) => t.text)).toEqual(["100%", "20%", "-10%", "15%", "75%"]);
+  });
   it("butterfly: percent is the share of the row over both flanks", () => {
     expect(bf(["percent"])).toEqual(["60%", "40%", "40%", "60%"]);
     expect(bf(["series"])).toEqual(["Women", "Men", "Women", "Men"]);

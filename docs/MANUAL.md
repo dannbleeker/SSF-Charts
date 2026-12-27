@@ -691,7 +691,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   A column's `%` is the share of its positive total; where a category holds several stacks side by side, of the segment's own stack.
   Label content is read by the column kinds, line, combo, Marimekko, pie,
   doughnut, scatter, bubble, **waterfall** (`%` is the share of the opening
-  bar), **butterfly** (`%` is the share of the row over both flanks) and
+  bar; a step keeps its own sign where that bar is a loss), **butterfly** (`%` is the share of the row over both flanks) and
   **funnel** (`%` is the share of the first stage); area, Gantt, box plot,
   radar, heat map, tile map, cascade, waffle, treemap, sunburst, violin and
   candlestick have no per-cell value label to rewrite and ignore it, and the

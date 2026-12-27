@@ -579,10 +579,11 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     showLabel: (isTotal, c) =>
       isTotal || c === openingBar ? (cfg.decorations?.totals ?? decor.segmentLabels) : decor.segmentLabels,
     // `decorations.labelContent`: value (the default), percent (of the opening bar), series, category.
+    // A step keeps its own sign where the bridge opens on a loss: a gain of 20 from -100 is 20%, not -20%.
     labelFor: (isTotal, c, value, series = 0) =>
       segmentLabel(decor.labelContent ?? ["value"], {
         value,
-        fraction: openingValue ? value / openingValue : null,
+        fraction: openingValue ? value / (isTotal || c === openingBar ? openingValue : Math.abs(openingValue)) : null,
         // A total of a stacked waterfall is no one series'.
         series: isTotal && data.series.length > 1 ? "" : (data.series[series]?.name ?? ""),
         category: data.categories[c] ?? "",

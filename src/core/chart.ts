@@ -295,6 +295,7 @@ const labelText = (v: unknown): string =>
 const textField = (v: unknown): unknown => (v !== null && typeof v === "object" ? undefined : capText(v));
 
 /** The hatches a series can have; the name is written into every mark of the series. */
+const SCENARIOS: ReadonlySet<unknown> = new Set<Series["scenario"]>(["AC", "PY", "PL", "BU", "FC"]);
 const PATTERNS: ReadonlySet<unknown> = new Set<Series["pattern"]>(["diagonal", "crosshatch", "dots", "horizontal"]);
 
 function normalizeData(raw: ChartData, locale?: string): ChartData {
@@ -395,6 +396,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
       // reads a series colour; dropped here, the kind draws its palette colour.
       if (named.color != null && !isReadableColor(named.color)) delete named.color;
       if (named.pattern != null && !PATTERNS.has(named.pattern)) delete named.pattern;
+      if (named.scenario != null && !SCENARIOS.has(named.scenario)) delete named.scenario;
       if (Array.isArray(named.colors)) {
         const pick = (c: number) => (isReadableColor(named.colors![c]) ? named.colors![c] : null);
         return { ...named, values, colors: Array.from({ length: n }, (_, c) => pick(c)) };
