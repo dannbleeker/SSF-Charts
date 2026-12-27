@@ -1,5 +1,5 @@
 import { pushAll } from "./agg";
-import { authoredNumber } from "./config-parts";
+import { categoryAt } from "./authored-number";
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { BOLD_INK, contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
@@ -607,17 +607,6 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   });
   pushAll(nodes, names);
   return nodes;
-}
-
-/**
- * The category a decoration's index names: ROUNDED to a whole one and clamped into range, or null when it is no number at all.
- * A fractional index (the pane's spinner is a plain number input) reads `undefined` from every anchor array, and on a kind
- * with no `valueToY` that left `y1: undefined`, which `finiteNodes` cannot see. An out-of-range number still clamps (`to: 99`
- * means "the last"), and a numeric string reads as the number it spells.
- */
-function categoryAt(index: unknown, n: number): number | null {
-  const v = authoredNumber(index) ?? NaN;
-  return !Number.isFinite(v) ? null : Math.max(0, Math.min(n - 1, Math.round(v)));
 }
 
 /**

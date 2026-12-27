@@ -33,3 +33,38 @@ it("a category written as text, past the end or between two is still read", () =
   expect(drawn({ cagr: { from: "3", to: 0.4 } })).toContain("cagr-label");
   expect(drawn({ callouts: [{ category: "1", text: "x" }] })).toContain("callout-text-0");
 });
+
+it("a sorted or folded chart points at the same category and series however the number was written", () => {
+  const texts = (from: unknown, to: unknown, series: unknown, extra: object) =>
+    buildChart({
+      kind: "clustered",
+      width: 480,
+      height: 300,
+      ...extra,
+      decorations: {
+        difference: { from, to, series },
+        cagr: { from, to, series },
+        callouts: [{ category: to, series, text: "x" }],
+      },
+      data: {
+        categories: ["2020", "2021", "2022", "2024"],
+        series: [
+          { name: "A", values: [9, 2, 3, 4] },
+          { name: "B", values: [1, 1, 1, 1] },
+          { name: "C", values: [1, 1, 2, 1] },
+          { name: "D", values: [8, 12, 3, 7] },
+        ],
+      },
+    } as unknown as ChartConfig).nodes.filter((n) => /^(diff|cagr|callout)/.test(n.name ?? ""));
+  for (const extra of [
+    {},
+    { categorySort: "ascending" },
+    { categorySort: "descending" },
+    { otherBucket: { max: 2 } },
+  ]) {
+    const plain = texts(1, 3, 3, extra);
+    expect(plain.length, JSON.stringify(extra)).toBeGreaterThan(5);
+    expect(texts("1", "3", "3", extra), JSON.stringify(extra)).toEqual(plain);
+    expect(texts(1.2, 99, 3, extra), JSON.stringify(extra)).toEqual(plain);
+  }
+});

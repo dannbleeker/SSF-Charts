@@ -13,7 +13,8 @@ import { maxOf, minOf, pushAll } from "./agg";
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
 import { isReadableColor, MAX_COLOUR_CHARS } from "./color";
-import { authoredNumber, fewFields, MAX_OFFSETS, type ObjectFields, plainParts } from "./config-parts";
+import { authoredNumber, categoryAt } from "./authored-number";
+import { fewFields, MAX_OFFSETS, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
 import { clusteredTopValue } from "./layout/column-totals";
@@ -374,7 +375,7 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
   for (const key of ["cagr", "difference", "variance", "valueLine"] as const) {
     const v: unknown = (out ?? decor)[key];
     if (!v || typeof v !== "object" || Array.isArray(v)) continue;
-    const single = singleValues(v);
+    const single = spelledNumbers(singleValues(v) as Record<string, unknown>, INDEX_FIELDS);
     if (single === v) continue;
     out ??= { ...decor } as Record<string, unknown>;
     out[key] = single;
@@ -403,8 +404,15 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
   return (out as Partial<Decorations> | undefined) ?? decor;
 }
 
+/** The categories and series a decoration names: read as numbers at the entrance, since a sort or a fold looks them up. */
+const INDEX_FIELDS = ["from", "to", "series", "fromValueLine", "actual", "reference"];
+
 /** The numbers an entry of each list is placed by. */
-const ENTRY_NUMBERS = { valueLines: ["value"], callouts: ["dx", "dy"], bands: ["from", "to"] } as const;
+const ENTRY_NUMBERS = {
+  valueLines: ["value"],
+  callouts: ["dx", "dy", "category", "series"],
+  bands: ["from", "to"],
+} as const;
 
 /** `e` with a number written as text ("50") read as that number, and anything else that is none as null. */
 function spelledNumbers(e: Record<string, unknown>, fields: readonly string[]): Record<string, unknown> {
@@ -736,12 +744,15 @@ function remapDecorations<T extends Partial<Decorations> | undefined>(
   byDate: boolean,
 ): T {
   if (!decor) return decor;
-  const at = positionMap(order);
+  // Read as the drawing reads it: a category past the end is the last one, wherever the sort puts that one.
+  const to = positionMap(order);
+  const at = (i: number) => to(categoryAt(i, categories.length) ?? i);
   // The CAGR period is read from the categories as the author ordered them: once sorted, the years no longer rise.
   const withPeriods = (c: NonNullable<Decorations["cagr"]>): NonNullable<Decorations["cagr"]> => {
     if (c.periods != null) return c; // an earlier transform (pareto) already fixed it
-    const [lo, hi] = [Math.min(c.from, c.to), Math.max(c.from, c.to)];
-    if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 0 || hi >= categories.length) return c;
+    const [from, to] = [categoryAt(c.from, categories.length), categoryAt(c.to, categories.length)];
+    if (from == null || to == null) return c;
+    const [lo, hi] = [Math.min(from, to), Math.max(from, to)];
     return { ...c, periods: yearsBetween(categories, lo, hi, byDate) ?? hi - lo };
   };
   // A band is a span, so its ends are put back in order. An arrow is a reading: `from -> to` is the direction the

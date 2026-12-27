@@ -12,7 +12,7 @@ import {
 import { clipToWidth } from "../elements";
 import { niceTicks, axisTickLabel, segmentLabel, formatNumber, parseDateToken, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
-import { authoredNumber } from "../config-parts";
+import { categoryAt } from "../authored-number";
 
 export interface Frame {
   /** Plot rectangle in chart coordinates. */
@@ -520,7 +520,7 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
   const columns = cfg.kind === "stacked" || cfg.kind === "clustered"; // and a combo, whose columns are laid out as one of them
   if (!columns && cfg.kind !== "line" && cfg.kind !== "area") return 0;
   const n = cfg.data.categories.length;
-  const [from, to] = [d.from, d.to].map((v) => Math.max(0, Math.min(n - 1, Math.round(authoredNumber(v) ?? NaN))));
+  const [from, to] = [d.from, d.to].map((v) => categoryAt(v, n) ?? NaN);
   // Mirrors `differenceArrowNodes` (decor.ts): the arrow is drawn between two different measured categories, or
   // from a value line to one measured category (then from may equal to); only at the last is it past the plot.
   const vls = decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []);
