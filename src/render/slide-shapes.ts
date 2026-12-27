@@ -34,13 +34,9 @@ export async function shapeGeometryByName(
       if (!isLive(slide)) return null;
       // `items/type` alongside the geometry, because the shapes worth measuring are usually inside groups (see the descent below).
       slide.shapes.load("items/name,items/left,items/top,items/width,items/height,items/type");
-      // Separate load, separate failure: on a host below 1.10 asking for `rotation` can reject the sync it rides in.
-      let rotated = true;
-      try {
-        slide.shapes.load("items/rotation");
-      } catch {
-        rotated = false;
-      }
+      // Asked of the API set, not tried: `load` only queues, so a host below 1.10 rejects the sync and all the geometry with it.
+      const rotated = supports("1.10");
+      if (rotated) slide.shapes.load("items/rotation");
       await context.sync();
       const items = loadedItems(slide.shapes);
       if (!items) return null;
@@ -75,13 +71,7 @@ export async function shapeGeometryByName(
           const members = (g as unknown as { group?: { shapes?: PowerPoint.ShapeScopedCollection } }).group?.shapes;
           if (!members) continue;
           members.load("items/name,items/left,items/top,items/width,items/height");
-          if (rotated) {
-            try {
-              members.load("items/rotation");
-            } catch {
-              /* the geometry is still worth having */
-            }
-          }
+          if (rotated) members.load("items/rotation");
           collections.push(members);
         } catch {
           // One group refusing is not the others refusing.
