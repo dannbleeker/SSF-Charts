@@ -41,8 +41,8 @@ async function pressSameScaleOnSelection() {
   return $("host-note").textContent;
 }
 
-describe("Same scale on a selection with fewer than two value-axis charts", () => {
-  it("a column chart and a pie: says Same scale needs two charts with a value axis among the selected", async () => {
+describe("Same scale on a selection with fewer than two charts that can share an axis", () => {
+  it("a column chart and a pie: says Same scale needs two charts that can share an axis among the selected", async () => {
     selected(["stacked", "pie"]);
     const said = await pressSameScaleOnSelection();
     expect(said).toBe("Same scale needs at least two charts among the selected that can share an axis.");

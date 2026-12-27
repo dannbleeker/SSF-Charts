@@ -1032,3 +1032,37 @@ describe("small multiples share the scale their panels are drawn on", () => {
     expect(valueExtent(c)?.max).toBe(90);
   });
 });
+
+describe("small multiples with a panel that holds no numbers", () => {
+  const blank = { name: "West", values: [null, null, null] };
+  const chart = (kind: string, extra: object[], ...rest: object[]) =>
+    ({
+      kind,
+      width: 560,
+      height: 300,
+      multiples: { columns: 2 },
+      data: {
+        categories: ["Start", "Up", "End"],
+        series: [{ name: "North", values: [100, 50, 30] }, { name: "South", values: [80, 60, 20] }, ...extra, ...rest],
+      },
+    }) as unknown as ChartConfig;
+
+  it.each(["waterfall", "clustered", "stacked", "line"])("%s: the panel does not change the others' scale", (kind) => {
+    const target = { name: "Target", values: [300, null, null] };
+    expect(valueExtent(chart(kind, [blank], target))).toEqual(valueExtent(chart(kind, [], target)));
+    const tops = (cfg: ChartConfig) =>
+      buildChart(cfg)
+        .nodes.filter((n) => /^p0-(bar|seg|marker)-/.test(n.name ?? ""))
+        .map((n) => (n.kind === "rect" ? n.y : 0));
+    const full = tops(chart(kind, [{ name: "West", values: [1, 1, 1] }], target));
+    expect(tops(chart(kind, [blank], target))).toEqual(full);
+    expect(full.length).toBeGreaterThan(0);
+  });
+
+  it("an overflowing whisker leaves the extent finite", () => {
+    const cfg = chart("clustered", [], { name: "Error", values: [1.7e308, 1, 1] });
+    cfg.data.series[0].values[0] = 1.7e308;
+    const extent = valueExtent(cfg)!;
+    expect(Number.isFinite(extent.max) && Number.isFinite(extent.min)).toBe(true);
+  });
+});

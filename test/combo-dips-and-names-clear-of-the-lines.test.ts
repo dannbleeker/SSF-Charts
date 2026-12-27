@@ -56,7 +56,7 @@ describe("the number at a line's low point in an upright combo", () => {
 });
 
 describe("the names of a sideways waterfall's lines", () => {
-  it("go further along their row rather than across a line", () => {
+  it("go along their row rather than across a line, but not past another line", () => {
     const nodes = nodesOf({
       kind: "combo",
       horizontal: true,
@@ -75,7 +75,11 @@ describe("the names of a sideways waterfall's lines", () => {
       decorations: { seriesLabels: true, segmentLabels: true },
     });
     expect(struck(nodes, "Operating margin after restructuring %")).toBe(false);
-    expect(struck(nodes, "Capital expenditure ratio, trailing")).toBe(false);
+    // The only clear place for this one is beside the other line, which it would be taken to name.
+    const other = lines(nodes).filter((l) => l.name!.startsWith("combo-line-0-"));
+    expect(tightBox(text(nodes, "Capital expenditure ratio, trailing")).x).toBeLessThan(
+      Math.min(...other.map((l) => Math.min(l.x1, l.x2))),
+    );
   });
 });
 
@@ -101,4 +105,62 @@ describe("a bubble chart's size key among typed quadrant names", () => {
     expect(labels).toHaveLength(7);
     expect(nodes.some((n) => /^size-legend/.test(n.name ?? ""))).toBe(false);
   });
+});
+
+describe("the ink of a combo line's number", () => {
+  const nodes = (columns: string, color: string) =>
+    nodesOf({
+      kind: "combo",
+      width: 480,
+      height: 300,
+      combo: { lineAxes: "independent", columns },
+      data: {
+        categories: ["Q1", "Q2", "Q3", "Q4"],
+        series: [
+          { name: "Base", values: [100, 110, 120, 115] },
+          { name: "Marg", type: "line", color, values: [70, 20, 65, 30] },
+          { name: "NPS", type: "line", values: [1, 6, 2, 7] },
+        ],
+      },
+    });
+
+  it("is read on the area or the waterfall bar it stands on", () => {
+    let seen = 0;
+    for (const columns of ["area", "waterfall"]) {
+      const all = nodes(columns, "#2a78d6");
+      const fills = all.filter((n): n is RectNode => n.kind === "rect" && /^(area|bar)-/.test(n.name ?? ""));
+      for (const t of all) {
+        if (t.kind !== "text" || !/^combo-label-/.test(t.name ?? "")) continue;
+        const b = tightBox(t);
+        const [x, y] = [b.x + b.w / 2, b.y + b.h / 2];
+        const under = fills.find((f) => x > f.x && x < f.x + f.w && y > f.y && y < f.y + f.h);
+        if (!under) continue;
+        seen++;
+        expect(contrastRatio(t.color as string, under.fill as string), `${t.text} on ${columns}`).toBeGreaterThan(3);
+      }
+    }
+    expect(seen).toBeGreaterThan(2);
+  });
+});
+
+it("a number half on an area's end and half on the canvas is read on both", () => {
+  const all = nodesOf({
+    kind: "combo",
+    width: 480,
+    height: 300,
+    combo: { lineAxes: "independent", columns: "area" },
+    data: {
+      categories: ["Q1", "Q2", "Q3", "Q4"],
+      series: [
+        { name: "Base", values: [100, 110, 120, 115] },
+        { name: "Marg", type: "line", values: [70, 20, 65, 30] },
+        { name: "NPS", type: "line", values: [1, 6, 2, 7] },
+      ],
+    },
+  });
+  for (const words of ["1.0", "30"]) {
+    const ink = text(all, words).color as string;
+    expect(contrastRatio(ink, "#ffffff"), words).toBeGreaterThan(3);
+    expect(contrastRatio(ink, "#2a78d6"), words).toBeGreaterThan(3);
+  }
 });

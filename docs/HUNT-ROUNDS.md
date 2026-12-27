@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785 and #786.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786 and #787.
 
 ## Rules
 
@@ -74,3 +74,4 @@ How many issues each review round found, counted the same way every time. Source
 | 105 | 5 | 1 low | 7 | 44 | 0 | Five small drawing bugs, four of them older than round 104. The security item (a slow drawing) and one bug came with round 104's own fixes. |
 | 106 | 5 | 0 | 9 | 44 | 0 | Five small bugs: four came with round 105's own fixes, and one is an older sentence in Same scale that left the combos out without a word. |
 | 107 | 4 | 0 | 11 | 59 | 0 | Four small bugs: two came with round 106's own fixes. The other two are older: a number struck at a combo's low point, and Same scale taking small multiples for a stack. |
+| 108 | 10 | 1 | 12 | 50 | 0 | Mostly older faults in corners not looked at before: Target marks over numbers, small multiples with a blank series, numbers written as text. One came with round 107. The security item: many Error rows in small multiples could hold the pane for 20 seconds or more. |

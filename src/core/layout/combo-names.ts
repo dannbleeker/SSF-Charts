@@ -332,7 +332,8 @@ export const NAME_FLOOR = 6;
 
 /**
  * A sideways line's name that a line runs through, or that lies on another text (a bar's number, a row's total, a category), goes
- * along its row to the nearest place clear of both, a quarter smaller at most: near its point, or else further along. Where there is
+ * along its row to the nearest place clear of both, a quarter smaller at most: near its point, or else further along, never nearer
+ * to another line than to its own. Where there is
  * none it goes clear of the texts, a line across it or not, at whatever size that takes, and it keeps the smallest size where there
  * is no place at all.
  */
@@ -349,18 +350,20 @@ export function settleSidewaysNames(nodes: readonly SceneNode[], canvasW: number
     boxes.forEach((o, t) => {
       if (t !== name && row.y < o.y + o.h && row.y + row.h > o.y) others.push(o);
     });
+    const own = name.name!.replace("series-label", "line") + "-";
     const step = Math.max(1, name.fontSize / 24);
     const full = name.fontSize;
     const least = Math.min(NAME_FLOOR, full);
     const near = (box: Box) => box.w / 2 + name.fontSize * 3;
     const placed = [
       { strokes: across, floor: Math.max(least, full * 0.75), reach: near },
-      { strokes: across, floor: Math.max(least, full * 0.75), reach: (box: Box) => box.w + name.fontSize * 2 },
+      { strokes: across, floor: Math.max(least, full * 0.75), reach: (box: Box) => box.w + name.fontSize * 2, own },
       { strokes: [], floor: least, reach: near },
-    ].some(({ strokes, floor, reach }) => {
+    ].some(({ strokes, floor, reach, own }) => {
       for (let size = full; size >= floor; size -= step) {
         const box = tightBox({ ...name, fontSize: size });
-        const x = placeInRow(box, strokes, others, size, canvasW, reach(box));
+        const by = (x: number) => !own || nearestIs(own, across, { ...box, x });
+        const x = placeInRow(box, strokes, others, size, canvasW, reach(box), by);
         if (x === undefined) continue;
         name.fontSize = size;
         name.x += x - box.x;
@@ -373,7 +376,19 @@ export function settleSidewaysNames(nodes: readonly SceneNode[], canvasW: number
   }
 }
 
-/** Where `box` stands clear along its row, at home if it does there and at most `reach` from it otherwise. */
+/** Is the line named `own…` the nearest of `lines`, which cross the row of `box`, to it? A far name is taken for the line beside it. */
+function nearestIs(own: string, lines: LineNode[], box: Box): boolean {
+  const far = (l: LineNode) => {
+    const t = l.y1 === l.y2 ? 0 : Math.min(1, Math.max(0, (box.y + box.h / 2 - l.y1) / (l.y2 - l.y1)));
+    const x = l.x1 + (l.x2 - l.x1) * t;
+    return Math.max(box.x - x, x - box.x - box.w);
+  };
+  const mine = (l: LineNode) => l.name!.startsWith(own);
+  const [ours, theirs] = [lines.filter(mine), lines.filter((l) => !mine(l))].map((of) => minOf(of.map(far)));
+  return ours <= theirs;
+}
+
+/** Where `box` stands clear along its row, at home if it does there and at most `reach` from it otherwise, where `by` allows it. */
 function placeInRow(
   box: Box,
   lines: LineNode[],
@@ -381,6 +396,7 @@ function placeInRow(
   size: number,
   canvasW: number,
   reach: number,
+  by: (x: number) => boolean,
 ): number | undefined {
   const apart = size * 0.8;
   const inRow = (o: Box) => box.y < o.y + o.h && box.y + box.h > o.y;
@@ -401,7 +417,7 @@ function placeInRow(
     spots.push(Math.min(a, b) - 3 - box.w, Math.max(a, b) + 3);
   }
   return spots
-    .filter((x) => Math.abs(x - box.x) <= reach && clear(x, apart))
+    .filter((x) => Math.abs(x - box.x) <= reach && clear(x, apart) && by(x))
     .sort((a, b) => Math.abs(a - box.x) - Math.abs(b - box.x))[0];
 }
 

@@ -4173,6 +4173,7 @@ if (invokedDirectly) {
   if (!deckPath) {
     const selftest = selfTestIn(log);
     if (!selftest.length && !log?.trace && !log?.deck) {
+      console.error("That run log holds no self-test, trace or deck, so there is nothing to report.");
       console.error(USAGE);
       process.exit(2);
     }

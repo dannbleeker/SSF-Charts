@@ -8,10 +8,13 @@
  * included), the one drawn last, which is the one on top.
  */
 import { BoxHash } from "../grid";
-import type { SceneNode } from "../scene";
+import { contrastRatio } from "../color";
+import { tightBox } from "../collide";
+import { minOf } from "../agg";
+import { contrastInk, type SceneNode, type TextNode } from "../scene";
 
-/** The nodes a label's ink is measured against: a column segment or a line's marker. */
-const FILL_NAME = /^(seg|combo-marker)-/;
+/** The nodes a label's ink is measured against: a column segment, a waterfall's bar, an area's strip or a line's marker. */
+const FILL_NAME = /^(seg|bar|area|combo-marker)-/;
 
 /** A box spanning more than this many cells either way is kept out of the hash and scanned instead. */
 const MAX_SPAN_CELLS = 48;
@@ -58,6 +61,21 @@ export class FillIndex {
     if (f.w > this.cell * MAX_SPAN_CELLS || f.h > this.cell * MAX_SPAN_CELLS) this.wide.push(f);
     else this.hash.insert(f, f);
   }
+}
+
+/**
+ * A line's value label keeps the chart's ink (or its series colour), unless it stands on a column, bar, area or marker fill
+ * that ink cannot be read on (under 3:1: a #0b0b0b label on a violet column was 2.30:1, 1.27:1 on the dark palette). It then
+ * takes the ink that is read best on all it stands on: at an area's end that is the fill and the canvas both.
+ */
+export function inkOverFill(label: TextNode, fills: FillIndex, background: string): void {
+  const b = tightBox(label);
+  const under = [0.5, 0, 1].map((at) => fills.fillAt(b.x + b.w * at, b.y + b.h / 2));
+  const color = label.color as string;
+  if (!under.some((fill) => fill && contrastRatio(color, fill) < 3)) return;
+  const grounds = under.map((fill) => fill ?? background);
+  const worst = (ink: string) => minOf(grounds.map((g) => contrastRatio(ink, g)));
+  label.color = grounds.map(contrastInk).reduce((best, ink) => (worst(ink) > worst(best) ? ink : best));
 }
 
 function isFill(n: SceneNode): n is Extract<SceneNode, { kind: "rect" }> {

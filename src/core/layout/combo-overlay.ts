@@ -3,9 +3,7 @@
  * point labels and names. Split out of `column-combo.ts`.
  */
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat, Series } from "../types";
-import { contrastInk, textWidth, type TextNode } from "../scene";
-import { contrastRatio } from "../color";
-import { tightBox } from "../collide";
+import { textWidth, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, niceTicks, resolveFormat, shareDecimals } from "../format";
 import { seriesColor } from "../style";
@@ -34,7 +32,7 @@ import {
 } from "./combo-names";
 import type { GutterName } from "./column-names";
 import { maxOf, minOf } from "../agg";
-import { FillIndex } from "./combo-fill-index";
+import { FillIndex, inkOverFill } from "./combo-fill-index";
 
 /**
  * The nearest drawn category before / after `c`, or -1.
@@ -705,25 +703,13 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
     // `pointFs` is 0 when the row is too thin to carry a legible label, which
     // is the same "no room" answer the label placers give elsewhere — drawn
     // anyway it would be a zero-size font, which OOXML rejects.
-    const label = inkOverFill(comboPointLabel(ov, li, c, v, pt, r, neighbourFs), fills);
-    if (label) nodes.push(label);
+    const label = comboPointLabel(ov, li, c, v, pt, r, neighbourFs);
+    if (label) {
+      inkOverFill(label, fills, style.background);
+      nodes.push(label);
+    }
     prev = pt;
     last = pt;
   }
   if (decor.seriesLabels && last != null) comboLineName(ov, s, li, last, color);
-}
-
-/**
- * A line's value label keeps the chart's ink (or its series colour) — unless its
- * ink sits on a column or marker fill that ink cannot be read on (under 3:1: a
- * #0b0b0b label on a violet column was 2.30:1, 1.27:1 on the dark palette). It
- * then takes the ink that fill calls for. Only a label drawn over a fill is
- * touched, and only when the ink it has fails there.
- */
-function inkOverFill(label: TextNode | null, fills: FillIndex): TextNode | null {
-  if (!label) return label;
-  const b = tightBox(label);
-  const fill = fills.fillAt(b.x + b.w / 2, b.y + b.h / 2);
-  if (fill && contrastRatio(label.color as string, fill) < 3) label.color = contrastInk(fill);
-  return label;
 }

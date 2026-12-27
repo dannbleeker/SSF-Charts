@@ -384,7 +384,7 @@ let SCRATCH_ADD_BUDGET_MS = 15_000;
 /**
  * Test-only: shorten the scratch-add budget.
  *
- * The same reason `_setProbeBudgetForTest` exists one screen up — a bound is
+ * The same reason `_setProbeBudgetForTest` exists just below — a bound is
  * only reachable by letting an add actually miss it, and fifteen seconds of
  * that per case is longer than any suite should sit still for.
  */
@@ -1790,7 +1790,7 @@ const PROBES: Probe[] = [
         // Enumeration as CONTEXT, never as the question — the same line the
         // count walks. `getItemAt` was tried AS this question and reverted for
         // making it answerable and worthless; the verdict above still comes from
-        // `getItemOrNullObject(<id>)` exactly as the production sites use it.
+        // `getItemOrNullObject(<id>)` exactly as the production site uses it.
         //
         // Best-effort last: this host has answered `unreadable` and `not-listed`
         // for the shape collection in other rounds, and a collection that will

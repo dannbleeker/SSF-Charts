@@ -352,8 +352,9 @@ const MAX_SHARE_DECIMALS = 3;
  * "0%".
  */
 export function shareDecimals(fraction: number, decimals = 0, below = ROUNDS_TO_ZERO_SHARE): number {
-  if (!(fraction > 0)) return decimals;
-  let d = fraction < below && decimals < 1 ? 1 : decimals;
+  const asked = safeDecimals(decimals);
+  if (!(fraction > 0)) return asked;
+  let d = fraction < below && asked < 1 ? 1 : asked;
   while (d < MAX_SHARE_DECIMALS && Number((fraction * 100).toFixed(d)) === 0) d++;
   if (fraction < 1)
     for (let more = d; more <= MAX_SHARE_DECIMALS; more++)

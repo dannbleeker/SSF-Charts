@@ -1933,7 +1933,7 @@ describe("Same scale", () => {
     expect(said, "a blind settle is not 'no longer editable'").not.toMatch(/no longer editable/);
   });
 
-  it("refuses to apply with fewer than two value-axis charts", async () => {
+  it("refuses to apply with fewer than two charts that can share an axis", async () => {
     host.deckCharts = [{ configJson: chartJson([1, 2, 3]), target: { slideId: "s1", shapeId: "a", left: 0, top: 0 } }];
     $("same-scale").click();
     await settle();

@@ -449,13 +449,45 @@ function stepBesideBar(label: TextNode, here: ColumnRow, plot: Box, ink: string)
 }
 
 /**
+ * An upright waterfall's number the line runs through, and no place in its short bar: under the bar or over it, where that is
+ * clear. One line's number over its mark in the bar then goes up over the bar, where it is a short step and clear of the line.
+ */
+function stepOffBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): boolean {
+  const home = tightBox(label);
+  const [bar] = here.bars;
+  const taken = [...here.marks, ...here.numbers.map(tightBox)];
+  const y = [bar.y + bar.h + MARK_GAP, bar.y - MARK_GAP - home.h].find((top) => {
+    const b = { ...home, y: top };
+    if (top < plot.y || top + home.h > plot.y + plot.h) return false;
+    return (
+      !here.lines.some((l) => lineMeetsBox(l, b)) &&
+      !taken.some((o) =>
+        overlap(b, { x: o.x - MARK_GAP, y: o.y - MARK_GAP, w: o.w + 2 * MARK_GAP, h: o.h + 2 * MARK_GAP }),
+      )
+    );
+  });
+  if (y === undefined) return false;
+  label.y += y - home.y;
+  label.color = ink;
+  const [number, ...more] = here.numbers;
+  if (y < bar.y || !number || more.length) return true;
+  const box = tightBox(number);
+  const up = box.y + box.h + MARK_GAP - bar.y;
+  const lifted = { ...box, y: box.y - up };
+  if (up > 0 && up <= number.fontSize * 1.2 && lifted.y >= plot.y && !here.lines.some((l) => lineMeetsBox(l, lifted)))
+    number.y -= up;
+  return true;
+}
+
+/**
  * A combo line's mark stands where its value puts it, which can be the middle of a column's own number ("60" under the marker),
  * and the line's stretch can run through one.
  * That number slides along its segment, to the left of the mark or else to its right, to the first place that is inside the
  * segment and clear of every mark and every line number of its category. Where neither side has room (a three-digit number in a
  * narrow column) it moves up or down inside its segment to the nearest place clear of the marks, the line's stretches through
  * the column and the line's numbers. A segment with no such place keeps it, except in a sideways waterfall, where a number wider
- * than its bar goes beside it, inside `plot` and in `ink`: `stepBesideBar`.
+ * than its bar goes beside it, inside `plot` and in `ink` (`stepBesideBar`), and an upright one, where it goes under or over its
+ * bar: `stepOffBar`.
  * Upright the line's number hangs above its mark and sideways it stands to the right, so the left is the free side in both.
  */
 export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean, plot: Box, ink: string): void {
@@ -549,6 +581,7 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
     };
     if (
       ![true, false].some((apart) => slide(true, apart) || nudge(true, apart)) &&
+      !(!sideways && here.bars.length === 1 && stepOffBar(label, here, plot, ink)) &&
       !slide(false, false) &&
       struck.length &&
       !nudge(false, false) &&

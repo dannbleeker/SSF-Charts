@@ -1,12 +1,12 @@
 /**
- * The numbers of an upright combo's lines at their low points. Split out of `combo-overlay.ts`; `layoutCombo` is the only caller.
+ * The numbers of an upright combo's lines at their low points. `layoutCombo` is the only caller, after the numbers
+ * have been kept off one another.
  */
-import { contrastInk, type LineNode, type RectNode, type SceneNode, type TextNode } from "../scene";
-import { contrastRatio } from "../color";
+import { type LineNode, type RectNode, type SceneNode, type TextNode } from "../scene";
 import { type Box, tightBox } from "../collide";
 import { BoxHash, gridCellRobust } from "../grid";
 import { lineMeetsBox, MAX_LABELS } from "./line-labels";
-import { FillIndex } from "./combo-fill-index";
+import { FillIndex, inkOverFill } from "./combo-fill-index";
 
 const meets = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
@@ -64,7 +64,6 @@ export function settleDipNumbers(nodes: readonly SceneNode[], background: string
     label.y += box.y - ink.y;
     entry.box = box;
     index.insert(box, entry);
-    const under = fills.fillAt(box.x + box.w / 2, box.y + box.h / 2) ?? background;
-    if (contrastRatio(label.color as string, under) < 3) label.color = contrastInk(under);
+    inkOverFill(label, fills, background);
   }
 }

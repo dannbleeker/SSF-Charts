@@ -156,4 +156,46 @@ export function clearTargetGap(
     (y) => y >= canvas.from && y + ink.h <= canvas.to && !taken.some((b) => overlaps({ ...ink, y }, b)),
   );
   if (free != null) label.y += free - ink.y;
+  // With no place at all the hatched gap says it alone: through the bar's number neither could be read.
+  else if (numbers.some((n) => overlaps(ink, tightBox(n)))) label.text = "";
+}
+
+/**
+ * A number inside its bar that the Target tick runs through goes to the longer part of the bar beside the tick, where it fits
+ * there clear of the other numbers.
+ */
+export function clearTargetTicks(nodes: readonly SceneNode[], horizontal: boolean): void {
+  const [at, size] = horizontal ? (["x", "w"] as const) : (["y", "h"] as const);
+  const bars = new Map<string, RectNode>();
+  const ticks = new Map<string, Box>();
+  const numbers = new Map<string, { node: TextNode; key: string }[]>();
+  for (const n of nodes) {
+    const [, kind, series, c] = /^(seg|label|target)-(?:(\d+)-)?(\d+)$/.exec(n.name ?? "") ?? [];
+    if (kind === "target" && n.kind === "line") {
+      const pad = (n.strokeWidth ?? 1) / 2;
+      ticks.set(c, { x: n.x1 - pad, y: n.y1 - pad, w: n.x2 - n.x1 + 2 * pad, h: n.y2 - n.y1 + 2 * pad });
+    } else if (kind === "seg" && n.kind === "rect") bars.set(`${series}-${c}`, n);
+    else if (kind === "label" && n.kind === "text" && n.text) {
+      const of = numbers.get(c) ?? [];
+      of.push({ node: n, key: `${series}-${c}` });
+      numbers.set(c, of);
+    }
+  }
+  ticks.forEach((tick, c) => {
+    const here = numbers.get(c) ?? [];
+    for (const { node, key } of here) {
+      const ink = tightBox(node);
+      const bar = bars.get(key);
+      if (!bar || !overlaps(ink, tick) || ink[at] < bar[at] || ink[at] + ink[size] > bar[at] + bar[size]) continue;
+      const parts = [
+        { from: bar[at], room: tick[at] - bar[at] },
+        { from: tick[at] + tick[size], room: bar[at] + bar[size] - tick[at] - tick[size] },
+      ].sort((a, b) => b.room - a.room);
+      const spot = parts
+        .filter((p) => p.room >= ink[size])
+        .map((p) => p.from + (p.room - ink[size]) / 2)
+        .find((v) => !here.some((o) => o.node !== node && overlaps({ ...ink, [at]: v }, tightBox(o.node))));
+      if (spot != null) node[at] += spot - ink[at];
+    }
+  });
 }

@@ -25,9 +25,9 @@
  * refute is a slogan.
  */
 
-// `round-pools.mjs` imports nothing, so reading the report's own pooled counts
-// from here cannot make the cycle that `MIN_EVENTS` below is declared to avoid
-// (`triage.mjs` imports THIS file).
+// These two import nothing, so reading a round's answers and the report's own
+// pooled counts from here cannot make the cycle that `MIN_EVENTS` below is
+// declared to avoid (`triage.mjs` imports THIS file).
 import { rowsOf } from "./host-baseline.mjs";
 import { poolFreshVsEstablished, roundLabelOf, roundNumberOf } from "./round-pools.mjs";
 

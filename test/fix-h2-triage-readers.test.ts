@@ -35,6 +35,21 @@ const { survivorsOf, reportBody } = mutation;
  * here against the reading that was wrong.
  */
 
+describe("a run log with nothing in it", () => {
+  it("is said to hold nothing, before the usage", () => {
+    const dir = mkdtempSync(join(tmpdir(), "triage-empty-"));
+    try {
+      const path = join(dir, "round.json");
+      writeFileSync(path, "{}");
+      const r = spawnSync(process.execPath, ["scripts/triage.mjs", path], { encoding: "utf8" });
+      expect(r.status).toBe(2);
+      expect(r.stderr).toMatch(/holds no self-test, trace or deck/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 // ── r1-61 ────────────────────────────────────────────────────────────────────
 describe("a round number is the whole number in the file name (r1-61)", () => {
   const log = (name: string, ...messages: string[]) => ({
