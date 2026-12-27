@@ -30,9 +30,9 @@ export function agendaDroppedCount(): number {
   return Math.max(0, agendaLines().length - AGENDA_MAX_CHAPTERS);
 }
 
-/** The agenda slide for chapter `highlight`, in the colours the pane's charts are using (a chart on a dark deck is not drawn in black ink). */
-export function agendaSlide(chapters: string[], highlight: number): Scene {
-  return buildAgendaScene(chapters, { highlight, style: mergedStyle() });
+/** The agenda slide for chapter `highlight`, in the colours the pane's charts are using (a chart on a dark deck is not drawn in black ink). `size` is the slide's; the preview is of a 16:9 one. */
+export function agendaSlide(chapters: string[], highlight: number, size?: { width: number; height: number }): Scene {
+  return buildAgendaScene(chapters, { ...size, highlight, style: mergedStyle() });
 }
 
 /** Repaint the agenda preview (the first chapter highlighted), or clear it. */

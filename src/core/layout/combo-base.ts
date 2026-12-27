@@ -281,6 +281,12 @@ export function comboBaseLayout(
         style.fontSize,
         result.anchors.plot,
         cfg.width,
+        maxOf(
+          result.nodes.flatMap((n) =>
+            n.kind === "rect" && n.x < result.anchors.plot.x + result.anchors.plot.w ? [n.x + n.w] : [],
+          ),
+          0,
+        ),
       )
     : 0;
   return stripRoom > 0 && !cfg.horizontal ? baseAt({ ...colCfg, width: cfg.width - stripRoom }) : result;

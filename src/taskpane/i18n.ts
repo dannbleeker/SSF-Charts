@@ -140,10 +140,10 @@ export const EN = {
   Stop: "Stop",
   "No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.":
     "No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.",
-  "Placed beside the last chart — drag or resize it as you like.":
-    "Placed beside the last chart — drag or resize it as you like.",
-  "Placed beside the last chart and scaled to fit — drag or resize it as you like.":
-    "Placed beside the last chart and scaled to fit — drag or resize it as you like.",
+  "Placed beside what is on the slide — drag or resize it as you like.":
+    "Placed beside what is on the slide — drag or resize it as you like.",
+  "Placed beside what is on the slide and scaled to fit — drag or resize it as you like.":
+    "Placed beside what is on the slide and scaled to fit — drag or resize it as you like.",
   "Stopping…": "Stopping…",
   "Stopping — waiting for PowerPoint to finish the step it is on.":
     "Stopping — waiting for PowerPoint to finish the step it is on.",
@@ -437,6 +437,8 @@ export const EN = {
     "The chart is on the slide, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert again.",
   "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.":
     "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.",
+  "Scaled to stay on the slide, and placed over what is there — drag or resize it as you like.":
+    "Scaled to stay on the slide, and placed over what is there — drag or resize it as you like.",
   "Scaled to fit the space left on the slide — drag or resize it as you like.":
     "Scaled to fit the space left on the slide — drag or resize it as you like.",
   "Building a slide for it…": "Building a slide for it…",
@@ -662,7 +664,8 @@ export const EN = {
   "Could not read this deck's style — leaving yours in place. Try again.":
     "Could not read this deck's style — leaving yours in place. Try again.",
   "Could not render: {error}": "Could not render: {error}",
-  "More than one row for {which}: the last value is drawn.": "More than one row for {which}: the last value is drawn.",
+  "Listed more than once: {which}. The last value of each is drawn.":
+    "Listed more than once: {which}. The last value of each is drawn.",
   "1 category matches no tile of the map and is not drawn: {which}.":
     "1 category matches no tile of the map and is not drawn: {which}.",
   "{n} categories match no tile of the map and are not drawn: {which}.":

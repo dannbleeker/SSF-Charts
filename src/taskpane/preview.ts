@@ -167,7 +167,7 @@ export function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
       )
     : "";
   const repeated = twice.length
-    ? t("More than one row for {which}: the last value is drawn.", { which: namesList(twice, 3) })
+    ? t("Listed more than once: {which}. The last value of each is drawn.", { which: namesList(twice, 3) })
     : "";
   const text = [unmatched, repeated].filter(Boolean).join(" ");
   if (el.textContent !== text) el.textContent = text;

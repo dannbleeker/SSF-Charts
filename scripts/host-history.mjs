@@ -40,7 +40,7 @@
 import { readFileSync } from "fs";
 import { FAKE_BASELINE, answersOf, diffAnswers, sheetOf } from "./host-baseline.mjs";
 import { isMain } from "./is-main.mjs";
-import { readArgs, readInput } from "./cli-args.mjs";
+import { parseOneLine, readArgs, readInput } from "./cli-args.mjs";
 
 /**
  * A round's answers, the build that produced them, and when the driver started it.
@@ -51,7 +51,7 @@ import { readArgs, readInput } from "./cli-args.mjs";
  * none, and `byRoundTime` copes with that.
  */
 export function readRound(path) {
-  const file = JSON.parse(readFileSync(path, "utf8"));
+  const file = parseOneLine(readFileSync(path, "utf8"));
   const sheet = sheetOf(file) ?? file;
   return { path, build: sheet?.build ?? "?", startedAt: file?.driverRun?.startedAt, answers: answersOf(file) ?? {} };
 }

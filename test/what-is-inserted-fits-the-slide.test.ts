@@ -11,7 +11,7 @@ it("a chart much wider than tall is scaled onto a portrait slide", () => {
   const slide = { width: 405, height: 720 };
   const at = placeChart([], { width: 900, height: 300 }, ORIGIN, ORIGIN, slide);
   expect(at.left + at.width).toBeLessThanOrEqual(slide.width - 18);
-  expect(at.shrunk).toBe(true);
+  expect(at).toMatchObject({ shrunk: true, moved: "none" });
   expect(at.width / at.height).toBeCloseTo(3, 1);
   // Over what is there where the slide is full, and still on it.
   const full = [{ left: 0, top: 0, width: 405, height: 720 }];
@@ -35,3 +35,29 @@ it("says that a step's name is cut short on a narrow slide", async () => {
   expect(note.textContent).toBe("1 step's name is cut short. Shorten it, or use fewer steps.");
   expect(note.className).toContain("err");
 }, 30000);
+
+it.each([
+  [720, 540],
+  [405, 720],
+  [960, 540],
+])(
+  "an agenda slide stays inside a slide of %i x %i",
+  async (width, height) => {
+    const slides = [makeSlide("s1")];
+    installHost(slides, []);
+    Object.assign(hostSlideSize, { cx: width * 12700, cy: height * 12700 });
+    await bootPane();
+    const box = $("agenda-chapters") as HTMLTextAreaElement;
+    box.value = "Results\nMarket\nPlan";
+    box.dispatchEvent(new Event("input"));
+    $("agenda-insert").click();
+    const note = document.getElementById("host-note")!;
+    for (let i = 0; i < 40 && !/Done|missing|could not/i.test(note.textContent ?? ""); i++) await sleep(250);
+    expect(note.textContent).toBe("Done.");
+    const drawn = slides.slice(1).flatMap((s) => s.created.filter((x: any) => !x.deleted)) as any[];
+    expect(drawn.length).toBeGreaterThan(9);
+    expect(Math.max(...drawn.map((x) => x.left + x.width))).toBeLessThanOrEqual(width);
+    expect(Math.max(...drawn.map((x) => x.top + x.height))).toBeLessThanOrEqual(height);
+  },
+  30000,
+);

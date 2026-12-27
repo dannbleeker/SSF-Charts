@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
-import { tilemapRepeated } from "../src/core/layout/tilemap-layouts";
+import { tileCategories, tilemapRepeated } from "../src/core/layout/tilemap-layouts";
 import type { ChartConfig } from "../src/core/types";
 
 const described = (cfg: object) => buildChart({ width: 480, height: 300, ...cfg } as ChartConfig).desc;
@@ -16,6 +16,11 @@ it("a tile map is described by the tiles it draws", () => {
   expect(described(twice)).toContain("2 categories");
   expect(tilemapRepeated(twice as ChartConfig)).toEqual(["CA"]);
   expect(tilemapRepeated(map(["CA", "TX"]) as ChartConfig)).toEqual([]);
+  // A blank last row of a region leaves the tile the value before it.
+  const blank = map(["CA", "TX", "CA (new)"]);
+  blank.data.categories[2] = "ca";
+  (blank.data.series[0].values as (number | null)[])[2] = null;
+  expect(tileCategories(blank as ChartConfig)).toEqual([0, 1]);
 });
 
 it("a Marimekko is described by the columns it draws", () => {

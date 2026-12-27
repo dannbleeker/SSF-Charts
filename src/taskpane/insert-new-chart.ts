@@ -556,8 +556,13 @@ function ownInsertOutcome(
   if (at.moved === "beside")
     return {
       text: at.shrunk
-        ? "Placed beside the last chart and scaled to fit — drag or resize it as you like."
-        : "Placed beside the last chart — drag or resize it as you like.",
+        ? "Placed beside what is on the slide and scaled to fit — drag or resize it as you like."
+        : "Placed beside what is on the slide — drag or resize it as you like.",
+      status: "ok",
+    };
+  if (at.shrunk && at.moved === "cascade")
+    return {
+      text: "Scaled to stay on the slide, and placed over what is there — drag or resize it as you like.",
       status: "ok",
     };
   if (at.shrunk)

@@ -506,7 +506,6 @@ interface TimelineSpan {
 }
 
 function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
-  const dates = !!cfg.data.dates;
   const all = [
     ...rows.starts,
     ...rows.ends,
@@ -521,6 +520,8 @@ function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
   ].filter((v): v is number => v != null);
   const lo = minOf(all.length ? all : [0]);
   const hi = maxOf(all.length ? all : [1]);
+  // Numbers no calendar holds (a timestamp in nanoseconds, say) are drawn as numbers. Past 2^53 a walk from day to day also never ends.
+  const dates = !!cfg.data.dates && Math.max(-lo, hi) <= 1e8;
   // Calendar granularity by span: weeks → months → quarters → years.
   //
   // The years tier is what keeps a long plan's axis under it. Quarters used to

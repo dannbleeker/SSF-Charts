@@ -41,7 +41,7 @@ describe("a tile map's unmatched categories are said in the pane", () => {
     await bootPane();
     await importConfig(tilemap(["DE", "FR", "de", "Germany"]));
     expect(hint().textContent).toBe(
-      "1 category matches no tile of the map and is not drawn: Germany. More than one row for DE: the last value is drawn.",
+      "1 category matches no tile of the map and is not drawn: Germany. Listed more than once: DE. The last value of each is drawn.",
     );
   });
 

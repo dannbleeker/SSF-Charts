@@ -56,7 +56,7 @@
 
 import { readFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { parseOneLine, readArgs } from "./cli-args.mjs";
 
 /**
  * The first stack frame that lands in this repo rather than in a dependency.
@@ -110,7 +110,7 @@ function main(argv) {
   const reports = [];
   for (const path of files) {
     try {
-      reports.push(JSON.parse(readFileSync(path, "utf8")));
+      reports.push(parseOneLine(readFileSync(path, "utf8")));
     } catch {
       // A missing or truncated report is not this script's failure to report:
       // the run that should have written it already failed loudly.

@@ -2073,7 +2073,7 @@ function reportCrashes(dir = "crashes", list = readdirSync, read = readFileSync)
   const crashes = [];
   for (const f of files) {
     try {
-      const s = JSON.parse(read(`${dir}/${f}`, "utf8"));
+      const s = parseOneLine(read(`${dir}/${f}`, "utf8"));
       crashes.push({ name: f.slice(0, 19), steps: s.steps ?? [], build: String(s.build ?? "").slice(0, 7) });
     } catch {
       /* a truncated crash file is not worth taking the report down for */

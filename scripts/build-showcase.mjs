@@ -265,7 +265,7 @@ const features = [
     kind: "clustered",
     width: 480,
     height: 300,
-    title: "Background band (target range) + line highlight",
+    title: "Background band (target range)",
     data: { categories: ["Q1", "Q2", "Q3", "Q4"], series: [{ name: "Margin", values: [38, 45, 52, 49] }] },
     decorations: {
       bands: [{ axis: "y", from: 40, to: 50, label: "Target range" }],
@@ -277,7 +277,7 @@ const features = [
     kind: "scatter",
     width: 480,
     height: 300,
-    title: "Scatter background bands (quadrant regions)",
+    title: "Scatter background band (a range of X)",
     data: {
       categories: ["A", "B", "C", "D", "E"],
       series: [

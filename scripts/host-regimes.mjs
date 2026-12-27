@@ -38,7 +38,7 @@
 import { readFileSync } from "fs";
 import { NEVER_ASKED, RENAMED_ANSWERS, UNINFORMATIVE_ANSWERS, sheetOf } from "./host-baseline.mjs";
 import { isMain } from "./is-main.mjs";
-import { readArgs, readInput } from "./cli-args.mjs";
+import { parseOneLine, readArgs, readInput } from "./cli-args.mjs";
 
 /**
  * A question's answers in today's words.
@@ -71,7 +71,7 @@ function inTodaysWords(a) {
 
 /** The samples a round recorded per question, with the build that produced them. */
 export function readRoundSamples(path) {
-  const file = JSON.parse(readFileSync(path, "utf8"));
+  const file = parseOneLine(readFileSync(path, "utf8"));
   const sheet = sheetOf(file);
   const answers = Array.isArray(sheet?.answers) ? sheet.answers.map(inTodaysWords) : [];
   return { path, build: sheet?.build ?? "?", answers };

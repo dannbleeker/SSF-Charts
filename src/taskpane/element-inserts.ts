@@ -254,7 +254,8 @@ export function wireAgendaInsert(guard: Guard): void {
         return;
       }
       const dropped = agendaDroppedCount();
-      const incomplete = await insertAgendaSlides(chapters.map((_, i) => agendaSlide(chapters, i)));
+      const { width, height } = await slideSize();
+      const incomplete = await insertAgendaSlides(chapters.map((_, i) => agendaSlide(chapters, i, { width, height })));
       // AFTER the insert, so its own phase notes do not overwrite it. Lines past the cap are not
       // inserted, and a green "Done." over a shorter agenda than was typed would hide that.
       if (dropped) {

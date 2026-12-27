@@ -61,8 +61,8 @@ function sidewaysStripShift(ats: number[], inks: number[], boxW: number, half: n
  * `fs * 3.4` pinned at the canvas's edge, whatever the numbers in it are. A label of
  * eight figures is 49pt, so the frame clip made "20,00…" of 20,000,000. Reserving a
  * gutter for every dual-axis chart was refused (it shrinks the roomy ones that have
- * no collision to fix), so it is reserved only where the labels would be cut, and
- * only by what they need: the plot's right edge moves in until the strip, widened to
+ * no collision to fix), so it is reserved only where the labels would be cut or stand on
+ * the last bar (`barsRight`), and only by what they need: the plot's right edge moves in until the strip, widened to
  * its widest label, stands in the room that frees — clear of the bars, not over them
  * in grey on blue. Capped at a share of the chart, beyond which `secondaryStrip`
  * shrinks what is left.
@@ -78,6 +78,7 @@ export function secondaryStripRoom(
   fs: number,
   plot: Frame,
   canvasW: number,
+  barsRight: number,
 ): number {
   const ticks = niceTicks(Math.min(0, lineMin), lineMax, 5, tickStepFloor(fmt));
   const axisFmt = resolveAxisFormat(ticks, fmt);
@@ -89,8 +90,12 @@ export function secondaryStripRoom(
   const ink = Math.max(0, maxOf(ticks.map((t) => textWidth(formatNumber(t, axisFmt), fs * 0.9 * scale))));
   const right = plot.x + plot.w;
   // Where the strip starts today, and whether its widest label is cut there.
-  if (scale <= 0 || Math.max(0, Math.min(right + 2, canvasW - fs * 3.4 * scale)) + ink <= canvasW + CLIP_SLACK)
-    return 0;
+  if (scale <= 0) return 0;
+  const boxW = fs * 3.4 * scale;
+  const left = Math.max(0, Math.min(right + 2, canvasW - boxW));
+  // Or the strip starts on the last bar, whose fill its grey numbers are lost on.
+  if (left < barsRight - 1) return Math.min(right + Math.max(ink + 4, boxW + 2) - canvasW, canvasW * 0.4);
+  if (left + ink <= canvasW + CLIP_SLACK) return 0;
   return Math.min(right + ink + 4 - canvasW, canvasW * 0.4);
 }
 

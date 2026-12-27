@@ -992,7 +992,7 @@ function scatterFrame(
   style: ChartStyle,
   decor: Decorations,
   pts: readonly ScatterPoint[],
-  colorScale: ColorScale | null,
+  { colorScale, markers }: PointEncoding,
   pad: { x: number; y: number } = { x: 0, y: 0 },
 ): ScatterFrame {
   const fs = style.fontSize;
@@ -1011,7 +1011,8 @@ function scatterFrame(
   const xFmt = resolveAxisFormat(xTicks, cfg.numberFormat);
   const yFmt = resolveAxisFormat(yTicks, cfg.numberFormat);
   const axisW = yAxisColumn(yTicks, yFmt, fs, cfg.width);
-  const multiGroup = !colorScale && new Set(pts.map((p) => p.group)).size > 1;
+  // With a colour ramp the groups are named only where each has a shape of its own, beside the ramp's bar.
+  const multiGroup = (!colorScale || !!markers) && new Set(pts.map((p) => p.group)).size > 1;
   // ROWS, not one row. This legend is hand-rolled — it does not go through
   // `legendRow`/`legendRowCount` the way mekko, boxplot, radar, butterfly and
   // column all do — and it never wrapped: entries marched right until they left
@@ -1033,15 +1034,14 @@ function scatterFrame(
   // and its third row landed in the x-axis strip. A conservative bound has to
   // stay conservative at the small end; flooring a WIDTH up reserves less, not
   // more.
-  const groupLegendRows =
-    multiGroup && !colorScale
-      ? legendRowCount(
-          [...new Set(pts.map((p) => p.group))].filter((g) => g !== undefined).map((g) => `Group ${g}`),
-          fs,
-          0,
-          Math.max(1, cfg.width - axisW - 8),
-        )
-      : 0;
+  const groupLegendRows = multiGroup
+    ? legendRowCount(
+        [...new Set(pts.map((p) => p.group))].filter((g) => g !== undefined).map((g) => `Group ${g}`),
+        fs,
+        colorScale ? COLOR_BAR_W + 16 : 0,
+        Math.max(1, cfg.width - axisW - 8),
+      )
+    : 0;
   // A gutter costs real space. If what's left would stop being a chart, drop
   // the marginals rather than the plot. Declared here rather than beside its
   // first use below, because the legend decision needs the same floor: both are
@@ -1059,10 +1059,10 @@ function scatterFrame(
   // The same answer the radar, sunburst, tilemap and pie reservations give, and
   // the cascade's group headers: chrome that cannot be paid for is not drawn.
   // The plot is the chart; a legend naming groups nobody can see is not.
-  const legendWant = colorScale ? fs * 1.8 : multiGroup ? fs * 1.8 * Math.max(1, groupLegendRows) : 0;
+  const legendWant = multiGroup ? fs * 1.8 * Math.max(1, groupLegendRows) : 0;
   const roomForLegend = cfg.height - titleH - 6 - fs * 1.6 - footnoteH(cfg, style, decor) - MIN_PLOT;
-  const showGroupLegend = !colorScale && legendWant > 0 ? legendWant <= roomForLegend : true;
-  const legendH = showGroupLegend ? legendWant : 0;
+  const showGroupLegend = legendWant <= Math.max(roomForLegend, colorScale ? fs * 1.8 : 0) || legendWant === 0;
+  const legendH = Math.max(showGroupLegend ? legendWant : 0, colorScale ? fs * 1.8 : 0);
   // The top y tick sits ON the plot's top edge and its label is centred there, so
   // its ink reaches 0.4 of the font above it: past the top of an untitled chart
   // once the font outgrows the 6pt margin (5.5pt at 32pt). Never less than that.
@@ -1341,7 +1341,7 @@ function colorLegendNodes(
   const cell = barW / steps;
   const bx = frame.plot.x;
   // The min/max labels hang BELOW the gradient bar, and end over the plot's top edge or its marginal bars.
-  const by = frame.legendTop - fs * 1.75;
+  const by = Math.max(fs * 0.15, frame.legendTop - fs * 1.75);
   for (let i = 0; i < steps; i++) {
     const t = (i + 0.5) / steps;
     out.push({
@@ -1644,7 +1644,7 @@ function sizeLegendNodes(
   obstacles: KeyObstacles,
   pinned = false,
 ): SizeKey {
-  const { plot, chromeTop } = frame;
+  const { plot, chromeTop, mTop } = frame;
   const { maxSize, maxR } = bubbles;
   const fs = style.fontSize;
   const nodes: SceneNode[] = [];
@@ -1695,7 +1695,9 @@ function sizeLegendNodes(
   // whole band there moved a key that was perfectly well placed. On a narrow
   // one the legend runs under the key and its numbers landed on "Group 3".
   const keyLeft = plot.x + plot.w - 4 - 4 * refMaxR;
-  const clearTo = legendRight > keyLeft ? chromeTop : titleInkBottom(cfg, style);
+  // And of the bars over the plot (`marginals`), which stand between it and the legend.
+  const clearOf = (x: number) => (mTop > 0 ? plot.y : legendRight > x ? chromeTop : titleInkBottom(cfg, style));
+  const clearTo = clearOf(keyLeft);
   const legendShift = Math.max(0, clearTo + refMaxR + fs * 1.35 - fs * 0.36 - (plot.y + maxR * 1.1));
   // The shift has a floor as well as a ceiling. Pushed far enough to clear the
   // group legend it ran off the foot of a 300x60 chart at 24pt, and then onto
@@ -1706,14 +1708,7 @@ function sizeLegendNodes(
   if (maxR * 1.1 + legendShift + refMaxR > plot.h) sizeLegendFits = false;
   if (!sizeLegendFits) return { nodes, boxes, moved: false };
   const top = Math.sqrt(refMax / maxSize) * maxR;
-  const shiftLeft = Math.max(
-    0,
-    (legendRight > plot.x ? chromeTop : titleInkBottom(cfg, style)) +
-      refMaxR +
-      fs * 1.35 -
-      fs * 0.36 -
-      (plot.y + maxR * 1.1),
-  );
+  const shiftLeft = Math.max(0, clearOf(plot.x) + refMaxR + fs * 1.35 - fs * 0.36 - (plot.y + maxR * 1.1));
   const rings = (right: boolean, bottom: boolean) =>
     keyRings(
       plot,
@@ -1916,7 +1911,7 @@ function pointLabelNodes(
   pts: readonly ScatterPoint[],
   bubbles: BubbleScale,
   place: ReturnType<typeof markerPlacement>,
-  plot: PlotRect,
+  { plot, mRight }: ScatterFrame,
   markerBoxes: readonly Box[],
   nodes: readonly SceneNode[],
   offNames: boolean,
@@ -1976,7 +1971,9 @@ function pointLabelNodes(
   // squeezed into the title, where the alternative is a number printed across
   // the chart's own name.
   const bandTop = Math.max(plot.y, titleInkBottom(cfg, style));
-  const band = { x: 0, y: bandTop, w: cfg.width, h: plot.y + plot.h + fs * 1.5 - bandTop };
+  // Up to the bars right of the plot, where there are some (`marginals`).
+  const right = mRight > 0 ? plot.x + plot.w : cfg.width;
+  const band = { x: 0, y: bandTop, w: right, h: plot.y + plot.h + fs * 1.5 - bandTop };
   /**
    * Tick numbers as SOFT obstacles: avoided if there is anywhere else to go, overwritten if there is not. A quadrant's
    * name is one of them until it has gone to its best corner, and then a HARD one, as a mark is (`offNames`): it stays on
@@ -2142,7 +2139,7 @@ function bubbleClearFrame(
   pts: readonly ScatterPoint[],
   enc: PointEncoding,
 ): ScatterFrame {
-  const first = scatterFrame(cfg, style, decor, pts, enc.colorScale);
+  const first = scatterFrame(cfg, style, decor, pts, enc);
   if (cfg.kind !== "bubble" || !pts.some((p) => p.size != null)) return first;
   const bubbles = bubbleScale(cfg, pts, first.plot);
   const e = Math.max(0, maxOf(pts.map((p) => markerExtent(enc.markerFor(p.group), bubbles.radius(p)))));
@@ -2151,7 +2148,7 @@ function bubbleClearFrame(
     return len > 4 * e ? (e * (hi - lo)) / (len - 2 * e) : 0;
   };
   const pad = { x: padFor("x", first.plot.w), y: padFor("y", first.plot.h) };
-  return pad.x > 0 || pad.y > 0 ? scatterFrame(cfg, style, decor, pts, enc.colorScale, pad) : first;
+  return pad.x > 0 || pad.y > 0 ? scatterFrame(cfg, style, decor, pts, enc, pad) : first;
 }
 
 /**
@@ -2199,7 +2196,7 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
     ...nodeObstacles([...trend, ...groupLegend.nodes, ...quadrants.filter((n) => n.kind === "text")]),
   };
   const labelsAround = (key: SizeKey, offNames = false) =>
-    pointLabelNodes(cfg, style, decor, pts, bubbles, place, plot, [...key.boxes, ...marks.boxes], nodes, offNames);
+    pointLabelNodes(cfg, style, decor, pts, bubbles, place, frame, [...key.boxes, ...marks.boxes], nodes, offNames);
   const sizeLegend = settledSizeKey(
     (pinned) => sizeLegendNodes(cfg, style, pts, bubbles, frame, groupLegend.right, keyObstacles, pinned),
     (key) => labelsAround(key).length,

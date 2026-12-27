@@ -207,14 +207,20 @@ export interface KpiTileOptions {
   goodIsUp?: boolean;
 }
 
-/** A minus or a dash and then its number, with at most a currency between or before them: "-3", "– 3", "-DKK 3m", "€-3". */
-const FALL = /^\p{Sc}?[-−‒-―﹣－]\s{0,3}(?:\p{Sc}\s?|(?:[A-Z]{3}|kr\.?)\s)?[.,]?\d/u;
+/** A currency as it stands before a number: "€", "US$", "DKK", "kr.", with the space after it. */
+const MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}|[Kk]r\.?|Kč|zł|Ft|RM)\s?)?`;
+const MINUS = String.raw`[-−‒-―﹣－]\s{0,3}`;
+/** A minus or a dash and then its number: "-3", "– 3", "-US$ 3m", "DKK -3m". "(3)" is an accountant's -3. */
+const FALL = new RegExp(`^(?:${MONEY}${MINUS}${MONEY}[.,]?\\d|\\((?:${MINUS})?${MONEY}[.,]?\\d[^()]*\\))`, "u");
+const RISE = new RegExp(`^${MONEY}[+＋]`, "u");
 
-/** Which way a change goes, by the mark it starts with. "(3)" is an accountant's -3; a dash with no number after it is no change. */
+/** Which way a change goes, by the mark it starts with. A dash with no number after it ("- n/a", "— Q3 vs Q2") is no change. */
 function directionOf(delta: string): "up" | "down" | "flat" {
   const text = delta.trim();
-  if (/^[▼▾↓]/.test(text) || FALL.test(text) || /^\(\p{Sc}?\d[^()]*\)$/u.test(text)) return "down";
-  return /^(?:[▲▴↑]|\p{Sc}?[+＋])/u.test(text) ? "up" : "flat";
+  // "+0,0 %" is no change, whatever its sign.
+  if (/\d/.test(text) && !/[1-9]/.test(text)) return "flat";
+  if (/^[▼▾↓]/.test(text) || FALL.test(text)) return "down";
+  return /^[▲▴↑]/.test(text) || RISE.test(text) ? "up" : "flat";
 }
 
 /** The largest bold size from `from` down to about `floor` at which `text` fits `room`. */

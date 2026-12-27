@@ -278,5 +278,6 @@ export function placeChart(
   );
   if (opts.fullSize || !(scale > 0 && scale < 1)) return { ...fallback, ...size, shrunk: false, moved: "cascade" };
   const [width, height] = [Math.round(size.width * scale), Math.round(size.height * scale)];
-  return { ...fallback, width, height, shrunk: true, moved: "cascade" };
+  const over = occupied.some((r) => overlaps({ ...fallback, width, height }, r));
+  return { ...fallback, width, height, shrunk: true, moved: over ? "cascade" : "none" };
 }

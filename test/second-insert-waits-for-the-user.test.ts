@@ -86,10 +86,10 @@ describe("a second Insert on a slide that holds a chart", () => {
     await sleep(400);
     $("slow-offer-here").click();
     for (let i = 0; i < 100 && ($("insert") as HTMLButtonElement).disabled; i++) await sleep(50);
-    // It ends on the placement note ("Placed beside the last chart ..."), not on "Done.": the
+    // It ends on the placement note ("Placed beside what is on the slide ..."), not on "Done.": the
     // chart did not fit beside the first one and was scaled.
     expect($("host-note").className, "the second insert never finished").not.toMatch(/busy/);
-    expect($("host-note").textContent).toMatch(/^Placed beside the last chart/);
+    expect($("host-note").textContent).toMatch(/^Placed beside what is on the slide/);
     expect(($("insert") as HTMLButtonElement).disabled, "Insert is still locked").toBe(false);
     expect($("slow-offer").hidden).toBe(true);
     expect(live(slide), "the second chart was not drawn").toBeGreaterThan(before);

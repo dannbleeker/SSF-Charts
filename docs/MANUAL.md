@@ -777,7 +777,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
-- **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one.
+- **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
   so categories run down the left and values extend to the right. Every line
   decoration rotates with it — forecast styling, stepped, smooth, the
@@ -1096,7 +1096,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out,
   or have their names cut short.
 - **KPI tile** — big number + delta arrow + caption; the arrow takes
-  semantic colours from the delta's sign (`+`, a minus or a dash before the number, or an arrow; a lone `-` is no change), and **↓ good** flips them for
+  semantic colours from the delta's sign (`+`, a minus or a dash before the number, with or without a currency, a number in brackets, or an arrow; a dash with no number after it is no change), and **↓ good** flips them for
   metrics where falling is better (costs, churn).
 - **Table from datasheet** — rule-based table (lines top/header/bottom only,
   never side borders, a gap every 5 rows, optional bold **Total row**).
@@ -1110,7 +1110,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 - An element with nothing to show is not inserted: an empty process-flow box, a KPI tile with
   no label, value or delta (spaces count as empty), or a table whose every cell is blank gets
   *Nothing inserted — the … is empty, so there is nothing to draw.* in place of a green "Done.".
-- **Agenda** — inserts one chapter slide per line, each highlighting its own
+- **Agenda** — inserts one chapter slide per line, made to the deck's slide size, each highlighting its own
   chapter, in the text, muted-text, gridline and palette colours the pane's charts are using (so on a dark deck, with a dark style imported or loaded, it is drawn light on dark; the preview shows that background; the skill's agenda config takes the same `style`). If the host refuses part-way, the pane takes back the slides that run
   had already added and leaves yours alone; when some cannot be removed the note
   says how many slides were already added, so a retry does not double them. A Stop part-way does the same and

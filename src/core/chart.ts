@@ -56,6 +56,7 @@ import { settleGrowthCaption } from "./growth-arrow";
 import { barsByCategory, clearTargetGap, targetGapNodes } from "./target-gap";
 import { arrowShortfall, bandNodes, cagrArrowNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
+import { inkOverZones } from "./zone-ink";
 import { settleValueLineLabels } from "./value-line-labels";
 import { settleDifferenceCaption } from "./diff-caption";
 import {
@@ -2168,6 +2169,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   if (cfg.labelOffsets) applyLabelOffsets(nodes, cfg.labelOffsets);
   // Last of the labels to move: a callout's tail stops at the label over its anchor, wherever that ended up.
   if (tidy) trimCalloutTails(nodes);
+  // Where every text ended up, in an ink that reads there.
+  if (tidy) inkOverZones(nodes, style);
   // Last gate before the scene leaves the engine — see `finiteNodes`. The
   // PowerPoint renderers write a file, and a NaN coordinate makes it one
   // PowerPoint may refuse to open.
