@@ -21,40 +21,26 @@ import { matchesTypeSearch } from "./type-search";
 import { onRestoreChart, setSheet } from "./sheet-history";
 
 /**
- * Making a config the chart the pane holds, and the type gallery that does it.
- *
- * They are one module because they call each other: a gallery thumbnail applies
- * a sample config, and applying any config redraws the gallery (the active
- * thumbnail moves) along with the options and the preview.
+ * Making a config the chart the pane holds, and the type gallery that does it. One module because they call each other: a gallery
+ * thumbnail applies a sample config, and applying any config redraws the gallery.
  */
 
 /**
  * Make `cfg` the chart the pane holds.
  *
- * `fresh` says it is a NEW chart — a gallery pick, a starter or saved template,
- * the `?kind=` link — as against one LOADED from a slide, a JSON box or a share
- * link. A new chart starts from the remembered "Insert as picture" default; a
- * loaded one keeps its own `render`, because that is a fact about that chart.
- * `stateFromConfig` sets `renderImage` from the config alone, so a config that
- * says nothing about it (every sample and every starter) unticked the box the
- * moment a chart type was picked, while storage still said "1": the next insert
- * drew shapes and the next reload ticked the box again. A config that does say
- * ("shapes" or "image") is a statement, and wins.
+ * `fresh` says it is a NEW chart (a gallery pick, a starter or saved template, the `?kind=` link) as against one LOADED from a slide,
+ * a JSON box or a share link. A new chart starts from the remembered "Insert as picture" default; a loaded one keeps its own
+ * `render`, a fact about that chart. A config that says "shapes" or "image" is a statement, and wins.
  *
- * `history` says what the swap does to the undo timeline:
- * - `"swap"` (the default): it is ONE undo step. A type pick, a template, Edit selected chart and a
- *   loaded JSON all replace the data the user typed, and used to start a fresh timeline, so Ctrl+Z
- *   had nothing to go back to: the sheet was gone for good. Ctrl+Z now puts the previous chart back
- *   whole (kind, data and options) and Ctrl+Y the new one.
- * - `"baseline"`: start a fresh timeline. For a chart that arrives with nothing before it worth
- *   returning to — the boot's link, or the exploded chart, which REPLACED the slide chart the
- *   pane held (its target is gone, so putting it back would edit shapes that no longer exist).
+ * `history` is what the swap does to the undo timeline:
+ * - `"swap"` (the default): ONE undo step. Ctrl+Z puts the previous chart back whole (kind, data and options) and Ctrl+Y the new one.
+ * - `"baseline"`: a fresh timeline, for a chart that arrives with nothing before it worth returning to: the boot's link, or the
+ *   exploded chart, which REPLACED the slide chart the pane held (its target is gone, so putting it back would edit missing shapes).
  * - `"restoring"`: this call IS an undo or redo, and leaves the timeline alone.
  *
- * Returns true when the pane SAID something about the size in the host note: the caller's own "loaded" note would
- * replace it, so it skips that one. The config held more than a chart does (256 series, 4096 categories), and is
- * cut to that here, for every way in (JSON box, share link, a deck's tag, a template); or it held more than the
- * grid mounts (`MAX_SHEET_CELLS`), and the sheet shows a window of it while the chart keeps all of it.
+ * Returns true when the pane SAID something about the size in the host note, so the caller skips its own "loaded" note, which would
+ * replace it. The config is cut to what a chart holds for every way in; one larger than the grid mounts (`MAX_SHEET_CELLS`) shows
+ * the sheet a window of it while the chart keeps all of it.
  */
 export function applyConfig(
   config: ChartConfig,
@@ -77,8 +63,7 @@ export function applyConfig(
   if (picker) picker.value = "";
   const titleField = document.getElementById("chart-title") as HTMLInputElement | null;
   if (titleField) titleField.value = showBreaks(state.title);
-  // currentConfig() reads the size straight off these fields, so leaving them
-  // stale silently resized every loaded chart to the previous one's dimensions.
+  // `currentConfig()` reads the size straight off these fields, so stale ones would resize a loaded chart to the previous one's size.
   const sizeField = (id: string, value: number) => {
     const el = document.getElementById(id) as HTMLInputElement | null;
     if (el) el.value = String(value);
@@ -95,15 +80,9 @@ export function applyConfig(
   renderGallery();
   renderOptions();
   if (editTarget) {
-    // A chart handed over WITH its target was just read off the slide, so the pane
-    // is learning what the slide already shows — the same case as `adoptKeptSize`,
-    // and pushing it back is what that one declines to do. `renderPreview` arms
-    // Auto-update, which wrote the pane's reconstruction of the chart over it a
-    // second later with nothing edited: the browser or deck style file is merged
-    // into the config the pane builds, so a chart stored without a style came back
-    // recoloured (fills #2a78d6 -> #112233 in the measured case), and every update
-    // runs the host's delete-and-redraw. Nothing the pane had pending applies any
-    // more either: it is a different chart, or the same one re-read.
+    // A chart handed over WITH its target was just read off the slide, so the pane is learning what the slide already shows and must
+    // not push it back (as `adoptKeptSize` declines to): Auto-update would redraw it from the pane's reconstruction, where a browser
+    // or deck style file merged into the config recolours a chart stored without a style. Pending work no longer applies either.
     cancelPendingRender();
     cancelAutoUpdate();
     drawPreview();
@@ -171,9 +150,7 @@ function thumbnailSvg(kind: ChartKind): string {
 
 const thumbnails = new Map<ChartKind, string>();
 
-/** Chart kinds grouped by family, so the picker is scannable (think-cell's
- *  Elements menu). Any CHART_KINDS entry not listed here still renders under a
- *  trailing "Other" group, so a new kind can never silently disappear. */
+/** Chart kinds grouped by family. Any CHART_KINDS entry not listed still renders under a trailing "Other" group, so a new kind cannot disappear. */
 const CHART_GROUPS: { label: string; kinds: ChartKind[] }[] = [
   {
     label: "Columns & bars",
@@ -190,19 +167,8 @@ function thumbButton(kind: ChartKind, label: string): HTMLButtonElement {
   const b = document.createElement("button");
   const chosen = kind === state.kind;
   b.className = "thumb" + (chosen ? " active" : "");
-  /**
-   * WHICH ONE IS CHOSEN, said out loud. The selected chart type was carried by
-   * a CSS class alone, so a screen-reader user tabbing the gallery heard
-   * "Waterfall, button" twenty-five times with nothing to say which was the
-   * current chart. Sighted users were fine — `.thumb.active` changes border and
-   * background (not weight: the caption sets its own), and in Windows high contrast
-   * those are forced away, so taskpane.css's forced-colors rule carries it there —
-   * which is exactly why it went unnoticed.
-   *
-   * `aria-pressed` rather than a radiogroup: these are buttons that apply a
-   * config, and `role="radio"` would promise arrow-key navigation between them
-   * that this gallery does not implement.
-   */
+  // `aria-pressed` says which type is chosen: the CSS class alone is invisible to a screen reader. Not a radiogroup, since
+  // `role="radio"` would promise arrow-key navigation that this gallery does not implement.
   b.setAttribute("aria-pressed", String(chosen));
   b.dataset.kind = kind;
   b.dataset.label = label;
@@ -220,13 +186,10 @@ function thumbButton(kind: ChartKind, label: string): HTMLButtonElement {
     // The pick rebuilds the whole gallery, and this tile with it.
     const wasFocused = document.activeElement === b;
     applyConfig(sampleConfig(kind), null, true);
-    // Auto-collapse the (tall) type grid once a kind is chosen — the summary
-    // then shows the current kind, click to re-expand.
+    // Collapse the (tall) type grid once a kind is chosen; the summary then shows the current kind.
     const acc = document.getElementById("type-acc") as HTMLDetailsElement | null;
     if (acc) acc.open = false;
-    // Keyboard focus was on the tile that is now gone, inside a section that has
-    // just closed: it fell to the page, and the next Tab started from the top.
-    // The summary is the one thing left of this section, and it names the pick.
+    // Focus was on the tile that is now gone, in a section that has just closed; the summary names the pick.
     if (wasFocused) acc?.querySelector("summary")?.focus();
   });
   return b;
@@ -249,17 +212,8 @@ export function renderGallery() {
     if (!g.kinds.length) continue;
     const sec = document.createElement("div");
     sec.className = "type-group";
-    /**
-     * A REAL HEADING, because this is how a screen-reader user moves around.
-     * The six chart families — "Columns & bars", "Line & area" and the rest —
-     * were `<div class="group-label">`: they looked like headings, read like
-     * headings, and were navigable as none, so the gallery was one flat run of
-     * twenty-five buttons with no way to jump between families.
-     *
-     * `h3` is the level this pane already uses for a sub-heading inside a
-     * section (`.run-label` in taskpane.html), and `.group-label` sets font-size,
-     * weight and margin explicitly, so nothing moves on screen.
-     */
+    // A real heading, because a screen-reader user moves between the families by heading. `h3` is the sub-heading level the pane uses
+    // elsewhere, and `.group-label` sets its own size, weight and margin.
     const heading = document.createElement("h3");
     heading.className = "group-label";
     heading.textContent = g.label;

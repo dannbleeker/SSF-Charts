@@ -30,10 +30,7 @@ import { clipChartData } from "./sheet-budget";
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
 
-/**
- * Insert batch: one chart per slide for a JSON list, and the sentence that
- * reports how it went.
- */
+/** Insert batch: one chart per slide for a JSON list, and the sentence that reports how it went. */
 
 /** What one Insert batch did, counted — everything its single note reports. */
 interface BatchOutcome {
@@ -51,20 +48,11 @@ interface BatchOutcome {
   stranded: number;
   rescued: number;
   degraded: number;
-  /**
-   * Of the landed charts, the ones the renderer drew but could not tag
-   * (`lost`): on the slide, and no longer SSF charts. Counted in `landed` too.
-   */
+  /** Of the landed charts, the ones the renderer drew but could not tag (`lost`): on the slide, and no longer SSF charts. Counted in `landed` too. */
   uneditable: number;
-  /**
-   * Of the landed charts, the ones with no id whose tag the slide would not confirm either way: on the
-   * slide, and possibly not SSF charts. Counted in `landed` too.
-   */
+  /** Of the landed charts, the ones with no id whose tag the slide would not confirm either way: possibly not SSF charts. Counted in `landed` too. */
   unconfirmed?: number;
-  /**
-   * Of the landed charts, the ones whose list of shapes PowerPoint would not save: editable, but an
-   * Update of one leaves its old shapes beside the new chart. Counted in `landed` too.
-   */
+  /** Of the landed charts, the ones whose list of shapes PowerPoint would not save: an Update leaves the old shapes beside the new chart. Counted in `landed` too. */
   unlisted?: number;
   /** `unlisted` where the write of the list never got an answer: it may have landed. Counted in `landed` too. */
   unlistedUnknown?: number;
@@ -72,14 +60,10 @@ interface BatchOutcome {
   loose?: number;
   /**
    * Of the `uneditable` charts, the ones that are ALSO loose shapes (no group held them): where they stood in the list, and how many
-   * shapes they are on the slides, counted as the user would count them. They are said with what to delete, since inserting them
-   * again would leave these where they are.
+   * shapes they are on the slides. Said with what to delete, since inserting them again would leave these where they are.
    */
   uneditableLoose?: { charts: number[]; shapes: number };
-  /**
-   * What the landed charts left on the slide that the counters above do not say, one record per chart that left something: read whole
-   * (`insertRestOf`), so a field of `UpdateLeft` added later (a refused picture's leftover rectangle was the first) is said too.
-   */
+  /** What the landed charts left on the slide that the counters above do not say, one record per chart, read whole (`insertRestOf`). */
   left?: Partial<UpdateLeft>[];
   /** The charts that would draw no mark (no data): nothing was put in the deck for them. Not counted in `landed`. */
   empty?: number;
@@ -90,38 +74,17 @@ interface BatchOutcome {
 }
 
 /**
- * Insert each chart in `configs` on a slide of its own, fitted to it, and count
- * what became of every one.
+ * Insert each chart in `configs` on a slide of its own, fitted to it (`placeChart` on an empty slide: the origin is kept and a chart
+ * the slide cannot hold is shrunk), and count what became of every one.
  *
- * THE BATCH HAD NO PLACEMENT AT ALL. It handed every chart to the renderer
- * with no left or top, and the renderer's default origin is (60, 90) —
- * so a pasted array of N charts drew N charts on the same point, and one wider
- * than the slide ran 240pt off a 4:3 edge. The single insert had been given the
- * whole rule ("they are built on top of each other", a2078a6) and this handler
- * predates it. Each chart now gets a slide of its own, which is what makes a
- * batch legible, and the single insert's own rule on it: `placeChart` on an
- * empty slide, which keeps the origin and shrinks a chart the slide cannot hold.
+ * Where no slide can be added (this host drops `slides.add()` calls) the chart goes where the user is, via `placeOnCurrentSlide`:
+ * losing the chart is worse than losing the slide. Counted, and said.
  *
- * WHERE NO SLIDE CAN BE ADDED, the chart goes where the user is, placed by
- * `placeOnCurrentSlide` — the single insert's fallback, for the same reason it
- * has one: this host DROPS `slides.add()` calls, and losing the chart is worse
- * than losing the slide. Counted, and said.
+ * One chart that cannot be inserted does not end the batch: it is skipped and reported, so a retry does not insert the earlier ones
+ * twice. Only the user's Stop escapes the loop, as a throw.
  *
- * ONE CHART THAT CANNOT BE INSERTED DOES NOT END THE BATCH. The loop had no
- * per-item isolation, so the first config to throw — one with no `data`,
- * which `normalizeData` refuses on purpose "so a batch isolates a bad chart" — or
- * the first insert the host refused ended it with every earlier chart already on
- * the deck, every later one untried, and "Failed: …" over the lot. The natural
- * retry then inserted the earlier ones a second time. `render-batch.mjs` and the
- * skill's `render-pptx.mjs` isolate each config; so does the demo deck ("fails
- * ALONE and is reported") and Same Scale ("reached {n} of {total}"). This is the
- * one batch that did not.
- *
- * BUILT BEFORE THE SLIDE IS ADDED, so the commonest reason to skip — a config
- * that cannot be built — leaves no blank slide behind. After a host failure the
- * slide is taken back if it is empty, and `stranded` counts the others so the note can say.
- *
- * Only the user's Stop escapes the loop as a throw. It is not a chart that failed.
+ * Built BEFORE the slide is added, so the commonest reason to skip (a config that cannot be built) leaves no blank slide. After a host
+ * failure the slide is taken back if it is empty, and `stranded` counts the others so the note can say.
  */
 export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOutcome> {
   const out: BatchOutcome = {
@@ -135,10 +98,9 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
     stopped: false,
   };
   if (!configs.length) return out;
-  // Once: it does not change mid-batch, and a host that answers only from its
-  // slow rung would otherwise charge that wait per chart.
+  // Once: a host that answers only from its slow rung would otherwise charge that wait per chart.
   const slide = await slideSize();
-  // As the single insert does, for the same two published bugs — see `runInsert`.
+  // As the single insert does (see `runInsert`).
   await dropShapeSelection();
   for (const [i, c] of configs.entries()) {
     if (isStopRequested()) {
@@ -148,8 +110,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       if (lead.length) note(lead.join(" "), "err");
       break;
     }
-    // The checks every other way in applies (the JSON box, a link, a template): a list entry that is not a chart, or
-    // names a kind the engine does not know, is skipped and says why, instead of reaching the deck's tag.
+    // The checks every other way in applies (the JSON box, a link, a template): an entry that is not a chart, or names a kind the
+    // engine does not know, is skipped and says why.
     const refusal = shapeRefusal(c, c);
     if (refusal) {
       const why = t(refusal.text, refusal.params);
@@ -161,7 +123,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
     /** The slide added for this chart while nothing is drawn on it; cleared once the chart is in, so a drawn chart's slide is never taken back. */
     let ownSlideId: string | undefined;
     try {
-      // Its style is repaired the way a pasted chart's is (see `withSafeStyle`): a hostile one reached every tag.
+      // Its style is repaired the way a pasted chart's is (see `withSafeStyle`).
       const requested = { ...DEFAULT_SIZE, ...withSafeStyle(c, false) };
       // Cut here, as the JSON box, a link and a template cut it (`applyConfig`), and counted for the note once the chart is in.
       const whole = clipChartData(requested.data);
@@ -204,9 +166,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       out.landed++;
       if (wasCut) out.clipped = (out.clipped ?? 0) + 1;
       ownSlideId = undefined;
-      // Drawn, and not an SSF chart: the single insert says so in red, and this
-      // counted it as landed and said nothing. See `batchClauses`.
-      // Read once, whatever the branch: a null insert leaves a verdict that the next chart must not inherit.
+      // Drawn, and not an SSF chart: said in the note (see `batchClauses`). Read once, whatever the branch: a null insert leaves a
+      // verdict that the next chart must not inherit.
       const unnamed = inserted ? "tagged" : takeUnnamedUntaggedInsert();
       const left = inserted ?? takeUnnamedInsertLeft();
       tally(out, i + 1, { inserted, unnamed, left });
@@ -217,9 +178,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
         if (added.mayHaveAdded) out.unfoundSlide = (out.unfoundSlide ?? 0) + 1;
         else out.crowded++;
       }
-      // A warn WITH a png is the rescue succeeding, not failing — see the same
-      // distinction in doSameScale.
-      // A picture the host refused was drawn as shapes: fallen back, not rescued, whatever the rasterizer's warning says.
+      // A warn WITH a png is the rescue succeeding, not failing. A picture the host refused was drawn as shapes: fallen back, not rescued.
       if (takePictureRefused() || (pic.warn && !pic.png)) out.degraded++;
       else if (pic.warn) out.rescued++;
     } catch (err) {
@@ -253,9 +212,9 @@ export function stopCountSentence(landed: number, total: number): string {
 }
 
 /**
- * Count what became of one landed chart. A chart is said once in what its settings did (uneditable, unconfirmed, list not saved);
- * its loose shapes are counted APART from that, because a chart can be both and the second used to be hidden by the first. A chart
- * whose settings were refused AND that no group held is every shape of it loose, the anchor too (`looseAsCounted`).
+ * Count what became of one landed chart. A chart is said once in what its settings did (uneditable, unconfirmed, list not saved); its
+ * loose shapes are counted APART, because a chart can be both. A chart whose settings were refused AND that no group held is every
+ * shape of it loose, the anchor too (`looseAsCounted`).
  */
 function tally(
   out: BatchOutcome,
@@ -363,14 +322,8 @@ function nothingDrawnSentence(noValues: number, emptyXY: number): string {
 }
 
 /**
- * The two clauses of the batch note that are not about pictures: what was
- * inserted, and what was not.
- *
- * Only the first few skipped charts are named. The note is one line in a narrow
- * pane, and a list of fifty identical host errors is not more informative than
- * three and a count — the trace carries every one.
- *
- * Every count says its own number: "1 chart went in" and "2 charts went in" are two catalogue keys (`tn`), never "chart(s)".
+ * The two clauses of the batch note that are not about pictures: what was inserted, and what was not. Only the first three skipped
+ * charts are named (one line in a narrow pane; the trace carries every one). Every count says its own number through `tn`.
  */
 export function batchClauses(r: BatchOutcome, total: number): { base: string; setback: string } {
   const setbacks: string[] = [];

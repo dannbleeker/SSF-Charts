@@ -4,25 +4,18 @@ import { pointColumns } from "./sheet-model";
 import { EXPLODE_SEPARATORS, state, type AppState } from "./pane-state";
 
 /**
- * Config fields that are an INDEX into the datasheet's categories or series, kept
- * pointing at the same column or row when the grid inserts or deletes one.
+ * Config fields that are an index into the datasheet's categories or series, kept pointing at the same column or row
+ * when the grid inserts or deletes one (as `seriesColors` / `seriesMeta` are, see `sheet-history.ts`): a CAGR arrow,
+ * a waterfall spacer, an "of which" group, an exploded pie slice and a callout would otherwise slide one place off
+ * the thing they marked.
  *
- * `seriesColors` / `seriesMeta` have always followed a row or column edit (see
- * `sheet-history.ts`). The fields below are positional in exactly the same way
- * and did not: a CAGR arrow set from category 2 to 5 stayed on index 2 and 5
- * after a column was added in front, so it now measured a different pair of
- * years under the same label, and a waterfall spacer, an "of which" group, an
- * exploded pie slice and a callout slid one place off the thing they marked.
- * Nothing flagged it; the chart just drew something else.
- *
- * An index that pointed AT a removed column or row cannot follow it, so what it
- * carried goes: an arrow loses an end and is dropped, a callout is dropped, a
- * spacer is dropped, a band and a detail group keep what is left of them.
+ * An index that pointed at a removed column or row cannot follow it, so what it carried goes: an arrow loses an end and
+ * is dropped, a callout and a spacer are dropped, a band and a detail group keep what is left of them.
  */
 
 /**
  * `point`: for an insert, whether the column it brings back carries a scatter point (the inverse of a removal does).
- * `points`: `pointColumns` of the sheet BEFORE the edit, when the edit says so (the grid reports a column edit after its splice).
+ * `points`: `pointColumns` of the sheet before the edit, when the edit says so (the grid reports a column edit after its splice).
  */
 type Edit = { insert: boolean; at: number; point?: boolean; points?: boolean[]; names?: string[] };
 
@@ -59,7 +52,7 @@ function shiftArrow(d: AppState["decorations"], key: "cagr" | "difference", fiel
   if (field === "series") {
     if (v.series === undefined) return;
     const s = move(v.series, e);
-    // The arrow measured THAT series; without it the number would be a different one.
+    // The arrow measured that series; without it the number would be a different one.
     if (s === null) delete d[key];
     else d[key] = { ...v, series: s } as never;
     return;
@@ -73,11 +66,10 @@ function shiftArrow(d: AppState["decorations"], key: "cagr" | "difference", fiel
 type Axis = "series" | "category";
 
 /**
- * One shape of the node names a label nudge can be keyed on (`labelOffsets`). `re` captures
- * alternating literals and numbers (literal, number, literal, number, ..., literal), and `axes`
- * says what each number counts along (null: a counter of something else, which an edit to the
- * grid does not move). `kinds` limits the rule to the kinds whose layouts emit the name with
- * THIS meaning: the same name is a series in one kind and a group or a category in another.
+ * One shape of the node names a label nudge can be keyed on (`labelOffsets`). `re` captures alternating literals and
+ * numbers (literal, number, literal, ..., literal), and `axes` says what each number counts along (null: a counter of
+ * something else, which a grid edit does not move). `kinds` limits the rule to the kinds whose layouts emit the name
+ * with this meaning: the same name is a series in one kind and a group or a category in another.
  */
 interface NodeName {
   re: RegExp;
@@ -86,26 +78,25 @@ interface NodeName {
 }
 
 /**
- * The names are the engine's; see the `name:` of each text node in `core/layout`. A key of any
- * other shape is not ours to move and is left as it is. The first rule that matches the key and
- * admits the chart's kind decides.
+ * The names are the engine's (the `name:` of each text node in `core/layout`). A key of any other shape is left as it
+ * is. The first rule that matches the key and admits the chart's kind decides.
  */
 const NODE_NAMES: NodeName[] = [
-  // Scatter and bubble legend a GROUP (a value of the "Group" row), a boxplot a "| group" suffix of the
-  // series names: neither is a row of the grid, so no row or column edit moves them.
+  // Scatter and bubble legend a group (a value of the "Group" row), a boxplot a "| group" suffix of the series
+  // names: neither is a row of the grid.
   { re: /^(legend(?:-chip)?-)(\d+)()$/, axes: [null], kinds: ["scatter", "bubble", "boxplot"] },
-  // A waffle legends its CATEGORIES.
+  // A waffle legends its categories.
   { re: /^(legend-(?:chip|label)-)(\d+)()$/, axes: ["category"], kinds: ["waffle"] },
   { re: /^((?:label|seg|marker|stem)-)(\d+)(-)(\d+)()$/, axes: ["series", "category"] },
   // A stacked waterfall's segment label: category, then the series the segment is of.
   { re: /^(label-)(\d+)(-s)(\d+)()$/, axes: ["category", "series"], kinds: ["waterfall"] },
-  // `li` counts the LINES of a combo, not the series.
+  // `li` counts the lines of a combo, not the series.
   { re: /^(combo-label-)(\d+)(-)(\d+)()$/, axes: [null, "category"] },
   {
     re: /^((?:label|category|median-label|variance-label|stage-value|target-gap-label)-)(\d+)()$/,
     axes: ["category"],
   },
-  // `sN` is the position of the STACK, not a series.
+  // `sN` is the position of the stack, not a series.
   { re: /^(total-)(\d+)(-s\d+|)$/, axes: ["category"] },
   { re: /^(stage-label-)(\d+)(-)(\d+)()$/, axes: ["category", null] },
   // Counted along the datasheet's rows and columns, in the kinds that emit them. A heatmap's rows are the series.
@@ -120,9 +111,8 @@ const NODE_NAMES: NodeName[] = [
   { re: /^(breakout-label-)(\d+)()$/, axes: ["category"] },
   { re: /^(period-)(\d+)()$/, axes: ["category"], kinds: ["line"] },
   { re: /^(bump-label-[lr]-)(\d+)()$/, axes: ["series"], kinds: ["line"] },
-  // Counted by something that is neither a row nor a column: a treemap's or a sunburst's group (found by
-  // splitting the labels), the rank of a name in the gutter (sorted by height), a combo's line, a butterfly's
-  // flank header, a tick or a size-legend step. An edit to the grid renumbers none of them.
+  // Counted by something that is neither a row nor a column (a group, a name's rank in the gutter, a combo's line, a
+  // flank header, a tick, a size-legend step): an edit to the grid renumbers none of them.
   { re: /^(group-label-)(\d+)()$/, axes: [null], kinds: ["treemap", "sunburst"] },
   { re: /^((?:series-label|combo-series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/, axes: [null] },
   { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["series"] },
@@ -142,25 +132,23 @@ function nameAxes(kind: ChartKind, key: string): { m: RegExpExecArray; axes: (Ax
 export const nudgeAxes = (kind: ChartKind, key: string): (Axis | null)[] | null => nameAxes(kind, key)?.axes ?? null;
 
 /**
- * Where a scatter's point label lands after a column edit, or null when it cannot be told. The label
- * number counts the points that have an X and a Y (see `readScatterPoints` in `core/layout/scatter`), so it
- * is the column's place among those; `points` says which columns are points as they were BEFORE the edit. A column
- * the grid inserts is blank, hence no point and no renumbering; one it removes takes its point with it and
- * renumbers the points behind it.
+ * Where a scatter's point label lands after a column edit, or null when it cannot be told. The label number counts
+ * the points that have an X and a Y (`readScatterPoints` in `core/layout/scatter`); `points` says which columns are
+ * points as they were before the edit. An inserted column is blank, so no point; a removed one takes its point with
+ * it and renumbers the points behind it.
  */
 function movePoint(points: boolean[], n: number, e: Edit): number | null {
   const col = points.flatMap((p, c) => (p ? [c] : []))[n];
   if (col === undefined) return null;
-  // The inverse of a REMOVAL brings back a column that had a point, and the points behind it move up by one:
-  // leaving them where they are put a nudge made since the removal onto the wrong point.
+  // The inverse of a removal brings back a column that had a point, and the points behind it move up by one.
   if (e.insert) return n + (e.point && e.at <= col ? 1 : 0);
   if (col === e.at) return null;
   return n - (e.at < col && points[e.at] ? 1 : 0);
 }
 
 /**
- * The nudge of a scatter point that is none for now (its X or Y was cleared), by its category, until it is a point again: a cell
- * reports every keystroke, and clearing X and typing a new one passes through "no point". Moved with the columns, gone with a
+ * The nudge of a scatter point that is none for now (its X or Y was cleared), by its column, until it is a point
+ * again: a cell reports every keystroke, so retyping X passes through "no point". Moved with the columns, gone with a
  * new chart (`forgetParkedNudges`).
  */
 const parked = new Map<number, unknown>();
@@ -170,7 +158,7 @@ export function forgetParkedNudges(): void {
   parked.clear();
 }
 
-/** The parked nudges, for a chart the history holds: undoing a swap brings the chart back with its X still blank. */
+/** The parked nudges, for a chart the history holds. */
 export const heldNudges = (): [number, unknown][] => [...parked];
 
 /** Put back what `heldNudges` took, over a chart that has just come into the pane. */
@@ -191,8 +179,8 @@ export const followsPoints = (s: AppState): boolean =>
 const pointCategories = (points: boolean[]): number[] => points.flatMap((p, c) => (p ? [c] : []));
 
 /**
- * A typed cell or a paste changed which columns are points: every `label-N` moves to its point's new place among them. A point that is
- * none now parks its nudge by column, one that is back takes it again. Applied the same way for undo and redo (`from` and `to` swapped).
+ * A typed cell or a paste changed which columns are points: every `label-N` moves to its point's new place among them.
+ * A point that is none now parks its nudge by column, one that is back takes it again. Same for undo and redo.
  */
 function followPoints(s: AppState, from: boolean[], to: boolean[]): void {
   if (!followsPoints(s)) return;
@@ -222,7 +210,7 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   const offsets = s.extras.labelOffsets;
   if (!isObj(offsets)) return;
   const next: Record<string, unknown> = {};
-  // The sheet as it is now is the one BEFORE the edit only when an undo or a redo moves the fields; the grid says it itself.
+  // The live sheet is the one before the edit only when undo or redo moves the fields; the grid says it itself otherwise.
   let points: boolean[] | undefined = e.points;
   const pointsOf = () => (points ??= pointColumns(s.sheet.cells) ?? []);
   for (const [key, value] of Object.entries(offsets)) {
@@ -230,7 +218,7 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
     const point =
       axis === "category" && (s.kind === "scatter" || s.kind === "bubble") ? /^label-(\d+)$/.exec(key) : null;
     if (point) {
-      // A scatter's label is numbered among the points that HAVE both coordinates.
+      // A scatter's label is numbered among the points that have both coordinates.
       const moved = movePoint(pointsOf(), Number(point[1]), e);
       if (moved !== null) next[`label-${moved}`] = value;
       continue;
@@ -264,7 +252,7 @@ function dropOpeningMark(s: AppState) {
 function shiftCategoryFields(s: AppState, e: Edit) {
   const d = s.decorations;
   shiftOffsets(s, e, "category");
-  // Built whole before the map is refilled: moving entry by entry let one land on a neighbour not yet moved.
+  // Built whole before the map is refilled, so an entry cannot land on a neighbour not yet moved.
   const moved: [number, unknown][] = [];
   for (const [col, value] of parked) {
     const to = move(col, e);
@@ -297,8 +285,8 @@ function shiftCategoryFields(s: AppState, e: Edit) {
   if (isObj(w)) {
     const next = { ...w };
     if (Array.isArray(w.spacerIndices)) next.spacerIndices = moveList(w.spacerIndices, e);
-    // A waterfall holds only the first column's mark here (the other totals are "e" cells that move with the sheet),
-    // and another column becoming first leaves it behind. A combo's list is all positions.
+    // A waterfall holds only the first column's mark here (other totals are "e" cells that move with the sheet), and
+    // another column becoming first leaves it behind. A combo's list is all positions.
     if (Array.isArray(w.totalIndices)) {
       next.totalIndices = s.kind === "waterfall" ? dropFirst(w.totalIndices, e) : moveList(w.totalIndices, e);
       if (s.kind === "waterfall" && !next.totalIndices?.length) delete next.totalIndices;
@@ -315,13 +303,13 @@ function shiftCategoryFields(s: AppState, e: Edit) {
   }
   const p = s.extras.pie;
   if (isObj(p) && Array.isArray(p.breakout)) s.extras.pie = { ...p, breakout: moveList(p.breakout, e) };
-  // The pane holds the exploded slices as the user types them: 1-based, comma-separated.
+  // The pane holds the exploded slices as typed: 1-based, comma-separated.
   if (s.pieExplode) {
     s.pieExplode = s.pieExplode
       .split(EXPLODE_SEPARATORS)
       .flatMap((tok) => {
         const n = Number(tok.trim());
-        // An empty part (a leading space, a doubled comma) is not a slice and is not carried along.
+        // An empty part (a leading space, a doubled comma) is not a slice.
         if (!tok.trim()) return [];
         if (!Number.isInteger(n)) return [tok];
         const m = move(n - 1, e);
@@ -346,7 +334,7 @@ const drawnRows = (kind: ChartKind, names: string[]) => carriedRowRoles(kind, na
 
 /**
  * Whether a rename changed which rows the engine draws. One name can change another row's role (Target and A, A
- * renamed Error: nothing is left to take out), so every row is compared, not only the edited one.
+ * renamed Error), so every row is compared, not only the edited one.
  */
 export function rolesDiffer(kind: ChartKind, was: string[], names: string[]): boolean {
   if (was.length !== names.length) return false;
@@ -355,9 +343,9 @@ export function rolesDiffer(kind: ChartKind, was: string[], names: string[]): bo
 }
 
 /**
- * Move what counts series as the ENGINE does: node names (label-<series>-<category>, legend-N) and `fillBetween` count the rows
- * drawn, where the sheet's index (and the decorations the engine remaps itself: callouts, cagr, variance) counts every row.
- * Each row that came or went from the drawn ones, by `was` and `now` over the same rows, is an insert or a remove.
+ * Move what counts series as the engine does: node names and `fillBetween` count the drawn rows, where the sheet's
+ * index (and the decorations the engine remaps itself: callouts, cagr, variance) counts every row. Each row that came
+ * or went from the drawn ones, by `was` and `now` over the same rows, is an insert or a remove.
  */
 function shiftDrawn(s: AppState, was: boolean[], now: boolean[]) {
   if (was.length !== now.length) return;
@@ -371,10 +359,7 @@ function shiftDrawn(s: AppState, was: boolean[], now: boolean[]) {
   });
 }
 
-/**
- * A row that came or went, as the engine counts. It can change another row's role too: "+ Row" beside a lone Target makes that one a
- * target mark again, so the rows are compared with the row in question and without it.
- */
+/** A row that came or went, as the engine counts. It can change another row's role too ("+ Row" beside a lone Target), so the rows are compared with it and without it. */
 function shiftDrawnForRow(s: AppState, e: Edit) {
   if (!e.names || e.at >= e.names.length) {
     shiftOffsets(s, e, "series");
@@ -394,8 +379,7 @@ function shiftDrawnForRow(s: AppState, e: Edit) {
 function shiftSeriesFields(s: AppState, e: Edit) {
   const d = s.decorations;
   shiftDrawnForRow(s, e);
-  // `butterfly.split` is a COUNT of series (the left flank's), not an index: a series added
-  // or removed before it changes how many the left flank holds.
+  // `butterfly.split` is a count of series (the left flank's), not an index.
   const b = s.extras.butterfly;
   if (isObj(b) && typeof b.split === "number" && Number.isInteger(b.split) && e.at < b.split) {
     s.extras.butterfly = { ...b, split: Math.max(0, b.split + (e.insert ? 1 : -1)) };
@@ -440,8 +424,7 @@ export function shiftIndexFields(change: StructureChange): void {
     points: change.points,
     names: change.names,
   };
-  // Said to the change itself, which the history keeps: a removal knows whether the column it takes had a
-  // point, and its inverse has to be told.
+  // Said to the change itself, which the history keeps: the inverse of a removal has to know whether the column had a point.
   if (change.kind === "category-remove" && (state.kind === "scatter" || state.kind === "bubble"))
     change.hadPoint = (change.points ?? pointColumns(state.sheet.cells))?.[change.index] === true;
   if (change.kind.startsWith("category")) shiftCategoryFields(state, e);
@@ -467,7 +450,7 @@ const DECORATION_KEYS = ["cagr", "difference", "callouts", "bands", "forecastFro
 /** The index-bearing fields, one entry per field: `dec.<name>` for decorations, the rest by their own name. */
 export type IndexFields = Record<string, unknown>;
 
-// A JSON copy, not `structuredClone`, which Safari 15.0 to 15.3 lacks; the values are JSON.
+// A JSON copy, not `structuredClone`, which Safari 15.0 to 15.3 lacks.
 const copy = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
 
 /** The index-bearing fields as a JSON-safe value, for the undo snapshot. */
@@ -483,7 +466,7 @@ export function indexFieldsOf(s: AppState): IndexFields {
   out.pieExplode = s.pieExplode;
   out.labelOffsets = copy(s.extras.labelOffsets);
   out.butterflySplit = isObj(s.extras.butterfly) ? s.extras.butterfly.split : undefined;
-  // The parked nudges go with their column: a removal or a transpose drops them, and the undo has to bring them back.
+  // The parked nudges go with their column; undo has to bring them back after a removal or transpose.
   out.parked = copy(heldNudges());
   return out;
 }
@@ -520,13 +503,13 @@ function setIndexField(k: string, v: unknown): void {
   }
 }
 
-/** Put a snapshot's index fields back — only what `indexFieldsOf` wrote, and only when the snapshot has them. */
+/** Put a snapshot's index fields back: only what `indexFieldsOf` wrote, and only when the snapshot has them. */
 export function restoreIndexFields(snap: unknown): void {
   if (!isObj(snap)) return;
   for (const k of Object.keys(indexFieldsOf(state))) setIndexField(k, snap[k]);
 }
 
-/** The first column's mark of a waterfall, put back from a snapshot: a paste or a transpose of the same shape took it without a shift to undo. */
+/** The first column's mark of a waterfall, put back from a snapshot: a paste or transpose of the same shape took it without a shift to undo. */
 export function restoreOpeningMark(snap: unknown): void {
   if (state.kind === "waterfall" && isObj(snap)) setIndexField("totalIndices", snap.totalIndices);
 }
@@ -538,14 +521,14 @@ const inverseOf = (c: StructureChange): StructureChange =>
       ? { ...c, from: c.to, to: c.from }
       : {
           ...c,
-          // The sheet an undo moves the fields over is the one AFTER the edit, not the one the grid read.
+          // The sheet an undo moves the fields over is the one after the edit, not the one the grid read.
           points: undefined,
           kind: c.kind.endsWith("insert") ? c.kind.replace("insert", "remove") : c.kind.replace("remove", "insert"),
         };
 
 /**
- * Whether a step of structure changes can be undone by moving the live fields: every change is a plain insert or remove, a
- * rename of roles, or a paste of another table (`replace`, whose one effect on the fields is the opening mark it takes: `pre` gives it back).
+ * Whether a step of structure changes can be undone by moving the live fields: every change is a plain insert or
+ * remove, a rename of roles, or a paste of another table (`replace`, whose one effect is the opening mark `pre` gives back).
  */
 export function isShiftable(changes: StructureChange[]): boolean {
   return (
@@ -561,14 +544,9 @@ export function isShiftable(changes: StructureChange[]): boolean {
 }
 
 /**
- * Undo a structure edit on the fields as they are NOW.
- *
- * The undo snapshot's copy of the index fields predates everything the user did in
- * the panel after the step, so restoring it wiped a CAGR arrow ticked since. The
- * edit is a shift; its inverse is a shift, applied to what is there. A field the
- * edit DROPPED (an arrow with an end on a removed column) cannot come back by
- * shifting, so a field the user has not touched since the step — still exactly what
- * the edit left — is put back as it stood before it (`pre`).
+ * Undo a structure edit on the fields as they are now: the inverse is a shift applied to what is there, because the
+ * snapshot's copy predates what the user did in the panel since (a CAGR arrow ticked after the step). A field the
+ * edit dropped cannot come back by shifting, so a field still exactly as the edit left it is put back as it was (`pre`).
  */
 export function undoStructureStep(changes: StructureChange[], pre: IndexFields, post: IndexFields): void {
   const now = indexFieldsOf(state);

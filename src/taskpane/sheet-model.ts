@@ -2,8 +2,6 @@
  * The datasheet's model: `SheetModel` (raw cell text), its two-way translation to and from `ChartData`, and the
  * edits that change its shape (rows and columns inserted and removed, transpose) with the `SheetStructureChange`
  * events the owner uses to carry its per-series and per-category state along. No DOM.
- *
- * Moved out of datasheet.ts unchanged.
  */
 
 import type { ChartData } from "../core/types";
@@ -45,9 +43,7 @@ export function removeColumn(
 ): boolean {
   if (cells[0].length <= 2 || col <= 0) return false;
   const at = Math.min(col, cells[0].length - 1);
-  // A row whose only content was in this column is blank afterwards, and
-  // a blank row is a stack separator: that series is gone, and the owner
-  // has to hear it or the next series takes its colour and type.
+  // A row whose only content was in this column turns blank, i.e. a stack separator: the owner must hear that series is gone.
   const was = seriesRows(cells);
   const namesBefore = seriesNamesOf({ cells });
   const points = pointColumns(cells);
@@ -71,12 +67,8 @@ export function transposeAndReport(model: SheetModel, onStructure: (change: Shee
 }
 
 /**
- * How the name cell of an unnamed series that has no values is written, and read
- * as no name. A fully blank row is the stack separator (typed by hand, documented
- * in the manual), so a series that is blank all the way across needs a mark to be
- * told from one; the empty-string literal of a CSV or a formula is the least
- * surprising one, and it is shown only on that row. A series literally named
- * `""` therefore reads back unnamed, which no one asked for.
+ * The name cell of an unnamed series with no values: a fully blank row is the stack separator, so such a series needs a
+ * mark. A series literally named `""` therefore reads back unnamed.
  */
 const EMPTY_NAME = `""`;
 const seriesNameOfCell = (cell: string | undefined): string => {
@@ -85,36 +77,18 @@ const seriesNameOfCell = (cell: string | undefined): string => {
 };
 
 /** think-cell's special datasheet rows, matched by row name. */
-// The "=" is REQUIRED, as "extent" is for XEXTENT_ROW below: a series called
-// "100%" or "100 %" is a series (decided 2026-12-18). With it optional, a pane round
-// trip took that series for the denominator row, dropped it and shifted every
-// later colour. dataToSheet always writes "100%=".
+// The "=" is REQUIRED: a series called "100%" is a series, not the denominator row. dataToSheet always writes "100%=".
 const HUNDRED_ROW = /^100\s*%\s*=$/i;
-// "extent" is REQUIRED: scatter/bubble use a series literally named "X"
-// (layout/scatter.ts matches /^x$/i), and a lenient pattern here silently ate it
-// into the Mekko-only xExtent field on every pane round-trip. dataToSheet only
-// ever writes the full "X extent", so nothing legitimate depends on the short form.
+// "extent" is REQUIRED: scatter/bubble use a series literally named "X", which must not become the Mekko-only xExtent
+// field. dataToSheet only ever writes "X extent".
 const XEXTENT_ROW = /^x\s*extent$/i;
-
-// Every Gantt row whose values are calendar positions — the same set layoutGantt
-// feeds through its time scale (core/layout/gantt.ts). With only start/end/
-// milestone here, re-opening your own calendar Gantt showed the raw epoch day
-// ("20494") where you had typed "2026-02-10", so the row could only be edited in
-// epoch days. "% complete" and "After" are NOT dates and stay out.
-// Declared in `core/format.ts` beside `parseDateToken`, because the engine now
-// needs the same answer: a config authored anywhere but this grid — the skill, a
-// hand-written JSON, a POWERCHART_CONFIG tag — was losing its dates in silence.
 
 /**
  * An epoch-day value as "YYYY-MM-DD", or null when it is not a calendar day.
  *
- * `new Date(v * 86400000).toISOString()` THROWS RangeError past the Date range,
- * and a Gantt row can hold anything a cell can: an epoch-second or -millisecond
- * timestamp pasted from an export, or a typo. The exception escaped through
- * applyConfig into the template/selection change listeners, so the chart never
- * loaded and nothing was reported. Values that survive Date but leave its
- * four-digit-year window ("20260105" → "+057440-04-…") are equally unusable, so
- * the check is on the rendered string, not on the number.
+ * `toISOString()` throws RangeError past the Date range, and a Gantt row can hold any number (an epoch-second
+ * timestamp, a typo). A value inside the range can still leave the four-digit-year window, so the check is on the
+ * rendered string.
  */
 function isoDay(v: number): string | null {
   if (!Number.isFinite(v) || Math.abs(v) > 1e8) return null;
@@ -127,21 +101,11 @@ function isoDay(v: number): string | null {
 /**
  * Reorder series so every stack group is contiguous, keeping the chart the same.
  *
- * The grid can only say which series stack together by putting them NEXT TO each
- * other and separating groups with a blank row — so a group interrupted in the
- * series list, `stack: [0, 1, 0]`, cannot be written down at all. `dataToSheet`
- * emitted a separator whenever the stack changed from the previous series and
- * `sheetToData` then renumbered by separator count, so [0,1,0] came back as
- * [0,1,2]: two columns became three, and merely loading such a chart into the
- * pane restructured it on the next update.
+ * The grid says which series stack together only by putting them next to each other, split by a blank row, so
+ * `stack: [0, 1, 0]` cannot be written (it would come back as [0, 1, 2]). Grouping by first appearance draws the same
+ * chart. `undefined` counts as group 0, as in `sheetToData`.
  *
- * Grouping by first appearance draws the identical chart — within a group the
- * paint order is unchanged, and groups keep the column order they already had —
- * so this loses nothing except an ordering the sheet was never able to express.
- * `undefined` counts as group 0, which is what `sheetToData` assigns it anyway.
- *
- * Idempotent, and returns the SAME object when nothing needs moving, so a caller
- * can lean on identity.
+ * Idempotent, and returns the SAME object when nothing needs moving.
  */
 export function contiguousStacks(data: ChartData): ChartData {
   if (!data.series.some((s) => s.stack != null)) return data;
@@ -157,34 +121,10 @@ export function contiguousStacks(data: ChartData): ChartData {
 }
 
 /**
- * A label cell, ALWAYS as a string — the same coercion `normalizeConfig` runs.
- *
- * `SheetModel.cells` is declared `string[][]` and every reader leans on it:
- * `sheetToData` calls `.trim()` on the name cell, `transposeSheet` calls
- * `.startsWith("=")`, and `mountDatasheet` writes the cell into an input's
- * `value`. `dataToSheet` is the only place a ChartData becomes a SheetModel and
- * it TRUSTED `Series.name: string` — which a config arriving as JSON is under no
- * obligation to honour.
- *
- * A series written as `{ "values": [1, 2, 3] }` is the case that matters, and it
- * is not exotic. `src/core/chart.ts` calls it "the obvious way to write a
- * single-series chart" and repairs it; `valueExtent` carries its own note about
- * the skill writing exactly that into a POWERCHART_CONFIG tag and was repaired
- * too. THE PANE WAS THE CALL SITE MISSED: `s.name` arrived as `undefined`, the
- * grid showed the literal word "undefined" under the series, and
- * `currentConfig()` then died on `undefined.trim()` inside `sheetToData` — so
- * the preview read "Could not render", and Insert, Update chart, Save template,
- * Copy link and JSON export every one failed, on a chart the engine, the SVG
- * preview and the skill's own .pptx all render correctly. Opening such a chart
- * from its shape tag ("Edit selected chart") is the primary way in.
- *
- * Categories are coerced for the same reason — `["2022"]` written as `[2022]` is
- * the other obvious thing an author does — so the SheetModel this returns really
- * does hold strings. A no-op on any label that already is one, so a well-formed
- * config produces a byte-identical grid.
+ * A label cell, ALWAYS as a string. A config arriving as JSON may omit a series name (`{ "values": [1, 2, 3] }`) or
+ * write a category as a number, and every reader of `SheetModel.cells` calls string methods on it. Only text-like
+ * values are shown: String({}) would print "[object Object]".
  */
-// A name or category is text. A hand-edited config can hold anything there, and String({}) is
-// "[object Object]" in the grid, the swatch captions and the drawn axis; only text-like values are shown.
 const cellText = (v: unknown): string =>
   typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "";
 
@@ -200,15 +140,8 @@ export function dataToSheet(input: ChartData): SheetModel {
   if (data.xExtent) cells.push(numRow("X extent", data.xExtent));
   let prevStack: number | undefined;
   for (const s of data.series) {
-    // Blank separator row between stack groups (clustered-stacked round trip).
-    //
-    // Normalised with `?? 0`, which is what `contiguousStacks` above and
-    // `sheetToData` below both do. Comparing the RAW values instead meant a
-    // boundary next to a series with no `stack` was never written: a config of
-    // `[{name:"Plan"}, {name:"Actual", stack:1}]` — the ordinary way to write a
-    // two-group clustered-stacked chart, since the first group needs no marker
-    // — came back out of the grid with both stacks gone, and drew ONE stacked
-    // column where the author had two side by side.
+    // Blank separator row between stack groups. Compared as `?? 0`, not raw: a series with no `stack` is group 0, so
+    // `[{name:"Plan"}, {name:"Actual", stack:1}]` needs a separator.
     const stack = s.stack ?? 0;
     if (prevStack != null && stack !== prevStack) {
       cells.push(Array.from({ length: data.categories.length + 1 }, () => ""));
@@ -221,22 +154,12 @@ export function dataToSheet(input: ChartData): SheetModel {
       const v = s.values[i];
       return v == null ? "" : ((asDate ? isoDay(v) : null) ?? String(v));
     });
-    // An UNNAMED series with nothing in range would be a fully blank row, which
-    // is the stack separator: it read back as a split between its neighbours
-    // and the series was gone. Its name cell says so instead (EMPTY_NAME).
+    // An unnamed series with nothing in range would be a blank row, i.e. a separator: mark it with EMPTY_NAME.
     const nameCell = name.trim() === "" && values.every((v) => v === "") ? EMPTY_NAME : name;
     cells.push([
       nameCell,
-      // One cell per CATEGORY, as `numRow` above already does. Walking the
-      // values instead produced a row shorter than the header whenever a series
-      // carried fewer values than there are categories — and `mountDatasheet`
-      // renders one input per cell, so those categories had no cell at all:
-      // nothing to type in, and `handleNav`'s ArrowRight with nowhere to go.
-      // The data a user could not reach was the data they most likely opened
-      // the sheet to fill in.
-      //
-      // A date row cell that is not a representable day falls back to its raw
-      // number, which round-trips as a number rather than taking the load down.
+      // One cell per CATEGORY, so a series with fewer values than categories still has a cell to type in. A date cell
+      // that is not a representable day keeps its raw number.
       ...values,
     ]);
   }
@@ -246,23 +169,11 @@ export function dataToSheet(input: ChartData): SheetModel {
 /**
  * The fractional epoch days of a calendar Gantt, per series, for the pane to keep.
  *
- * The grid shows a Gantt date cell as its ISO day and `sheetToData` reads that
- * day back whole, so `19723.5` came out of a pane round trip as `19723`: opening
- * a chart and applying it moved every bar that did not start at midnight.
+ * The cell shows the ISO day, which reads back whole, so `19723.5` would lose its fraction. The fraction cannot stay
+ * in the cell: a bare number is not a date, so `dates` would be lost and the timeline turn numeric. It waits in
+ * `seriesMeta[i].days`, indexed by category.
  *
- * THE FRACTION CANNOT STAY IN THE CELL. Written as the bare number it reads back
- * exactly, but a bare number is not a date to `sheetToData`, so a plan whose
- * dates are all fractional came back with `dates` unset and a calendar timeline
- * turned into a plain numeric one — one defect swapped for a worse. Written as a
- * date-time the cell would have to be read for its time of day, which
- * `parseDateToken` refuses on purpose (a cell names a whole day, the same on
- * every machine) and which cannot hold an arbitrary fraction exactly anyway. So
- * the cell keeps its ISO day, `dates` is still found the way it always was, and
- * the fraction waits in `seriesMeta[i].days`, indexed by category, beside the
- * other things the sheet cannot carry.
- *
- * `undefined` for a series with nothing to keep, so a whole-day Gantt allocates
- * nothing and its pane state is byte-identical to before.
+ * `undefined` for a series with nothing to keep.
  */
 export function fractionalDays(data: ChartData): ((number | null)[] | undefined)[] {
   return data.series.map((s) => {
@@ -276,15 +187,10 @@ export function fractionalDays(data: ChartData): ((number | null)[] | undefined)
 }
 
 /**
- * Give back the fractions `fractionalDays` set aside, in place, to every cell that
- * still shows the day it was written as.
- *
- * Both halves are checked against the SHEET, not trusted: the value read must be
- * the kept day's floor, and the cell text must still be that day's ISO text. So a
- * cell the user retyped to another day is read as typed (the same day typed
- * again cannot be told from an untouched cell), a raw number typed over it is not mistaken
- * for it, and a kept fraction that has drifted out of step with its column can
- * only fail to apply — never apply to a cell that is not its own.
+ * Give back the fractions `fractionalDays` set aside, in place, to every cell that still shows the day it was written
+ * as. Both the value read (the kept day's floor) and the cell text (that day's ISO text) are checked against the
+ * sheet, so a retyped cell is read as typed, and a stale fraction can only fail to apply. The same day typed again
+ * cannot be told from an untouched cell.
  */
 export function restoreFractionalDays(
   data: ChartData,
@@ -303,16 +209,10 @@ export function restoreFractionalDays(
   });
 }
 
-/**
- * The category names `sheetToData` gives its chart, read from the header row alone. The colour pickers of a
- * violin or a box plot are one per category (4096 of them at the cap) and are brought level after every draw,
- * and they read the names through `sheetToData`, which parsed every cell of the sheet to hand back a header.
- */
+/** The category names `sheetToData` gives its chart, read from the header row alone (no cell is parsed). */
 export function categoriesOf(sheet: SheetModel): string[] {
   const head = sheet.cells[0] ?? [];
-  // `""` is how a series with no name and no values keeps its row (see `EMPTY_NAME`), and
-  // transposing carries that cell into the header row, where it would otherwise be a
-  // category literally called two quote marks.
+  // A transpose carries an `EMPTY_NAME` cell into the header row, where it must not become a category called `""`.
   return Array.from({ length: Math.max(0, head.length - 1) }, (_, i) => {
     const c = head[i + 1] ?? `Cat ${i + 1}`;
     return c.trim() === EMPTY_NAME ? "" : c;
@@ -320,32 +220,28 @@ export function categoriesOf(sheet: SheetModel): string[] {
 }
 
 /**
- * `sheetToData`, and what it can say about the cells it read as gaps. `textCells` counts the DATA cells of the series rows that
- * hold no number (text such as "n/a", an error such as #N/A, TRUE/FALSE): a gap in the chart, as documented, and the Excel page's note says how many. Not
- * counted: a blank cell, a label (row 1, column A), a formula (`=...`, its own answer), the words the data accepts (a waterfall's
- * "total", a percent, a date, a thousands-grouped number), or a cell past the length a data cell may have.
+ * What `sheetToData` can say about the cells it read as gaps. `textCells` counts the data cells of the series rows that
+ * hold no number (text such as "n/a", an error such as #N/A, TRUE/FALSE). Not counted: a blank, a label, a formula, the
+ * words the data accepts (a waterfall total, a percent, a date, a thousands-grouped number), or a cell past
+ * `MAX_DATA_CELL_CHARS`.
  */
 export interface SheetReadReport {
   textCells: number;
 }
 
-/**
- * A cell the number reader refused is a text cell the user may not know about, unless it is the documented "text, not a formula" gap:
- * a text cell that starts with "=" reaches the sheet with the apostrophe the Excel bridge puts in front of it (`cellText`).
- */
+/** A refused cell counts, unless it is the "text, not a formula" gap: the Excel bridge puts an apostrophe before a text cell that starts with "=". */
 const countsAsTextCell = (raw: string): boolean => !raw.startsWith("'=");
 
-/** The note's two sentences, said by the Excel page after a read and by the pane after a paste. Said only when there are some. */
+/** The note's two sentences (`{n}` is the count), said only when there are some. */
 export const TEXT_CELLS_ONE =
   "1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.";
 export const TEXT_CELLS_MANY =
   "{n} data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.";
 
 /**
- * How many of the value cells a paste WROTE hold no number: the rule of `SheetReadReport.textCells`, asked of the cells of `grid` landed at
- * (`row`, `col`) in `cells`, and of those alone (a ragged block leaves the cells of its corner as they were). Not counted: a blank, a label,
- * a formula, a cell too long, a cell of the "100%=" or "X extent" row (`sheetToData` reads those rows without a tally), and, on a waterfall,
- * a total token (`e`, `=`, `σ`: the only kind that takes them as totals).
+ * How many of the value cells a paste WROTE hold no number: the rule of `SheetReadReport.textCells`, asked only of the
+ * cells of `grid` landed at (`row`, `col`) in `cells`. Also not counted: the "100%=" and "X extent" rows (`sheetToData`
+ * reads them without a tally), and, on a waterfall, a total token.
  */
 export function countTextCells(
   cells: string[][],
@@ -402,7 +298,7 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, re
     Array.from({ length: nCats }, (_, i) => {
       const raw = (r[i + 1] ?? "").trim();
       if (raw === "") return null;
-      // A data cell this long is no number, date or formula (formulas are read to `MAX_FORMULA_LENGTH`, below it): a gap.
+      // A data cell this long is no number, date or formula: a gap.
       if (raw.length > MAX_DATA_CELL_CHARS) return null;
       if (catIdxTotals && isTotalToken(raw)) {
         catIdxTotals.add(i);
@@ -411,15 +307,10 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, re
       if (raw.startsWith("=") && raw.length > 1) {
         return formula(raw.slice(1));
       }
-      // A trailing percent sign is stripped the same way the thousands separator
-      // is: Excel copies a percent-formatted cell as its DISPLAYED text ("35%"),
-      // so a pasted share table — the canonical source for a 100%/stacked chart
-      // — arrives percent-suffixed. Calendar dates (Gantt timelines) become days
-      // since the epoch. Both live in rawCellValue, which formulas read too.
+      // rawCellValue strips a trailing percent sign (Excel copies a percent cell as its displayed text, "35%") and turns
+      // calendar dates into epoch days.
       const { n, date } = rawCellValue(raw);
       if (!Number.isFinite(n)) {
-        // A text cell of the sheet that starts with "=" reaches here with the apostrophe the Excel bridge puts in front of it (`cellText`):
-        // the documented "text, not a formula" gap, which is not counted as a cell the user may not know about.
         if (tally && countsAsTextCell(raw)) tally.textCells++;
         return null;
       }
@@ -434,10 +325,7 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, re
   let stack = 0;
   let usedStacks = false;
   rows.forEach((r) => {
-    // `?? ""`, matching every other cell read in this function (`r[0] ?? ""`,
-    // `r[i + 1] ?? ""`, `head[i + 1] ?? …`). This one read raw and was the line
-    // the non-string series name above died on; a SheetModel crosses a module
-    // boundary, so the reader defends itself as its siblings already do.
+    // `?? ""`: a SheetModel crosses a module boundary, so a missing cell is read as empty.
     const blank = r.every((c) => (c ?? "").trim() === "");
     if (blank) {
       if (series.length) {
@@ -452,23 +340,8 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, re
     } else if (XEXTENT_ROW.test(name)) {
       xExtent = parseRow(r);
     } else {
-      // AN EMPTY NAME CELL STAYS EMPTY, and this used to invent
-      // `Series ${n}` here. That is the right answer for a LABEL and the wrong
-      // one for DATA: this value is written back into the config, into the
-      // POWERCHART_CONFIG shape tag and into a saved template.
-      //
-      // A series authored as `{ "values": [1, 2] }` has no name, the engine
-      // normalises it to `""`, and `buildChart` draws no series label for it —
-      // so a chart opened in the pane and re-inserted came back carrying
-      // "Series 1" / "Series 2" printed beside the bars that had never had a
-      // name. A round trip may not add ink.
-      //
-      // Both callers that wanted the placeholder keep it at their own door,
-      // where it stays a display string: `seriesCaptions` (the colour
-      // swatch captions) and `src/excel/excel.ts` (a spreadsheet range whose
-      // column A is blank). The two grid buttons that add a row never relied on
-      // it — "+ Row" and the paste-grown row both SEED the name cell, for the
-      // separate reason that a fully blank row is the stack separator.
+      // An empty name stays empty: this value is written back into the config and templates, and a "Series n"
+      // placeholder would print a label the chart never had. A caller that wants one adds it for display.
       series.push({ name: seriesNameOfCell(name), values: parseRow(r, waterfallTotals, report), stack });
     }
   });
@@ -477,12 +350,8 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, re
 }
 
 /**
- * The names `sheetToData` gives its series, read without a single value. The
- * colour swatch captions want only these, synchronously on every keystroke, and
- * reading them through `sheetToData` parsed every cell to do it: 19ms a keystroke
- * on a 20-series sheet of 1000 categories, before the debounced render parses it
- * all again. The rows are skipped exactly as `sheetToData` skips them, which
- * fix-p3-datasheet.test.ts checks against it.
+ * The names `sheetToData` gives its series, read without parsing a value (cheap enough for every keystroke). The rows
+ * are skipped exactly as `sheetToData` skips them; fix-p3-datasheet.test.ts checks it.
  */
 export function seriesNamesOf(sheet: SheetModel): string[] {
   const [, ...rows] = sheet.cells;
@@ -511,14 +380,8 @@ export function transposeSheet(sheet: SheetModel): SheetModel {
 }
 
 /**
- * A row/column edit that MOVES data, reported so the caller can carry its own
- * per-series and per-category state along.
- *
- * `state.seriesColors` / `state.seriesMeta` in the pane are positional, and the
- * grid buttons spliced rows in and out without telling anyone: every series
- * below the edit picked up its neighbour's colour and combo type, so a routine
- * datasheet edit silently changed what the chart drew. "reset" is a transpose,
- * after which no positional mapping survives.
+ * A row/column edit that MOVES data, reported so the caller can carry its positional per-series and per-category state
+ * (colours, combo types) along. "reset" is a transpose, after which no positional mapping survives.
  */
 export type SheetStructureChange =
   | {
@@ -552,11 +415,7 @@ export function pointColumns(cells: string[][]): boolean[] | undefined {
   return data.categories.map((_, c) => xs[c] != null && ys[c] != null);
 }
 
-/**
- * How many SERIES rows precede sheet row `row` — i.e. the series index a row
- * edit at that row lands on. Blank separator rows and the "100%=" / "X extent"
- * rows are not series, so a raw row number is not a series number.
- */
+/** How many SERIES rows precede sheet row `row`, i.e. the series index a row edit there lands on (blank separators and the "100%=" / "X extent" rows are not series). */
 export function seriesIndexOfRow(cells: string[][], row: number): number {
   let n = 0;
   for (let r = 1; r < Math.min(row, cells.length); r++) {
@@ -582,29 +441,16 @@ function isSeriesRow(cells: string[][], row: number): boolean {
 export const seriesRows = (cells: string[][]): boolean[] => cells.map((_, r) => isSeriesRow(cells, r));
 
 /**
- * TELL THE OWNER ABOUT EVERY ROW AN EDIT TURNED INTO A SERIES, OR OUT OF ONE.
+ * Tell the owner about every row an edit turned into a series, or out of one.
  *
- * `onStructure` was fired by the +/- Row, +/- Column and Transpose buttons and by
- * nothing else — but a plain keystroke and a paste can change how many series the
- * sheet has just as well. A fully blank row is `sheetToData`'s stack separator,
- * so typing one character into the separator `dataToSheet` writes between two
- * stacks makes it a series, and clearing a series row's last cell makes it a
- * separator. The pane's `seriesColors` / `seriesMeta` are indexed by SERIES, and
- * nobody had told them: every series below the edit took its neighbour's colour,
- * combo type, pattern and scenario (a line overlay drew as a column). Pasting a
- * block whose blank row lands on a series row did the same.
+ * A keystroke or a paste can do it: a fully blank row is the stack separator, so typing into one makes it a series and
+ * clearing a series row's last cell makes it a separator. The owner's arrays are indexed by series.
  *
- * The same event the buttons raise, for the same reason — and raised in sheet
- * order, because each splice shifts the series index of every row below it. The
- * `index` is therefore counted in the sheet AS IT NOW STANDS above the row, which
- * is where the owner's arrays are by the time it applies this one.
+ * Raised in sheet order, because each splice shifts the series index of every row below it: `index` is counted in the
+ * sheet AS IT NOW STANDS above the row. A row the edit appended "was" not a series.
  *
- * A row the edit appended is a row that "was" not a series. Rows never go away
- * under an edit (only the row buttons delete them, and they report for
- * themselves). "− Column" deletes none but can blank one, so it asks here too.
- *
- * `namesBefore` (`seriesNamesOf` before the edit) gives a row that stopped being a series its real name, so the
- * engine knows whether it drew it, and lets a rename that flips what the engine draws (Error, Target, Band) be told.
+ * `namesBefore` (`seriesNamesOf` before the edit) gives a row that stopped being a series its real name, so the engine
+ * knows whether it drew it, and lets a rename that flips what the engine draws (Error, Target, Band) be told.
  */
 export function reportRowFlips(
   was: boolean[],
@@ -645,9 +491,8 @@ function rolesMayDiffer(was: string[], names: string[]): boolean {
 /**
  * Splice a new, empty series row into the grid at `at`; returns the series index it lands on.
  *
- * Seeds the name cell: a FULLY blank row is sheetToData's stack separator, so "+ Row" used to
- * split a stacked chart into two stacks before the user had typed anything. A placeholder name
- * (unique, so it cannot collide with an existing series) reads as a new empty series instead.
+ * Seeds the name cell: a FULLY blank row is sheetToData's stack separator and would split a stacked chart. The
+ * placeholder name is unique among the sheet's names.
  */
 export function insertSeriesRow(cells: string[][], at: number): number {
   const used = new Set(cells.map((r) => (r[0] ?? "").trim()));

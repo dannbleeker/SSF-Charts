@@ -1,24 +1,8 @@
 /**
- * WHAT STANDS FOR A LINE BREAK INSIDE A CELL, in the grid's inputs.
- *
- * `parseClipboardGrid` keeps the break in a quoted cell — Alt+Enter in a header
- * is the most ordinary thing in a finance table — and the model holds
- * "Revenue\n(EURm)". But each grid cell is an `<input type=text>`, and a text
- * input's value sanitisation strips line breaks. So the grid SHOWED
- * "Revenue(EURm)", the words run together over a label that the chart draws on
- * two lines, and the input listener wrote that stripped text back into the model
- * on the first keystroke: the break was gone for good with the words glued, in
- * the cell the user had only meant to add a character to. A label loaded from a
- * config ("Q1\n2024") failed the same way, since `dataToSheet` hands the grid
- * whatever the config holds.
- *
- * The model keeps the break — taking it out on the way in would alter the chart
- * of anyone who merely opened it — and the input shows a visible stand-in that
- * `readBreaks` turns back on the way out. Deleting the glyph deletes the break,
- * which is the only edit that should.
- *
- * The single-line text boxes of the options panel (footnote, axis title, label
- * suffix) and the chart title use the same mapping, for the same reason.
+ * WHAT STANDS FOR A LINE BREAK INSIDE A CELL, in the grid's inputs. The model keeps the break ("Revenue\n(EURm)": Alt+Enter in a
+ * header), but a text input's value sanitisation strips line breaks, so the input shows a visible stand-in that `readBreaks` turns
+ * back on the way out. Deleting the glyph deletes the break, which is the only edit that should; taking the break out of the model
+ * would alter the chart of anyone who merely opened it. The options panel's text boxes and the chart title use the same mapping.
  */
 export const BREAK_GLYPH = "\u{21b5}";
 /**
@@ -71,8 +55,8 @@ export const quoteCell = (text: string): string => `"${text.replace(/"/g, '""')}
  */
 export function unquoteCell(text: string): string | null {
   const body = text.replace(/\r\n$|[\r\n]$/, "");
-  // Not one regex over the whole text: `(?:[^"]|"")*` recurses once per character, and a ~10 MB quoted paste overflowed
-  // the stack before the paste handler could call preventDefault.
+  // Not one regex over the whole text: `(?:[^"]|"")*` recurses once per character, and a ~10 MB quoted paste overflowed the stack
+  // before the paste handler could call preventDefault.
   if (body.length < 2 || body[0] !== '"' || body[body.length - 1] !== '"') return null;
   const quoted = body.slice(1, -1).replace(/""/g, "");
   if (quoted.includes('"')) return null;
@@ -81,23 +65,14 @@ export function unquoteCell(text: string): string | null {
 }
 
 /**
- * COPY, CUT AND PASTE ACROSS THE STAND-INS.
+ * COPY, CUT AND PASTE ACROSS THE STAND-INS. The browser's own copy takes the text the box SHOWS, which would leak "Revenue↵(EURm)" and
+ * the invisible word joiner into Excel and Word. A copy or cut of a selection that holds a stand-in writes `readBreaks` of it, the
+ * text the cell really holds; a selection with none is left to the browser. Paste is the other direction: a text input strips the
+ * newlines of what is pasted, so a pasted break goes in as the same stand-in a typed one shows.
  *
- * The browser's own copy takes the text the box SHOWS, so a header with an Alt+Enter break
- * left "Revenue↵(EURm)" on the clipboard and a literal arrow came out behind an invisible word
- * joiner: the stand-ins this file invents for the input's sake leaked into Excel, Word and the
- * next chart. A copy or cut of a selection that holds a stand-in now writes `readBreaks` of it, the
- * text the cell really holds; a selection with none is left to the browser. Paste is the
- * other direction: a text input strips the newlines of what is pasted into it (the words run
- * together), so a pasted break goes in as the same stand-in a typed one shows.
- *
- * Every single-line text box that shows breaks is wired through these two. The grid's cells take only
- * the first: their paste has a handler of its own (a block of cells, a European number).
- *
- * A GRID CELL TRAVELS AS A CELL (`asCell`). Excel's own convention for a cell that holds a break or a tab is to
- * wrap it in quotes, with inner quotes doubled (it does so for a cell holding a double quote, too), and the grid's paste already reads that back as ONE cell. The
- * bare "Revenue\n(EURm)" this used to write came back as two rows. The single-line boxes copy bare text: it is
- * a title or a footnote, headed for Word or a slide, where the quotes would show.
+ * A GRID CELL TRAVELS AS A CELL (`asCell`): Excel wraps a cell that holds a break, a tab or a double quote in quotes with inner quotes
+ * doubled, and the grid's paste reads that back as ONE cell. The single-line boxes copy bare text, since a title or footnote is
+ * headed for Word or a slide, where the quotes would show.
  */
 export function wireBreakCopy(el: HTMLInputElement, asCell = false): void {
   const out = (e: ClipboardEvent, cut: boolean) => {
@@ -105,9 +80,8 @@ export function wireBreakCopy(el: HTMLInputElement, asCell = false): void {
     const to = el.selectionEnd ?? 0;
     if (!e.clipboardData) return;
     let text = shownSelectionText(el.value, from, to);
-    // Excel's own rule: a double quote, a break or a tab means the cell is wrapped. That is a CELL copy. A
-    // selection inside the text is the text it shows (Excel's in-cell edit), so a quote alone is left bare;
-    // a break or a tab is still wrapped, or it would end the cell where it lands.
+    // Excel's own rule: a double quote, a break or a tab means the cell is wrapped. A selection inside the text is the text it shows
+    // (Excel's in-cell edit), so a quote alone is left bare; a break or a tab is still wrapped, or it would end the cell where it lands.
     const whole = from === 0 && to >= el.value.length;
     const quote = asCell && (whole ? /["\r\n\t]/ : /[\r\n\t]/).test(text);
     // A selection with no stand-in (and nothing to quote) is left to the browser.

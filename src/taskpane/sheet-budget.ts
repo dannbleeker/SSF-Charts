@@ -5,18 +5,13 @@ import { tn } from "./i18n";
 /**
  * HOW MANY CELLS THE DATASHEET MOUNTS, AND WHY THAT IS NOT HOW MUCH DATA A CHART HOLDS.
  *
- * The grid is one <input> with five listeners per cell. The engine's own limits (256 series by 4096 categories)
- * allow a million of them, which no pane can mount, and a config, a share link, a deck's tag or a pasted block is
- * under no obligation to stay small: a 0.6 MB config of 50,000 categories mounted 150,003 inputs in 12 s, a
- * 128 x 1024 paste 131,072 in 10 s, and 256 x 4096 ran out of memory. Measured in jsdom the grid costs about 75 ms
- * per thousand cells.
+ * The grid is one <input> with listeners per cell, so the engine's own limits (MAX_SERIES by MAX_CATEGORIES) allow more inputs than any
+ * pane can mount, and a config, a share link, a deck's tag or a pasted block is under no obligation to stay small.
  *
- * So MAX_SHEET_CELLS bounds what the GRID MOUNTS: a window onto the top-left of the sheet (its first series and
- * categories). It is NOT a limit on the chart. The pane keeps the whole sheet, up to the engine's 256 x 4096 (a
- * config past those is cut to them, and said), and the preview, Update, the JSON export, undo and every edit to
- * the title, the options or the colours work on all of it. 12 series x 2000 categories is 24,000 cells: the grid
- * shows 8 series of it and the chart still draws, and writes back, all 12. A cell edit in the window lands on the
- * same row and column of the whole sheet.
+ * So MAX_SHEET_CELLS bounds what the GRID MOUNTS: a window onto the top-left of the sheet (its first series and categories). It is NOT
+ * a limit on the chart: the pane keeps the whole sheet up to the engine's limits (a config past those is cut, and said), and the
+ * preview, Update, the JSON export, undo and every edit to the title, the options or the colours work on all of it. A cell edit in
+ * the window lands on the same row and column of the whole sheet.
  *
  * 20,000 renders in under two seconds and still holds 3 series of the full 4096 categories, or 48 series of 400 (the header row and the name column are cells too).
  * An edit that would reshape what the window cannot show is refused, never done to part of the data: + Row,

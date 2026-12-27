@@ -22,19 +22,11 @@ import { displayHex } from "./colour-display";
 import { seriesNamesOf } from "./sheet-model";
 
 /**
- * The live preview and what hangs off it: the debounced redraw, the Update /
- * Insert button's label, and the per-series colour swatches (which are redrawn
- * with every preview because the sheet decides how many series there are).
- *
- * `renderTimer` is module state and a single instance — the one debounce every
- * edit in the pane coalesces onto.
+ * The live preview and what hangs off it: the debounced redraw, the Update / Insert button's label, and the per-series colour
+ * swatches. `renderTimer` is the one debounce every edit in the pane coalesces onto.
  */
 
-/**
- * One colour picker. Its index is its position for good: the list is kept to
- * `colourItems()` (the series, boxes, violins or groups the kind colours) by
- * `syncSeriesSwatches`, so swatch `i` is item `i` however many rows come and go.
- */
+/** One colour picker. Its index is its position for good: `syncSeriesSwatches` keeps the list to `colourItems()`, so swatch `i` is item `i`. */
 function seriesSwatch(i: number): HTMLLabelElement {
   const wrap = document.createElement("label");
   const input = document.createElement("input");
@@ -51,33 +43,18 @@ function seriesSwatch(i: number): HTMLLabelElement {
 }
 
 /**
- * KEEP THE COLOUR PICKERS ON THE SHEET'S SERIES — their count, their captions and
- * the colours they show.
- *
- * They were built once, in `renderOptions`, and nothing after that touched them
- * but a chart load. So "+ Row" under the first series of the default sheet left
- * the captions at Enterprise, SMB, Consumer over a sheet of Enterprise, Series 2,
- * SMB, Consumer, and the swatch captioned SMB wrote `seriesColors[1]` — which is
- * the NEW series: it was painted and SMB was not, and the new series had no
- * picker at all. "− Row" left a dead picker for a series that was gone and a
- * caption on the wrong one; typing over a series name left the old name; and a
- * Palette pick left the swatches on the old palette while the chart drew the new
- * one. Each of those is a picker writing a colour to a series other than the one
- * its caption names.
- *
- * Reconciled in place, by position, rather than rebuilt: swatch `i` keeps its
- * element (and its focus, and a picker that is open) and only its caption, its
- * colour and the length of the list change. The colour shown is the one the chart
- * draws: the series' own pick, else the palette's colour for its position —
- * resolved through `mergedStyle` so a loaded chart's custom palette counts.
+ * Keep the colour pickers on the sheet's series: their count, captions and shown colours, redone with every preview because the sheet
+ * decides how many series there are. Reconciled in place by position, so swatch `i` keeps its element (focus, an open picker) and only
+ * its caption, colour and the list's length change. The colour shown is the one the chart draws: the series' own pick, else the
+ * palette's colour for its position, via `mergedStyle` so a loaded chart's custom palette counts.
  */
 export function syncSeriesSwatches(): void {
   const host = optionsHost.querySelector<HTMLElement>(".series-colors");
   if (!host) return;
   const items = colourItems();
   const palette = mergedStyle()?.palette ?? PALETTES.Default;
-  // Held in an array: a violin lists one swatch per category (4096 at the cap), and indexing the live `children`
-  // collection is a walk of the list in some DOMs, which made this loop quadratic.
+  // Held in an array: indexing the live `children` collection walks the list in some DOMs, which made this loop quadratic (a violin
+  // has one swatch per category).
   const swatches = Array.from(host.children) as HTMLLabelElement[];
   // New ones go in together at the end, where they all belong: one insertion, not one per swatch.
   const added = document.createDocumentFragment();
@@ -86,12 +63,10 @@ export function syncSeriesSwatches(): void {
     let wrap = swatches[i] as HTMLLabelElement | undefined;
     if (!wrap) added.appendChild((wrap = swatches[i] = seriesSwatch(i)));
     const input = wrap.firstElementChild as HTMLInputElement;
-    // Shown as #rrggbb, which is all a colour picker takes ("#abc" or "red" would
-    // read as black). Display only: `state.seriesColors` keeps the spelling it was
-    // given, and a colour that cannot be read leaves the picker as it was.
+    // Shown as #rrggbb, which is all a colour picker takes ("#abc" or "red" would read as black). Display only: `state.seriesColors`
+    // keeps the spelling it was given, and a colour that cannot be read leaves the picker as it was.
     const colour = displayHex(item.shown(palette));
-    // Not written when it already shows it: a picker being dragged is the one
-    // input that gets read back here, and it has just said what it holds.
+    // Not written when it already shows it: a picker being dragged is read back here, and has just said what it holds.
     if (colour && input.value !== colour) input.value = colour;
     const caption = wrap.lastChild as Text;
     if (caption.data !== name) caption.data = name;
@@ -101,10 +76,9 @@ export function syncSeriesSwatches(): void {
 }
 
 /**
- * SAY WHEN A ROW OF THE SHEET IS NOT DRAWN AS A SERIES. A series called "Error" or "Target" (a stack of OK / Warning /
- * Error counts) is the engine's error bars or target marks and vanished from the chart without a word. The line sits
- * under the preview, quiet, and is rewritten with every redraw: no live region, and the text is touched only when it
- * changes, so it is read out once and goes with the row. Which rows are taken out is the engine's own decision.
+ * Say when a row of the sheet is not drawn as a series: one called "Error" or "Target" is the engine's error bars or target marks and
+ * would vanish without a word. The line sits quiet under the preview, rewritten with every redraw and touched only when the text
+ * changes (no live region), so it is read out once. Which rows are taken out is the engine's own decision.
  */
 export function syncCarriedRowHint(): void {
   const el = document.getElementById("carried-row-hint");
@@ -152,10 +126,9 @@ export function syncCarriedRowHint(): void {
 }
 
 /**
- * SAY WHEN A TILE MAP LEAVES CATEGORIES OUT. A category that names no tile (a typo, a country by its name) is not drawn, and
- * the map looked complete without it. Quiet under the preview, like `syncCarriedRowHint`: rewritten with every redraw, the
- * text touched only when it changes. Names come from the sheet, so they are cut short and few. No `cfg` (a preview that could not be
- * drawn, or is paused) clears the line: it would otherwise stay under a preview it does not describe.
+ * Say when a tile map leaves categories out: one that names no tile (a typo, a country by its name) is not drawn. Quiet under the
+ * preview like `syncCarriedRowHint`. Names come from the sheet, so they are cut short and few. No `cfg` (a preview that could not be
+ * drawn, or is paused) clears the line, which would otherwise stay under a preview it does not describe.
  */
 export function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
   const el = document.getElementById("unmatched-regions-hint");
@@ -185,11 +158,8 @@ export function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
 }
 
 /**
- * The canvas colour an SVG is painted on. Forcing white here put a dark-theme
- * config's light text on a white rect (1.13:1 contrast) in the preview AND in
- * both downloads, while insertSceneIntoSlide drops the same shapes onto the real
- * (dark) slide with no background rect at all — canvas != export. Default charts
- * are byte-identical: style.background already defaults to #ffffff.
+ * The canvas colour an SVG is painted on: the config's own background, so a dark-theme config's light text is not put on a white
+ * rect in the preview and the downloads (the slide insert paints no background rect at all).
  */
 export const canvasColor = (cfg: ChartConfig) => cfg.style?.background ?? "#ffffff";
 
@@ -215,14 +185,12 @@ function dropTablePin(): void {
 }
 
 /**
- * Draw the preview from the pane's state — and nothing else. `renderPreviewNow`
- * is this plus the auto-update arm; the split is for a caller that has just
- * learned the state from the slide and must not push it straight back.
+ * Draw the preview from the pane's state and nothing else. `renderPreviewNow` adds the auto-update arm; the split is for a caller
+ * that has just learned the state from the slide and must not push it straight back.
  */
 export function drawPreview() {
   try {
-    // Whatever moved the palette or the sheet reaches here, so the pickers are
-    // brought level in the one place every such change passes through.
+    // Whatever moved the palette or the sheet reaches here, so the pickers are brought level in this one place.
     syncSeriesSwatches();
     syncCarriedRowHint();
     dropTablePin();
@@ -235,8 +203,7 @@ export function drawPreview() {
     // A refusal that the chart had nothing to draw is no longer true once the pane draws something, push or no push.
     if (!drawsNoMarks(scene)) for (const refusal of NO_MARKS_NOTES_OF_THE_PANE) dropNote(refusal);
   } catch (err) {
-    // textContent, not innerHTML: the error message can carry config-derived
-    // strings, and an innerHTML sink here would be a second injection path.
+    // textContent, not innerHTML: the error message can carry config-derived strings.
     preview.replaceChildren();
     syncUnmatchedRegionsHint();
     const p = document.createElement("p");
@@ -255,19 +222,14 @@ function renderPreviewNow() {
 }
 
 /**
- * Coalesce preview renders onto a trailing timer. Every control and every
- * datasheet keystroke calls renderPreview(); each render is a full
- * buildChart()+sceneToSvg()+innerHTML reparse, so firing one per keystroke was
- * measurable jank on a large sheet. A short trailing debounce collapses a burst
- * of edits into a single render of the final state. (snapshot() stays
- * synchronous — undo granularity depends on it.)
+ * Coalesce preview renders onto a trailing timer: every control and datasheet keystroke calls renderPreview(), and each render is a
+ * full build + sceneToSvg + innerHTML reparse. `snapshot()` stays synchronous, because undo granularity depends on it.
  */
 let renderTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * Cells past which an edit no longer redraws the preview by itself. Drawing re-derives the whole chart from the
- * sheet (`sheetToData`: a million cell parses at 256 series x 4096 categories), and that ran after every keystroke, so
- * the next one waited behind it. Update still writes the whole, exact chart: it reads the sheet itself.
+ * Cells past which an edit no longer redraws the preview by itself: drawing re-derives the whole chart from the sheet
+ * (`sheetToData`), and that ran after every keystroke. Update still writes the whole, exact chart: it reads the sheet itself.
  */
 export const PREVIEW_PAUSE_CELLS = 100_000;
 /** Worded for both buttons: the pane says "Insert into slide" until a chart is being edited, then "Update chart". */
@@ -298,8 +260,7 @@ export function renderPreviewForEdit() {
 export function renderPreview() {
   editMade();
   clearTimeout(renderTimer);
-  // Undefined again once it has fired, so a pending render can be asked about:
-  // see `autoUpdateOnItsWay`.
+  // Undefined again once it has fired, so a pending render can be asked about: see `autoUpdateOnItsWay`.
   renderTimer = setTimeout(() => {
     renderTimer = undefined;
     renderPreviewNow();
@@ -310,19 +271,14 @@ export function renderActionState() {
   const insertBtn = $("insert") as HTMLButtonElement;
   insertBtn.textContent = state.editTarget ? "Update chart" : "Insert into slide";
   ($("insert-new") as HTMLButtonElement).style.display = state.editTarget ? "" : "none";
-  // This label is rewritten every time the edit target changes — long after
-  // localizePane translated the pane — so it has to be re-translated or it
-  // reverts to English. localizeTree only looks at descendants, hence the
-  // parent.
+  // Rewritten after `localizePane` ran, so it must be re-translated; `localizeTree` only looks at descendants, hence the parent.
   if (insertBtn.parentElement) localizeTree(insertBtn.parentElement);
 }
 
 /**
- * Whether Auto-update is going to push the pane's edit without the person doing
- * anything more: the box is ticked and either the push is armed, or the edit's
- * render is still waiting out its debounce and arms it when it runs
- * (`renderPreviewNow`). Ticking the box on its own arms nothing, so an edit typed
- * with the box clear is not on its way however the box reads now.
+ * Whether Auto-update is going to push the pane's edit without the person doing anything more: the box is ticked and either the push
+ * is armed, or the edit's render is still waiting out its debounce and arms it when it runs. Ticking the box arms nothing, so an edit
+ * typed with the box clear is not on its way.
  */
 export function autoUpdateOnItsWay(): boolean {
   if (!($("auto-update") as HTMLInputElement | null)?.checked) return false;

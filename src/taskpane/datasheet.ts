@@ -41,12 +41,9 @@ import {
 /**
  * The parsed block cut to what fits from the cell it lands on, and whether anything was left out.
  *
- * Only what would EXTEND the sheet past what a chart holds is cut. A sheet may already be longer than
- * `MAX_SHEET_ROWS` (a transposed one has a row per category: 365 days is 366 rows), and a block that lands inside
- * what is there replaces cells and adds none, so it is never cut: the sheet's own size raises the limit.
- *
- * Then the CELL budget (`MAX_SHEET_CELLS`): the sheet the block would leave may not pass it. `budget` says that
- * was what cut it, for the note.
+ * Only what would extend the sheet past what a chart holds is cut: a sheet may already be longer than `MAX_SHEET_ROWS`
+ * (a transposed one has a row per category), and a block that lands inside what is there adds no cells, so the sheet's
+ * own size raises the limit. Then the cell budget (`MAX_SHEET_CELLS`) applies; `budget` says it was what cut the block.
  */
 function fitBlock(
   parsed: { grid: string[][]; cut: boolean },
@@ -96,8 +93,8 @@ const NO_TABLE_NOTE =
   "Nothing was pasted — the clipboard holds no text and no table the sheet can read. Copy the cells again, or paste them as plain text.";
 
 /**
- * The text of a paste: the clipboard's plain text, or when it has none and carries HTML, the text of that HTML's first table. `null`
- * when the paste is answered here: HTML with no table in it, which pastes nothing and says so (it was silently nothing).
+ * The text of a paste: the clipboard's plain text, or when it has none and carries HTML, the text of that HTML's first
+ * table. `null` when the paste is answered here: HTML with no table pastes nothing and says so.
  */
 function pastedText(e: ClipboardEvent, onNote: (message: string) => void): string | null {
   const text = e.clipboardData?.getData("text/plain") ?? "";
@@ -133,8 +130,8 @@ const noNumberNote = (n: number): [string, { n: number }] => [
 ];
 
 /**
- * What a paste says, as ONE note: the note line holds one note and a later one replaces an earlier, so notes said one after another
- * hid each other (a cut block's "the rest was left out" went under "rewrote 1 cell"). Said in the order given: data left out first.
+ * What a paste says, as one note: the note line holds one note and a later one replaces an earlier, so notes said one
+ * after another would hide each other. Said in the order given: data left out first.
  */
 function sayAll(
   onNote: (message: string, params?: Record<string, string | number>, untilEdit?: boolean) => void,
@@ -174,9 +171,8 @@ function wireTypedDecimal(
 }
 
 /**
- * Text with a real "↵" or word joiner, pasted into one cell: the box would read it back as a line break, so it goes in as
- * the box shows it, at the caret and over the selection like an ordinary paste, through the box's own input listener
- * (one edit, one undo step).
+ * Text with a real "↵" or word joiner, pasted into one cell: the box would read it back as a line break, so it goes in
+ * as the box shows it, at the caret and over the selection, through the box's own input listener (one edit, one undo step).
  */
 function insertShown(box: HTMLInputElement, text: string): void {
   box.setRangeText(showBreaks(text), box.selectionStart ?? 0, box.selectionEnd ?? 0, "end");
@@ -184,36 +180,24 @@ function insertShown(box: HTMLInputElement, text: string): void {
 }
 
 /**
- * The pasted block with the cells that land on a LABEL blanked: row 0 is the
- * category names and column 0 the series names, and a name is text. "0,5" as a bin
- * label, "1.000" as a series called that, are words, and rewriting them into
- * "0.5" / "1000" changed what the axis said; they are also not evidence about how
- * the numbers beside them are written, so they are left out of that vote too.
+ * The pasted block with the cells that land on a label blanked: row 0 is the category names and column 0 the series
+ * names, and a name is text. "0,5" as a bin label must not be rewritten to "0.5", and labels are not evidence about
+ * how the numbers beside them are written, so they stay out of that vote too.
  */
 function dataCells(grid: string[][], ri: number, ci: number): string[][] {
   return grid.map((row, dr) => row.map((v, dc) => (ri + dr === 0 || ci + dc === 0 ? "" : v)));
 }
 
-/**
- * Write a pasted block into the sheet at (`ri`, `ci`), growing it to fit, and
- * return how many cells were rewritten out of the European convention.
- */
+/** Write a pasted block into the sheet at (`ri`, `ci`), growing it to fit; returns how many cells were rewritten out of the European convention. */
 function pasteGrid(cells: string[][], grid: string[][], ri: number, ci: number): number {
-  /**
-   * DECIDED ONCE, FOR THE WHOLE BLOCK, because that is the only place the
-   * evidence exists. A single cell cannot say whether "1.234" is a thousand
-   * or a fraction; a paste that also carries "987,5" can. See `looksEuropean`.
-   */
+  // Decided once for the whole block, the only place the evidence exists: a single "1.234" cannot say whether it is a
+  // thousand or a fraction, a paste that also carries "987,5" can (`looksEuropean`).
   const european = looksEuropean(dataCells(grid, ri, ci));
   let converted = 0;
   const grewFrom = cells.length;
-  // THE SHEET GROWS ONCE, before anything is written: every row padded to the
-  // widest column the block writes, then the rows it runs past the end
-  // appended as wide as the header row. This padded every row of the sheet for
-  // every pasted CELL, so a block cost pasted cells times rows: 83ms for a
-  // 2000x20 block and 129ms for a 10,000-value column, against 1ms now. The end state is the one the
-  // per-cell loop reached, which fix-p3-datasheet.test.ts keeps as the
-  // definition and checks against.
+  // The sheet grows once, before anything is written: every row padded to the widest column the block writes, then the
+  // rows it runs past the end appended. Padding per pasted cell cost cells times rows. The end state is the one the
+  // per-cell loop reached, which fix-p3-datasheet.test.ts keeps as the definition.
   let lastRow = -1;
   let width = 0;
   grid.forEach((row, dr) =>
@@ -230,26 +214,17 @@ function pasteGrid(cells: string[][], grid: string[][], ri: number, ci: number):
     row.forEach((val, dc) => {
       const r = ri + dr;
       const c = ci + dc;
-      // Rewritten into the GRID, so the reading is visible and correctable —
-      // see `fromEuropeanNumber`. A cell that is not a European number in the
-      // first place comes back identical, so `converted` counts only what
-      // actually moved.
+      // Rewritten into the grid, so the reading is visible and correctable (`fromEuropeanNumber`); `converted`
+      // counts only cells that actually changed.
       const stored = european && r > 0 && c > 0 ? fromEuropeanNumber(val) : val;
       if (stored !== val) converted++;
       cells[r][c] = stored;
     });
   });
-  // A row this paste APPENDED and left FULLY blank is `sheetToData`'s stack
-  // separator, so pasting a column that runs past the end of the sheet with a
-  // gap in it — an ordinary Excel spacer row — split one stacked column into
-  // two side-by-side sub-stacks. No error, no cue. "+ Row" is guarded against
-  // creating exactly this row and says so in its own comment; paste grows
-  // rows too and never was.
-  //
-  // Seeded rather than dropped: the blank row is what keeps every later value
-  // on the category it was pasted against, which is a separate bug this file
-  // already fixed once. A row with a name and no numbers is an empty series,
-  // which is what the user pasted.
+  // A row this paste appended and left fully blank is `sheetToData`'s stack separator, so a pasted column with a gap
+  // past the end of the sheet would split one stacked column into two sub-stacks. "+ Row" is guarded against creating
+  // exactly this row. Seeded rather than dropped: the blank row keeps every later value on the category it was pasted
+  // against, and a row with a name and no numbers is an empty series, which is what the user pasted.
   const used = new Set(cells.map((r) => (r[0] ?? "").trim()));
   for (let r = grewFrom; r < cells.length; r++) {
     if (cells[r].some((v) => v.trim() !== "")) continue;
@@ -262,22 +237,10 @@ function pasteGrid(cells: string[][], grid: string[][], ri: number, ci: number):
 }
 
 /**
- * EVERY CELL SAYS WHERE IT IS, because a screen reader has nothing else to go
- * on. These are bare `<input>`s in bare `<td>`s — no label, no `<th>`, no
- * caption — so the pane's primary data-entry surface announced "edit, blank"
- * twenty times over, and a keyboard user had no way to tell the 2023 column from
- * the 2024 one.
- *
- * Named from the sheet's OWN headers, which is what a sighted user reads off the
- * first row and column: "Enterprise, 2024". The header cells name themselves by
- * axis instead — their own text is already the label, and repeating it would
- * announce "2024, 2024".
- *
- * Asked again on every render AND on every keystroke in a header cell
- * (`relabelUnder`): renaming a series has to rename the cells under it, and typing
- * the name is the ordinary way to rename one — which never rebuilds the grid, so
- * a name set only at render time went on announcing "Enterprise, 2022" under a
- * row the person had just retitled "Sales" until a button rebuilt the grid.
+ * Every cell says where it is, for a screen reader: the inputs have no label, `<th>` or caption. Named from the
+ * sheet's own headers ("Enterprise, 2024"); the header cells name themselves by axis, since their own text is already
+ * the label. Asked again on every render and on every keystroke in a header cell (`relabelUnder`), because typing a
+ * header never rebuilds the grid.
  */
 function cellName(cells: string[][], ri: number, ci: number): string {
   const rowName = cells[ri]?.[0]?.trim();
@@ -316,13 +279,10 @@ function handleNav(
   ci: number,
   input: HTMLInputElement,
 ) {
-  // A KEY THAT BELONGS TO AN IME is not navigation. During a composition (Japanese,
-  // Chinese, Korean) Enter commits the text and the arrows pick a candidate; the
-  // browser reports that as `isComposing`, or as keyCode 229 where composition has
-  // already ended by the time keydown fires. Moving the cell here took the person out
-  // of the box mid-word and left the candidate window open over the wrong cell.
+  // A key that belongs to an IME is not navigation: during a composition Enter commits the text and the arrows pick a
+  // candidate, reported as `isComposing` or as keyCode 229 once composition has ended by the time keydown fires.
   if (isImeKey(e)) return;
-  // Ctrl, Alt or Meta with a key, and Shift with an arrow (a selection), are the input's own: the caret moves, the browser's shortcuts run.
+  // Ctrl, Alt or Meta with a key, and Shift with an arrow (a selection), are the input's own.
   if (e.ctrlKey || e.altKey || e.metaKey || (e.shiftKey && e.key !== "Enter")) return;
   const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
   const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
@@ -345,9 +305,8 @@ function handleNav(
 }
 
 /**
- * "− Row" / "− Column" at the cursor: the cursor to keep, or null when nothing went. Removing the last row or column leaves
- * it on the last one that is left (past the grid it was dropped, and every later press did nothing and said nothing). With no
- * cursor it says what to do.
+ * "− Row" / "− Column" at the cursor: the cursor to keep, or null when nothing went. Removing the last row or column
+ * leaves the cursor on the last one left. With no cursor it says what to do.
  */
 function removeAtCursor(
   cells: string[][],
@@ -363,7 +322,7 @@ function removeAtCursor(
   const done =
     axis === "row" ? removeRow(cells, cursor.row, onStructure) : removeColumn(cells, cursor.col, onStructure);
   if (!done) {
-    // The only two reasons: the cursor is in the header row or the series-name column, or the sheet is at its minimum.
+    // Either the cursor is in the header row or series-name column, or the sheet is at its minimum.
     const header = axis === "row" ? cursor.row <= 0 : cursor.col <= 0;
     onNote(
       axis === "row"
@@ -382,9 +341,8 @@ function removeAtCursor(
 }
 
 /**
- * The part of `cells` the grid mounts, and its extent. Whatever handed the grid a sheet, it MOUNTS at most
- * MAX_SHEET_CELLS of it (a window from the top-left cell) and holds all of it: an edit lands on the same cell of
- * the whole sheet, and nothing is cut from the data.
+ * The part of `cells` the grid mounts, and its extent: at most MAX_SHEET_CELLS of it (a window from the top-left
+ * cell), while the model holds all of it, so an edit lands on the same cell of the whole sheet.
  */
 function mountedPart(cells: string[][]): { rows: string[][]; shown: { rows: number; cols: number } } {
   const win = sheetWindow(cells);
@@ -402,10 +360,7 @@ function sayWindow(
   if (win) onNote(...windowNote(win));
 }
 
-/**
- * Where focus is inside the grid, as something that survives the grid being
- * rebuilt: the cell it is on, or which of the buttons under the table it is.
- */
+/** Where focus is inside the grid, as something that survives the grid being rebuilt: the cell it is on, or which of the buttons under the table. */
 function focusPlace(host: HTMLElement): { cell: [number, number] } | { button: number } | null {
   const el = document.activeElement;
   if (!(el instanceof HTMLElement) || !host.contains(el)) return null;
@@ -427,9 +382,8 @@ function restoreFocus(host: HTMLElement, cells: string[][], place: NonNullable<R
 }
 
 /**
- * Put focus on the header of column `col` and bring it into view. A column added to a wide sheet is added at the cursor, which
- * may be anywhere in a grid that scrolls in a box of its own: it used to appear past the edge of that box and nothing said so.
- * The header is where the person names it, so that is where focus goes.
+ * Put focus on the header of column `col` and bring it into view: a column added at the cursor of a wide sheet may land
+ * past the edge of the grid's own scroll box, and the header is where the person names it.
  */
 function focusColumnHeader(host: HTMLElement, col: number): void {
   const header = host.querySelector<HTMLInputElement>(`input[data-row="0"][data-col="${col}"]`);
@@ -447,14 +401,10 @@ function scrollOf(host: HTMLElement): { left: number; top: number } | null {
 }
 
 /**
- * The grid, in a box of its own, in the host.
- *
- * A sheet of eight or more columns used to be squeezed into the pane's width, so a cell of 24 columns was 0 px wide
- * and nothing in it could be read. From `WIDE_FROM` columns each has a readable minimum width (`--sheet-col`, and the
- * row-label column `--sheet-first`; both in taskpane.css) and the grid scrolls sideways INSIDE this box, never the pane. The
- * label column and the header row are `position: sticky` in it. The table says how many columns it has
- * (`--cols`), because a fixed-layout table takes its minimum width from the CSS and not from its cells. The scroll
- * the last grid had is put back (`at`), and the caller then focuses a cell, which scrolls it into view.
+ * The grid, in a box of its own, in the host. From `WIDE_FROM` columns each has a readable minimum width (`--sheet-col`
+ * and the row-label `--sheet-first`, in taskpane.css) and the grid scrolls sideways inside this box, never the pane;
+ * the label column and header row are `position: sticky`. The table carries its column count (`--cols`) because a
+ * fixed-layout table takes its minimum width from the CSS, not its cells. The last grid's scroll is put back (`at`).
  */
 function placeGrid(host: HTMLElement, table: HTMLTableElement, cols: number, at: { left: number; top: number } | null) {
   table.style.setProperty("--cols", String(cols));
@@ -479,17 +429,9 @@ export function mountDatasheet(
   onChange: (sheet: SheetModel, typed?: { row: number; col: number }) => void,
   onStructure: (change: SheetStructureChange) => void = () => {},
   /**
-   * Something the sheet needs to SAY, not just do.
-   *
-   * Added for the European paste: rewriting "1.234" to "1234" in the user's grid
-   * is a judgement about their data, and a judgement made in silence is the
-   * thing this fix exists to stop. Optional so no existing caller changes, and
-   * the pane passes its own `note`.
-   *
-   * `message` is an EN catalogue KEY carrying {placeholders}, filled from
-   * `params` after translation — the same shape every other pane note uses. The
-   * count must not be interpolated here: baking it in would make "2 cells" and
-   * "3 cells" two different keys, and neither would ever be translated.
+   * Something the sheet needs to say, not just do (the European paste rewrites the user's data). Optional; the pane
+   * passes its own `note`. `message` is an EN catalogue key with {placeholders} filled from `params` after
+   * translation, so a count is not baked into the key.
    */
   onNote: (message: string, params?: Record<string, string | number>, untilEdit?: boolean) => void = () => {},
   /** Whether the owner follows which columns are scatter points (a nudge numbered among them); asked before every edit, since finding them reads the whole sheet. */
@@ -499,21 +441,16 @@ export function mountDatasheet(
 ): { setSheet(next: SheetModel): void } {
   let model = sheet;
   /**
-   * Last focused cell, so row/column operations act at the cursor. NULL when no mounted cell holds it: a new chart
-   * was opened in a window, or the grid was rebuilt smaller than the cell the cursor was on. "− Row" / "− Column"
-   * then say so rather than delete a row or column the grid never showed.
+   * Last focused cell, so row/column operations act at the cursor. Null when no mounted cell holds it (a new chart was
+   * opened in a window, or the grid was rebuilt smaller): "− Row" / "− Column" then say so rather than delete a row the
+   * grid never showed.
    */
   let cursor: { row: number; col: number } | null = { row: 1, col: 1 };
   /** The rows and columns of `model` the grid mounts: all of them unless the sheet is past the cell budget (a window). */
   let shown = { rows: 0, cols: 0 };
 
   function render() {
-    // THE GRID IS REBUILT FROM SCRATCH, AND THE ELEMENT THE PERSON WAS ON GOES WITH
-    // IT. After a paste, "+ Row" or "- Row", "+/- Column", Transpose, Ctrl+Z and
-    // Ctrl+Y keyboard focus fell to the page: the next arrow key or character
-    // went nowhere until a cell was clicked, and a keyboard user who had pressed a
-    // button lost their place in the pane. Measured: `activeElement` was BODY after
-    // each of them. The way out is back to the same cell or button.
+    // The grid is rebuilt from scratch and the focused element goes with it (focus would fall to the page), so focus is put back on the same cell or button.
     const place = focusPlace(host);
     const kept = scrollOf(host);
     const mounted = mountedPart(model.cells);
@@ -585,8 +522,7 @@ export function mountDatasheet(
       removeButton("− Row", "row"),
       removeButton("− Column", "col"),
       button("⇄ Transpose", () => {
-        // A transpose past what a chart holds would drop series without a word: refuse it. So is one of a sheet
-        // that is only shown in part.
+        // A transpose past what a chart holds would drop series without a word, so it is refused; so is one of a sheet only shown in part.
         const over = windowRefusal(model.cells) ?? transposeOverflow(model.cells);
         if (over) return onNote(...over);
         model = transposeAndReport(model, onStructure);
@@ -601,17 +537,11 @@ export function mountDatasheet(
   function handlePaste(e: ClipboardEvent, ri: number, ci: number) {
     const text = pastedText(e, onNote);
     if (text === null) return;
-    // Quoted TSV, and exactly one trailing terminator — see `parseClipboardGrid`.
-    // Interior blanks are kept, because in a single-column copy a blank cell IS
-    // an empty line and dropping it pulls every later value onto the wrong
-    // category. (A multi-column blank row arrives as "\t\t", which is why that
-    // only ever bit single-column pastes.)
+    // Quoted TSV, one trailing terminator (`parseClipboardGrid`). Interior blanks are kept: in a single-column copy a
+    // blank cell is an empty line, and dropping it pulls every later value onto the wrong category.
     const { grid, cut, budget } = fitBlock(parseClipboardBlock(text), ri, ci, model.cells);
-    // Single cell — default behavior, unless it is a number the pane has to
-    // rewrite out of the European convention. A Danish Excel's "1.234,5" copied
-    // as one cell was taken over (it carries a terminator) and converted, and
-    // the browser's default would leave it as a gap; `looksEuropean` is as sure
-    // of one cell as of a column when the cell is "987,5".
+    // A single cell is the browser's default paste, unless it is a number the pane rewrites out of the European
+    // convention ("1.234,5" would otherwise be a gap); `looksEuropean` is as sure of one cell as of a column when it is "987,5".
     const oneCell = !cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci));
     // The browser pastes the clipboard's plain text, and a clipboard of HTML alone has none: that text is put in here.
     const fromHtml = !e.clipboardData?.getData("text/plain") && !!e.clipboardData?.getData("text/html");
@@ -619,13 +549,12 @@ export function mountDatasheet(
     e.preventDefault();
     if (oneCell) {
       insertShown(e.currentTarget as HTMLInputElement, grid[0][0]);
-      // setRangeText fires no change event, which is where a typed cell says it: the sheet has the text now (the input listener).
+      // setRangeText fires no change event, which is where a typed cell says it: the sheet has the text now.
       if (countNoNumberFormulas(model.cells, ri, ci, 1, 1)) onNote(...noNumberNote(1), true);
       return;
     }
-    // A block can blank a series row, fill a separator or append rows, and the
-    // owner's per-series colours and types follow the series BY POSITION — so the
-    // rows that changed hands are reported, exactly as the buttons report theirs.
+    // A block can blank a series row, fill a separator or append rows, and the owner's per-series colours and types
+    // follow the series by position, so the rows that changed hands are reported, as the buttons report theirs.
     const was = seriesRows(model.cells);
     const namesBefore = seriesNamesOf(model);
     const firstCategory = model.cells[0]?.[1];
@@ -643,10 +572,7 @@ export function mountDatasheet(
     onChange(model);
     const notes: SheetNote[] = [];
     if (cut) notes.push(budget ? blockNote(grid, !!sheetWindow(model.cells)) : cutNote(grid));
-    // SAID, not just done. The pane read the user's numbers in a convention it
-    // inferred, and rewrote their cells to match — that is a judgement about
-    // their data and it has to be visible. The count is what makes it checkable:
-    // it names how many cells moved, and they are all on screen.
+    // Said, not just done: rewriting the user's cells in an inferred convention is a judgement about their data and has to be visible.
     if (converted) notes.push(europeanNote(converted));
     // A formula that gives no number is a gap in the chart, and a pasted block can hold many: said once, after the paste.
     const wide = grid.reduce((w, r) => Math.max(w, r.length), 0);
@@ -655,9 +581,8 @@ export function mountDatasheet(
     // A value cell that holds text becomes a gap: said as the Excel page says it (`sheet-model.ts`), once, after the other notes.
     const textCells = countTextCells(model.cells, grid, ri, ci, isWaterfall());
     if (textCells) notes.push([pluralKey(textCells, TEXT_CELLS_ONE, TEXT_CELLS_MANY), { n: textCells }]);
-    // The formula note and the text-cells note speak of the sheet as it is NOW, so they end at the next edit or undo. Said alone (or the two
-    // together) they are so; joined with a cut or a rewrite (which are about the paste, and must stay) the whole note stays, because "the
-    // rest was left out" must not go early.
+    // The formula and text-cells notes speak of the sheet as it is now, so they end at the next edit or undo, alone or
+    // together; joined with a cut or a rewrite (about the paste) the whole note stays, so "the rest was left out" does not go early.
     const aboutNow = (noNumber > 0 ? 1 : 0) + (textCells > 0 ? 1 : 0);
     sayAll(onNote, notes, aboutNow > 0 && notes.length === aboutNow);
   }

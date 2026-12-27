@@ -1,40 +1,24 @@
 /**
- * READ A LARGE EXCEL SELECTION IN A WINDOW, AND KNOW HOW FAR THE WINDOW MUST REACH.
+ * Reads a large Excel selection in a window, and works out how far the window must reach.
  *
- * A chart holds `rowNeed` x `colNeed` visible cells AFTER the blank leading edge, but the cells of a
- * selection are not asked for until it is known how far the window has to extend to find them:
- * hidden and filtered rows and columns sit inside it, and so does a blank edge. Two things used to
- * go wrong. Each pass widened by the number of visible rows still missing, as if every row in the
- * way were visible, so a table filtered to 6% visible took four passes to find a quarter of its
- * series. And a blank first window doubled BOTH axes every pass, asking for tens of millions of
- * cells, each three times over (values, number format, text).
+ * A chart holds `rowNeed` x `colNeed` visible cells after the blank leading edge, but hidden and filtered rows and
+ * columns and a blank edge all sit inside the window. So which rows and columns are hidden is asked first, cheaply
+ * (a range reports hidden for all, none or some of its rows, and only a mixed span is split), rows and columns in the
+ * same round trips; that says exactly how far the window reaches to hold N visible ones. Cells are then read once, as
+ * strips added to the window, with the total asked for capped.
  *
- * So: which rows and columns are hidden is asked first, and cheaply (a range reports hidden for
- * all, none or some of its rows, and only a mixed span is split further), which says exactly how
- * far the window reaches to hold N visible ones. The rows and the columns are asked in the same
- * round trips, so an ordinary selection costs the host its size, one look at hidden-ness and its
- * cells, and nothing more. Cells are read once, as strips added to the window
- * rather than the window again, and the total asked for is capped.
+ * A blank lead-in is what hidden-ness cannot say, and growing both axes to find the data would spend the cap on blank
+ * cells. So when the window is blank, or the next step would pass the cap, the used range is asked for once. If the
+ * data starts away from the corner, the window grows toward it and only the part of each strip inside the box is read;
+ * the rest is blank and filled in. The blank before the box is not built at all: the grids start at the box's row and
+ * column (`ro`, `co` of `Grids`), and the cells held stay within the cap. A host that cannot say is read as if the data
+ * started at the corner.
  *
- * A blank lead-in is the one thing the hidden-ness cannot say, and on a wide selection growing both
- * axes in proportion to find the data spends the cap on blank cells. When the window is blank, or
- * the next step would pass the cap, the selection's used range is asked for ONCE (it says where the
- * data starts and ends), and if the data starts away from the corner the window grows toward it and
- * only the part of each strip inside it is read: the rest is blank by definition and is filled in.
- * The blank in front of the box is not built at all: the grids start at the box's row and column
- * (`ro`, `co` of `Grids`), so a small table far from the corner costs what it holds, and the cells
- * held stay within the same cap as the cells read: a window read blind before the box was known is
- * cut at the box's far edges, and nothing is held past them.
- * A selection whose data starts at the corner is read as it was, and so is a host that cannot say.
- * The used range counts HIDDEN cells, so its start is only a hint: a stray cell in a hidden column or
- * row makes the box begin where nothing shows. A window that has reached the box's start and still
- * holds nothing visible keeps growing toward the box's far edge (`wanted`), and `Reading.past` says
- * when it ended with used cells still unread, so a chart that came out empty is reported as a stop.
- *
- * Where the cap, or the length of
- * the hidden run, stops the reading short of what the chart could hold, that is reported as such.
- * A selection in which the hidden-ness shows nothing visible at all is not read: there is nothing for
- * the cells to add, and reading them is the price of the whole window for one sentence.
+ * The used range counts hidden cells, so its start is only a hint: a stray cell in a hidden column or row makes the
+ * box begin where nothing shows. A window that reached the box's start and holds nothing visible keeps growing toward
+ * its far edge (`wanted`), and `Reading.past` says when it ended with used cells unread. Where the cap or the length
+ * of the hidden run stops the reading short, that is reported (`stopped`). A selection with nothing visible at all is
+ * not read.
  */
 import { keepVisible, leadingBlank } from "./cell-text";
 import { pushAll } from "../core/agg";
@@ -67,11 +51,10 @@ export const BLANK = { values: "", numberFormat: "General", text: "" } as const;
 const countTrue = (k: boolean[], n = k.length) => k.slice(0, n).filter(Boolean).length;
 
 /**
- * HOW MUCH OF THE WINDOW'S LEADING EDGE IS BLANK, from the cells held (which start at row `ro`, column
- * `co`; everything before is blank and not held). The same answer `leadingBlank` gives the whole window:
- * the visible rows before `ro` are all blank rows, and the visible columns before `co` are blank
- * columns, of which one stands in for them (a blank column in front of a headed data column is kept as
- * the series-name column, however many there are) and the rest are added back.
+ * How much of the window's leading edge is blank, from the cells held (which start at row `ro`, column `co`; what is
+ * before them is blank). Same answer `leadingBlank` gives the whole window: the visible rows before `ro` are blank
+ * rows, and the visible columns before `co` are blank columns, of which one stands in (a blank column in front of a
+ * headed data column is kept as the series-name column) and the rest are added back.
  */
 export function leadEdge(values: unknown[][], keepRow: boolean[], keepCol: boolean[], ro: number, co: number) {
   const [lr, lc] = [countTrue(keepRow, ro), countTrue(keepCol, co)];
@@ -139,9 +122,8 @@ interface Pending {
 }
 
 /**
- * The spans a look starts with. The first SPAN entries of an axis are where nearly every selection is
- * decided, so they start in SPLIT-sized spans: a plain table is answered by the first round, and one
- * with hidden rows by the second, where a start of one 256-span would need a third.
+ * The spans a look starts with. The first SPAN entries of an axis decide nearly every selection, so they start in
+ * SPLIT-sized spans: a plain table is answered by the first round, one with hidden rows by the second.
  */
 function startSpans({ from, to }: Look): [number, number][] {
   const fine = from === 0 ? Math.min(to, SPAN) : from;
@@ -152,10 +134,8 @@ function startSpans({ from, to }: Look): [number, number][] {
 }
 
 /**
- * Which of the rows or columns of each look are visible, the looks of both axes asked in the SAME
- * round trips. A span is asked about whole (`rowHidden` is true for all, false for none, null for
- * some) and only a mixed one is split, so a selection with nothing hidden costs a handful of requests
- * and a filtered one costs a few per visible row, not one per row.
+ * Which rows or columns of each look are visible, the looks of both axes asked in the same round trips. A span is
+ * asked about whole (`rowHidden` is true for all, false for none, null for some) and only a mixed one is split.
  */
 async function scanSpans(
   context: Excel.RequestContext,
@@ -196,8 +176,8 @@ async function scanSpans(
 }
 
 /**
- * Whether any column of `range` before its column `to` is visible: the columns a used range leaves out of a selection of
- * whole columns, which the same cells selected as a rectangle would have read as a blank column in front of the data.
+ * Whether any column of `range` before its column `to` is visible: the columns a used range leaves out of a selection
+ * of whole columns, which as a rectangle would have read as a blank column in front of the data.
  */
 export async function anyColumnVisibleBefore(
   context: Excel.RequestContext,
@@ -228,10 +208,8 @@ function reached(s: Scan, need: number): { n: number; complete: boolean } {
 }
 
 /**
- * HOW FAR THE WINDOW MUST REACH ON BOTH AXES TO HOLD `needR` VISIBLE ROWS AND `needC` VISIBLE COLUMNS.
- * Asks about hidden-ness further only as far as it has to, and asks about the rows and the columns
- * in the same round trip: the two used to be asked one after the other, which cost an ordinary
- * selection a round trip it did not need. `complete` is false when the look gave up before finding them.
+ * How far the window must reach on both axes to hold `needs` visible rows and columns. Hidden-ness is asked only as
+ * far as needed, for both axes in the same round trip. `complete` is false when the look gave up before finding them.
  */
 async function reachBoth(
   context: Excel.RequestContext,
@@ -389,7 +367,7 @@ function filled(s: Strip, got: Cells | undefined): Cells {
   };
 }
 
-/** Read the window out to `nr` x `nc`: the strip to the right of what is read, then the strip below. Null when the host hands over no cells. */
+/** Read the window out to `nr` x `nc`: the strip to the right of what is read, then the strip below. False when the host hands over no cells. */
 async function readTo(st: State, nr: number, nc: number): Promise<boolean> {
   const { wr, wc } = st;
   const right = wc < nc && wr ? strip(st, 0, wc, wr, nc - wc) : undefined;
@@ -416,14 +394,12 @@ function wanted(st: State): { r: number; c: number } {
   const edge = leadEdge(st.cells.values ?? [], st.rs.flags.slice(0, st.wr), st.cs.flags.slice(0, st.wc), st.ro, st.co);
   st.blank = edge.blank;
   if (!st.blank) return { r: st.rowNeed + edge.rows, c: st.colNeed + edge.cols };
-  // A window with nothing in it says nothing about where the data starts: where the data's box says it
-  // starts, or else ask for as much again.
+  // A blank window says nothing about where the data starts: use the data's box, or else ask for as much again.
   const [keptRows, keptCols] = [edge.shownRows, edge.shownCols];
   if (st.box) {
     const [r, c] = [st.rowNeed + st.box.r0, st.colNeed + st.box.c0];
-    // The window has gone as far as the box's start and still shows nothing visible: the used range
-    // counts HIDDEN cells, so a stray one (in a hidden column, or a hidden row) made the box start where
-    // nothing shows. Keep going toward the box's far edge, as a window with no box does.
+    // The window reached the box's start and still shows nothing visible: the used range counts hidden cells, so a
+    // stray one made the box start where nothing shows. Keep going toward the box's far edge.
     const short = (kept: number, need: number, wr: number, end: number) => kept < need && wr < end;
     if (short(keptRows, r, st.wr, st.box.r1) || short(keptCols, c, st.wc, st.box.c1)) return { r, c };
   }
@@ -434,9 +410,8 @@ function wanted(st: State): { r: number; c: number } {
 }
 
 /**
- * Where the data in `range` lies, from its used range: a box, "blank" when nothing in it holds a value,
- * or nothing when the host cannot say (no used range, no row and column index, a refusal). It is a hint
- * that makes a read smaller, so a host that cannot give it is read as it always was.
+ * Where the data in `range` lies, from its used range: a box, "blank" when nothing in it holds a value, or nothing
+ * when the host cannot say. It is only a hint that makes a read smaller.
  */
 async function dataBox(st: State): Promise<Box | "blank" | undefined> {
   try {
@@ -454,9 +429,8 @@ async function dataBox(st: State): Promise<Box | "blank" | undefined> {
 }
 
 /**
- * Ask where the data lies and narrow the read to it. Used when the window shows a blank lead-in or the
- * cap would stop it, and only when the data starts away from the selection's corner: a window that
- * starts at the corner is what the read already assumes. True when the read now knows more.
+ * Ask where the data lies and narrow the read to it. Only when the data starts away from the selection's corner, which
+ * the read already assumes. True when the read now knows more.
  */
 async function learnBox(st: State): Promise<boolean> {
   const found = await dataBox(st);
@@ -468,8 +442,7 @@ async function learnBox(st: State): Promise<boolean> {
   if (found !== "blank" && box.r0 === 0 && box.c0 === 0) return false;
   st.box = box;
   holdFrom(st, box.r0, box.c0);
-  // A blank box says where to stop looking, not where the data's far edge is (there is none): cutting the window
-  // to it would cut it to rows that may all be hidden, and say so, while the visible blank rows lie past them.
+  // A blank box says where to stop looking, not where the data ends: clipping to it could cut to rows that are all hidden.
   if (found !== "blank") clipHeld(st, box);
   st.rs.size = Math.min(st.rs.size, box.r1);
   st.cs.size = Math.min(st.cs.size, box.c1);
@@ -491,12 +464,9 @@ function holdFrom(st: State, r0: number, c0: number): void {
 }
 
 /**
- * The window read blind before the box was known may reach past the box's far edges (a first window
- * 4097 columns wide over data 4 wide). What lies beyond the box is blank by definition and is never
- * read, so the window ends at the box and the held grids are cut to match: the cells held are inside
- * the box, which is what `affordable` counts against the cap. The flags of the rows and columns past
- * the box are cut from the grids that `view` hands over (`keepRow` and `keepCol` end at the window), so
- * they are not counted in what is reported hidden; the scans themselves are shortened to the box.
+ * The window read blind before the box was known may reach past the box's far edges. What lies beyond is blank and
+ * never read, so the window ends at the box and the held grids are cut to match, which is what `affordable` counts
+ * against the cap. `view` hands out flags only up to the window, so cut rows and columns are not reported hidden.
  */
 function clipHeld(st: State, box: Box): void {
   const [wr, wc] = [Math.min(st.wr, box.r1), Math.min(st.wc, box.c1)];
@@ -518,9 +488,8 @@ function shouldAsk(st: State, tr: number, tc: number): boolean {
 }
 
 /**
- * Read the top-left window of `range` that holds `rowNeed` x `colNeed` visible cells after the blank
- * edge, growing it by strips. Null when the host hands over no cell data for the range (a whole
- * column or row: the caller finds the used range inside it and asks again).
+ * Read the top-left window of `range` that holds `rowNeed` x `colNeed` visible cells after the blank edge, growing it
+ * by strips. Null when the host hands over no cell data (a whole column or row: the caller finds its used range).
  */
 export async function readSized(
   context: Excel.RequestContext,
@@ -555,13 +524,12 @@ export async function readSized(
   let stopped: boolean;
   for (let pass = 0; ;) {
     const [re, ce] = await reachBoth(context, range, [rs, cs], [needR, needC], modern);
-    // Not one visible row (or column) in all that could be looked at: there is nothing to read, and
-    // reading the cells would only find that out at the price of the whole window.
+    // Nothing visible at all: reading the cells would only find that out at the price of the whole window.
     if (!rs.visible || !cs.visible) {
       const gaveUp = (!rs.visible && !re.complete) || (!cs.visible && !ce.complete);
       return { grids: view({ values: [] }, st, 0, 0), stopped: gaveUp, cells: st.requested };
     }
-    // What the window must hold, and no more than the data's box reaches once that is known.
+    // The window must hold this much, and no more than the data's box reaches once known.
     const tr = Math.max(st.wr, st.box ? Math.min(re.n, st.box.r1) : re.n);
     const tc = Math.max(st.wc, st.box ? Math.min(ce.n, st.box.c1) : ce.n);
     if (shouldAsk(st, tr, tc)) {
