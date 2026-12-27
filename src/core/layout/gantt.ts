@@ -29,12 +29,8 @@ interface PlotBox {
 }
 
 /**
- * Bracket annotations above the timeline header.
- *
- * `spanLabel` is passed in rather than rebuilt: it closes over the timeline's own
- * format resolution, and the row loop uses the same one. Two copies of a label
- * formatter is how two parts of one chart start disagreeing about how a date is
- * written.
+ * Bracket annotations above the timeline header. `spanLabel` is passed in so the brackets and the row loop write a
+ * date the same way.
  */
 function bracketNodes(
   brackets: readonly { label: string; from: number; to: number }[],
@@ -73,13 +69,8 @@ function bracketNodes(
 }
 
 /**
- * Holiday shading (any granularity).
- *
- * THE `workdays` GATE IS AT THE CALL SITE, not in here. It used to read
- * `for (const h of workdays ? [] : holidays)`, and iterating an empty array is
- * the same nothing as not being called — the condition reads better beside the
- * other shading pass than buried in a loop header. Pointless under a
- * working-day scale: a holiday has no width left to shade.
+ * Holiday shading (any granularity). Gated on `workdays` at the call site: under a working-day scale a holiday has
+ * no width left to shade.
  */
 function holidayNodes(
   holidays: readonly number[],
@@ -107,13 +98,8 @@ function holidayNodes(
 }
 
 /**
- * Weekend shading in week granularity.
- *
- * GATED ON `!workdays` AT THE CALL SITE, explicitly rather than left to the
- * `x2 > x1` guard below: that only collapses for a Mon–Fri week. Under a custom
- * workweek (say Sun–Thu) Saturday has width again, so the guard passes and the
- * block shades a Sunday — a working day there — while leaving the real
- * non-working Friday unshaded.
+ * Weekend shading in week granularity. Gated on `!workdays` at the call site rather than left to the `x2 > x1`
+ * guard: under a custom workweek (say Sun–Thu) Saturday has width again and the block would shade a working Sunday.
  */
 function weekendNodes(
   span: { lo: number; hi: number },
@@ -146,20 +132,9 @@ function weekendNodes(
 /**
  * A "% Complete" row as the share of each bar it fills, 0..1, null where blank.
  *
- * THE UNIT IS DECIDED PER ROW, NOT PER CELL. The row may be written 0-100 or
- * 0-1, and this used to ask each cell on its own (`v > 1 ? v / 100 : v`) — so in
- * a row written in percent the one value that is not above 1 changed meaning.
- * The datasheet strips a trailing "%" without dividing (`rawCellValue`), so a
- * task typed as "1%" arrived as 1 and drew a FULL bar beside "100%" and "40%";
- * "0.5%" drew half a bar; and "0%, 1%, 2%" drew nothing, everything and a sliver,
- * so 1% looked finished while 2% looked barely started.
- *
- * A row is in percent when any of its values passes 1, and in fractions
- * otherwise. The one thing that cannot be settled is a row whose values are ALL
- * within 0..1 and were typed with a "%": the sign is gone before layout, so "1%"
- * alone is indistinguishable from the fraction 1 and reads as complete. That is
- * the documented reading (docs/MANUAL.md, Gantt); a row that needs it to mean
- * 1% only has to hold one value above 1, which any real plan does.
+ * The unit is decided per row, not per cell: a row is in percent when any value passes 1, else in fractions. The
+ * datasheet strips a trailing "%" without dividing, so a row typed wholly within 0..1 reads as fractions
+ * (the documented reading, docs/MANUAL.md, Gantt).
  */
 function progressShares(values: (number | null)[]): (number | null)[] {
   const percent = values.some((v) => v != null && v > 1);
@@ -214,8 +189,7 @@ function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
   const find = (re: RegExp) => data.series.find((s) => re.test(s.name.trim()));
   const typedStarts = find(/^start$/i)?.values ?? [];
   const typedEnds = find(/^end$/i)?.values ?? [];
-  // A pair typed end-before-start is a data-entry slip: the span in the order its two dates run, for the bar, the
-  // dependency arrows and the critical path alike.
+  // An end-before-start pair is read in the order its two dates run, for the bar, the arrows and the critical path alike.
   const slipped = (c: number) => typedStarts[c] != null && typedEnds[c] != null && typedEnds[c]! < typedStarts[c]!;
   const starts = typedStarts.map((v, c) => (slipped(c) ? typedEnds[c] : v));
   const ends = typedEnds.map((v, c) => (slipped(c) ? typedStarts[c] : v));
@@ -232,8 +206,7 @@ function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
     .filter((s) => /^bracket\b/i.test(s.name.trim()))
     .map((s) => {
       const vals = s.values.filter((v): v is number => v != null);
-      // A bracket needs two endpoints to span anything; fewer and it is dropped
-      // below. Guard the min/max so an empty row can't spread to ±Infinity here.
+      // A bracket needs two endpoints; fewer is dropped, and the guard keeps an empty row from reaching ±Infinity.
       const ok = vals.length >= 2;
       return {
         label: s.name.replace(/^bracket\s*:?\s*/i, "").trim(),
@@ -243,13 +216,8 @@ function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
       };
     })
     .filter((b) => b.ok);
-  // "Column <label>" rows: a numeric gutter column beside the task labels, the
-  // MS-Project table look. Values are per-category data, so this is a datasheet
-  // row like Start/End rather than config. Each column resolves its own format,
-  // so a Cost column and an FTE column keep their own precision — the chart-wide
-  // format is resolved over the timeline's epoch-day ticks and means nothing
-  // here. suffix/forceSign are deliberately not picked up: they are value-axis
-  // concerns, and units belong in the label ("Column Cost €k").
+  // "Column <label>" rows: a numeric gutter column beside the task labels. Each resolves its own format, since the
+  // chart-wide one is resolved over epoch-day ticks. suffix/forceSign are deliberately not picked up: units belong in the label.
   const columns = data.series
     .filter((s) => /^column\b/i.test(s.name.trim()))
     .map((s) => {
@@ -303,11 +271,8 @@ function predecessorOf({ after, isHeader }: GanttRows): (c: number) => number {
 }
 
 /**
- * Critical path: over the "After" dependency edges, find the chain that ends
- * last, which is the one the finish date hangs on, and of two that end together
- * the one with the greatest cumulative duration; flag its activities (the
- * connecting arrows follow from both ends being in the set). Empty when nothing
- * has a predecessor.
+ * Critical path: over the "After" edges, the chain that ends last (of two that end together, the greater cumulative
+ * duration). Its activities are flagged and the arrows between them follow. Empty when nothing has a predecessor.
  */
 function criticalActivities(rows: GanttRows, predOf: (c: number) => number): Set<number> {
   const { starts, ends, milestones, isHeader } = rows;
@@ -358,32 +323,16 @@ interface Gutters {
  */
 function ganttGutters(cfg: ChartConfig, rows: GanttRows, fs: number): Gutters {
   const { acts, indents, owners, remarks } = rows;
-  /**
-   * The task-name gutter, reserved for the longest name AT ITS OWN INDENT.
-   *
-   * It used to reserve `longest name + 10` and then draw each row into
-   * `catW - 6 - indent * 10`, so every indented row got a box ten points
-   * narrower than the reservation had allowed for. With a lane header above them
-   * — `gantt.lanes`, which indents every task — that is every task on the chart:
-   * a 560x280 plan reserved 53 points for "Handover" and drew it into 37.
-   *
-   * Invisible until the names were clipped to their boxes, because an unclipped
-   * name simply ran out of the gutter and across the plot. Two defects that
-   * cancelled in appearance and compounded in fact.
-   */
+  // The task-name gutter is reserved for the longest name at its own indent, as each row is drawn into `catW - 6 - indent * 10`.
   const catW0 = Math.min(
     cfg.width * 0.32,
     Math.max(0, maxOf(acts.map((c, i) => textWidth(c, fs) + indents[i] * 10))) + 10,
   );
   const ownerW0 = rows.hasOwners ? Math.max(0, maxOf(owners.map((o) => textWidth(o, fs)))) + 12 : 0;
   const remarkW0 = rows.hasRemarks ? Math.max(0, maxOf(remarks.map((o) => textWidth(o, fs * 0.9)))) + 12 : 0;
-  // Nothing capped what the gutters take TOGETHER: a "Column" row is capped at
-  // 12% of the width but their COUNT is not, and the owner/remark gutters grow
-  // with their longest string, so enough of them drove plot.w NEGATIVE — which
-  // inverts toX, and bars came out zero-wide and left of the plot. Keep a fifth
-  // of the width for the timeline: drop whole gutter columns once they no longer
-  // fit (a sliver column shows nothing anyway), then shrink the text gutters if
-  // the labels alone still overflow.
+  // Nothing else caps what the gutters take together (a "Column" row is capped, their count is not), and a negative
+  // `plot.w` inverts toX. Keep a fifth of the width for the timeline: drop whole gutter columns once they no longer
+  // fit, then shrink the text gutters if the labels alone still overflow.
   const gutterBudget = Math.max(0, cfg.width * 0.8 - 6);
   let room = Math.max(0, gutterBudget - catW0 - ownerW0 - remarkW0);
   const fitted = rows.columns.filter((c) => {
@@ -425,9 +374,7 @@ function ganttGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, 
   const gutters = ganttGutters(cfg, rows, fs);
   const { catW, ownerW, remarkW, colsW } = gutters;
   const bottomH = (rows.today != null ? fs * 1.6 : 6) + footnoteH(cfg, style, decor);
-  // Fitted before the row geometry is derived from it: `slotH` and `barH` read
-  // plotH, so a frame too short for the chrome would give every row a negative
-  // height and hang the bars above the plot rather than merely squashing them.
+  // Fitted before the row geometry is derived: `slotH` and `barH` read plotH, and a negative one would hang the bars above the plot.
   const plotBox = fitPlot(cfg, {
     x: 0,
     y: titleH + bracketH + headerH,
@@ -435,60 +382,27 @@ function ganttGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, 
     h: cfg.height - titleH - bracketH - headerH - bottomH,
   });
   const plotH = plotBox.h;
-  /**
-   * The header strip above the plot — the timeline's tick labels and the gutter
-   * column headings — measured against the TITLE rather than taken as a flat
-   * `fs * 1.6`.
-   *
-   * `fitPlot` grows the plot up from its bottom edge on a frame that cannot pay
-   * for its chrome, so `plot.y - headerH` walked back into the title's band and
-   * the tick labels were drawn across the chart's own title at 18pt on a 300x60
-   * frame. Same rule the totals in `column.ts` take: fit the band that is
-   * actually there, and where it cannot carry a readable label, do not draw one.
-   */
+  // The header strip is measured against the title, not a flat `fs * 1.6`: `fitPlot` can leave the plot's top inside
+  // the title's band. A band that cannot carry a readable label draws none.
   const headBand = Math.max(0, Math.min(headerH, plotBox.y - titleH));
   const headFs = bandFontSize(fs * 0.9, headBand, 1.2);
-  // Row geometry is derived here rather than after the plot because the RIGHT
-  // MARGIN depends on it (see `msR`). It reads `plotH` and the row count only —
-  // neither depends on the plot's width — so hoisting it changes no value.
+  // Derived here because the right margin depends on it (see `msR`); it reads only `plotH` and the row count.
   const slotH = plotH / Math.max(1, cfg.data.categories.length);
-  // The three row texts — activity, owner, remark — are each centred on their
-  // row in a box `fs * 1.5` tall, so once the font outgrows the row pitch they
-  // overlap the rows above and below and the last one leaves the plot (8.7pt
-  // past a 200x150 frame at a 32pt font). Bound by the row they label, and
-  // shrunk together so one row reads at one size. At any font that already fits
-  // its row this is `fs` and nothing moves.
-  // Bound by the row, floored by legibility: a Gantt on a sliver of a frame
-  // gave every activity name a ONE-POINT font, which is ink rather than text and
-  // is below what OOXML will even accept. Zero means the row cannot carry a
-  // name, and the name is dropped — the bar still shows the span.
+  // The three row texts (activity, owner, remark) are centred on their row in a box `fs * 1.5` tall, so they are
+  // bound by the row and shrunk together, so one row reads at one size. Zero means the row cannot carry a name: it
+  // is dropped and the bar still shows the span.
   const rowFs = bandFontSize(fs, slotH, 1.5);
-  /**
-   * The in-bar span label and the remark are drawn at 0.9 of the row font, so they
-   * floor later. The remark was not asked: at a row pitch just under 8pt its font
-   * was 4.5pt, below what every other fitted label keeps, and at a pitch under
-   * 7.5 it was ZERO — the same zero `rowFs` answers for "no room", which OOXML
-   * rejects and the writers quietly raise to a one-point speck.
-   */
+  /** The in-bar span label and the remark are drawn at 0.9 of the row font, so they floor later; zero means no room. */
   const smallRowFs = rowFs * 0.9 >= MIN_LABEL_FS ? rowFs * 0.9 : 0;
   const barH = Math.min(slotH * 0.55, fs * 1.4);
-  // A milestone marker is a circle CENTRED on its date, so half of it sits to
-  // the RIGHT of the last position the timeline can reach — and the right margin
-  // was a flat 6pt regardless of how big that circle is. A milestone on the last
-  // date therefore had its right half cut off by the frame, from a 12pt font up:
-  // +1.6pt at 12, +4.1 at 16, +4.8 at 22.
-  //
-  // That is a data-bearing marker, not a label. Its centre IS the date, so it
-  // cannot be nudged left to fit the way a label can — the timeline has to end
-  // far enough from the edge for the whole marker to sit inside. Reserved only
-  // when the data HAS a milestone, so a gantt without one keeps the geometry it
-  // always had.
+  // A milestone is a circle centred on its date, so half of it sits right of the last position the timeline reaches.
+  // Unlike a label it cannot be nudged, so the timeline ends far enough from the edge for the whole marker. Reserved
+  // only when the data has a milestone.
   const msR = rows.milestones.some((v) => v != null) ? barH * 0.45 : 0;
   const plot = fitPlot(cfg, {
     x: catW + colsW,
     y: plotBox.y,
-    // Math.max: at an absurdly small cfg.width even zero gutters overrun the 6pt
-    // right margin, and a negative width would invert the timeline again.
+    // Math.max: at a tiny width even zero gutters overrun the right margin, and a negative width would invert the timeline.
     w: Math.max(0, cfg.width - catW - colsW - ownerW - remarkW - 6 - msR),
     h: plotH,
   });
@@ -515,8 +429,7 @@ function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
     ...rows.starts,
     ...rows.ends,
     ...rows.milestones,
-    // A plan that slipped has its baseline OUTSIDE the actual span; leaving the
-    // ghost bars out of the extent drew them off the plot (and off the canvas).
+    // A slipped plan has its baseline outside the actual span, so the ghost bars count in the extent.
     ...rows.baseStarts,
     ...rows.baseEnds,
     ...(rows.today != null ? [rows.today] : []),
@@ -527,17 +440,8 @@ function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
   const hi = maxOf(all.length ? all : [1]);
   // Numbers no calendar holds (a timestamp in nanoseconds, say) are drawn as numbers. Past 2^53 a walk from day to day also never ends.
   const dates = !!cfg.data.dates && Math.max(-lo, hi) <= 1e8;
-  // Calendar granularity by span: weeks → months → quarters → years.
-  //
-  // The years tier is what keeps a long plan's axis under it. Quarters used to
-  // run to any span, taken by filtering a month walk that is itself bounded —
-  // so a 40-year roadmap got 80 gridlines covering its first 18 years and
-  // nothing at all across the remaining half of the plot. Even without the
-  // bound, 160 quarter ticks on one axis is not a timeline anybody reads.
-  //
-  // `monthStarts` takes the step now rather than being filtered afterwards, so
-  // the walk it does is the walk the ticks need. A quarterly span is unchanged:
-  // the step aligns to Jan/Apr/Jul/Oct exactly as the filter selected.
+  // Calendar granularity by span: weeks → months → quarters → years. The years tier keeps a long plan's axis bounded;
+  // `monthStarts` takes the step directly, so its walk is the walk the ticks need.
   const weeks = dates && hi - lo <= 130;
   const quarters = dates && hi - lo > 550;
   // ~6 years, the point at which quarters pass two dozen ticks.
@@ -553,29 +457,22 @@ function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
 }
 
 /**
- * Width for a span that collapses to nothing: a weekend-only task on a
- * working-day scale, or a single-day activity (Start === End) on any scale.
- * A constant, so the result stays deterministic.
+ * Width for a span that collapses to nothing: a weekend-only task on a working-day scale, or a single-day activity
+ * (Start === End) on any scale.
  */
 const HAIRLINE = 1.5;
 
 /** The value → x map and the minimum width a span keeps on it. */
 interface TimeScale {
   toX: (v: number) => number;
-  /**
-   * Only a working-day scale can collapse a span that covers real days, so this
-   * stays 0 otherwise and no existing output moves.
-   */
+  /** Nonzero only on a working-day scale, the one scale that can collapse a span covering real days. */
   minW: number;
   workdays: boolean;
 }
 
 /**
- * Working-day timeline: give non-working days zero width so a bar's length
- * reads as the working days it contains. Every x in this file goes through
- * toX, so bars, milestones, dependencies, brackets, summary bars, baselines,
- * progress fills, the today line and the gridlines all follow from here.
- * Calendar only — "working day" means nothing on a numeric timeline.
+ * Working-day timeline: non-working days get zero width, so a bar's length reads as the working days it contains.
+ * Every x in this file goes through toX. Calendar only: "working day" means nothing on a numeric timeline.
  */
 function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plot: PlotBox): TimeScale {
   const { dates, t0, t1 } = span;
@@ -586,24 +483,19 @@ function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plo
   // ~55 years. A mistyped date must not allocate a giant array.
   const SPAN_CAP = 20000;
   const workdays = dates && workSet.size > 0 && t1 - t0 <= SPAN_CAP;
-  // ISO weekday, day 0 = Thursday. The (d%7+7)%7 fold also handles pre-1970
-  // days, which the weekend-shading loop never did.
+  // ISO weekday, day 0 = Thursday; the (d%7+7)%7 fold also handles pre-1970 days.
   const isoDow = (d: number) => (((((d % 7) + 7) % 7) + 3) % 7) + 1;
   const offDays = new Set(holidays.map((h) => Math.round(h)));
   const pre: number[] = [];
   if (workdays) {
     let n = 0;
     for (let d = Math.floor(t0); d <= Math.ceil(t1); d++) {
-      // Working days STRICTLY BEFORE d, so a span's width is the working days
-      // it contains: Mon→Fri stays 4 units (as on the elapsed scale, so the
-      // "End is an instant" convention is unchanged), Mon→Mon becomes 5, not 7.
+      // Working days strictly before d, so a span's width is the working days it contains: Mon→Fri stays 4 units, Mon→Mon becomes 5, not 7.
       pre.push(n);
       if (workSet.has(isoDow(d)) && !offDays.has(d)) n++;
     }
   }
-  // The last prefix entry, not the running counter: it is by construction the
-  // working-day count of [t0, t1), which is what makes toX(t1) land exactly on
-  // the right edge, as the linear branch does.
+  // The last prefix entry is the working-day count of [t0, t1), so toX(t1) lands exactly on the right edge, as the linear branch does.
   const workTotal = pre.length ? pre[pre.length - 1] : 0;
   const workIndex = (v: number) => pre[Math.max(0, Math.min(pre.length - 1, Math.round(v) - Math.floor(t0)))];
   const toX = (v: number) =>
@@ -624,21 +516,14 @@ function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
   const tickLabel = (t: number, before?: number) => {
     if (!dates) return formatNumber(t, fmt);
     const d = new Date(t * 86400000);
-    // A yearly tick is a year, not "Q1" of one — every tick would carry the
-    // same quarter, which reads as a quarterly axis that has lost its other
-    // three quarters. Full four digits, because a 40-year span crossing a
-    // century is exactly the case this tier exists for and `00` does not say
-    // which one.
+    // A yearly tick is a year, not "Q1" of one; four digits, since two do not say which century.
     if (years) return String(d.getUTCFullYear());
     if (quarters) return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${shortYear(d.getUTCFullYear())}`;
     if (weeks) return formatDay(t);
     return formatDay(t, before === undefined || new Date(before * 86400000).getUTCFullYear() !== d.getUTCFullYear());
   };
-  // `formatDayRange`, not two `formatDay`s: a span's ends are two specific days,
-  // and `formatDay`'s month-start shorthand belongs to the tick strip, where a
-  // lone month name IS the tick. Through it, a task running 1 Jan to 1 Apr was
-  // labelled `Jan–Apr` and one running whole years `Jan–Jan`.
-  // A span's own ends, which a tick step need not land on: 2.5 to 7.5 on an axis of whole numbers is not "3–8".
+  // `formatDayRange`, not two `formatDay`s: a span's ends are two specific days, and `formatDay`'s month-start
+  // shorthand belongs to the tick strip. A span's own ends need not land on a tick step: 2.5 to 7.5 on an axis of whole numbers is not "3–8".
   const spanLabel = (s: number, e: number) => {
     if (dates) return formatDayRange(s, e);
     const own = [0, 1].find((d) => [s, e].every((v) => Math.abs(v * 10 ** d - Math.round(v * 10 ** d)) < 1e-6)) ?? 2;
@@ -674,7 +559,7 @@ function timelineHeaderNodes(
       return { text, half, at };
     });
   // One regular step for the whole strip (every tick, every second, every third ...): the smallest at which no two
-  // drawn names touch. Months differ in width, so a greedy keep-or-skip dropped a lone short month (28-day February).
+  // drawn names touch. A greedy keep-or-skip would drop a lone short month.
   const clear = (labels: ReturnType<typeof labelsAt>, step: number) => {
     for (let i = 0; i + step < labels.length; i += step) {
       const a = labels[i];
@@ -731,9 +616,7 @@ interface RowEnv {
 /** The light band behind a section header row. */
 function sectionBandNodes({ geo, style, width }: RowEnv, c: number, cy: number): SceneNode[] {
   const { slotH } = geo;
-  // The band is the slot less a point of air either side; a slot under two points
-  // has no room for one (the height went negative), and a header with no band is
-  // still a header: its bold name and summary bar say so.
+  // The band is the slot less a point of air either side; under two points it is not drawn, and a header is still one by its bold name.
   return slotH > 2
     ? [
         {
@@ -770,7 +653,7 @@ function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
     }
   }
   const bar = e > s;
-  // It ends before the summary bar and before the row's first figure (`gutterColumnNodes`), which struck a long one.
+  // The name ends before the summary bar and before the row's first figure (`gutterColumnNodes`).
   let nameEnd = bar ? scale.toX(s) : Infinity;
   let colX = geo.catW;
   for (const col of geo.fitted) {
@@ -840,20 +723,8 @@ function taskLabelNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const { plot, rowFs, smallRowFs, catW, ownerW, remarkW } = geo;
   const nodes: SceneNode[] = [];
   if (rowFs > 0) {
-    // CLIPPED TO THE GUTTER IT WAS GIVEN, which it never was.
-    //
-    // `catW` is capped at 32% of the chart and then scaled down again when the
-    // gutters together want more than 80% of it, so a long task name is
-    // routinely wider than the box it is drawn in. The box said 32 points and
-    // the ink was 86: left-aligned, the name ran straight out of the gutter,
-    // across the plot and over the bar labels inside the bars — 18 pairs in
-    // the variant sweep, and the numbers on those bars are what the chart is
-    // for.
-    //
-    // Every other label in this engine that is given a box goes through
-    // `clipToWidth`; this one was reading `acts[c]` raw. An ellipsis says the
-    // name is longer than the room, which is true and which nothing else was
-    // saying.
+    // Clipped to its box: `catW` is capped and scaled down, so a long task name is routinely wider than the gutter
+    // and would run across the plot.
     const catBoxW = catW - 6 - rows.indents[c] * 10;
     nodes.push({
       kind: "text",
@@ -869,10 +740,7 @@ function taskLabelNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
       name: `category-${c}`,
     });
   }
-  // Responsible + remark columns right of the timeline. A row that cannot carry
-  // its name cannot carry these either: the three are one family, sized from the
-  // same `rowFs`, and a zero font on any of them is a node the writers have to
-  // repair.
+  // Responsible + remark columns right of the timeline. A row that cannot carry its name cannot carry these either.
   if (rows.hasOwners && rows.owners[c] && rowFs > 0) {
     nodes.push({
       kind: "text",
@@ -880,9 +748,7 @@ function taskLabelNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
       y: cy - rowFs * 0.75,
       w: ownerW - 6,
       h: rowFs * 1.5,
-      // Clipped like the task name beside it, and for the same reason: `ownerW`
-      // is scaled down whenever the gutters together want more than 80% of the
-      // chart, so this box is routinely narrower than the name in it.
+      // Clipped like the task name: `ownerW` is scaled down with the other gutters, so its box is routinely narrower than the name.
       text: clipToWidth(rows.owners[c], rowFs, ownerW - 6),
       fontSize: rowFs,
       color: style.mutedText,
@@ -926,8 +792,8 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const nodes: SceneNode[] = [];
   const s = rows.starts[c];
   const e = rows.ends[c];
-  // Baseline ghost bar (the original plan), thin, beneath the actual bar.
-  // Read in the order the two dates run, as the actual bar's are; a one-day plan is a hairline, as a one-day task is.
+  // Baseline ghost bar (the original plan), thin, beneath the actual bar. Read in the order the two dates run; a
+  // one-day plan is a hairline, as a one-day task is.
   const bs0 = rows.baseStarts[c];
   const be0 = rows.baseEnds[c];
   const bs = bs0 != null && be0 != null ? Math.min(bs0, be0) : bs0;
@@ -939,8 +805,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
       y: cy + barH * 0.55,
       w: Math.max(toX(be) - toX(bs), be === bs ? HAIRLINE : minW),
       h: barH * 0.4,
-      // Like every other background tint in this file: unchanged on
-      // white, a faint lift off a dark canvas instead of a light-grey glare.
+      // A background tint: unchanged on white, a faint lift off a dark canvas.
       fill: zoneFill(style.background, "#cfcdc5"),
       name: `gantt-baseline-${c}`,
     });
@@ -949,10 +814,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
     const isCrit = critical.has(c);
     const barFill = seriesColor(style, 0);
     const bx = toX(s);
-    // A task living entirely inside non-working days has zero working length,
-    // and a one-day activity (a cutover typed with the same date twice) has no
-    // span at all. Both would vanish; keep a hairline so the row still shows
-    // its activity instead of reading as empty.
+    // A task entirely on non-working days, or a one-day activity, has no span and would vanish: keep a hairline so the row still shows it.
     const bw = Math.max(toX(e) - bx, e === s ? HAIRLINE : minW);
     nodes.push({
       kind: "rect",
@@ -964,11 +826,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
       name: `bar-${c}`,
       ...(isCrit ? { stroke: style.negative, strokeWidth: 1.75 } : {}),
     });
-    // Percent-complete fill: a denser shade OF the bar over the elapsed share.
-    // A fixed blue read as a foreign series on any other palette, and on a
-    // dark canvas it was BRIGHTER than the bar it sat in — the opposite of
-    // what it promises. Blending toward the text ink darkens it on a light
-    // canvas and brightens it on a dark one, always in the bar's own hue.
+    // Percent-complete fill: the bar's own colour blended toward the text ink, so it darkens on a light canvas and brightens on a dark one.
     const pct = rows.completes[c];
     const doneFill = lerpColor(barFill, style.text, 0.35);
     if (pct != null && pct > 0) {
@@ -1012,7 +870,6 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const m = rows.milestones[c];
   if (m != null) {
     const r = barH * 0.45;
-    // The milestone marker, a circle.
     nodes.push({
       kind: "ellipse",
       cx: toX(m),
@@ -1030,7 +887,6 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
 function taskRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const { plot, slotH } = env.geo;
   const nodes = taskLabelNodes(env, c, cy);
-  // Faint row separator.
   if (c > 0) {
     nodes.push({
       kind: "line",
@@ -1048,11 +904,8 @@ function taskRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
 }
 
 /**
- * Gutter columns, in their own pass after the row loop. The section-header
- * band (`section-*`, full width) is drawn earlier, behind the rows, so it
- * cannot paint over these cells.
- * A header row shows whatever value it carries — nothing is auto-summed here
- * (summaryBars sums spans, not money).
+ * Gutter columns, in their own pass after the row loop: the full-width section band is drawn earlier, behind the
+ * rows, so it cannot paint over these cells. A header row shows whatever value it carries; nothing is auto-summed.
  */
 function gutterColumnNodes(env: RowEnv): SceneNode[] {
   const { rows, geo, style } = env;
@@ -1111,9 +964,7 @@ function dependencyNodes(env: RowEnv, predOf: (c: number) => number): SceneNode[
   rows.isHeader.forEach((_, c) => {
     const p = predOf(c);
     if (p < 0) return;
-    // A gate row carries only a Milestone, and it is the most natural thing to
-    // depend on ("Build starts after the Kickoff gate"); anchoring on End alone
-    // dropped the arrow the author asked for. Same on the successor side.
+    // A gate row carries only a Milestone and is a natural thing to depend on, so a missing End falls back to it (likewise for the successor).
     const predEnd = rows.ends[p] ?? rows.milestones[p] ?? rows.starts[p];
     const succStart = rows.starts[c] ?? rows.milestones[c];
     if (predEnd == null || succStart == null) return;
@@ -1203,11 +1054,8 @@ function todayNodes(
 }
 
 /**
- * Simplified Gantt / timeline: categories are activities; rows named
- * Start and End give each activity's span on a numeric timeline (week,
- * month index, year — any number). A row named Milestone adds a circle
- * marker at that position. think-cell's calendar-based Gantt is richer;
- * this covers the project-on-a-slide case.
+ * Gantt / timeline: categories are activities; rows named Start and End give each activity's span on a numeric or
+ * calendar timeline, and a row named Milestone adds a circle marker (`readGanttRows` lists the other rows).
  */
 export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
@@ -1226,9 +1074,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
-  // PUSH ORDER IS PAINT ORDER. Brackets sit above the header; both shadings go
-  // behind everything the plot draws. Each gate is here rather than inside its
-  // helper so the two shading passes read as one decision about the calendar.
+  // PUSH ORDER IS PAINT ORDER: brackets above the header, both shadings behind everything the plot draws.
   pushAll(nodes, bracketNodes(rows.brackets, scale.toX, geo.titleH, fs, style, spanLabel));
   if (!scale.workdays) pushAll(nodes, holidayNodes(rows.holidays, scale.toX, plot, style));
   if (span.weeks && !scale.workdays) pushAll(nodes, weekendNodes(span, scale.toX, plot, style));
@@ -1238,7 +1084,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   rows.isHeader.forEach((header, c) => {
     if (header) pushAll(nodes, sectionBandNodes(env, c, plot.y + slotH * (c + 0.5)));
   });
-  // Behind the bars too, both: over them they struck their dates. The arrows' heads are drawn last, on top of a milestone.
+  // The today line and the dependency lines go behind the bars (over them they strike the dates); arrowheads are drawn last, on top of a milestone.
   pushAll(nodes, todayNodes(rows.today, span, scale.toX, plot, style));
   const dependencies = dependencyNodes(env, predOf);
   for (const n of dependencies) if (n.kind === "line") nodes.push(n);
