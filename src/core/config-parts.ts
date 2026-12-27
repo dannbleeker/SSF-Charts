@@ -1,3 +1,4 @@
+import { finiteNumber } from "./authored-number";
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import type { ChartConfig } from "./types";
 
@@ -35,7 +36,7 @@ export function tooDeep(value: unknown, levels = MAX_CONFIG_LEVELS): boolean {
 const MAX_FIELDS = 200;
 
 /** More label nudges than a person makes: they are one field a label, and a million of them cost seconds at every build. */
-export const MAX_OFFSETS = 10_000;
+const MAX_OFFSETS = 10_000;
 
 /**
  * An object of settings with its first `max` fields; the SAME object when it has no more. Settings are copied at
@@ -46,6 +47,33 @@ export function fewFields<T>(rec: T, max = MAX_FIELDS): T {
   const keys = Object.keys(rec);
   if (keys.length <= max) return rec;
   return Object.fromEntries(keys.slice(0, max).map((k) => [k, (rec as Record<string, unknown>)[k]])) as T;
+}
+
+/** Points; nobody nudges a label past the largest chart. */
+const MAX_NUDGE = 10_000;
+const isNudge = (d: number | undefined): d is number => d !== undefined && Math.abs(d) <= MAX_NUDGE;
+
+/** The label nudges `cleanOffsets` has returned, which it does not go over again. */
+const cleanedOffsets = new WeakSet<object>();
+
+/**
+ * Drop label nudges (of `plainParts`, so not too many) that are no number or longer than `MAX_NUDGE` (they corrupt a node's coords): the label stays where it was laid.
+ *
+ * What it returns is remembered and handed back as it is when it comes in again, since small multiples normalise the
+ * same entries once per panel. The result is not changed after it is returned: it belongs to a config this module built.
+ */
+export function cleanOffsets(
+  offs: Record<string, { dx: number; dy: number }>,
+): Record<string, { dx: number; dy: number }> {
+  if (cleanedOffsets.has(offs)) return offs;
+  // With no prototype, so that a nudge named "__proto__" is one more name.
+  const out = Object.create(null) as Record<string, { dx: number; dy: number }>;
+  for (const [k, o] of Object.entries(offs)) {
+    const [dx, dy] = [finiteNumber(o?.dx), finiteNumber(o?.dy)];
+    if (isNudge(dx) && isNudge(dy)) out[k] = dx === o.dx && dy === o.dy ? o : { dx, dy };
+  }
+  cleanedOffsets.add(out);
+  return out;
 }
 
 /** The fields of `T` that hold an object or a list. */
@@ -101,7 +129,7 @@ export function plainParts(cfg: ChartConfig): ChartConfig {
   let out: Record<string, unknown> | undefined;
   for (const k of Object.keys(OBJECT_PARTS)) {
     const v = (cfg as unknown as Record<string, unknown>)[k];
-    if (v == null) continue;
+    if (v == null || cleanedOffsets.has(v)) continue;
     const plain = isRecord(v);
     let kept: object | undefined = plain ? fewFields(v, k === "labelOffsets" ? MAX_OFFSETS : undefined) : undefined;
     if (kept && k === "decorations") kept = fewDecorations(kept);

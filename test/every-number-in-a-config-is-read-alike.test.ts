@@ -121,7 +121,7 @@ it("a variance that names no series does not find the Other bucket", () => {
         categories: ["a", "b"],
         series: [9, 5, 1, 2].map((v, i) => ({ name: `S${i}`, values: [v, v] })),
       },
-      otherBucket: { max: 2 },
+      otherBucket: { max: 3 },
       decorations: { variance },
     } as unknown as ChartConfig).nodes.filter((n) => /^variance(?!-zero)/.test(n.name ?? "")).length;
   expect(labels({ actual: 0, reference: 1 })).toBeGreaterThan(0);

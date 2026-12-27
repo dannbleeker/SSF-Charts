@@ -11,11 +11,11 @@ import type {
 import type { Scene } from "./scene";
 import { maxOf, minOf, pushAll } from "./agg";
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
-import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
-import { isReadableColor, MAX_COLOUR_CHARS } from "./color";
+import { DEFAULT_DECOR, resolveStyle, seriesColor } from "./style";
+import { isReadableColor } from "./color";
 import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
 import { authoredStyle } from "./authored-style";
-import { fewFields, isRecord, MAX_OFFSETS, type ObjectFields, plainParts } from "./config-parts";
+import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
 import { clusteredTopValue } from "./layout/column-totals";
@@ -543,31 +543,6 @@ function authoredDetailGroups(v: unknown): unknown[] | undefined {
 
 /** `scatter.spread` is an axis, "x" or "y"; the layout calls `.toUpperCase()` on it. */
 const authoredAxis = (v: unknown): "x" | "y" | undefined => (v === "x" || v === "y" ? v : undefined);
-
-/** Points; nobody nudges a label past the largest chart. */
-const MAX_NUDGE = 10_000;
-const isNudge = (d: number | undefined): d is number => d !== undefined && Math.abs(d) <= MAX_NUDGE;
-
-/** The label nudges `cleanOffsets` has returned, which it does not go over again. */
-const cleanedOffsets = new WeakSet<object>();
-
-/**
- * Drop label nudges that are no number or longer than `MAX_NUDGE` (they corrupt a node's coords): the label stays where it was laid.
- *
- * What it returns is remembered and handed back as it is when it comes in again, since small multiples normalise the
- * same entries once per panel. The result is not changed after it is returned: it belongs to a config this module built.
- */
-function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<string, { dx: number; dy: number }> {
-  if (cleanedOffsets.has(offs)) return offs;
-  // With no prototype, so that a nudge named "__proto__" is one more name.
-  const out = Object.create(null) as Record<string, { dx: number; dy: number }>;
-  for (const [k, o] of Object.entries(fewFields(offs, MAX_OFFSETS))) {
-    const [dx, dy] = [finiteNumber(o?.dx), finiteNumber(o?.dy)];
-    if (isNudge(dx) && isNudge(dy)) out[k] = dx === o.dx && dy === o.dy ? o : { dx, dy };
-  }
-  cleanedOffsets.add(out);
-  return out;
-}
 
 /**
  * Whether Same scale pinned this table of sparklines (`autoMax` marks it), which nobody chose. With one series there is

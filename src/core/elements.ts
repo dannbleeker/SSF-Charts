@@ -436,6 +436,36 @@ function cellEffectNodes(
 const effectW = (cell: ReturnType<typeof parseCell>, fs: number) =>
   (cell.harvey != null ? fs + 3 : 0) + (cell.trend ? fs * 0.84 + 3 : 0);
 
+/** A cell's effect glyphs and its text. Every column but the first is right-aligned, so its glyph is placed at the text's own left edge. */
+function cellContentNodes(
+  cell: ReturnType<typeof parseCell>,
+  { x, y, w, h }: { x: number; y: number; w: number; h: number },
+  { fs, bold, color, ink }: { fs: number; bold: boolean; color: string; ink: ChartStyle },
+  ri: number,
+  c: number,
+): SceneNode[] {
+  const ew = effectW(cell, fs);
+  const alignRight = c !== 0;
+  const gx = alignRight ? Math.max(x + 5, x + w - 5 - textWidth(cell.text, fs, bold) - ew) : x + 5;
+  return [
+    ...cellEffectNodes(cell, gx, y + h / 2, fs, ri, c, ink),
+    {
+      kind: "text",
+      x: x + 5 + ew,
+      y,
+      w: w - 10 - ew,
+      h,
+      text: clipToWidth(cell.text, fs, w - 10 - ew, bold),
+      fontSize: fs,
+      bold,
+      color: cell.color ?? color,
+      align: alignRight ? "right" : "left",
+      valign: "middle",
+      name: `cell-text-${ri}-${c}`,
+    },
+  ];
+}
+
 /**
  * Table element. The default "rules" style has rules at the top, under the header and at the bottom, a separator gap every
  * `groupRows` rows and an optional bold totals row. Cells accept in-cell effect tokens (see parseCell).
@@ -520,7 +550,7 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
     for (let c = 0; c < cols; c++) {
       const w = widths[c] * scale;
       const cell = parsed[ri][c] ?? { text: "" };
-      if (!rules) {
+      if (!rules)
         nodes.push({
           kind: "rect",
           x,
@@ -532,27 +562,8 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
           strokeWidth: 0.75,
           name: `cell-${ri}-${c}`,
         });
-      }
-      const ew = effectW(cell, fs);
-      // Every column but the first is right-aligned, so its glyph is placed at the text's own left edge, not the cell's.
-      const alignRight = c !== 0;
-      const bold = header || total;
-      const gx = alignRight ? Math.max(x + 5, x + w - 5 - textWidth(cell.text, fs, bold) - ew) : x + 5;
-      pushAll(nodes, cellEffectNodes(cell, gx, y + rowH / 2, fs, ri, c, ink));
-      nodes.push({
-        kind: "text",
-        x: x + 5 + ew,
-        y,
-        w: w - 10 - ew,
-        h: rowH,
-        text: clipToWidth(cell.text, fs, w - 10 - ew, bold),
-        fontSize: fs,
-        bold,
-        color: cell.color ?? (!rules && header ? contrastInk(fill) : ink.text),
-        align: alignRight ? "right" : "left",
-        valign: "middle",
-        name: `cell-text-${ri}-${c}`,
-      });
+      const color = !rules && header ? contrastInk(fill) : ink.text;
+      pushAll(nodes, cellContentNodes(cell, { x, y, w, h: rowH }, { fs, bold: header || total, color, ink }, ri, c));
       x += w;
     }
     y += rowH;

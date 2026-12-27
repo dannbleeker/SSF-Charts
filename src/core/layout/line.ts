@@ -1,4 +1,4 @@
-import type { ChartConfig, ChartData, ChartStyle, Decorations, NumberFormat } from "../types";
+import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { maxOf, minOf, pushAll } from "../agg";
 import { textWidth, type SceneNode } from "../scene";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
