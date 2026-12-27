@@ -15,32 +15,21 @@ const S = DEFAULT_STYLE;
 const MIN_TABLE_FS = 6;
 
 /**
- * Shorten `text` with an ellipsis until it fits `maxW`. Neither PowerPoint
- * renderer wraps or clips a text box (wrap/wordWrap are off), so a label wider
- * than its shape is drawn straight over its neighbours — the last resort once
- * shrinking the font has hit its floor. Shared with the agenda slide.
+ * Shortens `text` with an ellipsis until it fits `maxW`. Neither PowerPoint renderer wraps or clips a text box, so a label
+ * wider than its shape is drawn over its neighbours: this is the last resort once the font is at its floor.
  */
 export function clipToWidth(text: string, fs: number, maxW: number, bold = false): string {
-  // Coerced for the reason `textWidth` gives just below it: the type says
-  // `string` and the value came out of a file someone pasted. A NUMBER made
-  // this quietly stop clipping — `(2024).length` is `undefined`, `undefined > 0`
-  // is false, so the walk never ran and the function returned its input with an
-  // ellipsis STUCK ON THE END, wider than what it was asked to fit. A KPI tile's
-  // value and a table cell are both routinely numeric.
+  // Coerced: the value may be a number (a KPI value, a year in a table cell), and `(2024).length` is undefined, so the walk
+  // would never run.
   const t = String(text ?? "");
   if (textWidth(t, fs, bold) <= maxW) return t;
-  // Through the SHARED walk — see `ellipsize` in scene.ts. This was its own
-  // copy of the same loop, and the two drifted the moment one of them learned
-  // not to cut a surrogate pair in half.
+  // The shared walk (`ellipsize` in scene.ts), which does not cut a surrogate pair in half.
   return ellipsize(t, fs, bold, maxW);
 }
 
 /**
- * An arrowhead node's (x, y) is its TIP, and its body extends 1.8*size back
- * along `angle` (see the parity contract in scene.ts). Passing the text's
- * centre line therefore hangs the whole triangle to one side of it — an [up]
- * row and a [down] row end up 1.8*size apart. Convert the glyph's intended
- * visual centre into the tip the node wants.
+ * An arrowhead node's (x, y) is its TIP, and its body extends 1.8*size back along `angle`. This turns the glyph's intended
+ * visual centre into that tip.
  */
 function arrowheadTip(cx: number, cy: number, angle: number, size: number): { x: number; y: number } {
   const rad = (angle * Math.PI) / 180;
@@ -71,12 +60,7 @@ export function buildHarveyBall(fraction: number, size = 24): Scene {
       name: "harvey-fill",
     });
   }
-  // A TEXT ALTERNATIVE, because `sceneToSvg` marks every scene `role="img"`.
-  // Its own comment says why that matters: "role=img with no name is exactly
-  // what axe-core's role-img-alt reports as a 1.1.1 failure". `buildChart` sets
-  // `desc` on every chart and `test/a11y-svg.test.ts` pins it — the element
-  // builders were simply never given the same treatment, so the four Elements
-  // previews shipped unnamed. Measured against the live pane 2026-09-10.
+  // A text alternative: `sceneToSvg` marks every scene `role="img"`, and an unnamed one fails axe-core's role-img-alt.
   return { width: size, height: size, desc: `Harvey ball, ${Math.round(f * 100)}% filled.`, nodes: finiteNodes(nodes) };
 }
 
@@ -86,23 +70,10 @@ export type CheckState = "yes" | "no" | "partial";
 export function buildCheckbox(state: CheckState, size = 20): Scene {
   const colors: Record<CheckState, string> = { yes: "#0ca30c", no: "#d03b3b", partial: "#898781" };
   const glyph: Record<CheckState, string> = { yes: "✓", no: "✗", partial: "–" };
-  // A state that is not a state must not reach `Object.prototype`.
-  //
-  // `CheckState` is a union in the types and this function is exported from
-  // `src/index.ts`, so the argument is whatever a caller passed —
-  // `buildCheckbox("__proto__")` put Object.prototype into BOTH the glyph and
-  // the stroke, and `"constructor"` put a FUNCTION there; both reached the
-  // markup. This is the seventh table in this repo to need the same guard, and
-  // CLAUDE.md's list of the first six did not have this file on it.
-  //
-  // Falls back to `partial`, the neutral mark, rather than throwing: an element
-  // builder that refuses is worse for a caller than one that draws the
-  // undecided glyph.
+  // A state that is not a state must not reach `Object.prototype` (`"__proto__"`, `"constructor"`); it falls back to the
+  // neutral `partial` mark rather than throwing.
   const known: CheckState = Object.prototype.hasOwnProperty.call(glyph, state) ? state : "partial";
-  // See `buildHarveyBall` for why every element scene carries a `desc`. Named
-  // from the RESOLVED state, not the argument: a caller passing nonsense gets
-  // the neutral glyph above, and the text alternative has to agree with what
-  // was actually drawn rather than with what was asked for.
+  // Named from the resolved state, so the text alternative matches what was drawn.
   const said: Record<CheckState, string> = { yes: "yes", no: "no", partial: "partial" };
   return {
     width: size,
@@ -139,8 +110,8 @@ export function buildCheckbox(state: CheckState, size = 20): Scene {
 }
 
 /**
- * The most steps a process flow holds, so that a year in months fits. In the pane's 480 pt row, 12 chevrons leave each label about
- * 32 pt (short words read), 20 leave 17 pt (nothing reads) and 200 leave a negative width. Steps past the cap are not drawn.
+ * The most steps a process flow holds, so a year in months fits: in the pane's 480 pt row 12 chevrons leave each label about
+ * 32 pt. Steps past the cap are not drawn.
  */
 export const PROCESS_FLOW_MAX_STEPS = 12;
 
@@ -156,19 +127,13 @@ export function buildProcessFlow(
   // The grey of the other steps, seen on a light grey slide, and darker on a slide of about that grey.
   let rest = "#c3c2b7";
   for (let t = 0.1; t < 1 && contrastRatio(rest, canvas) < 1.25; t += 0.1) rest = lerpColor("#c3c2b7", "#000000", t);
-  // A `string[]` in the types is not an array in the object someone passed.
-  // These builders are public API (`src/index.ts` exports all five), so a
-  // caller with no steps, or with a config field that came back undefined, gets
-  // an empty flow rather than "Cannot read properties of undefined (reading
-  // 'length')" out of a render. Same rule the config boundary already follows.
+  // Public API: a non-array `steps` gives an empty flow, not a crash.
   const list: string[] = Array.isArray(steps) ? steps.slice(0, PROCESS_FLOW_MAX_STEPS).map((s) => String(s ?? "")) : [];
   const n = Math.max(1, list.length);
   const overlap = height * 0.28; // chevron notch overlaps the previous step
   const stepW = (width + overlap * (n - 1)) / n;
   const labelW = stepW - overlap * 1.6; // the flat part of the chevron
-  // Shrink the labels to fit their own chevron (as buildKpiTile does for its
-  // number): at a fixed 11pt a crowded flow drew each label over its neighbour
-  // and the first one off the left edge of the scene.
+  // Shrink the labels to fit their own chevron.
   let fontSize = Math.min(11, height * 0.3);
   const overflows = (f: number) => list.some((s, i) => textWidth(s, f, i === highlight) > labelW);
   while (fontSize > 6 && overflows(fontSize)) fontSize -= 0.5;
@@ -195,10 +160,7 @@ export function buildProcessFlow(
       },
     );
   });
-  // See `buildHarveyBall`. Built from `list`, the SANITISED steps, so a caller
-  // that passed a non-array gets "Process flow with no steps." rather than a
-  // description of something that was not drawn — and the highlight is named
-  // only when it points at a step that exists.
+  // Described from `list`, the sanitised steps; the highlight is named only if that step exists.
   const flowDesc = list.length
     ? `Process flow: ${list.join(", ")}.` +
       (highlight >= 0 && highlight < list.length ? ` ${list[highlight]} highlighted.` : "")
@@ -243,17 +205,9 @@ function boldFit(text: string, room: number, from: number, floor: number, step: 
   return fs;
 }
 
-/**
- * KPI / number tile: big number + delta arrow + caption — the dashboard
- * scorecard element. The delta arrow and text take semantic colors
- * (good/bad) from the direction and `goodIsUp`.
- */
+/** KPI / number tile: big number, delta arrow and caption. The delta takes its good/bad colour from the direction and `goodIsUp`. */
 export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Scene {
-  // Coerced on the way in, like every other text boundary here: `delta` is typed
-  // `string` and arrives as JSON, and a bare `delta: 12` reached `.replace` and
-  // threw. `RegExp.test` coerces silently, so the direction was inferred fine
-  // and only the render step fell over — which is why it needs fixing once here
-  // rather than at the one call that happened to be strict.
+  // Coerced: `delta` arrives as JSON and may be a number.
   const delta = opts.delta == null || opts.delta === "" ? undefined : String(opts.delta);
   const dir = opts.direction ?? (delta ? directionOf(delta) : undefined);
   const goodIsUp = opts.goodIsUp ?? true;
@@ -300,11 +254,8 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
     y,
     w: width - pad * 2,
     h: valueFs * 1.25,
-    // Shrunk above, then ellipsized here: the shrink stops at 11pt, because a
-    // KPI number smaller than that is not the thing this tile exists to show —
-    // so a long value ran straight off the tile and over whatever sat beside it
-    // on the slide (47pt past a 160pt tile), neither renderer clipping a text
-    // box. Same shrink-then-clip order as the process flow and the table.
+    // Shrunk above to a floor of 11pt (a smaller KPI number defeats the tile), then ellipsized, since neither renderer clips a
+    // text box.
     text: clipToWidth(opts.value, valueFs, width - pad * 2, true),
     fontSize: valueFs,
     bold: true,
@@ -350,10 +301,7 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
       name: "kpi-delta",
     });
   }
-  // See `buildHarveyBall`. Assembled from the COERCED locals above rather than
-  // from `opts`, so a `delta` that arrived as a number is described the way it
-  // was actually drawn. The value carries its own units ("€4.2m"), so it is
-  // read out as-is.
+  // Described from the coerced locals, so a numeric `delta` reads as drawn. The value carries its own units, so it is read as is.
   const kpiDesc = [
     opts.label ? `${String(opts.label)}:` : "KPI:",
     String(opts.value ?? ""),
@@ -366,17 +314,13 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
 
 export interface TableOptions {
   /**
-   * "rules" (default): horizontal rules only — top, under the header, and
-   * bottom; never side borders, no lines between data rows. "grid": legacy
-   * full grid with accent header and zebra rows.
+   * "rules" (default): horizontal rules only (top, under the header, bottom), never side borders or lines between data rows.
+   * "grid": a full grid with accent header and zebra rows.
    */
   style?: "rules" | "grid";
   /** Treat the last row as a totals row: bold, with a rule above and below. */
   totalRow?: boolean;
-  /**
-   * Insert a small separator gap after every N body rows so long tables stay
-   * scannable (default 5; 0 disables).
-   */
+  /** A small separator gap after every N body rows (default 5; 0 disables). */
   groupRows?: number;
   /** The height the rows are to fit, in points: the font shrinks for it as it does for the width, to the same floor. */
   maxHeight?: number;
@@ -401,12 +345,7 @@ export function parseCell(raw: string): {
   trend?: "up" | "down" | "flat";
   color?: string;
 } {
-  // Coerced for the same reason `xmlText` and `textWidth` are: `cells` is typed
-  // `string[][]` and arrives as JSON — from the skill's caller, from a template,
-  // from the pane's datasheet. A cell holding the NUMBER 2024 is not exotic, it
-  // is a year in a table, and `(2024).match` threw `t.match is not a function`
-  // and took the whole element down. The `?? ""` at the call site caught null
-  // and undefined and nothing else.
+  // Coerced: `cells` arrives as JSON, and a numeric cell (a year) has no `.match`.
   const text0 = String(raw ?? "");
   let text = text0;
   const out: ReturnType<typeof parseCell> = { text: text0 };
@@ -483,27 +422,17 @@ const effectW = (cell: ReturnType<typeof parseCell>, fs: number) =>
   (cell.harvey != null ? fs + 3 : 0) + (cell.trend ? fs * 0.84 + 3 : 0);
 
 /**
- * Table element. Default style follows chart-design practice: rules at the
- * top, under the header, and at the bottom — never side borders or lines
- * between data rows — with a separator gap every 5 rows and an optional
- * bold totals row. Cells accept in-cell effect tokens (see parseCell).
+ * Table element. The default "rules" style has rules at the top, under the header and at the bottom, a separator gap every
+ * `groupRows` rows and an optional bold totals row. Cells accept in-cell effect tokens (see parseCell).
  */
 export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOptions = {}): Scene {
   const styleMode = opts.style ?? "rules";
   const groupEvery = opts.groupRows ?? 5;
-  // A ROW is as untrusted as a cell. `string[][]` is the type; the value is
-  // JSON, and a row that came through as `null` (a blank line in a pasted
-  // block) or as a bare string (one row written without its inner array) threw
-  // out of `.map`/`.length` before any of the cell-level care below could run.
-  // A non-array row reads as an empty row, which is what it looks like.
+  // A row is as untrusted as a cell: a null or bare-string row reads as an empty row.
   const cells = (Array.isArray(cellsIn) ? cellsIn : []).map((r) => (Array.isArray(r) ? r : []));
   const rows = cells.length;
-  // No rows: the closing rule would be drawn at y = -0.5, i.e. above the top of
-  // a zero-height scene (and at a negative offset from the insertion point in
-  // the PowerPoint renderers). Nothing to draw.
-  // Still named, even with nothing in it: `sceneToSvg` stamps `role="img"` on
-  // every scene it renders, including this one, and an empty img with no
-  // accessible name is the same 1.1.1 failure as a full one.
+  // No rows: the closing rule would sit at y = -0.5, above a zero-height scene. It still gets a `desc`, since `sceneToSvg`
+  // marks every scene `role="img"`.
   if (rows === 0) return { width, height: 0, desc: "Empty table.", nodes: [] };
   const cols = Math.max(1, maxOf(cells.map((r) => r.length)));
   const parsed = cells.map((row) => row.map((c) => parseCell(c)));
@@ -512,25 +441,10 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
       Math.max(f * 3, maxOf(parsed.map((r) => textWidth(r[c]?.text ?? "", f) + effectW(r[c] ?? { text: "" }, f) + 12))),
     );
   /**
-   * The font every cell is drawn at, shrunk until the row of them fits.
-   *
-   * Column widths are proportional to their longest content and then SCALED to
-   * the table's width, so a table whose content is wider than it is gets every
-   * column squeezed while the text in them stayed at 10pt: the cells ran into
-   * each other and the last one ran off the end — 685pt past a 480pt table for
-   * one long sentence, drawn over whatever sits beside it on the slide, because
-   * neither PowerPoint renderer clips a text box.
-   *
-   * Shrinking is the remedy that fits this layout rather than a generic one:
-   * the widths are computed FROM the font, so a smaller font narrows the text
-   * without narrowing the column it sits in. Bold costs more than regular, and
-   * the header and total rows are bold, so the fit asks at the weight each cell
-   * is actually drawn at.
-   *
-   * Floored at MIN_TABLE_FS and then ellipsized, which is the order every fit in
-   * this engine uses — shrink while shrinking still buys readable text, clip
-   * what is left. A table that already fits never enters the loop and is
-   * byte-identical.
+   * The font every cell is drawn at, shrunk until the row fits. Column widths are proportional to the longest content and
+   * then scaled to the table's width, and they are computed FROM the font, so a smaller font narrows the text without
+   * narrowing its column. The fit asks at the weight each cell is drawn at (the header and total rows are bold). Floored at
+   * MIN_TABLE_FS and then ellipsized: shrink while that buys readable text, clip the rest.
    */
   const fits = (f: number): boolean => {
     const ws = colWidths(f);
@@ -601,9 +515,7 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
         });
       }
       const ew = effectW(cell, fs);
-      // Every column but the first is right-aligned, so its text sits at the
-      // cell's right edge: anchoring the glyph at the left edge orphaned it
-      // from its own value and parked it next to the previous column's number.
+      // Every column but the first is right-aligned, so its glyph is placed at the text's own left edge, not the cell's.
       const alignRight = c !== 0;
       const bold = header || total;
       const gx = alignRight ? Math.max(x + 5, x + w - 5 - textWidth(cell.text, fs, bold) - ew) : x + 5;
@@ -631,9 +543,7 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
     nodes.unshift(rule(0.5, 1.25, "rule-top"));
     nodes.push(rule(y - 0.5, 1.25, "rule-bottom"));
   }
-  // See `buildHarveyBall`. Reuses `cols` from above rather than recounting, so
-  // the description cannot disagree with the grid that was actually drawn — it
-  // is already the widest row, which is what a ragged paste is drawn to.
+  // `cols` is the widest row, which is what a ragged paste is drawn to; reusing it keeps the description equal to the grid.
   const tableDesc = `Table, ${rows} row${rows === 1 ? "" : "s"} by ${cols} column${cols === 1 ? "" : "s"}.`;
   return { width, height: y, desc: tableDesc, nodes: finiteNodes(nodes) };
 }

@@ -1,12 +1,7 @@
 import type { ChartStyle, Decorations } from "./types";
 import { contrastRatio, layoutBackground, lerpColor, zoneFill } from "./color";
 
-/**
- * Default series palette: the validated brand-neutral categorical set from the
- * dataviz reference (worst adjacent CVD ΔE 24.2 on a white surface; the three
- * sub-3:1-contrast hues are relieved by the engine's always-on direct labels).
- * Swap for the presentation's theme colors via ChartConfig.style.palette.
- */
+/** Default series palette, a brand-neutral categorical set. Override it with ChartConfig.style.palette. */
 export const PALETTE = [
   "#2a78d6", // blue
   "#1baf7a", // aqua
@@ -18,11 +13,7 @@ export const PALETTE = [
   "#eb6834", // orange
 ];
 
-/**
- * Palette presets. "Default" is the validated categorical set; the others are
- * corporate looks. The pane reads the presentation's own accent colours into a custom
- * palette ("Use deck theme", `render/deck-style.ts`).
- */
+/** Palette presets by name; "Default" is the set above. */
 export const PALETTES: Record<string, string[]> = {
   Default: PALETTE,
   Blues: ["#0d366b", "#1c5cab", "#2a78d6", "#5598e7", "#86b6ef", "#b7d3f6", "#52514e", "#898781"],
@@ -47,15 +38,8 @@ export const DEFAULT_STYLE: ChartStyle = {
 };
 
 /**
- * The style a layout is handed: the defaults under the chart's own `style`, with
- * `background` resolved to what a layout can lay itself out against.
- *
- * `background` goes through `layoutBackground`, so every spelling of "no canvas"
- * (`transparent`, `none`, a zero-alpha `rgba()`/`#0000`/`hsla()`, a typo, an empty
- * string) reads the same way at the dozen direct `lerpColor(style.background, …)`
- * sites in the layouts — see there for what it answers and why. The CANVAS paint
- * is not read from this style, so the chart's own `style.background` still decides
- * what the SVG and the slide are filled with.
+ * The style a layout is handed: the defaults under the chart's own `style`, with `background` resolved by `layoutBackground`
+ * so every spelling of "no canvas" reads alike. The canvas paint is not read from this style.
  */
 export function resolveStyle(over?: Partial<ChartStyle>): ChartStyle {
   const style: ChartStyle = { ...DEFAULT_STYLE, ...over };
@@ -80,29 +64,14 @@ export const DEFAULT_DECOR: Decorations = {
 };
 
 /**
- * The colour a series is painted: its own override, else its slot in the
- * palette.
- *
- * Routed through `paletteColor` rather than indexing directly, so the guard
- * that function's docstring already advertises actually covers the PRIMARY
- * colour path. Indexing an empty palette is `index % 0` → NaN → `undefined`,
- * written straight into `RectNode.fill`, which the scene contract types as a
- * string — and the three renderers then disagree about what an absent fill is
- * (black in SVG and pptx, mid grey through `officeHex`). `style.palette: []`
- * arrives from the pane's style import, the JSON box, a POWERCHART_CONFIG tag
- * and the skill's caller; the hostile-input sweep already feeds it, but its bar
- * is "does not throw", so the wrong output went unpinned.
+ * The colour a series is painted: its override, else its palette slot. It goes through `paletteColor` so an empty palette
+ * gives the fallback grey, not an `undefined` fill.
  */
 export function seriesColor(style: ChartStyle, index: number, override?: string | null): string {
   return override ?? paletteColor(style.palette, index);
 }
 
-/**
- * Wrap `index` into `palette` by its ACTUAL length. Scatter's group colouring
- * hardcoded `% 8` (the default palette length), so a custom palette shorter than
- * 8 handed out `undefined` for high group ids, and a longer one wrapped early —
- * the same modulo-length bug fixed for the violin. Guards an empty palette.
- */
+/** Wraps `index` into `palette` by its actual length; an empty palette gives grey. */
 export function paletteColor(palette: string[], index: number): string {
   const n = palette.length;
   return n ? palette[((index % n) + n) % n] : "#888888";

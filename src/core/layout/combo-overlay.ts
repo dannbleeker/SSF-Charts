@@ -1,6 +1,5 @@
 /**
- * The overlay of a combo: line and marker series drawn over the base chart, with their
- * point labels and names. Split out of `column-combo.ts`.
+ * The overlay of a combo: line and marker series drawn over the base chart, with their point labels and names.
  */
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat, Series } from "../types";
 import { textWidth, type TextNode } from "../scene";
@@ -35,11 +34,8 @@ import { maxOf, minOf } from "../agg";
 import { FillIndex, inkOverFill } from "./combo-fill-index";
 
 /**
- * The nearest drawn category before / after `c`, or -1.
- *
- * A line skips its gaps — a null value draws no mark and no label — so "the
- * label beside this one" is not `c - 1`. Measuring against a category that was
- * never drawn would shrink a label to clear something that is not there.
+ * The nearest drawn category before / after `c`, or -1. A line skips its gaps (a null value draws no mark and no label), so
+ * the neighbouring label is not `c - 1`.
  */
 function prevDrawn(drawn: boolean[], c: number): number {
   for (let i = c - 1; i >= 0; i--) if (drawn[i]) return i;
@@ -51,10 +47,8 @@ function nextDrawn(drawn: boolean[], c: number): number {
 }
 
 /**
- * Everything the overlay of a combo needs once, so each line and each point label can be
- * drawn from it: the base chart's result and what was settled about the lines' scales,
- * formats and label sizes. One bag, as `ColumnDraw` is, and for the same reason — its
- * consumers are the few functions below, which read nearly all of it between them.
+ * Everything the overlay of a combo needs once, so each line and each point label can be drawn from it: the base chart's
+ * result and what was settled about the lines' scales, formats and label sizes.
  */
 export interface ComboOverlay {
   cfg: ChartConfig;
@@ -66,15 +60,8 @@ export interface ComboOverlay {
   /** Horizontal (bar) base: the value axis runs left-to-right. */
   H: boolean;
   /**
-   * The size a line's point labels are drawn at, when horizontal.
-   *
-   * Sideways the label is centred on its category's ROW, in a box `fs * 1.4`
-   * tall, and was bounded by nothing — so once the font outgrew the row pitch
-   * the labels of adjacent categories were drawn through each other, which was
-   * the largest single group of text collisions left in the engine. Bound by
-   * the row, the same way the totals and the category names beside them now
-   * are. Upright a point label sits ABOVE its point rather than on a row, so
-   * nothing there wants this and `fs` is returned unchanged.
+   * The size a line's point labels are drawn at. Sideways a label is centred on its category's ROW in a box `fs * 1.4` tall,
+   * so it is bound by the row pitch; upright it sits above its point and this is `fs`.
    */
   pointFs: number;
   /** The distance between two category rows (or the plot's height, for one category). */
@@ -91,10 +78,8 @@ export interface ComboOverlay {
   /** Upright line names, collected for one shared spread down the gutter. */
   gutterExtras: GutterName[];
   /**
-   * Where the merge does not run (a secondary axis shares the strip), each line
-   * draws its own name — and every name is ALSO kept here, so that if one of them
-   * finds nowhere to stand the strip can still be laid out in one pass. See
-   * `uprightNameSlot` and the spread in `layoutCombo`.
+   * Where the merge does not run (a secondary axis shares the strip), each line draws its own name, and every name is ALSO kept
+   * here so that if one finds nowhere to stand the strip can still be laid out in one pass (see `uprightNameSlot`).
    */
   spareExtras: GutterName[];
   /** What each homeless name does if the strip cannot be laid out in one pass: shrink into whatever room there is. */
@@ -103,20 +88,12 @@ export interface ComboOverlay {
 }
 
 /**
- * The text of line `li`'s label at category `c`, which the pane's "Label content"
- * writes like it does for every other point label (`pointLabelText`).
+ * The text of line `li`'s label at category `c`, as the pane's "Label content" writes every point label
+ * (`pointLabelText`). ONE function, because the fits measure this text and the emitter draws it, and a fit that measures a
+ * label the chart does not draw cuts a number.
  *
- * The combo's lines printed `formatNumber` whatever it said, so a Pareto asked
- * for ["category"] drew the cumulative percentages beside every point, upright and
- * sideways alike. ONE function, because the two fits below measure this text and
- * the emitter draws it, and a fit that measures a label the chart does not draw
- * is how a number comes to be cut.
- *
- * A list with nothing a point can print (a share is a column's, not a point's, so
- * `["percent"]` is only meant for the columns beside it; `[]` is "no parts") keeps
- * the value the line has always carried: it is the only setting these labels
- * share with the columns, and on independent axes they are how the real values
- * are read at all.
+ * A list with nothing a point can print (a share is a column's, not a point's; `[]` is "no parts") keeps the value: it is the
+ * only setting these labels share with the columns, and on independent axes it is how the real values are read.
  */
 function comboPointText(
   cfg: ChartConfig,
@@ -133,25 +110,11 @@ function comboPointText(
 }
 
 /**
- * ONE PRECISION PER SERIES WHEN THE SERIES HAVE THEIR OWN AXES.
- *
- * A single format resolved over every line series at once is right for a
- * shared axis: the points are read against one scale and one tick strip, so
- * they must round the same way. It is wrong for `combo.lineAxes:
- * "independent"`, where each line is zoomed to its own range and NO numeric
- * axis is drawn — the point labels carry the real values since there is no
- * shared numeric axis to read.
- *
- * A union format resolves from the LARGEST series, so the small one lost every
- * digit it had. Measured on `Revenue [1200…1500]` beside `Margin
- * [0.31…0.45]` — exactly the pairing independent axes exist for — the margin
- * line drew perfectly and all four of its labels read "0". The same margin
- * series alone reads 0.31 / 0.34 / 0.38 / 0.45.
- *
- * Per-series only in the independent branch, so a shared-axis combo keeps the
- * one format its tick strip is labelled in and nothing that renders today
- * moves. An explicit `numberFormat.decimals` still wins either way —
- * `resolveFormat` returns it untouched.
+ * One precision per series when the series have their own axes. A single format resolved over every line is right for a
+ * shared axis, where the points are read against one tick strip. With `combo.lineAxes: "independent"` each line is zoomed to
+ * its own range and no numeric axis is drawn, and a union format resolves from the LARGEST series, so a small series would
+ * lose every digit. A shared-axis combo keeps the one format its ticks are labelled in. An explicit `numberFormat.decimals`
+ * wins either way.
  */
 function comboLineFormats(cfg: ChartConfig, { lines, independent, secondary, columnsKind }: ComboPlan): NumberFormat[] {
   // On the columns' own axis the lines' numbers follow its rule for a logarithmic one.
@@ -172,14 +135,8 @@ function comboLineFormats(cfg: ChartConfig, { lines, independent, secondary, col
 }
 
 /**
- * Each line's value→coordinate map, hoisted out of the draw loop.
- *
- * It was computed inside `lines.forEach`, which was fine while nothing else
- * needed it. The sideways row fit has to know where EVERY series lands
- * at a category before any of them is drawn, and re-deriving the mapping there
- * would be the same arithmetic written twice — two copies that agree until one
- * is edited, which is how a fit comes to measure a label the chart does not
- * draw.
+ * Each line's value→coordinate map, hoisted out of the draw loop because the sideways row fit needs to know where EVERY
+ * series lands at a category before any is drawn; deriving it twice would let a fit measure a label the chart does not draw.
  */
 function comboLineScales(
   lines: Series[],
@@ -189,9 +146,7 @@ function comboLineScales(
   lineToY: (v: number) => number,
 ): ((v: number) => number)[] {
   return lines.map((s) => {
-    // Independent axis: zoom this line to its own value range (a nice-ticked
-    // [min,max]) so its shape is visible whatever its units; the point labels
-    // carry the real values since there is no shared numeric axis to read.
+    // Independent axis: zoom this line to its own nice-ticked [min,max] so its shape shows whatever its units.
     const nums = s.values.filter((v): v is number => v != null);
     const ownTicks = independent && nums.length ? niceTicks(minOf(nums), maxOf(nums)) : [0, 1];
     const lo = ownTicks[0];
@@ -205,22 +160,14 @@ function comboLineScales(
 }
 
 /**
- * Sideways, how big each point label may be given the OTHER SERIES' labels on
- * the same category row, on a chart with more lines or labels than are moved apart. Zero means it is not drawn.
+ * Sideways, how big each point label may be given the OTHER SERIES' labels on the same category row, on a chart with more
+ * lines or labels than are moved apart. Zero means it is not drawn.
  *
- * `pointFs` bounds these by the row pitch, which is the right bound for one
- * label per row and no bound at all for ten. A horizontal combo with ten line
- * series draws ten numbers along one row, positioned by value, and they ran
- * through each other — the entire remaining `combo-label` residue in the
- * variant sweep, 97 pairs on a single chart shape.
+ * `pointFs` bounds a label by the row pitch, which is no bound for ten labels along one row, positioned by value. Upright
+ * this does not arise: each label hangs above its own mark and the crowding is between categories (`neighbourFontSizes`).
  *
- * Upright this does not arise: there each series' label hangs above its own
- * mark and the crowding is between CATEGORIES, which `neighbourFontSizes` handles.
- *
- * Shrink, then drop, and nothing moves — as everywhere else. Two series whose
- * values nearly coincide cannot both be labelled at any size, and that is the
- * honest answer: their marks are on top of each other too, so a number beside
- * them names neither.
+ * Shrink, then drop, and nothing moves. Two series whose values nearly coincide cannot both be labelled at any size, and
+ * their marks are on top of each other too, so a number beside them names neither.
  */
 function comboRowFontSizes(
   ov: Pick<ComboOverlay, "plan" | "H" | "pointFs" | "labelOnAll" | "toYs" | "pointText">,
@@ -244,19 +191,13 @@ function comboRowFontSizes(
       .sort((a, b) => a.q - b.q);
     for (let i = 0; i < here.length; i++) {
       const me = here[i];
-      // SIDEWAYS: only the neighbour to the RIGHT, and only my own width.
-      // Every label starts AT its mark and runs rightward, so what must fit
-      // between two marks is the LEFT label's width — mine. Constraining a
-      // label by its left neighbour's width was the first version: it shrinks
-      // the wrong label, since the left one is the one in the way.
+      // SIDEWAYS: only the neighbour to the RIGHT, and only my own width: every label starts AT its mark and runs rightward, so
+      // what must fit between two marks is the LEFT label's width.
       //
-      // UPRIGHT: the labels share their category's x and are stacked by value,
-      // so what must fit between two marks is a LINE HEIGHT. `q` ascends down
-      // the canvas here, so the neighbour that matters is the next one down.
-      // Anchored on the MARKS rather than the drawn label tops, which each sit
-      // 1.65 of their own size above their mark — a bound that depended on the
-      // size it is computing could not be solved in one pass, and the mark gap
-      // is the same number for equal sizes and conservative for unequal ones.
+      // UPRIGHT: the labels share their category's x and are stacked by value, so what must fit between two marks is a line
+      // height. `q` ascends down the canvas, so the neighbour that matters is the next one down. Anchored on the MARKS, not the
+      // drawn label tops (1.65 of their own size above), because a bound that depends on the size it computes cannot be solved
+      // in one pass.
       const next = here[i + 1];
       const room = next ? Math.abs(next.q - me.q) : Infinity;
       out[me.li][c] = next ? bandFontSize(pointFs, room, H ? me.em : 1.4) : pointFs;
@@ -305,41 +246,25 @@ export function comboOverlay(
 }
 
 /**
- * How big each of line `li`'s point labels may be, given the ones beside it.
- * Zero means there is no room and the label is not drawn, which is the same
- * "no room" answer `pointFs` and `uprightPointFs` already give.
+ * How big each of line `li`'s point labels may be, given the ones beside it. Zero means there is no room and the label is
+ * not drawn, the same answer `pointFs` and `uprightPointFs` give.
  *
- * WHY THIS EXISTS. Upright, a point label is centred on its mark and its only
- * fits were VERTICAL — the band between the title and the mark — plus a
- * horizontal clamp to the plot's edge. Neither can see the label one category
- * across. With four or six categories that never showed; at twenty-four it is
- * 306 of this project's remaining text overlaps, every one of them a number
- * drawn through the number beside it.
+ * Upright, a point label is centred on its mark, and the vertical fits cannot see the label one category across, so with many
+ * categories numbers are drawn through each other. The room a label has is the CATEGORY PITCH, shared with the closer
+ * neighbour: a pair clears when their half-widths together fit the gap between their marks. It goes through `bandFontSize`
+ * for the common legibility floor. Sideways this is untouched: labels sit beside their marks, one per row, and `pointFs` is
+ * already fitted to the row pitch.
  *
- * The room a label really has is the CATEGORY PITCH, shared with whichever
- * neighbour is closer, and the pair clears when their half-widths together
- * fit the gap between their marks. Expressed through `bandFontSize` so the
- * legibility floor is the one every other fit in this engine uses.
- *
- * Sideways this stays untouched: there the labels sit BESIDE their marks, one
- * per row, and `pointFs` is already fitted to the row pitch. The crowding is
- * a property of the direction the categories run in, so the fix belongs on
- * one axis only.
- *
- * SHRINK, THEN DROP, and nothing moves — the same order the pie's and the
- * radar's names take. `resolveLabelCollisions` would be the other candidate
- * and it is the wrong one twice over: it moves labels VERTICALLY, which does
- * not answer a horizontal collision, and a point label nudged off its mark
- * names the wrong category.
+ * Shrink, then drop, and nothing moves: `resolveLabelCollisions` moves labels vertically, which does not answer a horizontal
+ * collision, and a point label nudged off its mark names the wrong category.
  */
 function neighbourFontSizes(ov: ComboOverlay, s: Series, li: number): number[] {
   const { H, pointFs, pointText } = ov;
   if (H) return s.values.map(() => pointFs);
   const { categoryX } = ov.result.anchors;
   const drawn = s.values.map((v, c) => v != null && c < categoryX.length);
-  // Width at one point, so the pair constraint solves for size directly:
-  // two centred labels clear when their half-widths together fit the gap,
-  // i.e. size <= 2 * gap / (emWidth(a) + emWidth(b)).
+  // Width at one point, so the pair constraint solves for size directly: two centred labels clear when their half-widths
+  // together fit the gap, i.e. size <= 2 * gap / (emWidth(a) + emWidth(b)).
   const em = s.values.map((v, c) => (drawn[c] ? textWidth(pointText(li, c, v as number), 1) : 0));
   return s.values.map((_v, c) => {
     if (!drawn[c]) return 0;
@@ -372,49 +297,24 @@ function comboPointLabel(
   const { anchors } = ov.result;
   const fs = style.fontSize;
   const color = seriesColor(style, plan.cols.length + li, plan.lines[li].color);
-  // The room a beside-the-mark label actually has, capped at the 60pt it
-  // always used, and measured to the PLOT's right edge rather than the
-  // canvas. Measuring to `cfg.width` merely moved the collision: the label
-  // came off the category names on the left and landed on the totals strip
-  // on the right, which `computeFrameHorizontal` reserves outside the plot.
-  // A clamp moves a label whether or not the destination is free — the
-  // lesson the CAGR caption already cost this repo — so the bound is the
-  // room inside the plot. A label that cannot fit there goes to the LEFT of its
-  // mark, as every other sideways point label does (`labelBesidePoint`), and
-  // is not drawn only if neither side holds it.
-  //
-  // "Not drawn" used to be the whole answer, and it lost the one label a
-  // sideways combo cannot spare: the point at the scale maximum IS the plot's
-  // right edge, and a Pareto's cumulative line always ends at 100 — so a
-  // horizontal Pareto drew 50, 80, 95 and no 100, and `[12, 30]` kept the 12
-  // and lost the 30 (so did 29.5; 29 was kept). The line family flipped these
-  // on 2026-10-24 on the rule that an overlapping label still reads where a
-  // dropped one does not; this emitter was the sibling that was missed.
+  // The room a beside-the-mark label has, capped at 60pt and measured to the PLOT's right edge, not the canvas: past it is
+  // the totals strip `computeFrameHorizontal` reserves. A label that cannot fit there goes to the LEFT of its mark, as every
+  // sideways point label does (`labelBesidePoint`), and is not drawn only if neither side holds it. That matters at the scale
+  // maximum, which IS the plot's right edge (a Pareto's line always ends at 100).
   const plotRight = anchors.plot.x + anchors.plot.w;
   const comboText = ov.pointText(li, c, v);
-  // The 60pt it always used is a NUMBER's box. The label can be a name now (see
-  // `comboPointText`), and capped at 60 a "Packaging damage" that fits the room
-  // beside its mark was not drawn at all: the cap decided that, not the room.
-  // So a label that carries a name is as wide as the name needs. The plain
-  // number keeps exactly the box it had, which is the only reason this is
-  // asked of the text and not of `Math.max(60, ink)` for every label: a number
-  // wider than 60pt (six digits at 20pt) is dropped by that cap today, and
-  // whether it should be is not this change's to decide.
+  // 60pt is a number's box; a label that carries a name is as wide as the name needs. A plain number keeps the 60pt cap.
   const labelCap = comboText === formatNumber(v, lineFmts[li]) ? 60 : Math.max(60, textWidth(comboText, rowFs[li][c]));
   const comboLabelW = Math.max(0, Math.min(labelCap, plotRight - (pt.x + r + 2)));
-  // Bounded by the plot on BOTH sides: left of it are the category names, which
-  // is the collision the right bound exists to avoid, one edge over.
+  // Bounded by the plot on BOTH sides: left of it are the category names.
   const beside = H ? labelBesidePoint(pt.x, comboText, rowFs[li][c], r + 2, plotRight, comboLabelW) : null;
   const besideFits =
     beside != null &&
     (beside.align === "right"
       ? pt.x - (r + 2) - textWidth(comboText, rowFs[li][c]) >= anchors.plot.x
       : comboLabelW >= textWidth(comboText, rowFs[li][c]));
-  // Upright the label hangs above the mark, so the room it has is whatever
-  // is over the mark — `pt.y * (1 / 1.3)` is where its top ink lands.
-  // Upright the label hangs above its mark AND sits between the marks either
-  // side of it, so it has to clear both — the smaller of the two bounds is
-  // the one it can actually take.
+  // Upright the label hangs above its mark (`pt.y / 1.3` is where its top ink lands) and sits between the marks either side
+  // of it, so it takes the smaller of the bounds.
   const uprightPointFs = Math.min(
     aboveMarkFontSize(fs, pt.y, titleInkBottom(cfg, style), 1.3),
     neighbourFs[c],
@@ -431,11 +331,8 @@ function comboPointLabel(
   return beside
     ? {
         kind: "text",
-        // Bounded by the room beside the mark, not a fixed 60pt box clamped
-        // to `cfg.width - 60`. On a 60pt-wide chart that clamp evaluates to
-        // x=0 and the label spans the whole frame, landing on the category
-        // names down the left — the label placed beside its mark to avoid
-        // the neighbouring ROW, put on the neighbouring COLUMN instead.
+        // Bounded by the room beside the mark, not a fixed 60pt box, which on a narrow chart would span the frame and land on the
+        // category names.
         x: beside.x,
         y: pt.y - rowFs[li][c] * 0.7,
         w: beside.w,
@@ -450,12 +347,8 @@ function comboPointLabel(
     : {
         kind: "text",
         x: pt.x - 30,
-        // Upright, the label sits ABOVE its mark and the only thing over
-        // a mark near the top of the plot is the edge of the chart: at
-        // 32pt it was drawn 36pt above the top of an 80x60 chart. Fitted
-        // to the band the mark actually leaves, and not drawn at all
-        // below the legibility floor — `uprightPointFs` is 0 there, which
-        // is the same "no room" answer the row fit gives sideways.
+        // Upright the label sits ABOVE its mark, fitted to the band the mark leaves; below the legibility floor
+        // `uprightPointFs` is 0 and it is not drawn.
         y: pt.y - uprightPointFs * 1.65,
         w: 60,
         h: uprightPointFs * 1.4,
@@ -477,26 +370,12 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
   const { anchors, nodes } = ov.result;
   const fs = style.fontSize;
   const shown = printedSeriesName(s);
-  // The combo line's own series label, with the gutter fit `seriesLabelNodes`
-  // now does for the column one — this is the same node under a different
-  // name, and it overflowed the same way.
-  // Same missing gutter as the secondary axis: a plot that reaches the
-  // canvas edge left this strip ONE POINT wide, so the fit below shrank the
-  // name to nothing. Take a readable strip at the edge instead — it names a
-  // line whose end point is right there, so a little overlap costs less than
-  // the name does.
-  //
-  // The floor is LOAD-BEARING on real configs, not just on thumbnails: the
-  // showcase's combo slide has a plot that reaches the right edge, and
-  // removing it dropped "Margin %" from that deck outright. Measure this on
-  // more than `sampleConfig("combo")` before touching it.
+  // The gutter is the strip right of the plot. A plot that reaches the canvas edge leaves it one point wide, so a readable
+  // strip at the edge is taken instead: a little overlap costs less than the name. The floor is LOAD-BEARING on real configs
+  // (the showcase's combo slide reaches the right edge), so check more than `sampleConfig("combo")` before touching it.
   const gutter = cfg.width - (anchors.plot.x + anchors.plot.w) - 4;
-  // Use the REAL gutter when it is wide enough to hold a readable name, and
-  // fall back to the overhanging strip only when it is not. The floor was
-  // being taken even where a perfectly good gutter existed, so this label
-  // stayed at the chart font and was drawn across the column series labels
-  // that share the same margin — two names for two different series, on top
-  // of each other.
+  // Use the REAL gutter when it is wide enough for a readable name, else the overhanging strip; taking the floor where a good
+  // gutter exists drew the name across the column series labels that share the margin.
   // Sideways the name has the plot to itself between two rows, so it is as wide as it needs, up to half the chart.
   const lw = H
     ? Math.max(80, Math.min(cfg.width / 2, textWidth(shown, fs) + 4))
@@ -506,28 +385,9 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
   const lx = H
     ? Math.max(0, Math.min(end.x - lw / 2, cfg.width - lw))
     : Math.max(0, Math.min(anchors.plot.x + anchors.plot.w + 4, cfg.width - lw));
-  // Sideways this name sits ON the plot beside the line's last point, and it
-  // was the one label there still drawn at the full chart font: at 18pt on a
-  // 120x90 bar chart every number around it had been fitted to the row and
-  // shrunk to 6.7pt while "Margin %" stayed at 18 and was drawn across four
-  // of them. It takes the same row bound as the point labels it sits among —
-  // `pointFs` — and is not drawn at all when the row cannot carry it.
-  // Upright it keeps `fs` exactly, so nothing there moves.
-  // Half the row, not the whole of it: the point labels own their rows, and
-  // this name sits BETWEEN two of them (`horizontalNameY` puts it under the
-  // line's last point, which is another category's row). At the full row
-  // bound it still met the neighbours' numbers on a 120x90 bar chart; at
-  // half it clears them, and where half a row is unreadable the name is not
-  // drawn — a line whose name cannot be read is still the line the legend
-  // names, and `collide.ts` has nowhere to move this one sideways: every row
-  // above it is occupied.
-  // Sideways: the CLEAR AIR between two rows' own labels, not a share of the
-  // pitch. Every row carries a category name and a total, both centred on
-  // it, so what the line's name actually has is the pitch less the height of
-  // one of those labels — and where that is not a readable size, the name is
-  // not drawn. At 32pt on a 200x150 chart the rows are 16pt apart and their
-  // numbers are 12pt of that, which is the case this is measuring: there is
-  // no position for it, so no size for it either.
+  // Sideways this name sits ON the plot beside the line's last point, so it takes the row bound of the point labels it sits
+  // among: the CLEAR AIR between two rows' own labels (every row carries a category name and a total, both centred on it),
+  // i.e. the pitch less one label's height. Where that is not a readable size the name is not drawn. Upright it keeps `fs`.
   const nameFs = H ? bandFontSize(fs, Math.max(0, rowPitch - pointFs * 1.4), 1.05) : fs;
   let lf = nameFs;
   while (lf > MIN_LABEL_FS && textWidth(shown, lf) > lw) lf = Math.max(MIN_LABEL_FS, lf - 0.5);
@@ -535,24 +395,12 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
     ? horizontalNameY(end.y, nameFs, cfg.height, rowPitch)
     : uprightNameY(end.y, fs, cfg.height, titleInkBottom(cfg, style));
   /**
-   * UPRIGHT, WHERE THE GUTTER IS MERGED, THIS NAME IS NOT DRAWN HERE AT ALL —
-   * it is handed to the gutter layout and spread with the column names,
-   * in one pass over every name in the strip. See `gutterExtras`.
+   * UPRIGHT, WHERE THE GUTTER IS MERGED, this name is not drawn here: it is handed to the gutter layout and spread with the
+   * column names (`gutterExtras`). Sideways it stays, since there it sits on the plot in a row of its own.
    *
-   * Sideways it stays: there the name sits ON the plot beside the line's last
-   * point, in a row of its own, and shares nothing with the column names.
-   *
-   * AND IT STAYS WHERE THE MERGE DOES NOT RUN. The merge needs an upright
-   * chart whose base published where its names were anchored — only
-   * `layoutColumns` does, so a waterfall, mekko or area base has nothing to
-   * merge with — and one that does not carry the secondary axis in the same
-   * strip, for the reason given at the spread. This test was `if (!H)`,
-   * which handed the name of every upright combo to a spread that then
-   * refused those, so a secondary axis, a pareto, and a 100%, mekko,
-   * waterfall or area base never drew the line's name at all: six slides of
-   * the shipped deck. The loop that collects the names and the gate that
-   * emits them have to be one test, and now the gate is "something was
-   * collected".
+   * It also stays where the merge does not run: the base must have published where its names were anchored (only
+   * `layoutColumns` does, so not a waterfall, mekko or area base), and must not carry the secondary axis in the same strip.
+   * The test that collects the names and the gate that emits them must be one test.
    */
   const extra: GutterName = {
     name: shown,
@@ -570,14 +418,8 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
     const nameNode: TextNode = {
       kind: "text",
       x: lx,
-      // Sideways the name sits BELOW the line's last point, and the floor at 0
-      // was the only bound it had: `end.y` is wherever that point landed, so
-      // on a short frame the whole label was drawn past the foot of the chart
-      // — y 91.5 with a 14pt box on a 90pt canvas, and the same at 300x60 and
-      // 200x150, all at the DEFAULT font. Off the chart is onto whatever sits
-      // under it on the slide, since neither PowerPoint renderer clips.
-      // Bounded at both ends now; `combo-series-label-` is movable, so
-      // de-collision can still lift it off whatever it lands on.
+      // Sideways the name sits BELOW the line's last point, bounded at both ends (`horizontalNameY`); `combo-series-label-` is
+      // movable, so de-collision can still lift it off whatever it lands on.
       y,
       w: lw,
       h: nameFs * 1.4,
@@ -595,11 +437,9 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
     return true;
   };
   /**
-   * UPRIGHT, WHERE THE NAME DRAWS ITSELF, IT STANDS WHERE NOTHING ELSE DOES.
-   * See `uprightNameSlot`. A name with no such place at its size is homeless:
-   * the strip is laid out in one pass below if it can be, and if it cannot the
-   * name is made smaller until it fits somewhere, and left out only if there
-   * is nowhere at the smallest size either.
+   * UPRIGHT, WHERE THE NAME DRAWS ITSELF, it stands where nothing else does (`uprightNameSlot`). A name with no such place at
+   * its size is homeless: the strip is laid out in one pass later if it can be, else the name is made smaller until it fits
+   * somewhere, and left out only if there is nowhere at the smallest size.
    */
   if (!H && nameY != null) {
     const natural = nameY;
@@ -612,33 +452,9 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
       });
   }
   /**
-   * WHERE THE LEGEND ALREADY NAMES THIS SERIES, the name at the end of the
-   * line is said twice and yields to whatever it collides with.
-   *
-   * TRIED ONCE BEFORE AND REVERTED, on the same reasoning, because the
-   * premise was false: a combo's legend did not contain its lines at all, so
-   * the rule dropped a line's only identification. Fixing the legend to name
-   * every series it draws is what makes this available — and the ordering
-   * matters, because a rule that is right only after another fix looks
-   * identical to a rule that is wrong.
-   *
-   * BY NAME, never by "a legend exists" — and that distinction is EQUIVALENT
-   * TODAY, which is worth writing down rather than deleting. `legendRow`
-   * wraps rather than truncating, and `horizontalLegendFits` refuses the
-   * whole legend or none of it, so a drawn legend currently holds every
-   * entry and the two checks agree. A mutant reducing this to "a legend
-   * exists" passes the suite.
-   *
-   * It stays by name because it is the honest statement of the rule, and
-   * because the first attempt at this rule was reverted for precisely the
-   * case the loose check cannot see: a legend that names some series and not
-   * others. Nothing produces one now; the day something does, this is what
-   * keeps a line from losing its only name.
-   *
-   * Upright there is no legend at all — `decor.seriesLabels` draws the
-   * column series' names down the right margin instead — so nothing is said
-   * twice and every name stays. Yield what is said twice, keep what is said
-   * once.
+   * WHERE THE LEGEND ALREADY NAMES THIS SERIES, the name at the end of the line is said twice and yields to whatever it
+   * collides with. The test is by NAME, not "a legend exists": a legend that names some series and not others must not take a
+   * line's only name. Upright there is no legend (the column names stand down the right margin), so every name stays.
    */
   const nameBox = { x: lx, y: nameY ?? 0, w: lw, h: nameFs * 1.4 };
   if (nameFs <= 0 || nameY == null || legendNamesItAndSomethingIsInTheWay(nodes, shown, nameBox)) return;
@@ -655,14 +471,12 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
   const { anchors, nodes } = ov.result;
   const color = seriesColor(style, plan.cols.length + li, s.color);
   const toY = ov.toYs[li];
-  // A marker series is this same overlay minus the connecting segments: the
-  // values are per-category facts (a benchmark, a target, a consensus), and a
-  // line between them would claim they interpolate. The mark is a little
-  // larger, since it has no line to carry it.
+  // A marker series is this overlay minus the connecting segments: its values are per-category facts (a benchmark, a target),
+  // and a line between them would claim they interpolate. Its mark is larger, having no line to carry it.
   const markersOnly = s.type === "marker";
   const neighbourFs = neighbourFontSizes(ov, s, li);
-  // A line adds a segment, a marker and a label per category (~12,000 nodes for one 4096-category series), so
-  // the node budget is asked here and again once per category below, not once per series.
+  // A line adds a segment, a marker and a label per category, so the node budget is asked here and once per category below,
+  // not once per series.
   checkNodeBudget(nodes.length, nodes);
   /** Point for a value at a category, in the base chart's orientation. */
   const pointAt = (q: number, c: number) => (H ? { x: q, y: anchors.categoryX[c] } : { x: anchors.categoryX[c], y: q });
@@ -703,9 +517,7 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
         strokeWidth: 1,
         name: `combo-marker-${li}-${c}`,
       });
-    // `pointFs` is 0 when the row is too thin to carry a legible label, which
-    // is the same "no room" answer the label placers give elsewhere — drawn
-    // anyway it would be a zero-size font, which OOXML rejects.
+    // `pointFs` is 0 when the row is too thin for a legible label, and a zero-size font is rejected by OOXML.
     const label = comboPointLabel(ov, li, c, v, pt, r, neighbourFs);
     if (label) {
       inkOverFill(label, fills, style.background);
