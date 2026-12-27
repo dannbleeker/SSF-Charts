@@ -1674,12 +1674,10 @@ function sizeLegendNodes(
   // The `Size` row is its own metric too — see the color legend above for why
   // `suffix`/`forceSign` are left behind. This key read "600 €m" / "300 €m"
   // for a headcount, and "+600" / "+300" under `forceSign`.
-  const sizeFmt = resolveFormat(
-    pts.map((p) => Math.abs(p.size ?? 0)),
-    chartWideFormat(cfg.numberFormat),
-  );
   const refMax = niceTicks(0, maxSize, 3).pop()!;
   const refs = [refMax, refMax / 2];
+  // From the two rings, not from the sizes: half of 15 is 7.5, which whole sizes would print as "8".
+  const sizeFmt = resolveAxisFormat(refs, chartWideFormat(cfg.numberFormat));
   // A size legend needs room for its widest NUMBER, not just its circles. The
   // label box is `r * 2` centred on a reference circle, and a small circle
   // carries a number far wider than itself — so on a narrow plot the text

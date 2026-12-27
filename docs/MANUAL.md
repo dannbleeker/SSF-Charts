@@ -432,7 +432,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 ### Gantt
 
 `Start`/`End` values (numbers or dates) become bars; `Milestone` circles;
-`After` (1-based row number) draws dependency arrows; `Today` a dashed red
+`After` (1-based row number, not of a section header) draws dependency arrows; `Today` a dashed red
 line; `Holiday` shades dates; `Bracket <label>` spans an annotation.
 Category cells support `Activity | Owner | Remark` columns, a leading `>`
 for indenting, and section-header rows (no Start/End). Calendar timelines
@@ -636,7 +636,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   or one of two close together at the top of the chart, has its number on the line itself, which it breaks. A fixed value
   shows the decimals you typed, up to three (more where a very small one needs them to show a digit), unless you set the
   decimals. The mean is
-  of the categories that have data (of a box plot's or a violin's medians, not of all its observations): an empty cell is left out of it, not averaged
+  of one number per category that has data: a stacked column's or area's total, the tallest bar of a cluster, the first
+  line's value, a waterfall's running level, a candlestick's close, a box plot's or violin's median: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
   against.
@@ -657,7 +658,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   entries, so `1,500` there is two lines, at 1 and at 500 (and `50,100` is two
   lines, not fifty thousand one hundred). Type `1500`, or separate with a
   semicolon, to mean one line at fifteen hundred. A number with only one
-  reading (`0,5`, `1.25`, `1.234,5`) is read the same in any locale.
+  reading (`0,5`, `1.25`, `1.234,5`) is read the same in any locale in the axis boxes.
   A locale that groups other than by threes is read in its own grouping: with *Labels*
   set to en-IN or hi-IN, `1,00,000` is one lakh (100000), where in any other locale it is
   refused as not a number. That reading applies to the Axis scale and Axis break boxes only: in the

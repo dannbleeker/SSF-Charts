@@ -195,6 +195,22 @@ describe("critical-path Gantt", () => {
     expect(red).toEqual(["bar-2", "bar-3", "bar-4"]);
   });
 
+  it("does not start at a section header, which has no date to wait for", () => {
+    const nodes = buildChart({
+      ...cfg,
+      data: {
+        categories: ["Phase 1", "Design", "Build", "Test", "Roll-out"],
+        series: [
+          { name: "Start", values: [null, 1, 10, 20, 12] },
+          { name: "End", values: [null, 10, 20, 30, 40] },
+          { name: "After", values: [null, null, 2, 3, 1] },
+        ],
+      },
+    }).nodes;
+    const red = nodes.flatMap((n) => (n.kind === "rect" && /^bar-/.test(n.name ?? "") && n.stroke ? [n.name] : []));
+    expect(red).toEqual(["bar-1", "bar-2", "bar-3"]);
+  });
+
   it("draws the critical dependency arrows thicker and red", () => {
     const critHead = s.nodes.find((n) => n.name === "dep-head-2")!; // Build ← Design edge
     const branchHead = s.nodes.find((n) => n.name === "dep-head-3")!; // Copywriting ← Research edge

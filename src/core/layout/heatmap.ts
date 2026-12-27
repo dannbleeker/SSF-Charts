@@ -345,7 +345,8 @@ function cellNodes(
         y: plot.y + ri * ch,
         w: rowLabelW - 4,
         h: ch,
-        text: s.name,
+        // Cut to its own box: the tree of a clustered heatmap stands left of it.
+        text: clipToWidth(s.name, rowFs, rowLabelW - 4),
         fontSize: rowFs,
         color: style.text,
         align: "right",
@@ -667,7 +668,7 @@ function dendrogramNodes(
 ): SceneNode[] {
   const { plot, ch, dendroW } = grid;
   const nodes: SceneNode[] = [];
-  const maxH = cl.maxH || 1;
+  const { maxH } = cl;
   const pos = new Map<number, number>();
   cl.order.forEach((leaf, idx) => pos.set(leaf, idx));
   const leafX = dendroW - 3;
@@ -730,10 +731,14 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // draw a dendrogram in a left gutter. Needs ≥3 rows and ≥2 columns, and is
   // skipped above MAX_CLUSTER_ROWS.
   const clusterOn = !!opts.cluster && nRows >= 3 && nCols >= 2 && nRows <= MAX_CLUSTER_ROWS;
-  const cl = clusterOn ? clusterRows(data.series.map((s) => data.categories.map((_, c) => s.values[c] ?? null))) : null;
+  const tree = clusterOn
+    ? clusterRows(data.series.map((s) => data.categories.map((_, c) => s.values[c] ?? null)))
+    : null;
+  // Rows that are all alike have nothing to group: they stay as they were given, with no tree beside them.
+  const cl = tree?.maxH ? tree : null;
   const rows = cl ? cl.order.map((i) => data.series[i]) : data.series;
 
-  const grid = heatGrid(cfg, style, decor, rows, scale.fmt, clusterOn);
+  const grid = heatGrid(cfg, style, decor, rows, scale.fmt, !!cl);
   const { plot, cw } = grid;
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
@@ -842,8 +847,6 @@ function clusterRows(vecs: (number | null)[][]): { order: number[]; root: Cluste
     }
   };
   walk(clusters[0]);
-  // Rows that are all alike have nothing to group: they stay as they were given.
-  if (!maxH) order.sort((a, b) => a - b);
   return { order, root: clusters[0], maxH };
 }
 
@@ -980,7 +983,9 @@ function calendarLayout(
   const nWeeks = weekOf(maxDay) + 1;
 
   const titleH = titleHeight(cfg, style);
-  const wdLabelW = fs * 2.2;
+  // A font too large for the width leaves the weekdays out, so that the days keep some of it.
+  const wdLabelW = Math.min(fs * 2.2, cfg.width * 0.3);
+  const wdFits = wdLabelW === fs * 2.2;
   const monthH = fs * 1.4;
   const legendH = fs * 2.2;
   const gridX = wdLabelW;
@@ -1005,7 +1010,7 @@ function calendarLayout(
   const lastsOn = (r: number) => gridY + (r + 0.5) * cell + fs * 0.45 <= cfg.height;
   const wdStep = [2, 4, 6].find((k) => k * cell >= fs * 0.8 * 1.15) ?? 7;
   for (let r = 0; r < 7; r++) {
-    if (r % wdStep === 0 && wdStep < 7 && lastsOn(r)) {
+    if (wdFits && r % wdStep === 0 && wdStep < 7 && lastsOn(r)) {
       nodes.push({
         kind: "text",
         x: 0,

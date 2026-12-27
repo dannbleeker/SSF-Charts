@@ -223,6 +223,22 @@ describe("a heatmap's column totals fit their columns", () => {
 });
 
 describe("heatmap calendar layout", () => {
+  it("draws its days at a large font on a narrow chart, without the weekdays", () => {
+    const categories = Array.from({ length: 60 }, (_, i) =>
+      new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+    );
+    const { nodes } = buildChart({
+      kind: "heatmap",
+      width: 60,
+      height: 300,
+      style: { fontSize: 32 },
+      heatmap: { calendar: true },
+      data: { categories, series: [{ name: "s", values: categories.map((_, i) => i % 9) }] },
+    });
+    const cells = nodes.flatMap((n) => (n.kind === "rect" && n.name?.startsWith("cell-") ? [n] : []));
+    expect(cells).toHaveLength(60);
+    expect(cells.every((n) => n.w > 0 && n.h > 0 && n.x + n.w <= 60)).toBe(true);
+  });
   const days = Array.from({ length: 21 }, (_, i) => {
     const d = new Date(Date.UTC(2025, 0, 6 + i));
     return d.toISOString().slice(0, 10);

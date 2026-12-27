@@ -178,3 +178,9 @@ describe("what the move may cost", () => {
     expect([named(120, 90, 10), named(160, 120, 14), named(200, 150, 10), named(200, 150, 18)]).toEqual([3, 3, 7, 3]);
   });
 });
+
+it("the key's half ring keeps its half: 15 and 7.5, not 8", () => {
+  const nodes = buildChart(bubble([1, 2, 3], [3, 1, 2], [12, 5, 3])).nodes;
+  const key = nodes.flatMap((n) => (n.kind === "text" && n.name?.startsWith("size-legend-label") ? [+n.text] : []));
+  expect(key).toEqual([15, 7.5]);
+});

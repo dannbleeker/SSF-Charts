@@ -123,6 +123,7 @@ function holdChart(): HeldChart | null {
       nudges: heldNudges(),
       meta: JSON.stringify(state.seriesMeta),
       underDatamarks: state.axisUnderDatamarks,
+      tablePin: state.tablePin,
     };
   } catch {
     return null;
@@ -140,6 +141,7 @@ onRestoreChart((chart) => {
   // What the config cannot say: the series fields a Transpose parked (`carry`, `opening`) and the rest of `seriesMeta` as it stood.
   if (chart.meta) state.seriesMeta = JSON.parse(chart.meta) as typeof state.seriesMeta;
   if (chart.underDatamarks !== undefined) state.axisUnderDatamarks = chart.underDatamarks;
+  state.tablePin = chart.tablePin;
   restoreHeldNudges(chart.nudges);
 }, holdChart);
 

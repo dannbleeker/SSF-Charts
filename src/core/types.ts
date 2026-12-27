@@ -304,7 +304,7 @@ export interface Decorations {
     /** Anchor the arrow's start at valueLines[fromValueLine] instead of a column. */
     fromValueLine?: number;
   };
-  /** Value lines: at fixed values or at the mean of column totals. At most 256 entries are kept. */
+  /** Value lines: at fixed values or at the mean of the categories' values (what each kind counts as one is in the manual). At most 256 entries are kept. */
   valueLines?: ({ mode: "mean" } | { mode: "value"; value: number })[];
   /** @deprecated legacy single value line; normalized into valueLines. */
   valueLine?: { mode: "mean" } | { mode: "value"; value: number };

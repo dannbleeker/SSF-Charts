@@ -32,3 +32,30 @@ it("a Marimekko is described by the columns it draws", () => {
   expect(described({ kind: "mekko", data })).toContain("2 categories: a, c");
   expect(described({ kind: "mekko", data: { ...data, xExtent: [3, 0, null] } })).toContain("1 category: a");
 });
+
+it("a tile of mini bars shows the row the description names, not a blank one after it", () => {
+  const cfg = {
+    ...map(["TX", "CA", "TX"]),
+    map: "us",
+    tilemap: { glyph: "bars" },
+    data: {
+      categories: ["TX", "CA", "TX"],
+      series: [
+        { name: "Sales", values: [5, 3, null] },
+        { name: "Cost", values: [2, 1, null] },
+      ],
+    },
+  };
+  const bars = buildChart({ width: 480, height: 300, ...cfg } as ChartConfig).nodes.filter((n) =>
+    n.name?.startsWith("glyph-TX"),
+  );
+  expect(bars).toHaveLength(2);
+});
+
+it("a scatter is described by the points it draws, those with an X and a Y", () => {
+  const series = [
+    { name: "X", values: [1, 2, null] },
+    { name: "Y", values: [1, null, 3] },
+  ];
+  expect(described({ kind: "scatter", data: { categories: ["a", "b", "c"], series } })).toContain("1 category: a");
+});

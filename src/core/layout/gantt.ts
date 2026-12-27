@@ -292,13 +292,13 @@ function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
   };
 }
 
-/** The index of the activity row `c` waits on ("After" row, 1-based), or -1 when it names no usable row. */
-function predecessorOf(after: (number | null)[], nRows: number): (c: number) => number {
+/** The index of the activity row `c` waits on ("After" row, 1-based), or -1 when it names no usable row: a header has no date to wait for. */
+function predecessorOf({ after, isHeader }: GanttRows): (c: number) => number {
   return (c) => {
     const pred = after[c];
     if (pred == null) return -1;
     const p = Math.round(pred) - 1;
-    return p >= 0 && p < nRows && p !== c ? p : -1;
+    return p !== c && isHeader[p] === false ? p : -1;
   };
 }
 
@@ -1204,7 +1204,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const { data } = cfg;
   const fs = style.fontSize;
   const rows = readGanttRows(cfg, fs);
-  const predOf = predecessorOf(rows.after, data.categories.length);
+  const predOf = predecessorOf(rows);
   const critical = decor.criticalPath ? criticalActivities(rows, predOf) : new Set<number>();
 
   const geo = ganttGeometry(cfg, style, decor, rows);

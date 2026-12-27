@@ -798,6 +798,18 @@ function readNumericDate(m: RegExpExecArray, locale: string | undefined): number
 }
 
 /**
+ * A date spelled in digits alone, with the separators `parseDateToken` reads: a
+ * year in full first ("2026-01-15", "2026/01", "2026.01.15", "2026. 01. 15."), or three numbers
+ * ("15.01.2026", "01/15/26", "1/1/2026", "15 01 2026", "15. 1. 2026": the same separator twice, a space allowed after a dot; the last part is 2 or 4 digits, and exactly 4 when the separator is a space, so "10 20 30" is no date), or a month and a year in full
+ * ("01/2026"), and optionally a time of day and a UTC offset after it. Anything
+ * else made of digits and separators is a fraction, a ratio, a pair or a stray
+ * sign — "1/2", "1:100", "5 12", "45-" — and is not a date however leniently
+ * `Date.parse` reads it.
+ */
+const NUMERIC_DATE =
+  /^(?:\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{4}\. ?\d{1,2}\. ?\d{1,2}\.?|\d{4} \d{1,2} \d{1,2}|\d{1,2}(?:([-/.]) ?\d{1,2}\1 ?\d{2,4}|\s\d{1,2}\s\d{4})|\d{1,2}[-/.]\d{4})(?:,? \d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[+-]\d{2}:?\d{2})?)?$/;
+
+/**
  * Parse a calendar-date cell ("2026-01-15", "15.01.2026", "Jan 2026", …) into days
  * since the Unix epoch. Returns null for non-dates.
  *
@@ -827,6 +839,8 @@ export function parseDateToken(raw: string, locale?: string): number | null {
     const excelForm = (m.length === 2 && d.length === 2) || sp1 || sp2 || point;
     return excelForm ? parseDateToken(`${y}-${m}-${d}${time ? `T${time}${offset ?? ""}` : ""}`, locale) : null;
   }
+  // Without a letter in it, only the spellings of `NUMERIC_DATE`: a line chart of "1:100", "1:200" is not spaced by the years 100 and 200.
+  if (!/[a-z]/i.test(t) && !NUMERIC_DATE.test(t)) return null;
   // A weekday followed only by digits and marks ("Mon 1", "Mon-1", "Mon 1, 2", "Mon 100") is a label, which `Date.parse` would read as a day of
   // 2001. A weekday with a year-month-day after it is a date still ("Mon, 2026-01-15"), as is a three-number date (read below).
   if (
@@ -843,9 +857,6 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // finite garbage instant, so a perfectly ordinary "50%" cell became epoch day
   // -7305 AND flipped the whole chart into date mode.
   if (/%/.test(t)) return null;
-  // Numeric ranges ("3-5", "10–20") are category labels, not dates — Date.parse
-  // would otherwise misread them as partial ISO dates.
-  if (/^\d{1,3}\s*[-–]\s*\d{1,3}$/.test(t)) return null;
   // Three numbers round separators are read here, by `readNumericDate`, and never
   // handed to `Date.parse`: it has one order, month first, for every one of them.
   // The same shape inside a token that is not that shape whole ("03/01/2026 Mon")
