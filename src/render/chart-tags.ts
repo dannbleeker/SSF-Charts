@@ -1,6 +1,7 @@
 /**
  * The tag keys a drawn chart carries and the readers of them, plus the group name and the shape-kind predicates every reader shares.
  */
+import { MAX_CONFIG_LEVELS } from "../core/config-parts";
 import { loadedValue, tagValue, untrack } from "./office-proxy-read";
 import type { EditTarget } from "./render-types";
 
@@ -158,9 +159,6 @@ export const DEMO_SLOT_TAG = "POWERCHART_DEMO_SLOT";
  * with the pane: it reads as no config (not a chart) and is never parsed.
  */
 export const MAX_CONFIG_TAG_CHARS = 32 * 1024 * 1024;
-
-/** Levels of lists and objects inside one another in a chart's config; a real one has five or six. */
-export const MAX_CONFIG_LEVELS = 32;
 
 /** Does JSON text nest deeper than any chart does? Asked of the text: parsing 32 MiB of brackets takes over ten seconds. */
 function nestedTooDeep(json: string): boolean {

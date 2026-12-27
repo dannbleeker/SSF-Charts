@@ -600,7 +600,7 @@ export function addNode(
        * comment here got wrong in a way that mattered.
        *
        * It said an ungated host "stays axis-aligned", as though the only loss
-       * were the angle. `arrowheadBox` (src/core/geometry.ts:67) computes the
+       * were the angle. `arrowheadBox` (src/core/geometry.ts) computes the
        * box FROM the rotation — `bx = x - (s/2)*sin(rad)` — so the tip lands on
        * the target only ONCE ROTATED. Skip the rotation and the offset is still
        * applied: the triangle points up AND sits displaced by `size` in two

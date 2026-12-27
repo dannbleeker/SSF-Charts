@@ -365,7 +365,7 @@ export const KNOWN_DIVERGENCES = {
  * `scenario starting` as a run too. It read 11 of 11 where the truth is 11 of
  * 22. Denominators are the trap this archive keeps paying for and this table
  * walked into it. On the gate's own population — 424 rounds, collapsed ones
- * dropped at `rounds-gate.mjs:420`, which is what makes the totals 107 and 114:
+ * dropped at `rounds-gate.mjs`, which is what makes the totals 107 and 114:
  *
  *     a big chart on a slide of its own        stop a run mid-draw
  *     09-03   22 runs  11 deaths   500         09-01    3 runs  0 deaths    0

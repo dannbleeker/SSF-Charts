@@ -1,10 +1,9 @@
 import { MAX_CATEGORIES } from "../core/chart";
 import { MAX_COLOUR_CHARS } from "../core/color";
-import { plainParts } from "../core/config-parts";
+import { plainParts, tooDeep } from "../core/config-parts";
 import { clipDeckText } from "../core/deck-text";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
-import { MAX_CONFIG_LEVELS } from "../render/chart-tags";
 import { hasStyleKeys, repairStoredStyle } from "./style-check";
 
 /**
@@ -20,17 +19,6 @@ export interface ShapeRefusal {
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-
-/**
- * Is the config nested deeper than any chart is? A field no one reads, a hundred thousand lists inside one another, is 200 KB and
- * loads, and then no `JSON.stringify` can write the chart: Insert and the exports ended in "Maximum call stack size exceeded". A
- * deck's chart is asked before it is parsed (`configTagValue`).
- */
-export function tooDeep(value: unknown, levels = MAX_CONFIG_LEVELS): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  if (levels === 0) return true;
-  return (Array.isArray(value) ? value : Object.values(value)).some((v: unknown) => tooDeep(v, levels - 1));
-}
 
 /**
  * Why `one` is not a chart the pane can read, or null when it is. `parsed` is what was pasted (a list is refused when

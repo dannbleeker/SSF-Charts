@@ -1785,7 +1785,7 @@ export function fatalScenarios(crashes) {
       // closing someone else's would credit the death to whatever ran last
       // rather than to what was running.
       //
-      // ALL THREE SPELLINGS, AND ONE OF THEM SHOUTS. `selftest.ts:3962` emits
+      // ALL THREE SPELLINGS, AND ONE OF THEM SHOUTS. `selftest.ts` emits
       // `scenario skipped`, `scenario passed` or `scenario FAILED` — the last
       // one capitalised so a failure is legible in a wall of trace. The first
       // version of this line matched `passed|failed`, case-sensitively, which

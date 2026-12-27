@@ -1,6 +1,20 @@
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import type { ChartConfig } from "./types";
 
+/** Levels of lists and objects inside one another in a chart's config; a real one has five or six. */
+export const MAX_CONFIG_LEVELS = 32;
+
+/**
+ * Is the config nested deeper than any chart is? A field no one reads, a hundred thousand lists inside one another, is 200 KB and
+ * loads, and then no `JSON.stringify` can write the chart: Insert and the exports ended in "Maximum call stack size exceeded". A
+ * deck's chart is asked before it is parsed (`configTagValue`).
+ */
+export function tooDeep(value: unknown, levels = MAX_CONFIG_LEVELS): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  if (levels === 0) return true;
+  return (Array.isArray(value) ? value : Object.values(value)).some((v: unknown) => tooDeep(v, levels - 1));
+}
+
 /** More fields than any part of a chart's settings has (the most is about 40). */
 const MAX_FIELDS = 200;
 

@@ -5446,7 +5446,7 @@ describe("the scenario that killed the host", () => {
    * carries verdicts, and a killed scenario has none.
    */
   /**
-   * THE SPELLINGS ARE COPIED FROM `selftest.ts:3962`, NOT INVENTED HERE, and
+   * THE SPELLINGS ARE COPIED FROM `selftest.ts`, NOT INVENTED HERE, and
    * that line is the whole reason these helpers carry a comment.
    *
    * `failed` used to read `scenario failed`, lowercase. The host has never

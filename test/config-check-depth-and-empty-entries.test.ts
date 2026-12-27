@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChartConfig } from "../src/core/types";
-import { shapeRefusal, tooDeep, withSafeStyle } from "../src/taskpane/config-check";
+import { tooDeep } from "../src/core/config-parts";
+import { shapeRefusal, withSafeStyle } from "../src/taskpane/config-check";
 
 const chart = (more: object = {}) =>
   ({
