@@ -511,7 +511,7 @@ export function noDataFill(background: string): string {
 
 /**
  * Sequential scale: 12% tint of the CANVAS (kept off the bare canvas so a low
- * value never reads as "no data") → the full color.
+ * value never reads as "no data"; `from` sets another) → the full color.
  *
  * The empty end is the background, not a hardcoded white: on a dark slide a
  * near-white low cell is the BRIGHTEST mark on the chart, so the scale reads
@@ -523,8 +523,9 @@ export function sequentialScale(
   max: number,
   color: string,
   background = "#ffffff",
+  from = 0.12,
 ): (v: number) => string {
-  const lo = lerpColor(canvasOf(background), color, 0.12);
+  const lo = lerpColor(canvasOf(background), color, from);
   const span = max - min || 1;
   return (v) => lerpColor(lo, color, (v - min) / span);
 }

@@ -31,7 +31,7 @@ import { checkClaims } from "./claims.mjs";
 import { join } from "path";
 import { readDeck, faultsIn } from "./verify-deck.mjs";
 import { isMain } from "./is-main.mjs";
-import { oneLine, readArgs } from "./cli-args.mjs";
+import { oneLine, parseOneLine, readArgs } from "./cli-args.mjs";
 /**
  * THE POOLED READERS, which used to live here — see `round-pools.mjs`'s header.
  *
@@ -4116,9 +4116,9 @@ if (invokedDirectly) {
   }
   let log;
   try {
-    log = JSON.parse(readFileSync(logPath, "utf8"));
+    log = parseOneLine(readFileSync(logPath, "utf8"));
   } catch (err) {
-    console.error(`could not read the run: ${err.message}`);
+    console.error(`could not read the run: ${oneLine(err.message)}`);
     process.exit(2);
   }
   // Every round given, for the pooled view. Unreadable ones are skipped rather
@@ -4127,7 +4127,7 @@ if (invokedDirectly) {
   const pooled = logPaths
     .map((p) => {
       try {
-        const parsed = JSON.parse(readFileSync(p, "utf8"));
+        const parsed = parseOneLine(readFileSync(p, "utf8"));
         // WHICH ROUND THIS IS, from the filename, because nothing inside the
         // file says. `dormantInstruments` counts silence in rounds and cannot do
         // it from a build stamp shared by a whole pair. Attached here rather
@@ -4147,12 +4147,12 @@ if (invokedDirectly) {
   if (crash && !deckPath) {
     const ran = crash.finishedAt ? "finished" : "NEVER REPORTED FINISHING";
     console.log(
-      `\n  CRASHED RUN "${oneLine(String(crash.label))}" — ${ran}` +
+      `\n  CRASHED RUN "${crash.label}" — ${ran}` +
         `\n  build ${crash.build} · ${crash.host}` +
         `\n  started ${crash.startedAt}${crash.dropped ? ` · ${crash.dropped} earlier step(s) dropped` : ""}` +
         `\n  ${crash.steps.length} step(s), OLDEST FIRST — the last line is where it stopped\n`,
     );
-    for (const line of crash.steps) console.log(`    ${oneLine(String(line))}`);
+    for (const line of crash.steps) console.log(`    ${line}`);
     // What the run CONCLUDED, as opposed to what it narrated.
     //
     // A crashed round's steps say a scenario started; they never said what it
@@ -4241,7 +4241,7 @@ if (invokedDirectly) {
   try {
     deck = await readDeck(deckPath);
   } catch (err) {
-    console.error(`could not read the run: ${err.message}`);
+    console.error(`could not read the run: ${oneLine(err.message)}`);
     process.exit(2);
   }
   // A run joins the deck by its `items`: a log with none (no `runs` list, no `items`) has nothing to compare, and used to

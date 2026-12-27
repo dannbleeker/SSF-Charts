@@ -1,5 +1,14 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { LINE_PITCH, extraLinesHeight, labelLines, lineCount, maxLineCount, textWidth, type SceneNode } from "../scene";
+import {
+  LINE_PITCH,
+  extraLinesHeight,
+  labelLines,
+  lineCount,
+  maxLineCount,
+  textWidth,
+  type SceneNode,
+  TextNode,
+} from "../scene";
 import { clipToWidth } from "../elements";
 import { niceTicks, axisTickLabel, segmentLabel, formatNumber, parseDateToken, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
@@ -551,11 +560,13 @@ export function valueScale(
   return { min, max, ticks, toY, breakBand };
 }
 
+/** How far the break's two lines rise and fall from its band's edges. */
+const BREAK_SKEW = 2.5;
+
 /** Slanted-band break marker drawn across the plot (over the columns). */
 export function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartStyle, canvasW?: number): SceneNode[] {
   if (!scale.breakBand) return [];
   const { yLow, yHigh } = scale.breakBand;
-  const skew = 2.5;
   // The zigzag OVERHANGS the plot on purpose — that is the convention that says
   // the axis is cut — but the overhang is a fixed 4 points and the plot's own
   // left edge is only a few points in on a small chart, so the mark was drawn
@@ -593,9 +604,9 @@ export function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartSt
     {
       kind: "line",
       x1: frame.x - left,
-      y1: yLow + skew,
+      y1: yLow + BREAK_SKEW,
       x2: frame.x + frame.w + right,
-      y2: yLow - skew,
+      y2: yLow - BREAK_SKEW,
       stroke: style.mutedText,
       strokeWidth: 1,
       name: "axis-break-lo",
@@ -603,14 +614,26 @@ export function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartSt
     {
       kind: "line",
       x1: frame.x - left,
-      y1: yHigh + skew,
+      y1: yHigh + BREAK_SKEW,
       x2: frame.x + frame.w + right,
-      y2: yHigh - skew,
+      y2: yHigh - BREAK_SKEW,
       stroke: style.mutedText,
       strokeWidth: 1,
       name: "axis-break-hi",
     },
   ];
+}
+
+/** Moves a column's total that the lines of the cut from `yHigh` to `yLow` strike to the middle of it, or over it. */
+function clearOfCut(t: TextNode, yHigh: number, yLow: number): void {
+  const ink = t.fontSize * 0.4;
+  const line = Math.min(t.h, t.fontSize * 1.25) / 2;
+  const cy = t.valign === "top" ? t.y + line : t.valign === "bottom" ? t.y + t.h - line : t.y + t.h / 2;
+  const strikes = (y: number) => Math.abs(cy - y) < ink + BREAK_SKEW;
+  if (!strikes(yHigh) && !strikes(yLow)) return;
+  const inside = (yLow - yHigh) / 2 >= ink + BREAK_SKEW;
+  const to = inside ? (yHigh + yLow) / 2 : yHigh - BREAK_SKEW - ink - 1;
+  if (to - ink >= 0) t.y += to - cy;
 }
 
 /**
@@ -623,8 +646,9 @@ export function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartSt
  * invisible. Text is drawn last instead (the draw order the section had, minus
  * the marks that came after a label), and a segment label that would still
  * stand in the cut, or half in it, is moved into the larger visible part of its own bar.
- * A label with no bar of its own to move into (a total over a short column) is
- * only redrawn on top, which is enough to read it.
+ * One that part has no height for is dropped, as in any bar too short for it. A
+ * column's total has no bar to move into: struck by the cut's lines, it goes to
+ * the middle of the cut, or over it where the cut is too low to hold it.
  */
 export function placeBreakMarker(
   nodes: SceneNode[],
@@ -640,7 +664,9 @@ export function placeBreakMarker(
   const section = nodes.splice(from);
   const marks = section.filter((n) => n.kind !== "text");
   const texts = section.filter((n) => n.kind === "text");
+  const dropped = new Set<SceneNode>();
   for (const t of texts) {
+    if (t.kind === "text" && /^total-\d/.test(t.name ?? "")) clearOfCut(t, yHigh, yLow);
     if (t.kind !== "text" || !t.name?.startsWith("label-")) continue;
     const cy = t.y + t.h / 2;
     const half = (t.text.split("\n").length * t.fontSize) / 2;
@@ -660,11 +686,15 @@ export function placeBreakMarker(
     const below = { lo: Math.max(yLow, bar.y), hi: bar.y + bar.h };
     const part = above.hi - above.lo >= below.hi - below.lo ? above : below;
     if (part.hi - part.lo <= 0) continue;
+    if (part.hi - part.lo < half * 1.8) dropped.add(t);
     t.y = (part.lo + part.hi) / 2 - t.h / 2;
   }
   pushAll(nodes, marks);
   pushAll(nodes, marker);
-  pushAll(nodes, texts);
+  pushAll(
+    nodes,
+    texts.filter((t) => !dropped.has(t)),
+  );
 }
 
 export interface FrameReservations {

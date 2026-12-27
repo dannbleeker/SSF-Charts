@@ -294,8 +294,9 @@ const labelText = (v: unknown): string =>
 /** `capText` for a free-text field: an object or a list is no text and is dropped, rather than drawn as "[object Object]". */
 const textField = (v: unknown): unknown => (v !== null && typeof v === "object" ? undefined : capText(v));
 
-/** The hatches a series can have; the name is written into every mark of the series. */
 const SCENARIOS: ReadonlySet<unknown> = new Set<Series["scenario"]>(["AC", "PY", "PL", "BU", "FC"]);
+
+/** The hatches a series can have; the name is written into every mark of the series. */
 const PATTERNS: ReadonlySet<unknown> = new Set<Series["pattern"]>(["diagonal", "crosshatch", "dots", "horizontal"]);
 
 function normalizeData(raw: ChartData, locale?: string): ChartData {

@@ -102,8 +102,14 @@ function topLevel(xml) {
   return out.filter((e) => !/^<p:(nvGrpSpPr|grpSpPr)[\s>]/.test(e));
 }
 
-/** Longer than any chart's settings: a hundred million brackets take most of a minute to parse. */
-const MAX_CONFIG = 8 * 1024 * 1024;
+/** The longest settings the pane reads (`MAX_CONFIG_TAG_CHARS`): a hundred million brackets take most of a minute to parse. */
+const MAX_TAG = 32 * 1024 * 1024;
+
+/** What a tag's value says as JSON. Throws for one no pane wrote. */
+function parseTag(text) {
+  if (text.length > MAX_TAG) throw new Error("longer than any chart's settings");
+  return JSON.parse(text);
+}
 
 /** What one tag part holds: its slot and its config as far as it has them, and whether it names an origin. */
 function readTagPart(tx) {
@@ -112,7 +118,7 @@ function readTagPart(tx) {
   const slot = valueOf(SLOT_TAG);
   if (slot !== undefined) {
     try {
-      read.slot = JSON.parse(unescapeAttr(slot));
+      read.slot = parseTag(unescapeAttr(slot));
     } catch {
       read.slot = { malformed: slot };
     }
@@ -121,7 +127,7 @@ function readTagPart(tx) {
   if (config !== undefined) {
     read.raw = unescapeAttr(config);
     try {
-      read.malformed = read.raw.length > MAX_CONFIG || JSON.parse(read.raw)?.malformed === true;
+      read.malformed = parseTag(read.raw)?.malformed === true;
     } catch {
       read.malformed = true;
     }

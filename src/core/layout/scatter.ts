@@ -29,7 +29,8 @@ import { nodeObstacles, pickKeyCorner, type KeyCircle, type KeyFootprint, type K
 import { lineMeetsBox } from "./line-labels";
 import { spreadAlongAxis } from "../spread";
 import { PALETTE, paletteColor } from "../style";
-import { lerpColor, sequentialScale, zoneFill } from "../color";
+import { flatOver, lerpColor, sequentialScale, zoneFill } from "../color";
+import { bandInk } from "../decor";
 import {
   printsOnTitle,
   titleInkBottom,
@@ -451,7 +452,8 @@ function bandNodes(
             h: Math.abs(clampY(band.to) - clampY(band.from)),
           };
     if (r.w <= 0 || r.h <= 0) return;
-    out.push({ kind: "rect", ...r, fill: band.color ?? zoneFill(style.background, "#f2f1ec"), name: `band-${i}` });
+    const fill = band.color ?? zoneFill(style.background, "#f2f1ec");
+    out.push({ kind: "rect", ...r, fill, name: `band-${i}` });
     if (band.label) {
       names.push({
         kind: "text",
@@ -461,7 +463,7 @@ function bandNodes(
         h: fs * 1.3,
         text: band.label,
         fontSize: fs * 0.9,
-        color: style.mutedText,
+        color: bandInk(style, flatOver(fill, style.background)),
         align: "left",
         valign: "top",
         name: `band-label-${i}`,
@@ -946,7 +948,8 @@ function pointEncoding(cfg: ChartConfig, pts: readonly ScatterPoint[]): PointEnc
       ? {
           min: minOf(colorNums),
           max: maxOf(colorNums),
-          of: sequentialScale(minOf(colorNums), maxOf(colorNums), (cfg.style?.palette ?? PALETTE)[0]),
+          // From a tint a small dot can be seen in: a map's palest tile has its neighbours round it, a dot only the slide.
+          of: sequentialScale(minOf(colorNums), maxOf(colorNums), (cfg.style?.palette ?? PALETTE)[0], undefined, 0.45),
         }
       : null;
   return { markers, markerFor, colorScale };
@@ -1249,16 +1252,20 @@ function polyTrendNodes(
   const names: Record<number, string> = { 2: "quadratic", 3: "cubic", 4: "quartic" };
   // Same locale as the linear caption above, for the same reason.
   const label = `R² = ${formatNumber(fit.r2, { decimals: 2, locale: cfg.numberFormat?.locale })} · ${names[fit.degree] ?? `deg ${fit.degree}`}`;
+  const w = textWidth(label, fs * 0.9) + 4;
+  const h = fs * 1.3;
+  // In the first corner of the plot the curve leaves free, the upper right one before the others.
+  const corners = [plot.y + 2, plot.y + plot.h - h - 2].flatMap((y) =>
+    [plot.x + plot.w - w, plot.x + 4].map((x) => ({ x, y, w, h })),
+  );
+  const box = corners.find((c) => !out.some((n) => n.kind === "line" && lineMeetsBox(n, c))) ?? corners[0];
   out.push({
     kind: "text",
-    x: plot.x + plot.w - textWidth(label, fs * 0.9) - 4,
-    y: plot.y + 2,
-    w: textWidth(label, fs * 0.9) + 4,
-    h: fs * 1.3,
+    ...box,
     text: label,
     fontSize: fs * 0.9,
     color: style.negative,
-    align: "right",
+    align: box.x < plot.x + 5 ? "left" : "right",
     valign: "top",
     name: "trend-stats",
   });
@@ -1323,10 +1330,8 @@ function colorLegendNodes(
   const barW = COLOR_BAR_W;
   const cell = barW / steps;
   const bx = frame.plot.x;
-  // The min/max labels hang BELOW the gradient bar, so with a top gutter the
-  // legend has to sit a little higher or they land on the marginal bars.
-  // Only when the gutter exists, so no existing output moves.
-  const by = frame.legendTop - fs * (frame.mTop > 0 ? 1.75 : 1.35);
+  // The min/max labels hang BELOW the gradient bar, and end over the plot's top edge or its marginal bars.
+  const by = frame.legendTop - fs * 1.75;
   for (let i = 0; i < steps; i++) {
     const t = (i + 0.5) / steps;
     out.push({

@@ -34,9 +34,8 @@ dead end, and the reason is that the search is cheap and the payoff has been dis
 - The settled re-read retry (`REREAD_RETRY_MS`) came from the office-js tracker, not from a round —
   and from an issue this repo had **already read and dismissed** as "upstream has nothing,
   `sleep(2000)` only". The dismissal was fair when written and wrong by the time the failure had been
-  isolated to a freshly materialised slide, which is exactly what that workaround addresses. See
-  [[feedback_revisit_dismissed_upstream_issues]] — when the diagnosis narrows, re-read what you
-  dismissed.
+  isolated to a freshly materialised slide, which is exactly what that workaround addresses. When the diagnosis
+  narrows, re-read what you dismissed.
 - Searching the shape-id mismatch found no upstream twin at all, and that is a result too: it says
   the finding is ours to characterise, and it surfaced Microsoft's own shape-BINDING documentation
   twice unprompted — the documented answer to "hold a durable handle to a shape you created", which

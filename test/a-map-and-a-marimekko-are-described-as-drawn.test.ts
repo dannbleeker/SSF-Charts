@@ -1,0 +1,29 @@
+import { expect, it } from "vitest";
+import { buildChart } from "../src/core/chart";
+import { tilemapRepeated } from "../src/core/layout/tilemap-layouts";
+import type { ChartConfig } from "../src/core/types";
+
+const described = (cfg: object) => buildChart({ width: 480, height: 300, ...cfg } as ChartConfig).desc;
+const map = (categories: string[]) => ({
+  kind: "tilemap",
+  data: { categories, series: [{ name: "Sales", values: categories.map((_, i) => i + 1) }] },
+});
+
+/** The description counted regions the map has no tile for, and a region given twice as two. */
+it("a tile map is described by the tiles it draws", () => {
+  expect(described(map(["CA", "TX", "NY", "FL", "WA", "OR", "NV", "AZ", "UT", "Denmark"]))).toContain("9 categories");
+  const twice = map(["CA", "TX", "ca"]);
+  expect(described(twice)).toContain("2 categories");
+  expect(tilemapRepeated(twice as ChartConfig)).toEqual(["CA"]);
+  expect(tilemapRepeated(map(["CA", "TX"]) as ChartConfig)).toEqual([]);
+});
+
+it("a Marimekko is described by the columns it draws", () => {
+  const series = [
+    { name: "L", values: [1, 0, 3] },
+    { name: "R", values: [3, 0, 5] },
+  ];
+  const data = { categories: ["a", "b", "c"], series };
+  expect(described({ kind: "mekko", data })).toContain("2 categories: a, c");
+  expect(described({ kind: "mekko", data: { ...data, xExtent: [3, 0, null] } })).toContain("1 category: a");
+});

@@ -175,20 +175,23 @@ describe("a crash report from outside", () => {
     const file = join(dir, "crash.json");
     const crash = {
       label: `x${esc}[2J`,
-      build: "b",
-      host: "h",
+      build: "b\r\n  a build of its own",
+      host: "h \\n\n  a host of its own",
       startedAt: "s",
+      findings: [{ key: "k\n  a key of its own", value: { ok: false, detail: "d\u000a  a detail of its own" } }],
       steps: [`step ${esc}]0;x`, 5, "a\n  a line of its own"],
       finishedAt: null,
     };
     writeFileSync(file, JSON.stringify({ kind: "ssf-charts-crash-log", ...crash }));
     const read = spawnSync(process.execPath, ["scripts/triage.mjs", file], { encoding: "utf8" });
-    writeFileSync(file, `${esc}[2J no report`);
+    writeFileSync(file, `${esc}\n  no report`);
     const refused = spawnSync(process.execPath, ["scripts/triage.mjs", file], { encoding: "utf8" });
     rmSync(dir, { recursive: true });
     expect(read.stdout).toContain("\\u001b[2J");
     expect(read.stdout).toContain("a\\n  a line of its own");
-    expect(refused.stderr).toContain("\\u001b[2J");
+    expect(read.stdout).toContain("h \\n\\n  a host");
+    expect(read.stdout).not.toMatch(/^ *a \w+ of its own/m);
+    expect(refused.stderr).toContain("\\u001b\\n  no");
     expect(read.stdout + read.stderr + refused.stdout + refused.stderr).not.toContain(esc);
   }, 60_000);
 });

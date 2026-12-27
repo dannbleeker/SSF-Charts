@@ -658,6 +658,7 @@ export const EN = {
   "Could not read this deck's style — leaving yours in place. Try again.":
     "Could not read this deck's style — leaving yours in place. Try again.",
   "Could not render: {error}": "Could not render: {error}",
+  "More than one row for {which}: the last value is drawn.": "More than one row for {which}: the last value is drawn.",
   "1 category matches no tile of the map and is not drawn: {which}.":
     "1 category matches no tile of the map and is not drawn: {which}.",
   "{n} categories match no tile of the map and are not drawn: {which}.":

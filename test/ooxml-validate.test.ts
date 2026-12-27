@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, writeFileSync, mkdtempSync } from "fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "os";
 import { join } from "path";
 import JSZip from "jszip";
@@ -69,6 +70,17 @@ describe("the OOXML schema gate", () => {
     const { unexpected } = await findings(bad);
     expect(unexpected.length).toBeGreaterThan(0);
     expect(unexpected.map((e) => e.id).join(" ")).toMatch(/RelationshipId/i);
+  }, 60_000);
+
+  it("prints a finding's text on its own line", async () => {
+    const bad = await corrupt(async (zip) => {
+      const name = "ppt/slides/slide1.xml";
+      const xml = await zip.file(name)!.async("string");
+      zip.file(name, xml.replace(/<p:cNvPr id="[^"]*"/, '<p:cNvPr id="1&#10;  FORGED: schema-valid"'));
+    });
+    const { stderr } = spawnSync(process.execPath, ["scripts/validate-ooxml.mjs", bad], { encoding: "utf8" });
+    expect(stderr).toContain("FORGED");
+    expect(stderr).not.toMatch(/^ *FORGED/m);
   }, 60_000);
 
   it("catches malformed XML in a slide part", async () => {

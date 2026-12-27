@@ -911,7 +911,7 @@ function clampPair(
  * white the fill calls for. On a dark canvas the mirrored band tint is a mid
  * grey the muted ink only just clears.
  */
-function bandInk(style: ChartStyle, fill: string): string {
+export function bandInk(style: ChartStyle, fill: string): string {
   for (const c of [style.mutedText, style.text]) if (contrastRatio(c, fill) >= 3) return c;
   return contrastInk(fill);
 }

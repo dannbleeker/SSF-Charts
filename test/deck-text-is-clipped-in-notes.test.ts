@@ -13,6 +13,12 @@ describe("text a deck holds is clipped before a note repeats it", () => {
     expect(out.endsWith("…")).toBe(true);
   });
 
+  it("puts it on one line, and lets it turn no text after it round", () => {
+    expect(clipDeckText("Sales\r\n\u202e2026\u2029Total")).toBe("Sales 2026 Total");
+    // The marks an Arabic title carries for itself stay.
+    expect(clipDeckText("\u0645\u200f 9%")).toBe("\u0645\u200f 9%");
+  });
+
   it("never cuts a surrogate pair in half", () => {
     const text = "a".repeat(78) + "😀" + "b".repeat(10); // the pair sits across the cut
     const out = clipDeckText(text);

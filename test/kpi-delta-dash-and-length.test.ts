@@ -11,11 +11,13 @@ const tile = (delta: string) => {
 /** A minus typed as a dash read as no change: no arrow, and grey. */
 it("a dash before a number is a minus", () => {
   const minus = tile("-3,1 %");
-  for (const delta of ["–3,1 %", "—3,1 %", "– 3,1 %", "–€3m"]) {
+  for (const delta of ["–3,1 %", "—3,1 %", "–  3,1 %", "–€3m", "-DKK 3m", "€-3", "－3", "(3,1 %)", "↓ 3 %", "▾ 3 %"]) {
     expect(tile(delta).arrow, delta).toEqual(minus.arrow);
     expect(tile(delta).text.color, delta).toBe(minus.text.color);
   }
-  for (const delta of ["–", "— vs 2024"]) expect(tile(delta).arrow, delta).toBeUndefined();
+  for (const delta of ["↑ 3 %", "▴ 3 %", "＋3", "$+3"]) expect(tile(delta).arrow, delta).toEqual(tile("+3").arrow);
+  for (const delta of ["-", "- n/a", "–", "— vs 2024", "— Q3 vs Q2", "(new)"])
+    expect(tile(delta).arrow, delta).toBeUndefined();
 });
 
 /** The number shrank to fit its tile and the change below it was cut. */

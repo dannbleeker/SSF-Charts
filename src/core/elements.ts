@@ -207,10 +207,14 @@ export interface KpiTileOptions {
   goodIsUp?: boolean;
 }
 
-/** Which way a change goes, by its first mark. An en or em dash is a minus where a number follows. */
+/** A minus or a dash and then its number, with at most a currency between or before them: "-3", "– 3", "-DKK 3m", "€-3". */
+const FALL = /^\p{Sc}?[-−‒-―﹣－]\s{0,3}(?:\p{Sc}\s?|(?:[A-Z]{3}|kr\.?)\s)?[.,]?\d/u;
+
+/** Which way a change goes, by the mark it starts with. "(3)" is an accountant's -3; a dash with no number after it is no change. */
 function directionOf(delta: string): "up" | "down" | "flat" {
-  if (/^\s*(?:[-−▼]|[–—]\s?\S{0,3}\d)/.test(delta)) return "down";
-  return /^\s*[+▲]/.test(delta) ? "up" : "flat";
+  const text = delta.trim();
+  if (/^[▼▾↓]/.test(text) || FALL.test(text) || /^\(\p{Sc}?\d[^()]*\)$/u.test(text)) return "down";
+  return /^(?:[▲▴↑]|\p{Sc}?[+＋])/u.test(text) ? "up" : "flat";
 }
 
 /** The largest bold size from `from` down to about `floor` at which `text` fits `room`. */
@@ -310,7 +314,7 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
       dx += size * 2 + 4;
     }
     // Strip a leading arrow glyph — the arrowhead node already shows it.
-    const text = delta.replace(/^\s*[▲▼]\s*/, "");
+    const text = delta.replace(/^\s*[▲▼▴▾↑↓]\s*/, "");
     const deltaFs = boldFit(text, width - dx - pad, labelFs, 8, 0.5);
     nodes.push({
       kind: "text",

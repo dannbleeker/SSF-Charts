@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -346,17 +346,18 @@ describe("a hostile deck costs time in proportion to its size", () => {
     );
 });
 
-it("does not parse a config longer than any chart's", async () => {
-  const file = await mutate(await deck(), "ppt/tags/tag1.xml", (xml) =>
-    xml.replace(
-      /name="POWERCHART_CONFIG" val="[^"]*"/,
-      () => 'name="POWERCHART_CONFIG" val="' + "[".repeat(40_000_000) + '"',
-    ),
-  );
-  const from = performance.now();
+it("does not parse a tag longer than any chart's", async () => {
+  let file = await deck();
+  for (const name of ["POWERCHART_CONFIG", "POWERCHART_DEMO_SLOT"])
+    file = await mutateWhere(file, new RegExp(name), (xml) =>
+      xml.replace(new RegExp(`name="${name}" val="[^"]*"`), () => `name="${name}" val="${"[".repeat(40_000_000)}"`),
+    );
+  const parse = vi.spyOn(JSON, "parse");
   const { rows } = await readDeckBytes(file);
+  const longest = Math.max(...parse.mock.calls.map(([text]) => String(text).length));
+  parse.mockRestore();
   expect(rows[0].configMalformed).toBe(true);
-  expect(performance.now() - from).toBeLessThan(6000);
+  expect(longest).toBeLessThan(40_000_000);
 }, 120_000);
 
 describe("a slide written to hold the auditor up", () => {

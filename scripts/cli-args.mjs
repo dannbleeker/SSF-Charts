@@ -57,7 +57,7 @@ export function readInput(path, read) {
   try {
     return read(path);
   } catch (err) {
-    console.error(`could not read ${path}: ${err.message}`);
+    console.error(`could not read ${path}: ${oneLine(err.message)}`);
     process.exit(2);
   }
 }
@@ -78,6 +78,14 @@ export const plain = (text) =>
 /** `plain`, on one line: what a file gives as a name cannot start a line of its own and pass for one of the script's. */
 export const oneLine = (text) =>
   plain(text).replace(/[\r\n\t]/g, (c) => ({ "\r": "\\r", "\n": "\\n", "\t": "\\t" })[c]);
+
+/** `JSON.parse` of a file whose texts are printed: a line break in one of them is read as the two characters it is written with. */
+export const parseOneLine = (json) =>
+  JSON.parse(
+    json.replace(/\\(?:u000([ad])|[^])/gi, (m, code) =>
+      m === "\\n" || m === "\\r" ? `\\${m}` : code ? (code.toLowerCase() === "a" ? "\\\\n" : "\\\\r") : m,
+    ),
+  );
 
 /** Everything the script prints from here on goes through `plain`: a deck, a crash report or a run log is not ours. */
 function printPlain() {

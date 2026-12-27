@@ -691,7 +691,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   A column's `%` is the share of its positive total; where a category holds several stacks side by side, of the segment's own stack.
   Label content is read by the column kinds, line, combo, Marimekko, pie,
   doughnut, scatter, bubble, **waterfall** (`%` is the share of the opening
-  bar; a step keeps its own sign where that bar is a loss), **butterfly** (`%` is the share of the row over both flanks) and
+  bar; each label keeps its own sign where that bar is a loss), **butterfly** (`%` is the share of the row over both flanks) and
   **funnel** (`%` is the share of the first stage); area, Gantt, box plot,
   radar, heat map, tile map, cascade, waffle, treemap, sunburst, violin and
   candlestick have no per-cell value label to rewrite and ignore it, and the
@@ -1092,7 +1092,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 - **Process flow** — chevron step bar with a highlighted step. It holds at most 12 steps (past that
   the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out.
 - **KPI tile** — big number + delta arrow + caption; the arrow takes
-  semantic colours from the delta's sign (`+`, `-` or a dash before the number), and **↓ good** flips them for
+  semantic colours from the delta's sign (`+`, a minus or a dash before the number, or an arrow; a lone `-` is no change), and **↓ good** flips them for
   metrics where falling is better (costs, churn).
 - **Table from datasheet** — rule-based table (lines top/header/bottom only,
   never side borders, a gap every 5 rows, optional bold **Total row**).
