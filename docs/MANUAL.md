@@ -98,7 +98,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    Otherwise it is
    placed clear of whatever is already on the slide — **beside** it or
    **below** it, whichever leaves the bigger chart, scaled down to fit the
-   space left if it will not go at full size. The pane says which it did.
+   space left if it will not go at full size. Where neither has room it goes over what is
+   there, made small enough to stay on the slide. The pane says which it did.
    Elements (Harvey ball, checkbox, process flow, KPI tile, table) are placed
    the same way, so two inserts never land on exactly the same spot; they keep
    their own size (a long table is made to fit the slide first) and are never poured into a placeholder. An element is never scaled
@@ -251,7 +252,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
 | Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale (`butterfly.split` stacks more of them on each side); a negative value is a bar of its size on its own side, labelled with its sign |
-| Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p (the note goes where no point, line or name is, if there is such a spot; a point's name keeps off the trend and the partition lines in the same way, and never stands over a quadrant's name), or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark or point's name covers (the top corner it has, the zone's other top corner, then its bottom corners) |
+| Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p (the note goes where no point, line or name is, if there is such a spot; a point's name keeps off the trend and the partition lines in the same way, and never stands over a quadrant's name), or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic; its R² stands in the first corner of the plot the curve and the points leave free); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark or point's name covers (the top corner it has, the zone's other top corner, then its bottom corners) |
 | Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is); a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
 | Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
@@ -259,7 +260,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up; a blank cell has no point, and the outline goes straight past it |
 | Heatmap | value matrices | series = rows, categories = columns, one global colour scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
-| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). Of a region listed twice the last number counts. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
+| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). Of a region listed twice the last number counts, and the pane says which. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes |
 | Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
@@ -644,7 +645,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   the order can differ from one category to the next; the legend and series names
   stay in datasheet order.
 - **Axis scale** min/max pinning and **Axis break** (compresses an
-  out-of-scale range, clearly marked). The numbers typed into these two and into
+  out-of-scale range, clearly marked; a column's total stands clear of the break's
+  lines, and a label a bar has no height for beside the break is left out). The numbers typed into these two and into
   the Value line box (a comma list, `50, 100`) are read in the *Labels* locale:
   with a decimal-comma locale (da-DK, de-DE, fr-FR) `3.000` is three thousand
   and the Value line list is separated by semicolons (`1,5; 2,5`); in en-US
@@ -708,7 +710,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   row order with a direction trail (Gapminder-style path over time).
 - **Continuous colour** (`Color` row): colours scatter/bubble points on a
   sequential ramp by a numeric value, with a gradient legend — a third
-  variable beyond X/Y (and Size).
+  variable beyond X/Y (and Size). The ramp starts at a tint that still shows on
+  the slide, a light or a dark one.
 - **Smoothed lines** (`decorations.smooth`): draws line charts as smooth curves instead
   of straight segments.
 - **Waterfall spacers** (`waterfall.spacerIndices`): blank grouping gaps that split a
@@ -1090,7 +1093,8 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 - **Harvey ball** — fraction-filled circle; a Fill slider sets how much is filled, and the ball is always 24pt.
 - **Checkbox** — ✓ / ✗ / − status marks.
 - **Process flow** — chevron step bar with a highlighted step. It holds at most 12 steps (past that
-  the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out.
+  the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out,
+  or have their names cut short.
 - **KPI tile** — big number + delta arrow + caption; the arrow takes
   semantic colours from the delta's sign (`+`, a minus or a dash before the number, or an arrow; a lone `-` is no change), and **↓ good** flips them for
   metrics where falling is better (costs, churn).

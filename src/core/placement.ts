@@ -236,8 +236,9 @@ function placeAtFreeSpot(
  * are overwhelmingly meant to be read side by side.
  *
  * Falls back to `fallback` — the caller's cascade — when neither direction has
- * room. That case genuinely has nowhere good to go, and a visible overlap the
- * user can drag beats a chart parked off the slide where they cannot find it.
+ * room, scaled down where it would hang off the slide there. That case genuinely
+ * has nowhere good to go, and a visible overlap the user can drag beats a chart
+ * parked off the slide where they cannot find it.
  */
 export function placeChart(
   occupied: Rect[],
@@ -269,5 +270,13 @@ export function placeChart(
   if (best) return best;
   const free = opts.fullSize ? placeAtFreeSpot(occupied, size, origin, slide) : null;
   if (free) return free;
-  return { ...fallback, ...size, shrunk: false, moved: "cascade" };
+  // Never wider or taller than the slide has room for there, however flat that leaves it: what hangs off the slide cannot be read at all.
+  const scale = Math.min(
+    1,
+    (slide.width - MARGIN - fallback.left) / size.width,
+    (slide.height - MARGIN - fallback.top) / size.height,
+  );
+  if (opts.fullSize || !(scale > 0 && scale < 1)) return { ...fallback, ...size, shrunk: false, moved: "cascade" };
+  const [width, height] = [Math.round(size.width * scale), Math.round(size.height * scale)];
+  return { ...fallback, width, height, shrunk: true, moved: "cascade" };
 }

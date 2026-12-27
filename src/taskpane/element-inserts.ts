@@ -14,7 +14,7 @@ import { pictureForUndrawableMarks } from "./chart-picture";
 import { $ } from "./dom";
 import { insertLeftSentences, looseSaid } from "./failed-draw";
 import { pluralKey, t, tn } from "./i18n";
-import { checkScene, flowScene, flowStepsLeftOut, harveyScene, kpiScene } from "./elements-ui";
+import { checkScene, flowNamesCut, flowScene, flowStepsLeftOut, harveyScene, kpiScene } from "./elements-ui";
 import { tableCells } from "./pane-state";
 import { maxOf } from "../core/agg";
 import { MAX_PART_IDS } from "../render/chart-tags";
@@ -63,6 +63,43 @@ function tableCellsCut(scene: Scene): number {
 const noRoomSentence = (what: string) =>
   t("No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.", { what });
 
+/** What of the typed element is not on the slide, or not whole: a green "Done." over it would hide that. */
+function shortSentences(short: {
+  flowLeftOut: number;
+  namesCut: number;
+  cellsCut: number;
+  tooTall: boolean;
+}): string[] {
+  const { flowLeftOut, namesCut, cellsCut } = short;
+  return [
+    flowLeftOut &&
+      tn(
+        flowLeftOut,
+        "Inserted the first {max} steps — 1 more was left out, as a process flow holds at most {max}.",
+        "Inserted the first {max} steps — {n} more were left out, as a process flow holds at most {max}.",
+        { max: PROCESS_FLOW_MAX_STEPS, n: flowLeftOut },
+      ),
+    namesCut &&
+      tn(
+        namesCut,
+        "1 step's name is cut short. Shorten it, or use fewer steps.",
+        "{n} steps' names are cut short. Shorten them, or use fewer steps.",
+        { n: namesCut },
+      ),
+    cellsCut &&
+      tn(
+        cellsCut,
+        "1 cell of the table is cut short or blank: its column is too narrow. Shorten the text, remove columns, or transpose the sheet.",
+        "{n} cells of the table are cut short or blank: their columns are too narrow. Shorten the text, remove columns, or transpose the sheet.",
+        { n: cellsCut },
+      ),
+    short.tooTall &&
+      t(
+        "The table is taller than the slide, so its last rows are off it. Remove rows, or split the table over two slides.",
+      ),
+  ].filter((said) => typeof said === "string");
+}
+
 /** The empty-box sentence names the steps box; the placement note names what was placed, the process flow. */
 const FLOW_BOX = "process flow steps box";
 
@@ -100,6 +137,7 @@ export function wireElementInserts(guard: Guard): void {
         const built = scene({ width: slide.width - 2 * SLIDE_MARGIN, height: slide.height - 2 * SLIDE_MARGIN });
         // Counted before the insert: the box can be edited while it runs.
         const flowLeftOut = id === "flow-insert" ? flowStepsLeftOut() : 0;
+        const namesCut = id === "flow-insert" ? flowNamesCut(built) : 0;
         const cellsCut = table ? tableCellsCut(built) : 0;
         /**
          * A SCENE WITH NO NODES DRAWS NOTHING, and so does one whose every text is blank: a KPI
@@ -162,7 +200,6 @@ export function wireElementInserts(guard: Guard): void {
         // ON TOP OF WHAT IS THERE is said, because "Done." over an element that landed on a chart reads as a placement that worked.
         // Only when the slide was read: a host that would not describe it gets the cascade for want of anything better, and "no free
         // room" would be a claim about a slide nobody saw.
-        const tooTall = built.height > slide.height;
         const over =
           occupied?.length && at.moved === "cascade"
             ? noRoomSentence(what === FLOW_BOX ? "process flow" : what)
@@ -172,31 +209,10 @@ export function wireElementInserts(guard: Guard): void {
         const leftOver = inserted ?? takeUnnamedInsertLeft();
         const leftSaid = [...insertLeftSentences(leftOver, pictureRefused), ...looseSaid(leftOver)];
         // The rescue's warning says a picture went in: only when one did.
-        // Steps past the cap are not drawn, and a green "Done." over a shorter flow than was typed would hide that.
-        const cutSaid = flowLeftOut
-          ? tn(
-              flowLeftOut,
-              "Inserted the first {max} steps — 1 more was left out, as a process flow holds at most {max}.",
-              "Inserted the first {max} steps — {n} more were left out, as a process flow holds at most {max}.",
-              { max: PROCESS_FLOW_MAX_STEPS, n: flowLeftOut },
-            )
-          : cellsCut
-            ? tn(
-                cellsCut,
-                "1 cell of the table is cut short or blank: its column is too narrow. Shorten the text, remove columns, or transpose the sheet.",
-                "{n} cells of the table are cut short or blank: their columns are too narrow. Shorten the text, remove columns, or transpose the sheet.",
-                { n: cellsCut },
-              )
-            : "";
-        const tallSaid = tooTall
-          ? t(
-              "The table is taller than the slide, so its last rows are off it. Remove rows, or split the table over two slides.",
-            )
-          : "";
-        const said = [undrawable && !pictureRefused ? undrawable.warn : "", ...leftSaid, cutSaid, tallSaid].filter(
-          Boolean,
-        );
-        const status = leftSaid.length || cutSaid || tallSaid || (undrawable && !undrawable.png) ? "err" : "ok";
+        const shortSaid = shortSentences({ flowLeftOut, namesCut, cellsCut, tooTall: built.height > slide.height });
+        const warn = undrawable && !pictureRefused ? undrawable.warn : "";
+        const said = [warn, ...leftSaid, ...shortSaid].filter(Boolean);
+        const status = leftSaid.length || shortSaid.length || (undrawable && !undrawable.png) ? "err" : "ok";
         if (said.length) note(said.join(" "), status);
         if (over) {
           if (said.length) appendToNote(over, status);

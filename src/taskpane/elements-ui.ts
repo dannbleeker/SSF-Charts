@@ -52,6 +52,13 @@ function boundFlowHighlight(): void {
   ($("flow-highlight") as HTMLInputElement).max = String(Math.min(flowSteps().length, PROCESS_FLOW_MAX_STEPS));
 }
 
+/** How many of the drawn steps have their name cut short: `scene` is the flow as built from the box. */
+export function flowNamesCut(scene: Scene): number {
+  const steps = flowSteps();
+  return scene.nodes.filter((n) => n.kind === "text" && n.text !== steps[Number(n.name?.slice("step-label-".length))])
+    .length;
+}
+
 /** How many steps the process-flow box holds past the cap (they are left out of the drawing). */
 export function flowStepsLeftOut(): number {
   return Math.max(0, flowSteps().length - PROCESS_FLOW_MAX_STEPS);
