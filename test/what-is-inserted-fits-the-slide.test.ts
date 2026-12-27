@@ -71,7 +71,7 @@ it.each([
   "a chart of %i x %i on a full slide is said to stand over what is there",
   async (width, height, said) => {
     const slide = makeSlide("s1");
-  slide.created.push(makeShape("GeometricShape", "Rectangle", { left: 0, top: 0, width: 960, height: 540 }));
+    slide.created.push(makeShape("GeometricShape", "Rectangle", { left: 0, top: 0, width: 960, height: 540 }));
     const ctx = installHost([slide], []) as any;
     ctx.presentation.setSelectedSlides(["s1"]);
     await bootPane();
