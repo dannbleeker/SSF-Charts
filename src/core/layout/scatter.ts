@@ -1831,8 +1831,8 @@ function settledSizeKey(keyAt: (corner?: number) => SizeKey, labelsWith: (key: S
 /**
  * The size key, the quadrants' names and the points' labels, each clear of the others. A quadrant's name goes to a corner of its
  * zone the labels and the key leave free; where there is none, a point's label keeps off it. Where the key's numbers still stand
- * on a name, the key goes to its other corners, the clearest first, and is left out where every one has a name in it: the name
- * was typed.
+ * on a name, the key goes to its other corners, the clearest first, and is left out where every one has a name in it, which was
+ * typed, or takes a label from a point.
  */
 function settleKeyAndNames(
   first: SizeKey,
@@ -1856,9 +1856,13 @@ function settleKeyAndNames(
     return labelsAround(key, true);
   };
   const none: SizeKey = { nodes: [], boxes: [], picked: 0, corners: [] };
-  for (const key of [first, ...first.corners.filter((c) => c !== first.picked).map(keyIn), none]) {
-    const labels = labelsWith(key);
-    if (!onName(numbersOf(key))) return { key, labels };
+  const labels = labelsWith(first);
+  if (!onName(numbersOf(first))) return { key: first, labels };
+  const most = labelsWith(none).length;
+  for (const corner of first.corners.filter((c) => c !== first.picked)) {
+    const key = keyIn(corner);
+    const around = labelsWith(key);
+    if (around.length >= most && !onName(numbersOf(key))) return { key, labels: around };
   }
   return { key: none, labels: labelsWith(none) };
 }

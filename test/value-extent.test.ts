@@ -995,3 +995,40 @@ describe("smooth and fillBetween, sideways", () => {
     }
   });
 });
+
+describe("small multiples share the scale their panels are drawn on", () => {
+  const cfg = (kind: string, extra = {}): ChartConfig =>
+    ({
+      kind,
+      width: 480,
+      height: 300,
+      multiples: {},
+      data: {
+        categories: ["A", "B", "C"],
+        series: [
+          { name: "One", values: [40, 50, 60] },
+          { name: "Two", values: [30, 40, 50] },
+          { name: "Three", values: [20, 30, 40] },
+        ],
+      },
+      ...extra,
+    }) as ChartConfig;
+
+  it("reaches the tallest panel, not the stack of them all", () => {
+    for (const kind of ["stacked", "area", "clustered", "line"])
+      expect([kind, valueExtent(cfg(kind))]).toEqual([kind, { min: 0, max: 60 }]);
+    // Panels come before a Pareto, as they do in the drawing.
+    expect(valueExtent(cfg("stacked", { pareto: true }))).toEqual({ min: 0, max: 60 });
+  });
+
+  it("has none for a radar's panels, and the whole chart's where there is no grid", () => {
+    expect(valueExtent(cfg("radar"))).toBeNull();
+    expect(valueExtent(cfg("stacked", { multiples: undefined }))?.max).toBe(150);
+  });
+
+  it("covers what a panel's Error and Target rows draw", () => {
+    const c = cfg("stacked");
+    c.data.series.push({ name: "Target", values: [90, 10, 10] });
+    expect(valueExtent(c)?.max).toBe(90);
+  });
+});

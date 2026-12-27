@@ -1445,12 +1445,23 @@ function panelNumberFormat(cfg: ChartConfig, dataSeries: ChartConfig["data"]["se
   return { ...cfg.numberFormat, autoFrom: maxOf(seen.map(Math.abs), 0) };
 }
 
-/**
- * Small multiples: one single-series panel per data series, titled by the
- * series name, laid out in a grid and pinned to one shared value scale so
- * panels compare honestly. Null when the config doesn't call for it.
- */
-function buildMultiples(rawCfg: ChartConfig): Scene | null {
+/** A small-multiples chart taken apart: its rows, and the grid its panels stand in. */
+interface PanelGrid {
+  /** The whole chart, its categories sorted. */
+  cfg: ChartConfig;
+  style: ChartStyle;
+  dataSeries: ChartConfig["data"]["series"];
+  /** The Error, Target and Band rows, which every panel carries. */
+  carried: ChartConfig["data"]["series"];
+  cols: number;
+  gap: number;
+  titleH: number;
+  panelW: number;
+  panelH: number;
+}
+
+/** The grid of a chart that is drawn as small multiples; null when the config doesn't call for it or it has no room. */
+function panelGrid(rawCfg: ChartConfig): PanelGrid | null {
   const multiples = rawCfg.multiples;
   if (!multiples || !MULTIPLES_KINDS.includes(rawCfg.kind)) return null;
   // Sort categories ONCE, ranked across the full data, so every panel shares one
@@ -1466,7 +1477,6 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   if (dataSeries.length < 2) return null;
 
   const style: ChartStyle = resolveStyle(cfg.style);
-  const fs = style.fontSize;
   const n = dataSeries.length;
   // WHOLE columns. A fraction survived `Math.max`/`Math.min` untouched and went
   // into `si % cols`, so columns 2.5 on five series put THREE 186pt panels in
@@ -1477,7 +1487,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   const rows = Math.ceil(n / cols);
   const gap = 10;
   const titleH = titleHeight(cfg, style);
-  const footH = cfg.footnote ? fs * 1.3 : 0;
+  const footH = cfg.footnote ? style.fontSize * 1.3 : 0;
   const panelW = (cfg.width - gap * (cols - 1)) / cols;
   const panelH = (cfg.height - titleH - footH - gap * (rows - 1)) / rows;
   /**
@@ -1510,9 +1520,14 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
    * is what this engine does with every other reservation it cannot pay for.
    */
   if (!(panelW > 0) || !(panelH > 0)) return null;
+  return { cfg, style, dataSeries, carried, cols, gap, titleH, panelW, panelH };
+}
 
+/** The chart each panel is, one per data series. */
+function panelConfigs(grid: PanelGrid): ChartConfig[] {
+  const { cfg, style, dataSeries, carried, panelW, panelH } = grid;
   const panelFormat = panelNumberFormat(cfg, dataSeries);
-  const panelCfg = (s: (typeof dataSeries)[number], si: number): ChartConfig => ({
+  return dataSeries.map((s, si) => ({
     ...cfg,
     multiples: undefined,
     categorySort: undefined, // already applied above, on the full data
@@ -1529,35 +1544,48 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     data: { ...cfg.data, series: [{ ...s, color: seriesColor(style, si, s.color) }, ...carried] },
     decorations: { ...cfg.decorations, seriesLabels: false },
     numberFormat: panelFormat,
-  });
+  }));
+}
 
-  // Per-panel extent that also covers the carried Error whiskers (base ± delta)
-  // and Target rows — `valueExtent` alone treats an error row as a standalone
-  // series, so a whisker or high target could render past the panel edge.
-  const panelExtent = (s: (typeof dataSeries)[number], si: number): ValueExtent | null => {
-    const pcfg = panelCfg(s, si);
-    const { cfg: baseCfg, errors, targets } = extractErrorRows(pcfg);
-    const base = valueExtent(baseCfg);
-    if (!base) return null;
-    let { min, max, logMin } = base;
-    const vals = baseCfg.data.series[0]?.values ?? [];
-    if (errors) {
-      vals.forEach((v, c) => {
-        if (v == null) return;
-        if (errors.plus[c] != null) max = Math.max(max, v + errors.plus[c]!);
-        if (errors.minus[c] != null) min = Math.min(min, v - errors.minus[c]!);
-      });
-    }
-    if (targets) {
-      for (const t of targets)
-        if (t != null) {
-          max = Math.max(max, t);
-          min = Math.min(min, t);
-          if (logMin !== undefined && t > 0) logMin = Math.min(logMin, decadeUnder(t));
-        }
-    }
-    return { min, max, logMin };
-  };
+/**
+ * Per-panel extent that also covers the carried Error whiskers (base ± delta)
+ * and Target rows — `valueExtent` alone treats an error row as a standalone
+ * series, so a whisker or high target could render past the panel edge.
+ */
+function panelExtent(panel: ChartConfig): ValueExtent | null {
+  const { cfg: baseCfg, errors, targets } = extractErrorRows(panel);
+  const base = valueExtent(baseCfg);
+  if (!base) return null;
+  let { min, max, logMin } = base;
+  const vals = baseCfg.data.series[0]?.values ?? [];
+  if (errors) {
+    vals.forEach((v, c) => {
+      if (v == null) return;
+      if (errors.plus[c] != null) max = Math.max(max, v + errors.plus[c]!);
+      if (errors.minus[c] != null) min = Math.min(min, v - errors.minus[c]!);
+    });
+  }
+  if (targets) {
+    for (const t of targets)
+      if (t != null) {
+        max = Math.max(max, t);
+        min = Math.min(min, t);
+        if (logMin !== undefined && t > 0) logMin = Math.min(logMin, decadeUnder(t));
+      }
+  }
+  return { min, max, logMin };
+}
+
+/**
+ * Small multiples: one single-series panel per data series, titled by the
+ * series name, laid out in a grid and pinned to one shared value scale so
+ * panels compare honestly. Null when the config doesn't call for it.
+ */
+function buildMultiples(rawCfg: ChartConfig): Scene | null {
+  const grid = panelGrid(rawCfg);
+  if (!grid) return null;
+  const { cfg, style, dataSeries, cols, gap, titleH, panelW, panelH } = grid;
+  const panels = panelConfigs(grid);
 
   // Shared scale across panels; radar (no valueExtent) pins the global data range.
   //
@@ -1571,7 +1599,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   // The panels with a logarithmic axis share its foot too, a decade each of them would take from its own lowest value.
   let logPanels: { min: number; max?: number } | undefined;
   if (!cfg.decorations?.sparkline && (scale?.min == null || scale?.max == null)) {
-    const exts = dataSeries.map((s, si) => panelExtent(s, si));
+    const exts = panels.map(panelExtent);
     // The fallback range (a radar has no `valueExtent`) is the data's own, not 0..max
     // floored at 1: that clamped any multiples radar of fractions onto a 0..1 web
     // (rings 0.5 / 1.0 for data of 0.2-0.4, against 20 / 40 for the same numbers
@@ -1597,10 +1625,9 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) pushAll(nodes, fitToCanvas([titleN]));
-  dataSeries.forEach((s, si) => {
+  panels.forEach((pcfg, si) => {
     // Built as a build that already holds the panels before it: one panel is a small part of a scene the
     // budget bounds as a whole (750 panels of a 100-series chart was 140,751 nodes before the render layer said no).
-    const pcfg = panelCfg(s, si);
     const own = logPanels && drawsLogAxis(pcfg) ? logPanels : scale;
     const panel = withNodesHeld(nodes.length, () => buildChart({ ...pcfg, scale: own }));
     const dx = (si % cols) * (panelW + gap);
@@ -2274,7 +2301,21 @@ export function valueExtent(cfg: ChartConfig): ValueExtent | null {
   // through `buildChart` and threw a TypeError here. `doSameScale` maps this
   // over the deck without a guard, so one such chart aborted the whole
   // Same-Scale operation and nothing was rescaled.
-  const extracted = extractErrorRows(sortCategories(applyPareto(applyGanttLanes(normalizeConfig(cfg)))));
+  const clean = normalizeConfig(cfg);
+  // Small multiples come first, as in `buildChart`: each panel draws one series, so the axis reaches the tallest of them and
+  // not the stack of them all. A radar's panels have no extent, and nor has the chart.
+  const grid = panelGrid(clean);
+  if (grid) {
+    const exts = panelConfigs(grid).map(panelExtent);
+    if (exts.some((e) => !e)) return null;
+    const feet = exts.map((e) => e!.logMin).filter((v): v is number => v !== undefined);
+    return {
+      min: minOf(exts.map((e) => e!.min)),
+      max: maxOf(exts.map((e) => e!.max)),
+      ...(feet.length ? { logMin: minOf(feet) } : {}),
+    };
+  }
+  const extracted = extractErrorRows(sortCategories(applyPareto(applyGanttLanes(clean))));
   return drawnExtent(collapseOther(extracted.cfg), extracted.errors, extracted.targets);
 }
 

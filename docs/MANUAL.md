@@ -565,7 +565,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   a pack of close lines is numbered under the pack, in the order of the lines; where the points of a line chart stand closer than a
   number is wide, a number steps under its point or over its neighbours where a clear spot is near, as does one at a dip
   that its own line would strike; a combo's numbers of close lines are kept
-  apart the same way, and one that no clear spot holds is left out),
+  apart the same way, one that no clear spot holds is left out, and one at a dip goes under its point where the place there is
+  clear),
   and one is left out only where it would stand outside
   the chart; in a very small frame, such as 120x90, they can still overlap), Series labels, Column totals, **Grand total** (one label at the top-right of
   a stacked/clustered column chart summing every category total — think-cell 14;
@@ -822,8 +823,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   touch for a histogram look; overlap (−100…100) sets how much clustered bars
   within a category overlap or gap.
 - **Same scale** (deck-wide or selection) re-renders charts on a common axis: stacked, clustered, line, area,
-  waterfall and box plot charts. Combo, Pareto, violin and candlestick charts have an axis but take no part, and the
-  note says how many kept their own scale.
+  waterfall and box plot charts. Combo, Pareto, radar, violin and candlestick charts have an axis but take no part, and the
+  note at the end says how many kept their own scale.
   The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set, so a
   score chart pinned at 100 stays at 100 beside a chart whose data reach only 80; when a maximum you set
   is what decided the axis, the note names that chart and says to clear its **Axis scale** max to let the

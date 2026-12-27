@@ -1748,7 +1748,7 @@ const PROBES: Probe[] = [
         //
         // Recorded in the detail rather than as a new answer: `unreadable` is
         // the right verdict for both — the id route through an aged slide handle
-        // does not work, which is what the three production sites need to know —
+        // does not work, which is what the production site (`deleteShapesById`) needs to know —
         // and splitting the ANSWER would break every comparison with the 217
         // rounds behind it.
         // WHETHER THE SLIDE STILL HOLDS ANYTHING, which is what separates the two
@@ -1762,8 +1762,8 @@ const PROBES: Probe[] = [
         // re-ask, in which case the id is stale and the fault is ours.
         //
         // A COUNT, not a lookup, so the question itself is untouched: the verdict
-        // still comes from `getItemOrNullObject(<id>)` exactly as the three
-        // production sites use it. `getItemAt` was once tried AS the question and
+        // still comes from `getItemOrNullObject(<id>)` exactly as the
+        // production site uses it. `getItemAt` was once tried AS the question and
         // reverted for making it answerable and worthless; using a count as
         // CONTEXT is the opposite move.
         //
@@ -1783,7 +1783,7 @@ const PROBES: Probe[] = [
         //
         // Present in the list and unresolvable by id: the host refuses a by-id
         // lookup for a shape sitting right there, which is the finding and what
-        // `deleteShapesById` and `setShapeSelection` need to know. Absent: the
+        // `deleteShapesById` needs to know. Absent: the
         // chart is genuinely gone and the record that named it is still stale,
         // which is ours to fix and not a fact about PowerPoint.
         //
@@ -3283,8 +3283,8 @@ const PROBES: Probe[] = [
      * the last cheap idea and the answer is worth as much — this project has
      * spent four rounds on a downstream fix that a probe would have refused.
      *
-     * DELIBERATELY NOT WIRED INTO PRODUCTION. `getItemAt` appears nowhere in
-     * `src/`, on purpose: an earlier attempt to reach a shape that way was
+     * DELIBERATELY NOT WIRED INTO PRODUCTION. `shapes.getItemAt` is nowhere in
+     * production, on purpose: an earlier attempt to reach a shape that way was
      * reverted for making a question answerable and worthless. This asks the
      * host without changing anything, which is the whole point of a probe.
      *
@@ -3563,7 +3563,7 @@ const PROBES: Probe[] = [
          * The probe was measuring proxy staleness, which is the mistake this
          * file's four contaminated 2026-08-04 answers were.
          *
-         * `named-preset-resolves`, two probes down, reads its shape without
+         * `named-preset-resolves`, the next probe down, reads its shape without
          * trouble because it ADDS, sets and loads inside ONE batch. Same shape
          * here. The `scratchShapes` call above is kept for the other half: a
          * host that refuses every add must answer `no-scratch-shape` — never
@@ -3574,7 +3574,7 @@ const PROBES: Probe[] = [
          * A CONTROL SHAPE, ADDED AND READ THE SAME WAY, AND NEVER ROTATED.
          *
          * Rounds 336-338 all answered `unreadable` — "width did not come back a
-         * number" — while `named-preset-resolves`, two probes down, reads a
+         * number" — while `named-preset-resolves`, the next probe down, reads a
          * width in exactly this shape of batch and gets 24x24 every time. So
          * the geometry read is not what this host refuses, and reporting the
          * refusal as one flat "unreadable" hid which of the two it was.
@@ -4545,7 +4545,7 @@ class ProbeRun {
         trace("probe", "no positional sweep — the deck does not support one safely", {
           deckAtStart,
           deckNow: deckAfter,
-          added: outstanding.length,
+          added,
         });
       }
     }

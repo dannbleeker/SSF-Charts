@@ -84,30 +84,11 @@ import {
 // never asked it.
 import {
   NEVER_ASKED as NOT_ASKED_ANSWERS,
-  RENAMED_ANSWERS,
+  todaysWord as inTodaysWords,
   UNINFORMATIVE_ANSWERS,
   rowsOf,
   samplesOf,
 } from "./host-baseline.mjs";
-
-/**
- * An archived answer in today's words.
- *
- * `NOT_ASKED_ANSWERS` and `UNINFORMATIVE_ANSWERS` name only today's spellings, so
- * a reader that bins a sheet's answers raw lets the pre-rename word through as a
- * real answer. `which-end-a-short-read-drops` said `all` and `none` in the 87
- * rounds before 2026-09-01 — `not-a-short-read` and `none-of-ours` now, both
- * uninformative — and `probeFlipsWithinBuild` listed it as a probe that flipped
- * within a build (builds 55630e7 and 557b10e) while `passPositionBias` split one
- * answer across four rows. r2-58 mapped the samples in `host-regimes` and said so
- * in its commit; these two readers of the same archive were not looked at (r3-46).
- *
- * Mapped on read and never written back: a captured sheet is evidence. A reader
- * that GROUPS or COMPARES answers goes through this; `judgePrediction` does not,
- * because it matches one staked pattern against rounds made after the stake, and
- * no prediction in `rounds/predictions.json` names a renamed question.
- */
-const inTodaysWords = (id, word) => RENAMED_ANSWERS[id]?.[word] ?? word;
 
 /**
  * Verdicts, worst first — the order they are printed and counted in.

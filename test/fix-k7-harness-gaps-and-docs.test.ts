@@ -36,6 +36,13 @@ const claim = (id: string): Claim => {
   return found;
 };
 
+describe("a claim over an answer sheet that is not a list", () => {
+  it("cannot say, and does not throw", () => {
+    const logs = [{ hostAnswers: { answers: "abc" } }, { hostAnswers: { answers: { a: 1 } } }, { hostAnswers: null }];
+    expect(claim("id-through-aged-slide-handle-reads").check(logs)).toMatchObject({ ok: null });
+  });
+});
+
 // ── r3-45 ────────────────────────────────────────────────────────────────────
 describe("a chart whose slide was not yet named is not 'freshly added, empty' (r3-45)", () => {
   /**

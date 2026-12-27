@@ -44,21 +44,21 @@ describe("Same scale on a selection with fewer than two value-axis charts", () =
   it("a column chart and a pie: says Same scale needs two charts with a value axis among the selected", async () => {
     selected(["stacked", "pie"]);
     const said = await pressSameScaleOnSelection();
-    expect(said).toBe("Same scale needs at least two value-axis charts among the selected.");
+    expect(said).toBe("Same scale needs at least two charts among the selected that can share an axis.");
     expect($("host-note").className).toContain("status-err");
   }, 60000);
 
-  it("a column chart and a combo: says the combo keeps its own scale", async () => {
-    selected(["stacked", "combo"]);
+  it("a column chart, a combo and a radar: says two keep their own scale", async () => {
+    selected(["stacked", "combo", "radar"]);
     expect(await pressSameScaleOnSelection()).toBe(
-      "Same scale needs at least two value-axis charts among the selected. 1 chart keeps its own scale: a combo, Pareto, violin or candlestick chart takes no part in Same scale.",
+      "Same scale needs at least two charts among the selected that can share an axis. 2 charts keep their own scale: combo, Pareto, radar, violin and candlestick charts take no part in Same scale.",
     );
   }, 60000);
 
   it("two pies say the same", async () => {
     selected(["pie", "doughnut"]);
     expect(await pressSameScaleOnSelection()).toBe(
-      "Same scale needs at least two value-axis charts among the selected.",
+      "Same scale needs at least two charts among the selected that can share an axis.",
     );
   }, 60000);
 });

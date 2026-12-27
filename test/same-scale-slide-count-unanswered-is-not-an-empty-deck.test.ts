@@ -23,7 +23,7 @@ describe("Same scale when the host does not say how many slides there are", () =
     $("same-scale").click();
     await sleep(800);
     const said = $("host-note").textContent ?? "";
-    expect(said).not.toMatch(/at least two value-axis charts/);
+    expect(said).not.toMatch(/at least two charts/);
     expect(said).toMatch(/would not say how many slides the deck has.*Try again; nothing was changed/);
   }, 30000);
 

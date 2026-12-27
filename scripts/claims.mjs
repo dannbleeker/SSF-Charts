@@ -28,6 +28,7 @@
 // `round-pools.mjs` imports nothing, so reading the report's own pooled counts
 // from here cannot make the cycle that `MIN_EVENTS` below is declared to avoid
 // (`triage.mjs` imports THIS file).
+import { rowsOf } from "./host-baseline.mjs";
 import { poolFreshVsEstablished, roundLabelOf, roundNumberOf } from "./round-pools.mjs";
 
 /** Every round's `updated only the shapes that changed` rows, flattened. */
@@ -597,7 +598,7 @@ export const CLAIMS = [
       // PowerPoint at all.
       const asked = [];
       for (const log of recent(logs)) {
-        const row = (log?.hostAnswers?.answers ?? []).find((r) => r?.id === "shape-resolve-held-slide-proxy");
+        const row = rowsOf(log?.hostAnswers?.answers).find((r) => r?.id === "shape-resolve-held-slide-proxy");
         const detail = String(row?.detail ?? "");
         if (!row || !/IS among the slide's/.test(detail)) continue;
         asked.push(row.answer);
