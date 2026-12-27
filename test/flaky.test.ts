@@ -1,3 +1,7 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a plain .mjs tool with no types.
 import { outcomes, disagreements, reportBody } from "../scripts/flaky.mjs";
@@ -56,6 +60,26 @@ describe("comparing repeated runs", () => {
     };
     expect(outcomes(twoFiles).size).toBe(2);
     expect(disagreements([outcomes(twoFiles), outcomes(twoFiles)])).toHaveLength(0);
+  });
+
+  it("does not call a run of no tests free of flakes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ssf-flaky-"));
+    const [empty, one] = ["empty", "one"].map((n) => join(dir, n + ".json"));
+    writeFileSync(empty, JSON.stringify({ testResults: [{ name: "/r/a.test.ts", assertionResults: [] }] }));
+    writeFileSync(
+      one,
+      JSON.stringify({
+        testResults: [
+          { name: "/r/a.test.ts", assertionResults: [{ ancestorTitles: [], title: "t", status: "passed" }] },
+        ],
+      }),
+    );
+    const run = (...files: string[]) =>
+      spawnSync(process.execPath, ["scripts/flaky.mjs", ...files], { encoding: "utf8" });
+    expect(run(empty, empty)).toMatchObject({ status: 2, stdout: "" });
+    // A file that did not load in one run only is the finding.
+    expect(run(empty, one)).toMatchObject({ status: 3 });
+    rmSync(dir, { recursive: true });
   });
 
   it("says so plainly when every run agreed", () => {

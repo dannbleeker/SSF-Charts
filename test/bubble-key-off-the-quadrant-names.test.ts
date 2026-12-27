@@ -38,3 +38,34 @@ it("the bubble size key takes a corner with no quadrant name in it", () => {
         expect(overlaps(tightBox(t), { x: r.cx - r.rx, y: r.cy - r.ry, w: 2 * r.rx, h: 2 * r.ry }), t.text).toBe(false);
   }
 });
+
+it("a quadrant's name leaves its corner for the size key where another corner is free", () => {
+  let seed = 11;
+  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let struck = 0;
+  for (let i = 0; i < 400; i++) {
+    const values = (scale: number) => Array.from({ length: 9 + (i % 40) }, () => Math.round(next() * scale));
+    const x = values(100);
+    const width = [240, 320, 480, 640][i % 4];
+    const { nodes } = buildChart({
+      kind: "bubble",
+      width,
+      height: Math.round(width * (0.5 + next() * 0.4)),
+      data: {
+        categories: x.map((_, c) => `P${c}`),
+        series: [
+          { name: "X", values: x },
+          { name: "Y", values: values(100) },
+          { name: "Size", values: values(100) },
+        ],
+      },
+      decorations: { quadrants: { x: 50, y: 50, labels: ["Stars", "Leaders", "Laggards", "Cash cows"] } },
+    } as ChartConfig);
+    const texts = (re: RegExp) =>
+      nodes.filter((n): n is TextNode => n.kind === "text" && re.test(n.name ?? "")).map(tightBox);
+    const names = texts(/^quadrant-label-/);
+    if (texts(/^size-legend-label-/).some((k) => names.some((n) => overlaps(k, n)))) struck++;
+  }
+  // 106 before. In the rest a bubble, a point's name or the key is in each corner of the zone.
+  expect(struck).toBeLessThanOrEqual(46);
+});

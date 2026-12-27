@@ -40,7 +40,7 @@
  */
 import { validateFile } from "@xarsh/ooxml-validator";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { oneLine, readArgs } from "./cli-args.mjs";
 
 /**
  * Findings that are known, understood, and deliberately not fixed.
@@ -88,7 +88,7 @@ async function main(argv) {
       // A file the validator cannot even open is the worst outcome, not an
       // excuse to pass: that is what PowerPoint's repair dialog looks like
       // from the outside. Exit 2, as verify-deck.mjs does for a file it cannot read.
-      console.error(`  ${file}: could not be read — ${err.message}`);
+      console.error(`  ${file}: could not be read — ${oneLine(err.message)}`);
       report.push({ file, unreadable: err.message });
       unreadable++;
       continue;
@@ -99,9 +99,9 @@ async function main(argv) {
       bad++;
       console.error(`\n  ${file}: ${found.unexpected.length} schema finding(s) that are not baselined`);
       for (const e of found.unexpected) {
-        console.error(`    ${e.errorType}  ${e.id}`);
-        console.error(`      at ${e.path} ${e.xPath ?? ""}`);
-        console.error(`      ${e.description}`);
+        console.error(oneLine(`    ${e.errorType}  ${e.id}`));
+        console.error(oneLine(`      at ${e.path} ${e.xPath ?? ""}`));
+        console.error(oneLine(`      ${e.description}`));
       }
     } else {
       // With --json the report alone goes to standard output, so it can be read by a program.

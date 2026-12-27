@@ -31,7 +31,7 @@ import { checkClaims } from "./claims.mjs";
 import { join } from "path";
 import { readDeck, faultsIn } from "./verify-deck.mjs";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { oneLine, parseOneLine, readArgs } from "./cli-args.mjs";
 /**
  * THE POOLED READERS, which used to live here — see `round-pools.mjs`'s header.
  *
@@ -338,7 +338,7 @@ export function knownBug(text) {
 }
 
 function pad(s, n) {
-  return String(s ?? "—")
+  return oneLine(String(s ?? "—"))
     .padEnd(n)
     .slice(0, n);
 }
@@ -346,7 +346,7 @@ function pad(s, n) {
 function report(deck, log, run, t, showAll) {
   const secs = ((run.totalMs ?? 0) / 1000).toFixed(1);
   console.log(
-    `\n  run ${t.run ?? "unknown"}${t.inferredRun ? " (INFERRED from the deck — the log carries no run id)" : ""}` +
+    `\n  run ${oneLine(String(t.run ?? "unknown"))}${t.inferredRun ? " (INFERRED from the deck — the log carries no run id)" : ""}` +
       `\n  build ${log.build ?? run.build ?? "?"} · ${log.host ?? run.host ?? "?"}` +
       `\n  path ${run.path ?? "?"} · ${secs}s\n`,
   );
@@ -373,7 +373,8 @@ function report(deck, log, run, t, showAll) {
       );
     if (!showAll) console.log(`  (agreeing slots hidden — pass --all to see all ${t.slots.length})`);
   }
-  for (const o of t.orphans) console.log(`  orphan slot ${o.slot} on slide(s) ${o.indexes.join(", ")}`);
+  for (const o of t.orphans)
+    console.log(`  orphan slot ${oneLine(String(o.slot))} on slide(s) ${o.indexes.join(", ")}`);
 
   reportTrace(run.trace);
 
@@ -1741,6 +1742,9 @@ function reportPartsListOutcome(logs) {
   );
 }
 
+/** The start of a crash step, where its markers are: past it a crash report can say anything, at any length. */
+const stepHead = (step) => String(step).slice(0, 2000);
+
 /**
  * Which scenario was in flight when the host died — the FOURTH OUTCOME CLASS.
  *
@@ -1783,7 +1787,7 @@ export function fatalScenarios(crashes) {
     if (!Array.isArray(steps) || !steps.length) continue;
     let open = null;
     for (const step of steps) {
-      const started = /scenario starting\s+name=(.+?)\s+(?:deckSlides|atMs)=/.exec(String(step));
+      const started = /scenario starting\s+name=(.+?)\s+(?:deckSlides|atMs)=/.exec(stepHead(step));
       if (started) {
         open = started[1];
         continue;
@@ -1811,7 +1815,7 @@ export function fatalScenarios(crashes) {
       // A skip closes the scenario too, and should: a skipped scenario ended
       // and the host outlived it. That is the opposite of the thing being
       // counted.
-      const ended = /scenario (?:passed|FAILED|failed|skipped)\s+name=(.+?)\s+detail=/.exec(String(step));
+      const ended = /scenario (?:passed|FAILED|failed|skipped)\s+name=(.+?)\s+detail=/.exec(stepHead(step));
       if (ended && ended[1] === open) open = null;
     }
     if (open) {
@@ -1846,7 +1850,7 @@ export function scenarioRuns(rounds, crashes) {
   }
   for (const c of crashes ?? []) {
     for (const step of c?.steps ?? []) {
-      const m = /scenario starting\s+name=(.+?)\s+(?:deckSlides|atMs)=/.exec(String(step));
+      const m = /scenario starting\s+name=(.+?)\s+(?:deckSlides|atMs)=/.exec(stepHead(step));
       if (m) runs[m[1]] = (runs[m[1]] ?? 0) + 1;
     }
   }
@@ -4112,9 +4116,9 @@ if (invokedDirectly) {
   }
   let log;
   try {
-    log = JSON.parse(readFileSync(logPath, "utf8"));
+    log = parseOneLine(readFileSync(logPath, "utf8"));
   } catch (err) {
-    console.error(`could not read the run: ${err.message}`);
+    console.error(`could not read the run: ${oneLine(err.message)}`);
     process.exit(2);
   }
   // Every round given, for the pooled view. Unreadable ones are skipped rather
@@ -4123,7 +4127,7 @@ if (invokedDirectly) {
   const pooled = logPaths
     .map((p) => {
       try {
-        const parsed = JSON.parse(readFileSync(p, "utf8"));
+        const parsed = parseOneLine(readFileSync(p, "utf8"));
         // WHICH ROUND THIS IS, from the filename, because nothing inside the
         // file says. `dormantInstruments` counts silence in rounds and cannot do
         // it from a build stamp shared by a whole pair. Attached here rather
@@ -4160,7 +4164,7 @@ if (invokedDirectly) {
     for (const { key, value } of crash.findings ?? []) {
       console.log(`    ${key}: ${describeFinding(value)}`);
     }
-    const known = crash.steps.map((l) => knownBug(l)).filter(Boolean);
+    const known = crash.steps.map((l) => knownBug(String(l))).filter(Boolean);
     if (known.length) console.log(`\n  known host bug: ${[...new Set(known)].join("\n  known host bug: ")}`);
     console.log("");
     process.exit(crash.finishedAt ? 0 : 1);
@@ -4237,7 +4241,7 @@ if (invokedDirectly) {
   try {
     deck = await readDeck(deckPath);
   } catch (err) {
-    console.error(`could not read the run: ${err.message}`);
+    console.error(`could not read the run: ${oneLine(err.message)}`);
     process.exit(2);
   }
   // A run joins the deck by its `items`: a log with none (no `runs` list, no `items`) has nothing to compare, and used to

@@ -196,7 +196,7 @@ source when you know it.
 ## Rules
 
 - Emit **valid JSON only** for configs; validate values are numbers (dates as
-  ISO strings only in Gantt rows). Write `35`, not `"35%"`, and `1234`, not `"1,234"`: a value that is no number is a blank cell.
+  ISO strings only in Gantt rows; `"1/5/2026"` can be read two ways and is a blank cell). Write `35`, not `"35%"`, and `1234`, not `"1,234"`: a value that is no number is a blank cell.
 - A series called `Error`, `Error+`, `Error-` or `Target` beside other series is read as error bars or target marks, not drawn as a series (in
   stacked, clustered, line and area charts, and `Target` in waterfalls too). A series of your own needs another name there, for example `Errors`.
 - Keep one message of data → one chart. For decks, pass an array.

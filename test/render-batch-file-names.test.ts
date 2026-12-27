@@ -29,6 +29,21 @@ const render = (dir: string, cfgs: unknown[], out: string) => {
 };
 
 describe("render-batch file names", () => {
+  it("a title keeps the marks its letters carry, and a long one is not cut through a letter", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rb-names-"));
+    render(dir, [pie("\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35"), pie("a".repeat(59) + "\u{20000}b")], join(dir, "out"));
+    expect(readdirSync(join(dir, "out")).sort()).toEqual([
+      "01-\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35.svg",
+      `02-${"a".repeat(59)}\u{20000}.svg`,
+    ]);
+  });
+
+  it("a title with no letter or digit falls back to the kind", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rb-names-"));
+    render(dir, [pie(""), pie("???")], join(dir, "out"));
+    expect(readdirSync(join(dir, "out")).sort()).toEqual(["01-pie.svg", "02-pie.svg"]);
+  });
+
   it("a very long title still gets its preview, under a short name", () => {
     const dir = mkdtempSync(join(tmpdir(), "rb-names-"));
     const title = "Quarterly revenue growth by region and product line, with the new pricing model. ".repeat(4);

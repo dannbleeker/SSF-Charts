@@ -1,9 +1,10 @@
 import { AGENDA_MAX_CHAPTERS } from "../core/agenda";
-import { buildTableScene, PROCESS_FLOW_MAX_STEPS } from "../core/elements";
+import { buildTableScene, parseCell, PROCESS_FLOW_MAX_STEPS } from "../core/elements";
 import type { Scene } from "../core/scene";
 import {
   insertAgendaSlides,
   insertSceneIntoSlide,
+  slideSize,
   takePictureRefused,
   takeUnnamedInsertLeft,
 } from "../render/powerpoint";
@@ -13,8 +14,10 @@ import { pictureForUndrawableMarks } from "./chart-picture";
 import { $ } from "./dom";
 import { insertLeftSentences, looseSaid } from "./failed-draw";
 import { pluralKey, t, tn } from "./i18n";
-import { checkScene, flowScene, flowStepsLeftOut, harveyScene, kpiScene } from "./elements-ui";
+import { checkScene, flowNamesCut, flowScene, flowStepsLeftOut, harveyScene, kpiScene } from "./elements-ui";
 import { tableCells } from "./pane-state";
+import { maxOf } from "../core/agg";
+import { MAX_PART_IDS } from "../render/chart-tags";
 import { placeOnCurrentSlide } from "./slide-placement";
 import { appendToNote, note } from "./status";
 
@@ -26,6 +29,9 @@ import { appendToNote, note } from "./status";
 
 /** Where an element starts on a slide before anything on it moves it (they're compact shapes). */
 const ELEMENT_ORIGIN = { left: 120, top: 160 };
+
+/** What a table or a process flow keeps clear of the slide's edges where it can. */
+const SLIDE_MARGIN = 18;
 
 /**
  * Whether an element's scene would draw an empty frame: no nodes at all, or text nodes that are all
@@ -41,9 +47,58 @@ function drawsNothingToRead(scene: Scene): boolean {
   return texts.every((n) => !n.text.trim());
 }
 
+/** The table's cells whose words are not printed whole: a column too narrow for its text cuts it, down to nothing. */
+function tableCellsCut(scene: Scene): number {
+  const printed = new Map(scene.nodes.flatMap((n) => (n.kind === "text" ? [[n.name, n.text] as const] : [])));
+  let cut = 0;
+  tableCells().forEach((row, r) =>
+    row.forEach((raw, c) => {
+      if (printed.get(`cell-text-${r}-${c}`)?.trim() !== parseCell(raw).text.trim()) cut++;
+    }),
+  );
+  return cut;
+}
+
 /** What an element's note says when it had to be placed over what the slide already holds: no free spot of its size anywhere on it. */
 const noRoomSentence = (what: string) =>
   t("No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.", { what });
+
+/** What of the typed element is not on the slide, or not whole: a green "Done." over it would hide that. */
+function shortSentences(short: {
+  flowLeftOut: number;
+  namesCut: number;
+  cellsCut: number;
+  tooTall: boolean;
+}): string[] {
+  const { flowLeftOut, namesCut, cellsCut } = short;
+  return [
+    flowLeftOut &&
+      tn(
+        flowLeftOut,
+        "Inserted the first {max} steps — 1 more was left out, as a process flow holds at most {max}.",
+        "Inserted the first {max} steps — {n} more were left out, as a process flow holds at most {max}.",
+        { max: PROCESS_FLOW_MAX_STEPS, n: flowLeftOut },
+      ),
+    namesCut &&
+      tn(
+        namesCut,
+        "1 step's name is cut short. Shorten it, or use fewer steps.",
+        "{n} steps' names are cut short. Shorten them, or use fewer steps.",
+        { n: namesCut },
+      ),
+    cellsCut &&
+      tn(
+        cellsCut,
+        "1 cell of the table is cut short or blank: its column is too narrow. Shorten the text, remove columns, or transpose the sheet.",
+        "{n} cells of the table are cut short or blank: their columns are too narrow. Shorten the text, remove columns, or transpose the sheet.",
+        { n: cellsCut },
+      ),
+    short.tooTall &&
+      t(
+        "The table is taller than the slide, so its last rows are off it. Remove rows, or split the table over two slides.",
+      ),
+  ].filter((said) => typeof said === "string");
+}
 
 /** The empty-box sentence names the steps box; the placement note names what was placed, the process flow. */
 const FLOW_BOX = "process flow steps box";
@@ -57,7 +112,11 @@ export function wireElementInserts(guard: Guard): void {
     ["kpi-insert", kpiScene, "KPI tile"],
     [
       "table-insert",
-      () => buildTableScene(tableCells(), 480, { totalRow: ($("table-total") as HTMLInputElement).checked }),
+      (room: { width: number; height: number }) =>
+        buildTableScene(tableCells(), Math.min(480, room.width), {
+          totalRow: ($("table-total") as HTMLInputElement).checked,
+          maxHeight: room.height,
+        }),
       "table",
     ],
   ] as const) {
@@ -66,9 +125,20 @@ export function wireElementInserts(guard: Guard): void {
     btn.addEventListener(
       "click",
       guard(async () => {
-        const built = scene();
+        const table = id === "table-insert";
+        // Every cell is a shape: refused before the build, which takes up to half a minute. The grid mounts a window of
+        // 20,000 cells, but the sheet behind it holds up to 256 series of 4096 categories (`MAX_SHEET_CELLS`).
+        if (table && tableCells().length * maxOf(tableCells().map((r) => r.length)) > MAX_PART_IDS) {
+          note("Nothing inserted — the table has more cells than a slide can hold. Use fewer rows or columns.", "err");
+          return;
+        }
+        // The two that can be larger than a slide are built to it: a portrait slide is narrower than their 480 points.
+        const slide = table || id === "flow-insert" ? await slideSize() : { width: Infinity, height: Infinity };
+        const built = scene({ width: slide.width - 2 * SLIDE_MARGIN, height: slide.height - 2 * SLIDE_MARGIN });
         // Counted before the insert: the box can be edited while it runs.
         const flowLeftOut = id === "flow-insert" ? flowStepsLeftOut() : 0;
+        const namesCut = id === "flow-insert" ? flowNamesCut(built) : 0;
+        const cellsCut = table ? tableCellsCut(built) : 0;
         /**
          * A SCENE WITH NO NODES DRAWS NOTHING, and so does one whose every text is blank: a KPI
          * tile with no label, value or delta is an empty frame. `guard` would close either press
@@ -76,6 +146,13 @@ export function wireElementInserts(guard: Guard): void {
          * Every element goes through the same check so the next one cannot be forgotten.
          */
         if (drawsNothingToRead(built)) {
+          if (cellsCut) {
+            note(
+              "Nothing inserted — the table has too many columns to read side by side. Remove some, or transpose the sheet.",
+              "err",
+            );
+            return;
+          }
           note("Nothing inserted — the {what} is empty, so there is nothing to draw.", "err", { what });
           return;
         }
@@ -105,9 +182,14 @@ export function wireElementInserts(guard: Guard): void {
           fill: false,
           fullSize: true,
         });
+        // One that would hang off the slide goes up or left: to the margin, or past it where only that keeps it on the slide.
+        const onSlide = (start: number, size: number, slideSide: number) =>
+          Math.min(start, Math.max(0, Math.min(SLIDE_MARGIN, slideSide - size), slideSide - SLIDE_MARGIN - size));
+        const top = onSlide(at.top, built.height, slide.height);
+        const left = onSlide(at.left, built.width, slide.width);
         const inserted = await insertSceneIntoSlide(
           built,
-          { left: at.left, top: at.top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },
+          { left, top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },
           phaseNote,
         );
         // AFTER the insert, like every other warning here: the insert's first
@@ -119,23 +201,18 @@ export function wireElementInserts(guard: Guard): void {
         // Only when the slide was read: a host that would not describe it gets the cascade for want of anything better, and "no free
         // room" would be a claim about a slide nobody saw.
         const over =
-          occupied && at.moved === "cascade" ? noRoomSentence(what === FLOW_BOX ? "process flow" : what) : undefined;
+          occupied?.length && at.moved === "cascade"
+            ? noRoomSentence(what === FLOW_BOX ? "process flow" : what)
+            : undefined;
         // What the draw left, in the words every flow uses; an element has no settings, so none of those are said of it.
         const pictureRefused = takePictureRefused();
-        const left = inserted ?? takeUnnamedInsertLeft();
-        const leftSaid = [...insertLeftSentences(left, pictureRefused), ...looseSaid(left)];
+        const leftOver = inserted ?? takeUnnamedInsertLeft();
+        const leftSaid = [...insertLeftSentences(leftOver, pictureRefused), ...looseSaid(leftOver)];
         // The rescue's warning says a picture went in: only when one did.
-        // Steps past the cap are not drawn, and a green "Done." over a shorter flow than was typed would hide that.
-        const cutSaid = flowLeftOut
-          ? tn(
-              flowLeftOut,
-              "Inserted the first {max} steps — 1 more was left out, as a process flow holds at most {max}.",
-              "Inserted the first {max} steps — {n} more were left out, as a process flow holds at most {max}.",
-              { max: PROCESS_FLOW_MAX_STEPS, n: flowLeftOut },
-            )
-          : "";
-        const said = [undrawable && !pictureRefused ? undrawable.warn : "", ...leftSaid, cutSaid].filter(Boolean);
-        const status = leftSaid.length || cutSaid || (undrawable && !undrawable.png) ? "err" : "ok";
+        const shortSaid = shortSentences({ flowLeftOut, namesCut, cellsCut, tooTall: built.height > slide.height });
+        const warn = undrawable && !pictureRefused ? undrawable.warn : "";
+        const said = [warn, ...leftSaid, ...shortSaid].filter(Boolean);
+        const status = leftSaid.length || shortSaid.length || (undrawable && !undrawable.png) ? "err" : "ok";
         if (said.length) note(said.join(" "), status);
         if (over) {
           if (said.length) appendToNote(over, status);

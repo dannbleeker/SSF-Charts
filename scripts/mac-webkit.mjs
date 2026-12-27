@@ -29,8 +29,8 @@
  *      every chart. It is backed by ICU, and the ICU in JavaScriptCore is not
  *      the ICU in V8. A separator or a space that differs by engine is a
  *      different chart on a Mac, silently, on every slide.
- *   2. REGEX LOOKBEHIND. `src/render/svg.ts` and `src/core/format.ts` both use
- *      it. Safari did not support lookbehind until 16.4, and an unsupported
+ *   2. REGEX LOOKBEHIND. `src/render/svg.ts` and `src/core/format.ts` both used
+ *      it (`test/no-regex-lookbehind-in-src.test.ts` keeps it out). Safari did not support lookbehind until 16.4, and an unsupported
  *      lookbehind is a SyntaxError at PARSE time — it does not throw where it
  *      is used, it takes the whole module down. That is the blank-pane failure
  *      mode, and it is the one most likely to fail an AppSource review on Mac.

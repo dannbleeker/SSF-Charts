@@ -10,7 +10,9 @@ import {
   type TextNode,
   type WedgeNode,
 } from "../scene";
+import { tightBox } from "../collide";
 import { formatNumber, resolveFormat } from "../format";
+import { lineMeetsBox } from "./line-labels";
 import { MIN_LABEL_FS, READABLE_FS, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
@@ -442,13 +444,15 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   const rightHalf = isRightHalf(mid);
   let lf = inside ? ctx.insidePlan.fs : (s.budget ?? outerFs);
   let room = inside ? Infinity : Math.max(style.fontSize, (rightHalf ? cfg.width - p.x : p.x) - 4);
-  // "Other" faces the breakout bar, which stands in the way of the frame's edge:
+  // "Other" faces the breakout bar, and a slice beside it may, which stands in the way of the frame's edge:
   // shrink the label to the gap, and only clip what no size above the floor fits.
-  const bar = other && ctx.model.hasBreakout ? breakoutBarBox(ctx) : null;
-  if (bar) {
+  const bar = !inside && rightHalf && ctx.model.hasBreakout ? breakoutBarBox(ctx) : null;
+  if (bar && (other || Math.abs(p.y - frame.cy) < bar.barH / 2 + lf)) {
     const gap = bar.barX - p.x - 4;
     const need = textWidth(label, lf);
     if (gap > 0 && need > gap && lf * (gap / need) >= MIN_LABEL_FS) lf = lf * (gap / need);
+    // A name cut to "So… 6%" says nothing: smaller, more of it stays.
+    else if (gap > 0 && need > gap) lf = Math.max(MIN_LABEL_FS, Math.min(lf, lf * 0.7));
     room = Math.min(room, Math.max(gap, 0));
   }
   const shown = place ? place.text : fitOutside(ctx, s, lf, room);
@@ -828,18 +832,96 @@ function holeLabelNode(style: ChartStyle, frame: PieFrame, m: PieModel): SceneNo
   };
 }
 
+/**
+ * An outside label that a breakout's connector runs through goes off it, up or down, with its leader's end. It stays, and the
+ * connector stops short of it (`breakConnectors`), where every way off would draw a leader through a name.
+ */
+function clearConnectors(nodes: SceneNode[], ringLabels: RingLabel[], height: number): void {
+  const lines = nodes.filter((n): n is LineNode => n.kind === "line");
+  const conns = lines.filter((l) => /^breakout-conn-/.test(l.name ?? ""));
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text");
+  const wedges = nodes.filter((n): n is WedgeNode => n.kind === "wedge");
+  for (const ring of ringLabels) {
+    if (ring.inside || !conns.some((l) => lineMeetsBox(l, tightBox(ring.node)))) continue;
+    const home = tightBox(ring.node);
+    const others = texts.filter((t) => t !== ring.node).map(tightBox);
+    const leader = lines.find((l) => l.name === ring.node.name!.replace("label", "leader"));
+    const led = (d: number) => !leader || !others.some((o) => lineMeetsBox({ ...leader, y2: leader.y2 + d }, o));
+    const leaders = lines.filter((l) => l !== leader && /^leader-/.test(l.name ?? ""));
+    const clear = (b: typeof home) =>
+      b.y >= 0 &&
+      b.y + b.h <= height &&
+      ![...conns, ...leaders].some((l) => lineMeetsBox(l, b)) &&
+      !wedges.some((s) => {
+        const dx = Math.max(b.x - s.cx, 0, s.cx - b.x - b.w);
+        const dy = Math.max(b.y - s.cy, 0, s.cy - b.y - b.h);
+        return Math.hypot(dx, dy) < s.r;
+      }) &&
+      !others.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
+    // Away from the bar's middle, where the connectors open: the other way it would stand among the labels of "Other".
+    const away = ring.cy < height / 2 ? -1 : 1;
+    const tries = Array.from({ length: 16 }, (_, k) => (away * (k + 1) * home.h) / 4);
+    const by = tries.find((d) => clear({ ...home, y: home.y + d }) && led(d));
+    if (by === undefined) continue;
+    ring.node.y += by;
+    ring.cy += by;
+    if (leader) leader.y2 += by;
+  }
+}
+
+/** The connectors stop short of a slice's label that could not be moved off them, and go on behind it. */
+function breakConnectors(nodes: SceneNode[]): SceneNode[] {
+  const boxes = nodes.filter((n): n is TextNode => n.kind === "text" && /^label-/.test(n.name ?? "")).map(tightBox);
+  let piece = 2;
+  return nodes.flatMap((line) => {
+    if (line.kind !== "line" || !/^breakout-conn-/.test(line.name ?? "")) return [line];
+    const [dx, dy] = [line.x2 - line.x1, line.y2 - line.y1];
+    /** The part of the line, from 0 to 1, that lies between two values on one axis. */
+    const within = (from: number, d: number, lo: number, hi: number) =>
+      d ? [(lo - from) / d, (hi - from) / d].sort((a, b) => a - b) : from > lo && from < hi ? [0, 1] : [1, 0];
+    let parts = [[0, 1]];
+    for (const b of boxes) {
+      const [x, y] = [within(line.x1, dx, b.x - 2, b.x + b.w + 2), within(line.y1, dy, b.y - 2, b.y + b.h + 2)];
+      const [from, to] = [Math.max(x[0], y[0]), Math.min(x[1], y[1])];
+      if (from >= to || !lineMeetsBox(line, b)) continue;
+      parts = parts.flatMap(([a, z]) =>
+        to <= a || from >= z
+          ? [[a, z]]
+          : [
+              [a, from],
+              [to, z],
+            ],
+      );
+    }
+    // A piece shorter than a dash and its gap says nothing.
+    parts = parts.filter(([a, z]) => (z - a) * Math.hypot(dx, dy) >= 6);
+    if (parts.length === 1 && parts[0][0] === 0 && parts[0][1] === 1) return [line];
+    return parts.map(([a, z], i) => ({
+      ...line,
+      x1: line.x1 + a * dx,
+      y1: line.y1 + a * dy,
+      x2: line.x1 + z * dx,
+      y2: line.y1 + z * dy,
+      name: i ? `breakout-conn-${piece++}` : line.name,
+    }));
+  });
+}
+
 /** The slices, the breakout bar and the hole's total, drawn once with the labels checked against their neighbours. */
 function drawSlices(ctx: SliceCtx, doughnut: boolean, base: number): SceneNode[] {
   const { cfg, style, model, frame, nodes } = ctx;
   nodes.length = base;
   const otherStart = bestSliceNodes(ctx);
-  if (model.hasBreakout && model.otherSum > 0) pushAll(nodes, breakoutBarNodes(ctx, otherStart));
+  if (model.hasBreakout && model.otherSum > 0) {
+    pushAll(nodes, breakoutBarNodes(ctx, otherStart));
+    clearConnectors(nodes, ctx.ringLabels, cfg.height);
+  }
   if (doughnut) {
     const hole = holeLabelNode(style, frame, model);
     if (hole) nodes.push(hole);
   }
   // A copy: where nothing is left out the answer is `nodes` itself, which the next drawing starts again from.
-  return clearDrawnLabels(nodes, ctx.ringLabels, cfg.width).slice();
+  return breakConnectors(clearDrawnLabels(nodes, ctx.ringLabels, cfg.width));
 }
 
 /**

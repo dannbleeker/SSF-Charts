@@ -174,7 +174,7 @@ async function updateChartResilient(
       throw markUntouched(asStopped(new Error("Stopped.")), { slideId: target.slideId, mayRemain: 0 });
     return answer.unconfirmed ? { next: null, unconfirmed: true } : { next };
   } catch (err) {
-    console.warn("SSF Charts: in-place redraw stalled — trying the slide swap", err);
+    if (!isStopped(err)) console.warn("SSF Charts: in-place redraw stalled — trying the slide swap", err);
     stall = err;
     sayUntouchedRemains(err);
     // A chart an in-place write stopped on, and that a fresh read could not prove whole, may not match its data. None of the rungs below

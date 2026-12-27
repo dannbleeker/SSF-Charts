@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 // @ts-expect-error — plain .mjs tool, no types; the audit is deliberately
 // independent of src/ so it cannot inherit a bug from the code it audits.
 import { readDeckBytes, faultsIn } from "../scripts/verify-deck.mjs";
@@ -314,6 +318,7 @@ describe("a hostile deck costs time in proportion to its size", () => {
     const zip = new JSZip();
     zip.file("ppt/slides/slide1.xml", slide);
     zip.file("ppt/slides/_rels/slide1.xml.rels", rels);
+    zip.file("ppt/tags/tag1.xml", `<p:tag name="POWERCHART_CONFIG" val="${"x".repeat(1_000_000)}"/>`);
     const bytes = await zip.generateAsync({ type: "uint8array" });
     const from = performance.now();
     await readDeckBytes(bytes);
@@ -325,6 +330,11 @@ describe("a hostile deck costs time in proportion to its size", () => {
     ["shape trees that never end", "<p:spTree>".repeat(N), ""],
     ["names that never end", "<p:cNvPr ".repeat(N), ""],
     ["relationships that never end", "", 'Id="a"'.repeat(N)],
+    [
+      "one large tag part named by every relationship",
+      "<p:spTree><p:nvGrpSpPr/><p:grpSpPr/>" + '<p:sp name="PowerChart"/>'.repeat(5000) + "</p:spTree>",
+      Array.from({ length: 5000 }, (_, i) => `<Relationship Id="r${i}" Target="../tags/tag1.xml"/>`).join(""),
+    ],
   ])
     it(
       what,
@@ -334,4 +344,71 @@ describe("a hostile deck costs time in proportion to its size", () => {
       },
       120_000,
     );
+});
+
+it("does not parse a tag longer than any chart's", async () => {
+  let file = await deck();
+  for (const name of ["POWERCHART_CONFIG", "POWERCHART_DEMO_SLOT"])
+    file = await mutateWhere(file, new RegExp(name), (xml) =>
+      xml.replace(new RegExp(`name="${name}" val="[^"]*"`), () => `name="${name}" val="${"[".repeat(40_000_000)}"`),
+    );
+  const parse = vi.spyOn(JSON, "parse");
+  const { rows } = await readDeckBytes(file);
+  const longest = Math.max(...parse.mock.calls.map(([text]) => String(text).length));
+  parse.mockRestore();
+  expect(rows[0].configMalformed).toBe(true);
+  expect(longest).toBeLessThan(40_000_000);
+}, 120_000);
+
+describe("a slide written to hold the auditor up", () => {
+  const withTree = async (tree: string) =>
+    mutate(await deck(), "ppt/slides/slide1.xml", (xml) =>
+      xml.replace(/<p:spTree>[\s\S]*<\/p:spTree>/, () => `<p:spTree>${tree}</p:spTree>`),
+    );
+  it.each([
+    ["a tag name that never ends", () => "<a" + "x".repeat(200_000) + "<b".repeat(50_000)],
+    ["quotes that never pair", () => '<b "'.repeat(50_000)],
+  ])(
+    "%s is read once",
+    async (_what, tree) => {
+      const bytes = await withTree(tree());
+      const t = performance.now();
+      await readDeckBytes(bytes);
+      expect(performance.now() - t).toBeLessThan(5000);
+    },
+    120_000,
+  );
+});
+
+describe("the auditor's report", () => {
+  it("prints a deck's text without the escape codes in it", async () => {
+    const esc = String.fromCharCode(27);
+    const csi = String.fromCharCode(0x9b);
+    const run = `r${esc}[2Jx${csi}2J\n  no structural faults, says the deck`;
+    const print = (...args: string[]) => spawnSync(process.execPath, args, { encoding: "utf8" }).stdout;
+    const cfg = { ...sampleConfig("line"), title: "A" };
+    const built = await buildDeckBase64([
+      {
+        scene: buildChart(cfg),
+        title: `${esc}[41mA`,
+        configJson: JSON.stringify(cfg),
+        slot: 0,
+        run,
+      },
+    ]);
+    const dir = mkdtempSync(join(tmpdir(), "ssf-verify-"));
+    const file = join(dir, "deck.pptx");
+    writeFileSync(file, Buffer.from(built.base64, "base64"));
+    const out = print("scripts/verify-deck.mjs", file);
+    const json = print("scripts/verify-deck.mjs", file, "--json");
+    rmSync(dir, { recursive: true });
+    expect(out).toContain("\\u001b[2J");
+    for (const said of [out, json]) {
+      expect(said).toContain("\\u009b2J");
+      expect(said).not.toContain(esc);
+      expect(said).not.toContain(csi);
+    }
+    expect(JSON.parse(json).slides[0].run).toBe(run);
+    expect(out).toContain("\\n  no structural faults, says the deck");
+  }, 60_000);
 });

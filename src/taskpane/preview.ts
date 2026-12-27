@@ -2,7 +2,7 @@ import { buildPaneScene } from "./guarded-build";
 import { carriedRowRoles } from "../core/chart";
 import { BAND_ROW } from "../core/layout/line-draw";
 import { clipDeckText } from "../core/deck-text";
-import { tilemapUnmatched } from "../core/layout/tilemap-layouts";
+import { tilemapRepeated, tilemapUnmatched } from "../core/layout/tilemap-layouts";
 import { PALETTES } from "../core/style";
 import type { ChartConfig } from "../core/types";
 import { SCENE_TOO_LARGE, SceneTooLargeError } from "../render/scene-limit";
@@ -151,7 +151,8 @@ export function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
   const el = document.getElementById("unmatched-regions-hint");
   if (!el) return;
   const names = cfg ? tilemapUnmatched(cfg) : [];
-  const text = names.length
+  const twice = cfg ? tilemapRepeated(cfg) : [];
+  const unmatched = names.length
     ? tn(
         names.length,
         "1 category matches no tile of the map and is not drawn: {which}.",
@@ -165,6 +166,10 @@ export function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
         },
       )
     : "";
+  const repeated = twice.length
+    ? t("More than one row for {which}: the last value is drawn.", { which: namesList(twice, 3) })
+    : "";
+  const text = [unmatched, repeated].filter(Boolean).join(" ");
   if (el.textContent !== text) el.textContent = text;
   el.hidden = !text;
 }

@@ -294,6 +294,8 @@ const labelText = (v: unknown): string =>
 /** `capText` for a free-text field: an object or a list is no text and is dropped, rather than drawn as "[object Object]". */
 const textField = (v: unknown): unknown => (v !== null && typeof v === "object" ? undefined : capText(v));
 
+const SCENARIOS: ReadonlySet<unknown> = new Set<Series["scenario"]>(["AC", "PY", "PL", "BU", "FC"]);
+
 /** The hatches a series can have; the name is written into every mark of the series. */
 const PATTERNS: ReadonlySet<unknown> = new Set<Series["pattern"]>(["diagonal", "crosshatch", "dots", "horizontal"]);
 
@@ -395,6 +397,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
       // reads a series colour; dropped here, the kind draws its palette colour.
       if (named.color != null && !isReadableColor(named.color)) delete named.color;
       if (named.pattern != null && !PATTERNS.has(named.pattern)) delete named.pattern;
+      if (named.scenario != null && !SCENARIOS.has(named.scenario)) delete named.scenario;
       if (Array.isArray(named.colors)) {
         const pick = (c: number) => (isReadableColor(named.colors![c]) ? named.colors![c] : null);
         return { ...named, values, colors: Array.from({ length: n }, (_, c) => pick(c)) };
@@ -1098,7 +1101,9 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
     cfg.kind === "pie" || cfg.kind === "doughnut"
       ? data.series.slice(0, 1)
       : data.series.filter((_, i) => roles[i] == null);
-  const totals = data.categories.map((_, c) => ranked.reduce((a, s) => a + (s.values[c] ?? 0), 0));
+  // A Marimekko's columns are as wide as their positive cells, so those rank them.
+  const least = cfg.kind === "mekko" ? 0 : -Infinity;
+  const totals = data.categories.map((_, c) => ranked.reduce((a, s) => a + Math.max(least, s.values[c] ?? 0), 0));
   const sign = cfg.categorySort === "ascending" ? 1 : -1;
   const order = data.categories.map((_, c) => c).sort((a, b) => sign * (totals[a] - totals[b]));
   const pick = <T>(arr: T[] | undefined) => (arr ? order.map((c) => arr[c]) : undefined);
@@ -1768,7 +1773,11 @@ function widenScaleForMarks(
   const ticks = niceTicks(ext.min, ext.max, 5, tickStepFloor(cfg.numberFormat));
   return {
     ...cfg,
-    scale: { ...cfg.scale, min: cfg.scale?.min ?? ticks[0], max: cfg.scale?.max ?? ticks[ticks.length - 1] },
+    scale: {
+      ...cfg.scale,
+      min: cfg.scale?.min ?? ext.logMin ?? ticks[0],
+      max: cfg.scale?.max ?? ticks[ticks.length - 1],
+    },
   };
 }
 
@@ -2312,15 +2321,16 @@ function whiskerAnchors(cfg: ChartConfig): number[] | null {
   }
 }
 
-/** The lowest and highest end of any whisker, or null where there is none or the anchors are unknown. */
+/** The lowest and highest end of any whisker and the lowest above zero (Infinity for none: all a logarithmic axis can show), or null where there is none or the anchors are unknown. */
 function whiskerReach(
   cfg: ChartConfig,
   errors: { plus: (number | null)[]; minus: (number | null)[] } | null,
-): { min: number; max: number } | null {
+): { min: number; max: number; above: number } | null {
   const anchors = errors ? whiskerAnchors(cfg) : null;
   if (!errors || !anchors) return null;
   let min = Infinity;
   let max = -Infinity;
+  let above = Infinity;
   anchors.forEach((v, c) => {
     const plus = errors.plus[c];
     const minus = errors.minus[c];
@@ -2328,9 +2338,10 @@ function whiskerReach(
     const lo = v - Math.max(0, minus ?? 0);
     const hi = v + Math.max(0, plus ?? 0);
     if (Number.isFinite(lo)) min = Math.min(min, lo);
+    if (lo > 0) above = Math.min(above, lo);
     if (Number.isFinite(hi)) max = Math.max(max, hi);
   });
-  return { min, max };
+  return { min, max, above };
 }
 
 /**
@@ -2378,7 +2389,7 @@ function widenForAnatomy(
   };
   if (drawsLogAxis(cfg)) {
     const values = cfg.data.series.flatMap((s) => nums(s.values));
-    extent.logMin = decadeUnder(logFloor([...values, ...targetVals, ...lineVals], 0));
+    extent.logMin = decadeUnder(logFloor([...values, ...targetVals, ...lineVals, reach?.above ?? Infinity], 0));
   }
   return extent;
 }

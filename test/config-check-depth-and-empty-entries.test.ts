@@ -21,9 +21,11 @@ describe("the checks on a chart config", () => {
     expect(shapeRefusal(chart(), chart())).toBeNull();
   });
 
-  it("keep the entry behind a list's empty ones, as the engine does", () => {
+  it("keep the entry behind a list's empty and stray ones, as the engine does", () => {
     const line = { mode: "value", value: 5 };
-    const cfg = chart({ decorations: { valueLines: [...Array(300).fill(null), line] } });
-    expect(withSafeStyle(cfg, true).decorations?.valueLines).toEqual([line]);
+    for (const stray of [null, 0, "x", []]) {
+      const cfg = chart({ decorations: { valueLines: [...Array(300).fill(stray), line] } });
+      expect(withSafeStyle(cfg, true).decorations?.valueLines).toEqual([line]);
+    }
   });
 });

@@ -118,5 +118,8 @@ export function displayHex(colour: unknown): string | null {
   // The engine reads no colour longer than this (`MAX_COLOUR_CHARS`), so a longer one has no swatch to show,
   // and nothing below - a pattern, the canvas - is run on it.
   if (c.length > MAX_COLOUR_CHARS) return null;
-  return parseDirect(c) ?? NAMED[c.toLowerCase()] ?? viaCanvas(c);
+  const name = c.toLowerCase();
+  // Own names only: "constructor" is a colour in no table.
+  const named = Object.prototype.hasOwnProperty.call(NAMED, name) ? NAMED[name] : undefined;
+  return parseDirect(c) ?? named ?? viaCanvas(c);
 }

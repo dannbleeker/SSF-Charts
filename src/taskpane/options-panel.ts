@@ -7,7 +7,7 @@ import { optionsHost } from "./dom";
 import { syncHostOnlyButtons } from "./host-buttons";
 import { localizeTree, t } from "./i18n";
 import { spellNumber } from "./cell-number";
-import { numberPair, respellNumberBoxes } from "./number-boxes";
+import { dropLogFoot, numberPair, respellNumberBoxes } from "./number-boxes";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { sheetData } from "./sheet-data-memo";
 import { state, styleSources, valueLinesOf, type AppState } from "./pane-state";
@@ -418,6 +418,7 @@ function addToggles(G: Groups, d: Decor): void {
   rotCb.checked = state.horizontal;
   rotCb.addEventListener("change", () => {
     state.horizontal = rotCb.checked;
+    dropLogFoot();
     syncSidewaysControls();
     renderPreview();
   });
@@ -624,6 +625,7 @@ function addAxisTitle(G: Groups): void {
   axLog.checked = state.logScale;
   axLog.addEventListener("change", () => {
     state.logScale = axLog.checked;
+    dropLogFoot();
     renderPreview();
   });
   axLog.setAttribute("aria-label", "Logarithmic scale");

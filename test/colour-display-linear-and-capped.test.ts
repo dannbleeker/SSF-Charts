@@ -115,6 +115,8 @@ describe("every colour the chart draws still gets its swatch", () => {
       "rgb(1 2 3",
       "rgb(1234 2 3)",
       "notacolor",
+      "constructor",
+      "__proto__",
       "",
     ])
       expect(displayHex(bad), bad).toBeNull();

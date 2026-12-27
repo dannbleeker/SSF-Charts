@@ -35,13 +35,13 @@ function flowSteps(): string[] {
     .filter(Boolean);
 }
 
-export function flowScene(): Scene {
+export function flowScene(room = { width: 480 }): Scene {
   const steps = flowSteps();
   // A whole number; past the last drawn step means the last one; 0, empty or text is none. The box keeps what was typed.
   const typed = Math.trunc(Number(($("flow-highlight") as HTMLInputElement).value));
   const drawn = Math.min(steps.length, PROCESS_FLOW_MAX_STEPS);
   const hl = typed >= 1 ? Math.min(typed, drawn) - 1 : -1;
-  return buildProcessFlow(steps, hl, 480, 40);
+  return buildProcessFlow(steps, hl, Math.min(480, room.width), 40);
 }
 
 /**
@@ -50,6 +50,13 @@ export function flowScene(): Scene {
  */
 function boundFlowHighlight(): void {
   ($("flow-highlight") as HTMLInputElement).max = String(Math.min(flowSteps().length, PROCESS_FLOW_MAX_STEPS));
+}
+
+/** How many of the drawn steps have their name cut short: `scene` is the flow as built from the box. */
+export function flowNamesCut(scene: Scene): number {
+  const steps = flowSteps();
+  return scene.nodes.filter((n) => n.kind === "text" && n.text !== steps[Number(n.name?.slice("step-label-".length))])
+    .length;
 }
 
 /** How many steps the process-flow box holds past the cap (they are left out of the drawing). */

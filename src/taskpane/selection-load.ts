@@ -4,7 +4,6 @@ import type { ChartConfig } from "../core/types";
 import { loadChartFromSelection } from "../render/powerpoint";
 import { SeveralChartsSelected } from "../render/several-charts";
 import { applyConfig } from "./apply-config";
-import { tooDeep } from "./config-check";
 import { setSelectionBanner } from "./selection-banner";
 import { currentConfig } from "./pane-state";
 import { inPlaceNote, note } from "./status";
@@ -60,7 +59,6 @@ export async function doLoadSelection() {
   let clipped: boolean;
   try {
     cfg = JSON.parse(found.configJson);
-    if (tooDeep(cfg)) throw new Error("nested too deep");
     // A kind this version lacks (a deck from a newer one) is refused whole, as every other way in refuses it: loaded, it was kept
     // as the kind but drawn as columns, and the next Update would have rewritten the slide's chart as something else.
     const kind = (cfg as { kind?: unknown } | null)?.kind;

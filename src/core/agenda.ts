@@ -3,7 +3,7 @@ import type { Scene, SceneNode } from "./scene";
 import { finiteNodes, textWidth } from "./scene";
 import { clipToWidth } from "./elements";
 import { clampDim, dropPaletteThatIsNoList } from "./chart";
-import { zoneFill } from "./color";
+import { contrastRatio, zoneFill } from "./color";
 import { resolveStyle } from "./style";
 
 /** Standard 16:9 slide in points. */
@@ -31,6 +31,9 @@ export interface AgendaOptions {
   style?: Partial<ChartStyle>;
 }
 
+/** The characters of a chapter or title that are measured: more than any slide's width holds, however long the text that was pasted. */
+const MEASURED_CHARS = 2000;
+
 /**
  * think-cell-style agenda (chapter) slide: the agenda list with the current
  * chapter highlighted and the others dimmed. One scene per chapter; insert
@@ -42,7 +45,7 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
   // with no chapters is an ordinary thing to ask for, not a crash. Same rule
   // and same reason as `buildProcessFlow`.
   const list: string[] = Array.isArray(chapters)
-    ? chapters.slice(0, AGENDA_MAX_CHAPTERS).map((c) => String(c ?? ""))
+    ? chapters.slice(0, AGENDA_MAX_CHAPTERS).map((c) => String(c ?? "").slice(0, MEASURED_CHARS))
     : [];
   // The same clamp `buildChart` puts on a chart's dimensions, for the same
   // reason and from the same place — that function's own comment says one rule
@@ -60,7 +63,10 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
   const highlight = opts.highlight ?? -1;
   // As `buildChart` reads a caller's style: the palette that is no list is dropped, and the rest is laid over the defaults.
   const s = resolveStyle(dropPaletteThatIsNoList(opts.style));
-  const accent = s.palette[0];
+  // Pale on a light slide (the literal, as it always was), a faint lift off a dark one.
+  const bar = zoneFill(s.background, "#eaf2fc");
+  // The accent, or the text's own colour where the accent does not stand out from the bar.
+  const accent = contrastRatio(s.palette[0], bar) >= 3 ? s.palette[0] : s.text;
 
   const marginX = width * 0.09;
   const titleY = height * 0.09;
@@ -92,7 +98,7 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
   // title's ink ended at 1044.6 on a 960pt slide). Shrunk to half size, then
   // ellipsized, as the rows are. The rule below stays where it was.
   const titleW = width - marginX * 2;
-  const title = String(opts.title ?? "Agenda");
+  const title = String(opts.title ?? "Agenda").slice(0, MEASURED_CHARS);
   let titleFs = fsTitle;
   while (titleFs > fsTitle / 2 && textWidth(title, titleFs, true) > titleW) titleFs -= 0.5;
 
@@ -133,8 +139,7 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
         y: y - rowH * 0.12,
         w: width - marginX * 2 + 20,
         h: rowH * 0.9,
-        // Pale on a light slide (the literal, as it always was), a faint lift off a dark one.
-        fill: zoneFill(s.background, "#eaf2fc"),
+        fill: bar,
         name: `agenda-hl-${i}`,
       });
     }

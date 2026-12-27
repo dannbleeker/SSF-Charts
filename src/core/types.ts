@@ -267,7 +267,7 @@ export interface Decorations {
   gridlines: boolean;
   /**
    * Segment label content, think-cell's label dropdown: any combination of
-   * value, percent (of column), series name, and category name.
+   * value, percent (of its column; of its own stack where a category has several), series name, and category name.
    * Default: ["value"] (["percent"] on 100% charts).
    *
    * READ BY: the column kinds (stacked, clustered, 100%), line, combo, mekko, pie, doughnut, scatter,
@@ -298,6 +298,7 @@ export interface Decorations {
   difference?: {
     from: number;
     to: number;
+    /** Print the change in percent (the default) or, when false, as a number. */
     percent?: boolean;
     series?: number;
     /** Anchor the arrow's start at valueLines[fromValueLine] instead of a column. */
@@ -512,7 +513,7 @@ export interface ChartConfig {
   /**
    * Manual label nudges by node name (e.g. {"label-0-2": {dx: 0, dy: -8}}) —
    * the pane-based stand-in for think-cell's label dragging. Applied to text
-   * nodes after layout.
+   * nodes after layout. The category in a name is its place as drawn: `categorySort` and `pareto` renumber them.
    */
   labelOffsets?: Record<string, { dx: number; dy: number }>;
   /** Logarithmic value axis (decade ticks). Clustered/line charts, positive data. */

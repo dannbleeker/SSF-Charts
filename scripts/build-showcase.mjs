@@ -99,7 +99,7 @@ const features = [
     kind: "stacked",
     width: 480,
     height: 300,
-    title: "Clustered-stacked (stack groups) ",
+    title: "Clustered-stacked (stack groups)",
     data: {
       categories: ["2024", "2025"],
       series: [

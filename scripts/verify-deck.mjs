@@ -27,7 +27,7 @@
 import { readFileSync } from "fs";
 import JSZip from "jszip";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { oneLine, readArgs } from "./cli-args.mjs";
 
 const CONFIG_TAG = "POWERCHART_CONFIG";
 const ORIGIN_TAG = "POWERCHART_ORIGIN";
@@ -51,6 +51,27 @@ function slidePartsInOrder(zip) {
     .sort((a, b) => Number(/(\d+)/.exec(a)[1]) - Number(/(\d+)/.exec(b)[1]));
 }
 
+/**
+ * Every tag in `tree`, in order: where it starts, where it ends, and which kind it is. By hand, and no further than the first
+ * tag that never ends (the part is broken there): one regex for the whole tag read a long name, or quotes that never paired,
+ * again from every `<`, and a slide of 350 KB took two minutes.
+ */
+function* tagsOf(tree) {
+  const name = /<\/?[A-Za-z0-9:_-]/y;
+  const mark = /"[^"]*"|'[^']*'|["'>]/g;
+  for (let at = tree.indexOf("<"); at >= 0; at = tree.indexOf("<", at + 1)) {
+    name.lastIndex = at;
+    if (!name.test(tree)) continue;
+    mark.lastIndex = at;
+    let m = mark.exec(tree);
+    while (m && m[0].length > 1) m = mark.exec(tree);
+    if (!m || m[0] !== ">") return;
+    const end = m.index + 1;
+    yield { at, end, closes: tree[at + 1] === "/", empty: tree[end - 2] === "/" };
+    at = end - 1;
+  }
+}
+
 /** The shape tree's direct children, with nesting handled — see ooxml.ts. */
 function topLevel(xml) {
   const open = xml.indexOf("<p:spTree>");
@@ -60,28 +81,58 @@ function topLevel(xml) {
   const out = [];
   let depth = 0;
   let start = -1;
-  // Outside quotes a tag holds no `<`: without that, text with no `>` was read to its end again from every `<`.
-  const tag = /<(\/?)([A-Za-z0-9:_-]+)((?:"[^"]*"|'[^']*'|[^<>"'])*?)(\/?)>/g;
-  let m;
-  while ((m = tag.exec(tree))) {
-    if (m[4] === "/") {
-      if (depth === 0) out.push(m[0]);
+  for (const { at, end, closes, empty } of tagsOf(tree)) {
+    if (empty) {
+      if (depth === 0) out.push(tree.slice(at, end));
       continue;
     }
-    if (m[1] === "/") {
+    if (closes) {
       depth--;
       if (depth === 0 && start >= 0) {
-        out.push(tree.slice(start, m.index + m[0].length));
+        out.push(tree.slice(start, end));
         start = -1;
       }
       continue;
     }
-    if (depth === 0) start = m.index;
+    if (depth === 0) start = at;
     depth++;
   }
   // The first two children are the tree's own mandatory nvGrpSpPr/grpSpPr
   // boilerplate, not shapes.
   return out.filter((e) => !/^<p:(nvGrpSpPr|grpSpPr)[\s>]/.test(e));
+}
+
+/** The longest settings the pane reads (`MAX_CONFIG_TAG_CHARS`): a hundred million brackets take most of a minute to parse. */
+const MAX_TAG = 32 * 1024 * 1024;
+
+/** What a tag's value says as JSON. Throws for one no pane wrote. */
+function parseTag(text) {
+  if (text.length > MAX_TAG) throw new Error("longer than any chart's settings");
+  return JSON.parse(text);
+}
+
+/** What one tag part holds: its slot and its config as far as it has them, and whether it names an origin. */
+function readTagPart(tx) {
+  const valueOf = (name) => new RegExp(`name="${name}" val="([^"]*)"`).exec(tx)?.[1];
+  const read = { origin: tx.includes(ORIGIN_TAG) };
+  const slot = valueOf(SLOT_TAG);
+  if (slot !== undefined) {
+    try {
+      read.slot = parseTag(unescapeAttr(slot));
+    } catch {
+      read.slot = { malformed: slot };
+    }
+  }
+  const config = valueOf(CONFIG_TAG);
+  if (config !== undefined) {
+    read.raw = unescapeAttr(config);
+    try {
+      read.malformed = parseTag(read.raw)?.malformed === true;
+    } catch {
+      read.malformed = true;
+    }
+  }
+  return read;
 }
 
 export async function readDeck(path) {
@@ -94,6 +145,8 @@ export async function readDeckBytes(bytes) {
   const types = await zip.file("[Content_Types].xml")?.async("string");
   const slides = slidePartsInOrder(zip);
   const referencedTagParts = new Set();
+  // Read once each: a slide can name the same part any number of times.
+  const tagParts = new Map();
   const rows = [];
 
   for (const [i, part] of slides.entries()) {
@@ -130,33 +183,19 @@ export async function readDeckBytes(bytes) {
         continue;
       }
       referencedTagParts.add(`ppt/tags/${t}`);
-      const tx = await file.async("string");
-      const s = new RegExp(`name="${SLOT_TAG}" val="([^"]*)"`).exec(tx);
-      if (s) {
-        try {
-          slot = JSON.parse(unescapeAttr(s[1]));
-        } catch {
-          slot = { malformed: s[1] };
-        }
+      if (!tagParts.has(t)) tagParts.set(t, readTagPart(await file.async("string")));
+      const tag = tagParts.get(t);
+      if (tag.slot !== undefined) {
+        slot = tag.slot;
         // Any one malformed slot, not whichever was read last: a healthy slot
         // listed after a corrupt one must not clear it.
         if (typeof slot?.malformed === "string") slotMalformed = true;
       }
-      const c = new RegExp(`name="${CONFIG_TAG}" val="([^"]*)"`).exec(tx);
-      if (c) {
-        const raw = unescapeAttr(c[1]);
-        let parsed;
-        try {
-          parsed = JSON.parse(raw);
-        } catch {
-          parsed = { malformed: true };
-        }
-        // `origin` is whether THIS chart's own tag part names an origin: one
-        // shape references one tags part and the writer puts config and origin
-        // together in it, so another chart's origin says nothing about this one.
-        configs.push({ rid, raw, malformed: parsed?.malformed === true, origin: tx.includes(ORIGIN_TAG) });
-      }
-      if (tx.includes(ORIGIN_TAG)) originSeen = true;
+      // `origin` is whether THIS chart's own tag part names an origin: one
+      // shape references one tags part and the writer puts config and origin
+      // together in it, so another chart's origin says nothing about this one.
+      if (tag.raw !== undefined) configs.push({ rid, raw: tag.raw, malformed: tag.malformed, origin: tag.origin });
+      if (tag.origin) originSeen = true;
     }
 
     const shapes = topLevel(xml);
@@ -180,24 +219,26 @@ export async function readDeckBytes(bytes) {
     // Where the config tag is actually anchored. `configOnChart` is the one
     // that means re-editable; anything else is a tag the pane will never find.
     //
-    // A substring test over the chart object's own markup, deliberately, rather
-    // than a full parse: the writer emits
+    // The rids named in the chart object's own markup, read once, rather than a
+    // full parse: the writer emits
     // `<p:nvPr><p:custDataLst><p:tags r:id="…"/></p:custDataLst></p:nvPr>`
     // inside that object, so "does this object's markup reference the rid" IS
     // the question. Relationship ids are unique within a slide part, so a match
     // cannot belong to anything else.
-    const anchoredOn = (e, rid) => e.includes(`<p:tags r:id="${rid}"/>`);
+    const anchors = named.map((e) => new Set(Array.from(e.matchAll(/<p:tags r:id="([^"<>]*)"\/>/g), (m) => m[1])));
+    const anchored = new Set(anchors.flatMap((rids) => [...rids]));
     // EVERY config tag has to be anchored for the slide to count as re-editable,
     // and ONE that is not makes it an orphan. Judging only the last tag listed
     // is how a dead chart beside a healthy one read as sound.
-    const configOnChart = configs.length > 0 && configs.every((c) => named.some((e) => anchoredOn(e, c.rid)));
+    const configOnChart = configs.length > 0 && configs.every((c) => anchored.has(c.rid));
     const configOnSlide = configs.length > 0 && !configOnChart;
     // PER OBJECT, for the report's count. The rows are one per SLIDE and a slide
     // can hold several objects named PowerChart, so counting rows undercounted
     // them — and a chart that kept its group but lost its tag, the recurring
     // "1 of 2 new charts are re-editable" round failure (BACKLOG; rounds 102,
     // 467, 497), printed as "chart objects: 1 (1 re-editable, 0 NOT)".
-    const chartsReEditable = named.filter((e) => configs.some((c) => anchoredOn(e, c.rid))).length;
+    const configRids = new Set(configs.map((c) => c.rid));
+    const chartsReEditable = anchors.filter((rids) => [...rids].some((rid) => configRids.has(rid))).length;
     // How many shapes are INSIDE the chart object. `shapes` above counts the
     // slide's top-level children, where a 40-shape chart and a 1-shape
     // degraded picture both read as 1 — which is the number a reader most
@@ -355,7 +396,7 @@ export function chartTotals(rows) {
 function report(deck, faults) {
   const { rows } = deck;
   const w = (s, n) =>
-    String(s ?? "-")
+    oneLine(String(s ?? "-"))
       .padEnd(n)
       .slice(0, n);
   console.log(`${rows.length} slide(s)\n`);
@@ -379,14 +420,14 @@ function report(deck, faults) {
   const runs = [...new Set(rows.map((r) => r.run).filter(Boolean))];
   const { objects, reEditable } = chartTotals(rows);
   console.log(
-    `\n  runs in deck: ${runs.length ? runs.join(", ") : "none"}` +
+    `\n  runs in deck: ${runs.length ? oneLine(runs.join(", ")) : "none"}` +
       `\n  chart objects: ${objects} (${reEditable} re-editable, ${objects - reEditable} NOT re-editable)` +
       `\n  pictures: ${rows.filter((r) => r.picture).length}` +
       `\n  stamped NOT COMPLETE: ${rows.filter((r) => r.stamped).length}`,
   );
   if (faults.length) {
     console.log(`\n  ${faults.length} FAULT(S):`);
-    for (const f of faults) console.log(`   - ${f}`);
+    for (const f of faults) console.log(`   - ${oneLine(f)}`);
   } else {
     console.log(`\n  no structural faults`);
   }

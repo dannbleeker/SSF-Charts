@@ -158,6 +158,8 @@ interface ColumnShape {
   /** A stack index to its position among `stackIds`. */
   stackPos: Map<number, number>;
   posTotals: number[];
+  /** The positive total of the bar a segment is part of, by category and series: its own stack's, where a category has several. */
+  barTotal: (c: number, si: number) => number;
   negTotals: number[];
   signedTotals: number[];
   /** Per-category denominator for 100% charts (think-cell's "100%=" row). */
@@ -174,15 +176,25 @@ function columnShape(cfg: ChartConfig): ColumnShape {
   const posTotals = data.categories.map((_, c) => columnPositiveTotal(data.series, c));
   const negTotals = data.categories.map((_, c) => columnNegativeTotal(data.series, c));
   const signedTotals = data.categories.map((_, c) => columnSignedTotal(data.series, c));
+  const nStacks = stacked && !pct ? stackIds.length : 1;
+  const stackPos = new Map(stackIds.map((id, i) => [id, i]));
+  const stackTotals =
+    nStacks > 1
+      ? stackIds.map((id) => {
+          const own = data.series.filter((s) => (s.stack ?? 0) === id);
+          return data.categories.map((_, c) => columnPositiveTotal(own, c));
+        })
+      : [];
   return {
     n: data.categories.length,
     stacked,
     pct,
     H: !!cfg.horizontal,
     stackIds,
-    nStacks: stacked && !pct ? stackIds.length : 1,
-    stackPos: new Map(stackIds.map((id, i) => [id, i])),
+    nStacks,
+    stackPos,
     posTotals,
+    barTotal: (c, si) => (nStacks > 1 ? stackTotals[stackPos.get(data.series[si].stack ?? 0)!][c] : posTotals[c]),
     negTotals,
     signedTotals,
     denominators: data.categories.map((_, c) => {
@@ -464,7 +476,8 @@ function segmentLabelNode(
 ): SceneNode | null {
   const { cfg, style, decor, shape, fs } = d;
   const s = cfg.data.series[si];
-  const { pct, H, posTotals, fmt } = shape;
+  const { pct, H, fmt } = shape;
+  const whole = shape.barTotal(c, si);
   // think-cell's label-content dropdown: value / % / series / category.
   const label = segmentLabel(decor.labelContent ?? (pct ? ["percent"] : ["value"]), {
     value: raw,
@@ -476,13 +489,13 @@ function segmentLabelNode(
      * quarter of the stack's height and labelled "0%". The picture was
      * right and the caption said the outflow never happened.
      *
-     * `posTotals[c]` stays the denominator: it is the height the stack
+     * The bar's positive total stays the denominator: it is the height the stack
      * actually reaches, so -25/100 is exactly the share the eye measures
      * off the drawing. The clamp belongs to geometry, where a negative
      * must not shorten the positive stack — it had no business reaching a
      * label, which is the same split `columnHasData` makes for totals.
      */
-    fraction: pct ? v : posTotals[c] > 0 ? raw / posTotals[c] : null,
+    fraction: pct ? v : whole > 0 ? raw / whole : null,
     series: s.name,
     category: cfg.data.categories[c],
     fmt,

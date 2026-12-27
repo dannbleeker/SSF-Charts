@@ -26,7 +26,7 @@ export const FAKE_BASELINE = {
   // for an object without the property, and a real host answering anything else
   // is exactly the divergence worth seeing.
   //
-  // See `reference_fake_populates_on_request`: a fake that fills in what the
+  // A fake that fills in what the
   // host refuses cannot fail, and it hid a 56-round defect once already.
   "creationid-on-fresh-shape": "absent",
   "creationid-survives-a-sync": "no-creation-id",
@@ -1013,7 +1013,7 @@ export const UNSTABLE_ANSWERS = {
  * ids is therefore not available here, and is not a matter of gating on 1.10.
  */
 export const PENDING_QUESTIONS = {
-  // EMPTY, AND THAT IS THE POINT OF THE REGISTER WORKING.
+  // ONE OPEN QUESTION, AND A SHORT LIST IS THE POINT OF THE REGISTER.
   //
   // Both entries added on 2026-08-30 are gone as of 2026-09-01, retired the way
   // the register asks: the code deployed, rounds 347-351 asked, and the fixture

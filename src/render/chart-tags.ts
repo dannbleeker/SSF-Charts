@@ -159,14 +159,39 @@ export const DEMO_SLOT_TAG = "POWERCHART_DEMO_SLOT";
  */
 export const MAX_CONFIG_TAG_CHARS = 32 * 1024 * 1024;
 
+/** Levels of lists and objects inside one another in a chart's config; a real one has five or six. */
+export const MAX_CONFIG_LEVELS = 32;
+
+/** Does JSON text nest deeper than any chart does? Asked of the text: parsing 32 MiB of brackets takes over ten seconds. */
+function nestedTooDeep(json: string): boolean {
+  let levels = 0;
+  let quoted = false;
+  for (let i = 0; i < json.length; i++) {
+    const c = json[i];
+    if (quoted) {
+      if (c === "\\") i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === "[" || c === "{") {
+      if (++levels > MAX_CONFIG_LEVELS) return true;
+    } else if (c === "]" || c === "}") levels--;
+  }
+  return false;
+}
+
+/** What a config nested past any chart is read as: a chart, so it is not covered or passed over in silence, that nothing can open. */
+const UNREADABLE_CONFIG = "{}";
+
 /**
- * The config a chart's config tag carries, or undefined for none or too much.
+ * The config a chart's config tag carries, or undefined for none or too much. One nested past any chart takes ten seconds to
+ * parse at its largest, and no `JSON.stringify` can write it back: it answers `UNREADABLE_CONFIG`.
  * THE ONE READER of that tag's text: every site that reads the config, or hands
  * it to a caller that will parse it, goes through here.
  */
 export function configTagValue(tag: { isNullObject: boolean; value: string }): string | undefined {
   const v = tagValue(tag);
-  return v !== undefined && v.length <= MAX_CONFIG_TAG_CHARS ? v : undefined;
+  if (v === undefined || v.length > MAX_CONFIG_TAG_CHARS) return undefined;
+  return nestedTooDeep(v) ? UNREADABLE_CONFIG : v;
 }
 
 /**

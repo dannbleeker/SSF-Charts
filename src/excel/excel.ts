@@ -548,10 +548,12 @@ function failedNote(err: unknown): string {
 
 /** The number of the latest Generate: two presses overlap, and only the newer one may write the output, the note or a failure. */
 let latestRun = 0;
+let generating = false;
 
 async function generate() {
   const note = $("note");
   const run = ++latestRun;
+  generating = true;
   // Cleared first, so a failure below cannot leave the previous chart's JSON under a "Failed"
   // note for Copy to hand on.
   ($("output") as HTMLTextAreaElement).value = "";
@@ -573,6 +575,8 @@ async function generate() {
     });
   } catch (err) {
     if (run === latestRun) note.textContent = failedNote(err);
+  } finally {
+    if (run === latestRun) generating = false;
   }
 }
 
@@ -614,6 +618,16 @@ function wire() {
     $("note").textContent = "Not running inside Excel — sideload manifest-excel.xml to use the data bridge.";
   }
   $("generate").addEventListener("click", () => void generate());
+  // The text was made with the earlier settings: left in, Copy handed over a chart of the type that is no longer chosen.
+  for (const id of ["kind", "title", "transpose"])
+    document.getElementById(id)?.addEventListener("change", () => {
+      const out = $("output") as HTMLTextAreaElement;
+      if (!out.value && !generating) return;
+      latestRun++; // a Generate still reading was started with the earlier settings
+      generating = false;
+      out.value = "";
+      $("note").textContent = "The settings changed. Press Generate again.";
+    });
   $("copy").addEventListener("click", () => {
     const out = ($("output") as HTMLTextAreaElement).value;
     if (!out) {

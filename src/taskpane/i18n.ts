@@ -578,6 +578,20 @@ export const EN = {
     "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.",
   "Nothing inserted — the {what} is empty, so there is nothing to draw.":
     "Nothing inserted — the {what} is empty, so there is nothing to draw.",
+  "Nothing inserted — the table has more cells than a slide can hold. Use fewer rows or columns.":
+    "Nothing inserted — the table has more cells than a slide can hold. Use fewer rows or columns.",
+  "The table is taller than the slide, so its last rows are off it. Remove rows, or split the table over two slides.":
+    "The table is taller than the slide, so its last rows are off it. Remove rows, or split the table over two slides.",
+  "Nothing inserted — the table has too many columns to read side by side. Remove some, or transpose the sheet.":
+    "Nothing inserted — the table has too many columns to read side by side. Remove some, or transpose the sheet.",
+  "1 step's name is cut short. Shorten it, or use fewer steps.":
+    "1 step's name is cut short. Shorten it, or use fewer steps.",
+  "{n} steps' names are cut short. Shorten them, or use fewer steps.":
+    "{n} steps' names are cut short. Shorten them, or use fewer steps.",
+  "1 cell of the table is cut short or blank: its column is too narrow. Shorten the text, remove columns, or transpose the sheet.":
+    "1 cell of the table is cut short or blank: its column is too narrow. Shorten the text, remove columns, or transpose the sheet.",
+  "{n} cells of the table are cut short or blank: their columns are too narrow. Shorten the text, remove columns, or transpose the sheet.":
+    "{n} cells of the table are cut short or blank: their columns are too narrow. Shorten the text, remove columns, or transpose the sheet.",
   // Same scale.
   "Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.":
     "Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.",
@@ -648,6 +662,7 @@ export const EN = {
   "Could not read this deck's style — leaving yours in place. Try again.":
     "Could not read this deck's style — leaving yours in place. Try again.",
   "Could not render: {error}": "Could not render: {error}",
+  "More than one row for {which}: the last value is drawn.": "More than one row for {which}: the last value is drawn.",
   "1 category matches no tile of the map and is not drawn: {which}.":
     "1 category matches no tile of the map and is not drawn: {which}.",
   "{n} categories match no tile of the map and are not drawn: {which}.":

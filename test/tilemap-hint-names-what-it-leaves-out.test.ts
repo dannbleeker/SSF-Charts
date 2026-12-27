@@ -36,6 +36,15 @@ describe("a tile map's unmatched categories are said in the pane", () => {
     expect(hint().textContent).toBe("");
   });
 
+  it("names a region given twice, whose first number is not drawn", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importConfig(tilemap(["DE", "FR", "de", "Germany"]));
+    expect(hint().textContent).toBe(
+      "1 category matches no tile of the map and is not drawn: Germany. More than one row for DE: the last value is drawn.",
+    );
+  });
+
   it("says nothing for a chart that is not a tile map", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

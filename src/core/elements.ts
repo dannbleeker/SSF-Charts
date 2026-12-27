@@ -207,6 +207,23 @@ export interface KpiTileOptions {
   goodIsUp?: boolean;
 }
 
+/** A minus or a dash and then its number, with at most a currency between or before them: "-3", "– 3", "-DKK 3m", "€-3". */
+const FALL = /^\p{Sc}?[-−‒-―﹣－]\s{0,3}(?:\p{Sc}\s?|(?:[A-Z]{3}|kr\.?)\s)?[.,]?\d/u;
+
+/** Which way a change goes, by the mark it starts with. "(3)" is an accountant's -3; a dash with no number after it is no change. */
+function directionOf(delta: string): "up" | "down" | "flat" {
+  const text = delta.trim();
+  if (/^[▼▾↓]/.test(text) || FALL.test(text) || /^\(\p{Sc}?\d[^()]*\)$/u.test(text)) return "down";
+  return /^(?:[▲▴↑]|\p{Sc}?[+＋])/u.test(text) ? "up" : "flat";
+}
+
+/** The largest bold size from `from` down to about `floor` at which `text` fits `room`. */
+function boldFit(text: string, room: number, from: number, floor: number, step: number): number {
+  let fs = from;
+  while (fs > floor && textWidth(text, fs, true) > room) fs -= step;
+  return fs;
+}
+
 /**
  * KPI / number tile: big number + delta arrow + caption — the dashboard
  * scorecard element. The delta arrow and text take semantic colors
@@ -219,16 +236,14 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
   // and only the render step fell over — which is why it needs fixing once here
   // rather than at the one call that happened to be strict.
   const delta = opts.delta == null || opts.delta === "" ? undefined : String(opts.delta);
-  const dir =
-    opts.direction ?? (delta ? (/^\s*[-−▼]/.test(delta) ? "down" : /^\s*[+▲]/.test(delta) ? "up" : "flat") : undefined);
+  const dir = opts.direction ?? (delta ? directionOf(delta) : undefined);
   const goodIsUp = opts.goodIsUp ?? true;
   const deltaColor = dir === "flat" || dir == null ? S.mutedText : (dir === "up") === goodIsUp ? "#0ca30c" : "#d03b3b";
 
   const pad = 10;
   const labelFs = 10;
   // Shrink the big number to fit the tile width.
-  let valueFs = Math.min(26, height * 0.34);
-  while (valueFs > 11 && textWidth(opts.value, valueFs) > width - pad * 2) valueFs -= 1;
+  const valueFs = boldFit(opts.value, width - pad * 2, Math.min(26, height * 0.34), 11, 1);
 
   const nodes: SceneNode[] = [
     {
@@ -299,15 +314,16 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
       dx += size * 2 + 4;
     }
     // Strip a leading arrow glyph — the arrowhead node already shows it.
-    const text = delta.replace(/^\s*[▲▼]\s*/, "");
+    const text = delta.replace(/^\s*[▲▼▴▾↑↓]\s*/, "");
+    const deltaFs = boldFit(text, width - dx - pad, labelFs, 8, 0.5);
     nodes.push({
       kind: "text",
       x: dx,
       y: dy - labelFs * 0.75,
       w: width - dx - pad,
       h: labelFs * 1.5,
-      text: clipToWidth(text, labelFs, width - dx - pad, true),
-      fontSize: labelFs,
+      text: clipToWidth(text, deltaFs, width - dx - pad, true),
+      fontSize: deltaFs,
       bold: true,
       color: deltaColor,
       align: "left",
@@ -343,6 +359,8 @@ export interface TableOptions {
    * scannable (default 5; 0 disables).
    */
   groupRows?: number;
+  /** The height the rows are to fit, in points: the font shrinks for it as it does for the width, to the same floor. */
+  maxHeight?: number;
 }
 
 /** Semantic colors for in-cell effects. */
@@ -356,7 +374,12 @@ const BAD = "#d03b3b";
  *   "[up] +14%" / "[down] -3%" / "[flat] 0%"
  *   "[good] on track" / "[bad] at risk"
  */
-function parseCell(raw: string): { text: string; harvey?: number; trend?: "up" | "down" | "flat"; color?: string } {
+export function parseCell(raw: string): {
+  text: string;
+  harvey?: number;
+  trend?: "up" | "down" | "flat";
+  color?: string;
+} {
   // Coerced for the same reason `xmlText` and `textWidth` are: `cells` is typed
   // `string[][]` and arrives as JSON — from the skill's caller, from a template,
   // from the pane's datasheet. A cell holding the NUMBER 2024 is not exotic, it
@@ -497,8 +520,15 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
       }),
     );
   };
+  const total = !!opts.totalRow;
+  // The height in rows: the separator gaps are parts of one, so the whole of it follows the font.
+  const gaps =
+    styleMode === "rules"
+      ? (groupEvery > 0 ? Math.max(0, Math.ceil((rows - (total ? 2 : 1)) / groupEvery) - 1) : 0) + (total ? 0.5 : 0)
+      : 0;
+  const tooTall = (f: number) => (rows + 0.4 * gaps) * f * 2.1 > (opts.maxHeight ?? Infinity) + 0.01;
   let fs = 10;
-  while (fs > MIN_TABLE_FS && !fits(fs)) fs -= 0.5;
+  while (fs > MIN_TABLE_FS && (tooTall(fs) || !fits(fs))) fs -= 0.5;
   const rowH = fs * 2.1;
   const gapH = rowH * 0.4;
   // Column widths proportional to their longest content (incl. effect glyphs).

@@ -20,8 +20,8 @@ export const PALETTE = [
 
 /**
  * Palette presets. "Default" is the validated categorical set; the others are
- * corporate looks — swap in the presentation's accent colors via a custom
- * palette when needed (Office.js exposes no theme-color API).
+ * corporate looks. The pane reads the presentation's own accent colours into a custom
+ * palette ("Use deck theme", `render/deck-style.ts`).
  */
 export const PALETTES: Record<string, string[]> = {
   Default: PALETTE,

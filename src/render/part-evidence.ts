@@ -130,7 +130,7 @@ export const ENGINE_NAME_SHAPES: readonly string[] = (
   "secondary-axis section-# seg-#-# series-# series-label series-label-# size-legend-# size-legend-label-# slice-# slice-other " +
   "slope-left-# slope-rail-# slope-right-# spacer-bridge-# spark-#-# spark-end-# spark-fill-#-#-# spark-label " +
   "spark-last-# spark-max-# spark-min-# spoke-# stage-# stage-label-#-# stage-value-# stem-#-# step-# step-label-# " +
-  "summary-# summary-cap-a-# summary-cap-b-# target-# target-gap-# target-gap-label-# tick-% tick-%-l tick-%-r " +
+  "summary-# summary-cap-a-# summary-cap-b-# target-# target-gap-# target-gap-label-# tick-% tick-plate-% tick-%-l tick-%-r " +
   "tile-# tile-#-label tile-#-value tile-@ tile-code-# tile-code-@ tile-value-# tile-value-@ tilemap-error timeline " +
   "title today-label today-line total-# total-#-s# trajectory-# trajectory-head-# trend trend-seg-# trend-stats " +
   "value-axis value-axis-title value-line value-line-# value-line-label value-line-label-# value-line-plate-# variance-bar-# " +

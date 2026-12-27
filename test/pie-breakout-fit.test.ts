@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
+import { tightBox } from "../src/core/collide";
+import { lineMeetsBox } from "../src/core/layout/line-labels";
 import { sampleConfig } from "../src/core/samples";
-import { textWidth, type SceneNode, type TextNode } from "../src/core/scene";
+import { textWidth, type LineNode, type SceneNode, type TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 
 /**
@@ -80,5 +82,48 @@ describe("breakout bar", () => {
       expect(s.y + s.h).toBeLessThanOrEqual(300);
     }
     expect(named(sc.nodes, /^breakout-conn-/)).toHaveLength(2);
+  });
+});
+
+/** The box of the letters without the air above and below them, which a leader may graze. */
+const letters = (t: TextNode) => {
+  const b = tightBox(t);
+  return { ...b, y: b.y + 2, h: b.h - 4 };
+};
+
+describe("a leader beside a breakout", () => {
+  it("runs through no other slice's name when its own is moved off the connector", () => {
+    const names = ["Sverige", "Sjælland og Lolland-Falster", "Online store", "Østrig", "Spanien", "Holland"];
+    names.push("Storbritannien", "Frankrig", "BB", "Italien");
+    const values = [102.7, 60.7, 38.9, 22.3, 15.7, 10.3, 6.6, 4.5, 2.8, 1.6];
+    for (const [width, height] of [
+      [960, 540],
+      [640, 360],
+      [480, 300],
+      [320, 200],
+    ])
+      for (let turn = 0; turn < values.length; turn++) {
+        const { nodes } = buildChart(
+          pie({
+            width,
+            height,
+            title: "Mix",
+            pie: { breakout: [4, 8] },
+            decorations: { segmentLabels: true },
+            data: {
+              categories: names,
+              series: [{ name: "S", values: values.map((_, i) => values[(i + turn) % values.length]) }],
+            },
+          }),
+        );
+        const texts = named(nodes, /^label-/) as TextNode[];
+        for (const line of named(nodes, /^leader-/) as LineNode[])
+          expect(
+            texts
+              .filter((t) => t.name !== line.name!.replace("leader", "label") && lineMeetsBox(line, letters(t)))
+              .map((t) => t.text),
+            `${line.name} at ${width}x${height}, turned ${turn}`,
+          ).toEqual([]);
+      }
   });
 });

@@ -88,6 +88,10 @@ function main() {
       process.exit(2);
     }
   });
+  if (runs.every((r) => !r.size)) {
+    console.error("no test ran in any of the reports, so they say nothing about flakes: a broken build");
+    process.exit(2);
+  }
   const found = disagreements(runs);
   process.stdout.write(reportBody(found, runs.length));
   if (found.length) process.exitCode = 3;

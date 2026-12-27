@@ -24,7 +24,6 @@ import {
 import { buildStoredScene } from "../render/scene-limit";
 import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
-import { tooDeep } from "./config-check";
 import { setSelectionBanner } from "./selection-banner";
 import { oldMayStay, sayNothingChanged, sayPressed, shapesLeftSentences, type LeftOfAChart } from "./failed-draw";
 import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
@@ -252,7 +251,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }, pha
   const heldAtStart = sameChart(targetAtStart, found.target);
   if (await refusedAsNative(found.target)) return;
   const cfg = { ...(JSON.parse(found.configJson) as ChartConfig), render: "shapes" as const };
-  if (tooDeep(cfg)) {
+  if (!cfg.data) {
     note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
     return;
   }

@@ -256,3 +256,20 @@ export function tilemapUnmatched(cfg: ChartConfig): string[] {
   const layout = resolveTileLayout(cfg.map, names);
   return layout ? names.filter((c) => c.trim() && !(tileCode(c) in layout)) : [];
 }
+
+/** The categories that have a tile of their own on the grid, by index: the last of each region, whose value the tile shows. Undefined with no grid. */
+export function tileCategories(cfg: ChartConfig): number[] | undefined {
+  const cats: unknown = cfg.data?.categories;
+  if (!Array.isArray(cats)) return undefined;
+  const codes = cats.map((c) => tileCode(String(c)));
+  const layout = resolveTileLayout(cfg.map, cats.map(String));
+  return layout && codes.flatMap((code, i) => (code in layout && codes.lastIndexOf(code) === i ? [i] : []));
+}
+
+/** The regions a tile map is given more than once: a tile has room for one value, so the others are not drawn. */
+export function tilemapRepeated(cfg: ChartConfig): string[] {
+  const drawn = cfg.kind === "tilemap" ? tileCategories(cfg) : undefined;
+  if (!drawn) return [];
+  const codes = cfg.data.categories.map((c) => tileCode(String(c)));
+  return drawn.map((i) => codes[i]).filter((code) => codes.indexOf(code) !== codes.lastIndexOf(code));
+}

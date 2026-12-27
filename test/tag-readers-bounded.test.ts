@@ -80,6 +80,17 @@ describe("the config tag is bounded at the one reader", () => {
     expect(MAX_CONFIG_TAG_CHARS).toBeGreaterThan(4096 * 256 * 25);
   });
 
+  it("one nested past any chart is a chart nothing can open, asked before it is parsed", () => {
+    const cfg = (z: string) => `{"kind":"stacked","title":"[[ \\\\\\" [[","z":${z}}`;
+    const nested = (n: number) => cfg("[".repeat(n) + "]".repeat(n));
+    expect(configTagValue(cfgTag(nested(31)))).toBe(nested(31));
+    expect(configTagValue(cfgTag(nested(32)))).toBe("{}");
+    const text = cfg(JSON.stringify("[".repeat(100)));
+    expect(configTagValue(cfgTag(text))).toBe(text);
+    const wide = cfg("[" + "[],".repeat(100) + "0]");
+    expect(configTagValue(cfgTag(wide))).toBe(wide);
+  });
+
   it("one byte over reads as no config", () => {
     expect(configTagValue(cfgTag("x".repeat(MAX_CONFIG_TAG_CHARS + 1)))).toBeUndefined();
   });

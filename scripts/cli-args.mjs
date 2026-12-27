@@ -57,13 +57,50 @@ export function readInput(path, read) {
   try {
     return read(path);
   } catch (err) {
-    console.error(`could not read ${path}: ${err.message}`);
+    console.error(`could not read ${path}: ${oneLine(err.message)}`);
     process.exit(2);
+  }
+}
+
+/**
+ * Text out of a file made safe to print on a terminal: the controls (an escape code clears the screen or sets the window's title;
+ * U+009B is an 8-bit one), the line and paragraph separators and the direction marks are written out as \uXXXX. Tabs, line ends and
+ * the carriage return that ends a progress line stay.
+ */
+export const plain = (text) =>
+  text.replace(
+    // The controls are the point of the pattern.
+    // eslint-disable-next-line no-control-regex
+    /\r(?!\n|$)|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
+    (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+  );
+
+/** `plain`, on one line: what a file gives as a name cannot start a line of its own and pass for one of the script's. */
+export const oneLine = (text) => plain(text).replace(/[\r\n\t]/g, (c) => JSON.stringify(c).slice(1, -1));
+
+/** `JSON.parse` of a file whose texts are printed: a line break in one of them is read as the two characters it is written with. */
+export const parseOneLine = (json) =>
+  JSON.parse(
+    json.replace(/\\(?:u000([ad])|[^])/gi, (m, code) =>
+      /^.[nr]$/.test(m) ? "\\" + m : code ? "\\\\" + (/a/i.test(code) ? "n" : "r") : m,
+    ),
+  );
+
+/** Everything the script prints from here on goes through `plain`: a deck, a crash report or a run log is not ours. */
+function printPlain() {
+  for (const stream of [process.stdout, process.stderr]) {
+    if (stream.printsPlain) continue;
+    stream.printsPlain = true;
+    // No colours: `console` writes them as escape codes, which come out here as text.
+    stream.getColorDepth = () => 1;
+    const write = stream.write.bind(stream);
+    stream.write = (chunk, ...rest) => write(typeof chunk === "string" ? plain(chunk) : chunk, ...rest);
   }
 }
 
 /** The arguments as `{ files, flags }`; on `--help` or a problem, says so and exits. */
 export function readArgs(argv, spec) {
+  printPlain();
   const read = parseArgs(argv, spec);
   if (read.help) {
     console.log(spec.usage);

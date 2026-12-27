@@ -74,7 +74,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // a stacked radar defaults to 0.55)
     labelContent?: ("value"|"percent"|"series"|"category")[],  // read by columns, line, combo, mekko, pie, doughnut, scatter, bubble, waterfall, butterfly, funnel; ignored by area, gantt, boxplot, radar, heatmap, tilemap, cascade, waffle, treemap, sunburst, violin, candlestick. A combo's line points read it too ("percent" alone: they keep their value). A scatter/bubble "value" is `(x, y)`, joined by `; ` instead of `, ` when the locale's decimal mark is a comma
     cagr?: { from: number, to: number, series?: number },        // category indices
-    difference?: { from, to, percent?, series?, fromValueLine? },
+    difference?: { from, to, percent?, series?, fromValueLine? },  // the change in percent; percent: false prints it as a number
     valueLines?: ({mode:"mean"} | {mode:"value", value:number})[],
                                       // drawn by stacked, clustered, waterfall, line, area, combo, boxplot,
                                       // violin, candlestick; the other kinds (100% stacked, Marimekko,
@@ -182,9 +182,9 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   overlap?: number,                         // clustered: Excel bar overlap −100…100 (default 0 = edge to edge)
   valueAxisTitle?: string,                  // units label, e.g. "€m"
   segmentOrder?: "sheet"|"reverse"|"ascending"|"descending",
-  categorySort?: "ascending"|"descending",  // by column total; a pie/doughnut by its slices, the first series (not waterfall/gantt)
+  categorySort?: "ascending"|"descending",  // by column total; a pie/doughnut by its slices, the first series; a mekko by its widths, the positive cells (not waterfall/gantt)
   secondaryAxis?: boolean,                  // combo: right-hand axis for line series
-  labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges
+  labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges; the category in a name is its place as drawn, after any sort
   numberFormat?: { decimals?: number|"auto", suffix?: string,   // suffix: 60 characters at most, any other text 2,000; the rest is cut ("…")
                    forceSign?: boolean, locale?: "de-DE"|...,
                    grouping?: boolean },   // false: no thousands separator (years on a scatter's x axis: 2015, not 2,015). Default true
@@ -408,7 +408,7 @@ series is a stacked area instead of columns — trend-of-mix plus a KPI line
 
 **Missing-data bridge** (`decorations.bridgeGaps`): line charts connect
 straight across null categories instead of breaking into separate segments
-(applies to plain straight lines, not `smooth`/`stepped`).
+(applies to plain straight lines and bump charts, not `smooth`/`stepped`).
 
 **Floating segments**: give a stacked-column series `color: "transparent"` and
 it occupies the stack without drawing — the segments above it "float" clear of
@@ -452,7 +452,7 @@ bar, wherever it is typed. Rewrites the chart into a combo.
 **Bump chart** (`kind: "line"` + `decorations.bump: true`): values are ranks
 (1 = best) drawn on an inverted integer axis (rank 1 at the top; a ranking that
 starts lower, such as 0-based, puts its lowest rank there) with thick lines,
-round markers and a "Name" label at both ends — rank-over-time.
+round markers and a "Name" label at each end the line reaches — rank-over-time.
 
 **Horizontal profile chart** (`kind: "line" | "area"` + `horizontal: true`):
 rotates the line/area 90° — categories run down the left axis and values

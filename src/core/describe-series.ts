@@ -2,6 +2,8 @@ import type { ChartConfig, Series } from "./types";
 import { drawsCalendar } from "./layout/heatmap";
 import { boxplotRowsAreObservations } from "./layout/boxplot";
 import { splitBandRows } from "./layout/line-draw";
+import { tileCategories } from "./layout/tilemap-layouts";
+import { columnPositiveTotal } from "./layout/totals";
 
 /** `describeChart` is public and may be handed a config nobody has cleaned. */
 export const asList = <T>(x: T[] | undefined): T[] => (Array.isArray(x) ? x : []);
@@ -57,7 +59,8 @@ export function countNamed(n: number, noun: string, names: string[], list: (xs: 
 
 /**
  * The categories a layout actually DRAWS, as indices: a pie, doughnut, treemap or sunburst gives a category with a zero,
- * negative or blank value no slice or tile (the layouts clamp to 0 and keep only what is above it). Every other kind keeps all.
+ * negative or blank value no slice or tile (the layouts clamp to 0 and keep only what is above it), a Marimekko one with no
+ * height or no width no column, and a tile map draws a region once and only where its grid has it. Every other kind keeps all.
  */
 export function drawnCategoryIndices(cfg: ChartConfig): number[] {
   const cats = asList(cfg.data?.categories);
@@ -69,6 +72,12 @@ export function drawnCategoryIndices(cfg: ChartConfig): number[] {
     const [st, en, ms] = [/^start$/i, /^end$/i, /^milestone$/i].map(rowOf);
     const tasks = all.filter((i) => st[i] != null || en[i] != null || ms[i] != null);
     return tasks.length ? tasks : all;
+  }
+  if (cfg.kind === "tilemap") return tileCategories(cfg) ?? all;
+  if (cfg.kind === "mekko") {
+    const widths = asList(cfg.data?.xExtent);
+    const units = widths.some((v) => v != null && v > 0);
+    return all.filter((i) => columnPositiveTotal(asList(cfg.data?.series), i) > 0 && (!units || (widths[i] ?? 0) > 0));
   }
   if (cfg.kind !== "pie" && cfg.kind !== "doughnut" && cfg.kind !== "treemap" && cfg.kind !== "sunburst") return all;
   const values = asList(cfg.data?.series?.[0]?.values);

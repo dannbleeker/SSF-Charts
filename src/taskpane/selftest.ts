@@ -20,8 +20,7 @@
  * session lived, and why a demo run could not have found it.
  *
  * Scenarios run in order and leave their slides in the deck, because the point
- * is a file someone can open, look at, and hand to `npm run triage`. The one
- * exception is `chartIsVisible`, which takes its control slide away again.
+ * is a file someone can open, look at, and hand to `npm run triage`.
  *
  * **On selection.** This file used to say Office.js had no way to select a
  * shape, and that the pane's selection-driven entry points therefore could not
