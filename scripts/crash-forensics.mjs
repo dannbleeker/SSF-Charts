@@ -39,7 +39,9 @@
  * report is also pasted into issues and chat by hand.
  */
 export function scrub(line) {
+  // A line's start says what it is; the pattern for a query string would read a very long one again from every address in it.
   return String(line ?? "")
+    .slice(0, 4000)
     .replace(/\s@\s+https?:\/\/\S+/g, "")
     .replace(/(https?:\/\/[^\s?]+)\?\S*/g, "$1?…")
     .trim();

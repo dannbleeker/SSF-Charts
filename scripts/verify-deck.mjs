@@ -27,7 +27,7 @@
 import { readFileSync } from "fs";
 import JSZip from "jszip";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { oneLine, readArgs } from "./cli-args.mjs";
 
 const CONFIG_TAG = "POWERCHART_CONFIG";
 const ORIGIN_TAG = "POWERCHART_ORIGIN";
@@ -102,6 +102,9 @@ function topLevel(xml) {
   return out.filter((e) => !/^<p:(nvGrpSpPr|grpSpPr)[\s>]/.test(e));
 }
 
+/** Longer than any chart's settings: a hundred million brackets take most of a minute to parse. */
+const MAX_CONFIG = 8 * 1024 * 1024;
+
 /** What one tag part holds: its slot and its config as far as it has them, and whether it names an origin. */
 function readTagPart(tx) {
   const valueOf = (name) => new RegExp(`name="${name}" val="([^"]*)"`).exec(tx)?.[1];
@@ -118,7 +121,7 @@ function readTagPart(tx) {
   if (config !== undefined) {
     read.raw = unescapeAttr(config);
     try {
-      read.malformed = JSON.parse(read.raw)?.malformed === true;
+      read.malformed = read.raw.length > MAX_CONFIG || JSON.parse(read.raw)?.malformed === true;
     } catch {
       read.malformed = true;
     }
@@ -387,7 +390,7 @@ export function chartTotals(rows) {
 function report(deck, faults) {
   const { rows } = deck;
   const w = (s, n) =>
-    String(s ?? "-")
+    oneLine(String(s ?? "-"))
       .padEnd(n)
       .slice(0, n);
   console.log(`${rows.length} slide(s)\n`);
@@ -411,14 +414,14 @@ function report(deck, faults) {
   const runs = [...new Set(rows.map((r) => r.run).filter(Boolean))];
   const { objects, reEditable } = chartTotals(rows);
   console.log(
-    `\n  runs in deck: ${runs.length ? runs.join(", ") : "none"}` +
+    `\n  runs in deck: ${runs.length ? oneLine(runs.join(", ")) : "none"}` +
       `\n  chart objects: ${objects} (${reEditable} re-editable, ${objects - reEditable} NOT re-editable)` +
       `\n  pictures: ${rows.filter((r) => r.picture).length}` +
       `\n  stamped NOT COMPLETE: ${rows.filter((r) => r.stamped).length}`,
   );
   if (faults.length) {
     console.log(`\n  ${faults.length} FAULT(S):`);
-    for (const f of faults) console.log(`   - ${f}`);
+    for (const f of faults) console.log(`   - ${oneLine(f)}`);
   } else {
     console.log(`\n  no structural faults`);
   }

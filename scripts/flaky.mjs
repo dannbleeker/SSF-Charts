@@ -82,14 +82,16 @@ function main() {
   // A report that cannot be read is no run: exit 2, not 0 or 3, which say what the runs did.
   const runs = files.map((f) => {
     try {
-      const read = outcomes(JSON.parse(readFileSync(f, "utf8")));
-      if (!read.size) throw new Error("no test in it");
-      return read;
+      return outcomes(JSON.parse(readFileSync(f, "utf8")));
     } catch (err) {
       console.error(`could not read ${f}: ${err?.message ?? err}`);
       process.exit(2);
     }
   });
+  if (runs.every((r) => !r.size)) {
+    console.error("no test ran in any of the reports, so they say nothing about flakes: a broken build");
+    process.exit(2);
+  }
   const found = disagreements(runs);
   process.stdout.write(reportBody(found, runs.length));
   if (found.length) process.exitCode = 3;

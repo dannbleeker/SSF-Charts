@@ -75,11 +75,17 @@ export const plain = (text) =>
     (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
   );
 
+/** `plain`, on one line: what a file gives as a name cannot start a line of its own and pass for one of the script's. */
+export const oneLine = (text) =>
+  plain(text).replace(/[\r\n\t]/g, (c) => ({ "\r": "\\r", "\n": "\\n", "\t": "\\t" })[c]);
+
 /** Everything the script prints from here on goes through `plain`: a deck, a crash report or a run log is not ours. */
 function printPlain() {
   for (const stream of [process.stdout, process.stderr]) {
     if (stream.printsPlain) continue;
     stream.printsPlain = true;
+    // No colours: `console` writes them as escape codes, which come out here as text.
+    stream.getColorDepth = () => 1;
     const write = stream.write.bind(stream);
     stream.write = (chunk, ...rest) => write(typeof chunk === "string" ? plain(chunk) : chunk, ...rest);
   }

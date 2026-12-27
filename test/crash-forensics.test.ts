@@ -165,6 +165,7 @@ describe("a crash report from outside", () => {
     const t = performance.now();
     fatalScenarios([{ steps }]);
     scenarioRuns([], [{ steps }]);
+    scrub("http://a".repeat(25_000));
     expect(performance.now() - t).toBeLessThan(500);
   });
 
@@ -177,7 +178,7 @@ describe("a crash report from outside", () => {
       build: "b",
       host: "h",
       startedAt: "s",
-      steps: [`step ${esc}]0;x`],
+      steps: [`step ${esc}]0;x`, 5, "a\n  a line of its own"],
       finishedAt: null,
     };
     writeFileSync(file, JSON.stringify({ kind: "ssf-charts-crash-log", ...crash }));
@@ -186,6 +187,7 @@ describe("a crash report from outside", () => {
     const refused = spawnSync(process.execPath, ["scripts/triage.mjs", file], { encoding: "utf8" });
     rmSync(dir, { recursive: true });
     expect(read.stdout).toContain("\\u001b[2J");
+    expect(read.stdout).toContain("a\\n  a line of its own");
     expect(refused.stderr).toContain("\\u001b[2J");
     expect(read.stdout + read.stderr + refused.stdout + refused.stderr).not.toContain(esc);
   }, 60_000);

@@ -31,7 +31,7 @@ import { checkClaims } from "./claims.mjs";
 import { join } from "path";
 import { readDeck, faultsIn } from "./verify-deck.mjs";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { oneLine, readArgs } from "./cli-args.mjs";
 /**
  * THE POOLED READERS, which used to live here — see `round-pools.mjs`'s header.
  *
@@ -338,7 +338,7 @@ export function knownBug(text) {
 }
 
 function pad(s, n) {
-  return String(s ?? "—")
+  return oneLine(String(s ?? "—"))
     .padEnd(n)
     .slice(0, n);
 }
@@ -346,7 +346,7 @@ function pad(s, n) {
 function report(deck, log, run, t, showAll) {
   const secs = ((run.totalMs ?? 0) / 1000).toFixed(1);
   console.log(
-    `\n  run ${t.run ?? "unknown"}${t.inferredRun ? " (INFERRED from the deck — the log carries no run id)" : ""}` +
+    `\n  run ${oneLine(String(t.run ?? "unknown"))}${t.inferredRun ? " (INFERRED from the deck — the log carries no run id)" : ""}` +
       `\n  build ${log.build ?? run.build ?? "?"} · ${log.host ?? run.host ?? "?"}` +
       `\n  path ${run.path ?? "?"} · ${secs}s\n`,
   );
@@ -373,7 +373,8 @@ function report(deck, log, run, t, showAll) {
       );
     if (!showAll) console.log(`  (agreeing slots hidden — pass --all to see all ${t.slots.length})`);
   }
-  for (const o of t.orphans) console.log(`  orphan slot ${o.slot} on slide(s) ${o.indexes.join(", ")}`);
+  for (const o of t.orphans)
+    console.log(`  orphan slot ${oneLine(String(o.slot))} on slide(s) ${o.indexes.join(", ")}`);
 
   reportTrace(run.trace);
 
@@ -4146,12 +4147,12 @@ if (invokedDirectly) {
   if (crash && !deckPath) {
     const ran = crash.finishedAt ? "finished" : "NEVER REPORTED FINISHING";
     console.log(
-      `\n  CRASHED RUN "${crash.label}" — ${ran}` +
+      `\n  CRASHED RUN "${oneLine(String(crash.label))}" — ${ran}` +
         `\n  build ${crash.build} · ${crash.host}` +
         `\n  started ${crash.startedAt}${crash.dropped ? ` · ${crash.dropped} earlier step(s) dropped` : ""}` +
         `\n  ${crash.steps.length} step(s), OLDEST FIRST — the last line is where it stopped\n`,
     );
-    for (const line of crash.steps) console.log(`    ${line}`);
+    for (const line of crash.steps) console.log(`    ${oneLine(String(line))}`);
     // What the run CONCLUDED, as opposed to what it narrated.
     //
     // A crashed round's steps say a scenario started; they never said what it
@@ -4163,7 +4164,7 @@ if (invokedDirectly) {
     for (const { key, value } of crash.findings ?? []) {
       console.log(`    ${key}: ${describeFinding(value)}`);
     }
-    const known = crash.steps.map((l) => knownBug(l)).filter(Boolean);
+    const known = crash.steps.map((l) => knownBug(String(l))).filter(Boolean);
     if (known.length) console.log(`\n  known host bug: ${[...new Set(known)].join("\n  known host bug: ")}`);
     console.log("");
     process.exit(crash.finishedAt ? 0 : 1);
