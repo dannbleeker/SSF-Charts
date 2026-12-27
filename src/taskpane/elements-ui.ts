@@ -78,10 +78,12 @@ export function kpiScene(): Scene {
 export function renderElementPreviews(): void {
   boundFlowHighlight();
   $("harvey-val").textContent = `${($("harvey-pct") as HTMLInputElement).value}%`;
-  $("harvey-preview").innerHTML = sceneToSvg(harveyScene());
-  $("check-preview").innerHTML = sceneToSvg(checkScene());
-  $("flow-preview").innerHTML = sceneToSvg(flowScene());
-  $("kpi-preview").innerHTML = sceneToSvg(kpiScene());
+  // On the background the scenes choose their greys for.
+  const on = { background: mergedStyle()?.background ?? "#ffffff" };
+  $("harvey-preview").innerHTML = sceneToSvg(harveyScene(), on);
+  $("check-preview").innerHTML = sceneToSvg(checkScene(), on);
+  $("flow-preview").innerHTML = sceneToSvg(flowScene(), on);
+  $("kpi-preview").innerHTML = sceneToSvg(kpiScene(), on);
 }
 
 /** Wire live previews to the element controls and paint the initial state. */
@@ -98,5 +100,9 @@ export function wireElementPreviews(): void {
   ]) {
     $(id).addEventListener("input", renderElementPreviews);
   }
+  // A style is imported or loaded on other tabs (see `wireAgendaPreview`).
+  document.querySelectorAll(".tabs .tab").forEach((tab) => {
+    for (const event of ["click", "focus"]) tab.addEventListener(event, renderElementPreviews);
+  });
   renderElementPreviews();
 }

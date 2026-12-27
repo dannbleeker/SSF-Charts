@@ -1795,7 +1795,7 @@ export function fatalScenarios(crashes) {
       // and the record's death was credited to it.
       //
       // That was not hypothetical. It invented three deaths and put two
-      // scenarios into `FATAL_SCENARIO_BUDGET` that have never killed
+      // scenarios into `FATAL_SCENARIO_RATE` that have never killed
       // anything: `a chart of rotated shapes` (2) and `where a rotated shape
       // lands` (1). Both are now absent from the table, which is the promise
       // `host-baseline.mjs` makes about an absent name — that its FIRST death

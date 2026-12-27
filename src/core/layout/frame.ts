@@ -846,6 +846,10 @@ export function hundredPercentTotal(cfg: ChartConfig): number | null {
   return null;
 }
 
+/** The height of a footnote's row. Lines past the first are reserved at the largest size the note is drawn at. */
+export const footnoteRowH = (text: string | undefined, style: ChartStyle): number =>
+  style.fontSize * 1.3 + extraLinesHeight(lineCount(text), style.fontSize * 0.85);
+
 /** Height reserved at the bottom for the footnote / "100% =" line. */
 export function footnoteH(cfg: ChartConfig, style: ChartStyle, decor: Decorations): number {
   // scatter.spread prints its cap on the footnote line, so it needs the row reserved even without a footnote.
@@ -854,10 +858,7 @@ export function footnoteH(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   // (`hundredPercentTotal` is null otherwise), so the reservation asks the same question, not the flag: a row
   // reserved for a note never written shrinks the plot and pushes the totals band off the chart.
   const note = decor.hundredPercentNote && hundredPercentTotal(cfg) != null;
-  // Lines past the first are reserved at the largest size the note is drawn at.
-  return cfg.footnote || note || cfg.scatter?.spread
-    ? style.fontSize * 1.3 + extraLinesHeight(lineCount(cfg.footnote), style.fontSize * 0.85)
-    : 0;
+  return cfg.footnote || note || cfg.scatter?.spread ? footnoteRowH(cfg.footnote, style) : 0;
 }
 
 /**

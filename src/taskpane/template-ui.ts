@@ -1,3 +1,4 @@
+import { isRecord } from "../core/config-parts";
 import { isImeKey } from "./ime-key";
 import { DEFAULT_SIZE } from "../core/chart";
 import type { ChartConfig } from "../core/types";
@@ -32,8 +33,6 @@ function readStored(key: string, legacy: string): string | null {
 const hasTemplate = (all: Record<string, ChartConfig>, name: string): boolean =>
   Object.prototype.hasOwnProperty.call(all, name);
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-
 /**
  * The saved templates, on an object with NO prototype. The table is keyed by whatever the user typed, so `__proto__` must store and read
  * back as an ordinary entry, and `constructor` or `toString` must not find an inherited function.
@@ -45,7 +44,7 @@ function loadTemplates(): Record<string, ChartConfig> {
     const stored: unknown = JSON.parse(readStored(TEMPLATES_KEY, LEGACY_TEMPLATES_KEY) ?? "{}");
     // Only a table of templates is one (stored text would give a phantom template per character). A single entry is judged when
     // it is chosen: see `openTemplate`.
-    return isPlainObject(stored) ? Object.assign(empty(), stored) : empty();
+    return isRecord(stored) ? Object.assign(empty(), stored) : empty();
   } catch {
     return empty();
   }

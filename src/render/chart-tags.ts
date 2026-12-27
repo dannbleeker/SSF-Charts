@@ -1,7 +1,7 @@
 /**
  * The tag keys a drawn chart carries and the readers of them, plus the group name and the shape-kind predicates every reader shares.
  */
-import { MAX_CONFIG_LEVELS } from "../core/config-parts";
+import { MAX_CONFIG_CHARS, MAX_CONFIG_LEVELS } from "../core/config-parts";
 import { loadedValue, tagValue, untrack } from "./office-proxy-read";
 import type { EditTarget } from "./render-types";
 
@@ -75,12 +75,10 @@ export const CHART_SCENE_TAG = "POWERCHART_SCENE";
 export const DEMO_SLOT_TAG = "POWERCHART_DEMO_SLOT";
 
 /**
- * The most CHARACTERS a config tag may hold (UTF-16 code units, what `string.length` counts), checked before anything parses it. The
- * largest config the engine accepts is 4096 categories x 256 series (`MAX_CATEGORIES` x `MAX_SERIES` in core/chart.ts), 1,048,576
- * numbers of at most 25 characters each, so 26.2 MB; labels, names and options fit in the margin up to 32 MiB. A tag over it is not
- * the pane's: it reads as no config and is never parsed.
+ * The most CHARACTERS a config tag may hold (UTF-16 code units, what `string.length` counts), checked before anything parses it. A
+ * tag over it is not the pane's: it reads as no config and is never parsed.
  */
-export const MAX_CONFIG_TAG_CHARS = 32 * 1024 * 1024;
+export const MAX_CONFIG_TAG_CHARS = MAX_CONFIG_CHARS;
 
 /** Does JSON text nest deeper than any chart does? Asked of the text: parsing 32 MiB of brackets takes over ten seconds. */
 function nestedTooDeep(json: string): boolean {

@@ -82,7 +82,7 @@ describe("when the pane offers a slide of its own", () => {
   });
 
   /**
-   * THE DURATIONS CAME OUT ON 2026-09-05, on the owner's call — BACKLOG item 20.
+   * THE DURATIONS CAME OUT ON 2026-09-05, on the owner's call.
    *
    * The sentence used to quote both waits, and that was an improvement on the
    * draft before it, which promised a new slide was "nearly instant". What
@@ -123,7 +123,7 @@ describe("when the pane offers a slide of its own", () => {
     // offer the real pair from `estimateInsertMs`, one for here and one for a
     // blank slide. That was the right guard while the model was trusted. It is
     // not any more: the curve behind those two numbers had never been scored
-    // out of sample and does not survive it. See BACKLOG item 20.
+    // out of sample and does not survive it.
     const src = readFileSync("src/taskpane/insert-new-chart.ts", "utf8");
     expect(src, "the offer is no longer given the slide's real shape count").toMatch(
       /offerOwnSlide\(\s*plan\.occupied\.length,/,

@@ -149,7 +149,7 @@ export const IDLE_POLL_MS = 3000;
  *
  * Not retry-until-it-says-what-I-want: it exists because this host has a
  * measured window in which a shape that is ON the slide is not yet counted by
- * a read (BACKLOG item 5, draft D — 0 of 6 trials counted a drawn shape inside
+ * a read (OFFICE-JS-DRAFTS, draft D — 0 of 6 trials counted a drawn shape inside
  * two minutes on a clean deck). A single read therefore cannot distinguish
  * "not visible to a read yet" from "never grouped". Four asks over 24s
  * resolves the first and leaves the second reported.
@@ -380,7 +380,7 @@ async function main(outDir) {
      * IS THERE A CHART THERE? An empty slide renders to a perfectly valid PNG.
      *
      * ASKED MORE THAN ONCE, because one read cannot tell the two answers apart.
-     * This host has a measured read-recency window — BACKLOG item 5, draft D:
+     * This host has a measured read-recency window — OFFICE-JS-DRAFTS, draft D:
      * `shapes.load("items/id")` returns an EMPTY collection for a shape a
      * screenshot shows on the slide, for a while after it arrives. So a first
      * read finding loose parts and no group is equally "the group has not

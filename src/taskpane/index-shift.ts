@@ -1,3 +1,4 @@
+import { isRecord } from "../core/config-parts";
 import { carriedRowRoles } from "../core/chart";
 import type { ChartKind } from "../core/types";
 import { pointColumns } from "./sheet-model";
@@ -37,7 +38,7 @@ function moveList(list: unknown, e: Edit): number[] | undefined {
   return out;
 }
 
-const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
+const isObj = (v: unknown): v is Record<string, any> => isRecord(v);
 
 /** A range [from, to] over the axis: an end on a removed index slides inward, and the range is gone when nothing is left of it. */
 function moveRange(from: number, to: number, e: Edit): [number, number] | null {

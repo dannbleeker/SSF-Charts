@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { formatNumber, parseDateToken, resolveFormat } from "../format";
+import { formatNumber, isoWeekday, parseDateToken, resolveFormat } from "../format";
 import { divergingScale, lerpColor, noDataFill, sequentialScale, zoneFill } from "../color";
 import { maxOf, minOf, pushAll } from "../agg";
 import {
@@ -833,12 +833,14 @@ function calendarLayout(
   wantSign: boolean,
 ): LayoutResult {
   const fs = style.fontSize;
-  const weekdayOf = (d: number) => (((d + 3) % 7) + 7) % 7; // Mon=0 … Sun=6
+  const weekdayOf = (d: number) => isoWeekday(d) - 1; // Mon=0 … Sun=6
   const minDay = minOf(days);
   const maxDay = maxOf(days);
   const weekStart = minDay - weekdayOf(minDay); // Monday of the first week
   const weekOf = (d: number) => Math.floor((d - weekStart) / 7);
   const nWeeks = weekOf(maxDay) + 1;
+  /** Is a day drawn as "no data"? A row that another of its day stands for is not. */
+  const gap = values.some((v, i) => v == null && drawn.has(i));
 
   const titleH = titleHeight(cfg, style);
   // A font too large for the width leaves the weekdays out, so that the days keep some of it.
@@ -940,9 +942,8 @@ function calendarLayout(
       valign: "middle",
       name: "legend-more",
     });
-    if (values.some((v) => v == null))
-      pushAll(nodes, noDataKeyNodes(cfg, style, gridX, steps * (sw + 1) + 2 + fs * 2.2, ly));
-  } else if (legendFits && values.some((v) => v == null)) pushAll(nodes, noDataKeyNodes(cfg, style, gridX - fs, 0, ly));
+    if (gap) pushAll(nodes, noDataKeyNodes(cfg, style, gridX, steps * (sw + 1) + 2 + fs * 2.2, ly));
+  } else if (legendFits && gap) pushAll(nodes, noDataKeyNodes(cfg, style, gridX - fs, 0, ly));
 
   return {
     nodes,

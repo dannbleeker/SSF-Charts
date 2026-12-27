@@ -683,7 +683,7 @@ export const FATAL_SCENARIO_RATE = {
    * failed. `4bb16bd` took the delete away (the chart is now left on the slide
    * and the run says so). The 31 runs since, rounds 512 to 542, had no death:
    * 19 passed and 12 were skipped by that same failed read, which no longer
-   * deletes anything (`docs/BACKLOG.md`, the resize bullet, "The overnight run").
+   * deletes anything (`docs/BACKLOG.md`, "The resize scenario").
    *
    * WHY 13. It is the smallest whole number the gate itself names as holding
    * 2 deaths in 43 runs, so it is green today by a hair (an allowance of 2.05)

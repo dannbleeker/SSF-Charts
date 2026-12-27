@@ -131,7 +131,7 @@ const STORED_MAX_FONT = 2000;
  * A style an older build stored, read back the way the engine reads it rather than the way an import is judged.
  * An import tells the user what it refused; a stored style has no one to tell, and dropping what the engine would
  * have drawn makes the same chart look different after a reload. So an unreadable palette entry takes the default
- * palette's colour for its slot (as `dropPaletteThatIsNoList` does), a palette with nothing usable is dropped, and a
+ * palette's colour for its slot (as `authoredStyle` does), a palette with nothing usable is dropped, and a
  * size outside the engine's range is clamped. What stays strict is what keeps a hostile value out of every chart's
  * config and tag: the palette length cap (`maxPalette`, 64 unless the caller has a reason for more), the string lengths, non-finite numbers and the prototype keys.
  */

@@ -101,7 +101,7 @@ function importStyleFromBox(): void {
     // Refused BEFORE it is kept or stored. `"palette": null` overwrites the default palette in every config the style is merged into,
     // and every chart then dies on `null.length`, and still does after a reload. Leaving the key out is the way to say none.
     if (parsed.palette === null) throw new Error('"palette" is null — list its colours, or leave "palette" out');
-    // A palette that is not a list is no palette to the charts (see the engine's `dropPaletteThatIsNoList`); `"Blues"`, the
+    // A palette that is not a list is no palette to the charts (see the engine's `authoredStyle`); `"Blues"`, the
     // dropdown's own name for one, is the likely slip.
     if (parsed.palette !== undefined && !Array.isArray(parsed.palette))
       throw new Error('"palette" is a list of colours, like ["#1c5cab", "#7fb2e5"]');

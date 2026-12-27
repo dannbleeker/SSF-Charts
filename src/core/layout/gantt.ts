@@ -13,6 +13,7 @@ import {
   resolveFormat,
   resolveAxisFormat,
   weekStarts,
+  isoWeekday,
 } from "../format";
 import { seriesColor } from "../style";
 import type { LayoutResult } from "./column";
@@ -108,9 +109,8 @@ function weekendNodes(
   style: ChartStyle,
 ): SceneNode[] {
   const out: SceneNode[] = [];
-  for (let d = span.lo - 7; d <= span.hi + 7; d++) {
-    if (d % 7 === 2) {
-      // Day ≡ 2 (mod 7) is Saturday (day 0 = Thursday); shade Sat+Sun.
+  for (let d = Math.floor(span.lo) - 7; d <= span.hi + 7; d++) {
+    if (isoWeekday(d) === 6) {
       const x1 = Math.max(plot.x, toX(d));
       const x2 = Math.min(plot.x + plot.w, toX(d + 2));
       if (x2 > x1) {
@@ -483,8 +483,6 @@ function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plo
   // ~55 years. A mistyped date must not allocate a giant array.
   const SPAN_CAP = 20000;
   const workdays = dates && workSet.size > 0 && t1 - t0 <= SPAN_CAP;
-  // ISO weekday, day 0 = Thursday; the (d%7+7)%7 fold also handles pre-1970 days.
-  const isoDow = (d: number) => (((((d % 7) + 7) % 7) + 3) % 7) + 1;
   const offDays = new Set(holidays.map((h) => Math.round(h)));
   const pre: number[] = [];
   if (workdays) {
@@ -492,7 +490,7 @@ function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plo
     for (let d = Math.floor(t0); d <= Math.ceil(t1); d++) {
       // Working days strictly before d, so a span's width is the working days it contains: Mon→Fri stays 4 units, Mon→Mon becomes 5, not 7.
       pre.push(n);
-      if (workSet.has(isoDow(d)) && !offDays.has(d)) n++;
+      if (workSet.has(isoWeekday(d)) && !offDays.has(d)) n++;
     }
   }
   // The last prefix entry is the working-day count of [t0, t1), so toX(t1) lands exactly on the right edge, as the linear branch does.

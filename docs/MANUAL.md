@@ -432,11 +432,11 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 ### Gantt
 
 `Start`/`End` values (numbers or dates) become bars; `Milestone` circles;
-`After` (1-based row number, not of a section header) draws dependency arrows; `Today` a dashed red
+`After` (or `Dep`, `Dependency`: 1-based row number, not of a section header) draws dependency arrows; `Today` a dashed red
 line; `Holiday` shades dates; `Bracket <label>` spans an annotation.
 Category cells support `Activity | Owner | Remark` columns, a leading `>`
 for indenting, and section-header rows (no Start/End). Calendar timelines
-pick weeks (with weekend shading), months, or quarters automatically.
+pick weeks (with weekend shading), months, quarters or years automatically.
 
 A config whose dates are epoch days with a fraction (`19723.5` for noon on 1 January 2024) opens in the datasheet as its day (`2024-01-01`), because the grid
 only writes whole days. The pane remembers the fraction and writes it back unchanged on Insert or Update chart, so opening a chart and applying it does
@@ -784,6 +784,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
+  Small multiples (`multiples`) draw their panels without it.
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
 - **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it. So do a value line, a target mark and the growth and difference arrows over one.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
@@ -800,7 +801,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   date; of two that end together, the longer — and draws its dependency arrows thicker in red.
 - **Mean±SD box** (`boxplot.meanSd`): draws each box as mean ± 1 SD with the
   centre line at the mean and whiskers to mean ± 2 SD (raw-sample mode) — the
-  scientific summary rather than the quartile one.
+  scientific summary rather than the quartile one. In the JSON box `boxplot` also takes
+  `whiskers: "minmax"`, `quartileMethod: "inclusive"`, `showMean` and `iqrMultiplier`.
 - **Sparklines** (`decorations.sparkline` on line/area): compact, axis-less
   word-sized trend lines with min/max/last dots; pair with small multiples
   (`columns: 1`) for a KPI dashboard table, one row per series. Each row scales
@@ -908,10 +910,10 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 
 ## Colours & style
 
-- **Series values written as strings** (JSON): a string that spells a finite number in
+- **Numbers written as strings** (JSON): a string that spells a finite number in
   plain decimal or exponent syntax (`"10"`, `" 2.5 "`, `"1e2"`) is read as that number,
-  as `hundredPercent` and `xExtent` always did. Any other string (hex, `Infinity`, `1,5`,
-  empty) is a blank cell. A `color` or `colors` entry that is no readable colour is dropped
+  in a cell and in every other setting that takes a number. Any other string (hex, `Infinity`,
+  `1,5`, empty) is no number: a blank cell, or a setting that was not given. A `color` or `colors` entry that is no readable colour is dropped
   and the kind draws its palette colour.
 - **Per-series `color` and per-cell `colors`** (JSON) are drawn by some kinds and
   not by others, because a kind only honours them where a mark maps to a cell

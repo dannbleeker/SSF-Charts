@@ -1,6 +1,22 @@
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import type { ChartConfig } from "./types";
 
+/**
+ * An object of named fields. A list is none: spread or copied as one, it is a field for each entry, and a list of fifteen million
+ * zeros in place of a series cost eighteen seconds a build.
+ */
+export const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * The most characters a chart's config may have as JSON; no reader opens a longer one, so no writer may store it. The largest the
+ * engine accepts is 4096 categories x 256 series, 1,048,576 numbers of at most 25 characters each, so 26.2 MB; labels, names and
+ * options fit in the margin up to 32 MiB.
+ */
+export const MAX_CONFIG_CHARS = 32 * 1024 * 1024;
+
+/** Is the config longer than any reader opens? */
+export const tooLong = (cfg: unknown): boolean => (JSON.stringify(cfg) ?? "").length > MAX_CONFIG_CHARS;
+
 /** Levels of lists and objects inside one another in a chart's config; a real one has five or six. */
 export const MAX_CONFIG_LEVELS = 32;
 
@@ -26,7 +42,7 @@ export const MAX_OFFSETS = 10_000;
  * every step of a build, so a million stray fields in a deck's chart cost up to fourteen seconds each time it was drawn.
  */
 export function fewFields<T>(rec: T, max = MAX_FIELDS): T {
-  if (!rec || typeof rec !== "object" || Array.isArray(rec)) return rec;
+  if (!isRecord(rec)) return rec;
   const keys = Object.keys(rec);
   if (keys.length <= max) return rec;
   return Object.fromEntries(keys.slice(0, max).map((k) => [k, (rec as Record<string, unknown>)[k]])) as T;
@@ -67,8 +83,7 @@ function fewDecorations(decor: object): object {
     if (!Array.isArray(v)) out[k] = fewFields(v);
     else {
       // Entries that are no object do not count, as they do not for the engine.
-      const entries =
-        v.length > MAX_DECORATION_ITEMS ? v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) : v;
+      const entries = v.length > MAX_DECORATION_ITEMS ? v.filter(isRecord) : v;
       const kept = entries.slice(0, MAX_DECORATION_ITEMS).map((e: unknown) => fewFields(e));
       if (kept.length < v.length || kept.some((e, i) => e !== v[i])) out[k] = kept;
     }
@@ -87,8 +102,8 @@ export function plainParts(cfg: ChartConfig): ChartConfig {
   for (const k of Object.keys(OBJECT_PARTS)) {
     const v = (cfg as unknown as Record<string, unknown>)[k];
     if (v == null) continue;
-    const plain = typeof v === "object" && !Array.isArray(v);
-    let kept = plain ? fewFields(v, k === "labelOffsets" ? MAX_OFFSETS : undefined) : undefined;
+    const plain = isRecord(v);
+    let kept: object | undefined = plain ? fewFields(v, k === "labelOffsets" ? MAX_OFFSETS : undefined) : undefined;
     if (kept && k === "decorations") kept = fewDecorations(kept);
     if (kept === v) continue;
     out ??= { ...cfg } as unknown as Record<string, unknown>;

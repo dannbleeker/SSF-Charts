@@ -403,7 +403,7 @@ function keepPaneThroughExplode(
   state.renderImage = false;
   const box = document.getElementById("render-image") as HTMLInputElement | null;
   if (box) box.checked = false;
-  if (state.width === sizeAtStart.width && state.height === sizeAtStart.height) adoptKeptSize(next);
+  adoptKeptSize(next, sizeAtStart);
   return behind;
 }
 

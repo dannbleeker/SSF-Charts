@@ -23,7 +23,7 @@ import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } fr
 import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
 import { rescaleHeld } from "./history";
 import { t, tn, type StringKey } from "./i18n";
-import { refreshNumberBoxes } from "./number-boxes";
+import { refreshNumberBoxes } from "./number-box-values";
 import { state } from "./pane-state";
 import { drawPreview } from "./preview";
 import { tagName } from "./selection-load";
@@ -796,24 +796,25 @@ function followRescale(
   const scaleText = (n: number | undefined) => (n != null ? String(n) : "");
   const was = rescaled[i].was;
   const scale: StoredScale | undefined = rescaled[i].cfg.scale;
+  // Only a box whose state changed is written: one left alone may hold a number typed half-way.
   if (state.scaleMin === scaleText(was?.min)) {
     state.scaleMin = scaleText(scale?.min);
     state.scaleAutoMin = scale?.autoMin;
+    refreshNumberBoxes(["scaleMin"]);
   }
   if (state.scaleMax === scaleText(was?.max)) {
     state.scaleMax = scaleText(scale?.max);
     state.scaleAutoMax = scale?.autoMax;
+    refreshNumberBoxes(["scaleMax"]);
   }
-  // The two scale boxes in place (`refreshNumberBoxes`): rebuilding the panel would destroy the focused control,
-  // and a run takes seconds.
-  refreshNumberBoxes(["scaleMin", "scaleMax"]);
   // The pane is learning what the slide shows, not editing it: drawn, but not pushed back by Auto-update.
-  // (`adoptKeptSize` draws too.) The kept size only over a pane whose size is the slide's own: a different one was
-  // typed and not pushed, and "only the scale is taken over" promises it survives.
-  const drewAt = rescaled[i].cfg;
-  const paneHeldSlideSize =
-    state.width === clampDim(drewAt.width, DEFAULT_SIZE.width) &&
-    state.height === clampDim(drewAt.height, DEFAULT_SIZE.height);
-  if (back.size && paneHeldSlideSize) adoptKeptSize(back);
+  // (`adoptKeptSize` draws too.) The slide's own size stands for the pane's at the start: a different one was typed
+  // and not pushed, and "only the scale is taken over" promises it survives.
+  const { width, height } = rescaled[i].cfg;
+  if (back.size)
+    adoptKeptSize(back, {
+      width: clampDim(width, DEFAULT_SIZE.width),
+      height: clampDim(height, DEFAULT_SIZE.height),
+    });
   else drawPreview();
 }

@@ -68,7 +68,7 @@ describe("estimating what an insert will cost", () => {
 
   /**
    * `describeMs` was tested here and is gone with the durations it phrased —
-   * 2026-09-05, BACKLOG item 20. Its best assertion was the one that looked
+   * 2026-09-05. Its best assertion was the one that looked
    * pointless: rounding 58s to the nearest five gives 60, and "about 60
    * seconds" is a phrase no one says, so the check had to happen after the
    * rounding that produces it.

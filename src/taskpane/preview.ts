@@ -15,6 +15,7 @@ import { dropNote, editMade, note } from "./status";
 import { $, preview, optionsHost } from "./dom";
 import { endColourPick, recordColourPick } from "./history";
 import { localizeTree, t, tn } from "./i18n";
+import { refreshNumberBoxes } from "./number-box-values";
 import { namesList } from "./same-scale-failures";
 import { currentConfig, mergedStyle, state } from "./pane-state";
 import { colourItems } from "./colour-items";
@@ -178,10 +179,7 @@ function dropTablePin(): void {
   state.tablePin = table ? { scaleMin, scaleMax, scaleAutoMin, scaleAutoMax } : undefined;
   if (table) Object.assign(state, { scaleMin: "", scaleMax: "", scaleAutoMin: undefined, scaleAutoMax: undefined });
   if (table === !!held) return;
-  for (const key of ["scaleMin", "scaleMax"] as const) {
-    const box = optionsHost.querySelector<HTMLInputElement>(`input[data-number-key="${key}"]`);
-    if (box) box.value = state[key];
-  }
+  refreshNumberBoxes(["scaleMin", "scaleMax"]);
 }
 
 /**

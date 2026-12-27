@@ -16,6 +16,12 @@ import { EUROPE_TILES, US_TILES, WORLD_TILES } from "../src/core/layout/tilemap-
 import { allEngineNodeNames, fuzzEngineNodeNames } from "./helpers/engine-node-names";
 
 /** Every `name: "..."` / `name: `...`` literal in src/core, `${...}` holes as a number. */
+const codeOf = (file: string) =>
+  readFileSync(file, "utf8")
+    .split("\n")
+    .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+    .join("\n");
+
 function sourceNames(): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
@@ -23,7 +29,7 @@ function sourceNames(): string[] {
       const full = join(dir, f);
       if (statSync(full).isDirectory()) walk(full);
       else if (f.endsWith(".ts")) {
-        const text = readFileSync(full, "utf8");
+        const text = codeOf(full);
         for (const m of text.matchAll(/\bname: ?[`"]([^`"\n]*)[`"]/g)) {
           const withHoles = m[1].replace(/\$\{[^}]*\}/g, "7");
           // A literal cut off at a quote inside a hole is not a whole name: the sweep covers those.
@@ -178,10 +184,7 @@ function sourceLiterals(): { kebab: Map<string, string>; templates: { text: stri
       const full = join(dir, f);
       if (statSync(full).isDirectory()) walk(full);
       else if (f.endsWith(".ts")) {
-        const text = readFileSync(full, "utf8")
-          .split("\n")
-          .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
-          .join("\n");
+        const text = codeOf(full);
         for (const m of text.matchAll(/["'`]([a-z][a-z0-9]*(?:-[a-z0-9]+)+)["'`]/g))
           if (!kebab.has(m[1])) kebab.set(m[1], f);
         for (const m of text.matchAll(/`([a-z][a-z0-9-]*-?\$\{[^`\n]*)`/g)) templates.push({ text: m[1], file: f });

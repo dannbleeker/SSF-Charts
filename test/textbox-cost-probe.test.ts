@@ -12,7 +12,7 @@ import {
 } from "../scripts/textbox-cost-probe.mjs";
 
 /**
- * The experiment behind BACKLOG item 24: does a batch of TEXT BOXES stall the
+ * The experiment behind BACKLOG's "Drawing speed": does a batch of TEXT BOXES stall the
  * web host where the same number of geometric shapes does not?
  *
  * Everything that decides the answer is pure and tested here, for the reason

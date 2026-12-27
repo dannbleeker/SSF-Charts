@@ -32,6 +32,7 @@ import {
   CHART_KINDS,
   parseDateToken,
   tooDeep,
+  tooLong,
 } from "../dist-lib/ssf-charts.js";
 
 const [, self] = process.argv;
@@ -254,8 +255,9 @@ function kindHint(known, kind) {
  * refuses it, as the pane refuses it ('"x" is not a chart type SSF Charts knows'), naming the nearest kind.
  */
 function kindProblem(cfg) {
-  // The add-in opens no chart nested deeper, so none is written.
+  // The add-in opens no chart nested deeper or longer, so none is written.
   if (tooDeep(cfg)) return "nested deeper than any chart is";
+  if (tooLong(cfg)) return "longer than any chart is (over 32 million characters)";
   const known = CHART_KINDS.map((k) => k.kind);
   const list = `known kinds: ${known.join(", ")}, agenda`;
   const kind = cfg?.kind;

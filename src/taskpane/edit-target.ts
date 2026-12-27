@@ -56,17 +56,20 @@ export function releaseTarget(began: EditTarget | null): void {
  * drawn at, so left alone the next edit would redraw the chart at its first size. The renderer has written the same size into the
  * chart's config tag, so this is the pane agreeing with the slide. Drawn with `drawPreview`, not `renderPreview`: pushing it back
  * would spend an update on a chart that is already right.
+ *
+ * The width and the height each on its own, and only where the pane still holds what it held when the write began (`began`): one
+ * typed since then is a pending edit like any other, and says nothing about the other.
  */
-export function adoptKeptSize(kept: EditTarget | null | undefined): void {
+export function adoptKeptSize(kept: EditTarget | null | undefined, began: { width: number; height: number }): void {
   if (!kept?.size) return;
-  state.width = kept.size.width;
-  state.height = kept.size.height;
-  for (const [id, value] of [
-    ["chart-w", state.width],
-    ["chart-h", state.height],
+  for (const [id, side] of [
+    ["chart-w", "width"],
+    ["chart-h", "height"],
   ] as const) {
+    if (state[side] !== began[side]) continue;
+    state[side] = kept.size[side];
     const field = document.getElementById(id) as HTMLInputElement | null;
-    if (field) field.value = String(value);
+    if (field) field.value = String(state[side]);
   }
   drawPreview();
 }

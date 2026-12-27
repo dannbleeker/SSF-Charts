@@ -337,10 +337,7 @@ export async function updateChartOnSlide(
     // that chart's config over this one.
     if (paneStillHolds(began)) {
       state.editTarget = next;
-      // …and the size it was redrawn at, if the person had resized the chart,
-      // The redrawn size, if the person resized the chart, unless they typed a size while this ran: that is a pending
-      // edit like any other (see `keepPaneThroughExplode`).
-      if (state.width === sizeAtStart.width && state.height === sizeAtStart.height) adoptKeptSize(next);
+      adoptKeptSize(next, sizeAtStart);
     }
     // The setbacks, then the rasterizer's warning for a too-dense chart: one note, whichever way the chart was drawn.
     const setbacks = [

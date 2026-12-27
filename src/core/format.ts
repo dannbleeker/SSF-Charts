@@ -796,10 +796,12 @@ export function formatDayRange(from: number, to: number): string {
   return `${a}${a && crossesYears ? yy(from) : ""}–${b}${b && crossesYears ? yy(to) : ""}`;
 }
 
+/** The ISO weekday (Monday 1 to Sunday 7) of an epoch day; day 0 was a Thursday, and days before 1970 are negative. */
+export const isoWeekday = (day: number): number => ((((Math.floor(day) + 3) % 7) + 7) % 7) + 1;
+
 /** Epoch-day values of every Monday covering [minDay, maxDay]. */
 export function weekStarts(minDay: number, maxDay: number): number[] {
-  // Day 0 (1970-01-01) was a Thursday; Monday ≡ 4 (mod 7).
-  const first = minDay + ((4 - (minDay % 7) + 7) % 7);
+  const first = minDay + ((8 - isoWeekday(minDay)) % 7);
   const out: number[] = [];
   for (let d = first; d <= maxDay && out.length < 120; d += 7) out.push(d);
   return out;

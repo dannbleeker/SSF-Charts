@@ -1,0 +1,25 @@
+import { expect, it } from "vitest";
+import { buildChart, normalizeConfig, valueExtent } from "../src/core/chart";
+import { CHART_KINDS } from "../src/core/samples";
+import type { ChartConfig } from "../src/core/types";
+
+/**
+ * A list where a series belongs was copied as an object, one field an entry: a deck could carry fifteen million zeros there, and
+ * each build took eighteen seconds. The pane's own check refused it; a chart read from a deck does not pass that check.
+ */
+it("a list among the series is left out, at no cost, in every kind", () => {
+  const series = { name: "S", values: [1, 2] };
+  const cfg = (kind: string, rows: unknown[]) =>
+    ({ kind, width: 400, height: 300, data: { categories: ["a", "b"], series: rows } }) as unknown as ChartConfig;
+  const list = Array.from({ length: 300_000 }, () => 0);
+  expect(normalizeConfig(cfg("stacked", [list, series])).data.series).toHaveLength(1);
+  const began = performance.now();
+  for (const { kind } of CHART_KINDS) {
+    expect(JSON.stringify(buildChart(cfg(kind, [list, series]))), kind).toBe(
+      JSON.stringify(buildChart(cfg(kind, [series]))),
+    );
+    valueExtent(cfg(kind, [list, series]));
+  }
+  // Copied, the list costs over half a second a build, and there are fifty here.
+  expect(performance.now() - began).toBeLessThan(8000);
+});

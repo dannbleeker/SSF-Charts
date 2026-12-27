@@ -93,7 +93,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     hundredPercentNote?: boolean,     // "100% = N" note (pie/doughnut; stacked100 where every column has the same total)
     forecastFrom?: number,            // line: dashed segments + hollow markers from this index
     barStyle?: "bar"|"lollipop"|"dot"|"range",  // clustered: stems+dots / dots / dumbbell
-    fillBetween?: [number, number],   // line: shade the gap between two series (plan vs actual)
+    fillBetween?: [number, number],   // line: shade the gap between two series (plan vs actual),
+                                      // counted among the lines drawn (no Error / Target rows)
     stepped?: "before"|"after"|"center",  // line/area: staircase segments (jump at start / end / midpoint)
     smooth?: boolean,                 // line: smooth Catmull-Rom curves (sampled polyline)
     bridgeGaps?: boolean,             // line: connect straight across null points instead of breaking
@@ -211,7 +212,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 | `Start`, `End`, `Milestone` | Gantt bars & milestone markers (numbers or day values) |
 | `% Complete` | Gantt: darker progress fill inside the bar (0-100, or 0-1 when no value in the row exceeds 1 — one unit per row) |
 | `Baseline start`, `Baseline end` | Gantt: thin ghost bars showing the original plan vs actual |
-| `After` | Gantt dependency: 1-based predecessor index → elbow arrow |
+| `After` (or `Dep`, `Dependency`) | Gantt dependency: 1-based predecessor index → elbow arrow |
 | `Today` | Gantt today line at the (single) value |
 | `Holiday` | Gantt: shade these dates |
 | `Bracket <label>` | Gantt: interval annotation spanning min→max of the row's values |
@@ -255,7 +256,7 @@ strings (`"2026-01-15"`) in the `Start`, `End`, `Milestone`, `Today`, `Holiday`,
 `Baseline Start`/`Baseline End` and `Bracket` rows: the engine itself parses them
 and sets `data.dates`, whether the config comes from the datasheet, the skill or
 hand-written JSON. Calendar timelines pick weeks (with
-weekend shading), months, or quarters by span automatically.
+weekend shading), months, quarters or years by span automatically.
 
 **Waterfall semantics**: values are deltas; `waterfall.totalIndices` lists
 categories drawn from the baseline to the running total (think-cell's `e`); at
@@ -448,7 +449,8 @@ the (first non-line) series descending and overlays a computed "Cumulative %"
 line on a secondary axis — the 80/20 view; a localised name for the line goes in
 `labels: { cumulative }` (the line and its axis read as percent whatever unit the bars
 carry). A `Target` or `Error` row is never the
-bar, wherever it is typed. Rewrites the chart into a combo.
+bar, wherever it is typed. Rewrites the chart into a combo. With `multiples` the panels
+are drawn without it.
 
 **Bump chart** (`kind: "line"` + `decorations.bump: true`): values are ranks
 (1 = best) drawn on an inverted integer axis (rank 1 at the top; a ranking that

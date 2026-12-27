@@ -1,5 +1,5 @@
 import type { SceneNode, TextNode } from "./scene";
-import { textWidth } from "./scene";
+import { extraLinesHeight, lineCount, textWidth } from "./scene";
 import { maxOf, minOf } from "./agg";
 import { BoxHash, gridCellFor, gridCellRobust } from "./grid";
 import { MIN_LABEL_FS } from "./layout/frame";
@@ -82,10 +82,10 @@ const movableRank = (name: string | undefined): number => {
   return MOVABLE.findIndex((re) => re.test(name));
 };
 
-/** Actual painted extent of a text node, given its alignment. */
+/** Actual painted extent of a text node, given its alignment: every line it draws, also past its box, as the renderers draw it. */
 export function tightBox(n: TextNode): Box {
   const w = Math.min(n.w, textWidth(n.text, n.fontSize, n.bold));
-  const h = Math.min(n.h, n.fontSize * 1.25);
+  const h = Math.min(n.h, n.fontSize * 1.25) + extraLinesHeight(lineCount(n.text), n.fontSize);
   const x = n.align === "left" ? n.x : n.align === "right" ? n.x + n.w - w : n.x + (n.w - w) / 2;
   const y = n.valign === "top" ? n.y : n.valign === "bottom" ? n.y + n.h - h : n.y + (n.h - h) / 2;
   return { x, y, w, h };

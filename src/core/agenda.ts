@@ -2,7 +2,8 @@ import type { ChartStyle } from "./types";
 import type { Scene, SceneNode } from "./scene";
 import { finiteNodes, textWidth } from "./scene";
 import { clipToWidth } from "./elements";
-import { clampDim, dropPaletteThatIsNoList } from "./chart";
+import { authoredStyle } from "./authored-style";
+import { clampDim } from "./chart";
 import { contrastRatio, zoneFill } from "./color";
 import { resolveStyle } from "./style";
 
@@ -44,7 +45,7 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
   const height = clampDim(opts.height, SLIDE.height);
   const highlight = opts.highlight ?? -1;
   // As `buildChart` reads a caller's style: the palette that is no list is dropped, and the rest is laid over the defaults.
-  const s = resolveStyle(dropPaletteThatIsNoList(opts.style));
+  const s = resolveStyle(authoredStyle(opts.style));
   // Pale on a light slide (the literal on white), a faint lift off a dark one.
   const bar = zoneFill(s.background, "#eaf2fc");
   // The accent, or the text's own colour where the accent does not stand out from the bar.

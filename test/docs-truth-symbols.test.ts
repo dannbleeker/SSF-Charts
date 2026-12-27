@@ -65,6 +65,7 @@ const ALLOWED = new Set<string>([
   "resolveCharts", // BACKLOG: the old whole-deck resolver, kept as a warning
   "origLost", // ROUND-LOOP-JOURNAL: a diagnostic counter of that round
   "fromRecovered", // ROUND-LOOP-JOURNAL: a removed guard, quoted in its postmortem
+  "tagAnchorIndex", // the round loop's records: an experiment that was reverted
   "partsFitScene", // WHAT-WE-KNOW: "is gone" - the removed proof of ownership
   "ownsIdenticalList", // WHAT-WE-KNOW: same sentence
 ]);
@@ -93,12 +94,43 @@ describe("every code-looking name in the docs exists in the code", () => {
   }
 });
 
-describe("source comments name symbols that exist", () => {
-  it.each([
-    ["src/core/reconcile.ts", "PARTIAL_RENDER_THRESHOLD"],
-    ["src/core/layout/heatmap.ts", "legendClearOfGrid"],
-  ])("%s does not name %s", (file, name) => {
-    expect(read(file)).not.toContain(name);
+describe("a comment in src or scripts names only what the code has", () => {
+  const isComment = (line: string) => /^\s*(\/\/|\/?\*)/.test(line);
+  const lines = (p: string) => read(p).split("\n");
+  /** Names that are not ours, or that stand for a kind of name. */
+  const FOREIGN = new Set([
+    "angleRange", // OOXML
+    "mathMultiply", // OOXML
+    "getOnlyItem", // Office.js
+    "getItemByCreationId", // the Office.js method that does not exist
+    "rIdN", // any relationship id
+    "sN", // any series index
+    "newIndex", // an index in a formula
+    "lastAnswered", // a term of `idleMs`
+  ]);
+  it("so a renamed or deleted function takes its mentions with it", () => {
+    const code = [...walk("src"), ...walk("scripts"), ...walk("skill"), ...walk("test"), "package.json"]
+      .filter((p) => /\.(ts|mjs|js|html|json|css|ps1)$/.test(p) && !p.replace(/\\/g, "/").endsWith(SELF))
+      .flatMap((p) => lines(p).filter((l) => !isComment(l)))
+      .join("\n");
+    const names = new Set(code.match(/[A-Za-z_$][\w$]*/g));
+    const missing = [...walk("src"), ...walk("scripts")]
+      .filter((p) => /\.(ts|mjs)$/.test(p))
+      .flatMap((p) => symbolsIn(lines(p).filter(isComment).join("\n")).map((s) => [s, p]))
+      .filter(([s]) => !names.has(s) && !FOREIGN.has(s))
+      .map(([s, p]) => `${p}: ${s}`);
+    expect(missing).toEqual([]);
+  });
+
+  it("and cites the backlog by heading: its numbered items are pruned and renumbered", () => {
+    const cited = [...walk("src"), ...walk("scripts"), ...walk("test")]
+      .filter((p) => /\.(ts|mjs)$/.test(p) && !p.replace(/\\/g, "/").endsWith(SELF))
+      .flatMap((p) =>
+        lines(p)
+          .filter((l) => /BACKLOG(\.md)?\W{0,4}item \d/.test(l))
+          .map((l) => `${p}: ${l.trim()}`),
+      );
+    expect(cited).toEqual([]);
   });
 });
 

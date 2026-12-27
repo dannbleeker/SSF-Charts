@@ -3,11 +3,21 @@
  * and a simple table — all as scenes for the same renderers as charts.
  */
 import type { Scene, SceneNode } from "./scene";
-import { contrastInk, ellipsize, finiteNodes, textWidth } from "./scene";
+import {
+  contrastInk,
+  ellipsize,
+  extraLinesHeight,
+  finiteNodes,
+  labelLines,
+  lineCount,
+  maxLineCount,
+  textWidth,
+} from "./scene";
 import { contrastRatio, layoutBackground, lerpColor } from "./color";
 import { DEFAULT_STYLE, PALETTE, resolveStyle } from "./style";
 import type { ChartStyle } from "./types";
 import { maxOf, pushAll } from "./agg";
+import { authoredStyle } from "./authored-style";
 
 const S = DEFAULT_STYLE;
 
@@ -135,7 +145,10 @@ export function buildProcessFlow(
   const labelW = stepW - overlap * 1.6; // the flat part of the chevron
   // Shrink the labels to fit their own chevron.
   let fontSize = Math.min(11, height * 0.3);
-  const overflows = (f: number) => list.some((s, i) => textWidth(s, f, i === highlight) > labelW);
+  const overflows = (f: number) =>
+    list.some(
+      (s, i) => textWidth(s, f, i === highlight) > labelW || f * 1.25 + extraLinesHeight(lineCount(s), f) > height,
+    );
   while (fontSize > 6 && overflows(fontSize)) fontSize -= 0.5;
   const nodes: SceneNode[] = [];
   list.forEach((label, i) => {
@@ -207,8 +220,10 @@ function boldFit(text: string, room: number, from: number, floor: number, step: 
 
 /** KPI / number tile: big number, delta arrow and caption. The delta takes its good/bad colour from the direction and `goodIsUp`. */
 export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Scene {
-  // Coerced: `delta` arrives as JSON and may be a number.
-  const delta = opts.delta == null || opts.delta === "" ? undefined : String(opts.delta);
+  // One line each: the tile has a row for each text. Coerced: `delta` arrives as JSON and may be a number.
+  const oneLine = (text: unknown) => labelLines(text).join(" ");
+  const value = oneLine(opts.value);
+  const delta = opts.delta == null || opts.delta === "" ? undefined : oneLine(opts.delta);
   const dir = opts.direction ?? (delta ? directionOf(delta) : undefined);
   const goodIsUp = opts.goodIsUp ?? true;
   const deltaColor = dir === "flat" || dir == null ? S.mutedText : (dir === "up") === goodIsUp ? "#0ca30c" : "#d03b3b";
@@ -216,7 +231,7 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
   const pad = 10;
   const labelFs = 10;
   // Shrink the big number to fit the tile width.
-  const valueFs = boldFit(opts.value, width - pad * 2, Math.min(26, height * 0.34), 11, 1);
+  const valueFs = boldFit(value, width - pad * 2, Math.min(26, height * 0.34), 11, 1);
 
   const nodes: SceneNode[] = [
     {
@@ -239,7 +254,7 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
       y,
       w: width - pad * 2,
       h: labelFs * 1.3,
-      text: clipToWidth(opts.label, labelFs, width - pad * 2),
+      text: clipToWidth(oneLine(opts.label), labelFs, width - pad * 2),
       fontSize: labelFs,
       color: S.mutedText,
       align: "left",
@@ -256,7 +271,7 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
     h: valueFs * 1.25,
     // Shrunk above to a floor of 11pt (a smaller KPI number defeats the tile), then ellipsized, since neither renderer clips a
     // text box.
-    text: clipToWidth(opts.value, valueFs, width - pad * 2, true),
+    text: clipToWidth(value, valueFs, width - pad * 2, true),
     fontSize: valueFs,
     bold: true,
     color: S.text,
@@ -303,8 +318,8 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
   }
   // Described from the coerced locals, so a numeric `delta` reads as drawn. The value carries its own units, so it is read as is.
   const kpiDesc = [
-    opts.label ? `${String(opts.label)}:` : "KPI:",
-    String(opts.value ?? ""),
+    opts.label ? `${oneLine(opts.label)}:` : "KPI:",
+    value,
     delta ? `${delta}${dir && dir !== "flat" ? ` (${dir})` : ""}` : "",
   ]
     .filter(Boolean)
@@ -462,18 +477,20 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
     styleMode === "rules"
       ? (groupEvery > 0 ? Math.max(0, Math.ceil((rows - (total ? 2 : 1)) / groupEvery) - 1) : 0) + (total ? 0.5 : 0)
       : 0;
-  const tooTall = (f: number) => (rows + 0.4 * gaps) * f * 2.1 > (opts.maxHeight ?? Infinity) + 0.01;
+  const lines = parsed.map((row) => maxLineCount(row.map((cell) => cell.text)));
+  const moreLines = lines.reduce((sum, n) => sum + n - 1, 0);
+  const tooTall = (f: number) =>
+    (rows + 0.4 * gaps) * f * 2.1 + extraLinesHeight(moreLines + 1, f) > (opts.maxHeight ?? Infinity) + 0.01;
   let fs = 10;
   while (fs > MIN_TABLE_FS && (tooTall(fs) || !fits(fs))) fs -= 0.5;
-  const rowH = fs * 2.1;
-  const gapH = rowH * 0.4;
+  const gapH = fs * 2.1 * 0.4;
   // Column widths proportional to their longest content (incl. effect glyphs).
   const widths = colWidths(fs);
   const totalW = widths.reduce((a, b) => a + b, 0) || 1;
   const scale = width / totalW;
   const rules = styleMode === "rules";
   // A "grid" table has light cells of its own.
-  const ink = rules ? resolveStyle(opts.chartStyle) : S;
+  const ink = rules ? resolveStyle(authoredStyle(opts.chartStyle)) : S;
   const rule = (y: number, weight: number, name: string): SceneNode => ({
     kind: "line",
     x1: 0,
@@ -496,6 +513,8 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
       y += gapH * 0.5;
       nodes.push(rule(y, 0.75, "rule-total"));
     }
+    // A cell of several lines makes its row that much higher.
+    const rowH = fs * 2.1 + extraLinesHeight(lines[ri], fs);
     const fill = header ? PALETTE[0] : ri % 2 === 0 ? "#f4f3f0" : "#ffffff";
     let x = 0;
     for (let c = 0; c < cols; c++) {

@@ -13,8 +13,9 @@ import { maxOf, minOf, pushAll } from "./agg";
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
 import { isReadableColor, MAX_COLOUR_CHARS } from "./color";
-import { authoredNumber, categoryAt } from "./authored-number";
-import { fewFields, MAX_OFFSETS, type ObjectFields, plainParts } from "./config-parts";
+import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
+import { authoredStyle } from "./authored-style";
+import { fewFields, isRecord, MAX_OFFSETS, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
 import { clusteredTopValue } from "./layout/column-totals";
@@ -47,6 +48,7 @@ import { layoutCandlestick } from "./layout/candlestick";
 import {
   MIN_LABEL_FS,
   footnoteNode,
+  footnoteRowH,
   hundredPercentTotal,
   titleHeight,
   titleInkBottom,
@@ -124,21 +126,8 @@ const MAX_DIM = 7199;
  * (`??` lets `NaN` through), and two clamps agree only until somebody changes one.
  */
 export function clampDim(v: number | undefined, fallback: number): number {
-  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return fallback;
-  return Math.min(v, MAX_DIM);
-}
-
-/**
- * The point size a chart's text may be authored at, clamped to 2..2000. The layout scales it before the renderer
- * writes it, so the authored bound has to sit well inside the schema's `ST_TextFontSize` of 1pt..4000pt.
- * Clamped rather than replaced with the default, unlike the unreadable case: a caller asking for 5000pt has said
- * something about intent, and the largest size the format can carry honours it better than 12 does.
- */
-const MIN_FONT = 2;
-const MAX_FONT = 2000;
-function clampFontSize(v: unknown): number {
-  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return DEFAULT_STYLE.fontSize;
-  return Math.min(MAX_FONT, Math.max(MIN_FONT, v));
+  const n = finiteNumber(v) ?? 0;
+  return n > 0 ? Math.min(n, MAX_DIM) : fallback;
 }
 
 /**
@@ -211,14 +200,6 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
 export const MAX_CATEGORIES = 4096;
 export const MAX_SERIES = 256;
 /**
- * Unambiguous: every digit run is matched by exactly one quantifier, so a failing match is linear
- * (`\d+\.?\d*` can split one run of digits two ways at every position).
- */
-const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-/** No number anyone writes is longer (a double needs at most ~330 digits); a longer cell is not tested and is a blank. Documented in the manual's Limits. */
-const MAX_NUMBER_CHARS = 400;
-const isPlainNumber = (t: string) => t.length <= MAX_NUMBER_CHARS && PLAIN_NUMBER.test(t);
-/**
  * The most characters a data cell's text may have and still be read; a longer one is a gap, as any other text that
  * is no number is. A data cell is a number, a date, a percent or a formula (read to `MAX_FORMULA_LENGTH`, 1,000), and
  * every character of it walks through the datasheet reader. Labels are held to `capText` instead.
@@ -250,12 +231,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
   const data = fewFields(raw);
   const categories = (Array.isArray(data.categories) ? data.categories : []).slice(0, MAX_CATEGORIES).map(labelText);
   const n = categories.length;
-  // A cell is a finite number, or a string that spells one in plain JS number syntax and is read as it. Hex,
-  // "Infinity", thousands separators and the empty string are no number, so a blank.
-  const cell = (v: unknown): number | null => {
-    const n = typeof v === "string" && v.length <= MAX_NUMBER_CHARS * 4 && isPlainNumber(v.trim()) ? Number(v) : v;
-    return typeof n === "number" && Number.isFinite(n) ? n : null;
-  };
+  const cell = (v: unknown): number | null => finiteNumber(v) ?? null;
   // Whether a Gantt row arrived as a calendar. The conversion below turns an ISO string into days-since-epoch, which
   // cannot say where it came from, and `layoutGantt` gates everything calendar on `data.dates`. The flag is `|| undefined`
   // rather than `false`, so a config that never carried dates is unchanged.
@@ -263,7 +239,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
   const series = (Array.isArray(data.series) ? data.series : [])
     .slice(0, MAX_SERIES)
     // A null entry has no name and would die in every `s.name.trim()`; a series that is not an object is not a series.
-    .filter((s): s is NonNullable<typeof s> => !!s && typeof s === "object")
+    .filter((s) => isRecord(s))
     .map((s) => {
       const rawValues = Array.isArray(s.values) ? s.values : [];
       // A Gantt Start/End row may arrive as ISO strings (SKILL.md: "dates as ISO strings only in Gantt rows"); left
@@ -295,15 +271,9 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
       return { ...named, values };
     });
   // `Array.isArray`, not truthiness: a falsy non-array (`xExtent: NaN`) would be handed straight back and die on
-  // `.some`. Every cell also goes through the number rule, as the series' cells do: a cell that is no finite number
-  // is blank, so a NaN or infinite extent cannot reach the mekko. A numeric string stays the number it spells.
+  // `.some`. Every cell is read as the series' cells are, so a NaN or infinite extent cannot reach the mekko.
   const pad = (arr: (number | null)[] | undefined): (number | null)[] | undefined =>
-    Array.isArray(arr)
-      ? Array.from({ length: n }, (_, c) => {
-          const v = authoredNumber(arr[c]);
-          return v !== undefined && Number.isFinite(v) ? v : null;
-        })
-      : undefined;
+    Array.isArray(arr) ? Array.from({ length: n }, (_, c) => cell(arr[c])) : undefined;
   return {
     ...data,
     categories,
@@ -349,9 +319,11 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
   // `fillBetween` is a pair of series indices that the line layout destructures, which throws on anything that is not
   // iterable; it is checked as the pair it is.
   const fb: unknown = decor.fillBetween;
-  if (fb !== undefined && !(Array.isArray(fb) && fb.length === 2 && fb.every((v) => Number.isFinite(v)))) {
+  const pair = authoredIndices(fb);
+  if (fb !== undefined && !(pair === fb && pair?.length === 2)) {
     out = { ...decor } as Record<string, unknown>;
-    delete out.fillBetween;
+    if (Array.isArray(fb) && fb.length === 2 && pair?.length === 2) out.fillBetween = pair;
+    else delete out.fillBetween;
   }
   const content: unknown = decor.labelContent;
   const cleanContent = cleanLabelContent(content);
@@ -361,7 +333,7 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
   for (const key of OBJECT_LIST_DECORATIONS) {
     const v: unknown = decor[key];
     if (v === undefined) continue;
-    const objects = Array.isArray(v) ? v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) : [];
+    const objects = Array.isArray(v) ? v.filter(isRecord) : [];
     const kept = objects
       .slice(0, MAX_DECORATION_ITEMS)
       .map((e) => cleanEntryNumbers(key, singleValues(e as object)))
@@ -380,11 +352,16 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
     out ??= { ...decor } as Record<string, unknown>;
     out[key] = single;
   }
-  // An opacity is a number.
-  if (decor.fillOpacity !== undefined && !Number.isFinite(decor.fillOpacity)) {
-    out ??= { ...decor } as Record<string, unknown>;
-    delete out.fillOpacity;
-  }
+  const numbers = cleanFields(
+    cleanFields(out ?? decor, ["fillOpacity"], finiteNumber) as Partial<Decorations>,
+    // The first category that is a forecast, whole as every index is. One past the end stays: nothing is a forecast.
+    ["forecastFrom"],
+    (v) => {
+      const at = finiteNumber(v);
+      return at === undefined ? undefined : Math.max(0, Math.round(at));
+    },
+  );
+  if (numbers !== (out ?? decor)) out = numbers as Record<string, unknown>;
   // The legacy single value line is held to the same rule as the list.
   const legacy: unknown = (out ?? decor).valueLine;
   const line = legacy && typeof legacy === "object" ? cleanEntryNumbers("valueLines", legacy) : legacy;
@@ -465,26 +442,6 @@ function knownNumberFormat(v: ChartConfig["numberFormat"]): ChartConfig["numberF
   return Object.fromEntries(known.map((k) => [k, rec[k]])) as unknown as NumberFormat;
 }
 
-const STYLE_COLOURS = ["text", "mutedText", "axis", "gridline", "negative", "neutral", "background"] as const;
-const STYLE_FIELDS = [...STYLE_COLOURS, "fontFamily", "fontSize", "palette"] as const satisfies (keyof ChartStyle)[];
-
-/**
- * A `style` with only the fields a style has, and only text where a colour belongs (a colour may be at most
- * `MAX_COLOUR_CHARS`). The style is copied for every part of a chart and its colours written into every mark, so
- * stray fields or an object in place of `text` are costly. The same object comes back when nothing needs changing.
- */
-function knownStyle(style: ChartConfig["style"]): ChartConfig["style"] {
-  if (style == null) return style;
-  if (typeof style !== "object" || Array.isArray(style)) return undefined;
-  const rec = style as Record<string, unknown>;
-  const colours: ReadonlySet<string> = new Set(STYLE_COLOURS);
-  const usable = (k: string) =>
-    !colours.has(k) || (typeof rec[k] === "string" && (rec[k] as string).length <= MAX_COLOUR_CHARS);
-  const kept = STYLE_FIELDS.filter((k) => rec[k] !== undefined && usable(k));
-  if (kept.length === Object.keys(rec).length) return style;
-  return Object.fromEntries(kept.map((k) => [k, rec[k]])) as Partial<ChartStyle>;
-}
-
 /** The decorations that are an object or a list; every other one is a word, a number or a switch. */
 const OBJECT_DECORATIONS: Record<ObjectFields<Decorations>, true> = {
   legendAlso: true,
@@ -517,7 +474,7 @@ function singleValues<T extends object>(all: T, mayBeObjects: object = {}): T {
  * prints whole numbers (`safeDecimals` answers 0), and a repair is not the place to change that.
  */
 function authoredDecimalsCount(v: unknown): unknown {
-  return typeof v === "string" && v.trim() !== "" && v !== "auto" && Number.isFinite(Number(v)) ? Number(v) : v;
+  return finiteNumber(v) ?? v;
 }
 
 /**
@@ -552,14 +509,18 @@ function cleanFields<T>(obj: T, keys: readonly string[], repair: (v: unknown) =>
 /**
  * A list of category indices out of authored JSON: the array's finite numbers, a bare number as a list of one, or
  * undefined for anything else. These fields are iterated as lists, so a scalar would throw; the scalar
- * (`"totalIndices": 5`) is the natural slip and its reading is not in doubt. A string is iterable and so is dropped,
- * not read.
+ * (`"totalIndices": 5`) is the natural slip and its reading is not in doubt.
  */
 function authoredIndices(v: unknown): number[] | undefined {
-  if (typeof v === "number") return Number.isFinite(v) ? [v] : undefined;
-  if (!Array.isArray(v)) return undefined;
-  const kept = v.filter((i): i is number => typeof i === "number" && Number.isFinite(i)).slice(0, MAX_DECORATION_ITEMS);
-  return kept.length === v.length ? (v as number[]) : kept;
+  if (!Array.isArray(v)) {
+    const one = finiteNumber(v);
+    return one === undefined ? undefined : [one];
+  }
+  const kept = v
+    .map(finiteNumber)
+    .filter((i): i is number => i !== undefined)
+    .slice(0, MAX_DECORATION_ITEMS);
+  return kept.length === v.length && kept.every((i, k) => i === v[k]) ? (v as number[]) : kept;
 }
 
 /**
@@ -573,8 +534,9 @@ function authoredDetailGroups(v: unknown): unknown[] | undefined {
     if (!g || typeof g !== "object" || Array.isArray(g)) return [];
     const group = g as { of?: unknown; indices?: unknown };
     const indices = authoredIndices(group.indices);
-    if (typeof group.of !== "number" || !Number.isFinite(group.of) || !indices) return [];
-    return [indices === group.indices ? g : { ...group, indices }];
+    const of = finiteNumber(group.of);
+    if (of === undefined || !indices) return [];
+    return [indices === group.indices && of === group.of ? g : { ...group, of, indices }];
   });
   return list === v && kept.length === list.length && kept.every((g, i) => g === list[i]) ? list : kept;
 }
@@ -582,30 +544,9 @@ function authoredDetailGroups(v: unknown): unknown[] | undefined {
 /** `scatter.spread` is an axis, "x" or "y"; the layout calls `.toUpperCase()` on it. */
 const authoredAxis = (v: unknown): "x" | "y" | undefined => (v === "x" || v === "y" ? v : undefined);
 
-/**
- * `style.palette: null` is a palette that was not given: `resolveStyle` spreads the style over the defaults, so a
- * `null` would replace the default palette. So is any palette that is not a list: a string has a length and indexes
- * (`"Blues"` would paint the series "B", "l", "u"). Dropped, the default applies.
- */
-export function dropPaletteThatIsNoList(style: Partial<ChartStyle> | undefined): Partial<ChartStyle> | undefined {
-  if (!style || typeof style !== "object" || !("palette" in style)) return style;
-  const pal = style.palette;
-  // An entry that is no colour takes the default palette's colour for its slot. A list with nothing usable (`[]`
-  // included) is a palette that was not given: layouts indexing `palette[i % palette.length]` would get `undefined`,
-  // which the renderers disagree about painting.
-  if (Array.isArray(pal) && pal.some((c) => isReadableColor(c))) {
-    return pal.every((c) => isReadableColor(c))
-      ? style
-      : { ...style, palette: pal.map((c, i) => (isReadableColor(c) ? c : PALETTE[i % PALETTE.length])) };
-  }
-  const rest = { ...style };
-  delete rest.palette;
-  return rest;
-}
-
 /** Points; nobody nudges a label past the largest chart. */
 const MAX_NUDGE = 10_000;
-const isNudge = (d: unknown) => typeof d === "number" && Math.abs(d) <= MAX_NUDGE;
+const isNudge = (d: number | undefined): d is number => d !== undefined && Math.abs(d) <= MAX_NUDGE;
 
 /** The label nudges `cleanOffsets` has returned, which it does not go over again. */
 const cleanedOffsets = new WeakSet<object>();
@@ -618,9 +559,11 @@ const cleanedOffsets = new WeakSet<object>();
  */
 function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<string, { dx: number; dy: number }> {
   if (cleanedOffsets.has(offs)) return offs;
-  const out: Record<string, { dx: number; dy: number }> = {};
+  // With no prototype, so that a nudge named "__proto__" is one more name.
+  const out = Object.create(null) as Record<string, { dx: number; dy: number }>;
   for (const [k, o] of Object.entries(fewFields(offs, MAX_OFFSETS))) {
-    if (o && isNudge(o.dx) && isNudge(o.dy)) out[k] = o;
+    const [dx, dy] = [finiteNumber(o?.dx), finiteNumber(o?.dy)];
+    if (isNudge(dx) && isNudge(dy)) out[k] = dx === o.dx && dy === o.dy ? o : { dx, dy };
   }
   cleanedOffsets.add(out);
   return out;
@@ -636,7 +579,7 @@ export function pinnedOnTable({ kind, multiples, decorations, scale, data }: Cha
   const rows: unknown[] = Array.isArray(data?.series) ? data.series : [];
   const names = rows
     .slice(0, MAX_SERIES)
-    .filter((s): s is Series => !!s && typeof s === "object")
+    .filter((s): s is Series => isRecord(s))
     .map((s) => labelText(s.name));
   return carriedRowRoles(kind, names).filter((role) => role === null).length > 1;
 }
@@ -658,18 +601,13 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
   // bound reaches niceTicks and blanks the whole value axis.
   let scale = pinnedOnTable(cfg) ? undefined : cfg.scale;
   if (scale) {
-    let min = typeof scale.min === "number" && Number.isFinite(scale.min) ? scale.min : undefined;
-    let max = typeof scale.max === "number" && Number.isFinite(scale.max) ? scale.max : undefined;
+    let min = finiteNumber(scale.min);
+    let max = finiteNumber(scale.max);
     if (min != null && max != null && min > max) [min, max] = [max, min];
     scale = { ...(min != null ? { min } : {}), ...(max != null ? { max } : {}) };
   }
 
-  // `style.fontSize` is arithmetic: every label box, decoration lift and much of the axis geometry derives from it,
-  // and a string there poisons the layout with NaN, which no renderer can undo. Repaired here, once, on the way in.
-  const own = knownStyle(cfg.style);
-  const style = dropPaletteThatIsNoList(
-    own && clampFontSize(own.fontSize) !== own.fontSize ? { ...own, fontSize: clampFontSize(own.fontSize) } : own,
-  );
+  const style = authoredStyle(cfg.style);
 
   // The authored counts and limits are arithmetic too, and each reaches a clamp that passes NaN straight through
   // (see `authoredNumber`), so a non-numeric string such as "auto" is dropped here and the default applies.
@@ -787,8 +725,9 @@ const NO_SERIES = -1;
  */
 function remapSeriesDecorations<T extends Partial<Decorations> | undefined>(decor: T, kept: (number | null)[]): T {
   if (!decor) return decor;
-  const at = (old: number) => {
-    const i = kept.indexOf(old);
+  // `null` is "no series" in a decoration and "made up here" in `kept`: the one must not find the other.
+  const at = (old: number | null) => {
+    const i = old === null ? -1 : kept.indexOf(old);
     return i < 0 ? NO_SERIES : i;
   };
   const named = <T extends { series?: number }>(o: T): T => (o.series == null ? o : { ...o, series: at(o.series) });
@@ -805,7 +744,8 @@ function remapSeriesDecorations<T extends Partial<Decorations> | undefined>(deco
 
 /** Reorder categories (and every per-category array) by column total. */
 function sortCategories(cfg: ChartConfig): ChartConfig {
-  if (!cfg.categorySort || !SORTABLE.includes(cfg.kind)) return cfg;
+  const sign = cfg.categorySort === "ascending" ? 1 : cfg.categorySort === "descending" ? -1 : 0;
+  if (!sign || !SORTABLE.includes(cfg.kind)) return cfg;
   const { data } = cfg;
   // Sort runs before error/target rows are extracted; those carried rows are not real stack contributors, so they
   // are left out of the ranking totals. A pie or doughnut draws its slices from `series[0]` alone (any other row is a
@@ -823,7 +763,6 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
   // A Marimekko's columns are as wide as their positive cells, so those rank them. A butterfly's negative is a bar of its size.
   const size = cfg.kind === "mekko" ? (v: number) => Math.max(0, v) : cfg.kind === "butterfly" ? Math.abs : Number;
   const totals = data.categories.map((_, c) => ranked.reduce((a, s) => a + size(s.values[c] ?? 0), 0));
-  const sign = cfg.categorySort === "ascending" ? 1 : -1;
   const order = data.categories.map((_, c) => c).sort((a, b) => sign * (totals[a] - totals[b]));
   const pick = <T>(arr: T[] | undefined) => (arr ? order.map((c) => arr[c]) : undefined);
   return {
@@ -1173,7 +1112,7 @@ function panelGrid(rawCfg: ChartConfig): PanelGrid | null {
   const rows = Math.ceil(n / cols);
   const gap = 10;
   const titleH = titleHeight(cfg, style);
-  const footH = cfg.footnote ? style.fontSize * 1.3 : 0;
+  const footH = cfg.footnote ? footnoteRowH(cfg.footnote, style) : 0;
   const panelW = (cfg.width - gap * (cols - 1)) / cols;
   const panelH = (cfg.height - titleH - footH - gap * (rows - 1)) / rows;
   // A grid that cannot exist is not drawn. The subtraction above can go negative (many rows on a short chart), and

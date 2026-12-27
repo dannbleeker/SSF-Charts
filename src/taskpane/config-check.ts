@@ -1,6 +1,6 @@
 import { MAX_CATEGORIES } from "../core/chart";
 import { MAX_COLOUR_CHARS } from "../core/color";
-import { plainParts, tooDeep } from "../core/config-parts";
+import { isRecord, plainParts, tooDeep } from "../core/config-parts";
 import { clipDeckText } from "../core/deck-text";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
@@ -18,8 +18,6 @@ export interface ShapeRefusal {
   params?: Record<string, string | number>;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-
 /**
  * Why `one` is not a chart the pane can read, or null when it is. `parsed` is what was pasted (a list is refused when
  * empty); `one` is the config itself. `fromLink` words the refusal for a shared link, which has no JSON box to point at.
@@ -29,9 +27,9 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
   if (Array.isArray(parsed) && parsed.length === 0) return { text: "That list has no charts in it." };
   // Whole sentences, not built from parts: each is a key of the i18n catalogue.
   // An exported style pasted into the JSON box: the other direction (style-ui.ts) already names the right button.
-  if (!fromLink && isObject(one) && one.data === undefined && one.kind === undefined && hasStyleKeys(one))
+  if (!fromLink && isRecord(one) && one.data === undefined && one.kind === undefined && hasStyleKeys(one))
     return { text: "That is a style, not a chart — use Import style instead." };
-  if (!isObject(one) || !isObject(one.data))
+  if (!isRecord(one) || !isRecord(one.data))
     return {
       text: fromLink
         ? 'That link does not hold a chart: a chart is an object with a "data" part holding categories and series.'
@@ -48,7 +46,7 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
     };
   // Each series is an object whose "values" is a list: one without threw "Cannot read properties of undefined
   // (reading '0')" out of `stateFromConfig`. A name of another type is coerced to text by the pane, so it is not refused.
-  if (!series.every((x) => isObject(x) && Array.isArray(x.values)))
+  if (!series.every((x) => isRecord(x) && Array.isArray(x.values)))
     return {
       text: fromLink
         ? 'That link does not hold a chart: every entry of "series" must be an object with a list of values.'
@@ -112,7 +110,7 @@ function withShortSeriesColours(cfg: ChartConfig): ChartConfig {
   if (!Array.isArray(series)) return cfg;
   let changed = false;
   const cleaned = series.map((s: Record<string, unknown>) => {
-    if (!s || typeof s !== "object") return s;
+    if (!isRecord(s)) return s;
     const colours = Array.isArray(s.colors) ? s.colors : null;
     const longOne = tooLong(s.color);
     const longList = colours?.some(tooLong) ?? false;
