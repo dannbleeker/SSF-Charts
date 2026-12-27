@@ -232,7 +232,7 @@ function heatGrid(
    */
   const totalsW = wantRowTotals ? stripWidth(fs * 4, fs * 4 - 6, rowTotals.ink, 6, cfg.width * STRIP_CAP) : 0;
   const totalsH = wantColTotals ? fs * 1.9 : 0;
-  const dendroW = clusterOn ? fs * 4 : 0;
+  const dendroW = clusterOn ? Math.min(fs * 4, cfg.width * 0.25) : 0;
   const plot = fitPlot(cfg, {
     x: dendroW + rowLabelW,
     y: titleH + headerH,
@@ -842,6 +842,8 @@ function clusterRows(vecs: (number | null)[][]): { order: number[]; root: Cluste
     }
   };
   walk(clusters[0]);
+  // Rows that are all alike have nothing to group: they stay as they were given.
+  if (!maxH) order.sort((a, b) => a - b);
   return { order, root: clusters[0], maxH };
 }
 
@@ -982,7 +984,7 @@ function calendarLayout(
   const monthH = fs * 1.4;
   const legendH = fs * 2.2;
   const gridX = wdLabelW;
-  const gridY = titleH + monthH + 2;
+  const gridY = Math.min(titleH + monthH + 2, cfg.height - 1);
   const availW = cfg.width - gridX - 4;
   const availH = cfg.height - gridY - legendH - footnoteH(cfg, style, decor);
   // The 4pt floor is a readability minimum, not a licence to leave the canvas.
@@ -992,15 +994,18 @@ function calendarLayout(
   // four-year calendar drew 377pt beyond a 480pt canvas. A cell under 4pt is
   // hard to read; a cell outside the chart is not drawn at all.
   const weekW = availW / Math.max(1, nWeeks);
-  const cell = Math.min(Math.max(4, Math.min(weekW, availH / 7)), weekW);
+  const foot = cfg.height - footnoteH(cfg, style, decor);
+  // Nor below its foot, where the rows go before the 4pt do.
+  const cell = Math.min(Math.max(4, Math.min(weekW, availH / 7)), weekW, Math.max(0.1, (foot - gridY) / 7));
 
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
   // Weekday labels: every other row to reduce clutter, further apart where the rows are thin, none where even the first and last touch.
+  const lastsOn = (r: number) => gridY + (r + 0.5) * cell + fs * 0.45 <= cfg.height;
   const wdStep = [2, 4, 6].find((k) => k * cell >= fs * 0.8 * 1.15) ?? 7;
   for (let r = 0; r < 7; r++) {
-    if (r % wdStep === 0 && wdStep < 7) {
+    if (r % wdStep === 0 && wdStep < 7 && lastsOn(r)) {
       nodes.push({
         kind: "text",
         x: 0,
@@ -1034,20 +1039,15 @@ function calendarLayout(
   });
   // Compact gradient legend (Less → More).
   const ly = gridY + 7 * cell + fs * 0.5;
-  if (!constant) {
-    const steps = 12;
+  const steps = 12;
+  // Chrome that has no room left under or beside the grid is not drawn, as the matrix's own legend is not.
+  const legendFits = ly + fs <= foot && gridX + steps * 4 + 2 <= cfg.width;
+  if (legendFits && !constant) {
     // The legend band is a CONSTANT reserve (legendH) while `cell` grows as the
     // range shortens, so an unclamped `cell * 0.8` swatch fell out of the frame
     // for any calendar under ~13 week-columns. Clamp to the room actually left
     // below the grid and to the width the strip plus its "More" label may use.
-    const sw = Math.max(
-      3,
-      Math.min(
-        cell * 0.8,
-        cfg.height - footnoteH(cfg, style, decor) - ly - 1,
-        (cfg.width - gridX - fs * 3.4) / steps - 1,
-      ),
-    );
+    const sw = Math.max(3, Math.min(cell * 0.8, foot - ly - 1, (cfg.width - gridX - fs * 3.4) / steps - 1));
     nodes.push({
       kind: "text",
       x: gridX - fs * 3,
@@ -1087,7 +1087,7 @@ function calendarLayout(
     });
     if (values.some((v) => v == null))
       pushAll(nodes, noDataKeyNodes(cfg, style, gridX, steps * (sw + 1) + 2 + fs * 2.2, ly));
-  } else if (values.some((v) => v == null)) pushAll(nodes, noDataKeyNodes(cfg, style, gridX - fs, 0, ly));
+  } else if (legendFits && values.some((v) => v == null)) pushAll(nodes, noDataKeyNodes(cfg, style, gridX - fs, 0, ly));
 
   return {
     nodes,

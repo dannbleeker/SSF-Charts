@@ -178,6 +178,23 @@ describe("critical-path Gantt", () => {
     expect(bar(3).stroke).toBeUndefined();
   });
 
+  it("is the chain that ends last, not the one with the most days in it", () => {
+    // B ends on 11 with 11 days of work; E on 16 with 10, and it is E the finish hangs on.
+    const plan = buildChart({
+      ...cfg,
+      data: {
+        categories: ["A", "B", "C", "D", "E", "Support"],
+        series: [
+          { name: "Start", values: [0, 4, 0, 7, 14, 0] },
+          { name: "End", values: [4, 11, 4, 11, 16, 20] },
+          { name: "After", values: [null, 1, null, 3, 4, null] },
+        ],
+      },
+    }).nodes;
+    const red = plan.flatMap((n) => (n.kind === "rect" && /^bar-/.test(n.name ?? "") && n.stroke ? [n.name] : []));
+    expect(red).toEqual(["bar-2", "bar-3", "bar-4"]);
+  });
+
   it("draws the critical dependency arrows thicker and red", () => {
     const critHead = s.nodes.find((n) => n.name === "dep-head-2")!; // Build ← Design edge
     const branchHead = s.nodes.find((n) => n.name === "dep-head-3")!; // Copywriting ← Research edge

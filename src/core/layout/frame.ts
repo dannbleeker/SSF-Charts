@@ -1344,8 +1344,8 @@ const VALUE_AXIS_W = 34;
  * one line; a label with no break wants `fs * 1.4`, unchanged.
  *
  * "datamarks": Tufte-style tick dashes + labels, no axis line, no gridlines;
- * tickMode "data" places them at the data extremes instead of nice round values
- * (the range frame).
+ * tickMode "data" places them at the two ends of the scale instead of nice round
+ * values (the range frame).
  */
 function valueTickStrip(
   cfg: ChartConfig,

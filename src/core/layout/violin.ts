@@ -190,7 +190,7 @@ function kdeLevels(
   // no violin and no median tick at all despite having valid observations.
   const gLo = Math.max(vmin, lo - h);
   const gHi = Math.min(vmax, hi + h);
-  /* v8 ignore next -- unreachable: valueScale guarantees vmax > vmin and h > 0, so the window never collapses */
+  // All its values lie outside an axis the author pinned.
   if (!(gHi > gLo)) return null;
   const step = (gHi - gLo) / M;
   let sums = kernelSums(samples, gLo, step, h);

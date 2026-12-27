@@ -303,12 +303,14 @@ function predecessorOf(after: (number | null)[], nRows: number): (c: number) => 
 }
 
 /**
- * Critical path: over the "After" dependency edges, find the chain with the
- * greatest cumulative duration and flag its activities (the connecting arrows
- * follow from both ends being in the set). Empty when nothing has a predecessor.
+ * Critical path: over the "After" dependency edges, find the chain that ends
+ * last, which is the one the finish date hangs on, and of two that end together
+ * the one with the greatest cumulative duration; flag its activities (the
+ * connecting arrows follow from both ends being in the set). Empty when nothing
+ * has a predecessor.
  */
 function criticalActivities(rows: GanttRows, predOf: (c: number) => number): Set<number> {
-  const { starts, ends, isHeader } = rows;
+  const { starts, ends, milestones, isHeader } = rows;
   const critical = new Set<number>();
   if (!rows.after.some((v) => v != null)) return critical;
   const dur = (c: number) => (starts[c] != null && ends[c] != null ? Math.max(0, ends[c]! - starts[c]!) : 0);
@@ -325,10 +327,12 @@ function criticalActivities(rows: GanttRows, predOf: (c: number) => number): Set
     return (cum[c] = v);
   };
   let end = -1;
-  let best = -1;
+  let last = -Infinity;
   isHeader.forEach((header, c) => {
-    if (!header && longest(c) > best) {
-      best = longest(c);
+    if (header || predOf(c) < 0) return;
+    const at = Math.max(ends[c] ?? -Infinity, milestones[c] ?? -Infinity, starts[c] ?? -Infinity);
+    if (end < 0 || at > last || (at === last && longest(c) > longest(end))) {
+      last = at;
       end = c;
     }
   });
@@ -634,8 +638,14 @@ function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
   // and `formatDay`'s month-start shorthand belongs to the tick strip, where a
   // lone month name IS the tick. Through it, a task running 1 Jan to 1 Apr was
   // labelled `Jan–Apr` and one running whole years `Jan–Jan`.
-  const spanLabel = (s: number, e: number) =>
-    dates ? formatDayRange(s, e) : `${formatNumber(s, fmt)}–${formatNumber(e, fmt)}`;
+  // A span's own ends, which a tick step need not land on: 2.5 to 7.5 on an axis of whole numbers is not "3–8".
+  const spanLabel = (s: number, e: number) => {
+    if (dates) return formatDayRange(s, e);
+    const own = [0, 1].find((d) => [s, e].every((v) => Math.abs(v * 10 ** d - Math.round(v * 10 ** d)) < 1e-6)) ?? 2;
+    const set = typeof cfg.numberFormat?.decimals === "number";
+    const decimals = set || typeof fmt.decimals !== "number" ? fmt.decimals : Math.max(fmt.decimals, own);
+    return [s, e].map((v) => formatNumber(v, { ...fmt, decimals })).join(s < 0 || e < 0 ? " – " : "–");
+  };
   return { tickLabel, spanLabel };
 }
 

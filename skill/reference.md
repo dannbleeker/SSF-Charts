@@ -102,7 +102,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     sparkline?: boolean,              // line/area: word-sized trend, no chrome, min/max/last dots (pair with multiples)
     trajectory?: boolean,             // scatter/bubble: connect points in row order with a direction trail
     summaryBars?: boolean,            // gantt: summary bar on section rows (spans children min→max)
-    criticalPath?: boolean,           // gantt: red-outline the longest "After"-dependency chain + its arrows
+    criticalPath?: boolean,           // gantt: red-outline the "After"-dependency chain that ends last + its arrows
     radarBand?: boolean,              // radar: shade the peer min–max envelope, draw last series on top
     quadrants?: { x, y, labels? }     // scatter: 4 tinted zones + corner labels at one crossing
     marginals?: "x"|"y"|"both",       // scatter/bubble: distribution histograms in a top/right gutter
@@ -335,7 +335,7 @@ on each section-header row (a category with no Start/End/Milestone), spanning
 min(start)→max(end) of the activities beneath it up to the next header.
 
 **Gantt critical path** (`decorations.criticalPath`): over the `After`
-dependency edges, finds the chain with the greatest cumulative duration (the
+dependency edges, finds the chain that ends last, and of two that end together the longer one (the
 critical path) and highlights its bars with a red outline and its dependency
 arrows in thicker red — the MS-Project convention for "the tasks that decide
 the finish date". No-op without `After` rows.

@@ -404,7 +404,7 @@ export interface Decorations {
   summaryBars?: boolean;
   /**
    * Gantt: highlight the critical path — the dependency chain (over the
-   * "After" edges) with the greatest cumulative duration. Its bars get a red
+   * "After" edges) that ends last. Its bars get a red
    * outline and its dependency arrows are drawn thicker in red (MS-Project
    * convention). No-op without "After" rows.
    */

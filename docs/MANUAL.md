@@ -636,7 +636,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   or one of two close together at the top of the chart, has its number on the line itself, which it breaks. A fixed value
   shows the decimals you typed, up to three (more where a very small one needs them to show a digit), unless you set the
   decimals. The mean is
-  of the categories that have data: an empty cell is left out of it, not averaged
+  of the categories that have data (of a box plot's or a violin's medians, not of all its observations): an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
   against.
@@ -791,8 +791,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   side of its mark, and is left out where neither side is clear. A number its own line runs through, as at a low point,
   goes to the other side too where that is free, and else a little higher or lower.
 - **Critical path** (`decorations.criticalPath` on Gantt): red-outlines the
-  longest chain of `After`-dependent tasks — the tasks that drive the finish
-  date — and draws its dependency arrows thicker in red.
+  chain of `After`-dependent tasks that ends last — the tasks that drive the finish
+  date; of two that end together, the longer — and draws its dependency arrows thicker in red.
 - **Mean±SD box** (`boxplot.meanSd`): draws each box as mean ± 1 SD with the
   centre line at the mean and whiskers to mean ± 2 SD (raw-sample mode) — the
   scientific summary rather than the quartile one.
@@ -1017,7 +1017,7 @@ same rules as any other label, rather than drawn over the slide.
 A band's name gives way to the totals, the growth arrows and their text, and to the data: the totals stand where they would without the band, and a name an arrow, a text or a data mark (a column, an area slice, a violin, a box, a marker, a line) meets takes the first clear place in its own band (along the top, over the gap above a low column, then a quarter of a line lower, and so on down). A name a text or an arrow meets everywhere is shrunk, and left out below the label floor, as before. Where the data leaves no clear place for it in the band (a 100% stack, a Mekko, columns closer together than the name is wide) the name is drawn in front of the data at the top left of its band, clear of other text, on a small plate in the band's own colour (a shape named `band-plate-<n>`). A name wider than its band may spill over the band's edge, but it stays whole: it starts at the band's left edge if it fits there inside the canvas, else it ends at the band's right edge, else it is made smaller, else it is left out; where data covers any of it the plate is as wide as the name. A band's colour with transparency is judged, and its plate drawn, as it looks over the chart's background. A treemap and a sunburst have no axis, so they draw no band. A name that is clear does not move. Every band's stripe is drawn before any band's name, so a later stripe never covers an earlier name.
 
 The options that change a chart's shape are swept the same way — a broken axis, a
-semi-circle gauge, an exploded slice, a Pareto's second axis, and small multiples,
+calendar heatmap, a semi-circle gauge, an exploded slice, a Pareto's second axis, and small multiples,
 which divide the frame into one chart per series and can leave each of them very
 little. A panel too short to carry its own title or category names draws neither
 and keeps its marks.

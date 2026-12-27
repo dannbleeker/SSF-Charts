@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791 and #792.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792 and #793.
 
 ## Rules
 
@@ -80,3 +80,4 @@ How many issues each review round found, counted the same way every time. Source
 | 111 | 6 | 1 low | 6 | 34 | 0 | Three of the bugs and the security item came with rounds 109 and 110; the error bar through its bar's own number is the oldest and most visible. |
 | 112 | 9 | 0 | 7 | 47 | 0 | Two of the nine bugs came with round 111 (the pin a passing second row lost, the search while it is typed) and one was left over from it (error bars in small charts); the others are older and small. |
 | 113 | 7 | 0 | 8 | 59 | 0 | Two of the seven bugs came with round 112 (a panel with an arrow drew shorter bars, a held pin landed on the next chart); the others are older and small. |
+| 114 | 3 | 0 | 6 | 54 | 0 | All three bugs are older and small, two of them in the Gantt. The security review and the review of the pane, PowerPoint and Excel found nothing. |

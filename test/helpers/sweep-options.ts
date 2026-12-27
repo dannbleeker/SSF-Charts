@@ -63,6 +63,18 @@ function withObservations(c: Record<string, any>): Record<string, any> {
   };
 }
 
+/** One row over 60 days, every seventh of them blank: what a calendar heatmap is drawn from. */
+const withDays = (c: Record<string, any>, value: (i: number) => number): Record<string, any> => {
+  const days = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+  return {
+    ...c,
+    data: {
+      categories: days,
+      series: [{ name: "Commits", values: days.map((_, i) => (i % 7 === 3 ? null : value(i))) }],
+    },
+  };
+};
+
 /** The kinds `otherBucket` folds; see `OTHER_KINDS` in `src/core/chart.ts`. */
 const COLUMN_FAMILY = ["stacked", "clustered", "stacked100"];
 
@@ -79,6 +91,8 @@ const OPTION_DATA: Record<string, (c: Record<string, any>) => Record<string, any
   // `split: 1` puts series 0 on the left and the REST on the right, stacked.
   "butterfly.split": (c) => (c.kind === "butterfly" ? withSeries(c, 3) : c),
   boxplot: (c) => (c.kind === "boxplot" ? withObservations(c) : c),
+  "heatmap.calendar": (c) => (c.kind === "heatmap" ? withDays(c, (i) => i % 11) : c),
+  "heatmap.calendar of one value": (c) => (c.kind === "heatmap" ? withDays(c, () => 1) : c),
 };
 
 /** `cfg` with whatever data the sweep option `key` needs to take effect; `cfg` itself if it needs none. */
