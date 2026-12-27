@@ -172,7 +172,7 @@ const STEPS_PER_RING = 200_000;
 /**
  * Every way each job's leader may be drawn. `fixed` are the leaders already drawn. Asking a segment whether it enters a
  * wedge samples it every half point against every wedge, and that answer does not change while labels are being
- * dropped: asked again on each try it cost a 110-slice pie 10 seconds.
+ * dropped, so it is worked out once here rather than on each try.
  */
 export function leaderField(
   jobs: LeaderJob[],
@@ -233,18 +233,14 @@ function meet(field: LeaderField, a: LeaderOption, b: LeaderOption): boolean {
 }
 
 /**
- * The leaders of the labels that were moved off their slice's height. A moved
- * label's leader may not run through ANY label's ink, its own included, nor
- * cross another leader, so each is drawn to the end of the label that suits where
- * its wedge is: the near end, or the bottom or top edge. The edge is the one for a
- * wedge near 12 and 6 o'clock, where the label lies above or below it and its near
- * end is the side away from the wedge.
+ * The leaders of the labels that were moved off their slice's height. A moved label's leader may not run through ANY
+ * label's ink, its own included, nor cross another leader, so each is drawn to the end of the label that suits where
+ * its wedge is: the near end, or the bottom or top edge (for a wedge near 12 and 6 o'clock, where the label lies above
+ * or below it and its near end is the side away from the wedge).
  *
- * A search over the three ends of each leader finds a set with nothing in the
- * way. `failed` are the jobs of the smallest shares that stand in the way where
- * there is none: their labels are left out by the caller, since a pointer that
- * crosses another is worse than no name. `labels` are the
- * labels still there.
+ * A search over the three ends of each leader finds a set with nothing in the way. `failed` are the jobs of the
+ * smallest shares that stand in the way where there is none: their labels are left out by the caller, since a pointer
+ * that crosses another is worse than no name. `labels` are the labels still there.
  */
 export function routeLeaders(
   jobs: LeaderJob[],
@@ -284,9 +280,8 @@ export function routeLeaders(
 }
 
 /**
- * A leader that stayed radial, shortened where a moved label has been put across
- * its end: the label is where it is to make room, so it is the leader that gives
- * way, to the point just before the label's ink.
+ * A leader that stayed radial, shortened where a moved label has been put across its end: the label is where it is to
+ * make room, so the leader gives way, to the point just before the label's ink.
  */
 export function trimLeadersAtLabels(leaders: LineNode[], moved: TextNode[]): void {
   const boxes = moved.map(inkBoxOf);
@@ -334,12 +329,11 @@ export function trimLeadersAtWedges(leaders: LineNode[], wedges: WedgeNode[]): v
 export const MIN_LEADER_PT = 2;
 
 /**
- * Take out of `nodes` every leader whose whole length is under `MIN_LEADER_PT`. A label that stands right above its slice has a
- * leader of almost no length (the frame clamp, a label put across its end, or a wedge stood over it each cut one down to a
- * point), which PowerPoint draws as a dot beside the label. The label stays, and with no line it still sits at its slice.
- *
- * A leader may be drawn in two legs under one name (radial out, then across to the label); it is judged as a whole, so a short
- * first leg of a long leader is not cut away from the rest.
+ * Take out of `nodes` every leader whose whole length is under `MIN_LEADER_PT`. A label that stands right above its
+ * slice has a leader of almost no length (the frame clamp, a label put across its end, or a wedge stood over it each
+ * cut one down to a point), which PowerPoint draws as a dot beside the label. The label stays, and with no line it
+ * still sits at its slice. A leader may be drawn in two legs under one name; it is judged as a whole, so a short first
+ * leg of a long leader is not cut away from the rest.
  */
 export function dropSpeckLeaders(nodes: SceneNode[]): void {
   const isLeader = (n: SceneNode): n is LineNode => n.kind === "line" && /^leader-/.test(n.name ?? "");

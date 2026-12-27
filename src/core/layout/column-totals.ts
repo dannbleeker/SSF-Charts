@@ -20,22 +20,10 @@ import { columnHasData, columnPositiveTotal, columnSignedTotal } from "./totals"
 import { maxOf, minOf } from "../agg";
 
 /**
- * The value a CLUSTERED category publishes to every decoration that reads one.
- *
- * This was `Math.max(0, ...values)`, and the zero seed is the bug: a category
- * whose bars are all negative published 0. `columnValue` is what mean lines,
- * difference arrows and the rest print, so a cash-flow chart of
- * [-40, -20, -10, 60] drew its mean line ABOVE the baseline and labelled it
- * "Ø 15" — the mean of [0, 0, 0, 60] — while the same data as `stacked`, `line`
- * or `area` correctly said "Ø -2.5". A difference arrow between two all-negative
- * categories came out zero-length and labelled "0", sitting beside the very
- * totals that contradict it.
- *
- * Zero is right for the drawn column's TOP — a bar hanging below the baseline
- * tops out at the baseline, and `columnTop` still clamps that way. It is wrong
- * for the column's VALUE, which is what a reader is being told the category is
- * worth. So: the extreme in the direction the column actually goes — the
- * highest bar when anything rises, the lowest when nothing does.
+ * The value a CLUSTERED category publishes to every decoration that reads one: the extreme in the direction the column
+ * goes, the highest bar when anything rises, the lowest when nothing does. Zero is right for the drawn column's TOP
+ * (`columnTop` still clamps a bar hanging below the baseline to it) but wrong for its VALUE, which mean lines and
+ * difference arrows print: a zero seed would publish 0 for a category whose bars are all negative.
  */
 export function clusteredTopValue(values: number[]): number {
   const finite = values.filter((v) => Number.isFinite(v));
@@ -45,17 +33,10 @@ export function clusteredTopValue(values: number[]): number {
 }
 
 /**
- * Grand total (think-cell 14): one label at the top-right showing the sum of
- * every category total.
- *
- * A FIXED anchor in the de-collision pass, so a tall right-hand column's own
- * (movable) total nudges around it.
- *
- * `grandY` is computed and GATED by the caller, not here, and that is the whole
- * point of the decision recorded at the call site: the label is drawn only where
- * the band above the plot is on the canvas, and dropped rather than clamped into
- * the title. Splitting a gate across two files is how half of it gets forgotten,
- * so all of it stays there and this function only draws.
+ * Grand total: one label at the top-right showing the sum of every category total. A FIXED anchor in the de-collision
+ * pass, so a tall right-hand column's own (movable) total nudges around it. `grandY` is computed and GATED by the
+ * caller (drawn only where the band above the plot is on the canvas, dropped rather than clamped into the title); this
+ * function only draws.
  */
 export function grandTotalNode(
   signedTotals: readonly number[],
@@ -85,12 +66,9 @@ export function grandTotalNode(
 }
 
 /**
- * A total drawn just past the END of a sideways stacked or clustered bar.
- *
- * Listed before the bars are, because the frame needs them: the strip beside the
- * plot is sized to the widest of these (`roomForEnds`), and the draw reads the
- * same list for what each says and how large it is, so the strip that is reserved
- * and the labels that stand in it cannot disagree.
+ * A total drawn just past the END of a sideways stacked or clustered bar. Listed before the bars are, because the
+ * frame sizes the strip beside the plot to the widest of these (`roomForEnds`) and the draw reads the same list, so the
+ * strip reserved and the labels in it cannot disagree.
  */
 export interface SideTotal {
   name: string;
@@ -106,18 +84,10 @@ export interface SideTotal {
 }
 
 /**
- * Every total a SIDEWAYS stacked or clustered chart prints: one per category, or —
- * for a clustered-stacked chart — one per stack, at the end of its own sub-row.
- *
- * ONE PER STACK, as upright. The per-stack totals were gated `!H`, so a sideways
- * clustered-stacked chart fell through to the single per-category total, which is
- * the sum of EVERY stack, printed beside the tallest one: "55" at the end of a
- * bar worth 40, with the 15 of the stack above it lost. The number matched no bar.
- * The upright chart's rule is that a total sits on the thing it totals, and a
- * sideways one is the same chart turned.
- *
- * Gated per stack, as upright: one stack can be blank while its neighbour is not,
- * and only the blank one goes unlabelled (see `columnHasData`).
+ * Every total a SIDEWAYS stacked or clustered chart prints: one per category, or, for a clustered-stacked chart, one
+ * per stack at the end of its own sub-row, as upright (a total sits on the thing it totals: the sum of every stack
+ * printed beside the tallest bar would match no bar). Gated per stack, because one stack can be blank while its
+ * neighbour is not (see `columnHasData`).
  */
 export function sidewaysTotals(
   cfg: ChartConfig,
@@ -155,11 +125,8 @@ export function sidewaysTotals(
         text: formatNumber(columnSignedTotal(series, c), fmt),
         top: stacked ? columnPositiveTotal(series, c) : clusteredTopValue(series.map((s) => s.values[c] ?? 0)),
         row: centers[c],
-        // A total is centred on its row in a box `fs * 1.5` tall, so once the
-        // font outgrows the row pitch the totals overlap each OTHER down the
-        // end of the bars — the same defect the butterfly's value labels had,
-        // and it wants the same bound: the ROW the total belongs to. Last
-        // resort, so at any font that already fits its row this is `fs`.
+        // A total is centred on its row in a box `fs * 1.5` tall, so the font is bound by the ROW it belongs to, or
+        // totals overlap each other down the end of the bars. At any font that fits its row this is `fs`.
         fs: bandFontSize(fs, slotLen, 1.5),
       });
     }
@@ -223,25 +190,9 @@ export function stackTotalNodes(
   const out: SceneNode[] = [];
   stackIds.forEach((id, sp) => {
     /**
-     * THE SAME GATE THE BRANCH BELOW HAS, AND THIS ONE WENT WITHOUT IT.
-     *
-     * The `else if` below reads `columnHasData(data.series, c)`, and its
-     * comment says it "gates BOTH branches below ... so a third one cannot
-     * be added past it". This branch is not below it — it is ABOVE it, and
-     * was written afterwards, so it slipped past the guard that comment
-     * promised.
-     *
-     * Measured 2026-09-28, four series in two stacks with Q2 blank in all
-     * of them: `total-1-s0 = "0"` and `total-1-s1 = "0"`, while the
-     * single-stack control over the same blank column correctly printed no
-     * `total-1` at all. It is the defect `totals.ts` already records — a sum
-     * of nothing is 0, which is right for the stack's reach and wrong for a
-     * label, because it tells the reader the business measured zero where
-     * the truth is that nobody filled the cells in.
-     *
-     * Gated PER SUB-STACK, because that is the column this label sits over:
-     * one stack can be blank while its neighbour is not, and only the blank
-     * one should go unlabelled.
+     * Gated PER SUB-STACK, the column this label sits over (`columnHasData`): one stack can be blank while its
+     * neighbour is not, and only the blank one goes unlabelled. A sum of nothing is 0, right for a stack's reach and
+     * wrong for a label.
      */
     if (
       !columnHasData(
@@ -253,15 +204,10 @@ export function stackTotalNodes(
     const subX = centre - colThick / 2 + sp * stackThick;
     const subTopQ = qOf(Math.max(0, ups[sp]));
     const total = data.series.reduce((a, s) => a + ((s.stack ?? 0) === id ? (s.values[c] ?? 0) : 0), 0);
-    // Same band as the per-category total below, for the same reason: this
-    // one sits over a sub-column, which reaches the top of the plot just as
-    // readily.
+    // Same band as the per-category total: a sub-column reaches the top of the plot as readily.
     const subFs = aboveMarkFontSize(fs * 0.95, frame.y + frame.h - subTopQ, titleInkBottom(cfg, style), 1.53);
-    // As a RATIO of the unshrunk size, so the box and the font move together
-    // and a label that needed no shrinking is byte-identical. Written as
-    // `subFs * 1.53` first, and 0.95 * 1.53 is 1.4535 against the 1.45 that
-    // was there — four labels on a showcase slide moved three hundredths of
-    // a point, which is the radar's tick lesson repeated one file over.
+    // As a RATIO of the unshrunk size, so a label that needed no shrinking is byte-identical (`0.95 * 1.53` is 1.4535,
+    // not the 1.45 box).
     const subScale = subFs / (fs * 0.95);
     if (subFs > 0)
       out.push({
@@ -283,18 +229,9 @@ export function stackTotalNodes(
 }
 
 /**
- * Upright, the total of category `c`, centred on its column SLOT (`slot.len` wide,
- * at `slot.x`) over a column whose top is `topQ` up from the foot of the plot.
- * Null where it cannot be read.
- *
- * It was drawn at the chart font however narrow that slot is — so on a small frame a
- * three-digit total ran into its neighbour's. `"113"` is 17.4pt at the default font
- * in a 13pt slot at 80x60, and the totals are the one family here that never scaled
- * while the title, the category names and the series labels all did.
- *
- * Fit to the slot, then drop past the floor: the same two-step the clustered in-bar
- * labels take, and the horizontal branch already takes against its row pitch. Last
- * resort — a total that already fits keeps `fs` exactly, so no ordinary chart moves.
+ * Upright, the total of category `c`, centred on its column SLOT (`slot.len` wide, at `slot.x`) over a column whose top
+ * is `topQ` up from the foot of the plot. Null where it cannot be read. Fit to the slot, then dropped past the floor; a
+ * total that already fits keeps `fs` exactly.
  */
 export function uprightTotalNode(
   cfg: ChartConfig,
@@ -306,26 +243,17 @@ export function uprightTotalNode(
   slot: { x: number; len: number },
 ): SceneNode | null {
   const fs = style.fontSize;
-  // Two bounds, in order: the SLOT sideways, and the band between the
-  // title and the column's own top upright. The second used to be a clamp
-  // to y=0, which is where the TITLE is — so a total that could not fit
-  // over its column was drawn across the chart's own title instead of off
-  // the top of it. Both defects, and the clamp traded one for the other.
+  // Two bounds, in order: the SLOT sideways, and the band between the title and the column's own top upright (a clamp
+  // to y=0 would draw the total across the title).
   let tf = aboveMarkFontSize(fs, frame.y + frame.h - topQ, titleInkBottom(cfg, style), 1.45);
   while (tf > MIN_LABEL_FS && textWidth(text, tf, true) > slot.len) tf = Math.max(MIN_LABEL_FS, tf - 0.5);
-  // The box and the font move TOGETHER: `tf === fs` reproduces the old
-  // geometry byte for byte, and a smaller label needs less clearance over
-  // the bar it names.
+  // The box and the font move TOGETHER: a smaller label needs less clearance over the bar it names.
   if (!(tf >= MIN_LABEL_FS && textWidth(text, tf, true) <= slot.len)) return null;
   return {
     kind: "text",
     x: slot.x,
-    // `aboveMarkFontSize` has already guaranteed this lands under the
-    // title and inside the chart, so there is no clamp here any more.
-    // The total sits `tf * 1.45` over its column's top, and where that
-    // band cannot carry a readable number the total is not drawn — an
-    // overlapping label does not "still read" when what it overlaps is
-    // the title.
+    // `aboveMarkFontSize` guarantees this lands under the title and inside the chart; where that band cannot carry a
+    // readable number the total is not drawn.
     y: frame.y + frame.h - topQ - tf * 1.45,
     w: slot.len,
     h: tf * 1.4,

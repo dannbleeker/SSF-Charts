@@ -32,13 +32,11 @@ import type { LayoutResult } from "./column";
 import { checkNodeBudget } from "../node-budget";
 
 /**
- * think-cell style waterfall: deltas build a running total; categories marked
- * as totals ("e" cells in the datasheet) draw a full bar from the baseline to
- * the running total. Dashed connectors join consecutive bar tops.
+ * Waterfall: deltas build a running total; categories marked as totals ("e" cells in the datasheet) draw a full bar
+ * from the baseline to the running total. Dashed connectors join consecutive bar tops.
  *
- * Stacked waterfall: with several series, each column stacks its per-series
- * contributions from the incoming level and the running total moves by the
- * column sum. Set cfg.horizontal for the rotated (bar) variant.
+ * Stacked waterfall: with several series, each column stacks its per-series contributions from the incoming level and
+ * the running total moves by the column sum. Set cfg.horizontal for the rotated (bar) variant.
  */
 export interface Seg {
   series: number;
@@ -63,13 +61,8 @@ export function detailParents(cfg: ChartConfig): Map<number, number> {
 }
 
 /**
- * One column's parts, from the level the column starts at.
- *
- * STACKED AS A STACKED COLUMN STACKS THEM: the positive parts up from `start`,
- * the negative parts down from it. Each part used to be chained from the end of
- * the one before whatever its sign, so in a column of +8 and -6 the -6 ran back
- * down over the +8, was painted on top of it, and the +8 read as about +2, its
- * label under the other. The level the column leaves is the same either way.
+ * One column's parts, from the level the column starts at, stacked as a stacked column stacks them: the positive
+ * parts up from `start`, the negative parts down from it. The level the column leaves is the same either way.
  */
 function stackColumn(cfg: ChartConfig, c: number, nSeries: number, start: number): { segs: Seg[]; end: number } {
   const segs: Seg[] = [];
@@ -90,13 +83,8 @@ function stackColumn(cfg: ChartConfig, c: number, nSeries: number, start: number
 }
 
 /**
- * Walk the bridge: one bar per category, each carrying its stacked segments and
- * the running level it leaves behind.
- *
- * The single source of truth for what a waterfall draws. It used to be inlined
- * here and re-implemented, differently, by the value extent — which walked only
- * series[0] and ignored spacers, so a stacked bridge's extent stopped at the
- * first series' total. Anything that needs to know how high a waterfall reaches
+ * Walk the bridge: one bar per category, each carrying its stacked segments and the running level it leaves behind.
+ * The single source of truth for what a waterfall draws: anything that needs to know how high a waterfall reaches
  * calls this.
  */
 export function waterfallChain(cfg: ChartConfig): Bar[] {
@@ -116,11 +104,8 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
     }
     const parent = detailOf.get(c);
     if (parent != null && bars[parent]) {
-      // "Of which": decompose the parent's delta as a sub-bridge rising from
-      // the parent's own base, so the group reads as that column taken apart
-      // rather than as more steps in the walk. Off the chain — `running` is
-      // untouched, exactly like a total, so every downstream total and the
-      // final one stay correct whatever these add up to.
+      // "Of which": decompose the parent's delta as a sub-bridge rising from the parent's own base. Off the chain:
+      // `running` is untouched, like a total, so every downstream total stays correct whatever these add up to.
       const p = bars[parent];
       const base = p.isTotal ? 0 : p.level - p.value;
       // Chain within the group: pick up where the previous detail left off.
@@ -156,36 +141,18 @@ export function waterfallExtent(cfg: ChartConfig): { min: number; max: number } 
 }
 
 /**
- * The font and box of a sideways value label that does not fit inside its bar and
- * is drawn to the RIGHT of it, given the room the row has from there to the
- * chart's edge.
+ * The font and box of a sideways value label that does not fit inside its bar and is drawn to the RIGHT of it, given
+ * the room the row has from there to the chart's edge. The box is as wide as the label needs and no wider than the row
+ * has, and where even that is short the label SHRINKS to the room (down to the 5pt floor) before it is clipped,
+ * because a truncated number reads as a different, plausible one. `fs * 4` stays the floor of the box.
  *
- * The box was a fixed `fs * 4` — 40pt at 10pt text, whatever the chart's width —
- * and the clip applied to it cut the number to that: "+125,000" drew as
- * "+125,0…" with 115pt of empty row beside it, and a wider chart did not help
- * because the box stayed 40pt. A truncated number reads as a different, plausible
- * one ("+1,250…" reads as 1,250). The upright branch shrinks the labels to the box
- * they are drawn in and leaves out only the number no floor can fit — it fitted
- * them to the slot and cut them to a narrower box until the fit took the box's
- * width (see `labelRoom` in `layoutWaterfall`).
- *
- * So the box is as wide as the label needs and no wider than the row has, and
- * where even that is short the label SHRINKS to the room before it is clipped —
- * down to the 5pt floor the upright fit uses. `fs * 4` stays the floor of the
- * box: a label that already fits it keeps its box byte for byte.
- *
- * A bar that ends at the frame's edge leaves the row LESS than that, and there is
- * no wider box to give it. It keeps the box and the font it had, and the chart's
- * own frame clip (`clipTextToFrame`) decides what is left: a figure that fits the
- * edge is drawn as it was, and one that does not is left out, because a number
- * is never cut (see `ellipsize`) — shrinking toward a box the chart cannot hold
- * would only make the same loss smaller.
+ * A bar that ends at the frame's edge leaves the row less than that: the label keeps the box and font it had, and the
+ * chart's frame clip (`clipTextToFrame`) decides what is left, since a number is never cut (see `ellipsize`).
  */
 function sideLabelFit(label: string, labelFs: number, fs: number, roomRight: number): { fs: number; w: number } {
   if (roomRight <= fs * 4) return { fs: labelFs, w: fs * 4 };
-  // Whole points: the caller clips to `w - 2`, and `(width + 2) - 2` is not always
-  // `width` in floating point, so a box sized to the label's exact width could
-  // clip it by one ulp and cut a character.
+  // Whole points: the caller clips to `w - 2`, and `(width + 2) - 2` is not always `width` in floating point, so a box
+  // sized to the exact width could cut a character.
   const need = (f: number) => Math.ceil(textWidth(label, f)) + 2;
   let f = labelFs;
   while (f > MIN_LABEL_FS && need(f) > roomRight) f = Math.max(MIN_LABEL_FS, f - 0.5);
@@ -236,29 +203,14 @@ function barRect(d: WaterfallDraw, catPos: number, v0: number, v1: number) {
 }
 
 /**
- * One size for every value label, bounded by the box each is drawn in.
+ * One size for every value label, bounded by the box each is drawn in. Upright the labels sit in a box centred on the
+ * bar, `colThick + 12` wide and capped at the slot so neighbours ABUT, and each label is clipped to it, so the bound is
+ * that BOX, not the slot: a fit and a clamp that disagree are resolved by the clamp, which is what the reader sees.
+ * (Widening the box instead would leave the part past the bar in the contrast ink, white on a white slide.)
+ * Horizontal they are centred on their row in a box `fs * 1.5` tall, so the bound is the row pitch.
  *
- * Upright the labels sit side by side in a box centred on the bar, `colThick +
- * 12` wide and capped at the slot so neighbours ABUT rather than bleed into each
- * other — and the label is clipped to that box. So the bound is the BOX, and it
- * was the slot: with the font fitted to the slot and the label cut to the box, a
- * label wider than the bar plus 10 and narrower than the slot minus 2 was
- * accepted by the fit and then cut anyway. "+1,400,000" is 54pt at 10pt, the
- * slot at eight columns is 59 and the box 51.5, and the chart printed
- * "+1,400,0…" — a number that reads as another — while the same eight columns at
- * 960pt printed every label whole. A fit and a clamp that disagree are resolved
- * by the clamp, which is what the reader sees, so the fit takes the clamp's
- * number. (Widening the box to the slot instead would print the label whole and
- * leave the part past the bar in the contrast ink, which is white: invisible on
- * the slide, and a number that reads as another again.)
- *
- * Horizontal they are centred on their row in a box `fs * 1.5` tall, so the
- * bound is the row PITCH, the same one the totals beside them now take.
- *
- * Shrunk together so a row of labels reads at one size rather than as a
- * ransom note, then LEFT OUT for the number no floor can fit — a cut number is
- * worse than a missing one. Last resort as everywhere else: a chart whose labels
- * already fit their box keeps `fs`.
+ * Shrunk together so a row of labels reads at one size, then LEFT OUT for the number no floor can fit: a cut number is
+ * worse than a missing one.
  */
 function waterfallLabelFs(
   d: Pick<WaterfallDraw, "H" | "fs" | "slotLen" | "colThick" | "labelFor">,
@@ -309,29 +261,17 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   // Upright it has to fit the bar's width too: what runs past the bar is in the bar's ink, white on a white slide.
   const fits = H ? r0.w >= textWidth(label, labelFs) + 2 : r0.h >= labelFs * 1.25 && wide(labelFs) <= r0.w;
   const r = fits ? offZeroLine(d, r0, label, labelFs) : r0;
-  // `labelFs` is 0 when the row is too thin for a legible label — the same
-  // "no room" answer the other fits give, and what keeps a zero-size font
-  // (which OOXML rejects) out of the scene.
+  // `labelFs` is 0 when the row is too thin for a legible label, which keeps a zero-size font (rejected by OOXML) out.
   if (!((fits || !stacked || b.isTotal) && labelFs > 0)) return null;
-  // Sideways, a label that cannot sit inside its bar sits to the right of it
-  // in the room the row has left (see `sideLabelFit`).
+  // Sideways, a label that cannot sit inside its bar sits to the right of it in the room the row has left.
   const side = H && !fits ? sideLabelFit(label, labelFs, fs, cfg.width - (r.x + r.w + 2)) : null;
-  // Upright, the box is centred on the bar and capped at the slot, so
-  // adjacent boxes ABUT instead of overlapping. `r.x - 6` is exactly
-  // `centers[c] - (r.w + 12) / 2`, so an uncapped slot is byte-identical.
+  // Upright, the box is centred on the bar and capped at the slot, so adjacent boxes ABUT instead of overlapping.
   const boxW = side ? side.w : H ? r.w + 12 : Math.min(r.w + 12, slotLen);
-  // A label that does not fit INSIDE its bar is drawn above it, and the
-  // only thing above a bar that reaches the top of the plot is the edge of
-  // the chart — 30pt over the top of a 300x60 chart at 32pt. Fitted to the
-  // band the bar leaves, and dropped where that band cannot carry a
-  // readable number: the same answer `labelFs` itself gives for a row too
-  // thin to label.
+  // A label that does not fit INSIDE its bar is drawn above it, and above a bar that reaches the top of the plot there
+  // is only the chart's edge: fitted to the band the bar leaves, and dropped where that cannot carry a readable number.
   const sideFs = side?.fs ?? labelFs;
   const outsideFs = fits || H ? sideFs : aboveMarkFontSize(labelFs, r.y, titleInkBottom(cfg, style), 1.45);
-  // Left out, not cut, where even the smallest legible size does not fit the
-  // box (`labelRoom` sized the font to it) — the answer a total gives upright
-  // (`column.ts`) for a number that cannot be read there, and what the
-  // comment above `sideLabelFit` promised of this branch.
+  // Left out, not cut, where even the smallest legible size does not fit the box.
   if (!(outsideFs > 0 && (H || textWidth(label, outsideFs, b.isTotal) <= Math.max(1, boxW - 2)))) return null;
   return {
     kind: "text",
@@ -421,16 +361,13 @@ function levelRules(
 ): SceneNode[] {
   const { centers, colThick } = d;
   const out: SceneNode[] = [];
-  // Spacer slot: bridge the connector across the empty gap at the running
-  // level so the dashed line reads as continuous through the section break.
+  // Spacer slot: bridge the connector across the empty gap so the dashed line reads as continuous.
   if (b.segs.length === 0 && chain.spacerSet.has(c) && c > 0)
     out.push(levelRuleNode(d, b.level, centers[c] - colThick / 2, centers[c] + colThick / 2, `spacer-bridge-${c}`));
 
-  // Dashed connector from this column's outgoing level to the next bar. A
-  // detail column has no outgoing level to carry — the chain flows past the
-  // whole group — so it draws none, and its parent's connector reaches over
-  // the group to the next chain column instead. That step-over is what tells
-  // the reader the group is a decomposition and not more of the walk.
+  // Dashed connector from this column's outgoing level to the next bar. A detail column draws none (the chain flows
+  // past the group), and its parent's connector reaches over the group to the next chain column, which tells the
+  // reader the group is a decomposition and not more of the walk.
   const isDetail = chain.detailOf.has(c);
   const to = isDetail ? -1 : nextChainColumn(chain.detailOf, chain.n, c);
   if (!isDetail && to > c && to < chain.n)
@@ -439,8 +376,8 @@ function levelRules(
 }
 
 /**
- * The rule over a detail group runs through a number that stands over a bar just under it: that number goes to the rule's other
- * side, where the chart has the room.
+ * The rule over a detail group runs through a number that stands over a bar just under it: that number goes to the
+ * rule's other side, where the chart has the room.
  */
 function clearGroupRules(d: WaterfallDraw, detailOf: Map<number, number>): void {
   if (!detailOf.size) return;
@@ -520,8 +457,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     cfg.numberFormat,
   );
 
-  // A function of the frame, because the value-axis column is sized from the ticks
-  // it prints (see `computeFrame`).
+  // A function of the frame, because the value-axis column is sized from the ticks it prints.
   const scaleOf = (f: Frame) =>
     valueScale(
       f,
@@ -544,10 +480,8 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
   const colThick = slotLen * (2 / 3);
   const centers = Array.from({ length: n }, (_, i) => catStart + slotLen * (i + 0.5));
   const valLen = H ? frame.w : frame.h;
-  // Clamped on both branches — see the note on the same map in column.ts. The
-  // vertical one inherits `toY`'s clip; the horizontal one is its own linear
-  // map and had none, so a manual scale narrower than the data extrapolated
-  // straight off the slide.
+  // Clamped on both branches, as in column.ts: the vertical one inherits `toY`'s clip; the horizontal one is its own
+  // linear map, so a manual scale narrower than the data would extrapolate off the slide.
   const qOf = H
     ? (v: number) => Math.max(0, Math.min(valLen, ((v - scale.min) / (scale.max - scale.min || 1)) * valLen))
     : (v: number) => frame.y + frame.h - scale.toY(v);
@@ -558,10 +492,8 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
   pushAll(nodes, legendNodes(cfg, style, frame, legendNames));
   const zeroQ = qOf(0);
   const y0 = H ? frame.x + zeroQ : frame.y + frame.h - zeroQ;
-  // The bridge's opening column rises from the zero baseline, so it reads as a
-  // LEVEL and takes an unsigned label — but only it. Gating on `from === 0`
-  // instead misread any mid-chain delta whose incoming running total happened
-  // to be zero (…, -100, +50) as a base column and dropped its "+".
+  // The opening column rises from the zero baseline, so it reads as a LEVEL and takes an unsigned label, but only it:
+  // gating on `from === 0` would misread a mid-chain delta whose incoming running total is zero.
   const openingBar = bars.findIndex((b) => b.segs.length > 0);
   const openingValue = openingBar < 0 ? 0 : bars[openingBar].segs.reduce((sum, seg) => sum + seg.value, 0);
   const draw: WaterfallDraw = {
@@ -625,9 +557,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
       baselineY: y0,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },
       valueToY: H ? undefined : scale.toY,
-      // The horizontal twin, published for the same reason `column.ts` publishes
-      // it: a `Target` row is extracted from the data whatever the orientation,
-      // and without a map to draw it back the values simply disappear.
+      // Published because a `Target` row is extracted whatever the orientation and needs a map to be drawn back.
       valueToX: H ? (v: number) => frame.x + qOf(v) : undefined,
     },
   };

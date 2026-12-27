@@ -17,11 +17,9 @@ interface Slot {
 export const MAX_SHIFT_BOXES = 2;
 
 /**
- * The heights the labels take when none of them may sit closer than the taller
- * of two neighbours' boxes, held as near their slices as the order and
- * `lo`..`hi` allow, or `null` when that takes any of them further than
- * `maxShift`: the least-squares answer, which is the isotonic regression of the
- * targets less the box offsets.
+ * The heights the labels take when none of them may sit closer than the taller of two neighbours' boxes, held as near
+ * their slices as the order and `lo`..`hi` allow, or `null` when that takes any of them further than `maxShift`: the
+ * least-squares answer, which is the isotonic regression of the targets less the box offsets.
  */
 function spreadSlots(slots: Slot[], lo: number, hi: number, maxShift: number): number[] | null {
   const off: number[] = [];
@@ -71,11 +69,9 @@ interface Side {
 }
 
 /**
- * One size for the whole crowd, the largest at which every label in it fits
- * where the spread puts it, and the heights that go with it; `null` when none
- * does down to the floor. `size` holds the labels outside the crowd at the
- * sizes they already have: they are part of the spread, so the crowd cannot be
- * moved onto them.
+ * One size for the whole crowd, the largest at which every label in it fits where the spread puts it, and the heights
+ * that go with it; `null` when none does down to the floor. `size` holds the labels outside the crowd at the sizes
+ * they already have: they are part of the spread, so the crowd cannot be moved onto them.
  */
 function solveCrowd(side: Side, crowd: Set<number>, size: (number | null)[]) {
   const idx = side.order.filter((i) => crowd.has(i) || size[i] !== null);
@@ -102,8 +98,8 @@ function runsOf(side: Side, base: number): number[][] {
 }
 
 /**
- * One side of the ring: every crowd that lost a label to the first pass is
- * placed again as ONE group (see `placeOutsideLabels`). Fills `size` and `dy`.
+ * One side of the ring: every crowd that lost a label to the first pass is placed again as ONE group (see
+ * `placeOutsideLabels`). Fills `size` and `dy`.
  */
 function placeSide(side: Side, base: number, size: (number | null)[], dy: number[], dropped: Set<number>): void {
   const crowd = new Set<number>();
@@ -154,31 +150,24 @@ function placeSide(side: Side, base: number, size: (number | null)[], dy: number
 }
 
 /**
- * The outside labels of a ring. The first pass sizes each from the gap to its
- * nearest neighbour (`ownGapBudget`); a label whose gap is under the floor is
- * dropped by it, and so is its neighbour.
+ * The outside labels of a ring. The first pass sizes each from the gap to its nearest neighbour (`ownGapBudget`); a
+ * label whose gap is under the floor is dropped by it, and so is its neighbour.
  *
- * A WEDGE WITH NO NAME is worse than a small name. Nord 45, Syd 30, Øst 20, Vest 3
- * and Udland 2 puts "Vest" and "Udland" 3pt apart on the ring, and no size at or
- * above the floor puts two labels in that. So the crowd — the run of labels down
- * a side whose slices are closer than a label box, that lost one — is placed
- * AGAIN, as one group: ONE SIZE for all of it, the largest at which they all
- * fit, and where they will not fit at their own heights the labels slide a
- * little along the side, with a leader running to each. Where even the floor
- * holds them not all, the smallest share goes, never a larger one first.
+ * A WEDGE WITH NO NAME is worse than a small name, and two slices 3pt apart on the ring fit no pair of labels at or
+ * above the floor. So the crowd (the run of labels down a side whose slices are closer than a label box, that lost
+ * one) is placed AGAIN, as one group: ONE SIZE for all of it, the largest at which they all fit, and where they will
+ * not fit at their own heights the labels slide a little along the side, with a leader running to each. Where even
+ * the floor holds them not all, the smallest share goes, never a larger one first.
  *
- * WHAT MAY MOVE, so that a name never lands beside the wrong wedge: only a crowd
- * (and what it pushes), labels keep their ORDER down the side, nobody is taken
- * further than `MAX_SHIFT_BOXES` label boxes from its own slice, and nothing
- * leaves `lo`..`hi`, the height the ring's own labels already reach. The
- * least-squares spread moves the crowd by the least that clears it, so a side
- * that dropped nothing, and a chart that needed no move, are the scene they were.
+ * WHAT MAY MOVE, so that a name never lands beside the wrong wedge: only a crowd (and what it pushes), labels keep
+ * their ORDER down the side, nobody is taken further than `MAX_SHIFT_BOXES` label boxes from its own slice, and
+ * nothing leaves `lo`..`hi`, the height the ring's own labels already reach. The least-squares spread moves the crowd
+ * by the least that clears it, so a side that dropped nothing is the scene it was.
  *
- * `cap` is the largest size a crowd is drawn at (the names inside the wedges, where there are any).
- * `outside` says which slices hang their label outside the ring; the others are
- * inside their slice and take no part. `fits` says whether a label's whole text
- * fits where it would hang: a size is not taken that cuts a name its room would
- * have held in full.
+ * `cap` is the largest size a crowd is drawn at (the names inside the wedges, where there are any). `outside` says
+ * which slices hang their label outside the ring; the others are inside their slice and take no part. `fits` says
+ * whether a label's whole text fits where it would hang: a size is not taken that cuts a name its room would have
+ * held in full.
  */
 export function placeOutsideLabels(
   anchors: LabelAnchor[],

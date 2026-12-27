@@ -10,18 +10,15 @@ type Box = ReturnType<typeof tightBox>;
 const MAX_TRAVEL = 4;
 
 /**
- * The most labels in one category that are still separated. Past it the numbers
- * are not legible anywhere (a 540 pt plot holds 45 lines of 12 pt text), so the
- * stack is left where the layout put it and the pass costs nothing: placing each
- * label against every one already placed is quadratic in the series count (256
- * coincident series x 76 categories took 2.6 s against 0.8 s for the same cells
- * apart, and 256 x 400 took 13 s against 5.3 s).
+ * The most labels in one category that are still separated. Past it the numbers are not legible anywhere, so the stack
+ * is left where the layout put it and the pass costs nothing: placing each label against every one already placed is
+ * quadratic in the series count.
  */
 export const MAX_SEPARATED = 48;
 
 /**
- * The most labels in one chart that are still separated: past it they stand closer side by side than a digit is wide, whatever
- * is done above and below, and 4096 categories x 32 lines cost four seconds here for numbers nobody can read.
+ * The most labels in one chart that are still separated: past it they stand closer side by side than a digit is wide
+ * whatever is done above and below, and the pass costs seconds for numbers nobody can read.
  */
 export const MAX_LABELS = 10_000;
 
@@ -58,14 +55,11 @@ export function lineMeetsBox(l: { x1: number; y1: number; x2: number; y2: number
 }
 
 /**
- * The nearest spot for `label` that no placed label covers and no other line's
- * marker is under: below its own point, just under the markers that lie below
- * it (so a pack of close lines is numbered under the pack, in the lines'
- * order), or flush under a label already placed below it. Only when none of
- * those is clear and inside the plot (the foot of the plot leaves no room) does
- * it go above, flush against the top of a placed label: a lower line's number
- * stacked above a higher line's reads as the higher line's. Moves the label
- * there and returns its box, or null with the label anywhere.
+ * The nearest spot for `label` that no placed label covers and no other line's marker is under: below its own point,
+ * just under the markers that lie below it (so a pack of close lines is numbered under the pack, in the lines' order),
+ * or flush under a label already placed below it. Only when none of those is clear and inside the plot does it go
+ * above, flush against the top of a placed label, since a lower line's number stacked above a higher line's reads as
+ * the higher line's. Moves the label there and returns its box, or null with the label anywhere.
  */
 function firstClearSpot(
   label: TextNode,
@@ -108,7 +102,8 @@ function firstClearSpot(
   return null;
 }
 
-/** The places a category's labels took, handed out again from the top in the order of the lines: a lower line's number never stands over a higher line's. */
+/** The places a category's labels took, handed out again from the top in the order of the lines: a lower line's
+ * number never stands over a higher line's. */
 function inLineOrder(group: TextNode[]): void {
   const places = group.map((t) => ({ top: tightBox(t).y, y: t.y, valign: t.valign })).sort((a, b) => a.top - b.top);
   group.forEach((t, i) => {
@@ -121,22 +116,18 @@ function inLineOrder(group: TextNode[]): void {
 /**
  * Value labels of lines that run close together, kept off one another.
  *
- * Every label hangs `fs * 1.65` over its own point, so two series within about
- * a line of text of each other at one category printed their numbers through
- * each other (Alpha 40 / Beta 41 at 480x300 shared 49.9 pt2). These labels are
- * not in the de-collision pass's movable set: a line's number names ITS point,
- * and that pass only nudges upward, which would put the lower series' number
- * above the upper series' point.
+ * Every label hangs over its own point, so two series within about a line of text of each other at one category would
+ * print their numbers through each other. These labels are not in the de-collision pass's movable set: a line's number
+ * names ITS point, and that pass only nudges upward, which would put the lower series' number above the upper
+ * series' point.
  *
- * So per category, top series first: a label that lands on one already placed,
- * or on another line's marker, goes BELOW its own point instead, which is as
- * true as above it (see `firstClearSpot`). Only a label that collides moves,
- * and only to a spot that is clear and inside the plot, so a chart whose lines
- * are apart is untouched.
+ * So per category, top series first: a label that lands on one already placed, or on another line's marker, goes
+ * BELOW its own point instead (see `firstClearSpot`). Only a label that collides moves, and only to a spot that is
+ * clear and inside the plot, so a chart whose lines are apart is untouched.
  *
- * `marks` maps a label's node name to the y of the point it names. `fixedAt` says whether a box meets text that
- * stands where it is (a combo's column labels and totals): a new spot must clear it, a label that is clear of it
- * where it hangs is not moved for it. A label that finds no clear spot stays where it hung.
+ * `marks` maps a label's node name to the y of the point it names. `fixedAt` says whether a box meets text that stands
+ * where it is (a combo's column labels and totals): a new spot must clear it, a label that is clear of it where it
+ * hangs is not moved for it. A label that finds no clear spot stays where it hung.
  */
 export function separatePointLabels(
   nodes: SceneNode[],
@@ -191,7 +182,8 @@ export function separatePointLabels(
   }
 }
 
-/** The most labels in one chart that step aside for their neighbours: past it they stand far closer than two rows can hold. */
+/** The most labels in one chart that step aside for their neighbours: past it they stand far closer than two rows
+ * can hold. */
 const MAX_NEIGHBOURS = 2000;
 
 /** The most spots tried for one number, the nearest first. */
@@ -213,9 +205,10 @@ function strokesOf(nodes: SceneNode[], cell: number): BoxHash<LineNode> {
 }
 
 /**
- * The numbers along one line, kept off one another where the points stand closer than a number is wide: from the left, one that
- * would touch the number before it goes under its own point, or over its neighbours where there is no room below (or `below` is false: an
- * area's fill is there). A spot that no line runs through first. One that finds none stays where it hung.
+ * The numbers along one line, kept off one another where the points stand closer than a number is wide: from the
+ * left, one that would touch the number before it goes under its own point, or over its neighbours where there is no
+ * room below (or `below` is false: an area's fill is there). A spot that no line runs through first. One that finds
+ * none stays where it hung.
  */
 export function separateNeighbourLabels(
   nodes: SceneNode[],
@@ -228,8 +221,8 @@ export function separateNeighbourLabels(
   if (labels.length > MAX_NEIGHBOURS) return;
   const centre = (t: TextNode) => t.x + t.w / 2;
   labels.sort((a, b) => centre(a) - centre(b));
-  // Categories closer than a digit is wide, or more lines than can be told apart: no step aside makes them readable, and
-  // looking at everything around each number took half a minute for 2,000 points in a chart of 100 x 60. Those stay where they hang.
+  // Categories closer than a digit is wide, or more lines than can be told apart: no step aside makes them readable,
+  // and looking at everything around each number is costly. Those stay where they hang.
   const columns: TextNode[][] = [];
   for (const [i, t] of labels.entries())
     if (i && centre(t) - centre(labels[i - 1]) <= 0.01) columns[columns.length - 1].push(t);
@@ -257,8 +250,8 @@ export function separateNeighbourLabels(
     const wide = (b: Box) => ({ ...b, x: b.x - fs * NEIGHBOUR_AIR, w: b.w + 2 * fs * NEIGHBOUR_AIR });
     const touches = (b: Box) => placed.some(wide(b), (o) => overlap(wide(b), o));
     const struck = (b: Box) => strokes.some(b, (l) => lineMeetsBox(l, b));
-    // At a dip both arms of the line run through the number over it. It goes under the point, or higher between the arms where they
-    // stand wider apart, or it stays: over a neighbour is no better.
+    // At a dip both arms of the line run through the number over it. It goes under the point, or higher between the
+    // arms where they stand wider apart, or it stays: over a neighbour is no better.
     const free = !stays.has(label);
     const inDip = free && below && struck({ ...home, x: home.x + fs * 0.1, w: home.w - fs * 0.2, h: home.h * 0.8 });
     let box = home;
@@ -295,7 +288,8 @@ export function separateNeighbourLabels(
       const clear = open.filter(
         (b) => !homes.some(b, (t) => t !== label && !settled.has(t) && overlap(wide(b), boxes.get(t)!)),
       );
-      // A spot only a number still to come hangs over is better than touching one that is down: that one steps aside in its turn.
+      // A spot only a number still to come hangs over is better than touching one that is down: that one steps aside
+      // in its turn.
       const spot = clear.find((b) => !struck(b)) ?? (crowded ? (clear[0] ?? open[0]) : undefined);
       if (spot) {
         label.y += spot.y - home.y;
@@ -309,12 +303,12 @@ export function separateNeighbourLabels(
 }
 
 /**
- * `separatePointLabels` turned sideways: the lines' numbers of one category stand in one row, each beside its mark, so two
- * values closer than a number is wide printed one on the other ("7076"). Per category, rightmost line first: a label that
- * lands on one already placed, or on another line's marker, goes to the other side of its own point, or flush against a
- * label placed there (never so far that it reads as another line's). Where none of those is clear it is dropped: two
- * numbers on each other are not read at all, and one clear number is. A number its line runs through, as at a low point where
- * both arms go right, goes to the other side of its point where nothing is in the way.
+ * `separatePointLabels` turned sideways: the lines' numbers of one category stand in one row, each beside its mark,
+ * so two values closer than a number is wide would print one on the other. Per category, rightmost line first: a label
+ * that lands on one already placed, or on another line's marker, goes to the other side of its own point, or flush
+ * against a label placed there (never so far that it reads as another line's). Where none of those is clear it is
+ * dropped: two numbers on each other are not read at all, and one clear number is. A number its line runs through, as
+ * at a low point where both arms go right, goes to the other side of its point where nothing is in the way.
  *
  * `marks` maps a label's node name to the x of the point it names. Nodes are compacted in place.
  */
@@ -431,7 +425,7 @@ interface ColumnRow {
   bars: Box[];
 }
 
-/** A sideways waterfall's number with no clear place in its bar goes along the row to the nearest one beside it, in `ink`. */
+/** A sideways waterfall's number with no clear place in its bar goes along the row to the nearest one beside it. */
 function stepBesideBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): void {
   const home = tightBox(label);
   const taken = [...here.bars, ...here.marks, ...here.numbers.map(tightBox)];
@@ -449,8 +443,9 @@ function stepBesideBar(label: TextNode, here: ColumnRow, plot: Box, ink: string)
 }
 
 /**
- * An upright waterfall's number the line runs through, and no place in its short bar: under the bar or over it, where that is
- * clear. One line's number over its mark in the bar then goes up over the bar, where it is a short step and clear of the line.
+ * An upright waterfall's number the line runs through, and no place in its short bar: under the bar or over it, where
+ * that is clear. One line's number over its mark in the bar then goes up over the bar, a short step and clear of the
+ * line.
  */
 function stepOffBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): boolean {
   const home = tightBox(label);
@@ -480,16 +475,15 @@ function stepOffBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): b
 }
 
 /**
- * A combo line's mark stands where its value puts it, which can be the middle of a column's own number ("60" under the marker),
- * and the line's stretch can run through one.
- * That number slides along its segment, to the left of the mark or else to its right, to the first place that is inside the
- * segment and clear of every mark and every line number of its category. Where neither side has room (a three-digit number in a
- * narrow column) it moves up or down inside its segment to the nearest place clear of the marks, the line's stretches through
- * the column and the line's numbers. A segment with no such place keeps it, except in a sideways waterfall, where a number wider
- * than its bar goes beside it, inside `plot` and in `ink` (`stepBesideBar`), and an upright one, where it goes under or over its
- * bar: `stepOffBar`.
- * Upright, a number that no mark crosses but a line's number stands on moves inside its segment too, where there is room.
- * Upright the line's number hangs above its mark and sideways it stands to the right, so the left is the free side in both.
+ * A combo line's mark stands where its value puts it, which can be the middle of a column's own number, and the
+ * line's stretch can run through one. That number slides along its segment, to the left of the mark or else to its
+ * right, to the first place that is inside the segment and clear of every mark and every line number of its category.
+ * Where neither side has room it moves up or down inside its segment to the nearest place clear of the marks, the
+ * line's stretches and the line's numbers. A segment with no such place keeps it, except in a sideways waterfall,
+ * where a number wider than its bar goes beside it, inside `plot` and in `ink` (`stepBesideBar`), and an upright one,
+ * where it goes under or over its bar (`stepOffBar`). Upright, a number that no mark crosses but a line's number
+ * stands on moves inside its segment too, where there is room. Upright the line's number hangs above its mark and
+ * sideways it stands to the right, so the left is the free side in both.
  */
 export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean, plot: Box, ink: string): void {
   const byCategory = new Map<string, ColumnRow>();
@@ -540,8 +534,8 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       stepBesideBar(label, here, plot, ink);
       continue;
     }
-    // Sideways the line's number stands beside its mark and is kept off. Upright it hangs over the mark and climbs away from what
-    // stands beside it afterwards, so it counts only through `apart`: a gap a space wide, where there is a place that gives it.
+    // Sideways the line's number stands beside its mark and is kept off. Upright it hangs over the mark and climbs
+    // away from what stands beside it afterwards, so it counts only through `apart`: a gap a space wide.
     const numbers = here.numbers.map(tightBox);
     const space = label.fontSize * SPACE;
     const meetsNumber = (b: Box, pad: number) =>
@@ -566,8 +560,8 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       }
       return false;
     };
-    // Where neither side has room it moves up or down inside its segment. The line's own numbers count at every angle here: the
-    // one over a mark is placed after this and keeps off the result.
+    // Where neither side has room it moves up or down inside its segment. The line's own numbers count at every angle
+    // here: the one over a mark is placed after this and keeps off the result.
     const nudge = (offLines: boolean, apart: boolean): boolean => {
       const free = (b: Box) =>
         b.y >= seg.y &&

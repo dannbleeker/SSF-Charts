@@ -1,7 +1,6 @@
 /**
- * The legend of the column family: how a series mark is painted (IBCS scenario,
- * pattern) and the row of chips that keys it. Split out of `column.ts`; every name
- * here is still exported from there.
+ * The legend of the column family: how a series mark is painted (IBCS scenario, pattern) and the row of chips that
+ * keys it. Split out of `column.ts`.
  */
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { extraLinesHeight, lineCount, textWidth, type SceneNode } from "../scene";
@@ -18,14 +17,10 @@ export interface MarkPaint {
 }
 
 /**
- * IBCS scenario notation restyles a series by the data's nature: PY a lighter
- * solid, PL/BU an outlined/hollow bar, FC a hatch. AC/none stay solid, carrying
- * only the series' own `pattern`.
- *
- * Shared by the plotted segment and its legend chip: a hollow PL bar keyed by a
- * solid block — or two same-coloured series told apart only by a hatch, keyed by
- * two identical squares — hides exactly the redundant encoding the notation
- * exists to provide for greyscale and colour-blind readers.
+ * IBCS scenario notation restyles a series by the data's nature: PY a lighter solid, PL/BU an outlined/hollow bar, FC
+ * a hatch. AC/none stay solid, carrying only the series' own `pattern`. Shared by the plotted segment and its legend
+ * chip: a hollow PL bar keyed by a solid block hides the redundant encoding the notation exists to provide for
+ * greyscale and colour-blind readers.
  */
 export function markPaint(
   style: ChartStyle,
@@ -42,11 +37,9 @@ export function markPaint(
     paint.stroke = fill;
     paint.strokeWidth = 1.5;
   } else if (s.scenario === "FC") {
-    // SVG keeps the true IBCS hatch, but rect.pattern is SVG-only — both
-    // PowerPoint renderers drop it, which made FC pixel-identical to AC in
-    // the actual deliverable. Back the hatch with a fill/border encoding all
-    // three renderers can express: a light tint (distinct from PY's heavier
-    // 0.5) plus a series-coloured edge (distinct from PL/BU's hollow bar).
+    // SVG keeps the true IBCS hatch, but `rect.pattern` is SVG-only: both PowerPoint renderers drop it, which would
+    // make FC identical to AC. So the hatch is backed with a fill/border encoding all three renderers can express: a
+    // light tint (distinct from PY's heavier 0.5) plus a series-coloured edge (distinct from PL/BU's hollow bar).
     paint.pattern = "diagonal";
     paint.fill = lerpColor(style.background, fill, 0.75);
     paint.stroke = fill;
@@ -69,11 +62,9 @@ export interface LegendEntry {
 }
 
 /**
- * The legend's entries: this config's own series, then anything the layout has
- * added through `decor.legendAlso`.
- *
- * Shares `legendLabelsFor`'s list so the row drawn here and the band reserved
- * for it cannot disagree about how many entries there are.
+ * The legend's entries: this config's own series, then anything the layout has added through `decor.legendAlso`.
+ * Shares `legendLabelsFor`'s list so the row drawn here and the band reserved for it cannot disagree about how many
+ * entries there are.
  */
 export function legendEntriesFor(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LegendEntry[] {
   const kept = legendSeriesIndexes(cfg);
@@ -82,9 +73,8 @@ export function legendEntriesFor(cfg: ChartConfig, style: ChartStyle, decor: Dec
     const paint = markPaint(style, seriesColor(style, si, cfg.data.series[si].color), cfg.data.series[si]);
     return { label, color: paint.fill, stroke: paint.stroke, strokeWidth: paint.strokeWidth, pattern: paint.pattern };
   });
-  // `seriesLegendLabels` answers EMPTY for a single series, which is right when
-  // that is the whole chart and wrong when a combo has taken the others out —
-  // one column and one line is a two-series chart, and both want naming.
+  // `seriesLegendLabels` answers EMPTY for a single series, which is right when that is the whole chart and wrong when
+  // a combo has taken the others out: one column and one line is a two-series chart, and both want naming.
   const base =
     own.length === 0 && (decor.legendAlso?.length ?? 0) > 0
       ? cfg.data.series.flatMap((s, si) => {
@@ -105,12 +95,9 @@ export function legendEntriesFor(cfg: ChartConfig, style: ChartStyle, decor: Dec
 }
 
 /**
- * Horizontal legend of coloured chips, wrapping to new rows so a chart with many
- * series/groups never marches its chips off the right edge (`opts.maxX`). Custom
- * entries (group names, a "Peer range" swatch) come via `opts.entries`; without
- * them it legends the multi-series set from `seriesLegendLabels`. Called with no
- * opts it is byte-identical to the old single-row version (maxX defaults to no
- * wrap).
+ * Horizontal legend of coloured chips, wrapping to new rows so a chart with many series/groups never marches its
+ * chips off the right edge (`opts.maxX`). Custom entries (group names, a "Peer range" swatch) come via `opts.entries`;
+ * without them it legends the multi-series set from `seriesLegendLabels`. Without `maxX` it does not wrap.
  */
 export function legendRow(
   cfg: ChartConfig,
@@ -128,8 +115,7 @@ export function legendRow(
     opts.entries ??
     seriesLegendLabels(cfg).map((label, k) => {
       const si = legendSeriesIndexes(cfg)[k];
-      // Key the chip with the paint the segments actually get, not the raw
-      // series colour — pattern and IBCS scenario are half the encoding.
+      // Key the chip with the paint the segments actually get, not the raw series colour.
       const paint = markPaint(style, seriesColor(style, si, cfg.data.series[si].color), cfg.data.series[si]);
       return {
         label,
@@ -140,8 +126,7 @@ export function legendRow(
         name: `legend-${k}`,
       };
     });
-  // Shared wrap walk (frame.ts) so the row count here matches what the frame
-  // reserved via legendRowCount.
+  // The shared wrap walk (frame.ts), so the row count here matches what the frame reserved via legendRowCount.
   const slots = legendWrapWalk(
     entries.map((e) => e.label),
     fs,
@@ -152,10 +137,8 @@ export function legendRow(
     const wLabel = textWidth(e.label, fs);
     const { x, row } = slots[si];
     const ry = y + row * rowH;
-    // A name with a line break is as many pitches tall as it has lines: the walk
-    // (frame.ts) has already put the rows under it that far down, so the box
-    // grows to hold its lines, and the chip rides the middle of the block it
-    // names, which for a one-line name is the `fs * 0.35` it always was.
+    // A name with a line break is as many pitches tall as it has lines: the walk has already put the rows under it
+    // that far down, so the box grows to hold its lines and the chip rides the middle of the block it names.
     const grow = extraLinesHeight(lineCount(e.label), fs);
     nodes.push(
       {

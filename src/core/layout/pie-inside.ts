@@ -81,20 +81,16 @@ function place(s: InsideSlice, text: string, f: number, rr: number): InsidePlace
 const placed = new WeakMap<InsideSlice, Map<string, InsidePlace | null>>();
 
 /**
- * Where a label of `text` at size `f` goes inside a wedge: at the middle of the
- * wedge, 0.62 of the way out, as ever, and if the ink does not lie inside the wedge
- * there, at the nearest place in the wedge where it does. `null` where there is none.
- *
- * MEASURED AS THE TEXT IS DRAWN: a horizontal box of the text's own width and
- * height against the wedge's own shape at that height, and not the chord across the
- * wedge at the label's radius, which is the width of a line at right angles to the
- * wedge and says nothing about a label that lies along it: a name on a wedge that
- * points to 3 o'clock runs from the middle of the pie to past its rim.
+ * Where a label of `text` at size `f` goes inside a wedge: at the middle of the wedge, 0.62 of the way out, and if
+ * the ink does not lie inside the wedge there, at the nearest place in the wedge where it does. `null` where there is
+ * none. MEASURED AS THE TEXT IS DRAWN: a horizontal box of the text's own width and height against the wedge's own
+ * shape at that height, not the chord across the wedge at the label's radius, which says nothing about a label that
+ * lies along the wedge (a name on a wedge that points to 3 o'clock runs from the middle of the pie to past its rim).
  */
 function find(s: InsideSlice, text: string, f: number, rr: number): InsidePlace | null {
   const w = textWidth(text, f);
   const mid = s.a0 + s.span / 2;
-  // The same arithmetic as the label has always been placed with, so the chart that needs no help is not moved by a rounding.
+  // The home spot, so a chart that needs no help is not moved by a rounding.
   const home = polar(0, 0, rr * 0.62, mid);
   if (inkInside(home.x, home.y, w, f, rr, s.a0, s.span)) return { dx: home.x, dy: home.y, text };
   let best: { x: number; y: number; d: number } | null = null;
@@ -148,12 +144,10 @@ function settle(
 
 /**
  * Of the slices that keep an inside label, the ones that go OUTSIDE instead because the label would be drawn smaller
- * than `readable` inside, where the whole label fits outside.
- *
- * A label that does not fit its wedge at `readable` goes out. And where MORE THAN `OUT_SHARE` of the labels that
- * have a wedge to go in do not fit, they all go out: a pie with a few large names inside and many outside, picked
- * by whether each happens to fit, reads as a mistake, and one whose names are all in one place reads as a choice.
- * A label with no room outside stays where it is.
+ * than `readable` inside, where the whole label fits outside. A label that does not fit its wedge at `readable` goes
+ * out. And where MORE THAN `OUT_SHARE` of the labels that have a wedge to go in do not fit, they all go out: a pie
+ * with a few names inside and many outside, picked by whether each happens to fit, reads as a mistake. A label with
+ * no room outside stays where it is.
  */
 function movedOut(
   slices: (InsideSlice | null)[],
@@ -170,22 +164,16 @@ function movedOut(
 }
 
 /**
- * Every inside label of a pie: ONE size for all, and where each goes.
+ * Every inside label of a pie: ONE size for all, and where each goes. In the order a label is helped: it is moved
+ * within its wedge if that makes its ink lie inside it; the one size is made smaller, a half point at a time, down to
+ * `floor` and no larger than the caller's `fsStart`; a label that does not fit at the floor goes OUTSIDE
+ * in the ordinary outside style when the whole label fits there (`outsideHolds`); and only a label for which neither
+ * will do keeps its place with its NAME cut and an ellipsis (the number is never what is cut).
  *
- * In the order a label is helped: it is moved within its wedge if that makes its
- * ink lie inside it; the one size is made smaller, a half point at a time, down to
- * `floor` and no further than the old chord rule took it (`fsStart`); a label
- * that does not fit at the floor goes OUTSIDE in the ordinary outside style
- * when the whole label fits there (`outsideHolds`); and only a label for which
- * neither will do keeps its place with its NAME cut and an ellipsis — the number
- * is never what is cut.
- *
- * ABOVE ALL of that stands `readable`: where the size would come out under it,
- * the labels that cannot be that size inside go outside first (`movedOut`), and
- * the rest are drawn no smaller than it. A pie whose labels are at `readable` or
- * more is planned exactly as it was. `held` are slices that stay inside whatever
- * the above says (outside was tried and had no room for them), and with `spare` the
- * others are not taken outside because of them: they share the one size, which may then be under `readable`.
+ * ABOVE ALL of that stands `readable`: where the size would come out under it, the labels that cannot be that size
+ * inside go outside first (`movedOut`), and the rest are drawn no smaller than it. `held` are slices that stay inside
+ * whatever the above says (outside was tried and had no room for them), and with `spare` the others are not taken
+ * outside because of them: they share the one size, which may then be under `readable`.
  */
 export function planInside(
   slices: (InsideSlice | null)[],

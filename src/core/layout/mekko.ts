@@ -28,18 +28,10 @@ import { checkNodeBudget } from "../node-budget";
 import { maxOf, pushAll } from "../agg";
 
 /**
- * What a mekko segment prints: the pane's "Label content" menu applied to it, as it
- * is to a stacked column's segment.
- *
- * This printed `formatNumber` whatever the menu said, so picking "%" or
- * "Series + value" changed every other column kind and left the mekko showing bare
- * values. The share is the segment's part of ITS column — the proportion the drawn
- * height encodes; the caller has returned for a segment with no value or a column
- * with no total, so `total` is a real divisor. Value alone is the default, which is
- * what it always printed.
- *
- * An empty `labelContent` list means "no label" and prints nothing, which the
- * caller turns into no text node rather than an empty box PowerPoint has to create.
+ * What a mekko segment prints: the pane's "Label content" menu applied to it, as for a stacked column's segment. The
+ * share is the segment's part of ITS column, the proportion the drawn height encodes; the caller has returned for a
+ * segment with no value or a column with no total, so `total` is a real divisor. Value alone is the default. An empty
+ * `labelContent` list prints nothing, which the caller turns into no text node.
  */
 function segmentText(
   cfg: ChartConfig,
@@ -61,15 +53,10 @@ function segmentText(
 }
 
 /**
- * The totals a SIDEWAYS mekko prints past its rows' ends, as the frame wants them:
- * how wide each is at the size its row can carry, and how far along the plot its
- * row ends — all of the way for the %-axis variant, in proportion to its total for
- * the one with units.
- *
- * The size and the text are the ones the draw below uses (`bandFontSize` of the
- * row, `formatNumber` of the total), so the strip that is reserved and the number
- * that stands in it cannot disagree. Nor can the rows: a row nobody filled in
- * prints no total (`measured`), so it reserves nothing for one.
+ * The totals a SIDEWAYS mekko prints past its rows' ends, as the frame wants them: how wide each is at the size its
+ * row can carry, and how far along the plot its row ends (all of the way for the %-axis variant, in proportion to its
+ * total with units). The size and text are the draw's own, so the strip reserved and the number in it cannot
+ * disagree; a row nobody filled in (`measured`) reserves nothing.
  */
 function rowEnds(
   totals: number[],
@@ -116,22 +103,11 @@ interface MekkoColumn {
 }
 
 /**
- * The frame the mekko is drawn in, and the x its legend was reserved for.
- *
- * The legend is drawn at the x the RESERVATION was computed for, not at the
- * widened frame.
- *
- * `computeFrameHorizontal` counts legend rows by walking the labels from the
- * legend's own x0 and says so — "this reservation and legendRow agree on the
- * row count". The widening moves `frame.x` right AFTER that count, so
- * drawing at the new x gives the walk less room, wraps it onto more rows than
- * were reserved, and the extra rows come down on the bars' own labels. Inside
- * the frame, so no overflow gate sees it; at 160x120 it put the legend across
- * the row labels and the totals.
- *
- * Kept as the pre-widening x rather than by re-reserving, because the gutter
- * exists for the share suffix on the ROW labels and the legend does not carry
- * one — it has always been free to start where the reservation assumed.
+ * The frame the mekko is drawn in, and the x its legend was reserved for. The legend is drawn at the x the
+ * RESERVATION was computed for, not at the widened frame: `computeFrameHorizontal` counts legend rows by walking the
+ * labels from the legend's own x0, and the widening moves `frame.x` right AFTER that count, so drawing at the new x
+ * would wrap onto more rows than were reserved and land them on the bars' labels. The gutter exists for the share
+ * suffix on the ROW labels; the legend carries none.
  */
 function mekkoFrame(
   cfg: ChartConfig,
@@ -150,15 +126,9 @@ function mekkoFrame(
   // widening below moves `frame.x`.
   const legendX = sidewaysLegendX(cfg, style, frame.x);
   if (H && !units && decor.categoryAxis) {
-    // Row labels carry a share suffix ("EMEA (32%)") the generic frame
-    // reservation doesn't know about — widen the left gutter for it.
-    //
-    // Back through `fitPlot`, because this widening happens AFTER the frame was
-    // floored and takes a fixed number of points however narrow the chart is:
-    // on a 14pt-wide mekko it left `w: -12.2`, and a negative-width segment is
-    // not a thin one — SVG drops it and PowerPoint clamps it to a sliver, so
-    // every row loses its bars while the totals beside them still print. Any
-    // frame that can afford the gutter is returned untouched.
+    // Row labels carry a share suffix ("EMEA (32%)") the generic frame reservation does not know about: widen the left
+    // gutter. Back through `fitPlot`, because this widening takes a fixed number of points however narrow the chart is
+    // and could leave a negative width, which SVG drops and PowerPoint clamps to a sliver.
     const extra = textWidth(" (00%)", fs);
     frame = fitPlot(cfg, { ...frame, x: frame.x + extra, w: frame.w - extra });
   }
@@ -167,15 +137,9 @@ function mekkoFrame(
 }
 
 /**
- * Room for the CAGR and difference arrows round a vertical mekko.
- *
- * Every column of a %-axis mekko reaches the plot's top and the last ends at its
- * right edge, so — unlike a stacked column, whose axis leaves headroom — nothing
- * above or beside the columns was set aside for an arrow. The CAGR arrow was drawn
- * through the row of column totals with its caption on top of them, and the
- * difference caption, flipped back over the last column where the right margin
- * could not hold it, sat on that column's total. The plot gives up a band above
- * for the totals-clearing arrow and its caption, and the width a caption of a
+ * Room for the CAGR and difference arrows round a vertical mekko. Every column of a %-axis mekko reaches the plot's
+ * top and the last ends at its right edge, so, unlike a stacked column, nothing was set aside for an arrow: the plot
+ * gives up a band above for the arrow that clears the totals and its caption, and the width a caption of a
  * hundred-odd percent needs beside the last column.
  */
 function roomForArrows(cfg: ChartConfig, style: ChartStyle, decor: Decorations, frame: Frame): Frame {
@@ -214,26 +178,17 @@ function segmentNodes(env: MekkoEnv, col: MekkoColumn, lastSegMid: (number | nul
     const r = H ? { x: acc, y: pos, w: segLen, h: ext } : { x: pos, y: acc - segLen, w: ext, h: segLen };
     acc = H ? acc + segLen : acc - segLen;
     const fill = seriesColor(style, si, s.colors?.[c] ?? s.color);
-    // Transparent "no-fill" segment: it still occupies the column (`acc` has
-    // moved past it) but draws nothing, floating the segments above — same
-    // contract as the stacked column (column.ts). Emitting the rect made both
-    // PowerPoint sinks paint it: the pptx maps a bare word to mid grey and
-    // Office.js hands "transparent" to setSolidColor, which it rejects.
+    // Transparent "no-fill" segment: it still occupies the column (`acc` has moved past it) but draws nothing,
+    // floating the segments above, as in the stacked column. A rect would be painted: the pptx maps a bare word to
+    // mid grey and Office.js hands "transparent" to setSolidColor, which rejects it.
     if (fill === "transparent") return;
     // A column with no width is no shape at all, not a hairline of its outline.
     if (ext > 0)
       nodes.push({ kind: "rect", ...r, fill, stroke: style.background, strokeWidth: 0.75, name: `seg-${si}-${c}` });
     if (c === n - 1) lastSegMid[si] = H ? r.x + r.w / 2 : r.y + r.h / 2;
-    // The label is centred in r.h and spans r.w in BOTH orientations, so the
-    // vertical fit is r.h either way. (Gating it on r.w for horizontal mekko
-    // measured the value-axis length, not the row thickness, so labels
-    // rendered in rows thinner than the font.)
-    //
-    // Horizontal segments also need a length floor. The fit check below allows
-    // 2pt of bleed — the text box is deliberately 4pt wider than the segment —
-    // which is harmless for a vertical mekko's wide columns but lets a row of
-    // hairline-thin horizontal segments print their labels on top of each
-    // other. Vertical keeps exactly the room it always had.
+    // The label is centred in r.h and spans r.w in BOTH orientations, so the vertical fit is r.h either way.
+    // Horizontal segments also need a length floor: the text box is deliberately 4pt wider than the segment, which
+    // lets a row of hairline segments print their labels on top of each other.
     const roomAcross = r.h >= fs * 1.25;
     const roomAlong = !H || r.w >= fs * 1.25;
     if (decor.segmentLabels && roomAcross && roomAlong) {
@@ -267,23 +222,12 @@ function columnTotalNode(env: MekkoEnv, col: MekkoColumn): SceneNode | null {
   const fs = style.fontSize;
   const { c, pos, ext, colLen } = col;
   if (H) {
-    // Bound by the row it ends, not by the chart's font: a Mekko's rows are
-    // proportional to their totals, so a small column gets a thin row, and a
-    // total centred in a box `fs * 1.5` tall then runs into its neighbours.
-    // Per-row rather than one size for the axis, because the rows genuinely
-    // differ in height here. Last resort: a row that can afford `fs` keeps it.
-    //
-    // A row can be ZERO here — the rows are shares of the total, so a chart
-    // whose data is all zeroes has no rows at all — and `Math.min` answered a
-    // font of zero, which OOXML rejects outright. `bandFontSize` is the floor.
-    //
-    // And by the room beyond the row's end. The frame made it (`rowEnds`), so
-    // this is the size it was; where the strip was capped before it could hold the
-    // number, the number shrinks to what there is or is left out — never cut.
-    //
-    // And only for a column somebody filled in. The sum of a blank column is 0 and
-    // a typed 0 sums to 0 too; the label would assert the second about the first.
-    // An X extent gives the empty column a width, so the room was never the gate.
+    // Bound by the row it ends, not by the chart's font: a Mekko's rows are proportional to their totals, so a small
+    // column gets a thin row. Per row, because rows differ in height; `bandFontSize` is the floor, since a row can be
+    // ZERO (all-zero data has no rows) and a font of zero is rejected by OOXML. Also bound by the room beyond the
+    // row's end, which the frame reserved (`rowEnds`): the number shrinks to what there is or is left out, never cut.
+    // And only for a column somebody filled in: a blank column sums to 0 as a typed 0 does, and the label would
+    // assert the second about the first. (An X extent gives a blank column a width, so room is not the gate.)
     return measured[c]
       ? endLabelNode(
           formatNumber(totals[c], fmt),
@@ -296,24 +240,13 @@ function columnTotalNode(env: MekkoEnv, col: MekkoColumn): SceneNode | null {
         )
       : null;
   }
-  // The upright total sits ABOVE the column, and on the %-variant every
-  // column fills the plot — so the only room it has is the band the frame
-  // reserved over the plot, `fs * 1.5 + 4`, which `fitPlot` spends when the
-  // frame cannot pay for its chrome. At 24pt on an 80x60 chart that put the
-  // number 34pt above the top of its own chart. Fitted to the band that is
-  // actually there and dropped when there is none, like the horizontal
-  // branch just above.
+  // The upright total sits ABOVE the column, and on the %-variant every column fills the plot, so the only room it has
+  // is the band the frame reserved over the plot (`fs * 1.5 + 4`), which `fitPlot` spends when the frame cannot pay
+  // for its chrome. Fitted to the band that is there and dropped when there is none.
   const colTop = frame.y + frame.h - colLen;
-  // Measured from the TITLE's ink rather than from the top of the chart:
-  // clamping a total to y=0 keeps it on the canvas and puts it on the title,
-  // which is the trade `aboveMarkFontSize` exists to refuse.
-  //
-  // And by the column's own WIDTH, which nothing bounded: a mekko's columns
-  // are proportional to their totals, so a narrow column gets a narrow slot
-  // and the number over it was drawn at the chart font whatever that slot
-  // came to — adjacent totals met on an 80x60 chart at 14pt. The room is the
-  // column, so neighbouring labels abut instead of overlapping, which is the
-  // rule this file's own legend already follows.
+  // Measured from the TITLE's ink, not the top of the chart: clamping to y=0 would put the total on the title, which
+  // `aboveMarkFontSize` refuses. And by the column's own WIDTH: narrow columns get narrow slots, so neighbouring labels
+  // abut instead of overlapping.
   const totalText = formatNumber(totals[c], fmt);
   let totalFs = aboveMarkFontSize(fs, colTop, titleInkBottom(cfg, style), 1.45);
   while (totalFs > MIN_LABEL_FS && textWidth(totalText, totalFs, true) > ext)
@@ -361,38 +294,21 @@ function categoryNameNodes(
       : `(${formatPercent(extents[c] / grand, shareDecimals(extents[c] / grand), false, cfg.numberFormat?.locale)})`,
   );
   const catLabels = data.categories.map((cat, c) => (shares[c] ? `${cat} ${shares[c]}` : cat));
-  // A Mekko's category label sits under its own COLUMN and is as wide as it
-  // needs to be, so a label wider than its column overflows the box
-  // symmetrically — into the neighbouring label, and off the left edge of the
-  // chart for the first one. At an 22pt font the three-category sample had two
-  // overlapping pairs and `category-0` starting at x = -2, which reads as one
-  // run-on string: "EMEA (32%)Americas (42%)APAC (27%)".
-  //
-  // Shrunk together until the widest fits its own column, then clipped —
-  // together, because category labels that differ in size read as a hierarchy
-  // that is not there. Same two-step the agenda and the process flow already
-  // use, and `catFs` stays at `fs` whenever they fit, so an ordinary chart is
-  // untouched.
+  // A category label sits under its own COLUMN and is as wide as it needs, so one wider than its column would overflow
+  // into its neighbour and off the left edge. Shrunk together until the widest fits its column (labels that differ in
+  // size read as a hierarchy that is not there), then clipped; `catFs` stays at `fs` whenever they fit.
   let catFs = fs;
-  // The room is the column plus the gap it shares with its neighbours — half
-  // on each side, so adjacent boxes ABUT rather than overlap. It used to be
-  // `+ 8` against a 2pt gap, which let every label bleed 4pt into each
-  // neighbour: "Americas (42%)" and "APAC (27%)" collided by 6pt on an
-  // ordinary 200x150 mekko, at the default font.
+  // The room is the column plus the gap it shares with its neighbours, half on each side, so adjacent boxes ABUT
+  // rather than overlap.
   const catRoom = (c: number) => widths[c] + gap;
-  // Sideways the names stand in a gutter `computeFrameHorizontal` caps at 30% of
-  // the width, the same for every row, and a name wider than it is CUT to it
-  // below, not shrunk to: one long name took every row's name to 6pt.
+  // Sideways the names stand in a gutter `computeFrameHorizontal` caps at 30% of the width, the same for every row; a
+  // name wider than it is CUT to it, not shrunk to, or one long name would take every row's name to 6pt.
   const gutter = Math.max(1, frame.x - 4);
   const overflows = (f: number) => catLabels.some((l, c) => widths[c] > 0 && textWidth(l, f) > catRoom(c));
   while (!H && catFs > 6 && overflows(catFs)) catFs -= 0.5;
   for (let c = 0; c < n; c++) {
     if (H) {
-      // Bounded by the gutter (width, shared) AND by the row it names
-      // (height, per-row — a Mekko's rows are proportional to their totals,
-      // so a small column gets a thin one). The smaller wins, the same way
-      // the butterfly's category names take the smaller of their gutter fit
-      // and their row fit.
+      // Bounded by the gutter (width, shared) AND by the row it names (height, per row): the smaller wins.
       const nameFs = bandFontSize(catFs, catRoom(c), 1.5);
       if (nameFs > 0)
         nodes.push({
@@ -430,7 +346,7 @@ function categoryNameNodes(
 }
 
 /**
- * Mekko (Marimekko) chart, think-cell style. Two variants:
+ * Mekko (Marimekko) chart. Two variants:
  * - %-axis (default): column widths proportional to column totals, columns
  *   normalized to full height, so segment area ∝ absolute value.
  * - "Mekko with units": explicit column widths from the datasheet's
@@ -461,21 +377,10 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   let frame = fitted;
   const grand = extents.reduce((a, b) => a + b, 0) || 1;
   /**
-   * The gutter between columns, and the share of the axis it may take.
-   *
-   * A flat 2pt subtracted before the columns are sized is chrome charged
-   * whatever the chart can afford: at 230 categories on a 480pt frame the gaps
-   * alone want 458 of 458 points, so `catLen` reached zero and every segment
-   * came out with a NEGATIVE width — 460 of them, worst -0.012 — while the
-   * totals, the category names and the legend all still printed. A chart that
-   * has vanished under its own separators, with labels around the space where
-   * it was.
-   *
-   * The columns are the chart and the gaps are chrome for reading them apart, so
-   * the gaps are scaled into a budget when they cannot be paid for in full. Same
-   * trade the funnel's row gaps and the butterfly's centre gutter already make.
-   * Below the budget — every ordinary chart — this is exactly 2 and nothing
-   * moves.
+   * The gutter between columns, and the share of the axis it may take. A flat 2pt would be charged whatever the chart
+   * can afford (at 230 categories the gaps alone want the whole axis, `catLen` reaches zero and segments get a
+   * negative width), so the gaps are scaled into a budget when they cannot be paid for in full. Below the budget this
+   * is exactly 2.
    */
   const GAP_SHARE = 0.5;
   const axisLen = H ? frame.h : frame.w;
@@ -489,10 +394,9 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
 
   // Category extent runs along x (vertical) or y (horizontal).
   const catLen = (H ? frame.h : frame.w) - gap * (n - 1);
-  // Sideways, the totals stand past the rows' ends in a strip of `fs * 4`, and a
-  // %-axis mekko's rows ALL run to the plot's edge — so every total of six figures
-  // was cut. The plot gives up the width they ask for. The rows run down y, so the
-  // slots above and `catLen` stand whatever the plot's width.
+  // Sideways, the totals stand past the rows' ends in a strip, and a %-axis mekko's rows ALL run to the plot's edge, so
+  // the plot gives up the width they ask for. The rows run down y, so the slots above and `catLen` stand whatever the
+  // plot's width.
   if (H) frame = roomForEnds(cfg, frame, rowEnds(totals, measured, extents, grand, catLen, units, maxTotal, fmt, fs));
   const env: MekkoEnv = { cfg, style, decor, fmt, H, frame, totals, measured };
   let pos = H ? frame.y : frame.x;
@@ -529,15 +433,8 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       strokeWidth: 1,
       name: "baseline",
     });
-    // Gated by the SAME predicate the reservation uses. `computeFrameHorizontal`
-    // asks `horizontalLegendFits` before it counts any legend rows, and this
-    // draw did not ask at all — so on a frame the predicate refuses, the
-    // reservation was ZERO rows and the legend was drawn into it anyway. That is
-    // the worst of the three options and the one a half-fix produces: it
-    // measured worse for the scatter than not gating either side. At 120x90
-    // horizontal it put a three-row legend across the bars, their totals and
-    // the row labels — four overlapping pairs, all inside the frame, so no
-    // overflow gate could see it.
+    // Gated by the SAME predicate the reservation uses (`horizontalLegendFits`): drawing a legend into a frame that
+    // reserved zero rows for it puts it across the bars, their totals and the row labels.
     if (decor.seriesLabels && data.series.length > 1 && horizontalLegendFits(cfg, style, decorFull)) {
       pushAll(nodes, legendRow(cfg, style, legendX, titleHeight(cfg, style) + 2, { maxX: cfg.width - 4 }));
     }
@@ -562,8 +459,7 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       categoryWidth: widths,
       columnTop,
       columnValue: totals,
-      // A blank column sums to 0 and the arrow drew a zero-length mark at the plot
-      // top and captioned it "-100%". Asked of the same cells `totals` adds up.
+      // A blank column sums to 0; `measured` keeps an arrow or the mean from reading that as a measurement.
       columnHasData: measured,
       baselineY: H ? frame.x : frame.y + frame.h,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },

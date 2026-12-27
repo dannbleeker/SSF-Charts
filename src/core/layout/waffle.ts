@@ -17,16 +17,13 @@ function legendWidth(cfg: ChartConfig, entries: { name: string; pct: string }[],
 }
 
 /**
- * Waffle chart: a 10×10 unit grid where each cell is 1% — the honest
- * part-to-whole for a single dominant share. Categories are the parts
- * (pie semantics, first series only), rounded to whole cells by largest
- * remainder; unassigned cells stay no-data gray. Cells fill from the
- * bottom-left, row by row upward.
+ * Waffle chart: a 10×10 unit grid where each cell is 1%, the honest part-to-whole for a single dominant share.
+ * Categories are the parts (pie semantics, first series only), rounded to whole cells by largest remainder;
+ * unassigned cells stay no-data gray. Cells fill from the bottom-left, row by row upward.
  *
- * Denominator: `100%=` row value when present, else the sum of the values —
- * except a single category ≤100 with no denominator, which reads as a
- * literal percentage ("68" → 68 filled cells). A stated denominator below the
- * parts' sum is inconsistent and undrawable, so the sum wins.
+ * Denominator: `100%=` row value when present, else the sum of the values, except a single category ≤100 with no
+ * denominator, which reads as a literal percentage ("68" → 68 filled cells). A stated denominator below the parts' sum
+ * is inconsistent and undrawable, so the sum wins.
  */
 export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
@@ -40,15 +37,12 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
       : single && sum <= 100
         ? 100
         : sum || 1;
-  // A denominator smaller than the parts cannot be drawn: the quotas sum past
-  // 100 cells, the largest-remainder pass is skipped and the 100-cell cap
-  // truncated whichever categories came LAST in input order — two equal values
-  // then got wildly different areas while the legend printed the same percent.
-  // Fall back to the parts' own sum so the picture and the printed shares agree.
+  // A denominator smaller than the parts cannot be drawn: the quotas sum past 100 cells and the 100-cell cap would
+  // truncate whichever categories came LAST, so two equal values got different areas while the legend printed the
+  // same percent. Fall back to the parts' own sum so the picture and the printed shares agree.
   const denom = Math.max(stated, sum);
 
-  // Whole cells per category via largest remainder, so the filled count is
-  // exactly round(100 · sum/denom).
+  // Whole cells per category via largest remainder, so the filled count is exactly round(100 · sum/denom).
   const quotas = values.map((v) => (v / denom) * 100);
   const cells = quotas.map(Math.floor);
   const target = Math.min(100, Math.round(quotas.reduce((a, b) => a + b, 0)));
@@ -61,14 +55,10 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   const legendEntries = data.categories.map((name, c) => ({
     name,
     /**
-     * A share DERIVED from an unknown is unknown. A blank cell used to read
-     * "Signups  0%", which states a measurement that was never taken.
-     *
-     * A NEGATIVE part reaches that same "0%" by the same route: `values` is the
-     * CLAMPED array, so -20 arrives as 0 and printed "B  0%". A waffle is a
-     * part-to-whole picture, and a negative part has no share of a whole — it
-     * is not a share of NOTHING, which is what "0%" claims. The category keeps
-     * its name, so it stays visible as something the chart could not place.
+     * A share DERIVED from an unknown is unknown: a blank cell must not read "0%", which states a measurement that
+     * was never taken. A NEGATIVE part reaches the same "0%" by the same route (`values` is the CLAMPED array), and a
+     * negative part has no share of a whole. The category keeps its name, so it stays visible as something the chart
+     * could not place.
      */
     pct:
       raw[c] === null || raw[c]! < 0
@@ -82,15 +72,10 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   const footH = footnoteH(cfg, style, decor);
   const availH = cfg.height - titleH - footH - 8;
   /**
-   * Hold a legend block of height `blockH` beside the grid: centred on the
-   * grid's middle where the frame can pay for it, otherwise as close to that as
-   * the frame allows.
-   *
-   * The grid has a 20pt floor and the legend does not scale with it, so on a
-   * short frame the block is TALLER than the square it is centred on and hangs
-   * out of the chart — 3.2pt below a 60pt-tall waffle. Sliding it is safe in a
-   * way clipping is not: these labels are beside the grid, not anchored to any
-   * cell in it.
+   * Hold a legend block of height `blockH` beside the grid: centred on the grid's middle where the frame can pay for
+   * it, otherwise as close to that as the frame allows. The grid has a 20pt floor and the legend does not scale with
+   * it, so on a short frame the block is TALLER than the square it is centred on. Sliding it is safe in a way
+   * clipping is not: these labels are beside the grid, not anchored to any cell in it.
    */
   const legendBandY = (blockH: number) =>
     Math.max(0, Math.min(gy + gridSize / 2 - blockH / 2, cfg.height - footH - blockH));
@@ -99,18 +84,16 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   const step = gridSize / 10;
   const cellSize = step * 0.86;
   const gx = 2;
-  // Kept on the canvas. The grid has a 20pt floor so it never collapses, and on
-  // a frame whose title and footnote leave less than that the centring put it
-  // partly below the foot of the chart — 8.3pt at a 32pt font on a 60pt-tall
-  // waffle. The grid IS the chart, so it is clamped rather than shrunk further
-  // or dropped.
+  // Kept on the canvas: the grid has a 20pt floor, so on a frame whose title and footnote leave less than that the
+  // centring would put it partly below the foot. The grid IS the chart, so it is clamped rather than shrunk further or
+  // dropped.
   const gy = Math.max(0, Math.min(titleH + 4 + (availH - gridSize) / 2, cfg.height - gridSize));
 
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
 
-  // Cell colors in fill order: category 0 first, gray remainder.
+  // Cell colours in fill order: category 0 first, gray remainder.
   const fills: string[] = [];
   legendEntries.forEach((e, c) => {
     for (let k = 0; k < cells[c] && fills.length < 100; k++) fills.push(e.color);
@@ -132,18 +115,10 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   }
 
   /**
-   * The font the legend block is drawn at.
-   *
-   * `legendBandY` slides the block to keep it on the canvas, and sliding cannot
-   * help once the block is TALLER than the canvas: it is priced in the chart
-   * font — `fs * 4.8` for the big-number treatment, `entries * fs * 1.7` for the
-   * chip rows — with nothing bounding it against the height it has to live in.
-   * At a 32pt font on a 60pt-tall waffle the single-category block wants 154
-   * points of 60, and its name was drawn 87.8pt below the foot of the chart.
-   *
-   * Shrunk to the room, then dropped past the floor — the order every fit in
-   * this engine uses. Where the block already fits, which is every chart at an
-   * ordinary font, this is `fs` exactly and nothing moves.
+   * The font the legend block is drawn at. `legendBandY` slides the block to keep it on the canvas, and sliding cannot
+   * help once the block is TALLER than the canvas: it is priced in the chart font (`fs * 4.8` for the big-number
+   * treatment, `entries * fs * 1.7` for the chip rows) with nothing bounding it against the height it has to live in.
+   * Shrunk to the room, then dropped past the floor; where the block already fits this is `fs` exactly.
    */
   const legendRoom = Math.max(0, cfg.height - footH - titleH);
   const legendBlockEm = single ? 4.8 : legendEntries.length * 1.7;
@@ -153,8 +128,8 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     const fs = legendFs;
     const lx = gx + gridSize + fs;
     if (single) {
-      // The big-number block spans fs*2.4 either side of the grid's middle: the
-      // percentage's box starts there and the name's box ends fs*2.4 past it.
+      // The big-number block spans fs*2.4 either side of the grid's middle: the percentage's box starts there and the
+      // name's box ends fs*2.4 past it.
       const bigY = legendBandY(fs * 4.8);
       nodes.push({
         kind: "text",
@@ -204,8 +179,8 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
           y,
           w: rowW,
           h: rowH,
-          // Trimmed: a category whose value is unknown has no percentage, and the
-          // separator alone would read as a truncated number. Cut in the NAME, so the percentage stays.
+          // Trimmed: a category whose value is unknown has no percentage, and the separator alone would read as a
+          // truncated number. Cut in the NAME, so the percentage stays.
           text: ellipsizeName(e.name, e.pct, fs, false, rowW),
           fontSize: fs,
           color: style.text,
