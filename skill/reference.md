@@ -189,7 +189,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                    forceSign?: boolean, locale?: "de-DE"|...,
                    grouping?: boolean },   // false: no thousands separator (years on a scatter's x axis: 2015, not 2,015). Default true
   style?: { palette?: string[], fontSize?, negative?, neutral?,   // series ink; fontSize is clamped to 2..2000pt
-            text?, mutedText?, axis?, gridline?, background? },   // canvas ink; each has its own light-theme default, so a dark background needs all four inks
+            text?, mutedText?, axis?, gridline?, background? },   // canvas ink; given a background, the default axis, gridline, neutral and mutedText are derived from it, `text` is not (default near-black), so a dark background needs `text`
   render?: "shapes"|"image"                 // "shapes" (default): native, editable PPT shapes.
                                             // "image": one raster picture per chart —
                                             //   sidesteps the PowerPoint-web dense-shape wall,

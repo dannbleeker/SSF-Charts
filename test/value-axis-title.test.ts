@@ -75,7 +75,7 @@ describe("the value-axis unit label", () => {
       }
   });
 
-  it("drops the unit rather than drawing an empty box when nothing fits", () => {
+  it("never draws an empty unit box when nothing fits", () => {
     // A 60pt-wide chart at a large font has room for nothing. An empty text
     // node would be litter every readback and the de-collision pass then carry.
     const n = unitNode(base({ width: 60, height: 300, style: { fontSize: 18 }, valueAxisTitle: "Revenue in euro" }));

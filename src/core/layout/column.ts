@@ -229,8 +229,8 @@ function columnDomain(cfg: ChartConfig, shape: ColumnShape, allValues: number[])
       data.series.reduce((a, s) => a + ((s.stack ?? 0) === id ? Math.min(0, s.values[c] ?? 0) : 0), 0);
     // Folded, not spread: this array is categories x stacks (up to 4096 x 256),
     // which overflows the argument list and throws RangeError. The sibling
-    // branches below spread at most MAX_CATEGORIES or MAX_SERIES values, so they
-    // stay safe as-is.
+    // branches below use `minOf`/`maxOf`, which fold too, so they
+    // are safe as-is.
     return {
       dataMin: minOf(
         data.categories.flatMap((_, c) => stackIds.map((id) => stackNegTotals(c, id))),
@@ -329,7 +329,7 @@ const withGap = (t: number) => Math.max(t * 0.5, t - 1);
  *
  * One bag, on purpose, and unlike `ColumnGeom` above: its only consumers are
  * `drawColumn` and the three helpers it calls, which between them read nearly every
- * field. Handing the same ten values to each of them as arguments would have made
+ * field. Handing the same two dozen values to each of them as arguments would have made
  * four long signatures that say exactly what this says once.
  */
 interface ColumnDraw {
@@ -366,7 +366,7 @@ interface ColumnDraw {
    */
   drawnTopValue: number[];
   seriesLevels: number[][];
-  /** Where each series' mark stands along the category axis, per category (clustered upright only: see `LayoutAnchors.seriesX`). */
+  /** Where each series' mark stands along the category axis, per category (upright clustered and clustered-stacked only: see `LayoutAnchors.seriesX`). */
   seriesX: number[][];
   columnTopX: number[];
   /** Segment mid-position of the last category per series, for series labels. */

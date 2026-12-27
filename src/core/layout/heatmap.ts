@@ -25,8 +25,8 @@ import { checkNodeBudget } from "../node-budget";
  * How far the gradient legend's ink reaches below its own top, in font sizes:
  * the strip is `fs * 0.9`, the end labels sit at `fs * 0.95` under it in a box
  * `fs * 1.2` tall, so the last ink is a shade over `fs * 2` down. Stated once
- * because the clamp that keeps the legend inside the frame and the band the end
- * labels are fitted to are both expressed in terms of it.
+ * because the clamp that keeps the legend inside the frame is expressed in
+ * terms of it.
  */
 const LEGEND_INK = 2.15;
 
@@ -34,8 +34,8 @@ const LEGEND_INK = 2.15;
  * The +/− mark for one cell, or null where a sign would be a claim the data
  * does not make.
  *
- * Zero gets NOTHING. The diverging scale paints exactly-zero its neutral
- * white, and a "+" over that white would have the two channels contradict each
+ * Zero gets NOTHING. The diverging scale paints exactly-zero the canvas
+ * colour, and a "+" over that would have the two channels contradict each
  * other on the same cell — to the greyscale reader, the only one who needs the
  * mark, the colour is unreadable and the glyph would be the whole story. Zero
  * has no sign, so the honest mark is none.
@@ -535,7 +535,7 @@ function heatLegendNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations
   const foot = footnoteH(cfg, style, decor);
   // A blank cell is drawn grey, so the key the tile map gives its grey tiles goes after the colour scale.
   const blanks = cfg.data.series.some((s) => cfg.data.categories.some((_, c) => s.values[c] == null));
-  // FLOORED AT THE TITLE'S INK, not at zero. The clamp above keeps the legend
+  // FLOORED AT THE TITLE'S INK, not at zero. The clamp below keeps the legend
   // on the canvas; `Math.max(0, …)` then put it at y=0 on a chart whose plot has
   // been squeezed to the ceiling, and y=0 is where the title is — a 300x60
   // heatmap at 18pt drew its colour scale across its own name. The fifth time
@@ -694,7 +694,7 @@ function dendrogramNodes(
 /**
  * Heatmap: series = rows, categories = columns, value → color on ONE global
  * scale (comparability across rows is the whole point). Sequential scale for
- * one-signed data; diverging through white, symmetric around zero, when the
+ * one-signed data; diverging through the canvas colour, symmetric around zero, when the
  * data spans zero. Cell labels shown when they fit; compact gradient legend.
  */
 export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
@@ -1017,8 +1017,8 @@ function calendarLayout(
   const availW = cfg.width - gridX - 4;
   const availH = cfg.height - gridY - legendH - footnoteH(cfg, style, decor);
   // The 4pt floor is a readability minimum, not a licence to leave the canvas.
-  // `nWeeks` is unbounded — CLAUDE.md names "a multi-year daily calendar
-  // heatmap is ~1-4k days" as a real chart shape — so past ~118 week columns the
+  // `nWeeks` is bounded only by `fitsCalendar` (`MAX_CALENDAR_WEEKS`), and chart.ts calls "a multi-year daily
+  // calendar heatmap" (~1-4k days) a real chart shape — so past ~118 week columns the
   // floor took over from the fit and the grid marched off the right edge: a
   // four-year calendar drew 377pt beyond a 480pt canvas. A cell under 4pt is
   // hard to read; a cell outside the chart is not drawn at all.

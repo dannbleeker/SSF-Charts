@@ -58,7 +58,7 @@ describe("a sideways total does not stand over the labels of the dots it totals"
     }
   }
 
-  it("a plain clustered bar keeps its total where it was", () => {
+  it("a plain clustered bar still prints a total for every category", () => {
     const cfg: any = {
       ...sampleConfig("clustered"),
       width: 640,

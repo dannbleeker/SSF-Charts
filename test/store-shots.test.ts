@@ -181,6 +181,10 @@ describe("the store screenshot capture", () => {
         render,
         "the render must report the length it stashed, or the assembled string has nothing to match",
       ).toContain('"len:" + img.value.length');
+      const script = readFileSync(resolve(__dirname, "..", "scripts/store-shots.mjs"), "utf8");
+      expect(script.indexOf("lenSaid"), "the length is read before any slice").toBeLessThan(
+        script.indexOf("window.__shot.slice"),
+      );
     });
 
     it("slices in chunks small enough to survive a shell-quoted line", () => {

@@ -25,17 +25,17 @@ const cfg = (partial: Partial<ChartConfig>): ChartConfig => ({
 
 describe("SVG renderer options", () => {
   it("paints an explicit background", () => {
-    const svg = sceneToSvg(buildChart(cfg({})), { background: "#ffffff" });
-    expect(svg).toContain('fill="#ffffff"');
+    const svg = sceneToSvg(buildChart(cfg({})), { background: "#123456" });
+    expect(svg).toContain('fill="#123456"');
   });
 
-  it("emits annular paths for doughnut wedges", () => {
+  it("draws a path for each doughnut wedge", () => {
     const c = cfg({
       kind: "doughnut",
       data: { categories: ["A", "B"], series: [{ name: "S", values: [3, 1] }] },
     });
     const svg = sceneToSvg(buildChart(c));
-    // Two arcs per annular wedge: outer radius sweep + inner return.
+    // One path per wedge (its two arcs are checked below).
     expect(svg.match(/<path/g)!.length).toBeGreaterThanOrEqual(2);
   });
 });

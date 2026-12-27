@@ -82,7 +82,8 @@ it("host-diff.mjs passes over an answer that is none", () => {
   expect(run("host-diff.mjs", { kind: "ssf-charts-host-answers", answers })).toContain("shapes-by-index-vs-items");
 });
 
-it("text nobody can see is written out, and an emoji and a tab are not", () => {
+it("text nobody can see, and a tab, are written out; an emoji is not", () => {
+  expect(oneLine("a\tb")).toBe("a\\tb");
   expect(oneLine("a\u{e0049}\u200b\u2060\ufeff\u00adb")).toBe("a\\udb40\\udc49\\u200b\\u2060\\ufeff\\u00adb");
   expect(oneLine("\u070f\ufff9")).toBe("\\u070f\\ufff9");
   expect(oneLine("\u3164\u2800\u034f")).toBe("\\u3164\\u2800\\u034f");

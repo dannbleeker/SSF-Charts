@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a plain .mjs tool with no types.
 import { inertTitle } from "../scripts/inert.mjs";
@@ -29,5 +30,6 @@ describe("report bodies show outside text as an inert code span", () => {
 
   it("is the one helper office-js-watch uses", () => {
     expect(inertTitle("a ``b`` c")).toBe("``` a ``b`` c ```");
+    expect(readFileSync("scripts/office-js-watch.mjs", "utf8")).toContain('import { inertTitle } from "./inert.mjs"');
   });
 });

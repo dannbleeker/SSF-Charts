@@ -272,7 +272,7 @@ function clipToPlotY(
  *
  * Two per-axis bundles instead: six of the ten candidate extractions take
  * `(x, y)` and nothing else about the scale. The precedent is already here —
- * `frame.ts:192`'s `ValueScale` is passed as one parameter to `chromeNodes` and
+ * `frame.ts`'s `ValueScale` is passed as one parameter to `chromeNodes` and
  * `horizontalChrome` for the same reason.
  */
 type PlotRect = { x: number; y: number; w: number; h: number };
@@ -282,7 +282,7 @@ interface ScatterAxis {
   ticks: number[];
   /** Value to coordinate. */
   to: (v: number) => number;
-  /** First and last tick — the domain actually plotted, not the data's extent. */
+  /** The domain actually plotted: the first and last tick, widened past them by a bubble chart's padding. */
   lo: number;
   hi: number;
   fmt: NumberFormat;
@@ -743,7 +743,7 @@ function axisNodes(
    * SIZE instead: shrink until the nudged layout clears, and drop the numbers if
    * it cannot — the answer this file already gives when the ticks will not fit.
    *
-   * Half a point at a time rather than solving it: the nudge depends on the
+   * A twentieth of the size at a time rather than solving it: the nudge depends on the
    * label width, which depends on the size, which is what is being solved for.
    * A dozen iterations at most, on a strip of five or six numbers.
    */
@@ -1038,10 +1038,9 @@ function scatterFrame(
   // shapes sitting off the chart on the slide.
   //
   // Reserved from a deliberately CONSERVATIVE width — the frame is not computed
-  // yet here, and the drawing walk below uses the real plot, which is never
-  // narrower than this. Reserving with the narrower bound can only over-reserve,
-  // and an extra empty row costs a few points where an unreserved one overlaps
-  // the plot.
+  // yet here, and the drawing walk below uses the real plot, which is as wide
+  // as this unless marginals narrow it. An extra empty row costs a few points
+  // where an unreserved one overlaps the plot.
   //
   // The `max(40, …)` floor this line used to carry INVERTED that on a narrow
   // frame, which is the one case it mattered. At 80pt wide the estimate is 38
@@ -1180,8 +1179,8 @@ function linearTrendNodes(
   if (!(sxx > 0)) return out;
   const slope = pts.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0) / sxx;
   const at = (v: number) => my + slope * (v - mx);
-  // CLIPPED to the plot, which the polynomial branch below already does and
-  // this one — the default — did not.
+  // CLIPPED to the plot; the polynomial branch below clamps instead, and
+  // this one — the default — did neither.
   //
   // The line is drawn across the padded NICE-TICK ends, not the data's own
   // x range, and `scatterDomain` deliberately folds in `X line` rows, x-axis
@@ -1520,7 +1519,7 @@ function groupLegendNodes(
     // Color row there), so the shape carries the legend in neutral ink.
     const chipFill = colorScale ? style.mutedText : paletteColor(cfg.style?.palette ?? PALETTE, g - 1);
     // The chip is drawn like the points it explains, area and all — so an
-    // area-matched star is 1.67x wider than `chip` and would sit on its own
+    // area-matched diamond is 1.25x wider than `chip` and would sit on its own
     // label. Advance by what was actually drawn. Without markers the drawn
     // width IS chip, so the default legend's spacing is untouched.
     const drawn = markers ? markerExtent(markerFor(g), chip / 2) * 2 : chip;
@@ -1592,7 +1591,7 @@ function bubbleScale(cfg: ChartConfig, pts: readonly ScatterPoint[], plot: PlotR
  * over it, and not harmless when the frame cannot pay for that chrome and
  * `fitPlot` brings the plot's top edge up against the frame's: 2.2pt of a
  * point's disc outside an 80x60 chart at 32pt. The clamp is by the glyph's
- * own drawn extent (a star reaches 1.67x its data radius) and against the
+ * own drawn extent (a diamond reaches 1.25x its data radius) and against the
  * FRAME, so a marker that already fits inside the chart does not move at all
  * and no ordinary chart changes.
  *
@@ -1788,7 +1787,7 @@ function sizeLegendNodes(
     //
     // Shrink, then drop, as everywhere else. What is lost is one reference
     // number on the smallest circle, which is the least informative of the
-    // three — the circle itself still shows the size, and the largest and
+    // two — the circle itself still shows the size, and the largest and
     // middle keys still carry their values.
     const keyFs = bandFontSize(fs * 0.8, r * 2, textWidth(labelOf(v), 1));
     if (keyFs > 0)
@@ -1938,7 +1937,7 @@ function markNodes(
     nodes.push(
       markerNode(markerFor(p.group), place.px(p, i), place.py(p, i), r, markFill, markStroke, markWidth, `point-${i}`),
     );
-    // Keep labels off the mark as DRAWN: an area-matched star reaches ~1.67x
+    // Keep labels off the mark as DRAWN: an area-matched diamond reaches ~1.25x
     // its data radius, and a keep-out box built from `r` would let a label sit
     // on its points.
     const mr = markerExtent(markerFor(p.group), r);

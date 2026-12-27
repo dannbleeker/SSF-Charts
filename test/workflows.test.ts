@@ -33,7 +33,7 @@ describe("the Pages deploy workflow", () => {
     expect(ms, `timeout is ${ms}ms — the default that cancelled six deployments is 600000`).toBeGreaterThan(600_000);
   });
 
-  it("can be run by hand when the automatic trigger does not fire", () => {
+  it("CI can be run by hand when the automatic trigger does not fire", () => {
     // Not hypothetical. On 2026-08-06 the `pull_request` event produced no CI
     // run at all for PR #300 — CodeQL ran on the same event seconds later, and
     // this workflow was `active` and unmodified; closing and reopening the PR
@@ -279,7 +279,7 @@ describe("workflow script text", () => {
     }
   });
 
-  it("only the publish jobs of the two release workflows can write contents", () => {
+  it("the build jobs of the two release workflows cannot write contents", () => {
     for (const [file, job] of [
       ["ci.yml", "release-skill"],
       ["release.yml", "release"],

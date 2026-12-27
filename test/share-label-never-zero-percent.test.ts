@@ -37,7 +37,7 @@ describe("a drawn, non-zero part never reads 0% (the contract shareDecimals stat
     )[0];
     expect(t).not.toMatch(zeroPct);
   });
-  it("authored precision and ordinary shares are untouched", () => {
+  it("an ordinary 50% share is untouched", () => {
     const t = texts({ kind: "funnel", data: d([[1000, 500]]), decorations: dec }, /^stage-value-1$/)[0];
     expect(t).toMatch(/50%$/);
   });

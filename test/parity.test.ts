@@ -43,6 +43,7 @@ describe("clustered-stacked (grouped stacks)", () => {
     // Stack 0 totals 30, stack 1 totals 25 → tallest stack (30) sets the top.
     const s12h = anchors.baselineY - anchors.columnTop[0];
     expect(s12h).toBeGreaterThan(0);
+    expect(s12h).toBeGreaterThan(anchors.plot.h * 0.7); // a grand-total scale would leave it under 60% of the plot
   });
 
   it("round-trips blank separator rows in the datasheet", () => {
@@ -253,6 +254,7 @@ describe("datasheet formulas", () => {
     const data = sheetToData({ cells });
     expect(data.series[2].values).toEqual([60, 70]);
     expect(evaluateFormula([["=A1"]], "A1")).toBeNull();
+    expect(evaluateFormula([["=B1", "=A1"]], "A1")).toBeNull();
   });
   it("a referenced non-numeric cell errors instead of silently becoming 0", () => {
     const c = [
@@ -277,7 +279,7 @@ describe("datasheet formulas", () => {
 });
 
 describe("smooth pie fan density", () => {
-  it("keeps snapshot-level SVG unchanged (fans are a PPT-only concern)", () => {
+  it("draws one wedge per slice in the scene (the fan is a PPT-only concern)", () => {
     const scene = buildChart(
       cfg({ kind: "pie", data: { categories: ["A", "B"], series: [{ name: "S", values: [60, 40] }] } }),
     );

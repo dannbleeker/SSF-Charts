@@ -41,6 +41,7 @@ describe("many groups named PowerChart on one slide", () => {
     const settled = await settleUntaggedCharts([{ key: "k", slideId: "s1", tagData: OWN, box: FRAME }]);
     // The own config is the last of 400 and the value loads are capped, so it is NOT found; what must hold is the bound.
     expect(settled.has("k")).toBe(false);
+    expect(trips.syncs - before, "looked at: more syncs than the 401 case, which is not looked at").toBeGreaterThan(3);
     expect(trips.syncs - before).toBeLessThanOrEqual(16);
   });
 

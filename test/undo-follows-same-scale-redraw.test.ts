@@ -22,8 +22,8 @@ const cfgOf = (title: string, values: number[]): ChartConfig => ({
   data: { categories: values.map((_, i) => `C${i}`), series: [{ name: "S", values }] },
 });
 
-describe("undo and redo of a chart that Same scale redrew", () => {
-  it("name the chart that is on the slide", async () => {
+describe("undo then redo of a chart that Same scale redrew", () => {
+  it("an undo then a redo leave the open chart named by the id now on the slide", async () => {
     const slides = [makeSlide("s1")];
     const ctx: any = installHost(slides);
     const renderer = await import("../src/render/powerpoint");

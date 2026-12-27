@@ -34,7 +34,7 @@ export const MIN_PLOT_SIDE = 8;
  * Every fit in this engine shrinks a label to the room it has, and none of them
  * had a floor — so a band squeezed to a few points answered with labels of one
  * or two, which is ink rather than text. The house floor for a shrink loop is 5
- * (`while (f > 5 …)` everywhere); this is the same number for the fits
+ * (`while (f > MIN_LABEL_FS …)` in most of them); this is the same number for the fits
  * expressed as arithmetic rather than as a loop.
  */
 export const MIN_LABEL_FS = 5;
@@ -245,7 +245,7 @@ export function pointLabelText(
   fmt: Partial<NumberFormat>,
 ): string {
   const parts = decor.labelContent ?? ["value"];
-  // `labelContent` reaches here un-normalised (see OBJECT_LIST_DECORATIONS in chart.ts): a hand-written
+  // `labelContent` reaches here un-normalised (see `cleanLabelContent` in chart.ts): a hand-written
   // or foreign config can carry a bare string, which `segmentLabel` reads with `.includes`. Only an
   // array can be "percent alone"; `.every` on a string threw and took the whole chart down.
   const shareOnly = Array.isArray(parts) && parts.length > 0 && parts.every((p) => p === "percent");
@@ -921,7 +921,7 @@ export function horizontalValueAxisHeight(cfg: ChartConfig, style: ChartStyle, d
  *
  * The room it is measured against is what the frame has left once the bands
  * that cannot be dropped have taken theirs, and it is computed from the same
- * three helpers `computeFrame` reserves with, so the two cannot drift. Both
+ * four helpers `computeFrame` reserves with, so the two cannot drift. Both
  * call sites — the reservation and the category axis that sits under the band —
  * ask this one function, which is what keeps them agreeing.
  */
@@ -1631,7 +1631,7 @@ export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, deco
   // Reserve one row per wrapped legend row, not a fixed single row: many/long
   // series names on a narrow chart make legendRow wrap (same walk), and each
   // extra row must push the plot down or the legend draws on top of the bars.
-  // The walk runs at the legend's own x0 (frame.x === catW) and maxX
+  // The walk runs at the legend's own x0 (`sidewaysLegendX`: catW, or further right under a value axis title) and maxX
   // (cfg.width - 4), so this reservation and legendRow agree on the row count. A
   // one-row legend keeps the old fs*1.6+4 exactly, so snapshots stay identical.
   const legendLabels = decor.seriesLabels && horizontalLegendFits(cfg, style, decor) ? legendLabelsFor(cfg, decor) : [];

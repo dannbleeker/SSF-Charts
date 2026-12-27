@@ -87,7 +87,7 @@ async function update(copy: boolean, fail: boolean) {
 }
 
 describe("an Update of a Ctrl+D copy of an ungrouped chart says its own shapes may stay", () => {
-  it("a failed redraw says some of its shapes may still be on the slide", async () => {
+  it("a failed redraw leaves the copy whole and says only the failed draw's shapes may remain", async () => {
     const r = await update(true, true);
     // CHANGED (draw first, delete after): the copy is no longer deleted before its redraw, so a failed redraw leaves it, its own shapes
     // included, exactly where it was and says so; what may remain is the failed draw's own shapes, said with a number. The failure does

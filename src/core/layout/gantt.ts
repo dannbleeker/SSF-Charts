@@ -78,7 +78,7 @@ function bracketNodes(
  * THE `workdays` GATE IS AT THE CALL SITE, not in here. It used to read
  * `for (const h of workdays ? [] : holidays)`, and iterating an empty array is
  * the same nothing as not being called — the condition reads better beside the
- * other two shading passes than buried in a loop header. Pointless under a
+ * other shading pass than buried in a loop header. Pointless under a
  * working-day scale: a holiday has no width left to shade.
  */
 function holidayNodes(
@@ -227,7 +227,7 @@ function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
   const completes = progressShares(find(/^%?\s*complete$/i)?.values ?? []);
   const baseStarts = find(/^baseline\s*start$/i)?.values ?? [];
   const baseEnds = find(/^baseline\s*end$/i)?.values ?? [];
-  /** "Bracket <label>" rows: first/last non-null values span an annotation. */
+  /** "Bracket <label>" rows: the min and max of the non-null values span an annotation. */
   const brackets = data.series
     .filter((s) => /^bracket\b/i.test(s.name.trim()))
     .map((s) => {
@@ -755,7 +755,7 @@ function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const { barH, rowFs } = geo;
   const { starts, ends, milestones, isHeader } = rows;
   const nodes: SceneNode[] = [];
-  // Auto-summary bar: span min(start)→max(end) of the child activities
+  // Auto-summary bar: span of the child activities' starts, ends and milestones
   // (the rows below this header up to the next header), with end caps.
   let s = Infinity;
   let e = -Infinity;
@@ -1048,9 +1048,9 @@ function taskRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
 }
 
 /**
- * Gutter columns, in their own pass. This has to come after the row loop:
- * the section-header band is a full-width rect (`section-*`, x: 0,
- * w: cfg.width) and would paint straight over cells emitted alongside it.
+ * Gutter columns, in their own pass after the row loop. The section-header
+ * band (`section-*`, full width) is drawn earlier, behind the rows, so it
+ * cannot paint over these cells.
  * A header row shows whatever value it carries — nothing is auto-summed here
  * (summaryBars sums spans, not money).
  */
@@ -1228,7 +1228,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   if (titleN) nodes.push(titleN);
   // PUSH ORDER IS PAINT ORDER. Brackets sit above the header; both shadings go
   // behind everything the plot draws. Each gate is here rather than inside its
-  // helper so the three passes read as one decision about the calendar.
+  // helper so the two shading passes read as one decision about the calendar.
   pushAll(nodes, bracketNodes(rows.brackets, scale.toX, geo.titleH, fs, style, spanLabel));
   if (!scale.workdays) pushAll(nodes, holidayNodes(rows.holidays, scale.toX, plot, style));
   if (span.weeks && !scale.workdays) pushAll(nodes, weekendNodes(span, scale.toX, plot, style));

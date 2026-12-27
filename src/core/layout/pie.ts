@@ -417,7 +417,7 @@ function outsideLabelAt(s: DrawnSlice, radius: number): { x: number; y: number }
  * scene.
  *
  * An OUTSIDE label runs away from the slice edge with nothing to stop it.
- * The radius reserves a FIXED `fs * 7` for labels — a guess, where the
+ * The radius reserves at most `fs * 7` for labels — a guess, where the
  * breakout path measures the widest label it actually has — so any category
  * name wider than that guess put ink off the chart. "A very long category label
  * indeed" on a 480pt frame reached x = 548: 68pt past the right edge, and
@@ -428,7 +428,7 @@ function outsideLabelAt(s: DrawnSlice, radius: number): { x: number; y: number }
  * the agenda already does with its chapter titles.
  *
  * An inside label is bounded by its own SLICE rather than by the frame, so it
- * takes the chord (see `insideChord`) and the size the whole set was shrunk to.
+ * takes the text and the size `planInside` gave it (the chord, see `insideChord`, is only that size's upper bound).
  * Shrink first and clip second, the same order as the funnel's rows and the
  * butterfly's category names: shrinking keeps the whole word, and the clip is
  * only there for the label no floor can fit.
@@ -527,7 +527,7 @@ function sliceRadius(m: PieModel, r: number, c: number | "other"): number {
  * budget (`outsideLabelBudget`) already assumed, and its leader runs radially from its own slice's edge out to it,
  * inside that slice's own sector, so it crosses no other wedge either.
  *
- * With a slice exploded the neighbours' labels hang 8% further out (`sliceNodes`), which is how far an exploded wedge
+ * In a variable-radius pie with a slice exploded the neighbours' labels hang 8% further out (`sliceNodes`), which is how far an exploded wedge
  * stands out from the centre, so none of them sits on it. The exploded slice's own label hangs from its own, moved,
  * centre and needs no more.
  */
@@ -546,7 +546,7 @@ function sliceNodes(ctx: SliceCtx): number {
   const { slices, denom, radius } = model;
   const outsideFs = outsideLabelBudget(model, frame, ctx);
   const edge = outerRadius(model, r);
-  // An exploded slice stands out to 1.08 of its radius, and a label beside it must clear that too: see `outerRadius`.
+  // In a variable-radius pie an exploded slice stands out to 1.08 of its radius, and a label beside it must clear that too: see `outerRadius`.
   const clear = radius && (cfg.pie?.explode?.length ?? 0) > 0 ? edge * 1.08 : edge;
   let angle = startAngle(model);
   let otherStart = 0;
@@ -811,8 +811,8 @@ function holeLabelNode(style: ChartStyle, frame: PieFrame, m: PieModel): SceneNo
   let holeFs = Math.min(fs * 1.3, holeBox / 1.8);
   while (holeFs > MIN_LABEL_FS && textWidth(text, holeFs, true) > holeBox * 0.9) holeFs -= 0.5;
   // The box moves with the font, and is `fs` ITSELF where the font was not
-  // shrunk: `holeFs / 1.3` is 9.999999999999998 for an `fs` of 10, which
-  // rounds to a different EMU and moved a showcase slide by a tenth of a
+  // shrunk: `holeFs / 1.3` is 13.999999999999998 for an `fs` of 14, which
+  // can round to a different EMU and move a slide by a tenth of a
   // point. A last resort that changes an ordinary chart is not one.
   const holeUnit = holeFs === fs * 1.3 ? fs : holeFs / 1.3;
   if (holeFs < MIN_LABEL_FS || textWidth(text, holeFs, true) > holeBox * 0.9) return null;
@@ -927,11 +927,11 @@ function drawSlices(ctx: SliceCtx, doughnut: boolean, base: number): SceneNode[]
 /**
  * The scene, with no outside label printed over a wedge that is not its own.
  *
- * An exploded slice stands out to 1.08 of its radius, and a neighbour's label hangs at 1 of it, so a name next to it could
+ * An exploded slice stands out to 1.08 of its radius, and (outside a variable-radius pie) a neighbour's label hangs at 1 of it, so a name next to it could
  * end up over the pushed-out wedge and read as that slice's name (about a tenth of exploded pies of 2 to 36 slices). A pie
  * with none printed over a wedge is drawn once, as it always was. Otherwise the slices whose label collides are drawn
  * again with it hung out to the exploded edge (`hungOut`) and the label passes, which move and route as they did before,
- * decide the rest; where that does not clear them the names that are still over a wedge go, the smallest share first.
+ * decide the rest; where that does not clear them the names that are still over a wedge go.
  */
 function drawSlicesClearOfExploded(ctx: SliceCtx, doughnut: boolean): SceneNode[] {
   const base = ctx.nodes.length;
