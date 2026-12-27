@@ -683,6 +683,9 @@ export function fewFields<T>(rec: T, max = MAX_FIELDS): T {
   return Object.fromEntries(keys.slice(0, max).map((k) => [k, (rec as Record<string, unknown>)[k]])) as T;
 }
 
+/** Is a part of the settings the object it should be? Two million characters of text read as one, field by field, cost seconds a build. */
+const isPart = <T>(part: T): part is T & object => !!part && typeof part === "object" && !Array.isArray(part);
+
 /** The decorations that are an object or a list; every other one is a word, a number or a switch. */
 const OBJECT_DECORATIONS: ReadonlySet<string> = new Set<keyof Decorations>([
   "legendAlso",
@@ -1001,11 +1004,10 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
     pie,
     axisBreak,
     data: normalizeData(cfg.data, locale),
-    decorations:
-      cfg.decorations && typeof cfg.decorations === "object" && !Array.isArray(cfg.decorations)
-        ? cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS))
-        : cfg.decorations,
-    labelOffsets: cfg.labelOffsets ? cleanOffsets(cfg.labelOffsets) : cfg.labelOffsets,
+    decorations: isPart(cfg.decorations)
+      ? cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS))
+      : undefined,
+    labelOffsets: isPart(cfg.labelOffsets) ? cleanOffsets(cfg.labelOffsets) : undefined,
   });
 }
 

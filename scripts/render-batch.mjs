@@ -247,12 +247,17 @@ function kindHint(known, kind) {
   return near ? `"${near}"` : null;
 }
 
+/** Lists and objects more than 32 levels inside one another: the add-in opens no chart nested deeper (src/render/chart-tags.ts), so none is written. */
+const nestedTooDeep = (v, levels = 32) =>
+  !!v && typeof v === "object" && (levels === 0 || Object.values(v).some((inner) => nestedTooDeep(inner, levels - 1)));
+
 /**
  * Why a config's `kind` cannot be drawn as itself, or null when it can. The engine draws a kind it does not know as a
  * stacked column chart, silently, so a typo ("Waterfall", "donut") became a different chart with nothing said. This
  * refuses it, as the pane refuses it ('"x" is not a chart type SSF Charts knows'), naming the nearest kind.
  */
 function kindProblem(cfg) {
+  if (nestedTooDeep(cfg)) return "nested deeper than any chart is";
   const known = CHART_KINDS.map((k) => k.kind);
   const list = `known kinds: ${known.join(", ")}, agenda`;
   const kind = cfg?.kind;
