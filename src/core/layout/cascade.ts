@@ -458,6 +458,9 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
 
   const columnTop: number[] = [];
   const centers: number[] = [];
+  // On a chart too low for its title the bars stand in the title's band, and no label goes there.
+  const underTitle = titleInkBottom(cfg, style);
+  const clear = (t: SceneNode) => t.kind !== "text" || t.y + ((t.h ?? 0) - t.fontSize) / 2 >= underTitle;
   values.forEach((v, c) => {
     const x = plot.x + slotW * c + (slotW - barW) / 2;
     centers.push(x + barW / 2);
@@ -478,7 +481,7 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
      */
     const known = raw[c] !== null && raw[c - 1] !== null && raw[c]! >= 0 && raw[c - 1]! >= 0;
     const pct = c > 0 && known && values[c - 1] > 0 ? values[c] / values[c - 1] : null;
-    pushAll(nodes, stageNodes(draw, c, stages[c], v, x, h, pct));
+    pushAll(nodes, stageNodes(draw, c, stages[c], v, x, h, pct).filter(clear));
 
     // Remainder box: what the previous stage lost at this split.
     // `known`, or the remainder is invented: with a blank stage clamped to 0 the

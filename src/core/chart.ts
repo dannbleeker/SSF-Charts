@@ -226,6 +226,8 @@ function capTexts(cfg: ChartConfig): ChartConfig {
   };
 }
 
+const isNamed = (e: { label: string } | null) => typeof e?.label === "string";
+
 function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Decorations> | undefined {
   if (!decor || typeof decor !== "object") return decor;
   let out: Partial<Decorations> | undefined;
@@ -236,7 +238,8 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
   };
   const callouts = entries(decor.callouts, ["text"]);
   const bands = entries(decor.bands, ["label"]);
-  const legendAlso = entries(decor.legendAlso, ["label"]);
+  const also = Array.isArray(decor.legendAlso) ? entries(decor.legendAlso, ["label"]) : undefined;
+  const legendAlso = also?.every(isNamed) ? also : also?.filter(isNamed);
   if (callouts !== decor.callouts) out = { ...decor, callouts };
   if (bands !== decor.bands) out = { ...(out ?? decor), bands };
   if (legendAlso !== decor.legendAlso) out = { ...(out ?? decor), legendAlso };
