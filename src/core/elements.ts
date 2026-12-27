@@ -4,7 +4,9 @@
  */
 import type { Scene, SceneNode } from "./scene";
 import { contrastInk, ellipsize, finiteNodes, textWidth } from "./scene";
-import { DEFAULT_STYLE, PALETTE } from "./style";
+import { contrastRatio, layoutBackground, lerpColor } from "./color";
+import { DEFAULT_STYLE, PALETTE, resolveStyle } from "./style";
+import type { ChartStyle } from "./types";
 import { maxOf, pushAll } from "./agg";
 
 const S = DEFAULT_STYLE;
@@ -142,8 +144,18 @@ export function buildCheckbox(state: CheckState, size = 20): Scene {
  */
 export const PROCESS_FLOW_MAX_STEPS = 12;
 
-/** Process flow: a row of chevrons with the active step highlighted. */
-export function buildProcessFlow(steps: string[], highlight = -1, width = 480, height = 40): Scene {
+/** Process flow: a row of chevrons with the active step highlighted. `background` is the slide's colour where it is known. */
+export function buildProcessFlow(
+  steps: string[],
+  highlight = -1,
+  width = 480,
+  height = 40,
+  background?: string,
+): Scene {
+  const canvas = layoutBackground(background);
+  // The grey of the other steps, seen on a light grey slide, and darker on a slide of about that grey.
+  let rest = "#c3c2b7";
+  for (let t = 0.1; t < 1 && contrastRatio(rest, canvas) < 1.25; t += 0.1) rest = lerpColor("#c3c2b7", "#000000", t);
   // A `string[]` in the types is not an array in the object someone passed.
   // These builders are public API (`src/index.ts` exports all five), so a
   // caller with no steps, or with a config field that came back undefined, gets
@@ -164,7 +176,7 @@ export function buildProcessFlow(steps: string[], highlight = -1, width = 480, h
   list.forEach((label, i) => {
     const x = i * (stepW - overlap);
     const active = i === highlight;
-    const fill = active ? PALETTE[0] : "#c3c2b7"; // seen on a light grey slide too
+    const fill = active ? PALETTE[0] : rest;
     nodes.push(
       { kind: "chevron", x, y: 0, w: stepW, h: height, fill, flatLeft: i === 0, name: `step-${i}` },
       {
@@ -368,6 +380,8 @@ export interface TableOptions {
   groupRows?: number;
   /** The height the rows are to fit, in points: the font shrinks for it as it does for the width, to the same floor. */
   maxHeight?: number;
+  /** The colours of the charts beside it: a "rules" table takes its `text` and `mutedText`, so that it is read on a dark slide. */
+  chartStyle?: Partial<ChartStyle>;
 }
 
 /** Semantic colors for in-cell effects. */
@@ -420,6 +434,7 @@ function cellEffectNodes(
   fs: number,
   ri: number,
   c: number,
+  ink: ChartStyle,
 ): SceneNode[] {
   const nodes: SceneNode[] = [];
   let gx = x;
@@ -455,7 +470,7 @@ function cellEffectNodes(
   if (cell.trend) {
     const size = fs * 0.42;
     const angle = cell.trend === "up" ? -90 : cell.trend === "down" ? 90 : 0;
-    const fill = cell.trend === "up" ? GOOD : cell.trend === "down" ? BAD : S.mutedText;
+    const fill = cell.trend === "up" ? GOOD : cell.trend === "down" ? BAD : ink.mutedText;
     // Centred on the text line and in its reserved slot, like the harvey ball above.
     const tip = arrowheadTip(gx + size, cy, angle, size);
     nodes.push({ kind: "arrowhead", x: tip.x, y: tip.y, angle, size, fill, name: `cell-trend-${ri}-${c}` });
@@ -543,13 +558,15 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
   const totalW = widths.reduce((a, b) => a + b, 0) || 1;
   const scale = width / totalW;
   const rules = styleMode === "rules";
+  // A "grid" table has light cells of its own.
+  const ink = rules ? resolveStyle(opts.chartStyle) : S;
   const rule = (y: number, weight: number, name: string): SceneNode => ({
     kind: "line",
     x1: 0,
     y1: y,
     x2: width,
     y2: y,
-    stroke: S.text,
+    stroke: ink.text,
     strokeWidth: weight,
     name,
   });
@@ -590,7 +607,7 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
       const alignRight = c !== 0;
       const bold = header || total;
       const gx = alignRight ? Math.max(x + 5, x + w - 5 - textWidth(cell.text, fs, bold) - ew) : x + 5;
-      pushAll(nodes, cellEffectNodes(cell, gx, y + rowH / 2, fs, ri, c));
+      pushAll(nodes, cellEffectNodes(cell, gx, y + rowH / 2, fs, ri, c, ink));
       nodes.push({
         kind: "text",
         x: x + 5 + ew,
@@ -600,7 +617,7 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
         text: clipToWidth(cell.text, fs, w - 10 - ew, bold),
         fontSize: fs,
         bold,
-        color: cell.color ?? (!rules && header ? contrastInk(fill) : S.text),
+        color: cell.color ?? (!rules && header ? contrastInk(fill) : ink.text),
         align: alignRight ? "right" : "left",
         valign: "middle",
         name: `cell-text-${ri}-${c}`,

@@ -6,6 +6,7 @@
  * this corner is unit-testable on its own. The inserts, the table's too, are in
  * `element-inserts.ts`; the table is not here because it builds from the shared datasheet, unlike these four.
  */
+import { mergedStyle } from "./pane-state";
 import {
   buildHarveyBall,
   buildCheckbox,
@@ -41,7 +42,7 @@ export function flowScene(room = { width: 480 }): Scene {
   const typed = Math.trunc(Number(($("flow-highlight") as HTMLInputElement).value));
   const drawn = Math.min(steps.length, PROCESS_FLOW_MAX_STEPS);
   const hl = typed >= 1 ? Math.min(typed, drawn) - 1 : -1;
-  return buildProcessFlow(steps, hl, Math.min(480, room.width), 40);
+  return buildProcessFlow(steps, hl, Math.min(480, room.width), 40, mergedStyle()?.background);
 }
 
 /**

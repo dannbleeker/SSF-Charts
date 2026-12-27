@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { buildChart, buildProcessFlow, type ChartConfig, type SceneNode } from "../src/index";
+import { buildChart, buildProcessFlow, buildTableScene, type ChartConfig, type SceneNode } from "../src/index";
 import { contrastRatio } from "../src/core/color";
 import { resolveStyle } from "../src/core/style";
 
@@ -21,6 +21,29 @@ it("a step of a process flow that is not the active one is seen on a light grey 
   };
   for (const slide of ["#ffffff", "#f5f0e1", "#e7e6e6", "#d9d9d9"])
     expect(contrastRatio(step.fill, slide), slide).toBeGreaterThan(1.2);
+});
+
+it("the other steps are darker on a slide of about their grey, where the slide is known", () => {
+  for (const slide of ["#bfbfbf", "#b3b3b3", "#a6a6a6", "#0b1f3a"]) {
+    const { nodes } = buildProcessFlow(["Plan", "Build"], 1, 480, 40, slide);
+    const step = nodes.find((n) => n.name === "step-0") as { fill: string };
+    expect(contrastRatio(step.fill, slide), slide).toBeGreaterThan(1.24);
+  }
+});
+
+it("a table is drawn in the text colours of the charts beside it", () => {
+  const chartStyle = { text: "#f2f2f2", mutedText: "#b8b8c0" };
+  const cells = [
+    ["Region", "Q1"],
+    ["North", "[flat] 12"],
+  ];
+  const inks = (style?: "grid") =>
+    buildTableScene(cells, 300, { chartStyle, style }).nodes.flatMap((n) =>
+      n.kind === "text" ? [n.color] : n.kind === "line" ? [n.stroke] : n.kind === "arrowhead" ? [n.fill] : [],
+    );
+  expect(new Set(inks())).toEqual(new Set(["#f2f2f2", "#b8b8c0"]));
+  // A grid table has light cells of its own.
+  expect(inks("grid")).not.toContain("#f2f2f2");
 });
 
 const grouped = (o: Partial<ChartConfig> = {}): ChartConfig => ({
@@ -72,4 +95,20 @@ it("a tile map too small for its bars has no legend for them", () => {
     [true, true],
     [false, false],
   ]);
+});
+
+it("a key too tall for a tile map's room is drawn smaller, and the bars are not left without one", () => {
+  const categories = ["DK", "SE", "DE", "RU", "PT", "IS", "CY", "MT"];
+  const names = ["Revenue 2023", "Revenue 2024", "Revenue 2025", "Forecast 2026", "Budget 2026", "Target 2027"];
+  const { nodes } = buildChart({
+    kind: "tilemap",
+    width: 480,
+    height: 240,
+    title: "Revenue by market",
+    map: "europe",
+    tilemap: { glyph: "bars" },
+    data: { categories, series: names.map((name) => ({ name, values: categories.map((_, i) => i + 1) })) },
+  } as ChartConfig);
+  expect(named(nodes, /^glyph-/).length).toBeGreaterThan(0);
+  expect(named(nodes, /^legend-\d/).length).toBe(names.length);
 });

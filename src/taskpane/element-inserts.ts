@@ -15,7 +15,7 @@ import { $ } from "./dom";
 import { insertLeftSentences, looseSaid } from "./failed-draw";
 import { pluralKey, t, tn } from "./i18n";
 import { checkScene, flowNamesCut, flowScene, flowStepsLeftOut, harveyScene, kpiScene } from "./elements-ui";
-import { tableCells } from "./pane-state";
+import { mergedStyle, tableCells } from "./pane-state";
 import { maxOf } from "../core/agg";
 import { MAX_PART_IDS } from "../render/chart-tags";
 import { startOnSlide } from "../core/placement";
@@ -117,6 +117,7 @@ export function wireElementInserts(guard: Guard): void {
         buildTableScene(tableCells(), Math.min(480, room.width), {
           totalRow: ($("table-total") as HTMLInputElement).checked,
           maxHeight: room.height,
+          chartStyle: mergedStyle(),
         }),
       "table",
     ],

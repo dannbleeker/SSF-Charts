@@ -201,6 +201,8 @@ interface TileGrid {
   legendClearOfTitle: boolean;
   /** Rows the glyph legend wraps to (0 = dropped), and the pitch of each. */
   glyphLegendRows: number;
+  /** The font of that legend. */
+  keyFs: number;
   rowPitch: number;
   legendNames: string[];
 }
@@ -279,10 +281,15 @@ function tileGrid(
    * that has nothing left to explain.
    */
   const legendNames = glyph && decor.seriesLabels ? data.series.map((s) => s.name) : [];
-  const wantRows = legendRowCount(legendNames, fs, LEGEND_MARGIN, cfg.width - 4);
-  const rowPitch = fs * 1.6;
-  const glyphLegendRows =
-    fitTile(oneRowLegendH + Math.max(0, wantRows - 1) * rowPitch) >= fs * GLYPH_MIN_TILE ? wantRows : 0;
+  const keyAt = (size: number) => {
+    const n = legendRowCount(legendNames, size, LEGEND_MARGIN, cfg.width - 4);
+    const fits = fitTile(oneRowLegendH + Math.max(0, n - 1) * size * 1.6) >= fs * GLYPH_MIN_TILE;
+    return { size, n: fits ? n : 0 };
+  };
+  // A key too tall for the room is drawn smaller, down to 5.5pt, before the bars are left without one.
+  const keySizes = [1, 0.9, 0.8, 0.7, 0.6].map((k) => fs * k).filter((size) => size === fs || size * 0.85 >= 5.5);
+  const { size: keyFs, n: glyphLegendRows } = keySizes.map(keyAt).find((key) => key.n > 0) ?? { size: fs, n: 0 };
+  const rowPitch = keyFs * 1.6;
   const extraLegendH = Math.max(0, glyphLegendRows - 1) * rowPitch;
   const legendH = oneRowLegendH + extraLegendH;
   const tile = fitTile(legendH);
@@ -320,7 +327,20 @@ function tileGrid(
    * reservation in this engine does when it cannot be met.
    */
   const legendClearOfTitle = legendTop >= titleInkBottom(cfg, style);
-  return { hex, tile, gutter, x0, y0, gridW, legendTop, legendClearOfTitle, glyphLegendRows, rowPitch, legendNames };
+  return {
+    hex,
+    tile,
+    gutter,
+    x0,
+    y0,
+    gridW,
+    legendTop,
+    legendClearOfTitle,
+    glyphLegendRows,
+    keyFs,
+    rowPitch,
+    legendNames,
+  };
 }
 
 /**
@@ -671,13 +691,13 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   if (glyph && decor.seriesLabels && grid.glyphLegendRows > 0 && grid.legendClearOfTitle) {
     // Hung from the grid's left edge, where it has always been, whenever that
     // costs no more rows than were reserved; from the margin otherwise.
-    const fromGrid = legendRowCount(grid.legendNames, fs, grid.x0, cfg.width - 4) <= grid.glyphLegendRows;
+    const fromGrid = legendRowCount(grid.legendNames, grid.keyFs, grid.x0, cfg.width - 4) <= grid.glyphLegendRows;
     pushAll(
       nodes,
       glyphLegendNodes(
         data.series,
         style,
-        fs,
+        grid.keyFs,
         fromGrid ? grid.x0 : LEGEND_MARGIN,
         cfg.width - 4,
         grid.legendTop,
