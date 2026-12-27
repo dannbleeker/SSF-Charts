@@ -57,14 +57,12 @@ const lineLevels = (cfg: ChartConfig, area: boolean): number[][] =>
   area ? cfg.data.categories.map(() => cfg.data.series.map(() => NaN)) : ownValueLevels(cfg.data);
 
 /**
- * `columnHasData` and `seriesLevels` for `layoutLine`'s anchors. An area's value
- * is the stack's sum, which exists wherever ANY series has a cell; a line's is the
- * first series' own, which exists only where that one does. Each answers for the
- * number it sits beside.
+ * `columnValue` and `columnHasData` for a line or an area, upright and sideways. An area's value is the stack's sum,
+ * which exists wherever ANY series has a cell; a line's is the first series' own, which exists only where that one does.
  */
-const measuredAnchors = (data: ChartData, area: boolean, seriesLevels: number[][]) => ({
+const valueAnchors = ({ data, area, stackedPos, stackedNeg }: ReturnType<typeof lineShape>) => ({
+  columnValue: data.categories.map((_, c) => (area ? stackedPos[c] + stackedNeg[c] : (data.series[0]?.values[c] ?? 0))),
   columnHasData: area ? data.categories.map((_, c) => columnHasData(data.series, c)) : firstSeriesHasData(data),
-  seriesLevels,
 });
 
 /**
@@ -260,10 +258,8 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
       categoryX: slots.centers,
       categoryWidth: data.categories.map(() => slots.colWidth || 10),
       columnTop,
-      columnValue: area
-        ? data.categories.map((_, c) => shape.stackedPos[c] + shape.stackedNeg[c])
-        : data.categories.map((_, c) => data.series[0]?.values[c] ?? 0),
-      ...measuredAnchors(data, area, seriesLevels),
+      ...valueAnchors(shape),
+      seriesLevels,
       baselineY: y0,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },
       valueToY: scale.toY,
@@ -682,8 +678,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
       categoryX: centers,
       categoryWidth: data.categories.map(() => slotH * 0.6),
       columnTop,
-      columnValue: data.categories.map((_, c) => data.series[0]?.values[c] ?? 0),
-      columnHasData: firstSeriesHasData(data),
+      ...valueAnchors(shape),
       baselineY: x0,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },
       // Published because `Error` and `Target` rows are extracted whatever the orientation and need a map to be drawn back.
