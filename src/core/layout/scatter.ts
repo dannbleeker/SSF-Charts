@@ -949,7 +949,13 @@ function pointEncoding(cfg: ChartConfig, pts: readonly ScatterPoint[]): PointEnc
           min: minOf(colorNums),
           max: maxOf(colorNums),
           // From a tint a small dot can be seen in: a map's palest tile has its neighbours round it, a dot only the slide.
-          of: sequentialScale(minOf(colorNums), maxOf(colorNums), (cfg.style?.palette ?? PALETTE)[0], undefined, 0.45),
+          of: sequentialScale(
+            minOf(colorNums),
+            maxOf(colorNums),
+            (cfg.style?.palette ?? PALETTE)[0],
+            cfg.style?.background,
+            0.45,
+          ),
         }
       : null;
   return { markers, markerFor, colorScale };
@@ -1254,11 +1260,15 @@ function polyTrendNodes(
   const label = `R² = ${formatNumber(fit.r2, { decimals: 2, locale: cfg.numberFormat?.locale })} · ${names[fit.degree] ?? `deg ${fit.degree}`}`;
   const w = textWidth(label, fs * 0.9) + 4;
   const h = fs * 1.3;
-  // In the first corner of the plot the curve leaves free, the upper right one before the others.
+  // In the first corner of the plot the curve, the points and their names leave free, the upper right one before the others.
   const corners = [plot.y + 2, plot.y + plot.h - h - 2].flatMap((y) =>
     [plot.x + plot.w - w, plot.x + 4].map((x) => ({ x, y, w, h })),
   );
-  const box = corners.find((c) => !out.some((n) => n.kind === "line" && lineMeetsBox(n, c))) ?? corners[0];
+  const near = fs * 1.6;
+  const spots = pts.map((p) => ({ x: x.to(p.x) - near, y: y.to(p.y) - near, w: 2 * near, h: 2 * near }));
+  const free = (c: Box) =>
+    !out.some((n) => n.kind === "line" && lineMeetsBox(n, c)) && !spots.some((s) => overlaps(s, c));
+  const box = corners.find(free) ?? corners[0];
   out.push({
     kind: "text",
     ...box,
