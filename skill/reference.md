@@ -75,7 +75,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     labelContent?: ("value"|"percent"|"series"|"category")[],  // read by columns, line, combo, mekko, pie, doughnut, scatter, bubble, waterfall, butterfly, funnel; ignored by area, gantt, boxplot, radar, heatmap, tilemap, cascade, waffle, treemap, sunburst, violin, candlestick. A combo's line points read it too ("percent" alone: they keep their value). A scatter/bubble "value" is `(x, y)`, joined by `; ` instead of `, ` when the locale's decimal mark is a comma
     cagr?: { from: number, to: number, series?: number },        // category indices
     difference?: { from, to, percent?, series?, fromValueLine? },  // the change in percent; percent: false prints it as a number
-    valueLines?: ({mode:"mean"} | {mode:"value", value:number})[],
+    valueLines?: ({mode:"mean"} | {mode:"value", value:number})[],  // the mean of one number per category (a combo's: of its columns)
                                       // drawn by stacked, clustered, waterfall, line, area, combo, boxplot,
                                       // violin, candlestick; the other kinds (100% stacked, Marimekko,
                                       // scatter, pie ...) draw none, and say nothing
@@ -400,7 +400,7 @@ The corrplot view for correlation / signed matrices.
 
 **Heatmap row clustering** (`heatmap.cluster`): reorder the rows by
 average-linkage similarity (Euclidean over the columns both rows have a number in) so similar rows
-sit together, and draw a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order, with no warning.
+sit together, and draw a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order, with no warning. Rows that are all alike get no tree.
 
 **Combo stacked-area base** (`combo.columns: "area"`): the base under the line
 series is a stacked area instead of columns — trend-of-mix plus a KPI line

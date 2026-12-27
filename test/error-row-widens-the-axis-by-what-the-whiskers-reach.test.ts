@@ -128,3 +128,13 @@ describe("a label over an error whisker", () => {
     }
   });
 });
+
+it("a blank category has no whisker and does not widen the axis", () => {
+  for (const kind of ["line", "clustered", "stacked", "area"]) {
+    const cfg = mk(kind, [[10, 12, null as unknown as number, 18]], [1, 1, 1, 2]);
+    const names = buildChart(cfg).nodes.map((n) => n.name);
+    expect(names, kind).not.toContain("error-2");
+    expect(names, kind).toContain("error-1");
+    expect(valueExtent(cfg)?.min, kind).toBe(0);
+  }
+});

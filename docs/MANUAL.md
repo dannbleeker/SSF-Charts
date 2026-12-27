@@ -398,7 +398,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 
   A year first (`2026/01/15`, `2026-1-5`) has one reading and is always fine. A year written with four digits is read as written, so `0001-01-01` is year 1 and not 1901; only a two-digit year follows the pivots above. A
   day that does not exist in its month (`04/31/2026`, `2026-02-30`, `2026-2-30`,
-  `Feb 29 2023`) reads as empty rather than being moved into the next month. Digits alone are a date only when they carry a year in full or all
+  `Feb 29 2023`) reads as empty rather than being moved into the next month. Digits alone are a date only when they start with a year in full or have all
   three parts, and with spaces for separators the year must be in full: `1/2`, `1:100`, `5 12` and `10 20 30` are not dates, and read as empty.
 
   A month in words (`Jan 2026`, `5 March 2026`, `Mon, 5 Jan 2026`, `5-Jan-2026`) is read by the add-in
@@ -637,7 +637,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   shows the decimals you typed, up to three (more where a very small one needs them to show a digit), unless you set the
   decimals. The mean is
   of one number per category that has data: a stacked column's or area's total, the tallest bar of a cluster, the first
-  line's value, a waterfall's running level, a candlestick's close, a box plot's or violin's median: an empty cell is left out of it, not averaged
+  line's value, a combo's columns (its lines do not count, and a combo with none has no mean line), a waterfall's running level, a candlestick's close, a box plot's or violin's median: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
   against.
@@ -815,7 +815,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   value's magnitude (colour still encodes the signed value) — the corrplot view
   for correlation / signed matrices. A blank cell is a full-size grey square.
 - **Heatmap clustering** (`heatmap.cluster`): reorder rows by average-linkage
-  similarity so similar rows sit together, with a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order.
+  similarity so similar rows sit together, with a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order. Rows that are all alike get no tree.
   Two rows are compared over the columns both have a number in; a blank is not a zero.
 - **Combo area base** (`combo.columns: "area"`): put the line series over a
   stacked-area base instead of columns — trend-of-mix plus a KPI line.

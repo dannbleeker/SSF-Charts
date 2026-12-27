@@ -376,7 +376,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
         if (!dateRow || typeof raw !== "string") return cell(raw);
         // The chart's own locale is the one thing that can settle `03-01-2026`:
         // day-first for a da-DK or de-DE chart, refused for one that says nothing.
-        const day = parseDateToken(raw, locale);
+        const day = (raw as string).length > MAX_DATA_CELL_CHARS ? null : parseDateToken(raw, locale);
         if (day != null) sawDate = true;
         return day;
       });
@@ -1966,7 +1966,8 @@ function errorBarNodes(
     checkNodeBudget(nodes.length, nodes);
     const plus = errors.plus[c];
     const minus = errors.minus[c];
-    if (plus == null && minus == null) return;
+    // A blank category has no value to be uncertain about: its whisker stood on the baseline.
+    if ((plus == null && minus == null) || a.columnHasData?.[c] === false) return;
     const base = a.columnValue[c];
     // `categoryX` is the category's centre on the CROSS axis — its x on a
     // column chart, its y on a bar. `types.ts` says so where it is declared.
@@ -2489,10 +2490,13 @@ function whiskerReach(
   let min = Infinity;
   let max = -Infinity;
   let above = Infinity;
+  // The categories `errorBarNodes` draws none for: a line's whisker is its first series'.
+  const rows = cfg.kind === "line" ? cfg.data.series.slice(0, 1) : cfg.data.series;
+  const blank = (c: number) => cfg.kind !== "waterfall" && rows.every((s) => s.values[c] == null);
   anchors.forEach((v, c) => {
     const plus = errors.plus[c];
     const minus = errors.minus[c];
-    if (plus == null && minus == null) return;
+    if ((plus == null && minus == null) || blank(c)) return;
     const lo = v - Math.max(0, minus ?? 0);
     const hi = v + Math.max(0, plus ?? 0);
     if (Number.isFinite(lo)) min = Math.min(min, lo);

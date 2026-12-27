@@ -42,3 +42,24 @@ describe("a value line's label stays inside the chart and clear of the title", (
     expect(tightBox(l).y + tightBox(l).h).toBeLessThanOrEqual(line.y1 + 0.5);
   });
 });
+
+it("a chart with nothing to average has no mean line", () => {
+  const combo = (type: string) =>
+    buildChart({
+      kind: "combo",
+      width: 480,
+      height: 300,
+      data: {
+        categories: ["A", "B"],
+        series: [
+          { name: "L", type: "line", values: [100, 200] },
+          { name: "M", type, values: [150, 160] },
+        ],
+      },
+      decorations: { valueLines: [{ mode: "mean" }, { mode: "value", value: 120 }] },
+    } as unknown as ChartConfig).nodes.flatMap((n) =>
+      n.kind === "text" && /^value-line-label/.test(n.name ?? "") ? [n.text] : [],
+    );
+  expect(combo("line")).toEqual(["120"]);
+  expect(combo("column")).toEqual(["Ø 155", "120"]);
+});

@@ -396,7 +396,8 @@ function tileNodes(
       const bw = (tile * 0.78) / nb;
       const bx0 = x + tile * 0.11;
       const bBase = y + tile * 0.86;
-      const bMax = tile * 0.5;
+      // The tallest bar, which every such map has, ends just under the region's code.
+      const bMax = tile * 0.42;
       const zeroY = bBase + (glyph.min / glyph.span) * bMax;
       svals.forEach((sv, si) => {
         if (sv == null) return;
@@ -414,8 +415,7 @@ function tileNodes(
     }
     // A tile's code is bounded by the TILE, and a grid squeezed onto a sliver
     // of a frame gives tiles of a point or two — so this answered fonts below
-    // anything readable, and below anything OOXML accepts. Dropped instead:
-    // the tile still carries the value through its fill.
+    // anything readable, and below anything OOXML accepts. Dropped instead.
     const glyphCodeFs = bandFontSize(fs * 0.85, tile, 1 / 0.3);
     if (glyphCodeFs > 0)
       nodes.push({

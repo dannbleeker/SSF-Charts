@@ -45,6 +45,13 @@ export function drawnSeries(cfg: ChartConfig): Series[] {
     case "line":
     case "area":
       return cfg.data ? splitBandRows(cfg.data).data.series : all;
+    // A row with no number in it draws no bar and has no name on the chart (`legendSeriesIndexes`).
+    case "stacked":
+    case "clustered":
+    case "stacked100": {
+      const drawn = all.filter((s) => asList(s?.values).some((v) => v != null));
+      return drawn.length ? drawn : all;
+    }
     default:
       return all;
   }

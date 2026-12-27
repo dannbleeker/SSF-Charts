@@ -746,3 +746,32 @@ describe("a bar's label and the milestone at its end", () => {
     expect(seen).toBeGreaterThan(0);
   });
 });
+
+it("a long header name ends before the row's own figure", () => {
+  const { nodes } = buildChart({
+    kind: "gantt",
+    width: 480,
+    height: 270,
+    data: {
+      categories: [
+        "Phase 1 — Discovery and stakeholder alignment",
+        "> Interviews",
+        "Phase 2 — Delivery and rollout to all",
+        "> Build",
+      ],
+      series: [
+        { name: "Start", values: [null, 1, null, 5] },
+        { name: "End", values: [null, 4, null, 9] },
+        { name: "Column FTE", values: [2, 1, null, 2] },
+      ],
+    },
+  } as ChartConfig);
+  const text = (name: string) => nodes.find((n) => n.name === name) as TextNode;
+  const [name, figure] = [text("category-0"), text("col-0-0")];
+  expect(textWidth(name.text, name.fontSize, true)).toBeLessThan(
+    figure.x + figure.w - textWidth(figure.text, figure.fontSize, true),
+  );
+  expect(name.text).toMatch(/^Phase 1.*…$/);
+  // With no figure in its row the name runs on.
+  expect(text("category-2").text).toBe("Phase 2 — Delivery and rollout to all");
+});

@@ -475,14 +475,16 @@ export function layoutBackground(background: unknown): string {
  * quadrants) that stays subtle on either theme. The charts hardcode tints tuned
  * for a light canvas; on a LIGHT background this returns that literal UNCHANGED
  * (so default charts are byte-identical), but on a DARK background a light-grey
- * box would glare, so mirror the tint's small step away from white into an equal
- * step away from black — a faint lift off the dark canvas instead.
+ * box would glare, so the canvas is lifted just as far as the tint stands off white:
+ * by the same CONTRAST RATIO (as `noDataFill` does). An equal step in linear light, which
+ * it was, made weekend stripes of 1.1:1 on white 2.8:1 on a dark slide, louder than the gridlines.
  */
 export function zoneFill(background: string, lightFill: string): string {
   const canvas = canvasOf(background);
-  if (relLuminance(canvas) >= 0.5) return lightFill;
-  const drop = Math.min(1, Math.max(0, 1 - relLuminance(lightFill)));
-  return lerpColor(canvas, "#ffffff", drop);
+  const lum = relLuminance(canvas);
+  if (lum >= 0.5) return lightFill;
+  const ratio = 1.05 / (relLuminance(lightFill) + 0.05);
+  return lerpColor(canvas, "#ffffff", Math.min(1, ((ratio - 1) * (lum + 0.05)) / (1 - lum)));
 }
 
 /**
@@ -492,12 +494,9 @@ export function zoneFill(background: string, lightFill: string): string {
  * in the grid. Light canvases keep the literal, so default charts are
  * byte-identical.
  *
- * Not zoneFill: that mirrors the tint's LINEAR-LIGHT step away from white into
- * an equal step away from black, which is accurate for the faint panel tints it
- * serves (#f5f5f5 and friends) but overshoots badly this far down — #e6e6e6
- * came back as #808080, a 4.3:1 block against a #1b1b1b slide where the light
- * pair is 1.25:1. Match the CONTRAST RATIO instead, so "absent" is equally
- * recessive on either canvas.
+ * The grey keeps the CONTRAST RATIO it has on white, so "absent" is equally
+ * recessive on either canvas; an equal step in linear light made #e6e6e6 a
+ * #808080, a 4.3:1 block against a #1b1b1b slide where the light pair is 1.25:1.
  */
 export function noDataFill(background: string): string {
   const bg = relLuminance(canvasOf(background));

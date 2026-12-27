@@ -102,6 +102,7 @@ describe("the tag budget charges every tag a read transfers", () => {
     trips.syncs = 0;
     const scan = await listChartsInDeck();
     expect(scan.charts).toHaveLength(100);
-    expect(trips.syncs).toBeLessThanOrEqual(17);
+    // Two a page of 20 and the counts: one before the first page, one after the last (a slide may have come in meanwhile).
+    expect(trips.syncs).toBeLessThanOrEqual(18);
   });
 });

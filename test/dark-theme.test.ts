@@ -8,6 +8,7 @@ import {
   toHex6,
   toRgb,
   zoneFill,
+  contrastRatio,
 } from "../src/core/color";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
@@ -44,6 +45,12 @@ describe("zoneFill", () => {
     const lum = (h: string) => parseInt(h.slice(1, 3), 16) + parseInt(h.slice(3, 5), 16) + parseInt(h.slice(5, 7), 16);
     expect(lum(out)).toBeLessThan(lum("#f2f1ec"));
     expect(lum(out)).toBeGreaterThan(lum(dark));
+  });
+
+  it("stands off a dark canvas as far as off a white one", () => {
+    for (const dark of ["#101820", "#1a1a1a", "#003366"])
+      for (const c of ["#efe7e7", "#f4f3f0", "#f0efec", "#cfcdc5"])
+        expect(contrastRatio(zoneFill(dark, c), dark), `${c} on ${dark}`).toBeCloseTo(contrastRatio(c, "#ffffff"), 1);
   });
 
   it("preserves the two-tone quadrant checkerboard on both themes", () => {

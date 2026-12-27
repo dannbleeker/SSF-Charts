@@ -25,6 +25,8 @@ const SMALL = JSON.stringify({ kind: "clustered", title: "x" });
 const BIG = JSON.stringify({ kind: "pie", pad: "a".repeat(30 * MIB) });
 const loadsOf = (key: string) => tagValueLoads.filter((k) => k === key).length;
 
+let liveSlides: ReturnType<typeof makeSlide>[] = [];
+
 /** A deck of `slides` slides, `plain` plain shapes on each and one shape holding `config` where `chartOn` says. */
 function deckOf(slides: number, plain: number, config: string, chartOn: (slide: number) => boolean) {
   const all = [];
@@ -44,6 +46,7 @@ function deckOf(slides: number, plain: number, config: string, chartOn: (slide: 
     }
     all.push(slide);
   }
+  liveSlides = all;
   installHost(all, [], all[0], (v) => v !== "1.8");
 }
 
@@ -95,4 +98,19 @@ describe("the charts inside a group the user made", () => {
     expect(loadsOf(CHART_TAG)).toBeLessThan(12);
     expect(loadsOf(CHART_TAG)).toBeLessThanOrEqual(TAG_VALUE_BATCH);
   });
+});
+
+it("a slide put in while a long deck is read hides no chart and counts none twice", async () => {
+  deckOf(45, 0, SMALL, () => true);
+  const real = PowerPoint.run.bind(PowerPoint);
+  let runs = 0;
+  const slides = liveSlides;
+  vi.spyOn(PowerPoint, "run").mockImplementation(((batch: never) => {
+    if (++runs === 3) slides.unshift(makeSlide("new"));
+    return real(batch);
+  }) as never);
+  const scan = await listChartsInDeck();
+  expect(new Set(scan.charts.map((c) => c.target.slideId)).size).toBe(45);
+  expect(scan.charts).toHaveLength(45);
+  expect(scanIsComplete(scan)).toBe(true);
 });

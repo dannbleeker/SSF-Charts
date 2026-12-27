@@ -864,8 +864,8 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
  * `9999-12-31` sentinel) among thirty real January days built a scene of 216,000
  * nodes and a 25MB SVG — 94,000 for the sentinel — with the thirty days drawn
  * at 0.0004pt each; two dates at the limits of `Date` made 6.5 million and took
- * the process out of memory. `parseDateToken` reads a five-digit or signed year
- * by design, so nothing upstream bounds the span.
+ * the process out of memory. `parseDateToken` reads a five-digit year beside
+ * a month in words or a "UTC", so nothing upstream bounds the span.
  */
 const MAX_CALENDAR_WEEKS = 4096;
 

@@ -770,6 +770,16 @@ function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
     }
   }
   const bar = e > s;
+  // It ends before the summary bar and before the row's first figure (`gutterColumnNodes`), which struck a long one.
+  let nameEnd = bar ? scale.toX(s) : Infinity;
+  let colX = geo.catW;
+  for (const col of geo.fitted) {
+    if (col.cells[c]) {
+      nameEnd = Math.min(nameEnd, colX + col.w - 6 - textWidth(col.cells[c], rowFs, true));
+      break;
+    }
+    colX += col.w;
+  }
   if (rowFs > 0)
     nodes.push({
       kind: "text",
@@ -777,8 +787,7 @@ function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
       y: cy - rowFs * 0.75,
       w: width,
       h: rowFs * 1.5,
-      // It ends before the summary bar, which struck a long one.
-      text: bar ? clipToWidth(rows.acts[c], rowFs, scale.toX(s) - 4, true) : rows.acts[c],
+      text: nameEnd < Infinity ? clipToWidth(rows.acts[c], rowFs, nameEnd - 4, true) : rows.acts[c],
       fontSize: rowFs,
       bold: true,
       color: style.text,

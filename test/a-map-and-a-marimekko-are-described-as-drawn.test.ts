@@ -59,3 +59,33 @@ it("a scatter is described by the points it draws, those with an X and a Y", () 
   ];
   expect(described({ kind: "scatter", data: { categories: ["a", "b", "c"], series } })).toContain("1 category: a");
 });
+
+it("a column chart is not described by a row with no number in it", () => {
+  const blank = {
+    kind: "clustered",
+    data: {
+      categories: ["Q1", "Q2"],
+      series: [
+        { name: "A", values: [1, 2] },
+        { name: "Empty", values: [null, null] },
+      ],
+    },
+  };
+  expect(described(blank)).toContain("1 data series: A.");
+});
+
+it("a region given twice shows its mini bars from the last row with a value in any series", () => {
+  const cfg = {
+    ...map(["CA", "TX", "CA"]),
+    tilemap: { glyph: "bars" },
+    data: {
+      categories: ["CA", "TX", "CA"],
+      series: [
+        { name: "A", values: [1, 2, null] },
+        { name: "B", values: [3, 4, 5] },
+      ],
+    },
+  } as ChartConfig;
+  expect(tileCategories(cfg)).toEqual([1, 2]);
+  expect(tileCategories({ ...cfg, tilemap: undefined })).toEqual([0, 1]);
+});

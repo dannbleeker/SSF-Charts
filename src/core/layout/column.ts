@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
-import { authoredDecimals, formatNumber, niceTicks, resolveFormat, segmentLabel, tickStepFloor } from "../format";
+import { authoredDecimals, formatNumber, niceTicks, segmentLabel, tickStepFloor, valueLabelFormat } from "../format";
 import { seriesColor } from "../style";
 import {
   baselineNode,
@@ -206,9 +206,10 @@ function columnShape(cfg: ChartConfig): ColumnShape {
       // collapsing to zero (v / 0).
       return posTotals[c] > 0 ? posTotals[c] : -negTotals[c];
     }),
-    fmt: resolveFormat(
+    fmt: valueLabelFormat(
       [...data.series.flatMap((s) => s.values.filter((v): v is number => v != null)), ...signedTotals],
       cfg.numberFormat,
+      cfg.kind === "clustered" && !cfg.horizontal && !!cfg.logScale,
     ),
   };
 }

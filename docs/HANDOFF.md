@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 114 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792 and #793; this page came on #731). Round 115, a bug hunt and security review, comes on `claude/hunt-115`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 115 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793 and #794; this page came on #731). Round 116, a bug hunt and security review, comes on `claude/hunt-116`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -75,7 +75,8 @@ Rounds 53 to 114 and the refactor are on `main` (pull requests #729, #730, #733,
 - **Round 112:** 9 bugs, no security item and 7 nits, merged in #791. The most visible: in small multiples a callout for one series stood on every panel.
 - **Round 113:** 7 bugs, no security item and 8 nits, merged in #792. The most visible: in small multiples the panel with a growth arrow drew shorter bars than the others.
 - **Round 114:** 3 bugs, no security item and 6 nits, merged in #793. The most visible: a Gantt's critical path was not always the chain that ends last.
-- **Round 115:** 7 bugs, no security item and 5 nits, on `claude/hunt-115`. The most visible: a line chart of ratios ("1:100", "1:200") was spaced as if they were years.
+- **Round 115:** 7 bugs, no security item and 5 nits, merged in #794. The most visible: a line chart of ratios ("1:100", "1:200") was spaced as if they were years.
+- **Round 116:** 7 bugs, 2 low security items and 12 nits, on `claude/hunt-116`. The most visible: an error bar stood on the baseline of a period with no value.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

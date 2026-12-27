@@ -575,6 +575,18 @@ async function readChartsPage(
   });
 }
 
+/** How often a scan asks again whether the deck grew: a deck that grows for ever is not read for ever. */
+const MAX_RECOUNTS = 3;
+
+/** The charts found, one of each shape: a slide that moved onto the next page while the deck was read is read twice. */
+function oncePerShape(charts: DeckScan["charts"]): DeckScan["charts"] {
+  const seen = new Set<string>();
+  return charts.filter(({ target }) => {
+    const key = `${target.slideId} ${target.shapeId}`;
+    return !seen.has(key) && seen.add(key);
+  });
+}
+
 /**
  * Find every SSF Charts in the deck (any shape carrying the config tag),
  * across all slides. Used by "Same scale" to re-render charts together.
@@ -610,7 +622,7 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
   const answered = await slideCount();
   // A count that never came back is not an empty deck: the scan reads nothing and says so (`countUnknown`).
   const countKnown = typeof answered === "number" && Number.isFinite(answered);
-  const total = countKnown ? answered : 0;
+  let total = countKnown ? answered : 0;
   const charts: { configJson: string; target: EditTarget }[] = [];
   const inventory: SlideInventory[] = [];
   let unread = 0;
@@ -619,7 +631,8 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
   const nested: DeckScan["nested"] = [];
   let overBudget = 0;
   const budget = { left: DECK_SCAN_CONFIG_BUDGET };
-  for (let start = 0; start < total; start += READBACK_PAGE) {
+  let recounts = 0;
+  for (let start = 0; start < total;) {
     const end = Math.min(start + READBACK_PAGE, total);
     try {
       const page = await readChartsPage(start, end, !!opts.withInventory, budget);
@@ -673,9 +686,16 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
         error: errorText(err),
       });
     }
+    // A slide put in while a long deck is read pushes the last ones past the count taken at the start: asked again
+    // after the last page, and what is past it is read too. The slide pushed onto the next page was read twice.
+    if (end === total && total > READBACK_PAGE && recounts++ < MAX_RECOUNTS) {
+      const now = await slideCount().catch(() => total);
+      if (Number.isFinite(now) && now > total) total = now;
+    }
+    start = end;
   }
   const scan = {
-    charts,
+    charts: oncePerShape(charts),
     unread,
     short,
     tagsUnread,

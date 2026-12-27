@@ -139,7 +139,8 @@ export function formatNumber(v: number, fmt: Partial<NumberFormat> = {}): string
   const abs = Math.abs(v);
   // Exact zero takes no fractional digits — "0", not "0.0". (The old test
   // `abs !== 0 && abs < 1` fell through to the `< 10 → 1 decimal` branch for 0.)
-  const decimals = f.decimals === "auto" ? (abs === 0 ? 0 : abs < 1 ? 2 : abs < 10 ? 1 : 0) : safeDecimals(f.decimals);
+  let decimals = f.decimals === "auto" ? (abs === 0 ? 0 : abs < 1 ? 2 : abs < 10 ? 1 : 0) : safeDecimals(f.decimals);
+  if (f.ownBelowOne && abs < 1) decimals = Math.max(decimals, autoDecimals(abs));
   // A small negative that rounds toward zero would print as "-0". Normalise the
   // VALUE, not the formatted string: Intl renders the sign as U+2212 in some
   // locales, prefixes an invisible directional mark in RTL ones, and uses
@@ -202,11 +203,29 @@ export function resolveFormat(values: number[], format?: Partial<NumberFormat> |
   // so a non-zero value read as zero under an axis that named it. A long label
   // beats a false zero; the author can always set `decimals`.
   // Data that is all zero (or empty) has no fraction to show: "0", not "0.00".
+  return { ...DEFAULT_FORMAT, ...own, decimals: autoDecimals(maxAbs) };
+}
+
+/** The decimals that show `maxAbs` with two digits where it is under 1, one under 10 and none from there on. */
+function autoDecimals(maxAbs: number): number {
   let decimals = maxAbs >= 10 || maxAbs === 0 ? 0 : maxAbs >= 1 ? 1 : 2;
   if (maxAbs > 0 && maxAbs < 1) {
     while (decimals < MAX_AUTO_DECIMALS && maxAbs * Math.pow(10, decimals) < 10) decimals++;
   }
-  return { ...DEFAULT_FORMAT, ...own, decimals };
+  return decimals;
+}
+
+/**
+ * The format of a chart's value labels: `resolveFormat`, except that on a logarithmic axis, which is there for values of very
+ * different sizes, one under 1 is not rounded to the precision of the largest: 0.001 beside 300 read "0" on an axis that said 0.0010.
+ */
+export function valueLabelFormat(
+  values: number[],
+  format: Partial<NumberFormat> | null | undefined,
+  log: boolean,
+): NumberFormat {
+  const fmt = resolveFormat(values, format);
+  return log && tickStepFloor(format) == null ? { ...fmt, ownBelowOne: true } : fmt;
 }
 
 /** The most decimals "auto" will widen to for values under 1. */
@@ -667,7 +686,7 @@ const THREE_NUMBER_DATE = new RegExp(
     "^(?:(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\\.?,?\\s+)?",
     // The separator is one character, the same twice; a dot may be followed by a space.
     "(?<a>\\d{1,2})(?<sep>[./-]|\\s) ?(?<b>\\d{1,2})\\k<sep> ?(?<y>\\d{4}|\\d{2})",
-    "(?:[T,\\s]\\s*\\d{1,2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?)?(?:\\s*[ap]m)?(?:\\s*(?:z|utc|gmt))?(?:\\s*[+-]\\d{2}:?\\d{2})?$",
+    "(?:[T,\\s]\\s*\\d{1,2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?)?(?:\\s*[ap]m)?(?:\\s*(?:z|utc|gmt))?(?:\\s*[+-]\\d{2}(?::?\\d{2})?)?$",
   ].join(""),
   "i",
 );
@@ -800,14 +819,14 @@ function readNumericDate(m: RegExpExecArray, locale: string | undefined): number
 /**
  * A date spelled in digits alone, with the separators `parseDateToken` reads: a
  * year in full first ("2026-01-15", "2026/01", "2026.01.15", "2026. 01. 15."), or three numbers
- * ("15.01.2026", "01/15/26", "1/1/2026", "15 01 2026", "15. 1. 2026": the same separator twice, a space allowed after a dot; the last part is 2 or 4 digits, and exactly 4 when the separator is a space, so "10 20 30" is no date), or a month and a year in full
- * ("01/2026"), and optionally a time of day and a UTC offset after it. Anything
+ * ("15.01.2026", "01/15/26", "1/1/2026", "15 01 2026", "15. 1. 2026": the same separator twice, a space allowed after a dot; the last part is 2 or 4 digits, and exactly 4 when the separator is a space, so "10 20 30" is no date),
+ * and optionally a time of day and a UTC offset after it ("+02:00", "+0200", or "+02" as a database writes it). Anything
  * else made of digits and separators is a fraction, a ratio, a pair or a stray
  * sign — "1/2", "1:100", "5 12", "45-" — and is not a date however leniently
  * `Date.parse` reads it.
  */
 const NUMERIC_DATE =
-  /^(?:\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{4}\. ?\d{1,2}\. ?\d{1,2}\.?|\d{4} \d{1,2} \d{1,2}|\d{1,2}(?:([-/.]) ?\d{1,2}\1 ?\d{2,4}|\s\d{1,2}\s\d{4})|\d{1,2}[-/.]\d{4})(?:,? \d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[+-]\d{2}:?\d{2})?)?$/;
+  /^(?:\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{4}\. ?\d{1,2}\. ?\d{1,2}\.?|\d{4} \d{1,2} \d{1,2}|\d{1,2}(?:([-/.]) ?\d{1,2}\1 ?(?:\d{4}|\d{2})|\s\d{1,2}\s\d{4}))(?:[,\s]\s*\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?\s*(?:[+-]\d{2}(?::?\d{2})?)?)?$/;
 
 /**
  * Parse a calendar-date cell ("2026-01-15", "15.01.2026", "Jan 2026", …) into days
@@ -831,7 +850,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // text of the same numbers, read like any other ISO date (never `Date.parse` with dots). A date only in the forms Excel writes: month and day
   // both two digits, or a space after a point, or the closing point. "2022.3.20" is a version, and a label; "2026.01" is a number.
   const yearFirst =
-    /^(\d{4})\.( ?)(\d{1,2})\.( ?)(\d{1,2})(\.?)(?:[T ] ?(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*([+-]\d{2}:?\d{2})?)?$/.exec(
+    /^(\d{4})\.( ?)(\d{1,2})\.( ?)(\d{1,2})(\.?)(?:[T ] ?(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*([+-]\d{2}(?::?\d{2})?)?)?$/.exec(
       t,
     );
   if (yearFirst) {
@@ -928,7 +947,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
    * left to `Date.parse`, and so was outside the day-existence rule below, which
    * is how `2026-2-30` became 2 March while `2026-02-30` was refused.
    */
-  const iso = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?(?:[T ][\d:.]+(?:[Zz]|[+-]\d{2}:?\d{2})?)?$/.exec(t);
+  const iso = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?(?:(?:T|[,\s]\s*)[\d:.,]+\s*(?:[Zz]|[+-]\d{2}(?::?\d{2})?)?)?$/.exec(t);
   // A month outside 1..12 is not a date, and `Date.UTC` normalises rather than
   // refuses — so `2026-13-01` becomes 1 January 2027: a year out, silently, on a
   // Gantt row. This is the month's half of the day-existence rule below, which has
@@ -975,7 +994,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // midnight), and a month-word date with a time is left alone for the same reason.
   const yearFirstDay = /^\d{4}(?:\/|\s+)\d{1,2}(?:\/|\s+)(\d{1,2})$/.exec(t);
   const asked =
-    /^\d{4}-\d{1,2}-(\d{1,2})(?:[T ]|$)/.exec(t)?.[1] ??
+    /^\d{4}-\d{1,2}-(\d{1,2})(?:[T,\s]|$)/.exec(t)?.[1] ??
     yearFirstDay?.[1] ??
     // Only a token that NAMES its month in words can have its single
     // one-or-two-digit number read as a day. Without that condition

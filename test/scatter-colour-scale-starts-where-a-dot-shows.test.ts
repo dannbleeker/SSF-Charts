@@ -87,3 +87,20 @@ it("the caption of a curved trend stands clear of the curve", () => {
     expect(curve.some((n) => n.kind === "line" && lineMeetsBox(n, tightBox(caption)))).toBe(false);
   }
 });
+
+/** "1,234,567" and "9,876,543" were printed over each other under the 90 points of the colour bar. */
+it("the two ends of the colour scale do not meet", () => {
+  const { nodes } = buildChart({
+    kind: "scatter",
+    width: 480,
+    height: 300,
+    style: { fontSize: 16 },
+    data: { ...data, series: [data.series[0], data.series[1], { name: "Color", values: [1234567, 5e6, 9876543] }] },
+  } as ChartConfig);
+  const [lo, hi] = ["min", "max"].map((end) => {
+    const n = nodes.find((m) => m.name === `color-legend-${end}`)!;
+    if (n.kind !== "text") throw new Error("no text");
+    return tightBox(n);
+  });
+  expect(lo.x + lo.w).toBeLessThanOrEqual(hi.x);
+});

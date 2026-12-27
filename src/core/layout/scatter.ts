@@ -1370,6 +1370,12 @@ function colorLegendNodes(
     });
   }
   const colorName = findRow(cfg, /^colou?r$/i)?.name ?? "Color";
+  // The name has the room left of the bar, and the two ends share the bar: each is set smaller before they meet.
+  const nameW = Math.max(1, Math.min(38, bx - 2));
+  const nameFs = fs * 0.85 * Math.max(0.7, Math.min(1, nameW / textWidth(colorName, fs * 0.85)));
+  const ends = [formatNumber(colorScale.min, cFmt), formatNumber(colorScale.max, cFmt)];
+  const endsW = textWidth(ends[0], fs * 0.75) + textWidth(ends[1], fs * 0.75);
+  const endFs = fs * 0.75 * Math.min(1, (barW - 2) / endsW);
   out.push(
     {
       kind: "text",
@@ -1378,7 +1384,7 @@ function colorLegendNodes(
       w: 38,
       h: fs,
       text: colorName,
-      fontSize: fs * 0.85,
+      fontSize: nameFs,
       color: style.mutedText,
       align: "right",
       valign: "middle",
@@ -1390,8 +1396,8 @@ function colorLegendNodes(
       y: by + fs * 0.75,
       w: barW,
       h: fs,
-      text: formatNumber(colorScale.min, cFmt),
-      fontSize: fs * 0.75,
+      text: ends[0],
+      fontSize: endFs,
       color: style.mutedText,
       align: "left",
       valign: "middle",
@@ -1403,8 +1409,8 @@ function colorLegendNodes(
       y: by + fs * 0.75,
       w: barW,
       h: fs,
-      text: formatNumber(colorScale.max, cFmt),
-      fontSize: fs * 0.75,
+      text: ends[1],
+      fontSize: endFs,
       color: style.mutedText,
       align: "right",
       valign: "middle",

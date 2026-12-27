@@ -304,7 +304,12 @@ function configText(bytes) {
 
 /** A value from the input, quoted as JSON and cut to `max` characters, for a note. */
 function quoted(value, max = Infinity) {
-  const text = JSON.stringify(value);
+  let text;
+  try {
+    text = JSON.stringify(value);
+  } catch {
+    return "(a value nested too deep to print)";
+  }
   if (!(text?.length > max)) return plain(text);
   // Not cut in the middle of an emoji.
   return `${plain(text.slice(0, max).replace(/[\uD800-\uDBFF]$/, ""))}…`;
@@ -442,11 +447,12 @@ function valueCells(cfg) {
     need: { read: 0, blank: 0, first: null },
   };
   const quote = (v) => quoted(v, 40);
-  const add = (target, ok, what, place) => {
+  // `say` is asked only for the first blank: written for every cell it repeated a long label a million times over.
+  const add = (target, ok, say) => {
     if (ok) target.read++;
     else {
       target.blank++;
-      target.first ??= `${what}, ${place}`;
+      target.first ??= say();
     }
   };
   series.forEach((s, si) => {
@@ -477,8 +483,9 @@ function valueCells(cfg) {
       const date = DATE_ROW.test(name) && typeof v === "string";
       const ok = date ? parseDateToken(v, locale) != null : readsAsNumber(v);
       if (date && !ok) seen.dates = true;
-      add(seen, ok, quote(v), place(c));
-      if (needed) add(seen.need, ok, quote(v), place(c));
+      const say = () => `${quote(v)}, ${place(c)}`;
+      add(seen, ok, say);
+      if (needed) add(seen.need, ok, say);
     }
   });
   return seen;
