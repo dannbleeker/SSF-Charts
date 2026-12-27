@@ -30,7 +30,7 @@ it("the numbers of a waterfall's second axis stand beside the last bar, not on i
         { name: "Bridge", values: [100, 20, 120] },
         { name: "Margin", type: "line", values: [40, 42, 43] },
       ],
-      totals: [2],
+      totalIndices: [2],
     },
   });
   const numbers = texts(nodes, /^secondary-axis$/);
@@ -380,4 +380,56 @@ it("a segment's number leaves the dotted level of the difference arrow when one 
     const b = tightBox(t);
     expect(level.y1 > b.y && level.y1 < b.y + b.h, t.text).toBe(false);
   }
+});
+
+it("a cascade's shares are set for the widest one it prints", () => {
+  for (const width of [250, 262]) {
+    const nodes = draw({
+      kind: "cascade",
+      width,
+      data: { categories: ["A", "B", "C", "D", "E"], series: [{ name: "N", values: [1000, 1000, 900, 800, 700] }] },
+      decorations: { segmentLabels: true, categoryAxis: true },
+    });
+    const said = texts(nodes, /^stage-label-\d-2$/);
+    expect(said.map((n) => n.text)).toContain("(100.0%)");
+    expect(said).toHaveLength(4);
+  }
+});
+
+it.each(["stacked", "clustered", "waterfall", "mekko", "line", "combo"])(
+  "a segment's own label names the series with its scenario: %s",
+  (kind) => {
+    const series = [
+      { name: "Sales", scenario: "AC", values: [40, 30] },
+      { name: "Cost", scenario: "PL", values: [35, 25] },
+    ].slice(0, kind === "waterfall" ? 1 : 2);
+    const nodes = draw({
+      kind,
+      width: 900,
+      height: 500,
+      data: { categories: ["A", "B"], series },
+      decorations: { segmentLabels: true, labelContent: ["series", "value"] },
+    });
+    const said = texts(nodes, /./).map((n) => n.text);
+    expect(said.filter((x) => x.includes("Sales")).length).toBeGreaterThan(0);
+    for (const x of said.filter((x) => x.includes("Sales"))) expect(x).toContain("Sales (AC)");
+  },
+);
+
+it("a total bar's grey is seen on a grey slide, and a grey the chart names is kept", () => {
+  const total = (style: object) =>
+    rects(
+      draw({
+        kind: "waterfall",
+        style,
+        data: { categories: ["A", "B", "End"], series: [{ name: "Bridge", values: [40, 20, 0] }] },
+        waterfall: { totalIndices: [2] },
+      }),
+      /./,
+    ).map((r) => r.fill as string);
+  const seen = total({ background: "#808080" });
+  expect(seen.length).toBeGreaterThan(2);
+  expect(contrastRatio(seen[seen.length - 1], "#808080")).toBeGreaterThan(1.3);
+  expect(total({})).toContain("#898781");
+  expect(total({ background: "#808080", neutral: "#7f7f7f" })).toContain("#7f7f7f");
 });

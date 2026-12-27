@@ -1,4 +1,5 @@
 import type { LineNode, RectNode, SceneNode, TextNode } from "../scene";
+import { minOf } from "../agg";
 import { textWidth } from "../scene";
 import { movedPointLabels, SPACE, tightBox } from "../collide";
 import { BoxHash, gridCellRobust } from "../grid";
@@ -339,6 +340,14 @@ export function separateSidewaysLabels(
     return strokes.some(core, (l) => lineMeetsBox(l, core));
   };
   const dropped = new Set<SceneNode>();
+  const rowYs = [...byCategory.values()].map(([t]) => t.y).sort((a, b) => a - b);
+  const pitch = minOf(rowYs.slice(1).map((y, i) => y - rowYs[i]));
+  const markBox = (x: number, row: Box): Box => ({
+    x: x - MARK_R,
+    y: row.y + row.h / 2 - MARK_R,
+    w: MARK_R * 2,
+    h: MARK_R * 2,
+  });
   for (const group of byCategory.values()) {
     if (group.length > MAX_SEPARATED) continue;
     const markOf = (t: TextNode) => marks.get(t.name!)!;
@@ -368,17 +377,36 @@ export function separateSidewaysLabels(
       if (clear(home)) {
         if (left.x >= plotLeft - 1 && struck(home) && clear(left) && !struck(left)) move(left);
       } else {
+        const gap = fs * NEIGHBOUR_AIR;
         const reach = fs * MAX_TRAVEL + placed.length * ink;
         // Its own point's other side first, then flush against what stands there, nearest its point first.
         const flush = placed
-          .flatMap((o) => [o.x - AIR - ink, o.x + o.w + AIR])
+          .flatMap((o) => [o.x - gap - ink, o.x + o.w + gap])
+          // Not on its own mark either.
+          .filter((x) => x >= markX + MARK_R || x + ink <= markX - MARK_R)
           .sort((p, q) => Math.abs(p - markX) - Math.abs(q - markX));
         const spots = [left.x, ...flush].filter((x) => x >= plotLeft - 1 && Math.abs(x - homeX) <= reach + ink);
         const found = spots.map((x) => ({ ...home, x })).find(clear);
         if (found) move(found);
         else dropped.add(label);
       }
-      if (!dropped.has(label)) placed.push(box);
+      if (dropped.has(label)) continue;
+      if (struck(box)) {
+        // Its line runs through it on both sides: a little higher or lower, inside its own row.
+        const xsOf = [box.x, homeX, left.x, Math.min(markX - ink / 2, canvasW - ink)];
+        const spots = [-0.5, 0.5, -0.75, 0.75, -1, 1, -1.25, 1.25]
+          .map((k) => k * home.h)
+          .filter((dy) => Math.abs(dy) + home.h / 2 <= pitch / 2)
+          .flatMap((dy) => xsOf.map((x) => ({ ...home, x, y: home.y + dy })));
+        const off = spots.find(
+          (b) => b.x >= plotLeft - 1 && clear(b) && !struck(b) && !overlap(b, markBox(markX, home)),
+        );
+        if (off) {
+          label.y += off.y - home.y;
+          move(off);
+        }
+      }
+      placed.push(box);
     }
   }
   if (dropped.size) {

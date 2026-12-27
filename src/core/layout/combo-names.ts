@@ -326,3 +326,15 @@ export function applyGutterSpread(
   }
   return true;
 }
+
+/** A sideways line's name that would land on another line's goes beside it, on the side its own line ends. */
+export function stepAsideOfNames(name: TextNode, nodes: readonly SceneNode[], endX: number, canvasW: number): void {
+  const names = nodes.filter((n): n is TextNode => n.kind === "text" && /^combo-series-label-/.test(n.name ?? ""));
+  const box = tightBox(name);
+  let x = box.x;
+  const met = () =>
+    names.map(tightBox).find((o) => x < o.x + o.w && x + box.w > o.x && box.y < o.y + o.h && box.y + box.h > o.y);
+  for (let i = 0, o = met(); o && i <= names.length; i++, o = met())
+    x = endX < o.x + o.w / 2 ? o.x - 6 - box.w : o.x + o.w + 6;
+  if (x >= 0 && x + box.w <= canvasW && !met()) name.x += x - box.x;
+}

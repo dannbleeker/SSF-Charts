@@ -42,6 +42,7 @@ describe("naming the tests that were red in every run", () => {
   it("does not stand still on a line of 200,000 slashes", () => {
     const from = performance.now();
     expect(repoFrame("a/".repeat(100000))).toBe("");
+    expect(repoFrame(`${"/src/".repeat(200)}\n`.repeat(200))).toBe("");
     expect(performance.now() - from).toBeLessThan(2000);
   });
 

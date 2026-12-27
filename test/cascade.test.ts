@@ -161,7 +161,7 @@ describe("a stage's number", () => {
   it.each([
     [960, 540],
     [480, 300],
-  ])("is printed at %ix%i however short the last bar is", (width, height) => {
+  ])("is printed at %ix%i in a last bar of a line's height", (width, height) => {
     const { nodes } = buildChart({
       kind: "cascade",
       width,

@@ -93,6 +93,14 @@ function shortStageRows(
 const shareText = (cfg: ChartConfig, pct: number): string =>
   `(${formatPercent(pct, shareDecimals(pct, 1), false, cfg.numberFormat?.locale)})`;
 
+/** Whether stage `c` and the one before it are both counts a share can be taken of. */
+const isKnown = (raw: readonly (number | null)[], c: number): boolean =>
+  raw[c] !== null && raw[c - 1] !== null && raw[c]! >= 0 && raw[c - 1]! >= 0;
+
+/** Stage `c`'s share of the one before it, or null where there is none to print. */
+const shareOf = (raw: readonly (number | null)[], values: readonly number[], c: number): number | null =>
+  c > 0 && isKnown(raw, c) && values[c - 1] > 0 ? values[c] / values[c - 1] : null;
+
 /** The largest size from `from` down to `floor` at which every text fits `room`; `floor` where none does. */
 function sizeForAll(texts: string[], room: number, from: number, floor: number, bold: boolean): number {
   let fs = from;
@@ -425,7 +433,11 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const slotW = plot.w / Math.max(1, n);
   const barW = slotW * 0.91;
   const fmt = resolveFormat(values, cfg.numberFormat);
-  const share = shareText(cfg, 0.999);
+  // The share of each stage that prints one, "(100.0%)" being wider than most.
+  const shares = values.flatMap((v, c) => {
+    const pct = shareOf(raw, values, c);
+    return pct === null ? [] : [shareText(cfg, pct)];
+  });
   const numberFs = Math.min(
     sizeForAll(
       values.map((v) => formatNumber(v, fmt)),
@@ -434,7 +446,7 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
       Math.min(fs, MIN_LABEL_FS),
       true,
     ),
-    sizeForAll(n > 1 ? [share] : [], barW - 4, fs, Math.min(fs, MIN_LABEL_FS), false),
+    sizeForAll(shares, barW - 4, fs, Math.min(fs, MIN_LABEL_FS), false),
   );
   const draw: CascadeDraw = {
     cfg,
@@ -479,8 +491,8 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
      * A cascade stage is a surviving count. Negative is not a 100% drop; it is
      * a number no share can be taken of.
      */
-    const known = raw[c] !== null && raw[c - 1] !== null && raw[c]! >= 0 && raw[c - 1]! >= 0;
-    const pct = c > 0 && known && values[c - 1] > 0 ? values[c] / values[c - 1] : null;
+    const known = isKnown(raw, c);
+    const pct = shareOf(raw, values, c);
     pushAll(nodes, stageNodes(draw, c, stages[c], v, x, h, pct).filter(clear));
 
     // Remainder box: what the previous stage lost at this split.

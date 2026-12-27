@@ -982,6 +982,9 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** Three-letter month prefix → month index, for the `mmm-yy` form. */
 const MONTH_INDEX = new Map(MONTHS.map((m, i) => [m.toLowerCase(), i]));
 
+/** "26" for 2026, and the whole year outside 1900 to 2099: "99" for 1599 or 9999 reads as 1999. */
+export const shortYear = (year: number): string => String(year).slice(year >= 1900 && year < 2100 ? 2 : 0);
+
 /** Short label for an epoch-day value: "5 Jan" or "Jan 26" on month starts. */
 export function formatDay(days: number, withYear = false): string {
   const d = new Date(days * DAY_MS);
@@ -997,7 +1000,7 @@ export function formatDay(days: number, withYear = false): string {
   // no right answer, and a blank tick is readable where "NaN undefined" is not.
   if (!Number.isFinite(days) || Number.isNaN(d.getTime())) return "";
   const m = MONTHS[d.getUTCMonth()];
-  if (withYear) return `${m} ${String(d.getUTCFullYear()).slice(2)}`;
+  if (withYear) return `${m} ${shortYear(d.getUTCFullYear())}`;
   return d.getUTCDate() === 1 ? m : `${d.getUTCDate()} ${m}`;
 }
 

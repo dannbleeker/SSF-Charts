@@ -264,7 +264,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes |
 | Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
-| Treemap | part-to-whole with many items | squarified rectangles, area ∝ value; categories named `"Group \| Item"` nest into two levels (group headers + child tiles); names without a bar beside such ones share one group with no name |
+| Treemap | part-to-whole with many items | squarified rectangles, area ∝ value (in two levels, within each group: a group's header and margins take their room first); categories named `"Group \| Item"` nest into two levels (group headers + child tiles); names without a bar beside such ones share one group with no name |
 | Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring; names without a bar share one group with no name |
 | Violin | full distribution per category | raw samples per column form a mirrored kernel-density shape with a median tick (fills degrade to outline in the live add-in) |
 | Candlestick | financial OHLC / price action | datasheet rows `Open`/`High`/`Low`/`Close`; green when the period rose, red when it fell |
@@ -777,7 +777,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
-- **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it.
+- **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it. So do a value line, a target mark and the growth and difference arrows over one.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
   so categories run down the left and values extend to the right. Every line
   decoration rotates with it — forecast styling, stepped, smooth, the
@@ -785,7 +785,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   `Band low`/`Band high` confidence ribbon and the date-proportional category
   spacing. (`logScale` is ignored sideways, as on horizontal columns.) Where two
   lines' values are closer than their numbers are wide, a number goes to the other
-  side of its mark, and is left out where neither side is clear.
+  side of its mark, and is left out where neither side is clear. A number its own line runs through, as at a low point,
+  goes to the other side too where that is free, and else a little higher or lower.
 - **Critical path** (`decorations.criticalPath` on Gantt): red-outlines the
   longest chain of `After`-dependent tasks — the tasks that drive the finish
   date — and draws its dependency arrows thicker in red.

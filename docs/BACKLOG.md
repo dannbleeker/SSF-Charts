@@ -238,6 +238,8 @@ domain (item 43). Deferred until after launch.
 - **Pictograms with icon libraries.** Waffle covers the need.
 - **Histogram as a kind.** It is `clustered` with `gapWidth: 0`. Only sorting raw samples into bins is missing.
 - **Choropleth maps, 3D charts and drill-down.** Out of scope, see `CLAUDE.md`.
+- **A read-only permission for the Excel companion.** It only reads, but Office needs `ReadWriteDocument` for the Excel API it reads with.
+- **GitHub's own workflow actions pinned by commit.** They are pinned by version tag; a third party's action is pinned by commit.
 - **Population pyramid, dot chart and radar markers.** Already there: `butterfly`, `decorations.barStyle: "dot"`, and radar's own markers.
 
 ## 3. Findings from the round archive

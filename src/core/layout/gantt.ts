@@ -5,6 +5,7 @@ import {
   chartWideFormat,
   formatDay,
   formatDayRange,
+  shortYear,
   formatNumber,
   monthStarts,
   niceTicks,
@@ -622,7 +623,7 @@ function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
     // century is exactly the case this tier exists for and `00` does not say
     // which one.
     if (years) return String(d.getUTCFullYear());
-    if (quarters) return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${String(d.getUTCFullYear()).slice(2)}`;
+    if (quarters) return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${shortYear(d.getUTCFullYear())}`;
     if (weeks) return formatDay(t);
     return formatDay(t, before === undefined || new Date(before * 86400000).getUTCFullYear() !== d.getUTCFullYear());
   };

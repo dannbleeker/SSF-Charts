@@ -4,7 +4,7 @@
  */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
-import { bandFontSize, labelBesidePoint, pointLabelText, type Frame } from "./frame";
+import { bandFontSize, labelBesidePoint, pointLabelText, type Frame, printedSeriesName } from "./frame";
 
 /** The radius of a dot, lollipop or range mark. */
 const DOT_R = 4;
@@ -32,7 +32,7 @@ export function dotLabelReach(
   for (const s of cfg.data.series) {
     const v = s.values[c];
     if (v == null) continue;
-    const lw = textWidth(pointLabelText(decor, v, s.name, cfg.data.categories[c], fmt), fs);
+    const lw = textWidth(pointLabelText(decor, v, printedSeriesName(s), cfg.data.categories[c], fmt), fs);
     w = Math.max(w, lw);
     if (v >= 0) negative = false;
     else if (along) spill = Math.max(spill, along(v) + DOT_R + 2 + lw);
@@ -57,7 +57,7 @@ export function totalRepeatsDotLabel(
   const cells = cfg.data.series.filter((s) => s.values[c] != null);
   if (cells.length !== 1) return false;
   const [s] = cells;
-  return pointLabelText(decor, s.values[c]!, s.name, cfg.data.categories[c], fmt) === total;
+  return pointLabelText(decor, s.values[c]!, printedSeriesName(s), cfg.data.categories[c], fmt) === total;
 }
 
 /**

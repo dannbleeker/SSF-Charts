@@ -65,11 +65,13 @@ import { oneLine, readArgs } from "./cli-args.mjs";
  * test. Returns "" when no frame qualifies rather than guessing.
  */
 export function repoFrame(stack) {
-  for (const line of String(stack ?? "").split("\n")) {
+  for (const line of String(stack ?? "").split("\n", 200)) {
     if (line.includes("node_modules")) continue;
-    // Cut: a frame is short, and the match on a long line of slashes takes minutes.
-    const m = line.slice(0, 1000).match(/([A-Za-z]:\/|\/)?[\w./\\-]*\/((?:test|src|scripts)\/[\w./\\-]+:\d+:\d+)/);
-    if (m) return m[2];
+    // Cut, and in two steps: a frame is short, and one match for it all took minutes on long lines of slashes.
+    for (const [path] of line.slice(0, 1000).matchAll(/[\w./\\-]+:\d+:\d+/g)) {
+      const m = path.match(/^.*\/((?:test|src|scripts)\/.+)$/);
+      if (m) return m[1];
+    }
   }
   return "";
 }

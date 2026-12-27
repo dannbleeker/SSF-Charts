@@ -497,7 +497,7 @@ function segmentLabelNode(
      * label, which is the same split `columnHasData` makes for totals.
      */
     fraction: pct ? v : whole > 0 ? raw / whole : null,
-    series: s.name,
+    series: printedSeriesName(s),
     category: cfg.data.categories[c],
     fmt,
     // An authored decimals count reaches the value axis through
@@ -615,7 +615,9 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
         fill,
         // The label-content dropdown reaches a dot as it reaches a bar; this
         // printed `formatNumber` whatever it said, like the sideways line did.
-        label: decor.segmentLabels ? pointLabelText(decor, raw!, s.name, cfg.data.categories[c], shape.fmt) : null,
+        label: decor.segmentLabels
+          ? pointLabelText(decor, raw!, printedSeriesName(s), cfg.data.categories[c], shape.fmt)
+          : null,
         fs: d.fs,
         pitch: band.dotPitch,
       },

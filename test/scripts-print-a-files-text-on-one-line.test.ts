@@ -77,8 +77,14 @@ it("triage.mjs prints a prediction on one line", () => {
   expect(r.stdout.split(/\r?\n/).filter((l) => l.startsWith(LINE))).toEqual([]);
 });
 
+it("host-diff.mjs passes over an answer that is none", () => {
+  const answers = [null, { id: "shapes-by-index-vs-items", answer: "x" }];
+  expect(run("host-diff.mjs", { kind: "ssf-charts-host-answers", answers })).toContain("shapes-by-index-vs-items");
+});
+
 it("text nobody can see is written out, and an emoji and a tab are not", () => {
   expect(oneLine("a\u{e0049}\u200b\u2060\ufeff\u00adb")).toBe("a\\udb40\\udc49\\u200b\\u2060\\ufeff\\u00adb");
-  const family = "\u{1f468}\u200d\u{1f469}";
+  expect(oneLine("\u3164\u2800\u034f")).toBe("\\u3164\\u2800\\u034f");
+  const family = "\u2764\ufe0f\u{1f468}\u200d\u{1f469}";
   expect(oneLine(family)).toBe(family);
 });

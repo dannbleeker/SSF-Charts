@@ -71,7 +71,7 @@ export const plain = (text) =>
   text.replace(
     // The controls are the point of the pattern.
     // eslint-disable-next-line no-control-regex
-    /\r(?!\n|$)|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029\u{e0000}-\u{e0fff}]|(?![\u200c\u200d])\p{Cf}/gu,
+    /\r(?!\n|$)|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029\u2800\ufff9-\ufffb\p{Cs}]|(?!\u200c|\u200d|\ufe0e|\ufe0f)\p{DI}/gu,
     (c) => c.replace(/[^]/g, (u) => "\\u" + u.charCodeAt(0).toString(16).padStart(4, "0")),
   );
 

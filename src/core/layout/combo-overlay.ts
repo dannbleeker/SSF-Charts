@@ -24,7 +24,13 @@ import type { LayoutResult } from "./column";
 import type { ComboPlan } from "./combo-base";
 import { lineNumberFormat } from "./combo-axis";
 import { lineMeetsBox } from "./line-labels";
-import { horizontalNameY, legendNamesItAndSomethingIsInTheWay, ownNamePlacer, uprightNameY } from "./combo-names";
+import {
+  stepAsideOfNames,
+  horizontalNameY,
+  legendNamesItAndSomethingIsInTheWay,
+  ownNamePlacer,
+  uprightNameY,
+} from "./combo-names";
 import type { GutterName } from "./column-names";
 import { maxOf, minOf } from "../agg";
 import { FillIndex } from "./combo-fill-index";
@@ -123,7 +129,7 @@ function comboPointText(
     let fmt = lineFmts[li];
     // A Pareto's line is a running share: 99.6% is not "100%" two columns before the last.
     if (cfg.pareto) fmt = { ...fmt, decimals: shareDecimals(v / 100, fmt.decimals === "auto" ? 0 : fmt.decimals) };
-    return pointLabelText(decor, v, lines[li].name, cfg.data.categories[c], fmt) || formatNumber(v, fmt);
+    return pointLabelText(decor, v, printedSeriesName(lines[li]), cfg.data.categories[c], fmt) || formatNumber(v, fmt);
   };
 }
 
@@ -573,6 +579,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
       valign: "middle",
       name: `combo-series-label-${li}`,
     };
+    if (H) stepAsideOfNames(nameNode, nodes, end.x, cfg.width);
     nodes.push(nameNode);
     if (!H) names.book(nameNode, end.y, li);
   };

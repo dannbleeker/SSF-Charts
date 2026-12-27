@@ -237,7 +237,7 @@ function segmentNodes(env: MekkoEnv, col: MekkoColumn, lastSegMid: (number | nul
     const roomAcross = r.h >= fs * 1.25;
     const roomAlong = !H || r.w >= fs * 1.25;
     if (decor.segmentLabels && roomAcross && roomAlong) {
-      const label = segmentText(cfg, decor, fmt, v, totals[c], s.name, data.categories[c]);
+      const label = segmentText(cfg, decor, fmt, v, totals[c], printedSeriesName(s), data.categories[c]);
       if (label && textWidth(label, fs) <= r.w + 2) {
         nodes.push({
           kind: "text",

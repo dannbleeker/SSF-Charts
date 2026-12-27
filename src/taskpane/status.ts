@@ -84,8 +84,9 @@ let shownBusy = false;
 /** How many notes have been written, so a caller can tell that something was said while it ran. */
 let notesWritten = 0;
 export const noteStamp = (): number => notesWritten;
-/** The note showing when it is a settled error, in the source text `dropNote` compares with; else undefined. */
-export const standingError = (): string | undefined => (shownStatus === "err" && !shownBusy ? shownText : undefined);
+/** The note showing when it is a settled error, in the source text `dropNote` compares with; else undefined, as for a standing note with an error added. */
+export const standingError = (): string | undefined =>
+  shownStatus === "err" && !shownBusy && !added ? shownText : undefined;
 let shownStatus: "ok" | "err" | "busy" | "none" = "none";
 
 /** What `loadChartFromSelection` calls its read: the banner makes it in the background and an action makes it to proceed. */
@@ -283,6 +284,8 @@ export function note(
  * landed after the work was done). `sentence` is already in the pane's language, as `stopNote` returns it.
  */
 export function appendToNote(sentence: string, status: "ok" | "err"): void {
+  // Nothing settled is showing: the sentence is the note, with the strip open and the progress bar put away.
+  if (shownBusy || !shownText) return note(sentence, status);
   notesWritten++;
   hostNote.textContent = `${hostNote.textContent ?? ""} ${sentence}`.trim();
   hostNote.className = `hint status-${status}`;

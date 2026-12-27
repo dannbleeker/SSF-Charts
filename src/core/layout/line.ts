@@ -159,7 +159,7 @@ function uprightPointLabel(
       y: Math.max(0, pt.y - fs * 1.65),
       w: 60,
       h: fs * 1.4,
-      text: pointLabelText(decor, v, s.name, p.categories[c], p.fmt),
+      text: pointLabelText(decor, v, printedSeriesName(s), p.categories[c], p.fmt),
       fontSize: fs,
       bold: !!cellColor,
       color: cellColor ?? style.text,
@@ -772,7 +772,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
         // `labelContent` is read here as it is upright: this emitter printed
         // `formatNumber(v)` whatever the pane's "Label content" said, so
         // rotating a chart silently discarded the setting.
-        const text = pointLabelText(decor, v, s.name, data.categories[c], fmt);
+        const text = pointLabelText(decor, v, printedSeriesName(s), data.categories[c], fmt);
         const name = `label-${si}-${c}`;
         pointMarks.set(name, pt.x);
         return {

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
-import { formatDayRange, monthStarts } from "../src/core/format";
+import { formatDay, formatDayRange, monthStarts } from "../src/core/format";
 import type { ChartConfig } from "../src/core/types";
 
 const gantt = (series: [string, (number | null)[]][], workdays = false) =>
@@ -54,5 +54,7 @@ it("a timeline of centuries has round years, in the first century too", () => {
   expect(years(2001, 2031, 10)).toEqual([2010, 2020, 2030]);
   expect(years(50, 300, 50)).toEqual([50, 100, 150, 200, 250, 300]);
   expect(formatDayRange(day(1500), day(1599))).toBe("1 Jan 1500–1 Jan 1599");
+  expect(formatDay(day(1599), true)).toBe("Jan 1599");
+  expect(formatDay(day(2026), true)).toBe("Jan 26");
   expect(formatDayRange(day(2025), day(2026))).toBe("1 Jan 25–1 Jan 26");
 });

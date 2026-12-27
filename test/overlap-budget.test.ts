@@ -398,7 +398,7 @@ const BUDGET: Record<string, number> = {
   "value-axis-title / median-label#": 6,
   // The tail.
   // 33 until a sideways legend started past the axis title: on the smallest frames that costs it a row, and the plot with it.
-  "combo-series-label# / combo-series-label#": 36,
+  "combo-series-label# / combo-series-label#": 25,
   "label# / label#": 2,
   "title / series-label#": 10,
   "title / total#": 8,

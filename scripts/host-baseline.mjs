@@ -1150,7 +1150,9 @@ export const answersAny = (answers) => Object.keys(answers ?? {}).some((id) => O
 export function answersOf(file) {
   const sheet = sheetOf(file);
   if (isHostAnswersKind(sheet?.kind) && Array.isArray(sheet.answers)) {
-    return Object.fromEntries(sheet.answers.map((a) => [a.id, RENAMED_ANSWERS[a.id]?.[a.answer] ?? a.answer]));
+    return Object.fromEntries(
+      sheet.answers.filter(Boolean).map((a) => [a.id, RENAMED_ANSWERS[a.id]?.[a.answer] ?? a.answer]),
+    );
   }
   // A bare map, e.g. the committed baseline.
   if (sheet && typeof sheet === "object" && !Array.isArray(sheet)) return sheet;

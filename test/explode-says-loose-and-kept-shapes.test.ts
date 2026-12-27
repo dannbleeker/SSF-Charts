@@ -84,4 +84,17 @@ describe("Explode", () => {
     expect(said).toMatch(/Exploded to native shapes/);
     expect(said).not.toMatch(/loose|identified/);
   });
+
+  it("a sentence added while nothing settled is showing is the note, on an open strip", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { note, appendToNote, noteIsBusy } = await import("../src/taskpane/status");
+    for (const before of ["", "busy"] as const) {
+      note(before && "Working…", before || "none");
+      appendToNote("A blank slide was left.", "err");
+      expect(noteText()).toBe("A blank slide was left.");
+      expect($("status-strip").hasAttribute("hidden")).toBe(false);
+      expect(noteIsBusy()).toBe(false);
+    }
+  });
 });
