@@ -53,33 +53,11 @@ export async function insertSceneIntoSlide(
   try {
     return await traceAbout(drawKey(), () => insertSceneIntoSlideInner(scene, opts, onPhase));
   } catch (err) {
-    /**
-     * THE OFFER FALLS BACK RATHER THAN FAILING, when the slide it was given
-     * has stopped existing.
-     *
-     * `offerOwnSlide` ships: the pane offers "put it on a slide of its own"
-     * for a big chart, adds a slide, and passes that id here. At 4:3 that
-     * slide is added, listed, listed AGAIN by the index resolution — and is
-     * gone by the next sync of the same context, before one shape is issued.
-     * Round 371 measured it twice; `askWhatTheDeckStillHolds` is what asks.
-     *
-     * What a user got for accepting the offer was `GeneralException` and, on
-     * roughly half of those runs, a dead PowerPoint tab — that scenario sits
-     * at 500 deaths per 1000 runs, the worst number in the suite. What they
-     * get now is the chart, on the slide they were already looking at.
-     *
-     * NOT A REPAIR OF THE HOST BUG, and it must not be read as one. The slide
-     * still vanishes and nobody knows why; this only stops the product dying
-     * of it. The mechanism is open in `docs/BACKLOG.md` — and notably NOT the
-     * documented server-side lost edit, which appears in zero steps of round
-     * 371.
-     *
-     * ONE RETRY, STRUCTURALLY. The retry carries no `slideId`, so `index`
-     * stays -1, so nothing can set the flag again and there is no second pass
-     * to guard against. The EditTarget it returns names the slide actually
-     * drawn on, which is what lets the pane tell the truth about where the
-     * chart went.
-     */
+    // The offer falls back rather than failing when the slide it was given has stopped existing: `offerOwnSlide` adds a slide and
+    // passes its id here, and measured at 4:3 that slide is gone by the next sync of the same context, before one shape is issued
+    // (`askWhatTheDeckStillHolds` asks). The chart then lands on the slide the user was already looking at. This does not repair the
+    // host bug, it stops the product dying of it. One retry only: it carries no `slideId`, so `index` stays -1 and nothing can set the
+    // flag again. The EditTarget it returns names the slide actually drawn on.
     if (!opts.slideId || !(err as { ownSlideVanished?: boolean } | null)?.ownSlideVanished) throw err;
     trace("insert", "the slide added for this chart is gone — drawing on the visible slide instead", {
       slideId: opts.slideId,
@@ -99,138 +77,38 @@ async function insertSceneIntoSlideInner(
   opts: InsertOptions = {},
   onPhase?: (phase: InsertPhase, detail?: string) => void,
 ): Promise<EditTarget | null> {
-  // Stamp what this draw produces, so the chart's next update can diff against
-  // the scene actually on the slide rather than against whatever the stored
-  // config renders to by then. A caller that set its own wins.
+  // Stamp what this draw produces, so the chart's next update can diff against the scene actually on the slide. A caller that set
+  // its own wins.
   opts = { sceneTag: sceneFingerprint(scene), ...opts };
   onPhase?.("context");
-  // Filled inside the run, acted on after it — a chart whose config tag the
-  // drawing context could not write is settled and tagged from a fresh one.
-  // See `settleAndTagChart`: on PowerPoint web this is the difference between
-  // an inserted chart and a re-editable one.
+  // Filled inside the run, acted on after it: a chart whose config tag the drawing context could not write is settled and tagged
+  // from a fresh context (`settleAndTagChart`).
   const untagged: { key: string; slideId: string; tagData: string; shapeId?: string }[] = [];
   // Charts whose config add the drawing context accepted and only its readback failed: not refused (see `afterSettle`).
   const unconfirmed = new Set<string>();
   const inserted = await ppRun(async (context) => {
-    // Held for the whole draw, and that is a KNOWN, UNFIXED risk when the
-    // caller names a freshly-added slide.
+    // `getSlide` below re-acquires the slide on every call once the index resolves; without one it returns the single handle taken
+    // below. A per-batch handle on that held path was tried and reverted: `groupAndTagAll` re-reads the slide's shape collection
+    // through this same thunk one sync before it groups, and a shape proxy carries its parent's path, so a fresh handle per batch
+    // orphaned every re-read member (measured on a 40-shape chart: ungrouped, no CHART_PARTS_TAG, and the next edit left 39 old shapes
+    // under the new chart, 41 becoming 79).
     //
-    // A per-batch thunk was tried here and reverted, because on this path it is
-    // worse than what it fixes. `groupAndTagAll` re-reads the slide's shape
-    // collection through this same thunk one sync before it groups, and a shape
-    // proxy carries its parent's object path — so handing out a fresh handle
-    // per batch makes every re-read member an orphan by grouping time. Measured
-    // on a 40-shape chart inserted onto a freshly-added slide: the chart landed
-    // ungrouped with no CHART_PARTS_TAG, and the next edit left the old chart's
-    // 39 shapes orphaned under the new one — 41 shapes became 79. Nothing in
-    // the suite asserts grouping or parts on this path, which is how 2016 tests
-    // passed over it.
+    // A new slide's id is not durable until the slide settles: the add-time id (`4123571114#123571113`) becomes another one
+    // (`256#2587447327`), and passing it fails silently, because `getItem` returns a proxy synchronously and the GeneralException
+    // arrives at this draw's first sync. So `addSlideForChart` goes through `addSlides`, which returns only after a FRESH context
+    // confirmed the deck grew, and diffs `slideIds()`.
     //
-    // WHAT THIS COMMENT SAID FOR THREE WEEKS WAS WRONG, and the correction is
-    // the reason the slow-insert offer works at all.
-    //
-    // It said: `shape-add-fresh-getitem-slide` answers `threw` on this host, so
-    // a freshly-added slide "does not work, by any route", and no caller passes
-    // one. Both halves are now false. `addSlideForChart` passes exactly such an
-    // id on every accepted slow-insert offer, and the probe answers `yes`.
-    //
-    // The archive says when it changed and why. Over 269 rounds the answer was
-    // `threw` 227 times and `yes` 41. The boundary is 77f9ca4, OUR commit, which
-    // stopped the probe holding the id `slides.add()` hands back and made it
-    // re-read the slide's id positionally after the add settled. The two are
-    // different id spaces, not near-misses: `4123571114#123571113` at add time,
-    // `256#2587447327` a moment later for the same slide. The old answer was
-    // never a fact about `getItem`; it was a fact about a stale id.
-    //
-    // **"EVERY `threw` IS ROUND 253 OR EARLIER" WAS FALSE THE DAY IT WAS
-    // WRITTEN — corrected 2026-09-10.** Not stale, wrong: it entered at
-    // `f769521` on 2026-08-29, and rounds **263 and 280** had already answered
-    // `threw` by then, inside the same 269 files the sentence counts over. A
-    // first draft of this correction said "was true when written and is false
-    // now", which is decay-framing applied to an error and is the more
-    // comfortable of the two readings. It is not the true one.
-    //
-    // Counted over all 429 round files: pre-254 is `threw` 225 / `yes` 4;
-    // post-254 is `yes` 159, **`threw` 34**, silent 3, no-scratch 4. The latest
-    // `threw` is **round 453, the newest file in the archive**. So the boundary
-    // is a strong shift, not a wall, and this paragraph is the argument the
-    // slow-insert offer rests on — which makes the difference load-bearing
-    // rather than cosmetic. (The retained "227 + 41" above omits 1 `silent`.)
-    //
-    // WHAT SURVIVES THE CORRECTION, and it is the part that matters: the RULE
-    // below is not damaged, because `addSlideForChart` does not take the route
-    // the probe takes. The probe asks on a scratch slide it has just bought.
-    //
-    // BUT NOT FOR THE REASON THE PARAGRAPH BELOW GIVES, and a first draft of
-    // this correction repeated that reason instead of checking it. It says
-    // `addSlideForChart` "reads the id off a positional handle". It does not:
-    // it DISCARDS the positional thunk and recovers the id by diffing
-    // `slideIds()` across the add, in its own context — its docstring says so in
-    // capitals, "DIFFED RATHER THAN RE-READ POSITIONALLY, because the position
-    // is not knowable from here". The conclusion is if anything stronger that
-    // way, since both sides of the diff are in the id space `getItem` accepts,
-    // but the stated mechanism was not the code.
-    //
-    // The 34 are consistent with a slide that had not settled when it was asked.
-    // **That is a reconstruction, not a measurement** — nobody has stratified
-    // those 34 by settle state — so treat the rule as supported by
-    // `addSlideForChart`'s deck diff and by the offer working in production, NOT
-    // by the sentence above it.
-    //
-    // So the rule is: **a new slide's id is not durable until the slide
-    // settles, and is durable afterwards.** `addSlideForChart` is built on that
-    // and nothing else — it goes through `addSlides`, which does not return
-    // until a FRESH context has confirmed the deck grew, then reads the id off
-    // a positional handle. Any future caller that wants a fresh slide must do
-    // the same; passing the add-time id is what fails, and it fails silently,
-    // because `getItem` returns a proxy synchronously and the GeneralException
-    // does not arrive until this draw's first sync.
-    //
-    // The hold below stays for the reason in the paragraph above it — the
-    // per-batch thunk orphans grouping — not for this one.
-    /**
-     * A NAMED SLIDE IS TARGETED BY INDEX, AND THE ARCHIVE SAID SO FOR 342 ROUNDS.
-     *
-     * Two probes exist to answer exactly this, and `shape-add-positional-slide-proxy`
-     * states the conclusion in its own comment: "If by-index works where by-id
-     * does not, the id is what this host will not take, and every write path
-     * that names a freshly-added slide by id needs an index instead."
-     *
-     * It does, and we were the write path. Paired over the 318 rounds where
-     * both probes answered cleanly:
-     *
-     *     by-id THREW while by-index WORKED   198   (62%)
-     *     both worked                         104
-     *     both threw                           13
-     *     by-index threw while by-id worked     3   (0.9%)
-     *
-     * A 66:1 ratio. And `shape-add-held-slide-proxy-again` — a proxy re-used
-     * across syncs, which is precisely what the hold below does — THREW in 313
-     * of 342. So the old path did both of the things this host refuses: named a
-     * fresh slide by id, then held that one proxy for every batch of the draw.
-     *
-     * WHAT IT COST: `offerOwnSlide` ships. A user accepting "put it on a slide
-     * of its own" got GeneralException at `SlideCollection.getItem` on the
-     * FIRST batch — an error and an empty slide. Four attempts to VALIDATE the
-     * id were each ruled out by a real round; none of them asked whether we
-     * should be using one.
-     *
-     * The listing is where the id resolves. `getItem` refuses it and
-     * `items.findIndex` finds it, which is the same route the probe takes.
-     * Costs one sync on a path the user explicitly asked for.
-     *
-     * The thunk RE-ACQUIRES on every call rather than closing over a proxy,
-     * which is what `renderShapesChunked` asks of a thunk in the first place.
-     */
+    // A named slide is targeted by index: where both probes answered cleanly, by-id threw while by-index worked in 198 of 318 rounds
+    // (by-index threw while by-id worked in 3), and a proxy re-used across syncs threw in 313 of 342. Passing the id made an accepted
+    // `offerOwnSlide` fail with GeneralException at `SlideCollection.getItem` on the first batch. The listing is where the id resolves
+    // (`getItem` refuses it, `items.findIndex` finds it), at the cost of one sync on a path the user asked for. The thunk
+    // re-acquires on every call rather than closing over a proxy, which is what `renderShapesChunked` asks of a thunk.
     let index = -1;
-    // The deck ANSWERED, every id in the answer was readable, and the id is not
-    // among them: the slide is not in the deck. Not the same as `index === -1`,
-    // which is also what an unanswered listing or one with unreadable ids
-    // leaves — see where it is used. (`slideIds` holds its listings to the same
-    // bar for the same reason: an id nobody could read is not an absent one.)
+    // The deck ANSWERED, every id in the answer was readable, and the id is not among them: the slide is not in the deck. Not the same
+    // as `index === -1`, which an unanswered listing or one with unreadable ids leaves too.
     let notInTheDeck = false;
     if (opts.slideId) {
-      // A slide the add reported is waited for: the deck's listing lags the add (live 2026-12-23, trace i1).
+      // A slide the add reported is waited for: the deck's listing lags the add.
       const listed = await listUntilHeld(context, opts.slideId);
       ({ index, notInTheDeck } = listed);
       trace("insert", "resolved the target slide to an index", { slideId: opts.slideId, index });
@@ -242,31 +120,12 @@ async function insertSceneIntoSlideInner(
         noteChartWentToTheSelectedSlide(opts.slideId);
       }
     }
-    /**
-     * BOTH come from the index once it resolves, and the first draft got this
-     * half wrong in a way the suite caught in one run.
-     *
-     * It passed `undefined` here, so `getTargetSlide` fell through to the
-     * SELECTED slide: the thunk drew on the right slide while `slide.load("id")`
-     * read the id of whichever slide the user happened to be looking at, and
-     * THAT id went out on the `EditTarget`. The next update then hunted the
-     * chart on the wrong slide. `edits a chart on a slide added in this
-     * session` failed on precisely that.
-     *
-     * The thunk still RE-ACQUIRES on every call — the half that fixes the held
-     * proxy — while this single handle exists only to carry the id out.
-     */
-    // AN ID THE LISTING DID NOT HOLD IS NOT HANDED TO `getTargetSlide`, whose
-    // `getItem` returns a proxy on the real host and refuses a dead id at the
-    // FIRST SYNC THAT USES IT — inside `renderShapesChunked`, long after the
-    // fallback it was relied on for could have fired. The insert then threw (the
-    // outer recovery cannot help: `reading` is only taken for `index >= 0`) where
-    // `InsertOptions.slideId` promises the selected slide. Only the test fake
-    // throws at the call, which is how the suite saw the fallback work. So when
-    // the deck has just said the slide is absent, no id is passed and the
-    // selected slide is the target. A listing that did NOT answer still gets the
-    // id: there the slide may well be there, and the draw's own error is the
-    // honest outcome if it is not.
+    // Both come from the index once it resolves: with `undefined` here the id read would be the SELECTED slide's and go out on the
+    // `EditTarget`. The thunk re-acquires on every call; this single handle exists only to carry the id out.
+    // An id the listing did not hold is not handed to `getTargetSlide`: on the real host its `getItem` returns a proxy and a dead id
+    // is refused at the first sync that uses it, inside `renderShapesChunked`, where nothing falls back to the selected slide as
+    // `InsertOptions.slideId` promises. So when the deck has just said the slide is absent, no id is passed. A listing that did not
+    // answer still gets the id: the slide may well be there, and the draw's own error is the honest outcome if it is not.
     const slide =
       index >= 0
         ? context.presentation.slides.getItemAt(index)
@@ -274,9 +133,7 @@ async function insertSceneIntoSlideInner(
     slide.load("id");
     const getSlide: SlideThunk = index >= 0 ? () => context.presentation.slides.getItemAt(index) : () => slide;
     onPhase?.("queue", `${scene.nodes.length} nodes`);
-    // Committed in batches: the whole scene in one sync is what a live canvas
-    // will not take. Each batch reports, so progress here is measured, not
-    // guessed — see renderShapesChunked.
+    // Committed in batches: the whole scene in one sync is what a live canvas will not take (see renderShapesChunked).
     let created: Awaited<ReturnType<typeof renderShapesChunked>>;
     // Filled as the shapes are queued; only the batches that committed have an id.
     const drawn: PowerPoint.Shape[] = [];
@@ -295,46 +152,14 @@ async function insertSceneIntoSlideInner(
         ),
       );
     } catch (err) {
-      // Round 370's question, asked at the moment it matters. Costs nothing
-      // unless the draw has already failed. See `askWhatTheDeckStillHolds`.
+      // Asked at the moment it matters; free unless the draw already failed.
       const reading = index >= 0 ? await askWhatTheDeckStillHolds(opts.slideId, index) : "unreadable";
-      /**
-       * THE SLIDE IS GONE, SO THIS IS RECOVERABLE — and the caller is told by a
-       * flag on the error rather than here, because retrying inside this
-       * `ppRun` would nest a context inside a failed one.
-       *
-       * `gone` IS THE WHOLE GUARD, and the version shipped in `2414ceb` had a
-       * second one that was both broken and unnecessary. It required that
-       * nothing had been committed, counted from the `onBatch` callback — whose
-       * first argument is named `sending` and is reported BEFORE the sync, by
-       * deliberate design ("the sync is where a bad host stops answering, so
-       * this is the number that has to be on screen WHILE we wait"). On the
-       * host that number was 10 before the first batch failed, so the guard
-       * never held and THE FALLBACK NEVER FIRED. Round 372 is the receipt: the
-       * discriminator reads "gone" twice and there is not one fallback line in
-       * its trace. The unit tests passed because the fake fails earlier —
-       * synchronously, at `getSlide()`, before a shape is queued — so it
-       * reported 0 where the host reports 10. A fake that cannot fail the way
-       * the real thing fails, again.
-       *
-       * Switching it to the `sink` would have repeated the mistake: `sink` IS
-       * the accumulator (`const created = sink ?? []`) and fills at QUEUE time,
-       * not on commit.
-       *
-       * And no such guard is needed. It was there to prevent a double-draw —
-       * re-running a scene whose first batches had already landed. But shapes
-       * live on a slide, and this branch is only reached when that slide is
-       * GONE: whatever had landed went with it. There is nothing left to draw
-       * twice. The double-draw risk exists only while the slide SURVIVES, which
-       * is exactly what `reading !== "gone"` already excludes.
-       *
-       * ONLY IF "GONE" MEANS THE SLIDE IS MISSING. It once meant "the index is
-       * past the end of the deck", and a slide that survived an earlier slide's
-       * deletion satisfied that while still holding its committed batches — the
-       * premise above was false for it and the chart was drawn twice. The
-       * classifier now asks the listing for the id first; see
-       * `askWhatTheDeckStillHolds`.
-       */
+      // The slide is gone, so this is recoverable. The caller is told by a flag on the error, because retrying inside this `ppRun`
+      // would nest a context inside a failed one.
+      // `reading === "gone"` is the whole guard. A "nothing committed yet" test counted from `onBatch` never held, because `sending` is
+      // reported BEFORE the sync (it read 10 before the first batch failed) and `sink` fills at queue time; the fake failed earlier,
+      // at `getSlide()`, and hid that. None is needed: a double draw is possible only while the slide survives, which "gone" excludes,
+      // and "gone" means the listing lacks the id (`askWhatTheDeckStillHolds`), not that the index ran past the end.
       trace("insert", "the draw failed — deciding whether it can be re-run", {
         reading,
         recoverable: reading === "gone",
@@ -362,9 +187,8 @@ async function insertSceneIntoSlideInner(
           getSlide,
           created,
           opts: { ...opts, altText: scene.desc, altTitle: scene.title },
-          // Any chart that will be GROUPED, not just one that crossed a sync
-          // boundary — this host refuses a creation proxy for addGroup whatever
-          // its age. See `needsPreGroupRefresh`.
+          // Any chart that will be GROUPED, not only one that crossed a sync boundary: this host refuses a creation proxy for
+          // addGroup whatever its age (see `needsPreGroupRefresh`).
           refreshShapes: needsPreGroupRefresh(created, opts),
         },
       ]),
@@ -375,47 +199,17 @@ async function insertSceneIntoSlideInner(
       drawnIds: created.flatMap((sh) => loadedValue(() => sh.id) ?? []),
     });
     onPhase?.("done");
-    // Hand back an edit target, so a caller that inserted as a RECOVERY (see
-    // updateChartResilient) can keep the chart editable instead of telling the
-    // user to go and find it.
-    //
-    // Null only when there is no id at all. It used to be null whenever the
-    // host would not TAG the chart too — the comment here said so — and that
-    // stopped being true when the `unresolved` re-read was added to
-    // `groupAndTagAll`: an untagged chart now comes back with a perfectly good
-    // shape id. Which left the caller no way to tell a re-editable chart from
-    // one carrying no config, so it printed "Done." over both. `lost` is that
-    // difference, carried rather than discarded.
+    // Hand back an edit target, so a caller that inserted as a RECOVERY (see updateChartResilient) can keep the chart editable.
+    // Null only when there is no id at all; `lost` says whether the chart carries its config, so the caller can tell a re-editable
+    // chart from one without.
     const t = tagged?.target;
-    // The slide's own id, which the load at the top asked for. A host that did
-    // not answer leaves nothing to re-open — the same answer as an untagged
-    // chart, and better than an EditTarget naming a slide we cannot name.
+    // The slide's own id, which the load at the top asked for; a host that did not answer leaves nothing to re-open.
     const slideId = loadedValue(() => slide.id);
     if (!t || typeof slideId !== "string") {
-      // SAY WHICH CHART FELL OUT OF THE SETTLE QUEUE, AND WHY.
-      //
-      // A chart that reaches here is never pushed to `untagged`, so the settle
-      // pass never sees it. Across 180 archived rounds, **25 rounds carry a
-      // `tagging failed` line and no `settle pass:` line at all** — 27 charts
-      // that failed tagging and got no repair attempt, and 26 of those rounds
-      // still reported `scenario passed`. The silence is the whole problem:
-      // `settleUntaggedCharts` traces unconditionally once it has anything to
-      // do, so no line means nothing was queued, which is indistinguishable
-      // from a settle that ran and failed.
-      //
-      // NOT REORDERED, and that was the tempting fix. The push needs BOTH
-      // `t.id` and `slideId` — a settle re-opens the slide to find the shape —
-      // so a chart missing either cannot be queued at all. The early return is
-      // right; its silence was not.
-      //
-      // Which of the two is missing decides whether anything could be done:
-      // no `t` is a chart with no identity, and there is nothing to settle; a
-      // good `t` with an unreadable slide id is a chart we can name but not
-      // place, which a deck-wide search could in principle still reach. The
-      // archive cannot say which of those the 27 were, because nothing
-      // recorded it. Now it does.
-      // Null cannot say whether the chart on the slide carries its config, so the slide is asked and the
-      // pane reads the answer. See `unnamed-insert.ts`.
+      // Said, so a silent skip is distinguishable from a settle that ran and failed: a chart that reaches here is never pushed to
+      // `untagged`, because the push needs BOTH `t.id` and `slideId` (a settle re-opens the slide to find the shape). No `t` is a chart
+      // with no identity; a good `t` with an unreadable slide id is one we can name but not place. Null cannot say whether the chart on
+      // the slide carries its config, so the slide is asked and the pane reads the answer (`unnamed-insert.ts`).
       await explainUnnamedInsert({ target: t, slideId, tagged: tagged?.tagged, opts, before, drawn: created.length });
       // The shapes no group held are on the slide whether or not an id came back: said with the picture's leftover, from the same place.
       noteUnnamedInsertLeft({ ...pictureLeftOf(drawn, before), ...looseLeftOf(tagged) });
@@ -423,11 +217,8 @@ async function insertSceneIntoSlideInner(
     }
     if (!tagged?.tagged && opts.tagData) untagged.push({ key: t.id, slideId, tagData: opts.tagData, shapeId: t.id });
     if (!tagged?.tagged && tagged?.tagUnconfirmed) unconfirmed.add(t.id);
-    // AN ID THIS HOST HAS AGREED TO NAME — see `namedShape`.
-    //
-    // Recorded only when the tag WROTE, because that is the evidence: the tag
-    // went onto this shape through this id and the host accepted it. A chart
-    // that lost its config proves nothing about whether its id is honoured.
+    // An id this host has agreed to name (`namedShape`): recorded only when the tag WROTE, since that is the evidence the host
+    // accepted a write through this id.
     if (tagged?.tagged) rememberNamedShape(slideId, t.id);
     return {
       slideId,
@@ -469,11 +260,8 @@ async function settleInsertedChart(
   const blind = new Set<string>();
   const unanswered = new Set<string>();
   const settled = (await settleUntaggedCharts(untagged, blind, nonces, unanswered)).size;
-  // A chart that is re-editable again must not still be reported as lost —
-  // `lost: "no-config"` is what makes the pane tell the user their chart cannot
-  // be re-opened. Decided from the settle's own committed sync, not from a
-  // second readback: `settleAndTagChart` returns true only after its write
-  // landed, which is the same bar `taggedOk` uses inside the drawing context.
+  // A chart that is re-editable again must not still be reported lost (`lost: "no-config"` makes the pane say the chart cannot be
+  // re-opened). Decided from the settle's own committed sync, the same bar `taggedOk` uses inside the drawing context.
   if (inserted?.lost === "no-config" && settled > 0) {
     const { lost: _lost, ...reEditable } = inserted;
     // The settle wrote the config alone; the parts list rode the tag sync that was refused.
@@ -498,23 +286,10 @@ async function settleInsertedChart(
 /**
  * Add one blank slide for a chart to go on, and name it. `null` if it did not.
  *
- * For the slow-insert offer: adding to a loaded slide costs about 24s where a
- * new slide costs about 0.75s, so the pane offers to move the chart rather than
- * make the user wait. That offer is only honest if the slide it promises
- * actually arrives.
- *
- * THROUGH `addSlides`, NOT AROUND IT, and that is the whole reason this exists
- * as a function rather than a `slides.add()` at the call site. This host DROPS
- * add() calls: `addSlides` retries `MAX_ADD_RETRY_ROUNDS` times, re-reads the
- * count from a fresh context, and returns thunks only for slides that really
- * landed — plus it books the shortfall into `lastAddsLost` so a lost slide is
- * counted rather than merely absent. A hand-rolled add here would silently put
- * a chart nowhere and report success, which is worse than the slow insert it
- * was trying to avoid.
- *
- * `null` on every failure — a dropped add, a slide that will not name itself, a
- * throw — because the caller's fallback is to insert where the user originally
- * asked. Losing the offer is a nuisance; losing the chart is not acceptable.
+ * For the slow-insert offer: measured, adding to a loaded slide costs about 24s where a new slide costs about 0.75s. The add goes
+ * THROUGH `addSlides`, not around it: this host drops add() calls, and `addSlides` retries, re-reads the count from a fresh context,
+ * returns thunks only for slides that landed and books the shortfall into `lastAddsLost`. `null` on every failure, because the
+ * caller's fallback is to insert where the user originally asked: losing the offer is a nuisance, losing the chart is not.
  * `addSlideForChartOutcome` says besides whether a slide may be in the deck all the same.
  */
 export async function addSlideForChart(): Promise<string | null> {
@@ -539,79 +314,25 @@ export async function addSlideForChartOutcome(): Promise<SlideForChart> {
     mayHaveAdded: slideId === null && (!!added || progress.committed),
   });
   try {
-    /**
-     * BEFORE the add, deliberately: a deck we cannot list is a deck whose new
-     * slide we could not name afterwards, and adding one anyway would leave a
-     * blank slide nobody asked for behind.
-     *
-     * RETRIED ONCE, because this read is now on the critical path and a single
-     * failed sync is a bad moment rather than a refusal — `addSlides` has
-     * recovered exactly that inside the add since it was written, and moving a
-     * read in front of it must not quietly make the whole offer less tolerant
-     * than it was. One retry, no new machinery; a host that refuses twice is
-     * making a statement.
-     */
+    // BEFORE the add, deliberately: a deck we cannot list is one whose new slide we could not name afterwards, and adding one anyway
+    // would leave a blank slide behind. Retried once: this read is on the critical path, and one failed sync is a bad moment, not a
+    // refusal.
     const listOnce = async (): Promise<string[] | undefined> => {
-      // CAUGHT, not just null-coalesced. `slideIds` does not swallow a failed
-      // sync — it throws — so `(await slideIds()) ?? (await slideIds())` never
-      // reaches its second call and the retry above was decorative. Caught by a
-      // test that had been passing for the wrong reason before this line.
+      // CAUGHT: `slideIds` throws on a failed sync, so `a ?? b` would never reach its second call.
       try {
         return await slideIds();
       } catch {
         return undefined;
       }
     };
-    /**
-     * THE ID IS READ FROM A FRESH CONTEXT, BY DIFFING THE DECK — and the version
-     * before this one returned an id no caller could use.
-     *
-     * It took a positional thunk (correct) and then read `.id` off it INSIDE the
-     * same `ppRun` that issued the add, after one sync. That returns the
-     * ADD-TIME id, and the rule this file states 350 lines above `getTargetSlide`
-     * is exactly that a new slide's id is not durable until the slide settles.
-     * The two spaces are not near-misses: `4123571152#123571113` at add time
-     * against `256#2587447327` once settled.
-     *
-     * WHAT IT COST. Every caller passing that id into `insertSceneIntoSlide`
-     * fails on its FIRST batch with `GeneralException` at
-     * `SlideCollection.getItem`, and the crash records carry the statement
-     * verbatim: `var slide = slides.getItem("4123571152#123571113");` while the
-     * same rounds list deck ids as `256#109857222`. `stop a run mid-draw` has
-     * failed on all six builds since it began using an added slide, and
-     * `a big chart on a slide of its own` — written to isolate this, with no
-     * stop involved — failed the same way on its first run.
-     *
-     * AND IT IS NOT ONLY THE HARNESS. `offerOwnSlide` ships: when a user accepts
-     * "put it on a slide of its own", `insert-new-chart.ts` passes this id straight into the
-     * same call. They get an error and an empty slide.
-     *
-     * DIFFED RATHER THAN RE-READ POSITIONALLY, because the position is not
-     * knowable from here — `addSlides` does not say where it landed, and
-     * assuming "the last one" would be a guess about a host that has been seen
-     * to append elsewhere. Both listings go through `slideIds`, which runs in
-     * its own context, so both sides of the diff are in the id space `getItem`
-     * accepts. Two extra deck reads per add, on a path that already costs a
-     * slide add and a settle.
-     *
-     * REFUSES RATHER THAN GUESSES when it has to: a deck that will not list
-     * before the add (nothing is added at all, so no orphan is left), one that
-     * will not list after even on a second ask, and a diff whose newest slides
-     * cannot be proved new. Null is what the caller already handles — `insert-new-chart.ts`
-     * says "Could not add a slide — inserting here instead."
-     *
-     * A DIFF THAT IS NOT EXACTLY ONE SLIDE USED TO BE A REFUSAL, FULL STOP, and
-     * the slides it refused to name stayed in the deck. This host does both
-     * things it can produce here: ONE `add()` lands TWO slides (every
-     * `scratch slide landed but could not be named` event in the archive has
-     * `after - before === 2`), and appending renumbers an existing slide so the
-     * diff names two ids for a deck that grew by one. `addSlides` hands out a
-     * thunk for the first and says `added`; this then returned null, and the
-     * user who had accepted "put it on a slide of its own" got two blank slides
-     * at the end of the deck, a message saying no slide could be added, and the
-     * slow insert the offer exists to spare them. `claimAppendedSlide` owns what
-     * happens instead.
-     */
+    // The id is read from a fresh context by DIFFING the deck, not off the positional thunk inside the add's own `ppRun`: that
+    // returns the add-time id, which is not durable until the slide settles (measured: `4123571152#123571113` against
+    // `256#2587447327`, and passing it to `insertSceneIntoSlide` failed on the first batch with GeneralException at
+    // `SlideCollection.getItem`). Diffed rather than read positionally because the position is not knowable from here and this host
+    // has been seen to append elsewhere. Both listings go through `slideIds`, in its own context, so both sides are in the id space
+    // `getItem` accepts. It refuses rather than guesses: a deck that will not list before the add (nothing is added then), one that
+    // will not list after a second ask, and a diff whose newest slides cannot be proved new. A diff that is not exactly one slide
+    // goes to `claimAppendedSlide`.
     const before = (await listOnce()) ?? (await listOnce());
     if (!before) return gave(null);
     const known = new Set(before);
@@ -620,42 +341,14 @@ export async function addSlideForChartOutcome(): Promise<SlideForChart> {
       return thunks.length > 0;
     });
     if (!added) return gave(null);
-    /**
-     * THE ID IS REPORTED, NOT TESTED, AND THE CALLER RESOLVES IT TO AN INDEX.
-     *
-     * This comment used to open "THE ID IS TESTED, NOT TRUSTED, AND THAT IS THE
-     * WHOLE FIX" and went on to describe a `getItemOrNullObject` probe, a
-     * re-listing loop and a retry budget. `6438dd1` removed all of it and left
-     * the prose, which is worse than no comment: it told a reader the returned
-     * id had been validated. It has not been. What follows is one listing, one
-     * diff, and the single fresh id.
-     *
-     * The probe was removed because it asked an EASIER question than its
-     * caller. Four such fixes were tried and each was ruled out by a real
-     * round: a fresh-context listing, a `getItemOrNullObject` probe, a
-     * `getItem`+`load("id")` probe and a `getItem`+`shapes.getCount()` probe.
-     * A probe that resolves proves the host will answer about the slide, not
-     * that it will accept a hundred shapes onto it.
-     *
-     * So the id is returned as-is and `insertSceneIntoSlide` turns it into an
-     * INDEX against the deck listing, because the id CHANGES:
-     * `4123571153#123571113` at add time and `256#2587447327` once settled are
-     * one slide under two names. That is what round 369 verified at 16:9 —
-     * 103 of 103 shapes onto a slide added seconds earlier.
-     *
-     * AND IT IS NOT ENOUGH AT 4:3. Round 370: the add reports `landed=1`, the
-     * listing puts the slide at index 7 of 8, `getItemAt(7)` throws
-     * `GeneralException`, and the next scenario sees a deck of 7. Either the
-     * slide did not persist or the host will not hand it over yet — the
-     * evidence fits both, and nothing here can tell them apart. See
-     * `docs/BACKLOG.md`, "The by-index fix works at 16:9 and cannot work at
-     * 4:3", for the one measurement that would.
-     *
-     * A null here is handled: `insert-new-chart.ts` falls back to the slide the user was on.
-     */
-    // ASKED TWICE, like the listing before the add and for the same reason: a
-    // single failed sync here is a bad moment, and the cost of treating it as a
-    // refusal is not "no id" but a slide the add has already put in the deck.
+    // The id is reported, not tested, and the caller resolves it to an INDEX: the id changes (`4123571153#123571113` at add time,
+    // `256#2587447327` once settled, one slide under two names), and a probe that resolves only proves the host will answer about the
+    // slide, not that it will accept a hundred shapes onto it. That worked at 16:9 (103 of 103 shapes onto a slide added seconds
+    // earlier). At 4:3 the add reported landed=1 and the listing put the slide at index 7 of 8, yet `getItemAt(7)` threw
+    // GeneralException and the next scenario saw a deck of 7: either the slide did not persist or the host will not hand it over yet,
+    // and nothing here can tell which. A null return is handled: `insert-new-chart.ts` falls back to the slide the user was on.
+    // Asked twice, like the listing before the add: a single failed sync is a bad moment, and treating it as a refusal would leave
+    // a slide the add already put in the deck.
     const after = (await listOnce()) ?? (await listOnce());
     if (!after) {
       trace("host", "a slide was added for a chart but the deck would not list afterwards", {
@@ -672,49 +365,28 @@ export async function addSlideForChartOutcome(): Promise<SlideForChart> {
 }
 
 /**
- * The slide `addSlideForChart` hands back when the id diff names more than one
- * new id — and the cleanup that goes with claiming it.
+ * The slide `addSlideForChart` hands back when the id diff names more than one new id, and the cleanup that goes with claiming it.
+ * Two host behaviours put more than one id in the diff, and they need opposite handling of what is left over:
  *
- * Two host behaviours put more than one id in the diff, and they need opposite
- * handling of what is left over:
+ *   the deck grew by ONE, two ids are new   appending renumbered an existing slide: one slide landed, nothing to take back
+ *   the deck grew by TWO or more            one `add()` landed several slides (measured: every `scratch slide landed but could not
+ *                                           be named` event had `after - before === 2`): all but the one we use are taken back
+ *                                           out, each one a fresh read has shown to hold no shapes
  *
- *   the deck grew by ONE, two ids are new   appending renumbered an existing
- *                                           slide. One slide landed; nothing to
- *                                           take back.
- *   the deck grew by TWO or more            one `add()` landed several slides.
- *                                           All but the one we use are taken back
- *                                           out — each one a FRESH READ has shown
- *                                           to hold no shapes, and no other.
+ * `slides.add()` APPENDS, so the slides the add made are the last `grew` of the deck, and every one of those ids must be absent from
+ * the listing taken before the add. A tail holding a slide the deck already had means the add did not land where an add lands: this
+ * refuses, names nothing and deletes nothing, since a user's slide removed is worse than a blank one left behind (`addScratchSlide`
+ * makes the same claim on the same evidence).
  *
- * `slides.add()` APPENDS, so the slides the add made are the last `grew` of the
- * deck. That is the whole basis, and it is checked rather than assumed: every
- * one of those trailing ids must be absent from the listing taken before the
- * add. A tail that contains a slide the deck already held means the add did not
- * land where an add lands, and this refuses — it names nothing and deletes
- * nothing, because the only thing worse than a blank slide left behind is a
- * slide of the user's removed. `addScratchSlide` makes the same claim on the
- * same evidence (`test/host-probe.test.ts` arms `addsAtFront` and
- * `renumbersOnAdd` together to prove the freshness half).
+ * Absence from the listing proves the slide is new to the listing, not that the add made it: a co-author's slide, or the user
+ * duplicating the last slide mid-add, lands BEFORE the appended one and passes both tests. A slide the add made is BLANK, so blank is
+ * the extra test, asked of the deck now: an extra whose shape count does not read back as zero is left where it is and traced. That
+ * also leaves a blank behind on a deck with no blank layout, where the add inherits placeholders; a blank slide in a finished deck
+ * is the cheaper mistake.
  *
- * "ABSENT FROM THE LISTING" PROVES THE SLIDE IS NEW TO THE LISTING, NOT THAT THE
- * ADD MADE IT, and this deleted on the first alone. A slide that appears between
- * the two listings — a co-author's, or the user duplicating the last slide while
- * the offer is mid-add — lands BEFORE the appended one and satisfies both tests,
- * so it was deleted with whatever it held (25 shapes, in the reproduction) and
- * the chart went on the slide behind it. Before `54bde3b` a diff that was not
- * exactly one slide deleted nothing. A slide the add made is BLANK — it is built
- * on the blank layout — so blank is the extra test, asked of the deck now rather
- * than assumed: an extra whose shape count does not read back as zero (it holds
- * shapes, or the host would not say) is left where it is and traced. That also
- * leaves a blank behind on a deck with no blank layout, where the add inherits
- * placeholders; a blank slide in a finished deck is the cheaper mistake.
- *
- * The FIRST blank one of the new slides is the one used: the add was made at the end, so ours is at the position it was made at, and a
- * slide someone appends just after is theirs (and is never claimed or deleted when it holds something). The others go through
- * `deleteSlideById`, which re-reads the deck and matches the id before it
- * deletes by position. When one will not go the chart is still put on its own
- * slide — what the user asked for — and the leftover is traced, because a
- * silent blank slide in a finished deck is the defect this repairs.
+ * The FIRST blank new slide is the one used: the add was made at the end, so ours is first, and one someone appends just after is
+ * theirs. The others go through `deleteSlideById`, which re-reads the deck and matches the id before it deletes by position. When one
+ * will not go the chart is still put on its own slide, and the leftover is traced.
  */
 async function claimAppendedSlide(before: string[], after: string[]): Promise<string | null> {
   const known = new Set(before);
@@ -759,9 +431,8 @@ async function claimAppendedSlide(before: string[], after: string[]): Promise<st
     }
     if (!(await deleteSlideById(id))) stuck.push(id);
   }
-  // A different line from `addScratchSlide`'s "claimed the appended slide
-  // though the id list churned": `poolIdChurn` counts that one, and these are a
-  // different population (a slide for a chart, not a probe's scratch).
+  // A different line from `addScratchSlide`'s "claimed the appended slide though the id list churned": this one is a slide for a
+  // chart, not a probe's scratch.
   trace("host", "claimed the appended slide for a chart though the id diff named several", {
     before: before.length,
     after: after.length,
@@ -774,11 +445,9 @@ async function claimAppendedSlide(before: string[], after: string[]): Promise<st
 }
 
 /**
- * Append one agenda slide per chapter, each highlighting its own chapter
- * (think-cell's agenda). Slides land at the END of the deck: PowerPointApi's
- * slides.add has no insert-at-position (AddSlideOptions.index is preview-only),
- * and repositioning needs Slide.index (1.8) — so for now they stay appended, the
- * same as the demo deck. Requires PowerPointApi 1.3 (slides.add).
+ * Append one agenda slide per chapter, each highlighting its own chapter (think-cell's agenda). Slides land at the END of the deck:
+ * slides.add has no insert-at-position (AddSlideOptions.index is preview-only) and repositioning needs Slide.index (1.8), so they stay
+ * appended. Requires PowerPointApi 1.3 (slides.add).
  *
  * Returns the positions (0-based, in chapter order) of the slides that hold fewer shapes than were drawn on them.
  */
@@ -804,16 +473,12 @@ interface MadeSlides {
 /**
  * Add ALL the agenda slides in one `addSlides`, and record which new slides are this run's.
  *
- * One add instead of one per chapter (each per-chapter add cost two full deck listings, a count and
- * a verification: about nine syncs a chapter, so a 40-chapter agenda cost 363). The attribution is
- * the same deck diff, taken once: the listing before the add and the listing after it. EXACTLY as
- * many new ids as the add landed are this run's; any other number (a co-author's slide appeared
- * between the two listings, or the host dropped adds under a co-author's) names nothing: those
- * slides are counted `unattributed`, are neither drawn on nor taken back, and the error says so. The
- * thunks `addSlides` hands back are positions, and a position can resolve to a co-author's slide
- * (one appended between its count and its add), so a draw starts only after each thunk's id is
- * shown to be one of the new ids. An add whose sync was refused or timed out may have landed anyway:
- * the deck is listed again either way, and what appeared is named in the error and left in place.
+ * The attribution is a deck diff taken once: the listing before the add and the listing after it. EXACTLY as many new ids as the add
+ * landed are this run's; any other number (a co-author's slide appeared between the two listings, or the host dropped adds under a
+ * co-author's) names nothing: those slides are counted `unattributed`, are neither drawn on nor taken back, and the error says so.
+ * The thunks `addSlides` hands back are positions, and a position can resolve to a co-author's slide (one appended between its count
+ * and its add), so a draw starts only after each thunk's id is shown to be one of the new ids. An add whose sync was refused or timed
+ * out may have landed anyway: the deck is listed again either way, and what appeared is named in the error and left in place.
  */
 async function addAgendaSlides(
   context: PowerPoint.RequestContext,

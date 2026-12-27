@@ -1,10 +1,6 @@
 /**
  * Updating charts that are already on the deck: in place where it can, a redraw where it must.
  *
- * This is the entry. The steps live beside it: `update-resolve.ts` finds the charts and their old parts,
- * `update-redraw.ts` draws the new chart and removes the old one, `shape-sweep.ts` deletes shapes by id and watches for
- * late copies, and `update-answer.ts` says what the update hands back. It was one file until 2026-12-24.
- *
  * What a redraw leaves is said: shapes the host ignored the delete of (`oldNotRemoved`), the old chart's shapes that the
  * list named and the update could not prove its own or find (`leftKept`, `parts-list-kept.ts`), and the new chart's
  * shapes its group did not take (`looseShapes`). Nothing is deleted to make any of them come out.
@@ -62,21 +58,10 @@ export async function updateChartInSlide(
 }
 
 /**
- * The same label the draw path gets — see `drawKey`.
- *
- * An update that cannot map its nodes to shapes REDRAWS, and those redraws issue
- * batches carrying `onSlide` readings exactly like a fresh draw. Round 228 left
- * six of them unattributed: `explode a degraded picture` and `edit the chart the
- * user selected` both reach this path without naming a chart, so their slide
- * readings could not be joined to anything.
- *
- * Here rather than in `updateChartsInSlides`, which shares one set of syncs
- * across every chart in its batch and has no per-item seam to wrap without
- * restructuring the batching. Every scenario reaches the update path through
- * THIS wrapper — the multi-chart form has no caller outside the file — so a
- * label here covers what the rounds actually exercise. The rescale's own
- * `traceAbout({ chart: "i/n" })` still wins, because `drawKey` only mints when
- * nothing has been named.
+ * The same label the draw path gets (see `drawKey`): an update that cannot map its nodes to shapes REDRAWS, and those redraws issue
+ * batches carrying `onSlide` readings like a fresh draw, which need a label to be joined to anything. Here rather than in
+ * `updateChartsInSlides`, which shares one set of syncs across every chart in its batch and has no per-item seam to wrap. The
+ * rescale's own `traceAbout({ chart: "i/n" })` still wins, because `drawKey` only mints when nothing has been named.
  */
 async function updateChartInSlideInner(
   scene: Scene,
@@ -89,92 +74,35 @@ async function updateChartInSlideInner(
   if (answer && updated.unconfirmed.length) answer.unconfirmed = true;
   if (answer && updated.settingsGone.length) answer.settingsGone = true;
   if (answer && next && updated.perItem[0] === null) answer.untouched = true;
-  // SAY SO WHEN NOTHING COMES BACK. `explode a degraded picture` fails by
-  // reaching exactly this null — and until 2026-08-16 the round said nothing at
-  // all between the deck scan and the verdict, so five failures across eight
-  // rounds produced no evidence about which of them was which.
-  //
-  // The scenario's own note can only report what it OBSERVED: the chart is
-  // still on the slide, and the update would not work. Whether the batch
-  // resolved the shape, whether the picture fill was the step that failed, and
-  // whether an id was refused on the way are all invisible from there.
-  //
-  // Upstream has no matching report. office-js#3698 is the nearest — image
-  // insertion refused while another shape is selected, still in backlog — but
-  // that is `setSelectedDataAsync`, not `ShapeFill.setImage`, and nothing here
-  // shows a selection. #225 (large base64 fails mid-insert) and #5022 (sync
-  // hangs after an image) are adjacent and neither matches either. So this is
-  // ours to characterise, and it cannot be characterised without a line.
+  // Say so when nothing comes back: a null is how `explode a degraded picture` fails, and the scenario's own note can only report
+  // what it OBSERVED (the chart is still on the slide), not whether the batch resolved the shape, whether the picture fill was the
+  // step that failed, or whether an id was refused on the way.
   if (!next)
     trace("update", "the update produced no target for this chart", {
       slideId: target.slideId,
       shapeId: target.shapeId,
-      // The picture path is the one that fails intermittently, so whether this
-      // update was carrying one is the first thing a reader needs.
+      // The picture path is the one that fails intermittently, so whether this update carried one is the first thing a reader needs.
       asPicture: !!opts.pictureBase64,
       parts: target.partIds?.length ?? 0,
-      // Refusals are cumulative for the session; a reader differences them
-      // against the scenario's own start, exactly as `updateLossNote` does.
+      // Cumulative for the session; a reader differences them against the scenario's own start, as `updateLossNote` does.
       idRefusals: hostFrictionCounts().idRefusals,
     });
   return next ?? null;
 }
 
 /**
- * DOES AN UPDATE LEAVE THE REST OF AN UNGROUPED CHART BEHIND?
+ * Does an update leave the rest of an UNGROUPED chart behind? PowerPoint on the web ungroups every chart it cannot group, so an
+ * ungrouped chart's identity is its CHART_PARTS_TAG, and an update that cannot read that list deletes the one shape it can name and
+ * redraws all of them. Only ungrouped charts write the tag, so a count of charts with "no parts list" mostly counts grouped charts
+ * correctly having none.
  *
- * The open question this exists to settle. PowerPoint on the web ungroups every
- * chart it cannot group, so an ungrouped chart's identity is its
- * CHART_PARTS_TAG — the list naming its other shapes. That list is built by
- * `reading back an ungrouped chart's shape ids`, which is the ONE `GetItem(id)`
- * refusal site still firing: 56 of 57 archived rounds carry it, round 081
- * included.
+ * The one reading is `growth`: the slide's own top-level shape count before the update against the count after it, taken from the
+ * host in separate contexts. Stranding shows as more shapes after than before. `removed` (delete CALLS) and `drew` (shapes INSIDE a
+ * chart) are context in their own units and never subtracted from anything: a grouped chart is one top-level shape however many it
+ * contains, so a difference between those units and a top-level count means nothing.
  *
- * THE EXPOSURE IS NARROWER THAN THE HEADLINE SUGGESTS, and this comment said
- * otherwise for a day. Every round reports 9 to 12 charts with "no parts list",
- * which reads like 9 to 12 charts that lost one — but the tag is only ever
- * written for UNGROUPED charts, because a grouped chart's shapes live inside the
- * group and are deleted with it. Most of that count is grouped charts correctly
- * having nothing to list. The rounds agree: `not grouping` runs 0 to 4 per round
- * while "no parts list" sits at 9 to 12, moving independently of it.
- *
- * So the population at risk is the UNGROUPED charts whose id read-back was
- * refused, which some rounds do not contain at all — round 082 grouped 20 of 20
- * and could not have answered this question either way.
- *
- * The consequence is written down beside that read — "the chart grows by a
- * whole chart on every edit", because the update deletes the one shape it can
- * name and redraws all of them. NOBODY HAS EVER SEEN IT HAPPEN. The scenario
- * that would notice passes 57 of 57, and no round records whether one of those
- * 9-to-12 charts was ever the one an update touched.
- *
- * ONE READING, AND IT IS `growth`. The slide's own top-level shape count before
- * the update against the same count after it, both taken from the host in their
- * own contexts. If an update strands the rest of a chart, the slide ends with
- * more shapes on it than it started with. If it does not, the count comes back.
- *
- * THE SECOND DRAFT REPORTED `drew - removed` AND CALLED IT THE STRANDING, and
- * round 082 refuted it in its own first line: every entry read `before: 3,
- * after: 3` — nothing left behind at all — beside a `shortfall` of 23. Three
- * different units were being subtracted from each other. `drew` counts the
- * shapes INSIDE a chart, `removed` counts delete CALLS, and `before`/`after`
- * count TOP-LEVEL shapes on the slide. A grouped chart is one top-level shape
- * however many it contains, so deleting it is one call and redrawing it is one
- * shape — and 24 minus 1 is 23 of nothing.
- *
- * The tell was there without the host: `shortfall` and `unexplained` summed to
- * zero on every line, so the pair carried one bit between them. That is the same
- * flaw as the FIRST draft, which reported an identity and read zero on the sick
- * case and the healthy one alike. Two drafts, two arrangements of numbers that
- * could only come out one way.
- *
- * `removed` and `drew` are still recorded, as context and in their own names,
- * because knowing an update deleted one thing and drew twenty-four is worth
- * having when reading a growth of zero. They are not subtracted from anything.
- *
- * `withParts` stays beside it: growth on a chart that HAD its parts list is an
- * ordinary change of size, and growth on one that did not is the stranding this
- * exists to catch.
+ * `withParts` stays beside it: growth on a chart that HAD its parts list is an ordinary change of size, and growth on one that did
+ * not is the stranding.
  */
 function reportOrphanedShapes(
   before: Map<string, number>,
@@ -186,41 +114,26 @@ function reportOrphanedShapes(
   for (const [slideId, c] of churn) {
     const b = before.get(slideId);
     const a = after.get(slideId);
-    // Both ends or no reading. A missing count is not a zero, and treating it as
-    // one would invent orphans on a slide nobody could count.
+    // Both ends or no reading. A missing count is not a zero, and treating it as one would invent orphans on a slide nobody could
+    // count.
     if (typeof b !== "number" || typeof a !== "number") continue;
     trace("update", "shapes left on the slide after an in-place update", {
       slideId,
       before: b,
       after: a,
-      // THE READING. Top-level shapes the slide gained across the update, host-
-      // measured at both ends. Zero means the update replaced what it removed.
+      // Top-level shapes the slide gained across the update, host-measured at both ends. Zero means the update replaced what it removed.
       growth: a - b,
-      // THE MARK OF A READING TWO HOST READS AGREED ON. Round 084 produced
-      // growth lines from a single read and every non-zero one was a phantom —
-      // the host lagging an addGroup it had already committed. Entries without
-      // this field come from that build and cannot be told apart from real
-      // growth by their values alone, so the pool quarantines them.
-      //
-      // A MEASUREMENT, NOT A LITERAL. This was hardcoded `true`, which was
-      // tautologically correct only because a disagreeing slide never reached
-      // here — it was dropped upstream. Now that the second read is kept, the
-      // flag has to say which it is, or it would assert agreement about the one
-      // fifth of readings that had none. Third time this session a field turned
-      // out to be stating a conclusion rather than reporting one.
+      // Whether two host reads agreed. A single read can show phantom growth (the host lagging an addGroup it had already
+      // committed), so this is a measurement, not a literal.
       settled: !unsettled.has(slideId),
       charts: c.charts,
       // The discriminator. Growth on charts that HAD a parts list is an ordinary
       // change of size; growth on charts without one is the stranding.
       withParts: c.withParts,
-      // UNGROUPED AND UNLISTED — the only charts that can strand anything. A
-      // reading of zero growth over zero at-risk charts is not an all-clear.
+      // Ungrouped and unlisted: the only charts that can strand anything. Zero growth over zero at-risk charts is not an all-clear.
       atRisk: c.atRisk,
-      // CONTEXT, IN THEIR OWN UNITS, and never subtracted from anything above.
-      // `removed` counts delete CALLS — one for a group however many shapes it
-      // holds — and `drew` counts the shapes a chart contains. Neither is
-      // comparable with a top-level slide count, and treating them as though
-      // they were is what the second draft of this got wrong.
+      // Context in their own units, never subtracted from anything above: `removed` counts delete CALLS (one for a group), `drew` the
+      // shapes a chart contains.
       removedCalls: c.removed,
       drewInner: c.drew,
     });
@@ -237,29 +150,17 @@ function withoutSize(target: EditTarget): EditTarget {
 }
 
 /**
- * Replace any number of existing SSF charts in place, in ONE request context.
+ * Replace any number of existing SSF charts in place, in ONE request context. Every Office.js sync is a round-trip, so what must not
+ * scale with the chart count is the number of syncs, not shapes (which ride along in a batch for free): it is a fixed number,
+ * whatever N is.
  *
- * Every Office.js sync is a round-trip to PowerPoint, so the thing that must not
- * scale with the chart count is the number of syncs — not the number of shapes,
- * which ride along in a batch for free. Re-rendering charts one at a time (a
- * loop around the single-chart update) cost 4 syncs and a whole PowerPoint.run
- * context EACH: Same Scale across a 20-chart deck was 80 round-trips. This is
- * a fixed number, whatever N is: four, and two in a context of their own that read each new chart on its slide
- * before the old ones go (`new-chart-proof.ts`).
+ * The phases are ordered, and the order is load-bearing: every old shape resolves before any is deleted, and every new shape COMMITS
+ * before anything is grouped, so a host without grouping cannot roll back the charts themselves. Batching happens across charts
+ * WITHIN a phase, never across phases. The delete is the one thing NOT batched across charts, deliberately (see the loop below).
  *
- * The phases are ordered, and that order is load-bearing: every old shape
- * resolves before any is deleted, and every new shape COMMITS before anything is
- * grouped — so a host without grouping cannot roll back the charts themselves.
- * Batching happens across charts WITHIN a phase, never across phases.
- *
- * The one thing NOT batched across charts is the delete, and that is deliberate
- * — see the loop below.
- *
- * `onFailed` is called for each chart whose redraw did not finish. Charts are
- * independent here: one that stalls no longer takes the rest of the batch with
- * it. The call throws only when EVERY chart failed, which is what keeps the
- * single-chart wrapper's contract — `updateChartResilient` needs that throw to
- * reach its slide-swap and picture fallbacks.
+ * `onFailed` is called for each chart whose redraw did not finish; charts are independent, so one that stalls does not take the rest
+ * with it. The call throws only when EVERY chart failed, which keeps the single-chart wrapper's contract (`updateChartResilient`
+ * needs that throw to reach its slide-swap and picture fallbacks).
  *
  * Answers `UpdatedTargets`: the targets of the charts it resolved, and, in `perItem`, one answer for every chart asked.
  */
@@ -267,55 +168,33 @@ export async function updateChartsInSlides(
   asked: { scene: Scene; target: EditTarget; opts?: InsertOptions }[],
   onFailed?: (item: { scene: Scene; target: EditTarget; opts?: InsertOptions }, err: unknown) => void,
 ): Promise<UpdatedTargets> {
-  // `EditTarget.size` is an ANSWER and never a question. A caller hands back the
-  // target its last update returned, so one that carries a size would be echoed
-  // by every path that returns the target it was given (an in-place edit, a
-  // chart the host never resolved), and the pane would take over, after an edit
-  // that resized nothing, a size it had since changed.
+  // `EditTarget.size` is an ANSWER, never a question: a caller hands back the target its last update returned, so a size on it would
+  // be echoed by every path that returns the target it was given, and the pane would adopt a size it had since changed.
   // BEFORE ANY HOST CALL: a scene no slide can hold is refused with the chart that is there untouched. See `scene-limit.ts`.
   for (const it of asked) assertDrawable(it.scene);
   const items = asked.map((it) => (hasAnAnswer(it.target) ? { ...it, target: withoutSize(it.target) } : it));
   if (!items.length) return withPerItemAnswer([], new Map(), 0);
-  // A REFUSAL IN AN EARLIER BATCH SAYS NOTHING ABOUT THIS ONE — see
-  // `forgetGroupReadRefusal`. Latched for the session, one refusal turned every
-  // later update in the round into a redraw: 46 of them across the last 25
-  // rounds, against 0 before the latch fired.
+  // A refusal in an earlier batch says nothing about this one (see `forgetGroupReadRefusal`).
   forgetGroupReadRefusal();
   /**
-   * Charts that reached the slide and came back with NO tagged target.
-   *
-   * Their `shapeId` is the caller's old one, naming a shape this call deleted,
-   * so the settle must not be handed it — `settleAndTagChart` would resolve a
-   * dead id and give up without ever trying the collection it could still have
-   * searched. Tracked by index because that is the only thing left that
-   * identifies them.
+   * Charts that reached the slide and came back with NO tagged target. Their `shapeId` is the caller's old one, naming a shape this
+   * call deleted, so the settle must not be handed it: it would resolve a dead id and give up without trying the collection.
+   * Tracked by index, the only thing left that identifies them.
    */
   const untargeted = new Set<number>();
   const unconfirmed = new Set<number>();
   /** Where each redrawn chart was drawn, by index in `alive`: all the settle has to tell it from a bystander by name. */
   const drawn = new Map<number, ChartBox>();
   /**
-   * The orphan instrument's before-reading, and what each slide churned.
-   *
-   * Only under verbose tracing, which every round turns on and no ordinary user
-   * ever does — it costs one extra context, and an instrument that taxed every
-   * edit in the product to answer a question about the host would not deserve
-   * to ship. See `reportOrphanedShapes`.
+   * The orphan instrument's before-reading, and what each slide churned. Only under verbose tracing, since it costs one extra
+   * context that no ordinary edit should pay (see `reportOrphanedShapes`).
    */
   const watching = tracing();
   const countsBefore = await countsWhenTracing(watching, items);
   const churn = new Map<string, SlideChurn>();
-  /**
-   * Each returned target's own `tagData`, in the SAME index space as `updated`.
-   *
-   * `items` is not that space. See where this is filled, inside the map below.
-   */
+  /** Each returned target's own `tagData`, in the SAME index space as `updated` (`items` is not that space: see where this is filled, in the map below). */
   const planned: (string | undefined)[] = [];
-  /**
-   * Which chart ASKED about each returned target answers for, and only for the
-   * charts this call touched — the key is an index in `updated`, the same space
-   * as `planned`, and the value an index in `items`. See `withPerItemAnswer`.
-   */
+  /** Which chart ASKED about each returned target answers for, only for charts this call touched: the key is an index in `updated` (as `planned`), the value an index in `items`. See `withPerItemAnswer`. */
   const touchedAs = new Map<number, number>();
   /** The charts (by place in what was asked) the host could not be asked about: see `UpdatedTargets.unconfirmed`. */
   const [unproven, noConfig] = [new Set<number>(), new Set<number>()];
@@ -325,44 +204,23 @@ export async function updateChartsInSlides(
     const alive = await resolveChartsToUpdate(context, items, unproven, noConfig);
     if (!alive.length) return [];
 
-    // 2-3. Per chart: drop its old shapes, then redraw it. Both, before moving
-    //    to the next chart.
+    // 2-3. Per chart: drop its old shapes, then redraw it, before moving to the next chart. Deleting every chart's old shapes up
+    // front was one sync cheaper and much worse: those deletes COMMIT, the redraws then run one at a time, and a single stalled
+    // redraw rejected the whole run, leaving every later chart blank (old shapes gone, new ones never queued). Same Scale includes
+    // the chart on the visible slide, the one documented condition that reliably stalls a redraw. Deleting per chart costs one
+    // extra sync each and bounds the damage to the chart that failed.
     //
-    //    Deleting every chart's old shapes up front was one sync cheaper and a
-    //    great deal worse. Those deletes COMMIT; the redraws then run one at a
-    //    time, and a single stalled redraw rejected the whole PowerPoint.run —
-    //    leaving every chart after it in the batch blank, its old shapes gone
-    //    and its new ones never queued. Same Scale runs across the whole deck
-    //    and necessarily includes the chart on the visible slide, which is the
-    //    one documented condition that reliably stalls a redraw. So the cheap
-    //    ordering turned one slow chart into a deck-wide wipe.
-    //
-    //    Deleting per chart costs one extra sync each (against the many
-    //    `renderShapesChunked` already spends) and bounds the damage to the
-    //    chart that actually failed: the ones after it are still untouched.
-    //
-    //    Siblings go with it: deleting only the tagged shape of an ungrouped
-    //    chart leaves the rest of it on the slide, under the redraw.
-    //
-    //    The redraw itself is batched. One of these charts is on the slide the
-    //    user is looking at, and a live canvas will not take a whole chart in
-    //    one sync — so the batching is not an optimisation here, it is the only
-    //    way the shapes arrive at all. Per chart, because a chart's shapes must
-    //    all reach the same slide.
+    // Siblings go with it: deleting only the tagged shape of an ungrouped chart leaves the rest under the redraw. The redraw itself
+    // is batched per chart, since a live canvas will not take a whole chart in one sync and a chart's shapes must all reach the same
+    // slide.
     const rendered: Grouping[] = [];
     const zOrder = new ZOrderPlan();
     /** Index in `alive` → index in `rendered`. Absent means that chart failed. */
     const placed = new Map<number, number>();
     /**
-     * Charts whose OLD shapes are committed gone.
-     *
-     * The difference between "this target is stale" and "this target is
-     * untouched", and the two are not interchangeable. A stop taken before a
-     * chart's delete costs it nothing — its shapes are still on the slide and
-     * its target still names them — while a chart whose delete committed and
-     * whose redraw then failed has a target pointing at nothing. Marking both
-     * as lost would tell the user their chart had gone when the stop had in
-     * fact protected it, which is the opposite of the truth.
+     * Charts whose OLD shapes are committed gone. A stale target and an untouched one differ: a stop before a chart's delete costs
+     * it nothing (its target still names its shapes), while a chart whose delete committed and whose redraw then failed has a target
+     * pointing at nothing. Marking both lost would tell the user their chart had gone when the stop had protected it.
      */
     const wrecked = new Set<number>();
     const notRemoved = new Map<number, number>();
@@ -370,42 +228,19 @@ export async function updateChartsInSlides(
     const unverified = new Set<number>();
     let firstFailure: unknown;
     /**
-     * CHARTS THAT LANDED WITHOUT BEING REDRAWN, which `rendered` cannot count.
-     *
-     * Two success routes run through this loop. `tryInPlaceUpdate` writes only
-     * the changed shapes, syncs them, rewrites the tags and `continue`s — it
-     * deliberately never touches `rendered`, because those shapes already exist
-     * and must not be handed to `groupAndTagAll`, and because `placed` is keyed
-     * on `rendered.length`. The redraw route deletes, draws and pushes.
-     *
-     * The "did anything land?" test below counted only the second, so a batch
-     * where every REDRAWN chart failed while at least one landed in place had
-     * `rendered.length === 0` and threw — reporting total failure over work
-     * that had already committed. That is the ordinary shape of a Same Scale
-     * run: the archive measures 14.5% redrawn, so in-place is the majority and
-     * the redrawn minority stalling is exactly what its error handling is for.
-     *
-     * Two costs, the second worse than the wrong message. `doSameScale` has no
-     * try/catch, so the throw reaches `guard()` and the pane says "Failed: …"
-     * while N-1 charts carry the new scale. And it jumps PAST the wreckage
-     * sweep: `onFailed` has already collected the stalled chart's stray ids,
-     * but `deleteShapesById` runs after the awaited call, so the half-drawn
-     * chart is left on the slide. That is the regression the test "tells the
-     * caller what EVERY stalled chart destroyed" exists to prevent, arriving
-     * through a different door.
-     *
-     * Their indices in `alive` rather than a count, because the per-chart answer
-     * has to know WHICH landed: an edit that moved nothing is handed back as the
-     * target it went in with, which is also what a chart a Stop came before is
-     * handed back as. See `withPerItemAnswer`.
+     * Charts that LANDED WITHOUT BEING REDRAWN, which `rendered` cannot count. `tryInPlaceUpdate` writes only the changed shapes,
+     * syncs, rewrites the tags and `continue`s, never touching `rendered`: those shapes already exist and must not be handed to
+     * `groupAndTagAll`, and `placed` is keyed on `rendered.length`. The "did anything land?" test below must count them, or a batch
+     * where every REDRAWN chart failed while one landed in place would throw and report total failure over committed work, and jump
+     * past the wreckage sweep (`onFailed` collected the stalled chart's stray ids, but `deleteShapesById` runs after the awaited
+     * call). Indices in `alive` rather than a count, because the per-chart answer must know WHICH landed: an edit that moved nothing
+     * is handed back as the target it went in with, as is a chart a Stop came before. See `withPerItemAnswer`.
      */
     const landedInPlace = new Set<number>();
     /**
-     * The targets in-place landings hand back that are NOT the caller's own, by
-     * index in `alive` — the same index `placed` uses. An edit that moved the
-     * chart's corner returns its target with the corner it left
-     * (`cornerAfterEdit`); one that moved nothing is absent and takes the
-     * fall-through at the return, as it always has.
+     * The targets in-place landings hand back that are NOT the caller's own, by index in `alive` (as `placed`). An edit that moved
+     * the chart's corner returns its target with the corner it left (`cornerAfterEdit`); one that moved nothing is absent and falls
+     * through at the return.
      */
     const movedInPlace = new Map<number, EditTarget>();
     /** The size each chart was redrawn at when it is the person's resize (`keepResizedSize`), by index in `alive`. */
@@ -430,38 +265,17 @@ export async function updateChartsInSlides(
     };
     const route = { ledger, onFailed, drawn, redraws, keptSize, movedInPlace, landedInPlace };
     for (const [i, entry] of alive.entries()) {
-      // Stop BEFORE this chart's delete, and break rather than throw. Every
-      // chart past here is still whole — untouched old shapes, nothing queued —
-      // so the cheapest, safest stop in the whole add-in is the one taken at
-      // this line. The charts already redrawn keep their new targets; the rest
-      // keep their old ones, which is exactly what the return below does for a
-      // chart that was never reached.
+      // Stop BEFORE this chart's delete, and break rather than throw: every chart past here is still whole, so this is the cheapest,
+      // safest stop. Charts already redrawn keep their new targets; the rest keep their old ones.
       if (isStopRequested()) break;
       const { at } = entry;
       const { it } = entry;
       const frame = frameOriginAt(it.target, at);
       const opts = redrawOptions(it, frame);
-      // Re-acquired per batch, always. The comment here used to say "an
-      // existing slide's proxy is stable across syncs — hold it. Only a
-      // freshly-added slide needs a per-batch fresh proxy", and every word of
-      // that is true except the assumption underneath it: that this path only
-      // ever edits slides the user has had for a while.
-      //
-      // It does not. The demo deck's slides are added minutes before someone
-      // edits a chart on one, and the self-test's `same scale` scenario updates
-      // charts on slides the battery itself has just inserted. On PowerPoint
-      // web that is the one case a held by-id handle refuses — `GeneralException`
-      // at `SlideCollection.getItem`, thrown out of the whole update rather than
-      // degraded — and it is why editing a chart worked in every test and every
-      // hand-check: those all used a slide that was already in the deck.
-      //
-      // A fresh by-id resolve costs nothing and works on both kinds of slide;
-      // the host probe's `shape-add-fresh-slide-proxy` says yes and
-      // `shape-add-held-slide-proxy` threw.
-      // Write only what changed, when that is provably the same thing as
-      // redrawing. Before the delete, so a refusal costs nothing: nothing has
-      // been removed yet and the loop below does the whole job as it always
-      // has. See `tryInPlaceUpdate` for every reason it says no.
+      // The slide proxy is re-acquired per batch inside `redrawChart`: a held by-id slide handle on a slide added this session is
+      // refused on PowerPoint web (`GeneralException` at `SlideCollection.getItem`), thrown out of the whole update.
+      // Write only what changed, when that is provably the same thing as redrawing. Before the delete, so a refusal costs nothing
+      // (nothing has been removed yet). See `tryInPlaceUpdate`.
       const seen: SeenOnTheSlide = {};
       const landed = entry.partsApart ? false : await tryInPlaceUpdate(context, entry, opts, seen);
       // THE CHART MAY BE HALF WRITTEN: an in-place write that started and did not finish is read back before anything else is done to
@@ -469,9 +283,8 @@ export async function updateChartsInSlides(
       const half = !landed && seen.writing ? await settleStoppedWrite(seen.writing, entry) : undefined;
       const done = landed || (half?.settled.verdict === "new" ? half.settled.landed : undefined);
       if (done) {
-        // Counted, NOT pushed into `rendered`. See `landedInPlace`: pushing it
-        // would hand `groupAndTagAll` a chart whose shapes it never drew, and
-        // shift every later chart's `placed` index onto another chart's ids.
+        // Counted, NOT pushed into `rendered` (see `landedInPlace`): pushing would hand `groupAndTagAll` a chart whose shapes it never
+        // drew and shift every later chart's `placed` index.
         if (done !== it.target) movedInPlace.set(i, done);
         landedInPlace.add(i);
         continue;
@@ -480,12 +293,8 @@ export async function updateChartsInSlides(
       const failure = await redrawChart(context, { entry, i, frame, opts, seen, half }, route);
       if (firstFailure === undefined) firstFailure = failure;
     }
-    // Nothing landed AT ALL — no redraw finished and no chart updated in place.
-    // That is the single-chart case, and its caller recovers by catching;
-    // swallowing it would strand `updateChartResilient` on layer 1 with a
-    // failure it never saw. `landedInPlace` is what stops a partly-successful batch
-    // taking this exit: with one item a chart cannot both land in place and
-    // fail, so the single-chart contract is untouched.
+    // Nothing landed AT ALL: the single-chart case, whose caller recovers by catching (swallowing it would strand
+    // `updateChartResilient` on layer 1). `landedInPlace` stops a partly successful batch taking this exit.
     if (!rendered.length && !landedInPlace.size && firstFailure !== undefined) throw firstFailure;
 
     const tagged = await groupThenRemoveOld(context, ledger, redraws, route);
@@ -514,8 +323,7 @@ export async function updateChartsInSlides(
     await tidyBindings(context, bindingChores(alive, landedInPlace, placed));
     return result;
   });
-  // OUTSIDE THE RUN, so the count is settled: one taken inside would be the
-  // context's own stale view of a slide it has just been adding to.
+  // OUTSIDE THE RUN, so the count is settled: one taken inside would be the context's own stale view.
   if (watching && churn.size) {
     const after = await slideShapeCounts([...churn.keys()], true);
     reportOrphanedShapes(countsBefore, after.counts, churn, after.unsettled);
@@ -524,18 +332,10 @@ export async function updateChartsInSlides(
   // Outside the run, for the reason the insert path is: the context that could
   // not write the tag cannot write it now either.
   const untagged = chartsToSettle(updated, planned, untargeted, drawn);
-  /**
-   * Every chart this batch can still call re-editable — see `namedShape`.
-   *
-   * ONE site, at the return, rather than at each tag write. There are five write
-   * sites in this file and instrumenting them one at a time missed two: the
-   * in-place route and the settle route, which between them are most of what a
-   * round actually does. The bar here is the one the CALLER uses — `lost` unset
-   * means the config tag is on that shape — so a route added later is covered
-   * without anyone remembering to come back.
-   */
-  // The per-chart answer is attached to what the settle leaves, not to what the
-  // run returned: a settle that lands changes the target it answers with.
+  // The per-chart answer is attached to what the settle leaves, not to what the run returned: a settle that lands changes the target
+  // it answers with. `recordNamed` is called at this ONE return site, not at each of the tag-write sites (instrumenting them one at
+  // a time missed the in-place and settle routes); the bar is the caller's: `lost` unset means the config tag is on that shape (see
+  // `namedShape`).
   const answer = (ts: EditTarget[]) => withPerItemAnswer(recordNamed(ts), touchedAs, items.length, unproven, noConfig);
   return answer(await finishedTargets(updated, untagged, { untargeted, unconfirmed }, lateWatch));
 }

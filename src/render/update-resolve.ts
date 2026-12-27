@@ -21,40 +21,21 @@ import { judgeList } from "./list-fit";
 import { ownAnchors } from "./anchor-proof";
 
 /**
- * Second chance for the shapes a by-id lookup would not resolve.
+ * Second chance for the shapes a by-id lookup would not resolve. PowerPoint on the web refuses `shapes.getItem(id)` for shapes a run
+ * has recently created, yet answers a collection read of the same slide, so this recovers the update itself where the refusal was
+ * read as "the user deleted this chart".
  *
- * PowerPoint on the web refuses `shapes.getItem(id)` for shapes a run has
- * recently created, and answers a collection read of the same slide perfectly
- * well. Every other user of that asymmetry in this file recovered a TAG with it;
- * this recovers the update itself, which is the one place the refusal was still
- * being read as "the user deleted this chart".
+ * Returns the shapes keyed by the ENTRY that asked, never by shape id: PowerPoint numbers shapes per slide, so charts on different
+ * slides routinely share an id (measured: 423 of 469 archived decks with an inventory hold two `PowerChart` groups under one id), and
+ * an id-keyed map gave two charts the same proxy, so one redraw deleted the other chart's group. A shape absent from its slide is
+ * absent from the collection too, so it is simply not in the map.
  *
- * Returns the shapes it could re-acquire, keyed by the ENTRY that asked — never
- * by shape id. PowerPoint numbers shapes per slide, so two charts on different
- * slides routinely share an id (423 of the 469 archived decks that carry an
- * inventory hold two `PowerChart` groups under one id), and a map keyed on the
- * id let the later slide's shape overwrite the earlier one's: both charts then
- * held the SAME proxy, one redraw deleted the other chart's group and left its
- * own old one under the new, and drew at the other slide's position. A shape
- * genuinely absent from its slide is absent from the collection too, so it is
- * simply not in the map, and the caller drops it exactly as before.
+ * An ungrouped chart's PARTS come back with it, from the same collection (their by-id lookups died in the same refused sync);
+ * otherwise a delete took the anchor alone and the rest stayed under every redraw.
  *
- * An ungrouped chart's PARTS come back with it. The collection that confirms
- * the tagged shape lists every part of the chart too, and the by-id lookups
- * that would have confirmed them died in the same refused sync — so without
- * this the delete took the anchor alone and the rest of the chart stayed under
- * every redraw, untracked, because the new parts tag names only the new shapes.
- *
- * ONE EXTRA SYNC, and only when something went unanswered. Slides are read
- * once each however many charts on them were refused, because the refusals
- * arrive in batches — a whole update against a freshly added slide is the
- * shape of it — and a read per chart would turn one bad slide into a dozen
- * round trips.
- *
- * Best-effort throughout. A re-read that fails leaves the map empty and the
- * caller behaving precisely as it did before this existed, which is the only
- * safe way to add a step to a path whose other outcome is deleting someone's
- * chart.
+ * One extra sync per slide however many charts on it were refused, and only when something went unanswered. Best-effort: a failed
+ * re-read leaves the map empty and the caller behaves as it did without this step, the only safe way to add a step to a path whose
+ * other outcome is deleting someone's chart.
  */
 async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: PowerPoint.Shape }>(
   context: PowerPoint.RequestContext,
@@ -62,9 +43,8 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
   wholeResolveRefused = false,
 ): Promise<Map<E, { shape: PowerPoint.Shape; parts: (PowerPoint.Shape | undefined)[] }>> {
   const out = new Map<E, { shape: PowerPoint.Shape; parts: (PowerPoint.Shape | undefined)[] }>();
-  // A refused sync resolved NOTHING, so every chart in the batch is a candidate
-  // — there is no way to tell from out here which lookup poisoned it, and the
-  // others' proxies are just as unloaded.
+  // A refused sync resolved NOTHING, so every chart in the batch is a candidate: from out here there is no telling which lookup
+  // poisoned it.
   const refused = entries.filter((e) => (wholeResolveRefused || !hostAnswered(e.old)) && e.it.target.shapeId);
   if (!refused.length) return out;
   const bySlide = new Map<string, E[]>();
@@ -80,9 +60,7 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
   try {
     const reads = [...bySlide.keys()].map((slideId) => {
       const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
-      // `left,top` alongside the id, because the caller reads the live position
-      // off whatever proxy it ends up with — and a recovered shape that cannot
-      // say where it is costs that chart its drag delta for no reason.
+      // `left,top` alongside the id: the caller reads the live position off whatever proxy it ends up with.
       shapes.load("items/id,items/type,items/name,items/left,items/top");
       return { slideId, shapes };
     });
@@ -90,8 +68,7 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
     for (const { slideId, shapes } of reads) {
       const items = loadedValue(() => shapes.items);
       if (!items?.length) continue;
-      // Matched within THIS slide's own collection: an id means something only
-      // beside the slide it was read from.
+      // Matched within THIS slide's own collection: an id means something only beside its slide.
       const byId = new Map<string, PowerPoint.Shape>();
       for (const sh of items) {
         const shId = loadedValue(() => sh.id);
@@ -114,9 +91,8 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
   trace("update", "re-read recovered shapes a by-id lookup had refused", {
     asked: refused.length,
     recovered: out.size,
-    // The parts of ungrouped charts the same read listed, against the parts the
-    // chart claims. A short answer here is the host re-keying shapes it listed
-    // under other ids (see `deleteShapesById`) and leaves those parts behind.
+    // The parts the same read listed, against the parts the chart claims. A short answer is the host re-keying shapes it listed
+    // under other ids (see `deleteShapesById`), which leaves those parts behind.
     partsAsked: refused.reduce((n, e) => n + (e.it.target.partIds?.length ?? 0), 0),
     partsListed: [...out.values()].reduce((n, r) => n + r.parts.filter(Boolean).length, 0),
   });
@@ -124,10 +100,9 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
 }
 
 /**
- * The fill type of the anchors a re-read recovered, in a sync of its own. A recovered anchor's fill was never read, and "the
- * old chart's other shapes could not be counted" was said over a picture, which has none (the stored `render` flag cannot
- * say it: see `unlistedOldShapes`). Apart from the re-read so that a host that refuses a fill read costs this answer only,
- * never the recovery itself; a refusal leaves the fill unread, which is what it was.
+ * The fill type of the anchors a re-read recovered, in a sync of its own: a recovered anchor's fill was never read, and "the old
+ * chart's other shapes could not be counted" was said over a picture, which has none (the stored `render` flag cannot say it: see
+ * `unlistedOldShapes`). Apart from the re-read so a host that refuses a fill read costs this answer only, never the recovery.
  */
 async function loadRecoveredFills(context: PowerPoint.RequestContext, shapes: PowerPoint.Shape[]): Promise<void> {
   if (!shapes.length) return;
@@ -140,18 +115,11 @@ async function loadRecoveredFills(context: PowerPoint.RequestContext, shapes: Po
 }
 
 /**
- * The parts of an ungrouped chart that are there to be deleted with it.
- *
- * A part the by-id lookup confirmed (`isLive`), else the one the slide's own
- * collection listed under that id when the lookup was refused — appearing in the
- * slide's collection is positive proof the shape exists, the same proof that
- * re-acquires the tagged shape. A part neither source confirms is left alone:
- * deleting a shape we cannot see risks taking something that is not ours, while
- * a stray under the redraw is a visible, fixable outcome and a wrong delete is
- * neither.
- *
- * `listed` is aligned with `parts` (both follow the chart's `partIds`), which is
- * what keeps one part from being deleted twice through two proxies.
+ * The parts of an ungrouped chart that are there to be deleted with it: a part the by-id lookup confirmed (`isLive`), else the one
+ * the slide's own collection listed under that id when the lookup was refused (appearing there is positive proof). A part neither
+ * confirms is left alone: deleting a shape we cannot see risks taking something that is not ours, while a stray under the redraw is
+ * visible and fixable. `listed` is aligned with `parts` (both follow `partIds`), which keeps one part from being deleted twice
+ * through two proxies.
  */
 export function confirmedParts(
   parts: PowerPoint.Shape[],
@@ -175,16 +143,12 @@ export function confirmedAt(parts: PowerPoint.Shape[], listed: (PowerPoint.Shape
 }
 
 /**
- * The chart's listed parts with every one that is readable and NOT demonstrably
- * the chart's own taken out, `parts` and `listed` kept aligned. A part the host
- * has not answered for (null, or not in the re-read) is passed through: it is
- * never deleted or written either (`confirmedParts`, `isLive`), and dropping it
- * would only change the one-for-one count the in-place path checks.
+ * The chart's listed parts with every one that is readable and NOT demonstrably the chart's own taken out, `parts` and `listed` kept
+ * aligned. A part the host has not answered for (null, or not in the re-read) is passed through: it is never deleted or written
+ * either (`confirmedParts`, `isLive`), and dropping it would change the one-for-one count the in-place path checks.
  *
- * `leave` is what `partsNamedByAnotherChart` ruled out (another chart's anchor,
- * a part someone else drew, a part nobody can vouch for). `owned` is what it ruled
- * IN: the part's own tag names this chart, which needs no name test. Every other
- * part has no owner tag and is kept only if it carries an engine-style name.
+ * `leave` is what `partsNamedByAnotherChart` ruled out; `owned` is what it ruled IN (the part's own tag names this chart, so no name
+ * test). Every other part has no owner tag and is kept only if it carries an engine-style name.
  */
 function ownParts(
   parts: PowerPoint.Shape[],
@@ -282,16 +246,10 @@ async function idsOnSlides(
 }
 
 /**
- * Each chart's parts list cut down to the ids that are on its slide.
- *
- * The list is read out of a deck we may not have written, and every id in it
- * used to cost the host a by-id lookup (200,000 ids, 200,000 lookups) and every
- * neighbour a comparison. A shape that is not on the slide cannot be deleted or
- * written to, so it is dropped here, once, before anything is queued for it, and
- * the cost of an update is bounded by what the slide holds, not by what a tag
- * says. A slide the host will not list gets no parts list at all: the chart is
- * then redrawn alone and its parts are left where they are, which is a visible,
- * fixable stray and never a wrong delete.
+ * Each chart's parts list cut down to the ids that are on its slide. The list is read from a deck we may not have written, and every
+ * id cost a by-id lookup (200,000 ids, 200,000 lookups). A shape not on the slide cannot be deleted or written to, so it is dropped
+ * once, before anything is queued, which bounds the cost by what the slide holds. A slide the host will not list gets no parts list:
+ * the chart is redrawn alone and its parts left where they are, a visible stray and never a wrong delete.
  */
 async function withListsOnTheSlide<T extends { it: UpdateItem }>(
   context: PowerPoint.RequestContext,
@@ -300,10 +258,9 @@ async function withListsOnTheSlide<T extends { it: UpdateItem }>(
   const slides = [...new Set(charts.filter((c) => c.it.target.partIds?.length).map((c) => c.it.target.slideId))];
   if (!slides.length) return charts;
   const present = await idsOnSlides(context, slides, "listing the shapes a parts list may name");
-  // A LISTING THAT LACKS A LISTED ID MAY BE SHORT, and a short one cuts a part out of the list: it reads as not on the
-  // slide, so it is neither deleted nor said to be left (a host that answers a collection read short, once). Asked once
-  // more, only for the slides where an id is missing, so a slide whose parts are all there costs nothing; an id the
-  // user deleted by hand is still missing the second time and is dropped as before.
+  // A listing that lacks a listed id MAY BE SHORT (a host can answer a collection read short, once), and a short one reads a part as
+  // not on the slide, so it is neither deleted nor said to be left. Asked once more, only for slides where an id is missing; an id
+  // the user deleted by hand is still missing the second time.
   const short = slides.filter((slideId) => {
     const there = present.get(slideId);
     return charts.some(
@@ -314,10 +271,8 @@ async function withListsOnTheSlide<T extends { it: UpdateItem }>(
     const again = await idsOnSlides(context, short, "listing the shapes a parts list names once more");
     for (const [slideId, ids] of again) present.set(slideId, ids);
   }
-  // The lists of one slide's charts are about its shapes, each named once: the
-  // sum cannot honestly pass what the slide holds, and twice that has room for
-  // every Ctrl+D copy. A list past it is a tag naming shapes it has no right to,
-  // so that chart is redrawn alone and its parts left where they are.
+  // One slide's charts' lists are about its shapes, each named once, so the sum cannot honestly pass what the slide holds; twice that
+  // has room for every Ctrl+D copy. A list past it is a tag naming shapes it has no right to: that chart is redrawn alone.
   const spent = new Map<string, number>();
   return charts.map((c) => {
     const listed = c.it.target.partIds;
@@ -393,9 +348,9 @@ async function settleListedParts<
     const again = recovered.get(e);
     const base = foreign.has(e) ? { ...e, parts: [] as PowerPoint.Shape[] } : e;
     const listedParts = again && !foreign.has(e) ? again.parts : ([] as (PowerPoint.Shape | undefined)[]);
-    // The tag is read from a deck the user may not have written: keep only the
-    // listed shapes that show they carry an engine-style name. See `part-evidence.ts`.
-    // A legacy chart's Ctrl+D copy names the original's shapes: when the listed parts say so, the whole list is another chart's.
+    // The tag is read from a deck the user may not have written: keep only the listed shapes that show an engine-style name
+    // (`part-evidence.ts`). A legacy chart's Ctrl+D copy names the original's shapes: when the listed parts say so, the whole list is
+    // another chart's.
     const judged = await judgeList(e, base.parts, listedParts, {
       foreign: foreign.has(e),
       owned: owned.get(e),
@@ -455,15 +410,10 @@ export async function resolveChartsToUpdate(
   unproven: Set<number>,
   noConfig: Set<number>,
 ): Promise<ResolvedChart[]> {
-  // 1. Resolve every old shape — one sync for all of them.
-  //
-  // getItemOrNullObject, never getItem: a target names a slide that the user
-  // may have deleted, undone, or closed since we read it, and getItem THROWS
-  // on a stale id — "InvalidParam passed to GetItem(id)", code 5010, which is
-  // a normal condition wearing a crash's clothes. A chart whose slide is gone
-  // is not an error, it is nothing to do.
-  // `k` is the chart's place in what was asked. The filters below drop charts,
-  // and once they have nothing else says which ones — see `withPerItemAnswer`.
+  // 1. Resolve every old shape in one sync. getItemOrNullObject, never getItem: the user may have deleted, undone or closed the slide
+  // since we read it, and getItem THROWS on a stale id (`InvalidParam passed to GetItem(id)`, 5010), which is a normal condition. A
+  // chart whose slide is gone is nothing to do. `k` is the chart's place in what was asked (see `withPerItemAnswer`), because the
+  // filters below drop charts.
   const found = items.map((it, k) => {
     const slide = context.presentation.slides.getItemOrNullObject(it.target.slideId);
     queueNullCheck(slide);
@@ -471,8 +421,7 @@ export async function resolveChartsToUpdate(
   });
   await boundedSync(context, "resolving the charts' slides");
 
-  // Confirmed present, never merely "not confirmed gone". A slide the host
-  // would not answer for is one we cannot safely delete a chart off.
+  // Confirmed present, never merely "not confirmed gone": a slide the host would not answer for is not one to delete a chart off.
   const present = found.filter(({ slide }) => isLive(slide));
   // A slide the host would not ANSWER for is not a slide that is gone: the chart is unconfirmed, never reported deleted.
   for (const { slide, k } of found) if (loadedValue(() => slide.isNullObject) === undefined) unproven.add(k);
@@ -481,64 +430,36 @@ export async function resolveChartsToUpdate(
   const live = await withListsOnTheSlide(context, present);
   let sceneTexts = 0;
   const withOld = live.map(({ it, k }) => {
-    // A FRESH handle for the lookups, not the one the liveness check above
-    // just resolved — that one is a sync old by now, and a sync-old by-id
-    // handle on a slide added this session is what the web host refuses. The
-    // check keeps using its own proxy, because deciding whether the slide is
-    // there is exactly what it was resolved for.
+    // A FRESH handle for the lookups: the one the liveness check resolved is a sync old, and a sync-old by-id handle on a slide
+    // added this session is what the web host refuses. The check keeps its own proxy.
     const shapes = context.presentation.slides.getItemOrNullObject(it.target.slideId).shapes;
     const old = shapes.getItemOrNullObject(it.target.shapeId);
-    // The shape's LIVE position, queued in the sync this resolution already
-    // costs. The caller's EditTarget is a snapshot — the task pane holds one
-    // from whenever the chart was loaded — so measuring the user's drag against
-    // it reports no movement for a chart that has since been dragged, and the
-    // update puts it back where it was. Only the host knows where the shape is
-    // now.
-    // `type` rides along with the position, on a load this sync already
-    // carries. It is the discriminator the orphan instrument could not
-    // otherwise get: stranding is only possible for an UNGROUPED chart,
-    // because a group is deleted whole — and `partIds` cannot tell the two
-    // apart, since a grouped chart has none either. Without this the reading
-    // says "no growth" over a population that may have contained nothing at
-    // risk, which is not an all-clear and would be read as one.
-    //
-    // `name,width,height` ride the same load: an ungrouped chart's tagged shape
-    // IS node 0, and `tryInPlaceUpdate` checks it against the scene before it
-    // writes anything. See `checkShapesAgainstScene`.
+    // The shape's LIVE position, queued in the sync this resolution already costs: the caller's EditTarget is a snapshot (the pane
+    // holds one from when the chart was loaded), so measuring the user's drag against it misses a chart dragged since, and the update
+    // puts it back. `type` rides on the same load, and so do `name,width,height`: an ungrouped chart's tagged shape IS node 0, and
+    // `tryInPlaceUpdate` checks it against the scene before writing (`checkShapesAgainstScene`).
     old.load("id,left,top,type,name,width,height");
-    // Whether the anchor is a picture fill (one shape) or not, asked in this same sync: see `unlistedOldShapes`.
-    // A host without a fill proxy does not answer, and an unanswered fill makes the count "unknown": the stored render flag
-    // does not stand in (it is wrong both ways).
+    // Whether the anchor is a picture fill, asked in this same sync (see `unlistedOldShapes`). An unanswered fill makes the count
+    // "unknown"; the stored render flag does not stand in, because it is wrong both ways.
     try {
       old.fill.load("type");
     } catch {
       /* unanswered */
     }
-    // The config this chart was drawn from, and the fingerprint of the scene
-    // it produced — both read in the sync that was already resolving the
-    // shape, so the fast path below costs no extra round trip when it does
-    // not apply. See `tryInPlaceUpdate`.
-    //
-    // Wrapped, because `old` may name a shape the user has since deleted and
-    // reading `.tags` off a resolved-to-nothing proxy THROWS at queue time —
-    // synchronously, out of the whole PowerPoint.run. That is not a theory:
-    // the same access is what produced "Cannot read properties of undefined
-    // (reading 'add')" on a real host, four times in one run. The liveness
-    // check that would have caught it is a sync away, and this has to be
-    // queued before it. No tags read is simply no fast path.
+    // The config this chart was drawn from and the scene fingerprint, read in the sync already resolving the shape (see
+    // `tryInPlaceUpdate`). Wrapped, because `old` may name a shape the user has deleted, and reading `.tags` off a resolved-to-nothing
+    // proxy THROWS at queue time, out of the whole run (measured on a real host: "Cannot read properties of undefined (reading
+    // 'add')", four times in one run); the liveness check that would catch it is a sync away. No tags read is simply no fast path.
     let wasConfig: PowerPoint.Tag | undefined;
     let wasDraw: PowerPoint.Tag | undefined;
     let wasScene: PowerPoint.Tag | undefined;
     try {
       wasConfig = old.tags.getItemOrNullObject(CHART_TAG);
       wasConfig.load("value");
-      // The anchor's draw tag, for `ownAnchors`. A target that REMEMBERS a nonce has the nonce read: one value per target,
-      // bounded by the target count; a shape that took its id may hold a long value, and a tag value has no length-first
-      // form to ask for, so that read is accepted rather than capped. A target WITHOUT one (an older build's chart, a
-      // settle that could not write one, a scan that refused an over-long value: `nonceField`) is proven by its config tag
-      // alone, which a chart that took its id also carries. Every chart this build draws holds a draw tag, so the KEY is
-      // asked, never the value (nothing is transferred, and a long value is not re-read on every update): a shape that
-      // holds one is not an anchor the nonce-less target was read from.
+      // The anchor's draw tag, for `ownAnchors`. A target that REMEMBERS a nonce has the value read (one per target; a long value has
+      // no length-first form to ask for, so it is accepted, not capped). A target WITHOUT one (an older build's chart, a settle that
+      // could not write one, a scan that refused an over-long value: `nonceField`) is proven by its config tag alone, so only the KEY
+      // is asked: a shape that holds a draw tag is not an anchor the nonce-less target was read from.
       wasDraw = old.tags.getItemOrNullObject(CHART_DRAW_TAG);
       wasDraw.load(it.target.nonce ? "value" : "key");
       // The KEY only: its text is asked for later, in batches under a budget (`readSceneTags`).
@@ -548,109 +469,45 @@ export async function resolveChartsToUpdate(
       wasDraw = undefined;
       wasScene = undefined;
     }
-    // An ungrouped chart is more than its tagged shape (see CHART_PARTS_TAG).
-    // Resolved in this same sync, so the delete below already knows which of
-    // them the user has since removed by hand.
+    // An ungrouped chart is more than its tagged shape (see CHART_PARTS_TAG). Resolved in this same sync, so the delete knows which
+    // of them the user has since removed by hand.
     const parts = (it.target.partIds ?? []).map((id) => shapes.getItemOrNullObject(id));
-    // Each part has to be LOADED, not merely resolved. A getItemOrNullObject
-    // proxy nobody loads takes no part in the sync, so `isNullObject` is never
-    // populated and reading it throws PropertyNotLoaded — which is what
-    // editing any UNGROUPED chart did, and PowerPoint on the web ungroups
-    // every chart it cannot group. `old` above only escaped it by accident:
-    // its load("left,top") is what put it in the sync — a REAL property,
-    // which is the only kind that counts. See `queueNullCheck`.
+    // Each part has to be LOADED, not merely resolved: an unloaded getItemOrNullObject proxy takes no part in the sync, so
+    // `isNullObject` is never populated and reading it throws PropertyNotLoaded (what editing any UNGROUPED chart did). See
+    // `queueNullCheck`.
     for (const p of parts) queuePartReads(p);
-    // A GROUPED CHART HAS NO PARTS TAG BY DESIGN — its shapes live inside the
-    // group and are deleted with it, so `ungroupedFallback` correctly writes
-    // nothing for it. The in-place update then refused every grouped chart for
-    // want of a list, which on this host is nearly all of them: 18 of 21 in
-    // round 142, and the feature had never once run in 117 rounds.
+    // A grouped chart has no parts tag by design (its shapes are deleted with the group), so the in-place update refused every grouped
+    // chart for want of a list. The group is read directly at PowerPointApi 1.8 (`shape.group.shapes`; the 2022 note in office-js#3014
+    // that sub-shapes "cannot be reached" is out of date), queued in the SAME sync as the part lookups and only when there is no parts
+    // list.
     //
-    // The group can be read directly at PowerPointApi 1.8 — `shape.group.shapes`
-    // — which this project already requires for the rasteriser. office-js#3014
-    // says sub-shapes "cannot be reached", and that note is from 2022 and is
-    // now out of date; the type definitions carry `ShapeGroup.shapes` as a
-    // `ShapeScopedCollection`.
-    //
-    // Queued in the SAME sync as the part lookups above, and only when there
-    // is no parts list to use.
-    //
-    // **"SO IT COSTS NO EXTRA ROUND TRIP" IS WHAT THIS SAID, AND THE ARCHIVE
-    // REFUTES IT.** `Shape.group` on a shape that is not a group returns
-    // GeneralException — Microsoft's own reference says so — and that POISONS
-    // THE SYNC it was queued in. The archive carries it 76 times across 38
-    // rounds, and in the last twenty rounds it is EXACTLY 2 EVERY ROUND,
-    // deterministic, always `errorLocation: Shape.group`,
-    // `statement: var group = itemOrNullObject1.group;`. The very next trace
-    // line is `a by-id lookup refused the whole resolve — re-reading the
-    // slides instead`. So it costs a whole extra resolve, twice a round.
-    //
-    // WHY IT FIRES ON EVERY CHART: this is guarded by `parts.length`, and in
-    // practice the parts list is not there when it is checked — `withParts`
-    // is 0 across 872 charts. Every chart therefore reaches `.group`, and the
-    // ones that are not groups throw.
-    //
-    // "HAS NEVER ONCE BEEN PRODUCED ON THIS HOST" STOOD HERE AND IS NOT WHAT
-    // THAT ZERO SHOWS, corrected 2026-09-07. `withParts` is counted only on
-    // charts whose in-place update was refused, and 77% of those refusals
-    // are refused BECAUSE there is no parts list; the production-side
-    // `gotPartsList` is 35. The behaviour this comment describes is
-    // unaffected — the guard does fire on every chart — but the reason is
-    // "the list is absent here", not "the list is never written".
-    //
-    // Which means the parts-list repair may remove this by itself: a chart
-    // that arrives carrying parts never queues `.group` at all. Left to a
-    // round to measure rather than restructured on that theory — the batch
-    // shape here has three shipped-broken fixes on record behind it.
+    // It is not free: `Shape.group` on a shape that is not a group returns GeneralException and POISONS the sync it was queued in
+    // (measured: exactly 2 per round over the last twenty rounds, `errorLocation: Shape.group`), which costs a whole extra resolve
+    // (`a by-id lookup refused the whole resolve`). It fires on every chart because the parts list is usually absent when this is
+    // checked. A chart that arrives carrying parts never queues `.group`, so the parts-list repair may remove the cost; left until
+    // measured.
     const groupMembers = parts.length ? undefined : queueGroupMembers(old);
     return { it, k, old, parts, groupMembers, wasConfig, wasDraw, wasScene };
   });
-  // WHAT THE BATCH ARRIVED CARRYING — the measurement the comment above asks
-  // for, taken before the sync that may refuse it.
-  //
-  // The other `withParts` counter (`churn`, in the redraw loop) cannot answer
-  // this: it is incremented only for charts whose in-place update was ALREADY
-  // refused, so it counts a pool that excludes its own successes. Reading its
-  // 0 as "no chart ever arrives with a parts list" is the inference that was
-  // corrected on 2026-09-07. This one counts every chart in the batch,
-  // whatever happens to it afterwards.
-  //
-  // `queuedGroup` is the population that can throw — `.group` on a shape that
-  // is not a group returns GeneralException and poisons this sync. It is NOT
-  // `charts - withParts`: `queueGroupMembers` also returns undefined when the
-  // host is below PowerPointApi 1.8 and when the refusal is already latched
-  // for this batch. Those two make it a real reading rather than a restated
-  // subtraction, and the number to watch is whether it ever reaches 0.
-  //
-  // NO EMPTINESS GUARD, deliberately, and this line is why nobody should add
-  // one. `tracePartsOutcome` needs its guard because it can be reached with
-  // an empty list; this cannot. `present.length` returns near the top of the
-  // function, so `withOld` holds at least one chart by the time control gets here. A guard here would be a
-  // condition no input can make false — an instrument that cannot report
-  // nothing, dressed as one that checks.
+  // What the batch arrived carrying, taken before the sync that may refuse it. `withParts` counts every chart in the batch.
+  // `queuedGroup` is the population that can throw (`.group` on a non-group poisons this sync); it is NOT `charts - withParts`, since
+  // `queueGroupMembers` also returns undefined below PowerPointApi 1.8 and when the refusal is latched. No emptiness guard, on
+  // purpose: `present.length` returned above, so `withOld` holds at least one chart.
   trace("update", "parts lists at the update", {
     charts: withOld.length,
     withParts: withOld.filter((e) => e.parts.length > 0).length,
     queuedGroup: withOld.filter((e) => e.groupMembers !== undefined).length,
   });
-  // THE REFUSAL LANDS HERE, not on the proxies. A by-id lookup that this host
-  // will not honour poisons the SYNC it was queued in — `InvalidParam passed
-  // to GetItem(id)`, errorLocation `ShapeCollection.getItem` — so an
-  // unguarded sync took the whole update down with it, every chart in the
-  // batch included, and the caller saw only a null target.
-  //
-  // That is the common case rather than the exotic one: 46 of the 47 recorded
-  // `explode a degraded picture` failures carry `idRefusals > 0`, and the ones
-  // that could report a verdict said the chart was STILL ON THE SLIDE. An
-  // update that dies wholesale over a lookup is a silent no-op on a chart the
-  // user is looking at.
+  // The refusal lands HERE, not on the proxies: a by-id lookup the host will not honour poisons the SYNC it was queued in
+  // (`InvalidParam passed to GetItem(id)`, errorLocation `ShapeCollection.getItem`), so an unguarded sync took the whole update down,
+  // every chart in the batch included, and the caller saw only a null target. It is the common case (measured: 46 of the 47 recorded
+  // `explode a degraded picture` failures carry `idRefusals > 0`).
   let refusedResolve = false;
   try {
     await boundedSync(context, "resolving the charts' shapes");
   } catch (err) {
-    // Never swallowed — recorded, then recovered from. If the re-read below
-    // cannot save it either, `alive` empties and the caller behaves exactly
-    // as it did before this catch existed.
+    // Never swallowed: recorded, then recovered from. If the re-read below cannot save it either, `alive` empties and the caller
+    // behaves as before.
     refusedResolve = true;
     trace("update", "a by-id lookup refused the whole resolve — re-reading the slides instead", {
       charts: withOld.length,
@@ -658,88 +515,31 @@ export async function resolveChartsToUpdate(
     });
   }
 
-  // ASK AGAIN, before deciding anything is gone. A by-id lookup is the one
-  // thing PowerPoint on the web reliably refuses, and a collection read is the
-  // one thing it reliably honours — the same asymmetry the settle pass is
-  // built on, and the same one `faults.refuseShapeById` was written to model.
-  //
-  // Two ways in. The sync refused outright, in which case NOTHING in the batch
-  // resolved and every chart needs asking about; or it succeeded and left a
-  // proxy unanswered, which `hostAnswered` catches. Both used to end as "the
-  // user must have deleted it".
-  //
-  // Costs nothing on a healthy host: no refusal, nothing unanswered, no read.
+  // Ask again before deciding anything is gone. A by-id lookup is what PowerPoint on the web reliably refuses and a collection read
+  // is what it reliably honours. Two ways in: the sync refused outright (NOTHING in the batch resolved, so every chart is asked
+  // about), or it succeeded and left a proxy unanswered (`hostAnswered`). Costs nothing on a healthy host.
   const recovered = await reReadRefusedShapes(context, withOld, refusedResolve);
-  // MARKED, not merely swapped. A shape that came back from a collection read
-  // is not a null-object proxy at all, so `isNullObject` never populates on it
-  // and `isLive` — which reads exactly that — answers false. Substituting the
-  // handle without carrying this flag walks the recovered chart straight back
-  // into the predicate the re-read exists to get past, and the update goes on
-  // failing with the shape sitting in its hand. It did, on the first run of
-  // the test below: `recovered: 1 of 1` and a null target in the same trace.
-  //
-  // The flag is honest rather than a workaround: appearing in its slide's own
-  // shape collection is POSITIVE proof the shape exists, and a stronger one
-  // than a null-object check, which only ever reports what a by-id lookup
-  // thought.
-  //
-  // Looked up by the ENTRY, not by its shape id: ids repeat across slides, and
-  // an id-keyed lookup handed a chart that was never refused — or was refused
-  // on its own slide — the proxy of whichever other slide's chart shared its
-  // number. See `reReadRefusedShapes`.
+  // The recovered chart is MARKED (`reacquired`), not merely swapped: a shape from a collection read is not a null-object proxy, so
+  // `isNullObject` never populates and `isLive` answers false, which would walk the chart straight back into the predicate the
+  // re-read exists to get past. Appearing in the slide's own collection is positive proof the shape exists. Looked up by the ENTRY,
+  // not by shape id, since ids repeat across slides (see `reReadRefusedShapes`).
   // A parts list another chart on the slide names too is not this chart's to
   // write to or delete — see `partsNamedByAnotherChart`. Asked of the ENTRIES
   // before they are re-wrapped below, because the set is keyed by them.
   const { foreign, leave, owned, another } = await partsNamedByAnotherChart(context, withOld);
   const withOldSettled = await settleListedParts(withOld, recovered, { foreign, leave, owned, another }, items);
 
-  // A GROUP REFUSED IN THIS BATCH CANNOT BE RE-ASKED IN THIS BATCH. It is
-  // recovered by the NEXT one, and `forgetGroupReadRefusal()` at the top of
-  // the update (`update-chart.ts`) is what does it.
-  //
-  // Three rounds went into a retry here and it never once produced an in-place
-  // update. Both routes into the group are closed, for different reasons, and
-  // between them there is no third:
-  //
-  //     the recovered proxy   the `.group.shapes` property answers, and then
-  //                           the SYNC throws — round 267, `viaCollection: 1`
-  //                           with `got: 0`, in production
-  //     a fresh by-id proxy   the LOOKUP is what poisons the sync it joins, so
-  //                           asking this way spends the same exception that
-  //                           sent us here. The refusal above was a by-id
-  //                           refusal; `faults.refuseShapeById` models exactly
-  //                           this and the retry read `got: 0` under it too
-  //
-  // So the archive's sequence stands, and the fourth line is CORRECT rather
-  // than wasteful:
-  //
-  //     resolving the charts' shapes            GeneralException
-  //     a by-id lookup refused the whole resolve — re-reading the slides
-  //     re-read recovered shapes                asked 1, recovered 1
-  //     not updating in place — redrawing       "no readable group members"
-  //
-  // The shape really did come back; its GROUP did not, and nothing available
-  // inside this context can fetch it. The redraw is the right answer.
-  //
-  // WHAT MADE THE RETRY LOOK ALIVE FOR THREE ROUNDS, because the mistake is
-  // easier to repeat than to spot: `got` counted the queued proxies with
-  // `filter(Boolean)`, and `queueGroupMembers` returns a PROXY — truthy the
-  // instant it is queued, whether or not the host will honour it. The trace
-  // read "got", the test asserted `got > 0` under the message "the retry asked
-  // nothing", and both were satisfied by the act of asking. A count taken
-  // before the sync cannot report what the sync returned.
+  // A group refused in this batch cannot be re-asked in this batch: both routes in are closed. A recovered proxy's `.group.shapes`
+  // answers and then the SYNC throws (measured in production: `viaCollection: 1` with `got: 0`); a fresh by-id proxy's LOOKUP is what
+  // poisons the sync, so asking that way spends the same exception. So the sequence `resolving the charts' shapes` GeneralException,
+  // re-read recovered the shape, `not updating in place — redrawing` ("no readable group members") is correct: the shape came back,
+  // its group did not. The refusal latch is cleared by `forgetGroupReadRefusal` (host-run.ts). `queueGroupMembers` returns a proxy,
+  // truthy once queued, so a count of it taken before the sync says nothing about what the sync returned.
 
-  // A target whose SHAPE is gone gets the same treatment as one whose slide
-  // is gone: nothing to do. Re-rendering it would resurrect a chart the user
-  // deleted — an in-place update that inserts is not an update.
-  //
-  // STILL TRUE, and the re-read above does not weaken it: a shape the host
-  // said was gone is still dropped here, and one it would not answer for
-  // twice is dropped too. What changed is that silence alone no longer counts
-  // as a deletion.
-  // Read the live positions off the proxies BEFORE the delete below detaches
-  // them; from here on `at` is where each chart actually sits on the slide.
-  // And a shape that answers under the remembered id is not yet the chart: see `ownAnchors`.
+  // A target whose SHAPE is gone is treated like one whose slide is gone: nothing to do, because re-rendering would resurrect a chart
+  // the user deleted. Silence alone does not count as a deletion: a shape the host said was gone is dropped, and so is one it would
+  // not answer for twice. Positions are read off the proxies BEFORE the delete below detaches them. A shape that answers under the
+  // remembered id is not yet the chart: see `ownAnchors`.
   const toProve = withOldSettled.filter(({ old, reacquired }) => reacquired || isLive(old));
   const { mine: survivors, unconfirmed, noSettings } = await ownAnchors(context, toProve);
   // A shape the host never answered for, by id or by the slide's own listing, is not a shape that is gone either.
@@ -751,17 +551,13 @@ export async function resolveChartsToUpdate(
   for (const e of noSettings) noConfig.add(e.k);
   await readSceneTags(survivors, () => boundedSync(context, "reading the charts' scene fingerprints"));
   const alive = survivors.map((e) => {
-    // The live position, falling back to the caller's snapshot when the
-    // host answered for the shape but not for where it is. The snapshot is
-    // stale for a chart the user has since dragged, which costs that chart
-    // its drag delta — a chart drawn back at its recorded origin, not a
-    // failed update. Losing the whole redraw over an unread number is the
-    // worse trade.
+    // The live position, falling back to the caller's snapshot when the host answered for the shape but not for where it is: the
+    // snapshot is stale for a dragged chart (it costs that chart its drag delta), but losing the whole redraw over an unread number is
+    // the worse trade.
     const left = loadedValue(() => e.old.left) ?? e.it.target.left;
     const top = loadedValue(() => e.old.top) ?? e.it.target.top;
-    // THE ONE PLACE the stored anchor is believed or mended, so every reader of
-    // `it.target.origin` below (the redraw's frame, the in-place corner check,
-    // the target handed back) sees the same one. See `withTrueAnchor`.
+    // The one place the stored anchor is believed or mended, so every reader of `it.target.origin` below sees the same one (see
+    // `withTrueAnchor`).
     return { ...e, it: withTrueAnchor(e.it, e.old, e.wasConfig, e.wasScene), at: { left, top } };
   });
   return alive;
