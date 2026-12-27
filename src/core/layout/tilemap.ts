@@ -388,6 +388,10 @@ function tileNodes(
     nodes.push({ kind: "rect", x, y, w: tile, h: tile, fill: tileFill, name: `tile-${code}` });
   }
   const ink = contrastInk(tileFill);
+  // A tile's code is bounded by the TILE, and a grid squeezed onto a sliver
+  // of a frame gives tiles of a point or two — so this answered fonts below
+  // anything readable, and below anything OOXML accepts. Dropped instead.
+  const glyphCodeFs = glyph ? bandFontSize(fs * 0.85, tile, 1 / 0.3) : 0;
   // Mini bar glyph: one bar per series, from the region's row of values.
   if (glyph) {
     const svals = glyph.seriesVals.get(code);
@@ -399,7 +403,8 @@ function tileNodes(
       const bx0 = x + (tile - span) / 2;
       const bBase = y + tile * (hex ? 0.79 : 0.86);
       // The tallest bar, which every such map has, ends just under the region's code.
-      const bMax = tile * 0.42;
+      const codeFoot = glyphCodeFs > 0 ? y + tile * 0.06 + fs * 0.6 + glyphCodeFs * 0.36 : y;
+      const bMax = Math.min(tile * 0.42, bBase - codeFoot - 1);
       const zeroY = bBase + (glyph.min / glyph.span) * bMax;
       svals.forEach((sv, si) => {
         if (sv == null) return;
@@ -415,10 +420,6 @@ function tileNodes(
         });
       });
     }
-    // A tile's code is bounded by the TILE, and a grid squeezed onto a sliver
-    // of a frame gives tiles of a point or two — so this answered fonts below
-    // anything readable, and below anything OOXML accepts. Dropped instead.
-    const glyphCodeFs = bandFontSize(fs * 0.85, tile, 1 / 0.3);
     if (glyphCodeFs > 0)
       nodes.push({
         kind: "text",

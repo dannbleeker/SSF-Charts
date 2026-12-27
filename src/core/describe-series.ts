@@ -51,6 +51,10 @@ export function drawnSeries(cfg: ChartConfig): Series[] {
     case "combo":
     case "mekko":
     case "waterfall":
+    case "scatter":
+    case "candlestick":
+    case "boxplot":
+    case "violin":
       return withNumbers(all);
     default:
       return all;

@@ -394,7 +394,7 @@ export function lerpColor(c0: string, c1: string, t: number): string {
 export const NO_DATA = "#e6e6e6";
 
 /** Perceptual (linear-light) relative luminance of a hex colour, 0..1. */
-const relLuminance = (hex: string): number => {
+export const relLuminance = (hex: string): number => {
   const [r, g, b] = hexToRgb(hex).map((c) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
@@ -496,8 +496,8 @@ export function zoneFill(background: string, lightFill: string): string {
  * "No data" fill for the canvas in play. A missing cell must read as ABSENT —
  * quieter than every value on the scale — and the light-canvas grey is instead
  * the brightest thing on a dark slide, which makes the gaps the loudest marks
- * in the grid. Light canvases keep the literal, so default charts are
- * byte-identical.
+ * in the grid. White keeps the literal, so default charts are byte-identical, and a
+ * light canvas is darkened by it as `zoneFill` does: on a light grey slide the literal was not seen.
  *
  * The grey keeps the CONTRAST RATIO it has on white, so "absent" is equally
  * recessive on either canvas; an equal step in linear light made #e6e6e6 a
@@ -505,7 +505,7 @@ export function zoneFill(background: string, lightFill: string): string {
  */
 export function noDataFill(background: string): string {
   const bg = relLuminance(canvasOf(background));
-  if (bg >= 0.5) return NO_DATA;
+  if (bg >= 0.5) return zoneFill(background, NO_DATA);
   // The ratio NO_DATA keeps against a white canvas, re-solved against this one.
   const ratio = 1.05 / (relLuminance(NO_DATA) + 0.05);
   const target = Math.max(0, Math.min(1, ratio * (bg + 0.05) - 0.05));

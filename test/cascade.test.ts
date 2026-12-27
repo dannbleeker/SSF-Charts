@@ -193,3 +193,24 @@ describe("a stage's number", () => {
     });
   });
 });
+
+it("a very large font over thousands of stages is fitted without trying every size", () => {
+  const n = 4096;
+  const values = Array.from({ length: n }, (_, i) => n - i);
+  const categories = values.map((v) => `Stage of the long decomposition number ${v}`);
+  const best = (fontSize: number) => {
+    const once = () => {
+      const started = performance.now();
+      buildChart({
+        kind: "cascade",
+        width: 960,
+        height: 540,
+        style: { fontSize },
+        data: { categories, series: [{ name: "S", values }] },
+      } as unknown as ChartConfig);
+      return performance.now() - started;
+    };
+    return Math.min(once(), once());
+  };
+  expect(best(400)).toBeLessThan(3 * best(12) + 100);
+});

@@ -139,6 +139,22 @@ describe("tilemap mini-glyphs", () => {
       }
   });
 
+  it("keeps the tallest mini bar under the region's code", () => {
+    for (const [width, height, fontSize] of [
+      [300, 220, 12],
+      [460, 330, 18],
+      [720, 405, 18],
+    ])
+      for (const shape of ["hex", "square"] as const) {
+        const { nodes } = buildChart({ ...cfg, width, height, style: { fontSize }, tilemap: { glyph: "bars", shape } });
+        const code = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "tile-code-CA");
+        const bars = nodes.filter((n): n is RectNode => n.kind === "rect" && !!n.name?.startsWith("glyph-CA-"));
+        if (!code) continue;
+        const foot = code.y + code.h / 2 + code.fontSize * 0.36;
+        for (const b of bars) expect(b.y, `${shape} ${width}`).toBeGreaterThanOrEqual(foot);
+      }
+  });
+
   it("draws one mini bar per series inside each region tile", () => {
     const s = buildChart(cfg);
     const caBars = s.nodes.filter((n): n is RectNode => n.kind === "rect" && !!n.name?.match(/^glyph-CA-\d$/));

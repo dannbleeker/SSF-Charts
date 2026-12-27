@@ -26,8 +26,8 @@ const luminance = (hex: string): number => {
 /**
  * Subtle background zones (scatter quadrants, gantt weekend/holiday shading,
  * heatmap total strips) hardcode light-canvas tints. zoneFill keeps them exact
- * on a light background (so default charts are byte-identical) but adapts them on
- * a dark background, where a near-white box would glare.
+ * on white (so default charts are byte-identical), tints a coloured light background
+ * and adapts them on a dark one, where a near-white box would glare.
  */
 describe("zoneFill", () => {
   it("returns the light tint unchanged on a white background (byte-identical)", () => {
@@ -169,7 +169,7 @@ describe("label ink and tints follow the surface", () => {
 describe("noDataFill", () => {
   it("returns the literal light-canvas grey on a light background", () => {
     expect(noDataFill("#ffffff")).toBe(NO_DATA);
-    expect(noDataFill("#f4f3f0")).toBe(NO_DATA);
+    expect(contrastRatio(noDataFill("#e7e6e6"), "#e7e6e6")).toBeGreaterThan(1.2);
   });
 
   it("stays recessive on a dark background — not the brightest mark on the slide", () => {
@@ -285,4 +285,23 @@ describe("alphaOf", () => {
     expect(alphaOf("rgba(0,0,0,not-a-number)")).toBe(1); // non-finite → opaque
     expect(alphaOf("")).toBe(1);
   });
+});
+
+it("the default gridline is seen on a light grey slide, and one the chart names is kept", () => {
+  const line = (style: object) => {
+    const { nodes } = buildChart({
+      kind: "clustered",
+      width: 480,
+      height: 300,
+      data: { categories: ["A", "B"], series: [{ name: "S", values: [3, 9] }] },
+      decorations: { gridlines: true, valueAxis: true },
+      style,
+    } as never);
+    const n = nodes.find((x) => x.kind === "line" && x.name?.startsWith("gridline"));
+    return n?.kind === "line" ? String(n.stroke) : "";
+  };
+  expect(line({})).toBe("#e1e0d9");
+  for (const background of ["#e7e6e6", "#d9d9d9", "#f5f0e1"])
+    expect(contrastRatio(line({ background }), background), background).toBeGreaterThan(1.25);
+  expect(line({ background: "#e7e6e6", gridline: "#ff0000" })).toBe("#ff0000");
 });

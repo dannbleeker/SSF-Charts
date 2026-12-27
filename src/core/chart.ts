@@ -81,6 +81,7 @@ import {
   yearsBetween,
   tickStepFloor,
   GANTT_DATE_ROW,
+  MAX_LOCALE_CHARS,
 } from "./format";
 import type { SceneNode } from "./scene";
 import { clipTextToFrame, finiteNodes } from "./scene";
@@ -633,9 +634,6 @@ const NUMBER_FORMAT_FIELDS: readonly string[] = [
   "grouping",
   "autoFrom",
 ] satisfies (keyof NumberFormat)[];
-
-/** The longest locale kept. A real one is under twenty characters; one of a million was gone over for every label, seconds a build. */
-const MAX_LOCALE_CHARS = 256;
 
 /** A `numberFormat` without anything that is no field of it or a locale longer than any, or undefined for what is not an object. */
 function knownNumberFormat(v: ChartConfig["numberFormat"]): ChartConfig["numberFormat"] {

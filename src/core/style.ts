@@ -1,5 +1,5 @@
 import type { ChartStyle, Decorations } from "./types";
-import { contrastRatio, layoutBackground, lerpColor } from "./color";
+import { contrastRatio, layoutBackground, lerpColor, relLuminance, zoneFill } from "./color";
 
 /**
  * Default series palette: the validated brand-neutral categorical set from the
@@ -66,6 +66,9 @@ export function resolveStyle(over?: Partial<ChartStyle>): ChartStyle {
     for (let t = 0.45; t < 1 && contrastRatio(style.neutral, style.background) < NEUTRAL_CONTRAST; t += 0.1)
       style.neutral = lerpColor(DEFAULT_STYLE.neutral, to, t);
   }
+  // The default gridline is not seen on a light grey slide. A dark one takes its inks from its own style.
+  if (!over?.gridline && relLuminance(style.background) >= 0.5)
+    style.gridline = zoneFill(style.background, DEFAULT_STYLE.gridline);
   return style;
 }
 

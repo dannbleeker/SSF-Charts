@@ -127,3 +127,26 @@ it("small multiples name the row with no number, whose panel and title they draw
   expect(scene.nodes.some((n) => n.kind === "text" && n.text === "Empty")).toBe(true);
   expect(scene.desc).toContain("2 data series: North, Empty.");
 });
+
+it("a row with no number is no observation of a violin or a box, and no row of a scatter", () => {
+  const rows = [
+    [1, 2, 3],
+    [2, 3, 4],
+    [3, 4, 5],
+    [4, 5, 6],
+    [5, 6, 7],
+    [null, null, null],
+  ].map((values, i) => ({
+    name: `r${i}`,
+    values,
+  }));
+  const data = { categories: ["A", "B", "C"], series: rows };
+  expect(described({ kind: "violin", data })).toContain("5 observations");
+  expect(
+    described({ kind: "boxplot", data: { ...data, series: [{ name: "r", values: [1, 1, 1] }, ...rows] } }),
+  ).toContain("6 observations");
+  const xy = ["X", "Y", "Empty"].map((name, i) => ({ name, values: i === 2 ? [null, null] : [1, 2] }));
+  expect(described({ kind: "scatter", data: { categories: ["A", "B"], series: xy } })).toContain(
+    "2 data series: X, Y.",
+  );
+});

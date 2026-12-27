@@ -95,3 +95,17 @@ it("a combo's lines print a value under 1 as its columns do on their log axis, a
   expect(sideways).toContain("300");
   expect(sideways.some((t) => t.startsWith("0.00"))).toBe(false);
 });
+
+it("two values under ten on a log axis are told apart beside one in the thousands, and a whole one stays whole", () => {
+  for (const kind of ["clustered", "line"] as const) {
+    const texts = buildChart({
+      kind,
+      width: 480,
+      height: 300,
+      logScale: true,
+      data: { categories: ["A", "B", "C", "D"], series: [{ name: "S", values: [1.5, 2.4, 3, 4500] }] },
+      decorations: { segmentLabels: true },
+    }).nodes.flatMap((n) => (n.kind === "text" ? [n.text] : []));
+    expect(texts).toEqual(expect.arrayContaining(["2.4", "3", "4,500"]));
+  }
+});

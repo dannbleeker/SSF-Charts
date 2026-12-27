@@ -548,7 +548,7 @@ them; nothing is summed for you. Unlike `Remark`, these align and format.
 
 ## Options and decorations
 
-The *Format* section organises these into five collapsible groups — **Labels**,
+The *Decorations* section organises these into five collapsible groups — **Labels**,
 **Axes & scale**, **Analysis**, **Layout**, and **Colours & style** — each with a
 count of how many of its options are currently on. **A control is shown only on the
 kinds that read it**: a box that would change nothing on the chart in front of you
@@ -681,7 +681,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   so two of them never carry the same label (on "auto" the axis adds decimals
   instead). On "auto", values under 1 widen the decimals until the largest shows two
   significant digits, down to twelve decimals (1e-12), so a value of 3e-9 reads
-  0.0000000030 rather than a plain 0, matching the axis (on a **Log scale** each value under 1 keeps two digits of its own, also beside values in the hundreds); a percent label of a
+  0.0000000030 rather than a plain 0, matching the axis (on a **Log scale** a value under 10 that is not whole keeps two digits of its own, also beside values in the hundreds); a percent label of a
   drawn part widens the same way and never reads 0%,
   **Thousands separator** (`numberFormat.grouping`, ticked unless the chart says
   `false`: untick it for numbers that are not quantities, so a scatter whose X

@@ -455,8 +455,8 @@ export interface NumberFormat {
    * the engine on each panel of small multiples, so every panel prints one precision, as the chart drawn whole does.
    */
   autoFrom?: number;
-  /** Not for authors: set by the engine on a logarithmic chart, where a value under 1 keeps two digits of its own beside values in the hundreds. */
-  ownBelowOne?: boolean;
+  /** Not for authors: set by the engine on a logarithmic chart, where a value under 10 that is not whole keeps two digits of its own beside values in the hundreds. */
+  ownUnderTen?: boolean;
 }
 
 export interface ChartStyle {

@@ -138,3 +138,21 @@ it("a slide moved to a page already read is found there, and one taken out leave
   expect(put.inventory).toHaveLength(46);
   expect(new Set(put.inventory!.map((i) => i.slideId)).size).toBe(put.inventory!.length);
 });
+
+it("a page that fails while the deck is gone over again hides no slide that was read before", async () => {
+  vi.restoreAllMocks();
+  deckOf(61, 0, SMALL, () => true);
+  const real = PowerPoint.run.bind(PowerPoint);
+  let runs = 0;
+  const slides = liveSlides;
+  vi.spyOn(PowerPoint, "run").mockImplementation(((batch: never) => {
+    if (++runs === 3) slides.splice(0, 0, makeSlide("new"));
+    // The count, four pages, the count: the third page of the second pass.
+    if (runs === 9) return Promise.reject(new Error("no answer"));
+    return real(batch);
+  }) as never);
+  const scan = await listChartsInDeck();
+  expect(runs).toBeGreaterThan(9);
+  expect(scan.charts).toHaveLength(61);
+  expect(scan.unread).toBe(0);
+});

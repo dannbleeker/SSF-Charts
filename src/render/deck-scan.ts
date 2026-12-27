@@ -631,6 +631,7 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
   let overBudget = 0;
   const budget = { left: DECK_SCAN_CONFIG_BUDGET };
   let recounts = 0;
+  let failed = false;
   for (let start = 0; start < total;) {
     const end = Math.min(start + READBACK_PAGE, total);
     try {
@@ -669,8 +670,8 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
         chartsSoFar: charts.length,
       });
     } catch (err) {
-      // A page whose sync rejected told us nothing about any slide on it.
-      unread += end - start;
+      // A page whose sync rejected told us nothing about any slide on it: those no other pass read are counted below.
+      failed = true;
       /**
        * AND IT USED TO SAY NOTHING AT ALL. This catch swallowed the error and
        * added the page to `unread`, so a failed page reached the reader as a
@@ -692,7 +693,7 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
     if (end === total && total > READBACK_PAGE && recounts++ < MAX_RECOUNTS) {
       const now = await slideCount().catch(() => total);
       if (Number.isFinite(now)) total = now;
-      if (unread === 0 && slidesRead.size < total) {
+      if (!failed && unread === 0 && slidesRead.size < total) {
         start = 0;
         continue;
       }

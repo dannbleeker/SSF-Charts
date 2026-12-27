@@ -939,8 +939,8 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
       y: cy + barH * 0.55,
       w: Math.max(toX(be) - toX(bs), be === bs ? HAIRLINE : minW),
       h: barH * 0.4,
-      // Like every other background tint in this file: unchanged on a light
-      // canvas, a faint lift off a dark one instead of a light-grey glare.
+      // Like every other background tint in this file: unchanged on
+      // white, a faint lift off a dark canvas instead of a light-grey glare.
       fill: zoneFill(style.background, "#cfcdc5"),
       name: `gantt-baseline-${c}`,
     });

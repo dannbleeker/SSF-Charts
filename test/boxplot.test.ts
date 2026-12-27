@@ -407,7 +407,7 @@ describe("a box plot with one reading in a category", () => {
 
 /** With an outlier on the axis the boxes are low, and the number stood across the box's top edge. */
 it("the median's number is inside a low box, over the median or under it", () => {
-  const at = (median: number) => {
+  const at = (median: number, mean?: number, foot130 = 130) => {
     const { nodes } = buildChart({
       kind: "boxplot",
       width: 480,
@@ -419,7 +419,8 @@ it("the median's number is inside a low box, over the median or under it", () =>
           { name: "Q1", values: [40, 5] },
           { name: "Median", values: [median, 6] },
           { name: "Q3", values: [51, 7] },
-          { name: "Max", values: [60, 130] },
+          { name: "Max", values: [60, foot130] },
+          ...(mean == null ? [] : [{ name: "Mean", values: [mean, 6] }]),
         ],
       },
     });
@@ -433,4 +434,8 @@ it("the median's number is inside a low box, over the median or under it", () =>
     expect(at(median).over, `top edge, median ${median}`).toBeGreaterThan(0.5);
     expect(at(median).under, `lower edge, median ${median}`).toBeGreaterThan(0.5);
   }
+  // A mean mark just under a high median: the number stands under the mark, not across the box's edge.
+  const beside = at(50.3, 49.3, 60);
+  expect(beside.over).toBeGreaterThan(0.5);
+  expect(beside.under).toBeGreaterThan(0.5);
 });
