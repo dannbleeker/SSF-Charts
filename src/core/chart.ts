@@ -1577,22 +1577,25 @@ function panelGrid(rawCfg: ChartConfig): PanelGrid | null {
 
 /**
  * A panel's decorations. A callout or an arrow that names a series belongs to that series' panel alone, and the variance
- * pair compares two series no panel has; what names none is on every panel.
+ * pair compares two series no panel has; what names none is on every panel. Another panel's arrow still takes its room
+ * here, so that the panels' plots stay equally high; `notHere` names its nodes, to be left out.
  */
 function panelDecorations(cfg: ChartConfig, dataSeries: ChartConfig["data"]["series"], own: number) {
   const { callouts, cagr, difference, ...rest } = cfg.decorations ?? {};
-  const drawn = dataSeries.map((s) => cfg.data.series.indexOf(s));
-  const others = new Set(drawn.filter((_, i) => i !== own));
-  const here = <T extends { series?: number }>(o: T | undefined): T | undefined =>
-    !o || others.has(o.series ?? -1) ? undefined : o.series === drawn[own] ? { ...o, series: 0 } : o;
-  return {
+  const drawn = new Set(dataSeries.map((s) => cfg.data.series.indexOf(s)));
+  const ownIndex = cfg.data.series.indexOf(dataSeries[own]);
+  const elsewhere = (o: { series?: number } | undefined) => o?.series !== ownIndex && drawn.has(o?.series ?? -1);
+  const here = <T extends { series?: number }>(o: T): T => (drawn.has(o.series ?? -1) ? { ...o, series: 0 } : o);
+  const decorations: ChartConfig["decorations"] = {
     ...rest,
     seriesLabels: false,
     variance: undefined,
-    callouts: callouts?.map(here).filter((c) => c !== undefined),
-    cagr: here(cagr),
-    difference: here(difference),
+    callouts: callouts?.filter((c) => !elsewhere(c)).map(here),
+    cagr: cagr && here(cagr),
+    difference: difference && here(difference),
   };
+  const notHere = [...(elsewhere(cagr) ? ["cagr-"] : []), ...(elsewhere(difference) ? ["diff-"] : [])];
+  return { decorations, notHere };
 }
 
 /** The chart each panel is, one per data series. */
@@ -1614,7 +1617,7 @@ function panelConfigs(grid: PanelGrid): ChartConfig[] {
     width: panelW,
     height: panelH,
     data: { ...cfg.data, series: [{ ...s, color: seriesColor(style, si, s.color) }, ...carried] },
-    decorations: panelDecorations(cfg, dataSeries, si),
+    decorations: panelDecorations(cfg, dataSeries, si).decorations,
     numberFormat: panelFormat,
   }));
 }
@@ -1712,9 +1715,11 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     // budget bounds as a whole (750 panels of a 100-series chart was 140,751 nodes before the render layer said no).
     const own = logPanels && drawsLogAxis(pcfg) ? logPanels : scale;
     const panel = withNodesHeld(nodes.length, () => buildChart({ ...pcfg, scale: own }));
+    const { notHere } = panelDecorations(cfg, dataSeries, si);
+    const kept = notHere.length ? panel.nodes.filter((n) => !notHere.some((p) => n.name?.startsWith(p))) : panel.nodes;
     const dx = (si % cols) * (panelW + gap);
     const dy = titleH + Math.floor(si / cols) * (panelH + gap);
-    pushAll(nodes, fitToCanvas(translateNodes(panel.nodes, dx, dy, `p${si}-`)));
+    pushAll(nodes, fitToCanvas(translateNodes(kept, dx, dy, `p${si}-`)));
     // The panel's own labels and rectangles were not counted while it was built (the canvas passes may still cut
     // them); now they have been, so the count is exact, and a build past the bound stops here and not at the next
     // panel's first category.

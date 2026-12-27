@@ -63,7 +63,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     categoryAxis?: boolean,           // default true
     valueAxis?: boolean | "datamarks", gridlines?: boolean,  // default false;
                                       // "datamarks" = Tufte ticks-only axis, no line
-    tickMode?: "nice" | "data",       // datamarks at round values or at data min/max
+    tickMode?: "nice" | "data",       // datamarks at round values or at the two ends of the scale
     tightLabelPriority?: "columns" | "line",  // combo: on a frame too small for both rows of
                                       // value labels, which survives. "columns" (default) keeps
                                       // the totals, "line" keeps the point labels. Only labels
@@ -399,7 +399,7 @@ the signed value) — near-zero cells fade to dots, strong cells fill their slot
 The corrplot view for correlation / signed matrices.
 
 **Heatmap row clustering** (`heatmap.cluster`): reorder the rows by
-average-linkage similarity (Euclidean over each row's values) so similar rows
+average-linkage similarity (Euclidean over the columns both rows have a number in) so similar rows
 sit together, and draw a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order, with no warning.
 
 **Combo stacked-area base** (`combo.columns: "area"`): the base under the line

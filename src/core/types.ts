@@ -257,7 +257,7 @@ export interface Decorations {
   valueAxis: boolean | "datamarks";
   /**
    * Tick placement for datamark axes: "nice" round values (default) or
-   * "data" — ticks at the actual data min/max (Tufte's range frame).
+   * "data" — ticks at the two ends of the scale only (Tufte's range frame, where the scale is the data's own range).
    */
   tickMode?: "nice" | "data";
   /** Radar: gridline web shape (default "polygon", business style). */
@@ -564,7 +564,9 @@ export interface ChartConfig {
    * Small multiples: split a multi-series chart into a grid of
    * single-series panels titled by series name, sharing one value scale
    * (stacked/clustered/line/area/waterfall/radar). Special rows (Error,
-   * Target, Band low/high) are carried into every panel.
+   * Target, Band low/high) are carried into every panel. A callout or an
+   * arrow that names a `series` is drawn on that series' panel only, one that
+   * names none on every panel, and `variance` on none.
    */
   multiples?: { columns?: number };
   /**

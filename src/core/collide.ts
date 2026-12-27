@@ -998,7 +998,13 @@ function placeStruck(
       const w = whiskers.get(c);
       const box = tightBox(node);
       if (!w || !w.some((p) => overlaps(box, p))) continue;
-      const reach = unionOf(w);
+      const bars = w.filter((p) => !ticks.get(c)?.includes(p));
+      // Past the cap, and past a target's tick only where the tick would strike the number there.
+      const pastCap = unionOf(bars.length ? bars : w);
+      const there = horizontal
+        ? { ...box, x: pastCap.x + pastCap.w + AIR_GAP + 2 }
+        : { ...box, y: pastCap.y - AIR_GAP - box.h };
+      const reach = w.some((p) => overlaps(there, p)) ? unionOf(w) : pastCap;
       // Beside only what stands at the label's own height: a wide tick further down would push it to the next point's number.
       const level = unionOf(
         w.filter((p) =>
@@ -1030,7 +1036,6 @@ function placeStruck(
         continue;
       }
       // A label that only the whisker strikes stands beside the whisker, not out past the tick's far end.
-      const bars = w.filter((p) => !ticks.get(c)?.includes(p));
       stepBeside(node, box, bars.length ? unionOf(bars) : level, horizontal, canvasW, owner, texts);
       texts.moved(node);
     }

@@ -197,6 +197,22 @@ describe("a table of sparklines that an older Same scale pinned", () => {
     drawPreview();
     expect(pane.currentConfig().scale).toBeUndefined();
   });
+  it("is not given to the next chart the pane opens", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { drawPreview } = await import("../src/taskpane/preview");
+    const { applyConfig } = await import("../src/taskpane/apply-config");
+    const pane = await import("../src/taskpane/pane-state");
+    const one = table({ min: 0, max: 120, autoMin: 0, autoMax: 120 });
+    one.data.series.pop();
+    applyConfig(one, null);
+    pane.state.sheet.cells.push(["B", "3", "4"]);
+    drawPreview();
+    expect(pane.state.tablePin).toBeDefined();
+    applyConfig(chart([10, 20, 15], undefined, "clustered"), null);
+    drawPreview();
+    expect(pane.currentConfig().scale).toBeUndefined();
+  });
   it("CONTROL: a scale the user typed stays", () => {
     Object.assign(state, stateFromConfig(table({ min: 0, max: 120 })));
     expect([state.scaleMin, state.scaleMax]).toEqual(["0", "120"]);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
+import { formatPercent } from "../src/core/format";
 import type { ChartConfig } from "../src/core/types";
 import type { TextNode } from "../src/core/scene";
 
@@ -41,5 +42,10 @@ describe("pareto cumulative share is a percentage, not the data's unit", () => {
     const t = shareTexts(build(false, { numberFormat: { decimals: 1, suffix: " k€", locale: "de-DE" } }));
     expect(t.some((s) => /\d,\d/.test(s))).toBe(true);
     expect(t.filter((s) => s.includes("k€"))).toEqual([]);
+  });
+  it("takes the locale's percent sign, also beside digits that are not 0 to 9", () => {
+    const last = (locale: string) => shareTexts(build(false, { numberFormat: { decimals: 0, locale } })).pop();
+    for (const locale of ["da-DK", "ar-EG", "fa-IR", "mr-IN"])
+      expect(last(locale)).toBe(formatPercent(1, 0, false, locale));
   });
 });

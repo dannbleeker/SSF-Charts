@@ -753,7 +753,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   overlapping after the de-collision pass are dropped, so a chart with room
   keeps both and nothing changes at ordinary sizes. A column total the line (or its marker) runs
   through is lifted above the line and above the line's own number when that is within about three font sizes of
-  its column and under the title; otherwise it stays. Sideways the total moves to the right, past the line, the marker and the line's number, up to 6 font sizes and inside the frame.
+  its column (four where the line runs through its digits) and clear of the title and the legend; otherwise it stays. Sideways the total moves to the right, past the line, the marker and the line's number, up to 6 font sizes and inside the frame.
 - **Hex tile maps** (`tilemap.shape: "hex"`): draw the cartogram with
   hexagonal tiles instead of squares.
 - **Tilemap mini-glyphs** (`tilemap.glyph: "bars"`): a mini bar chart per
@@ -815,6 +815,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   for correlation / signed matrices. A blank cell is a full-size grey square.
 - **Heatmap clustering** (`heatmap.cluster`): reorder rows by average-linkage
   similarity so similar rows sit together, with a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order.
+  Two rows are compared over the columns both have a number in; a blank is not a zero.
 - **Combo area base** (`combo.columns: "area"`): put the line series over a
   stacked-area base instead of columns — trend-of-mix plus a KPI line.
 - **Boxplot jitter** (`boxplot.jitter`): overlays the raw observations as jittered

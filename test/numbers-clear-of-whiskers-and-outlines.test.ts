@@ -95,6 +95,33 @@ it("a point's number beside its error bar is not pushed past a wide target to th
   expect(jun.x - (may.x + may.w)).toBeGreaterThan(5);
 });
 
+it("a point's number stands over its own error bar, not over a target further up that strikes nothing", () => {
+  const series = (withTarget: boolean) => [
+    { name: "Actual", values: [60, 72, 65, 80] },
+    ...(withTarget ? [{ name: "Target", values: [110, 110, 110, 110] }] : []),
+    { name: "Error", values: [4, 4, 6, 5] },
+  ];
+  for (const horizontal of [false, true]) {
+    const nodes = draw({
+      kind: "line",
+      horizontal,
+      width: 480,
+      height: 300,
+      scale: { min: 0, max: 120 },
+      data: { categories: ["Jan", "Feb", "Mar", "Apr"], series: series(true) },
+      decorations: { segmentLabels: true },
+    });
+    const ticks = nodes.filter((n): n is LineNode => n.kind === "line" && /^target-/.test(n.name ?? ""));
+    expect(ticks).toHaveLength(4);
+    const labels = texts(nodes, /^label-/);
+    expect(labels).toHaveLength(4);
+    labels.forEach((t) => {
+      const b = tightBox(t);
+      if (horizontal) expect(b.x + b.w).toBeLessThan(ticks[0].x1);
+      else expect(b.y).toBeGreaterThan(ticks[0].y1);
+    });
+  }
+});
 it("a middle segment's number that a target crosses is not put over the whole stack, or over its total", () => {
   const data = {
     categories: ["Q1", "Q2", "Q3", "Q4", "Q5"],

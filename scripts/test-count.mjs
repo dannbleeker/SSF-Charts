@@ -14,8 +14,8 @@
  * anyone adding tests and fails loudly for the one case it exists for.
  *
  * Usage:
- *   node scripts/test-count.mjs results.json          # check
- *   node scripts/test-count.mjs results.json --update # re-record the mark
+ *   node scripts/test-count.mjs results.json          # check; a higher count is recorded as the new mark
+ *   node scripts/test-count.mjs results.json --update # re-record the mark, lower too
  *
  * The JSON is vitest's own (`--reporter=json --outputFile=...`), so this never
  * runs the suite itself — it reads a run that already happened, which is what

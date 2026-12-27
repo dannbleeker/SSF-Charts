@@ -333,7 +333,8 @@ export function formatPercent(v: number, decimals = 0, forceSign = false, locale
 
 /** The percent sign as the locale writes it after a number ("%", or " %" in Danish), for a value that is a percentage already. */
 export function percentSuffix(locale?: string): string {
-  return /^\d+(\D+)$/.exec(formatPercent(1, 0, false, locale))?.[1] ?? "%";
+  // Turkish and Basque write the sign first: a suffix cannot, and says a plain "%".
+  return /^\p{Nd}+(\P{Nd}+)$/u.exec(formatPercent(1, 0, false, locale))?.[1] ?? "%";
 }
 
 /**

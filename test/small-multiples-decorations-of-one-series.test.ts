@@ -35,6 +35,14 @@ describe("small multiples and a decoration that names one series", () => {
     expect(panels({ callouts: [{ text: "Launch", category: 1 }] }, /callout/)).toEqual(["p0", "p1", "p2"]);
     expect(panels({ cagr: { from: 0, to: 3 } }, /cagr/)).toEqual(["p0", "p1", "p2"]);
   });
+  it("leaves the panels' plots equally high, so that equal values are equally long", () => {
+    for (const d of [{ cagr: { from: 0, to: 3, series: 3 } }, { difference: { from: 0, to: 3, series: 3 } }]) {
+      const bar = (name: string) => nodes(d).find((n) => n.name === name) as { h: number };
+      // South's Q2 and North's Q4 are both 12, East's Q4 is 8 as is no other; East holds the arrow.
+      expect(bar("p1-seg-0-1").h).toBeCloseTo(bar("p0-seg-0-3").h, 6);
+      expect(bar("p2-seg-0-3").h / 8).toBeCloseTo(bar("p0-seg-0-3").h / 12, 1);
+    }
+  });
   it("keeps no empty variance strip", () => {
     expect(panels({ variance: { actual: 1, reference: 2 } }, /variance/)).toEqual([]);
   });

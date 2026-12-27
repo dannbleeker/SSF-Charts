@@ -63,6 +63,10 @@ describe("the heatmap's key for blank cells", () => {
       data: { categories: days, series: [{ name: "Commits", values }] },
     };
     expect(key(cfg)).toEqual({ swatch: true, label: "no data" });
+    // A done / not done calendar: one value, so no strip, and its grey days still say what they are.
+    const done = values.map((v) => (v == null ? null : 1));
+    cfg.data = { categories: days, series: [{ name: "Done", values: done }] };
+    expect(key(cfg)).toEqual({ swatch: true, label: "no data" });
   });
 
   it("has its grey cell on the map with sized cells too, where a blank had no size and looked like a zero", () => {

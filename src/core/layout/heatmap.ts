@@ -730,7 +730,7 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // draw a dendrogram in a left gutter. Needs ≥3 rows and ≥2 columns, and is
   // skipped above MAX_CLUSTER_ROWS.
   const clusterOn = !!opts.cluster && nRows >= 3 && nCols >= 2 && nRows <= MAX_CLUSTER_ROWS;
-  const cl = clusterOn ? clusterRows(data.series.map((s) => data.categories.map((_, c) => s.values[c] ?? 0))) : null;
+  const cl = clusterOn ? clusterRows(data.series.map((s) => data.categories.map((_, c) => s.values[c] ?? null))) : null;
   const rows = cl ? cl.order.map((i) => data.series[i]) : data.series;
 
   const grid = heatGrid(cfg, style, decor, rows, scale.fmt, clusterOn);
@@ -769,12 +769,24 @@ interface ClusterNode {
 }
 
 /**
- * Agglomerative average-linkage clustering of row vectors (Euclidean distance).
+ * Agglomerative average-linkage clustering of row vectors (Euclidean distance, a blank being no value and not a zero).
  * Returns the leaf order (for reordering rows), the merge tree, and the tallest
  * merge height (for scaling the dendrogram).
  */
-function clusterRows(vecs: number[][]): { order: number[]; root: ClusterNode; maxH: number } {
-  const dist = (a: number[], b: number[]) => Math.sqrt(a.reduce((s, v, k) => s + (v - b[k]) ** 2, 0));
+function clusterRows(vecs: (number | null)[][]): { order: number[]; root: ClusterNode; maxH: number } {
+  // Over the columns both rows have, scaled up to all of them; two rows with none in common are as far apart as from zero.
+  const dist = (a: (number | null)[], b: (number | null)[]) => {
+    let sum = 0;
+    let both = 0;
+    a.forEach((v, k) => {
+      const w = b[k];
+      if (v == null || w == null) return;
+      sum += (v - w) ** 2;
+      both++;
+    });
+    if (!both) return Math.sqrt(a.reduce<number>((s, v, k) => s + ((v ?? 0) - (b[k] ?? 0)) ** 2, 0));
+    return Math.sqrt(sum * (a.length / both));
+  };
   // Precompute the row-to-row distance matrix ONCE. The linkage evaluation below
   // re-reads the same leaf-pair distances on every merge scan (an O(rows³) sweep);
   // recomputing each Euclidean distance there made every read cost another O(cols).
@@ -1075,7 +1087,7 @@ function calendarLayout(
     });
     if (values.some((v) => v == null))
       pushAll(nodes, noDataKeyNodes(cfg, style, gridX, steps * (sw + 1) + 2 + fs * 2.2, ly));
-  }
+  } else if (values.some((v) => v == null)) pushAll(nodes, noDataKeyNodes(cfg, style, gridX - fs, 0, ly));
 
   return {
     nodes,

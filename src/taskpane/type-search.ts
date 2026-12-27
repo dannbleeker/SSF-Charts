@@ -36,7 +36,7 @@ const wordsOf = (text: string): string[] =>
 
 /**
  * Does this chart type answer the search? Every word of it begins a word of the type's names ("stacked bar", "bars"), or all of it
- * together begins one name ("water fall"). An empty search, or one with nothing in it but "chart", "and" or a sign, is answered by every type.
+ * together begins one name ("water fall"). An empty search, or one with nothing in it but "chart", "and" or punctuation, is answered by every type.
  */
 export function matchesTypeSearch(kind: ChartKind, label: string, query: string): boolean {
   const asked = wordsOf(query)

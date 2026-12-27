@@ -333,6 +333,8 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
     scaleMax: finiteText(scale?.max),
     scaleAutoMin: scale?.autoMin,
     scaleAutoMax: scale?.autoMax,
+    // Written out: this is copied over the state, and another chart's held pin would stay in it.
+    tablePin: undefined,
     // A partial break ({from: 100}) must not print "undefined"/"null" into the box.
     breakFrom: finiteText(cfg.axisBreak?.from),
     breakTo: finiteText(cfg.axisBreak?.to),
