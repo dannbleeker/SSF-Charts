@@ -97,3 +97,14 @@ export function plainParts(cfg: ChartConfig): ChartConfig {
   }
   return (out as unknown as ChartConfig | undefined) ?? cfg;
 }
+
+/**
+ * A number out of authored JSON, or undefined when what was written is not one. Only NaN is refused, as it passes
+ * through every `Math.max`/`Math.min` clamp; a numeric string is read as the number it spells, and an Infinity is a
+ * number the clamps bound. Not `typeof v === "number" && isFinite(v)`, which would replace the numeric string and the
+ * explicit "no limit" that work as written.
+ */
+export function authoredNumber(v: unknown): number | undefined {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  return Number.isNaN(n) ? undefined : n;
+}

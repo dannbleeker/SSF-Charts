@@ -13,7 +13,7 @@ import { maxOf, minOf, pushAll } from "./agg";
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
 import { isReadableColor, MAX_COLOUR_CHARS } from "./color";
-import { fewFields, MAX_OFFSETS, type ObjectFields, plainParts } from "./config-parts";
+import { authoredNumber, fewFields, MAX_OFFSETS, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
 import { clusteredTopValue } from "./layout/column-totals";
@@ -395,10 +395,10 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
   // A CAGR pair reads left to right however it was written (the reverse pair is the same rate), and is put that way
   // round here, before any category sort moves its ends.
   const cg: unknown = (out ?? decor).cagr;
-  if (cg && typeof cg === "object" && Number((cg as { from: unknown }).from) > Number((cg as { to: unknown }).to)) {
-    const c = cg as { from: number; to: number };
+  const ends = cg && typeof cg === "object" ? (cg as { from: number; to: number }) : null;
+  if (ends && (authoredNumber(ends.from) ?? NaN) > (authoredNumber(ends.to) ?? NaN)) {
     out ??= { ...decor } as Record<string, unknown>;
-    out.cagr = { ...c, from: c.to, to: c.from };
+    out.cagr = { ...ends, from: ends.to, to: ends.from };
   }
   return (out as Partial<Decorations> | undefined) ?? decor;
 }
@@ -436,17 +436,6 @@ function cleanEntryNumbers(key: (typeof OBJECT_LIST_DECORATIONS)[number], entry:
   if (isLostNumber(e.from) || isLostNumber(e.to)) return null;
   // A band colour that is no readable colour is dropped, so the band draws in the default grey.
   return e.color == null || isReadableColor(e.color) ? e : { ...e, color: undefined };
-}
-
-/**
- * A number out of authored JSON, or undefined when what was written is not one. Only NaN is refused, as it passes
- * through every `Math.max`/`Math.min` clamp; a numeric string is read as the number it spells, and an Infinity is a
- * number the clamps bound. Not `typeof v === "number" && isFinite(v)`, which would replace the numeric string and the
- * explicit "no limit" that work as written.
- */
-function authoredNumber(v: unknown): number | undefined {
-  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
-  return Number.isNaN(n) ? undefined : n;
 }
 
 const NUMBER_FORMAT_FIELDS: readonly string[] = [

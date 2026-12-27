@@ -1,4 +1,5 @@
 import { pushAll } from "./agg";
+import { authoredNumber } from "./config-parts";
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { BOLD_INK, contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
@@ -615,8 +616,8 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
  * means "the last"), and a numeric string reads as the number it spells.
  */
 function categoryAt(index: unknown, n: number): number | null {
-  const v = Number(index);
-  return Number.isNaN(v) ? null : Math.max(0, Math.min(n - 1, Math.round(v)));
+  const v = authoredNumber(index) ?? NaN;
+  return !Number.isFinite(v) ? null : Math.max(0, Math.min(n - 1, Math.round(v)));
 }
 
 /**
