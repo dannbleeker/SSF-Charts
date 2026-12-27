@@ -75,7 +75,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     labelContent?: ("value"|"percent"|"series"|"category")[],  // read by columns, line, combo, mekko, pie, doughnut, scatter, bubble, waterfall, butterfly, funnel; ignored by area, gantt, boxplot, radar, heatmap, tilemap, cascade, waffle, treemap, sunburst, violin, candlestick. A combo's line points read it too ("percent" alone: they keep their value). A scatter/bubble "value" is `(x, y)`, joined by `; ` instead of `, ` when the locale's decimal mark is a comma
     cagr?: { from: number, to: number, series?: number },        // category indices
     difference?: { from, to, percent?, series?, fromValueLine? },  // the change in percent; percent: false prints it as a number
-    valueLines?: ({mode:"mean"} | {mode:"value", value:number})[],
+    valueLines?: ({mode:"mean"} | {mode:"value", value:number})[],  // the mean of one number per category (a combo's: of its columns)
                                       // drawn by stacked, clustered, waterfall, line, area, combo, boxplot,
                                       // violin, candlestick; the other kinds (100% stacked, Marimekko,
                                       // scatter, pie ...) draw none, and say nothing
@@ -102,7 +102,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     sparkline?: boolean,              // line/area: word-sized trend, no chrome, min/max/last dots (pair with multiples)
     trajectory?: boolean,             // scatter/bubble: connect points in row order with a direction trail
     summaryBars?: boolean,            // gantt: summary bar on section rows (spans children min→max)
-    criticalPath?: boolean,           // gantt: red-outline the longest "After"-dependency chain + its arrows
+    criticalPath?: boolean,           // gantt: red-outline the "After"-dependency chain that ends last + its arrows
     radarBand?: boolean,              // radar: shade the peer min–max envelope, draw last series on top
     quadrants?: { x, y, labels? }     // scatter: 4 tinted zones + corner labels at one crossing
     marginals?: "x"|"y"|"both",       // scatter/bubble: distribution histograms in a top/right gutter
@@ -177,7 +177,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   // (waterfall? is documented once above, with detailGroups)
   scale?: { min?: number, max?: number },   // pin the value axis
   axisBreak?: { from: number, to: number }, // compress an out-of-scale range; ignored when horizontal is true
-  logScale?: boolean,                       // clustered/line, positive data; ignored when horizontal is true
+  logScale?: boolean,                       // clustered, line, and combo with columns "clustered"; positive data; ignored when horizontal is true
   gapWidth?: number,                        // column family: Excel gap width 0–500 (% of column width; default 50)
   overlap?: number,                         // clustered: Excel bar overlap −100…100 (default 0 = edge to edge)
   valueAxisTitle?: string,                  // units label, e.g. "€m"
@@ -335,7 +335,7 @@ on each section-header row (a category with no Start/End/Milestone), spanning
 min(start)→max(end) of the activities beneath it up to the next header.
 
 **Gantt critical path** (`decorations.criticalPath`): over the `After`
-dependency edges, finds the chain with the greatest cumulative duration (the
+dependency edges, finds the chain that ends last, and of two that end together the longer one (the
 critical path) and highlights its bars with a red outline and its dependency
 arrows in thicker red — the MS-Project convention for "the tasks that decide
 the finish date". No-op without `After` rows.
@@ -400,7 +400,7 @@ The corrplot view for correlation / signed matrices.
 
 **Heatmap row clustering** (`heatmap.cluster`): reorder the rows by
 average-linkage similarity (Euclidean over the columns both rows have a number in) so similar rows
-sit together, and draw a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order, with no warning.
+sit together, and draw a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order, with no warning. Rows that are all alike get no tree.
 
 **Combo stacked-area base** (`combo.columns: "area"`): the base under the line
 series is a stacked area instead of columns — trend-of-mix plus a KPI line

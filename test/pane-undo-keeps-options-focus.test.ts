@@ -10,6 +10,25 @@ const clickButton = (label: string) =>
     .find((b) => b.textContent === label)!
     .click();
 
+describe("undo that rebuilds the chart type tiles", () => {
+  it("keeps focus on the tile the person was on", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const tile = () => document.querySelector<HTMLElement>('.thumb[data-kind="line"]')!;
+    tile().click();
+    await sleep(50);
+    // The list closes on a choice: opened again, and the person is on its way through the tiles.
+    tile().closest("details")!.open = true;
+    const on = tile();
+    on.focus();
+    expect(document.activeElement).toBe(on);
+    ctrlZ(on);
+    await sleep(50);
+    expect(document.contains(on), "the tiles were rebuilt").toBe(false);
+    expect(document.activeElement).toBe(tile());
+  });
+});
+
 describe("undo that rebuilds the options panel", () => {
   it("keeps focus on the control the person was in", async () => {
     installHost([makeSlide("s1")]);

@@ -27,8 +27,7 @@ const safeDecimals = (d: number): number => (Number.isFinite(d) ? Math.min(100, 
  * content: 5,000 distinct locales took 1.1 s and the map kept all of them. It now holds at most
  * `MAX_NUMBER_FORMATTERS` entries, least recently used out first (a chart uses a handful, so nothing
  * ordinary is ever evicted), and a key past `MAX_FORMATTER_KEY` characters, which no real BCP-47 tag
- * reaches, goes in a second, much smaller cache (`MAX_LONG_FORMATTERS` entries), and past `MAX_LONG_KEY` only the
- * formatters of the last such tag (at most `MAX_LONG_FORMATTERS` of them) are kept. Not kept at all was the first answer, and it cost a chart whose locale is a long but valid
+ * reaches, goes in a second, much smaller cache (`MAX_LONG_FORMATTERS` entries; `localeTag` lets no tag past `MAX_LOCALE_CHARS` through). Not kept at all was the first answer, and it cost a chart whose locale is a long but valid
  * tag (a 193-character one with extensions is) a formatter built per label: 20,000 labels took 6.2 s against
  * 1.1 s. A chart uses a few (decimals, style) pairs of its one locale, which the small cache holds; a stream of
  * different long keys evicts one entry each, so both caches stay bounded however the keys are chosen.
@@ -36,11 +35,10 @@ const safeDecimals = (d: number): number => (Number.isFinite(d) ? Math.min(100, 
 const MAX_NUMBER_FORMATTERS = 64;
 const MAX_FORMATTER_KEY = 128;
 const MAX_LONG_FORMATTERS = 8;
-const MAX_LONG_KEY = 1024;
 const NUMBER_FORMATTERS = new Map<string, Intl.NumberFormat>();
 const LONG_FORMATTERS = new Map<string, Intl.NumberFormat>();
-/** The formatters of the one locale tag past `MAX_LONG_KEY` last asked for, by the rest of the key: a chart asks for the same few thousands of times, and one slot holds one tag however long it is. */
-let lastVeryLong: { tag: string; bySuffix: Map<string, Intl.NumberFormat> } | null = null;
+/** The longest locale read. A real one is under twenty characters; Intl goes over a valid one of a million for eight seconds. */
+export const MAX_LOCALE_CHARS = 256;
 
 /** Put `nf` in `cache` as its most recent entry, the oldest going out when it is past `cap`. */
 function remember(cache: Map<string, Intl.NumberFormat>, cap: number, key: string, nf: Intl.NumberFormat): void {
@@ -50,15 +48,13 @@ function remember(cache: Map<string, Intl.NumberFormat>, cap: number, key: strin
 }
 function numberFormatter(locale: string, decimals: number, style?: "percent", grouping = true): Intl.NumberFormat {
   const tag = localeTag(locale);
-  const suffix = `${decimals} ${style ?? ""} ${grouping ? "" : "ungrouped"}`;
-  const key = `${tag} ${suffix}`;
+  const key = `${tag} ${decimals} ${style ?? ""} ${grouping ? "" : "ungrouped"}`;
   const long = key.length > MAX_FORMATTER_KEY;
   const cache = long ? LONG_FORMATTERS : NUMBER_FORMATTERS;
-  const veryLong = key.length > MAX_LONG_KEY;
-  let nf = veryLong ? (lastVeryLong?.tag === tag ? lastVeryLong.bySuffix.get(suffix) : undefined) : cache.get(key);
+  let nf = cache.get(key);
   if (nf) {
     // Most recently used goes last in a Map's order, so the first key is always the one to drop.
-    if (!veryLong) remember(cache, Infinity, key, nf);
+    remember(cache, Infinity, key, nf);
   } else {
     const opts: Intl.NumberFormatOptions = {
       style,
@@ -74,13 +70,7 @@ function numberFormatter(locale: string, decimals: number, style?: "percent", gr
     } catch {
       nf = new Intl.NumberFormat("en-US", opts);
     }
-    if (!long) remember(NUMBER_FORMATTERS, MAX_NUMBER_FORMATTERS, key, nf);
-    else if (!veryLong) remember(LONG_FORMATTERS, MAX_LONG_FORMATTERS, key, nf);
-    else {
-      if (lastVeryLong?.tag !== tag || lastVeryLong.bySuffix.size >= MAX_LONG_FORMATTERS)
-        lastVeryLong = { tag, bySuffix: new Map() };
-      lastVeryLong.bySuffix.set(suffix, nf);
-    }
+    remember(cache, long ? MAX_LONG_FORMATTERS : MAX_NUMBER_FORMATTERS, key, nf);
   }
   return nf;
 }
@@ -91,6 +81,8 @@ function numberFormatter(locale: string, decimals: number, style?: "percent", gr
  * an agent reaches for — is the same locale with an underscore, which Intl
  * rejects with a RangeError. That rejection fell into the en-US fallback above,
  * so a chart that said `de_DE` printed "1,234.6" with nothing to say why.
+ *
+ * One longer than any locale is read as none (en-US): the pane and the skill ask here before the engine has checked the chart.
  *
  * Only a string is rewritten. A locale arrives from JSON and is not always one;
  * whatever else it is goes to the constructor untouched, whose try/catch is the
@@ -103,7 +95,8 @@ function numberFormatter(locale: string, decimals: number, style?: "percent", gr
  * fifteen hundred.
  */
 export function localeTag(locale: string): string {
-  return typeof locale === "string" ? locale.replace(/_/g, "-") : locale;
+  if (typeof locale !== "string") return locale;
+  return locale.length > MAX_LOCALE_CHARS ? "en-US" : locale.replace(/_/g, "-");
 }
 
 /**
@@ -139,7 +132,8 @@ export function formatNumber(v: number, fmt: Partial<NumberFormat> = {}): string
   const abs = Math.abs(v);
   // Exact zero takes no fractional digits — "0", not "0.0". (The old test
   // `abs !== 0 && abs < 1` fell through to the `< 10 → 1 decimal` branch for 0.)
-  const decimals = f.decimals === "auto" ? (abs === 0 ? 0 : abs < 1 ? 2 : abs < 10 ? 1 : 0) : safeDecimals(f.decimals);
+  let decimals = f.decimals === "auto" ? (abs === 0 ? 0 : abs < 1 ? 2 : abs < 10 ? 1 : 0) : safeDecimals(f.decimals);
+  if (f.ownUnderTen && abs < 10 && !Number.isInteger(abs)) decimals = Math.max(decimals, autoDecimals(abs));
   // A small negative that rounds toward zero would print as "-0". Normalise the
   // VALUE, not the formatted string: Intl renders the sign as U+2212 in some
   // locales, prefixes an invisible directional mark in RTL ones, and uses
@@ -202,11 +196,30 @@ export function resolveFormat(values: number[], format?: Partial<NumberFormat> |
   // so a non-zero value read as zero under an axis that named it. A long label
   // beats a false zero; the author can always set `decimals`.
   // Data that is all zero (or empty) has no fraction to show: "0", not "0.00".
+  return { ...DEFAULT_FORMAT, ...own, decimals: autoDecimals(maxAbs) };
+}
+
+/** The decimals that show `maxAbs` with two digits where it is under 1, one under 10 and none from there on. */
+function autoDecimals(maxAbs: number): number {
   let decimals = maxAbs >= 10 || maxAbs === 0 ? 0 : maxAbs >= 1 ? 1 : 2;
   if (maxAbs > 0 && maxAbs < 1) {
     while (decimals < MAX_AUTO_DECIMALS && maxAbs * Math.pow(10, decimals) < 10) decimals++;
   }
-  return { ...DEFAULT_FORMAT, ...own, decimals };
+  return decimals;
+}
+
+/**
+ * The format of a chart's value labels: `resolveFormat`, except that on a logarithmic axis, which is there for values of very
+ * different sizes, one under 10 is not rounded to the precision of the largest: 0.001 beside 300 read "0" on an axis that said 0.0010,
+ * and 1.5 and 2.4 beside 4,500 both read "2".
+ */
+export function valueLabelFormat(
+  values: number[],
+  format: Partial<NumberFormat> | null | undefined,
+  log: boolean,
+): NumberFormat {
+  const fmt = resolveFormat(values, format);
+  return log && tickStepFloor(format) == null ? { ...fmt, ownUnderTen: true } : fmt;
 }
 
 /** The most decimals "auto" will widen to for values under 1. */
@@ -347,7 +360,7 @@ const ROUNDS_TO_ZERO_SHARE = 0.005;
 const MAX_SHARE_DECIMALS = 3;
 
 /**
- * The decimals a share's percent label needs, so a drawn slice never reads 0%, nor 100% beside another one.
+ * The decimals a share's percent label needs, so a drawn slice does not read 0%, nor 100% beside another one, as far as three decimals go.
  *
  * A positive share under `below` gets one decimal where `decimals` is none, and
  * a share that STILL rounds to zero at that precision gets decimals added until
@@ -667,7 +680,7 @@ const THREE_NUMBER_DATE = new RegExp(
     "^(?:(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\\.?,?\\s+)?",
     // The separator is one character, the same twice; a dot may be followed by a space.
     "(?<a>\\d{1,2})(?<sep>[./-]|\\s) ?(?<b>\\d{1,2})\\k<sep> ?(?<y>\\d{4}|\\d{2})",
-    "(?:[T,\\s]\\s*\\d{1,2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?)?(?:\\s*[ap]m)?(?:\\s*(?:z|utc|gmt))?(?:\\s*[+-]\\d{2}:?\\d{2})?$",
+    "(?:[T,\\s]\\s*\\d{1,2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?)?(?:\\s*[ap]m)?(?:\\s*(?:z|utc|gmt))?(?:\\s*[+-]\\d{2}(?::?\\d{2})?)?$",
   ].join(""),
   "i",
 );
@@ -798,6 +811,18 @@ function readNumericDate(m: RegExpExecArray, locale: string | undefined): number
 }
 
 /**
+ * A date spelled in digits alone, with the separators `parseDateToken` reads: a
+ * year in full first ("2026-01-15", "2026/01", "2026.01.15", "2026. 01. 15."), or three numbers
+ * ("15.01.2026", "01/15/26", "1/1/2026", "15 01 2026", "15. 1. 2026": the same separator twice, a space allowed after a dot; the last part is 2 or 4 digits, and exactly 4 when the separator is a space, so "10 20 30" is no date),
+ * and optionally a time of day and a UTC offset after it ("+02:00", "+0200", or "+02" as a database writes it). Anything
+ * else made of digits and separators is a fraction, a ratio, a pair or a stray
+ * sign — "1/2", "1:100", "5 12", "45-" — and is not a date however leniently
+ * `Date.parse` reads it.
+ */
+const NUMERIC_DATE =
+  /^(?:\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{4}\. ?\d{1,2}\. ?\d{1,2}\.?|\d{4} \d{1,2} \d{1,2}|\d{1,2}(?:([-/.]) ?\d{1,2}\1 ?(?:\d{4}|\d{2})|\s\d{1,2}\s\d{4}))(?:[,\s]\s*\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?\s*(?:[+-]\d{2}(?::?\d{2})?)?)?$/;
+
+/**
  * Parse a calendar-date cell ("2026-01-15", "15.01.2026", "Jan 2026", …) into days
  * since the Unix epoch. Returns null for non-dates.
  *
@@ -813,13 +838,16 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // that matters: this function's whole job is to decide whether a cell is a
   // date, a bare number is explicitly NOT one (see the guard below), and it
   // could not reach that answer without crashing first.
-  const t = String(raw ?? "").trim();
+  // A comma before a fraction of a second (a log's "10:30:15,5") reads as the point it stands for.
+  const t = String(raw ?? "")
+    .trim()
+    .replace(/(:\d{2}),(?=\d)/, "$1.");
   if (!t) return null;
   // Year first with dots, as Korean, Hungarian and Japanese Excel write it ("2026.01.15", "2026. 1. 15.", "2026.01.15 08:00 +02:00"): the ISO
   // text of the same numbers, read like any other ISO date (never `Date.parse` with dots). A date only in the forms Excel writes: month and day
   // both two digits, or a space after a point, or the closing point. "2022.3.20" is a version, and a label; "2026.01" is a number.
   const yearFirst =
-    /^(\d{4})\.( ?)(\d{1,2})\.( ?)(\d{1,2})(\.?)(?:[T ] ?(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*([+-]\d{2}:?\d{2})?)?$/.exec(
+    /^(\d{4})\.( ?)(\d{1,2})\.( ?)(\d{1,2})(\.?)(?:[T\s] ?(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*([+-]\d{2}(?::?\d{2})?)?)?$/.exec(
       t,
     );
   if (yearFirst) {
@@ -827,6 +855,8 @@ export function parseDateToken(raw: string, locale?: string): number | null {
     const excelForm = (m.length === 2 && d.length === 2) || sp1 || sp2 || point;
     return excelForm ? parseDateToken(`${y}-${m}-${d}${time ? `T${time}${offset ?? ""}` : ""}`, locale) : null;
   }
+  // Without a letter in it, only the spellings of `NUMERIC_DATE`: a line chart of "1:100", "1:200" is not spaced by the years 100 and 200.
+  if (!/[a-z]/i.test(t) && !NUMERIC_DATE.test(t)) return null;
   // A weekday followed only by digits and marks ("Mon 1", "Mon-1", "Mon 1, 2", "Mon 100") is a label, which `Date.parse` would read as a day of
   // 2001. A weekday with a year-month-day after it is a date still ("Mon, 2026-01-15"), as is a three-number date (read below).
   if (
@@ -843,9 +873,6 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // finite garbage instant, so a perfectly ordinary "50%" cell became epoch day
   // -7305 AND flipped the whole chart into date mode.
   if (/%/.test(t)) return null;
-  // Numeric ranges ("3-5", "10–20") are category labels, not dates — Date.parse
-  // would otherwise misread them as partial ISO dates.
-  if (/^\d{1,3}\s*[-–]\s*\d{1,3}$/.test(t)) return null;
   // Three numbers round separators are read here, by `readNumericDate`, and never
   // handed to `Date.parse`: it has one order, month first, for every one of them.
   // The same shape inside a token that is not that shape whole ("03/01/2026 Mon")
@@ -859,7 +886,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // mode. Two shape rules first — a date is spelled with digits and date
   // punctuation only, and every word in it names a month, a weekday, or a
   // timezone/meridiem marker.
-  if (/[^A-Za-z0-9 ,./:+\-–]/.test(t)) return null;
+  if (/[^A-Za-z0-9\t ,./:+\-–]/.test(t)) return null;
   for (const w of t.match(/[A-Za-z]+/g) ?? []) {
     if (!DATE_WORDS.has(w.toLowerCase())) return null;
   }
@@ -917,7 +944,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
    * left to `Date.parse`, and so was outside the day-existence rule below, which
    * is how `2026-2-30` became 2 March while `2026-02-30` was refused.
    */
-  const iso = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?(?:[T ][\d:.]+(?:[Zz]|[+-]\d{2}:?\d{2})?)?$/.exec(t);
+  const iso = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?(?:(?:T|[,\s]\s*)[\d:.,]+\s*(?:[Zz]|[+-]\d{2}(?::?\d{2})?)?)?$/.exec(t);
   // A month outside 1..12 is not a date, and `Date.UTC` normalises rather than
   // refuses — so `2026-13-01` becomes 1 January 2027: a year out, silently, on a
   // Gantt row. This is the month's half of the day-existence rule below, which has
@@ -964,7 +991,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // midnight), and a month-word date with a time is left alone for the same reason.
   const yearFirstDay = /^\d{4}(?:\/|\s+)\d{1,2}(?:\/|\s+)(\d{1,2})$/.exec(t);
   const asked =
-    /^\d{4}-\d{1,2}-(\d{1,2})(?:[T ]|$)/.exec(t)?.[1] ??
+    /^\d{4}-\d{1,2}-(\d{1,2})(?:[T,\s]|$)/.exec(t)?.[1] ??
     yearFirstDay?.[1] ??
     // Only a token that NAMES its month in words can have its single
     // one-or-two-digit number read as a day. Without that condition

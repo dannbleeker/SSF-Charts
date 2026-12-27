@@ -394,7 +394,7 @@ export function lerpColor(c0: string, c1: string, t: number): string {
 export const NO_DATA = "#e6e6e6";
 
 /** Perceptual (linear-light) relative luminance of a hex colour, 0..1. */
-const relLuminance = (hex: string): number => {
+export const relLuminance = (hex: string): number => {
   const [r, g, b] = hexToRgb(hex).map((c) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
@@ -473,35 +473,39 @@ export function layoutBackground(background: unknown): string {
 /**
  * A background panel/zone tint (weekend shading, marginal-total strips, scatter
  * quadrants) that stays subtle on either theme. The charts hardcode tints tuned
- * for a light canvas; on a LIGHT background this returns that literal UNCHANGED
- * (so default charts are byte-identical), but on a DARK background a light-grey
- * box would glare, so mirror the tint's small step away from white into an equal
- * step away from black — a faint lift off the dark canvas instead.
+ * for a white canvas. A LIGHT background is darkened as the tint darkens white (a multiply, which gives
+ * the literal back on white): the literal itself all but vanished on a light grey or cream slide and
+ * was BRIGHTER than a middle grey one. On a DARK background a light-grey
+ * box would glare, so the canvas is lifted just as far as the tint stands off white:
+ * by the same CONTRAST RATIO (as `noDataFill` does). An equal step in linear light, which
+ * it was, made weekend stripes of 1.1:1 on white 2.8:1 on a dark slide, louder than the gridlines.
  */
 export function zoneFill(background: string, lightFill: string): string {
   const canvas = canvasOf(background);
-  if (relLuminance(canvas) >= 0.5) return lightFill;
-  const drop = Math.min(1, Math.max(0, 1 - relLuminance(lightFill)));
-  return lerpColor(canvas, "#ffffff", drop);
+  const lum = relLuminance(canvas);
+  if (lum >= 0.5) {
+    const tint = hexToRgb(lightFill);
+    const on = hexToRgb(canvas);
+    return on.every((c) => c === 255) ? lightFill : rgbToHex(tint.map((c, i) => toSrgb(toLin(c) * toLin(on[i]))));
+  }
+  const ratio = 1.05 / (relLuminance(lightFill) + 0.05);
+  return lerpColor(canvas, "#ffffff", Math.min(1, ((ratio - 1) * (lum + 0.05)) / (1 - lum)));
 }
 
 /**
  * "No data" fill for the canvas in play. A missing cell must read as ABSENT —
  * quieter than every value on the scale — and the light-canvas grey is instead
  * the brightest thing on a dark slide, which makes the gaps the loudest marks
- * in the grid. Light canvases keep the literal, so default charts are
- * byte-identical.
+ * in the grid. White keeps the literal, so default charts are byte-identical, and a
+ * light canvas is darkened by it as `zoneFill` does: on a light grey slide the literal was not seen.
  *
- * Not zoneFill: that mirrors the tint's LINEAR-LIGHT step away from white into
- * an equal step away from black, which is accurate for the faint panel tints it
- * serves (#f5f5f5 and friends) but overshoots badly this far down — #e6e6e6
- * came back as #808080, a 4.3:1 block against a #1b1b1b slide where the light
- * pair is 1.25:1. Match the CONTRAST RATIO instead, so "absent" is equally
- * recessive on either canvas.
+ * The grey keeps the CONTRAST RATIO it has on white, so "absent" is equally
+ * recessive on either canvas; an equal step in linear light made #e6e6e6 a
+ * #808080, a 4.3:1 block against a #1b1b1b slide where the light pair is 1.25:1.
  */
 export function noDataFill(background: string): string {
   const bg = relLuminance(canvasOf(background));
-  if (bg >= 0.5) return NO_DATA;
+  if (bg >= 0.5) return zoneFill(background, NO_DATA);
   // The ratio NO_DATA keeps against a white canvas, re-solved against this one.
   const ratio = 1.05 / (relLuminance(NO_DATA) + 0.05);
   const target = Math.max(0, Math.min(1, ratio * (bg + 0.05) - 0.05));

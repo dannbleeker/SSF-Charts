@@ -63,7 +63,7 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
   const highlight = opts.highlight ?? -1;
   // As `buildChart` reads a caller's style: the palette that is no list is dropped, and the rest is laid over the defaults.
   const s = resolveStyle(dropPaletteThatIsNoList(opts.style));
-  // Pale on a light slide (the literal, as it always was), a faint lift off a dark one.
+  // Pale on a light slide (the literal on white), a faint lift off a dark one.
   const bar = zoneFill(s.background, "#eaf2fc");
   // The accent, or the text's own colour where the accent does not stand out from the bar.
   const accent = contrastRatio(s.palette[0], bar) >= 3 ? s.palette[0] : s.text;

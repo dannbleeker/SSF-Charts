@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installHost, makeSlide } from "./helpers/office-host";
-import { MAX_DATA_CELL_CHARS as CORE_CAP } from "../src/core/chart";
+import { MAX_DATA_CELL_CHARS as CORE_CAP, buildChart } from "../src/core/chart";
 import { MAX_DATA_CELL_CHARS as FROM_EXCEL_READER } from "../src/excel/cell-text";
 import { fromEuropeanNumber, looksEuropean } from "../src/taskpane/cell-number";
 import { parseClipboardBlock } from "../src/taskpane/clipboard-grid";
@@ -257,4 +257,22 @@ describe("a paste of long data cells in the pane", () => {
     expect(series.map((s: any) => s.values[1])).toEqual([null, null, null, null]);
     expect(series.map((s: any) => s.values[2])).toEqual([10, 11, 12, 13]);
   }, 60_000);
+});
+
+it("a date row of a config is held to the same length", () => {
+  const plan = (start: string) => ({
+    kind: "gantt" as const,
+    width: 480,
+    height: 300,
+    data: {
+      categories: ["Design", "Build"],
+      series: [
+        { name: "Start", values: [start, "2026-02-01"] as unknown as number[] },
+        { name: "End", values: ["2026-03-01", "2026-04-01"] as unknown as number[] },
+      ],
+    },
+  });
+  const read = regexInputs(() => void buildChart(plan("Jan ".repeat(5000))), CAP);
+  expect(read).toEqual([]);
+  expect(buildChart(plan("2026-01-01")).nodes.some((n) => n.name === "bar-0")).toBe(true);
 });

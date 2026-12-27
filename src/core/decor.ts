@@ -32,9 +32,10 @@ import { LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode 
  * "the second time this week the fix was already written and one call site was
  * missed"; a shared function is what stops the third.
  */
-function meanOfMeasured(a: LayoutAnchors): number {
+function meanOfMeasured(a: LayoutAnchors): number | null {
   const measured = a.columnValue.filter((_, i) => a.columnHasData?.[i] ?? true);
-  return measured.reduce((s, v) => s + v, 0) / (measured.length || 1);
+  // Null where nothing was measured (a combo of lines alone has no columns to average): no line, not one at zero.
+  return measured.length ? measured.reduce((s, v) => s + v, 0) / measured.length : null;
 }
 
 /**
@@ -423,8 +424,12 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
       const vl = vls[vlIdx];
       // The SAME basis the value line itself is drawn on — see `meanOfMeasured`.
       // These were two computations and they disagreed on any blank category.
-      vFrom = vl.mode === "mean" ? meanOfMeasured(a) : vl.value;
-      yFrom = a.valueToY(vFrom);
+      // No mean line drawn (nothing is measured): the arrow stays on its column.
+      const level = vl.mode === "mean" ? meanOfMeasured(a) : vl.value;
+      if (level != null) {
+        vFrom = level;
+        yFrom = a.valueToY(vFrom);
+      }
     }
     // Ten points right of the last category, but held inside the frame: a sparkline
     // has no margin, so its last category sits at the edge and the arrow, its level
@@ -535,11 +540,14 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
   // --- Value lines: dashed horizontals at fixed values or the mean of totals ---
-  const valueLines = decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []);
+  // The mean of what was MEASURED — see `meanOfMeasured` at the head of
+  // this file, which the difference arrow's anchor shares. With nothing measured there is none to draw.
+  const mean = meanOfMeasured(a);
+  const valueLines = (decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : [])).filter(
+    (vl) => vl.mode !== "mean" || mean != null,
+  );
   if (valueLines.length && a.valueToY) {
-    // The mean of what was MEASURED — see `meanOfMeasured` at the head of
-    // this file, which the difference arrow's anchor shares.
-    const values = valueLines.map((vl) => (vl.mode === "mean" ? meanOfMeasured(a) : vl.value));
+    const values = valueLines.map((vl) => (vl.mode === "mean" ? mean! : vl.value));
     const heights = values.map((v) => a.valueToY!(v));
     // Is another line, or the foot of the plot, less than a number's height away on that side?
     const near = (gap: number) => gap > 0.5 && gap < fs * 1.2;

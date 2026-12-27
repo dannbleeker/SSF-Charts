@@ -99,7 +99,10 @@ describe("boxplot", () => {
     const axisLabels = buildChart({ ...shared, decorations: { valueAxis: true, segmentLabels: true } }).nodes.filter(
       (n) => n.name === "value-axis",
     );
-    expect(axisLabels.length).toBeGreaterThan(1); // one shared set of ticks, not per-box
+    expect(axisLabels.length).toBeGreaterThan(1);
+    // One column of ticks, none said twice: a set per box would stand at three places.
+    expect(new Set(axisLabels.map((n) => (n as TextNode).x)).size).toBe(1);
+    expect(new Set(axisLabels.map((n) => (n as TextNode).text)).size).toBe(axisLabels.length);
   });
 
   it("renders horizontally: boxes become rows on a bottom value axis", () => {

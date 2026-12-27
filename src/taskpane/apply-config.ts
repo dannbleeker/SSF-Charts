@@ -123,6 +123,7 @@ function holdChart(): HeldChart | null {
       nudges: heldNudges(),
       meta: JSON.stringify(state.seriesMeta),
       underDatamarks: state.axisUnderDatamarks,
+      tablePin: state.tablePin,
     };
   } catch {
     return null;
@@ -140,6 +141,7 @@ onRestoreChart((chart) => {
   // What the config cannot say: the series fields a Transpose parked (`carry`, `opening`) and the rest of `seriesMeta` as it stood.
   if (chart.meta) state.seriesMeta = JSON.parse(chart.meta) as typeof state.seriesMeta;
   if (chart.underDatamarks !== undefined) state.axisUnderDatamarks = chart.underDatamarks;
+  state.tablePin = chart.tablePin;
   restoreHeldNudges(chart.nudges);
 }, holdChart);
 
@@ -231,6 +233,10 @@ function thumbButton(kind: ChartKind, label: string): HTMLButtonElement {
 }
 
 export function renderGallery() {
+  // Undo (Ctrl+Z) from a tile rebuilds the tiles: focus goes back to the same kind, not to the top of the page.
+  const focused = gallery.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.kind
+    : undefined;
   gallery.innerHTML = "";
   const labelOf = new Map(CHART_KINDS.map((k) => [k.kind, k.label] as const));
   const grouped = new Set<ChartKind>();
@@ -269,6 +275,7 @@ export function renderGallery() {
     b.title = b.querySelector(".thumb-cap")?.textContent ?? "";
   updateTypeSummary();
   applyTypeFilter();
+  if (focused) gallery.querySelector<HTMLElement>(`.thumb[data-kind="${focused}"]`)?.focus({ preventScroll: true });
 }
 
 /** Filter the grouped picker by the search box; hide families with no match. */

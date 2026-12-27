@@ -9,7 +9,7 @@
  */
 import type { ChartConfig, ChartData, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import type { SceneNode } from "../scene";
-import { resolveFormat } from "../format";
+import { valueLabelFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { lerpColor } from "../color";
 import { seriesColor } from "../style";
@@ -273,7 +273,7 @@ export function lineShape(cfg: ChartConfig): LineShape {
     stackedNeg,
     dataMax: area ? maxOf(stackedPos, 0) : maxOf(all, 0),
     dataMin: area ? minOf(stackedNeg, 0) : minOf(all, 0),
-    fmt: resolveFormat(all, cfg.numberFormat),
+    fmt: valueLabelFormat(all, cfg.numberFormat, !area && !cfg.horizontal && !!cfg.logScale),
   };
 }
 

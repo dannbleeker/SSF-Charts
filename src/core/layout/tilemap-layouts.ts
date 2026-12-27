@@ -257,17 +257,18 @@ export function tilemapUnmatched(cfg: ChartConfig): string[] {
   return layout ? names.filter((c) => c.trim() && !(tileCode(c) in layout)) : [];
 }
 
-/** The categories that have a tile of their own on the grid, by index: of each region the last with a value, which the tile shows, or the last. Undefined with no grid. */
+/** The categories that have a tile of their own on the grid, by index: of each region the last with a value, which the tile shows (its mini bars: a value in any series), or the last. Undefined with no grid. */
 export function tileCategories(cfg: ChartConfig): number[] | undefined {
   const cats: unknown = cfg.data?.categories;
   if (!Array.isArray(cats)) return undefined;
   const codes = cats.map((c) => tileCode(String(c)));
   const layout = resolveTileLayout(cfg.map, cats.map(String));
   if (!layout) return undefined;
-  const values = cfg.data.series?.[0]?.values;
+  const rows = (cfg.data.series ?? []).slice(0, cfg.tilemap?.glyph === "bars" ? undefined : 1);
+  const has = (i: number) => rows.some((s) => s?.values?.[i] != null);
   const shown = new Map<string, number>();
   codes.forEach((code, i) => {
-    if (code in layout && (values?.[i] != null || values?.[shown.get(code) ?? i] == null)) shown.set(code, i);
+    if (code in layout && (has(i) || !has(shown.get(code) ?? i))) shown.set(code, i);
   });
   return [...shown.values()].sort((a, b) => a - b);
 }

@@ -97,4 +97,29 @@ describe("Ctrl+Z after a type pick gives back every field the pane holds", () =>
     flip(false);
     expect(exported().decorations?.valueAxis, "the plain axis it replaced").toBe(true);
   });
+  it("the Same scale pin a second sparkline row set aside is back when that row goes after an undo", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { drawPreview } = await import("../src/taskpane/preview");
+    const pane = await import("../src/taskpane/pane-state");
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({
+      kind: "line",
+      multiples: { columns: 1 },
+      decorations: { sparkline: true },
+      scale: { max: 120, autoMax: 120 },
+      data: { categories: ["a", "b"], series: [{ name: "A", values: [10, 20] }] },
+    });
+    $("json-import").click();
+    await sleep(60);
+    pane.state.sheet.cells.push(["B", "3", "4"]);
+    drawPreview();
+    expect(pane.state.scaleMax, "set-up").toBe("");
+    (document.querySelector(`#gallery .thumb[data-kind="pie"]`) as HTMLElement).click();
+    await sleep(100);
+    key("z");
+    await sleep(60);
+    pane.state.sheet.cells.pop();
+    drawPreview();
+    expect(pane.state.scaleMax).toBe("120");
+  });
 });

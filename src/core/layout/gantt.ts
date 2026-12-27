@@ -292,23 +292,25 @@ function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
   };
 }
 
-/** The index of the activity row `c` waits on ("After" row, 1-based), or -1 when it names no usable row. */
-function predecessorOf(after: (number | null)[], nRows: number): (c: number) => number {
+/** The index of the activity row `c` waits on ("After" row, 1-based), or -1 when it names no usable row: a header has no date to wait for. */
+function predecessorOf({ after, isHeader }: GanttRows): (c: number) => number {
   return (c) => {
     const pred = after[c];
     if (pred == null) return -1;
     const p = Math.round(pred) - 1;
-    return p >= 0 && p < nRows && p !== c ? p : -1;
+    return p !== c && isHeader[p] === false ? p : -1;
   };
 }
 
 /**
- * Critical path: over the "After" dependency edges, find the chain with the
- * greatest cumulative duration and flag its activities (the connecting arrows
- * follow from both ends being in the set). Empty when nothing has a predecessor.
+ * Critical path: over the "After" dependency edges, find the chain that ends
+ * last, which is the one the finish date hangs on, and of two that end together
+ * the one with the greatest cumulative duration; flag its activities (the
+ * connecting arrows follow from both ends being in the set). Empty when nothing
+ * has a predecessor.
  */
 function criticalActivities(rows: GanttRows, predOf: (c: number) => number): Set<number> {
-  const { starts, ends, isHeader } = rows;
+  const { starts, ends, milestones, isHeader } = rows;
   const critical = new Set<number>();
   if (!rows.after.some((v) => v != null)) return critical;
   const dur = (c: number) => (starts[c] != null && ends[c] != null ? Math.max(0, ends[c]! - starts[c]!) : 0);
@@ -325,10 +327,12 @@ function criticalActivities(rows: GanttRows, predOf: (c: number) => number): Set
     return (cum[c] = v);
   };
   let end = -1;
-  let best = -1;
+  let last = -Infinity;
   isHeader.forEach((header, c) => {
-    if (!header && longest(c) > best) {
-      best = longest(c);
+    if (header || predOf(c) < 0) return;
+    const at = Math.max(ends[c] ?? -Infinity, milestones[c] ?? -Infinity, starts[c] ?? -Infinity);
+    if (end < 0 || at > last || (at === last && longest(c) > longest(end))) {
+      last = at;
       end = c;
     }
   });
@@ -634,8 +638,14 @@ function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
   // and `formatDay`'s month-start shorthand belongs to the tick strip, where a
   // lone month name IS the tick. Through it, a task running 1 Jan to 1 Apr was
   // labelled `Jan–Apr` and one running whole years `Jan–Jan`.
-  const spanLabel = (s: number, e: number) =>
-    dates ? formatDayRange(s, e) : `${formatNumber(s, fmt)}–${formatNumber(e, fmt)}`;
+  // A span's own ends, which a tick step need not land on: 2.5 to 7.5 on an axis of whole numbers is not "3–8".
+  const spanLabel = (s: number, e: number) => {
+    if (dates) return formatDayRange(s, e);
+    const own = [0, 1].find((d) => [s, e].every((v) => Math.abs(v * 10 ** d - Math.round(v * 10 ** d)) < 1e-6)) ?? 2;
+    const set = typeof cfg.numberFormat?.decimals === "number";
+    const decimals = set || typeof fmt.decimals !== "number" ? fmt.decimals : Math.max(fmt.decimals, own);
+    return [s, e].map((v) => formatNumber(v, { ...fmt, decimals })).join(s < 0 || e < 0 ? " – " : "–");
+  };
   return { tickLabel, spanLabel };
 }
 
@@ -760,6 +770,16 @@ function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
     }
   }
   const bar = e > s;
+  // It ends before the summary bar and before the row's first figure (`gutterColumnNodes`), which struck a long one.
+  let nameEnd = bar ? scale.toX(s) : Infinity;
+  let colX = geo.catW;
+  for (const col of geo.fitted) {
+    if (col.cells[c]) {
+      nameEnd = Math.min(nameEnd, colX + col.w - 6 - textWidth(col.cells[c], rowFs, true));
+      break;
+    }
+    colX += col.w;
+  }
   if (rowFs > 0)
     nodes.push({
       kind: "text",
@@ -767,8 +787,7 @@ function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
       y: cy - rowFs * 0.75,
       w: width,
       h: rowFs * 1.5,
-      // It ends before the summary bar, which struck a long one.
-      text: bar ? clipToWidth(rows.acts[c], rowFs, scale.toX(s) - 4, true) : rows.acts[c],
+      text: nameEnd < Infinity ? clipToWidth(rows.acts[c], rowFs, nameEnd - 4, true) : rows.acts[c],
       fontSize: rowFs,
       bold: true,
       color: style.text,
@@ -920,8 +939,8 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
       y: cy + barH * 0.55,
       w: Math.max(toX(be) - toX(bs), be === bs ? HAIRLINE : minW),
       h: barH * 0.4,
-      // Like every other background tint in this file: unchanged on a light
-      // canvas, a faint lift off a dark one instead of a light-grey glare.
+      // Like every other background tint in this file: unchanged on
+      // white, a faint lift off a dark canvas instead of a light-grey glare.
       fill: zoneFill(style.background, "#cfcdc5"),
       name: `gantt-baseline-${c}`,
     });
@@ -1194,7 +1213,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const { data } = cfg;
   const fs = style.fontSize;
   const rows = readGanttRows(cfg, fs);
-  const predOf = predecessorOf(rows.after, data.categories.length);
+  const predOf = predecessorOf(rows);
   const critical = decor.criticalPath ? criticalActivities(rows, predOf) : new Set<number>();
 
   const geo = ganttGeometry(cfg, style, decor, rows);

@@ -304,7 +304,7 @@ export interface Decorations {
     /** Anchor the arrow's start at valueLines[fromValueLine] instead of a column. */
     fromValueLine?: number;
   };
-  /** Value lines: at fixed values or at the mean of column totals. At most 256 entries are kept. */
+  /** Value lines: at fixed values or at the mean of the categories' values (what each kind counts as one is in the manual). At most 256 entries are kept. */
   valueLines?: ({ mode: "mean" } | { mode: "value"; value: number })[];
   /** @deprecated legacy single value line; normalized into valueLines. */
   valueLine?: { mode: "mean" } | { mode: "value"; value: number };
@@ -404,7 +404,7 @@ export interface Decorations {
   summaryBars?: boolean;
   /**
    * Gantt: highlight the critical path — the dependency chain (over the
-   * "After" edges) with the greatest cumulative duration. Its bars get a red
+   * "After" edges) that ends last. Its bars get a red
    * outline and its dependency arrows are drawn thicker in red (MS-Project
    * convention). No-op without "After" rows.
    */
@@ -455,6 +455,8 @@ export interface NumberFormat {
    * the engine on each panel of small multiples, so every panel prints one precision, as the chart drawn whole does.
    */
   autoFrom?: number;
+  /** Not for authors: set by the engine on a logarithmic chart, where a value under 10 that is not whole keeps two digits of its own beside values in the hundreds. */
+  ownUnderTen?: boolean;
 }
 
 export interface ChartStyle {

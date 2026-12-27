@@ -390,8 +390,11 @@ async function readChartsPage(
   to: number,
   withInventory: boolean,
   budget: { left: number },
+  readBefore: ReadonlySet<string>,
 ): Promise<{
   charts: { configJson: string; target: EditTarget }[];
+  /** The slides this page read that no page before it had. */
+  slideIds: string[];
   overBudget: number;
   unread: number;
   short: number;
@@ -467,6 +470,7 @@ async function readChartsPage(
     let short = 0;
     const lookups: Lookup[] = [];
     const inventory: SlideInventory[] = [];
+    const slideIds: string[] = [];
     for (const { slide, count, index } of perSlide) {
       // A slide whose shape collection the host did not answer tells us
       // nothing, and must not be read as "no charts on this one": it is a
@@ -477,6 +481,9 @@ async function readChartsPage(
         unread++;
         continue;
       }
+      // Pushed onto this page by a slide put in before it: the page before has it.
+      if (readBefore.has(slideId)) continue;
+      slideIds.push(slideId);
       // Corroborate only when there is something to corroborate with. A count
       // the host would not give leaves the read exactly as trusted as it was —
       // never LESS, or every slide would look short on a host without getCount.
@@ -571,9 +578,12 @@ async function readChartsPage(
     // Every value we need is now a plain string/number in `charts`; drop the
     // whole proxy sweep (one shape + its tags per shape, deck-wide) from memory.
     for (const l of lookups) untrack(l.shape);
-    return { charts, overBudget, unread, short, tagsUnread, nested, inventory };
+    return { charts, slideIds, overBudget, unread, short, tagsUnread, nested, inventory };
   });
 }
+
+/** How often a scan asks again whether the deck grew: a deck that grows for ever is not read for ever. */
+const MAX_RECOUNTS = 3;
 
 /**
  * Find every SSF Charts in the deck (any shape carrying the config tag),
@@ -610,19 +620,23 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
   const answered = await slideCount();
   // A count that never came back is not an empty deck: the scan reads nothing and says so (`countUnknown`).
   const countKnown = typeof answered === "number" && Number.isFinite(answered);
-  const total = countKnown ? answered : 0;
+  let total = countKnown ? answered : 0;
   const charts: { configJson: string; target: EditTarget }[] = [];
   const inventory: SlideInventory[] = [];
+  const slidesRead = new Set<string>();
   let unread = 0;
   let short = 0;
   let tagsUnread = 0;
   const nested: DeckScan["nested"] = [];
   let overBudget = 0;
   const budget = { left: DECK_SCAN_CONFIG_BUDGET };
-  for (let start = 0; start < total; start += READBACK_PAGE) {
+  let recounts = 0;
+  let failed = false;
+  for (let start = 0; start < total;) {
     const end = Math.min(start + READBACK_PAGE, total);
     try {
-      const page = await readChartsPage(start, end, !!opts.withInventory, budget);
+      const page = await readChartsPage(start, end, !!opts.withInventory, budget, slidesRead);
+      for (const id of page.slideIds) slidesRead.add(id);
       pushAll(charts, page.charts);
       pushAll(inventory, page.inventory);
       unread += page.unread;
@@ -656,8 +670,8 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
         chartsSoFar: charts.length,
       });
     } catch (err) {
-      // A page whose sync rejected told us nothing about any slide on it.
-      unread += end - start;
+      // A page whose sync rejected told us nothing about any slide on it: those no other pass read are counted below.
+      failed = true;
       /**
        * AND IT USED TO SAY NOTHING AT ALL. This catch swallowed the error and
        * added the page to `unread`, so a failed page reached the reader as a
@@ -673,7 +687,20 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
         error: errorText(err),
       });
     }
+    // A slide put in or moved while a long deck is read stands past the count taken at the start, or on a page already
+    // read. So the count is asked again after the last page, and where fewer slides came back the deck is gone over once
+    // more: the slides it has already are passed by.
+    if (end === total && total > READBACK_PAGE && recounts++ < MAX_RECOUNTS) {
+      const now = await slideCount().catch(() => total);
+      if (Number.isFinite(now)) total = now;
+      if (!failed && unread === 0 && slidesRead.size < total) {
+        start = 0;
+        continue;
+      }
+    }
+    start = end;
   }
+  unread += Math.max(0, total - slidesRead.size - unread);
   const scan = {
     charts,
     unread,

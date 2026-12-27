@@ -44,10 +44,27 @@ export function drawnSeries(cfg: ChartConfig): Series[] {
     // The band rows are drawn as one ribbon behind the lines.
     case "line":
     case "area":
-      return cfg.data ? splitBandRows(cfg.data).data.series : all;
+      return withNumbers(cfg.data ? splitBandRows(cfg.data).data.series : all);
+    case "stacked":
+    case "clustered":
+    case "stacked100":
+    case "combo":
+    case "mekko":
+    case "waterfall":
+    case "scatter":
+    case "candlestick":
+    case "boxplot":
+    case "violin":
+      return withNumbers(all);
     default:
       return all;
   }
+}
+
+/** The rows with a number in them: one with none draws nothing and has no name on the chart (`legendSeriesIndexes`). All of them where none has. */
+function withNumbers(rows: Series[]): Series[] {
+  const drawn = rows.filter((s) => asList(s?.values).some((v) => v != null));
+  return drawn.length ? drawn : rows;
 }
 
 /** "N things" for what is drawn, naming those that have a name: "3 data series, 2 named: A, B". */
@@ -60,7 +77,7 @@ export function countNamed(n: number, noun: string, names: string[], list: (xs: 
 /**
  * The categories a layout actually DRAWS, as indices: a pie, doughnut, treemap or sunburst gives a category with a zero,
  * negative or blank value no slice or tile (the layouts clamp to 0 and keep only what is above it), a Marimekko one with no
- * height or no width no column, and a tile map draws a region once and only where its grid has it. Every other kind keeps all.
+ * height or no width no column, a tile map draws a region once and only where its grid has it, and a scatter a point only with both an X and a Y. Every other kind keeps all.
  */
 export function drawnCategoryIndices(cfg: ChartConfig): number[] {
   const cats = asList(cfg.data?.categories);
@@ -74,6 +91,12 @@ export function drawnCategoryIndices(cfg: ChartConfig): number[] {
     return tasks.length ? tasks : all;
   }
   if (cfg.kind === "tilemap") return tileCategories(cfg) ?? all;
+  if (cfg.kind === "scatter" || cfg.kind === "bubble") {
+    const [xs, ys] = [/^x$/i, /^y$/i].map(
+      (re) => asList(cfg.data?.series).find((s) => re.test(String(s.name ?? "").trim()))?.values,
+    );
+    return xs && ys ? all.filter((i) => xs[i] != null && ys[i] != null) : all;
+  }
   if (cfg.kind === "mekko") {
     const widths = asList(cfg.data?.xExtent);
     const units = widths.some((v) => v != null && v > 0);

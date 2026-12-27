@@ -398,7 +398,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 
   A year first (`2026/01/15`, `2026-1-5`) has one reading and is always fine. A year written with four digits is read as written, so `0001-01-01` is year 1 and not 1901; only a two-digit year follows the pivots above. A
   day that does not exist in its month (`04/31/2026`, `2026-02-30`, `2026-2-30`,
-  `Feb 29 2023`) reads as empty rather than being moved into the next month. Digits alone are a date only when they carry a year in full or all
+  `Feb 29 2023`) reads as empty rather than being moved into the next month. Digits alone are a date only when they start with a year in full or have all
   three parts, and with spaces for separators the year must be in full: `1/2`, `1:100`, `5 12` and `10 20 30` are not dates, and read as empty.
 
   A month in words (`Jan 2026`, `5 March 2026`, `Mon, 5 Jan 2026`, `5-Jan-2026`) is read by the add-in
@@ -432,7 +432,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 ### Gantt
 
 `Start`/`End` values (numbers or dates) become bars; `Milestone` circles;
-`After` (1-based row number) draws dependency arrows; `Today` a dashed red
+`After` (1-based row number, not of a section header) draws dependency arrows; `Today` a dashed red
 line; `Holiday` shades dates; `Bracket <label>` spans an annotation.
 Category cells support `Activity | Owner | Remark` columns, a leading `>`
 for indenting, and section-header rows (no Start/End). Calendar timelines
@@ -548,7 +548,7 @@ them; nothing is summed for you. Unlike `Remark`, these align and format.
 
 ## Options and decorations
 
-The *Format* section organises these into five collapsible groups — **Labels**,
+The *Decorations* section organises these into five collapsible groups — **Labels**,
 **Axes & scale**, **Analysis**, **Layout**, and **Colours & style** — each with a
 count of how many of its options are currently on. **A control is shown only on the
 kinds that read it**: a box that would change nothing on the chart in front of you
@@ -636,7 +636,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   or one of two close together at the top of the chart, has its number on the line itself, which it breaks. A fixed value
   shows the decimals you typed, up to three (more where a very small one needs them to show a digit), unless you set the
   decimals. The mean is
-  of the categories that have data: an empty cell is left out of it, not averaged
+  of one number per category that has data: a stacked column's or area's total, the tallest bar of a cluster, the first
+  line's value, a combo's columns (its lines do not count, and a combo with none has no mean line), a waterfall's running level, a candlestick's close, a box plot's or violin's median: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
   against.
@@ -646,6 +647,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   Ascending and descending rank the series by their value in EACH category, so
   the order can differ from one category to the next; the legend and series names
   stay in datasheet order.
+- **Log scale** (upright clustered columns, lines, and a combo over clustered columns): each step of the value axis is ten times
+  the one before. It has no zero, so a value of zero or less has no height on it.
 - **Axis scale** min/max pinning and **Axis break** (compresses an
   out-of-scale range, clearly marked; a column's total stands clear of the break's
   lines, and a label a bar has no height for beside the break is left out). The numbers typed into these two and into
@@ -657,7 +660,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   entries, so `1,500` there is two lines, at 1 and at 500 (and `50,100` is two
   lines, not fifty thousand one hundred). Type `1500`, or separate with a
   semicolon, to mean one line at fifteen hundred. A number with only one
-  reading (`0,5`, `1.25`, `1.234,5`) is read the same in any locale.
+  reading (`0,5`, `1.25`, `1.234,5`) is read the same in any locale in the axis boxes.
   A locale that groups other than by threes is read in its own grouping: with *Labels*
   set to en-IN or hi-IN, `1,00,000` is one lakh (100000), where in any other locale it is
   refused as not a number. That reading applies to the Axis scale and Axis break boxes only: in the
@@ -678,7 +681,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   so two of them never carry the same label (on "auto" the axis adds decimals
   instead). On "auto", values under 1 widen the decimals until the largest shows two
   significant digits, down to twelve decimals (1e-12), so a value of 3e-9 reads
-  0.0000000030 rather than a plain 0, matching the axis; a percent label of a
+  0.0000000030 rather than a plain 0, matching the axis (on a **Log scale** a value under 10 that is not whole keeps two digits of its own, also beside values in the hundreds); a percent label of a
   drawn part widens the same way and never reads 0%,
   **Thousands separator** (`numberFormat.grouping`, ticked unless the chart says
   `false`: untick it for numbers that are not quantities, so a scatter whose X
@@ -773,7 +776,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Small slices** (pie, doughnut, gauge, breakout): a drawn slice whose share is
   positive but under 0.5% is labelled with one decimal ("0.3%"), as the waffle
   does, instead of "0%"; a share too small even for that ("0.03%", "0.001%") gets
-  decimals added until a nonzero digit shows, up to three (a share under 0.0005% still prints "0.000%"). A share just under the whole gets them too, so it does not read "100%" beside another. A true zero draws no
+  decimals added until a nonzero digit shows, up to three (a share under 0.0005% still prints "0.000%"). A share just under the whole gets them too, so it does not read "100%" beside another (past 99.9995% it still does). A true zero draws no
   slice and no label. A tiny slice's label is left out when it would collide with a
   neighbour's.
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and
@@ -791,8 +794,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   side of its mark, and is left out where neither side is clear. A number its own line runs through, as at a low point,
   goes to the other side too where that is free, and else a little higher or lower.
 - **Critical path** (`decorations.criticalPath` on Gantt): red-outlines the
-  longest chain of `After`-dependent tasks — the tasks that drive the finish
-  date — and draws its dependency arrows thicker in red.
+  chain of `After`-dependent tasks that ends last — the tasks that drive the finish
+  date; of two that end together, the longer — and draws its dependency arrows thicker in red.
 - **Mean±SD box** (`boxplot.meanSd`): draws each box as mean ± 1 SD with the
   centre line at the mean and whiskers to mean ± 2 SD (raw-sample mode) — the
   scientific summary rather than the quartile one.
@@ -814,7 +817,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   value's magnitude (colour still encodes the signed value) — the corrplot view
   for correlation / signed matrices. A blank cell is a full-size grey square.
 - **Heatmap clustering** (`heatmap.cluster`): reorder rows by average-linkage
-  similarity so similar rows sit together, with a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order.
+  similarity so similar rows sit together, with a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order. Rows that are all alike get no tree.
   Two rows are compared over the columns both have a number in; a blank is not a zero.
 - **Combo area base** (`combo.columns: "area"`): put the line series over a
   stacked-area base instead of columns — trend-of-mix plus a KPI line.
@@ -1017,7 +1020,7 @@ same rules as any other label, rather than drawn over the slide.
 A band's name gives way to the totals, the growth arrows and their text, and to the data: the totals stand where they would without the band, and a name an arrow, a text or a data mark (a column, an area slice, a violin, a box, a marker, a line) meets takes the first clear place in its own band (along the top, over the gap above a low column, then a quarter of a line lower, and so on down). A name a text or an arrow meets everywhere is shrunk, and left out below the label floor, as before. Where the data leaves no clear place for it in the band (a 100% stack, a Mekko, columns closer together than the name is wide) the name is drawn in front of the data at the top left of its band, clear of other text, on a small plate in the band's own colour (a shape named `band-plate-<n>`). A name wider than its band may spill over the band's edge, but it stays whole: it starts at the band's left edge if it fits there inside the canvas, else it ends at the band's right edge, else it is made smaller, else it is left out; where data covers any of it the plate is as wide as the name. A band's colour with transparency is judged, and its plate drawn, as it looks over the chart's background. A treemap and a sunburst have no axis, so they draw no band. A name that is clear does not move. Every band's stripe is drawn before any band's name, so a later stripe never covers an earlier name.
 
 The options that change a chart's shape are swept the same way — a broken axis, a
-semi-circle gauge, an exploded slice, a Pareto's second axis, and small multiples,
+calendar heatmap, a semi-circle gauge, an exploded slice, a Pareto's second axis, and small multiples,
 which divide the frame into one chart per series and can leave each of them very
 little. A panel too short to carry its own title or category names draws neither
 and keeps its marks.

@@ -40,7 +40,7 @@ const APP = text("src/taskpane/app.ts") + text("src/taskpane/insert-new-chart.ts
 /**
  * The draft lives inside a blockquote in the checklist. Pulling it out means
  * these assertions are about the reviewer-facing text and not about some other
- * passage in a 284-line document that happens to use the same words.
+ * passage in a long document that happens to use the same words.
  */
 const draft = (() => {
   const start = NOTES.indexOf("SSF Charts needs no account");

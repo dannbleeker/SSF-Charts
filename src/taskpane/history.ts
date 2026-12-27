@@ -45,6 +45,8 @@ export interface HeldChart {
   meta?: string;
   /** `state.axisUnderDatamarks`: the plain value axis a Datamark tick replaced, which the untick gives back. */
   underDatamarks?: boolean;
+  /** `state.tablePin`: the Same scale pin a table of sparklines set aside, which its last row alone gets back. */
+  tablePin?: typeof state.tablePin;
 }
 
 /**

@@ -439,7 +439,7 @@ function settleQuadrantNames(quadrants: readonly SceneNode[], marks: Box[], text
 
 /** Background bands (both axes in value units), behind gridlines and points. */
 function bandNodes(
-  bands: NonNullable<Decorations["bands"]>,
+  { bands = [], quadrants }: Decorations,
   x: ScatterAxis,
   y: ScatterAxis,
   plot: PlotRect,
@@ -467,7 +467,8 @@ function bandNodes(
             h: Math.abs(clampY(band.to) - clampY(band.from)),
           };
     if (r.w <= 0 || r.h <= 0) return;
-    const fill = band.color ?? zoneFill(style.background, "#f2f1ec");
+    // Stronger than the zones it is drawn over, two of which have the usual tint.
+    const fill = band.color ?? zoneFill(style.background, quadrants ? "#e4e2da" : "#f2f1ec");
     out.push({ kind: "rect", ...r, fill, name: `band-${i}` });
     if (band.label) {
       names.push({
@@ -1370,6 +1371,12 @@ function colorLegendNodes(
     });
   }
   const colorName = findRow(cfg, /^colou?r$/i)?.name ?? "Color";
+  // The name has the room left of the bar, and the two ends share the bar: each is set smaller before they meet.
+  const nameW = Math.max(1, Math.min(38, bx - 2));
+  const nameFs = Math.min(fs * 0.85, Math.max(7, (fs * 0.85 * nameW) / textWidth(colorName, fs * 0.85)));
+  const ends = [formatNumber(colorScale.min, cFmt), formatNumber(colorScale.max, cFmt)];
+  const endsW = textWidth(ends[0], fs * 0.75) + textWidth(ends[1], fs * 0.75);
+  const endFs = fs * 0.75 * Math.min(1, (barW - 2) / endsW);
   out.push(
     {
       kind: "text",
@@ -1378,7 +1385,7 @@ function colorLegendNodes(
       w: 38,
       h: fs,
       text: colorName,
-      fontSize: fs * 0.85,
+      fontSize: nameFs,
       color: style.mutedText,
       align: "right",
       valign: "middle",
@@ -1390,8 +1397,8 @@ function colorLegendNodes(
       y: by + fs * 0.75,
       w: barW,
       h: fs,
-      text: formatNumber(colorScale.min, cFmt),
-      fontSize: fs * 0.75,
+      text: ends[0],
+      fontSize: endFs,
       color: style.mutedText,
       align: "left",
       valign: "middle",
@@ -1403,8 +1410,8 @@ function colorLegendNodes(
       y: by + fs * 0.75,
       w: barW,
       h: fs,
-      text: formatNumber(colorScale.max, cFmt),
-      fontSize: fs * 0.75,
+      text: ends[1],
+      fontSize: endFs,
       color: style.mutedText,
       align: "right",
       valign: "middle",
@@ -1674,12 +1681,10 @@ function sizeLegendNodes(
   // The `Size` row is its own metric too — see the color legend above for why
   // `suffix`/`forceSign` are left behind. This key read "600 €m" / "300 €m"
   // for a headcount, and "+600" / "+300" under `forceSign`.
-  const sizeFmt = resolveFormat(
-    pts.map((p) => Math.abs(p.size ?? 0)),
-    chartWideFormat(cfg.numberFormat),
-  );
   const refMax = niceTicks(0, maxSize, 3).pop()!;
   const refs = [refMax, refMax / 2];
+  // From the two rings, not from the sizes: half of 15 is 7.5, which whole sizes would print as "8".
+  const sizeFmt = resolveAxisFormat(refs, chartWideFormat(cfg.numberFormat));
   // A size legend needs room for its widest NUMBER, not just its circles. The
   // label box is `r * 2` centred on a reference circle, and a small circle
   // carries a number far wider than itself — so on a narrow plot the text
@@ -2240,7 +2245,7 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // A band over the quadrants' tints and under their names and lines, which it hid.
   const tint = (n: SceneNode) => n.kind === "rect";
   pushAll(nodes, quadrants.filter(tint));
-  if (decor.bands) pushAll(nodes, bandNodes(decor.bands, xAxis, yAxis, plot, style, fs));
+  if (decor.bands) pushAll(nodes, bandNodes(decor, xAxis, yAxis, plot, style, fs));
   pushAll(
     nodes,
     quadrants.filter((n) => !tint(n)),

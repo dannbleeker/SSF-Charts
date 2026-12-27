@@ -590,30 +590,50 @@ function medianLabelNode(
   const meanY = b.mean != null && meanFs > 0 ? qOf(b.mean) : null;
   const meanInkBottom = meanY != null && meanY < qMed ? meanY + meanFs * MEAN_INK_DOWN : -Infinity;
   const medBandTop = Math.max(titleInkBottom(cfg, style), meanInkBottom);
-  const medFs = H ? fs * 0.9 : aboveMarkFontSize(fs * 0.9, qMed, medBandTop, 1.3);
+  // No room between the mean's mark and the median line: full size, for the place under the line.
+  const medFs = H
+    ? fs * 0.9
+    : aboveMarkFontSize(fs * 0.9, qMed, medBandTop, 1.3) ||
+      aboveMarkFontSize(fs * 0.9, qMed, titleInkBottom(cfg, style), 1.3);
   const medScale = medFs / (fs * 0.9);
   /**
    * AND THE FIT IS TESTED ON THE PLACED LABEL, not on the band.
    *
    * Shrinking to the band clears the marker where the two are far enough
-   * apart, and cannot where they are not: the label is anchored just
+   * apart, and cannot where they are not: the label usually stands just
    * above the median line and the `×` sits at the mean, so a mean within
    * a line-height of the median leaves nowhere to be. Two of the
    * showcase's three collisions went to the shrink and the third did not.
    *
-   * So the drop is the answer, and it is the median NUMBER that goes —
-   * the median LINE is still drawn, and the `×` is the only thing that
+   * So where neither place nearer the line nor the one under it clears the
+   * mark, the median NUMBER goes: the median LINE is still drawn, and the `×` is the only thing that
    * says where the mean is. This is remedy three from the pattern this
    * repo keeps meeting: where a fit and a placement disagree, test the fit
    * on the placed position.
    */
-  const medInkClearsMean = (() => {
+  const usual = qMed - fs * 1.5 * medScale;
+  const boxInk = fs * 1.3 * medScale - medFs * 0.25;
+  const clearsMean = (boxY: number) => {
     if (H || meanY == null || medFs <= 0) return true;
-    const boxY = qMed - fs * 1.5 * medScale;
-    const base = boxY + fs * 1.3 * medScale - medFs * 0.25;
+    const base = boxY + boxInk;
     return base + medFs * 0.21 <= meanY - meanFs * 0.8 || base - medFs * 0.8 >= meanY + meanFs * MEAN_INK_DOWN;
-  })();
-  if (!(medFs > 0 && medInkClearsMean && gBoxW >= fs * 1.2 && (H || gBoxW >= textWidth(label, medFs) + 4))) return null;
+  };
+  // In a low box the usual place strikes the number through with the box's top edge: closer to the median then, or under
+  // it, or under a mean mark that stands there. Where neither half of the box has the height, the usual place stays.
+  const medY =
+    [
+      usual,
+      qOf(b.q3) + 1 + medFs * 0.72 - boxInk,
+      qMed + 1.2 + medFs * 0.72 - boxInk,
+      (meanY ?? qMed) + meanFs * MEAN_INK_DOWN + 1 + medFs * 0.8 - boxInk,
+    ].find((boxY, i) => {
+      const [top, foot] = i < 2 ? [qOf(b.q3) + 0.9, qMed - 1] : [qMed + 1.1, qOf(b.q1) - 0.6];
+      const base = boxY + boxInk;
+      // Over the mean's mark, at the top of the box, it would read as the mean's number.
+      if (i === 1 && meanY != null && meanY < qMed) return false;
+      return base - medFs * 0.72 >= top && base <= foot && clearsMean(boxY);
+    }) ?? usual;
+  if (!(medFs > 0 && clearsMean(medY) && gBoxW >= fs * 1.2 && (H || gBoxW >= textWidth(label, medFs) + 4))) return null;
   return H
     ? {
         kind: "text",
@@ -637,7 +657,7 @@ function medianLabelNode(
         // fits. Written as `medFs * 1.667` first, and that rounding
         // moved the boxplot's snapshot by a hundredth of a point on a
         // chart nothing was wrong with.
-        y: qMed - fs * 1.5 * medScale,
+        y: medY,
         w: gBoxW,
         h: fs * 1.3 * medScale,
         text: label,

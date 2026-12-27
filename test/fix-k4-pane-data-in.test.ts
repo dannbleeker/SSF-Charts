@@ -129,7 +129,7 @@ describe("a date header the workbook DISPLAYS day-first is delivered as the day 
     expect(header(serial(2026, 1, 5), "dddd", "Monday")).toBe("Monday");
   });
 
-  it("replaces a display the reader misreads outright (mm/yy is read as a day of 2001)", () => {
+  it("replaces a display the reader takes for a fraction (mm/yy)", () => {
     expect(header(serial(2026, 1, 1), "mm/yy", "01/26")).toBe("2026-01-01");
   });
 

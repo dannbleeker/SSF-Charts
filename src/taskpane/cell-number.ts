@@ -552,8 +552,8 @@ export function typedDecimal(text: string, ri: number, ci: number): string | nul
  *  - a cell the number reader recognised WITH its dressing ("1,5-", "(1,5)") is a
  *    number whose separator could not be placed, and is refused as one. A bare
  *    "15.01.2026" also matches the number pattern and is no such thing, so only
- *    DRESSED text is shut out; the undressed shapes are `mayBeDate`'s to judge.
- *  - digits-only text must be spelled like a date (`NUMERIC_DATE`).
+ *    DRESSED text is shut out; the undressed shapes are `parseDateToken`'s to judge.
+ *  - digits-only text must be spelled like a date (`NUMERIC_DATE` in `core/format.ts`).
  */
 export function rawCellValue(raw: string): { n: number; date: boolean } {
   if (raw.length > MAX_DATA_CELL_CHARS) return { n: NaN, date: false };
@@ -561,24 +561,6 @@ export function rawCellValue(raw: string): { n: number; date: boolean } {
   if (Number.isFinite(num)) return { n: num, date: false };
   const dressed = readNumberText(raw);
   if (dressed && (dressed.pre.trim() || dressed.post.trim())) return { n: NaN, date: false };
-  const day = mayBeDate(raw) ? parseDateToken(raw) : null;
+  const day = parseDateToken(raw);
   return day != null ? { n: day, date: true } : { n: NaN, date: false };
-}
-
-/**
- * A date spelled in digits alone, with the separators `parseDateToken` reads: a
- * year in full first ("2026-01-15", "2026/01", "2026.01.15", "2026. 01. 15."), or three numbers
- * ("15.01.2026", "01/15/26", "1/1/2026", "15 01 2026", "15. 1. 2026": the same separator twice, a space allowed after a dot; the last part is 2 or 4 digits, and exactly 4 when the separator is a space, so "10 20 30" is no date), or a month and a year in full
- * ("01/2026"), and optionally a time of day and a UTC offset after it. Anything
- * else made of digits and separators is a fraction, a ratio, a pair or a stray
- * sign — "1/2", "1:100", "5 12", "45-" — and is not a date however leniently
- * `Date.parse` reads it.
- */
-const NUMERIC_DATE =
-  /^(?:\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{4}\. ?\d{1,2}\. ?\d{1,2}\.?|\d{4} \d{1,2} \d{1,2}|\d{1,2}(?:([-/.]) ?\d{1,2}\1 ?\d{2,4}|\s\d{1,2}\s\d{4})|\d{1,2}[-/.]\d{4})(?: \d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[+-]\d{2}:?\d{2})?)?$/;
-
-/** Text with a letter in it names a month, a weekday or a zone and is judged by `parseDateToken`'s own word list. */
-function mayBeDate(raw: string): boolean {
-  const t = raw.trim();
-  return /[a-z]/i.test(t) || NUMERIC_DATE.test(t);
 }

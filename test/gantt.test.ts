@@ -178,6 +178,39 @@ describe("critical-path Gantt", () => {
     expect(bar(3).stroke).toBeUndefined();
   });
 
+  it("is the chain that ends last, not the one with the most days in it", () => {
+    // B ends on 11 with 11 days of work; E on 16 with 10, and it is E the finish hangs on.
+    const plan = buildChart({
+      ...cfg,
+      data: {
+        categories: ["A", "B", "C", "D", "E", "Support"],
+        series: [
+          { name: "Start", values: [0, 4, 0, 7, 14, 0] },
+          { name: "End", values: [4, 11, 4, 11, 16, 20] },
+          { name: "After", values: [null, 1, null, 3, 4, null] },
+        ],
+      },
+    }).nodes;
+    const red = plan.flatMap((n) => (n.kind === "rect" && /^bar-/.test(n.name ?? "") && n.stroke ? [n.name] : []));
+    expect(red).toEqual(["bar-2", "bar-3", "bar-4"]);
+  });
+
+  it("does not start at a section header, which has no date to wait for", () => {
+    const nodes = buildChart({
+      ...cfg,
+      data: {
+        categories: ["Phase 1", "Design", "Build", "Test", "Roll-out"],
+        series: [
+          { name: "Start", values: [null, 1, 10, 20, 12] },
+          { name: "End", values: [null, 10, 20, 30, 40] },
+          { name: "After", values: [null, null, 2, 3, 1] },
+        ],
+      },
+    }).nodes;
+    const red = nodes.flatMap((n) => (n.kind === "rect" && /^bar-/.test(n.name ?? "") && n.stroke ? [n.name] : []));
+    expect(red).toEqual(["bar-1", "bar-2", "bar-3"]);
+  });
+
   it("draws the critical dependency arrows thicker and red", () => {
     const critHead = s.nodes.find((n) => n.name === "dep-head-2")!; // Build ← Design edge
     const branchHead = s.nodes.find((n) => n.name === "dep-head-3")!; // Copywriting ← Research edge
@@ -712,4 +745,33 @@ describe("a bar's label and the milestone at its end", () => {
     });
     expect(seen).toBeGreaterThan(0);
   });
+});
+
+it("a long header name ends before the row's own figure", () => {
+  const { nodes } = buildChart({
+    kind: "gantt",
+    width: 480,
+    height: 270,
+    data: {
+      categories: [
+        "Phase 1 — Discovery and stakeholder alignment",
+        "> Interviews",
+        "Phase 2 — Delivery and rollout to all",
+        "> Build",
+      ],
+      series: [
+        { name: "Start", values: [null, 1, null, 5] },
+        { name: "End", values: [null, 4, null, 9] },
+        { name: "Column FTE", values: [2, 1, null, 2] },
+      ],
+    },
+  } as ChartConfig);
+  const text = (name: string) => nodes.find((n) => n.name === name) as TextNode;
+  const [name, figure] = [text("category-0"), text("col-0-0")];
+  expect(textWidth(name.text, name.fontSize, true)).toBeLessThan(
+    figure.x + figure.w - textWidth(figure.text, figure.fontSize, true),
+  );
+  expect(name.text).toMatch(/^Phase 1.*…$/);
+  // With no figure in its row the name runs on.
+  expect(text("category-2").text).toBe("Phase 2 — Delivery and rollout to all");
 });

@@ -101,3 +101,27 @@ describe("a setting that holds a huge list or object where one value belongs", (
     made.mockRestore();
   });
 });
+
+it("a language longer than any is not kept, and dates and numbers read as with none", () => {
+  const gantt = (locale?: string) =>
+    ({
+      ...sampleConfig("gantt"),
+      numberFormat: { locale, decimals: 1 },
+      data: {
+        categories: ["Design"],
+        series: [
+          { name: "Start", values: ["03-01-2026"] },
+          { name: "End", values: ["05-01-2026"] },
+        ],
+      },
+    }) as unknown as ChartConfig;
+  const long = gantt(`de_${"x".repeat(1_000_000)}`);
+  expect(normalizeConfig(long).numberFormat).toEqual({ decimals: 1 });
+  expect(normalizeConfig(gantt("da_DK")).numberFormat?.locale).toBe("da_DK");
+  // The dates are read in the kept language, so nothing goes over the long one.
+  const replace = vi.spyOn(String.prototype, "replace");
+  normalizeConfig(long);
+  const asked = replace.mock.contexts.some((s) => String(s).length > 1000);
+  replace.mockRestore();
+  expect(asked).toBe(false);
+});

@@ -5,7 +5,7 @@ import { formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { lerpColor, noDataFill, sequentialScale } from "../color";
 import { seriesColor } from "../style";
-import { resolveTileLayout, tileCode, type TileLayout } from "./tilemap-layouts";
+import { resolveTileLayout, tileCategories, tileCode, type TileLayout } from "./tilemap-layouts";
 import {
   titleInkBottom,
   bandFontSize,
@@ -165,17 +165,15 @@ interface GlyphData {
   span: number;
 }
 
-function glyphData(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): GlyphData {
+function glyphData(cfg: ChartConfig, style: ChartStyle): GlyphData {
   const { data } = cfg;
   const seriesVals = new Map<string, (number | null)[]>();
-  data.categories.forEach((code, c) => {
-    const key = tileCode(code);
-    if (key in layout)
-      seriesVals.set(
-        key,
-        data.series.map((s) => s.values[c] ?? null),
-      );
-  });
+  // Of a region given twice the row `tileCategories` names, as on the plain map.
+  for (const c of tileCategories(cfg) ?? [])
+    seriesVals.set(
+      tileCode(data.categories[c]),
+      data.series.map((s) => s.values[c] ?? null),
+    );
   const glyphVals = [...seriesVals.values()].flat().filter((v): v is number => v != null);
   // Floored at 0, not 1: a floor of 1 in data units made a map of shares typed as
   // 0.05-0.4 draw its tallest mini-bar at 40% of the room the same numbers x100 get
@@ -390,15 +388,23 @@ function tileNodes(
     nodes.push({ kind: "rect", x, y, w: tile, h: tile, fill: tileFill, name: `tile-${code}` });
   }
   const ink = contrastInk(tileFill);
+  // A tile's code is bounded by the TILE, and a grid squeezed onto a sliver
+  // of a frame gives tiles of a point or two — so this answered fonts below
+  // anything readable, and below anything OOXML accepts. Dropped instead.
+  const glyphCodeFs = glyph ? bandFontSize(fs * 0.85, tile, 1 / 0.3) : 0;
   // Mini bar glyph: one bar per series, from the region's row of values.
   if (glyph) {
     const svals = glyph.seriesVals.get(code);
     if (svals && tile >= fs * GLYPH_MIN_TILE) {
       const nb = svals.length;
-      const bw = (tile * 0.78) / nb;
-      const bx0 = x + tile * 0.11;
-      const bBase = y + tile * 0.86;
-      const bMax = tile * 0.5;
+      // A hexagon narrows towards its foot: its bars stand a little higher, and as wide as it is there.
+      const span = tile * (hex ? 0.6 : 0.78);
+      const bw = span / nb;
+      const bx0 = x + (tile - span) / 2;
+      const bBase = y + tile * (hex ? 0.79 : 0.86);
+      // The tallest bar, which every such map has, ends just under the region's code.
+      const codeFoot = glyphCodeFs > 0 ? y + tile * 0.06 + fs * 0.6 + glyphCodeFs * 0.36 : y;
+      const bMax = Math.min(tile * 0.42, bBase - codeFoot - 1);
       const zeroY = bBase + (glyph.min / glyph.span) * bMax;
       svals.forEach((sv, si) => {
         if (sv == null) return;
@@ -414,11 +420,6 @@ function tileNodes(
         });
       });
     }
-    // A tile's code is bounded by the TILE, and a grid squeezed onto a sliver
-    // of a frame gives tiles of a point or two — so this answered fonts below
-    // anything readable, and below anything OOXML accepts. Dropped instead:
-    // the tile still carries the value through its fill.
-    const glyphCodeFs = bandFontSize(fs * 0.85, tile, 1 / 0.3);
     if (glyphCodeFs > 0)
       nodes.push({
         kind: "text",
@@ -660,7 +661,7 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const scale = tileScale(cfg, style, layout);
   const topts = cfg.tilemap ?? {};
   const hex = topts.shape === "hex";
-  const glyph = topts.glyph === "bars" && data.series.length > 1 ? glyphData(cfg, style, layout) : null;
+  const glyph = topts.glyph === "bars" && data.series.length > 1 ? glyphData(cfg, style) : null;
   const grid = tileGrid(cfg, style, decor, layout, hex, !!glyph, scale.vals.length > 0);
 
   for (const [code, pos] of Object.entries(layout))

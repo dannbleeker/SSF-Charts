@@ -56,3 +56,56 @@ describe("a log axis keeps the smallest bar and prints distinct tick labels", ()
       expect(new Set(ticks).size, `tick labels: ${ticks.join(" | ")}`).toBe(ticks.length);
     });
 });
+
+it("a value under 1 keeps its digits beside values in the hundreds", () => {
+  const texts = (kind: string, format = {}) =>
+    buildChart({
+      kind,
+      width: 480,
+      height: 300,
+      logScale: true,
+      numberFormat: format,
+      data: { categories: ["A", "B", "C", "D"], series: [{ name: "S", values: [0.001, 0.1, 12, 300] }] },
+      decorations: { segmentLabels: true, valueAxis: true },
+    } as never).nodes.flatMap((n) => (n.kind === "text" && /label-0-\d$/.test(n.name ?? "") ? [n.text] : []));
+  for (const kind of ["line", "clustered"]) {
+    expect(texts(kind), kind).toEqual(["0.0010", "0.10", "12", "300"]);
+    expect(texts(kind, { decimals: 1 }), kind).toEqual(["0.0", "0.1", "12.0", "300.0"]);
+  }
+});
+
+it("a combo's lines print a value under 1 as its columns do on their log axis, and a sideways line chart is not logarithmic", () => {
+  const texts = (over: object, re: RegExp) =>
+    buildChart({
+      width: 480,
+      height: 300,
+      logScale: true,
+      data: {
+        categories: ["A", "B", "C"],
+        series: [
+          { name: "S", values: [0.001, 20, 300] },
+          { name: "L", type: "line", values: [0.002, 40, 500] },
+        ],
+      },
+      decorations: { segmentLabels: true, valueAxis: true },
+      ...over,
+    } as never).nodes.flatMap((n) => (n.kind === "text" && re.test(n.name ?? "") ? [n.text] : []));
+  expect(texts({ kind: "combo", combo: { columns: "clustered" } }, /^combo-label-/)).toContain("0.0020");
+  const sideways = texts({ kind: "line", horizontal: true }, /label-/);
+  expect(sideways).toContain("300");
+  expect(sideways.some((t) => t.startsWith("0.00"))).toBe(false);
+});
+
+it("two values under ten on a log axis are told apart beside one in the thousands, and a whole one stays whole", () => {
+  for (const kind of ["clustered", "line"] as const) {
+    const texts = buildChart({
+      kind,
+      width: 480,
+      height: 300,
+      logScale: true,
+      data: { categories: ["A", "B", "C", "D"], series: [{ name: "S", values: [1.5, 2.4, 3, 4500] }] },
+      decorations: { segmentLabels: true },
+    }).nodes.flatMap((n) => (n.kind === "text" ? [n.text] : []));
+    expect(texts).toEqual(expect.arrayContaining(["2.4", "3", "4,500"]));
+  }
+});

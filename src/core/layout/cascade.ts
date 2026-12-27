@@ -103,10 +103,17 @@ const shareOf = (raw: readonly (number | null)[], values: readonly number[], c: 
 
 /** The largest size from `from` down to `floor` at which every text fits `room`; `floor` where none does. */
 function sizeForAll(texts: string[], room: number, from: number, floor: number, bold: boolean): number {
-  let fs = from;
-  while (fs > floor && texts.some((x) => textWidth(x, bold ? fs * 1.05 : fs, bold) > room))
-    fs = Math.max(floor, fs - 0.5);
-  return fs;
+  if (!(from > floor)) return from;
+  // Halved, not walked half a point at a time: from 400pt over 4,096 stages the walk took ten seconds.
+  const size = (step: number) => Math.max(floor, from - step * 0.5);
+  let [lo, hi] = [0, Math.ceil((from - floor) * 2)];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const fs = size(mid);
+    if (texts.some((x) => textWidth(x, bold ? fs * 1.05 : fs, bold) > room)) lo = mid + 1;
+    else hi = mid;
+  }
+  return size(lo);
 }
 
 /** Stage names are set up to a quarter smaller where that shows all of them whole; else the long ones are cut at full size. */

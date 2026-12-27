@@ -130,10 +130,11 @@ function percentPoints(fraction: number): number {
  * Text the reader does not read as a date at all ("Q1 2026", "2026", "Monday") is
  * the user's label and is kept — except when it is spelled like a numeric date, three
  * numbers round separators, which the reader refuses when it cannot tell day
- * from month ("05-01-2026"). That the CELL is a date is already settled by its
+ * from month ("05-01-2026"), or two round a slash ("01/26"), which it takes for a fraction. That the CELL is a date is already settled by its
  * format, so there the serial speaks.
  */
-const NUMERIC_DAY = /^\d{1,4}[-/. ]\d{1,2}[-/. ]\d{1,4}(?: \d{1,2}:\d{2}(?::\d{2})?)?$/;
+const NUMERIC_DAY =
+  /^(?:\d{1,4}[-/. ]\d{1,2}[-/. ]\d{1,4}|\d{1,2}\/\d{1,2})(?:,?\s+\d{1,2}[:.]\d{2}(?:[:.]\d{2}(?:[.,]\d+)?)?(?:\s*[ap]\.?m\.?)?)?$/i;
 
 function displayNamesTheDay(shown: string, iso: string, format: unknown): boolean {
   const day = parseDateToken(shown);

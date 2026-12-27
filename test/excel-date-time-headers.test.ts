@@ -35,6 +35,15 @@ describe("a date header with a time of day", () => {
     expect(label(2958465.25, "########")).toBe("9999-12-31 06:00");
   });
 
+  it.each([
+    ["1/5/26 1:30 PM", "m/d/yy h:mm AM/PM", "2026-01-05 13:30"],
+    ["05/01/2026, 13:30", "dd/mm/yyyy, hh:mm", "2026-01-05 13:30"],
+    ["05-01-2026 1:30 p.m.", "dd-mm-yyyy h:mm AM/PM", "2026-01-05 13:30"],
+    ["05-01-2026 13.30", "dd-mm-yyyy hh.mm", "2026-01-05 13:30"],
+  ])("names the day of %s, which could be either of two", (shown, format, iso) => {
+    expect(label(46027 + 13.5 / 24, shown, format)).toBe(iso);
+  });
+
   it("is the day alone where the format shows no hour", () => {
     expect(label(46027.4375, "05-01-2026", "dd-mm-yyyy")).toBe("2026-01-05");
   });

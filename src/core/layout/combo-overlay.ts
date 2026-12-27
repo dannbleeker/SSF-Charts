@@ -5,7 +5,7 @@
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat, Series } from "../types";
 import { textWidth, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { formatNumber, niceTicks, resolveFormat, shareDecimals } from "../format";
+import { formatNumber, niceTicks, resolveFormat, shareDecimals, valueLabelFormat } from "../format";
 import { seriesColor } from "../style";
 import { checkNodeBudget } from "../node-budget";
 import {
@@ -153,10 +153,13 @@ function comboPointText(
  * moves. An explicit `numberFormat.decimals` still wins either way —
  * `resolveFormat` returns it untouched.
  */
-function comboLineFormats(cfg: ChartConfig, lines: Series[], independent: boolean): NumberFormat[] {
-  const fmt = resolveFormat(
+function comboLineFormats(cfg: ChartConfig, { lines, independent, secondary, columnsKind }: ComboPlan): NumberFormat[] {
+  // On the columns' own axis the lines' numbers follow its rule for a logarithmic one.
+  const logs = !!cfg.logScale && !cfg.horizontal && columnsKind === "clustered" && !secondary;
+  const fmt = valueLabelFormat(
     lines.flatMap((s) => s.values.filter((v): v is number => v != null)),
     lineNumberFormat(cfg),
+    logs,
   );
   return lines.map((s) =>
     independent
@@ -279,7 +282,7 @@ export function comboOverlay(
   const fs = style.fontSize;
   const rowPitch =
     anchors.categoryX.length > 1 ? Math.abs(anchors.categoryX[1] - anchors.categoryX[0]) : anchors.plot.h;
-  const lineFmts = comboLineFormats(cfg, plan.lines, plan.independent);
+  const lineFmts = comboLineFormats(cfg, plan);
   const ov = {
     cfg,
     style,

@@ -87,3 +87,46 @@ it("the caption of a curved trend stands clear of the curve", () => {
     expect(curve.some((n) => n.kind === "line" && lineMeetsBox(n, tightBox(caption)))).toBe(false);
   }
 });
+
+/** "1,234,567" and "9,876,543" were printed over each other under the 90 points of the colour bar. */
+it("the two ends of the colour scale do not meet", () => {
+  const { nodes } = buildChart({
+    kind: "scatter",
+    width: 480,
+    height: 300,
+    style: { fontSize: 16 },
+    data: { ...data, series: [data.series[0], data.series[1], { name: "Color", values: [1234567, 5e6, 9876543] }] },
+  } as ChartConfig);
+  const [lo, hi] = ["min", "max"].map((end) => {
+    const n = nodes.find((m) => m.name === `color-legend-${end}`)!;
+    if (n.kind !== "text") throw new Error("no text");
+    return tightBox(n);
+  });
+  expect(lo.x + lo.w).toBeLessThanOrEqual(hi.x);
+});
+
+it("the name of the colour scale is whole at a large font", () => {
+  for (const fontSize of [10, 18, 20]) {
+    const { nodes } = buildChart({
+      kind: "scatter",
+      width: 720,
+      height: 405,
+      style: { fontSize },
+      data: { ...data, series: [data.series[0], data.series[1], { name: "Colour", values: [5, 20, 34] }] },
+    } as ChartConfig);
+    expect(nodes).toContainEqual(expect.objectContaining({ name: "color-legend-title", text: "Colour" }));
+  }
+});
+
+it("a band with no colour of its own shows over every quadrant", () => {
+  const { nodes } = buildChart({
+    kind: "scatter",
+    width: 480,
+    height: 300,
+    data: { ...data, series: data.series.slice(0, 2) },
+    decorations: { quadrants: { x: 2, y: 2 }, bands: [{ axis: "y", from: 1, to: 3 }] },
+  } as ChartConfig);
+  const fills = (re: RegExp) => nodes.flatMap((n) => (n.kind === "rect" && re.test(n.name ?? "") ? [n.fill] : []));
+  expect(fills(/^quadrant-\d$/)).toHaveLength(4);
+  expect(fills(/^quadrant-\d$/)).not.toContain(fills(/^band-0$/)[0]);
+});
