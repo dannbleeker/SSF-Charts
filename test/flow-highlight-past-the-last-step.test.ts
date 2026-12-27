@@ -18,7 +18,7 @@ describe("The process flow's highlight, decided where it is drawn", () => {
       const chevrons = flowScene().nodes.filter((n: any) => n.kind === "chevron") as any[];
       const fills = new Set(chevrons.map((c) => c.fill));
       if (fills.size === 1) return -1;
-      return chevrons.findIndex((c) => c.fill !== "#dcdbd2");
+      return chevrons.findIndex((c) => c.fill !== "#c3c2b7");
     };
     expect(which("2")).toBe(1);
     expect(which("9")).toBe(2);
