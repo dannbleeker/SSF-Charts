@@ -3,11 +3,12 @@ import { maxOf } from "./agg";
 
 const DEFAULT_FORMAT: NumberFormat = { decimals: "auto" };
 
-/**
- * Coerce a decimals count into the range `toFixed`/`Intl.NumberFormat` accept (0–100); an authored -1 or 500 would
- * throw a RangeError and abort the whole render.
- */
-const safeDecimals = (d: number): number => (Number.isFinite(d) ? Math.min(100, Math.max(0, Math.trunc(d))) : 0);
+/** Safari 15 and Chrome 100 throw past 20 (`Intl.NumberFormat`), and no number a chart holds has more digits than that. */
+const MAX_DECIMALS = 20;
+
+/** A decimals count every supported browser accepts: an authored -1 or 500 would throw and abort the whole render. */
+const safeDecimals = (d: number): number =>
+  Number.isFinite(d) ? Math.min(MAX_DECIMALS, Math.max(0, Math.trunc(d))) : 0;
 
 /**
  * Intl.NumberFormat instances are expensive to build but reusable, and a chart formats hundreds of labels from a
