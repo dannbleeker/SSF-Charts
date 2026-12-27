@@ -183,6 +183,19 @@ describe("a table of sparklines that an older Same scale pinned", () => {
     drawPreview();
     expect([pane.state.scaleMin, pane.state.scaleMax]).toEqual(["", ""]);
     expect(pane.currentConfig().scale).toBeUndefined();
+    // The row goes away again (undone, or it was a target row half typed): the pin is back.
+    pane.state.sheet.cells.pop();
+    drawPreview();
+    expect(pane.currentConfig().scale).toEqual({ min: 0, max: 120, autoMin: 0, autoMax: 120 });
+    // But not over a scale the user set meanwhile, nor after it.
+    pane.state.sheet.cells.push(["B", "3", "4"]);
+    drawPreview();
+    pane.state.scaleMax = "50";
+    drawPreview();
+    pane.state.scaleMax = "";
+    pane.state.sheet.cells.pop();
+    drawPreview();
+    expect(pane.currentConfig().scale).toBeUndefined();
   });
   it("CONTROL: a scale the user typed stays", () => {
     Object.assign(state, stateFromConfig(table({ min: 0, max: 120 })));

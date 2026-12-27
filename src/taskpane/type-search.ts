@@ -4,15 +4,15 @@ import type { ChartKind } from "../core/types";
 const ALSO: Partial<Record<ChartKind, string>> = {
   stacked: "bar, column, histogram, horizontal",
   clustered: "bar, column, horizontal, grouped, side by side, histogram, bullet, target, lollipop",
-  stacked100: "bar, column, horizontal, percent, stacked 100%, share",
-  waterfall: "bridge, build-up",
+  stacked100: "bar, column, horizontal, percent, %, stacked 100%, share",
+  waterfall: "bridge, build-up, walk",
   mekko: "marimekko, mosaic",
-  line: "trend, sparkline, profile, slope",
+  line: "trend, time series, sparkline, profile, slope",
   area: "stacked",
   butterfly: "tornado, population pyramid, mirror",
   scatter: "xy, dot, quadrant",
   gantt: "timeline, schedule, project plan",
-  combo: "pareto, bar and line, column and line, secondary axis",
+  combo: "combination, pareto, bar and line, column and line, secondary axis",
   doughnut: "donut, ring, gauge",
   boxplot: "box and whisker",
   radar: "spider, web",
@@ -25,6 +25,9 @@ const ALSO: Partial<Record<ChartKind, string>> = {
 /** The words that name any chart: alone ("pie chart"), or grown onto the end of a word ("piechart", "scatterplot"). */
 const CHART_WORD = /(chart|graph|plot|diagram)s?$/;
 
+/** Such a word on its way: "pie ch" is "pie" so far. */
+const startsChartWord = (w: string) => ["chart", "graph", "plot", "diagram"].some((c) => c.startsWith(w));
+
 const wordsOf = (text: string): string[] =>
   text
     .toLowerCase()
@@ -33,11 +36,11 @@ const wordsOf = (text: string): string[] =>
 
 /**
  * Does this chart type answer the search? Every word of it begins a word of the type's names ("stacked bar", "bars"), or all of it
- * together begins one name ("water fall"). An empty search, or one that says only "chart", is answered by every type.
+ * together begins one name ("water fall"). An empty search, or one with nothing in it but "chart", "and" or a sign, is answered by every type.
  */
 export function matchesTypeSearch(kind: ChartKind, label: string, query: string): boolean {
   const asked = wordsOf(query)
-    .filter((w) => w !== "and")
+    .filter((w, i, all) => w !== "and" && !(i > 0 && i === all.length - 1 && startsChartWord(w)))
     .map((w) => w.replace(CHART_WORD, ""))
     .filter(Boolean);
   const names = [label, kind, ...(ALSO[kind] ?? "").split(",")].map(wordsOf);

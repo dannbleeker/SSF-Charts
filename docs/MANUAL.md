@@ -812,7 +812,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   back to each slice, so a small slice's name is never printed over a larger one.
 - **Cell-size heatmap** (`heatmap.sizeEncode`): each cell's area encodes the
   value's magnitude (colour still encodes the signed value) — the corrplot view
-  for correlation / signed matrices.
+  for correlation / signed matrices. A blank cell is a full-size grey square.
 - **Heatmap clustering** (`heatmap.cluster`): reorder rows by average-linkage
   similarity so similar rows sit together, with a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order.
 - **Combo area base** (`combo.columns: "area"`): put the line series over a
@@ -880,7 +880,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   chart into a grid of single-series panels titled by series name, on one
   shared value scale and one automatic decimals count (stacked,
   clustered, line, area, waterfall and radar, not 100%; a table of sparklines is the exception — each
-  row scales to itself, unless the JSON sets a `scale`).
+  row scales to itself, unless the JSON sets a `scale`). A callout or an arrow that names a `series` is drawn on that
+  series' panel only; one that names none is on every panel. The variance tier compares two series and is left out.
 - **IBCS scenario notation** (`series.scenario`, JSON, column family): encodes
   the data's nature in the fill so actual vs plan vs forecast reads without a
   legend — **AC** solid, **PY** lighter, **PL** / **BU** outlined/hollow, **FC**

@@ -331,6 +331,11 @@ export function formatPercent(v: number, decimals = 0, forceSign = false, locale
   return forceSign && v > 0 ? "+" + s : s;
 }
 
+/** The percent sign as the locale writes it after a number ("%", or " %" in Danish), for a value that is a percentage already. */
+export function percentSuffix(locale?: string): string {
+  return /^\d+(\D+)$/.exec(formatPercent(1, 0, false, locale))?.[1] ?? "%";
+}
+
 /**
  * Below this share, a whole-percent label would print "0%" for a slice that is
  * drawn: half a percent rounds to zero.

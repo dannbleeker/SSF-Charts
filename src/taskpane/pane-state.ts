@@ -52,6 +52,8 @@ export interface AppState {
   scaleAutoMin: number | undefined;
   /** The maximum Same scale wrote into the chart (`StoredScale.autoMax`), while the box still holds it. */
   scaleAutoMax: number | undefined;
+  /** The Same scale pin the pane let go of when this sparkline became a table (`dropTablePin`), for when it is one row again. */
+  tablePin?: Pick<AppState, "scaleMin" | "scaleMax" | "scaleAutoMin" | "scaleAutoMax">;
   breakFrom: string;
   breakTo: string;
   decimals: string; // "auto" | "0" | "1" | "2"

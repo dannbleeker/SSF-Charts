@@ -9,7 +9,7 @@ import { inkOf } from "./helpers/label-ink";
  * drawn at its own scale, so its stroke and markers crossed the band of the
  * totals (Revenue 986..1110 against Margin % 8.4..7.4 on the secondary axis).
  * `clearComboLines` lifts a struck total over the line and the line's own
- * number, within three font sizes of its column and under the title.
+ * number, within three font sizes of its column (four where the line runs through its digits) and off the title.
  */
 
 const combo = (revenue: number[], margin: number[], over: Partial<ChartConfig> = {}): ChartConfig =>
@@ -86,6 +86,16 @@ describe("combo column totals and the line", () => {
     expect(bad).toEqual([]);
   });
 
+  it("holds where the line peaks over the tallest stack, close under the title or far over the total", () => {
+    const stack = (rev: number[], cost: number[], line: number[]) => {
+      const cfg = combo(rev, line, { width: 520, height: 340 });
+      cfg.data.series.splice(1, 0, { name: "Cost", values: cost });
+      return struckBy(cfg);
+    };
+    expect(stack([60, 90, 120, 100], [40, 50, 70, 60], [10, 20, 30, 25])).toEqual([]);
+    expect(stack([70, 103, 117, 100], [26, 28, 20, 23], [5, 7, 29, 22])).toEqual([]);
+  });
+
   it("the total goes over the line's own number, and stays near its column", () => {
     const scene = buildChart(reported());
     // 2023 and 2025: the periods whose total the line ran through.
@@ -102,7 +112,11 @@ describe("combo column totals and the line", () => {
 
   it("a total with no room over the line stays where it was", () => {
     // A big font on a short chart: over the line there is only the title, and the total stays on its column.
-    const cfg = combo([500, 900, 1100, 1200], [9, 9, 9, 9], { height: 130, style: { fontSize: 20 } });
+    const cfg = combo([500, 900, 1100, 1200], [9, 9, 9, 9], {
+      height: 130,
+      style: { fontSize: 20 },
+      title: "Revenue and margin by year, all regions",
+    });
     const alone = { ...cfg, data: { ...cfg.data, series: [cfg.data.series[0]] } } as ChartConfig;
     const yOf = (c: ChartConfig) =>
       buildChart(c)

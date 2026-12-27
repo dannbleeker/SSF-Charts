@@ -366,7 +366,8 @@ function cellNodes(
       let box = { x, y, w: cellW, h: cellH };
       if (sizeEncode) {
         // Centred square whose side ∝ √(|v|/maxAbs) so its area tracks magnitude.
-        const frac = v == null ? 0 : Math.sqrt(Math.abs(v) / maxAbs);
+        // A blank one is full size, in the grey its legend shows: with no size it could not be told from a zero.
+        const frac = v == null ? 1 : Math.sqrt(Math.abs(v) / maxAbs);
         const side = Math.max(0, Math.min(cellW, cellH) * frac);
         box = { x: x + (cellW - side) / 2, y: y + (cellH - side) / 2, w: side, h: side };
       }

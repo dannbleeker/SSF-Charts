@@ -114,6 +114,12 @@ describe("the chart-type search", () => {
       ["water fall", ["waterfall"]],
       ["line", ["line", "combo"]],
       ["map", ["heatmap", "tilemap"]],
+      // On the way to "pie chart" and "scatter plot": no flash of "no match".
+      ["pie c", ["pie"]],
+      ["pie char", ["pie"]],
+      ["scatter pl", ["scatter"]],
+      ["combination chart", ["combo"]],
+      ["%", ["stacked100"]],
     ] as const)
       expect((await kinds(q)).sort(), q).toEqual([...found].sort());
     expect(await kinds("zebra")).toEqual([]);

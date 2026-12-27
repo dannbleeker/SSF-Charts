@@ -999,12 +999,18 @@ function placeStruck(
       const box = tightBox(node);
       if (!w || !w.some((p) => overlaps(box, p))) continue;
       const reach = unionOf(w);
+      // Beside only what stands at the label's own height: a wide tick further down would push it to the next point's number.
+      const level = unionOf(
+        w.filter((p) =>
+          horizontal ? p.x < box.x + box.w && box.x < p.x + p.w : p.y < box.y + box.h && box.y < p.y + p.h,
+        ),
+      );
       if (owner && !horizontal) {
         const lifted = reach.y - AIR_GAP - box.h;
         const free = (y: number) => y >= top && y >= 0 && !texts.hitsAnother({ ...box, y }, node);
         // Right above the cap, else beside the whisker. Never higher: past another line's label the number would read as
         // that line's. With neither spot free it goes above the cap all the same.
-        if (!free(lifted) && stepBeside(node, box, reach, horizontal, canvasW, false, texts)) {
+        if (!free(lifted) && stepBeside(node, box, level, horizontal, canvasW, false, texts)) {
           texts.moved(node);
           continue;
         }
@@ -1019,20 +1025,21 @@ function placeStruck(
         const to = reach.x + reach.w + AIR_GAP + 2;
         const fits = to + box.w <= canvasW;
         if (fits && !texts.hitsAnother({ ...box, x: to }, node)) node.x += to - box.x;
-        else if (!stepBeside(node, box, reach, horizontal, canvasW, false, texts) && fits) node.x += to - box.x;
+        else if (!stepBeside(node, box, level, horizontal, canvasW, false, texts) && fits) node.x += to - box.x;
         texts.moved(node);
         continue;
       }
       // A label that only the whisker strikes stands beside the whisker, not out past the tick's far end.
       const bars = w.filter((p) => !ticks.get(c)?.includes(p));
-      stepBeside(node, box, bars.length ? unionOf(bars) : reach, horizontal, canvasW, owner, texts);
+      stepBeside(node, box, bars.length ? unionOf(bars) : level, horizontal, canvasW, owner, texts);
       texts.moved(node);
     }
   }
 }
 
-/** How far, in font sizes, a column total may be lifted off a combo's line and still read as its column's. */
+/** How far, in font sizes, a column total may be lifted off a combo's line and still read as its column's: further where the line runs through its digits. */
 const MAX_LINE_LIFT = 3;
+const MAX_LIFT_OFF_DIGITS = 4;
 /** The same sideways: the total stays on its bar's own row, so it may go further, past the line's number too. */
 const MAX_LINE_SHIFT = 6;
 
@@ -1058,19 +1065,19 @@ function topOver(p: LinePart, x0: number, x1: number): number {
  * The line (usually on the secondary axis) is drawn at its own scale, so it crosses the band where a column's
  * total stands, and its stroke and markers ran through the number. The total goes ABOVE the line, and above the
  * line's own number at that category, so it still reads as the column's by its bold type and by standing near the
- * column. Where that is more than `MAX_LINE_LIFT` font sizes off the column, or would meet the title (`top`), it
- * stays. Before the collision pass, so what steps aside afterwards sees where it ended up.
+ * column. Where that is more than `MAX_LINE_LIFT` font sizes off the column, or would meet the title or the legend, it
+ * stays: beside a short title it may stand as high as the title does. Before the collision pass, so what steps aside afterwards sees where it ended up.
  *
  * Sideways (`right`, the frame's right edge, is given) the totals stand beside their bars and the line crosses
  * them across the page, so "above" is "to the right of": every box is turned into the upright picture
  * (`x, y` -> `y, -x`, so that moving right is moving up), solved there, and the move turned back.
  */
-export function clearComboLines(nodes: SceneNode[], top: number, right?: number): void {
+export function clearComboLines(nodes: SceneNode[], right?: number): void {
   const side = right !== undefined;
   const turn = (b: Box): Box => (side ? { x: b.y, y: -(b.x + b.w), w: b.h, h: b.w } : b);
   const turnSeg = (g: { x1: number; y1: number; x2: number; y2: number }) =>
     side ? { x1: g.y1, y1: -g.x1, x2: g.y2, y2: -g.x2 } : g;
-  const limit = side ? -right : top;
+  const limit = side ? -right : 0;
   const totals: TextNode[] = [];
   const parts: LinePart[] = [];
   let drawn = false;
@@ -1078,7 +1085,8 @@ export function clearComboLines(nodes: SceneNode[], top: number, right?: number)
     if (n.kind === "text") {
       if (!n.text) continue;
       if (/^total-/.test(n.name ?? "")) totals.push(n);
-      else if (/^combo-label-/.test(n.name ?? "")) parts.push({ box: turn(tightBox(n)) });
+      else if (/^combo-label-/.test(n.name ?? "") || (!side && /^(title|subtitle|legend)/.test(n.name ?? "")))
+        parts.push({ box: turn(tightBox(n)) });
     } else if (n.kind === "line" && /^combo-line-/.test(n.name ?? "")) {
       const seg = turnSeg({ x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 });
       parts.push({
@@ -1105,11 +1113,9 @@ export function clearComboLines(nodes: SceneNode[], top: number, right?: number)
     p.seg ? segmentHitsBox(p.seg.x1, p.seg.y1, p.seg.x2, p.seg.y2, b) : overlaps(b, p.box);
   for (const node of totals) {
     const home = turn(tightBox(node));
-    const floor = Math.max(
-      limit,
-      side ? -Infinity : 0,
-      home.y - (side ? MAX_LINE_SHIFT : MAX_LINE_LIFT) * node.fontSize,
-    );
+    const digits = { ...home, y: home.y + home.h * 0.2, h: home.h * 0.6 };
+    const lift = hash.some(digits, (p) => hits(digits, p)) ? MAX_LIFT_OFF_DIGITS : MAX_LINE_LIFT;
+    const floor = Math.max(limit, side ? -Infinity : 0, home.y - (side ? MAX_LINE_SHIFT : lift) * node.fontSize);
     // Sideways the line's number stands in the total's row: a space between them where there is room for one, else `AIR_GAP`.
     for (const pad of side ? [node.fontSize * SPACE, AIR_GAP] : [0]) {
       // The foot of the box, which is the side of the line's number in the turned picture, reaches `pad` further: a hair
@@ -1175,6 +1181,12 @@ class TextIndex {
     const box = tightBox(node);
     this.now.set(node, box);
     this.grid.insert(box, { node, box });
+  }
+
+  /** Does another label stand so close to `b` along the line of text that the two read as one? */
+  crowded(b: Box, self: TextNode): boolean {
+    const air = { ...b, x: b.x - self.fontSize * SPACE, w: b.w + 2 * self.fontSize * SPACE };
+    return this.grid.some(air, (e) => e.node !== self && this.now.get(e.node) === e.box && overlaps(air, e.box));
   }
 
   /** Does `b` meet another label, or any whisker? */
@@ -1295,7 +1307,8 @@ function stepBeside(
   );
   const onCanvas = cands.filter((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= canvasW);
   const clear = onCanvas.filter((b) => !texts.hitsAnother(b, n));
-  const free = clear.find((b) => !texts.struck(b)) ?? clear[0];
+  const apart = clear.filter((b) => !texts.crowded(b, n));
+  const free = [...apart, ...clear].find((b) => !texts.struck(b)) ?? apart[0] ?? clear[0];
   const to = free ?? (owner ? onCanvas[0] : undefined);
   if (!to) return false;
   n.x += to.x - box.x;

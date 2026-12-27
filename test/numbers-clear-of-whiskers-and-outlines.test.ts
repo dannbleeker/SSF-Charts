@@ -53,6 +53,48 @@ describe("a bar's own number and the error bar that runs down into the bar", () 
       });
 });
 
+it("in a small chart the number stands beside the stem off the cap, or under it", () => {
+  const nodes = draw({
+    kind: "stacked",
+    data: {
+      categories: ["C1", "C2", "C3", "C4", "C5", "C6"],
+      series: [
+        { name: "S0", values: [68, 37, 57, 21, 23, 31] },
+        { name: "S1", values: [22, 43, 80, 56, 35, 23] },
+        { name: "Error", values: [16, 10, 30, 4, 6, 11] },
+      ],
+    },
+    decorations: { segmentLabels: true, totals: true },
+  });
+  const digits = texts(nodes, /^label-1-/).map((t) => {
+    const b = tightBox(t);
+    return { t, ink: { ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 } };
+  });
+  const lines = nodes.filter((n): n is LineNode => n.kind === "line" && /^error-/.test(n.name ?? ""));
+  expect(digits).toHaveLength(6);
+  expect(
+    digits.filter((d) => lines.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, d.ink))).map((d) => d.t.text),
+  ).toEqual([]);
+  expect(outside(nodes)).toEqual([]);
+});
+
+it("a point's number beside its error bar is not pushed past a wide target to the next point's number", () => {
+  const nodes = draw({
+    kind: "line",
+    data: {
+      categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+      series: [
+        { name: "Sales", values: [40, 55, 62, 48, 70, 66] },
+        { name: "Target", values: [45, 50, 60, 55, 65, 70] },
+        { name: "Error", values: [6, 9, 5, 8, 10, 4] },
+      ],
+    },
+    decorations: { pointLabels: true },
+  });
+  const [may, jun] = ["70", "66"].map((v) => tightBox(texts(nodes, /^label-0-/).find((t) => t.text === v)!));
+  expect(jun.x - (may.x + may.w)).toBeGreaterThan(5);
+});
+
 it("a middle segment's number that a target crosses is not put over the whole stack, or over its total", () => {
   const data = {
     categories: ["Q1", "Q2", "Q3", "Q4", "Q5"],
@@ -121,4 +163,18 @@ it("a butterfly is sorted by the size of its bars, whichever sign the left flank
     ).map((t) => t.text);
   expect(order(-1)).toEqual(["20-39", "40-59", "0-19", "60+"]);
   expect(order(-1)).toEqual(order(1));
+  // A third row is not drawn, and does not rank.
+  const third = draw({
+    kind: "butterfly",
+    categorySort: "descending",
+    data: {
+      categories: ["A", "B", "C"],
+      series: [
+        { name: "Women", values: [10, 20, 30] },
+        { name: "Men", values: [12, 22, 28] },
+        { name: "Other", values: [100, 1, 1] },
+      ],
+    },
+  });
+  expect(texts(third, /^category-/).map((t) => t.text)).toEqual(["C", "B", "A"]);
 });

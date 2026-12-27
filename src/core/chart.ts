@@ -1127,7 +1127,7 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
   // by the sum of all of them ordered the slices by a quantity nobody could see.
   // A second year left over from a column chart, or the documented `Radius` row
   // for a variable-radius pie, decided the order — always, for the latter — and
-  // "descending" came out A 11% | B 56% | C 33%. Rank by what is drawn.
+  // "descending" came out A 11% | B 56% | C 33%. Rank by what is drawn: of a butterfly without `split`, the first two.
   const roles = carriedRowRoles(
     cfg.kind,
     data.series.map((s) => s.name),
@@ -1135,7 +1135,9 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
   const ranked =
     cfg.kind === "pie" || cfg.kind === "doughnut"
       ? data.series.slice(0, 1)
-      : data.series.filter((_, i) => roles[i] == null);
+      : cfg.kind === "butterfly" && cfg.butterfly?.split == null
+        ? data.series.slice(0, 2)
+        : data.series.filter((_, i) => roles[i] == null);
   // A Marimekko's columns are as wide as their positive cells, so those rank them. A butterfly's negative is a bar of its size.
   const size = cfg.kind === "mekko" ? (v: number) => Math.max(0, v) : cfg.kind === "butterfly" ? Math.abs : Number;
   const totals = data.categories.map((_, c) => ranked.reduce((a, s) => a + size(s.values[c] ?? 0), 0));
@@ -1573,6 +1575,26 @@ function panelGrid(rawCfg: ChartConfig): PanelGrid | null {
   return { cfg, style, dataSeries, carried, cols, gap, titleH, panelW, panelH };
 }
 
+/**
+ * A panel's decorations. A callout or an arrow that names a series belongs to that series' panel alone, and the variance
+ * pair compares two series no panel has; what names none is on every panel.
+ */
+function panelDecorations(cfg: ChartConfig, dataSeries: ChartConfig["data"]["series"], own: number) {
+  const { callouts, cagr, difference, ...rest } = cfg.decorations ?? {};
+  const drawn = dataSeries.map((s) => cfg.data.series.indexOf(s));
+  const others = new Set(drawn.filter((_, i) => i !== own));
+  const here = <T extends { series?: number }>(o: T | undefined): T | undefined =>
+    !o || others.has(o.series ?? -1) ? undefined : o.series === drawn[own] ? { ...o, series: 0 } : o;
+  return {
+    ...rest,
+    seriesLabels: false,
+    variance: undefined,
+    callouts: callouts?.map(here).filter((c) => c !== undefined),
+    cagr: here(cagr),
+    difference: here(difference),
+  };
+}
+
 /** The chart each panel is, one per data series. */
 function panelConfigs(grid: PanelGrid): ChartConfig[] {
   const { cfg, style, dataSeries, carried, panelW, panelH } = grid;
@@ -1592,7 +1614,7 @@ function panelConfigs(grid: PanelGrid): ChartConfig[] {
     width: panelW,
     height: panelH,
     data: { ...cfg.data, series: [{ ...s, color: seriesColor(style, si, s.color) }, ...carried] },
-    decorations: { ...cfg.decorations, seriesLabels: false },
+    decorations: panelDecorations(cfg, dataSeries, si),
     numberFormat: panelFormat,
   }));
 }
@@ -2152,8 +2174,7 @@ function drawBody(
   if (tidy && errors && (cfg.kind === "stacked" || cfg.kind === "clustered"))
     clearNumbersOfWhiskers(nodes, !!cfg.horizontal);
   // A combo's totals off the line that runs through them.
-  if (tidy && cfg.kind === "combo")
-    clearComboLines(nodes, titleInkBottom(cfg, style), cfg.horizontal ? cfg.width : undefined);
+  if (tidy && cfg.kind === "combo") clearComboLines(nodes, cfg.horizontal ? cfg.width : undefined);
   // Footnote line: source citation and/or the "100% = N" note, bottom-left.
   const footParts = footnoteParts(cfg, decor);
   if (footParts.length) {

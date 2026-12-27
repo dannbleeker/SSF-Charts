@@ -170,7 +170,8 @@ const CROSSES = /^(error|value-line)-/;
 /**
  * A number inside its bar that the Target tick runs through goes to the longer part of the bar beside the tick, where it fits
  * there clear of the other numbers. Where neither part holds it, it goes past the end of the bar in `color`, or past the
- * whisker that stands there, where that is clear and on the canvas.
+ * whisker that stands there, where that is clear, on the canvas and with only lines in between: over the rest of its stack or a
+ * total it would be read as theirs, so there it stays.
  */
 export function clearTargetTicks(
   nodes: readonly SceneNode[],

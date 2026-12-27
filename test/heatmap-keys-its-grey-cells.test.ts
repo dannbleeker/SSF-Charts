@@ -65,6 +65,13 @@ describe("the heatmap's key for blank cells", () => {
     expect(key(cfg)).toEqual({ swatch: true, label: "no data" });
   });
 
+  it("has its grey cell on the map with sized cells too, where a blank had no size and looked like a zero", () => {
+    const nodes = buildChart(heat([[3, null, 0, 7, 2]], { heatmap: { sizeEncode: true } })).nodes;
+    const side = (c: number) => nodes.flatMap((n) => (n.kind === "rect" && n.name === `cell-0-${c}` ? [n.w] : []))[0];
+    expect(side(1)).toBe(side(3));
+    expect(side(2)).toBe(0);
+  });
+
   it("is dropped, not squeezed, where the frame has no room for it", () => {
     const nodes = buildChart(heat([[3, null, 5, 7, 2]], { width: 80, height: 60 })).nodes;
     for (const n of nodes)

@@ -395,7 +395,7 @@ no breakout).
 
 **Heatmap cell-size encoding** (`heatmap.sizeEncode`): each cell shrinks to a
 centred square whose area encodes the value's magnitude (colour still encodes
-the signed value) — near-zero cells fade to dots, strong cells fill their slot.
+the signed value) — near-zero cells fade to dots, strong cells fill their slot, and a blank cell is a full-size grey one.
 The corrplot view for correlation / signed matrices.
 
 **Heatmap row clustering** (`heatmap.cluster`): reorder the rows by
@@ -492,7 +492,8 @@ share of the grand total.
 single-series panels titled by series name, pinned to one shared value
 scale and one automatic decimals count so panels compare honestly (a table of
 sparklines is the exception: each row scales to itself unless `scale` is pinned). Special rows (Error, Target, Band
-low/high) are carried into every panel. `columns` overrides the grid
+low/high) are carried into every panel; a callout, `cagr` or `difference` with a `series` goes on that series' panel
+only, and `variance` is left out. `columns` overrides the grid
 (default: one row up to 3 panels, else a near-square).
 
 **Cascade** (decomposition): each stage's bar is a subset of the previous
@@ -514,7 +515,7 @@ auto-detected** (its macro codes collide with ISO-2): always set
 `map: "world"`. A pin that matches none of the codes gives way to the layout the
 codes name (US postal codes under `map: "europe"` draw the US grid); a pin that
 matches some of them stays. A set that matches no layout draws no tiles, only
-the hint "Too few of these codes are on one map …" (the scripts refuse such a chart). A category that names no tile of
+the hint "Too few codes are on one map …" (the scripts refuse such a chart). A category that names no tile of
 the grid drawn (including every one, under a `map` that matches none) is left out, and
 the render scripts say so on stderr, naming the first three and how many.
 

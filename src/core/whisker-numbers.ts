@@ -37,14 +37,16 @@ function columnsWithWhiskers(nodes: readonly SceneNode[]): Column[] {
 
 /**
  * The lower half of an error bar runs down into its bar, through the number in the middle of it. The number goes to the part
- * of the bar the whisker leaves, or else beside the stem, where it fits there inside the bar and clear of everything else in
- * that column. With no such place it stays.
+ * of the bar the whisker leaves, or else beside the stem (just off a cap where the cap is in the way), where it fits there
+ * inside the bar and clear of everything else in that column. With no such place it stays.
  */
 export function clearNumbersOfWhiskers(nodes: readonly SceneNode[], horizontal: boolean): void {
   const [at, size, across, width] = horizontal ? (["x", "w", "y", "h"] as const) : (["y", "h", "x", "w"] as const);
   for (const { bars, numbers, whisker, tick } of columnsWithWhiskers(nodes))
     for (const { node, series } of numbers) {
-      const ink = tightBox(node);
+      const box = tightBox(node);
+      // The digits alone, without the air of their line: in a small chart that air is what does not fit.
+      const ink = { ...box, y: box.y + box.h * 0.18, h: box.h * 0.68 };
       const bar = bars.get(series);
       const inside = (b: Box) =>
         !!bar && b.x >= bar.x && b.y >= bar.y && b.x + b.w <= bar.x + bar.w && b.y + b.h <= bar.y + bar.h;
@@ -52,11 +54,20 @@ export function clearNumbersOfWhiskers(nodes: readonly SceneNode[], horizontal: 
       const from = minOf(whisker.map((b) => b[at]));
       const to = maxOf(whisker.map((b) => b[at] + b[size]));
       const level = whisker.filter((b) => b[at] < ink[at] + ink[size] && ink[at] < b[at] + b[size]);
+      const beside = (parts: Box[], start: number): Box[] => [
+        { ...ink, [at]: start, [across]: maxOf(parts.map((b) => b[across] + b[width])) + 1 },
+        { ...ink, [at]: start, [across]: minOf(parts.map((b) => b[across])) - 1 - ink[width] },
+      ];
+      const caps = whisker.filter((b) => b[width] > b[size]);
+      const stem = whisker.filter((b) => b[size] >= b[width]);
       const spots: Box[] = [
         { ...ink, [at]: (to + bar[at] + bar[size] - ink[size]) / 2 },
         { ...ink, [at]: (bar[at] + from - ink[size]) / 2 },
-        { ...ink, [across]: maxOf(level.map((b) => b[across] + b[width])) + 1 },
-        { ...ink, [across]: minOf(level.map((b) => b[across])) - 1 - ink[width] },
+        ...beside(level, ink[at]),
+        ...(stem.length ? caps : []).flatMap((cap) => [
+          ...beside(stem, cap[at] - ink[size] - 0.5),
+          ...beside(stem, cap[at] + cap[size] + 0.5),
+        ]),
       ];
       const others = [
         ...whisker,

@@ -192,12 +192,25 @@ export function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
  */
 export const canvasColor = (cfg: ChartConfig) => cfg.style?.background ?? "#ffffff";
 
-/** A pinned sparkline that became a table of them (a row was added) is not drawn on that scale: the pane lets go of it, as it does on opening one. */
+/**
+ * A pinned sparkline that became a table of them (a row was added) is not drawn on that scale: the pane lets go of it, as it
+ * does on opening one. The row may be gone again a moment later (undone, or a target row half typed): then the pin is back,
+ * unless the user has set a scale since.
+ */
 function dropTablePin(): void {
-  if (state.scaleAutoMax === undefined || !pinnedOnTable(currentConfig())) return;
-  state.scaleMin = state.scaleMax = "";
-  state.scaleAutoMin = state.scaleAutoMax = undefined;
-  optionsHost.querySelectorAll<HTMLInputElement>('input[data-number-key^="scale"]').forEach((box) => (box.value = ""));
+  const held = state.tablePin;
+  if (state.scaleMin !== "" || state.scaleMax !== "") state.tablePin = undefined;
+  else if (held) Object.assign(state, held);
+  if (state.scaleAutoMax === undefined) return;
+  const { scaleMin, scaleMax, scaleAutoMin, scaleAutoMax } = state;
+  const table = pinnedOnTable(currentConfig());
+  state.tablePin = table ? { scaleMin, scaleMax, scaleAutoMin, scaleAutoMax } : undefined;
+  if (table) Object.assign(state, { scaleMin: "", scaleMax: "", scaleAutoMin: undefined, scaleAutoMax: undefined });
+  if (table === !!held) return;
+  for (const key of ["scaleMin", "scaleMax"] as const) {
+    const box = optionsHost.querySelector<HTMLInputElement>(`input[data-number-key="${key}"]`);
+    if (box) box.value = state[key];
+  }
 }
 
 /**
