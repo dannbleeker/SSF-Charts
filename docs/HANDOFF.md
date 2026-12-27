@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 118 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796 and #797; this page came on #731). Round 119, a bug hunt and security review, comes on `claude/hunt-119`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 119 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797 and #798; this page came on #731). Round 120, a bug hunt and security review, comes on `claude/hunt-120`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -79,7 +79,8 @@ Rounds 53 to 118 and the refactor are on `main` (pull requests #729, #730, #733,
 - **Round 116:** 7 bugs, 2 low security items and 12 nits, merged in #795. The most visible: an error bar stood on the baseline of a period with no value.
 - **Round 117:** 9 bugs, 1 low security item and 16 nits, merged in #796. The most visible: weekend stripes, phase bands and quadrants all but vanished on a light grey or cream slide.
 - **Round 118:** 5 bugs, 2 low security items and 9 nits, merged in #797. The most visible: the cells with no data and the default gridlines had the colour of a light grey slide.
-- **Round 119:** 4 bugs, 1 low security item and 15 nits, on `claude/hunt-119`. The most visible: a radar with a scale for each spoke drew every negative value on the centre.
+- **Round 119:** 4 bugs, 1 low security item and 15 nits, merged in #798. The most visible: a radar with a scale for each spoke drew every negative value on the centre.
+- **Round 120:** 6 bugs, 1 low security item and 29 nits, on `claude/hunt-120`. The most visible: a table inserted on a dark slide was black on dark.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open
