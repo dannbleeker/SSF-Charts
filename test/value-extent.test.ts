@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SIZE, buildChart, valueExtent } from "../src/core/chart";
+import { DEFAULT_SIZE, buildChart, valueExtent, pinnedOnTable } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import { alphaOf } from "../src/core/color";
 import { textWidth } from "../src/core/scene";
@@ -1142,4 +1142,18 @@ describe("a chart set up as a table of sparklines that has one series left", () 
     expect(buildChart(pinned).nodes).toEqual(buildChart({ ...one, scale: pin }).nodes);
     expect(buildChart(pinned).nodes).not.toEqual(buildChart(one).nodes);
   });
+});
+
+it("a pinned table of sparklines with far too many series is read as fast as any other", () => {
+  const many = {
+    kind: "line",
+    multiples: {},
+    decorations: { sparkline: true },
+    scale: { max: 5, autoMax: 5 },
+    data: { categories: ["a"], series: Array.from({ length: 60_000 }, (_, i) => ({ name: `s${i}`, values: [1] })) },
+  } as unknown as ChartConfig;
+  const start = performance.now();
+  expect(pinnedOnTable(many)).toBe(true);
+  // Three seconds and more while every series was looked at.
+  expect(performance.now() - start).toBeLessThan(500);
 });

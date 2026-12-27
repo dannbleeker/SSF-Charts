@@ -101,6 +101,21 @@ describe("the chart-type search", () => {
     ])
       expect(await kinds(q), q).toContain(kind);
     expect(await kinds("pie chart")).toEqual(["pie"]);
+    // Several words, a plural, a word grown together with "chart", and no hit in the middle of a word ("timeline").
+    for (const [q, found] of [
+      ["stacked column", ["stacked", "stacked100"]],
+      ["Clustered bars", ["clustered"]],
+      ["100% stacked column", ["stacked100"]],
+      ["stacked area", ["area"]],
+      ["line and bar", ["combo"]],
+      ["piechart", ["pie"]],
+      ["scatterplots", ["scatter"]],
+      ["box & whisker", ["boxplot"]],
+      ["water fall", ["waterfall"]],
+      ["line", ["line", "combo"]],
+      ["map", ["heatmap", "tilemap"]],
+    ] as const)
+      expect((await kinds(q)).sort(), q).toEqual([...found].sort());
     expect(await kinds("zebra")).toEqual([]);
     expect(await kinds("chart")).toHaveLength(thumbs().length);
   });

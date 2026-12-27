@@ -2,12 +2,13 @@ import type { ChartKind } from "../core/types";
 
 /** What else a chart type is called, or which other chart it draws. Its caption and its `kind` are always searched too. */
 const ALSO: Partial<Record<ChartKind, string>> = {
-  stacked: "bar, column, histogram",
-  clustered: "bar, column, grouped, histogram, bullet, target, lollipop",
-  stacked100: "bar, column, percent, stacked 100%, share",
+  stacked: "bar, column, histogram, horizontal",
+  clustered: "bar, column, horizontal, grouped, side by side, histogram, bullet, target, lollipop",
+  stacked100: "bar, column, horizontal, percent, stacked 100%, share",
   waterfall: "bridge, build-up",
   mekko: "marimekko, mosaic",
   line: "trend, sparkline, profile, slope",
+  area: "stacked",
   butterfly: "tornado, population pyramid, mirror",
   scatter: "xy, dot, quadrant",
   gantt: "timeline, schedule, project plan",
@@ -15,21 +16,35 @@ const ALSO: Partial<Record<ChartKind, string>> = {
   doughnut: "donut, ring, gauge",
   boxplot: "box and whisker",
   radar: "spider, web",
-  heatmap: "matrix",
-  tilemap: "geography, country, state",
+  heatmap: "map, matrix",
+  tilemap: "map, geography, country, state",
   funnel: "pipeline, conversion",
   candlestick: "stock, ohlc",
 };
 
-/** Lower case, without the words that name any chart, and without spaces and hyphens: "Heat map" and "heatmap" are one search. */
-const bare = (text: string): string =>
+/** The words that name any chart: alone ("pie chart"), or grown onto the end of a word ("piechart", "scatterplot"). */
+const CHART_WORD = /(chart|graph|plot|diagram)s?$/;
+
+const wordsOf = (text: string): string[] =>
   text
     .toLowerCase()
-    .replace(/\b(charts?|graphs?|plots?|diagrams?)\b/g, "")
-    .replace(/[\s-]/g, "");
+    .split(/[^\p{L}\p{N}%]+/u)
+    .filter(Boolean);
 
-/** Does this chart type answer the search? An empty one, or one that says only "chart", is answered by every type. */
+/**
+ * Does this chart type answer the search? Every word of it begins a word of the type's names ("stacked bar", "bars"), or all of it
+ * together begins one name ("water fall"). An empty search, or one that says only "chart", is answered by every type.
+ */
 export function matchesTypeSearch(kind: ChartKind, label: string, query: string): boolean {
-  const q = bare(query);
-  return [label, kind, ...(ALSO[kind] ?? "").split(",")].some((name) => bare(name).includes(q));
+  const asked = wordsOf(query)
+    .filter((w) => w !== "and")
+    .map((w) => w.replace(CHART_WORD, ""))
+    .filter(Boolean);
+  const names = [label, kind, ...(ALSO[kind] ?? "").split(",")].map(wordsOf);
+  const begins = (q: string) => names.some((name) => name.some((w) => w.startsWith(q)));
+  const whole = asked.join("");
+  return (
+    asked.every((q) => begins(q) || (q.length > 3 && q.endsWith("s") && begins(q.slice(0, -1)))) ||
+    names.some((name) => name.join("").startsWith(whole))
+  );
 }

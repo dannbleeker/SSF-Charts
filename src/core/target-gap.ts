@@ -235,13 +235,20 @@ export function clearTargetTicks(
       const steps = Array.from({ length: PAST_STEPS }, (_, i) => (i * node.fontSize) / 4);
       const before = steps.map((d) => start - d);
       const after = steps.map((d) => end + d);
+      const middle = horizontal ? { y: bar.y + bar.h / 2, h: 1 } : { x: bar.x + bar.w / 2, w: 1 };
+      /** Nothing but a line between the bar and there: over the rest of its stack, or a total, it would be read as theirs. */
+      const beside = (v: number) => {
+        const from = Math.min(v, bar[at] + bar[size] + 1);
+        const way: Box = { ...ink, ...middle, [at]: from, [size]: Math.max(v + ink[size], bar[at] - 1) - from };
+        return !around!.some(way, (n) => n !== node && n.kind !== "line" && overlaps(way, boxOf(n)!));
+      };
       const past = (horizontal ? [...after, ...before] : [...before, ...after]).find((v) => {
         const b = { ...ink, [at]: v };
         if (v < canvas.from || v + ink[size] > canvas.to) return false;
         // A line is only in the way of the digits, not of the air over and under them.
         const digits = { ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 };
         const meets = (n: SceneNode) => n !== node && overlaps(n.kind === "line" ? digits : b, boxOf(n)!);
-        return !overlaps(b, tick) && !around!.some(b, meets);
+        return !overlaps(b, tick) && !around!.some(b, meets) && beside(v);
       });
       if (past == null) continue;
       node[at] += past - ink[at];

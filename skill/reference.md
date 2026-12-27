@@ -13,7 +13,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   width?: 480, height?: 300,          // frame size in pt; a slide is 960 x 540, and render-pptx fits a larger chart to it
                                       // (render-svg draws it as it is, clamped to 7199)
   title?: string,
-  horizontal?: boolean,               // rotate columns/waterfall/mekko/boxplot into bars/rows;
+  horizontal?: boolean,               // rotate columns/waterfall/mekko/boxplot/combo into bars/rows;
                                       // also line/area → a "profile chart" (categories down, values right)
   data: {
     categories: string[],             // column headers (x categories / activities / points)

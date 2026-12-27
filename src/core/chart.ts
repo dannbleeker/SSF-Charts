@@ -53,6 +53,7 @@ import {
   logFloor,
 } from "./layout/frame";
 import { settleGrowthCaption } from "./growth-arrow";
+import { clearNumbersOfWhiskers } from "./whisker-numbers";
 import { barsByCategory, clearTargetGap, clearTargetTicks, targetGapNodes } from "./target-gap";
 import { arrowShortfall, bandNodes, cagrArrowNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
@@ -867,7 +868,11 @@ function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<
 export function pinnedOnTable({ kind, multiples, decorations, scale, data }: ChartConfig): boolean {
   if (!(multiples && decorations?.sparkline && scale?.max) || !MULTIPLES_KINDS.includes(kind)) return false;
   if ((scale as { autoMax?: number }).autoMax !== scale.max) return false;
-  const names = Array.isArray(data?.series) ? data.series.map((s) => String(s?.name ?? "")) : [];
+  const rows: unknown[] = Array.isArray(data?.series) ? data.series : [];
+  const names = rows
+    .slice(0, MAX_SERIES)
+    .filter((s): s is Series => !!s && typeof s === "object")
+    .map((s) => labelText(s.name));
   return carriedRowRoles(kind, names).filter((role) => role === null).length > 1;
 }
 
@@ -1131,9 +1136,9 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
     cfg.kind === "pie" || cfg.kind === "doughnut"
       ? data.series.slice(0, 1)
       : data.series.filter((_, i) => roles[i] == null);
-  // A Marimekko's columns are as wide as their positive cells, so those rank them.
-  const least = cfg.kind === "mekko" ? 0 : -Infinity;
-  const totals = data.categories.map((_, c) => ranked.reduce((a, s) => a + Math.max(least, s.values[c] ?? 0), 0));
+  // A Marimekko's columns are as wide as their positive cells, so those rank them. A butterfly's negative is a bar of its size.
+  const size = cfg.kind === "mekko" ? (v: number) => Math.max(0, v) : cfg.kind === "butterfly" ? Math.abs : Number;
+  const totals = data.categories.map((_, c) => ranked.reduce((a, s) => a + size(s.values[c] ?? 0), 0));
   const sign = cfg.categorySort === "ascending" ? 1 : -1;
   const order = data.categories.map((_, c) => c).sort((a, b) => sign * (totals[a] - totals[b]));
   const pick = <T>(arr: T[] | undefined) => (arr ? order.map((c) => arr[c]) : undefined);
@@ -2144,6 +2149,8 @@ function drawBody(
       style.text,
       cfg.horizontal ? { from: 0, to: cfg.width } : { from: titleInkBottom(cfg, style), to: cfg.height },
     );
+  if (tidy && errors && (cfg.kind === "stacked" || cfg.kind === "clustered"))
+    clearNumbersOfWhiskers(nodes, !!cfg.horizontal);
   // A combo's totals off the line that runs through them.
   if (tidy && cfg.kind === "combo")
     clearComboLines(nodes, titleInkBottom(cfg, style), cfg.horizontal ? cfg.width : undefined);

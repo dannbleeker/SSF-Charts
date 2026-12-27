@@ -1,5 +1,5 @@
 import { buildPaneScene } from "./guarded-build";
-import { carriedRowRoles } from "../core/chart";
+import { carriedRowRoles, pinnedOnTable } from "../core/chart";
 import { BAND_ROW } from "../core/layout/line-draw";
 import { clipDeckText } from "../core/deck-text";
 import { tilemapRepeated, tilemapUnmatched } from "../core/layout/tilemap-layouts";
@@ -192,6 +192,14 @@ export function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
  */
 export const canvasColor = (cfg: ChartConfig) => cfg.style?.background ?? "#ffffff";
 
+/** A pinned sparkline that became a table of them (a row was added) is not drawn on that scale: the pane lets go of it, as it does on opening one. */
+function dropTablePin(): void {
+  if (state.scaleAutoMax === undefined || !pinnedOnTable(currentConfig())) return;
+  state.scaleMin = state.scaleMax = "";
+  state.scaleAutoMin = state.scaleAutoMax = undefined;
+  optionsHost.querySelectorAll<HTMLInputElement>('input[data-number-key^="scale"]').forEach((box) => (box.value = ""));
+}
+
 /**
  * Draw the preview from the pane's state — and nothing else. `renderPreviewNow`
  * is this plus the auto-update arm; the split is for a caller that has just
@@ -203,6 +211,7 @@ export function drawPreview() {
     // brought level in the one place every such change passes through.
     syncSeriesSwatches();
     syncCarriedRowHint();
+    dropTablePin();
     const cfg = currentConfig();
     const scene = buildPaneScene(cfg);
     syncUnmatchedRegionsHint(cfg);

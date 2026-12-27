@@ -148,6 +148,25 @@ function displayNamesTheDay(shown: string, iso: string, format: unknown): boolea
   return true;
 }
 
+/**
+ * The date formats, among one row's or column's labels, whose shown text the pane would read as another day somewhere. All of
+ * that row's or column's dates in such a format become ISO: in a day-first workbook only the days up to the 12th are misread,
+ * and one axis went "12-01-2026", "2026-01-13" spelling by spelling.
+ */
+export function misreadDateFormats(
+  labels: readonly { value: unknown; format: unknown; shown: unknown }[],
+  date1904: boolean,
+): Set<unknown> {
+  const misread = new Set<unknown>();
+  for (const { value, format, shown } of labels) {
+    if (typeof value !== "number" || typeof shown !== "string" || misread.has(format) || !isDateFormat(format))
+      continue;
+    const iso = excelSerialToISO(value, date1904);
+    if (iso && !/^\s*#+\s*$/.test(shown) && !displayNamesTheDay(shown, iso, format)) misread.add(format);
+  }
+  return misread;
+}
+
 /** The time of day a date label shows after its day (" 10:30"), or nothing where its format shows none: hours of one day are different columns. */
 function timeShown(serial: number, format: unknown): string {
   const pattern = formatPattern(format).toLowerCase();
@@ -179,6 +198,7 @@ export { MAX_DATA_CELL_CHARS };
  *    different day than the cell holds (`displayNamesTheDay`): there the ISO date
  *    of the serial is delivered instead, because a header that DISPLAYS as
  *    "05-01-2026" is 5 January in Danish Excel and 1 May to the date reader. A format that shows the hour keeps it.
+ *    The other dates of that row or column in the same format follow it (`misreadDateFormats`), so one axis has one spelling.
  *    A number in a column too narrow to show it displays "####"; that is read from the cell's
  *    value like any other, not kept as a label.
  *  - A DATE becomes an ISO string, not its serial number, so a Gantt built from
@@ -196,7 +216,7 @@ export function cellText(
   value: unknown,
   format: unknown,
   shown: unknown,
-  how: { label: boolean; date1904: boolean },
+  how: { label: boolean; date1904: boolean; misread?: ReadonlySet<unknown> },
 ): string {
   if (value == null) return "";
   const date = typeof value === "number" && Number.isFinite(value) && isDateFormat(format);
@@ -207,7 +227,9 @@ export function cellText(
   if (how.label && typeof shown === "string" && !tooNarrow) {
     if (!date) return shown;
     const iso = excelSerialToISO(value, how.date1904);
-    return iso && !displayNamesTheDay(shown, iso, format) ? iso + timeShown(value, format) : shown;
+    return iso && (how.misread?.has(format) || !displayNamesTheDay(shown, iso, format))
+      ? iso + timeShown(value, format)
+      : shown;
   }
   if (typeof value === "number" && Number.isFinite(value)) {
     if (date) {

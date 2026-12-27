@@ -169,6 +169,21 @@ describe("a table of sparklines that an older Same scale pinned", () => {
     expect([state.scaleMin, state.scaleMax]).toEqual(["", ""]);
     expect(currentConfig().scale).toBeUndefined();
   });
+  it("is let go of when a pinned sparkline gets a second row and becomes a table", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { drawPreview } = await import("../src/taskpane/preview");
+    const pane = await import("../src/taskpane/pane-state");
+    const one = table({ min: 0, max: 120, autoMin: 0, autoMax: 120 });
+    one.data.series.pop();
+    Object.assign(pane.state, pane.stateFromConfig(one));
+    drawPreview();
+    expect(pane.state.scaleMax).toBe("120");
+    pane.state.sheet.cells.push(["B", "3", "4"]);
+    drawPreview();
+    expect([pane.state.scaleMin, pane.state.scaleMax]).toEqual(["", ""]);
+    expect(pane.currentConfig().scale).toBeUndefined();
+  });
   it("CONTROL: a scale the user typed stays", () => {
     Object.assign(state, stateFromConfig(table({ min: 0, max: 120 })));
     expect([state.scaleMin, state.scaleMax]).toEqual(["0", "120"]);

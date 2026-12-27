@@ -647,7 +647,7 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
       y: titleH + fs,
       w: cfg.width,
       h: fs * 1.5,
-      text: "Too few of these codes are on one map (us, eu, europe, world)",
+      text: "Too few codes are on one map. Set map: us, eu, europe, world",
       fontSize: fs,
       color: style.mutedText,
       align: "center",
