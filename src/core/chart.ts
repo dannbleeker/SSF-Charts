@@ -832,7 +832,7 @@ const isNudge = (d: unknown) => typeof d === "number" && Math.abs(d) <= MAX_NUDG
 const cleanedOffsets = new WeakSet<object>();
 
 /**
- * Drop label nudges carrying a non-finite delta (they corrupt a node's coords).
+ * Drop label nudges that are no number or longer than `MAX_NUDGE` (they corrupt a node's coords): the label stays where it was laid.
  *
  * What it returns is remembered, and handed back as it is when it comes in again: small multiples spread the
  * config into every panel and each panel is normalised, so the same entries were gone over once a panel (64

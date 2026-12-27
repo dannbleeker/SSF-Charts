@@ -381,7 +381,8 @@ function quadrantNodes(
 
 /**
  * A quadrant's name stands in a corner of its zone that no mark and none of the `texts` covers: the top corner it has, the zone's other top corner,
- * then its bottom corners, as a band's name takes the first clear place in its stripe. With every corner covered it stays.
+ * then its bottom corners, as a band's name takes the first clear place in its stripe, then under or over a text it met in one of
+ * them. With all of it covered it stays.
  */
 function settleQuadrantNames(quadrants: readonly SceneNode[], marks: Box[], texts: readonly Box[] = []): void {
   const hash = new BoxHash<Box>(gridCellRobust(marks));
@@ -401,15 +402,18 @@ function settleQuadrantNames(quadrants: readonly SceneNode[], marks: Box[], text
     if (name.kind !== "text" || !zone || !/^quadrant-label-\d$/.test(name.name ?? "")) continue;
     const home = { align: name.align, valign: name.valign, y: name.y };
     const other = name.align === "left" ? "right" : "left";
-    for (const [align, top] of [
+    const spots: [TextNode["align"], boolean, number?][] = [
       [name.align, true],
       [other, true],
       [name.align, false],
       [other, false],
-    ] as const) {
+    ];
+    const corners = spots.length;
+    for (let i = 0; i < spots.length; i++) {
+      const [align, top, at] = spots[i];
       name.align = align;
       name.valign = top ? "top" : "bottom";
-      name.y = top ? zone.y + 2 : zone.y + zone.h - 2 - name.h;
+      name.y = at ?? (top ? zone.y + 2 : zone.y + zone.h - 2 - name.h);
       const ink = tightBox(name);
       if (
         ink.y >= zone.y &&
@@ -418,6 +422,9 @@ function settleQuadrantNames(quadrants: readonly SceneNode[], marks: Box[], text
         !texts.some((t) => overlaps(ink, t))
       )
         break;
+      if (i < corners)
+        for (const t of texts)
+          if (overlaps(ink, t)) spots.push([align, true, t.y + t.h + 2], [align, false, t.y - 2 - name.h]);
       Object.assign(name, home);
     }
   }
@@ -1631,8 +1638,8 @@ function markerPlacement(
  * the trendline and its text, the group legend and the quadrants' names, and when none is, the one
  * with least under it (`pickKeyCorner`). Point labels are placed afterwards and
  * keep clear of the key (`boxes`); what that costs them is `settledSizeKey`'s
- * question. `legendRight` is how far the group legend's ink reaches (see
- * `groupLegendNodes`). `pinned` keeps the usual corner whatever is under it;
+ * question. `legendRight` is how far the ink of the legends over the plot reaches (see
+ * `groupLegendNodes` and `colorLegendNodes`). `pinned` keeps the usual corner whatever is under it;
  * `moved` says whether another one was taken.
  */
 function sizeLegendNodes(
@@ -1901,6 +1908,14 @@ function alongLine(l: LineNode, fs: number): Box[] {
   });
 }
 
+/** Whether the trajectory is so long that dodging it costs more than drawing the chart. */
+function trailCoversPlot(nodes: readonly SceneNode[], fs: number): boolean {
+  let length = 0;
+  for (const n of nodes)
+    if (n.kind === "line" && /^trajectory-/.test(n.name ?? "")) length += Math.hypot(n.x2 - n.x1, n.y2 - n.y1);
+  return length / Math.max(2, fs / 2) > 20_000;
+}
+
 /**
  * Greedy label placement, biggest bubbles first so important points win. Reads
  * the axis tick numbers off `nodes` (what has been drawn so far) as soft obstacles.
@@ -2015,8 +2030,7 @@ function pointLabelNodes(
   const strokesOf = (names: RegExp) =>
     nodes.flatMap((n) => (n.kind === "line" && names.test(n.name ?? "") ? alongLine(n, fs) : []));
   const across = strokesOf(/^(quadrant-[xy]|[xy]-line)$/);
-  // A trail through more points than this covers the plot, and dodging it costs more than drawing the chart.
-  const trend = strokesOf(pts.length <= 1000 ? /^(trend(-seg-\d+)?|trajectory-\d+)$/ : /^trend(-seg-\d+)?$/);
+  const trend = strokesOf(trailCoversPlot(nodes, fs) ? /^trend(-seg-\d+)?$/ : /^(trend(-seg-\d+)?|trajectory-\d+)$/);
   /** The labels that dodge each set of soft obstacles in turn, and last the ones that dodge none (`forced` of them). */
   const placeAll = (softs: Box[][]) => {
     const placed: PlacedLabel[] = [];
@@ -2184,7 +2198,8 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   pushAll(nodes, partitionLineNodes(xLines, yLines, xAxis, yAxis, plot, style));
   const trend = wantTrend ? trendNodes(cfg, style, pts, xAxis, yAxis, plot) : [];
   pushAll(nodes, trend);
-  if (enc.colorScale) pushAll(nodes, colorLegendNodes(cfg, style, enc.colorScale, frame));
+  const colorLegend = enc.colorScale ? colorLegendNodes(cfg, style, enc.colorScale, frame) : [];
+  pushAll(nodes, colorLegend);
   const groupLegend = groupLegendNodes(cfg, style, pts, enc, frame);
   pushAll(nodes, groupLegend.nodes);
 
@@ -2195,12 +2210,17 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   settleQuadrantNames(quadrants, marks.boxes);
   const keyObstacles: KeyObstacles = {
     circles: pts.map((p, i) => ({ cx: place.px(p, i), cy: place.py(p, i), r: bubbles.radius(p) })),
-    ...nodeObstacles([...trend, ...groupLegend.nodes, ...quadrants.filter((n) => n.kind === "text")]),
+    ...nodeObstacles([...trend, ...colorLegend, ...groupLegend.nodes, ...quadrants.filter((n) => n.kind === "text")]),
   };
   const labelsAround = (key: SizeKey, offNames = false) =>
     pointLabelNodes(cfg, style, decor, pts, bubbles, place, frame, [...key.boxes, ...marks.boxes], nodes, offNames);
+  // How far the legends over the plot reach: the groups' and the colour ramp's.
+  const legendRight = colorLegend.reduce(
+    (r, n) => (n.kind === "rect" || n.kind === "text" ? Math.max(r, n.x + n.w) : r),
+    groupLegend.right,
+  );
   const sizeLegend = settledSizeKey(
-    (pinned) => sizeLegendNodes(cfg, style, pts, bubbles, frame, groupLegend.right, keyObstacles, pinned),
+    (pinned) => sizeLegendNodes(cfg, style, pts, bubbles, frame, legendRight, keyObstacles, pinned),
     (key) => labelsAround(key).length,
   );
   pushAll(nodes, sizeLegend.nodes);
@@ -2223,15 +2243,25 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
 
   // Pushed one by one: a spread of a per-point array overflows the call stack on a large cloud.
   for (const n of marks.nodes) nodes.push(n);
-  let labels = labelsAround(sizeLegend);
   const names = quadrants.filter((n): n is TextNode => n.kind === "text");
-  const inks = labels.map(tightBox);
-  const texts = [...sizeLegend.boxes, ...inks];
-  if (names.map(tightBox).some((name) => texts.some((b) => overlaps(b, name)))) {
+  const onName = (boxes: Box[]) => names.map(tightBox).some((name) => boxes.some((b) => overlaps(b, name)));
+  const labelsWith = (drawn: SizeKey): TextNode[] => {
+    // A smaller ring's number hangs level with the tallest one's, above the ring's own box.
+    const numbers = drawn.nodes.filter((n) => n.kind === "text").map(tightBox);
+    const key = { ...drawn, boxes: [...drawn.boxes, ...numbers] };
+    const labels = labelsAround(key);
+    const texts = [...key.boxes, ...labels.map(tightBox)];
+    if (!onName(texts)) return labels;
     // The quadrant's name goes to a corner the points' names and the size key leave free; where there is none, the point's
     // name keeps off it.
     settleQuadrantNames(quadrants, marks.boxes, texts);
-    labels = labelsAround(sizeLegend, true);
+    return labelsAround(key, true);
+  };
+  let labels = labelsWith(sizeLegend);
+  // Where the size key's numbers still stand on a quadrant's name, the key gives way: the name was typed.
+  if (onName(sizeLegend.nodes.filter((n) => n.kind === "text").map(tightBox))) {
+    nodes.splice(nodes.indexOf(sizeLegend.nodes[0]), sizeLegend.nodes.length);
+    labels = labelsWith({ nodes: [], boxes: [], moved: false });
   }
   for (const n of labels) nodes.push(n);
   settleTrendStats(nodes, marks.boxes, plot, fs);

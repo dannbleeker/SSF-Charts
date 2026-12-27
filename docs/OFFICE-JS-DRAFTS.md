@@ -96,8 +96,8 @@ the corroboration target has moved.
   shape — #6237's trigger, not #2903's. It is in the placeholder family, not
   the new-slide family, and reading it as a re-file put the closest prior art
   in the wrong bucket for two days. What stands from this bullet: **#2903 is
-  not the dead end `KNOWN_ISSUES` treats it as** — its closure was an automated
-  inactivity sweep, not an engineering decision. See DRAFT D's own duplicate
+  not the dead end `KNOWN_ISSUES` treats it as** — it was closed as not
+  planned, without a comment. See DRAFT D's own duplicate
   search, which is the current one.
 
 ## On the Script Lab repro
@@ -281,7 +281,7 @@ choice is the owner's:
                           because the issue is closed and stale
     file fresh, citing    gets attention; costs a duplicate if a maintainer
     #2903 as prior art    disagrees. Say in the first line that #2903 reported
-                          it in 2023, was closed by inactivity, and that this
+                          it in 2022, was closed as not planned, and that this
                           adds the number its reporter guessed at
 
 ### Still to do before it goes out
@@ -727,8 +727,7 @@ session
 > batch, which costs a round trip per batch.
 >
 > Possibly related: #2903 describes a freshly added slide not being usable
-> immediately on Online, and was closed by an inactivity sweep rather than a
-> decision.
+> immediately on Online, and was closed as not planned, without a comment.
 
 ---
 

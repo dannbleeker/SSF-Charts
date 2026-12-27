@@ -2882,7 +2882,7 @@ export function passPositionBias(logs, minN = MIN_RATE_N, minDelta = 5) {
   const per = new Map();
   for (const log of logs ?? []) {
     for (const row of log?.hostAnswers?.answers ?? []) {
-      for (const s of row?.samples ?? []) {
+      for (const s of (row?.samples ?? []).filter(Boolean)) {
         // Today's word, so an old capture's `all` and today's `not-a-short-read`
         // are ONE answer here and not two rows with opposite shifts.
         const answer = inTodaysWords(row.id, s.answer);

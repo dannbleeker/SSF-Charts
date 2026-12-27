@@ -3,7 +3,7 @@ import { buildChart } from "../src/core/chart";
 import { contrastRatio } from "../src/core/color";
 import { tightBox } from "../src/core/collide";
 import { lineMeetsBox } from "../src/core/layout/line-labels";
-import type { LineNode, RectNode, SceneNode, TextNode } from "../src/core/scene";
+import { textWidth, type LineNode, type RectNode, type SceneNode, type TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 
 const nodesOf = (cfg: unknown) => buildChart(cfg as ChartConfig).nodes;
@@ -49,12 +49,39 @@ describe("a scatter's trajectory", () => {
   });
 });
 
+describe("a trail that covers a very large chart", () => {
+  it("costs little more than the chart without it", () => {
+    const n = 1000;
+    const values = (k: number) => Array.from({ length: n }, (_, i) => (i * i * k + i) % 997);
+    const timed = (trajectory: boolean) => {
+      const from = performance.now();
+      nodesOf({
+        kind: "scatter",
+        width: 7000,
+        height: 7000,
+        style: { fontSize: 4 },
+        data: {
+          categories: Array.from({ length: n }, (_, i) => `p${i}`),
+          series: [
+            { name: "X", values: values(7919) },
+            { name: "Y", values: values(104729) },
+          ],
+        },
+        decorations: { trajectory },
+      });
+      return performance.now() - from;
+    };
+    timed(false);
+    expect(timed(true)).toBeLessThan(timed(false) * 4 + 1500);
+  });
+});
+
 describe("a combo over a waterfall", () => {
   const combo = (horizontal: boolean) => ({
     kind: "combo",
     horizontal,
     width: 480,
-    height: horizontal ? 360 : 300,
+    height: 300,
     secondaryAxis: true,
     combo: { columns: "waterfall" },
     data: {
@@ -74,6 +101,159 @@ describe("a combo over a waterfall", () => {
     expect(marks).toHaveLength(6);
     expect(numbers.length).toBeGreaterThan(4);
     expect(numbers.filter((n) => marks.some((m) => meet(tightBox(n), m))).map((n) => n.text)).toEqual([]);
+  });
+});
+
+describe("a sideways combo over a waterfall of narrow bars", () => {
+  it("prints every number of the bars and of the line beside them, clear of the marks and in the slide's ink", () => {
+    for (const [width, height] of [
+      [480, 300],
+      [300, 200],
+    ]) {
+      const nodes = nodesOf({
+        kind: "combo",
+        horizontal: true,
+        width,
+        height,
+        combo: { columns: "waterfall" },
+        data: {
+          categories: ["Start", "Q1", "Q2", "Q3", "Q4", "End"],
+          series: [
+            { name: "Delta", values: [100, 2, -3, 4, -1, 0] },
+            { name: "Level", type: "line", values: [100, 102, 99, 103, 102, 102] },
+          ],
+        },
+        waterfall: { totalIndices: [5] },
+        decorations: { segmentLabels: true },
+      });
+      const marks = rects(nodes, /^combo-marker-/);
+      const bars = rects(nodes, /^bar-[1-4]$/);
+      const small = texts(nodes, /^label-[1-4]$/);
+      expect(small.map((n) => n.text)).toEqual(["+2", "-3", "+4", "-1"]);
+      expect(small.filter((n) => [...marks, ...bars].some((m) => meet(tightBox(n), m))).map((n) => n.text)).toEqual([]);
+      expect(new Set(small.map((n) => n.color)).size).toBe(1);
+    }
+  });
+});
+
+describe("the size key of a bubble chart", () => {
+  const spots = [
+    [70.5, 32.1, 94.1, 92.7, 31.7, 21.6, 35.9, 61.8, 26, 27.2, 68.5, 60.6],
+    [50.1, 80.8, 86.1, 15.1, 43, 5.5, 59.4, 20.5, 10.8, 11.1, 42.2, 93.9],
+    [54, 19.3, 21.1, 103.9, 65.8, 24.6, 39.9, 19, 79.4, 77, 96.8, 11.2],
+  ];
+  const bubble = (
+    width: number,
+    height: number,
+    extra: { name: string; values: number[] },
+    decorations: object,
+    [xs, ys, sizes] = spots,
+  ) =>
+    nodesOf({
+      kind: "bubble",
+      width,
+      height,
+      data: {
+        categories: Array.from({ length: 12 }, (_, i) => `P${i}`),
+        series: [{ name: "X", values: xs }, { name: "Y", values: ys }, { name: "Size", values: sizes }, extra],
+      },
+      decorations: { segmentLabels: true, ...decorations },
+    });
+
+  it("keeps its numbers off the colour ramp's", () => {
+    const crowded = [
+      [29, 54, 80, 72, 41, 79, 61, 41, 13, 70, 23, 73],
+      [54, 69, 65, 83, 23, 39, 32, 34, 58, 28, 43, 47],
+      [93, 138, 176, 203, 197, 217, 41, 118, 72, 59, 57, 99],
+    ];
+    const color = { name: "Color", values: Array.from({ length: 12 }, (_, i) => i * 9 - 10) };
+    for (const [w, h] of [
+      [480, 300],
+      [300, 300],
+      [320, 220],
+    ]) {
+      const nodes = bubble(w, h, color, {}, crowded);
+      const ramp = texts(nodes, /^color-legend-/).map(tightBox);
+      expect(ramp.length).toBeGreaterThan(1);
+      const met = texts(nodes, /^size-legend-label-/).filter((n) => ramp.some((r) => meet(tightBox(n), r)));
+      expect(met.map((n) => n.text)).toEqual([]);
+    }
+  });
+
+  it("keeps its numbers off the quadrants' names, and gives way where there is no room for both", () => {
+    const group = { name: "Group", values: Array.from({ length: 12 }, (_, i) => 1 + (i % 3)) };
+    const quadrants = { x: 30, y: 70, labels: ["Question marks", "Stars", "Dogs", "Cash cows"] };
+    for (const [w, h] of [
+      [640, 400],
+      [320, 200],
+    ]) {
+      const nodes = bubble(w, h, group, { quadrants });
+      const names = texts(nodes, /^quadrant-label-/);
+      expect(names).toHaveLength(4);
+      const key = texts(nodes, /^size-legend-label-/);
+      if (w === 640) expect(key).toHaveLength(2);
+      expect(key.filter((n) => names.some((q) => meet(tightBox(n), tightBox(q)))).map((n) => n.text)).toEqual([]);
+    }
+  });
+});
+
+describe("a sideways combo with more numbers than are moved apart", () => {
+  it("still makes them small enough not to run into each other", () => {
+    const [cats, lines] = [260, 40];
+    const nodes = nodesOf({
+      kind: "combo",
+      horizontal: true,
+      width: 640,
+      height: 3500,
+      data: {
+        categories: Array.from({ length: cats }, (_, c) => `C${c}`),
+        series: [
+          { name: "B", values: Array(cats).fill(50) },
+          ...Array.from({ length: lines }, (_, li) => ({
+            name: `L${li}`,
+            type: "line",
+            values: Array.from({ length: cats }, (_, c) => ((li * 37 + c * 11) % 1000) + 100),
+          })),
+        ],
+      },
+      decorations: { segmentLabels: true },
+    });
+    const row = texts(nodes, /^combo-label-\d+-7$/).map(tightBox);
+    expect(row.flatMap((a, i) => row.slice(i + 1).filter((b) => meet(a, b)))).toHaveLength(0);
+  });
+});
+
+describe("the name of a sideways combo's line", () => {
+  const named = (name: string, values: number[]) =>
+    nodesOf({
+      kind: "combo",
+      horizontal: true,
+      width: 480,
+      height: 320,
+      combo: { columns: "waterfall" },
+      data: {
+        categories: ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"],
+        series: [
+          { name: "Bars", values: [30, -10, 20, -25, 40, 15] },
+          { name, type: "line", values },
+        ],
+      },
+      decorations: { seriesLabels: true, segmentLabels: true },
+    });
+
+  it("is as wide as it needs, at the slide's own size", () => {
+    const [name] = texts(named("Average selling price per unit", [36, 41, 33, 47, 38, 40]), /^combo-series-label-/);
+    expect(name.fontSize).toBeGreaterThanOrEqual(10);
+    expect(textWidth(name.text, name.fontSize)).toBeLessThanOrEqual(name.w);
+  });
+
+  it("stands beside its line and not across it", () => {
+    for (const text of ["Margin", "Average selling price per unit"]) {
+      const nodes = named(text, [31, 38, 33, 45, 40, 36]);
+      const [name] = texts(nodes, /^combo-series-label-/);
+      const lines = nodes.filter((n) => n.kind === "line" && /^combo-line-/.test(n.name ?? ""));
+      expect(lines.filter((l) => l.kind === "line" && lineMeetsBox(l, tightBox(name)))).toHaveLength(0);
+    }
   });
 });
 

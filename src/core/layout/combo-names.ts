@@ -4,12 +4,12 @@
  * `column.ts`; `layoutCombo` is the only caller.
  */
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors } from "../types";
-import { textWidth, type SceneNode, type TextNode } from "../scene";
+import { textWidth, type LineNode, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { MAX_NUDGE_TRAVEL, nearestClearCentre, resolveLabelCollisions, tightBox } from "../collide";
+import { type Box, MAX_NUDGE_TRAVEL, nearestClearCentre, resolveLabelCollisions, tightBox } from "../collide";
 import { footnoteH, nameGutter, titleInkBottom } from "./frame";
 import { seriesLabelNodes, type GutterName } from "./column-names";
-import { lineMeetsBox } from "./line-labels";
+import { lineMeetsBox, MAX_SEPARATED } from "./line-labels";
 import { maxOf, minOf, pushAll } from "../agg";
 
 /**
@@ -325,6 +325,45 @@ export function applyGutterSpread(
       nodes.splice(i, 1);
   }
   return true;
+}
+
+/** A sideways line's name that a line runs through goes beside the lines there, to the nearer side that is clear. */
+export function clearNamesOfLines(nodes: readonly SceneNode[], canvasW: number): void {
+  const lines = nodes.filter((n): n is LineNode => n.kind === "line" && /^combo-line-/.test(n.name ?? ""));
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  const names = texts.filter((n) => /^combo-series-label-/.test(n.name ?? ""));
+  if (names.length > MAX_SEPARATED) return;
+  const boxes = new Map(texts.map((t) => [t, tightBox(t)]));
+  for (const name of names) {
+    const box = boxes.get(name)!;
+    const across = lines.filter((l) => lineMeetsBox(l, { ...box, x: 0, w: canvasW }));
+    if (!across.some((l) => lineMeetsBox(l, box))) continue;
+    const others: Box[] = [];
+    boxes.forEach((o, t) => {
+      if (t !== name && box.y < o.y + o.h && box.y + box.h > o.y) others.push(o);
+    });
+    const gap = 3;
+    const apart = name.fontSize * 0.8;
+    const clear = (x: number) =>
+      x >= 0 &&
+      x + box.w <= canvasW &&
+      !across.some((l) => lineMeetsBox(l, { ...box, x })) &&
+      !others.some((o) => x < o.x + o.w + apart && x + box.w + apart > o.x);
+    const spots = across.flatMap((l) => {
+      // The part of the line inside the name's own height.
+      const at = (y: number) => {
+        const t = l.y1 === l.y2 ? 0 : Math.min(1, Math.max(0, (y - l.y1) / (l.y2 - l.y1)));
+        return l.x1 + (l.x2 - l.x1) * t;
+      };
+      const [a, b] = [at(box.y), at(box.y + box.h)];
+      return [Math.min(a, b) - gap - box.w, Math.max(a, b) + gap];
+    });
+    const spot = spots.filter(clear).sort((a, b) => Math.abs(a - box.x) - Math.abs(b - box.x))[0];
+    if (spot !== undefined && Math.abs(spot - box.x) <= box.w + name.fontSize * 2) {
+      name.x += spot - box.x;
+      boxes.set(name, { ...box, x: spot });
+    }
+  }
 }
 
 /**

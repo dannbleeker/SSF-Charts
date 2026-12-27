@@ -631,6 +631,8 @@ function wire() {
     });
   $("copy").addEventListener("click", () => {
     const out = ($("output") as HTMLTextAreaElement).value;
+    // The note says the selection is being read, which is why there is nothing to copy yet.
+    if (generating) return;
     if (!out) {
       // Said, not skipped: a press that does nothing reads as a broken button.
       $("note").textContent = inExcel

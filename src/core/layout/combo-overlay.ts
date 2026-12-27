@@ -23,7 +23,7 @@ import {
 import type { LayoutResult } from "./column";
 import type { ComboPlan } from "./combo-base";
 import { lineNumberFormat } from "./combo-axis";
-import { lineMeetsBox, MAX_SEPARATED } from "./line-labels";
+import { lineMeetsBox, MAX_LABELS, MAX_SEPARATED } from "./line-labels";
 import {
   stepAsideOfNames,
   horizontalNameY,
@@ -229,7 +229,7 @@ function comboRowFontSizes(
   const blank = lines.map((s) => s.values.map(() => pointFs));
   if (!ov.labelOnAll || pointFs <= 0 || lines.length < 2) return blank;
   // Sideways they keep their size and are moved apart: `separateSidewaysLabels`.
-  if (H && lines.length <= MAX_SEPARATED) return blank;
+  if (H && lines.length <= MAX_SEPARATED && lines.length * nCats <= MAX_LABELS) return blank;
   const out = lines.map((s) => s.values.map(() => 0));
   for (let c = 0; c < nCats; c++) {
     // Every series that labels this category, ordered along the axis their
@@ -495,9 +495,14 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
   // stayed at the chart font and was drawn across the column series labels
   // that share the same margin — two names for two different series, on top
   // of each other.
-  const lw = H ? 80 : gutter >= MIN_LABEL_FS * 3 ? gutter : Math.max(fs * 3.4, gutter);
+  // Sideways the name has the plot to itself between two rows, so it is as wide as it needs, up to half the chart.
+  const lw = H
+    ? Math.max(80, Math.min(cfg.width / 2, textWidth(shown, fs) + 4))
+    : gutter >= MIN_LABEL_FS * 3
+      ? gutter
+      : Math.max(fs * 3.4, gutter);
   const lx = H
-    ? Math.max(0, Math.min(end.x - 40, cfg.width - 80))
+    ? Math.max(0, Math.min(end.x - lw / 2, cfg.width - lw))
     : Math.max(0, Math.min(anchors.plot.x + anchors.plot.w + 4, cfg.width - lw));
   // Sideways this name sits ON the plot beside the line's last point, and it
   // was the one label there still drawn at the full chart font: at 18pt on a

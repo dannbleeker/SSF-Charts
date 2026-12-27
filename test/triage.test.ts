@@ -4845,6 +4845,8 @@ describe("the sheet reports pass 1, so pass 1 gets checked", () => {
   it("names a question whose first answer is not like its later ones", async () => {
     // @ts-expect-error - plain .mjs tool, no types.
     const { passPositionBias } = await import("../scripts/triage.mjs");
+    const holed = [{ hostAnswers: { answers: [null, { id: "q", samples: [null, { answer: "yes", pass: 1 }] }] } }];
+    expect(() => passPositionBias(holed)).not.toThrow();
     // `record` keeps the FIRST real answer, so the sheet's headline is a COLD
     // answer. If cold differs, every archived answer inherits that — measured
     // at up to 19 points on 2026-08-25.

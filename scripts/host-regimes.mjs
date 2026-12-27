@@ -248,7 +248,7 @@ export function collectionTimeline(answers, neverAsked = NEVER_ASKED) {
   const events = [];
   for (const a of answers ?? []) {
     if (!COLLECTION_QUESTION.test(a.id)) continue;
-    for (const s of a.samples ?? []) {
+    for (const s of (a.samples ?? []).filter(Boolean)) {
       const verdict = neverAsked.has(s.answer)
         ? "never-put"
         : COLLECTION_REFUSALS.has(s.answer)
@@ -327,8 +327,8 @@ export function stampSpread(answers, field, neverAsked = NEVER_ASKED) {
   const tally = new Map();
   let total = 0;
   for (const a of answers ?? []) {
-    for (const s of a.samples ?? []) {
-      if (!s || neverAsked.has(s.answer)) continue;
+    for (const s of (a.samples ?? []).filter(Boolean)) {
+      if (neverAsked.has(s.answer)) continue;
       const v = s[field] ?? "unknown";
       tally.set(v, (tally.get(v) ?? 0) + 1);
       total++;
@@ -351,7 +351,7 @@ export function neverPutByRegime(answers, neverAsked = NEVER_ASKED) {
   for (const a of answers ?? []) {
     if (!neverAsked.has(a.answer)) continue;
     ids.push(a.id);
-    for (const s of a.samples ?? []) {
+    for (const s of (a.samples ?? []).filter(Boolean)) {
       if (!neverAsked.has(s.answer)) continue;
       const regime = s.regime ?? "unknown";
       tally.set(regime, (tally.get(regime) ?? 0) + 1);

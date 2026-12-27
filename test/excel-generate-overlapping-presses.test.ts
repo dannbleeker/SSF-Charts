@@ -49,6 +49,8 @@ describe("overlapping Generate presses", () => {
     await settle();
     expect(out()).toBe("");
     expect(note()).toBe("Reading the selection…");
+    document.getElementById("copy")!.click();
+    expect(note()).toBe("Reading the selection…");
     gates.splice(0).forEach((open) => open());
     await settle();
     expect(note()).toContain("Generated from");

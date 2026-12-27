@@ -12,7 +12,7 @@ which records that somebody looked. An alert not listed here has not been read.
 **Open as of 2026-12-21** (read from `npm audit`; GitHub's alert API answers this
 session's token with 403): **0 findings**, after the vite and Stryker bumps below.
 `image-size`, `qs`, `fast-uri` and `minimatch` are held by `overrides` in `package.json`;
-the keys there that end in `_why` say for what.
+the keys there that end in `_why` say for what, and `vendor/image-size-stub/README.md` for `image-size`.
 
 Re-read it with:
 

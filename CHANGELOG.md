@@ -9,12 +9,14 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 104. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 105. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 105, keys, names and narrow bars.** A bubble chart's size key keeps its numbers off the colour ramp's and off the quadrants' names, and is left out where there is no room for both it and a name. The number of a sideways waterfall's bar that is too narrow for it stands beside the bar, clear of a combo line's mark. The name of a sideways combo's line is as wide as it needs instead of shrunk and cut off, and stands beside its line. A sideways combo with more than 10,000 numbers shrinks them again. On the Excel page, Copy pressed while the selection is read no longer replaces the note. Tests: `test/marks-and-trails-keep-off-the-names.test.ts`, `test/excel-generate-overlapping-presses.test.ts`.
+- **Round 105, security.** A trajectory across a very large chart costs little more to draw than the chart without it. Test: `test/marks-and-trails-keep-off-the-names.test.ts`.
 - **Round 104, marks and trails off the names.** A scatter's trajectory runs beside the names of its points where there is room. A combo line's mark over a waterfall keeps off the bar's number. Two numbers in one row of a sideways line or combo always keep a gap ("2830" was two numbers) and are no longer printed small where they can stand on either side of their points. The names of a sideways combo's lines go to two rows where one is too short. A quadrant too low for its name is drawn without it. The grey of a total bar is seen on every grey slide. The Excel page no longer keeps the last run's note while the next one reads. Tests: `test/marks-and-trails-keep-off-the-names.test.ts`, `test/sideways-numbers-keep-air-and-size.test.ts`, `test/excel-generate-overlapping-presses.test.ts`, `test/excel-date-time-headers.test.ts`.
 - **Round 104, security.** The scripts write out the last kind of invisible character again, which round 103 had let through. Test: `test/scripts-print-a-files-text-on-one-line.test.ts`.
 - **Round 103, numbers clear of their lines.** On a sideways line chart a number its own line would strike on both sides stands a little higher or lower, numbers moved side by side keep a gap, and none stands on its own mark. The numbers and names of close lines on a sideways combo keep off one another. A cascade's "(100.0%)" is no longer dropped. The grey of a total bar is seen on a grey slide. A segment's label that names its series carries the scenario code. A sentence added to the pane's note while nothing was showing is seen. Tests: `test/sideways-line-labels-stay-apart.test.ts`, `test/labels-read-over-bands-and-clear-the-margins.test.ts`, `test/explode-says-loose-and-kept-shapes.test.ts`, `test/gantt-dates-no-calendar-holds.test.ts`.

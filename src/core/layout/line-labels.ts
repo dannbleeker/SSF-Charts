@@ -23,7 +23,7 @@ export const MAX_SEPARATED = 48;
  * The most labels in one chart that are still separated: past it they stand closer side by side than a digit is wide, whatever
  * is done above and below, and 4096 categories x 32 lines cost four seconds here for numbers nobody can read.
  */
-const MAX_LABELS = 10_000;
+export const MAX_LABELS = 10_000;
 
 /** The gap kept between stacked labels, so touching boxes are not read as overlapping. */
 const AIR = 0.05;
@@ -423,6 +423,31 @@ export function separateSidewaysLabels(
 /** The clear gap kept between a column's number and a mark of the line. */
 const MARK_GAP = 1.5;
 
+/** What stands in one category of a combo: the lines' marks, numbers and stretches, and a waterfall's bars. */
+interface ColumnRow {
+  marks: Box[];
+  numbers: TextNode[];
+  lines: LineNode[];
+  bars: Box[];
+}
+
+/** A sideways waterfall's number with no clear place in its bar goes along the row to the nearest one beside it, in `ink`. */
+function stepBesideBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): void {
+  const home = tightBox(label);
+  const taken = [...here.bars, ...here.marks, ...here.numbers.map(tightBox)];
+  const pad = Math.max(MARK_GAP + AIR, label.fontSize * SPACE);
+  const spots = taken
+    .flatMap((o) => [o.x - pad - home.w, o.x + o.w + pad])
+    .filter((x) => x >= plot.x && x + home.w <= plot.x + plot.w)
+    .sort((a, b) => Math.abs(a - home.x) - Math.abs(b - home.x))
+    .map((x) => ({ ...home, x }))
+    .filter((b) => !taken.some((o) => overlap(b, { ...o, x: o.x - MARK_GAP, w: o.w + 2 * MARK_GAP })));
+  const spot = spots.find((b) => !here.lines.some((l) => lineMeetsBox(l, b))) ?? spots[0];
+  if (!spot) return;
+  label.x += spot.x - home.x;
+  label.color = ink;
+}
+
 /**
  * A combo line's mark stands where its value puts it, which can be the middle of a column's own number ("60" under the marker),
  * and the line's stretch can run through one.
@@ -432,13 +457,13 @@ const MARK_GAP = 1.5;
  * the column and the line's numbers. A segment with no such place keeps it.
  * Upright the line's number hangs above its mark and sideways it stands to the right, so the left is the free side in both.
  */
-export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean): void {
-  const byCategory = new Map<string, { marks: Box[]; numbers: TextNode[]; lines: LineNode[] }>();
+export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean, plot: Box, ink: string): void {
+  const byCategory = new Map<string, ColumnRow>();
   const segments = new Map<string, RectNode>();
   const columnLabels: TextNode[] = [];
   const entry = (c: string) => {
     let e = byCategory.get(c);
-    if (!e) byCategory.set(c, (e = { marks: [], numbers: [], lines: [] }));
+    if (!e) byCategory.set(c, (e = { marks: [], numbers: [], lines: [], bars: [] }));
     return e;
   };
   for (const n of nodes) {
@@ -453,7 +478,10 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean)
     } else if (n.kind === "rect") {
       const mark = /^combo-marker-\d+-(\d+)$/.exec(name);
       if (mark) entry(mark[1]).marks.push({ x: n.x, y: n.y, w: n.w, h: n.h });
-      else if (/^(seg-\d+-\d+|bar-\d+(-s\d+)?)$/.test(name)) segments.set(name.slice(4), n);
+      else if (/^(seg-\d+-\d+|bar-\d+(-s\d+)?)$/.test(name)) {
+        segments.set(name.slice(4), n);
+        if (name[0] === "b") entry(name.split("-")[1]).bars.push(n);
+      }
     } else if (n.kind === "text" && n.text) {
       const number = /^combo-label-\d+-(\d+)$/.exec(name);
       if (number) entry(number[1]).numbers.push(n);
@@ -465,16 +493,17 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean)
     const key = label.name!.slice(6);
     // A waterfall's are named by the category first (`label-2`, `label-2-s0`), the others' by the series (`label-0-2`).
     const here = byCategory.get(/^\d+-\d+$/.test(key) ? key.slice(key.indexOf("-") + 1) : key.split("-")[0]);
-    const bar = segments.get(key);
-    if (!here || !bar) continue;
+    const seg = segments.get(key);
+    if (!here || !seg) continue;
     const home = tightBox(label);
-    // A sideways waterfall's number that is too wide for its bar stands beside it, and its room reaches as far.
-    const seg = { x: Math.min(bar.x, home.x), y: bar.y, w: 0, h: bar.h };
-    seg.w = Math.max(bar.x + bar.w, home.x + home.w) - seg.x;
     const near = (b: Box, m: Box) =>
       overlap(b, { x: m.x - MARK_GAP, y: m.y - MARK_GAP, w: m.w + 2 * MARK_GAP, h: m.h + 2 * MARK_GAP });
     const struck = here.marks.filter((m) => near(home, m));
     if (!struck.length && !here.lines.some((l) => lineMeetsBox(l, home))) continue;
+    if (sideways && (home.x < seg.x || home.x + home.w > seg.x + seg.w)) {
+      stepBesideBar(label, here, plot, ink);
+      continue;
+    }
     // Sideways the line's number stands beside its mark and is kept off. Upright it hangs over the mark and climbs away from what
     // stands beside it afterwards, so it counts only through `apart`: a gap a space wide, where there is a place that gives it.
     const numbers = here.numbers.map(tightBox);
@@ -519,8 +548,11 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean)
     if (
       ![true, false].some((apart) => slide(true, apart) || nudge(true, apart)) &&
       !slide(false, false) &&
-      struck.length
+      struck.length &&
+      !nudge(false, false) &&
+      sideways &&
+      here.bars.length === 1
     )
-      nudge(false, false);
+      stepBesideBar(label, here, plot, ink);
   }
 }
