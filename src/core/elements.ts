@@ -47,7 +47,7 @@ function arrowheadTip(cx: number, cy: number, angle: number, size: number): { x:
 
 /** Harvey ball: fraction filled clockwise from 12 o'clock (0..1). */
 export function buildHarveyBall(fraction: number, size = 24): Scene {
-  const f = Math.max(0, Math.min(1, fraction));
+  const f = Math.max(0, Math.min(1, fraction || 0));
   const r = size / 2 - 1.5;
   const cx = size / 2;
   const cy = size / 2;

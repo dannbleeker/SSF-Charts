@@ -732,7 +732,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   into one "Other" series, keeping the largest few.
 - **Calendar heatmap** (`heatmap.calendar`): lay a daily date series out as a
   weekday × week grid with month labels (contributions view), each year's first with the year where there are several. Only the first
-  series is drawn, and the colour scale follows it alone.
+  series is drawn, and the colour scale follows it alone. Of a day listed more than once
+  the last value is drawn, and the pane says so.
 - **Butterfly stacked flanks** (`butterfly.split`): stack more than one
   series on each side of a butterfly chart. The series legend above them wraps
   onto more rows when the names do not fit one, and is left out when the room
@@ -1584,6 +1585,8 @@ numbers Excel stores:
 - **Cells shown in thousands or millions** (a number format such as `#,##0,` or `0.0,,"M"`) arrive as the full number the cell
   holds, not the shortened one it shows: 1,234,567 shown as `1,235` is `1234567`. The note under the JSON says how many there are
   (*3 data cells are shown in thousands in Excel; the chart uses their full numbers.*).
+- **Times and durations** (`h:mm`, `[h]:mm`, `mm:ss`) arrive as Excel holds them, as parts of a day: 6:00 is 0.25. Multiply by 24 in
+  the sheet to chart hours.
 - **Dates** in the data become calendar days, which is what a Gantt needs, and
   follow the workbook's date system (1900 or 1904). A date-formatted cell that
   holds a number which is no date (a Unix timestamp, `20260105` — Excel shows

@@ -434,7 +434,6 @@ function peerBandNodes(
   cfg: ChartConfig,
   style: ChartStyle,
   web: RadarWeb,
-  min: number,
   toRc: (v: number, c: number) => number,
   held: number,
 ): SceneNode[] {
@@ -450,8 +449,8 @@ function peerBandNodes(
     const vals = peers.map((s) => s.values[c]).filter((v): v is number => v != null);
     // A spoke no peer has a value on is passed, as a series' own outline passes its blanks.
     if (!vals.length) continue;
-    minPts.push(polar(cx, cy, toRc(Math.max(min, minOf(vals)), c), angle(c)));
-    maxPts.push(polar(cx, cy, toRc(Math.max(min, maxOf(vals)), c), angle(c)));
+    minPts.push(polar(cx, cy, toRc(minOf(vals), c), angle(c)));
+    maxPts.push(polar(cx, cy, toRc(maxOf(vals), c), angle(c)));
   }
   if (minPts.length < 2) return nodes;
   // Between two spokes there is one stretch, not one there and one back.
@@ -514,7 +513,6 @@ function seriesPolygonNodes(
   style: ChartStyle,
   decor: Decorations,
   web: RadarWeb,
-  min: number,
   toRc: (v: number, c: number) => number,
   drawIdx: number[],
   held: number,
@@ -641,13 +639,13 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // Pushed one by one: a spread of a cells-sized array overflows the call stack on a large grid.
   for (const n of ringNodes(cfg, style, decor, web, scale, perSpoke)) nodes.push(n);
   for (const n of spokeNodes(cfg, style, web, decor.categoryAxis, nodes.length)) nodes.push(n);
-  if (band) for (const n of peerBandNodes(cfg, style, web, min, toRc, nodes.length)) nodes.push(n);
+  if (band) for (const n of peerBandNodes(cfg, style, web, toRc, nodes.length)) nodes.push(n);
   if (stacked) {
     for (const n of stackedSeriesNodes(cfg, style, decor, web, toR)) nodes.push(n);
   } else {
     // In band mode only the last series ("us") is drawn over the band.
     const drawIdx = band ? [data.series.length - 1] : data.series.map((_, i) => i);
-    for (const n of seriesPolygonNodes(cfg, style, decor, web, min, toRc, drawIdx, nodes.length)) nodes.push(n);
+    for (const n of seriesPolygonNodes(cfg, style, decor, web, toRc, drawIdx, nodes.length)) nodes.push(n);
   }
   clearRingNumbers(nodes, cx);
   pushAll(nodes, radarLegendNodes(cfg, style, web));

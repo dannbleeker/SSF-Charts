@@ -2536,8 +2536,9 @@ function widenForAnatomy(
   // Same normalization decor.ts applies to the legacy single valueLine. Only an
   // explicit threshold can sit outside the data — a "mean" line never can.
   const decor = cfg.decorations;
+  // Nor does a sideways chart, which draws no value line.
   const lineVals = nums(
-    (decor?.valueLines ?? (decor?.valueLine ? [decor.valueLine] : []))
+    (cfg.horizontal ? [] : (decor?.valueLines ?? (decor?.valueLine ? [decor.valueLine] : [])))
       .filter((l): l is { mode: "value"; value: number } => l.mode === "value")
       .map((l) => l.value),
   );

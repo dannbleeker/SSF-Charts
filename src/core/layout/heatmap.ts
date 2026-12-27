@@ -707,18 +707,21 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // weekday × week grid (the GitHub-contributions view).
   const calDays = data.categories.map((c) => parseDateToken(c));
   const calendar = drawsCalendar(cfg);
-  const scale = heatScale(cfg, style, calendar ? data.series.slice(0, 1) : data.series);
+  const drawn = calendar ? new Set(calendarCells(calDays as number[], data.series[0].values)) : null;
+  const daily = drawn && { ...data.series[0], values: data.series[0].values.map((v, i) => (drawn.has(i) ? v : null)) };
+  const scale = heatScale(cfg, style, daily ? [daily] : data.series);
   // Sign marks only say something when the data actually has both signs. On
   // one-signed data every cell would carry the same mark — pure noise — so the
   // option stays inert there, the same way `mode` auto-detects diverging.
   const wantSign = opts.symbols === "sign" && scale.min < 0 && scale.max > 0;
-  if (calendar) {
+  if (drawn) {
     return calendarLayout(
       cfg,
       style,
       decor,
       calDays as number[],
       data.series[0].values,
+      drawn,
       scale.colorOf,
       scale.min,
       scale.max,
@@ -887,6 +890,26 @@ export function drawsCalendar(cfg: ChartConfig): boolean {
   return !!cfg.heatmap?.calendar && cfg.data.series.length >= 1 && fitsCalendar(days);
 }
 
+/** The categories a calendar draws. A day has one square, so of a day listed twice the last with a value counts, as on a tile map. */
+function calendarCells(days: number[], values: (number | null)[]): number[] {
+  const shown = new Map<number, number>();
+  days.forEach((d, i) => {
+    if (values[i] != null || !shown.has(d)) shown.set(d, i);
+  });
+  return [...shown.values()];
+}
+
+/** The days a calendar is given more than once, as written. */
+export function calendarRepeated(cfg: ChartConfig): string[] {
+  if (cfg.kind !== "heatmap" || !cfg.heatmap?.calendar || !drawsCalendar(cfg)) return [];
+  const days = cfg.data.categories.map((c) => parseDateToken(c)!);
+  const cells = calendarCells(days, cfg.data.series[0].values);
+  if (cells.length === days.length) return [];
+  const times = new Map<number, number>();
+  for (const d of days) times.set(d, (times.get(d) ?? 0) + 1);
+  return cells.filter((i) => times.get(days[i])! > 1).map((i) => String(cfg.data.categories[i]));
+}
+
 /** The month names above a calendar, thinned so no two overprint. */
 function monthNodes(
   style: ChartStyle,
@@ -968,6 +991,7 @@ function calendarLayout(
   decor: Decorations,
   days: number[],
   values: (number | null)[],
+  drawn: ReadonlySet<number>,
   colorOf: (v: number) => string,
   min: number,
   max: number,
@@ -1029,6 +1053,7 @@ function calendarLayout(
   pushAll(nodes, monthNodes(style, titleH, monthH, gridX, cell, weekStart, minDay, nWeeks, cfg.width));
   // Day cells.
   days.forEach((d, i) => {
+    if (!drawn.has(i)) return;
     const v = values[i];
     const x = gridX + weekOf(d) * cell;
     const y = gridY + weekdayOf(d) * cell;

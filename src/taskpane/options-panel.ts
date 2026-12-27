@@ -88,8 +88,7 @@ const LABEL_LOCALES = ["en-US", "de-DE", "fr-FR", "da-DK"];
  * so the control says en-US, which is what the chart shows.
  *
  * NAMES THE TAG, NOT ALWAYS THE PRINTED LOCALE. Intl accepts a tag that is
- * well-formed and has no data (`xx-YY`, a hand-typed `dk-DK`), and a locale that is
- * not a string at all; the engine's `Intl.NumberFormat` then resolves the HOST's
+ * well-formed and has no data (`xx-YY`, a hand-typed `dk-DK`); the engine's `Intl.NumberFormat` then resolves the HOST's
  * default locale, which this control cannot know. Rare, cosmetic, and nothing is
  * lost: `state.locale` and the export are untouched.
  *

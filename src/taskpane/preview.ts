@@ -2,6 +2,7 @@ import { buildPaneScene } from "./guarded-build";
 import { carriedRowRoles, pinnedOnTable } from "../core/chart";
 import { BAND_ROW } from "../core/layout/line-draw";
 import { clipDeckText } from "../core/deck-text";
+import { calendarRepeated } from "../core/layout/heatmap";
 import { tilemapRepeated, tilemapUnmatched } from "../core/layout/tilemap-layouts";
 import { PALETTES } from "../core/style";
 import type { ChartConfig } from "../core/types";
@@ -160,7 +161,7 @@ export function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
   const el = document.getElementById("unmatched-regions-hint");
   if (!el) return;
   const names = cfg ? tilemapUnmatched(cfg) : [];
-  const twice = cfg ? tilemapRepeated(cfg) : [];
+  const twice = cfg ? [...tilemapRepeated(cfg), ...calendarRepeated(cfg)].map((n) => clipDeckText(n, 24)) : [];
   const unmatched = names.length
     ? tn(
         names.length,

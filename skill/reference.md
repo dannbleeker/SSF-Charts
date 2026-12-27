@@ -361,7 +361,7 @@ to Other Series". No-op when there are already `max` or fewer series.
 **Calendar heatmap** (`heatmap.calendar`): a single daily series with date
 categories (strings that read as dates — `2026-01-15`, `15.01.2026`, `Jan 2026`)
 is laid out as a weekday (row) × week (column) grid with month labels — the
-GitHub-contributions view. A bare day number is NOT a date here, `data.dates`
+GitHub-contributions view. Give each day one value: of a day listed twice the last is drawn. A bare day number is NOT a date here, `data.dates`
 or not (that flag belongs to Gantt rows; the heatmap never reads it), so it
 falls back to the plain matrix layout — as does any set with a category that
 is not a date, or whose dates are more than 4096 weeks (78 years) apart (a

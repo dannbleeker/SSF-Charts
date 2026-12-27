@@ -144,7 +144,7 @@ function askTemplateName(suggested: string): Promise<string | null> {
       dropNote(NO_NAME);
       ok.removeEventListener("click", onOk);
       cancel.removeEventListener("click", onCancel);
-      input.removeEventListener("keydown", onKey);
+      row.removeEventListener("keydown", onKey);
       // Focus was in the row (the box, Save or Cancel): it goes back to the button that opened it.
       keepFocusWhile(row, () => {
         row.hidden = true;
@@ -166,14 +166,15 @@ function askTemplateName(suggested: string): Promise<string | null> {
     const onKey = (e: KeyboardEvent) => {
       // The Enter that confirms an IME conversion is the input method's, not an answer to the question.
       if (isImeKey(e)) return;
-      if (e.key !== "Enter" && e.key !== "Escape") return;
+      // Escape closes the row from its buttons too; Enter on a button is that button's.
+      if (e.key !== "Escape" && !(e.key === "Enter" && e.target === input)) return;
       e.preventDefault();
       if (e.key === "Enter") onOk();
       else onCancel();
     };
     ok.addEventListener("click", onOk);
     cancel.addEventListener("click", onCancel);
-    input.addEventListener("keydown", onKey);
+    row.addEventListener("keydown", onKey);
   });
 }
 

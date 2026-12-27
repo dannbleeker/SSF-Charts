@@ -7,7 +7,8 @@ const named = (nodes: SceneNode[], re: RegExp) => nodes.filter((n) => re.test(n.
 
 it("the axis is seen on a mid-grey slide, and stands out more than the gridlines", () => {
   for (const background of ["#ffffff", "#d9d9d9", "#bfbfbf", "#a6a6a6", "#969696", "#808080"]) {
-    const { axis, gridline } = resolveStyle({ background });
+    const { axis, gridline, mutedText } = resolveStyle({ background });
+    expect(contrastRatio(mutedText, background), background).toBeGreaterThan(3);
     expect(contrastRatio(axis, background), background).toBeGreaterThan(1.5);
     expect(contrastRatio(axis, background), background).toBeGreaterThan(contrastRatio(gridline, background));
   }

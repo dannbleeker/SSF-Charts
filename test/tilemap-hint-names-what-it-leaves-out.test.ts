@@ -45,6 +45,15 @@ describe("a tile map's unmatched categories are said in the pane", () => {
     );
   });
 
+  it("names a day a calendar is given twice", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const categories = ["2026-01-05", "2026-01-06", "2026-01-06"];
+    const data = { categories, series: [{ name: "S", values: [1, 2, 3] }] };
+    await importConfig({ kind: "heatmap", heatmap: { calendar: true }, data });
+    expect(hint().textContent).toBe("Listed more than once: 2026-01-06. The last value of each is drawn.");
+  });
+
   it("says nothing for a chart that is not a tile map", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
