@@ -136,11 +136,7 @@ function elementScenes(): { title: string; scene: Scene }[] {
   ];
 }
 
-/**
- * The opening title slide of the demo deck. Stamps the running build AND the host
- * (from Office.context.diagnostics) so a test PDF is fully self-identifying — you
- * can tell at a glance which build on which host produced it.
- */
+/** The opening title slide of the demo deck, stamped with the build and the host so a test PDF identifies itself. */
 function buildTitleScene(buildStamp: string, host: string): Scene {
   return {
     width: 840,
@@ -218,32 +214,16 @@ function buildTitleScene(buildStamp: string, host: string): Scene {
 }
 
 /**
- * Shape ceiling for the harness's own slides — contents and results.
- *
- * NOT the ~90 web shape budget, which these pages already fitted under and
- * which turned out to be too generous for a slide made almost entirely of
- * text. On 2026-07-31 the full deck's contents page — 79 shapes, listing all
- * 37 charts, and explicitly exempted from the budget check so it could never
- * be skipped — was the second thing a shape-by-shape run drew, and PowerPoint
- * on the web crashed five seconds in. The twelve-item run's 27-shape contents
- * page, same path and session, rendered fine.
- *
- * 45 sits between those two observations, and below the ~40-shape charts that
- * have always drawn cleanly. Pages are MEASURED against it rather than
- * estimated from a row count, because a row's cost depends on what is in it.
+ * Shape ceiling for the harness's own slides (contents and results). Lower than the web
+ * shape budget on purpose: a text-only slide of 79 shapes crashed PowerPoint on the web.
+ * Pages are MEASURED against it, because a row's cost depends on what is in it.
  */
 const HARNESS_PAGE_SHAPES = 45;
 
 /** Upper bound on rows tried per page before measuring shrinks it. */
 const INDEX_ROWS_PER_PAGE = 18;
 
-/**
- * Largest page size, in items, whose built scene stays within the budget.
- *
- * Linear from the top down: the counts involved are small, the builder is
- * pure, and a measured answer cannot drift from the thing it measures the way
- * a hand-tuned row count did.
- */
+/** Largest page size, in items, whose built scene stays within `HARNESS_PAGE_SHAPES`; searched linearly from the top. */
 function fitPageSize(max: number, build: (size: number) => Scene): number {
   for (let size = max; size > 1; size--) {
     if (estimateOfficeShapes(build(size)) <= HARNESS_PAGE_SHAPES) return size;
@@ -252,11 +232,8 @@ function fitPageSize(max: number, build: (size: number) => Scene): number {
 }
 
 /**
- * A contents table listing every chart with its shape count — doubles as the
- * regression manifest (shape count vs the ~90 web budget shows which are
- * skipped). Paginated: two name/count pairs side by side per page, so a small
- * deck fits one slide (as before) and a larger one spreads across N slides
- * rather than truncating.
+ * A contents table listing every chart with its shape count, which doubles as the regression
+ * manifest. Paginated: two name/count pairs side by side per page, spreading over as many slides as needed.
  */
 function buildIndexScenes(charts: DemoItem[]): Scene[] {
   if (charts.length === 0) return [];
@@ -284,17 +261,13 @@ function buildIndexScenes(charts: DemoItem[]): Scene[] {
 
 /** Options for {@link demoItems}. All optional so `demoItems()` still works. */
 export interface DemoOptions {
-  /** Short build id stamped on the title slide, e.g. "10a6fa0 · 2026-07-17 20:11Z". */
+  /** Short build id stamped on the title slide. */
   buildStamp?: string;
   /** Host descriptor (from `Office.context.diagnostics`) stamped under the build. */
   host?: string;
 }
 
-/**
- * The full demo deck: a title slide, a contents/manifest table, then one editable
- * chart per kind, the feature highlights, and the elements. A single button drops
- * all of this onto fresh slides for live testing in PowerPoint.
- */
+/** The full demo deck: a title slide, the contents table, then one editable chart per kind, the feature highlights, and the elements. */
 export function demoItems(opts: DemoOptions = {}): DemoItem[] {
   const { buildStamp = "local build", host = "unknown host" } = opts;
   const charts: DemoItem[] = [];
@@ -344,12 +317,9 @@ export interface ResultsSummary {
 const RESULTS_ROWS_PER_PAGE = 20;
 
 /**
- * Paginate the results table so a failure-heavy run's own summary doesn't get
- * skipped as too dense — the exact bug in Presentation_2.pptx where 32 failures
- * pushed the scene to 135 shapes and the results slide came back as a stamped
- * placeholder. Returns ONE scene when the failures fit, otherwise Page N of M
- * scenes each with the run summary at top and a slice of the failure table.
- * A clean run still produces one page saying so.
+ * Paginate the results table so a failure-heavy run's own summary is not skipped as too dense.
+ * One scene when the failures fit (a clean run too), otherwise page N of M, each with the run
+ * summary at top and a slice of the failure table.
  */
 export function buildResultsScenes(rows: ResultRow[], summary: ResultsSummary): Scene[] {
   const failures = rows.filter((r) => r.status !== "rendered");
@@ -363,8 +333,6 @@ export function buildResultsScenes(rows: ResultRow[], summary: ResultsSummary): 
   const totalPages = Math.ceil(failures.length / perPage);
   for (let p = 0; p < totalPages; p++) {
     const slice = failures.slice(p * perPage, (p + 1) * perPage);
-    // Reconstruct a ResultRow[] the single-page builder can consume — pass ONLY
-    // the failures for this page (buildResultsScene filters by status).
     pages.push(buildResultsScene(slice, { ...summary }, { page: p + 1, totalPages }));
   }
   return pages;
@@ -427,12 +395,8 @@ function resultsRow(r: ResultRow, y: number): SceneNode[] {
 }
 
 /**
- * The closing results slide: a self-contained record of one regression run —
- * a summary line, the build stamp, and a table of ONLY the skipped/failed items
- * (chart · status · shapes · ms). Paginated by `buildResultsScenes` when the
- * failure count would push it past the web shape budget; a clean run still fits
- * one slide. The contents slide already lists every chart, so there's no need
- * to repeat the whole 37-row manifest here.
+ * The closing results slide: a summary line, the build stamp, and a table of ONLY the
+ * skipped/failed items (chart · status · shapes · ms). `buildResultsScenes` paginates it.
  */
 export function buildResultsScene(
   rows: ResultRow[],

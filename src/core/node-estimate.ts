@@ -7,25 +7,19 @@ const MAX_CATEGORIES = 4096;
 const MAX_SERIES = 256;
 
 /**
- * The most entries kept of any list a person writes by hand: `valueLines`,
- * `callouts`, `bands`, `waterfall.detailGroups` (and the indices in each), `totalIndices`,
- * `spacerIndices` and the pie's `explode` / `breakout`. `normalizeConfig` cuts to it and the estimate
- * prices the same cut, so a stored config cannot ask for more than this many of anything.
- * Documented in the manual's Limits.
+ * The most entries kept of any hand-written list: `valueLines`, `callouts`, `bands`,
+ * `waterfall.detailGroups` (and the indices in each), `totalIndices`, `spacerIndices` and the
+ * pie's `explode` / `breakout`. `normalizeConfig` cuts to it and the estimate prices the same cut.
  */
 export const MAX_DECORATION_ITEMS = 256;
 
-/** Nodes one hand-written list entry can draw: measured at 3 at most (a callout), padded. */
+/** Nodes one hand-written list entry can draw (at most 3, a callout), padded. */
 const PER_LIST_ENTRY = 12;
 
 /** The most native shapes one wedge fans out into (`wedgeFanSteps` 60, plus two stroke edges). */
 const WEDGE_SHAPES = 62;
 
-/**
- * Per drawn cell (category x series) — marks, their labels, markers, gridline
- * stubs, connectors — a generous count per kind, measured by the sweep in
- * `test/node-estimate.test.ts` and padded.
- */
+/** A generous node count per drawn cell (category x series) for each kind: marks, labels, markers, gridline stubs, connectors. */
 const PER_CELL: Record<ChartKind, number> = {
   stacked: 8,
   clustered: 8,
@@ -55,20 +49,16 @@ const PER_CELL: Record<ChartKind, number> = {
 };
 
 /**
- * The kinds whose marks, labels and markers are drawn per value that is THERE: a blank cell draws
- * nothing, so a sparse grid is priced by its filled cells. (A heatmap or tilemap draws a tile for a
- * blank one, a pie a slice, an area its slabs across the gap — measured: a sparse area drew more than
- * its filled cells — so those keep the whole grid.)
+ * The kinds that draw per value that is THERE, so a sparse grid is priced by its filled cells.
+ * A heatmap or tilemap draws a tile for a blank cell, a pie a slice, an area its slabs across
+ * the gap, so those keep the whole grid.
  */
 const PER_FILLED_CELL: ReadonlySet<ChartKind> = new Set<ChartKind>(["clustered", "stacked", "stacked100", "line"]);
 
 /**
- * The cells `normalizeData` lays out for this config: every series is PADDED to the category count, so the grid
- * the build and `valueExtent` walk is categories x series, each cut where `normalizeData` cuts it, whatever those
- * cells hold. A 16 KB tag of 4,096 blank categories and 256 series is 1,048,576 cells (0.2 s in `valueExtent`, 0.9 s
- * in the build) though it draws nothing, and `estimateNodeCount` prices it by its filled cells, or not at all. This
- * is the measure of THAT work, kept apart from the node estimate, which is an upper bound on what is DRAWN. 0 for a
- * config with no grid. Two array lengths and a product: cheap enough to ask before anything is read.
+ * The cells `normalizeData` lays out: every series is PADDED to the category count, so the grid the build walks is
+ * categories x series (each cut where `normalizeData` cuts it), whatever the cells hold, blank ones included. This
+ * measures that work and is kept apart from the node estimate, an upper bound on what is DRAWN. 0 for a config with no grid.
  */
 export function paddedGridCells(config: ChartConfig): number {
   const data = config?.data;
@@ -89,29 +79,21 @@ function filledCells(series: unknown[], C: number): number {
   return n;
 }
 
-/** Nodes one box draws, whiskers, caps, median and its category label (measured 6; 16 with the mean marker and the notch), padded. */
+/** Nodes one box draws (whiskers, caps, median, category label), padded for the mean marker and the notch. */
 const boxNodes = (o: ChartConfig["boxplot"]) => 8 + (o?.showMean ? 4 : 0) + (o?.notch ? 6 : 0);
 
 /**
- * A boxplot draws a few nodes per BOX (category x group) and one dot per observation the chart
- * plots: every raw sample with `jitter`, otherwise the outliers - which, unlike the grid, depend on
- * the values. Below this many nodes the cheap bound (every cell a dot) is the answer: it cannot
- * reach the shape limit anyway, so how loose it is does not matter. Above it the boxes are
- * worked out (`boxplotBoxes`, the sorts the build itself does) and the dots counted, so a stored
- * config with jitter on a big sample is sized by its observations - and an ordinary one, whose
- * outliers are few, is not refused for a bound it never comes near.
+ * A boxplot draws a few nodes per BOX (category x group) and one dot per observation plotted: every raw
+ * sample with `jitter`, otherwise the outliers, which depend on the values. Below this many nodes the
+ * cheap bound (every cell a dot) is used; above it the boxes are worked out (`boxplotBoxes`) and the dots counted.
  */
 export const BOXPLOT_EXACT_ABOVE = 60000;
 
 /**
- * What a box draws once the grid is big enough to be worked out exactly, measured: 6 (5 sideways, or
- * in raw-sample mode), a mean marker beyond that where the box has a mean (the plot may be too
- * narrow to draw it, so this is an upper bound), and 9 more office shapes for a NOTCHED box, whose
- * ten-point polygon fans out (a notch is one node, but `estimateOfficeShapes` counts it as ten).
- * The generous `boxNodes` stays the price of the cheap bound, where the chart is small enough that
- * a wide box can draw every extra - and where the estimate is nowhere near a limit. Priced like
- * that, a notched, meaned summary boxplot was estimated at 2.5-3.7x what it draws, and the
- * prebuild slack (1.5) refused one that the exact count accepts.
+ * What a box draws when worked out exactly: 6 nodes, a mean marker where the box has a mean (an upper
+ * bound: a narrow plot may not draw it), and 9 more office shapes for a NOTCHED box, whose ten-point
+ * polygon is one node but counts as ten in `estimateOfficeShapes`. The generous `boxNodes` would
+ * over-price a notched, meaned box 2.5-3.7x and get it refused by the prebuild slack.
  */
 const EXACT_BOX_NODES = 6;
 const EXACT_MEAN_NODES = 1;
@@ -123,10 +105,9 @@ const MAX_NUMBER_TEXT = 1600;
 /**
  * A stored cell as the build reads it: a finite number, or a string that parses as one, else a blank (null).
  *
- * The exact path sorts every cell, and `sort((a, b) => a - b)` on a cell that is an array or an object
- * coerces it to text on EVERY comparison: a cell of `[0.5, 1.5]` cost 3.6 s a tag, and a few such tags
- * froze the pane for a minute. `normalizeData` turns those cells into blanks before the build, so pricing
- * them as blanks loses nothing; a string is parsed (short ones only) and may over-price, never under.
+ * The exact path sorts every cell, and `sort((a, b) => a - b)` on an array or object cell coerces it to
+ * text on EVERY comparison. `normalizeData` blanks those cells before the build, so pricing them as
+ * blanks loses nothing; a short string is parsed and may over-price, never under.
  */
 function boxplotCell(v: unknown): number | null {
   const n = typeof v === "string" ? (v.length <= MAX_NUMBER_TEXT ? Number(v) : NaN) : v;
@@ -146,8 +127,7 @@ function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unk
   let drawnBoxes = 0;
   let dots = 0;
   try {
-    // Built inside the try, from arrays only, every cell a number or a blank: a stored config's `values` can be
-    // anything, and the sorts below must see only numbers (see `boxplotCell`).
+    // Inside the try: `values` can be anything, and the sorts must see only numbers or blanks (`boxplotCell`).
     const cut = {
       ...config,
       data: {
@@ -174,24 +154,15 @@ function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unk
 }
 
 /**
- * An UPPER BOUND on how many scene nodes `buildChart(config)` can draw, and on the
- * native shapes they become (a wedge fans out, `estimateOfficeShapes`), worked out
- * from the config's grid alone — categories x series (the cells that hold a value, for the kinds that
- * draw per value), with the kind's multiplier —
- * and NO layout, so it is cheap enough to ask before building anything: a few
- * array lengths and arithmetic, microseconds even at the caps (4096 x 256). The one exception is a
- * big boxplot, which sorts its cells; they are coerced to numbers or blanks first, so that work is bounded
- * by the grid caps whatever a cell holds (an array, an object, a long string), never by its content.
+ * An UPPER BOUND on how many scene nodes `buildChart(config)` can draw, and on the native shapes they
+ * become (a wedge fans out, `estimateOfficeShapes`), from the config's grid alone (categories x series, or
+ * the filled cells for the kinds that draw per value, times the kind's multiplier) and NO layout, so the render
+ * can refuse an oversized chart BEFORE `buildChart` runs. Compare it with `MAX_PART_IDS`: a chart it passes
+ * may still be refused by the exact count, but one it refuses would never have fitted. A big boxplot sorts
+ * its cells, coerced to numbers or blanks first so the work is bounded by the grid caps.
  *
- * It exists for the render to refuse an oversized chart BEFORE `buildChart` runs.
- * `assertDrawable` can only refuse a scene that already exists, and a dense chart
- * can run the process out of memory first. Compare the answer with the shape limit
- * (`MAX_PART_IDS`); a chart it passes may still be refused afterwards by the exact
- * count, but one it refuses is never a chart that would have fitted.
- *
- * The bound is deliberately loose (about 2-3x a typical chart) and is checked
- * against every kind over a sweep of grid sizes and options. A malformed config
- * (no data, non-arrays) answers a small constant: `buildChart` refuses those itself.
+ * Deliberately loose (about 2-3x a typical chart). A malformed config (no data, non-arrays) answers a
+ * small constant: `buildChart` refuses those itself.
  */
 export function estimateNodeCount(config: ChartConfig): number {
   const data = config?.data;
