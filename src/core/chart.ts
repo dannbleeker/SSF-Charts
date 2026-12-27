@@ -13,6 +13,7 @@ import { maxOf, minOf, pushAll } from "./agg";
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
 import { isReadableColor, MAX_COLOUR_CHARS } from "./color";
+import { fewFields, MAX_OFFSETS, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
 import { clusteredTopValue } from "./layout/column-totals";
@@ -635,10 +636,9 @@ const NUMBER_FORMAT_FIELDS: readonly string[] = [
   "autoFrom",
 ] satisfies (keyof NumberFormat)[];
 
-/** A `numberFormat` without anything that is no field of it or a locale longer than any, or undefined for what is not an object. */
+/** A `numberFormat` without anything that is no field of it or a locale longer than any. */
 function knownNumberFormat(v: ChartConfig["numberFormat"]): ChartConfig["numberFormat"] {
   if (v == null) return v;
-  if (typeof v !== "object" || Array.isArray(v)) return undefined;
   const rec = v as unknown as Record<string, unknown>;
   const usable = (k: string) =>
     !(rec[k] && typeof rec[k] === "object") && !(k === "locale" && String(rec[k]).length > MAX_LOCALE_CHARS);
@@ -666,48 +666,28 @@ function knownStyle(style: ChartConfig["style"]): ChartConfig["style"] {
   return Object.fromEntries(kept.map((k) => [k, rec[k]])) as Partial<ChartStyle>;
 }
 
-/** More fields than any part of a chart's settings has (the most is about 40). */
-const MAX_FIELDS = 200;
-
-/** More label nudges than a person makes: they are one field a label, and a million of them cost seconds at every build. */
-export const MAX_OFFSETS = 10_000;
-
-/**
- * An object of settings with its first `max` fields; the SAME object when it has no more. Settings are copied at
- * every step of a build, so a million stray fields in a deck's chart cost up to fourteen seconds each time it was drawn.
- */
-export function fewFields<T>(rec: T, max = MAX_FIELDS): T {
-  if (!rec || typeof rec !== "object" || Array.isArray(rec)) return rec;
-  const keys = Object.keys(rec);
-  if (keys.length <= max) return rec;
-  return Object.fromEntries(keys.slice(0, max).map((k) => [k, (rec as Record<string, unknown>)[k]])) as T;
-}
-
-/** Is a part of the settings the object it should be? Two million characters of text read as one, field by field, cost seconds a build. */
-const isPart = <T>(part: T): part is T & object => !!part && typeof part === "object" && !Array.isArray(part);
-
 /** The decorations that are an object or a list; every other one is a word, a number or a switch. */
-const OBJECT_DECORATIONS: ReadonlySet<string> = new Set<keyof Decorations>([
-  "legendAlso",
-  "variance",
-  "labelContent",
-  "cagr",
-  "difference",
-  "valueLines",
-  "valueLine",
-  "callouts",
-  "bands",
-  "quadrants",
-  "fillBetween",
-]);
+const OBJECT_DECORATIONS: Record<ObjectFields<Decorations>, true> = {
+  legendAlso: true,
+  variance: true,
+  labelContent: true,
+  cagr: true,
+  difference: true,
+  valueLines: true,
+  valueLine: true,
+  callouts: true,
+  bands: true,
+  quadrants: true,
+  fillBetween: true,
+};
 
 /** `rec` without the fields that hold an object or a list where a single value belongs: each reader would turn it to text again for every point drawn. */
-function singleValues<T extends object>(all: T, mayBeObjects?: ReadonlySet<string>): T {
+function singleValues<T extends object>(all: T, mayBeObjects: object = {}): T {
   const rec = fewFields(all);
   let out: T | undefined;
   for (const k of Object.keys(rec) as (keyof T & string)[]) {
     const v = rec[k];
-    if (v !== null && typeof v === "object" && !mayBeObjects?.has(k)) delete (out ??= { ...rec })[k];
+    if (v !== null && typeof v === "object" && !Object.keys(mayBeObjects).includes(k)) delete (out ??= { ...rec })[k];
   }
   return out ?? rec;
 }
@@ -892,7 +872,7 @@ export function pinnedOnTable({ kind, multiples, decorations, scale, data }: Cha
  * unless the field is actually out of range, so valid configs render identically.
  */
 export function normalizeConfig(given: ChartConfig): ChartConfig {
-  const cfg = fewFields(given);
+  const cfg = plainParts(fewFields(given));
   const width = clampDim(cfg.width, DEFAULT_SIZE.width);
   const height = clampDim(cfg.height, DEFAULT_SIZE.height);
 
@@ -1004,10 +984,8 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
     pie,
     axisBreak,
     data: normalizeData(cfg.data, locale),
-    decorations: isPart(cfg.decorations)
-      ? cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS))
-      : undefined,
-    labelOffsets: isPart(cfg.labelOffsets) ? cleanOffsets(cfg.labelOffsets) : undefined,
+    decorations: cfg.decorations && cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS)),
+    labelOffsets: cfg.labelOffsets && cleanOffsets(cfg.labelOffsets),
   });
 }
 

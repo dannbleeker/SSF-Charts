@@ -1,4 +1,5 @@
-import { clampDim, DEFAULT_SIZE, fewFields, pinnedOnTable } from "../core/chart";
+import { clampDim, DEFAULT_SIZE, pinnedOnTable } from "../core/chart";
+import { fewFields } from "../core/config-parts";
 import { PALETTES } from "../core/style";
 import type { ChartConfig, ChartData, ChartKind, Decorations, Series } from "../core/types";
 import { resolveStyleFile, type DeckStyle, type StylePreference } from "../core/deck-style";

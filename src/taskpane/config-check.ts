@@ -1,7 +1,7 @@
-import { fewFields, MAX_CATEGORIES, MAX_OFFSETS } from "../core/chart";
+import { MAX_CATEGORIES } from "../core/chart";
 import { MAX_COLOUR_CHARS } from "../core/color";
+import { plainParts } from "../core/config-parts";
 import { clipDeckText } from "../core/deck-text";
-import { MAX_DECORATION_ITEMS } from "../core/node-estimate";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
 import { MAX_CONFIG_LEVELS } from "../render/chart-tags";
@@ -99,67 +99,7 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
  * length as a palette colour (`MAX_COLOUR_CHARS`, see `withShortSeriesColours`). The config passed in is not touched.
  */
 export function withSafeStyle(cfg: ChartConfig, fromDeck: boolean): ChartConfig {
-  return withShortSeriesColours(withRepairedStyle(withPlainObjects(cfg), fromDeck));
-}
-
-/** The parts of a config that are objects: the pane and the engine spread them, and a string spread is one entry per character. */
-const OBJECT_PARTS = [
-  "numberFormat",
-  "labels",
-  "pie",
-  "waterfall",
-  "decorations",
-  "scale",
-  "axisBreak",
-  "boxplot",
-  "heatmap",
-  "combo",
-  "multiples",
-  "scatter",
-  "radar",
-  "gantt",
-  "butterfly",
-  "tilemap",
-  "otherBucket",
-  "labelOffsets",
-] as const;
-
-/** The decorations with no more entries in a list than are drawn, and few fields in each; the SAME object when nothing is cut. */
-function fewDecorations(decor: object): object {
-  const out: Record<string, unknown> = { ...decor };
-  for (const [k, v] of Object.entries(decor)) {
-    if (!Array.isArray(v)) out[k] = fewFields(v);
-    else {
-      // Entries that are no object do not count, as they do not for the engine.
-      const entries =
-        v.length > MAX_DECORATION_ITEMS ? v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) : v;
-      const kept = entries.slice(0, MAX_DECORATION_ITEMS).map((e: unknown) => fewFields(e));
-      if (kept.length < v.length || kept.some((e, i) => e !== v[i])) out[k] = kept;
-    }
-  }
-  return Object.entries(decor).some(([k, v]) => out[k] !== v) ? out : decor;
-}
-
-/**
- * The config with every object-valued part that is not a plain object taken out (`"numberFormat": "0.0%"` is an easy slip by hand, and
- * spread it became one entry per character: 100,000 characters went into the export, the tag, the template and the link as 1.2 MB).
- * A part with more fields than any part has is cut as the engine cuts it (`fewFields`): a million stray ones in a deck's chart were
- * copied and written out at every edit, up to seven seconds each time. The SAME object comes back when every part is fine.
- */
-function withPlainObjects(cfg: ChartConfig): ChartConfig {
-  let out: Record<string, unknown> | undefined;
-  for (const k of OBJECT_PARTS) {
-    const v = (cfg as unknown as Record<string, unknown>)[k];
-    if (v == null) continue;
-    const plain = typeof v === "object" && !Array.isArray(v);
-    let kept = plain ? fewFields(v, k === "labelOffsets" ? MAX_OFFSETS : undefined) : undefined;
-    if (kept && k === "decorations") kept = fewDecorations(kept);
-    if (kept === v) continue;
-    out ??= { ...cfg } as unknown as Record<string, unknown>;
-    if (plain) out[k] = kept;
-    else delete out[k];
-  }
-  return (out as unknown as ChartConfig | undefined) ?? cfg;
+  return withShortSeriesColours(withRepairedStyle(plainParts(cfg), fromDeck));
 }
 
 function withRepairedStyle(cfg: ChartConfig, fromDeck: boolean): ChartConfig {
