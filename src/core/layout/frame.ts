@@ -1452,9 +1452,13 @@ export function computeFrame(
   const totalsH = totalsBandHeight(cfg, decor, style) + extraTop;
   const categoryAxisH = categoryStripHeight(cfg, decor, style);
   let valueAxisW = decor.valueAxis ? VALUE_AXIS_W : 2;
-  const seriesLabelsW = decor.seriesLabels
-    ? Math.min(cfg.width * 0.3, Math.max(0, maxOf(seriesNames.map((s) => textWidth(s, fs)))) + 14)
-    : 2;
+  // A combo's lines are not in this config, and their names stand in the same strip (after the bars'
+  // own names where the base draws any, or alone beside a waterfall).
+  const beside = [...seriesNames, ...(decor.legendAlso ?? []).map((e) => e.label)];
+  const seriesLabelsW =
+    decor.seriesLabels || beside.length
+      ? Math.min(cfg.width * 0.3, Math.max(0, maxOf(beside.map((s) => textWidth(s, fs)))) + 14)
+      : 2;
   // Extra headroom when a difference arrow is drawn past the last column.
   const diffW = decor.difference ? 26 : 0;
   const lead = differenceLead(cfg, decor, style);

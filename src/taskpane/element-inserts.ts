@@ -18,6 +18,7 @@ import { checkScene, flowNamesCut, flowScene, flowStepsLeftOut, harveyScene, kpi
 import { tableCells } from "./pane-state";
 import { maxOf } from "../core/agg";
 import { MAX_PART_IDS } from "../render/chart-tags";
+import { startOnSlide } from "../core/placement";
 import { placeOnCurrentSlide } from "./slide-placement";
 import { appendToNote, note } from "./status";
 
@@ -183,10 +184,8 @@ export function wireElementInserts(guard: Guard): void {
           fullSize: true,
         });
         // One that would hang off the slide goes up or left: to the margin, or past it where only that keeps it on the slide.
-        const onSlide = (start: number, size: number, slideSide: number) =>
-          Math.min(start, Math.max(0, Math.min(SLIDE_MARGIN, slideSide - size), slideSide - SLIDE_MARGIN - size));
-        const top = onSlide(at.top, built.height, slide.height);
-        const left = onSlide(at.left, built.width, slide.width);
+        const top = startOnSlide(at.top, built.height, slide.height);
+        const left = startOnSlide(at.left, built.width, slide.width);
         const inserted = await insertSceneIntoSlide(
           built,
           { left, top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },

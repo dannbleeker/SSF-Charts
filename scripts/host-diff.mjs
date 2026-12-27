@@ -23,6 +23,7 @@
  */
 import { readFileSync } from "fs";
 import {
+  answersAny,
   FAKE_BASELINE,
   KNOWN_DIVERGENCES,
   PENDING_QUESTIONS,
@@ -87,7 +88,7 @@ if (isMain(import.meta.url, process.argv[1])) {
   //
   // The honest test is not the shape of the file, it is whether it answered
   // anything: a sheet with no answers in this vocabulary is not a sheet.
-  if (!Object.keys(real).length) {
+  if (!answersAny(real)) {
     console.error("that file answers no host questions — is it an answer sheet, or did the probe never run?");
     process.exit(2);
   }

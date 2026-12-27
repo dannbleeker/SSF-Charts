@@ -1143,6 +1143,9 @@ export const RENAMED_ANSWERS = {
   "which-end-a-short-read-drops": { all: "not-a-short-read", none: "none-of-ours" },
 };
 
+/** Whether a sheet answers at least one question this project asks: a JSON file of anything else is read as a bare map too. */
+export const answersAny = (answers) => Object.keys(answers ?? {}).some((id) => Object.hasOwn(FAKE_BASELINE, id));
+
 /** Read a sheet, whichever shape it arrived in. */
 export function answersOf(file) {
   const sheet = sheetOf(file);

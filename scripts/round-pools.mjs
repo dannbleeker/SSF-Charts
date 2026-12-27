@@ -2455,7 +2455,9 @@ export function poolDrawCostCurve(logs) {
  * with `git log --reverse --oneline -S "REREAD_ATTEMPTS = 2" -- src/render/powerpoint.ts`
  * if the constant ever stops matching a round in the archive, and take the
  * FIRST line: the build of 2026-12-15 that raised the constant to 3 removed it,
- * and `-S` lists a removal as readily as an addition.
+ * and `-S` lists a removal as readily as an addition. The history has been
+ * rewritten since: git shows that commit under another name, and this is the
+ * name the archived rounds carry.
  */
 export const SECOND_ASK_BUILD = "2912802";
 

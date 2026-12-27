@@ -64,15 +64,15 @@ export function readInput(path, read) {
 
 /**
  * Text out of a file made safe to print on a terminal: the controls (an escape code clears the screen or sets the window's title;
- * U+009B is an 8-bit one), the line and paragraph separators and the direction marks are written out as \uXXXX. Tabs, line ends and
+ * U+009B is an 8-bit one), the line and paragraph separators, the direction marks and other characters nobody sees are written out as \uXXXX. Tabs, line ends and
  * the carriage return that ends a progress line stay.
  */
 export const plain = (text) =>
   text.replace(
     // The controls are the point of the pattern.
     // eslint-disable-next-line no-control-regex
-    /\r(?!\n|$)|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
-    (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+    /\r(?!\n|$)|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029\u{e0000}-\u{e0fff}]|(?![\u200c\u200d])\p{Cf}/gu,
+    (c) => c.replace(/[^]/g, (u) => "\\u" + u.charCodeAt(0).toString(16).padStart(4, "0")),
   );
 
 /** `plain`, on one line: what a file gives as a name cannot start a line of its own and pass for one of the script's. */

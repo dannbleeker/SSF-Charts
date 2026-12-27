@@ -69,6 +69,16 @@ describe("Explode", () => {
     expect(said).toMatch(/1 other old shape could not be identified and was left on the slide/);
   });
 
+  it("keeps what was left in the note when Auto-update changes what edits do", async () => {
+    await explode({ ...target, leftKept: 1 });
+    const auto = $("auto-update") as HTMLInputElement;
+    const before = noteText();
+    auto.checked = !auto.checked;
+    auto.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(noteText()).not.toBe(before);
+    expect(noteText()).toMatch(/^Exploded to native shapes.*1 other old shape could not be identified/);
+  });
+
   it("stays plain when nothing was left", async () => {
     const said = await explode({ ...target });
     expect(said).toMatch(/Exploded to native shapes/);

@@ -67,7 +67,8 @@ import { oneLine, readArgs } from "./cli-args.mjs";
 export function repoFrame(stack) {
   for (const line of String(stack ?? "").split("\n")) {
     if (line.includes("node_modules")) continue;
-    const m = line.match(/([A-Za-z]:\/|\/)?[\w./\\-]*\/((?:test|src|scripts)\/[\w./\\-]+:\d+:\d+)/);
+    // Cut: a frame is short, and the match on a long line of slashes takes minutes.
+    const m = line.slice(0, 1000).match(/([A-Za-z]:\/|\/)?[\w./\\-]*\/((?:test|src|scripts)\/[\w./\\-]+:\d+:\d+)/);
     if (m) return m[2];
   }
   return "";

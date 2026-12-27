@@ -1,4 +1,4 @@
-import { contrastInk, type RectNode, type SceneNode } from "./scene";
+import { contrastInk, type LineNode, type RectNode, type SceneNode } from "./scene";
 import type { ChartStyle } from "./types";
 import { dataMarks, type Mark } from "./band-labels";
 import { overlaps, tightBox, type Box } from "./collide";
@@ -11,22 +11,36 @@ const READS = 2;
 /** Reads on a pale ground and on a dark one: the ink of what lies half on each. */
 const MID = "#808080";
 
-/** Small spots along `b`, the middle first: enough to say what a word or a line lies on. */
+const spot = (x: number, y: number): Box => ({ x: x - 0.5, y: y - 0.5, w: 1, h: 1 });
+
+/** Small spots over a word's letters, the middle first: enough to say what it lies on. */
 const spotsIn = (b: Box): Box[] =>
-  [0.5, 0.2, 0.8].flatMap((fx) =>
-    [0.5, 0.2, 0.8].map((fy) => ({ x: b.x + b.w * fx - 0.5, y: b.y + b.h * fy - 0.5, w: 1, h: 1 })),
+  [0.5, 0.2, 0.8].flatMap((fx) => [0.5, 0.3, 0.7].map((fy) => spot(b.x + b.w * fx, b.y + b.h * fy)));
+
+/** The same along a line, close enough that one of them falls between two bars it passes. */
+const spotsAlong = (l: LineNode): Box[] =>
+  [0.5, 0.05, 0.95, 0.15, 0.25, 0.35, 0.65, 0.75, 0.85].map((t) =>
+    spot(l.x1 + (l.x2 - l.x1) * t, l.y1 + (l.y2 - l.y1) * t),
   );
 
-/** What a node over a zone paints and in which colour: a text, a value line, a target mark. */
-function inked(n: SceneNode): { box: Box; color: string; set: (c: string) => void } | undefined {
-  if (n.kind === "text" && n.text) return { box: tightBox(n), color: n.color, set: (c) => (n.color = c) };
-  if (n.kind !== "line" || !/^(target|value-line)-\d+$/.test(n.name ?? "")) return undefined;
+/** What a node over a zone paints and in which colour: a text, a value line, a target mark, a growth or difference arrow. */
+function inked(n: SceneNode): { box: Box; spots: () => Box[]; color: string; set: (c: string) => void } | undefined {
+  if (n.kind === "text" && n.text) {
+    const box = tightBox(n);
+    return { box, spots: () => spotsIn(box), color: n.color, set: (c) => (n.color = c) };
+  }
+  if (n.kind === "arrowhead" && /^(cagr|diff)-head$/.test(n.name ?? "")) {
+    const box = { x: n.x - n.size / 2, y: n.y - n.size / 2, w: n.size, h: n.size };
+    return { box, spots: () => spotsIn(box), color: n.fill, set: (c) => (n.fill = c) };
+  }
+  if (n.kind !== "line" || !/^((target|value-line)-\d+|(cagr|diff)-line|diff-level(-to)?)$/.test(n.name ?? ""))
+    return undefined;
   const box = { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) };
-  return { box, color: n.stroke, set: (c) => (n.stroke = c) };
+  return { box, spots: () => spotsAlong(n), color: n.stroke, set: (c) => (n.stroke = c) };
 }
 
 /**
- * The text, the value lines and the target marks over a band or a quadrant, and the captions in the style's `negative` red, in an
+ * The text, the value lines, the arrows and the target marks over a band or a quadrant, and the captions in the style's `negative` red, in an
  * ink that reads there. Each was drawn in a colour picked for the slide: white point names on a dark slide were lost on a pale
  * band, and the red "R² = ..." on a grey one. What stands on a bar or another mark keeps the ink that was picked for the mark, and
  * so does everything that reads. A word half on a band takes an ink that reads on both halves.
@@ -51,7 +65,7 @@ export function inkOverZones(nodes: readonly SceneNode[], style: ChartStyle): vo
     const under = zones.filter((z) => z.at < at && overlaps(ink.box, z.rect));
     if (!under.length && ink.color !== style.negative) return;
     const grounds = new Set<string>();
-    for (const spot of spotsIn(ink.box)) {
+    for (const spot of ink.spots()) {
       const zone = under.filter((z) => overlaps(spot, z.rect)).pop();
       const ground = zone ? flatOver(zone.rect.fill, style.background) : canvas;
       if (!grounds.has(ground) && !marked(spot, zone?.at ?? -1, at)) grounds.add(ground);

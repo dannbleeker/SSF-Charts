@@ -33,7 +33,7 @@ import { adoptKeptSize, dropTarget, followTarget, paneStillHolds, sameChart } fr
 import { state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
 import { lastLoad, oneSelectedChart, paneFingerprint, tagName } from "./selection-load";
-import { CHART_SETTINGS_GONE, inPlaceNote, note } from "./status";
+import { appendToNote, CHART_SETTINGS_GONE, inPlaceNote, note } from "./status";
 import { inWriteTurn } from "./write-turn";
 
 /**
@@ -161,7 +161,7 @@ async function readAfterAThrow(
         { found: landed, shapes: drew },
       ),
       seen.oldThere
-        ? t("The picture is still on the slide under it.")
+        ? t("The picture is still on the slide under it. Delete the new shapes, then try again.")
         : t("Press Undo (Ctrl+Z) to bring the picture back, then check the slide."),
     );
     note(said.join(" "), "err");
@@ -449,7 +449,8 @@ export function explodeSentences(next: LeftOfAChart): string[] {
  */
 function exploded(text: string, next: LeftOfAChart, status: "ok" | "err" = "ok"): void {
   const said = explodeSentences(next);
-  note(said.length ? [t(text), ...said].join(" ") : text, said.length ? "err" : status);
+  note(text, status);
+  if (said.length) appendToNote(said.join(" "), "err");
 }
 
 /**

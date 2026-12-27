@@ -228,7 +228,6 @@ it("a cascade's dropped number is set smaller, or loses its share, and is never 
     )[0];
   for (const width of [360, 300]) expect(box(width).text).toMatch(/^1\.211 mio\. kr\. \(26,2\s%\)$/);
   expect(box(300).fontSize).toBeLessThan(box(480).fontSize);
-  expect(box(130).text).not.toMatch(/\(.*…/);
 });
 
 it("a name printed with its scenario gets the room for it", () => {
@@ -240,5 +239,145 @@ it("a name printed with its scenario gets the room for it", () => {
     const names = texts(draw({ kind, data: { categories: ["a", "b", "c"], series } }), /^series-label/);
     expect(names.map((n) => n.text)).toContain("Omsætning (FC)");
     for (const n of names) expect(n.fontSize, kind).toBe(10);
+  }
+});
+
+it("a cascade of many narrow stages prints every stage's number whole", () => {
+  const values = Array.from({ length: 12 }, (_, i) => Math.round(120000 * 0.8 ** i));
+  const nodes = draw({
+    kind: "cascade",
+    data: { categories: values.map((_, i) => `Stage ${i + 1}`), series: [{ name: "N", values }] },
+    decorations: { segmentLabels: true, categoryAxis: true },
+  });
+  const said = texts(nodes, /^stage-label-/).map((n) => n.text);
+  for (const v of values)
+    expect(
+      said.some((x) => x.includes(v.toLocaleString("en-US"))),
+      String(v),
+    ).toBe(true);
+  expect(said.filter((x) => /\(.*…/.test(x))).toEqual([]);
+});
+
+it("a Mekko's empty column does not set the size of the other names, and a scenario gets its room", () => {
+  const nodes = draw({
+    kind: "mekko",
+    data: {
+      categories: ["North", "Zero", "South", "East"],
+      series: [
+        { name: "Revenue", scenario: "AC", values: [10, 0, 30, 5] },
+        { name: "Cost", scenario: "AC", values: [20, 0, 10, 15] },
+      ],
+    },
+    decorations: { seriesLabels: true, categoryAxis: true },
+  });
+  const sizes = texts(nodes, /^(category|series-label)-/).map((n) => n.fontSize);
+  expect(sizes.length).toBeGreaterThan(4);
+  expect(new Set(sizes)).toEqual(new Set([10]));
+});
+
+const combo = (columns: string, names: string[], o: object = {}) =>
+  draw({
+    kind: "combo",
+    combo: { columns },
+    data: {
+      categories: ["Q1", "Q2", "Q3", "Q4"],
+      series: [
+        ...names
+          .slice(0, -1)
+          .map((name, i) => ({ name, scenario: "AC", values: [30, 40, 20, 35].map((v) => v / (i + 1)) })),
+        { name: names[names.length - 1], scenario: "PL", type: "line", values: [70, 85, 52, 80] },
+      ],
+    },
+    decorations: { seriesLabels: true, segmentLabels: true },
+    ...o,
+  });
+
+it.each([
+  ["stacked", {}],
+  ["stacked", { secondaryAxis: true }],
+  ["clustered", {}],
+  ["mekko", {}],
+  ["area", {}],
+  ["waterfall", {}],
+])("the longest name beside a combo is its line's, and all are whole at the chart's size: %s %o", (columns, o) => {
+  const names = columns === "waterfall" ? ["Bridge", "Operating margin"] : ["Sales", "Cost", "Operating margin"];
+  const said = texts(combo(columns, names, o), /series-label/);
+  expect(said.map((n) => n.text)).toContain("Operating margin (PL)");
+  expect(new Set(said.map((n) => n.fontSize))).toEqual(new Set([10]));
+});
+
+it("a line's name beside a waterfall stands clear of the last bar", () => {
+  const nodes = combo("waterfall", ["Bridge", "Operating margin"]);
+  const [name] = texts(nodes, /^combo-series-label/);
+  for (const bar of rects(nodes, /^bar-/)) expect(overlaps(tightBox(name), bar), bar.name).toBe(false);
+});
+
+it("a cascade's lost numbers keep their unit", () => {
+  const nodes = draw({
+    kind: "cascade",
+    width: 420,
+    numberFormat: { decimals: 0, locale: "da-DK", suffix: " mio. kr." },
+    data: {
+      categories: ["Leads", "Qualified", "Proposal", "Negotiation", "Won", "Retained"],
+      series: [{ name: "v", values: [12345, 8421, 5210, 3180, 2290, 1610] }],
+    },
+    decorations: { segmentLabels: true },
+  });
+  const said = texts(nodes, /^drop-value-/).map((n) => n.text);
+  expect(said.length).toBeGreaterThan(2);
+  expect(said.filter((x) => !x.includes("mio. kr."))).toEqual([]);
+});
+
+it("the arrows read over a pale band on a dark slide", () => {
+  const band = "#e8f0e4";
+  const nodes = draw({
+    kind: "stacked",
+    style: dark,
+    data: {
+      categories: ["A", "B", "C", "D"],
+      series: [{ name: "a", values: [100, 110, 120, 150] }],
+    },
+    decorations: {
+      cagr: { from: 0, to: 3 },
+      difference: { from: 0, to: 3 },
+      bands: [{ axis: "y", from: 0, to: 1000, color: band }],
+    },
+  });
+  const inks = nodes.flatMap((n) =>
+    n.kind === "line" && /^(cagr-line|diff-line|diff-level.*)$/.test(n.name ?? "")
+      ? [n.stroke]
+      : n.kind === "arrowhead" && /^diff-head$/.test(n.name ?? "")
+        ? [n.fill]
+        : [],
+  );
+  expect(inks.length).toBe(4);
+  for (const ink of inks) expect(contrastRatio(ink, band), ink).toBeGreaterThanOrEqual(2);
+});
+
+it("a segment's number leaves the dotted level of the difference arrow when one point of air is all there is", () => {
+  const nodes = draw({
+    kind: "stacked",
+    title: "Decorations",
+    data: {
+      categories: ["2022", "2023", "2024", "2025"],
+      series: [
+        { name: "Enterprise", values: [34, 40, 47, 56] },
+        { name: "SMB", values: [22, 26, 31, 35] },
+        { name: "Consumer", values: [18, 17, 19, 22] },
+      ],
+    },
+    decorations: {
+      totals: true,
+      segmentLabels: true,
+      seriesLabels: true,
+      difference: { from: 0, to: 3 },
+      cagr: { from: 0, to: 3 },
+    },
+  });
+  const level = nodes.find((n) => n.name === "diff-level");
+  if (level?.kind !== "line") throw new Error("no level");
+  for (const t of texts(nodes, /^label-/)) {
+    const b = tightBox(t);
+    expect(level.y1 > b.y && level.y1 < b.y + b.h, t.text).toBe(false);
   }
 });

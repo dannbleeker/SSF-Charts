@@ -460,7 +460,8 @@ export const EN = {
     "Explode did not finish: only 1 of the rebuilt chart's {shapes} shapes is on the slide.",
   "Explode did not finish: only {found} of the rebuilt chart's {shapes} shapes are on the slide.":
     "Explode did not finish: only {found} of the rebuilt chart's {shapes} shapes are on the slide.",
-  "The picture is still on the slide under it.": "The picture is still on the slide under it.",
+  "The picture is still on the slide under it. Delete the new shapes, then try again.":
+    "The picture is still on the slide under it. Delete the new shapes, then try again.",
   "Press Undo (Ctrl+Z) to bring the picture back, then check the slide.":
     "Press Undo (Ctrl+Z) to bring the picture back, then check the slide.",
   "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.":

@@ -1028,8 +1028,9 @@ export function formatDayRange(from: number, to: number): string {
     !Number.isNaN(new Date(from * DAY_MS).getTime()) &&
     !Number.isNaN(new Date(to * DAY_MS).getTime()) &&
     year(from) !== year(to);
-  // Two digits, unless the ends are in different centuries: "99" for 9999 reads as 1999.
-  const cut = crossesYears && Math.floor(year(from) / 100) === Math.floor(year(to) / 100) ? 2 : 0;
+  // Two digits only within 1900 to 1999 or 2000 to 2099: "99" for 9999 or 1599 reads as 1999.
+  const century = Math.floor(year(from) / 100);
+  const cut = (century === 19 || century === 20) && century === Math.floor(year(to) / 100) ? 2 : 0;
   const yy = (v: number) => ` ${String(year(v)).slice(cut)}`;
   const a = day(from);
   const b = day(to);
@@ -1062,16 +1063,18 @@ export function weekStarts(minDay: number, maxDay: number): number[] {
  * The first tick is aligned DOWN to a multiple of the step within its year, so
  * quarters land on Jan/Apr/Jul/Oct and years on January whatever month the data
  * happens to start in — which is what the filter it replaces did, and why a
- * quarterly span renders byte-identically.
+ * quarterly span renders byte-identically. A step of several years lands on multiples of it: 2000, 2010.
  */
 export function monthStarts(minDay: number, maxDay: number, stepMonths = 1): number[] {
   const step = Math.max(1, Math.round(stepMonths));
   const start = new Date(minDay * DAY_MS);
-  let y = start.getUTCFullYear();
+  const stepYears = Math.max(1, Math.round(step / 12));
+  let y = Math.floor(start.getUTCFullYear() / stepYears) * stepYears;
   let m = Math.floor(start.getUTCMonth() / step) * step;
   const out: number[] = [];
   for (let guard = 0; guard < 240; guard++) {
-    const day = Date.UTC(y, m, 1) / DAY_MS;
+    // Not `Date.UTC`, which takes the years 0 to 99 for 1900 to 1999.
+    const day = new Date(0).setUTCFullYear(y, m, 1) / DAY_MS;
     if (day > maxDay) break;
     if (day >= minDay) out.push(day);
     m += step;

@@ -60,3 +60,20 @@ describe("the value labels of a sideways line chart", () => {
     }
   });
 });
+
+/** Both arms of the line go right from a low point, through a number beside it. */
+it("a sideways line's number at a low point stands left of it", () => {
+  const { nodes } = buildChart({
+    kind: "line",
+    horizontal: true,
+    width: 480,
+    height: 240,
+    data: { categories: ["North", "Centre", "South"], series: [{ name: "Score", values: [5, 2, 5] }] },
+  } as unknown as ChartConfig);
+  const side = (c: number) => {
+    const ink = inkOf(nodes.find((n) => n.name === `label-0-${c}`) as TextNode);
+    const mark = nodes.find((n) => n.name === `marker-0-${c}`) as RectNode;
+    return ink.x1 <= mark.x ? "left" : "right";
+  };
+  expect([0, 1, 2].map(side)).toEqual(["right", "left", "right"]);
+});

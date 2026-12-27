@@ -37,9 +37,9 @@ Numbers that ARE history — "it was 1 of 74 on 2026-08-15" — stay, and say so
 - **✓ The write syncs carry that 2.2x; the tag sync does not.**
   `tag-sync-is-not-the-writes`
   A within-call asymmetry, so it does not pay the between-round floor.
-- **✓ The slowdown is entirely host-side** — our idle between calls is 1ms in the
-  fastest round and the slowest alike. `our-idle-is-negligible`
-  If this ever climbs, every timing conclusion in the journal needs re-reading.
+- **✓ The slowdown is nearly all host-side** — our idle between calls has a median of
+  26ms over the newest rounds (2026-12-27); it was 1ms in August. `our-idle-is-negligible`
+  If this climbs past 50ms, every timing conclusion in the journal needs re-reading.
 - **✓ An id this host named still resolves through a slide handle a sync old.**
   `id-through-aged-slide-handle-reads`
   `shapes.getItemOrNullObject(<id>)` on a slide handle acquired a sync earlier

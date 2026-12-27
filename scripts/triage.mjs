@@ -805,7 +805,7 @@ export function stakedWithoutATime(prediction, logs, buildOf) {
 function reportPredictions(logs, load = readFileSync) {
   let ledger;
   try {
-    ledger = JSON.parse(load("rounds/predictions.json", "utf8"));
+    ledger = parseOneLine(load("rounds/predictions.json", "utf8"));
   } catch {
     return; // no ledger, nothing to say
   }

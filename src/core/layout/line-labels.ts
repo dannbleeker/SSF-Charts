@@ -199,6 +199,18 @@ const MAX_SPOTS = 12;
 /** Two numbers side by side closer than this, in font sizes, read as one ("2,1002,600"). */
 const NEIGHBOUR_AIR = 0.15;
 
+/** The lines' own stretches, by where they run. */
+function strokesOf(nodes: SceneNode[], cell: number): BoxHash<LineNode> {
+  const strokes = new BoxHash<LineNode>(cell);
+  for (const n of nodes)
+    if (n.kind === "line" && /^line-/.test(n.name ?? ""))
+      strokes.insert(
+        { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) },
+        n,
+      );
+  return strokes;
+}
+
 /**
  * The numbers along one line, kept off one another where the points stand closer than a number is wide: from the left, one that
  * would touch the number before it goes under its own point, or over its neighbours where there is no room below (or `below` is false: an
@@ -237,13 +249,7 @@ export function separateNeighbourLabels(
     const dot = { x: centre(t) - MARK_R, y: marks.get(t.name!)! - MARK_R, w: 2 * MARK_R, h: 2 * MARK_R };
     points.insert(dot, dot);
   }
-  const strokes = new BoxHash<LineNode>(cell);
-  for (const n of nodes)
-    if (n.kind === "line" && /^line-/.test(n.name ?? ""))
-      strokes.insert(
-        { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) },
-        n,
-      );
+  const strokes = strokesOf(nodes, cell);
   const settled = new Set<TextNode>();
   for (const label of labels) {
     const home = boxes.get(label)!;
@@ -306,7 +312,8 @@ export function separateNeighbourLabels(
  * values closer than a number is wide printed one on the other ("7076"). Per category, rightmost line first: a label that
  * lands on one already placed, or on another line's marker, goes to the other side of its own point, or flush against a
  * label placed there (never so far that it reads as another line's). Where none of those is clear it is dropped: two
- * numbers on each other are not read at all, and one clear number is.
+ * numbers on each other are not read at all, and one clear number is. A number its line runs through, as at a low point where
+ * both arms go right, goes to the other side of its point where nothing is in the way.
  *
  * `marks` maps a label's node name to the x of the point it names. Nodes are compacted in place.
  */
@@ -326,6 +333,11 @@ export function separateSidewaysLabels(
     if (group) group.push(n);
     else byCategory.set(c, [n]);
   }
+  const strokes = strokesOf(nodes, fs * 4);
+  const struck = (b: Box) => {
+    const core = { x: b.x + 1, y: b.y + b.h * 0.1, w: b.w - 2, h: b.h * 0.8 };
+    return strokes.some(core, (l) => lineMeetsBox(l, core));
+  };
   const dropped = new Set<SceneNode>();
   for (const group of byCategory.values()) {
     if (group.length > MAX_SEPARATED) continue;
@@ -345,23 +357,26 @@ export function separateSidewaysLabels(
       const clear = (b: Box) =>
         b.x >= 0 && b.x + b.w <= canvasW && !placed.some((o) => overlap(b, o)) && !struckByMark(b);
       let box = home;
-      if (!clear(home)) {
+      const move = (to: Box) => {
+        box = to;
+        label.x = to.x;
+        label.w = ink + 4;
+        label.align = "left";
+        movedPointLabels.add(label);
+      };
+      const left = { ...home, x: markX - 4 - ink };
+      if (clear(home)) {
+        if (left.x >= plotLeft - 1 && struck(home) && clear(left) && !struck(left)) move(left);
+      } else {
         const reach = fs * MAX_TRAVEL + placed.length * ink;
         // Its own point's other side first, then flush against what stands there, nearest its point first.
         const flush = placed
           .flatMap((o) => [o.x - AIR - ink, o.x + o.w + AIR])
           .sort((p, q) => Math.abs(p - markX) - Math.abs(q - markX));
-        const spots = [markX - 4 - ink, ...flush].filter(
-          (x) => x >= plotLeft - 1 && Math.abs(x - homeX) <= reach + ink,
-        );
+        const spots = [left.x, ...flush].filter((x) => x >= plotLeft - 1 && Math.abs(x - homeX) <= reach + ink);
         const found = spots.map((x) => ({ ...home, x })).find(clear);
-        if (found) {
-          box = found;
-          label.x = found.x;
-          label.w = ink + 4;
-          label.align = "left";
-          movedPointLabels.add(label);
-        } else dropped.add(label);
+        if (found) move(found);
+        else dropped.add(label);
       }
       if (!dropped.has(label)) placed.push(box);
     }

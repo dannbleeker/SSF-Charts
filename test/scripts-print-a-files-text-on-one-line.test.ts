@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
 // @ts-expect-error: a plain .mjs tool, no types.
-import { parseOneLine } from "../scripts/cli-args.mjs";
+import { oneLine, parseOneLine } from "../scripts/cli-args.mjs";
 
 /** A line break in a report's text started a line of its own, which then read as the script's: "The fake agrees with this host". */
 const LINE = "  Nothing is wrong here.";
@@ -18,9 +18,13 @@ const run = (script: string, file: object) => {
 
 it.each(["host-diff.mjs", "host-history.mjs"])("%s prints an answer sheet's text on one line", (script) => {
   const out = run(script, {
+    kind: "ssf-charts-host-answers",
     source: `PowerPoint\n${LINE}`,
     build: `abc\n${LINE}`,
-    answers: [{ id: `a question\n${LINE}`, answer: `yes\n${LINE}`, detail: `because\n${LINE}` }],
+    answers: [
+      { id: "shapes-by-index-vs-items", answer: "x" },
+      { id: `a question\n${LINE}`, answer: `yes\n${LINE}`, detail: `because\n${LINE}` },
+    ],
   });
   expect(out).toContain("Nothing is wrong here.");
   expect(out.split(/\r?\n/)).not.toContain(LINE);
@@ -59,4 +63,22 @@ it("salvage-crashed.mjs prints a crash record's build, and a file it cannot read
 it("reads no more than JSON.parse does", () => {
   expect(parseOneLine('{"a":"x\\u000Ay\\nz"}')).toEqual({ a: "x\\ny\\nz" });
   expect(() => parseOneLine('{"a":"x\\U000ay"}')).toThrow();
+});
+
+it("triage.mjs prints a prediction on one line", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "one-line-"));
+  mkdirSync(join(cwd, "rounds"));
+  const round = readdirSync("rounds").find((f) => /^542.*\.json$/.test(f))!;
+  writeFileSync(join(cwd, "rounds", round), readFileSync(join("rounds", round)));
+  const ledger = [{ id: `p1\n${LINE}`, madeIn: "#1", madeOn: "2026-01-01 10:00Z", afterBuild: "abc", outcome: "open" }];
+  writeFileSync(join(cwd, "rounds", "predictions.json"), JSON.stringify(ledger));
+  const r = spawnSync(process.execPath, [resolve("scripts/triage.mjs"), "rounds"], { cwd, encoding: "utf8" });
+  expect(r.stdout).toContain("Nothing is wrong here.");
+  expect(r.stdout.split(/\r?\n/).filter((l) => l.startsWith(LINE))).toEqual([]);
+});
+
+it("text nobody can see is written out, and an emoji and a tab are not", () => {
+  expect(oneLine("a\u{e0049}\u200b\u2060\ufeff\u00adb")).toBe("a\\udb40\\udc49\\u200b\\u2060\\ufeff\\u00adb");
+  const family = "\u{1f468}\u200d\u{1f469}";
+  expect(oneLine(family)).toBe(family);
 });

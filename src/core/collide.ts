@@ -1333,9 +1333,12 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
     const seg = bar && box.y >= bar.y && box.y + box.h <= bar.y + bar.h ? bar : undefined;
     const line = lines.find((l) => l.y1 > box.y && l.y1 < box.y + box.h && l.x1 < box.x + box.w && l.x2 > box.x);
     if (!line) continue;
-    const over = line.y1 - 2 - (box.y + box.h);
-    const under = line.y1 + 2 - box.y;
-    const steps = own ? [over, under].sort((p, q) => Math.abs(p) - Math.abs(q)) : [over];
+    // Two points clear of the line, or one where a bar has no room for two.
+    const steps = [2, 1].flatMap((gap) => {
+      const over = line.y1 - gap - (box.y + box.h);
+      const under = line.y1 + gap - box.y;
+      return own ? [over, under].sort((p, q) => Math.abs(p) - Math.abs(q)) : [over];
+    });
     const dy = steps.find((step) => {
       const moved = { ...box, y: box.y + step };
       if (seg ? moved.y < seg.y || moved.y + moved.h > seg.y + seg.h : moved.y < 0) return false;

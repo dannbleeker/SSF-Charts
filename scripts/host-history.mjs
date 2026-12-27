@@ -19,8 +19,8 @@
  *
  * Every run also scores each round against the committed sheet (the last table it prints).
  *
- * Rounds are not in the repo — they are uploads. Keep them somewhere and pass a
- * glob. Exit 0 always: this reports, it does not gate.
+ * The rounds are in the repo's `rounds/`: pass a glob. A file that answers none of the
+ * probe's questions is refused with exit 2; else the exit is 0: this reports, it does not gate.
  *
  * ORDERED BY THE ROUND'S OWN TIMESTAMP, never by the order the shell listed the
  * files. This tool's entire output is directional — "settled" counts from the
@@ -38,7 +38,7 @@
  * tool was written to stop `UNSTABLE_ANSWERS` suffering by hand.
  */
 import { readFileSync } from "fs";
-import { FAKE_BASELINE, answersOf, diffAnswers, sheetOf } from "./host-baseline.mjs";
+import { FAKE_BASELINE, answersAny, answersOf, diffAnswers, sheetOf } from "./host-baseline.mjs";
 import { isMain } from "./is-main.mjs";
 import { parseOneLine, readArgs, readInput } from "./cli-args.mjs";
 
@@ -130,7 +130,7 @@ function main(argv) {
   });
   const rounds = files.map((f) => readInput(f, readRound)).sort(byRoundTime);
   // An old round without a sheet is one line in a long list; nothing but those is no input at all.
-  if (!rounds.some((r) => Object.keys(r.answers).length)) {
+  if (!rounds.some((r) => answersAny(r.answers))) {
     console.error(`no round's answers in ${files.join(", ")}`);
     process.exit(2);
   }

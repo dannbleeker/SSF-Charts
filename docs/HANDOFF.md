@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 100 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778 and #779; this page came on #731). Round 101, a bug hunt and security review, comes on `claude/hunt-101`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 101 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779 and #780; this page came on #731). Round 102, a bug hunt and security review, comes on `claude/hunt-102`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -61,7 +61,8 @@ Rounds 53 to 100 and the refactor are on `main` (pull requests #729, #730, #733,
 - **Round 98:** 6 bugs, 2 low security findings (in the project's own scripts) and 9 nits, merged in #777. The most visible: a waterfall that opens on a loss showed its gains as negative percents.
 - **Round 99:** 8 bugs, 2 low security findings (in the project's own scripts) and 11 nits, merged in #778. The most visible: the lowest values of a scatter with a colour scale could not be seen on the slide.
 - **Round 100:** 9 bugs, 1 low security finding (in the project's own scripts) and 6 nits, merged in #779. The most visible: agenda slides hung off a deck that is not 16:9.
-- **Round 101:** 5 bugs, 1 low security finding (in the project's own scripts) and 13 nits, on `claude/hunt-101`. The most visible: a chart put over a full slide was reported as "Done.".
+- **Round 101:** 5 bugs, 1 low security finding (in the project's own scripts) and 13 nits, merged in #780. The most visible: a chart put over a full slide was reported as "Done.".
+- **Round 102:** 12 bugs, 3 low security findings (in scripts) and 13 nits, on `claude/hunt-102`. The most visible: every name beside a combo was set at 5 pt when its line had the longest one.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

@@ -40,7 +40,7 @@ it("a dash before a number is a minus", () => {
     expect(tile(delta).arrow, delta).toEqual(minus.arrow);
     expect(tile(delta).text.color, delta).toBe(minus.text.color);
   }
-  for (const delta of ["↑ 3 %", "▴ 3 %", "＋3", "$+3", "DKK +3m", "kr. +3", "+12% vs LY"])
+  for (const delta of ["↑ 3 %", "▴ 3 %", "＋3", "$+3", "DKK +3m", "kr. +3", "+12% vs LY", "+0:45 h"])
     expect(tile(delta).arrow, delta).toEqual(tile("+3").arrow);
   for (const delta of [
     "-",

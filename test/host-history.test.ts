@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a plain .mjs tool with no types.
 import { history, byRoundTime } from "../scripts/host-history.mjs";
+// @ts-expect-error — a plain .mjs tool with no types.
+import { answersAny, FAKE_BASELINE } from "../scripts/host-baseline.mjs";
 
 /**
  * The arithmetic behind `UNSTABLE_ANSWERS` and the fixture-swap decision.
@@ -100,4 +102,9 @@ describe("rounds are ordered by their own timestamp, not by argv", () => {
     const a = [r("real · 2026-08-11 09:00Z"), r("?"), r("older · 2026-08-11 08:00Z")];
     expect([...a].sort(byRoundTime).map((x) => x.build.split(" ")[0])).toEqual(["older", "real", "?"]);
   });
+});
+
+it("a JSON file of something else is no answer sheet", () => {
+  expect(answersAny({ name: "ssf-charts", version: "0.7.0" })).toBe(false);
+  expect(answersAny(FAKE_BASELINE)).toBe(true);
 });

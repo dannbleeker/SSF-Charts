@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
+import { formatDayRange, monthStarts } from "../src/core/format";
 import type { ChartConfig } from "../src/core/types";
 
 const gantt = (series: [string, (number | null)[]][], workdays = false) =>
@@ -44,4 +45,14 @@ it("a plan with an open end (9999) has its years along the whole axis, and says 
   const texts = nodes.flatMap((n) => (n.kind === "text" ? [n.text] : []));
   expect(texts).toContain("1 Jun 2025–31 Dec 9999");
   expect(texts.filter((t) => /^[2-9]\d{3}$/.test(t)).length).toBeGreaterThan(3);
+});
+
+it("a timeline of centuries has round years, in the first century too", () => {
+  const day = (y: number, m = 0) => new Date(0).setUTCFullYear(y, m, 1) / 86400000;
+  const years = (from: number, to: number, step: number) =>
+    monthStarts(day(from), day(to), step * 12).map((d) => new Date(d * 86400000).getUTCFullYear());
+  expect(years(2001, 2031, 10)).toEqual([2010, 2020, 2030]);
+  expect(years(50, 300, 50)).toEqual([50, 100, 150, 200, 250, 300]);
+  expect(formatDayRange(day(1500), day(1599))).toBe("1 Jan 1500–1 Jan 1599");
+  expect(formatDayRange(day(2025), day(2026))).toBe("1 Jan 25–1 Jan 26");
 });

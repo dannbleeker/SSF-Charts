@@ -14,6 +14,7 @@ import {
   endLabelNode,
   fitPlot,
   horizontalLegendFits,
+  printedSeriesName,
   roomForEnds,
   sidewaysLegendX,
   titleHeight,
@@ -144,7 +145,7 @@ function mekkoFrame(
   const decorFull = { ...decor, totals: true };
   let frame = H
     ? computeFrameHorizontal(cfg, style, { ...decorFull, totals: true })
-    : computeFrame(cfg, style, decorFull, decor.seriesLabels ? data.series.map((s) => s.name) : []).frame;
+    : computeFrame(cfg, style, decorFull, decor.seriesLabels ? data.series.map(printedSeriesName) : []).frame;
   // The x the legend reservation was computed for, captured before the gutter
   // widening below moves `frame.x`.
   const legendX = sidewaysLegendX(cfg, style, frame.x);
@@ -383,7 +384,7 @@ function categoryNameNodes(
   // the width, the same for every row, and a name wider than it is CUT to it
   // below, not shrunk to: one long name took every row's name to 6pt.
   const gutter = Math.max(1, frame.x - 4);
-  const overflows = (f: number) => catLabels.some((l, c) => textWidth(l, f) > catRoom(c));
+  const overflows = (f: number) => catLabels.some((l, c) => widths[c] > 0 && textWidth(l, f) > catRoom(c));
   while (!H && catFs > 6 && overflows(catFs)) catFs -= 0.5;
   for (let c = 0; c < n; c++) {
     if (H) {

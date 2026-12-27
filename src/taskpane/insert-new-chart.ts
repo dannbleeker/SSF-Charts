@@ -533,8 +533,8 @@ function insertHeadline(
  * THE FIRST THREE ARE TOLD TOGETHER, NOT THE FIRST THAT MATCHES. This returned the first sentence that matched, so a chart that
  * was both unsaved and loose said only that the pane could not re-open it, and its own advice ("insert it again") gave the user
  * a second copy beside the loose shapes of the first; and a rasterizer's "X will be missing" went unsaid beside any of them.
- * Each is a fact the user acts on, so each is said, in the order they matter, in one note. The placement is not: it is good
- * news, and only said when there is nothing else.
+ * Each is a fact the user acts on, so each is said, in the order they matter, in one note. That a chart
+ * covers what was there is such a fact; where else it went is only said when there is nothing else.
  */
 function ownInsertOutcome(
   inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>,
@@ -548,7 +548,13 @@ function ownInsertOutcome(
   const counted = { ...left, ...(lost ? { lost } : {}) };
   const head = insertHeadline(inserted, lost, looseAsCounted(counted), !!left.looseUngrouped);
   const facts = [head?.text, ...(head?.saysLoose ? [] : looseSaid(counted)), warn].filter(Boolean);
-  if (facts.length) return { text: facts.join(" "), status: "err" };
+  const over =
+    at.moved !== "cascade"
+      ? undefined
+      : at.shrunk
+        ? "Scaled to stay on the slide, and placed over what is there — drag or resize it as you like."
+        : "No free room on the slide, so the chart was placed over what is there. Drag it where you want it.";
+  if (facts.length) return { text: [...facts, ...(over ? [t(over)] : [])].join(" "), status: "err" };
   // Say where it went as well as whether it was scaled. A chart that appears
   // BESIDE the last one rather than under it is the one placement outcome a
   // user has no reason to expect, and silence about it reads as the add-in
@@ -560,13 +566,7 @@ function ownInsertOutcome(
         : "Placed beside what is on the slide — drag or resize it as you like.",
       status: "ok",
     };
-  if (at.moved === "cascade")
-    return {
-      text: at.shrunk
-        ? "Scaled to stay on the slide, and placed over what is there — drag or resize it as you like."
-        : "No free room on the slide, so the chart was placed over what is there. Drag it where you want it.",
-      status: "ok",
-    };
+  if (over) return { text: over, status: "ok" };
   if (at.shrunk)
     return { text: "Scaled to fit the space left on the slide — drag or resize it as you like.", status: "ok" };
   return undefined;

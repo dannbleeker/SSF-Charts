@@ -466,6 +466,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
   const { cfg, style, plan, H, rowPitch, pointFs, names } = ov;
   const { anchors, nodes } = ov.result;
   const fs = style.fontSize;
+  const shown = printedSeriesName(s);
   // The combo line's own series label, with the gutter fit `seriesLabelNodes`
   // now does for the column one — this is the same node under a different
   // name, and it overflowed the same way.
@@ -514,7 +515,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
   // no position for it, so no size for it either.
   const nameFs = H ? bandFontSize(fs, Math.max(0, rowPitch - pointFs * 1.4), 1.05) : fs;
   let lf = nameFs;
-  while (lf > MIN_LABEL_FS && textWidth(s.name, lf) > lw) lf = Math.max(MIN_LABEL_FS, lf - 0.5);
+  while (lf > MIN_LABEL_FS && textWidth(shown, lf) > lw) lf = Math.max(MIN_LABEL_FS, lf - 0.5);
   let nameY = H
     ? horizontalNameY(end.y, nameFs, cfg.height, rowPitch)
     : uprightNameY(end.y, fs, cfg.height, titleInkBottom(cfg, style));
@@ -539,7 +540,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
    * collected".
    */
   const extra: GutterName = {
-    name: printedSeriesName(s),
+    name: shown,
     color,
     y: end.y,
     nodeName: `combo-series-label-${li}`,
@@ -565,7 +566,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
       y,
       w: lw,
       h: nameFs * 1.4,
-      text: clipToWidth(s.name, f, lw),
+      text: clipToWidth(shown, f, lw),
       fontSize: f,
       color: style.text,
       align: H ? "center" : "left",
@@ -584,7 +585,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
    */
   if (!H && nameY != null) {
     const natural = nameY;
-    const stands = (from: number, to: number) => names.slot(natural, end.y, li, s.name, from, to, lx, lw);
+    const stands = (from: number, to: number) => names.slot(natural, end.y, li, shown, from, to, lx, lw);
     nameY = stands(lf, lf)?.y ?? null;
     if (nameY == null)
       ov.homeless.push(() => {
@@ -622,7 +623,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
    * once.
    */
   const nameBox = { x: lx, y: nameY ?? 0, w: lw, h: nameFs * 1.4 };
-  if (nameFs > 0 && nameY != null && !legendNamesItAndSomethingIsInTheWay(nodes, s.name, nameBox)) emitName(nameY, lf);
+  if (nameFs > 0 && nameY != null && !legendNamesItAndSomethingIsInTheWay(nodes, shown, nameBox)) emitName(nameY, lf);
 }
 
 /** Draws line (or marker series) `li` over the base chart: its segments, markers, point labels and name. */

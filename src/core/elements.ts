@@ -218,7 +218,7 @@ const RISE = new RegExp(`^${MONEY}[+＋]\\s{0,3}${MONEY}[.,]?\\d`, "u");
 function directionOf(delta: string): "up" | "down" | "flat" {
   const text = delta.trim();
   // "+0,0 % vs 2025" is no change, whatever its sign: the first number is the change.
-  const first = /\d[\d.,]*/.exec(text);
+  const first = /\d[\d.,:]*/.exec(text);
   if (first && !/[1-9]/.test(first[0])) return "flat";
   if (/^[▼▾↓]/.test(text) || FALL.test(text)) return "down";
   return /^[▲▴↑]/.test(text) || RISE.test(text) ? "up" : "flat";

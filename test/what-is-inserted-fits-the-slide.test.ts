@@ -85,6 +85,19 @@ it.each([
   30000,
 );
 
+it("a tall table pulled up onto a shape says so", () => {
+  const title = { left: 0, top: 0, width: 960, height: 150 };
+  const at = placeChart(
+    [title],
+    { width: 480, height: 424 },
+    ORIGIN,
+    { left: 120, top: 160 },
+    { width: 960, height: 540 },
+    { fullSize: true },
+  );
+  expect(at).toMatchObject({ top: 98, moved: "cascade" });
+});
+
 it("an agenda's list stands under the title's rule on a very low slide too", () => {
   for (const [width, height] of [
     [288, 216],

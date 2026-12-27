@@ -295,7 +295,8 @@ describe("r1-6: a sideways line chart keeps the label of the point at the edge, 
 
   // CONTROLS
   it("control: a label with room on the right stays where it was, to the right of its point", () => {
-    const scene = buildChart(sideways([12, 18]));
+    // Close values: the line runs almost straight down, clear of both labels.
+    const scene = buildChart(sideways([17.5, 18]));
     for (const n of nodesOf(scene, "label-0-").filter((x): x is TextNode => x.kind === "text")) {
       const marker = nodesOf(scene, n.name!.replace("label", "marker"))[0] as RectNode;
       expect(n.align, n.name).toBe("left");
