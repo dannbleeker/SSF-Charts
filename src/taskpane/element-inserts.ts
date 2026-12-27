@@ -30,8 +30,8 @@ import { appendToNote, note } from "./status";
 /** Where an element starts on a slide before anything on it moves it (they're compact shapes). */
 const ELEMENT_ORIGIN = { left: 120, top: 160 };
 
-/** What a tall table keeps clear above and below it on the slide. */
-const TABLE_MARGIN = 18;
+/** What a table or a process flow keeps clear of the slide's edges where it can. */
+const SLIDE_MARGIN = 18;
 
 /**
  * Whether an element's scene would draw an empty frame: no nodes at all, or text nodes that are all
@@ -75,8 +75,11 @@ export function wireElementInserts(guard: Guard): void {
     ["kpi-insert", kpiScene, "KPI tile"],
     [
       "table-insert",
-      (maxHeight?: number) =>
-        buildTableScene(tableCells(), 480, { totalRow: ($("table-total") as HTMLInputElement).checked, maxHeight }),
+      (room: { width: number; height: number }) =>
+        buildTableScene(tableCells(), Math.min(480, room.width), {
+          totalRow: ($("table-total") as HTMLInputElement).checked,
+          maxHeight: room.height,
+        }),
       "table",
     ],
   ] as const) {
@@ -92,8 +95,9 @@ export function wireElementInserts(guard: Guard): void {
           note("Nothing inserted — the table has more cells than a slide can hold. Use fewer rows or columns.", "err");
           return;
         }
-        const slideHeight = table ? (await slideSize()).height : Infinity;
-        const built = scene(slideHeight - 2 * TABLE_MARGIN);
+        // The two that can be larger than a slide are built to it: a portrait slide is narrower than their 480 points.
+        const slide = table || id === "flow-insert" ? await slideSize() : { width: Infinity, height: Infinity };
+        const built = scene({ width: slide.width - 2 * SLIDE_MARGIN, height: slide.height - 2 * SLIDE_MARGIN });
         // Counted before the insert: the box can be edited while it runs.
         const flowLeftOut = id === "flow-insert" ? flowStepsLeftOut() : 0;
         const cellsCut = table ? tableCellsCut(built) : 0;
@@ -140,11 +144,14 @@ export function wireElementInserts(guard: Guard): void {
           fill: false,
           fullSize: true,
         });
-        // A table that would hang off the foot of the slide goes up as far as the margin.
-        const top = Math.min(at.top, Math.max(TABLE_MARGIN, slideHeight - TABLE_MARGIN - built.height));
+        // One that would hang off the slide goes up or left: to the margin, or past it where only that keeps it on the slide.
+        const onSlide = (start: number, size: number, slideSide: number) =>
+          Math.min(start, Math.max(0, Math.min(SLIDE_MARGIN, slideSide - size), slideSide - SLIDE_MARGIN - size));
+        const top = onSlide(at.top, built.height, slide.height);
+        const left = onSlide(at.left, built.width, slide.width);
         const inserted = await insertSceneIntoSlide(
           built,
-          { left: at.left, top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },
+          { left, top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },
           phaseNote,
         );
         // AFTER the insert, like every other warning here: the insert's first
@@ -155,15 +162,15 @@ export function wireElementInserts(guard: Guard): void {
         // ON TOP OF WHAT IS THERE is said, because "Done." over an element that landed on a chart reads as a placement that worked.
         // Only when the slide was read: a host that would not describe it gets the cascade for want of anything better, and "no free
         // room" would be a claim about a slide nobody saw.
-        const tooTall = top + built.height > slideHeight;
+        const tooTall = built.height > slide.height;
         const over =
-          occupied?.length && at.moved === "cascade" && !tooTall
+          occupied?.length && at.moved === "cascade"
             ? noRoomSentence(what === FLOW_BOX ? "process flow" : what)
             : undefined;
         // What the draw left, in the words every flow uses; an element has no settings, so none of those are said of it.
         const pictureRefused = takePictureRefused();
-        const left = inserted ?? takeUnnamedInsertLeft();
-        const leftSaid = [...insertLeftSentences(left, pictureRefused), ...looseSaid(left)];
+        const leftOver = inserted ?? takeUnnamedInsertLeft();
+        const leftSaid = [...insertLeftSentences(leftOver, pictureRefused), ...looseSaid(leftOver)];
         // The rescue's warning says a picture went in: only when one did.
         // Steps past the cap are not drawn, and a green "Done." over a shorter flow than was typed would hide that.
         const cutSaid = flowLeftOut

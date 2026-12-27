@@ -207,6 +207,19 @@ export interface KpiTileOptions {
   goodIsUp?: boolean;
 }
 
+/** Which way a change goes, by its first mark. An en or em dash is a minus where a number follows. */
+function directionOf(delta: string): "up" | "down" | "flat" {
+  if (/^\s*(?:[-−▼]|[–—]\s?\S{0,3}\d)/.test(delta)) return "down";
+  return /^\s*[+▲]/.test(delta) ? "up" : "flat";
+}
+
+/** The largest bold size from `from` down to about `floor` at which `text` fits `room`. */
+function boldFit(text: string, room: number, from: number, floor: number, step: number): number {
+  let fs = from;
+  while (fs > floor && textWidth(text, fs, true) > room) fs -= step;
+  return fs;
+}
+
 /**
  * KPI / number tile: big number + delta arrow + caption — the dashboard
  * scorecard element. The delta arrow and text take semantic colors
@@ -219,23 +232,14 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
   // and only the render step fell over — which is why it needs fixing once here
   // rather than at the one call that happened to be strict.
   const delta = opts.delta == null || opts.delta === "" ? undefined : String(opts.delta);
-  const dir =
-    opts.direction ??
-    (delta
-      ? /^\s*(?:[-−▼]|[–—]\s?\S{0,3}\d)/.test(delta)
-        ? "down"
-        : /^\s*[+▲]/.test(delta)
-          ? "up"
-          : "flat"
-      : undefined);
+  const dir = opts.direction ?? (delta ? directionOf(delta) : undefined);
   const goodIsUp = opts.goodIsUp ?? true;
   const deltaColor = dir === "flat" || dir == null ? S.mutedText : (dir === "up") === goodIsUp ? "#0ca30c" : "#d03b3b";
 
   const pad = 10;
   const labelFs = 10;
   // Shrink the big number to fit the tile width.
-  let valueFs = Math.min(26, height * 0.34);
-  while (valueFs > 11 && textWidth(opts.value, valueFs, true) > width - pad * 2) valueFs -= 1;
+  const valueFs = boldFit(opts.value, width - pad * 2, Math.min(26, height * 0.34), 11, 1);
 
   const nodes: SceneNode[] = [
     {
@@ -307,8 +311,7 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
     }
     // Strip a leading arrow glyph — the arrowhead node already shows it.
     const text = delta.replace(/^\s*[▲▼]\s*/, "");
-    let deltaFs = labelFs;
-    while (deltaFs > 8 && textWidth(text, deltaFs, true) > width - dx - pad) deltaFs -= 0.5;
+    const deltaFs = boldFit(text, width - dx - pad, labelFs, 8, 0.5);
     nodes.push({
       kind: "text",
       x: dx,

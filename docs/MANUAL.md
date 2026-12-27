@@ -1092,16 +1092,16 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 - **Process flow** — chevron step bar with a highlighted step. It holds at most 12 steps (past that
   the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out.
 - **KPI tile** — big number + delta arrow + caption; the arrow takes
-  semantic colours from the delta's sign, and **↓ good** flips them for
+  semantic colours from the delta's sign (`+`, `-` or a dash before the number), and **↓ good** flips them for
   metrics where falling is better (costs, churn).
 - **Table from datasheet** — rule-based table (lines top/header/bottom only,
   never side borders, a gap every 5 rows, optional bold **Total row**).
   Cells accept effect tokens: `[hb:0.75]` mini harvey ball, `[up]` `[down]`
   `[flat]` trend arrows, `[good]` `[bad]` semantic colours. A formula
   (`=SUM(B2:B3)`) and a waterfall's computed total (`e`) print as the number the
-  chart shows, not as typed; every other cell prints exactly as typed. The table is 480 pt wide: a cell its
+  chart shows, not as typed; every other cell prints exactly as typed. The table is 480 pt wide, or as wide as a narrower slide allows (so is a process flow): a cell its
   column is too narrow for is cut short, and the note after Insert counts those. A table of so many columns that
-  none could be read is not inserted. A table of many rows is drawn smaller until it fits the slide, down to 6 pt text (on a slide 7.5 inches high, 36 rows under the header);
+  none could be read is not inserted. A table of many rows is drawn smaller until it fits the slide, down to 6 pt text (on a slide 7.5 inches high, 39 rows under the header);
   a longer one runs off the slide and the note says so.
 - An element with nothing to show is not inserted: an empty process-flow box, a KPI tile with
   no label, value or delta (spaces count as empty), or a table whose every cell is blank gets
