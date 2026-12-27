@@ -1,6 +1,7 @@
 import type { SceneNode } from "../scene";
 import { tightBox } from "../collide";
 import type { Box } from "../labels";
+import { lineMeetsBox } from "./line-labels";
 
 /** A circle on the chart: a bubble, or one of the size key's reference rings. */
 export interface KeyCircle {
@@ -50,16 +51,6 @@ function segmentDepth(c: KeyCircle, s: KeyObstacles["segments"][number]): number
 /** Whether a box meets a box. */
 const boxesMeet = (a: Box, b: Box): boolean => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
-/** Whether any of 16 points along a segment lies in a box: a number a trendline runs through. */
-function segmentInBox(s: KeyObstacles["segments"][number], b: Box): boolean {
-  for (let k = 0; k <= 16; k++) {
-    const x = s.x1 + ((s.x2 - s.x1) * k) / 16;
-    const y = s.y1 + ((s.y2 - s.y1) * k) / 16;
-    if (x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h) return true;
-  }
-  return false;
-}
-
 /**
  * How much of the chart's own ink a key drawn here would lie over, in points of
  * depth summed over everything it touches: 0 when it is clear of all of it.
@@ -76,7 +67,7 @@ export function keyOverlap(key: KeyFootprint, ob: KeyObstacles): number {
   }
   for (const n of key.numbers) {
     for (const c of ob.circles) add(rectDepth(c, n));
-    for (const s of ob.segments) if (segmentInBox(s, n)) sum += 1;
+    for (const s of ob.segments) if (lineMeetsBox(s, n)) sum += 1;
     for (const b of ob.boxes) if (boxesMeet(n, b)) sum += 1;
   }
   return sum;

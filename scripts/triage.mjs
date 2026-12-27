@@ -82,7 +82,13 @@ import {
 // was added to the two that are pinned and not to this one. A prediction reading
 // that answer would have judged a question "put and answered" when the harness
 // never asked it.
-import { NEVER_ASKED as NOT_ASKED_ANSWERS, RENAMED_ANSWERS, UNINFORMATIVE_ANSWERS } from "./host-baseline.mjs";
+import {
+  NEVER_ASKED as NOT_ASKED_ANSWERS,
+  RENAMED_ANSWERS,
+  UNINFORMATIVE_ANSWERS,
+  rowsOf,
+  samplesOf,
+} from "./host-baseline.mjs";
 
 /**
  * An archived answer in today's words.
@@ -2881,8 +2887,8 @@ export function dormancyCause(message, source) {
 export function passPositionBias(logs, minN = MIN_RATE_N, minDelta = 5) {
   const per = new Map();
   for (const log of logs ?? []) {
-    for (const row of log?.hostAnswers?.answers ?? []) {
-      for (const s of (row?.samples ?? []).filter(Boolean)) {
+    for (const row of rowsOf(log?.hostAnswers?.answers)) {
+      for (const s of samplesOf(row)) {
         // Today's word, so an old capture's `all` and today's `not-a-short-read`
         // are ONE answer here and not two rows with opposite shifts.
         const answer = inTodaysWords(row.id, s.answer);

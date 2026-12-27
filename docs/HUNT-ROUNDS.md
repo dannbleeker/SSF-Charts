@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783 and #784.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784 and #785.
 
 ## Rules
 
@@ -72,3 +72,4 @@ How many issues each review round found, counted the same way every time. Source
 | 103 | 6 | 2 low | 9 | 62 | 0 | Three bugs were numbers of a sideways line or combo, struck by a line or by one another. The security items are in scripts: both are the rest of what round 102 fixed. |
 | 104 | 8 | 1 low | 10 | 51 | 0 | Seven bugs were drawings where text and marks met, or a weak grey. The security item is in scripts, and came with round 103's own fix. |
 | 105 | 5 | 1 low | 7 | 44 | 0 | Five small drawing bugs, four of them older than round 104. The security item (a slow drawing) and one bug came with round 104's own fixes. |
+| 106 | 5 | 0 | 9 | 44 | 0 | Five small bugs: four came with round 105's own fixes, and one is an older sentence in Same scale that left the combos out without a word. |

@@ -25,7 +25,14 @@ import {
   trendStats,
 } from "../format";
 import { placeLabels, type Box, type LabelRequest, type PlacedLabel } from "../labels";
-import { nodeObstacles, pickKeyCorner, type KeyCircle, type KeyFootprint, type KeyObstacles } from "./scatter-key";
+import {
+  keyOverlap,
+  nodeObstacles,
+  pickKeyCorner,
+  type KeyCircle,
+  type KeyFootprint,
+  type KeyObstacles,
+} from "./scatter-key";
 import { lineMeetsBox } from "./line-labels";
 import { spreadAlongAxis } from "../spread";
 import { PALETTE, paletteColor } from "../style";
@@ -1639,8 +1646,8 @@ function markerPlacement(
  * with least under it (`pickKeyCorner`). Point labels are placed afterwards and
  * keep clear of the key (`boxes`); what that costs them is `settledSizeKey`'s
  * question. `legendRight` is how far the ink of the legends over the plot reaches (see
- * `groupLegendNodes` and `colorLegendNodes`). `pinned` keeps the usual corner whatever is under it;
- * `moved` says whether another one was taken.
+ * `groupLegendNodes` and `colorLegendNodes`). `corner` names the one to take
+ * whatever is under it, 0 for the usual one; `picked` says which was taken, and `corners` lists them by what is under them.
  */
 function sizeLegendNodes(
   cfg: ChartConfig,
@@ -1650,19 +1657,20 @@ function sizeLegendNodes(
   frame: ScatterFrame,
   legendRight: number,
   obstacles: KeyObstacles,
-  pinned = false,
+  corner?: number,
 ): SizeKey {
   const { plot, chromeTop, mTop } = frame;
   const { maxSize, maxR } = bubbles;
   const fs = style.fontSize;
   const nodes: SceneNode[] = [];
   const boxes: Box[] = [];
+  const none: SizeKey = { nodes: [], boxes: [], picked: 0, corners: [] };
   // A `Size` row that is entirely zero has nothing to key: `maxSize` is floored
   // to a tiny epsilon so the ratios stay finite, so the two reference circles
   // came out different sizes and BOTH were labelled "0.00", over a plot where
   // every bubble sits at the 2.5pt floor. A legend that contradicts itself and
   // the marks it explains is worse than none.
-  if (cfg.kind !== "bubble" || !pts.some((p) => Math.abs(p.size ?? 0) > 0)) return { nodes, boxes, moved: false };
+  if (cfg.kind !== "bubble" || !pts.some((p) => Math.abs(p.size ?? 0) > 0)) return none;
   // The `Size` row is its own metric too — see the color legend above for why
   // `suffix`/`forceSign` are left behind. This key read "600 €m" / "300 €m"
   // for a headcount, and "+600" / "+300" under `forceSign`.
@@ -1714,7 +1722,7 @@ function sizeLegendNodes(
   // circles do not fit between the plot's own top and bottom, the key is
   // dropped, exactly as the width bound above drops it.
   if (maxR * 1.1 + legendShift + refMaxR > plot.h) sizeLegendFits = false;
-  if (!sizeLegendFits) return { nodes, boxes, moved: false };
+  if (!sizeLegendFits) return none;
   const top = Math.sqrt(refMax / maxSize) * maxR;
   const shiftLeft = Math.max(0, clearOf(plot.x) + refMaxR + fs * 1.35 - fs * 0.36 - (plot.y + maxR * 1.1));
   const rings = (right: boolean, bottom: boolean) =>
@@ -1748,7 +1756,9 @@ function sizeLegendNodes(
       return { x: k.cx - w / 2, y: k.cy - top - fs * 1.35, w, h: fs * 1.2 };
     }),
   });
-  const pick = pinned ? 0 : pickKeyCorner(keys.map(foot), obstacles);
+  const feet = keys.map(foot);
+  const pick = corner ?? pickKeyCorner(feet, obstacles);
+  if (!keys[pick]) return none;
   keys[pick].forEach((k, i) => {
     const { cx, cy, r, v } = k;
     nodes.push({
@@ -1792,14 +1802,16 @@ function sizeLegendNodes(
       });
     boxes.push({ x: cx - r, y: cy - r - fs * 1.4, w: r * 2, h: r * 2 + fs * 1.4 });
   });
-  return { nodes, boxes, moved: pick !== 0 };
+  const under = feet.map((f) => keyOverlap(f, obstacles));
+  return { nodes, boxes, picked: pick, corners: under.map((_, i) => i).sort((a, b) => under[a] - under[b]) };
 }
 
-/** The bubble size key as drawn: its nodes, the boxes labels keep off, and whether it left its usual corner. */
+/** The bubble size key as drawn: its nodes, the boxes labels keep off, its corner, and all corners, the clearest first. */
 interface SizeKey {
   nodes: SceneNode[];
   boxes: Box[];
-  moved: boolean;
+  picked: number;
+  corners: number[];
 }
 
 /**
@@ -1809,11 +1821,46 @@ interface SizeKey {
  * it. The name is the data and the key is chrome, so the key moves only where as
  * many points are still named (`labelsWith` counts them for a given key).
  */
-function settledSizeKey(keyAt: (pinned: boolean) => SizeKey, labelsWith: (key: SizeKey) => number): SizeKey {
-  const key = keyAt(false);
-  if (!key.moved) return key;
-  const usual = keyAt(true);
+function settledSizeKey(keyAt: (corner?: number) => SizeKey, labelsWith: (key: SizeKey) => number): SizeKey {
+  const key = keyAt();
+  if (key.picked === 0) return key;
+  const usual = keyAt(0);
   return labelsWith(key) < labelsWith(usual) ? usual : key;
+}
+
+/**
+ * The size key, the quadrants' names and the points' labels, each clear of the others. A quadrant's name goes to a corner of its
+ * zone the labels and the key leave free; where there is none, a point's label keeps off it. Where the key's numbers still stand
+ * on a name, the key goes to its other corners, the clearest first, and is left out where every one has a name in it: the name
+ * was typed.
+ */
+function settleKeyAndNames(
+  first: SizeKey,
+  keyIn: (corner: number) => SizeKey,
+  labelsAround: (key: SizeKey, offNames?: boolean) => TextNode[],
+  quadrants: readonly SceneNode[],
+  marks: Box[],
+): { key: SizeKey; labels: TextNode[] } {
+  const names = quadrants.filter((n): n is TextNode => n.kind === "text");
+  const homes = names.map(({ align, valign, y }) => ({ align, valign, y }));
+  const onName = (boxes: Box[]) => names.map(tightBox).some((name) => boxes.some((b) => overlaps(b, name)));
+  const numbersOf = (key: SizeKey) => key.nodes.filter((n) => n.kind === "text").map(tightBox);
+  const labelsWith = (drawn: SizeKey): TextNode[] => {
+    names.forEach((n, i) => Object.assign(n, homes[i]));
+    // A smaller ring's number hangs level with the tallest one's, above the ring's own box.
+    const key = { ...drawn, boxes: [...drawn.boxes, ...numbersOf(drawn)] };
+    const labels = labelsAround(key);
+    const texts = [...key.boxes, ...labels.map(tightBox)];
+    if (!onName(texts)) return labels;
+    settleQuadrantNames(quadrants, marks, texts);
+    return labelsAround(key, true);
+  };
+  const none: SizeKey = { nodes: [], boxes: [], picked: 0, corners: [] };
+  for (const key of [first, ...first.corners.filter((c) => c !== first.picked).map(keyIn), none]) {
+    const labels = labelsWith(key);
+    if (!onName(numbersOf(key))) return { key, labels };
+  }
+  return { key: none, labels: labelsWith(none) };
 }
 
 /** One reference ring of the size key, and the value it stands for. */
@@ -2125,8 +2172,8 @@ function settleTrendStats(nodes: SceneNode[], marks: readonly Box[], plot: PlotR
   };
   // Both ways, nearest first: the box already picks a side from the trend's slope, so neither direction is the wrong one.
   // Clamped into the plot, because a statistic outside the plot labels nothing.
-  const spots = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]
-    .map((k) => from + k * fs * 1.3)
+  const spots = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10, 11, -11, 12, -12]
+    .map((k) => from + k * fs * 0.65)
     .filter((y, i) => i === 0 || (y >= plot.y && y + stat.h <= plot.y + plot.h));
   // Clear of everything, else of the texts and points (a line through it still reads), else of the texts. It stays where nothing is.
   const points = [...texts, ...marks];
@@ -2219,11 +2266,10 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
     (r, n) => (n.kind === "rect" || n.kind === "text" ? Math.max(r, n.x + n.w) : r),
     groupLegend.right,
   );
-  const sizeLegend = settledSizeKey(
-    (pinned) => sizeLegendNodes(cfg, style, pts, bubbles, frame, legendRight, keyObstacles, pinned),
-    (key) => labelsAround(key).length,
-  );
-  pushAll(nodes, sizeLegend.nodes);
+  const keyIn = (corner?: number) =>
+    sizeLegendNodes(cfg, style, pts, bubbles, frame, legendRight, keyObstacles, corner);
+  // Put in here, behind the marks, once its corner is settled with the names.
+  const keyIndex = nodes.length;
 
   // Both drawn BEHIND the markers, which is why they sit here and not later:
   // `nodes` is z-ordered and the push order is the paint order.
@@ -2243,26 +2289,14 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
 
   // Pushed one by one: a spread of a per-point array overflows the call stack on a large cloud.
   for (const n of marks.nodes) nodes.push(n);
-  const names = quadrants.filter((n): n is TextNode => n.kind === "text");
-  const onName = (boxes: Box[]) => names.map(tightBox).some((name) => boxes.some((b) => overlaps(b, name)));
-  const labelsWith = (drawn: SizeKey): TextNode[] => {
-    // A smaller ring's number hangs level with the tallest one's, above the ring's own box.
-    const numbers = drawn.nodes.filter((n) => n.kind === "text").map(tightBox);
-    const key = { ...drawn, boxes: [...drawn.boxes, ...numbers] };
-    const labels = labelsAround(key);
-    const texts = [...key.boxes, ...labels.map(tightBox)];
-    if (!onName(texts)) return labels;
-    // The quadrant's name goes to a corner the points' names and the size key leave free; where there is none, the point's
-    // name keeps off it.
-    settleQuadrantNames(quadrants, marks.boxes, texts);
-    return labelsAround(key, true);
-  };
-  let labels = labelsWith(sizeLegend);
-  // Where the size key's numbers still stand on a quadrant's name, the key gives way: the name was typed.
-  if (onName(sizeLegend.nodes.filter((n) => n.kind === "text").map(tightBox))) {
-    nodes.splice(nodes.indexOf(sizeLegend.nodes[0]), sizeLegend.nodes.length);
-    labels = labelsWith({ nodes: [], boxes: [], moved: false });
-  }
+  const { key, labels } = settleKeyAndNames(
+    settledSizeKey(keyIn, (k) => labelsAround(k).length),
+    keyIn,
+    labelsAround,
+    quadrants,
+    marks.boxes,
+  );
+  key.nodes.forEach((n, i) => nodes.splice(keyIndex + i, 0, n));
   for (const n of labels) nodes.push(n);
   settleTrendStats(nodes, marks.boxes, plot, fs);
 

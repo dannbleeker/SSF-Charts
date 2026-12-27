@@ -46,6 +46,15 @@ describe("host-history", () => {
     expect(h[0].latest).toBe("unreadable");
   });
 
+  it("counts no word for a question that was never put", async () => {
+    // @ts-expect-error — plain .mjs tool, no types.
+    const { NEVER_ASKED } = await import("../scripts/host-baseline.mjs");
+    for (const word of NEVER_ASKED as Set<string>) {
+      const [h] = history([round({ q: "yes" }), round({ q: "yes" }), round({ q: word })]);
+      expect([h.distinct, h.latest], word).toEqual([["yes"], "yes"]);
+    }
+  });
+
   it("reports a question no round could put as asked zero times, not as settled", () => {
     const h = history([round({ q: "no-scratch-slide" }), round({ q: "no-scratch-slide" })]);
     expect(h[0]).toMatchObject({ asked: 0, distinct: [], streak: 0 });

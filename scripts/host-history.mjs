@@ -38,7 +38,7 @@
  * tool was written to stop `UNSTABLE_ANSWERS` suffering by hand.
  */
 import { readFileSync } from "fs";
-import { FAKE_BASELINE, answersAny, answersOf, diffAnswers, sheetOf } from "./host-baseline.mjs";
+import { FAKE_BASELINE, NEVER_ASKED, answersAny, answersOf, diffAnswers, sheetOf } from "./host-baseline.mjs";
 import { isMain } from "./is-main.mjs";
 import { parseOneLine, readArgs, readInput } from "./cli-args.mjs";
 
@@ -105,7 +105,7 @@ export function byRoundTime(a, b) {
  * nothing about the host, and letting `no-scratch-slide` break a streak would
  * report every question as unstable on a bad night.
  */
-export function history(rounds, neverAsked = new Set(["no-scratch-slide", "no-scratch-shape", "not-asked"])) {
+export function history(rounds, neverAsked = NEVER_ASKED) {
   const ids = [...new Set(rounds.flatMap((r) => Object.keys(r.answers)))].sort();
   return ids.map((id) => {
     const seq = rounds.map((r) => r.answers[id] ?? "—");

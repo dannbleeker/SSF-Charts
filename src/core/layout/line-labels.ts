@@ -454,7 +454,8 @@ function stepBesideBar(label: TextNode, here: ColumnRow, plot: Box, ink: string)
  * That number slides along its segment, to the left of the mark or else to its right, to the first place that is inside the
  * segment and clear of every mark and every line number of its category. Where neither side has room (a three-digit number in a
  * narrow column) it moves up or down inside its segment to the nearest place clear of the marks, the line's stretches through
- * the column and the line's numbers. A segment with no such place keeps it.
+ * the column and the line's numbers. A segment with no such place keeps it, except in a sideways waterfall, where a number wider
+ * than its bar goes beside it, inside `plot` and in `ink`: `stepBesideBar`.
  * Upright the line's number hangs above its mark and sideways it stands to the right, so the left is the free side in both.
  */
 export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean, plot: Box, ink: string): void {
@@ -500,7 +501,8 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       overlap(b, { x: m.x - MARK_GAP, y: m.y - MARK_GAP, w: m.w + 2 * MARK_GAP, h: m.h + 2 * MARK_GAP });
     const struck = here.marks.filter((m) => near(home, m));
     if (!struck.length && !here.lines.some((l) => lineMeetsBox(l, home))) continue;
-    if (sideways && (home.x < seg.x || home.x + home.w > seg.x + seg.w)) {
+    // Only a waterfall has air beside its bars: in the other kinds the next segment, or its number, is there.
+    if (sideways && here.bars.length && (home.x < seg.x || home.x + home.w > seg.x + seg.w)) {
       stepBesideBar(label, here, plot, ink);
       continue;
     }

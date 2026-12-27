@@ -624,6 +624,10 @@ export const EN = {
     "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
   "Skipped 1 chart it could not read — {which}.": "Skipped 1 chart it could not read — {which}.",
   "Skipped {n} charts it could not read — {which}.": "Skipped {n} charts it could not read — {which}.",
+  "1 chart keeps its own scale: a combo, Pareto, violin or candlestick chart takes no part in Same scale.":
+    "1 chart keeps its own scale: a combo, Pareto, violin or candlestick chart takes no part in Same scale.",
+  "{n} charts keep their own scale: combo, Pareto, violin and candlestick charts take no part in Same scale.":
+    "{n} charts keep their own scale: combo, Pareto, violin and candlestick charts take no part in Same scale.",
   "Skipped 1 chart it could not draw — {which}.": "Skipped 1 chart it could not draw — {which}.",
   "Skipped {n} charts it could not draw — {which}.": "Skipped {n} charts it could not draw — {which}.",
   "an unreadable chart": "an unreadable chart",

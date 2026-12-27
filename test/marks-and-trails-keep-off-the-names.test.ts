@@ -3,7 +3,14 @@ import { buildChart } from "../src/core/chart";
 import { contrastRatio } from "../src/core/color";
 import { tightBox } from "../src/core/collide";
 import { lineMeetsBox } from "../src/core/layout/line-labels";
-import { textWidth, type LineNode, type RectNode, type SceneNode, type TextNode } from "../src/core/scene";
+import {
+  textWidth,
+  type EllipseNode,
+  type LineNode,
+  type RectNode,
+  type SceneNode,
+  type TextNode,
+} from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 
 const nodesOf = (cfg: unknown) => buildChart(cfg as ChartConfig).nodes;
@@ -180,6 +187,49 @@ describe("the size key of a bubble chart", () => {
     }
   });
 
+  it("leaves the trend's caption a place clear of the bubbles and its line", () => {
+    const nodes = nodesOf({
+      kind: "bubble",
+      width: 400,
+      height: 260,
+      title: "B",
+      data: {
+        categories: ["Alpha", "Bravo", "Core", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet"],
+        series: [
+          { name: "X", values: [12, 25, 40, 55, 62, 74, 30, 48, 18, 66] },
+          { name: "Y", values: [30, 55, 42, 70, 35, 60, 22, 50, 64, 45] },
+          { name: "Size", values: [10, 40, 90, 25, 55, 70, 15, 35, 60, 20] },
+          { name: "Color", values: [5, 20, 34, 12, 50, 8, 40, 25, 60, 1] },
+          { name: "Trend", values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) => 25 + v * 3.5) },
+        ],
+      },
+      decorations: { quadrants: { x: 50, y: 50, labels: ["Question marks", "Stars", "Dogs", "Cash cows"] } },
+    });
+    const [caption] = texts(nodes, /^trend-stats$/).map(tightBox);
+    const lines = nodes.filter((n): n is LineNode => n.kind === "line" && /^trend/.test(n.name ?? ""));
+    const marks = nodes
+      .filter((n): n is EllipseNode => n.kind === "ellipse" && /^point-/.test(n.name ?? ""))
+      .map((n) => ({ x: n.cx - n.rx, y: n.cy - n.ry, w: 2 * n.rx, h: 2 * n.ry }));
+    expect([lines.length > 0, marks.length]).toEqual([true, 10]);
+    expect(lines.some((l) => lineMeetsBox(l, caption))).toBe(false);
+    expect(marks.some((m) => meet(m, caption))).toBe(false);
+  });
+
+  it("stays where a quadrant's name can make room for it", () => {
+    const at = [
+      [53, 97, 22, 42, 55, 73, 85, 26, 16, 62, 63, 57],
+      [31, 75, 42, 5, 43, 49, 98, 86, 71, 94, 9, 28],
+      [50, 49, 94, 82, 66, 11, 12, 51, 79, 63, 47, 88],
+    ];
+    const quadrants = { x: 50, y: 47, labels: ["Question marks", "Stars", "Dogs", "Cash cows"] };
+    const color = { name: "Color", values: [5, 40, 23, 47, 23, 27, 35, 40, 12, 12, 20, 39] };
+    const nodes = bubble(300, 200, color, { quadrants }, at);
+    const names = texts(nodes, /^quadrant-label-/);
+    const key = texts(nodes, /^size-legend-label-/);
+    expect([names.length, key.length]).toEqual([4, 2]);
+    expect(key.filter((n) => names.some((q) => meet(tightBox(n), tightBox(q)))).map((n) => n.text)).toEqual([]);
+  });
+
   it("keeps its numbers off the quadrants' names, and gives way where there is no room for both", () => {
     const group = { name: "Group", values: Array.from({ length: 12 }, (_, i) => 1 + (i % 3)) };
     const quadrants = { x: 30, y: 70, labels: ["Question marks", "Stars", "Dogs", "Cash cows"] };
@@ -245,6 +295,86 @@ describe("the name of a sideways combo's line", () => {
     const [name] = texts(named("Average selling price per unit", [36, 41, 33, 47, 38, 40]), /^combo-series-label-/);
     expect(name.fontSize).toBeGreaterThanOrEqual(10);
     expect(textWidth(name.text, name.fontSize)).toBeLessThanOrEqual(name.w);
+  });
+
+  it("keeps off the numbers and the totals of a Mekko's rows", () => {
+    for (const [width, height, fontSize] of [
+      [480, 300, 12],
+      [640, 380, 12],
+      [640, 380, 18],
+    ]) {
+      const nodes = nodesOf({
+        kind: "combo",
+        horizontal: true,
+        width,
+        height,
+        secondaryAxis: true,
+        combo: { columns: "mekko" },
+        style: { fontSize },
+        data: {
+          categories: ["EMEA", "Americas", "APAC", "LatAm"],
+          series: [
+            { name: "Prod A", values: [30, 45, 20, 10] },
+            { name: "Prod B", values: [20, 25, 30, 12] },
+            { name: "Operating margin %", type: "line", values: [40, 42, 38, 44] },
+          ],
+        },
+        decorations: { seriesLabels: true, segmentLabels: true },
+      });
+      const [name] = texts(nodes, /^combo-series-label-/);
+      const others = texts(nodes, /^(total|label|combo-label|category)-/);
+      expect(others.length).toBeGreaterThan(8);
+      expect(name.fontSize).toBeGreaterThanOrEqual(6);
+      expect(others.filter((n) => meet(tightBox(n), tightBox(name))).map((n) => n.text)).toEqual([]);
+    }
+  });
+
+  it("keeps a Mekko's narrow number in its own segment", () => {
+    const nodes = nodesOf({
+      kind: "combo",
+      horizontal: true,
+      width: 200,
+      height: 150,
+      combo: { columns: "mekko" },
+      data: {
+        categories: ["Q0", "Category 1"],
+        series: [
+          { name: "Col Along name here", values: [4093, 4] },
+          { name: "Col Blong name here", values: [2843, 244] },
+          { name: "Cumulative trend line", type: "line", values: [143, 49] },
+        ],
+      },
+      decorations: { segmentLabels: true, totals: true, seriesLabels: true, valueAxis: true, categoryAxis: true },
+    });
+    const boxes = texts(nodes, /^label-\d-0$/).map(tightBox);
+    expect(boxes.length).toBe(2);
+    expect(meet(boxes[0], boxes[1])).toBe(false);
+  });
+
+  it("draws every line's name in the air under a waterfall's last bar, not over its edge", () => {
+    const nodes = nodesOf({
+      kind: "combo",
+      horizontal: true,
+      width: 320,
+      height: 420,
+      combo: { columns: "waterfall" },
+      waterfall: { totalIndices: [5] },
+      data: {
+        categories: [0, 1, 2, 3, 4, 5].map((i) => `Category ${i}`),
+        series: [
+          { name: "Col0", values: [9, 9, 49, -38, 123, -5] },
+          { name: "Col1", values: [9, 13, 406, 948, -273, 656] },
+          { name: "Share of total %", type: "line", values: [48, 16, 158, 14, 704, 1846] },
+          { name: "Cumulative trend line", type: "line", values: [773, 7, 955, 1800, 2, 189] },
+          { name: "Share of total %", type: "line", values: [19, 15, 142, 668, 129, 948] },
+        ],
+      },
+      decorations: { seriesLabels: true, valueAxis: true, categoryAxis: true, segmentLabels: false, totals: true },
+    });
+    const names = texts(nodes, /^combo-series-label-/);
+    const bars = rects(nodes, /^bar-/);
+    expect(names.length).toBe(3);
+    expect(names.filter((n) => bars.some((b) => meet(tightBox(n), b))).map((n) => n.text)).toEqual([]);
   });
 
   it("stands beside its line and not across it", () => {

@@ -25,6 +25,7 @@ import type { ComboPlan } from "./combo-base";
 import { lineNumberFormat } from "./combo-axis";
 import { lineMeetsBox, MAX_LABELS, MAX_SEPARATED } from "./line-labels";
 import {
+  NAME_FLOOR,
   stepAsideOfNames,
   horizontalNameY,
   legendNamesItAndSomethingIsInTheWay,
@@ -204,7 +205,7 @@ function comboLineScales(
 
 /**
  * Sideways, how big each point label may be given the OTHER SERIES' labels on
- * the same category row, on a chart with more lines than are moved apart. Zero means it is not drawn.
+ * the same category row, on a chart with more lines or labels than are moved apart. Zero means it is not drawn.
  *
  * `pointFs` bounds these by the row pitch, which is the right bound for one
  * label per row and no bound at all for ten. A horizontal combo with ten line
@@ -563,8 +564,8 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
     return;
   }
   if (!H && anchors.seriesLabelAnchors) ov.spareExtras.push(extra);
-  /** The name at `y`, drawn at size `f`. */
-  const emitName = (y: number, f: number) => {
+  /** The name at `y`, drawn at size `f`; false where another line's name leaves it no place there. */
+  const emitName = (y: number, f: number, onBars = false): boolean => {
     const nameNode: TextNode = {
       kind: "text",
       x: lx,
@@ -586,9 +587,11 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
       valign: "middle",
       name: `combo-series-label-${li}`,
     };
-    if (H && !stepAsideOfNames(nameNode, nodes, end.x, cfg, (rowPitch - pointFs * 1.4 - f * 1.25) / 2)) return;
+    if (H && !stepAsideOfNames(nameNode, nodes, end.x, cfg, (rowPitch - pointFs * 1.4 - f * 1.25) / 2, onBars))
+      return false;
     nodes.push(nameNode);
     if (!H) names.book(nameNode, end.y, li);
+    return true;
   };
   /**
    * UPRIGHT, WHERE THE NAME DRAWS ITSELF, IT STANDS WHERE NOTHING ELSE DOES.
@@ -637,7 +640,12 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
    * once.
    */
   const nameBox = { x: lx, y: nameY ?? 0, w: lw, h: nameFs * 1.4 };
-  if (nameFs > 0 && nameY != null && !legendNamesItAndSomethingIsInTheWay(nodes, shown, nameBox)) emitName(nameY, lf);
+  if (nameFs <= 0 || nameY == null || legendNamesItAndSomethingIsInTheWay(nodes, shown, nameBox)) return;
+  // Smaller where it has no place at its size, and over a bar's edge only where it has none at any.
+  const step = Math.max(1, lf / 24);
+  const least = plan.lines.length <= MAX_SEPARATED ? NAME_FLOOR : lf;
+  for (let f = lf; f === lf || f >= least; f -= step) if (emitName(nameY, f)) return;
+  emitName(nameY, lf, true);
 }
 
 /** Draws line (or marker series) `li` over the base chart: its segments, markers, point labels and name. */

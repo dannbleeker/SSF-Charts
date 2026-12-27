@@ -36,7 +36,7 @@
  * not a measurement.
  */
 import { readFileSync } from "fs";
-import { NEVER_ASKED, RENAMED_ANSWERS, UNINFORMATIVE_ANSWERS, sheetOf } from "./host-baseline.mjs";
+import { NEVER_ASKED, RENAMED_ANSWERS, UNINFORMATIVE_ANSWERS, rowsOf, samplesOf, sheetOf } from "./host-baseline.mjs";
 import { isMain } from "./is-main.mjs";
 import { parseOneLine, readArgs, readInput } from "./cli-args.mjs";
 
@@ -117,7 +117,7 @@ export function explainBy(samples, field = "regime", neverAsked = NEVER_ASKED, u
    * applies both tiers at its line 1211. The rule was right and one of its two
    * halves was missing here.
    */
-  const real = (samples ?? []).filter((s) => s && !neverAsked.has(s.answer) && !uninformative.has(s.answer));
+  const real = samplesOf({ samples }).filter((s) => !neverAsked.has(s.answer) && !uninformative.has(s.answer));
   const faces = [...new Set(real.map((s) => s.answer))];
   const byRegime = new Map();
   for (const s of real) {
@@ -246,9 +246,9 @@ export const COLLECTION_REFUSALS = new Set(["unreadable", "short-0", "not-listed
  */
 export function collectionTimeline(answers, neverAsked = NEVER_ASKED) {
   const events = [];
-  for (const a of answers ?? []) {
+  for (const a of rowsOf(answers)) {
     if (!COLLECTION_QUESTION.test(a.id)) continue;
-    for (const s of (a.samples ?? []).filter(Boolean)) {
+    for (const s of samplesOf(a)) {
       const verdict = neverAsked.has(s.answer)
         ? "never-put"
         : COLLECTION_REFUSALS.has(s.answer)
@@ -326,8 +326,8 @@ export const SATURATED_AT = 0.8;
 export function stampSpread(answers, field, neverAsked = NEVER_ASKED) {
   const tally = new Map();
   let total = 0;
-  for (const a of answers ?? []) {
-    for (const s of (a.samples ?? []).filter(Boolean)) {
+  for (const a of rowsOf(answers)) {
+    for (const s of samplesOf(a)) {
       if (neverAsked.has(s.answer)) continue;
       const v = s[field] ?? "unknown";
       tally.set(v, (tally.get(v) ?? 0) + 1);
@@ -348,10 +348,10 @@ export function stampSpread(answers, field, neverAsked = NEVER_ASKED) {
 export function neverPutByRegime(answers, neverAsked = NEVER_ASKED) {
   const tally = new Map();
   const ids = [];
-  for (const a of answers ?? []) {
+  for (const a of rowsOf(answers)) {
     if (!neverAsked.has(a.answer)) continue;
     ids.push(a.id);
-    for (const s of (a.samples ?? []).filter(Boolean)) {
+    for (const s of samplesOf(a)) {
       if (!neverAsked.has(s.answer)) continue;
       const regime = s.regime ?? "unknown";
       tally.set(regime, (tally.get(regime) ?? 0) + 1);

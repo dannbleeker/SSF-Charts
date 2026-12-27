@@ -182,7 +182,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   overlap?: number,                         // clustered: Excel bar overlap −100…100 (default 0 = edge to edge)
   valueAxisTitle?: string,                  // units label, e.g. "€m"
   segmentOrder?: "sheet"|"reverse"|"ascending"|"descending",
-  categorySort?: "ascending"|"descending",  // by column total; a pie/doughnut by its slices, the first series; a mekko by its widths, the positive cells (not waterfall/gantt)
+  categorySort?: "ascending"|"descending",  // by column total; a pie/doughnut by its slices, the first series; a mekko by its widths, the positive cells (stacked, clustered, 100%, mekko, pie, doughnut and butterfly only)
   secondaryAxis?: boolean,                  // combo: right-hand axis for line series
   labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges; the category in a name is its place as drawn, after any sort
   numberFormat?: { decimals?: number|"auto", suffix?: string,   // suffix: 60 characters at most, any other text 2,000; the rest is cut ("…")

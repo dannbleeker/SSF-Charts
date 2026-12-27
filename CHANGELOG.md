@@ -9,12 +9,13 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 105. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 106. Each was
 reproduced before it was touched and carries a test that fails without it;
-`docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
+`docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 106, names, keys and Same scale.** The name of a sideways combo's line keeps off the totals, the categories, the bars' numbers and the edge of a waterfall's last bar, smaller where it has no place at its size. A sideways Mekko combo keeps a narrow segment's number in its segment. A bubble chart's size key looks for a corner where the quadrants' names can make room before it is left out. A trend's caption finds more places clear of the bubbles and its line. Same scale says how many combo, Pareto, violin and candlestick charts keep their own scale, where it was silent. Tests: `test/marks-and-trails-keep-off-the-names.test.ts`, `test/bubble-size-key-corner.test.ts`, `test/same-scale-selection-with-one-value-axis-chart.test.ts`.
 - **Round 105, keys, names and narrow bars.** A bubble chart's size key keeps its numbers off the colour ramp's and off the quadrants' names, and is left out where there is no room for both it and a name. The number of a sideways waterfall's bar that is too narrow for it stands beside the bar, clear of a combo line's mark. The name of a sideways combo's line is as wide as it needs instead of shrunk and cut off, and stands beside its line. A sideways combo with more than 10,000 numbers shrinks them again. On the Excel page, Copy pressed while the selection is read no longer replaces the note. Tests: `test/marks-and-trails-keep-off-the-names.test.ts`, `test/excel-generate-overlapping-presses.test.ts`.
 - **Round 105, security.** A trajectory across a very large chart costs little more to draw than the chart without it. Test: `test/marks-and-trails-keep-off-the-names.test.ts`.
 - **Round 104, marks and trails off the names.** A scatter's trajectory runs beside the names of its points where there is room. A combo line's mark over a waterfall keeps off the bar's number. Two numbers in one row of a sideways line or combo always keep a gap ("2830" was two numbers) and are no longer printed small where they can stand on either side of their points. The names of a sideways combo's lines go to two rows where one is too short. A quadrant too low for its name is drawn without it. The grey of a total bar is seen on every grey slide. The Excel page no longer keeps the last run's note while the next one reads. Tests: `test/marks-and-trails-keep-off-the-names.test.ts`, `test/sideways-numbers-keep-air-and-size.test.ts`, `test/excel-generate-overlapping-presses.test.ts`, `test/excel-date-time-headers.test.ts`.

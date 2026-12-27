@@ -1467,10 +1467,10 @@ const PROBES: Probe[] = [
     // A binding is exactly the kind of thing this host does not forgive on the
     // slide afterwards — the same shape as `shape-add-held-slide-proxy` above.
     burnsTheSlide: true,
-    // No `resample` mark since 2026-08-12: the question is ANSWERED
+    // It had no `resample` mark from 2026-08-12 to 2026-08-29: the question was ANSWERED
     // (`commit-threw`, with its control arm landing the same batch without a
-    // binding seconds earlier), so it no longer needs the scarce-slide
-    // shortlist — that slot goes to a question still without an answer. The
+    // binding seconds earlier), so it did not need the scarce-slide
+    // shortlist — that slot went to a question still without an answer. The
     // reading is in `KNOWN_DIVERGENCES`; a round that contradicts it shows up
     // as a changed answer at the next fixture swap.
     question: "Can a binding made in a shape's CREATING sync still name that shape afterwards?",
@@ -1654,19 +1654,18 @@ const PROBES: Probe[] = [
       //
       // NO ROUTE FOUND, and the reason is worth more than a workaround.
       //
-      // This needs an id, because what it exists to check needs an id: all three
-      // production sites — `deleteShapesById`, `setShapeSelection` and the
-      // selection path — reach through an aged slide handle for
-      // `shapes.getItemOrNullObject(<id>)`. And an id for a fresh shape is
+      // This needs an id, because what it exists to check needs an id: the
+      // production site — `deleteShapesById` — reaches through an aged slide
+      // handle for `shapes.getItemOrNullObject(<id>)`. And an id for a fresh shape is
       // exactly what this host will not give. It will not name a shape in the
       // batch that created it (why `scratchShapes` takes a second sync at all),
       // and `shape-proxy-survives-one-sync` answers `unreadable` for reading the
       // proxy back a sync later. Both doors, closed.
       //
       // Reaching by `shapes.getItemAt(0)` instead was tried and REVERTED: it
-      // makes the question answerable and worthless. `getItemAt` appears nowhere
-      // in `src/` — every production site is `getItemOrNullObject(id)` — so a
-      // `yes` from the index route would say nothing about the three call sites
+      // makes the question answerable and worthless. `shapes.getItemAt` is nowhere
+      // in production code — a shape is reached with `getItemOrNullObject(id)` — so a
+      // `yes` from the index route would say nothing about the call site
       // this probe is named after. An answerable question about the wrong thing
       // is worse than an honest hole, and this file has paid for that lesson
       // before.

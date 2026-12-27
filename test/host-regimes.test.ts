@@ -389,6 +389,17 @@ describe("a stamp that cannot separate anything", () => {
 });
 
 describe("an answer sheet with an empty sample", () => {
+  it("is read without what is no list, no sample or no answer", () => {
+    for (const samples of ["abc", { a: 1 }, 5, [5, "x", true, { atMs: 1 }, { answer: 7 }]]) {
+      const answers = [{ id: "shapes-a", answer: "not-asked", samples }];
+      expect(explainBy(samples).faces).toEqual([]);
+      expect(collectionTimeline(answers).events).toEqual([]);
+      expect(neverPutByRegime(answers).byRegime).toEqual([]);
+      expect(stampSpread(answers, "regime").total).toBe(0);
+    }
+    expect(collectionTimeline({ a: 1 }).events).toEqual([]);
+  });
+
   it("is read without it, wherever the samples are walked", () => {
     const answers = [
       { id: "shapes-a", answer: "yes", samples: [null, s("yes", 1, "healthy")] },

@@ -821,7 +821,9 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   controls. Gap width (0–500%) sets how wide the columns are — 0 makes them
   touch for a histogram look; overlap (−100…100) sets how much clustered bars
   within a category overlap or gap.
-- **Same scale** (deck-wide or selection) re-renders charts on a common axis.
+- **Same scale** (deck-wide or selection) re-renders charts on a common axis: stacked, clustered, line, area,
+  waterfall and box plot charts. Combo, Pareto, violin and candlestick charts have an axis but take no part, and the
+  note says how many kept their own scale.
   The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set, so a
   score chart pinned at 100 stays at 100 beside a chart whose data reach only 80; when a maximum you set
   is what decided the axis, the note names that chart and says to clear its **Axis scale** max to let the
@@ -1691,8 +1693,10 @@ numbers Excel stores:
 - **Lists you write by hand** — at most **256** entries each of value lines,
   callouts, bands, waterfall "of which" groups (and the indices in each group),
   waterfall total and spacer indices, and the pie's explode and breakout
-  indices; the rest are ignored. Label nudges: 10,000 of them, and one longer than 10,000 points is ignored. A chart that needs more than that is not a
+  indices; the rest are ignored. A chart that needs more than that is not a
   chart a slide can carry. They count toward the shapes-per-chart estimate below.
+- **Label nudges** (`labelOffsets`) — the first **10,000** entries are read. A distance that is not a
+  number, or is longer than 10,000 points, is ignored. They add no shapes.
 - **Shapes per chart** — a chart that would need more than **131,072**
   shapes on the slide is refused, before anything is drawn or deleted, with
   the line "This chart is too large to draw". The chart already on the slide

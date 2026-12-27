@@ -1180,6 +1180,12 @@ export function answersOf(file) {
  */
 export const NEVER_ASKED = new Set(["no-scratch-slide", "no-scratch-shape", "no-named-slide", "not-asked"]);
 
+/** The rows of an answer sheet: a file from elsewhere can hold anything in their place. */
+export const rowsOf = (answers) => (Array.isArray(answers) ? answers.filter((a) => a && typeof a === "object") : []);
+
+/** The samples of one row that hold an answer. */
+export const samplesOf = (row) => rowsOf(row?.samples).filter((s) => typeof s.answer === "string");
+
 /**
  * Answers that mean the question WAS put and produced nothing to name.
  *

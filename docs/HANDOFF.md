@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 104 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782 and #783; this page came on #731). Round 105, a bug hunt and security review, comes on `claude/hunt-105`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 105 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783 and #784; this page came on #731). Round 106, a bug hunt and security review, comes on `claude/hunt-106`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -65,7 +65,8 @@ Rounds 53 to 104 and the refactor are on `main` (pull requests #729, #730, #733,
 - **Round 102:** 12 bugs, 3 low security findings (in scripts) and 13 nits, merged in #781. The most visible: every name beside a combo was set at 5 pt when its line had the longest one.
 - **Round 103:** 6 bugs, 2 low security findings (in scripts) and 9 nits, merged in #782. The most visible: a sideways line ran through its own numbers.
 - **Round 104:** 8 bugs, 1 low security finding (in scripts) and 10 nits, merged in #783. The most visible: a scatter's trajectory ran through the names of its own points.
-- **Round 105:** 5 bugs, 1 low security finding and 7 nits, on `claude/hunt-105`. The most visible: a bubble chart's size key printed over the colour ramp's numbers or a quadrant's name.
+- **Round 105:** 5 bugs, 1 low security finding and 7 nits, merged in #784. The most visible: a bubble chart's size key printed over the colour ramp's numbers or a quadrant's name.
+- **Round 106:** 5 bugs, no security finding and 9 nits, on `claude/hunt-106`. The most visible: a sideways combo's line name printed over the row totals, after round 105.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open
