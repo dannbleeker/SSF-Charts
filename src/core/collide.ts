@@ -8,7 +8,7 @@ import { MIN_LABEL_FS } from "./layout/frame";
  * Global label de-collision pass (a lightweight take on think-cell's
  * guaranteed non-overlapping labels): after layout + decorations, outside
  * labels (totals, difference/value-line labels, series labels) are
- * nudged upward until they clear every other label's tight bounding box.
+ * nudged upward (a point's number, or a difference caption, also downward) until they clear every other label's tight box.
  * Inside-segment and axis labels stay fixed — they own their space.
  */
 
@@ -269,7 +269,8 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
       }
       // Neither direction cleared: leave it where the layout put it. A label
       // moved and still colliding is strictly worse than one that never moved —
-      // it collides somewhere its author did not choose.
+      // it collides somewhere its author did not choose. A point's number that found a
+      // place only on its own mark is drawn a little smaller at home, or else takes it.
       if (!clear) {
         node.y = startY;
         if (onMark !== undefined && !smallerAtHome(node, settled)) node.y = onMark;

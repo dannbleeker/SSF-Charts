@@ -73,3 +73,35 @@ describe("Escape in the chart-type search", () => {
     expect(input().value).toBe("pie");
   });
 });
+
+describe("the chart-type search", () => {
+  it("finds a type by its other names, by what it draws, and with a word like chart after it", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const kinds = async (q: string) => {
+      await type(q);
+      return thumbs()
+        .filter((b) => b.style.display !== "none")
+        .map((b) => b.dataset.kind);
+    };
+    for (const [q, kind] of [
+      ["bar", "clustered"],
+      ["column", "stacked"],
+      ["Donut", "doughnut"],
+      ["box plot", "boxplot"],
+      ["heat map", "heatmap"],
+      ["bridge", "waterfall"],
+      ["pareto", "combo"],
+      ["gauge", "doughnut"],
+      ["marimekko", "mekko"],
+      ["spider", "radar"],
+      ["bullet graph", "clustered"],
+      ["pie chart", "pie"],
+      ["Scatter plot", "scatter"],
+    ])
+      expect(await kinds(q), q).toContain(kind);
+    expect(await kinds("pie chart")).toEqual(["pie"]);
+    expect(await kinds("zebra")).toEqual([]);
+    expect(await kinds("chart")).toHaveLength(thumbs().length);
+  });
+});

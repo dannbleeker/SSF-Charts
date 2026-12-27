@@ -433,3 +433,28 @@ it("a total bar's grey is seen on a grey slide, and a grey the chart names is ke
   expect(total({})).toContain("#898781");
   expect(total({ background: "#808080", neutral: "#7f7f7f" })).toContain("#7f7f7f");
 });
+
+it("on a mid-grey slide the lines that cross onto a band read on the slide and on the band", () => {
+  const data = {
+    categories: ["2022", "2023", "2024", "2025"],
+    series: [
+      { name: "A", values: [34, 40, 47, 56] },
+      { name: "B", values: [22, 26, 31, 35] },
+    ],
+  };
+  const grey = { background: "#808080", mutedText: "#1f1f1f", axis: "#333333", gridline: "#a6a6a6" };
+  for (const [text, color] of [
+    ["#000000", "#222222"],
+    ["#ffffff", "#efeee8"],
+  ]) {
+    const nodes = draw({
+      kind: "stacked",
+      data,
+      style: { ...grey, text },
+      decorations: { difference: { from: 0, to: 3 }, bands: [{ axis: "y", from: 20, to: 60, color }] },
+    });
+    const line = nodes.find((n) => n.kind === "line" && n.name === "diff-line");
+    if (line?.kind !== "line") throw new Error("no difference arrow");
+    for (const ground of ["#808080", color]) expect(contrastRatio(line.stroke, ground), ground).toBeGreaterThan(2);
+  }
+});

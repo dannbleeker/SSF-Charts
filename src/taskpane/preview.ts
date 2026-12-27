@@ -134,6 +134,15 @@ export function syncCarriedRowHint(): void {
             { name: name.trim() },
           ),
         ];
+      if (roles[i] === "band" && bounds.indexOf(bounds[i]) < i)
+        return [
+          t(
+            'The row "{name}" is not drawn: the band takes the first row of that name. Rename it to draw it as a series.',
+            {
+              name: name.trim(),
+            },
+          ),
+        ];
       return [];
     })
     .join(" ");

@@ -624,9 +624,8 @@ export async function resolveChartsToUpdate(
   //
   // NO EMPTINESS GUARD, deliberately, and this line is why nobody should add
   // one. `tracePartsOutcome` needs its guard because it can be reached with
-  // an empty list; this cannot. `items.length` returns at the top of the
-  // function and `live.length` returns twenty lines above, so `withOld` holds
-  // at least one chart by the time control gets here. A guard here would be a
+  // an empty list; this cannot. `present.length` returns near the top of the
+  // function, so `withOld` holds at least one chart by the time control gets here. A guard here would be a
   // condition no input can make false — an instrument that cannot report
   // nothing, dressed as one that checks.
   trace("update", "parts lists at the update", {

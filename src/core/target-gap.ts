@@ -161,10 +161,16 @@ export function clearTargetGap(
   else if (numbers.some((n) => overlaps(ink, tightBox(n)))) label.text = "";
 }
 
+/** How many places past its bar's end a number tries, a quarter of its size apart. */
+const PAST_STEPS = 17;
+
+/** The lines a number that leaves its bar keeps clear of. */
+const CROSSES = /^(error|value-line)-/;
+
 /**
  * A number inside its bar that the Target tick runs through goes to the longer part of the bar beside the tick, where it fits
- * there clear of the other numbers. Where neither part holds it, it goes past the end of the bar in `color`, where that is
- * clear and on the canvas.
+ * there clear of the other numbers. Where neither part holds it, it goes past the end of the bar in `color`, or past the
+ * whisker that stands there, where that is clear and on the canvas.
  */
 export function clearTargetTicks(
   nodes: readonly SceneNode[],
@@ -190,7 +196,13 @@ export function clearTargetTicks(
   }
   let around: BoxHash<SceneNode> | undefined;
   const boxOf = (n: SceneNode): Box | undefined =>
-    n.kind === "rect" && n.name?.startsWith("seg-") ? n : n.kind === "text" && n.text ? tightBox(n) : undefined;
+    n.kind === "rect" && n.name?.startsWith("seg-")
+      ? n
+      : n.kind === "text" && n.text
+        ? tightBox(n)
+        : n.kind === "line" && CROSSES.test(n.name ?? "")
+          ? { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) }
+          : undefined;
   ticks.forEach((tick, c) => {
     const here = numbers.get(c) ?? [];
     for (const { node, key } of here) {
@@ -217,12 +229,19 @@ export function clearTargetTicks(
         around = new BoxHash(gridCellRobust(things.map((t) => t.box)));
         for (const t of things) around.insert(t.box, t.n);
       }
-      const after = Math.max(bar[at] + bar[size], tick[at] + tick[size]) + 2;
-      const before = Math.min(bar[at], tick[at]) - 2 - ink[size];
-      const past = (horizontal ? [after, before] : [before, after]).find((v) => {
+      const start = Math.min(bar[at], tick[at]) - 2 - ink[size];
+      const end = Math.max(bar[at] + bar[size], tick[at] + tick[size]) + 2;
+      // Beside the bar, or a little farther out where a whisker or a value line runs there.
+      const steps = Array.from({ length: PAST_STEPS }, (_, i) => (i * node.fontSize) / 4);
+      const before = steps.map((d) => start - d);
+      const after = steps.map((d) => end + d);
+      const past = (horizontal ? [...after, ...before] : [...before, ...after]).find((v) => {
         const b = { ...ink, [at]: v };
         if (v < canvas.from || v + ink[size] > canvas.to) return false;
-        return !overlaps(b, tick) && !around!.some(b, (n) => n !== node && overlaps(b, boxOf(n)!));
+        // A line is only in the way of the digits, not of the air over and under them.
+        const digits = { ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 };
+        const meets = (n: SceneNode) => n !== node && overlaps(n.kind === "line" ? digits : b, boxOf(n)!);
+        return !overlaps(b, tick) && !around!.some(b, meets);
       });
       if (past == null) continue;
       node[at] += past - ink[at];

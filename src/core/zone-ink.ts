@@ -81,7 +81,10 @@ export function inkOverZones(nodes: readonly SceneNode[], style: ChartStyle): vo
     if (!under.length && ink.color !== style.negative) return;
     const grounds = new Set<string>();
     for (const spot of ink.spots()) {
-      const zone = under.filter((z) => overlaps(spot, z.rect)).pop();
+      // The last drawn is the one on top.
+      let top = under.length - 1;
+      while (top >= 0 && !overlaps(spot, under[top].rect)) top--;
+      const zone = top < 0 ? undefined : under[top];
       const ground = zone ? flatOver(zone.rect.fill, style.background) : canvas;
       if (!grounds.has(ground) && !marked(spot, zone?.at ?? -1, at)) grounds.add(ground);
     }
@@ -89,6 +92,7 @@ export function inkOverZones(nodes: readonly SceneNode[], style: ChartStyle): vo
     if (reads(ink.color)) return;
     const [first] = grounds;
     const picked = inkOnCanvas(style.text, first, contrastInk(first));
-    ink.set(reads(picked) || !reads(MID) ? picked : MID);
+    // On a mid-grey slide neither the first ground's ink nor the grey between reads: black or white may.
+    ink.set([picked, MID, "#ffffff", "#000000"].find(reads) ?? picked);
   });
 }

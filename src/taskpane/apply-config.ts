@@ -17,6 +17,7 @@ import { currentConfig, newChartPicturePref, state, stateFromConfig } from "./pa
 import { cancelPendingRender, drawPreview, renderActionState, renderPreview } from "./preview";
 import { dropChartLoadedNote, note } from "./status";
 import { chartClipNote } from "./sheet-budget";
+import { matchesTypeSearch } from "./type-search";
 import { onRestoreChart, setSheet } from "./sheet-history";
 
 /**
@@ -202,7 +203,7 @@ function thumbButton(kind: ChartKind, label: string): HTMLButtonElement {
    */
   b.setAttribute("aria-pressed", String(chosen));
   b.dataset.kind = kind;
-  b.dataset.label = label.toLowerCase();
+  b.dataset.label = label;
   if (!thumbnails.has(kind)) thumbnails.set(kind, thumbnailSvg(kind));
   const pic = document.createElement("span");
   pic.className = "thumb-pic";
@@ -273,12 +274,12 @@ export function renderGallery() {
 /** Filter the grouped picker by the search box; hide families with no match. */
 export function applyTypeFilter() {
   const input = document.getElementById("type-search-input") as HTMLInputElement | null;
-  const q = (input?.value ?? "").trim().toLowerCase();
+  const q = input?.value ?? "";
   let anyVisible = false;
   for (const sec of gallery.querySelectorAll<HTMLElement>(".type-group")) {
     let shown = 0;
     for (const btn of sec.querySelectorAll<HTMLButtonElement>(".thumb")) {
-      const match = !q || (btn.dataset.label ?? "").includes(q);
+      const match = matchesTypeSearch(btn.dataset.kind as ChartKind, btn.dataset.label ?? "", q);
       btn.style.display = match ? "" : "none";
       if (match) shown++;
     }

@@ -1125,3 +1125,21 @@ describe("a line chart's band rows on its axis", () => {
     }
   });
 });
+
+describe("a chart set up as a table of sparklines that has one series left", () => {
+  it("is no table, and is drawn on the scale Same scale gave it", () => {
+    const one = {
+      kind: "line",
+      width: 300,
+      height: 60,
+      multiples: {},
+      decorations: { sparkline: true },
+      data: { categories: ["a", "b", "c"], series: [{ name: "A", values: [10, 12, 11] }] },
+    } as unknown as ChartConfig;
+    expect(valueExtent(one)).not.toBeNull();
+    const pin = { min: 0, max: 100 };
+    const pinned = { ...one, scale: { ...pin, autoMin: 0, autoMax: 100 } } as ChartConfig;
+    expect(buildChart(pinned).nodes).toEqual(buildChart({ ...one, scale: pin }).nodes);
+    expect(buildChart(pinned).nodes).not.toEqual(buildChart(one).nodes);
+  });
+});

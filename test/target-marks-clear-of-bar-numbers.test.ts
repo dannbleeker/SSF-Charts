@@ -76,6 +76,31 @@ describe("a Target tick across a bar", () => {
     expect(number.color).not.toBe("#ffffff");
   });
 
+  it("a number that leaves its bar keeps clear of the error whisker and of a value line there", () => {
+    const rows = data([11, 82, 41, 48], [6, 52, 22, 40]);
+    const whisker = { ...rows, series: [...rows.series, { name: "Error", values: [4, 6, 5, 3] }] };
+    for (const horizontal of [false, true])
+      for (const cfg of [
+        { kind: "clustered", horizontal, width: 240, height: 160, data: whisker },
+        {
+          kind: "clustered",
+          horizontal,
+          width: 240,
+          height: 160,
+          data: rows,
+          decorations: { valueLines: [{ value: 15 }] },
+        },
+      ]) {
+        const nodes = nodesOf(cfg);
+        const [number] = texts(nodes, /^label-0-0$/);
+        const lines = linesOf(nodes, /^(error|value-line|target)-/);
+        expect(lines.length).toBeGreaterThanOrEqual(4);
+        const b = tightBox(number);
+        const digits = { ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 };
+        expect(lines.filter((l) => lineMeetsBox(l, digits)).map((l) => l.name)).toEqual([]);
+      }
+  });
+
   it("on the very edge of a band is drawn in an ink that reads on the band and on the dark slide", () => {
     for (const horizontal of [false, true]) {
       const nodes = nodesOf({

@@ -488,6 +488,7 @@ function stepOffBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): b
  * the column and the line's numbers. A segment with no such place keeps it, except in a sideways waterfall, where a number wider
  * than its bar goes beside it, inside `plot` and in `ink` (`stepBesideBar`), and an upright one, where it goes under or over its
  * bar: `stepOffBar`.
+ * Upright, a number that no mark crosses but a line's number stands on moves inside its segment too, where there is room.
  * Upright the line's number hangs above its mark and sideways it stands to the right, so the left is the free side in both.
  */
 export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean, plot: Box, ink: string): void {

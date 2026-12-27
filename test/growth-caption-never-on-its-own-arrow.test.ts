@@ -80,3 +80,30 @@ describe("the growth caption flipped below its arrow", () => {
     expect(sharedInk(cap, label)).toBeLessThanOrEqual(1);
   });
 });
+
+describe("the growth caption of a small chart that also has a difference arrow", () => {
+  for (const [width, height, fontSize] of [
+    [320, 200, 12],
+    [320, 200, 14],
+    [240, 160, 12],
+  ])
+    it(`stays off its arrow at the top of the canvas, ${width}x${height} at ${fontSize} pt`, () => {
+      const s = buildChart({
+        kind: "stacked",
+        width,
+        height,
+        style: { fontSize },
+        data: {
+          categories: ["2022", "2023", "2024", "2025"],
+          series: [
+            { name: "A", values: [34, 40, 47, 56] },
+            { name: "B", values: [22, 26, 31, 35] },
+          ],
+        },
+        decorations: { segmentLabels: true, totals: true, cagr: { from: 0, to: 3 }, difference: { from: 0, to: 3 } },
+      } as ChartConfig);
+      const arrow = s.nodes.find((n) => n.name === "cagr-line") as LineNode;
+      const cap = inkOf(s.nodes.find((n) => n.name === "cagr-label") as TextNode);
+      expect(crosses(arrow, cap)).toBe(false);
+    });
+});

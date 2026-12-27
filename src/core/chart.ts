@@ -860,9 +860,16 @@ function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<
   return out;
 }
 
-/** Did Same scale pin this table of sparklines (`autoMax` marks it), before it left them alone? Nobody chose that scale. */
-const pinnedOnTable = ({ multiples, decorations, scale }: ChartConfig): boolean =>
-  !!(multiples && decorations?.sparkline && scale?.max) && (scale as { autoMax?: number }).autoMax === scale.max;
+/**
+ * Did Same scale pin this table of sparklines (`autoMax` marks it), before it left them alone? Nobody chose that scale. With one
+ * series there is no table, and the chart takes part in Same scale as any other. Asked of a config nothing has checked yet.
+ */
+export function pinnedOnTable({ kind, multiples, decorations, scale, data }: ChartConfig): boolean {
+  if (!(multiples && decorations?.sparkline && scale?.max) || !MULTIPLES_KINDS.includes(kind)) return false;
+  if ((scale as { autoMax?: number }).autoMax !== scale.max) return false;
+  const names = Array.isArray(data?.series) ? data.series.map((s) => String(s?.name ?? "")) : [];
+  return carriedRowRoles(kind, names).filter((role) => role === null).length > 1;
+}
 
 /**
  * Coerce a possibly-malformed ChartConfig into one the layout engine can trust.

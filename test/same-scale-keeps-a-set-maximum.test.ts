@@ -150,3 +150,27 @@ describe("the pane's note after Same scale", () => {
     expect(note()).toBe("Same scale applied to 2 charts (max 80).");
   });
 });
+
+describe("a table of sparklines that an older Same scale pinned", () => {
+  const table = (scale?: unknown) =>
+    chart([10, 20, 15], stored(scale ?? null) ?? undefined, "line", {
+      multiples: { columns: 1 },
+      decorations: { sparkline: true },
+      data: {
+        categories: ["a", "b"],
+        series: [
+          { name: "A", values: [10, 20] },
+          { name: "B", values: [3, 4] },
+        ],
+      },
+    });
+  it("comes into the pane without that scale, which it is not drawn with", () => {
+    Object.assign(state, stateFromConfig(table({ min: 0, max: 120, autoMin: 0, autoMax: 120 })));
+    expect([state.scaleMin, state.scaleMax]).toEqual(["", ""]);
+    expect(currentConfig().scale).toBeUndefined();
+  });
+  it("CONTROL: a scale the user typed stays", () => {
+    Object.assign(state, stateFromConfig(table({ min: 0, max: 120 })));
+    expect([state.scaleMin, state.scaleMax]).toEqual(["0", "120"]);
+  });
+});

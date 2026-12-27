@@ -43,7 +43,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 
 1. **Pick a chart type** from the gallery — the types are grouped by family
    (columns & bars, line & area, parts of a whole, distribution, correlation,
-   matrix & spatial), with a search box to filter by name (Escape in the box clears it and shows every type again);
+   matrix & spatial), with a search box to filter by name, also by the other names of a type (bar, bridge, donut) and by what it can draw (Pareto, gauge) (Escape in the box clears it and shows every type again);
    thumbnails are live previews.
 2. **Type or paste your data** into the datasheet — row 1 is categories,
    column A is series names. Pasting a range from Excel (Ctrl+V) works.
@@ -318,7 +318,8 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   on) and a butterfly chart's `split` (a count of series on the left flank) follow
   the same edits. A nudge and a fill-between pair count the series the chart draws, so an `Error`, `Target` or
   `Band` row above the data rows (not a series, see the table below) does not move them; a callout, an arrow or a
-  variance pair count every row of the sheet. The category in a nudge's name is its place as drawn, so a sort or a Pareto ranking renumbers it:
+  variance pair count every row of the sheet. In small multiples each panel draws one series,
+  so `label-0-2` is the third label of every panel. The category in a nudge's name is its place as drawn, so a sort or a Pareto ranking renumbers it:
   look the nudged labels over after switching one on or off. **⇄ Transpose** does
   not carry them: they stay as typed, so after a transpose each one names the label or column at the same position, which is
   now a different thing. A label nudge or a callout left behind then sits on another label (when the new chart has that
@@ -421,7 +422,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 | `Trend` | OLS trend line with R² and p-value |
 | `Error`, `Error+`, `Error-` | read by the stacked, clustered, line and area charts (in any other kind, a waterfall included, the row is an ordinary series): error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
 | `Target` | read by the stacked, clustered, line, area and waterfall charts (in any other kind the row is an ordinary series); (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; a bar's own number moves off the tick, into the longer part of its bar or past the end of a short one; on waterfalls also a hatched gap-to-target segment, with "Gap" and its size over or under it, or beside its bar on a horizontal chart (the size alone where there is little room); a bar's number moves out from under the hatching |
-| `Band low`, `Band high` | line charts, when both rows are there: shaded confidence/uncertainty ribbon. On an area chart, or with only one of them, the row is taken out and draws nothing, and the pane says so under the preview, as for Error and Target (*The row "Band low" is not drawn: …*) |
+| `Band low`, `Band high` | line charts, when both rows are there: shaded confidence/uncertainty ribbon. On an area chart, or with only one of them, the row is taken out and draws nothing (nor does a second row of the same name), and the pane says so under the preview, as for Error and Target (*The row "Band low" is not drawn: …*) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
 | `Start`, `End`, `Milestone`, `After`, `Today`, `Holiday`, `Bracket <label>` | Gantt — see below |
@@ -879,7 +880,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   chart into a grid of single-series panels titled by series name, on one
   shared value scale and one automatic decimals count (stacked,
   clustered, line, area, waterfall and radar, not 100%; a table of sparklines is the exception — each
-  row scales to itself).
+  row scales to itself, unless the JSON sets a `scale`).
 - **IBCS scenario notation** (`series.scenario`, JSON, column family): encodes
   the data's nature in the fill so actual vs plan vs forecast reads without a
   legend — **AC** solid, **PY** lighter, **PL** / **BU** outlined/hollow, **FC**
@@ -1507,7 +1508,7 @@ without its settings, the settings are written once more; if that does not help 
 the note says that nothing was changed.
 
 If all three fail you get PowerPoint's own message, followed by what the failure left. Usually that is *Nothing was changed: the chart on the slide is as it was.*, because the old chart goes only once the new one is whole. If the pane could not clear the shapes it had drawn beside the old chart, it says only *The chart on the slide is as it was.* and adds *The partly drawn chart remains on the slide (n of its shapes could not be removed)* or *Up to n shapes from the failed draw may remain on the slide ...*. **Explode to native shapes** has no ladder (it was asked for shapes): one refused redraw ends it the same way.
-A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *N charts were not rescaled and are unchanged: names*), adds the same leftovers sentences, and names a chart that may no longer match its data when it was only rescaled part-way, by a failure or by a Stop.
+A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *They were not rescaled and are unchanged.*, with the names where only some of the charts in the note were left as they were), adds the same leftovers sentences, and names a chart that may no longer match its data when it was only rescaled part-way, by a failure or by a Stop.
 
 When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update chart again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
 

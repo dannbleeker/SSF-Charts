@@ -238,7 +238,7 @@ export interface LineShape {
   drawn: ChartConfig;
   n: number;
   area: boolean;
-  /** Every plotted value, band rows included. */
+  /** Every plotted value, the two edges of a drawn band included. */
   all: number[];
   /** Per-category positive and negative stack totals (an area stacks). */
   stackedPos: number[];
