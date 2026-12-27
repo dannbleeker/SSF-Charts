@@ -96,6 +96,11 @@ describe("the backlog's open count", () => {
     expect(claimed, `section 1 says ${claimed} open, and lists ${ids.length}: ${ids.join(", ")}`).toBe(ids.length);
   });
 
+  it("lists every item section 1 describes", () => {
+    const described = lines.map((l) => /^\*\*(\d+)\. /.exec(l)?.[1]).filter(Boolean);
+    expect(new Set(described)).toEqual(new Set(openIds(lines)));
+  });
+
   it("stops at the end of the list instead of sweeping the tables below it", () => {
     // The guard on the guard, and the first version of it asserted the wrong
     // rule — that a table is recognisable as a table. It is not: the same
@@ -104,7 +109,7 @@ describe("the backlog's open count", () => {
     const ids = openIds(lines);
     // Pinned by number, so an item cannot leave or join the list by accident. The
     // list held only 5 and 23 while open work sat in the sections below it; the
-    // prune of 2026-12-24 brought all of it here, which is what 25 to 41 are (30 and 31 closed in round 55); 42 to 44 were added in round 56, 45 in round 57, 46 in round 58, 47 in round 59; both closed in round 63.
+    // prune of 2026-12-24 brought all of it here, which is what 25 to 41 are (30 and 31 closed in round 55); 42 to 44 were added in round 56, 45 in round 57, 46 in round 58, 47 in round 59; both closed in round 63. 48 was added in round 106.
     // Numbers are never reused: code and tests cite closed ones.
     expect(ids, "section 1's real list").toEqual([
       "5",
@@ -115,6 +120,7 @@ describe("the backlog's open count", () => {
       "28",
       "29",
       ...Array.from({ length: 14 }, (_, i) => String(32 + i)),
+      "48",
     ]);
     expect(
       openIds([

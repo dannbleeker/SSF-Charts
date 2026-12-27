@@ -26,6 +26,7 @@ function selected(kinds: string[]) {
     return s;
   });
   installHost([slide], shapes, slide, (v) => v !== "1.8");
+  return shapes;
 }
 
 async function pressSameScaleOnSelection() {
@@ -51,7 +52,31 @@ describe("Same scale on a selection with fewer than two value-axis charts", () =
   it("a column chart, a combo and a radar: says two keep their own scale", async () => {
     selected(["stacked", "combo", "radar"]);
     expect(await pressSameScaleOnSelection()).toBe(
-      "Same scale needs at least two charts among the selected that can share an axis. 2 charts keep their own scale: combo, Pareto, radar, violin and candlestick charts take no part in Same scale.",
+      "Same scale needs at least two charts among the selected that can share an axis. 2 charts keep their own scale: combo, Pareto, radar, violin and candlestick charts, and tables of sparklines, take no part in Same scale.",
+    );
+  }, 60000);
+
+  it("a table of sparklines keeps each row on its own scale, and is counted", async () => {
+    const host = selected(["line", "stacked"]);
+    host[0].tagStore.set(
+      CHART_TAG,
+      JSON.stringify({
+        kind: "line",
+        width: 480,
+        height: 300,
+        multiples: {},
+        decorations: { sparkline: true },
+        data: {
+          categories: ["A", "B"],
+          series: [
+            { name: "Signups", values: [100, 120] },
+            { name: "Churn", values: [5, 7] },
+          ],
+        },
+      }),
+    );
+    expect(await pressSameScaleOnSelection()).toBe(
+      "Same scale needs at least two charts among the selected that can share an axis. 1 chart keeps its own scale: a combo, Pareto, radar, violin or candlestick chart, or a table of sparklines, takes no part in Same scale.",
     );
   }, 60000);
 

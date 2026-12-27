@@ -823,7 +823,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   touch for a histogram look; overlap (−100…100) sets how much clustered bars
   within a category overlap or gap.
 - **Same scale** (deck-wide or selection) re-renders charts on a common axis: stacked, clustered, line, area,
-  waterfall and box plot charts. Combo, Pareto, radar, violin and candlestick charts have an axis but take no part, and the
+  waterfall and box plot charts. Combo, Pareto, radar, violin and candlestick charts, and tables of sparklines, take no part, and the
   note at the end says how many kept their own scale.
   The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set, so a
   score chart pinned at 100 stays at 100 beside a chart whose data reach only 80; when a maximum you set

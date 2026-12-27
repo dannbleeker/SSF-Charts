@@ -2303,9 +2303,11 @@ export function valueExtent(cfg: ChartConfig): ValueExtent | null {
   // Same-Scale operation and nothing was rescaled.
   const clean = normalizeConfig(cfg);
   // Small multiples come first, as in `buildChart`: each panel draws one series, so the axis reaches the tallest of them and
-  // not the stack of them all. A radar's panels have no extent, and nor has the chart.
+  // not the stack of them all. A radar's panels have no extent, and nor has the chart. A table of sparklines has none either: each
+  // row scales to itself.
   const grid = panelGrid(clean);
   if (grid) {
+    if (grid.cfg.decorations?.sparkline) return null;
     const exts = panelConfigs(grid).map(panelExtent);
     if (exts.some((e) => !e)) return null;
     const feet = exts.map((e) => e!.logMin).filter((v): v is number => v !== undefined);

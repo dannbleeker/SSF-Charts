@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-24, 21 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-27, 22 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -68,6 +68,7 @@ numbers.
     43  the Office.js address (owner)
     44  private vulnerability reporting (owner)
     45  sentences the renderer builds in English, outside the catalogue
+    48  combos and Same scale
 
 ### For the owner
 
@@ -170,7 +171,7 @@ shape already there makes the next batch slower. The pane offers the chart a sli
 **45. English built outside the catalogue.** `scanGap` in `src/render/deck-scan.ts`, and the error texts of `src/render`, reach a pane note as
 finished English. It matters only when the pane gets a second language, and is best done then, all at once.
 
-**46. Combos in Same scale.** Combo, Pareto, radar, violin and candlestick charts take no part: the run sets the axis of the kinds whose range it can
+**48. Combos in Same scale.** Combo, Pareto, radar, violin and candlestick charts, and tables of sparklines, take no part: the run sets the axis of the kinds whose range it can
 work out from the columns alone, and says how many it left. Recommended, if someone asks for it: combos whose lines share the columns' axis first.
 
 ### The live harness

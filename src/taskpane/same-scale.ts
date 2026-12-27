@@ -182,14 +182,16 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
 
 /** Has the chart a value axis that Same scale does not set? Its lines or its data range decide it alone. */
 const keepsOwnScale = (cfg: ChartConfig): boolean =>
-  !!cfg.pareto || ["combo", "radar", "violin", "candlestick"].includes(cfg.kind);
+  !!cfg.pareto ||
+  ["combo", "radar", "violin", "candlestick"].includes(cfg.kind) ||
+  !!(cfg.multiples && cfg.decorations?.sparkline);
 
 function ownScaleSentence(n: number): string {
   return n
     ? tn(
         n,
-        "1 chart keeps its own scale: a combo, Pareto, radar, violin or candlestick chart takes no part in Same scale.",
-        "{n} charts keep their own scale: combo, Pareto, radar, violin and candlestick charts take no part in Same scale.",
+        "1 chart keeps its own scale: a combo, Pareto, radar, violin or candlestick chart, or a table of sparklines, takes no part in Same scale.",
+        "{n} charts keep their own scale: combo, Pareto, radar, violin and candlestick charts, and tables of sparklines, take no part in Same scale.",
         { n },
       )
     : "";
