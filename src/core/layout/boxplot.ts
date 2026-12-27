@@ -384,11 +384,11 @@ function boxplotPlane(
     ? computeFrameHorizontal(cfg, style, { ...decor, seriesLabels: false, totals: false })
     : computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf).frame;
   if (groupNames.length > 1 && decor.seriesLabels) {
-    const extraRows = legendRowCount(groupNames, fs, sidewaysLegendX(cfg, style, frame.x), cfg.width - 4) - 1;
-    if (extraRows > 0) {
-      const band = extraRows * fs * 1.6;
-      frame = { ...frame, y: frame.y + band, h: frame.h - band };
-    }
+    const rows = legendRowCount(groupNames, fs, sidewaysLegendX(cfg, style, frame.x), cfg.width - 4);
+    // The legend ends over the topmost gridline and its number, except on a chart too low to give it a row.
+    const clear = titleHeight(cfg, style) + rows * fs * 1.6 + (H ? 0 : fs * 0.5) - frame.y;
+    const band = Math.max((rows - 1) * fs * 1.6, frame.h - clear > fs * 6 ? clear : 0);
+    if (band > 0) frame = { ...frame, y: frame.y + band, h: frame.h - band };
   }
   const scale = scaleOf(frame);
   // Value coordinate along the value axis (x when horizontal, y otherwise).

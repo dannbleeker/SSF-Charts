@@ -14,7 +14,7 @@ const asData = (cells: string[][]) => {
 };
 
 describe("the shape undo compares", () => {
-  it("is the one sheetToData reports, for blank rows, 100%= and X extent rows, and a ragged header", () => {
+  it("is the one sheetToData reports, for blank rows, 100%= and X extent rows, and a ragged row", () => {
     const grids: string[][][] = [
       [
         ["", "a", "b"],

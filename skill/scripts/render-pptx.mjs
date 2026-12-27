@@ -697,6 +697,9 @@ function sceneFor(cfg, index) {
 /** Text for one line of a slide or an attribute: every line break a space (xmlText deletes VT and FF, which would glue the words), then made safe for XML. */
 const oneLine = (s) => xmlText(String(s ?? "").replace(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/g, " "));
 
+const whyFailed = (err) =>
+  /^Maximum call stack/.test(err?.message) ? "nested deeper than any chart is" : (err?.message ?? err);
+
 /**
  * A visible error slide so a bad config in a batch surfaces instead of vanishing.
  *
@@ -712,7 +715,7 @@ const oneLine = (s) => xmlText(String(s ?? "").replace(/\r\n|[\n\r\v\f\u0085\u20
 function errorSlide(slide, i, err) {
   slide.background = { color: "FFFFFF" };
   // Through the same cleaning as every other text: a control character in the user's own words (a title the message quotes) is no XML.
-  const text = oneLine(`Chart ${i + 1} failed: ${err?.message ?? err}`);
+  const text = oneLine(`Chart ${i + 1} failed: ${whyFailed(err)}`);
   slide.addText(text, {
     x: 0.4,
     y: 0.4,
@@ -860,7 +863,7 @@ for (let i = 0; i < configs.length; i++) {
     // Exactly one slide per config, whichever half of the try failed.
     errorSlide(slide ?? deck.pres.addSlide(), i, err);
     // Listed one by one up to a point: thousands of identical lines would bury the sentence that ends a run.
-    if (failed <= 50) console.error(`chart ${i + 1}: ${plain(err?.message ?? err)}`);
+    if (failed <= 50) console.error(`chart ${i + 1}: ${plain(whyFailed(err))}`);
     else if (failed === 51) console.error("more charts failed; their error slides name each one");
     // An error slide is not a chart: no group, nothing to re-edit.
     dressing.push({ group: false });

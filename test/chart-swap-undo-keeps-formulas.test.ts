@@ -18,7 +18,7 @@ const key = (k: string) =>
   document.dispatchEvent(new KeyboardEvent("keydown", { key: k, ctrlKey: true, bubbles: true, cancelable: true }));
 
 describe("Ctrl+Z after a chart swap puts the typed grid back, formulas and all", () => {
-  it("a formula cell is still a formula after undoing a type pick, and a number after redo", async () => {
+  it("a formula cell is still a formula after undoing a type pick, and gone after redo", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
     typeCell(1, 1, "10");

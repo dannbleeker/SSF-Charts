@@ -52,6 +52,7 @@ export function drawnSeries(cfg: ChartConfig): Series[] {
     case "mekko":
     case "waterfall":
     case "scatter":
+    case "bubble":
     case "candlestick":
     case "boxplot":
     case "violin":

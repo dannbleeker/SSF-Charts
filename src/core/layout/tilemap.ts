@@ -270,7 +270,7 @@ function tileGrid(
    * more rows than this, so a legend that already fit keeps its place.
    *
    * Each row past the first costs one `legendRow` pitch (`fs * 1.6`), on top of
-   * the band every tilemap already reserves, which holds one row of it. Those
+   * the band every tilemap already reserves, which holds one row of it. The
    * rows are taken only while the tile still reaches `GLYPH_MIN_TILE`: below it
    * the bars are not drawn at all (see the glyph loop), so a key that costs the
    * grid its bars is naming nothing. Past that the key is DROPPED — "where there
@@ -282,7 +282,7 @@ function tileGrid(
   const wantRows = legendRowCount(legendNames, fs, LEGEND_MARGIN, cfg.width - 4);
   const rowPitch = fs * 1.6;
   const glyphLegendRows =
-    wantRows <= 1 || fitTile(oneRowLegendH + (wantRows - 1) * rowPitch) >= fs * GLYPH_MIN_TILE ? wantRows : 0;
+    fitTile(oneRowLegendH + Math.max(0, wantRows - 1) * rowPitch) >= fs * GLYPH_MIN_TILE ? wantRows : 0;
   const extraLegendH = Math.max(0, glyphLegendRows - 1) * rowPitch;
   const legendH = oneRowLegendH + extraLegendH;
   const tile = fitTile(legendH);

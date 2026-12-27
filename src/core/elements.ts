@@ -164,7 +164,7 @@ export function buildProcessFlow(steps: string[], highlight = -1, width = 480, h
   list.forEach((label, i) => {
     const x = i * (stepW - overlap);
     const active = i === highlight;
-    const fill = active ? PALETTE[0] : "#dcdbd2";
+    const fill = active ? PALETTE[0] : "#c3c2b7"; // seen on a light grey slide too
     nodes.push(
       { kind: "chevron", x, y: 0, w: stepW, h: height, fill, flatLeft: i === 0, name: `step-${i}` },
       {

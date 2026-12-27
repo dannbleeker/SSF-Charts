@@ -45,7 +45,7 @@ function knownFields(raw: Record<string, unknown>): Record<string, unknown> {
 }
 
 /** The bounds `normalizeDeckStyle` holds a deck style's font size to (core/deck-style.ts). */
-const MIN_FONT = 1;
+const MIN_FONT = 2;
 const MAX_FONT = 400;
 const MAX_TEXT = 200;
 /** The most colours an imported palette keeps: a chart cycles through them, and more than this is a mistake, not a palette. */

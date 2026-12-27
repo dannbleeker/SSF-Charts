@@ -607,7 +607,8 @@ configs.forEach((cfg, i) => {
     console.log(plain(file));
   } catch (err) {
     failed++;
-    console.error(`chart ${i + 1}: ${plain(err?.message ?? err)}`);
+    const why = /^Maximum call stack/.test(err?.message) ? "nested deeper than any chart is" : (err?.message ?? err);
+    console.error(`chart ${i + 1}: ${plain(why)}`);
   }
 });
 if (failed) process.exit(1);

@@ -340,7 +340,7 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
     breakTo: finiteText(cfg.axisBreak?.to),
     decimals: cfg.numberFormat?.decimals != null ? String(cfg.numberFormat.decimals) : "auto",
     suffix: plainText(cfg.numberFormat?.suffix),
-    locale: cfg.numberFormat?.locale ?? "en-US",
+    locale: typeof cfg.numberFormat?.locale === "string" ? cfg.numberFormat.locale : "en-US",
     grouping: cfg.numberFormat?.grouping !== false,
     labelContent: labelContentList(cfg.decorations?.labelContent).join(","),
     paletteName: paletteNameFor(cfg.style?.palette),

@@ -315,11 +315,12 @@ interface IrregularGrouping {
   decimal: string;
 }
 const irregularGrouping = new Map<string, IrregularGrouping | null>();
-function localeGrouping(locale: string): IrregularGrouping | null {
+function localeGrouping(raw: string): IrregularGrouping | null {
+  const locale = localeTag(raw);
   if (irregularGrouping.has(locale)) return irregularGrouping.get(locale)!;
   let found: IrregularGrouping | null = null;
   try {
-    const parts = new Intl.NumberFormat(localeTag(locale)).formatToParts(123456789.5);
+    const parts = new Intl.NumberFormat(locale).formatToParts(123456789.5);
     const sizes = parts.filter((p) => p.type === "integer").map((p) => p.value.length);
     const group = parts.find((p) => p.type === "group")?.value;
     const decimal = parts.find((p) => p.type === "decimal")?.value;
@@ -333,6 +334,8 @@ function localeGrouping(locale: string): IrregularGrouping | null {
   } catch {
     // an unparseable tag: the three-digit rule stands
   }
+  // The locale is whatever the config says; a pane meets a few.
+  if (irregularGrouping.size >= 64) irregularGrouping.clear();
   irregularGrouping.set(locale, found);
   return found;
 }

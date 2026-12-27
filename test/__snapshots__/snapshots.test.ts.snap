@@ -39,11 +39,11 @@ exports[`SVG snapshots > harvey ball 75% 1`] = `
 exports[`SVG snapshots > process flow 1`] = `
 "<svg xmlns="http://www.w3.org/2000/svg" width="480" height="40" viewBox="0 0 480 40" font-family="Segoe UI, Arial, sans-serif" role="img">
 <title>Process flow: Scope, Build, Launch. Build highlighted.</title>
-<path d="M 0 0 L 156.27 0 L 167.47 20 L 156.27 40 L 0 40 Z" fill="#dcdbd2" data-name="step-0"/>
+<path d="M 0 0 L 156.27 0 L 167.47 20 L 156.27 40 L 0 40 Z" fill="#c3c2b7" data-name="step-0"/>
 <text x="83.73" y="23.96" font-size="11" fill="#0b0b0b" text-anchor="middle" data-name="step-label-0">Scope</text>
 <path d="M 156.27 0 L 167.47 20 L 156.27 40 L 156.27 40 L 312.53 40 L 323.73 20 L 312.53 0 Z" fill="#2a78d6" data-name="step-1"/>
 <text x="240" y="23.96" font-size="11" fill="#ffffff" text-anchor="middle" font-weight="600" data-name="step-label-1">Build</text>
-<path d="M 312.53 0 L 323.73 20 L 312.53 40 L 312.53 40 L 468.8 40 L 480 20 L 468.8 0 Z" fill="#dcdbd2" data-name="step-2"/>
+<path d="M 312.53 0 L 323.73 20 L 312.53 40 L 312.53 40 L 468.8 40 L 480 20 L 468.8 0 Z" fill="#c3c2b7" data-name="step-2"/>
 <text x="396.27" y="23.96" font-size="11" fill="#0b0b0b" text-anchor="middle" data-name="step-label-2">Launch</text>
 </svg>"
 `;

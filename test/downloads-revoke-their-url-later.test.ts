@@ -78,7 +78,7 @@ describe("downloading a chart", () => {
 });
 
 describe("the source", () => {
-  it("never revokes an object URL on the line after a click (control: the image's URL may be)", () => {
+  it("never revokes an object URL on the line after a click", () => {
     const dir = "src/taskpane";
     const hits: string[] = [];
     for (const f of readdirSync(dir).filter((n) => n.endsWith(".ts"))) {

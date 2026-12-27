@@ -621,15 +621,19 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // Per-spoke scales: normalise each spoke to its own maximum so spokes in
   // different KPI units become comparable in shape (numeric ticks dropped).
   const perSpoke = !!cfg.radar?.perSpoke && !stacked && data.series.length >= 1;
-  const spokeMax = data.categories.map((_, c) => {
-    if (!perSpoke) return max;
-    // Each spoke normalises against its OWN maximum — that is the whole point
-    // of perSpoke (a 0–1 rate beside a count). The floor only guards a
-    // non-positive divisor; clamping at 1 kept any sub-1 spoke off its rim.
-    const m = Math.max(0, maxOf(data.series.map((s) => s.values[c] ?? 0)));
-    return m > 0 ? m : 1;
+  // Each spoke's OWN scale (a 0–1 rate beside a count): 0 to its maximum, or from its lowest value where that is
+  // below 0, as the shared scale is. Held at 0, -20 and -5 stood on one point with 0.
+  const spokeScale = data.categories.map((_, c) => {
+    if (!perSpoke) return { lo: min, hi: max };
+    const at = data.series.map((s) => s.values[c] ?? 0);
+    const lo = minOf(at, 0);
+    return { lo, hi: Math.max(0, maxOf(at)) || (lo < 0 ? 0 : 1) };
   });
-  const toRc = (v: number, c: number) => (perSpoke ? (Math.max(0, v) / spokeMax[c]) * r : toR(Math.max(min, v)));
+  const toRc = (v: number, c: number) => {
+    if (!perSpoke) return toR(Math.max(min, v));
+    const { lo, hi } = spokeScale[c];
+    return ((Math.max(lo, v) - lo) / (hi - lo)) * r;
+  };
 
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);

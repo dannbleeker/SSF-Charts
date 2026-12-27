@@ -1,5 +1,5 @@
 import type { ChartStyle, Decorations } from "./types";
-import { contrastRatio, layoutBackground, lerpColor, relLuminance, zoneFill } from "./color";
+import { contrastRatio, layoutBackground, lerpColor, zoneFill } from "./color";
 
 /**
  * Default series palette: the validated brand-neutral categorical set from the
@@ -30,7 +30,7 @@ export const PALETTES: Record<string, string[]> = {
   Grayscale: ["#1a1a19", "#3d3d3b", "#5f5e5b", "#82817d", "#a5a49e", "#c3c2b7", "#dcdbd2", "#8a3ffc"],
 };
 
-/** The least contrast a total bar's grey has with the slide. */
+/** The least contrast a total bar's grey and the axis have with the slide. */
 const NEUTRAL_CONTRAST = 1.5;
 
 export const DEFAULT_STYLE: ChartStyle = {
@@ -60,15 +60,13 @@ export const DEFAULT_STYLE: ChartStyle = {
 export function resolveStyle(over?: Partial<ChartStyle>): ChartStyle {
   const style: ChartStyle = { ...DEFAULT_STYLE, ...over };
   style.background = layoutBackground(style.background);
-  // The default grey is hard to see on a mid-grey slide. A grey the chart names itself is kept.
-  if (!over?.neutral) {
-    const to = contrastRatio("#ffffff", style.background) > 5 ? "#ffffff" : "#000000";
-    for (let t = 0.45; t < 1 && contrastRatio(style.neutral, style.background) < NEUTRAL_CONTRAST; t += 0.1)
-      style.neutral = lerpColor(DEFAULT_STYLE.neutral, to, t);
-  }
-  // The default gridline is not seen on a light grey slide. A dark one takes its inks from its own style.
-  if (!over?.gridline && relLuminance(style.background) >= 0.5)
-    style.gridline = zoneFill(style.background, DEFAULT_STYLE.gridline);
+  // The default greys are hard to see on a mid-grey slide, and the gridline on any light one. An ink the chart names itself is kept.
+  const to = contrastRatio("#ffffff", style.background) > 5 ? "#ffffff" : "#000000";
+  for (const ink of ["neutral", "axis"] as const)
+    if (!over?.[ink])
+      for (let t = 0.45; t < 1 && contrastRatio(style[ink], style.background) < NEUTRAL_CONTRAST; t += 0.1)
+        style[ink] = lerpColor(DEFAULT_STYLE[ink], to, t);
+  if (!over?.gridline) style.gridline = zoneFill(style.background, DEFAULT_STYLE.gridline);
   return style;
 }
 

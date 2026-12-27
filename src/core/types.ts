@@ -738,7 +738,8 @@ export interface ChartConfig {
    * Radar options. `perSpoke` normalizes each spoke to its own maximum, so
    * spokes carrying different KPI units become comparable in shape. The shared
    * numeric ticks are dropped for unlabelled fraction rings at 25/50/75/100 %
-   * of each spoke's own maximum; the maxima themselves are not printed.
+   * of each spoke's own scale (0 to its maximum, or from its lowest value where
+   * that is negative); the numbers themselves are not printed.
    */
   radar?: {
     perSpoke?: boolean;

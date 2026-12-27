@@ -146,7 +146,6 @@ it("a row with no number is no observation of a violin or a box, and no row of a
     described({ kind: "boxplot", data: { ...data, series: [{ name: "r", values: [1, 1, 1] }, ...rows] } }),
   ).toContain("6 observations");
   const xy = ["X", "Y", "Empty"].map((name, i) => ({ name, values: i === 2 ? [null, null] : [1, 2] }));
-  expect(described({ kind: "scatter", data: { categories: ["A", "B"], series: xy } })).toContain(
-    "2 data series: X, Y.",
-  );
+  for (const kind of ["scatter", "bubble"] as const)
+    expect(described({ kind, data: { categories: ["A", "B"], series: xy } })).toContain("2 data series: X, Y.");
 });

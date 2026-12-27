@@ -126,7 +126,7 @@ function importStyleFromBox(): void {
     if (dropped.length > 0 && Object.keys(usable).length === 0)
       throw new Error(
         named(dropped) +
-          " could not be used — a palette is a list of colours, a font size a number of points (1 to 400)",
+          " could not be used — a palette is a list of colours, a font size a number of points (2 to 400)",
       );
     // Nothing dropped and nothing kept: the file had no style field at all (`{}`, or only keys that are not one of
     // the ten), and "Style imported" over it replaced the stored style with an empty one.

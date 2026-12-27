@@ -394,7 +394,7 @@ export function lerpColor(c0: string, c1: string, t: number): string {
 export const NO_DATA = "#e6e6e6";
 
 /** Perceptual (linear-light) relative luminance of a hex colour, 0..1. */
-export const relLuminance = (hex: string): number => {
+const relLuminance = (hex: string): number => {
   const [r, g, b] = hexToRgb(hex).map((c) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);

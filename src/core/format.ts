@@ -82,11 +82,11 @@ function numberFormatter(locale: string, decimals: number, style?: "percent", gr
  * rejects with a RangeError. That rejection fell into the en-US fallback above,
  * so a chart that said `de_DE` printed "1,234.6" with nothing to say why.
  *
- * One longer than any locale is read as none (en-US): the pane and the skill ask here before the engine has checked the chart.
+ * One longer than any locale is read as none (en-US): the pane and the skill read dates and numbers in it before the engine has checked the chart.
  *
- * Only a string is rewritten. A locale arrives from JSON and is not always one;
- * whatever else it is goes to the constructor untouched, whose try/catch is the
- * only place that was ever allowed to find that out.
+ * A locale arrives from JSON and is not always a string. Anything else is read as
+ * none too, as the engine reads it: Intl walks an object's `length` one by one, and
+ * `{"length": 1e15}` never returned.
  *
  * Exported because the pane reads typed numbers in the chart's locale too, and it
  * must read the locale the way the chart PRINTS it: `decimalMark` asked Intl about
@@ -95,8 +95,8 @@ function numberFormatter(locale: string, decimals: number, style?: "percent", gr
  * fifteen hundred.
  */
 export function localeTag(locale: string): string {
-  if (typeof locale !== "string") return locale;
-  return locale.length > MAX_LOCALE_CHARS ? "en-US" : locale.replace(/_/g, "-");
+  if (typeof locale !== "string" || locale.length > MAX_LOCALE_CHARS) return "en-US";
+  return locale.replace(/_/g, "-");
 }
 
 /**
@@ -701,7 +701,7 @@ const EMBEDDED_NUMBER_DATE = /(?:^|\D)\d{1,2}([./-]|\s) ?\d{1,2}\1 ?(?:\d{4}|\d{
  *
  * BOUNDED like `NUMBER_FORMATTERS`: the tag is whatever the config says, so the map holds at most
  * `MAX_DAY_FIRST_LOCALES` tags, least recently used out first, and a tag past `MAX_FORMATTER_KEY` characters is
- * not kept in it (60 distinct 1 MB locales kept 60 MB). The last such tag is kept in one slot instead: asking
+ * not kept in it. The last such tag is kept in one slot instead: asking
  * again on every call cost a chart of 20,000 ambiguous dates in a 187-character locale 9 s, against 0.1 s.
  */
 const MAX_DAY_FIRST_LOCALES = 64;

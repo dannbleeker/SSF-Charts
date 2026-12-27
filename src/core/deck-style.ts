@@ -53,7 +53,7 @@ export type StylePreference = "deck" | "mine";
  */
 const MAX_PALETTE = 48;
 const MAX_TEXT = 200;
-const MIN_FONT = 1;
+const MIN_FONT = 2;
 const MAX_FONT = 400;
 
 /** A string, or undefined — never a number, an object, or something enormous. */

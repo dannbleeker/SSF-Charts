@@ -376,7 +376,8 @@ two-series butterfly (series 0 vs series 1).
 
 **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its own
 maximum so spokes carrying different KPI units become comparable in shape; the
-shared numeric ticks give way to unlabelled rings at a quarter, half, three quarters and the full scale.
+shared numeric ticks give way to unlabelled rings at a quarter, half, three quarters and the full scale
+(a spoke with a negative value starts at its lowest value, not at 0).
 
 **Radial bar chart / coxcomb** (`radar.bars`): instead of connecting the spokes
 into a polygon, draw each category as an equal-angle wedge whose radius encodes
