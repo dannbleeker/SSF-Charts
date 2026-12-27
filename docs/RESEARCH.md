@@ -361,7 +361,7 @@ slide-layout engine. The README feature table is the authoritative list.
   algorithms behind interactive-speed label placement, and how Excel data links
   could work from a sandboxed PowerPoint add-in.
 - §4b's issue links were read 2026-08-01. All were open then except #2903,
-  which is closed "not planned" — a decision rather than a fix. Re-check before
+  which was closed "not planned" on 2024-04-01, without a comment. Re-check before
   assuming any of them has been resolved — and if #6363 is, the shape path's
   cost/benefit changes and is worth re-opening.
 

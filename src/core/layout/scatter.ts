@@ -332,9 +332,10 @@ function quadrantNodes(
      * names nothing.
      */
     const room = z.w - 8;
-    let qf = fs * 0.9;
+    // And in height: a crossing near an end of an axis leaves a sliver, whose name would stand on the axis' numbers.
+    let qf = Math.min(fs * 0.9, (z.h - 2) / 1.2);
     if (label) while (qf > MIN_LABEL_FS && textWidth(label, qf, true) > room) qf = Math.max(MIN_LABEL_FS, qf - 0.5);
-    if (label && room > 0 && textWidth(label, qf, true) <= room) {
+    if (label && qf >= Math.min(MIN_LABEL_FS, fs * 0.9) && textWidth(label, qf, true) <= room) {
       out.push({
         kind: "text",
         x: z.x + 4,
@@ -2009,12 +2010,13 @@ function pointLabelNodes(
     nodes.filter((n): n is TextNode => n.kind === "text" && names.test(n.name ?? "") && !!n.text).map(tightBox);
   const tickBoxes = textBoxes(offNames ? /^[xy]-axis$/ : /^([xy]-axis$|quadrant-label-)/);
   const hard = offNames ? [...markerBoxes, ...textBoxes(/^quadrant-label-/)] : markerBoxes;
-  // The lines across the plot are the same soft kind: a label crossing one is a place to leave if there is another. The trend's is
-  // the first to be given up: its points lie along it, so there is not always another.
+  // The lines across the plot are the same soft kind: a label crossing one is a place to leave if there is another. The trend's and
+  // the trajectory's are the first to be given up: the points lie along them, so there is not always another.
   const strokesOf = (names: RegExp) =>
     nodes.flatMap((n) => (n.kind === "line" && names.test(n.name ?? "") ? alongLine(n, fs) : []));
   const across = strokesOf(/^(quadrant-[xy]|[xy]-line)$/);
-  const trend = strokesOf(/^trend(-seg-\d+)?$/);
+  // A trail through more points than this covers the plot, and dodging it costs more than drawing the chart.
+  const trend = strokesOf(pts.length <= 1000 ? /^(trend(-seg-\d+)?|trajectory-\d+)$/ : /^trend(-seg-\d+)?$/);
   /** The labels that dodge each set of soft obstacles in turn, and last the ones that dodge none (`forced` of them). */
   const placeAll = (softs: Box[][]) => {
     const placed: PlacedLabel[] = [];

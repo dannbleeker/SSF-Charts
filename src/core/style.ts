@@ -61,12 +61,11 @@ export function resolveStyle(over?: Partial<ChartStyle>): ChartStyle {
   const style: ChartStyle = { ...DEFAULT_STYLE, ...over };
   style.background = layoutBackground(style.background);
   // The default grey is hard to see on a mid-grey slide. A grey the chart names itself is kept.
-  if (!over?.neutral && contrastRatio(style.neutral, style.background) < NEUTRAL_CONTRAST)
-    style.neutral = lerpColor(
-      style.neutral,
-      contrastRatio("#ffffff", style.background) > 5 ? "#ffffff" : "#000000",
-      0.45,
-    );
+  if (!over?.neutral) {
+    const to = contrastRatio("#ffffff", style.background) > 5 ? "#ffffff" : "#000000";
+    for (let t = 0.45; t < 1 && contrastRatio(style.neutral, style.background) < NEUTRAL_CONTRAST; t += 0.1)
+      style.neutral = lerpColor(DEFAULT_STYLE.neutral, to, t);
+  }
   return style;
 }
 

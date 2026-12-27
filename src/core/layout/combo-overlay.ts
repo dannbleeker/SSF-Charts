@@ -23,7 +23,7 @@ import {
 import type { LayoutResult } from "./column";
 import type { ComboPlan } from "./combo-base";
 import { lineNumberFormat } from "./combo-axis";
-import { lineMeetsBox } from "./line-labels";
+import { lineMeetsBox, MAX_SEPARATED } from "./line-labels";
 import {
   stepAsideOfNames,
   horizontalNameY,
@@ -204,7 +204,7 @@ function comboLineScales(
 
 /**
  * Sideways, how big each point label may be given the OTHER SERIES' labels on
- * the same category row. Zero means it is not drawn.
+ * the same category row, on a chart with more lines than are moved apart. Zero means it is not drawn.
  *
  * `pointFs` bounds these by the row pitch, which is the right bound for one
  * label per row and no bound at all for ten. A horizontal combo with ten line
@@ -228,6 +228,8 @@ function comboRowFontSizes(
   const { H, pointFs, toYs, pointText } = ov;
   const blank = lines.map((s) => s.values.map(() => pointFs));
   if (!ov.labelOnAll || pointFs <= 0 || lines.length < 2) return blank;
+  // Sideways they keep their size and are moved apart: `separateSidewaysLabels`.
+  if (H && lines.length <= MAX_SEPARATED) return blank;
   const out = lines.map((s) => s.values.map(() => 0));
   for (let c = 0; c < nCats; c++) {
     // Every series that labels this category, ordered along the axis their
@@ -579,7 +581,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
       valign: "middle",
       name: `combo-series-label-${li}`,
     };
-    if (H) stepAsideOfNames(nameNode, nodes, end.x, cfg.width);
+    if (H && !stepAsideOfNames(nameNode, nodes, end.x, cfg, (rowPitch - pointFs * 1.4 - f * 1.25) / 2)) return;
     nodes.push(nameNode);
     if (!H) names.book(nameNode, end.y, li);
   };

@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781 and #782.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782 and #783.
 
 ## Rules
 
@@ -70,3 +70,4 @@ How many issues each review round found, counted the same way every time. Source
 | 101 | 5 | 1 low | 13 | 61 | 0 | One bug was an untrue note: a chart put over a full slide was reported as "Done.". The others were a cascade's number cut in half by a long unit, a combo's number struck by its own line at a dip, words and target marks half lost on a coloured band on a dark slide, and a KPI change of zero read as a rise when a year stood after it. The security item is in the project's own scripts. |
 | 102 | 12 | 3 low | 13 | 67 | 0 | Six bugs were names or numbers beside or in a chart that were shrunk to almost nothing, cut or left out: all the names beside a combo when its line had the longest one, a cascade's numbers with a long unit, a Marimekko with an empty column. The security items are in scripts, one of them in the skill's: text nobody can see was printed as it stood. |
 | 103 | 6 | 2 low | 9 | 62 | 0 | Three bugs were numbers of a sideways line or combo, struck by a line or by one another. The security items are in scripts: both are the rest of what round 102 fixed. |
+| 104 | 8 | 1 low | 10 | 51 | 0 | Seven bugs were drawings where text and marks met, or a weak grey. The security item is in scripts, and came with round 103's own fix. |

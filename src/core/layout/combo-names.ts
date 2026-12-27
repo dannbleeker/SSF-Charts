@@ -327,8 +327,17 @@ export function applyGutterSpread(
   return true;
 }
 
-/** A sideways line's name that would land on another line's goes beside it, on the side its own line ends. */
-export function stepAsideOfNames(name: TextNode, nodes: readonly SceneNode[], endX: number, canvasW: number): void {
+/**
+ * A sideways line's name that would land on another line's goes beside it, on the side its own line ends, or else a line
+ * higher or lower in the clear air between the rows (`reach` each way). False where there is no such place.
+ */
+export function stepAsideOfNames(
+  name: TextNode,
+  nodes: readonly SceneNode[],
+  endX: number,
+  canvas: { width: number; height: number },
+  reach: number,
+): boolean {
   const names = nodes.filter((n): n is TextNode => n.kind === "text" && /^combo-series-label-/.test(n.name ?? ""));
   const box = tightBox(name);
   let x = box.x;
@@ -336,5 +345,21 @@ export function stepAsideOfNames(name: TextNode, nodes: readonly SceneNode[], en
     names.map(tightBox).find((o) => x < o.x + o.w && x + box.w > o.x && box.y < o.y + o.h && box.y + box.h > o.y);
   for (let i = 0, o = met(); o && i <= names.length; i++, o = met())
     x = endX < o.x + o.w / 2 ? o.x - 6 - box.w : o.x + o.w + 6;
-  if (x >= 0 && x + box.w <= canvasW && !met()) name.x += x - box.x;
+  if (x >= 0 && x + box.w <= canvas.width && !met()) {
+    name.x += x - box.x;
+    return true;
+  }
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text).map(tightBox);
+  const free = (y: number) =>
+    y >= 0 &&
+    y + box.h <= canvas.height &&
+    !texts.some((o) => box.x < o.x + o.w && box.x + box.w > o.x && y < o.y + o.h && y + box.h > o.y);
+  const step = box.h + 1;
+  for (let d = step; d <= reach; d += step)
+    for (const dy of [-d, d])
+      if (free(box.y + dy)) {
+        name.y += dy;
+        return true;
+      }
+  return false;
 }

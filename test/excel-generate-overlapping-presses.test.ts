@@ -42,6 +42,18 @@ const grid = (name: string) => [
 ];
 
 describe("overlapping Generate presses", () => {
+  it("takes the last run's note away while the next one reads", async () => {
+    document.getElementById("note")!.textContent = "Generated from Sheet1!A1:C3.";
+    runs.push({ values: grid("NEW") });
+    press();
+    await settle();
+    expect(out()).toBe("");
+    expect(note()).toBe("Reading the selection…");
+    gates.splice(0).forEach((open) => open());
+    await settle();
+    expect(note()).toContain("Generated from");
+  });
+
   it("drops a run whose settings changed while Excel answered", async () => {
     runs.push({ values: grid("OLD") });
     const at = gates.length;

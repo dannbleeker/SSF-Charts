@@ -597,7 +597,7 @@ export const CLAIMS = [
       // PowerPoint at all.
       const asked = [];
       for (const log of recent(logs)) {
-        const row = (log?.hostAnswers?.answers ?? []).find((r) => r.id === "shape-resolve-held-slide-proxy");
+        const row = (log?.hostAnswers?.answers ?? []).find((r) => r?.id === "shape-resolve-held-slide-proxy");
         const detail = String(row?.detail ?? "");
         if (!row || !/IS among the slide's/.test(detail)) continue;
         asked.push(row.answer);

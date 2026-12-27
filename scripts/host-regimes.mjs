@@ -73,7 +73,7 @@ function inTodaysWords(a) {
 export function readRoundSamples(path) {
   const file = parseOneLine(readFileSync(path, "utf8"));
   const sheet = sheetOf(file);
-  const answers = Array.isArray(sheet?.answers) ? sheet.answers.map(inTodaysWords) : [];
+  const answers = Array.isArray(sheet?.answers) ? sheet.answers.filter(Boolean).map(inTodaysWords) : [];
   return { path, build: sheet?.build ?? "?", answers };
 }
 

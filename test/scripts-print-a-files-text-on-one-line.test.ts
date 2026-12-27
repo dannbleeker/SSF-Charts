@@ -84,6 +84,7 @@ it("host-diff.mjs passes over an answer that is none", () => {
 
 it("text nobody can see is written out, and an emoji and a tab are not", () => {
   expect(oneLine("a\u{e0049}\u200b\u2060\ufeff\u00adb")).toBe("a\\udb40\\udc49\\u200b\\u2060\\ufeff\\u00adb");
+  expect(oneLine("\u070f\ufff9")).toBe("\\u070f\\ufff9");
   expect(oneLine("\u3164\u2800\u034f")).toBe("\\u3164\\u2800\\u034f");
   const family = "\u2764\ufe0f\u{1f468}\u200d\u{1f469}";
   expect(oneLine(family)).toBe(family);

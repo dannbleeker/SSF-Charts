@@ -88,7 +88,7 @@ async function generate(rows: number, cols: number) {
   (document.getElementById("output") as HTMLTextAreaElement).value = "";
   document.getElementById("note")!.textContent = "";
   document.getElementById("generate")!.click();
-  for (let i = 0; i < 400 && !document.getElementById("note")!.textContent; i++)
+  for (let i = 0; i < 400 && /^(Reading|$)/.test(document.getElementById("note")!.textContent!); i++)
     await new Promise((r) => setTimeout(r, 5));
   return {
     json: (document.getElementById("output") as HTMLTextAreaElement).value,

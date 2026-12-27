@@ -557,6 +557,7 @@ async function generate() {
   // Cleared first, so a failure below cannot leave the previous chart's JSON under a "Failed"
   // note for Copy to hand on.
   ($("output") as HTMLTextAreaElement).value = "";
+  note.textContent = "Reading the selection…";
   try {
     await Excel.run(async (context) => {
       const transpose = ($("transpose") as HTMLInputElement | null)?.checked ?? false;

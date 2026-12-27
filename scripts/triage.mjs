@@ -505,7 +505,7 @@ export function judgePrediction(prediction, log) {
   // defect exactly, an unmeasured thing reported as a negative measurement.
   const UNPROVOKED = new Set(["no-refusal"]);
   const answers = log?.hostAnswers?.answers;
-  const byId = new Map((Array.isArray(answers) ? answers : []).map((a) => [a.id, a]));
+  const byId = new Map((Array.isArray(answers) ? answers : []).filter(Boolean).map((a) => [a.id, a]));
   const c = prediction.claim ?? {};
   const seen = (id) => byId.get(id);
 
@@ -1393,7 +1393,9 @@ export function probeFlipsWithinBuild(logs) {
     const sha = String(log?.build ?? "").split(" ")[0];
     if (!sha || !Array.isArray(answers)) continue;
     if (!byBuild.has(sha)) byBuild.set(sha, []);
-    byBuild.get(sha).push(Object.fromEntries(answers.map((a) => [a.id, inTodaysWords(a.id, a.answer)])));
+    byBuild
+      .get(sha)
+      .push(Object.fromEntries(answers.filter(Boolean).map((a) => [a.id, inTodaysWords(a.id, a.answer)])));
   }
   const flips = new Map();
   let builds = 0,
@@ -2880,7 +2882,7 @@ export function passPositionBias(logs, minN = MIN_RATE_N, minDelta = 5) {
   const per = new Map();
   for (const log of logs ?? []) {
     for (const row of log?.hostAnswers?.answers ?? []) {
-      for (const s of row.samples ?? []) {
+      for (const s of row?.samples ?? []) {
         // Today's word, so an old capture's `all` and today's `not-a-short-read`
         // are ONE answer here and not two rows with opposite shifts.
         const answer = inTodaysWords(row.id, s.answer);

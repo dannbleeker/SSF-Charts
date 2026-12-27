@@ -17,7 +17,7 @@ const MAX_TRAVEL = 4;
  * coincident series x 76 categories took 2.6 s against 0.8 s for the same cells
  * apart, and 256 x 400 took 13 s against 5.3 s).
  */
-const MAX_SEPARATED = 48;
+export const MAX_SEPARATED = 48;
 
 /**
  * The most labels in one chart that are still separated: past it they stand closer side by side than a digit is wide, whatever
@@ -340,6 +340,8 @@ export function separateSidewaysLabels(
     return strokes.some(core, (l) => lineMeetsBox(l, core));
   };
   const dropped = new Set<SceneNode>();
+  const gap = fs * NEIGHBOUR_AIR;
+  const air = gap * 0.99;
   const rowYs = [...byCategory.values()].map(([t]) => t.y).sort((a, b) => a - b);
   const pitch = minOf(rowYs.slice(1).map((y, i) => y - rowYs[i]));
   const markBox = (x: number, row: Box): Box => ({
@@ -364,7 +366,10 @@ export function separateSidewaysLabels(
       const struckByMark = (b: Box) =>
         others.some((x) => (b.x < x + MARK_R && b.x + b.w > x - MARK_R) || (x - markX) * (x - (b.x + b.w / 2)) < 0);
       const clear = (b: Box) =>
-        b.x >= 0 && b.x + b.w <= canvasW && !placed.some((o) => overlap(b, o)) && !struckByMark(b);
+        b.x >= 0 &&
+        b.x + b.w <= canvasW &&
+        !placed.some((o) => overlap({ ...b, x: b.x - air, w: b.w + air * 2 }, o)) &&
+        !struckByMark(b);
       let box = home;
       const move = (to: Box) => {
         box = to;
@@ -377,7 +382,6 @@ export function separateSidewaysLabels(
       if (clear(home)) {
         if (left.x >= plotLeft - 1 && struck(home) && clear(left) && !struck(left)) move(left);
       } else {
-        const gap = fs * NEIGHBOUR_AIR;
         const reach = fs * MAX_TRAVEL + placed.length * ink;
         // Its own point's other side first, then flush against what stands there, nearest its point first.
         const flush = placed
@@ -449,20 +453,24 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean)
     } else if (n.kind === "rect") {
       const mark = /^combo-marker-\d+-(\d+)$/.exec(name);
       if (mark) entry(mark[1]).marks.push({ x: n.x, y: n.y, w: n.w, h: n.h });
-      else if (/^seg-\d+-\d+$/.test(name)) segments.set(name.slice(4), n);
+      else if (/^(seg-\d+-\d+|bar-\d+(-s\d+)?)$/.test(name)) segments.set(name.slice(4), n);
     } else if (n.kind === "text" && n.text) {
       const number = /^combo-label-\d+-(\d+)$/.exec(name);
       if (number) entry(number[1]).numbers.push(n);
-      else if (/^label-\d+-\d+$/.test(name)) columnLabels.push(n);
+      else if (/^label-\d+(-s?\d+)?$/.test(name)) columnLabels.push(n);
     }
   }
   if (!byCategory.size) return;
   for (const label of columnLabels) {
     const key = label.name!.slice(6);
-    const here = byCategory.get(key.slice(key.indexOf("-") + 1));
-    const seg = segments.get(key);
-    if (!here || !seg) continue;
+    // A waterfall's are named by the category first (`label-2`, `label-2-s0`), the others' by the series (`label-0-2`).
+    const here = byCategory.get(/^\d+-\d+$/.test(key) ? key.slice(key.indexOf("-") + 1) : key.split("-")[0]);
+    const bar = segments.get(key);
+    if (!here || !bar) continue;
     const home = tightBox(label);
+    // A sideways waterfall's number that is too wide for its bar stands beside it, and its room reaches as far.
+    const seg = { x: Math.min(bar.x, home.x), y: bar.y, w: 0, h: bar.h };
+    seg.w = Math.max(bar.x + bar.w, home.x + home.w) - seg.x;
     const near = (b: Box, m: Box) =>
       overlap(b, { x: m.x - MARK_GAP, y: m.y - MARK_GAP, w: m.w + 2 * MARK_GAP, h: m.h + 2 * MARK_GAP });
     const struck = here.marks.filter((m) => near(home, m));
@@ -495,12 +503,12 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean)
     };
     // Where neither side has room it moves up or down inside its segment. The line's own numbers count at every angle here: the
     // one over a mark is placed after this and keeps off the result.
-    const nudge = (apart: boolean): boolean => {
+    const nudge = (offLines: boolean, apart: boolean): boolean => {
       const free = (b: Box) =>
         b.y >= seg.y &&
         b.y + b.h <= seg.y + seg.h &&
         !here.marks.some((m) => near(b, m)) &&
-        !here.lines.some((l) => lineMeetsBox(l, b)) &&
+        !(offLines && here.lines.some((l) => lineMeetsBox(l, b))) &&
         !meetsNumber(b, apart ? space : 0);
       let dy: number | undefined;
       for (let d = 1; d <= seg.h && dy === undefined; d++) dy = [-d, d].find((k) => free({ ...home, y: home.y + k }));
@@ -508,6 +516,11 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean)
       label.y += dy;
       return true;
     };
-    if (![true, false].some((apart) => slide(true, apart) || nudge(apart))) slide(false, false);
+    if (
+      ![true, false].some((apart) => slide(true, apart) || nudge(true, apart)) &&
+      !slide(false, false) &&
+      struck.length
+    )
+      nudge(false, false);
   }
 }

@@ -824,6 +824,10 @@ export function dropPaletteThatIsNoList(style: Partial<ChartStyle> | undefined):
   return rest;
 }
 
+/** Points; nobody nudges a label past the largest chart. */
+const MAX_NUDGE = 10_000;
+const isNudge = (d: unknown) => typeof d === "number" && Math.abs(d) <= MAX_NUDGE;
+
 /** The label nudges `cleanOffsets` has returned, which it does not go over again. */
 const cleanedOffsets = new WeakSet<object>();
 
@@ -839,7 +843,7 @@ function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<
   if (cleanedOffsets.has(offs)) return offs;
   const out: Record<string, { dx: number; dy: number }> = {};
   for (const [k, o] of Object.entries(fewFields(offs, MAX_OFFSETS))) {
-    if (o && Number.isFinite(o.dx) && Number.isFinite(o.dy)) out[k] = o;
+    if (o && isNudge(o.dx) && isNudge(o.dy)) out[k] = o;
   }
   cleanedOffsets.add(out);
   return out;

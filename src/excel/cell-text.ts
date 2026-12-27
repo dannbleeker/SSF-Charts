@@ -152,7 +152,8 @@ function displayNamesTheDay(shown: string, iso: string, format: unknown): boolea
 function timeShown(serial: number, format: unknown): string {
   const pattern = formatPattern(format).toLowerCase();
   if (!/h/.test(pattern)) return "";
-  return new Date(serialMs(serial))
+  // The time alone: a day near Excel's last one, counted from 1970, is past the year 9999 and is written longer.
+  return new Date(serialMs(serial) % 86400000)
     .toISOString()
     .slice(10, /s/.test(pattern) ? 19 : 16)
     .replace("T", " ");

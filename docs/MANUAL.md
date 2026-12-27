@@ -707,7 +707,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   line and negatives below it, so P&L-style series that go negative dip
   under the baseline instead of being clamped to zero.
 - **Scatter trajectory** (`decorations.trajectory`): connects scatter/bubble points in
-  row order with a direction trail (Gapminder-style path over time).
+  row order with a direction trail (Gapminder-style path over time). A point's name goes to a side the trail
+  does not cross where there is one.
 - **Continuous colour** (`Color` row): colours scatter/bubble points on a
   sequential ramp by a numeric value, with a gradient legend — a third
   variable beyond X/Y (and Size). The ramp starts at a tint that still shows on
