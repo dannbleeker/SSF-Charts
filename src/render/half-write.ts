@@ -27,6 +27,7 @@ import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG } from "./chart-tags";
 import { pauseMs } from "./draw-first";
 import { cornerAfterEdit } from "./frame-origin";
 import {
+  changesUnseen,
   judgeChart,
   judgeNode,
   queueAttrLoads,
@@ -64,7 +65,7 @@ export type Settled = { verdict: "new"; landed: EditTarget } | { verdict: "old" 
  * `confirmMs` is the gap before the second read that must agree; `passes` bounds the reads. Mutable only so the tests can
  * shrink the pause; held on `globalThis` for the reason `settleTiming` is.
  */
-export const halfWriteTiming: { confirmMs: number; passes: number } = ((
+const halfWriteTiming: { confirmMs: number; passes: number } = ((
   globalThis as Record<string, unknown>
 ).__ssfHalfWriteTiming ??= {
   // No pause under vitest: tests count syncs, not milliseconds.
@@ -90,13 +91,17 @@ interface Read {
 const attrsOf = (w: WriteStarted, scene: Scene, k: number): Attrs =>
   writtenAttrs(scene.nodes[w.plan.changed[k]], w.plan.parts[k], { dx: w.dx, dy: w.dy });
 
-/** The verdict of each node the write touched, from its loaded shape. */
+/**
+ * The verdict of each node the write touched, from its loaded shape. One whose change no read can see is `unread` until a repair the
+ * host answered has written it (`w.unseenWritten`): "the same in both scenes" is no proof that the write reached it.
+ */
 function judgeNodes(w: WriteStarted, chart: ChartShapes): NodeVerdict[] {
   return w.plan.changed.map((n, k) => {
     const next = attrsOf(w, w.it.scene, k);
     const old = w.healing ? undefined : attrsOf(w, w.prev, k);
     const keys = [...new Set([...Object.keys(next), ...Object.keys(old ?? {})])] as AttrKey[];
-    return judgeNode(next, old, readAttrs(chart.shapes[n], keys));
+    const verdict = judgeNode(next, old, readAttrs(chart.shapes[n], keys));
+    return verdict === "both" && !w.unseenWritten && changesUnseen(next, old) ? "unread" : verdict;
   });
 }
 
@@ -316,6 +321,7 @@ async function carryOn(
   let silences = 0;
   try {
     await writeNodes(w, reread, "new", notAt(r, "new"), budget());
+    w.unseenWritten = true;
     return { silences, wrote: true };
   } catch (err) {
     if (silent(err)) silences++;
@@ -324,6 +330,7 @@ async function carryOn(
   if (w.healing || isStopRequested() || silences >= 2) return { silences, wrote: false };
   try {
     await writeNodes(w, reread, "old", notAt(r, "old"), budget());
+    w.unseenWritten = true;
     return { silences, wrote: true };
   } catch (err) {
     if (silent(err)) silences++;

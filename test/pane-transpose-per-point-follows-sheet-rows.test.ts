@@ -104,7 +104,7 @@ describe("transposeSideChannels over the sheet's rows", () => {
     expect(once.seriesMeta[0]?.days).toEqual([null, 5.5, null, null]);
     expect(once.seriesMeta[1]?.days).toEqual([null, null, null, 7.25]);
     // And back: the sheet it returns to has the same four rows.
-    const twice = transposeSideChannels(once.seriesColors, once.seriesMeta, 2, 4, { from: to, to: from }, false);
+    const twice = transposeSideChannels(once.seriesColors, once.seriesMeta, 2, 4, { from: to, to: from });
     expect(twice.seriesMeta.map((m) => m?.days)).toEqual([
       [5.5, null],
       [null, 7.25],

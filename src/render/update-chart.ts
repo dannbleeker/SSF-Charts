@@ -154,9 +154,9 @@ function withoutSize(target: EditTarget): EditTarget {
  * scale with the chart count is the number of syncs, not shapes (which ride along in a batch for free): it is a fixed number,
  * whatever N is.
  *
- * The phases are ordered, and the order is load-bearing: every old shape resolves before any is deleted, and every new shape COMMITS
- * before anything is grouped, so a host without grouping cannot roll back the charts themselves. Batching happens across charts
- * WITHIN a phase, never across phases. The delete is the one thing NOT batched across charts, deliberately (see the loop below).
+ * The phases are ordered, and the order is load-bearing: every old shape resolves before anything is drawn, every new shape COMMITS
+ * before anything is grouped, so a host without grouping cannot roll back the charts themselves, and an old chart goes only when its
+ * new one stands (`groupThenRemoveOld`). The draw is per chart, deliberately (see the loop below).
  *
  * `onFailed` is called for each chart whose redraw did not finish; charts are independent, so one that stalls does not take the rest
  * with it. The call throws only when EVERY chart failed, which keeps the single-chart wrapper's contract (`updateChartResilient`
@@ -204,14 +204,11 @@ export async function updateChartsInSlides(
     const alive = await resolveChartsToUpdate(context, items, unproven, noConfig);
     if (!alive.length) return [];
 
-    // 2-3. Per chart: drop its old shapes, then redraw it, before moving to the next chart. Deleting every chart's old shapes up
-    // front was one sync cheaper and much worse: those deletes COMMIT, the redraws then run one at a time, and a single stalled
-    // redraw rejected the whole run, leaving every later chart blank (old shapes gone, new ones never queued). Same Scale includes
-    // the chart on the visible slide, the one documented condition that reliably stalls a redraw. Deleting per chart costs one
-    // extra sync each and bounds the damage to the chart that failed.
+    // 2-3. Per chart: draw the new one, before moving to the next. A redraw that stalls costs that chart alone, whose old shapes are
+    // still on the slide. Same Scale includes the chart on the visible slide, the one documented condition that reliably stalls one.
     //
-    // Siblings go with it: deleting only the tagged shape of an ungrouped chart leaves the rest under the redraw. The redraw itself
-    // is batched per chart, since a live canvas will not take a whole chart in one sync and a chart's shapes must all reach the same
+    // The old shapes are removed after the new chart stands, siblings and all: deleting only the tagged shape of an ungrouped chart
+    // leaves the rest beside the redraw. The redraw itself is batched per chart, since a live canvas will not take a whole chart in one sync and a chart's shapes must all reach the same
     // slide.
     const rendered: Grouping[] = [];
     const zOrder = new ZOrderPlan();
@@ -265,7 +262,7 @@ export async function updateChartsInSlides(
     };
     const route = { ledger, onFailed, drawn, redraws, keptSize, movedInPlace, landedInPlace };
     for (const [i, entry] of alive.entries()) {
-      // Stop BEFORE this chart's delete, and break rather than throw: every chart past here is still whole, so this is the cheapest,
+      // Stop BEFORE this chart's draw, and break rather than throw: every chart past here is still whole, so this is the cheapest,
       // safest stop. Charts already redrawn keep their new targets; the rest keep their old ones.
       if (isStopRequested()) break;
       const { at } = entry;
@@ -274,8 +271,7 @@ export async function updateChartsInSlides(
       const opts = redrawOptions(it, frame);
       // The slide proxy is re-acquired per batch inside `redrawChart`: a held by-id slide handle on a slide added this session is
       // refused on PowerPoint web (`GeneralException` at `SlideCollection.getItem`), thrown out of the whole update.
-      // Write only what changed, when that is provably the same thing as redrawing. Before the delete, so a refusal costs nothing
-      // (nothing has been removed yet). See `tryInPlaceUpdate`.
+      // Write only what changed, when that is provably the same thing as redrawing. Before the draw, so a refusal costs nothing. See `tryInPlaceUpdate`.
       const seen: SeenOnTheSlide = {};
       const landed = entry.partsApart ? false : await tryInPlaceUpdate(context, entry, opts, seen);
       // THE CHART MAY BE HALF WRITTEN: an in-place write that started and did not finish is read back before anything else is done to

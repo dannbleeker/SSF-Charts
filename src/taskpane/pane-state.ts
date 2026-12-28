@@ -7,7 +7,7 @@ import { resolveStyleFile, type DeckStyle, type StylePreference } from "../core/
 import { sampleConfig } from "../core/samples";
 import type { EditTarget } from "../render/powerpoint";
 import { formatNumber } from "../core/format";
-import { isTotalToken, waterfallChain } from "../core/layout/waterfall";
+import { isTotalToken, openingTotal, waterfallChain } from "../core/layout/waterfall";
 import { t } from "./i18n";
 import { repairStoredStyle } from "./style-check";
 import { contiguousStacks, dataToSheet, fractionalDays, restoreFractionalDays, type SheetModel } from "./sheet-model";
@@ -220,20 +220,21 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
     // every series when the data carries them, and a token written at row 1 would land in one of those and be read
     // as a blank.
     const firstSeries = 1 + (data.hundredPercent ? 1 : 0) + (data.xExtent ? 1 : 0);
+    const opens = openingTotal({ ...cfg, data });
     for (const i of asArray<number>(cfg.waterfall?.totalIndices)) {
       if (!Number.isInteger(i) || i < 0 || i + 1 >= cols) continue;
-      // The first column sums nothing, so a value typed there is the opening level and an "e" would erase it:
-      // the sheet keeps the value and the pane carries the mark (`extras.waterfall.totalIndices: [0]`, see currentConfig).
-      if (i === 0 && (sheet.cells[firstSeries]?.[1] ?? "") !== "") {
+      // The opening total sums nothing, so a value typed there is the opening level and an "e" would erase it: the
+      // sheet keeps the value and the pane carries the mark (its index alone in `extras.waterfall.totalIndices`, see currentConfig).
+      if (i === opens && (sheet.cells[firstSeries]?.[i + 1] ?? "") !== "") {
         opening = true;
         continue;
       }
       if (sheet.cells[firstSeries]) sheet.cells[firstSeries][i + 1] = "e";
     }
-    // The rest of the list lives in the sheet's "e" cells; only the first column's mark is carried beside them.
+    // The rest of the list lives in the sheet's "e" cells; only the opening column's mark is carried beside them.
     if (cfg.waterfall && typeof cfg.waterfall === "object" && !Array.isArray(cfg.waterfall)) {
       waterfall = { ...cfg.waterfall };
-      if (opening) waterfall.totalIndices = [0];
+      if (opening) waterfall.totalIndices = [opens];
       else delete waterfall.totalIndices;
     }
   }
@@ -442,13 +443,15 @@ export function paletteNameFor(palette?: string[]): string {
  */
 function withOpeningTotal(totals: Set<number>, data: ChartData): number[] {
   const out = [...totals];
-  if (
-    !totals.has(0) &&
-    asArray<number>(state.extras.waterfall?.totalIndices).includes(0) &&
-    data.series[0]?.values[0] != null
-  )
-    out.unshift(0);
-  return out;
+  const mark = asArray<number>(state.extras.waterfall?.totalIndices)[0];
+  if (mark === undefined || totals.has(mark) || data.series[0]?.values[mark] == null) return out;
+  const all = [...out, mark].sort((a, b) => a - b);
+  const opens = openingTotal({
+    ...state.extras,
+    data,
+    waterfall: { ...state.extras.waterfall, totalIndices: all },
+  } as ChartConfig);
+  return opens === mark ? all : out;
 }
 
 export function currentConfig(): ChartConfig {

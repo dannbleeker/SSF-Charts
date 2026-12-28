@@ -16,7 +16,7 @@ import { isReadableColor } from "./color";
 import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
 import { authoredDetailGroups, authoredIndices } from "./authored-indices";
 import { authoredStyle } from "./authored-style";
-import { capText, isRest, labelText, oneLine, restName } from "./authored-text";
+import { capText, isNoText, isRest, labelText, oneLine, restName } from "./authored-text";
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
@@ -180,11 +180,11 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
 export { MAX_CATEGORIES, MAX_SERIES };
 
 /**
- * `capText` for a free-text field: an object or a list is no text and is dropped, rather than drawn as "[object Object]", and one of
+ * `capText` for a free-text field: an object, a list or `false` is no text and is dropped, rather than drawn as "[object Object]", and one of
  * only spaces and line breaks is an empty one, which takes no room. A number is its text, as in `labelText`.
  */
 const textField = (v: unknown): unknown => {
-  if (v !== null && typeof v === "object") return undefined;
+  if (isNoText(v)) return undefined;
   const text = v == null ? v : labelText(v);
   return typeof text === "string" && !/[^\s\u200b]/.test(text) ? "" : text;
 };
@@ -1681,7 +1681,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // Described from the config the chart is drawn from, not the one it arrived as: the transforms above reorder the
   // categories, turn a pareto into a combo with a cumulative line, and bucket the tail into "Other", and a reader who
   // cannot check the picture must get the right chart, series count and order.
-  const a11y = { title: collapsed.title, desc: describeChart(collapsed) };
+  // A Gantt is described as it was written: its lanes move the owners into header rows, which are no tasks.
+  const a11y = { title: collapsed.title, desc: describeChart(cfg0.kind === "gantt" ? cfg0 : collapsed) };
   const { errors, targets } = extracted;
   let cfg = widenScaleForMarks(collapsed, errors, targets);
   // `resolveStyle` reads every spelling of "no canvas" as one answer for the maths

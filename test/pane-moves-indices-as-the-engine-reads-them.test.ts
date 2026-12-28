@@ -62,3 +62,10 @@ it("a waterfall's totals and groups written as text are read", () => {
   shiftIndexFields({ kind: "category-insert", index: 1 });
   expect(state.extras.waterfall).toMatchObject({ spacerIndices: [2], detailGroups: [{ of: 0, indices: [3] }] });
 });
+
+it("a difference arrow's value line written as text is the line the engine measures from", () => {
+  load({
+    decorations: { valueLines: [{ value: 15 }, { value: 25 }], difference: { from: 1, to: 3, fromValueLine: "1" } },
+  });
+  expect(currentConfig().decorations?.difference).toMatchObject({ fromValueLine: 1 });
+});

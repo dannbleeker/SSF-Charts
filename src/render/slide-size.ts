@@ -270,7 +270,7 @@ export async function slideSize(opts: { refresh?: boolean } = {}): Promise<Slide
   }
 
   // Measured over 270 archived rounds: every round that read a slide size timed out on rung 1 first (157 of 157, always the
-  // full 4000ms), and rung 1 still supplied the final answer in 82 of them. `ms` is traced to show how long a successful
+  // full 4000 ms it was then given), and rung 1 still supplied the final answer in 82 of them. `ms` is traced to show how long a successful
   // rung-1 read takes.
   const rungStarted = Date.now();
   const took = () => Date.now() - rungStarted;

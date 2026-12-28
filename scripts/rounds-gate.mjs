@@ -22,6 +22,7 @@ import { readFileSync, readdirSync } from "fs";
 import { execFileSync } from "child_process";
 import { isMain } from "./is-main.mjs";
 import { oneLine, parseOneLine, readArgs } from "./cli-args.mjs";
+import { soundRound } from "./round-file.mjs";
 import {
   scenarioRegressions,
   profileDivergence,
@@ -320,7 +321,9 @@ export function loadRounds(dir = "rounds", list = readdirSync, read = readFileSy
     .sort((a, b) => Number(/^(\d+)-/.exec(a)?.[1] ?? 0) - Number(/^(\d+)-/.exec(b)?.[1] ?? 0))
     .map((f) => {
       try {
-        return parseOneLine(read(`${dir}/${f}`, "utf8"));
+        const round = soundRound(parseOneLine(read(`${dir}/${f}`, "utf8")));
+        if (!round) unreadable.push(f);
+        return round;
       } catch {
         unreadable.push(f);
         return null;

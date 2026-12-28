@@ -547,6 +547,10 @@ export const EN = {
   "Adding a slide…": "Adding a slide…",
   "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.":
     "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.",
+  "PowerPoint would not say whether the slide was added. Look at the end of the deck before you insert the chart again.":
+    "PowerPoint would not say whether the slide was added. Look at the end of the deck before you insert the chart again.",
+  "PowerPoint would not say whether the rebuilt slide was added. This slide was left as it is; look for a new one right after it before you try again.":
+    "PowerPoint would not say whether the rebuilt slide was added. This slide was left as it is; look for a new one right after it before you try again.",
   "Could not add the slide{took} — inserting here as a picture.":
     "Could not add the slide{took} — inserting here as a picture.",
   "Could not add a slide — inserting here instead.": "Could not add a slide — inserting here instead.",

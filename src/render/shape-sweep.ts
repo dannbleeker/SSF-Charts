@@ -10,7 +10,9 @@ import { errorText } from "./office-error-text";
 import type { EditTarget } from "./render-types";
 import { forgetShapesDrawnOn } from "./run-state";
 import { forgetNamedShape } from "./named-shape";
+import { boundedSync } from "./host-deadline";
 import { ppRun } from "./host-run";
+import { READBACK_TIMEOUT_MS } from "./host-timing";
 import { unwinding } from "./view-settle";
 import {
   idsStillOnSlide,
@@ -88,9 +90,12 @@ async function sweepOnce(slideId: string, ids: string[], report: SweepOnce): Pro
     return await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
       queueNullCheck(slide);
-      await context.sync();
+      // Bounded, all three: this runs right after the host stopped answering.
+      await boundedSync(context, "finding the slide of a failed draw", READBACK_TIMEOUT_MS);
       if (!isLive(slide)) {
         trace("insert", "wreckage sweep could not resolve the slide", { slideId, strays: ids.length });
+        // Neither seen nor deleted: "may remain".
+        report.unconfirmed += ids.length;
         return 0;
       }
       const shapes = ids.map((id) => slide.shapes.getItemOrNullObject(id));
@@ -98,7 +103,7 @@ async function sweepOnce(slideId: string, ids: string[], report: SweepOnce): Pro
       // The slide's shape count before any delete, in the sync that resolves them: see `idsStillOnSlide`.
       const countBefore = queueSlideShapeCount(() => slide);
       const listingBefore = queueSlideShapeIds(() => slide);
-      await context.sync();
+      await boundedSync(context, "finding the shapes of a failed draw", READBACK_TIMEOUT_MS);
       const idsBefore = readSlideShapeIds(listingBefore);
       let gone = 0;
       let unresolved = 0;
@@ -119,7 +124,7 @@ async function sweepOnce(slideId: string, ids: string[], report: SweepOnce): Pro
       // the counts (`idsStillOnSlide`).
       const after = queueSlideShapeIds(() => slide);
       const countAfter = queueSlideShapeCount(() => slide);
-      await context.sync();
+      await boundedSync(context, "deleting the shapes of a failed draw", READBACK_TIMEOUT_MS);
       const { stayed, unproven } = idsStillOnSlide(
         after,
         queuedIds,

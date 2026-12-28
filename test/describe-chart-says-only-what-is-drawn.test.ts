@@ -82,7 +82,7 @@ describe("describeChart calls observation rows observations", () => {
 });
 
 describe("describeChart on a Gantt with owner lanes describes the tasks", () => {
-  it("leaves out the made-up lane headers and the indent mark", () => {
+  it("names each task with its owner, and no lane header, indent mark or data series", () => {
     const scene = buildChart({
       kind: "gantt",
       width: 560,
@@ -96,8 +96,8 @@ describe("describeChart on a Gantt with owner lanes describes the tasks", () => 
         ],
       },
     });
-    expect(scene.desc).toContain("4 categories: Spec, Review, Build, Ship");
-    expect(scene.desc).not.toMatch(/>|Ann|Bob/);
+    expect(scene.desc).toContain("4 categories: Spec (Ann), Build (Bob), Review (Ann), Ship (Bob)");
+    expect(scene.desc).not.toMatch(/>|data series/);
   });
 });
 

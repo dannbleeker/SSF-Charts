@@ -321,7 +321,7 @@ function refusedItsOptions(err: unknown): boolean {
  */
 async function addWithoutOptions(count: number, start: number, refused: unknown, hadOptions: boolean): Promise<void> {
   const said =
-    "PowerPoint refused to add a slide to this deck, with a layout and without one. Check the deck for slides that were added, then try again.";
+    "PowerPoint refused to add a slide to this deck. Check the deck for slides that were added, then try again.";
   trace("host", "slides.add was refused for its options", { hadOptions, error: errorText(refused) });
   if (!hadOptions) throw new Error(said);
   try {

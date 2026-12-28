@@ -47,6 +47,8 @@ export interface WriteStarted {
   was: { config?: string; scene?: string };
   /** The chart was already not at its stored scene (a half-written one an earlier update left), so "old" is not a state to return to. */
   healing: boolean;
+  /** A repair the host answered has written every node whose change no read can see (`changesUnseen`). */
+  unseenWritten?: boolean;
   /** The corner the origin tag is measured from may have moved. */
   cornerMayMove: boolean;
   /** What stopped the write: the error of the sync that failed, when it threw. */

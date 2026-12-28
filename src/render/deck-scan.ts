@@ -313,7 +313,11 @@ async function chartsOfLookups(
       l.asked = true;
       l.configJson = configTagValue(config);
       const at = targetRef(l.shape);
-      if (!l.configJson || !at) return true;
+      if (!l.configJson || !at) {
+        // The key said this is a chart and its settings did not read: one the scan could not see.
+        tagsUnread++;
+        return true;
+      }
       rememberConfig(l.slideId, at.id, l.configJson);
       charts.push({
         configJson: l.configJson,

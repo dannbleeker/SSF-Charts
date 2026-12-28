@@ -74,7 +74,7 @@ export function withReadIndices(cfg: ChartConfig): ChartConfig {
   const valueBands = cfg.kind === "scatter" || cfg.kind === "bubble";
   const decorations = reread(d, {
     cagr: (v) => reread(v, arrow),
-    difference: (v) => reread(v, arrow),
+    difference: (v) => reread(v, { ...arrow, fromValueLine: series }),
     variance: (v) => reread(v, { actual: series, reference: series }),
     callouts: (v) => each(v, (c) => reread(c, { category, series })),
     bands: (v) => (valueBands ? v : each(v, orderedBand)),

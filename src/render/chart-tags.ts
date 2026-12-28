@@ -379,15 +379,6 @@ export function originOf(origin: PowerPoint.Tag): EditTarget["origin"] {
   }
 }
 
-/**
- * Whether a tag read answered at all. `tagValue` collapses "no such tag" and "the host would not say" into undefined, which is right
- * for callers that only want a config but wrong for COUNTING: a scan that cannot tell a non-chart from a shape nobody could ask about
- * cannot report its own completeness.
- */
-export function tagAnswered(tag: { isNullObject: boolean; value: string }): boolean {
-  return loadedValue(() => tag.isNullObject) !== undefined;
-}
-
 /** Whether the host calls this shape a group. Case-folded: `ShapeType` spells it `group`. */
 export function isGroupShape(shape: PowerPoint.Shape): boolean {
   return String(loadedValue(() => (shape as unknown as { type?: string }).type) ?? "").toLowerCase() === "group";

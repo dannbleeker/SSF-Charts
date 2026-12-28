@@ -149,6 +149,17 @@ async function askAboutForcedPicture(run: NewChartRun): Promise<boolean> {
       );
       return true;
     }
+    // Not counted is not refused: a picture here could be a second copy of the chart.
+    if (Number.isNaN(landed)) {
+      releaseTarget(began);
+      note(
+        t(
+          "PowerPoint would not say whether the slide was added. Look at the end of the deck before you insert the chart again.",
+        ),
+        "err",
+      );
+      return true;
+    }
     // ANY other outcome falls through to the picture, the floor: a count other than 1 means the host took something other
     // than what was handed over.
     setbacks.push(

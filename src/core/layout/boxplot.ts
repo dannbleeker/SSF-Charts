@@ -631,7 +631,6 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const n = data.categories.length;
   const { groupNames, grouped, all, drawn, groupColors } = boxplotBoxes(cfg);
   const nG = groupNames.length;
-  const boxes = grouped[0] ?? []; // group 0 keeps the single-group code path's shape
   const fmt = resolveFormat(all, cfg.numberFormat);
   const plane = boxplotPlane(cfg, style, decor, groupNames, drawn);
   const { H, frame, qOf, scale } = plane;
@@ -654,7 +653,9 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
         (v) => qOf(v) - frame.x,
       )
     : chromeNodes(cfg, style, { ...decor, seriesLabels: false }, frame, centers, scale);
-  const columnTop: number[] = [];
+  // What a category's groups are to its decorations: the box that reaches highest, as a clustered category's tallest bar.
+  const columnTop = data.categories.map(() => (H ? Infinity : frame.y + frame.h));
+  const columnTopX = [...centers];
 
   // Group legend (grouped mode only) — wrapping, via the shared row.
   if (nG > 1 && decor.seriesLabels) {
@@ -682,11 +683,9 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
       const subW = nG > 1 ? (slotW * 0.7) / nG : boxW;
       const p = nG > 1 ? centers[c] - (slotW * 0.7) / 2 + subW * (gi + 0.5) : centers[c];
       const w = nG > 1 ? Math.max(4, subW - 3) : boxW;
-      if (!b) {
-        if (gi === 0) columnTop.push(frame.y + frame.h);
-        return;
-      }
-      if (gi === 0) columnTop.push(H ? p - w / 2 : Math.min(qOf(b.max), minOf(b.outliers.map(qOf))));
+      if (!b) return;
+      const top = H ? p - w / 2 : Math.min(qOf(b.max), minOf(b.outliers.map(qOf)));
+      if (top < columnTop[c]) [columnTop[c], columnTopX[c]] = [top, p];
       const slot: BoxSlot = {
         c,
         p,
@@ -714,16 +713,19 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
     nodes.push(baselineNode(frame, frame.y + frame.h, style));
   }
 
+  const medians = data.categories.map((_, c) => grouped.flatMap((boxes) => boxes[c]?.median ?? []));
   return {
     nodes,
     anchors: {
       categoryX: centers,
       categoryWidth: data.categories.map(() => boxW),
       columnTop,
-      columnValue: boxes.map((b) => b?.median ?? 0),
+      columnTopX,
+      // The highest median of the category's groups.
+      columnValue: medians.map((m) => (m.length ? maxOf(m) : 0)),
       // No box is no median: a category with a blank summary row, or fewer than two raw observations, draws nothing
       // and `columnValue` answers 0 for it, so a mean or an arrow must skip it.
-      columnHasData: boxes.map((b) => b != null),
+      columnHasData: medians.map((m) => m.length > 0),
       baselineY: H ? frame.x : frame.y + frame.h,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },
       valueToY: H ? undefined : qOf,

@@ -26,7 +26,7 @@ import { supports } from "./host-support";
 import { loadedValue } from "./office-proxy-read";
 
 /** The most shapes brought to the front on one slide to restore an order. */
-export const MOST_MOVES = 300;
+const MOST_MOVES = 300;
 
 /**
  * The most shapes a slide may hold for its order to be restored at all. `MOST_MOVES` caps the moves only after the order

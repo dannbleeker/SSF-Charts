@@ -65,6 +65,7 @@ import { posix, win32 } from "path";
 import { isMain } from "./is-main.mjs";
 import { oneLine, readArgs } from "./cli-args.mjs";
 import { archive } from "./round.mjs";
+import { soundRound } from "./round-file.mjs";
 
 /** The verdicts a crash record kept, in the order it recorded them. */
 export function verdictsFrom(crash) {
@@ -345,7 +346,7 @@ if (isMain(import.meta.url, process.argv[1])) {
     }
     let crash;
     try {
-      crash = JSON.parse(readFileSync(`crashes/${f}`, "utf8"));
+      crash = soundRound(JSON.parse(readFileSync(`crashes/${f}`, "utf8")));
     } catch (err) {
       refused.push([f, `unreadable: ${err?.message ?? err}`]);
       continue;
@@ -377,7 +378,7 @@ if (isMain(import.meta.url, process.argv[1])) {
     writeFileSync(tmp, `${JSON.stringify(out.round, null, 2)}\n`);
     try {
       const name = archive(tmp, into);
-      console.log(`  ${f}  ->  ${into}/${name}`);
+      console.log(oneLine(`  ${f}  ->  ${into}/${name}`));
       filed++;
     } catch (err) {
       refused.push([f, `archive refused it: ${err?.message ?? err}`]);

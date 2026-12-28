@@ -49,7 +49,8 @@ const DECK_INSERT_TIMEOUT_MS = (slides: number): number =>
  * Put one chart on a slide of its own by handing PowerPoint a generated file.
  *
  * Returns how many slides the deck actually GAINED (counted before and after, as a host that drops the call reports no error).
- * Anything other than exactly 1 means the chart is not where it was meant to be and the caller must fall back.
+ * NaN is "the host would not say": the slide may be there. Any other answer than exactly 1 means the chart is not where it was meant
+ * to be and the caller must fall back.
  *
  * A function of its own so the self-test can drive THE SHIPPED CODE: the button that calls it cannot be pressed there.
  *
@@ -69,7 +70,7 @@ export async function chartOnItsOwnSlideAsFile(scene: Scene, cfg: ChartConfig): 
   }
 }
 /**
- * Insert a whole .pptx and return how many slides the deck actually gained.
+ * Insert a whole .pptx and return how many slides the deck actually gained, or NaN when the deck would not be counted after it.
  *
  * The count is measured, not assumed: a settled `getCount()` before and after, in their own contexts, as a host that silently
  * drops the call reports no error. `expectedSlides` only sizes the timeout.
@@ -112,7 +113,8 @@ export async function insertSlidesFromPptx(
   // `landed: 0` for slides that were on the deck, and the next insert then measured the extra ones). No retry for that: it would
   // hand the host a second copy of a deck already on the slide. The re-read is conditional on the count being short. `before`
   // unread stays unread: NaN is not >= anything, so this re-reads once and still returns a number the caller can see is not one.
-  const after = await settledSlideCount(before + expectedSlides);
+  // A count that does not answer is not an insert that failed: the slides may be there, so it must not send a caller to its fallback.
+  const after = await settledSlideCount(before + expectedSlides).catch(() => NaN);
   trace("insert", "handed the host a generated deck", {
     expectedSlides,
     landed: after - before,
@@ -132,12 +134,13 @@ export async function insertSlidesFromPptx(
  * drop the new slide at the front of the deck. Verified by slide count: the deck must end the same size it started, or the swap
  * half-happened and the caller is told so.
  *
- * Four outcomes. `failed`: nothing landed, so the caller may fall back to a picture. `duplicated`: the new slide landed but the
+ * Five outcomes. `failed`: nothing landed, so the caller may fall back to a picture. `duplicated`: the new slide landed but the
  * old one stays, so a picture fallback would draw over the ORIGINAL chart while the new slide holds the same chart, and the caller
  * must stop instead. `stopped` is the same two slides when the user's Stop is what kept the original (nothing is deleted after a
- * Stop): the caller must not blame PowerPoint or a co-author for it.
+ * Stop): the caller must not blame PowerPoint or a co-author for it. `unread`: the deck would not be counted after
+ * the insert, so the new slide may be there and nothing was deleted.
  */
-export type SwapOutcome = "swapped" | "failed" | "duplicated" | "stopped";
+export type SwapOutcome = "swapped" | "failed" | "duplicated" | "stopped" | "unread";
 
 export async function replaceSlideWithDeck(slideId: string, base64: string, target: SwapTarget): Promise<SwapOutcome> {
   const before = await slideCount();
@@ -164,7 +167,9 @@ export async function replaceSlideWithDeck(slideId: string, base64: string, targ
   // SETTLED, for the same reason `insertSlidesFromPptx` is: this host reports slides late. A wrong "failed" here comes BEFORE the
   // delete, so the user would be told nothing happened and left with the new slide and the original both sitting there. This path
   // has never run in a measured round; the evidence is borrowed from the same call in `insertSlidesFromPptx`.
-  if ((await settledSlideCount(before + 1)) !== before + 1) return "failed";
+  const landed = await settledSlideCount(before + 1).catch(() => undefined);
+  if (landed === undefined) return "unread";
+  if (landed !== before + 1) return "failed";
   // Let the host settle before deleting: a structural change to the deck immediately after another one. A second is cheap against
   // a sync that never comes back and a duplicate slide left on screen.
   await settle();
@@ -209,7 +214,7 @@ export async function replaceSlideWithDeck(slideId: string, base64: string, targ
   // NOT SETTLED, deliberately: `settledSlideCount` re-reads when the count is BELOW a floor (a late ADD), and a late DELETE leaves
   // it too HIGH. The worst this line can do is label a swap that worked "duplicated", a wrong label on a deck the user can see.
   // The count is the answer even when the delete's sync went unanswered, as such a delete often lands anyway.
-  if ((await slideCount()) === before) return "swapped";
+  if ((await slideCount().catch(() => undefined)) === before) return "swapped";
   trace("insert", "slide swap left the original behind", { slideId });
   return "duplicated";
 }

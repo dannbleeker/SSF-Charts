@@ -135,11 +135,11 @@ export const nudgeAxes = (kind: ChartKind, key: string): (Axis | null)[] | null 
 /**
  * Where a scatter's point label lands after a column edit, or null when it cannot be told. The label number counts
  * the points that have an X and a Y (`readScatterPoints` in `core/layout/scatter`); `points` says which columns are
- * points as they were before the edit. An inserted column is blank, so no point; a removed one takes its point with
+ * points as they were before the edit, and `cols` lists them. An inserted column is blank, so no point; a removed one takes its point with
  * it and renumbers the points behind it.
  */
-function movePoint(points: boolean[], n: number, e: Edit): number | null {
-  const col = points.flatMap((p, c) => (p ? [c] : []))[n];
+function movePoint(points: boolean[], cols: number[], n: number, e: Edit): number | null {
+  const col = cols[n];
   if (col === undefined) return null;
   // The inverse of a removal brings back a column that had a point, and the points behind it move up by one.
   if (e.insert) return n + (e.point && e.at <= col ? 1 : 0);
@@ -213,6 +213,7 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   const next: Record<string, unknown> = {};
   // The live sheet is the one before the edit only when undo or redo moves the fields; the grid says it itself otherwise.
   let points: boolean[] | undefined = e.points;
+  let cols: number[] | undefined;
   const pointsOf = () => (points ??= pointColumns(s.sheet.cells) ?? []);
   for (const [key, value] of Object.entries(offsets)) {
     let name: string | null = key;
@@ -220,7 +221,7 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
       axis === "category" && (s.kind === "scatter" || s.kind === "bubble") ? /^label-(\d+)$/.exec(key) : null;
     if (point) {
       // A scatter's label is numbered among the points that have both coordinates.
-      const moved = movePoint(pointsOf(), Number(point[1]), e);
+      const moved = movePoint(pointsOf(), (cols ??= pointCategories(pointsOf())), Number(point[1]), e);
       if (moved !== null) next[`label-${moved}`] = value;
       continue;
     }
@@ -235,16 +236,15 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   s.extras.labelOffsets = next as never;
 }
 
-/** The list without index 0 when the edit changes which column is first (an insert or a removal AT 0). */
-const dropFirst = (list: unknown[], e: Edit): number[] => (e.at === 0 ? list.filter((v) => v !== 0) : list) as number[];
-
-/** Whether a waterfall carries the mark of a first column that is a total with a value (`stateFromConfig`). */
-export const hasOpeningMark = (s: AppState): boolean =>
-  s.kind === "waterfall" && isObj(s.extras.waterfall) && Array.isArray(s.extras.waterfall.totalIndices);
+/** The column a waterfall carries the mark of: an opening total with a value in it (`stateFromConfig`). */
+export const openingMark = (s: AppState): number | undefined =>
+  s.kind === "waterfall" && isObj(s.extras.waterfall) && Array.isArray(s.extras.waterfall.totalIndices)
+    ? s.extras.waterfall.totalIndices[0]
+    : undefined;
 
 /** That mark, taken away: a new sheet has no opening total yet. */
 function dropOpeningMark(s: AppState) {
-  if (!hasOpeningMark(s)) return;
+  if (openingMark(s) === undefined) return;
   const rest = { ...s.extras.waterfall };
   delete rest.totalIndices;
   s.extras.waterfall = rest as never;
@@ -286,10 +286,10 @@ function shiftCategoryFields(s: AppState, e: Edit) {
   if (isObj(w)) {
     const next = { ...w };
     if (Array.isArray(w.spacerIndices)) next.spacerIndices = moveList(w.spacerIndices, e);
-    // A waterfall holds only the first column's mark here (other totals are "e" cells that move with the sheet), and
-    // another column becoming first leaves it behind. A combo's list is all positions.
+    // A waterfall holds only the opening column's mark here (other totals are "e" cells that move with the sheet), and
+    // `currentConfig` leaves it idle while another column is drawn before it. A combo's list is all positions.
     if (Array.isArray(w.totalIndices)) {
-      next.totalIndices = s.kind === "waterfall" ? dropFirst(w.totalIndices, e) : moveList(w.totalIndices, e);
+      next.totalIndices = moveList(w.totalIndices, e);
       if (s.kind === "waterfall" && !next.totalIndices?.length) delete next.totalIndices;
     }
     if (Array.isArray(w.detailGroups)) {
@@ -510,7 +510,7 @@ export function restoreIndexFields(snap: unknown): void {
   for (const k of Object.keys(indexFieldsOf(state))) setIndexField(k, snap[k]);
 }
 
-/** The first column's mark of a waterfall, put back from a snapshot: a paste or transpose of the same shape took it without a shift to undo. */
+/** The opening column's mark of a waterfall, put back from a snapshot: a paste or transpose of the same shape took it without a shift to undo. */
 export function restoreOpeningMark(snap: unknown): void {
   if (state.kind === "waterfall" && isObj(snap)) setIndexField("totalIndices", snap.totalIndices);
 }

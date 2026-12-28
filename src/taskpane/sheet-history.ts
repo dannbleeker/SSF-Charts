@@ -7,7 +7,7 @@ import { $ } from "./dom";
 import {
   followsPoints,
   indexFieldsOf,
-  hasOpeningMark,
+  openingMark,
   isShiftable,
   redoStructureStep,
   restoreIndexFields,
@@ -188,13 +188,13 @@ export function wireDatasheet(): void {
       // A rename that changed no role is not a structure edit: most keystrokes in a series name.
       if (change.kind === "series-roles" && !rolesDiffer(state.kind, change.was, change.names)) return;
       // A paste of another table matters to an opening total alone.
-      if (change.kind === "replace" && !hasOpeningMark(state)) return;
+      if (change.kind === "replace" && openingMark(state) === undefined) return;
       // Which columns are points matters to the nudges numbered among them; a chart with none keeps its undo steps whole.
       if (change.kind === "points" && !followsPoints(state)) return;
       // Said to the history first: it keeps the fields as they stand, for the undo.
       noteStructure(change);
       // A transpose drops the mark (the swapped sheet has no opening total) and parks it for the way back.
-      const opening = hasOpeningMark(state);
+      const opening = openingMark(state);
       const before = JSON.stringify(indexFieldsOf(state));
       shiftIndexFields(change);
       if (JSON.stringify(indexFieldsOf(state)) !== before) fieldsMoved = true;
@@ -236,7 +236,7 @@ export function wireDatasheet(): void {
           );
           state.seriesColors = next.seriesColors;
           state.seriesMeta = next.seriesMeta;
-          if (next.opening) restoreOpeningMark({ totalIndices: [0] });
+          if (next.opening !== undefined) restoreOpeningMark({ totalIndices: [next.opening] });
           break;
         }
       }

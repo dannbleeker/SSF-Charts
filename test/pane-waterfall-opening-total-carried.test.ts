@@ -53,13 +53,15 @@ describe("a waterfall's opening total in the pane", () => {
     expect(totalsOf()).toEqual([4]);
   });
 
-  it("goes when another column becomes the first, and marks no other index", () => {
+  it("moves with its column, is idle while another is drawn before it, and goes with it", () => {
     load(bridge(40));
     shiftIndexFields({ kind: "category-insert", index: 0 });
     state.sheet = dataToSheet({
       categories: ["N", "Open", "A", "B", "C", "Close"],
       series: [{ name: "EBITDA", values: [null, 40, 10, -5, -8, null] }],
     });
+    expect(totalsOf()).toEqual([1]);
+    state.sheet.cells[1][1] = "7";
     expect(totalsOf()).toEqual([]);
 
     load(bridge(40));
@@ -95,6 +97,22 @@ describe("a waterfall's opening total in the pane", () => {
     expect(post.totalIndices).toBeUndefined();
     undoStructureStep([change], pre, post);
     expect(state.extras.waterfall?.totalIndices).toEqual([0]);
+  });
+
+  it.each([null, 0])("keeps an opening total after a first column of %j, and draws the same bridge", (first) => {
+    const cfg = {
+      kind: "waterfall",
+      waterfall: { totalIndices: [1, 4] },
+      data: {
+        categories: ["Pre", "Open", "Up", "Down", "End"],
+        series: [{ name: "S", values: [first, 100, 50, -20, 0] }],
+      },
+    } as unknown as ChartConfig;
+    const levels = (c: ChartConfig) => waterfallChain(c).map((b) => b.level);
+    expect(levels(cfg)).toEqual([0, 100, 150, 130, 130]);
+    load(cfg);
+    expect(totalsOf()).toEqual([1, 4]);
+    expect(levels(currentConfig())).toEqual([0, 100, 150, 130, 130]);
   });
 
   it("survives a kind switch and back, and a JSON round trip", () => {

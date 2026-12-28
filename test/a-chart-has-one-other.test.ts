@@ -142,10 +142,10 @@ it.each(["", "  ", null])("a Pareto's line has its name with labels.cumulative a
   expect(buildChart(cfg).desc).toContain("Cumulative %");
 });
 
-it.each(["", "  ", null, 5, true])("the word for the rest given as %j", (other) => {
+it.each(["", "  ", null, 5, true, false])("the word for the rest given as %j", (other) => {
   const series = rowsOf(["A", 9, 9], ["B", 8, 8], ["C", 7, 7]);
   const cfg = two(series, { otherBucket: { max: 2 }, labels: { other } });
-  const word = typeof other === "string" || other === null ? "Other" : String(other);
+  const word = typeof other === "number" ? String(other) : "Other";
   expect(buildChart(cfg).desc).toContain(`2 data series: A, ${word}`);
 });
 

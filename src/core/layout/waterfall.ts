@@ -83,6 +83,23 @@ function stackColumn(cfg: ChartConfig, c: number, nSeries: number, start: number
 }
 
 /**
+ * The total column that OPENS the bridge, or -1: the first total with nothing drawn before it (blank, zero and spacer columns draw
+ * nothing). It sums nothing, so a value typed there is the opening level. The pane asks this too, so both keep the same column's value.
+ */
+export function openingTotal(cfg: ChartConfig): number {
+  const totals = new Set(cfg.waterfall?.totalIndices ?? []);
+  const spacers = new Set(cfg.waterfall?.spacerIndices ?? []);
+  const detailOf = detailParents(cfg);
+  for (let c = 0; c < cfg.data.categories.length; c++) {
+    if (spacers.has(c)) continue;
+    const parent = detailOf.get(c);
+    if (totals.has(c) && !(parent != null && parent < c)) return c;
+    if (cfg.data.series.some((s) => s.values[c])) return -1;
+  }
+  return -1;
+}
+
+/**
  * Walk the bridge: one bar per category, each carrying its stacked segments and the running level it leaves behind.
  * The single source of truth for what a waterfall draws: anything that needs to know how high a waterfall reaches
  * calls this.
@@ -94,6 +111,7 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
   const totalSet = new Set(cfg.waterfall?.totalIndices ?? []);
   const spacerSet = new Set(cfg.waterfall?.spacerIndices ?? []);
   const detailOf = detailParents(cfg);
+  const opens = openingTotal(cfg);
   const bars: Bar[] = [];
   let running = 0;
   for (let c = 0; c < n; c++) {
@@ -116,8 +134,7 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
       continue;
     }
     if (totalSet.has(c)) {
-      // Nothing is summed before the opening column, so a value typed there IS the opening level.
-      const opening = bars.every((b) => !b.segs.length) ? stackColumn(cfg, c, nSeries, 0).end : 0;
+      const opening = c === opens ? stackColumn(cfg, c, nSeries, 0).end : 0;
       if (opening !== 0) running = opening;
       bars.push({
         segs: [{ series: 0, from: 0, to: running, value: running }],

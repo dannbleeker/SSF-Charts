@@ -132,6 +132,16 @@ function keysTellApart(next: Attrs, old: Attrs | undefined): boolean {
   return (Object.keys(next) as AttrKey[]).some((k) => old[k] === undefined || !same(k, old[k]!, next[k]!));
 }
 
+/**
+ * Whether a written node's change shows in NO attribute a read answers (alignment, the outline's weight): its values are the very same in
+ * both scenes, so a read of it proves nothing. A move below the tolerance is not one: either place is right.
+ */
+export function changesUnseen(next: Attrs, old: Attrs | undefined): boolean {
+  if (!old) return !Object.keys(next).length;
+  const keys = new Set([...Object.keys(next), ...Object.keys(old)] as AttrKey[]);
+  return [...keys].every((k) => next[k] === old[k]);
+}
+
 /** What a whole chart's nodes say: the scene it is at, or that it is neither whole nor proven. */
 export type ChartVerdict = "new" | "old" | "mixed" | "unreadable";
 
