@@ -46,19 +46,36 @@ function homeOf(label: TextNode, line: LineNode | undefined): number | undefined
   return home - label.y > label.fontSize ? home : undefined;
 }
 
+/** The height of a level axis line. */
+function axisAt(nodes: SceneNode[]): number | undefined {
+  const base = nodes.find((n) => n.name === "baseline");
+  return base?.kind === "line" && base.y1 === base.y2 ? base.y1 : undefined;
+}
+
 /**
- * Where a number beside its line keeps off the two lines of a cut axis: where it is, else over or under its line, else over the
- * cut or under it. The cut runs the whole way across, so no place along the line would do.
+ * Where a number beside its line keeps off the two lines of a cut axis: where it is, else over or under its line, else in the
+ * middle of the cut, over it or under it. The cut runs the whole way across, so no place along the line would do, and so does the axis under it (`axis`),
+ * which it keeps off too where one of those places does.
  */
-function offCut(label: TextNode, line: LineNode | undefined, cut: { from: number; to: number } | undefined): number {
+function offCut(
+  label: TextNode,
+  line: LineNode | undefined,
+  cut: { from: number; to: number } | undefined,
+  axis: number | undefined,
+): number {
   if (!cut || !line) return label.y;
   const at = tightBox(label);
+  const inCut = (cut.from + cut.to - at.h) / 2;
   const clear = (y: number) =>
     y >= 0 &&
-    (y + at.h * 0.85 <= cut.from || y + at.h * 0.15 >= cut.to) &&
+    (y + at.h * 0.85 <= cut.from || y + at.h * 0.15 >= cut.to || (y === inCut && at.h * 0.7 <= cut.to - cut.from)) &&
     (y + at.h * 0.85 <= line.y1 || y + at.h * 0.15 >= line.y1);
-  const near = [line.y1 - at.h - 1, line.y1 + 1, cut.from - at.h, cut.to].filter(clear);
-  if (clear(at.y) || !near.length) return label.y;
+  const offAxis = (y: number) => clear(y) && (axis === undefined || y + at.h * 0.85 <= axis || y + at.h * 0.15 >= axis);
+  if (offAxis(at.y)) return label.y;
+  const places = [line.y1 - at.h - 1, line.y1 + 1, inCut, cut.from - at.h, cut.to].filter(clear);
+  const off = places.filter(offAxis);
+  const near = off.length || clear(at.y) ? off : places;
+  if (!near.length) return label.y;
   near.sort((a, b) => Math.abs(a - at.y) - Math.abs(b - at.y));
   return label.y + near[0] - at.y;
 }
@@ -85,8 +102,9 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
   if (!labels.length) return;
   const lines = new Map<string, LineNode>();
   for (const n of nodes) if (n.kind === "line" && /^value-line-\d+$/.test(n.name ?? "")) lines.set(n.name!, n);
-  // The value lines themselves are not what hides a number: it stands on them by design.
-  const marks = dataMarks(nodes.filter((n) => !lines.has(n.name ?? "")));
+  // The value lines themselves are not what hides a number: it stands on them by design. Nor is the cut of the axis, which
+  // `offCut` answers for: it is the background, and a plate over it would wipe out a piece of its lines.
+  const marks = dataMarks(nodes.filter((n) => !/^(?:value-line-\d+$|axis-break)/.test(n.name ?? "")));
   const covering = new BoxHash<Mark>(gridCellRobust(marks.map((m) => m.box)));
   for (const m of marks) covering.insert(m.box, m);
   const own = new Set<SceneNode>(labels);
@@ -110,6 +128,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     );
   };
   const cut = cutOf(nodes);
+  const axis = axisAt(nodes);
   const totals = texts.filter((t) => /^total-\d+$/.test(t.name ?? ""));
   const most = placesFor(labels.length);
   const plated: { label: TextNode; plate: RectNode }[] = [];
@@ -120,7 +139,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     const line = lineOf(label);
     const wasAt = strayed.get(label);
     label.y = homeOf(label, line) ?? label.y;
-    label.y = offCut(label, line, cut);
+    label.y = offCut(label, line, cut, axis);
     const onLine = label.valign === "middle" && !!line;
     if (onLine) label.y = line.y1 - label.h / 2;
     const ink = inkBox(label);

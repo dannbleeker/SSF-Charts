@@ -81,8 +81,9 @@ export const DEMO_SLOT_TAG = "POWERCHART_DEMO_SLOT";
 export const MAX_CONFIG_TAG_CHARS = MAX_CONFIG_CHARS;
 
 /**
- * Does JSON text nest deeper than any chart does, or open more lists and objects? Asked of the text: parsing 32 MiB of nested
- * brackets takes over ten seconds, and as much of `{},` four seconds and 700 MB.
+ * Does JSON text nest deeper than any chart does, or hold more lists, objects and named fields? Asked of the text: parsing 32 MiB of
+ * nested brackets takes over ten seconds, as much of `{},` four seconds and 700 MB, and an object of two million fields costs
+ * seconds more in every reader after it.
  */
 function pastAnyChart(json: string): boolean {
   let levels = 0;
@@ -97,6 +98,7 @@ function pastAnyChart(json: string): boolean {
     else if (c === "[" || c === "{") {
       if (++levels > MAX_CONFIG_LEVELS || ++parts > MAX_CONFIG_PARTS) return true;
     } else if (c === "]" || c === "}") levels--;
+    else if (c === ":" && ++parts > MAX_CONFIG_PARTS) return true;
   }
   return false;
 }

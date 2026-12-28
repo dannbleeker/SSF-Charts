@@ -5,6 +5,7 @@
  * the old chart, and the slide-churn tally the orphan instrument reads. Split out of `update-chart.ts`.
  */
 import { estimateOfficeShapes, type Scene } from "../core/scene";
+import { say } from "./said";
 import { trace } from "../core/trace";
 import { loadedValue } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
@@ -156,7 +157,7 @@ const idOf = (s: PowerPoint.Shape): string | undefined => {
 /** The draw was not whole on the slide, twice: the old chart is untouched and the new one's shapes are cleared. */
 class DrawNotWhole extends Error {
   constructor(missing: number) {
-    super(`PowerPoint did not keep ${missing} of the chart's shapes`);
+    super(say("PowerPoint did not keep {missing} of the chart's shapes", { missing }));
   }
 }
 
@@ -413,8 +414,8 @@ class NewChartNotThere extends Error {
   constructor(what: "group" | "config") {
     super(
       what === "group"
-        ? "PowerPoint did not keep the new chart's group"
-        : "PowerPoint did not keep the new chart's settings",
+        ? say("PowerPoint did not keep the new chart's group")
+        : say("PowerPoint did not keep the new chart's settings"),
     );
   }
 }

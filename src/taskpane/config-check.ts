@@ -35,10 +35,9 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
         ? 'That link does not hold a chart: a chart is an object with a "data" part holding categories and series.'
         : 'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
     };
+  if (tooManyParts(one)) return { text: "That chart has more parts in it than any chart has, so it was not opened." };
   if (tooDeep(one))
     return { text: "That chart has lists or objects nested deeper than any chart has, so it was not opened." };
-  if (tooManyParts(one))
-    return { text: "That chart has more lists and objects in it than any chart has, so it was not opened." };
   const { categories, series } = one.data;
   if (!Array.isArray(categories) || !Array.isArray(series))
     return {

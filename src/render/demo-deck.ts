@@ -2,6 +2,7 @@
  * The demo deck: one chart per slide, stamped, drawn, grouped and reconciled.
  */
 import { READBACK_TIMEOUT_MS } from "./host-timing";
+import { say } from "./said";
 import { type ExpectedItem, NOT_COMPLETE_NAME } from "../core/reconcile";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { trace, traceAbout } from "../core/trace";
@@ -246,7 +247,7 @@ async function addAndRenderItem(
     // such, rather than as the TypeError "getSlide is not a function" that the destructured `undefined` would throw. Per-item
     // recoverable: `runDemoDeck` records the item failed and moves on, and a run that loses EVERY item still rethrows.
     if (!getSlide) {
-      throw new Error("PowerPoint did not add a slide for this chart — the host dropped the add and every retry.");
+      throw new Error(say("PowerPoint did not add a slide for this chart — the host dropped the add and every retry."));
     }
     // This item's own slide exists from here on: a later failure may stamp it.
     if (own) own.slideAdded = true;

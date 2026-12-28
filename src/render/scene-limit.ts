@@ -18,6 +18,7 @@
  * scene that comes back.
  */
 import { buildChart } from "../core/chart";
+import { say } from "./said";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { estimateNodeCount } from "../core/node-estimate";
 import { NodeBudgetExceeded, withNodeBudget } from "../core/node-budget";
@@ -31,7 +32,7 @@ export const SCENE_TOO_LARGE =
 /** Thrown for a scene past the bound; its message is `SCENE_TOO_LARGE`. */
 export class SceneTooLargeError extends Error {
   constructor() {
-    super(SCENE_TOO_LARGE);
+    super(say(SCENE_TOO_LARGE));
     this.name = "SceneTooLargeError";
   }
 }

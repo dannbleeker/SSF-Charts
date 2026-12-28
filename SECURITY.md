@@ -9,15 +9,14 @@ are not patched; update to the current ones.
 
 ## Reporting a problem
 
-This project has no separate security address. Use the project's public repository:
-open an issue at <https://github.com/dannbleeker/SSF-Charts/issues>.
+Report it privately, on GitHub: open
+<https://github.com/dannbleeker/SSF-Charts/security/advisories/new>. Only the maintainer sees
+the report, and the details can be discussed there before anything is public.
 
-- Say that it is a security report and describe the effect in general terms.
-- Leave out exploit steps, tokens, and any real chart or document data. Ask in the issue
-  for a private way to send the details, and they will be taken from there.
+- Say what an attacker could do, and how to reproduce it.
+- Leave out tokens and any real chart or document data.
 
-GitHub's private vulnerability reporting is not switched on for this repository, so
-there is no private form to use today.
+Please do not open a public issue for a security problem.
 
 ## Scope
 

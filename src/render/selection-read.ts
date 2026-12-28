@@ -2,6 +2,7 @@
  * Reading what is selected on the slide: the selected chart, the insert point, and selected charts.
  */
 import { rememberConfig } from "./prior-config";
+import { say, sayCount } from "./said";
 import { isLive, loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { trace } from "../core/trace";
 import { errorText } from "./office-error-text";
@@ -41,7 +42,9 @@ function selectedKeys(selected: PowerPoint.Shape[]): PowerPoint.Tag[] {
   }
   if (!tags) {
     throw new Error(
-      "Could not read the selected chart's settings: PowerPoint would not give the tags of a selected shape. Try again.",
+      say(
+        "Could not read the selected chart's settings: PowerPoint would not give the tags of a selected shape. Try again.",
+      ),
     );
   }
   return tags;
@@ -57,14 +60,18 @@ function unansweredKeys(keys: PowerPoint.Tag[]): number {
 
 /** The sentence for a selection read that was not answered for `n` of the selected shapes. */
 function didNotAnswer(n: number): string {
-  return `Could not read the selected chart's settings: PowerPoint did not answer for ${n} selected ${n === 1 ? "shape" : "shapes"}. Try again.`;
+  return sayCount(
+    n,
+    "Could not read the selected chart's settings: PowerPoint did not answer for 1 selected shape. Try again.",
+    "Could not read the selected chart's settings: PowerPoint did not answer for {n} selected shapes. Try again.",
+  );
 }
 
 /** What the selected-chart read says when the chart holds more tag text than one read takes. */
 function tooLargeToRead(): string {
-  return (
-    `The selected chart is too large to read: its settings and tags would pass ${DECK_SCAN_CONFIG_BUDGET / (1024 * 1024)} MiB. ` +
-    "Fix the shape's tags and try again."
+  return say(
+    "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Fix the shape's tags and try again.",
+    { mb: DECK_SCAN_CONFIG_BUDGET / (1024 * 1024) },
   );
 }
 

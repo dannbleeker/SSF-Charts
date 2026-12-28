@@ -37,6 +37,7 @@ import { deleteShapesById } from "./shape-sweep";
 import { assertDrawable } from "./scene-limit";
 import { identifyDrawDebris, pictureLeftover, slideShapeIds } from "./draw-debris";
 import { HOST_STALLED_HELP, isTimeout, joinSentences, boundedSync } from "./host-deadline";
+import { say, sayCount } from "./said";
 import { listingWasWhole } from "./listing-whole";
 import { keepPartsListed } from "./parts-list-kept";
 import { pushAll } from "../core/agg";
@@ -175,7 +176,7 @@ async function insertSceneIntoSlideInner(
         // `unwinding`: a Stop pressed during the sweep's wait for the view must not abandon the sweep.
         await unwinding(() => sweepFailedDraw(err, loadedValue(() => slide.id) ?? opts.slideId, drawn, before));
         // Silence is not a clean failure: the host may have lost, or may yet apply, what it acknowledged. Said last.
-        if (isTimeout(err)) appendToError(err, HOST_STALLED_HELP);
+        if (isTimeout(err)) appendToError(err, say(HOST_STALLED_HELP));
       }
       throw err;
     }
@@ -498,7 +499,9 @@ async function addAgendaSlides(
   }
   if (made.unattributed) {
     throw new Error(
-      "PowerPoint's slide list changed while the agenda slides were being added (another editor?), so they could not be told apart from the slides that appeared; none was drawn on.",
+      say(
+        "PowerPoint's slide list changed while the agenda slides were being added (another editor?), so they could not be told apart from the slides that appeared; none was drawn on.",
+      ),
     );
   }
   made.held = new Map();
@@ -559,7 +562,9 @@ async function confirmAgendaThunks(
   const own = new Set(ids);
   if (slides.some(({ slide }) => !own.has(String(loadedValue(() => slide.id))))) {
     throw new Error(
-      "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.",
+      say(
+        "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.",
+      ),
     );
   }
   for (const { slide, held: count } of slides) {
@@ -581,7 +586,10 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<numb
       // rather than as "getSlide is not a function" from inside the draw.
       if (!thunks[i]) {
         throw new Error(
-          `PowerPoint added ${thunks.length} of ${scenes.length} agenda slides — the host dropped the rest and every retry.`,
+          say("PowerPoint added {added} of {n} agenda slides — the host dropped the rest and every retry.", {
+            added: thunks.length,
+            n: scenes.length,
+          }),
         );
       }
       const shapes = await renderShapesChunked(context, thunks[i], scenes[i], {
@@ -621,12 +629,20 @@ async function takeBackAgendaSlides(err: unknown, made: MadeSlides): Promise<voi
   if (stuck.length)
     appendToError(
       err,
-      `${stuck.length} ${stuck.length === 1 ? "slide was" : "slides were"} already added to the deck and may still be there: check the deck.`,
+      sayCount(
+        stuck.length,
+        "1 slide was already added to the deck and may still be there: check the deck.",
+        "{n} slides were already added to the deck and may still be there: check the deck.",
+      ),
     );
   if (made.unattributed)
     appendToError(
       err,
-      `Up to ${made.unattributed} agenda ${made.unattributed === 1 ? "slide" : "slides"} ${made.unattributed === 1 ? "was" : "were"} already added to the deck and could not be told apart from the user's own, so ${made.unattributed === 1 ? "it was" : "they were"} left in place.`,
+      sayCount(
+        made.unattributed,
+        "Up to 1 agenda slide was already added to the deck and could not be told apart from the user's own, so it was left in place.",
+        "Up to {n} agenda slides were already added to the deck and could not be told apart from the user's own, so they were left in place.",
+      ),
     );
 }
 
@@ -671,7 +687,7 @@ async function sweepFailedDraw(
   if (!ids.length && !unidentified) {
     // The slide's listing, read after the failure and proven whole, holds nothing the draw added: said, because a note that ends
     // "Failed: ..." without it leaves the user to look.
-    if (fresh?.whole) appendToError(err, NOTHING_LEFT);
+    if (fresh?.whole) appendToError(err, say(NOTHING_LEFT));
     return;
   }
   const report = { unconfirmed: 0 };
@@ -685,21 +701,28 @@ async function sweepFailedDraw(
   if (swept + report.unconfirmed < ids.length)
     appendToError(
       err,
-      `The partly drawn chart remains on the slide (${ids.length - swept - report.unconfirmed} of its shapes could not be removed).`,
+      say("The partly drawn chart remains on the slide ({left} of its shapes could not be removed).", {
+        left: ids.length - swept - report.unconfirmed,
+      }),
     );
   if (report.unconfirmed)
     appendToError(
       err,
-      report.unconfirmed === 1
-        ? "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed)."
-        : `Up to ${report.unconfirmed} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).`,
+      sayCount(
+        report.unconfirmed,
+        "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).",
+        "Up to {n} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).",
+      ),
     );
-  if (swept === ids.length && !report.unconfirmed && !unidentified && fresh?.whole) appendToError(err, NOTHING_LEFT);
+  if (swept === ids.length && !report.unconfirmed && !unidentified && fresh?.whole)
+    appendToError(err, say(NOTHING_LEFT));
   if (unidentified)
     appendToError(
       err,
-      unidentified === 1
-        ? "Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed)."
-        : `Up to ${unidentified} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).`,
+      sayCount(
+        unidentified,
+        "Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed).",
+        "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
+      ),
     );
 }

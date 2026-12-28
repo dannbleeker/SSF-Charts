@@ -111,12 +111,16 @@ const shapePattern = (shape: string): string =>
     )
     .join("");
 
-/** One anchored pattern: optional panel prefix, one shape, optional suffix. Each alternative is a literal with number runs, so matching is linear. */
-const ENGINE_NAME = new RegExp(
-  `^(?:p\\d+-)?(?:${ENGINE_NAME_SHAPES.map(shapePattern).join("|")})(?:-(?:[efs]\\d+|edge))?$`,
-);
+/**
+ * One anchored pattern for a list of shapes, as the HOST holds them: optional panel prefix, one shape, and the suffix of a node drawn
+ * as several shapes (a half-filled Harvey ball is `harvey-fill-f0` and on). Each alternative is a literal with number runs, so
+ * matching is linear.
+ */
+const drawnNames = (shapes: readonly string[]): RegExp =>
+  new RegExp(`^(?:p\\d+-)?(?:${shapes.map(shapePattern).join("|")})(?:-(?:[efs]\\d+|edge))?$`);
 
-const ELEMENT_NAME = new RegExp(`^(?:${ELEMENT_NAME_SHAPES.map(shapePattern).join("|")})$`);
+const ENGINE_NAME = drawnNames(ENGINE_NAME_SHAPES);
+const ELEMENT_NAME = drawnNames(ELEMENT_NAME_SHAPES);
 
 /** True when `name` is one an element draws (`ELEMENT_NAME_SHAPES`). */
 export const isElementName = (name: string): boolean => name.length <= MAX_NAME_LENGTH && ELEMENT_NAME.test(name);

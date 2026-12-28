@@ -12,9 +12,7 @@ const TIGHT_INK = 1.1;
 const AIR = 2;
 
 /** The row of the category names under or over a chart of columns, right across it: a caption between two names reads as one of them. */
-function nameRow(texts: { box: Box; node: TextNode }[], nodes: SceneNode[], width: number): Box | undefined {
-  const base = nodes.find((n) => n.name === "baseline");
-  if (base?.kind !== "line" || base.y1 !== base.y2) return undefined;
+function nameRow(texts: { box: Box; node: TextNode }[], width: number): Box | undefined {
   const boxes = texts.filter((t) => /^category-\d+$/.test(t.node.name ?? "")).map((t) => t.box);
   if (!boxes.length) return undefined;
   const y = minOf(boxes.map((b) => b.y));
@@ -52,16 +50,18 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   const band = nodes.find((n) => n.kind === "rect" && n.name === "axis-break");
   const cut = band?.kind === "rect" ? { ...band, y: band.y - BREAK_SKEW, h: band.h + 2 * BREAK_SKEW } : undefined;
 
-  const names = nameRow(texts, nodes, width);
+  const base = nodes.find((n) => n.name === "baseline");
+  const axis = base?.kind === "line" && base.y1 === base.y2 ? base : undefined;
+  const names = axis && nameRow(texts, width);
 
-  const struck = (box: Box) => {
+  const struck = (box: Box, offNames = true) => {
     // The ink is wider than the estimate: it must clear the data and the text too, and what is past the edge is cut off.
     const b = { ...box, w: box.w * bold };
     if (b.x < 0 || b.y < 0 || b.x + b.w > width || b.y + b.h > height) return true;
     const pad = { x: b.x - AIR, y: b.y - AIR, w: b.w + 2 * AIR, h: b.h + 2 * AIR };
     if (standing.some(pad, (o) => overlaps(pad, o))) return true;
     if (cut && overlaps(pad, cut)) return true;
-    if (names && overlaps(b, names)) return true;
+    if (offNames && names && overlaps(b, names)) return true;
     const ink = paint(b);
     if (covering.some(ink, (m) => overlaps(ink, m.box) && m.hits(ink))) return true;
     if (arrows.some((l) => l.kind === "line" && segmentHitsBox(l.x1, l.y1, l.x2, l.y2, pad))) return true;
@@ -83,6 +83,8 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   const lo = Math.min(tail, tip);
   const hi = Math.max(tail, tip);
   const at: { x: number; y: number }[] = [];
+  // Among the names under the axis, by the arrow: for a chart with no other clear place.
+  const last: { x: number; y: number }[] = [];
   if (line?.kind !== "line") {
     // No arrow: the caption is the later column's, so it stays in that column's span (its total's box is the span):
     // above the column first, then beside its total, then below.
@@ -104,14 +106,17 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
       for (let d = 0; d <= reach + 1e-6; d += step)
         for (const side of d === 0 ? [0] : [-1, 1]) at.push({ x: ax + dx, y: mid + side * d - h / 2 });
     const past = (y: number, upward: boolean) => (upward ? y - h - AIR - 6 : y + AIR + 6);
-    const beside = (y: number) => {
-      for (const x of [ax - w / 2, ax - w + 4, Math.min(ax - 4, width - w * bold)]) at.push({ x, y });
+    const beside = (y: number, to = at) => {
+      for (const x of [ax - w / 2, ax - w + 4, Math.min(ax - 4, width - w * bold)]) to.push({ x, y });
     };
     for (const y of [past(tip, up), past(tail, !up)]) beside(y);
+    if (axis) beside(axis.y1 + AIR + 0.5, last);
     // Then higher over the head, past the numbers at the columns' ends.
     for (let d = h / 2; d <= h * 3; d += h / 2) beside(past(tip, up) + (up ? -d : d));
   }
   let spot = at.find((p) => !struck({ x: p.x, y: p.y, w, h }));
+  // The row of the names is the last resort: between two names it is read with care, on a bar or a line it is not read at all.
+  if (!spot && bold <= TIGHT_INK) spot = [...at, ...last].find((p) => !struck({ x: p.x, y: p.y, w, h }, false));
   // Nowhere is clear, and where it stands the cut strikes it: over the cut or under it, on its bar as it was.
   if (!spot && bold <= TIGHT_INK && cut && overlaps(own, cut)) {
     const beside = [cut.y - h - 0.5, cut.y + cut.h + 0.5]

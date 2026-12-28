@@ -2,6 +2,7 @@
  * Bounding a host call: `withTimeout`, the record of a late answer, and the stall context.
  */
 import { trace } from "../core/trace";
+import { say } from "./said";
 import { errorText } from "./office-error-text";
 import { resetHostFriction, shapesDrawnOnSlide, slideDrawRate } from "./run-state";
 import { BATCH_TIMEOUT_MS, READBACK_TIMEOUT_MS } from "./host-timing";
@@ -249,7 +250,7 @@ export function withTimeout<T>(
         idleMs: Math.round(lastStall.idleMs),
         shape: stallShape(lastStall.idleMs),
       });
-      reject(new Error(`PowerPoint did not respond while ${what} (${ms / 1000}s)`));
+      reject(new Error(say("PowerPoint did not respond while {what} ({seconds}s)", { what, seconds: ms / 1000 })));
     });
   });
 }

@@ -3,6 +3,11 @@ import { overlaps, tightBox, type Box } from "./collide";
 import { cutOf } from "./layout/frame";
 import type { RectNode, SceneNode, TextNode } from "./scene";
 
+/** How far a number's estimated ink may reach past its bar, in points: the estimate is wider than the digits. */
+const SLACK = 1;
+/** The air beside a stem, past the point its box already has. */
+const STEM_AIR = 0.25;
+
 /** One category's bars by series, their numbers, its whisker's stem and caps, and its target tick. */
 interface Column {
   bars: Map<string, RectNode>;
@@ -51,14 +56,18 @@ export function clearNumbersOfWhiskers(nodes: readonly SceneNode[], horizontal: 
       const ink = { ...box, y: box.y + box.h * 0.18, h: box.h * 0.68 };
       const bar = bars.get(series);
       const inside = (b: Box) =>
-        !!bar && b.x >= bar.x && b.y >= bar.y && b.x + b.w <= bar.x + bar.w && b.y + b.h <= bar.y + bar.h;
+        !!bar &&
+        b.x >= bar.x - SLACK &&
+        b.y >= bar.y - SLACK &&
+        b.x + b.w <= bar.x + bar.w + SLACK &&
+        b.y + b.h <= bar.y + bar.h + SLACK;
       if (!bar || !inside(ink) || !whisker.some((b) => overlaps(ink, b))) continue;
       const from = minOf(whisker.map((b) => b[at]));
       const to = maxOf(whisker.map((b) => b[at] + b[size]));
       const level = whisker.filter((b) => b[at] < ink[at] + ink[size] && ink[at] < b[at] + b[size]);
       const beside = (parts: Box[], start: number): Box[] => [
-        { ...ink, [at]: start, [across]: maxOf(parts.map((b) => b[across] + b[width])) + 1 },
-        { ...ink, [at]: start, [across]: minOf(parts.map((b) => b[across])) - 1 - ink[width] },
+        { ...ink, [at]: start, [across]: maxOf(parts.map((b) => b[across] + b[width])) + STEM_AIR },
+        { ...ink, [at]: start, [across]: minOf(parts.map((b) => b[across])) - STEM_AIR - ink[width] },
       ];
       const caps = whisker.filter((b) => b[width] > b[size]);
       const stem = whisker.filter((b) => b[size] >= b[width]);

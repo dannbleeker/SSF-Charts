@@ -2,6 +2,7 @@
  * Reading the deck back: which slides hold charts of ours, and what each one says.
  */
 import { rememberConfig } from "./prior-config";
+import { say, sayCount } from "./said";
 import { trace } from "../core/trace";
 import { clipDeckText } from "../core/deck-text";
 import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
@@ -108,38 +109,56 @@ export function scanIsComplete(scan: DeckScan): boolean {
 /** What a scan missed, in words, or "" when it missed nothing. */
 export function scanGap(scan: DeckScan): string {
   const parts: string[] = [];
-  if (scan.countUnknown) parts.push("PowerPoint would not say how many slides the deck has");
+  if (scan.countUnknown) parts.push(say("PowerPoint would not say how many slides the deck has"));
   if (scan.unread)
-    parts.push(`${scan.unread} of ${scan.slides} ${scan.slides === 1 ? "slide" : "slides"} would not answer`);
+    parts.push(
+      sayCount(scan.slides, "{unread} of 1 slide would not answer", "{unread} of {n} slides would not answer", {
+        unread: scan.unread,
+      }),
+    );
   if (scan.short)
     parts.push(
-      scan.short === 1
-        ? "1 slide answered with fewer shapes than it holds"
-        : `${scan.short} slides answered with fewer shapes than they hold`,
+      sayCount(
+        scan.short,
+        "1 slide answered with fewer shapes than it holds",
+        "{n} slides answered with fewer shapes than they hold",
+      ),
     );
   if (scan.tagsUnread)
     parts.push(
-      scan.tagsUnread === 1
-        ? "1 shape would not say whether it is a chart"
-        : `${scan.tagsUnread} shapes would not say whether they are charts`,
+      sayCount(
+        scan.tagsUnread,
+        "1 shape would not say whether it is a chart",
+        "{n} shapes would not say whether they are charts",
+      ),
     );
   if (scan.nested.length) {
     // Named (slide, and title when the config has one) so "ungroup it" can be followed. At most five, each title
     // clipped: the deck's text is not ours to repeat at any length.
     const listed = scan.nested
       .slice(0, 5)
-      .map((n) => `slide ${n.slide}${n.title ? ` "${clipDeckText(n.title)}"` : ""}`);
+      .map(({ slide, title }) =>
+        title ? say('slide {slide} "{title}"', { slide, title: clipDeckText(title) }) : say("slide {slide}", { slide }),
+      );
     const more = scan.nested.length - listed.length;
-    const where = listed.join(", ") + (more > 0 ? `, and ${more} more` : "");
+    const where = listed.join(", ") + (more > 0 ? `, ${say("and {more} more", { more })}` : "");
     parts.push(
-      `${scan.nested.length} ${scan.nested.length === 1 ? "chart sits" : "charts sit"} inside a group you made (${where}), which a deck-wide read cannot reach — ` +
-        `ungroup ${scan.nested.length === 1 ? "it" : "them"} first`,
+      sayCount(
+        scan.nested.length,
+        "1 chart sits inside a group you made ({where}), which a deck-wide read cannot reach — ungroup it first",
+        "{n} charts sit inside a group you made ({where}), which a deck-wide read cannot reach — ungroup them first",
+        { where },
+      ),
     );
   }
   if (scan.overBudget)
     parts.push(
-      `${scan.overBudget} ${scan.overBudget === 1 ? "chart is" : "charts are"} too large to read with the others (a deck-wide read keeps at most ` +
-        `${DECK_SCAN_CONFIG_BUDGET / (1024 * 1024)} MiB of chart settings and part lists), so ${scan.overBudget === 1 ? "it was" : "they were"} left out`,
+      sayCount(
+        scan.overBudget,
+        "1 chart is too large to read with the others (a deck-wide read keeps at most {mb} MiB of chart settings and part lists), so it was left out",
+        "{n} charts are too large to read with the others (a deck-wide read keeps at most {mb} MiB of chart settings and part lists), so they were left out",
+        { mb: DECK_SCAN_CONFIG_BUDGET / (1024 * 1024) },
+      ),
     );
   return parts.join("; ");
 }

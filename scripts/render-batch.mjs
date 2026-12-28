@@ -260,9 +260,9 @@ function kindHint(known, kind) {
  */
 function kindProblem(cfg) {
   // The add-in opens no chart nested deeper or longer, so none is written.
+  if (tooManyParts(cfg)) return "made of more parts than any chart is (over 500,000 lists, objects and fields)";
   if (tooDeep(cfg)) return "nested deeper than any chart is";
   if (tooLong(cfg)) return "longer than any chart is (over 32 million characters)";
-  if (tooManyParts(cfg)) return "made of more lists and objects than any chart is (over 500,000)";
   if (cfg === null || typeof cfg !== "object" || Array.isArray(cfg))
     return `${quoted(cfg, 40)} is not a chart — each entry is an object such as {"kind": "stacked", "data": {...}}`;
   const known = CHART_KINDS.map((k) => k.kind);
@@ -444,7 +444,7 @@ function lengthProblem(cfg) {
   const long = valuesPastCategories(cfg.data);
   const of = Array.isArray(cfg.data?.categories) ? cfg.data.categories.length : 0;
   return long.length
-    ? `${quoted(short(String(long[0].name), 30))} has ${long[0].given} values for ${of} categor${of === 1 ? "y" : "ies"}${long.length > 1 ? `, and ${long.length - 1} more series as well` : ""} — the values past the last category are not drawn`
+    ? `${quoted(short(String(long[0].name), 30))} has ${long[0].given} value${long[0].given === 1 ? "" : "s"} for ${of} categor${of === 1 ? "y" : "ies"}${long.length > 1 ? `, and ${long.length - 1} more series as well` : ""} — the values past the last category are not drawn`
     : null;
 }
 /** The lists longer than a chart draws: a note naming each and how many of it are left out, or null. */

@@ -91,6 +91,7 @@ describe("Undo after Delete template", () => {
       expect(row().hidden, "set-up: the offer is up").toBe(false);
       act();
       expect(row().hidden).toBe(true);
+      expect(note(), "the note still names the button").not.toContain("Undo delete");
       await sleep(5);
       // A hidden offer cannot be taken: the template stays deleted.
       $("template-undo").click();

@@ -217,14 +217,24 @@ const FALL = new RegExp(
 );
 const RISE = new RegExp(`^(?:[+＋]${UNLISTED}|${MONEY}[+＋]\\s{0,3}${MONEY}[.,]?\\d)`, "u");
 
+/** The arrows and triangles a change is marked with. */
+const UP_MARKS = "▲▴△▵↑⬆⇧↗";
+const DOWN_MARKS = "▼▾▽▿↓⬇⇩↘";
+const DOWN = new RegExp(`^[${DOWN_MARKS}]`);
+const UP = new RegExp(`^[${UP_MARKS}]`);
+/** The mark (with the sign that makes it a picture), which the drawn arrow stands for. */
+const LEADING_MARK = new RegExp(`^\\s*[${UP_MARKS}${DOWN_MARKS}]\\ufe0f?\\s*`);
+/** An accountant's minus after the number: "3-", "1.234,5 -". The datasheet reads it so too. */
+const TRAILING_MINUS = new RegExp(`^${MONEY}[.,]?\\d[\\d.,]{0,30}\\s?%?${DASH}$`, "u");
+
 /** Which way a change goes, by the mark it starts with. A sign with no number after it ("- n/a", "— Q3 vs Q2", "+ TBD") is no change. */
 function directionOf(delta: string): "up" | "down" | "flat" {
   const text = latinNumerals(delta).trim();
   // "+0,0 % vs 2025" is no change, whatever its sign: the first number is the change.
   const first = /\d[\d.,:]*/.exec(text);
   if (first && !/[1-9]/.test(first[0])) return "flat";
-  if (/^[▼▾↓]/.test(text) || FALL.test(text)) return "down";
-  return /^[▲▴↑]/.test(text) || RISE.test(text) ? "up" : "flat";
+  if (DOWN.test(text) || FALL.test(text) || TRAILING_MINUS.test(text)) return "down";
+  return UP.test(text) || RISE.test(text) ? "up" : "flat";
 }
 
 /** The smallest a KPI tile's words are drawn: a smaller text defeats the tile. */
@@ -328,7 +338,7 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
       dx += size * 2 + 4;
     }
     // Strip a leading arrow glyph — the arrowhead node already shows it.
-    const text = delta.replace(/^\s*[▲▼▴▾↑↓]\s*/, "");
+    const text = delta.replace(LEADING_MARK, "");
     const deltaFs = boldFit(text, width - dx - pad, labelFs, 8, 0.5);
     nodes.push({
       kind: "text",

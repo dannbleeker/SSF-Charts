@@ -97,7 +97,7 @@ it("a config of more parts than any chart has is refused wherever it is read", (
   const cfg = { ...chart("clustered", ["A"]), junk: Array.from({ length: MAX_CONFIG_PARTS }, () => ({})) };
   expect(tooManyParts(cfg)).toBe(true);
   expect(tooManyParts(chart("clustered", ["A"]))).toBe(false);
-  expect(shapeRefusal(cfg, cfg)?.text).toMatch(/more lists and objects/);
+  expect(shapeRefusal(cfg, cfg)?.text).toMatch(/more parts in it/);
 });
 
 it("a month and year header reads the same however Excel spells its format", () => {
