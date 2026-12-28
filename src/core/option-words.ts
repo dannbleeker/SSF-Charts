@@ -8,18 +8,28 @@ import type { ChartConfig, Series } from "./types";
 
 type WordsOf<V> = NonNullable<V> extends infer U ? (U extends string ? (string extends U ? never : U) : never) : never;
 type WordFields<T> = { [K in keyof T]-?: [WordsOf<T[K]>] extends [never] ? never : K }[keyof T];
+type ListedWords<V> = NonNullable<V> extends readonly (infer U)[] ? WordsOf<U> : never;
+type ListFields<T> = { [K in keyof T]-?: [ListedWords<T[K]>] extends [never] ? never : K }[keyof T];
 type SwitchFields<T> = { [K in keyof T]-?: [Extract<NonNullable<T[K]>, boolean>] extends [never] ? never : K }[keyof T];
 
-/** Every word option and every switch of `T`: the type names each one, and each word, that the table lacks. */
+/**
+ * Every word option, every list of words and every switch of `T`: the type names each one, and each word, that the table lacks. An entry
+ * of a list that is none of its words is left out, or is `unknown` where each place in the list has a meaning.
+ */
 type Options<T> = {
   words: { [K in WordFields<T>]: Record<WordsOf<T[K]>, true> };
   switches: Record<SwitchFields<T>, true>;
-};
+} & ([ListFields<T>] extends [never] ? unknown : { lists: Lists<T> });
+type Lists<T> = { [K in ListFields<T>]: { words: Record<ListedWords<T[K]>, true>; unknown?: ListedWords<T[K]> } };
 type PartsWithOptions = {
   [K in keyof ChartConfig]-?: NonNullable<ChartConfig[K]> extends readonly unknown[]
     ? never
     : NonNullable<ChartConfig[K]> extends object
-      ? [WordFields<NonNullable<ChartConfig[K]>> | SwitchFields<NonNullable<ChartConfig[K]>>] extends [never]
+      ? [
+          | WordFields<NonNullable<ChartConfig[K]>>
+          | ListFields<NonNullable<ChartConfig[K]>>
+          | SwitchFields<NonNullable<ChartConfig[K]>>,
+        ] extends [never]
         ? never
         : K
       : never;
@@ -53,6 +63,7 @@ const PARTS: { [K in PartsWithOptions]: Options<Part<K>> } = {
       barStyle: { bar: true, lollipop: true, dot: true, range: true },
       stepped: { before: true, after: true, center: true },
     },
+    lists: { labelContent: { words: { value: true, percent: true, series: true, category: true } } },
     switches: {
       segmentLabels: true,
       seriesLabels: true,
@@ -92,7 +103,17 @@ const PARTS: { [K in PartsWithOptions]: Options<Part<K>> } = {
     switches: { calendar: true, sizeEncode: true, cluster: true },
   },
   tilemap: { words: { shape: { square: true, hex: true }, glyph: { bars: true } }, switches: {} },
-  scatter: { words: { spread: { x: true, y: true } }, switches: {} },
+  scatter: {
+    words: { spread: { x: true, y: true } },
+    lists: {
+      markers: {
+        words: { circle: true, square: true, diamond: true, triangle: true, plus: true },
+        // A place in the list is a group's.
+        unknown: "circle",
+      },
+    },
+    switches: {},
+  },
   gantt: { words: { lanes: { owner: true } }, switches: { workdays: true } },
   radar: { words: {}, switches: { perSpoke: true, bars: true, stacked: true } },
   combo: {
@@ -123,7 +144,12 @@ const SERIES: Options<Series> = {
   switches: {},
 };
 
-type Table = { words: Record<string, object | undefined>; switches: Record<string, true | undefined> };
+type List = { words: object; unknown?: string };
+type Table = {
+  words: Record<string, object | undefined>;
+  lists?: Record<string, List | undefined>;
+  switches: Record<string, true | undefined>;
+};
 
 /** Longer than any option word with the spaces around it: a text of megabytes is not trimmed to find that out. */
 const MAX_WORD = 40;
@@ -137,13 +163,27 @@ function read(v: unknown, words: object | undefined, isSwitch: boolean): unknown
   return said === "true" ? true : said === "false" ? false : undefined;
 }
 
+/** Whether a switch written as `v` is on. */
+export const saysYes = (v: unknown): boolean => read(v, undefined, true) === true;
+
+/** A list of words as `v` says it; one word is a list of one. Undefined when it says none of them; a list written empty stays so. */
+function readList(v: unknown, { words, unknown }: List): unknown {
+  if (Array.isArray(v) && v.length === 0) return v;
+  const given: unknown[] = Array.isArray(v) ? v : [v];
+  const said = given.map((e) => read(e, words, false));
+  if (said.every((e) => e === undefined)) return undefined;
+  const kept = said.map((e) => e ?? unknown).filter((e) => e !== undefined);
+  return Array.isArray(v) && kept.length === v.length && kept.every((e, i) => e === v[i]) ? v : kept;
+}
+
 /** `rec` with its word options and switches read; one that says nothing is taken out, so the default holds. The SAME object when all are fine. */
-function readOptions(rec: Record<string, unknown>, { words, switches }: Table): Record<string, unknown> {
+function readOptions(rec: Record<string, unknown>, { words, lists = {}, switches }: Table): Record<string, unknown> {
   let out: Record<string, unknown> | undefined;
-  for (const k of [...Object.keys(words), ...Object.keys(switches)]) {
+  for (const k of [...Object.keys(words), ...Object.keys(lists), ...Object.keys(switches)]) {
     const v = rec[k];
     if (v == null) continue;
-    const said = read(v, words[k], switches[k] === true);
+    const list = lists[k];
+    const said = list ? readList(v, list) : read(v, words[k], switches[k] === true);
     if (said === v) continue;
     out ??= { ...rec };
     if (said === undefined) delete out[k];

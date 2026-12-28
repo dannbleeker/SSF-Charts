@@ -33,7 +33,7 @@
     where a certifier tests. A chart above DEMO_SHAPE_BUDGET (105 native shapes)
     goes onto the slide as a picture instead — `wantsAutoPicture`, gated on
     `isWebHost()`, so it happens on the web and nowhere else. Measured over the
-    25 samples the picker offers, two cross it: Tile map (122) and Area (111).
+    25 samples the picker offers, two cross it: Tile map and Area.
     "Functionality does not match the offer description" is the ordinary
     AppSource rejection, and this field IS part of the offer description.
 

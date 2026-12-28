@@ -35,6 +35,6 @@ export type { SlideDressing } from "./render/ooxml";
 export type { ChartConfig, ChartData, ChartKind, Decorations, Series } from "./core/types";
 export { drawsNoMarks, estimateOfficeShapes } from "./core/scene";
 export { drawsNothing, noMarksReason, rowsMissing } from "./core/named-rows";
-export { partsCut, valuesPastCategories } from "./core/config-parts";
+export { partsCut, plainParts, valuesPastCategories } from "./core/config-parts";
 export { tilemapGrid, tilemapUnmatched } from "./core/layout/tilemap-layouts";
 export type { Scene, SceneNode } from "./core/scene";

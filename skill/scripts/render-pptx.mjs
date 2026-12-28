@@ -101,6 +101,8 @@ const {
   tooLong,
   tooManyParts,
   cellReader,
+  finiteNumber,
+  plainParts,
 } = engine;
 
 // A stale packaged lib (the skill ships no build step) can be missing an export,
@@ -128,6 +130,8 @@ for (const [name, fn] of Object.entries({
   tooLong,
   tooManyParts,
   cellReader,
+  finiteNumber,
+  plainParts,
 })) {
   if (typeof fn !== "function") {
     console.error(`SSF Charts engine is missing export "${name}" — rebuild the lib (npm run build:lib)`);
@@ -632,6 +636,9 @@ function tilemapProblem(cfg) {
 
 // END shared with the other render script
 
+/** Whether a chart is written as one picture; the option is read as the engine reads it. */
+const isPicture = (cfg) => !isAgenda(cfg) && plainParts(cfg)?.render === "image";
+
 /**
  * Build a chart's scene, refusing one that would draw more than `MAX_CHART_SHAPES` shapes without building it where
  * the config alone says so: the engine's estimate for the kind (`PREBUILD_ESTIMATE`, which never runs over what is drawn)
@@ -639,7 +646,7 @@ function tilemapProblem(cfg) {
  * scene holds, so `render: "image"` is held to what the rasteriser reads (`MAX_IMAGE_NODES`). `index` is the chart's place in the file, for the sentence.
  */
 function boundedChart(config, index) {
-  const image = config.render === "image";
+  const image = isPicture(config);
   const most = image ? MAX_IMAGE_NODES : MAX_CHART_SHAPES;
   const tooBig = () => new Error((image ? imageRefusal : chartRefusal)(index, configs.length));
   if (PREBUILD_ESTIMATE(config) > most) throw tooBig();
@@ -661,6 +668,8 @@ function agendaScene(cfg) {
   const wrong = chapterProblem(cfg.chapters);
   if (wrong) throw new Error(wrong);
   const chapters = Array.isArray(cfg.chapters) ? cfg.chapters : [];
+  // Text that spells a number is that number, as in every setting of a chart.
+  const highlight = finiteNumber(cfg.highlight) ?? cfg.highlight;
   const over = chapters.length - AGENDA_MAX_CHAPTERS;
   if (over > 0) {
     if (!agendaNoted.has(chapters.length)) {
@@ -669,15 +678,15 @@ function agendaScene(cfg) {
         `note: an agenda holds at most ${AGENDA_MAX_CHAPTERS} chapters; ${over === 1 ? "the last chapter" : `the last ${over}`} of ${chapters.length} ${over === 1 ? "is" : "are"} left out`,
       );
     }
-    if (Number.isInteger(cfg.highlight) && cfg.highlight >= AGENDA_MAX_CHAPTERS)
+    if (Number.isInteger(highlight) && highlight >= AGENDA_MAX_CHAPTERS)
       throw new Error(
-        `chapter ${cfg.highlight + 1} is past the ${AGENDA_MAX_CHAPTERS} an agenda holds, so this slide would highlight nothing — only the first ${AGENDA_MAX_CHAPTERS} chapters get a slide`,
+        `chapter ${highlight + 1} is past the ${AGENDA_MAX_CHAPTERS} an agenda holds, so this slide would highlight nothing — only the first ${AGENDA_MAX_CHAPTERS} chapters get a slide`,
       );
   }
-  const lost = highlightProblem(cfg.highlight, chapters);
+  const lost = highlightProblem(highlight, chapters);
   if (lost) throw new Error(lost);
   return buildAgendaScene(chapters, {
-    highlight: cfg.highlight,
+    highlight,
     style: cfg.style,
     // An object or a list is no text: drawn blank, as a chart's title is (`textProblem` names it), not as "[object Object]".
     title: cfg.title !== null && typeof cfg.title === "object" ? "" : cfg.title,
@@ -688,7 +697,7 @@ function agendaScene(cfg) {
 
 /** A chart or agenda larger than the slide, at the size that fits it in the same proportions: centred, it would hang over both edges. */
 function fitToSlide(cfg, index) {
-  const size = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+  const size = (v) => Math.max(0, finiteNumber(v) ?? 0);
   const [w, h] = [size(cfg?.width), size(cfg?.height)];
   const [slideW, slideH] = [Math.round(SLIDE.w / IN), Math.round(SLIDE.h / IN)];
   const by = Math.min(1, slideW / w, slideH / h);
@@ -783,7 +792,7 @@ for (let i = 0; i < configs.length; i++) {
     const scene = sceneFor(cfg, i);
     const agenda = isAgenda(cfg);
     // A picture is one shape however dense the chart; every other chart is the shapes it draws.
-    const drawn = cfg?.render === "image" && !agenda ? 1 : scene.nodes.length;
+    const drawn = isPicture(cfg) ? 1 : scene.nodes.length;
     refusal = deckRefusal(configs.length, i, shapesSoFar, drawn);
     if (refusal) break;
     shapesSoFar += drawn;
@@ -808,7 +817,7 @@ for (let i = 0; i < configs.length; i++) {
     // Never an agenda: it is a handful of text boxes, nowhere near the dense-shape
     // wall, and a picture named "PowerChart" is what the repair paths take for a
     // chart whether or not it carries a tag.
-    if (cfg?.render === "image" && !agenda) {
+    if (isPicture(cfg)) {
       // Rasterise the whole scene into one picture object. Skips the per-node
       // shape flood — the escape hatch for dense charts (violin, area, sunburst)
       // whose native-shape counts trip the PowerPoint-web dense-shape wall.

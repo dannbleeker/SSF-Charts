@@ -37,6 +37,7 @@ import {
   tooLong,
   tooManyParts,
   cellReader,
+  finiteNumber,
 } from "../dist-lib/ssf-charts.js";
 
 const [, self] = process.argv;
@@ -532,6 +533,8 @@ function agendaScene(cfg) {
   const wrong = chapterProblem(cfg.chapters);
   if (wrong) throw new Error(wrong);
   const chapters = Array.isArray(cfg.chapters) ? cfg.chapters : [];
+  // Text that spells a number is that number, as in every setting of a chart.
+  const highlight = finiteNumber(cfg.highlight) ?? cfg.highlight;
   const over = chapters.length - AGENDA_MAX_CHAPTERS;
   if (over > 0) {
     if (!agendaNoted.has(chapters.length)) {
@@ -540,15 +543,15 @@ function agendaScene(cfg) {
         `note: an agenda holds at most ${AGENDA_MAX_CHAPTERS} chapters; ${over === 1 ? "the last chapter" : `the last ${over}`} of ${chapters.length} ${over === 1 ? "is" : "are"} left out`,
       );
     }
-    if (Number.isInteger(cfg.highlight) && cfg.highlight >= AGENDA_MAX_CHAPTERS)
+    if (Number.isInteger(highlight) && highlight >= AGENDA_MAX_CHAPTERS)
       throw new Error(
-        `chapter ${cfg.highlight + 1} is past the ${AGENDA_MAX_CHAPTERS} an agenda holds, so this slide would highlight nothing — only the first ${AGENDA_MAX_CHAPTERS} chapters get a slide`,
+        `chapter ${highlight + 1} is past the ${AGENDA_MAX_CHAPTERS} an agenda holds, so this slide would highlight nothing — only the first ${AGENDA_MAX_CHAPTERS} chapters get a slide`,
       );
   }
-  const lost = highlightProblem(cfg.highlight, chapters);
+  const lost = highlightProblem(highlight, chapters);
   if (lost) throw new Error(lost);
   return buildAgendaScene(chapters, {
-    highlight: cfg.highlight,
+    highlight,
     style: cfg.style,
     // An object or a list is no text: drawn blank, as a chart's title is (`textProblem` names it), not as "[object Object]".
     title: cfg.title !== null && typeof cfg.title === "object" ? "" : cfg.title,

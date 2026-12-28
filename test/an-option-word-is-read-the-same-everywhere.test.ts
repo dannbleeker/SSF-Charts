@@ -89,4 +89,34 @@ describe("an option that is a word or a switch", () => {
     const read = plainParts({ ...cfg, data: { ...cfg.data, series: [odd, ...rest] } }).data.series[0];
     expect(read).toEqual({ ...a, type: "line", scenario: "PY" });
   });
+
+  it.each(CHART_KINDS.map((k) => k.kind))("%s: a list of words is read by the same rule", (kind) => {
+    const cfg = sampleConfig(kind);
+    const labels = (...v: unknown[]) => drawn(withOption(cfg, "decorations", "labelContent", ...v));
+    expect(labels(["Percent", " series "])).toBe(labels(["percent", "series"]));
+    expect(labels("Percent")).toBe(labels(["percent"]));
+    expect(labels(["percent", "colour", "percent"])).toBe(labels(["percent"]));
+    for (const wrong of [["colour"], "colour", 7, [7]]) expect(labels(wrong)).toBe(labels());
+    const markers = (...v: unknown[]) => drawn(withOption(cfg, "scatter", "markers", ...v));
+    expect(markers(["Diamond", " square"])).toBe(markers(["diamond", "square"]));
+    expect(markers(["star", "square"]), "the second group keeps its own").toBe(markers(["circle", "square"]));
+  });
+
+  it("keeps a list of label parts that was written empty: no labels", () => {
+    const cfg = withOption(sampleConfig("stacked"), "decorations", "labelContent", []);
+    expect(plainParts(cfg).decorations?.labelContent).toEqual([]);
+  });
+
+  it("reads a yes for small multiples, and a stack, written as text", () => {
+    const cfg = sampleConfig("clustered");
+    expect(drawn(withOption(cfg, "", "multiples", "True"))).toBe(drawn(withOption(cfg, "", "multiples", true)));
+    expect(drawn(withOption(cfg, "", "multiples", "false"))).toBe(drawn(cfg));
+    const stacks = (...by: unknown[]) => {
+      const series = cfg.data.series.map((s, i) => ({ ...s, stack: by[i % 2] as number }));
+      return drawn({ ...cfg, kind: "stacked", data: { ...cfg.data, series } });
+    };
+    expect(stacks("0", undefined)).toBe(stacks(0, undefined));
+    expect(stacks("1", 0)).toBe(stacks(1, 0));
+    expect(stacks("one", 1)).toBe(stacks(undefined, 1));
+  });
 });

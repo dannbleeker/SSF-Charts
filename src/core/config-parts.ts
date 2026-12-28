@@ -2,7 +2,7 @@ import { maxOf } from "./agg";
 import { finiteNumber } from "./authored-number";
 import { labelText } from "./authored-text";
 import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimate";
-import { readOwnOptions, readPartOptions, readSeriesOptions } from "./option-words";
+import { readOwnOptions, saysYes, readPartOptions, readSeriesOptions } from "./option-words";
 import type { ChartConfig, ChartData } from "./types";
 
 /**
@@ -143,13 +143,19 @@ function fewDecorations(decor: object): object {
   return Object.entries(decor).some(([k, v]) => out[k] !== v) ? out : decor;
 }
 
-/** `data` with the word options of the series that are drawn read; the SAME object when all are fine. */
+/** A series' `stack` is a number written any way a config may write one; anything else is no stack of its own. */
+function readStack(s: Record<string, unknown>): Record<string, unknown> {
+  if (s.stack == null || typeof s.stack === "number") return s;
+  return { ...s, stack: finiteNumber(s.stack) };
+}
+
+/** `data` with the options of the series that are drawn read; the SAME object when all are fine. */
 function dataOptions(given: Record<string, unknown>): Record<string, unknown> {
   const data = readPartOptions("data", given);
   if (!Array.isArray(data.series)) return data;
   const all: unknown[] = data.series;
   const drawn = all.slice(0, MAX_SERIES);
-  const read = drawn.map((s) => (isRecord(s) ? readSeriesOptions(s) : s));
+  const read = drawn.map((s) => (isRecord(s) ? readStack(readSeriesOptions(s)) : s));
   return read.every((s, i) => s === drawn[i]) ? data : { ...data, series: read.concat(all.slice(MAX_SERIES)) };
 }
 
@@ -165,7 +171,7 @@ export function plainParts(cfg: ChartConfig): ChartConfig {
   for (const k of Object.keys(OBJECT_PARTS)) {
     const given = (cfg as unknown as Record<string, unknown>)[k];
     // All of small multiples' own options may be left out, so a plain "on" says it all.
-    const v = k === "multiples" && given === true ? {} : given;
+    const v = k === "multiples" && saysYes(given) ? {} : given;
     if (v == null || cleanedOffsets.has(v)) continue;
     const plain = isRecord(v);
     let kept: object | undefined = plain ? fewFields(v, k === "labelOffsets" ? MAX_OFFSETS : undefined) : undefined;

@@ -1,4 +1,4 @@
-import { clampDim, DEFAULT_SIZE, pinnedOnTable } from "../core/chart";
+import { authoredDecimalsCount, clampDim, DEFAULT_SIZE, pinnedOnTable, withReadCells } from "../core/chart";
 import { withReadIndices } from "../core/authored-indices";
 import { finiteNumber } from "../core/authored-number";
 import { fewFields } from "../core/config-parts";
@@ -200,6 +200,9 @@ function plainText(v: unknown): string {
   return typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
 }
 
+const localeOf = ({ numberFormat }: ChartConfig): string | undefined =>
+  typeof numberFormat?.locale === "string" ? numberFormat.locale : undefined;
+
 export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"> {
   const cfg = withReadIndices(given);
   // ONE ordering for the sheet and for the two positional side-channels below: `dataToSheet` regroups a
@@ -208,7 +211,7 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
   // Cut first to what a chart holds (`clipChartData`: 256 series, 4096 categories), the same first series and
   // categories `dataToSheet` keeps. NOT to what the grid mounts: the pane keeps the whole sheet and the grid shows a
   // window of it (sheet-budget.ts), so Update and the export write the chart's data back whole.
-  const data = contiguousStacks(clipChartData(cfg.data));
+  const data = contiguousStacks(withReadCells(clipChartData(cfg.data), cfg.kind, localeOf(cfg)));
   const sheet = dataToSheet(data);
   let opening = false;
   let waterfall = cfg.waterfall;
@@ -264,9 +267,9 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
     // A partial break ({from: 100}) must not print "undefined"/"null" into the box.
     breakFrom: finiteText(cfg.axisBreak?.from),
     breakTo: finiteText(cfg.axisBreak?.to),
-    decimals: cfg.numberFormat?.decimals != null ? String(cfg.numberFormat.decimals) : "auto",
+    decimals: String(authoredDecimalsCount(cfg.numberFormat?.decimals) ?? "auto"),
     suffix: plainText(cfg.numberFormat?.suffix),
-    locale: typeof cfg.numberFormat?.locale === "string" ? cfg.numberFormat.locale : "en-US",
+    locale: localeOf(cfg) ?? "en-US",
     grouping: cfg.numberFormat?.grouping !== false,
     labelContent: labelContentList(cfg.decorations?.labelContent).join(","),
     paletteName: paletteNameFor(cfg.style?.palette),

@@ -152,7 +152,7 @@ export function pointLabelText(
   fmt: Partial<NumberFormat>,
 ): string {
   const parts = decor.labelContent ?? ["value"];
-  // `labelContent` reaches here un-normalised (see `cleanLabelContent` in chart.ts) and may be a bare string;
+  // `labelContent` may be a bare string in a config that was not normalised;
   // only an array can be "percent alone".
   const shareOnly = Array.isArray(parts) && parts.length > 0 && parts.every((p) => p === "percent");
   return segmentLabel(shareOnly ? ["value"] : parts, { value: v, fraction: null, series: seriesName, category, fmt });

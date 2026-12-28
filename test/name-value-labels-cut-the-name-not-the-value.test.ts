@@ -44,7 +44,25 @@ describe("name-value labels keep the value", () => {
 
   it("never leaves a row with a value and no name", () => {
     const rows = sweep("Alpha beta gamma", "12%");
-    expect(rows.filter((r) => /^…/.test(r))).toEqual([]);
+    expect(rows.filter((r) => r && !/^A/.test(r))).toEqual([]);
+  });
+
+  it("a narrow Mekko column says its name, also where its share finds no room", () => {
+    const cats = ["Europe", "Americas", "China", "India", "Africa", "Nordics", "Benelux"];
+    const cfg = {
+      ...sampleConfig("mekko"),
+      width: 480,
+      height: 300,
+      data: {
+        categories: cats,
+        series: [
+          { name: "A", values: [60, 50, 30, 8, 6, 5, 4] },
+          { name: "B", values: [40, 30, 20, 7, 5, 4, 3] },
+        ],
+      },
+    };
+    const said = buildChart(cfg).nodes.flatMap((n) => (n.kind === "text" ? [n.text] : []));
+    for (const c of cats) expect(said.some((s) => s.startsWith(c.slice(0, 2)))).toBe(true);
   });
 
   it("a waffle legend row too wide for a 200pt frame keeps its percentage", () => {

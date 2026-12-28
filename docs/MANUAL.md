@@ -265,7 +265,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up; a blank cell has no point, and the outline goes straight past it |
 | Heatmap | value matrices | series = rows, categories = columns, one global colour scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
-| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected when at least 90 % of the codes are on one, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). Of a region listed twice the last number counts, and the pane says which. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
+| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected when at least 90 % of the codes are on one, World needs `map: "world"` (and a `map` that matches fewer than half of the codes gives way to the layout they name). Of a region listed twice the last number counts, and the pane says which. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes; a bar too low for text has its name and number over it |
 | Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
@@ -934,7 +934,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   `1,5`, empty) is no number: a blank cell, or a setting that was not given. A `color` or `colors` entry that is no readable colour is dropped
   and the kind draws its palette colour.
 - **Options that are a word or a switch** (JSON): capitals and spaces around them do not matter (`"Tukey"`), and `"true"` and
-  `"false"` written as text are yes and no. Any other text is an option that was not given. A `kind` is the exception: it is spelled
+  `"false"` written as text are yes and no. The words in a list (`labelContent`, `scatter.markers`) are read the same way. Any other text is an option that was not given. A `kind` is the exception: it is spelled
   exactly.
 - **Per-series `color` and per-cell `colors`** (JSON) are drawn by some kinds and
   not by others, because a kind only honours them where a mark maps to a cell

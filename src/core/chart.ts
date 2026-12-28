@@ -194,6 +194,43 @@ const textField = (v: unknown): unknown => (isNoText(v) ? undefined : v == null 
 
 const NO_DATA = "chart config has no `data` object (needs at least `{ categories: [], series: [] }`)";
 
+/** A series' cells as they are drawn, one per category, and whether one of them is a date a Gantt row spells. */
+function seriesCells(s: Series, n: number, kind: ChartKind, locale?: string) {
+  const raw: unknown[] = Array.isArray(s.values) ? s.values : [];
+  const read = cellReader(kind, labelText(s.name), locale);
+  let dated = false;
+  const values = Array.from({ length: n }, (_, c) => {
+    const { value, date } = read(raw[c]);
+    if (date && value !== null) dated = true;
+    return value;
+  });
+  return { values, dated };
+}
+
+const rowCells = (row: (number | null)[] | undefined, n: number): (number | null)[] | undefined =>
+  Array.isArray(row) ? Array.from({ length: n }, (_, c) => finiteNumber(row[c]) ?? null) : undefined;
+
+/**
+ * The data with every cell as the engine reads it, for the pane's sheet: a typed cell takes more spellings of a number than a config's
+ * does (`"1,234"`, `"35%"`), and a chart opened there would come to hold numbers it does not draw.
+ */
+export function withReadCells(data: ChartData, kind: ChartKind, locale?: string): ChartData {
+  const n = data.categories.length;
+  let dates = data.dates;
+  const series = data.series.map((s) => {
+    const { values, dated } = seriesCells(s, n, kind, locale);
+    if (dated) dates ??= true;
+    return { ...s, values };
+  });
+  return {
+    ...data,
+    series,
+    hundredPercent: rowCells(data.hundredPercent, n),
+    xExtent: rowCells(data.xExtent, n),
+    dates,
+  };
+}
+
 /** Coerce a data block to trustworthy arrays: every series padded to the category count, non-finite cells nulled, per-category arrays aligned. */
 function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartData {
   // A config with no data object is refused deliberately and by name: a silent empty frame would be worse than an
@@ -211,13 +248,8 @@ function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartD
     // A null entry has no name and would die in every `s.name.trim()`; a series that is not an object is not a series.
     .filter((s) => isRecord(s))
     .map((s) => {
-      const rawValues = Array.isArray(s.values) ? s.values : [];
-      const read = cellReader(kind, labelText(s.name), locale);
-      const values = Array.from({ length: n }, (_, c) => {
-        const { value, date } = read(rawValues[c]);
-        if (date && value !== null) sawDate = true;
-        return value;
-      });
+      const { values, dated } = seriesCells(s, n, kind, locale);
+      if (dated) sawDate = true;
       // Always a string, even with no name at all: `Series.name` is a string and callers act on it unguarded
       // (`s.name.trim()`). An empty name is dropped by the one consumer that lists names, as an absent one is.
       const named = { ...fewFields(s), name: labelText(s.name) };
@@ -234,14 +266,12 @@ function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartD
     });
   // `Array.isArray`, not truthiness: a falsy non-array (`xExtent: NaN`) would be handed straight back and die on
   // `.some`. Every cell is read as the series' cells are, so a NaN or infinite extent cannot reach the mekko.
-  const pad = (arr: (number | null)[] | undefined): (number | null)[] | undefined =>
-    Array.isArray(arr) ? Array.from({ length: n }, (_, c) => finiteNumber(arr[c]) ?? null) : undefined;
   return {
     ...data,
     categories,
     series,
-    hundredPercent: pad(data.hundredPercent),
-    xExtent: pad(data.xExtent),
+    hundredPercent: rowCells(data.hundredPercent, n),
+    xExtent: rowCells(data.xExtent, n),
     // An author's `dates` is kept; otherwise it is set only when a Gantt row parsed as a calendar (see `sawDate`).
     dates: data.dates ?? (sawDate || undefined),
   };
@@ -249,27 +279,13 @@ function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartD
 
 /**
  * Decoration keys whose value is a list of objects the layout iterates with named fields and no guard, so a value of
- * the wrong shape (`valueLines: "mean"`) crashes rather than mis-renders. `labelContent` is deliberately not here: a
- * bare string answers `.includes` plausibly rather than fatally, and `cleanLabelContent` puts it in its one meaning.
+ * the wrong shape (`valueLines: "mean"`) crashes rather than mis-renders. `labelContent` is
+ * a list of words, read by `option-words.ts`.
  */
 const OBJECT_LIST_DECORATIONS = ["valueLines", "callouts", "bands"] as const;
 
-const LABEL_PARTS = new Set<string>(["value", "percent", "series", "category"]);
-
-/**
- * `decorations.labelContent` as one list of the distinct known parts, first seen first. Every segment label formats
- * the whole list, so it is cut to the four parts there are. A bare string that is one part is that part as a list of
- * one (the layouts gate "percent alone" on an array). An empty list, any other value and a list already as short as it
- * can be come back as they are, the same array.
- */
-function cleanLabelContent(v: unknown): unknown {
-  if (typeof v === "string") return LABEL_PARTS.has(v) ? [v] : v;
-  if (!Array.isArray(v)) return v;
-  const seen = new Set<string>();
-  for (const p of v) if (typeof p === "string" && LABEL_PARTS.has(p)) seen.add(p);
-  const kept = [...seen];
-  return kept.length === v.length && kept.every((p, i) => p === v[i]) ? v : kept;
-}
+/** `decorations.labelContent`, already read as a list of its words, with each word once: every segment label formats the whole list. */
+const cleanLabelContent = (v: Decorations["labelContent"]) => (v && new Set(v).size < v.length ? [...new Set(v)] : v);
 
 /**
  * Keep only the entries of those lists that the layout can read: an array of non-null objects, or nothing. Dropping
@@ -287,9 +303,8 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
     if (Array.isArray(fb) && fb.length === 2 && pair?.length === 2) out.fillBetween = pair;
     else delete out.fillBetween;
   }
-  const content: unknown = decor.labelContent;
-  const cleanContent = cleanLabelContent(content);
-  if (cleanContent !== content) {
+  const cleanContent = cleanLabelContent(decor.labelContent);
+  if (cleanContent !== decor.labelContent) {
     out = { ...(out ?? decor), labelContent: cleanContent };
   }
   for (const key of OBJECT_LIST_DECORATIONS) {
@@ -471,7 +486,7 @@ function singleValues<T extends object>(all: T, mayBeObjects: object = {}): T {
  * as written. Not `authoredNumber`, which would drop `"auto"`, the documented value; a count that is no number at all
  * prints whole numbers (`safeDecimals` answers 0), and a repair is not the place to change that.
  */
-function authoredDecimalsCount(v: unknown): unknown {
+export function authoredDecimalsCount(v: unknown): unknown {
   const auto = typeof v === "string" && v.length < 20 && v.trim().toLowerCase() === "auto";
   return auto ? "auto" : (finiteNumber(v) ?? v);
 }

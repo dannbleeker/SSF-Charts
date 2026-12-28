@@ -584,13 +584,21 @@ const ellipsisMark = (kept: string, rtl: boolean): string => (rtl && endsInRtl(k
 
 /**
  * "Name value" cut to `maxW` by shortening the NAME, so the value stays: the generic end-cut took the percentage off a
- * legend row and kept the name ("South America region long na…"). Where not even a cut name fits beside it, the value stands alone. A row
- * with no value is cut at its end, as ever.
+ * legend row and kept the name ("South America region long na…"). Where not even a cut name fits beside it, the
+ * name is what is kept, unless `marked` says that something else tells the row apart (the chip of a legend): then the value stands alone.
+ * A row with no value is cut at its end, as ever.
  */
-export function ellipsizeName(name: string, value: string, fontSize: number, bold: boolean, maxW: number): string {
+export function ellipsizeName(
+  name: string,
+  value: string,
+  fontSize: number,
+  bold: boolean,
+  maxW: number,
+  marked = false,
+): string {
   const full = `${name} ${value}`.trimEnd();
   if (!value || textWidth(full, fontSize, bold) <= maxW) return ellipsize(full, fontSize, bold, maxW);
-  const alone = textWidth(value, fontSize, bold) <= maxW ? value : ellipsize(full, fontSize, bold, maxW);
+  const alone = marked && textWidth(value, fontSize, bold) <= maxW ? value : ellipsize(full, fontSize, bold, maxW);
   const text = String(name ?? "");
   const chars = Array.from(text);
   const rtl = RTL_LETTER.test(text);

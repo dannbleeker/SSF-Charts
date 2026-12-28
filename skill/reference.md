@@ -526,9 +526,9 @@ ISO-2 for eu/europe, `EL` reads as GR and `UK` as GB, which has a tile on `europ
 `us`, `eu` and `europe` are auto-detected from the codes when at least 90% of
 them match one layout, or pinned with `map:`. **`world` is never
 auto-detected** (its macro codes collide with ISO-2): always set
-`map: "world"`. A pin that matches none of the codes gives way to the layout the
+`map: "world"`. A pin that matches fewer than half of the codes gives way to the layout the
 codes name (US postal codes under `map: "europe"` draw the US grid); a pin that
-matches some of them stays. A set that matches no layout draws no tiles, only
+matches more of them stays. A set that matches no layout draws no tiles, only
 the hint "Too few codes are on one map …" (the scripts refuse such a chart). A category that names no tile of
 the grid drawn (including every one, under a `map` that matches none) is left out, and
 the render scripts say so on stderr, naming the first three and how many.

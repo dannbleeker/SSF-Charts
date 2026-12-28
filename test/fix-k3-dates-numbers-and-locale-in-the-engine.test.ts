@@ -455,7 +455,16 @@ describe("a pinned tile map yields to codes that name another (r3-14)", () => {
     expect(resolveTileLayout("eu", US)).toBe(US_TILES);
   });
 
-  it("keeps a pin that matches any code, or that nothing contradicts", () => {
+  it("draws the fifty states on the US, though five of them are countries too", () => {
+    const states = Object.keys(US_TILES);
+    expect(resolveTileLayout("europe", states)).toBe(US_TILES);
+    expect(resolveTileLayout("eu", ["CA", "TX", "NY", "FL", "IL", "PA", "OH", "GA", "NC", "DE"])).toBe(US_TILES);
+    expect(resolveTileLayout("us", [...EUROPE, "DE"])).toBe(EUROPE_TILES);
+    // Codes of both name neither: the pin decides.
+    expect(resolveTileLayout("europe", ["DE", "MT", "AL"])).toBe(EUROPE_TILES);
+  });
+
+  it("keeps a pin that matches most codes, or that nothing contradicts", () => {
     expect(resolveTileLayout("europe", EUROPE)).toBe(EUROPE_TILES);
     expect(resolveTileLayout("world", WORLD)).toBe(WORLD_TILES);
     // A few typos in a Europe set: the pin is the better guess.

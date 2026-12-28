@@ -20,6 +20,7 @@
 import { buildChart } from "../core/chart";
 import { say } from "./said";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
+import { plainParts } from "../core/config-parts";
 import { estimateNodeCount } from "../core/node-estimate";
 import { NodeBudgetExceeded, withNodeBudget } from "../core/node-budget";
 import type { ChartConfig, ChartKind } from "../core/types";
@@ -94,7 +95,7 @@ export const PREBUILD_SLACK: Record<ChartKind, number> = {
  * `PREBUILD_SLACK`. A module-level default, so there is no start-up step to forget.
  */
 export const PREBUILD_ESTIMATE: NodeEstimator = (config) =>
-  estimateNodeCount(config) /
+  estimateNodeCount(plainParts(config)) /
   (Object.prototype.hasOwnProperty.call(PREBUILD_SLACK, config?.kind) ? PREBUILD_SLACK[config.kind] : 1);
 
 /** An estimator that answers 0 and so refuses nothing; for tests. */
