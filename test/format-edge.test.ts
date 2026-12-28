@@ -126,7 +126,7 @@ describe("segmentLabel percent without a fraction", () => {
       category: "A",
       fmt: resolveFormat([5]),
     });
-    expect(label).toBe("5.0");
+    expect(label).toBe("5");
   });
 });
 

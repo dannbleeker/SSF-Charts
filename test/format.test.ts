@@ -126,7 +126,7 @@ describe("resolveAxisFormat", () => {
   });
   it("falls back to magnitude when there is nothing to step between", () => {
     expect(resolveAxisFormat([]).decimals).toBe(0);
-    expect(resolveAxisFormat([5, 5]).decimals).toBe(1);
+    expect(resolveAxisFormat([5.5, 5.5]).decimals).toBe(1);
   });
 });
 

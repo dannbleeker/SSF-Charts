@@ -49,10 +49,10 @@ describe("Same scale on a selection with fewer than two charts that can share an
     expect($("host-note").className).toContain("status-err");
   }, 60000);
 
-  it("a column chart, a combo and a radar: says two keep their own scale", async () => {
-    selected(["stacked", "combo", "radar"]);
+  it("a column chart, a violin and a radar: says two keep their own scale", async () => {
+    selected(["stacked", "violin", "radar"]);
     expect(await pressSameScaleOnSelection()).toBe(
-      "Same scale needs at least two charts among the selected that can share an axis. 2 charts keep their own scale: combo, Pareto, bump, radar, violin and candlestick charts, and tables of sparklines, take no part in Same scale.",
+      "Same scale needs at least two charts among the selected that can share an axis. 2 charts keep their own scale: Pareto, bump, radar, violin and candlestick charts, combos whose lines have their own axis, and tables of sparklines, take no part in Same scale.",
     );
   }, 60000);
 
@@ -76,7 +76,7 @@ describe("Same scale on a selection with fewer than two charts that can share an
       }),
     );
     expect(await pressSameScaleOnSelection()).toBe(
-      "Same scale needs at least two charts among the selected that can share an axis. 1 chart keeps its own scale: a combo, Pareto, bump, radar, violin or candlestick chart, or a table of sparklines, takes no part in Same scale.",
+      "Same scale needs at least two charts among the selected that can share an axis. 1 chart keeps its own scale: a Pareto, bump, radar, violin or candlestick chart, a combo whose lines have their own axis, or a table of sparklines, takes no part in Same scale.",
     );
   }, 60000);
 

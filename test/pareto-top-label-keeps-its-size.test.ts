@@ -33,7 +33,7 @@ describe("an untitled Pareto's last cumulative label", () => {
 
   it("leaves a titled Pareto's plot where it was", () => {
     const top = (cfg: ChartConfig) =>
-      (buildChart(cfg).nodes.find((n) => n.name === "seg-0-0") as { y: number } | undefined)?.y;
-    expect(top(pareto(480, 300, "Defects"))).toBeCloseTo(40.08, 1);
+      buildChart({ ...cfg, scale: { max: 50 } }).nodes.find((n) => n.name === "seg-0-0") as { y: number };
+    expect(top(pareto(480, 300, "Defects")).y).toBeCloseTo(40.08, 1);
   });
 });

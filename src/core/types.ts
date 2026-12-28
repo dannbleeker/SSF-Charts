@@ -338,6 +338,8 @@ export interface NumberFormat {
    * the engine on each panel of small multiples, so every panel prints one precision, as the chart drawn whole does.
    */
   autoFrom?: number;
+  /** Not for authors: false where a value of the whole chart is not a whole number, so a panel of whole ones keeps the decimal. */
+  autoWhole?: boolean;
   /** Not for authors: set by the engine on a logarithmic chart, where a value under 10 that is not whole keeps two digits of its own beside values in the hundreds. */
   ownUnderTen?: boolean;
 }

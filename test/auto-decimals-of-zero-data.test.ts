@@ -30,7 +30,7 @@ describe("auto decimals of data that is all zero", () => {
 
   it("leaves data with a value as it was", () => {
     expect(resolveFormat([0, 0.5]).decimals).toBe(2);
-    expect(resolveFormat([0, 4]).decimals).toBe(1);
+    expect(resolveFormat([0, 4.5]).decimals).toBe(1);
     expect(formatNumber(0, resolveFormat([0, 12]))).toBe("0");
   });
 });
@@ -67,6 +67,6 @@ describe("the value axis of data that is all zero", () => {
     expect(texts("scatter")).toContain("0.5");
     expect(resolveAxisFormat([0, 0.5, 1]).decimals).toBe(1);
     expect(resolveAxisFormat([0, 1]).decimals).toBe(0);
-    expect(resolveAxisFormat([0, 1, 2, 3]).decimals).toBe(1);
+    expect(resolveAxisFormat([0, 1, 2, 3]).decimals).toBe(0);
   });
 });

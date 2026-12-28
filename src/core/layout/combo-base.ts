@@ -93,12 +93,17 @@ function waterfallScale(
 function sharedTop(cfg: ChartConfig, stackMax: number, lineMax: number): number | undefined {
   const step = tickStepFloor(cfg.numberFormat);
   const top = niceTicks(0, Math.max(stackMax, lineMax), 5, step).pop();
-  if (top == null || cfg.horizontal || cfg.decorations?.segmentLabels === false) return top;
-  if (!(lineMax > 0) || lineMax < stackMax) return top;
+  const roomy = topWithLabel(cfg, stackMax, lineMax);
+  return top == null || top >= roomy ? top : niceTicks(0, roomy, 5, step).pop();
+}
+
+/** The highest value of the columns and the lines together, raised where a line's own label has to stand over it. */
+function topWithLabel(cfg: ChartConfig, stackMax: number, lineMax: number): number {
+  if (cfg.horizontal || cfg.decorations?.segmentLabels === false || !(lineMax > 0) || lineMax < stackMax)
+    return Math.max(stackMax, lineMax);
   const band = (cfg.style?.fontSize ?? 10) * 1.8;
   const share = Math.min(0.5, band / (cfg.height * 0.6));
-  if ((top - lineMax) / top >= share) return top;
-  return niceTicks(0, lineMax / (1 - share), 5, step).pop();
+  return lineMax / (1 - share);
 }
 
 /** The config the base chart is laid out from, with the one scale shared by the columns and the lines. */
@@ -178,6 +183,21 @@ export function comboPlan(cfg: ChartConfig): ComboPlan {
     lineMin: minOf(lineValues, 0),
   };
   return { lines, cols, ...axes, colCfg: comboColumnConfig(cfg, cols, axes) };
+}
+
+/**
+ * The range of a combo whose lines share the columns' axis, or null where they have one of their own. `columnsExtent` answers for
+ * the columns alone, drawn as the chart they are.
+ */
+export function comboExtent(
+  cfg: ChartConfig,
+  columnsExtent: (columns: ChartConfig) => { min: number; max: number } | null,
+): { min: number; max: number } | null {
+  const { cols, columnsKind, secondary, independent, lineMin, lineMax } = comboPlan(cfg);
+  if (secondary || independent) return null;
+  const columns = columnsExtent({ ...cfg, kind: columnsKind, data: { ...cfg.data, series: cols } });
+  const { min, max } = columns ?? { min: 0, max: 0 };
+  return { min: Math.min(min, lineMin), max: topWithLabel(cfg, max, lineMax) };
 }
 
 /**

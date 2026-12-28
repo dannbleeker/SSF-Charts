@@ -20,6 +20,7 @@ import { capText, isNoText, isRest, labelText, oneLine, restName } from "./autho
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
+import { comboExtent } from "./layout/combo-base";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
 import { clearNumbersOfCut } from "./axis-break-text";
@@ -93,6 +94,7 @@ import {
   tickStepFloor,
   cellReader,
   MAX_LOCALE_CHARS,
+  isWhole,
 } from "./format";
 import type { SceneNode } from "./scene";
 import { clipTextToFrame, finiteNodes } from "./scene";
@@ -429,6 +431,7 @@ const NUMBER_FORMAT_FIELDS: readonly string[] = [
   "locale",
   "grouping",
   "autoFrom",
+  "autoWhole",
 ] satisfies (keyof NumberFormat)[];
 
 /** A `numberFormat` without anything that is no field of it or a locale longer than any. */
@@ -820,6 +823,7 @@ function applyPareto(cfg: ChartConfig): ChartConfig {
     ...cfg,
     kind: "combo",
     secondaryAxis: true,
+    scale: paretoScale(cfg, barVals, total),
     data: {
       ...cfg.data,
       categories: order.map((c) => cfg.data.categories[c]),
@@ -836,6 +840,17 @@ function applyPareto(cfg: ChartConfig): ChartConfig {
       null,
     ]),
   };
+}
+
+/**
+ * The bars' axis of a Pareto ends at their total, so 100% of the line stands level with it and the line starts at the top of the
+ * first bar. Not where the author set an end, a break or a logarithmic axis, nor with a negative bar: the axis then
+ * starts under zero, and the two cannot agree. A sideways one keeps its axis: a bar's number and the line's share its row.
+ */
+function paretoScale(cfg: ChartConfig, bars: (number | null)[], total: number): ChartConfig["scale"] {
+  const { scale, axisBreak, logScale, horizontal } = cfg;
+  const own = scale?.min != null || scale?.max != null || axisBreak || logScale || horizontal;
+  return own || !Number.isFinite(total) || bars.some((v) => (v ?? 0) < 0) ? scale : { ...scale, max: total };
 }
 
 /** "After" / "Dep" row: a 1-based predecessor index, so it moves with the rows. */
@@ -1008,7 +1023,7 @@ function translateNodes(nodes: SceneNode[], dx: number, dy: number, prefix: stri
 function panelNumberFormat(cfg: ChartConfig, dataSeries: ChartConfig["data"]["series"]): ChartConfig["numberFormat"] {
   if (authoredDecimals(cfg.numberFormat) !== undefined || cfg.decorations?.sparkline) return cfg.numberFormat;
   const seen = dataSeries.flatMap((s) => s.values.filter((v): v is number => v != null && Number.isFinite(v)));
-  return { ...cfg.numberFormat, autoFrom: maxOf(seen.map(Math.abs), 0) };
+  return { ...cfg.numberFormat, autoFrom: maxOf(seen.map(Math.abs), 0), autoWhole: seen.every(isWhole) };
 }
 
 /** A small-multiples chart taken apart: its rows, and the grid its panels stand in. */
@@ -1824,6 +1839,8 @@ function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {
       // One chain, shared with the layout, so a stacked bridge's extent is the whole chain's.
       return waterfallExtent(cfg);
     }
+    case "combo":
+      return comboExtent(cfg, dataExtent);
     default:
       return null;
   }
@@ -1837,7 +1854,7 @@ type ValueExtent = { min: number; max: number; logMin?: number; low?: number };
 
 /**
  * Value-axis extent of a chart (for Same Scale): the range the auto scale would cover. Null for charts without a
- * value axis (100%, Mekko, butterfly, scatter, gantt) or with one that `scale` does not set (a bump chart's ranks).
+ * value axis (100%, Mekko, butterfly, scatter, gantt), a combo whose lines have an axis of their own, or with one that `scale` does not set (a bump chart's ranks).
  *
  * It reports what the layout draws, not what the datasheet holds: Error and Target rows are chart anatomy, pulled out
  * first and folded back in as the whiskers and ticks they become. Same Scale writes this back as a hard `scale`, which
