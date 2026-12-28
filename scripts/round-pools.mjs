@@ -56,7 +56,6 @@
  * Nothing is imported here, and that is worth keeping: a module with no imports
  * cannot be part of a cycle and cannot pull the filesystem in by accident.
  */
-import { tally } from "./round-file.mjs";
 
 /**
  * The number a round's file name starts with, as written (`065`, `1000`), or ""
@@ -1951,8 +1950,9 @@ export function poolOccupancyCost(logs) {
  * denominator, and a change made on either would be made blind.
  */
 export function poolTagRoutes(logs) {
-  const ok = tally();
-  const failed = tally();
+  // No prototype: a scenario may be called "constructor".
+  const ok = Object.create(null);
+  const failed = Object.create(null);
   let rounds = 0;
   for (const log of logs ?? []) {
     let any = false;

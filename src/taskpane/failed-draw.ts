@@ -317,7 +317,7 @@ function pictureSentences(next: Partial<UpdateLeft>, ofSeveralCharts: boolean): 
               n: next.pictureLeft,
             }),
     );
-  else if (next.pictureLeftUnknown)
+  if (next.pictureLeftUnknown && (ofSeveralCharts || !next.pictureLeft))
     said.push(
       ofSeveralCharts
         ? t(
@@ -419,7 +419,7 @@ function shapesLeft(
           ),
     );
   // Only when it did not say it would: a write the host never answered may have landed.
-  else if (next.partsUnlistedUnknown)
+  if (next.partsUnlistedUnknown && (ofSeveralCharts || !next.partsUnlisted))
     said.push(
       ofSeveralCharts
         ? t(
@@ -438,7 +438,8 @@ function shapesLeft(
             n: next.secondCopy,
           }),
     );
-  else if (next.secondCopyUnknown)
+  // Of several charts, an "unknown" is about another chart than the count beside it, here and below: each is said.
+  if (next.secondCopyUnknown && (ofSeveralCharts || !next.secondCopy))
     said.push(
       t(
         "PowerPoint did not say whether a second copy of the chart is on the slide. If there is one, delete it by hand.",

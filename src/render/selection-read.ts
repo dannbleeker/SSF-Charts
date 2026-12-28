@@ -6,9 +6,9 @@ import { isLive, loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { trace } from "../core/trace";
 import { errorText } from "./office-error-text";
 import type { Rect } from "../core/placement";
-import { SELECTION_TIMEOUT_MS, READBACK_TIMEOUT_MS } from "./host-timing";
+import { SELECTION_TIMEOUT_MS } from "./host-timing";
 import { type EditTarget, targetRef } from "./render-types";
-import { boundedRun, boundedSync } from "./host-deadline";
+import { boundedRun } from "./host-deadline";
 import { emptyBodyPlaceholders } from "./free-placeholders";
 import {
   CHART_TAG,
@@ -100,7 +100,7 @@ interface SelectedCarriers {
 /**
  * The first two syncs of both selection reads: the selected slide's id, the deck's ids and the selected shapes, then
  * the config tag's KEY of every selected shape. Answers the slide's id, the shapes that carry a config, and how many
- * shapes the host would not answer for; the refusals that follow differ per caller and stay with it.
+ * shapes the host would not answer for; the refusals that follow differ per caller and stay with it, as the deadline does.
  */
 async function readSelectedCarriers(context: PowerPoint.RequestContext): Promise<SelectedCarriers> {
   const slides = context.presentation.getSelectedSlides();
@@ -112,7 +112,7 @@ async function readSelectedCarriers(context: PowerPoint.RequestContext): Promise
   deck.load("items/id");
   const shapes = context.presentation.getSelectedShapes();
   shapes.load("items/id,items/left,items/top,items/type");
-  await boundedSync(context, "reading the selected shapes", READBACK_TIMEOUT_MS);
+  await context.sync();
 
   // A shape-collection read answered with nothing means no selection to speak of: the same as "not an SSF chart"
   // (`loadedItems`). Past the placeholders, as every tag sweep is (`isPlaceholderShape`): a date placeholder rejects the
@@ -123,7 +123,7 @@ async function readSelectedCarriers(context: PowerPoint.RequestContext): Promise
   // of shapes with huge configs transfers keys, and the chart is found wherever it sits. Config text is then read a
   // batch at a time, in order, and no more once the budget closes.
   const keys = selectedKeys(selected);
-  await boundedSync(context, "reading the selected shapes", READBACK_TIMEOUT_MS);
+  await context.sync();
   const carriers = selected.filter((_, i) => configPresent(keys[i]) === true);
   const unanswered = unansweredKeys(keys);
   for (const k of keys) untrack(k);

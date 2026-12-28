@@ -187,7 +187,8 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
 
   const nodes: SceneNode[] = chromeNodes(cfg, style, decor, frame, slots.centers, scale);
   const lastSegMid: (number | null)[] = data.series.map(() => null);
-  const columnTop: number[] = data.categories.map(() => y0);
+  // The highest point of each category, above the zero line or below it; a category with none stands on the line.
+  const columnTop: number[] = data.categories.map(() => Infinity);
   // Where each series tops out, for the decorations that name one (see `lineLevels`). An area fills its in below.
   const seriesLevels = lineLevels(cfg, area);
 
@@ -261,7 +262,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     anchors: {
       categoryX: slots.centers,
       categoryWidth: data.categories.map(() => slots.colWidth || 10),
-      columnTop,
+      columnTop: columnTop.map((y) => (y === Infinity ? y0 : y)),
       ...valueAnchors(shape),
       seriesLevels,
       baselineY: y0,
@@ -269,6 +270,14 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
       valueToY: scale.toY,
     },
   };
+}
+
+/** The y of the highest point drawn at each category; `none` where no series has one. */
+function highestPoints(data: ChartConfig["data"], toY: (v: number) => number, none: number): number[] {
+  return data.categories.map((_, c) => {
+    const ys = data.series.flatMap((s) => (s.values[c] == null ? [] : [toY(s.values[c]!)]));
+    return ys.length ? minOf(ys) : none;
+  });
 }
 
 /**
@@ -415,7 +424,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
     anchors: {
       categoryX: xs,
       categoryWidth: data.categories.map(() => plot.w / Math.max(1, n)),
-      columnTop: data.categories.map(() => plot.y),
+      columnTop: highestPoints(data, toY, plot.y),
       columnValue: data.categories.map((_, c) => data.series[0]?.values[c] ?? 0),
       columnHasData: firstSeriesHasData(data),
       seriesLevels: ownValueLevels(data),
@@ -569,11 +578,13 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
     anchors: {
       categoryX: xs,
       categoryWidth: data.categories.map(() => fs * 2),
-      columnTop: data.categories.map(() => plot.y),
+      columnTop: highestPoints(data, toY, plot.y),
       columnValue: data.categories.map((_, c) => data.series[0]?.values[c] ?? 0),
       columnHasData: firstSeriesHasData(data),
+      seriesLevels: ownValueLevels(data),
       baselineY: plot.y + plot.h,
       plot,
+      valueToY: toY,
     },
   };
 }

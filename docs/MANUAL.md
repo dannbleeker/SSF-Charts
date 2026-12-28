@@ -455,8 +455,9 @@ columns decompose that step's delta starting from its own base, and sit OFF the
 chain — they carry no running total, so every later total and the final one are
 unaffected no matter what the parts add up to — while the dashed connector
 steps over the whole group to the next real column, and a detail's number
-stands on the side of it where it is not struck. Name the parent (`of`); the
-engine never guesses it. If the parts don't sum to the parent, you get exactly
+stands on the side of it where it is not struck. Name the parent (`of`), a
+column before its details; the engine never guesses it, and a member whose
+parent is no such column is an ordinary step. If the parts don't sum to the parent, you get exactly
 the bars you typed — nothing is reconciled behind your back.
 
 **Combo marker series** (`type: "marker"` on a combo series): draws the points

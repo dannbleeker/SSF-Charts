@@ -911,7 +911,7 @@ if (isMain(import.meta.url, process.argv[1])) {
     // quoted whole nowhere else. `test/triage-repo.test.ts` now extracts the
     // regex and startsWith forms as well as the equality ones and holds this
     // list to every module that has any (r3-47).
-    const src = ["./triage.mjs", "./round-pools.mjs", "./claims.mjs", "./rounds-gate.mjs"]
+    const src = ["./triage.mjs", "./round-pools.mjs", "./round-file.mjs", "./claims.mjs", "./rounds-gate.mjs"]
       .map((f) => readFileSync(new URL(f, import.meta.url), "utf8"))
       .join("\n");
     const unread = unreadSignals(rounds[rounds.length - 1], src);

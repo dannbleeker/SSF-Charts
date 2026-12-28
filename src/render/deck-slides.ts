@@ -4,7 +4,7 @@
 import { isLive, loadedItems, loadedValue, queueNullCheck } from "./office-proxy-read";
 import { trace } from "../core/trace";
 import { ppRun } from "./host-run";
-import { boundedSync, withTimeoutOrVerify } from "./host-deadline";
+import { boundedSync, isTimeout, withTimeoutOrVerify } from "./host-deadline";
 import { COUNT_SETTLE_MS, READBACK_TIMEOUT_MS, readbackTimeoutMs } from "./host-timing";
 import type { SlideThunk } from "./render-types";
 import { DEMO_SLOT_TAG, isFurniturePlaceholder, isPlaceholderShape } from "./chart-tags";
@@ -247,9 +247,11 @@ export async function addSlides(
     for (let i = 0; i < count; i++) slides.add(options ? { ...options } : undefined);
     await boundedSync(context, "adding slides", READBACK_TIMEOUT_MS);
   } catch (err) {
+    // An add nobody answered may land yet: not a refusal, and the caller must not say no slide was added.
+    if (progress && isTimeout(err)) progress.committed = true;
     if (!refusedItsOptions(err)) throw err;
     options = undefined;
-    await addWithoutOptions(count, start, err, !!layout);
+    await addWithoutOptions(count, start, err, !!layout, progress);
   }
   // A caller whose later step threw can tell "the adds were refused" from "they landed".
   if (progress) progress.committed = true;
@@ -319,7 +321,13 @@ function refusedItsOptions(err: unknown): boolean {
  * A refused batch may have added some slides, so what is added is what is MISSING, read in a context of its own. If the add with
  * nothing is refused as well, or the deck cannot be counted, the error is in words, not the host's text (that is in the trace).
  */
-async function addWithoutOptions(count: number, start: number, refused: unknown, hadOptions: boolean): Promise<void> {
+async function addWithoutOptions(
+  count: number,
+  start: number,
+  refused: unknown,
+  hadOptions: boolean,
+  progress: { committed: boolean } | undefined,
+): Promise<void> {
   const said =
     "PowerPoint refused to add a slide to this deck. Check the deck for slides that were added, then try again.";
   trace("host", "slides.add was refused for its options", { hadOptions, error: errorText(refused) });
@@ -334,6 +342,7 @@ async function addWithoutOptions(count: number, start: number, refused: unknown,
       await boundedSync(retryContext, "adding slides", READBACK_TIMEOUT_MS);
     });
   } catch (err) {
+    if (progress && isTimeout(err)) progress.committed = true;
     trace("host", "the add with no layout failed too", { error: errorText(err) });
     throw Object.assign(new Error(said), { cause: err });
   }
@@ -352,18 +361,18 @@ async function clearInheritedPlaceholders(start: number, n: number): Promise<voi
     const removed = await ppRun(async (c) => {
       const lists = Array.from({ length: n }, (_, i) => c.presentation.slides.getItemAt(start + i).shapes);
       for (const shapes of lists) shapes.load("items/type,items/name");
-      await c.sync();
+      await boundedSync(c, "reading the new slides' placeholders", READBACK_TIMEOUT_MS);
       const empty: PowerPoint.Shape[] = [];
       for (const shapes of lists)
         for (const shape of loadedItems(shapes) ?? [])
           if (isPlaceholderShape(shape) && !isFurniturePlaceholder(shape)) empty.push(shape);
       if (!empty.length) return 0;
       for (const shape of empty) shape.textFrame.textRange.load("length");
-      await c.sync();
+      await boundedSync(c, "reading the new slides' placeholders", READBACK_TIMEOUT_MS);
       // Only a length read back as exactly 0 clears a placeholder: text, or a host that would not say, keeps it.
       const clear = empty.filter((shape) => loadedValue(() => shape.textFrame.textRange.length) === 0);
       for (const shape of clear) shape.delete();
-      if (clear.length) await c.sync();
+      if (clear.length) await boundedSync(c, "clearing the new slides' placeholders", READBACK_TIMEOUT_MS);
       if (clear.length < empty.length)
         trace("host", "kept the placeholders that hold text", { kept: empty.length - clear.length });
       return clear.length;

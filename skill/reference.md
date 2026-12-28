@@ -118,7 +118,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
           variableRadius?: boolean }, // pie: angle = 1st series, radius = a "Radius" row / 2nd series
   waterfall?: { totalIndices?: number[],   // categories drawn as cumulative totals (the "e" cell)
                 spacerIndices?: number[],  // blank gap columns; the running total carries across
-                detailGroups?: [{ of: number, indices: number[] }] },
+                detailGroups?: [{ of: number, indices: number[] }] }, // of: a column before its members; any other is ignored
                                       // "of which": `indices` decompose column `of`'s delta as a
                                       // sub-bridge from that column's own base. Off the chain — they
                                       // carry no running total, so every downstream total is

@@ -334,7 +334,8 @@ function remainderNodes(d: CascadeDraw, c: number, x: number, h: number, rem: nu
   // The column is ONE bar split in two: the coloured segment above continues, this grey one stops here. They are
   // flush, share the bar width, and their heights are exact, so a column can never outgrow what feeds it.
   const segY = plot.y + h;
-  const segH = d.toH(rem);
+  // The foot is where the two shares put it: a stage too small to see is drawn 2pt tall, and that is taken from this one.
+  const segH = Math.max(0, d.toH(prev - rem) + d.toH(rem) - h);
   const remPct = prev > 0 ? rem / prev : null;
   const caption = dropLabel || restName(cfg.labels);
   const numbers = `${formatNumber(rem, fmt)}${
@@ -458,7 +459,7 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     // Remainder box: what the previous stage lost at this split, only where `known`: a stage we do not know says
     // nothing about what stopped there.
     const rem = c > 0 && known ? Math.max(0, values[c - 1] - v) : 0;
-    if (rem > 0) pushAll(nodes, remainderNodes(draw, c, x, draw.toH(v), rem, values[c - 1], dropLabels[c]));
+    if (rem > 0) pushAll(nodes, remainderNodes(draw, c, x, h, rem, values[c - 1], dropLabels[c]));
   });
 
   return {

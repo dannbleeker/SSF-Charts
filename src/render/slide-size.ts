@@ -6,13 +6,8 @@ import { lazy } from "./lazy";
 import { EMU_PER_POINT, parseSlideSizeEmu } from "./ooxml";
 import { trace } from "../core/trace";
 import { supports } from "./host-support";
-import { boundedRun, isTimeout, withTimeout, boundedSync } from "./host-deadline";
-import {
-  DOCUMENT_FILE_TIMEOUT_MS,
-  SLIDE_EXPORT_TIMEOUT_MS,
-  SLIDE_SIZE_TIMEOUT_MS,
-  READBACK_TIMEOUT_MS,
-} from "./host-timing";
+import { boundedRun, isTimeout, withTimeout } from "./host-deadline";
+import { DOCUMENT_FILE_TIMEOUT_MS, SLIDE_EXPORT_TIMEOUT_MS, SLIDE_SIZE_TIMEOUT_MS } from "./host-timing";
 import { ppRun } from "./host-run";
 
 /** Where a slide-size answer came from, so a wrong placement can be traced to its rung. */
@@ -197,7 +192,8 @@ async function readExportedSize(rungStarted: number): Promise<SlideSize | null> 
   const exporting = ppRun(async (context) => {
     const slide = context.presentation.slides.getItemAt(0);
     const out = (slide as unknown as { exportAsBase64(): { value: string } }).exportAsBase64();
-    await boundedSync(context, "exporting a slide", READBACK_TIMEOUT_MS);
+    // No deadline of its own: the one below gives up waiting, and an answer after it is still used.
+    await context.sync();
     return out.value;
   });
   try {

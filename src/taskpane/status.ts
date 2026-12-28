@@ -262,7 +262,8 @@ export async function whileUserDecides<T>(answer: Promise<T>): Promise<T> {
 // The watchdog's feed: `trace()` pulses whether or not it records, so every pane (not only `?harness=1`) measures silence.
 onTracePulse(() => noteHostActivity());
 
-/** How long a run may go silent before the pane stops implying it is working. Generous: a draw batch on PowerPoint web has taken ~17 s and a stalled-but-alive sync 45 s. */
+/** How long a run may go silent before the pane stops implying it is working. Generous: a draw batch on PowerPoint web has
+ * taken ~17 s and a stalled-but-alive sync 45 s. A call may be waited for longer (`READBACK_TIMEOUT_MS`), and that wait is worth saying. */
 const SILENT_RUN_MS = 60_000;
 
 /**
@@ -311,8 +312,8 @@ export function stopElapsed() {
 }
 
 /**
- * Wire the Stop button, and let it say so the moment it is clicked: the batch already handed to PowerPoint still has
- * to come back (up to BATCH_TIMEOUT_MS), and the pane would look as if it ignored the click.
+ * Wire the Stop button, and let it say so the moment it is clicked: the call already handed to PowerPoint still has
+ * to come back (up to BATCH_TIMEOUT_MS or READBACK_TIMEOUT_MS), and the pane would look as if it ignored the click.
  */
 export function onStopRequested(handler: () => void): void {
   statusStop?.addEventListener("click", () => {

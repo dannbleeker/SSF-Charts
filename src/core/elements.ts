@@ -73,7 +73,9 @@ export function buildHarveyBall(fraction: number, size = 24): Scene {
     });
   }
   // A text alternative: `sceneToSvg` marks every scene `role="img"`, and an unnamed one fails axe-core's role-img-alt.
-  return { width: size, height: size, desc: `Harvey ball, ${Math.round(f * 100)}% filled.`, nodes: finiteNodes(nodes) };
+  // A ball neither empty nor full is not described as one.
+  const percent = f > 0 && f < 1 ? Math.min(99, Math.max(1, Math.round(f * 100))) : f * 100;
+  return { width: size, height: size, desc: `Harvey ball, ${percent}% filled.`, nodes: finiteNodes(nodes) };
 }
 
 export type CheckState = "yes" | "no" | "partial";
@@ -178,7 +180,10 @@ export function buildProcessFlow(
   // Described from `list`, the sanitised steps; the highlight is named only if that step exists.
   const flowDesc = list.length
     ? `Process flow: ${list.join(", ")}.` +
-      (highlight >= 0 && highlight < list.length ? ` ${list[highlight]} highlighted.` : "")
+      list
+        .filter((_, i) => i === highlight)
+        .map((s) => ` ${s} highlighted.`)
+        .join("")
     : "Process flow with no steps.";
   return { width, height, desc: flowDesc, nodes: finiteNodes(nodes) };
 }
