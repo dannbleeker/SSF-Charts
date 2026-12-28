@@ -114,7 +114,8 @@ function withChips(names: TextNode[], entries: readonly GutterName[]): SceneNode
     const size = n.fontSize * 0.7;
     const first = n.y + (n.h - extraLinesHeight(lineCount(n.text), n.fontSize)) / 2;
     const box = { x: n.x - n.fontSize, y: first - size / 2, w: size, h: size };
-    return [{ kind: "rect", ...box, ...chip.paint, name: `legend-chip-${chip.si}` }, n];
+    const { si, paint } = chip;
+    return [{ kind: "rect", ...box, ...paint, name: `legend-chip-${si}` }, n];
   });
 }
 

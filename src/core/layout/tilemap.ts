@@ -111,7 +111,7 @@ interface TileScale {
   cellColors: Map<string, string>;
 }
 
-function tileScale(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): TileScale {
+function tileScale(cfg: ChartConfig, style: ChartStyle): TileScale {
   const { data } = cfg;
   const values = new Map<string, number>();
   const cellColors = new Map<string, string>();
@@ -568,7 +568,7 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     return empty;
   }
 
-  const scale = tileScale(cfg, style, layout);
+  const scale = tileScale(cfg, style);
   const topts = cfg.tilemap ?? {};
   const hex = topts.shape === "hex";
   const glyph = topts.glyph === "bars" && data.series.length > 1 ? glyphData(cfg, style) : null;

@@ -392,7 +392,9 @@ const BUDGET: Record<string, number> = {
    * to the title rather than printing through it. It was the only member of the
    * group no width remedy could touch.
    */
-  "value-axis / value-axis-title": 58,
+  // 138, from 58, on 2026-12-28: the violin and candlestick samples have a value axis, so the sweep reaches 40 small charts of each
+  // where the axis has its topmost number under the unit. The other kinds with an axis had 19 or 20 each all along.
+  "value-axis / value-axis-title": 138,
   "value-axis-title / total#": 67,
   "total# / value-axis-title": 43,
   "value-axis-title / label#": 27,
