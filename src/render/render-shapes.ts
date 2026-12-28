@@ -1,14 +1,14 @@
 /**
  * Drawing a scene's shapes onto a slide in batches, pictures included.
  */
-import { estimateOfficeShapes, type Scene } from "../core/scene";
+import { estimateOfficeShapes, officeShapesOf, type Scene } from "../core/scene";
 import { errorText } from "./office-error-text";
 import { trace } from "../core/trace";
 import type { InsertOptions, SlideThunk } from "./render-types";
 import { canInsertPicture } from "./host-support";
 import { GROUP_NAME } from "./chart-tags";
 import { frameOrigin } from "./frame-origin";
-import { addNode, addPolygonEdges } from "./shape-draw";
+import { addNode } from "./shape-draw";
 import {
   loadIdsOf,
   noteRefusedBatch,
@@ -30,7 +30,7 @@ import {
   withTimeout,
 } from "./host-deadline";
 import { BATCH_TIMEOUT_MS, READBACK_TIMEOUT_MS } from "./host-timing";
-import { MIN_BATCH, nextBatchSize, noteShapeMs, startBatchSize } from "./batch-pace";
+import { nextBatchSize, noteShapeMs, startBatchSize } from "./batch-pace";
 import { assertDrawable } from "./scene-limit";
 import { pushAll } from "../core/agg";
 
@@ -187,23 +187,17 @@ async function renderPictureShape(
   }
 }
 
-/** One queued add per node, a big polygon split into one step per `perStep` edges (each edge is an independent shape). */
+/** One queued add per SHAPE: a node that becomes many (a polygon's edges, a pie slice's fan) is cut into its pieces. */
 function drawSteps(
   scene: Scene,
   left: number,
   top: number,
   opts: InsertOptions,
-  perStep: number,
 ): ((shapes: PowerPoint.ShapeCollection) => PowerPoint.Shape[])[] {
   const steps: ((shapes: PowerPoint.ShapeCollection) => PowerPoint.Shape[])[] = [];
   for (const n of scene.nodes) {
-    if (n.kind === "polygon" && n.points.length > perStep) {
-      for (let from = 0; from < n.points.length; from += perStep) {
-        steps.push((sh) => addPolygonEdges(sh, n, left, top, from, perStep));
-      }
-    } else {
-      steps.push((sh) => addNode(sh, n, left, top, opts));
-    }
+    const pieces = officeShapesOf(n);
+    for (let piece = 0; piece < pieces; piece++) steps.push((sh) => addNode(sh, n, left, top, opts, piece, 1));
   }
   return steps;
 }
@@ -253,9 +247,9 @@ export async function renderShapesChunked(
   // The sink IS the accumulator when one was passed, so a throw leaves the caller holding exactly what got drawn.
   const created: PowerPoint.Shape[] = sink ?? [];
   // SHAPES, not nodes: one node can be many shapes (a wedge fans out into up to 62 triangles, a polygon is one line per edge), so
-  // slicing nodes by batchSize flooded the host. Big polygons are split across batches too; each edge is independent.
-  // A big polygon is cut into steps of the smallest batch, so a batch shrunk to two is not handed ten edges at once.
-  const steps = drawSteps(scene, left, top, opts, opts.shapesPerSync ?? MIN_BATCH);
+  // slicing nodes by batchSize flooded the host. Such a node is cut into its shapes: whole, a pie slice put 22 in the first
+  // sync, which the web host never answered.
+  const steps = drawSteps(scene, left, top, opts);
 
   const total = estimateOfficeShapes(scene);
   let sent = 0;
@@ -282,7 +276,7 @@ export async function renderShapesChunked(
     const shapes = recordQueuedBoxes(getSlide().shapes);
     batchNo++;
     const before = created.length;
-    // At least one step, then keep going while under budget: one indivisible node (a 16-triangle wedge fan) is its own floor.
+    // At least one step, then keep going while under budget.
     do {
       pushAll(created, steps[s++](shapes));
     } while (s < steps.length && created.length - before < batchSize);

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
-import { sampleConfig } from "../src/core/samples";
+import { maxOf } from "../src/core/agg";
+import { CHART_KINDS, sampleConfig } from "../src/core/samples";
+import { estimateOfficeShapes } from "../src/core/scene";
 import { faults, hostSlideSize, installHost, makeSlide, type FakeSlide } from "./helpers/office-host";
 import { $, bootPane } from "./helpers/pane-boot";
 
@@ -117,6 +119,26 @@ describe("a redraw is drawn ten shapes a sync, on the slide the view moved away 
       expect(r.added).toBeGreaterThanOrEqual(r.nodes - 2);
     }, 60000);
   }
+});
+
+/**
+ * Real PowerPoint for the web, 2026-12-28: an Update of a pie of three slices ended after 45 s at "drawing shapes 1-22 of 46", four of
+ * four, on a slide of two charts. A slice went to the host whole, as one step of 22 shapes.
+ */
+describe("no chart sends the host more than ten shapes a sync, and the first sync has three", () => {
+  it.each(CHART_KINDS.map(({ kind }) => kind))("%s", async (kind) => {
+    const slideId = `of-${kind}`; // a slide of its own: a slide that was timed starts from its measured pace
+    const slide = makeSlide(slideId);
+    const ctx = installHost([slide]) as { sync: <T>(v?: T) => Promise<T> };
+    const { insertSceneIntoSlide } = await import("../src/render/powerpoint");
+    const scene = buildChart(sampleConfig(kind));
+    const sizes = watchBatches(ctx, [slide]);
+    await insertSceneIntoSlide(scene, { slideId, left: 20, top: 20 });
+    const drawn = sizes.filter((n) => n > 0);
+    expect(drawn[0]).toBeLessThanOrEqual(3);
+    expect(maxOf(drawn)).toBeLessThanOrEqual(10);
+    expect(drawn.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(estimateOfficeShapes(scene));
+  });
 });
 
 describe("there is one batch size", () => {

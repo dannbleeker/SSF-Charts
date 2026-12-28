@@ -58,13 +58,13 @@ interface SegmentStyle {
  * bigger than a batch (a violin body is 82 edges, i.e. 82 shapes); each edge is independent, so the renderer splits them across
  * syncs (see renderShapesChunked).
  */
-export function addPolygonEdges(
+function addPolygonEdges(
   shapes: PowerPoint.ShapeCollection,
   n: PolygonNode,
   dx: number,
   dy: number,
-  from = 0,
-  count = Number.POSITIVE_INFINITY,
+  from: number,
+  count: number,
 ): PowerPoint.Shape[] {
   const created: PowerPoint.Shape[] = [];
   const pts = n.points;
@@ -386,12 +386,15 @@ function applyArrowheadInPlace(
   if (n.name) shape.name = n.name;
 }
 
+/** Draw one node, or `count` of the shapes it becomes from number `from` on (`officeShapesOf`). */
 export function addNode(
   shapes: PowerPoint.ShapeCollection,
   n: SceneNode,
   dx: number,
   dy: number,
   opts: InsertOptions,
+  from = 0,
+  count = Number.POSITIVE_INFINITY,
 ): PowerPoint.Shape[] {
   switch (n.kind) {
     case "rect": {
@@ -480,9 +483,9 @@ export function addNode(
       return [shape];
     }
     case "wedge":
-      return addWedgeFan(shapes, n, dx, dy);
+      return addWedgeFan(shapes, n, dx, dy, from, count);
     case "polygon":
-      return addPolygonEdges(shapes, n, dx, dy);
+      return addPolygonEdges(shapes, n, dx, dy, from, count);
     case "text":
       return [addText(shapes, n, dx, dy, opts)];
     case "arrowhead": {
@@ -587,9 +590,17 @@ function addText(
  * Approximate a pie wedge with a fan of rotated triangles — Office.js has no
  * adjustable pie geometry or freeform paths. Needs Shape.rotation (1.10);
  * older hosts get no wedge. Doughnut holes are separate ellipse nodes
- * emitted by the layout, so wedges here are always full slices.
+ * emitted by the layout, so wedges here are always full slices. `from` and
+ * `count` are the pieces to draw, as in `addPolygonEdges`.
  */
-function addWedgeFan(shapes: PowerPoint.ShapeCollection, n: WedgeNode, dx: number, dy: number): PowerPoint.Shape[] {
+function addWedgeFan(
+  shapes: PowerPoint.ShapeCollection,
+  n: WedgeNode,
+  dx: number,
+  dy: number,
+  from: number,
+  count: number,
+): PowerPoint.Shape[] {
   const created: PowerPoint.Shape[] = [];
   /**
    * Every shape in the fan is rotated, so on a host without 1.10 there is no fan to draw. Checked ONCE, up front: gated rather than
@@ -599,11 +610,12 @@ function addWedgeFan(shapes: PowerPoint.ShapeCollection, n: WedgeNode, dx: numbe
    * fall back to the picture path) is a product decision; whether the failure is silent is not.
    */
   if (!canRotate()) {
-    trace("draw", "cannot draw a pie wedge on this host", {
-      name: n.name,
-      needs: "PowerPointApi 1.10",
-      consequence: "the chart inserts with no slices",
-    });
+    if (from === 0)
+      trace("draw", "cannot draw a pie wedge on this host", {
+        name: n.name,
+        needs: "PowerPointApi 1.10",
+        consequence: "the chart inserts with no slices",
+      });
     return created;
   }
   const cx = dx + n.cx;
@@ -612,7 +624,7 @@ function addWedgeFan(shapes: PowerPoint.ShapeCollection, n: WedgeNode, dx: numbe
   // Adaptive fan density (chord sagitta under ~0.5pt), capped — see wedgeFanSteps.
   const { steps } = wedgeFanSteps(n.r, span);
   const annular = n.innerR > 0;
-  for (let i = 0; i < steps; i++) {
+  for (let i = from; i < Math.min(steps, from + count); i++) {
     // Where each shape of the fan goes is `wedgeFanFrame`'s, which is also what
     // says where a chart's anchor is when its first node is a wedge.
     const { mid, left, top, width, height } = wedgeFanFrame(n, i, dx, dy);
@@ -643,7 +655,8 @@ function addWedgeFan(shapes: PowerPoint.ShapeCollection, n: WedgeNode, dx: numbe
     const eLen = n.r - eInner;
     const eMidR = (eInner + n.r) / 2;
     const sw = n.strokeWidth ?? 1;
-    for (const ang of [n.startAngle, n.endAngle]) {
+    // They come after the fan, as pieces `steps` and `steps + 1`.
+    for (const ang of [n.startAngle, n.endAngle].filter((_, k) => steps + k >= from && steps + k < from + count)) {
       const c = polar(cx, cy, eMidR, ang);
       try {
         const edge = shapes.addGeometricShape(PowerPoint.GeometricShapeType.rectangle, {

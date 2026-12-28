@@ -322,23 +322,19 @@ export function drawsNoMarks(scene: Scene): boolean {
 }
 
 /**
- * How many NATIVE shapes a scene becomes on the Office.js host, NOT the node count. A wedge fans out into
- * `wedgeFanSteps` shapes (+2 stroke edges); a polygon draws one line per edge. This is the number the web shape budget
- * counts.
+ * How many NATIVE shapes one node becomes on the Office.js host. A wedge fans out into `wedgeFanSteps` shapes (+2 stroke
+ * edges); a polygon draws one line per edge, closed.
  */
+export function officeShapesOf(n: SceneNode): number {
+  if (n.kind === "polygon") return n.points.length;
+  if (n.kind !== "wedge") return 1;
+  const span = n.endAngle - n.startAngle;
+  return wedgeFanSteps(n.r, span).steps + (n.stroke && span < 359.9 ? 2 : 0);
+}
+
+/** How many NATIVE shapes a scene becomes there, NOT the node count. This is the number the web shape budget counts. */
 export function estimateOfficeShapes(scene: Scene): number {
-  let total = 0;
-  for (const n of scene.nodes) {
-    if (n.kind === "wedge") {
-      const span = n.endAngle - n.startAngle;
-      total += wedgeFanSteps(n.r, span).steps + (n.stroke && span < 359.9 ? 2 : 0);
-    } else if (n.kind === "polygon") {
-      total += n.points.length; // one line per edge, closed
-    } else {
-      total += 1;
-    }
-  }
-  return total;
+  return scene.nodes.reduce((total, n) => total + officeShapesOf(n), 0);
 }
 
 /**
