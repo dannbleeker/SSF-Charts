@@ -215,9 +215,9 @@ export async function updateChartsInSlides(
     /** Index in `alive` → index in `rendered`. Absent means that chart failed. */
     const placed = new Map<number, number>();
     /**
-     * Charts whose OLD shapes are committed gone. A stale target and an untouched one differ: a stop before a chart's delete costs
-     * it nothing (its target still names its shapes), while a chart whose delete committed and whose redraw then failed has a target
-     * pointing at nothing. Marking both lost would tell the user their chart had gone when the stop had protected it.
+     * Charts whose OLD shapes PowerPoint was asked to delete, which is after the new ones were drawn and proven. A failure or a Stop
+     * before that costs a chart nothing (its target still names its shapes); after it the target may point at nothing. Marking both
+     * lost would tell the user their chart had gone when it stands untouched.
      */
     const wrecked = new Set<number>();
     const notRemoved = new Map<number, number>();

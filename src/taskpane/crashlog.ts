@@ -35,7 +35,7 @@ const MAX_FINDINGS = 40;
 const MAX_FINDING_CHARS = 128 * 1024;
 
 /** Does this name a crash log, under either name it has had? */
-export function isCrashLogKind(kind: unknown): boolean {
+function isCrashLogKind(kind: unknown): boolean {
   return kind === "ssf-charts-crash-log" || kind === "powerchart-crash-log";
 }
 

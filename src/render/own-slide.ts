@@ -12,13 +12,15 @@
  *     count of exactly 0); otherwise the note says an empty slide was added, or that the added slide holds shapes, and which.
  * Nothing here deletes a slide it has not proved: a slide that will not list, count or delete is left and named.
  */
+import { READBACK_TIMEOUT_MS } from "./host-timing";
+import { boundedSync } from "./host-deadline";
 import { trace } from "../core/trace";
 import { loadedItems, loadedValue } from "./office-proxy-read";
 import { countSlideShapesOnce, deleteSlideById, slideIds } from "./deck-slides";
 import { isStopRequested } from "./run-stop";
 
 /** How long a slide the add reported is waited for before the draw goes elsewhere, and how often the deck is asked. */
-export const ADDED_SLIDE_WAIT_MS = 6000;
+const ADDED_SLIDE_WAIT_MS = 6000;
 const LIST_EVERY_MS = 500;
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -48,7 +50,7 @@ export async function listUntilHeld(
   const all = context.presentation.slides;
   for (;;) {
     all.load("items/id");
-    await context.sync();
+    await boundedSync(context, "looking for the added slide", READBACK_TIMEOUT_MS);
     const ids = loadedItems(all)?.map((s) => loadedValue(() => s.id));
     const index = ids?.indexOf(slideId) ?? -1;
     const notInTheDeck = !!ids && index < 0 && ids.every((id) => typeof id === "string" && !!id);

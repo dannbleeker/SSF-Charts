@@ -43,7 +43,7 @@ const SERIES_KINDS = [
 const wrap = (palette: string[], i: number): string => palette[i % palette.length];
 
 /** The names the pickers carry: the sheet's series, `Series n` for a row with none. */
-export function seriesCaptions(): string[] {
+function seriesCaptions(): string[] {
   return seriesNamesOf(state.sheet).map((name, i) => name || `Series ${i + 1}`);
 }
 

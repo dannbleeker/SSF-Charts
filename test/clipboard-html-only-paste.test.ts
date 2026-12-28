@@ -205,3 +205,7 @@ describe("a layout table around the data table", () => {
     expect(tableTextFromHtml(html)).not.toBeNull();
   });
 });
+
+it("a private-use character of an icon font stays in its cell", () => {
+  expect(tableTextFromHtml("<table><tr><td>a\uE000b</td><td>c</td></tr></table>")).toBe("a\uE000b\tc\r\n");
+});

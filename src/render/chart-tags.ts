@@ -200,7 +200,7 @@ export const TAG_VALUE_BATCH = 4;
  * the first batch that did not, so an ordinary deck takes a few value syncs while a hostile one is met at 4 shapes. A hostile deck
  * can still put ordinary shapes first and then 20 of 32 MiB tags: one ramped batch is bounded, not small.
  */
-export const TAG_VALUE_BATCH_MAX = 20;
+const TAG_VALUE_BATCH_MAX = 20;
 const RAMP_SMALL_BYTES = 128 * 1024;
 
 /**
@@ -299,7 +299,7 @@ export async function readChartTagValues<T extends object = ChartTags>(
  */
 export const MAX_PART_IDS = 131072;
 export const MAX_PARTS_TAG_CHARS = MAX_PART_IDS * 16;
-export const MAX_PART_ID_LENGTH = 64;
+const MAX_PART_ID_LENGTH = 64;
 
 /**
  * Could this text be a flat array of strings: an opening bracket first and no

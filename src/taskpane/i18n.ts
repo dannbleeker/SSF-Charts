@@ -214,6 +214,8 @@ export const EN = {
   "They were not rescaled and are unchanged.": "They were not rescaled and are unchanged.",
   "{n} charts were not rescaled and are unchanged: {which}.":
     "{n} charts were not rescaled and are unchanged: {which}.",
+  "PowerPoint did not say whether a second copy of the chart is on the slide. If there is one, delete it by hand.":
+    "PowerPoint did not say whether a second copy of the chart is on the slide. If there is one, delete it by hand.",
   "PowerPoint kept 1 extra shape on the slide (a second copy) — delete it by hand.":
     "PowerPoint kept 1 extra shape on the slide (a second copy) — delete it by hand.",
   "PowerPoint kept {n} extra shapes on the slide (a second copy) — delete them by hand.":

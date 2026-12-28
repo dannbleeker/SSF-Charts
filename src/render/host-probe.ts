@@ -245,7 +245,7 @@ export type ScratchAcquisition = "first-add" | "re-acquired" | "recovered" | "re
  * `Probe.burnsTheSlide`) — removing them is what any honest window figure would
  * have to do first. Treat the fifteen as unverified rather than wrong.
  */
-export const REGIME_WINDOW_MS = 20_000;
+const REGIME_WINDOW_MS = 20_000;
 
 /**
  * What the host was doing, from the most RECENT thing this run watched it do.
@@ -320,7 +320,7 @@ export function regimeFrom(
 export type HostAnswerSheetKind = "ssf-charts-host-answers" | "powerchart-host-answers";
 
 /** The marker written on sheets this build produces. */
-export const HOST_ANSWERS_KIND: HostAnswerSheetKind = "ssf-charts-host-answers";
+const HOST_ANSWERS_KIND: HostAnswerSheetKind = "ssf-charts-host-answers";
 
 /** Does this look like an answer sheet, under either name it has had? */
 export function isHostAnswersKind(kind: unknown): boolean {
@@ -379,18 +379,7 @@ let PROBE_BUDGET_MS = 8_000;
  * and a sixth of the failure, so it cannot turn a slow add into a lost question
  * — and a probe run makes twenty-odd of these.
  */
-let SCRATCH_ADD_BUDGET_MS = 15_000;
-
-/**
- * Test-only: shorten the scratch-add budget.
- *
- * The same reason `_setProbeBudgetForTest` exists just below — a bound is
- * only reachable by letting an add actually miss it, and fifteen seconds of
- * that per case is longer than any suite should sit still for.
- */
-export function _setScratchAddBudgetForTest(ms: number): void {
-  SCRATCH_ADD_BUDGET_MS = ms;
-}
+const SCRATCH_ADD_BUDGET_MS = 15_000;
 
 /**
  * Test-only: shorten the per-question budget.
@@ -821,7 +810,7 @@ export function thinSupport(samples: ProbeSample[] | undefined): { asked: number
  * so the later passes fall back to the resample shortlist, and the run says so
  * in its trace rather than quietly doing less.
  */
-export const PASS_PRESSURE_LIMIT = 1 / 3;
+const PASS_PRESSURE_LIMIT = 1 / 3;
 
 /**
  * Consecutive unanswered questions before the probe stops asking.

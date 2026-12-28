@@ -29,7 +29,7 @@ export const hasStandIn = (text: string): boolean => HAS_STAND_IN.test(text);
  * two-character escape: the arrow alone (behind its joiner) is a literal arrow, which `readBreaks("↵")` would
  * have turned into a line break; the joiner alone is invisible and copies as nothing.
  */
-export function shownSelectionText(shown: string, from: number, to: number): string {
+function shownSelectionText(shown: string, from: number, to: number): string {
   let out = "";
   for (let i = 0; i < shown.length;) {
     const next = shown[i + 1];
@@ -46,7 +46,7 @@ export function shownSelectionText(shown: string, from: number, to: number): str
 }
 
 /** A cell in Excel's clipboard convention: in quotes, inner quotes doubled, so a break or tab stays inside ONE cell. */
-export const quoteCell = (text: string): string => `"${text.replace(/"/g, '""')}"`;
+const quoteCell = (text: string): string => `"${text.replace(/"/g, '""')}"`;
 
 /**
  * The reverse, for a pasted text that is exactly one quoted cell (one trailing terminator allowed) holding a line
@@ -99,7 +99,7 @@ export function wireBreakCopy(el: HTMLInputElement, asCell = false): void {
 }
 
 /** The paste half: see `wireBreakCopy`. */
-export function wireBreakPaste(el: HTMLInputElement): void {
+function wireBreakPaste(el: HTMLInputElement): void {
   el.addEventListener("paste", (e) => {
     const text = e.clipboardData?.getData("text/plain") ?? "";
     if (!/[\r\n\u2060\u{21b5}]/u.test(text) && unquoteCell(text) === null) return;

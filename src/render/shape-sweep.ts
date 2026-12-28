@@ -169,10 +169,10 @@ async function sweepOnce(slideId: string, ids: string[], report: SweepOnce): Pro
  * Remove the shapes of a first attempt that landed after its repair drew the chart again, and say how many could not be removed.
  * The host may show them seconds late (`settleTiming.late`), so the slide is read patiently and each one listed is deleted; then it
  * is read until a read finds none (a copy can show up on the checking read). What is still listed after the last delete is a
- * second copy that stays. 0 when there was no late copy or it went. Never throws.
+ * second copy that stays. 0 when there was no late copy or it went, "unknown" when the last look was not answered. Never throws.
  */
-async function clearLateCopies(slideId: string, ids: string[]): Promise<number> {
-  let stuck = 0;
+async function clearLateCopies(slideId: string, ids: string[]): Promise<number | "unknown"> {
+  let stuck: number | "unknown" = "unknown";
   const present = async (): Promise<string[] | undefined> => {
     const facts = await freshSlideFacts(slideId);
     return facts?.ids ? ids.filter((id) => facts.ids!.has(id)) : undefined;
@@ -188,15 +188,16 @@ async function clearLateCopies(slideId: string, ids: string[]): Promise<number> 
     // Checked, and removed again if it came in on the check itself.
     for (let round = 0; round < 3; round++) {
       const found = await present();
-      stuck = found?.length ?? 0;
-      if (!stuck) break;
-      await sweepShapesById(slideId, found!);
+      stuck = found?.length ?? "unknown";
+      if (!found?.length) break;
+      await sweepShapesById(slideId, found);
     }
     if (stuck) stuck = (await present())?.length ?? stuck;
   } catch (err) {
     trace("draw", "watching for a late copy failed", { error: errorText(err) });
   }
-  if (stuck) trace("draw", "a second copy of the chart stays on the slide", { shapes: stuck });
+  if (stuck === "unknown") trace("draw", "could not look for a late copy of the first draw");
+  else if (stuck) trace("draw", "a second copy of the chart stays on the slide", { shapes: stuck });
   return stuck;
 }
 
@@ -207,6 +208,7 @@ export async function watchForLateCopies(
 ): Promise<void> {
   for (const [i, w] of watch) {
     const stuck = await clearLateCopies(w.slideId, w.ids);
-    if (stuck && targets[i]) targets[i] = { ...targets[i], secondCopy: stuck };
+    if (stuck && targets[i])
+      targets[i] = { ...targets[i], ...(stuck === "unknown" ? { secondCopyUnknown: true } : { secondCopy: stuck }) };
   }
 }

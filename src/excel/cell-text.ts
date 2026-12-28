@@ -49,7 +49,7 @@ function scalingOf(code: unknown): Scaling | null {
     conditions: sections.map((s) => /\[(<=|>=|<>|<|>|=)\s*(-?\d+(?:\.\d+)?)\]/.exec(s)),
     hidden: sections.map((s) =>
       s
-        .replace(/\[[^\]]*\]/g, "")
+        .replace(/\[[^\][]*\]/g, "")
         .split(".")
         .reduce((n, part) => n + (/[0#?](,+)[^0#?,]*$/.exec(part)?.[1].length ?? 0), 0),
     ),

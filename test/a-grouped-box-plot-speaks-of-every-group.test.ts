@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { buildChart } from "../src/core/chart";
 import { DEFAULT_STYLE } from "../src/core/style";
 import { layoutBoxplot } from "../src/core/layout/boxplot";
 import type { ChartConfig } from "../src/core/types";
@@ -41,4 +42,29 @@ it("a category with no box in any group has no value", () => {
   const a = anchorsOf([4, 7, null], [5, 8, null]);
   expect(a.columnHasData).toEqual([true, true, false]);
   expect(a.columnTop[2]).toBe(a.baselineY);
+});
+
+it("a difference arrow stands beside the last category's boxes, not in them", () => {
+  const { nodes } = buildChart({
+    kind: "boxplot",
+    width: 480,
+    height: 300,
+    decorations: { difference: { from: 0, to: 1 } },
+    data: { categories: ["N", "S"], series: [...rows("G1", [20, 8]), ...rows("G2", [18, 9])] },
+  } as ChartConfig);
+  const boxes = nodes.flatMap((n) => (n.kind === "rect" && /^box-1/.test(n.name ?? "") ? [n.x + n.w] : []));
+  const arrow = nodes.find((n) => n.kind === "line" && /^(diff|difference)/.test(n.name ?? "") && n.x1 === n.x2);
+  expect(boxes).toHaveLength(2);
+  expect((arrow as { x1: number }).x1).toBeGreaterThan(Math.max(...boxes));
+});
+
+it("rows with no group's name get no nameless legend entry", () => {
+  const bare = rows("", [4, 9]).map((s) => ({ ...s, name: s.name.replace(" | ", "") }));
+  const { nodes } = buildChart({
+    kind: "boxplot",
+    width: 480,
+    height: 300,
+    data: { categories: ["N", "S"], series: [...bare, ...rows("2025", [15, 5])] },
+  } as ChartConfig);
+  expect(nodes.filter((n) => n.kind === "rect" && n.name?.startsWith("legend-"))).toHaveLength(1);
 });

@@ -25,7 +25,7 @@ export async function masterCount(): Promise<number | undefined> {
     return await ppRun(async (context) => {
       const masters = context.presentation.slideMasters;
       masters.load("items/id");
-      await context.sync();
+      await boundedSync(context, "counting the slide masters", READBACK_TIMEOUT_MS);
       return loadedItems(masters)?.length;
     });
   } catch {
@@ -59,7 +59,7 @@ export async function blankLayoutTarget(
   try {
     const masters = context.presentation.slideMasters;
     masters.load("items/id,items/layouts/items/id,items/layouts/items/type");
-    await context.sync();
+    await boundedSync(context, "reading the deck's layouts", READBACK_TIMEOUT_MS);
     const deck = await deckMasterOf(context);
     // Compared on the part before the `#`: one master answers to two names. Measured: walked out of `slideMasters` it read
     // `2147483660#2460954070`, and through `Slide.slideMaster` `2147483660`.
@@ -114,14 +114,14 @@ async function deckMasterOf(context: PowerPoint.RequestContext): Promise<{ id: s
   try {
     const slides = context.presentation.slides;
     slides.load("items/id");
-    await context.sync();
+    await boundedSync(context, "reading the deck's last slide", READBACK_TIMEOUT_MS);
     const items = loadedItems(slides);
     if (!items) return { id: undefined, empty: false };
     // The loaded item, not a fresh `getItemAt`: a by-index handle on this host does not reliably carry `slideMaster`.
     const last = items[items.length - 1];
     if (!last) return { id: undefined, empty: true };
     last.slideMaster.load("id");
-    await context.sync();
+    await boundedSync(context, "reading the deck's last slide", READBACK_TIMEOUT_MS);
     return { id: loadedValue(() => last.slideMaster.id), empty: false };
   } catch {
     return { id: undefined, empty: false };
@@ -239,13 +239,13 @@ export async function addSlides(
   if (count <= 0) return [];
   const slides = context.presentation.slides;
   const before = slides.getCount();
-  await context.sync();
+  await boundedSync(context, "adding slides", READBACK_TIMEOUT_MS);
   const start = before.value;
   // The options the adds are made with: dropped for good once the host has refused them (see `addWithoutOptions`).
   let options = layout;
   try {
     for (let i = 0; i < count; i++) slides.add(options ? { ...options } : undefined);
-    await context.sync();
+    await boundedSync(context, "adding slides", READBACK_TIMEOUT_MS);
   } catch (err) {
     if (!refusedItsOptions(err)) throw err;
     options = undefined;
@@ -264,7 +264,7 @@ export async function addSlides(
     await ppRun(async (retryContext) => {
       const retrySlides = retryContext.presentation.slides;
       for (let i = 0; i < toAdd; i++) retrySlides.add(options ? { ...options } : undefined);
-      await retryContext.sync();
+      await boundedSync(retryContext, "adding slides", READBACK_TIMEOUT_MS);
     });
     landed = await slideCount();
     have = landed - start;
@@ -281,7 +281,7 @@ export async function addSlides(
   // Confirm the deck is that long FROM THIS CONTEXT before handing out indices into it: `landed` comes from `slideCount()`'s own
   // context, and where the two disagree `getItemAt(i)` for an unaddressable `i` answered a bare GeneralException from inside the draw.
   const seen = context.presentation.slides.getCount();
-  await context.sync();
+  await boundedSync(context, "adding slides", READBACK_TIMEOUT_MS);
   const addressable = Math.max(0, seen.value - start);
   const actual = Math.min(have, count, addressable);
   if (actual < Math.min(have, count)) {
@@ -331,7 +331,7 @@ async function addWithoutOptions(count: number, start: number, refused: unknown,
     if (missing <= 0) return;
     await ppRun(async (retryContext) => {
       for (let i = 0; i < missing; i++) retryContext.presentation.slides.add();
-      await retryContext.sync();
+      await boundedSync(retryContext, "adding slides", READBACK_TIMEOUT_MS);
     });
   } catch (err) {
     trace("host", "the add with no layout failed too", { error: errorText(err) });
@@ -466,7 +466,7 @@ export async function addScratchSlide(
         const layout = await blankLayoutTarget(context);
         context.presentation.slides.add(layout ? { ...layout } : undefined);
         try {
-          await context.sync();
+          await boundedSync(context, "adding a test slide", READBACK_TIMEOUT_MS);
         } catch (err) {
           // The options were refused (see `addWithoutOptions`): one more try with nothing, in a context of its own.
           if (!layout || !refusedItsOptions(err)) throw err;
@@ -530,7 +530,7 @@ export async function addScratchSlide(
     const usable = await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(id);
       queueNullCheck(slide);
-      await context.sync();
+      await boundedSync(context, "adding a test slide", READBACK_TIMEOUT_MS);
       return isLive(slide);
     });
     if (!usable) {
@@ -674,7 +674,7 @@ async function deleteSlideByIdNow(slideId: string): Promise<boolean> {
     const deleted = await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
       queueNullCheck(slide);
-      await context.sync();
+      await boundedSync(context, "looking a slide up", READBACK_TIMEOUT_MS);
       // Only a failed handle, not a verdict: the deck's own slide list settles it below.
       if (!isLive(slide)) return false;
       slide.delete();
@@ -722,7 +722,7 @@ async function slideIsGone(slideId: string): Promise<boolean> {
     return await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
       queueNullCheck(slide);
-      await context.sync();
+      await boundedSync(context, "looking for a deleted slide", READBACK_TIMEOUT_MS);
       return loadedValue(() => slide.isNullObject) === true;
     });
   } catch {
@@ -775,7 +775,7 @@ async function deleteSlideByPosition(slideId: string): Promise<boolean> {
     await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemAt(index);
       slide.load("id");
-      await context.sync();
+      await boundedSync(context, "checking a slide before it is deleted", READBACK_TIMEOUT_MS);
       if (loadedValue(() => slide.id) !== slideId) return;
       slide.delete();
       await boundedSync(context, "deleting a slide by position", READBACK_TIMEOUT_MS);

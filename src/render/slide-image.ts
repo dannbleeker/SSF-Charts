@@ -6,8 +6,8 @@ import { isLive, loadedValue, queueNullCheck } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import { supports } from "./host-support";
 import { ppRun, step } from "./host-run";
-import { RASTERISE_OP, withTimeout } from "./host-deadline";
-import { rasteriseTimeoutMs } from "./host-timing";
+import { RASTERISE_OP, withTimeout, boundedSync } from "./host-deadline";
+import { rasteriseTimeoutMs, READBACK_TIMEOUT_MS } from "./host-timing";
 import { isStopRequested } from "./run-stop";
 
 /**
@@ -54,7 +54,7 @@ export async function slideImageBase64(
     return await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
       queueNullCheck(slide);
-      await context.sync();
+      await boundedSync(context, "looking the slide up", READBACK_TIMEOUT_MS);
       if (!isLive(slide)) {
         trace("host", "cannot rasterise: the host would not resolve the slide", { slideId });
         return undefined;

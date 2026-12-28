@@ -233,7 +233,7 @@ export function renderGallery() {
 }
 
 /** Filter the grouped picker by the search box; hide families with no match. */
-export function applyTypeFilter() {
+function applyTypeFilter() {
   const input = document.getElementById("type-search-input") as HTMLInputElement | null;
   const q = input?.value ?? "";
   let anyVisible = false;

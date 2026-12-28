@@ -438,6 +438,12 @@ function shapesLeft(
             n: next.secondCopy,
           }),
     );
+  else if (next.secondCopyUnknown)
+    said.push(
+      t(
+        "PowerPoint did not say whether a second copy of the chart is on the slide. If there is one, delete it by hand.",
+      ),
+    );
   pushAll(said, pictureSentences(next, ofSeveralCharts));
   // Shapes the host answered with ids and then did not list: not called loose.
   if (next.missingShapes) said.push(missingSentence(next.missingShapes));

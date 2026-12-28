@@ -82,7 +82,7 @@ export function syncSeriesSwatches(): void {
  * would vanish without a word. The line sits quiet under the preview, rewritten with every redraw and touched only when the text
  * changes (no live region), so it is read out once. Which rows are taken out is the engine's own decision.
  */
-export function syncCarriedRowHint(): void {
+function syncCarriedRowHint(): void {
   const el = document.getElementById("carried-row-hint");
   if (!el) return;
   const names = seriesNamesOf(state.sheet);
@@ -132,7 +132,7 @@ export function syncCarriedRowHint(): void {
  * preview like `syncCarriedRowHint`. Names come from the sheet, so they are cut short and few. No `cfg` (a preview that could not be
  * drawn, or is paused) clears the line, which would otherwise stay under a preview it does not describe.
  */
-export function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
+function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
   const el = document.getElementById("unmatched-regions-hint");
   if (!el) return;
   const names = cfg ? tilemapUnmatched(cfg) : [];
@@ -231,9 +231,9 @@ let renderTimer: ReturnType<typeof setTimeout> | undefined;
  * Cells past which an edit no longer redraws the preview by itself: drawing re-derives the whole chart from the sheet
  * (`sheetToData`), and that ran after every keystroke. Update still writes the whole, exact chart: it reads the sheet itself.
  */
-export const PREVIEW_PAUSE_CELLS = 100_000;
+const PREVIEW_PAUSE_CELLS = 100_000;
 /** Worded for both buttons: the pane says "Insert into slide" until a chart is being edited, then "Update chart". */
-export const PREVIEW_PAUSED_NOTE = "Preview paused for a chart this large; Insert or Update draws it.";
+const PREVIEW_PAUSED_NOTE = "Preview paused for a chart this large; Insert or Update draws it.";
 
 /** Whether the sheet is too large to redraw on every edit. Counts the header row's width: cheap, and rows are rectangular. */
 function previewPaused(): boolean {

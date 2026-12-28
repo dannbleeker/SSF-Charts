@@ -186,8 +186,8 @@ export function updatedTargetsFor(
     // every later pair by one after a filtered item and wrote chart N's config onto chart N+1's shape. Both triggers are
     // ordinary on the web host (the user deleted a chart before Same Scale; the host declined one shape with 5010).
     planned[i] = it.opts?.tagData;
-    // Touched means written: landed in place, or its old shapes are committed gone (`wrecked`). A chart a Stop came before, or
-    // whose redraw failed before the delete committed, is in neither, and its entry below is the target it went in with.
+    // Touched means written: landed in place, or the delete of its old shapes was asked for (`wrecked`). A chart a Stop came before, or
+    // whose redraw failed, is in neither, and its entry below is the target it went in with.
     if (landedInPlace.has(i) || wrecked.has(i)) touchedAs.set(i, k);
     const stayed = movedInPlace.get(i);
     if (stayed) return stayed;

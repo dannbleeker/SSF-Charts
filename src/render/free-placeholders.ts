@@ -19,6 +19,8 @@
  * `containedType` is `null` for an empty placeholder; that has not been checked against a real
  * host, and any other answer keeps the placeholder occupied.
  */
+import { READBACK_TIMEOUT_MS } from "./host-timing";
+import { boundedSync } from "./host-deadline";
 import { isFurniturePlaceholder, isPlaceholderShape } from "./chart-tags";
 
 /** The placeholder kinds that are body space. Titles, subtitles and footers are not. */
@@ -61,7 +63,7 @@ export async function emptyBodyPlaceholders(
       format.load("type,containedType");
       return format;
     });
-    await context.sync();
+    await boundedSync(context, "reading the slide's placeholders", READBACK_TIMEOUT_MS);
     const bodies = candidates
       .filter((_, i) => BODY_TYPE.test(lower(formats[i].type)) && EMPTY_CONTAINED.has(lower(formats[i].containedType)))
       .slice(0, MAX_BODY_TEXT_READS);
@@ -73,7 +75,7 @@ export async function emptyBodyPlaceholders(
       head.load("text");
       return { range, head };
     });
-    await context.sync();
+    await boundedSync(context, "reading the slide's placeholders", READBACK_TIMEOUT_MS);
     const free = new Map<PowerPoint.Shape, "content" | "body">();
     bodies.forEach((s, i) => {
       const { range, head } = heads[i];

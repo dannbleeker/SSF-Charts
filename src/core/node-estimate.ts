@@ -88,7 +88,7 @@ const boxNodes = (o: ChartConfig["boxplot"]) => 8 + (o?.showMean ? 4 : 0) + (o?.
  * sample with `jitter`, otherwise the outliers, which depend on the values. Below this many nodes the
  * cheap bound (every cell a dot) is used; above it the boxes are worked out (`boxplotBoxes`) and the dots counted.
  */
-export const BOXPLOT_EXACT_ABOVE = 60000;
+const BOXPLOT_EXACT_ABOVE = 60000;
 
 /**
  * What a box draws when worked out exactly: 6 nodes, a mean marker where the box has a mean (an upper

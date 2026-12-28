@@ -149,7 +149,10 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
   let lastCentre = -Infinity;
   const roomy = h >= fs * (2.2 + (lines.length - 1) * 1.4) && h * 0.32 >= fs * 1.86;
   const [name, value, share] = lines.map((l) => l.text);
-  const rows = d.segmentLabels && !roomy ? shortStageRows(d, name, value, share, barW - 4, h) : undefined;
+  // A bar too low for the name near its top holds it in the middle, with or without the numbers.
+  const onlyName = name && d.categoryAxis && h >= Math.min(numberFs, nameFs) * 1.3 && h < fs * 2.2 ? [name] : undefined;
+  const numbered = d.segmentLabels && !roomy ? shortStageRows(d, name, value, share, barW - 4, h) : undefined;
+  const rows = numbered ?? onlyName;
   if (rows) {
     const size = Math.min(numberFs, nameFs);
     const rowH = fs * 1.3;

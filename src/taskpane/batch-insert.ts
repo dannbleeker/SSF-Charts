@@ -207,7 +207,7 @@ function stopLead(out: BatchOutcome, total: number): string[] {
 }
 
 /** How far a stopped batch got: "1 of 3 charts went in." */
-export function stopCountSentence(landed: number, total: number): string {
+function stopCountSentence(landed: number, total: number): string {
   return landed ? t("{n} of {total} charts went in.", { n: landed, total }) : "";
 }
 

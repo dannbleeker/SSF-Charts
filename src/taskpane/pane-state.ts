@@ -430,7 +430,7 @@ export function valueLinesOf(d: Partial<Decorations>): ValueLine[] {
  * The preset name for a palette, or "Default" when it matches none — including
  * a chart's own custom palette, which `state.style` carries instead.
  */
-export function paletteNameFor(palette?: string[]): string {
+function paletteNameFor(palette?: string[]): string {
   const list = asArray<string>(palette);
   if (!list.length) return "Default";
   return Object.entries(PALETTES).find(([, p]) => p.join() === list.join())?.[0] ?? "Default";

@@ -1,6 +1,7 @@
 /**
  * Settling a chart's tag after the fact: re-tagging, collection reads, and rescue.
  */
+import { READBACK_TIMEOUT_MS } from "./host-timing";
 import { trace } from "../core/trace";
 import { errorText } from "./office-error-text";
 import { loadedValue } from "./office-proxy-read";
@@ -37,7 +38,7 @@ async function mayBeRetagged(context: PowerPoint.RequestContext, target: PowerPo
   // The host's name is `TextBox`; the offline test host calls it `text`.
   const textBox = kind === "textbox" || kind === "text";
   if (geometric || textBox) target.fill.load("type");
-  await context.sync();
+  await boundedSync(context, "looking the chart up", READBACK_TIMEOUT_MS);
   // `true` is "no config here"; `false` is a config, and `undefined` is a host that would not say.
   if (loadedValue(() => existing.isNullObject) !== true) return false;
   if (kind === "group" || kind === "image" || kind === "picture") return true;
@@ -79,7 +80,7 @@ export async function retagSlideChart(
       // absent, an update falls back to the shape's own position.
       target.tags.add(CHART_TAG, tagData);
       try {
-        await context.sync();
+        await boundedSync(context, "saving the chart's settings", READBACK_TIMEOUT_MS);
       } catch {
         return false;
       }
@@ -275,7 +276,7 @@ export function boxMatchesFrame(box: Partial<ChartBox>, frame: ChartBox): boolea
  * starts 10.65pt before its frame, a rotated line hangs past the side), and no size floor or centring: a title is a sliver. The
  * geometry only narrows what has its config value read; the value must still equal the one being written, which is what takes a shape.
  */
-export function insideDrawnFrame(box: Partial<ChartBox>, frame: ChartBox): boolean {
+function insideDrawnFrame(box: Partial<ChartBox>, frame: ChartBox): boolean {
   const num = (a: number | undefined): a is number => typeof a === "number" && Number.isFinite(a);
   if (!num(box.left) || !num(box.top) || !num(box.width) || !num(box.height)) return false;
   const axis = (at: number, size: number, from: number, extent: number) => {
@@ -805,7 +806,7 @@ export async function rescueGroupAndTag(
         group.load("id,left,top");
       }
       try {
-        await context.sync();
+        await boundedSync(context, "grouping the chart", READBACK_TIMEOUT_MS);
       } catch {
         // Group did not commit (host refused the addGroup) — leave the slide
         // with its loose shapes. Caller's `grouped` stays false.
@@ -814,7 +815,7 @@ export async function rescueGroupAndTag(
       if (canTag) {
         group.tags.add(CHART_ORIGIN_TAG, JSON.stringify([origin.left, origin.top, group.left, group.top]));
         try {
-          await context.sync();
+          await boundedSync(context, "grouping the chart", READBACK_TIMEOUT_MS);
         } catch {
           /* origin tag didn't land — chart is grouped and re-editable, drag
            * behavior degrades gracefully to updating without an anchor. */

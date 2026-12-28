@@ -9,12 +9,17 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 126. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 127. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 127, waiting for PowerPoint.** Every call the add-in makes to PowerPoint now has an end. A chart inserted as a picture could wait for ever, with the pane on "Working…"; so could adding or looking up a slide. A test reads the renderer for a wait without one. Tests: `test/every-host-call-has-a-deadline.test.ts`, `test/a-picture-nobody-answered-is-not-waited-for.test.ts`.
+- **Round 127, what could not be read is said.** When PowerPoint does not answer the last look for a second copy of a chart, the note says there may be one. A chart inside a group whose settings do not read stops Same scale, as one on the slide itself does. Test: `test/a-picture-nobody-answered-is-not-waited-for.test.ts`.
+- **Round 127, bubbles drawn as diamonds or triangles** have their points' names, which were all left out. Test: `test/bubble-labels-clear-their-own-marker.test.ts`.
+- **Round 127, grouped box plots.** The difference arrow stands beside the last category's boxes; with two or three categories it was drawn inside them. Test: `test/a-grouped-box-plot-speaks-of-every-group.test.ts`.
+- **Round 127, cascades.** A low bar keeps its stage's name when the numbers are turned off. Test: `test/cascade-short-bar-keeps-its-name.test.ts`.
 - **Round 126, a bridge's opening total.** A total with only blank or zero columns before it is the opening level, in the pane as on the slide; the pane kept a typed value only in the first column and wrote the others over. A blank column added before it no longer turns it into an increase. Test: `test/pane-waterfall-opening-total-carried.test.ts`.
 - **Round 126, grouped box plots.** The mean line, the arrows and callouts read the group with the highest median, as a clustered chart its tallest bar. They read the first group alone, and skipped a category whose first group was blank. Test: `test/a-grouped-box-plot-speaks-of-every-group.test.ts`.
 - **Round 126, true and false as text.** `"title": false`, or a suffix, footnote, callout, band or KPI text set to true or false, draws nothing; round 125 drew the word. Test: `test/a-switch-is-no-text.test.ts`.

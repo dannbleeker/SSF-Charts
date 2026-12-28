@@ -49,7 +49,7 @@ export function countedCategories(n: number): string {
 }
 
 /** Rows and columns trimmed to the cell budget. The SHORTER side gives way, so the longer one (the categories, usually) is kept whole. */
-export function fitCellCount(rows: number, cols: number): { rows: number; cols: number } {
+function fitCellCount(rows: number, cols: number): { rows: number; cols: number } {
   if (rows * cols <= cellBudget()) return { rows, cols };
   return rows >= cols
     ? { rows, cols: Math.max(2, Math.floor(cellBudget() / rows)) }

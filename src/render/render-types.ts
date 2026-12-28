@@ -113,6 +113,8 @@ export interface UpdateLeft {
    * missing, drawn again, and then showed up late beside the repair. This counts what could not be removed.
    */
   secondCopy?: number;
+  /** `secondCopy` when the last look at the slide was not answered: a second copy may stand there. OUTPUT ONLY. */
+  secondCopyUnknown?: true;
   /** `pictureLeft` when no listing proven whole could say: the refused picture's rectangle may still be on the slide. OUTPUT ONLY. */
   pictureLeftUnknown?: true;
   /** 1 when the redraw was handed a picture and the host refused it (or took none), so the chart was drawn as shapes; summed over charts. OUTPUT ONLY. */
@@ -138,6 +140,7 @@ export const UPDATE_LEFT_KEYS: Record<keyof UpdateLeft, "answer" | "kept"> = {
   oldNotRemoved: "answer",
   pictureLeft: "answer",
   secondCopy: "answer",
+  secondCopyUnknown: "answer",
   pictureLeftUnknown: "answer",
   pictureRefused: "answer",
 };
@@ -219,10 +222,10 @@ export interface UpdateAnswer {
  * `perItem` is one entry per chart asked, in the order asked:
  *
  * - a target: the chart was written (redrawn or updated in place). It is the entry the list carries, `lost` and
- *   all, so a chart whose delete committed and whose redraw then failed answers with its spent target
+ *   all, so a chart whose old shapes PowerPoint was asked to delete, and that failed after that, answers with its spent target
  *   (`unknown-shape`), not `null`.
  * - `null`: the call never touched it (the host would not resolve its slide or shape, a Stop came before it, or
- *   a redraw failed before the delete committed). The target the caller passed in is still the truth.
+ *   a redraw failed, which leaves the old chart alone). The target the caller passed in is still the truth.
  *
  * A non-enumerable property on the list, so a comparison, a spread or `JSON.stringify` still sees the plain list.
  */

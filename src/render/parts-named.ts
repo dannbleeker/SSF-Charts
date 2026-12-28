@@ -179,7 +179,7 @@ interface ClaimAsk {
 }
 
 /** The most shapes whose parts and draw text one sync asks for FIRST: the transfer past a slide's budget is one batch of these. */
-export const CLAIM_SHAPES_PER_SYNC = 8;
+const CLAIM_SHAPES_PER_SYNC = 8;
 
 /**
  * The most shapes one claims sync asks for once the ramp has grown. The ramp starts at `CLAIM_SHAPES_PER_SYNC`,

@@ -111,7 +111,7 @@ type Decor = typeof state.decorations;
  * Whether a decoration is DRAWN, which is what its checkbox has to show: the engine default when the config is
  * silent, except the waterfall's total bars, which follow `totals` where it is set and `segmentLabels` otherwise.
  */
-export function shownDecoration(kind: string, d: Partial<Decorations>, key: keyof Decorations): boolean {
+function shownDecoration(kind: string, d: Partial<Decorations>, key: keyof Decorations): boolean {
   if (key === "totals" && kind === "waterfall") {
     return !!(d.totals ?? d.segmentLabels ?? DEFAULT_DECOR.segmentLabels);
   }
@@ -238,7 +238,7 @@ export function numberFormatDeadReason(kind: string, categories: () => readonly 
  * the Value lines are not drawn, and the value axis is never broken or logarithmic. The controls are disabled with
  * this reason and keep what was set. A kind that cannot rotate ignores Horizontal, so nothing is greyed for it.
  */
-export function sidewaysDeadReason(kind: string, horizontal: boolean): string | undefined {
+function sidewaysDeadReason(kind: string, horizontal: boolean): string | undefined {
   return horizontal && CONTROL_KINDS.horizontal.includes(kind)
     ? "Greyed-out controls are not used on a sideways chart. Switch Horizontal off to use them; what is set is kept."
     : undefined;
@@ -283,7 +283,7 @@ export function syncDataGatedControls(): void {
 }
 
 /** Whether the panel offers `control` for `kind`. A kind this table does not know gets every control. */
-export function offersControl(kind: string, control: PaneControl): boolean {
+function offersControl(kind: string, control: PaneControl): boolean {
   return !EVERY_KIND.includes(kind) || CONTROL_KINDS[control].includes(kind);
 }
 
@@ -563,7 +563,7 @@ function addAxisTitle(G: Groups): void {
 }
 
 /** The kinds that read `decorations.labelContent` (types.ts, "READ BY"): the others print no per-cell value label to rewrite. */
-export const LABEL_CONTENT_KINDS: readonly string[] = [
+const LABEL_CONTENT_KINDS: readonly string[] = [
   "stacked",
   "clustered",
   "stacked100",

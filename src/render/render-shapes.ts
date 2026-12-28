@@ -21,8 +21,15 @@ import {
 } from "./draw-debris";
 import { throwIfStopped } from "./run-stop";
 import { forgetShapesDrawnOn, notePictureRefused, shapesDrawnOnSlide, slideKeyFor } from "./run-state";
-import { idleSinceLastAnswer, lastAnsweredCall, lastAnsweredMs, withTimeout } from "./host-deadline";
-import { BATCH_TIMEOUT_MS } from "./host-timing";
+import {
+  boundedSync,
+  idleSinceLastAnswer,
+  isTimeout,
+  lastAnsweredCall,
+  lastAnsweredMs,
+  withTimeout,
+} from "./host-deadline";
+import { BATCH_TIMEOUT_MS, READBACK_TIMEOUT_MS } from "./host-timing";
 import { MIN_BATCH, nextBatchSize, noteShapeMs, startBatchSize } from "./batch-pace";
 import { assertDrawable } from "./scene-limit";
 import { pushAll } from "../core/agg";
@@ -109,7 +116,7 @@ export function needsPreGroupRefresh(created: PowerPoint.Shape[], opts: InsertOp
 /**
  * Draw the whole scene as ONE picture: a rectangle the size of the chart frame, filled with the caller's PNG. Returns the shape, or
  * `[]` when the host refused; the caller then draws native shapes in the SAME context, which is safe because this sync carries only
- * this shape's own commands.
+ * this shape's own commands. A host that never answers ends the draw, as a batch of shapes does.
  *
  * The `try` encloses the queueing calls too: `setImage` is absent on a pre-1.8 host, so the property access itself can throw.
  */
@@ -126,7 +133,7 @@ async function renderPictureShape(
   const top = opts.top ?? 90;
   let shape: PowerPoint.Shape | undefined;
   try {
-    const shapes = getSlide().shapes;
+    const shapes = recordQueuedBoxes(getSlide().shapes);
     shape = shapes.addGeometricShape(PowerPoint.GeometricShapeType.rectangle, {
       left,
       top,
@@ -142,9 +149,15 @@ async function renderPictureShape(
     // The id on this sync, as every native batch does: the pre-group re-read joins on it, and an `id` that no load named throws
     // `PropertyNotLoaded`.
     shape.load("id");
-    await context.sync();
+    await withTimeout(settleBatch(context.sync(), [shape]), READBACK_TIMEOUT_MS, "inserting the picture");
     return [shape];
   } catch (err) {
+    // No answer is not a refusal: the picture may land yet, so nothing is drawn beside it, and the failed draw's own clean-up looks for it.
+    if (shape && isTimeout(err)) {
+      noteRefusedBatch([shape], err);
+      sink?.push(shape);
+      throw err;
+    }
     console.warn(
       `PC-IMG-REFUSED host rejected the picture insert — inserting native shapes instead. ${errorText(err)}`,
     );
@@ -159,7 +172,7 @@ async function renderPictureShape(
         cleanup.listing = queueSlideShapeIds(getSlide);
         cleanup.count = queueSlideShapeCount(getSlide);
       }
-      await context.sync();
+      await boundedSync(context, "clearing a refused picture", READBACK_TIMEOUT_MS);
     } catch {
       /* nothing landed, or the context is poisoned */
       // Whether the rectangle went is not known: it is not said to have.

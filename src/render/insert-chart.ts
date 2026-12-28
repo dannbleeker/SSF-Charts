@@ -6,6 +6,7 @@
  * named (`looseShapes`), and a failed draw's debris, which a listing that shows less than the draw committed cannot
  * clear (`draw-debris.ts`).
  */
+import { READBACK_TIMEOUT_MS } from "./host-timing";
 import type { Scene } from "../core/scene";
 import { trace, traceAbout } from "../core/trace";
 import { sceneFingerprint } from "../core/scene-diff";
@@ -35,7 +36,7 @@ import { afterSettle } from "./update-answer";
 import { deleteShapesById } from "./shape-sweep";
 import { assertDrawable } from "./scene-limit";
 import { identifyDrawDebris, pictureLeftover, slideShapeIds } from "./draw-debris";
-import { HOST_STALLED_HELP, isTimeout, joinSentences } from "./host-deadline";
+import { HOST_STALLED_HELP, isTimeout, joinSentences, boundedSync } from "./host-deadline";
 import { listingWasWhole } from "./listing-whole";
 import { keepPartsListed } from "./parts-list-kept";
 import { pushAll } from "../core/agg";
@@ -554,7 +555,7 @@ async function confirmAgendaThunks(
     slide.load("id");
     return { slide, held: slide.shapes.getCount() };
   });
-  await context.sync();
+  await boundedSync(context, "checking the agenda's slides", READBACK_TIMEOUT_MS);
   const own = new Set(ids);
   if (slides.some(({ slide }) => !own.has(String(loadedValue(() => slide.id))))) {
     throw new Error(

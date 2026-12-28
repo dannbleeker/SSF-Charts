@@ -32,15 +32,15 @@ import { errorText } from "./office-error-text";
 import { loadedValue } from "./office-proxy-read";
 
 /** Every binding id this add-in mints starts with this; anything else is somebody else's and is never read, written or deleted. */
-export const OUR_BINDING_PREFIX = "powerchart-";
+const OUR_BINDING_PREFIX = "powerchart-";
 /** The id scheme of this module. */
 const ANCHOR_PREFIX = `${OUR_BINDING_PREFIX}a.`;
 /** How long a best-effort binding sync may take: a silent host costs this and no error note. */
-export const BINDING_BUDGET_MS = 4000;
+const BINDING_BUDGET_MS = 4000;
 /** Above this many bindings of ours in a deck, a run looks for dead ones. */
-export const PILE_LIMIT = 48;
+const PILE_LIMIT = 48;
 /** How many candidates one run asks about, each in a sync of its own. */
-export const SWEEP_PER_RUN = 2;
+const SWEEP_PER_RUN = 2;
 /** The most bindings one run releases (deletes), so a deck-wide Same Scale is bounded. */
 const RELEASE_PER_RUN = 24;
 
@@ -56,7 +56,7 @@ export interface AnchorRef {
 const safe = (s: string): string => s.replace(/[^A-Za-z0-9]/g, (c) => `_${c.charCodeAt(0).toString(16)}_`);
 
 /** The id of a chart's binding, or undefined when it cannot be made (no slide, no shape, an odd nonce). */
-export function anchorBindingId(ref: AnchorRef): string | undefined {
+function anchorBindingId(ref: AnchorRef): string | undefined {
   if (!ref.slideId) return undefined;
   if (ref.nonce !== undefined)
     return /^[0-9a-f]{16,64}$/.test(ref.nonce) ? `${ANCHOR_PREFIX}${safe(ref.slideId)}.n${ref.nonce}` : undefined;

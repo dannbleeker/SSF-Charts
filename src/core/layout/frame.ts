@@ -364,7 +364,7 @@ export function valueScale(
 const BREAK_SKEW = 2.5;
 
 /** Slanted-band break marker drawn across the plot (over the columns). */
-export function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartStyle, canvasW?: number): SceneNode[] {
+function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartStyle, canvasW?: number): SceneNode[] {
   if (!scale.breakBand) return [];
   const { yLow, yHigh } = scale.breakBand;
   // The zigzag overhangs the plot on purpose (the convention that says the axis is cut), but by no more than the
@@ -499,7 +499,7 @@ export function printsTotals(cfg: ChartConfig, decor: Decorations): boolean {
 }
 
 /** Does this kind print the grand total? Only the upright column family does. */
-export function printsGrandTotal(cfg: ChartConfig, decor: Decorations): boolean {
+function printsGrandTotal(cfg: ChartConfig, decor: Decorations): boolean {
   const column = cfg.kind === "stacked" || cfg.kind === "clustered" || cfg.kind === "combo";
   return !!decor.grandTotal && !cfg.horizontal && column;
 }
@@ -513,7 +513,7 @@ export const LINE_LABEL_LIFT = 1.35;
  * after the arrow alone, less the gap after the last column that already holds part of it. Zero for a chart
  * without that arrow or those names.
  */
-export function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
+function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
   const d = decor.difference;
   const names = cfg.data.series.filter((x) => x.name.trim()).map(printedSeriesName);
   if (!d || !decor.seriesLabels || !names.length || cfg.horizontal) return 0;
@@ -566,7 +566,7 @@ export const nameGutter = (frame: Frame, cfg: ChartConfig, style: ChartStyle, de
  * Height of the band above the plot that carries the totals row, or the gap that stands in for it. The CAGR and
  * difference arrows are drawn on every upright kind, so only the totals and the grand total are asked of the kind.
  */
-export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
+function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
   // An untitled upright Pareto's cumulative line ends at the plot top and its 100% label needs the room above the mark (a title is room already).
   const band =
     printsTotals(cfg, decor) ||
@@ -604,7 +604,7 @@ export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: Ch
  * hangs from its top, so a name with a line break needs the pitch of every extra line. Priced at the chart font;
  * the shrink in `chromeNodes` can only make a name smaller.
  */
-export function categoryAxisHeight(decor: Decorations, style: ChartStyle, lines = 1): number {
+function categoryAxisHeight(decor: Decorations, style: ChartStyle, lines = 1): number {
   return decor.categoryAxis ? style.fontSize * 1.5 + 3 + extraLinesHeight(lines, style.fontSize) : 4;
 }
 
@@ -612,7 +612,7 @@ export function categoryAxisHeight(decor: Decorations, style: ChartStyle, lines 
  * The most lines any category name draws on (1 when none holds a line break). The reservation and the draw both
  * ask this, so the strip and the names agree on how tall the tallest is.
  */
-export function categoryLines(cfg: ChartConfig): number {
+function categoryLines(cfg: ChartConfig): number {
   return maxLineCount(cfg.data.categories ?? []);
 }
 
@@ -666,7 +666,7 @@ export function horizontalValueAxisHeight(cfg: ChartConfig, style: ChartStyle, d
  * chart. The room is what the frame has left after the bands that cannot be dropped, computed from the helpers
  * `computeFrame` reserves with. The reservation and the category axis under the band both ask this function.
  */
-export function varianceBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
+function varianceBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
   const drawsTier =
     !cfg.horizontal && (cfg.kind === "stacked" || cfg.kind === "clustered" || cfg.kind === "stacked100");
   if (!decor.variance || !drawsTier) return 0;

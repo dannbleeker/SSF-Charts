@@ -5,7 +5,7 @@
  * revoked in the same turn can cancel it. Long enough for the browser to have picked the file up, and not tied to
  * the click. The one place that says how long, for every download in the pane.
  */
-export const DOWNLOAD_URL_LIFETIME_MS = 60_000;
+const DOWNLOAD_URL_LIFETIME_MS = 60_000;
 
 export function revokeDownloadUrlLater(url: string): void {
   setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);

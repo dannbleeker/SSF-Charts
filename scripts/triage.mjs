@@ -30,6 +30,7 @@ import { readFileSync, readdirSync } from "fs";
 import { checkClaims } from "./claims.mjs";
 import { join } from "path";
 import { readDeck, faultsIn } from "./verify-deck.mjs";
+import { tally } from "./round-file.mjs";
 import { isMain } from "./is-main.mjs";
 import { oneLine, parseOneLine, readArgs } from "./cli-args.mjs";
 /**
@@ -1766,9 +1767,9 @@ const stepHead = (step) => String(step).slice(0, 2000);
  * same split `host-baseline.mjs` keeps for the pane's sake.
  */
 export function fatalScenarios(crashes) {
-  const deaths = {};
+  const deaths = tally();
   /** Scenario name → the crash-record filenames that credited it. */
-  const credits = {};
+  const credits = tally();
   let attributed = 0;
   let unattributed = 0;
   for (const crash of crashes ?? []) {
@@ -1833,7 +1834,7 @@ export function fatalScenarios(crashes) {
  * which is precisely the population deaths come from.
  */
 export function scenarioRuns(rounds, crashes) {
-  const runs = {};
+  const runs = tally();
   for (const r of rounds ?? []) {
     for (const s of r?.selftest ?? []) if (s?.name) runs[s.name] = (runs[s.name] ?? 0) + 1;
   }
@@ -2022,7 +2023,7 @@ export function deathsAcknowledged(breaches, credits, acknowledged, ceilings) {
  * not the same claim and a percentage hides which one you have.
  */
 export function scenarioRatesOver(rounds) {
-  const per = {};
+  const per = tally();
   let partial = 0;
   for (const r of rounds ?? []) {
     if (r?.salvagedPartial) partial++;
