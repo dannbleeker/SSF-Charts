@@ -99,6 +99,25 @@ describe("an insert that draws nothing", () => {
     expect(said.match(/Nothing was drawn/g)).toHaveLength(1);
   }, 60000);
 
+  it("Insert batch names the rows a candlestick needs, on its own and beside other reasons", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { kind: _pie, ...rest } = EMPTY_PIE;
+    const candle = { ...rest, kind: "candlestick" };
+    const said = async (charts: unknown[]) => {
+      ($("json-io") as HTMLTextAreaElement).value = JSON.stringify(charts);
+      $("json-insert-batch").click();
+      await settle();
+      return $("host-note").textContent;
+    };
+    expect(await said([candle])).toContain(
+      "Nothing was drawn for 1 chart — a candlestick chart needs rows named Open, High, Low and Close.",
+    );
+    expect(await said([candle, EMPTY_PIE])).toContain(
+      "Nothing was drawn for 2 charts — 1 has no values to draw and 1 is a candlestick chart without rows named Open, High, Low and Close.",
+    );
+  }, 60000);
+
   it("Insert batch counts each reason on its own in the one sentence, one chart of each included", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

@@ -9,12 +9,17 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 131. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 132. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 132, a button pressed while another action runs.** Explode and Same scale (selection) go to the charts that were selected at the press. An Update that waits still writes the edit it was pressed for when Edit selected chart reads the chart back meanwhile. Two quick presses of Save style to deck leave one style; they could leave two, which read as none. Test: `test/a-waiting-press-keeps-its-selection-and-two-saves-one-style.test.ts`.
+- **Round 132, axes several charts share.** Same scale gives box plots over zero one minimum, where each kept its own. Same scale and small multiples end on a labelled line past the highest and lowest values. Test: `test/shared-axis-ends-and-what-a-chart-leaves-out.test.ts`.
+- **Round 132, what a chart cannot draw is said.** A candlestick chart without rows named Open, High, Low and Close, and a series with more values than there are categories, in the pane and in the skill. Excel's "nothing to chart" names the hidden rows. Test: the same file.
+- **Round 132, broken axes and bubble charts.** Totals, the number of a value line and callouts keep off the lines of an axis break and off the value line itself. A trend's statistics keep off the size key. Test: `test/value-lines-and-bubbles-keep-off-the-cut-and-the-size-key.test.ts`.
+- **Round 132, security.** A prepared chart with millions of empty lists in it is no longer read: it took over four seconds and 700 MB.
 - **Round 131, a button pressed while another action runs.** Update goes to the chart it was pressed for, also when another chart was opened in the pane while it waited, and an insert takes the style of the press. An auto-update that fails while an action waits is said at the end of that action, once. Focus goes back to the button pressed last. Test: `test/a-press-goes-to-the-chart-it-was-made-for.test.ts`.
 - **Round 131, Stop.** Stop pressed while an update makes its slide or its picture ends it there. Before, the slide was swapped or the picture drawn all the same. Test: `test/stop-between-the-rungs-of-an-update.test.ts`.
 - **Round 131, signs, log scale and broken axes.** A KPI change reads the same currencies as the datasheet, and "LTM (12 months)" is no fall. A combo's line of zero or less on a log scale is a gap; it stood at the foot of the chart. The caption of a difference arrow keeps off the lines of an axis break. A target typed as 0.5 reads "0.5". Test: `test/one-rule-for-currencies-log-points-and-list-limits.test.ts`.

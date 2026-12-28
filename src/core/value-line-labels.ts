@@ -53,7 +53,10 @@ function homeOf(label: TextNode, line: LineNode | undefined): number | undefined
 function offCut(label: TextNode, line: LineNode | undefined, cut: { from: number; to: number } | undefined): number {
   if (!cut || !line) return label.y;
   const at = tightBox(label);
-  const clear = (y: number) => y >= 0 && (y + at.h * 0.85 <= cut.from || y + at.h * 0.15 >= cut.to);
+  const clear = (y: number) =>
+    y >= 0 &&
+    (y + at.h * 0.85 <= cut.from || y + at.h * 0.15 >= cut.to) &&
+    (y + at.h * 0.85 <= line.y1 || y + at.h * 0.15 >= line.y1);
   const near = [line.y1 - at.h - 1, line.y1 + 1, cut.from - at.h, cut.to].filter(clear);
   if (clear(at.y) || !near.length) return label.y;
   near.sort((a, b) => Math.abs(a - at.y) - Math.abs(b - at.y));

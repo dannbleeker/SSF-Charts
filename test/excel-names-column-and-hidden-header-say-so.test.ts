@@ -64,6 +64,15 @@ describe("a first column of quantities taken as the series names says so", () =>
 });
 
 describe("a hidden header row is said to be hidden", () => {
+  it("every data row hidden: 'nothing to chart' says how many rows it left out", async () => {
+    const sel = fill([
+      ["", "Q1", "Q2"],
+      ["Nord", 1, 2],
+      ["Syd", 3, 4],
+    ]);
+    sheet.hiddenRows.add(1).add(2);
+    expect((await generate(sel)).note).toContain("(left out: 2 hidden or filtered-out rows)");
+  });
   it("row 1 hidden: the note says to unhide it", async () => {
     const sel = fill([
       ["", "Q1", "Q2"],

@@ -54,6 +54,19 @@ describe.each(SCRIPTS)("%s", (_name, script, out) => {
     expect(r.stderr).toContain("nothing was drawn — a scatter or bubble chart needs rows named X and Y");
   });
 
+  it("refuses a candlestick with no price rows by name", () => {
+    const r = run([script, write("cs.json", { kind: "candlestick", data }), out("cs")]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("nothing was drawn — a candlestick chart needs rows named Open, High, Low and Close");
+  });
+
+  it("says which values lie past the last category", () => {
+    const long = { categories: ["A", "B"], series: [{ name: "Nord", values: [1, 2, 3, 4] }] };
+    const r = run([script, write("lv.json", { kind: "clustered", data: long }), out("lv")]);
+    expect(r.status).toBe(0);
+    expect(r.stderr).toMatch(/Nord.*4 values.*2 categories/);
+  });
+
   it("says which text could not be read, once for the chart, and does not refuse it", () => {
     const cfg = {
       kind: "clustered",

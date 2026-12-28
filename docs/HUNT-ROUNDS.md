@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807, #808, #809 and #810.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807, #808, #809, #810 and #811.
 
 ## Rules
 
@@ -98,3 +98,4 @@ How many issues each review round found, counted the same way every time. Source
 | 129 | 9 | 0 | 12 | 115 | 0 | Whole-product round with three areas read in full. The bug with the longest history: the size limit for one chart in a skill deck had been set by a slowness nobody had traced, shapes without names. |
 | 130 | 10 | 0 | 13 | 77 | 0 | Three of the bugs came with round 129's queue for buttons: an action that waits read its boxes late and said nothing. Five passes moved numbers without knowing of the axis break; one last pass now does. |
 | 131 | 8 | 2 | 12 | 98 | 0 | Four of the bugs are in the button queue and the steps of an update: what a waiting press belongs to, and Stop between two steps. The two security items are small and need a prepared file. |
+| 132 | 9 | 1 | 12 | 98 | 0 | Two bugs are again about what a waiting press belongs to: the selection, and a chart read back meanwhile. Two are data left out without a word. The security item is small and needs a prepared file. |

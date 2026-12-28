@@ -757,6 +757,14 @@ export const EN = {
   "{n} have no values to draw": "{n} have no values to draw",
   "1 is a scatter or bubble chart without rows named X and Y":
     "1 is a scatter or bubble chart without rows named X and Y",
+  "1 is a candlestick chart without rows named Open, High, Low and Close":
+    "1 is a candlestick chart without rows named Open, High, Low and Close",
+  "{n} are candlestick charts without rows named Open, High, Low and Close":
+    "{n} are candlestick charts without rows named Open, High, Low and Close",
+  "Nothing was drawn for 1 chart — a candlestick chart needs rows named Open, High, Low and Close.":
+    "Nothing was drawn for 1 chart — a candlestick chart needs rows named Open, High, Low and Close.",
+  "Nothing was drawn for {n} charts — a candlestick chart needs rows named Open, High, Low and Close.":
+    "Nothing was drawn for {n} charts — a candlestick chart needs rows named Open, High, Low and Close.",
   "{n} are scatter or bubble charts without rows named X and Y":
     "{n} are scatter or bubble charts without rows named X and Y",
   "Nothing was drawn for 1 chart — it has no values to draw.":

@@ -270,7 +270,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Treemap | part-to-whole with many items | squarified rectangles, area ∝ value (in two levels, within each group: a group's header and margins take their room first); categories named `"Group \| Item"` nest into two levels (group headers + child tiles); names without a bar beside such ones share one group with no name |
 | Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring; names without a bar share one group with no name; a slice too thin for its name is named where the names beside it leave room |
 | Violin | full distribution per category | raw samples per column form a mirrored kernel-density shape with a median tick (fills degrade to outline in the live add-in) |
-| Candlestick | financial OHLC / price action | datasheet rows `Open`/`High`/`Low`/`Close`; green when the period rose, red when it fell |
+| Candlestick | financial OHLC / price action | datasheet rows `Open`/`High`/`Low`/`Close`, by those names (without them the pane says that nothing is drawn); green when the period rose, red when it fell |
 
 Nine kinds rotate into **horizontal** bars/rows with the "Horizontal (bar)"
 toggle: the column family (stacked/clustered/100%), combo, waterfall, Mekko,
@@ -847,8 +847,9 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   is what decided the axis, the note names that chart and says to clear its **Axis scale** max to let the
   axis follow the data. A maximum that Same scale itself wrote is remembered as its own and follows the data
   on the next run. A maximum written by an older build carries no such mark and is kept as yours, so clear
-  the **Axis scale** max on those charts once. The shared minimum is automatic (zero for
-  columns) unless it goes below zero, or a chart in the set has an **Axis scale** minimum of
+  the **Axis scale** max on those charts once. The shared maximum and minimum
+  are round numbers past the data, as on a chart of its own. The minimum is automatic (zero for
+  columns; box plots that all lie over zero share one just under the lowest of them) unless it goes below zero, or a chart in the set has an **Axis scale** minimum of
   its own that is the lowest bound: then every chart gets that minimum, so a truncated axis
   you set on purpose survives. When another chart in the set reaches lower than a minimum
   you set, the shared axis cannot start there and the minimum goes back to automatic.

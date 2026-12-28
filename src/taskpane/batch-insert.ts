@@ -68,6 +68,8 @@ interface BatchOutcome {
   empty?: number;
   /** Of the `empty` ones, the scatter and bubble charts without rows named X and Y: said apart, as Insert, Update and Explode say it. Counted in `empty` too. */
   emptyXY?: number;
+  /** Of `empty`, the candlestick charts without price rows. */
+  emptyPrice?: number;
   /** Stop was pressed. The counts are then not a verdict, and `guard` words the stop. */
   stopped: boolean;
 }
@@ -139,7 +141,9 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       // (neither a slide nor its frame), and no picture is made.
       if (drawsNothing(scene, cfg)) {
         out.empty = (out.empty ?? 0) + 1;
-        if (noMarksReason(cfg) === "needs-xy-rows") out.emptyXY = (out.emptyXY ?? 0) + 1;
+        const why = noMarksReason(cfg);
+        if (why === "needs-xy-rows") out.emptyXY = (out.emptyXY ?? 0) + 1;
+        if (why === "needs-price-rows") out.emptyPrice = (out.emptyPrice ?? 0) + 1;
         continue;
       }
       let pic = await chartPicture(cfg, scene);
@@ -288,21 +292,35 @@ function wentInButClauses(r: BatchOutcome): string[] {
 }
 
 /**
- * What a batch says of the charts that had nothing to draw: those with no values and those scatter or bubble charts with no rows
- * named X and Y. Both at once are one sentence with the count of each, not two "Nothing was drawn" sentences in a row.
+ * What a batch says of the charts that had nothing to draw: those with no values, those scatter or bubble charts with no rows named
+ * X and Y, and those candlestick charts with no price rows. Several at once are one sentence with the count of each.
  */
-function nothingDrawnSentence(noValues: number, emptyXY: number): string {
-  if (noValues > 0 && emptyXY)
+function nothingDrawnSentence(noValues: number, emptyXY: number, emptyPrice: number): string {
+  const kinds = [noValues, emptyXY, emptyPrice].filter((n) => n > 0).length;
+  if (kinds > 1) {
+    const parts = [
+      noValues > 0 && tn(noValues, "1 has no values to draw", "{n} have no values to draw", { n: noValues }),
+      emptyXY > 0 &&
+        tn(
+          emptyXY,
+          "1 is a scatter or bubble chart without rows named X and Y",
+          "{n} are scatter or bubble charts without rows named X and Y",
+          { n: emptyXY },
+        ),
+      emptyPrice > 0 &&
+        tn(
+          emptyPrice,
+          "1 is a candlestick chart without rows named Open, High, Low and Close",
+          "{n} are candlestick charts without rows named Open, High, Low and Close",
+          { n: emptyPrice },
+        ),
+    ].filter((p): p is string => !!p);
     return t("Nothing was drawn for {n} charts — {first} and {second}.", {
-      n: noValues + emptyXY,
-      first: tn(noValues, "1 has no values to draw", "{n} have no values to draw", { n: noValues }),
-      second: tn(
-        emptyXY,
-        "1 is a scatter or bubble chart without rows named X and Y",
-        "{n} are scatter or bubble charts without rows named X and Y",
-        { n: emptyXY },
-      ),
+      n: noValues + emptyXY + emptyPrice,
+      first: parts.slice(0, -1).join(", "),
+      second: parts[parts.length - 1],
     });
+  }
   if (noValues > 0)
     return tn(
       noValues,
@@ -310,12 +328,19 @@ function nothingDrawnSentence(noValues: number, emptyXY: number): string {
       "Nothing was drawn for {n} charts — they have no values to draw.",
       { n: noValues },
     );
-  if (emptyXY)
+  if (emptyXY > 0)
     return tn(
       emptyXY,
       "Nothing was drawn for 1 chart — a scatter or bubble chart needs rows named X and Y.",
       "Nothing was drawn for {n} charts — a scatter or bubble chart needs rows named X and Y.",
       { n: emptyXY },
+    );
+  if (emptyPrice > 0)
+    return tn(
+      emptyPrice,
+      "Nothing was drawn for 1 chart — a candlestick chart needs rows named Open, High, Low and Close.",
+      "Nothing was drawn for {n} charts — a candlestick chart needs rows named Open, High, Low and Close.",
+      { n: emptyPrice },
     );
   return "";
 }
@@ -376,7 +401,11 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
         { n: r.stranded },
       ),
     );
-  const nothing = nothingDrawnSentence((r.empty ?? 0) - (r.emptyXY ?? 0), r.emptyXY ?? 0);
+  const nothing = nothingDrawnSentence(
+    (r.empty ?? 0) - (r.emptyXY ?? 0) - (r.emptyPrice ?? 0),
+    r.emptyXY ?? 0,
+    r.emptyPrice ?? 0,
+  );
   if (nothing) setbacks.push(nothing);
   const alsoLoose = r.uneditableLoose;
   // Said apart: "insert them again" is the advice for a chart that is one shape or a group, and for a loose one it leaves the first set.

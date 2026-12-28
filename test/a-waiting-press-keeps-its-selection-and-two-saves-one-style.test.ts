@@ -123,3 +123,11 @@ it("two saves of the style at once leave one the deck can be read by", async () 
   parts.getByNamespace = real;
   expect((await readDeckStyleWithReason()).style?.palette?.[0]).toBe("#222222");
 });
+
+it("a number box shows a hexadecimal text as it was typed, not as a number", async () => {
+  installHost([makeSlide("s1")]);
+  await bootPane();
+  const { boxText } = await import("../src/taskpane/number-box-values");
+  expect(boxText("0x10")).toBe("0x10");
+  expect(boxText("16")).toBe("16");
+});

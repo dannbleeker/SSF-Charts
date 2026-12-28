@@ -1762,6 +1762,7 @@ function settleTrendStats(nodes: SceneNode[], marks: readonly Box[], plot: PlotR
   stat.y =
     spots.find((y) => clearOf(y, points, lines)) ??
     spots.find((y) => clearOf(y, points, [])) ??
+    spots.find((y) => clearOf(y, [...texts, ...keys], [])) ??
     spots.find((y) => clearOf(y, texts, [])) ??
     from;
 }

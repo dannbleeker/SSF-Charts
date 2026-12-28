@@ -14,7 +14,8 @@ const inkOf = (t: TextNode): Box => {
 
 /** The box of a node a number has to keep off: another text, a bar, or a line that crosses it. */
 function boxOf(n: SceneNode): Box | undefined {
-  if (n.kind === "text") return n.text ? inkOf(n) : undefined;
+  // A value line's number gives way to the others when it is settled (`settleValueLineLabels`).
+  if (n.kind === "text") return n.text && !/^value-line-label-/.test(n.name ?? "") ? inkOf(n) : undefined;
   if (n.kind === "rect")
     return n.name === "axis-break" || !/^(?:seg|bar|target-gap)-/.test(n.name ?? "") ? undefined : n;
   if (n.kind !== "line" || !/^(?:error|target|value-line)-/.test(n.name ?? "")) return undefined;
@@ -34,9 +35,9 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
   const strikes = (b: Box) => lines.some((y) => b.y < y + BREAK_SKEW && b.y + b.h > y - BREAK_SKEW);
   // Close to the cut its lines are what kept a number under a value line (`clearTotalsOfLevelLines`), so both are answered here.
   const levels = nodes.flatMap((n) => (n.kind === "line" && /^value-line-\d+$/.test(n.name ?? "") ? [n.y1] : []));
-  const levelIn = (b: Box) => levels.find((y) => y > b.y && y < b.y + b.h);
+  const levelIn = (b: Box) => levels.find((y) => y > b.y - 1 && y < b.y + b.h + 1);
   const numbers = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && NUMBERS.test(n.name ?? ""));
-  const atCut = (b: Box) => b.y < lines[1] + b.h && b.y + b.h > lines[0] - b.h;
+  const atCut = (b: Box) => b.y < lines[1] + 2 * b.h && b.y + b.h > lines[0] - 2 * b.h;
   const struck = numbers.filter((t) => {
     const ink = inkOf(t);
     return strikes(ink) || (levelIn(ink) !== undefined && atCut(ink));
@@ -59,12 +60,12 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
       lines[0] - BREAK_SKEW - ink.h - 0.5,
       lines[1] + BREAK_SKEW + 0.5,
       (lines[0] + lines[1] - ink.h) / 2,
-      ...(level === undefined ? [] : [level - ink.h - 1, level + 1]),
+      ...(level === undefined ? [] : [level - ink.h - 1.5, level + 1.5]),
     ]
       .sort((a, b) => Math.abs(a - ink.y) - Math.abs(b - ink.y))
       .find((y) => {
         const at = { ...ink, y };
-        if (strikes(at) || y < top || y + ink.h > bottom) return false;
+        if (strikes(at) || levelIn(at) !== undefined || y < top || y + ink.h > bottom) return false;
         if (own && y + ink.h > lines[0] && y < lines[1]) return false;
         if (own && (y < own.box.y || y + ink.h > own.box.y + own.box.h)) return false;
         return !beside.some(({ n, box }) => n !== own?.n && overlaps(at, n.kind === "text" ? inkOf(n) : box));
