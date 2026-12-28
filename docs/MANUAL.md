@@ -1112,7 +1112,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 - **Process flow** — chevron step bar with a highlighted step. It holds at most 12 steps (past that
   the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out,
   or have their names cut short.
-- **KPI tile** — big number + delta arrow + caption; the arrow takes
+- **KPI tile** — big number (a long one is drawn smaller, down to 5 pt, and never cut) + delta arrow + caption; the arrow takes
   semantic colours from the delta's sign (`+`, a minus or a dash before the number, with or without a currency, a number in brackets, or an arrow; a dash with no number after it is no change), and **↓ good** flips them for
   metrics where falling is better (costs, churn).
 - **Table from datasheet** — rule-based table (lines top/header/bottom only,

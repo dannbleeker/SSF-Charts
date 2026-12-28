@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801 and #802.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802 and #803.
 
 ## Rules
 
@@ -90,3 +90,4 @@ How many issues each review round found, counted the same way every time. Source
 | 121 | 14 | 2 | 17 | 70 | 0 | From this round on each finding is traced to its cause and the places that share it are searched, so more is found: five of the bugs turned up while round 120's causes were fixed. One bug came with that work, the others are older and small. |
 | 122 | 6 | 1 | 7 | 56 | 0 | Most are places that round 121's shared rules had not reached yet, so four of them now hold by one reader or one list that the compiler checks. |
 | 123 | 2 | 1 | 11 | 65 | 0 | Both bugs are texts with a character nobody had tried (a tab, a line break in a panel's title). The drawing and document reviews found no bug. |
+| 124 | 4 | 0 | 11 | 65 | 0 | The security review found nothing. Two bugs are a rule held in one place and missed in another: Explode read a tag without the check Edit has, and the KPI tile cut a number every other label shrinks. |

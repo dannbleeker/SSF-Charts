@@ -5,6 +5,7 @@ import {
   labelLines,
   lineCount,
   maxLineCount,
+  MIN_LABEL_FS,
   textWidth,
   type SceneNode,
   TextNode,
@@ -25,8 +26,7 @@ export interface Frame {
 /** The smallest plot a layout may be handed, in points. It keeps the plot positive, not readable. */
 export const MIN_PLOT_SIDE = 8;
 
-/** The smallest any label may be drawn; below it the label is dropped. Same floor as the shrink loops (`while (f > MIN_LABEL_FS …)`). */
-export const MIN_LABEL_FS = 5;
+export { MIN_LABEL_FS };
 
 /**
  * An inside label is drawn at least this big (or at the chart's own label size, if that is smaller), else it goes

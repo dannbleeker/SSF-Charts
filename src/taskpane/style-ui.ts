@@ -1,4 +1,5 @@
 import { isEmptyStyle, normalizeDeckStyle } from "../core/deck-style";
+import { clipDeckText } from "../core/deck-text";
 import { readDeckStyleWithReason, writeDeckStyleWithReason } from "../render/powerpoint";
 import { $ } from "./dom";
 import { keepFocusWhile } from "./focus";
@@ -160,7 +161,7 @@ function importStyleFromBox(): void {
     )
       appendToNote(
         t("Its font, {font}, was not used: charts keep Segoe UI, because they are measured with it.", {
-          font: font.slice(0, 40),
+          font: clipDeckText(font, 40),
         }),
         "ok",
       );

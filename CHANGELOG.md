@@ -9,12 +9,16 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 123. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 124. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 124, one "Other" per chart.** The Other bucket, a pie's breakout and a plan's owner lanes each added their own "Other" beside one that was in the data already. The rest now goes into that series, slice or lane. Test: `test/a-chart-has-one-other.test.ts`.
+- **Round 124, callouts and KPI tiles.** A callout's bubble lies over the error bars and target ticks, which ran through its sentence. A long number on a KPI tile is drawn smaller, down to 5 pt, where it was cut to "DKK…" or left out. A Pareto's last "100%" and the grand total keep a space between them. Tests: `test/a-callout-lies-over-the-whiskers.test.ts`, `test/a-kpi-number-is-never-cut.test.ts`, `test/grand-total-clears-last-total.test.ts`.
+- **Round 124, Explode.** Explode refuses the same tags as Edit selected chart, in the same words. On a chart whose tag held a series without values it replaced the picture and then said "Failed: Cannot read properties of undefined". Test: `test/explode-refuses-what-edit-refuses.test.ts`.
+- **Round 124, blank texts.** A title, footnote, callout or band name of only spaces is none, and takes no room. Test: `test/a-text-of-only-spaces-is-no-text.test.ts`.
 - **Round 123, tabs in texts and small multiples.** A tab in a text is a space on the slide, as it is in the preview: a numbered list pasted from Word into the agenda jumped to PowerPoint's next tab stop. The panels of small multiples are equally high when one series' name has a line break. After Insert as new the pane no longer offers "Edit it" for the chart it has just deselected. Tests: `test/a-tab-in-a-text-is-a-space.test.ts`, `test/a-text-of-two-lines-is-measured-as-two.test.ts`, `test/a-deselect-by-the-pane-takes-the-banner-down.test.ts`.
 - **Round 123, security.** The estimate that sizes a box plot before it is built no longer copies a list of millions of entries. Test: `test/a-list-is-no-series.test.ts`.
 - **Round 122, what the pane says is selected, and rows named Start or Today.** "Edit it" is offered when the chart selected on the slide is another than the one the pane holds, also after Undo, Import and Clear, and a size or a scale that is being typed is left as it is. Numbers written as text in a row named "Start", "End" or "Today" are read on every kind of chart, where only a Gantt has date rows, and so are the two numbers of the quadrants' crossing. A bump chart takes no part in Same scale, as its axis is its ranks. An agenda has one line for its title and for each chapter, also when a pasted slide title has a line break. The weeks of a Gantt that starts at noon are drawn from midnight. Tests: `test/fix-p1-write-races.test.ts`, `test/fix-k5-pane-writes.test.ts`, `test/one-reader-for-a-series-cells.test.ts`, `test/a-text-of-two-lines-is-measured-as-two.test.ts`, `test/gantt-weekends-before-1970.test.ts`.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig, ChartKind } from "../src/core/types";
+import { tightBox } from "../src/core/collide";
 import { overlappingPairs } from "./helpers/label-ink";
 
 /**
@@ -73,4 +74,28 @@ describe("grand total against the last column's total", () => {
     const grand = scene.nodes.find((n) => n.name === "grand-total") as { x: number };
     expect(grand.x).toBeGreaterThanOrEqual(0);
   });
+});
+
+it("keeps a space to a Pareto's last share, or the two read as one number", () => {
+  for (const height of [270, 300, 540]) {
+    const scene = buildChart({
+      kind: "clustered",
+      width: 480,
+      height,
+      style: { fontSize: 12 },
+      pareto: true,
+      data: { categories: ["A", "B", "C", "D", "E"], series: [{ name: "Cost", values: [90, 60, 40, 25, 15] }] },
+      decorations: { totals: true, grandTotal: true, seriesLabels: true },
+    });
+    const text = (find: (t: string) => boolean) => {
+      const node = scene.nodes.find((n) => n.kind === "text" && find(`${n.name}|${n.text}`));
+      if (node?.kind !== "text") throw new Error("not drawn");
+      return tightBox(node);
+    };
+    const grand = text((t) => t.startsWith("grand-total|"));
+    const last = text((t) => t.endsWith("|100%"));
+    const apart = Math.max(last.x - grand.x - grand.w, grand.x - last.x - last.w);
+    const over = Math.max(last.y - grand.y - grand.h, grand.y - last.y - last.h);
+    expect(apart > 4 || over > 0, `${height}: ${apart} apart`).toBe(true);
+  }
 });

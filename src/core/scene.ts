@@ -762,4 +762,5 @@ export function shiftNodeX<T extends SceneNode>(n: T, dx: number): T {
   const pts = (n as unknown as { points?: { x: number; y: number }[] }).points;
   if (Array.isArray(pts)) for (const p of pts) p.x += dx;
   return n;
-}
+} /** The smallest any label may be drawn; below it the label is dropped. Same floor as the shrink loops (`while (f > MIN_LABEL_FS …)`). */
+export const MIN_LABEL_FS = 5;

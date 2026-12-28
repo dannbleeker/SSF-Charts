@@ -1,4 +1,4 @@
-import { fewFields, isRecord } from "../core/config-parts";
+import { fewFields } from "../core/config-parts";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { trace } from "../core/trace";
 import type { ChartConfig } from "../core/types";
@@ -32,7 +32,7 @@ import { noMarksSentence } from "./no-marks";
 import { adoptKeptSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
 import { sameChart, state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
-import { lastLoad, oneSelectedChart, paneFingerprint, tagName } from "./selection-load";
+import { chartOfTag, lastLoad, oneSelectedChart, paneFingerprint } from "./selection-load";
 import { appendToNote, CHART_SETTINGS_GONE, inPlaceNote, note } from "./status";
 import { inWriteTurn } from "./write-turn";
 
@@ -231,13 +231,9 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }, pha
   // like `atStart`.
   const heldAtStart = sameChart(targetAtStart, found.target);
   if (await refusedAsNative(found.target)) return;
-  const stored: unknown = JSON.parse(found.configJson);
-  const fields = isRecord(stored) ? fewFields(stored) : {};
-  const cfg = { ...(fields as unknown as ChartConfig), render: "shapes" as const };
-  if (!cfg.data) {
-    note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
-    return;
-  }
+  const stored = chartOfTag(found.configJson);
+  if (!stored) return;
+  const cfg = { ...fewFields(stored), render: "shapes" as const };
   // The config came out of the deck: sized before it is built.
   const scene = buildStoredScene(cfg);
   // Two doors back through the wall the insert path put up, both refused:

@@ -437,13 +437,13 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
 }
 
 /** Speech-bubble callouts: a comment anchored to a column or level. */
-function calloutNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
+export function calloutNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
   decor.callouts?.forEach((co, i) => {
     const c = categoryAt(co.category, a.categoryX.length);
-    // A callout about no category has nowhere to stand (every coordinate would be NaN).
-    if (c == null) return;
+    // A callout about no category has nowhere to stand (every coordinate would be NaN), and one without words says nothing.
+    if (c == null || !co.text) return;
     // A clustered bar stands beside its neighbours: the bubble points at the bar it names, or at the tallest one, and never
     // at the middle of the cluster. Layouts that publish no such place anchor on the category's centre.
     const lv = levelOf(a, c, co.series);
@@ -510,7 +510,7 @@ function calloutNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a
 }
 
 /**
- * think-cell's signature annotations, computed from layout anchors so they
+ * think-cell's signature annotations but the callouts (`calloutNodes`), computed from layout anchors so they
  * work identically across chart types.
  */
 export function decorationNodes(
@@ -522,11 +522,7 @@ export function decorationNodes(
   // Every decoration anchors to the category geometry; a chart that drew no segments (a single-0 pie) has empty anchor arrays,
   // so there is nothing to annotate.
   if (!a.categoryX.length) return [];
-  return [
-    ...differenceArrowNodes(cfg, style, decor, a),
-    ...valueLineNodes(cfg, style, decor, a),
-    ...calloutNodes(cfg, style, decor, a),
-  ];
+  return [...differenceArrowNodes(cfg, style, decor, a), ...valueLineNodes(cfg, style, decor, a)];
 }
 
 /**

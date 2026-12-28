@@ -396,17 +396,22 @@ export const SPACE = 0.4;
  * column is the tallest: its row is at the very top of the canvas, the grand total hangs in the same row at the right edge,
  * and nudging up leaves the canvas. The grand total is one number for the whole chart and reads from anywhere along that row.
  * So after the pass above, one still covering text moves left to the nearest place that covers none, and stays where it is
- * when there is none. A grand total on nothing is untouched.
+ * when there is none. A grand total on nothing, and with a space's width to the number beside it, is untouched.
  */
 export function clearGrandTotal(nodes: SceneNode[]): void {
   const grand = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "grand-total");
   if (!grand) return;
-  const others = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && n !== grand).map(tightBox);
+  // Each label with a space on both sides, or two numbers side by side read as one (a Pareto's "100%" and "230").
+  const gap = Math.max(AIR_GAP, SPACE * grand.fontSize);
+  const others = nodes
+    .filter((n): n is TextNode => n.kind === "text" && !!n.text && n !== grand)
+    .map(tightBox)
+    .map((b) => ({ ...b, x: b.x - gap, w: b.w + 2 * gap }));
   const own = tightBox(grand);
   const hit = others.filter((o) => overlaps(own, o));
   if (!hit.length) return;
   // Flush against the left edge of each label in the way, and of each label past it.
-  const shifts = others.map((o) => own.x + own.w - (o.x - AIR_GAP)).filter((d) => d > 0 && own.x - d >= 0);
+  const shifts = others.map((o) => own.x + own.w - o.x).filter((d) => d > 0 && own.x - d >= 0);
   shifts.sort((a, b) => a - b);
   const clear = shifts.find((d) => !others.some((o) => overlaps({ ...own, x: own.x - d }, o)));
   if (clear !== undefined) grand.x -= clear;

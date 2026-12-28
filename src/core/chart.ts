@@ -61,7 +61,7 @@ import {
 import { settleGrowthCaption } from "./growth-arrow";
 import { clearNumbersOfWhiskers } from "./whisker-numbers";
 import { barsByCategory, clearTargetGap, clearTargetTicks, targetGapNodes } from "./target-gap";
-import { arrowShortfall, bandNodes, cagrArrowNodes, decorationNodes } from "./decor";
+import { arrowShortfall, bandNodes, cagrArrowNodes, calloutNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
 import { inkOverZones } from "./zone-ink";
 import { settleValueLineLabels } from "./value-line-labels";
@@ -177,8 +177,14 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
 // is ~1–4k days), so truncating past them is a no-op for valid input.
 export { MAX_CATEGORIES, MAX_SERIES };
 
-/** `capText` for a free-text field: an object or a list is no text and is dropped, rather than drawn as "[object Object]". */
-const textField = (v: unknown): unknown => (v !== null && typeof v === "object" ? undefined : capText(v));
+/**
+ * `capText` for a free-text field: an object or a list is no text and is dropped, rather than drawn as "[object Object]", and one of
+ * only spaces and line breaks is an empty one, which takes no room.
+ */
+const textField = (v: unknown): unknown => {
+  if (v !== null && typeof v === "object") return undefined;
+  return typeof v === "string" && !/\S/.test(v) ? "" : capText(v);
+};
 
 const SCENARIOS: ReadonlySet<unknown> = new Set<Series["scenario"]>(["AC", "PY", "PL", "BU", "FC"]);
 
@@ -1621,6 +1627,9 @@ function drawBody(
       if (targets && markPos) targetTickNodes(nodes, cfg, style, result.anchors, targets, markPos);
     },
   );
+
+  // The callouts last: a bubble is opaque, and a whisker or a target tick drawn after it would run through its sentence.
+  if (!skipDecor) pushAll(nodes, calloutNodes(cfg, style, decor, result.anchors));
 
   const tidy = nodesHeldBefore() + nodes.length <= MAX_TIDY_NODES;
   if (tidy && (errors || targets) && markPos)

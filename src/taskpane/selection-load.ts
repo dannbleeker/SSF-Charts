@@ -1,9 +1,11 @@
+import { isRecord } from "../core/config-parts";
 import { clipDeckText } from "../core/deck-text";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
 import { loadChartFromSelection } from "../render/powerpoint";
 import { SeveralChartsSelected } from "../render/several-charts";
 import { applyConfig } from "./apply-config";
+import { shapeRefusal } from "./config-check";
 import { selectionIs } from "./selection-banner";
 import { currentConfig } from "./pane-state";
 import { inPlaceNote, note } from "./status";
@@ -36,7 +38,36 @@ export async function oneSelectedChart(): Promise<Awaited<ReturnType<typeof load
   }
 }
 
-const hasData = (cfg: unknown): boolean => !!(cfg as { data?: unknown } | null)?.data;
+const notAChart = (cfg: unknown): void =>
+  note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
+
+/**
+ * The chart in a selected shape's tag, or null with the note written: the one way in for "Edit selected chart" and for Explode, which
+ * must refuse the same tags. A TAG IS NOT ALWAYS A CHART: decks written by older versions of the skill carry agenda tags
+ * `{ kind: "agenda", chapters }`, and a file made by the skill may have a series without values.
+ */
+export function chartOfTag(configJson: string): ChartConfig | null {
+  let cfg: unknown;
+  try {
+    cfg = JSON.parse(configJson);
+  } catch {
+    // not JSON: refused below, as unreadable
+  }
+  // A kind this version lacks (a deck from a newer one) is refused whole, as every other way in refuses it: loaded, it would be kept
+  // as the kind but drawn as columns, and the next Update would rewrite the slide's chart as something else.
+  const kind = isRecord(cfg) && cfg.data ? cfg.kind : undefined;
+  if (kind !== undefined && !isChartKind(kind)) {
+    note(
+      'This chart is of a type ("{kind}") this version of SSF Charts does not know, perhaps from a newer one. It was not opened and nothing was changed.',
+      "err",
+      { kind: clipDeckText(typeof kind === "string" ? kind : String(JSON.stringify(kind)), 40) },
+    );
+    return null;
+  }
+  if (!shapeRefusal(cfg, cfg)) return cfg as ChartConfig;
+  notAChart(cfg);
+  return null;
+}
 
 export async function doLoadSelection() {
   const found = await oneSelectedChart();
@@ -45,31 +76,17 @@ export async function doLoadSelection() {
     note("The selection is not an SSF chart — select an inserted chart group first.", "err");
     return;
   }
-  // A TAG IS NOT ALWAYS A CHART: decks written by older versions of the skill carry agenda tags `{ kind: "agenda", chapters }`, which
-  // throw out of `stateFromConfig` before `state` is touched, so a refusal here leaves the pane as it was.
-  let cfg: unknown;
+  const cfg = chartOfTag(found.configJson);
+  if (!cfg) return;
   let clipped: boolean;
   try {
-    cfg = JSON.parse(found.configJson);
-    // A kind this version lacks (a deck from a newer one) is refused whole, as every other way in refuses it: loaded, it would be kept
-    // as the kind but drawn as columns, and the next Update would rewrite the slide's chart as something else.
-    const kind = (cfg as { kind?: unknown } | null)?.kind;
-    if (kind !== undefined && !isChartKind(kind)) {
-      // No data: not a chart at all (an old agenda tag), said by the refusal below.
-      if (!hasData(cfg)) throw new Error("not a chart");
-      note(
-        'This chart is of a type ("{kind}") this version of SSF Charts does not know, perhaps from a newer one. It was not opened and nothing was changed.',
-        "err",
-        { kind: clipDeckText(typeof kind === "string" ? kind : String(JSON.stringify(kind)), 40) },
-      );
-      return;
-    }
     // The chart loads into the Chart tab: with Elements, Agenda or Automation open it is a hidden panel, and the focus that leaves the
     // banner with it has nowhere to go.
     document.getElementById("tab-chart")?.click();
-    clipped = applyConfig(cfg as ChartConfig, found.target);
+    clipped = applyConfig(cfg, found.target);
   } catch {
-    note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
+    // `stateFromConfig` throws before `state` is touched, so the pane is as it was.
+    notAChart(cfg);
     return;
   }
   lastLoad = { seq: lastLoad.seq + 1, fingerprint: paneFingerprint() };

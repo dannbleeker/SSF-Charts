@@ -3,7 +3,16 @@
  * and a simple table — all as scenes for the same renderers as charts.
  */
 import type { Scene, SceneNode } from "./scene";
-import { contrastInk, ellipsize, extraLinesHeight, finiteNodes, lineCount, maxLineCount, textWidth } from "./scene";
+import {
+  contrastInk,
+  ellipsize,
+  extraLinesHeight,
+  finiteNodes,
+  lineCount,
+  maxLineCount,
+  MIN_LABEL_FS,
+  textWidth,
+} from "./scene";
 import { contrastRatio, layoutBackground, lerpColor } from "./color";
 import { DEFAULT_STYLE, PALETTE, resolveStyle } from "./style";
 import type { ChartStyle } from "./types";
@@ -203,10 +212,13 @@ function directionOf(delta: string): "up" | "down" | "flat" {
   return /^[▲▴↑]/.test(text) || RISE.test(text) ? "up" : "flat";
 }
 
-/** The largest bold size from `from` down to about `floor` at which `text` fits `room`. */
+/** The smallest a KPI tile's words are drawn: a smaller text defeats the tile. */
+const KPI_VALUE_FLOOR = 11;
+
+/** The largest bold size from `from` down to `floor` at which `text` fits `room`. */
 function boldFit(text: string, room: number, from: number, floor: number, step: number): number {
   let fs = from;
-  while (fs > floor && textWidth(text, fs, true) > room) fs -= step;
+  while (fs > floor && textWidth(text, fs, true) > room) fs = Math.max(floor, fs - step);
   return fs;
 }
 
@@ -223,7 +235,12 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
   const pad = 10;
   const labelFs = 10;
   // Shrink the big number to fit the tile width.
-  const valueFs = boldFit(value, width - pad * 2, Math.min(26, height * 0.34), 11, 1);
+  const room = width - pad * 2;
+  const digits = (text: string) => text.replace(/\D/g, "");
+  let valueFs = boldFit(value, room, Math.min(26, height * 0.34), KPI_VALUE_FLOOR, 1);
+  // Words are cut at the floor, a number never: it goes on down to the smallest size a label has.
+  if (digits(clipToWidth(value, valueFs, room, true)) !== digits(value))
+    valueFs = boldFit(value, room, valueFs, MIN_LABEL_FS, 0.5);
 
   const nodes: SceneNode[] = [
     {
@@ -261,9 +278,8 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
     y,
     w: width - pad * 2,
     h: valueFs * 1.25,
-    // Shrunk above to a floor of 11pt (a smaller KPI number defeats the tile), then ellipsized, since neither renderer clips a
-    // text box.
-    text: clipToWidth(value, valueFs, width - pad * 2, true),
+    // Ellipsized, since neither renderer clips a text box.
+    text: clipToWidth(value, valueFs, room, true),
     fontSize: valueFs,
     bold: true,
     color: S.text,
