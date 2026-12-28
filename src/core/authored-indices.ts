@@ -38,8 +38,15 @@ export function authoredDetailGroups(v: unknown): unknown[] | undefined {
 }
 
 /** The mode a value line is drawn in, however it is spelled: a line of any other spelling, or of none, is at its value. */
-export function valueLineMode(mode: unknown): "mean" | "value" {
+function valueLineMode(mode: unknown): "mean" | "value" {
   return typeof mode === "string" && /^(mean|average)$/i.test(mode.trim()) ? "mean" : "value";
+}
+
+/** A value line in the mode it is drawn in, or null for one at a value that has none: it is not drawn, and is no line a difference arrow counts. */
+export function drawnValueLine<T extends Record<string, unknown>>(line: T): T | null {
+  const mode = valueLineMode(line.mode);
+  if (mode === "value" && finiteNumber(line.value) === undefined) return null;
+  return line.mode === mode ? line : { ...line, mode };
 }
 
 /** The axis a band is drawn over, however it is spelled: one that does not say it is over the categories is one of values. */
@@ -77,9 +84,8 @@ function orderedBand(b: unknown): unknown {
   return band.from > band.to ? { ...band, from: band.to, to: band.from } : band;
 }
 
-/** A value line in the mode and at the value it is drawn. */
-const settledLine: Read = (v) =>
-  isRecord(v) ? { ...(reread(v, { value: series }) as object), mode: valueLineMode(v.mode) } : v;
+/** A value line in the mode and at the value it is drawn; null for one that is not. */
+const settledLine: Read = (v) => (isRecord(v) ? drawnValueLine(reread(v, { value: series }) as typeof v) : v);
 
 /**
  * A config whose every index into the categories and series is the number the engine reads there ("2", 1.6, a band from 3 to 1), and
@@ -97,7 +103,7 @@ export function withReadIndices(cfg: ChartConfig): ChartConfig {
     variance: (v) => reread(v, { actual: series, reference: series }),
     callouts: (v) => each(v, (c) => reread(c, { category, series })),
     bands: (v) => (valueBands ? v : each(v, orderedBand)),
-    valueLines: (v) => each(v, settledLine),
+    valueLines: (v) => (Array.isArray(v) ? v.map(settledLine).filter((line) => line !== null) : v),
     valueLine: settledLine,
     forecastFrom: category,
     fillBetween: (v) => (Array.isArray(v) ? authoredIndices(v) : v),

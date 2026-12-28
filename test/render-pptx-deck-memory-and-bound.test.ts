@@ -131,7 +131,7 @@ describe("a deck that is too big for one process says so", () => {
       for (let i = 0; i < count; i++) if (deckRefusal(count, i, i * each, each)) return i;
       return -1;
     };
-    expect(refusedAt(123, 46)).toBe(-1); // the shipped showcase is 123 charts, 5,577 shapes
+    expect(refusedAt(123, 46)).toBe(-1); // the shipped showcase is 123 charts, about 5,600 shapes
     expect(refusedAt(100, 534)).toBe(-1);
     expect(refusedAt(300, 534)).toBe(-1);
     expect(refusedAt(600, 534)).toBe(545); // 545 charts fit (299,750 with their slides); the 546th, at index 545, would not

@@ -124,14 +124,14 @@ org-wide admin deploy (see `PUBLISHING.md` "Distribution beyond sideloading").
 >
 > - **What a user or a reviewer actually meets: 2 of the 25 kinds.** The picker
 >   loads `sampleConfig(kind)`, and at its 480×300 default exactly **Tile map
->   (122) and Area (111)** cross 105. Everything else is shapes — waffle 103 and
+>   (122) and Area (112)** cross 105. Everything else is shapes — waffle 103 and
 >   sunburst 101 sit just under. THIS is the set the listing copy should name,
 >   and it is why the copy above names tile maps and area charts.
 > - **What the shipped deck holds: 9 of 123 shipped charts insert as a picture.**
 >   Over `examples/showcase.json` —
 >   the same denominator the 1.10 census uses — tile map 4/4, area 2, waffle 1
 >   (#61 at 107, not the 103 of a 10×10 grid), line 1 (the Catmull-Rom smoothed
->   one, 226) and combo 1 (stacked area + margin line, 164). The showcase carries
+>   one, 226) and combo 1 (stacked area + margin line, 186). The showcase carries
 >   denser instances than the samples do, two of them in kinds the samples keep
 >   well under budget.
 >

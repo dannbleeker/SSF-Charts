@@ -455,9 +455,9 @@ export function layoutSunburst(cfg: ChartConfig, style: ChartStyle, decor: Decor
   return {
     nodes: out,
     anchors: {
-      categoryX: items.map(() => cx),
-      categoryWidth: items.map(() => r),
-      columnTop: items.map(() => cy - r),
+      categoryX: data.categories.map(() => cx),
+      categoryWidth: data.categories.map(() => r),
+      columnTop: data.categories.map(() => cy - r),
       markAt,
       columnValue: data.categories.map((_, c) => data.series[0]?.values[c] ?? 0),
       baselineY: cy,

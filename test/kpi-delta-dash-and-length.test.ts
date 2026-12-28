@@ -36,6 +36,10 @@ it("a dash before a number is a minus", () => {
     "$ -3",
     "↓ 3 %",
     "▾ 3 %",
+    "3- %",
+    "3-%",
+    "3- DKK",
+    "3 %-",
   ]) {
     expect(tile(delta).arrow, delta).toEqual(minus.arrow);
     expect(tile(delta).text.color, delta).toBe(minus.text.color);
@@ -58,6 +62,9 @@ it("a dash before a number is a minus", () => {
     "—FY24",
     "12% vs LY",
     "(new)",
+    "2019 - YTD",
+    "24-DEC",
+    "12 - LTM",
   ])
     expect(tile(delta).arrow, delta).toBeUndefined();
 });

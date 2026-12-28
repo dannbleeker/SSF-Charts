@@ -14,7 +14,7 @@ import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimat
 import { DEFAULT_DECOR, resolveStyle, seriesColor } from "./style";
 import { isReadableColor } from "./color";
 import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
-import { authoredDetailGroups, authoredIndices, bandAxis, isPareto, valueLineMode } from "./authored-indices";
+import { authoredDetailGroups, authoredIndices, bandAxis, isPareto, drawnValueLine } from "./authored-indices";
 import { authoredStyle } from "./authored-style";
 import { capText, isNoText, isRest, labelText, oneLine, restName } from "./authored-text";
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
@@ -418,12 +418,8 @@ function cleanEntryNumbers(key: (typeof OBJECT_LIST_DECORATIONS)[number], entry:
     if (isLostNumber(e.dy)) delete fixed.dy;
     return fixed;
   }
-  if (key === "valueLines") {
-    // Settled here, so that the axis, the drawing and Same scale read one mode.
-    const mode = valueLineMode(e.mode);
-    if (mode === "value" && (e.value === undefined || isLostNumber(e.value))) return null;
-    return e.mode === mode ? e : { ...e, mode };
-  }
+  // Settled here, so that the axis, the drawing and Same scale read one mode.
+  if (key === "valueLines") return drawnValueLine(e);
   if (isLostNumber(e.from) || isLostNumber(e.to)) return null;
   const axis = bandAxis(e.axis);
   if (e.axis !== axis) return cleanEntryNumbers(key, { ...e, axis });

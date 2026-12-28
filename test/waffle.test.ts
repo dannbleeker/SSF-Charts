@@ -3,7 +3,7 @@ import { DEFAULT_SIZE, buildChart } from "../src/core/chart";
 import { NO_DATA } from "../src/core/color";
 import { sampleConfig } from "../src/core/samples";
 import { PALETTE } from "../src/core/style";
-import type { RectNode, TextNode } from "../src/core/scene";
+import { textWidth, type RectNode, type TextNode } from "../src/core/scene";
 
 /** Waffle grid. */
 
@@ -78,4 +78,21 @@ describe("waffle legend text", () => {
     const legend = s.nodes.filter((n): n is TextNode => n.kind === "text" && !!n.name?.startsWith("legend-label-"));
     expect(legend.map((n) => n.text)).toEqual(["A 60%", "B 40%"]);
   });
+});
+
+it.each([
+  [300, 300],
+  [240, 300],
+  [160, 220],
+  [480, 300],
+])("the big percentage of a single share is whole at %s x %s", (width, height) => {
+  const { nodes } = buildChart({
+    kind: "waffle",
+    width,
+    height,
+    data: { categories: ["Sub"], series: [{ name: "S", values: [68] }] },
+  });
+  const pct = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "waffle-big-pct")!;
+  expect(pct.text).toBe("68%");
+  expect(textWidth(pct.text, pct.fontSize, true)).toBeLessThanOrEqual(pct.w + 0.01);
 });

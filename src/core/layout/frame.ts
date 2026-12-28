@@ -575,13 +575,23 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
   const lead = start + textWidth(caption, fs, true) + 2;
   // On a small chart the lead would eat the plot: only the arrow's own part of it (the names then stand right of the arrow and
   // the caption finds its place over or under the arrow's end), and none when even that is over a quarter of the plot.
-  const labelsW = Math.min(cfg.width * 0.3, maxOf(names.map((x) => textWidth(x, fs))) + 14);
+  const labelsW = Math.min(cfg.width * 0.3, maxOf(names.map((x) => textWidth(x, fs))) + nameChipW(cfg, style) + 14);
   const plotW = cfg.width - (gutters ?? (decor.valueAxis ? VALUE_AXIS_W : 2) + Math.max(labelsW, 28) + 2);
   const gapWidth = Math.max(0, Math.min(500, cfg.gapWidth ?? 50));
   const beside = columns ? (plotW / n / 2) * (gapWidth / (100 + gapWidth)) : 0;
   const arrowOnly = Math.max(0, start + 2 - beside);
   if (columns) return arrowOnly <= plotW / 4 ? arrowOnly : 0;
   return lead <= plotW / 4 ? lead : arrowOnly <= plotW / 4 ? arrowOnly : 0;
+}
+
+/**
+ * What the names at the right give up to a chip of the series' colour: columns that stand side by side end at no level of their
+ * own, so nothing else says whose name is whose. A stack's names stand at its parts, and a line's at its end.
+ */
+export function nameChipW(cfg: ChartConfig, style: ChartStyle): number {
+  const stacks = new Set(cfg.data.series.map((s) => (cfg.kind === "clustered" ? s : (s.stack ?? 0))));
+  const sideBySide = !cfg.horizontal && (cfg.kind === "clustered" || cfg.kind === "stacked") && stacks.size > 1;
+  return sideBySide ? style.fontSize : 0;
 }
 
 /** The plot as the series names see it: they start past the difference arrow. */
@@ -1104,7 +1114,7 @@ export function computeFrame(
   const beside = [...seriesNames, ...(decor.legendAlso ?? []).map((e) => e.label)];
   const seriesLabelsW =
     decor.seriesLabels || beside.length
-      ? Math.min(cfg.width * 0.3, Math.max(0, maxOf(beside.map((s) => textWidth(s, fs)))) + 14)
+      ? Math.min(cfg.width * 0.3, Math.max(0, maxOf(beside.map((s) => textWidth(s, fs)))) + nameChipW(cfg, style) + 14)
       : 2;
   // Extra headroom when a difference arrow is drawn past the last column.
   const diffW = decor.difference ? 26 : 0;

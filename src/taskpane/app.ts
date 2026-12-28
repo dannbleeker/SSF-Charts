@@ -126,7 +126,12 @@ setAutoUpdatePush(() => {
       failure = err;
       if (!isStopped(err)) {
         trace("pane", "auto-update failed", { error: errorText(err) });
-        note("Auto-update failed: {error}", "err", { error: errorLine(err) });
+        const { target } = pressed.held;
+        const said =
+          target && !paneStillHolds(target)
+            ? "Auto-update of the chart you edited before failed: {error}"
+            : "Auto-update failed: {error}";
+        note(said, "err", { error: errorLine(err) });
       }
     } finally {
       // Not under a guard, so the blank slide an off-screen redraw could not remove is said here (see `takeStrayScratchSlides`).

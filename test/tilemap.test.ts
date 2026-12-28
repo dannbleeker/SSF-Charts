@@ -268,3 +268,19 @@ describe("the gradient legend's two ends on a small frame", () => {
     }
   });
 });
+
+it("a region given twice takes the colour of the row it is drawn from", () => {
+  const tile = (values: (number | null)[], colors: (string | null)[]) => {
+    const cfg = {
+      kind: "tilemap",
+      ...DEFAULT_SIZE,
+      map: "us",
+      data: { categories: ["CA", "TX", "CA"], series: [{ name: "S", values, colors }] },
+    };
+    return buildChart(cfg as ChartConfig).nodes.find((n): n is RectNode => n.kind === "rect" && n.name === "tile-CA")!
+      .fill;
+  };
+  // The second row has no value, so the first is the one drawn.
+  expect(tile([5, 3, null], ["#112233", null, "#aa0000"])).toBe("#112233");
+  expect(tile([5, 3, 7], ["#112233", null, "#aa0000"])).toBe("#aa0000");
+});

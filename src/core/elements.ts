@@ -204,7 +204,7 @@ export interface KpiTileOptions {
 
 /** A currency as it stands before a number: "€", "US$", "DKK", "kr.", with the space after it. */
 const MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}|${CURRENCY_ABBREVIATION_PATTERN})\s?)?`;
-/** The same before a bracket, where three capitals must be a currency's: "LTM (12 months)" is no fall. */
+/** The same before a bracket or after a dash, where three capitals must be a currency's: "LTM (12 months)" and "2019 - YTD" are no fall. */
 const BRACKET_MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|${ISO_CURRENCY_PATTERN}|${CURRENCY_ABBREVIATION_PATTERN})\s?)?`;
 const DASH = String.raw`[-−\u2010-\u2015﹣－]`;
 const MINUS = String.raw`${DASH}\s{0,3}`;
@@ -226,7 +226,7 @@ const UP = new RegExp(`^[${UP_MARKS}]`);
 const LEADING_MARK = new RegExp(`^\\s*[${UP_MARKS}${DOWN_MARKS}]\\ufe0f?\\s*`);
 /** An accountant's minus after the number: "3-", "1.234,5 -", "3- DKK". The datasheet reads the one without a space so too. After a decimal mark it is a price's ("12.-"). */
 const TRAILING_MINUS = new RegExp(
-  `^${MONEY}[.,]?\\d(?:(?:[\\d.,]|${GROUP_GAP}(?=\\d{3})){0,30}\\d)?\\s?%?${DASH}\\s?${MONEY}$`,
+  `^${MONEY}[.,]?\\d(?:(?:[\\d.,]|${GROUP_GAP}(?=\\d{3})){0,30}\\d)?\\s?%?${DASH}\\s?%?${BRACKET_MONEY}$`,
   "u",
 );
 

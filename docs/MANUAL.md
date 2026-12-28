@@ -422,7 +422,9 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 |---|---|
 | `100%=` | per-category denominators for 100% charts. The `=` is part of the name: a series called just `100%` (or `100 %`) is an ordinary series, so a row labelled `100%` pasted from Excel is a series, not the denominator |
 | `X extent` | Mekko-with-units column widths |
-| `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area, point groups |
+| `X`, `Y`, `Size`, `Group`, `Color` | scatter/bubble coordinates, bubble area, point groups, a value that colours each point on a scale |
+| `Radius` | pie and doughnut: how far out each slice reaches |
+| `Open`, `High`, `Low`, `Close` | candlestick: the four prices of each category |
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
 | `Error`, `Error+`, `Error-` | read by the stacked, clustered, line and area charts (in any other kind, a waterfall included, the row is an ordinary series): error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |

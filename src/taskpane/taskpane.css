@@ -17,7 +17,7 @@
  * neither means anything.
  *
  * The old palette was warm neutral (#1a1a19 ink on #fbfbf9) with a blue accent.
- * Every value below is a REPLACEMENT for one of those, so the 192 `var(--)`
+ * Every value below is a REPLACEMENT for one of those, so the `var(--)`
  * uses through this file re-theme without being touched.
  */
 :root {
@@ -52,24 +52,17 @@
   color-scheme: light dark;
 
   --navy: #00254c;
-  --blue: #2b6cb0;
   --orange: #ed8936;
 
   --ink: #1a202c;
   --ink-2: #3d4756;
   --muted: #6b7280;
-  /* NOT FOR TEXT: 2.26:1 on white, against WCAG 1.4.3's 4.5:1 for body copy.
-     And there is no fix by nudging it — nothing lighter than --muted (4.83:1)
-     passes on this background, so an accessible "fainter than muted" text colour
-     does not exist here. Both of its text uses moved to --muted on 2026-08-30.
-     Keep it for rules, chrome and other non-text marks. */
-  --faint: #a0aec0;
+  /* No fainter text colour than this: nothing lighter passes WCAG 1.4.3's 4.5:1 on this background. */
   --line: #cbd5e0;
   --line-2: #e2e8f0;
   --surface: #ffffff;
   --panel: #ffffff;
   --calm: #edf2f7;
-  --lightblue: #ddebf7;
   --peach: #fdebdc;
   /* `--accent` is BLUE, not orange: it is chrome here — links, the primary
      button, focus rings — and orange must not be spent on furniture. */
@@ -77,7 +70,6 @@
   --accent-ink: #00254c;
   --accent-soft: #ddebf7;
   --accent-line: #a9c9e8;
-  --head: #00254c;
   --ok: #1f7a3d;
   --err: #c0432f;
   --r: 8px;
@@ -743,7 +735,7 @@ textarea {
  * input.header` keeps `--calm`, and the next component to state a surface of
  * its own wins without out-specifying this line. A plain selector list would
  * tie with `.type-search input` and take it on source order. (`:where()` is
- * Chromium 88; this file already requires 86 for its twelve `:focus-visible`
+ * Chromium 88; this file already requires 86 for its `:focus-visible`
  * rules, and Office's WebView2 is evergreen.)
  *
  * The same four selectors as the rule above on purpose — colour and fill are a
@@ -1442,10 +1434,6 @@ input[type="checkbox"] {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.action-bar .hint {
-  margin: 0;
-  flex: 1;
-}
 
 /* footer "⋯" overflow menu for secondary actions */
 /* `margin-left: auto`: the primary button does not grow, so with room to spare the ⋯ button sat beside it, short of the pane's
@@ -1530,19 +1518,16 @@ input[type="checkbox"] {
     --ink: #dce9f7;
     --ink-2: #b6c8dc;
     --muted: #93a7bc;
-    --faint: #6b7f95;
     --line: #20364b;
     --line-2: #1a2c3e;
     --surface: #0a1420;
     --panel: #12202f;
     --calm: #12202f;
-    --lightblue: #122a40;
     --peach: #2e1f13;
     --accent: #7fb0e0;
     --accent-ink: #a8c9ea;
     --accent-soft: #122a40;
     --accent-line: #2d5580;
-    --head: #dce9f7;
     /* Navy is the header bar in light; in dark the bar has to separate from a
        near-black page, so it lifts rather than deepens. Orange is unchanged:
        it is the one accent and it must read the same in both themes. */

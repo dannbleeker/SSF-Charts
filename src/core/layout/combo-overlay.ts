@@ -405,7 +405,6 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
    */
   const extra: GutterName = {
     name: shown,
-    color,
     y: end.y,
     nodeName: `combo-series-label-${li}`,
   };

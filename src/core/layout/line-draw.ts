@@ -344,21 +344,21 @@ export function areaBands(shape: LineShape): { bands: AreaBand[]; top: number[] 
 /** The two edges of every series' band somewhere between two categories. */
 type Edges = [lower: number, upper: number][];
 
-/** The stack of `values`, a series with a falling sign under zero and every other one above it. */
-function stackOf(shape: LineShape, values: number[], falls: boolean[]): Edges {
+/** The stack of `values` in the order and with the signs of `by`: a series that is negative there stands under zero. */
+function stackOf(shape: LineShape, values: number[], by = values): Edges {
   const edges: Edges = values.map(() => [0, 0]);
   let up = 0;
   let down = 0;
-  const column = values.map((v) => ({ values: [v] }));
+  const column = by.map((v) => ({ values: [v] }));
   for (const si of segmentOrder(shape.drawn.segmentOrder, column, 0)) {
     const v = values[si];
-    if (falls[si]) edges[si] = [(down += Math.min(0, v)), down - Math.min(0, v)];
+    if (by[si] < 0) edges[si] = [(down += Math.min(0, v)), down - Math.min(0, v)];
     else edges[si] = [up, (up += Math.max(0, v))];
   }
   return edges;
 }
 
-/** A stretch between two categories in which no series changes its sign, as shares `t0` to `t1` of the way. */
+/** A stretch between two categories in which no series changes its sign or its place in the stack, as shares `t0` to `t1` of the way. */
 interface Stretch {
   t0: number;
   t1: number;
@@ -369,12 +369,19 @@ interface Stretch {
 /**
  * The stretches from category `c` to the next. A series that crosses zero on the way leaves the stack above the line
  * and joins the one under it there, so the interval is cut where it does. Without the cut its band would run from
- * above zero to under it beside itself, on both sides of the line at once. One at a time: a chart over its budget
+ * above zero to under it beside itself, on both sides of the line at once. Two series that change places in an order by value do it
+ * where their values meet, so it is cut there too: ranked at its two ends, they would run through each other. One at a time: a chart over its budget
  * stops between two.
  */
 function* stretchesOf(shape: LineShape, c: number, span: number): Generator<Stretch> {
   const ends = shape.data.series.map((s) => [s.values[c] ?? 0, s.values[c + 1] ?? 0] as const);
   const crossings = ends.filter(([v0, v1]) => v0 * v1 < 0).map(([v0, v1]) => v0 / (v0 - v1));
+  const order = shape.drawn.segmentOrder;
+  if (order === "ascending" || order === "descending")
+    ends.forEach(([a0, a1], i) => {
+      for (const [b0, b1] of ends.slice(i + 1))
+        if ((a0 - b0) * (a1 - b1) < 0) crossings.push((a0 - b0) / (a0 - b0 - a1 + b1));
+    });
   crossings.sort((a, b) => a - b);
   // Two cuts closer than half a point are one: nothing could be drawn between them.
   const apart = 0.5 / Math.max(1, Math.abs(span));
@@ -384,8 +391,8 @@ function* stretchesOf(shape: LineShape, c: number, span: number): Generator<Stre
   const at = (t: number) => ends.map(([v0, v1]) => (t === 0 ? v0 : t === 1 ? v1 : v0 + (v1 - v0) * t));
   for (let i = 1; i < cuts.length; i++) {
     const [t0, t1] = [cuts[i - 1], cuts[i]];
-    const falls = at((t0 + t1) / 2).map((v) => v < 0);
-    yield { t0, t1, from: stackOf(shape, at(t0), falls), to: stackOf(shape, at(t1), falls) };
+    const by = at((t0 + t1) / 2);
+    yield { t0, t1, from: stackOf(shape, at(t0), by), to: stackOf(shape, at(t1), by) };
   }
 }
 
@@ -409,14 +416,11 @@ export function areaSlabNodes(
   const fills = series.map((_, si) => fillOf(si));
   const each = drawn.filter(Boolean).length;
   let count = 0;
-  const edgesAt = (c: number) => {
-    const values = series.map((s) => s.values[c] ?? 0);
-    return stackOf(
+  const edgesAt = (c: number) =>
+    stackOf(
       shape,
-      values,
-      values.map((v) => v < 0),
+      series.map((s) => s.values[c] ?? 0),
     );
-  };
   for (let c = 0; c < n - 1; c++) {
     const span = centers[c + 1] - centers[c];
     // A stepped area holds its value, so it crosses nothing on the way.

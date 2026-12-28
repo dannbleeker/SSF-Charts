@@ -38,6 +38,22 @@ describe("a tool given no files", () => {
   });
 });
 
+describe("a path that is not what the script needs", () => {
+  it.each(["{}", "null", "not json"])("office-js-watch.mjs --from a page holding %s", (text) => {
+    const r = run("office-js-watch.mjs", "--from", file("page.json", text));
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("could not read");
+    expect(r.stderr).not.toContain("    at ");
+  });
+
+  it("render-gallery.mjs given a file for its folder", () => {
+    const r = run("render-gallery.mjs", file("taken.txt", ""));
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("could not create");
+    expect(r.stderr).not.toContain("    at ");
+  });
+});
+
 describe("mutation-scope.mjs --days", () => {
   for (const days of ["abc", "0", "-5", "1.5", ""]) {
     it(`refuses ${JSON.stringify(days)} instead of reading it as 7`, () => {

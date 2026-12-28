@@ -214,7 +214,7 @@ for (const cfg of extras) {
 }
 
 // --- Elements showcase -------------------------------------------------------
-import { buildCheckbox, buildHarveyBall, buildProcessFlow, buildTableScene } from "../core/elements";
+import { buildCheckbox, buildHarveyBall, buildKpiTile, buildProcessFlow, buildTableScene } from "../core/elements";
 import { maxOf } from "../core/agg";
 
 const elements = document.getElementById("elements")!;
@@ -233,6 +233,7 @@ const elementScenes: [string, ReturnType<typeof buildHarveyBall>][] = [
       10,
     ),
   ],
+  ["KPI tile", buildKpiTile({ label: "Revenue", value: "91 m", delta: "+13% vs 2024" })],
   ["Process flow (step 3 active)", buildProcessFlow(["Scope", "Design", "Build", "Test", "Launch"], 2, 520, 44)],
   [
     "Table",

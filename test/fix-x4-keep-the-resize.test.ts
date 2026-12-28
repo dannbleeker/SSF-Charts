@@ -38,6 +38,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   faults.refuseGroups = 0;
   faults.refuseShapeById = false;
+  faults.refuseGroupReadTimes = 0;
   setTracing(false);
 });
 
@@ -364,19 +365,52 @@ describe("x4: a redraw after a resize comes out at the person's size", () => {
     },
   );
 
-  it.each([false, true])("a picture chart drawn as shapes takes the size the picture was given (its id refused: %s)", async (refused) => {
-    const cfg = { ...clustered(), render: "image" as const };
-    const slide = makeSlide("s1");
-    installHost([slide]);
-    await insertSceneIntoSlide(buildChart(cfg), { ...FRAME, tagData: JSON.stringify(cfg), pictureBase64: "AAAA" });
-    const picture = slide.created.find((s) => !s.deleted)!;
-    Object.assign(picture, { width: picture.width * 1.5, height: picture.height * 1.2 });
-    const next = { ...cfg, render: "shapes" as const };
+  it.each(["answered", "its id refused", "its group refused"])(
+    "a picture chart drawn as shapes takes the size the picture was given (%s)",
+    async (refused) => {
+      const cfg = { ...clustered(), render: "image" as const };
+      const slide = makeSlide("s1");
+      installHost([slide]);
+      await insertSceneIntoSlide(buildChart(cfg), { ...FRAME, tagData: JSON.stringify(cfg), pictureBase64: "AAAA" });
+      const picture = slide.created.find((s) => !s.deleted)!;
+      Object.assign(picture, { width: picture.width * 1.5, height: picture.height * 1.2 });
+      const next = { ...cfg, render: "shapes" as const };
+      const target = (await listChartsInDeck()).charts[0].target;
+      faults.refuseShapeById = refused === "its id refused";
+      faults.refuseGroupReadTimes = refused === "its group refused" ? 1 : 0;
+      const back = await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+      expect(back?.size).toEqual({ width: 720, height: 360 });
+      expect([back?.origin?.left, back?.origin?.top]).toEqual([FRAME.left, FRAME.top]);
+    },
+  );
+
+  it.each([
+    ["a group whose id is refused", drawGrouped, { refuseShapeById: true }],
+    ["a group that will not list its members", drawGrouped, { refuseGroupReadTimes: 1 }],
+    ["loose shapes whose ids are refused", drawLoose, { refuseShapeById: true }],
+  ] as const)("keeps the size of %s", async (_, draw, refused) => {
+    const cfg = clustered();
+    const drawn = await draw(cfg);
+    const slide = "slide" in drawn ? drawn.slide : drawn;
+    const next = edited(cfg, (c) => {
+      c.data.categories.push("New");
+      for (const s of c.data.series) s.values.push(5);
+    });
     const target = (await listChartsInDeck()).charts[0].target;
-    faults.refuseShapeById = refused;
+    const group = liveGroups(slide)[0];
+    if (group) userResizes(group, 1.5, 1.2);
+    else
+      for (const s of live(slide))
+        Object.assign(s, {
+          left: s.left * 1.5,
+          top: s.top * 1.2,
+          width: s.width * 1.5,
+          height: s.height * 1.2,
+        });
+    Object.assign(faults, refused);
     const back = await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
-    expect(back?.size).toEqual({ width: 720, height: 360 });
-    expect([back?.origin?.left, back?.origin?.top]).toEqual([FRAME.left, FRAME.top]);
+    expect(Math.abs((back?.size?.width ?? 0) - cfg.width * 1.5)).toBeLessThan(8);
+    expect(Math.abs((back?.size?.height ?? 0) - cfg.height * 1.2)).toBeLessThan(8);
   });
 
   it("does not take bars drawn on another axis by an earlier build for a resize", async () => {

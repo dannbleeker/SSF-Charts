@@ -300,6 +300,27 @@ describe("opening a chart is not an edit: Auto-update does not write it back (r3
   });
 });
 
+describe("what an update says of a chart the pane has left", () => {
+  it("names that chart, not the one in the pane", async () => {
+    const cfgs = [
+      { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+      { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+    ];
+    const deck = await deckWith(cfgs, ["s1", "s2"]);
+    await bootPane();
+    tickAutoUpdate();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    await sleep(100);
+    hold.updateAnswer = () => ({ slideId: "s1", shapeId: "redrawn", left: 10, top: 20, lost: "no-config" });
+    typeTitle("A edited");
+    userSelects(deck, "s2", [deck.ids[1]]);
+    await loadSelected("B");
+    await until("the note", () => /would not save the chart's settings/.test(noteText()));
+    expect(noteText()).toMatch(/^About the chart you edited before: /);
+  });
+});
+
 /* ─────────────────────────────── r3-35 ───────────────────────────────────────── */
 
 describe("a clicked Update that waited behind a write which lost the chart is not an Insert (r3-35)", () => {

@@ -60,7 +60,7 @@ function sayKept(swept: string[], refused?: string): void {
     ? t("The chart on the slide is as it was.")
     : t("Nothing was changed: the chart on the slide is as it was.");
   const said = `${kept} ${refused ?? t("Try again.")}`;
-  note(insertOutcomeSentence(swept, said), "err");
+  noteOf(insertOutcomeSentence(swept, said));
 }
 
 /** The chart's own slide is as it was, and a second one with the new chart may stand after it. */
@@ -78,13 +78,12 @@ const MAYBE_REBUILT =
 function sayOriginalKept(began: EditTarget, stopped: boolean): void {
   dropTarget(began);
   if (stopped) {
-    note(STOPPED_SWAP_NOTE, "err");
+    noteOf(STOPPED_SWAP_NOTE);
     markStopSaid();
     return;
   }
-  note(
+  noteOf(
     "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, did not answer in time, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.",
-    "err",
   );
 }
 
@@ -240,9 +239,16 @@ async function updateChartResilient(
 let landedClean = false;
 /** Whether the last `updateChartOnSlide` left old shapes or a slide standing (the sweep's sentences, a kept original, the old chart's shapes). */
 let leftShapes = false;
+/** Whether the pane shows another chart than the one the last update was of: its edit was pushed as the pane left it. */
+let paneLeft = false;
+/** A note about the chart that was updated, which says so when it is not the one in the pane. */
+function noteOf(text: string): void {
+  note(paneLeft ? `${t("About the chart you edited before:")} ${t(text)}` : text, "err");
+}
+
 /** What the redraw has to say, in red; nothing to say is a clean landing. */
 function sayOutcome(said: string): void {
-  if (said) note(said, "err");
+  if (said) noteOf(said);
   else landedClean = true;
 }
 
@@ -285,12 +291,13 @@ export async function updateChartOnSlide(
   began: EditTarget,
   sizeAtStart: { width: number; height: number },
 ): Promise<void> {
+  paneLeft = !paneStillHolds(began);
   const scene = buildPaneScene(cfg);
   // No marks to draw (all-zero or empty values): the redraw would delete the chart and leave the slide empty (a picture of
   // nothing too), then blame PowerPoint for the missing settings. Leave the chart as it is, before the picture is made.
   const nothing = noMarksSentence("update", scene, cfg);
   if (nothing) {
-    note(nothing, "err");
+    noteOf(nothing);
     return;
   }
   const { png, warn } = await chartPicture(cfg, scene);
@@ -315,23 +322,21 @@ export async function updateChartOnSlide(
     explainRefusedLookup(err);
     throw err;
   });
+  paneLeft = !paneStillHolds(began);
   // The shape under the target is there and holds no settings: not found, not gone, nothing was done to it. The slide
   // is the place to look, because inserting again beside a chart that is still there makes a second one.
   if (settingsGone) {
-    note(CHART_SETTINGS_GONE, "err");
+    noteOf(CHART_SETTINGS_GONE);
     return;
   }
   // The host could not say whether the chart is still on the slide and nothing was done: the target stays, and "no
   // longer on the slide" is not said, because inserting again would make a second one.
   if (unconfirmed) {
-    note(
-      t("PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again."),
-      "err",
-    );
+    noteOf(t("PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again."));
     return;
   }
   if (maybeRebuilt) {
-    note(t(MAYBE_REBUILT), "err");
+    noteOf(t(MAYBE_REBUILT));
     return;
   }
   // What the failed redraw's sweep could not clear goes with it.
@@ -343,11 +348,10 @@ export async function updateChartOnSlide(
     // The chart is on a new slide, so the old target is dead. The swap replaces the slide: speaker notes, transition
     // and animations are lost, and Office.js cannot read notes, so the add-in cannot ask first and tells the user after.
     dropTarget(began);
-    note(
+    noteOf(
       "Rebuilt that slide — PowerPoint would not redraw it in place. The chart is back, but the slide was " +
         "REPLACED, so any speaker notes, transition or animation on it are gone (undo restores them). " +
         "Select the chart to keep editing.",
-      "err",
     );
     return;
   }
@@ -357,7 +361,7 @@ export async function updateChartOnSlide(
     // update deleted (a push would resolve a dead id or a group member and draw a second chart).
     dropTarget(began);
     const lostText = lostChartSentence(next);
-    note(insertOutcomeSentence([...shapesLeftSentences(next), ...swept], t(lostText)), "err");
+    noteOf(insertOutcomeSentence([...shapesLeftSentences(next), ...swept], t(lostText)));
     return;
   }
   if (next) {
@@ -389,10 +393,9 @@ export async function updateChartOnSlide(
 async function sayChartGone(began: EditTarget): Promise<void> {
   dropTarget(began);
   // Ungrouped in PowerPoint: the group (and the settings on it) went, its shapes did not, and inserting again would draw a second chart.
-  note(
+  noteOf(
     (await chartPiecesLeft(began))
       ? "That chart is no longer on the slide, but loose chart shapes are. If you ungrouped it, its settings went with the group, and grouping the shapes again does not bring them back: delete its shapes before you insert it again."
       : "That chart is no longer on the slide. If you undid the last update, select the chart on the slide and press Edit it. Otherwise insert it again.",
-    "err",
   );
 }
