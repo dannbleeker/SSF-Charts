@@ -93,7 +93,7 @@ describe("a clustered column's name and its colour", () => {
 
 describe("a combo line's numbers on a broken axis", () => {
   it("stay with their points, on the points' side of the cut", () => {
-    for (const other of [[], [44, 43, 97]]) {
+    for (const other of [[], [44, 120, 97]]) {
       const { nodes } = buildChart({
         kind: "combo",
         width: 480,
