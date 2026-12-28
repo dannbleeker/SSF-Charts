@@ -988,6 +988,10 @@ function extractErrorRows(cfg: ChartConfig): {
 /** Kinds whose multi-series data splits cleanly into per-series panels. */
 const MULTIPLES_KINDS: ChartKind[] = ["stacked", "clustered", "line", "area", "waterfall", "radar"];
 
+/** Whether the config asks for small multiples: with two data series or more, each is then drawn in a panel of its own, as series 0. */
+export const asksForPanels = (kind: ChartKind, multiples: unknown): boolean =>
+  !!multiples && MULTIPLES_KINDS.includes(kind);
+
 /** Shift a scene's nodes by (dx, dy) and prefix their names. */
 function translateNodes(nodes: SceneNode[], dx: number, dy: number, prefix: string): SceneNode[] {
   return nodes.map((node) => {
@@ -1074,7 +1078,7 @@ function onceEach(cfg: ChartConfig, rows: ChartConfig["data"]["series"]): ChartC
 /** The grid of a chart that is drawn as small multiples; null when the config doesn't call for it or it has no room. */
 function panelGrid(rawCfg: ChartConfig): PanelGrid | null {
   const multiples = rawCfg.multiples;
-  if (!multiples || !MULTIPLES_KINDS.includes(rawCfg.kind)) return null;
+  if (!multiples || !asksForPanels(rawCfg.kind, multiples)) return null;
   // Categories are sorted once, ranked across the full data, so every panel shares one x-axis (each panel sorting
   // itself would rank by its own single series).
   const cfg = sortCategories(rawCfg);

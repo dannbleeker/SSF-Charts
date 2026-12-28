@@ -275,6 +275,19 @@ describe("a write that ends when the pane holds another chart", () => {
     30000,
   );
 
+  it("sends the reader of a note about the chart that was left to that chart, not to Try again", async () => {
+    const deck = await two();
+    tickAutoUpdate();
+    hold.updateAnswer = () => {
+      throw new Error("InvalidParam passed to GetItem");
+    };
+    typeTitle("A edited");
+    await loadB(deck);
+    await until("the push of A to be said", () => /edited before/.test(noteText()));
+    expect(noteText()).toContain("Select it on the slide and press Edit it, then Update chart.");
+    expect(noteText()).not.toContain("Try again");
+  }, 30000);
+
   it("takes the note away when the same chart is pushed whole", async () => {
     const deck = await two();
     tickAutoUpdate();

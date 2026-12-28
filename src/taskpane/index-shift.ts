@@ -1,6 +1,6 @@
 import { finiteNumber } from "../core/authored-number";
 import { isRecord } from "../core/config-parts";
-import { carriedRowRoles } from "../core/chart";
+import { asksForPanels, carriedRowRoles } from "../core/chart";
 import type { ChartKind } from "../core/types";
 import { pointColumns } from "./sheet-model";
 import { EXPLODE_SEPARATORS, state, type AppState } from "./pane-state";
@@ -112,11 +112,12 @@ const NODE_NAMES: NodeName[] = [
   { re: /^(conversion-)(\d+)()$/, axes: ["category"], kinds: ["funnel"] },
   { re: /^(breakout-label-)(\d+)()$/, axes: ["category"] },
   { re: /^(period-)(\d+)()$/, axes: ["category"], kinds: ["line"] },
+  { re: /^(slope-(?:left|right)-)(\d+)()$/, axes: ["series"], kinds: ["line"] },
   { re: /^(bump-label-[lr]-)(\d+)()$/, axes: ["series"], kinds: ["line"] },
   // Counted by something that is neither a row nor a column (a group, a name's rank in the gutter, a combo's line, a
-  // flank header, a tick, a size-legend step): an edit to the grid renumbers none of them.
+  // flank header, a tick, a size-legend step, a place in a list: see `renumberListed`): an edit to the grid renumbers none of them.
   { re: /^(group-label-)(\d+)()$/, axes: [null], kinds: ["treemap", "sunburst"] },
-  { re: /^((?:series-label|combo-series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/, axes: [null] },
+  { re: /^((?:value-line-label|callout-text|band-label|series-label|combo-series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/, axes: [null] },
   { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["series"] },
 ];
 
@@ -211,6 +212,8 @@ function followPoints(s: AppState, from: boolean[], to: boolean[]): void {
 function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   const offsets = s.extras.labelOffsets;
   if (!isObj(offsets)) return;
+  // Every panel of small multiples draws one series, numbered 0: a row that comes or goes renumbers no label.
+  if (axis === "series" && asksForPanels(s.kind, s.extras.multiples)) return;
   const next: Record<string, unknown> = Object.create(null);
   // The live sheet is the one before the edit only when undo or redo moves the fields; the grid says it itself otherwise.
   let points: boolean[] | undefined = e.points;
@@ -233,6 +236,19 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
       name = nums.includes(null) ? null : nums.reduce<string>((acc, n, i) => acc + n + m[2 * i + 3], m[1]);
     }
     if (name !== null) next[name] = value;
+  }
+  s.extras.labelOffsets = next as never;
+}
+
+/** The nudges of a list's texts (`callout-text-N`, `band-label-N`), numbered by place in the list, after it lost some: `kept` holds the old places of those left. */
+function renumberListed(s: AppState, prefix: string, kept: number[]): void {
+  const offsets = s.extras.labelOffsets;
+  if (!isObj(offsets)) return;
+  const next: Record<string, unknown> = Object.create(null);
+  for (const [key, value] of Object.entries(offsets)) {
+    const listed = key.startsWith(prefix);
+    const place = listed ? kept.indexOf(Number(key.slice(prefix.length))) : 0;
+    if (place >= 0) next[listed ? prefix + place : key] = value;
   }
   s.extras.labelOffsets = next as never;
 }
@@ -265,19 +281,26 @@ function shiftCategoryFields(s: AppState, e: Edit) {
   shiftArrow(d, "cagr", "category", e);
   shiftArrow(d, "difference", "category", e);
   if (Array.isArray(d.callouts)) {
-    d.callouts = d.callouts.flatMap((c) => {
-      if (!isObj(c)) return [c];
-      const category = move(c.category, e);
-      return category === null ? [] : [{ ...c, category }];
+    const kept: number[] = [];
+    d.callouts = d.callouts.flatMap((c, i) => {
+      const category = isObj(c) ? move(c.category, e) : undefined;
+      if (category === null) return [];
+      kept.push(i);
+      return [isObj(c) ? { ...c, category: category as number } : c];
     });
+    renumberListed(s, "callout-text-", kept);
   }
   // Scatter and bubble bands are in value units, not category indices.
   if (Array.isArray(d.bands) && s.kind !== "scatter" && s.kind !== "bubble") {
-    d.bands = d.bands.flatMap((b) => {
-      if (!isObj(b) || b.axis !== "x") return [b];
-      const r = moveRange(b.from, b.to, e);
-      return r ? [{ ...b, from: r[0], to: r[1] }] : [];
+    const kept: number[] = [];
+    d.bands = d.bands.flatMap((b, i) => {
+      const along = isObj(b) && b.axis === "x";
+      const r = along ? moveRange(b.from, b.to, e) : null;
+      if (along && !r) return [];
+      kept.push(i);
+      return [r ? { ...b, from: r[0], to: r[1] } : b];
     });
+    renumberListed(s, "band-label-", kept);
   }
   if (typeof d.forecastFrom === "number" && Number.isInteger(d.forecastFrom)) {
     // The first forecast category being deleted hands the boundary to the next one.
