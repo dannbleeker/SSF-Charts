@@ -37,6 +37,20 @@ export function authoredDetailGroups(v: unknown): unknown[] | undefined {
   return list === v && kept.length === list.length && kept.every((g, i) => g === list[i]) ? list : kept;
 }
 
+/** The mode a value line is drawn in, however it is spelled: a line of any other spelling, or of none, is at its value. */
+export function valueLineMode(mode: unknown): "mean" | "value" {
+  return typeof mode === "string" && /^(mean|average)$/i.test(mode.trim()) ? "mean" : "value";
+}
+
+/** The axis a band is drawn over, however it is spelled: one that does not say it is over the categories is one of values. */
+export function bandAxis(axis: unknown): "x" | "y" {
+  return typeof axis === "string" && axis.trim().toLowerCase() === "x" ? "x" : "y";
+}
+
+/** The kinds whose bars a Pareto sorts. On another one `pareto` is not read. */
+export const isPareto = (cfg: Pick<ChartConfig, "kind" | "pareto">): boolean =>
+  !!cfg.pareto && (cfg.kind === "clustered" || cfg.kind === "combo");
+
 type Read = (v: unknown) => unknown;
 /** The category a number names, as `categoryAt` reads it; one past the end is left there. */
 const category: Read = (v) => {
@@ -58,14 +72,19 @@ function reread(part: unknown, fields: Record<string, Read>): unknown {
 
 /** A band over categories with its ends in order, as it is drawn. */
 function orderedBand(b: unknown): unknown {
-  if (!isRecord(b) || b.axis !== "x") return b;
-  const band = reread(b, { from: category, to: category }) as { from: number; to: number };
+  if (!isRecord(b) || bandAxis(b.axis) !== "x") return b;
+  const band = reread(b, { axis: bandAxis, from: category, to: category }) as { from: number; to: number };
   return band.from > band.to ? { ...band, from: band.to, to: band.from } : band;
 }
 
+/** A value line in the mode and at the value it is drawn. */
+const settledLine: Read = (v) =>
+  isRecord(v) ? { ...(reread(v, { value: series }) as object), mode: valueLineMode(v.mode) } : v;
+
 /**
- * A config whose every index into the categories and series is the number the engine reads there ("2", 1.6, a band from 3 to 1). The pane
- * takes a chart in through this: it moves the indices along with the sheet's rows and columns, and can move only a number.
+ * A config whose every index into the categories and series is the number the engine reads there ("2", 1.6, a band from 3 to 1), and
+ * whose value lines are in the mode the engine draws them. The pane takes a chart in through this: it moves the indices along with the
+ * sheet's rows and columns, can move only a number, and shows the value lines in its own boxes.
  */
 export function withReadIndices(cfg: ChartConfig): ChartConfig {
   const d = cfg.decorations as unknown;
@@ -78,6 +97,8 @@ export function withReadIndices(cfg: ChartConfig): ChartConfig {
     variance: (v) => reread(v, { actual: series, reference: series }),
     callouts: (v) => each(v, (c) => reread(c, { category, series })),
     bands: (v) => (valueBands ? v : each(v, orderedBand)),
+    valueLines: (v) => each(v, settledLine),
+    valueLine: settledLine,
     forecastFrom: category,
     fillBetween: (v) => (Array.isArray(v) ? authoredIndices(v) : v),
   });

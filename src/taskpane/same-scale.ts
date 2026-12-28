@@ -1,3 +1,4 @@
+import { isPareto } from "../core/authored-indices";
 import { valueExtent } from "../core/chart";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
@@ -146,7 +147,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
 
 /** Has the chart a value axis that Same scale does not set? Its lines or its data range decide it alone. */
 const keepsOwnScale = (cfg: ChartConfig): boolean =>
-  !!cfg.pareto ||
+  isPareto(cfg) ||
   (cfg.kind === "line" && !!cfg.decorations?.bump) ||
   ["combo", "radar", "violin", "candlestick"].includes(cfg.kind) ||
   !!(cfg.multiples && cfg.decorations?.sparkline);

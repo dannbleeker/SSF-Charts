@@ -632,8 +632,8 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const n = data.categories.length;
   const { groupNames, grouped, all, drawn, groupColors } = boxplotBoxes(cfg);
   const nG = groupNames.length;
-  // The medians are the numbers printed. That of whole observations need not be whole, and keeps its fraction as any number
-  // worked out from whole ones does, so it does not make the list one with a fraction in it.
+  // The medians are the numbers printed. That of whole observations need not be whole, and under ten it keeps its fraction as any
+  // number worked out from whole ones does, so it does not make the list one with a fraction in it.
   const medians = data.categories.map((_, c) => grouped.flatMap((boxes) => boxes[c]?.median ?? []));
   const whole = all.every(isWhole);
   const fmt = resolveFormat(whole ? all : [...all, ...medians.flat()], cfg.numberFormat);

@@ -104,9 +104,20 @@ describe("a dash after a number", () => {
 
   it("is a fall on a KPI tile where the datasheet reads a negative", () => {
     const down = (delta: string) => JSON.stringify(buildKpiTile({ value: "5", delta })).includes("(down)");
-    for (const delta of ["1'234-", "1’234.50-", "1 234-", "1 234,50-", "1.234,5 -", "3-"])
+    for (const delta of [
+      "1'234-",
+      "1’234.50-",
+      "1 234-",
+      "1 234,50-",
+      "1.234,5 -",
+      "3-",
+      "1.234- DKK",
+      "1 234-€",
+      "3- kr.",
+    ])
       expect(down(delta), delta).toBe(true);
-    for (const delta of ["12.-", "12.--", "2024 - 25", "3"]) expect(down(delta), delta).toBe(false);
+    for (const delta of ["12.-", "12.--", "12.- kr.", "3-pack", "2024 - 25", "3"])
+      expect(down(delta), delta).toBe(false);
   });
 
   it("costs nothing on a long text", () => {

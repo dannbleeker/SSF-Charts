@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import type { ChartConfig } from "../src/core/types";
 import { shiftIndexFields } from "../src/taskpane/index-shift";
-import { currentConfig, state, stateFromConfig } from "../src/taskpane/pane-state";
+import { currentConfig, state, stateFromConfig, valueLinesOf } from "../src/taskpane/pane-state";
 
 /**
  * The engine reads "2", 1.6 and a band from 3 to 1; the pane moved whole numbers only, so after a new column a callout stood on the
@@ -68,4 +68,25 @@ it("a difference arrow's value line written as text is the line the engine measu
     decorations: { valueLines: [{ value: 15 }, { value: 25 }], difference: { from: 1, to: 3, fromValueLine: "1" } },
   });
   expect(currentConfig().decorations?.difference).toMatchObject({ fromValueLine: 1 });
+});
+
+it.each(["x", "X", " x "])("a band over the categories spelled %j follows its columns", (axis) => {
+  load({ decorations: { bands: [{ axis, from: "3", to: 1 }] } });
+  shiftIndexFields({ kind: "category-insert", index: 0 });
+  expect(currentConfig().decorations?.bands).toEqual([{ axis: "x", from: 2, to: 4 }]);
+});
+
+it.each<[object, object]>([
+  [{ value: 25 }, { mode: "value", value: 25 }],
+  [
+    { mode: "Value", value: "25" },
+    { mode: "value", value: 25 },
+  ],
+  [{ mode: "Mean" }, { mode: "mean" }],
+  [{ mode: "average" }, { mode: "mean" }],
+])("the pane has a value line written %j as the engine draws it", (written, line) => {
+  load({ decorations: { valueLines: [written] } });
+  expect(valueLinesOf(state.decorations)).toEqual([line]);
+  load({ decorations: { valueLine: written } });
+  expect(valueLinesOf(state.decorations)).toEqual([line]);
 });

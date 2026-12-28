@@ -224,9 +224,9 @@ const DOWN = new RegExp(`^[${DOWN_MARKS}]`);
 const UP = new RegExp(`^[${UP_MARKS}]`);
 /** The mark (with the sign that makes it a picture), which the drawn arrow stands for. */
 const LEADING_MARK = new RegExp(`^\\s*[${UP_MARKS}${DOWN_MARKS}]\\ufe0f?\\s*`);
-/** An accountant's minus after the number: "3-", "1.234,5 -". The datasheet reads the one without a space so too. After a decimal mark it is a price's ("12.-"). */
+/** An accountant's minus after the number: "3-", "1.234,5 -", "3- DKK". The datasheet reads the one without a space so too. After a decimal mark it is a price's ("12.-"). */
 const TRAILING_MINUS = new RegExp(
-  `^${MONEY}[.,]?\\d(?:(?:[\\d.,]|${GROUP_GAP}(?=\\d{3})){0,30}\\d)?\\s?%?${DASH}$`,
+  `^${MONEY}[.,]?\\d(?:(?:[\\d.,]|${GROUP_GAP}(?=\\d{3})){0,30}\\d)?\\s?%?${DASH}\\s?${MONEY}$`,
   "u",
 );
 
