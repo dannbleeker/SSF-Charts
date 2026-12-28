@@ -56,6 +56,8 @@ async function chart(grouped: boolean) {
 
 async function updateNote(cfg: object, target: object): Promise<string> {
   const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
+  const { holdTarget } = await import("../src/taskpane/edit-target");
+  holdTarget(target as never);
   await updateChartOnSlide({ ...cfg, title: "A2" } as never, target as never, { width: 480, height: 300 });
   await sleep(10);
   return $("host-note").textContent ?? "";

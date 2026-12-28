@@ -72,6 +72,8 @@ async function update(copy: boolean, fail: boolean) {
   }
   let err: unknown;
   const before = live(slide);
+  const { holdTarget } = await import("../src/taskpane/edit-target");
+  holdTarget(target);
   await updateChartOnSlide(next, target, { width: 480, height: 300 }).catch((e: unknown) => (err = e));
   faults.refuseShapeIdLoads = 0;
   faults.refuseGroups = 0;

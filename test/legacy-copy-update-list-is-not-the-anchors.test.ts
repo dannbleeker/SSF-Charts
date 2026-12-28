@@ -103,6 +103,8 @@ async function run(kind: string, state: State) {
   next.title = "A2";
   const mark = TR.traceMark();
   TR.setTracing(true);
+  const { holdTarget } = await import("../src/taskpane/edit-target");
+  holdTarget(base.target);
   await U.updateChartOnSlide(next, base.target, { width: 480, height: 300 });
   const log = TR.traceLog(mark).entries;
   TR.setTracing(false);
@@ -148,10 +150,10 @@ const DELETED_BEFORE: Record<string, number> = {
   "sunburst/plain": 101,
   "sunburst/resized": 101,
   "violin/copyorig": 1,
-  "violin/moved": 79,
-  "violin/nudged": 79,
-  "violin/plain": 79,
-  "violin/resized": 79,
+  "violin/moved": 84,
+  "violin/nudged": 84,
+  "violin/plain": 84,
+  "violin/resized": 84,
 };
 
 describe("a legacy chart's list is read against its own anchor", () => {

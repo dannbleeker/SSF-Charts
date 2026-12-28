@@ -29,8 +29,7 @@ afterEach(() => {
 });
 
 const LOOSE = /loose chart shapes are\./;
-// The pane here holds no chart, so the note says which one it is about.
-const GONE = /^About the chart you edited before: That chart is no longer on the slide\. If you undid the last update/;
+const GONE = /^That chart is no longer on the slide\. If you undid the last update/;
 
 async function loose(title: string, R: typeof import("../src/render/powerpoint"), left: number) {
   const cfg = { ...JSON.parse(JSON.stringify(sampleConfig("clustered"))), title };
@@ -55,6 +54,8 @@ async function setup() {
 
 async function updateNote(cfg: object, target: object): Promise<string> {
   const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
+  const { holdTarget } = await import("../src/taskpane/edit-target");
+  holdTarget(target as never);
   await updateChartOnSlide({ ...cfg, title: "A2" } as never, target as never, { width: 480, height: 300 });
   await sleep(10);
   return $("host-note").textContent ?? "";

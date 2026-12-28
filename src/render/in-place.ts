@@ -31,7 +31,7 @@ import { boundedSync } from "./host-deadline";
 import { syncsOf } from "./host-run";
 import { groupMembersInOrder } from "./group-members";
 import { cornerAfterEdit, frameOrigin } from "./frame-origin";
-import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG, configTagValue } from "./chart-tags";
+import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG, configTagValue, isGroupShape } from "./chart-tags";
 import { nodeNameOf } from "./part-evidence";
 import { shapeIsPicture } from "./parts-list-kept";
 import { applyAltText, applyNodeInPlace } from "./shape-draw";
@@ -366,6 +366,8 @@ function measureWhole(tags: { config: string; scene?: string }, old: PowerPoint.
     return;
   }
   if (shapeIsPicture(old) !== true) {
+    // The anchor of an ungrouped chart is one of its shapes, and its box says nothing of the chart's.
+    if (!isGroupShape(old)) return;
     const scale = sceneFingerprint(prev) === tags.scene && groupScaleIfMembersSilent(prev, old, []);
     if (scale) Object.assign(seen, { prev, scale });
     return;

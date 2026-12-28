@@ -77,9 +77,11 @@ describe("a failed redraw says which of the old chart's shapes stay", () => {
   it("an ungrouped chart with no list: the redraw that finishes says how many of the old chart's other shapes stay", async () => {
     const { slides, target, next } = await ungroupedChartWithoutAList();
     const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
+    const { holdTarget } = await import("../src/taskpane/edit-target");
+    holdTarget(target);
     await updateChartOnSlide(next, target, { width: 480, height: 300 });
     await sleep(50);
-    expect($("host-note").textContent ?? "").toMatch(/23 other old shapes/);
+    expect($("host-note").textContent ?? "").toMatch(/25 other old shapes/);
     expect(slides[0].created.filter(live).length, "they are still on the slide").toBeGreaterThan(23);
   }, 60000);
 

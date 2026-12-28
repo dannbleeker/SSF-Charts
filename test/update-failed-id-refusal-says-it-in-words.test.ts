@@ -57,6 +57,8 @@ async function updateUnderRefusals(refusals: number): Promise<{ note: string; be
   const { createGuard } = await import("../src/taskpane/action-guard");
   const before = created.filter((x) => !x.deleted).length;
   faults.refuseShapeIdLoads = refusals;
+  const { holdTarget } = await import("../src/taskpane/edit-target");
+  holdTarget(charts[0].target);
   await createGuard(document.createElement("button"))(() =>
     updateChartOnSlide({ ...JSON.parse(charts[0].configJson), title: "A2" }, charts[0].target, {
       width: 480,
