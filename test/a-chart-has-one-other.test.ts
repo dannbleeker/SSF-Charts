@@ -142,3 +142,27 @@ it.each(["", "  ", null, 5, true])("the word for the rest given as %j", (other) 
   const word = typeof other === "string" || other === null ? "Other" : String(other);
   expect(buildChart(cfg).desc).toContain(`2 data series: A, ${word}`);
 });
+
+it("a plan of thousands of owners is grouped in one pass over its rows", () => {
+  // Each lane once went over every row again: 4096 owners took fourteen seconds, at every load and every Update.
+  let reads = 0;
+  const n = 1000;
+  const categories = Array.from({ length: n }, (_, i) => `Task ${i} | Owner ${i}`);
+  const values = categories.map((_, i) => i);
+  const split = String.prototype.split;
+  String.prototype.split = function (this: string, ...args: [string]) {
+    if (/^Task \d+ \| Owner/.test(this)) reads++;
+    return split.apply(this, args);
+  } as typeof split;
+  try {
+    const series = [
+      { name: "Start", values },
+      { name: "End", values: values.map((v) => v + 1) },
+    ];
+    buildChart({ ...size, kind: "gantt", gantt: { lanes: "owner" }, data: { categories, series } });
+  } finally {
+    String.prototype.split = split;
+  }
+  expect(reads).toBeGreaterThan(0);
+  expect(reads).toBeLessThan(20 * n);
+});

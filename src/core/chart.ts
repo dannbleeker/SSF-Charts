@@ -848,47 +848,40 @@ function applyGanttLanes(cfg: ChartConfig): ChartConfig {
   if (cfg.kind !== "gantt" || cfg.gantt?.lanes !== "owner") return cfg;
   const { data } = cfg;
   const part = (c: string, i: number) => (c.split("|")[i] ?? "").trim();
-  const ownerOf = (c: string) => part(c, 1);
-  const lanes: string[] = [];
-  for (const c of data.categories) {
-    const o = ownerOf(c);
-    if (o && !lanes.includes(o)) lanes.push(o);
-  }
-  if (!lanes.length) return cfg;
-  const rest = lanes.find((lane) => isRest(lane, cfg.labels));
-  if (rest !== undefined) {
-    lanes.splice(lanes.indexOf(rest), 1);
-    lanes.push(rest);
-  }
+  // The rows of each owner, first seen first. Unassigned rows keep their own order, after the lanes, under a header of their
+  // own: otherwise they would read as the last owner's work and sit inside that owner's summary bar. Named with the caller's
+  // word for "Other" (`labels.other`), as the engine stays language-agnostic; an owner of that name comes last, with them.
+  const lanes = new Map<string, number[]>();
+  const rest: number[] = [];
+  let restLane: string | undefined;
+  data.categories.forEach((c, i) => {
+    const owner = part(c, 1);
+    if (owner && !isRest(owner, cfg.labels)) {
+      const rows = lanes.get(owner);
+      if (rows) rows.push(i);
+      else lanes.set(owner, [i]);
+      return;
+    }
+    if (owner) restLane ??= owner;
+    rest.push(i);
+  });
+  if (!lanes.size && restLane === undefined) return cfg;
+  if (rest.length) lanes.set(restLane ?? restName(cfg.labels), rest);
 
   /** New row order: -1 marks a synthesized header. */
   const perm: number[] = [];
   const labels: string[] = [];
-  const push = (i: number) => {
-    const c = data.categories[i];
-    const act = part(c, 0).replace(/^>+\s*/, "");
-    const remark = part(c, 2);
-    // Drop the owner from the row — the lane header carries it now.
-    labels.push(remark ? `> ${act} |  | ${remark}` : `> ${act}`);
-    perm.push(i);
-  };
-  for (const lane of lanes) {
+  for (const [lane, rows] of lanes) {
     labels.push(lane);
     perm.push(-1);
-    data.categories.forEach((c, i) => {
-      if (ownerOf(c) === lane) push(i);
-    });
-  }
-  // Unassigned rows keep their own order, after the lanes, under a header of their own: otherwise they would read as
-  // the last owner's work and sit inside that owner's summary bar. Named with the caller's word for "Other"
-  // (`labels.other`), as the engine stays language-agnostic; an owner of that name comes last, and they join its rows.
-  const unowned = data.categories.flatMap((c, i) => (ownerOf(c) ? [] : [i]));
-  if (unowned.length) {
-    if (rest === undefined) {
-      labels.push(restName(cfg.labels));
-      perm.push(-1);
+    for (const i of rows) {
+      const c = data.categories[i];
+      const act = part(c, 0).replace(/^>+\s*/, "");
+      const remark = part(c, 2);
+      // Drop the owner from the row — the lane header carries it now.
+      labels.push(remark ? `> ${act} |  | ${remark}` : `> ${act}`);
+      perm.push(i);
     }
-    for (const i of unowned) push(i);
   }
 
   const oldToNew = new Map<number, number>();

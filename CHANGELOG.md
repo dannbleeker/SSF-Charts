@@ -9,12 +9,17 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 124. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 125. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 125, the Other bucket.** A series or category called "Other" keeps its colour and pattern when the rest goes into it, and a growth arrow on it measures the bucket, not the tallest column. Each stack of a clustered-stacked chart is folded by itself; the tail of one was counted in another's total. `labels.other` as a number no longer stops the chart. Test: `test/a-chart-has-one-other.test.ts`.
+- **Round 125, the grand total.** Where every column is equally tall, the grand total ran into the last column's own total, or stood over that column as if it were its. It has a line of its own over them there. Test: `test/grand-total-clears-last-total.test.ts`.
+- **Round 125, callouts and KPI tiles.** A bubble steps off an error bar or target tick it would hide. A KPI number in full-width, Arabic or Indic digits is drawn; the tile was blank. Tests: `test/a-callout-lies-over-the-whiskers.test.ts`, `test/a-kpi-number-is-never-cut.test.ts`.
+- **Round 125, imported charts in the pane.** The pane reads a category or series index as the engine does ("2", 1.6, a band from 3 to 1), so arrows, callouts and bands follow their column when one is added or removed. An arrow with `series: null` was deleted. Test: `test/pane-moves-indices-as-the-engine-reads-them.test.ts`.
+- **Round 125, security.** A Gantt with lanes and thousands of owners froze the pane for up to fourteen seconds; the rows are grouped in one pass.
 - **Round 124, one "Other" per chart.** The Other bucket, a pie's breakout and a plan's owner lanes each added their own "Other" beside one that was in the data already. The rest now goes into that series, slice or lane. Test: `test/a-chart-has-one-other.test.ts`.
 - **Round 124, callouts and KPI tiles.** A callout's bubble lies over the error bars and target ticks, which ran through its sentence. A long number on a KPI tile is drawn smaller, down to 5 pt, where it was cut to "DKK…" or left out. A Pareto's last "100%" and the grand total keep a space between them. Tests: `test/a-callout-lies-over-the-whiskers.test.ts`, `test/a-kpi-number-is-never-cut.test.ts`, `test/grand-total-clears-last-total.test.ts`.
 - **Round 124, Explode.** Explode refuses the same tags as Edit selected chart, in the same words. On a chart whose tag held a series without values it replaced the picture and then said "Failed: Cannot read properties of undefined". Test: `test/explode-refuses-what-edit-refuses.test.ts`.
