@@ -89,7 +89,7 @@ Rounds 53 to 128 and the refactor are on `main` (pull requests #729, #730, #733,
 - **Round 126:** 9 bugs and 12 nits, merged in #805. The most visible: a grouped box plot's mean line and arrows spoke of the first group alone.
 - **Round 127:** 6 bugs and 11 nits, merged in #806. The most visible: a chart inserted as a picture could leave the pane on "Working…" for ever.
 - **Round 128:** 3 bugs and 8 nits, merged in #807. The most visible: a callout on a line below zero pointed at the zero line.
-- **Round 129:** 9 bugs and 13 nits, on `claude/hunt-129`. The most visible: an element inserted while a chart was being drawn wrote to the slide at the same time.
+- **Round 129:** 9 bugs and 12 nits, on `claude/hunt-129`. The most visible: an element inserted while a chart was being drawn wrote to the slide at the same time.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open
