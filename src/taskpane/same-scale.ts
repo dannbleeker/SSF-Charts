@@ -24,7 +24,7 @@ import { collectRedrawFailures, namesList, unchangedSentences } from "./same-sca
 import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
 import { adoptKeptSize, dropTarget, followTarget, holdTarget } from "./edit-target";
 import { rescaleHeld } from "./history";
-import { t, tn, type StringKey } from "./i18n";
+import { inPaneLanguage, t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-box-values";
 import { sameChart, state } from "./pane-state";
 import { drawPreview } from "./preview";
@@ -392,7 +392,7 @@ async function chartsToRescale(
   if (atPress) return atPress;
   const picked = scan ? undefined : await listChartsInSelection();
   if (scan && !scanIsComplete(scan)) {
-    note(deckGapAdvice(scan), "err", { gap: scanGap(scan) });
+    note(deckGapAdvice(scan), "err", { gap: inPaneLanguage(scanGap(scan)) });
     return undefined;
   }
   if (picked?.overBudget) {

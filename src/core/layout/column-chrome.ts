@@ -24,6 +24,10 @@ import {
 } from "./frame";
 import { legendEntriesFor, legendRow } from "./column-legend";
 
+/** The height of the ink of a strip of axis labels: that of its tallest. */
+const stripHeight = (labels: string[], fs: number): number =>
+  fs * 1.21 + extraLinesHeight(Math.max(1, maxOf(labels.map(lineCount))), fs);
+
 /** Chrome for horizontal (bar) orientation: title, legend, left category labels, bottom axis. */
 export function horizontalChrome(
   cfg: ChartConfig,
@@ -94,13 +98,9 @@ export function horizontalChrome(
     // …and only where the strip is not inside the TITLE: sideways it hangs off the foot of the plot, and `fitPlot`
     // grows a squeezed plot up from that foot.
     // Nor past the foot of a chart too low for it, where the next panel's name stands.
-    const stripInk =
-      frame.y +
-      frame.h +
-      2 +
-      tickFs * 1.21 +
-      extraLinesHeight(Math.max(1, maxOf(scale.ticks.map((t) => lineCount(axisLabel(t))))), tickFs);
-    const stripClear = !printsOnTitle(cfg, style, frame.y + frame.h + 2) && stripInk <= cfg.height;
+    const foot = frame.y + frame.h + 2;
+    const stripClear =
+      !printsOnTitle(cfg, style, foot) && foot + stripHeight(scale.ticks.map(axisLabel), tickFs) <= cfg.height;
     for (const [ti, t] of tickFits && stripClear ? scale.ticks.entries() : []) {
       nodes.push({
         kind: "text",

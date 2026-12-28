@@ -330,6 +330,8 @@ async function settleListedParts<
     old: PowerPoint.Shape;
     parts: PowerPoint.Shape[];
     wasConfig: PowerPoint.Tag | undefined;
+    wasDraw: PowerPoint.Tag | undefined;
+    wasScene: PowerPoint.Tag | undefined;
   },
 >(
   withOld: E[],
@@ -357,7 +359,7 @@ async function settleListedParts<
       leave: leave.get(e),
       another: another.get(e),
     });
-    const { notMine, draggedHome } = judged;
+    const { notMine, draggedHome, strangers } = judged;
     // The anchor alone was dragged and its own binding says it is the original: only the parts the scene vouches for are its to delete.
     const apart = draggedHome ? new Set(draggedHome) : undefined;
     const notVouched = apart ? (e.it.target.partIds ?? []).filter((_, k) => !apart.has(k)) : [];
@@ -365,7 +367,9 @@ async function settleListedParts<
       ? new Set(e.it.target.partIds)
       : apart
         ? new Set([...(leave.get(e) ?? []), ...notVouched])
-        : leave.get(e);
+        : strangers
+          ? new Set([...(leave.get(e) ?? []), ...strangers])
+          : leave.get(e);
     const own = ownParts(base.parts, listedParts, e.it.target.partIds ?? [], { leave: leaveE, owned: owned.get(e) });
     // What the ask named, before any short listing or verdict cut it: the ids an update that kept shapes is judged by.
     const asked = {

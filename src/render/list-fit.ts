@@ -21,15 +21,21 @@
  * (`anchor-binding.ts`, `judgeList`) tells them apart: it was taken at an earlier proven touch of the original and names no copy.
  * With it, the update deletes the parts the scene vouches for one for one (`provenByPlace`) and leaves the rest.
  *
+ * A listed id can also be a STRANGER's: a paste into another deck gives a chart's shapes new ids, and the ids its list names may belong
+ * to shapes already there. `strangersIn` leaves out what the scene does not vouch for, see there.
+ *
  * Cost: one `buildStoredScene` under the scene budget, only for a chart no part of which carries an owner tag. A chart too big to
  * rebuild, or a config that will not parse, says nothing.
  */
-import type { SceneNode } from "../core/scene";
+import type { Scene, SceneNode } from "../core/scene";
+import { sceneFingerprint } from "../core/scene-diff";
 import type { ChartConfig } from "../core/types";
 import { appendTo, maxOf, minOf } from "../core/agg";
 import { trace } from "../core/trace";
 import { configTagValue } from "./chart-tags";
-import { isLive, loadedValue } from "./office-proxy-read";
+import { frameOriginAt, type Frame } from "./frame-origin";
+import { isLive, loadedValue, tagValue } from "./office-proxy-read";
+import type { EditTarget } from "./render-types";
 import { anchorIsBoundHere } from "./anchor-binding";
 import { buildStoredScene } from "./scene-limit";
 
@@ -156,10 +162,82 @@ function provenByPlace(
   return at;
 }
 
+/** How far from its place a part moved by hand is still known for the chart's. */
+const HAND_MOVED = 40;
+
+/** How far past its frame a part of a chart may stand: a label or an arrow head at the edge. */
+const FRAME_SLACK = 12;
+
+/**
+ * Whether a shape is where a chart of this scene, with its frame at `frame`, has a shape of that name. A rect or a text must have the
+ * size and the place of one of the scene's nodes of its name; any other shape (a line, a wedge) has no box the scene can tell, and
+ * must be inside the frame. `slack` is how far off its place it may be.
+ */
+function standsInScene(scene: Scene, frame: Frame, shape: PowerPoint.Shape, slack = FIT_TOLERANCE): boolean {
+  const [left, top] = [read(shape, "left"), read(shape, "top")];
+  const [w, h] = [read(shape, "width"), read(shape, "height")];
+  if (left === undefined || top === undefined || w === undefined) return false;
+  const name = loadedValue(() => shape.name);
+  const x = left - frame.left;
+  const y = top - frame.top;
+  const near = (a: number, b: number) => Math.abs(a - b) <= slack;
+  const nodes = scene.nodes.filter((n) => n.name === name);
+  if (!nodes.length || !nodes.every(boxed)) {
+    const into = (at: number, size: number) => at >= -FRAME_SLACK && at <= size + FRAME_SLACK;
+    return into(x, scene.width) && into(x + w, scene.width) && into(y, scene.height);
+  }
+  return nodes.filter(boxed).some((n) => {
+    const wide = n.kind === "rect" ? Math.max(0.2, n.w) : n.w;
+    const high = n.kind === "text" || (h !== undefined && Math.abs(h - Math.max(0.2, n.h)) <= SIZE_TOLERANCE);
+    return high && Math.abs(w - wide) <= SIZE_TOLERANCE && near(x, n.x) && near(y, n.y);
+  });
+}
+
+/**
+ * The listed parts with no owner tag that are not to be deleted, by position in the list.
+ *
+ * A chart whose anchor holds a draw nonce tags every part it draws, so a part without an owner is one whose tag the host refused, or
+ * a stranger on a reused id. Only one that stands where the chart draws it is the chart's.
+ * A chart with no nonce never had owners, and its parts may have been moved by hand: the list is refused only when the scene is the
+ * one on the slide (its fingerprint), the anchor has the scene's size (nobody resized the chart), and NOT ONE of the rects and texts
+ * has the size and is near the place the scene gives it.
+ */
+function strangersIn(
+  entry: ListedAnchor,
+  shapes: readonly (PowerPoint.Shape | undefined)[],
+  open: readonly number[],
+): number[] {
+  const nonce = loadedValue(() => entry.wasDraw?.isNullObject) === false;
+  const cfg = entry.wasConfig && configTagValue(entry.wasConfig);
+  const [left, top] = [read(entry.old, "left"), read(entry.old, "top")];
+  const drawn = entry.wasScene && tagValue(entry.wasScene);
+  if (!cfg || left === undefined || top === undefined || (!nonce && !drawn)) return nonce ? [...open] : [];
+  const scene = buildStoredScene(JSON.parse(cfg) as ChartConfig);
+  const n0 = scene.nodes[0];
+  const target = entry.it.target as EditTarget;
+  // With no origin on record the anchor says where the frame is, if it is a rect or a text.
+  const corner = !target.origin && n0 && boxed(n0) ? n0 : { x: 0, y: 0 };
+  const at = frameOriginAt(target, { left, top });
+  const frame = { left: at.left - corner.x, top: at.top - corner.y };
+  const off = open.filter((k) => !standsInScene(scene, frame, shapes[k]!, nonce ? FIT_TOLERANCE : HAND_MOVED));
+  if (nonce) return off;
+  const w = read(entry.old, "width");
+  const whole = !!n0 && boxed(n0) && w !== undefined && Math.abs(w - n0.w) <= SIZE_TOLERANCE;
+  if (!whole || sceneFingerprint(scene) !== drawn) return [];
+  const names = new Set(scene.nodes.filter(boxed).map((n) => n.name));
+  const isBox = (k: number) => names.has(loadedValue(() => shapes[k]!.name) as string);
+  const boxes = open.filter(isBox);
+  return boxes.length >= MIN_SAMPLES && boxes.every((k) => off.includes(k)) ? [...open] : [];
+}
+
 /** What the update already knows of one entry's parts list: the anchor, and its old config tag, as the resolve sync loaded them. */
 interface ListedAnchor {
   old: PowerPoint.Shape;
   wasConfig: PowerPoint.Tag | undefined;
+  /** The anchor's draw nonce, asked for by key or by value. */
+  wasDraw?: PowerPoint.Tag | undefined;
+  /** The fingerprint of the scene on the slide; its text may not have been asked for. */
+  wasScene?: PowerPoint.Tag | undefined;
   it: { target: { partIds?: string[] } };
 }
 
@@ -211,6 +289,35 @@ export interface ListJudgment {
    * size and shift prove them this chart's. Only those are this chart's to delete; the rest of the list stays.
    */
   draggedHome?: number[];
+  /** Listed ids whose shapes have no owner tag and are not proven this chart's (`strangersIn`): left on the slide. */
+  strangers?: Set<string>;
+}
+
+/** The ids `strangersIn` finds, of the parts nothing has ruled in or out yet. Never throws: a chart that cannot be rebuilt says nothing. */
+function strangerIds(
+  entry: ListedAnchor,
+  parts: readonly PowerPoint.Shape[],
+  listed: readonly (PowerPoint.Shape | undefined)[],
+  verdict: { foreign: boolean; owned?: ReadonlySet<string>; leave?: ReadonlySet<string> },
+): Set<string> | undefined {
+  const ids = entry.it.target.partIds ?? [];
+  if (verdict.foreign || !isLive(entry.old)) return undefined;
+  const shapes = parts.map((p, k) => (isLive(p) ? p : listed[k]));
+  const open = ids
+    .map((_, k) => k)
+    .filter((k) => shapes[k] && !verdict.owned?.has(ids[k]) && !verdict.leave?.has(ids[k]));
+  if (!open.length) return undefined;
+  try {
+    const found = strangersIn(entry, shapes, open);
+    if (!found.length) return undefined;
+    trace("update", "listed shapes with no owner do not stand where this chart drew its parts: left alone", {
+      strangers: found.length,
+      listed: ids.length,
+    });
+    return new Set(found.map((k) => ids[k]));
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -232,7 +339,7 @@ export async function judgeList(
   },
 ): Promise<ListJudgment> {
   const fit = listFitProof(entry, parts, listed, verdict);
-  if (!fit.off) return { notMine: false };
+  if (!fit.off) return { notMine: false, strangers: strangerIds(entry, parts, listed, verdict) };
   const t = entry.it.target as { slideId?: string; shapeId?: string; nonce?: string; partIds?: string[] };
   const named = !verdict.another?.size && !!t.slideId && !!t.shapeId;
   if (named && (await anchorIsBoundHere({ slideId: t.slideId!, shapeId: t.shapeId!, nonce: t.nonce }))) {

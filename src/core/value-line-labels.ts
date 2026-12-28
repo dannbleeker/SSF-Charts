@@ -46,6 +46,12 @@ function homeOf(label: TextNode, line: LineNode | undefined): number | undefined
   return home - label.y > label.fontSize ? home : undefined;
 }
 
+/** The height of a level axis line. */
+function axisAt(nodes: SceneNode[]): number | undefined {
+  const base = nodes.find((n) => n.name === "baseline");
+  return base?.kind === "line" && base.y1 === base.y2 ? base.y1 : undefined;
+}
+
 /**
  * Where a number beside its line keeps off the two lines of a cut axis: where it is, else over or under its line, else in the
  * middle of the cut, over it or under it. The cut runs the whole way across, so no place along the line would do, and so does the axis under it (`axis`),
@@ -98,7 +104,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
   for (const n of nodes) if (n.kind === "line" && /^value-line-\d+$/.test(n.name ?? "")) lines.set(n.name!, n);
   // The value lines themselves are not what hides a number: it stands on them by design. Nor is the cut of the axis, which
   // `offCut` answers for: it is the background, and a plate over it would wipe out a piece of its lines.
-  const marks = dataMarks(nodes.filter((n) => !lines.has(n.name ?? "") && !/^axis-break/.test(n.name ?? "")));
+  const marks = dataMarks(nodes.filter((n) => !/^(?:value-line-\d+$|axis-break)/.test(n.name ?? "")));
   const covering = new BoxHash<Mark>(gridCellRobust(marks.map((m) => m.box)));
   for (const m of marks) covering.insert(m.box, m);
   const own = new Set<SceneNode>(labels);
@@ -122,8 +128,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     );
   };
   const cut = cutOf(nodes);
-  const base = nodes.find((n) => n.name === "baseline");
-  const axis = base?.kind === "line" && base.y1 === base.y2 ? base.y1 : undefined;
+  const axis = axisAt(nodes);
   const totals = texts.filter((t) => /^total-\d+$/.test(t.name ?? ""));
   const most = placesFor(labels.length);
   const plated: { label: TextNode; plate: RectNode }[] = [];

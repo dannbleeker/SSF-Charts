@@ -5,9 +5,11 @@
  * chart whose settings PowerPoint answered for, which need not be the one the person selected first, or meant. The pane
  * says "select one chart" and changes nothing.
  */
+import { say } from "./said";
+
 export class SeveralChartsSelected extends Error {
   constructor(readonly charts: number) {
-    super(`${charts} charts are selected, and this works on one. Select one chart and try again.`);
+    super(say("{n} charts are selected, and this works on one. Select one chart and try again.", { n: charts }));
     this.name = "SeveralChartsSelected";
   }
 }

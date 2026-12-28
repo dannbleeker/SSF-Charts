@@ -2,6 +2,7 @@
  * Slides of the open deck: listing, counting, adding with retries, and deleting them.
  */
 import { isLive, loadedItems, loadedValue, queueNullCheck } from "./office-proxy-read";
+import { say } from "./said";
 import { trace } from "../core/trace";
 import { ppRun } from "./host-run";
 import { boundedSync, isTimeout, withTimeoutOrVerify } from "./host-deadline";
@@ -328,8 +329,9 @@ async function addWithoutOptions(
   hadOptions: boolean,
   progress: { committed: boolean } | undefined,
 ): Promise<void> {
-  const said =
-    "PowerPoint refused to add a slide to this deck. Check the deck for slides that were added, then try again.";
+  const said = say(
+    "PowerPoint refused to add a slide to this deck. Check the deck for slides that were added, then try again.",
+  );
   trace("host", "slides.add was refused for its options", { hadOptions, error: errorText(refused) });
   if (!hadOptions) throw new Error(said);
   try {

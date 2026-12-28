@@ -43,10 +43,12 @@
  *    `title` and `aria-label` attributes are never translated (`translateTree`
  *    handles element text and input placeholders only); and the sentence
  *    `core/insert-cost.ts` writes for the slow-insert offer is English.
+ *  - The name of the step in "PowerPoint did not respond while {what}": it is the log's.
  *  - The Testing panel (`harness-ui.ts`) and the in-host battery (`selftest.ts`):
  *    developer tools, in English by design and outside the test above.
  */
 import { errorText, NO_ERROR_DETAIL } from "../render/office-error-text";
+import { eachSaid } from "../render/said";
 import { SCENE_TOO_LARGE } from "../render/scene-limit";
 import { pushAll } from "../core/agg";
 
@@ -861,6 +863,65 @@ export const EN = {
 
   // Engine-injected chart label (threaded into the pure core via ChartConfig.labels.other).
   Other: "Other",
+
+  // Sentences of the render layer (`src/render/said.ts`): errors, and what a deck scan missed.
+  "PowerPoint would not say how many slides the deck has": "PowerPoint would not say how many slides the deck has",
+  "{unread} of 1 slide would not answer": "{unread} of 1 slide would not answer",
+  "{unread} of {n} slides would not answer": "{unread} of {n} slides would not answer",
+  "1 slide answered with fewer shapes than it holds": "1 slide answered with fewer shapes than it holds",
+  "{n} slides answered with fewer shapes than they hold": "{n} slides answered with fewer shapes than they hold",
+  "1 shape would not say whether it is a chart": "1 shape would not say whether it is a chart",
+  "{n} shapes would not say whether they are charts": "{n} shapes would not say whether they are charts",
+  'slide {slide} "{title}"': 'slide {slide} "{title}"',
+  "slide {slide}": "slide {slide}",
+  "and {more} more": "and {more} more",
+  "1 chart sits inside a group you made ({where}), which a deck-wide read cannot reach — ungroup it first":
+    "1 chart sits inside a group you made ({where}), which a deck-wide read cannot reach — ungroup it first",
+  "{n} charts sit inside a group you made ({where}), which a deck-wide read cannot reach — ungroup them first":
+    "{n} charts sit inside a group you made ({where}), which a deck-wide read cannot reach — ungroup them first",
+  "1 chart is too large to read with the others (a deck-wide read keeps at most {mb} MiB of chart settings and part lists), so it was left out":
+    "1 chart is too large to read with the others (a deck-wide read keeps at most {mb} MiB of chart settings and part lists), so it was left out",
+  "{n} charts are too large to read with the others (a deck-wide read keeps at most {mb} MiB of chart settings and part lists), so they were left out":
+    "{n} charts are too large to read with the others (a deck-wide read keeps at most {mb} MiB of chart settings and part lists), so they were left out",
+  "PowerPoint refused to add a slide to this deck. Check the deck for slides that were added, then try again.":
+    "PowerPoint refused to add a slide to this deck. Check the deck for slides that were added, then try again.",
+  "PowerPoint did not add a slide for this chart — the host dropped the add and every retry.":
+    "PowerPoint did not add a slide for this chart — the host dropped the add and every retry.",
+  "PowerPoint did not respond while {what} ({seconds}s)": "PowerPoint did not respond while {what} ({seconds}s)",
+  "PowerPoint's slide list changed while the agenda slides were being added (another editor?), so they could not be told apart from the slides that appeared; none was drawn on.":
+    "PowerPoint's slide list changed while the agenda slides were being added (another editor?), so they could not be told apart from the slides that appeared; none was drawn on.",
+  "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.":
+    "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.",
+  "PowerPoint added {added} of {n} agenda slides — the host dropped the rest and every retry.":
+    "PowerPoint added {added} of {n} agenda slides — the host dropped the rest and every retry.",
+  "1 slide was already added to the deck and may still be there: check the deck.":
+    "1 slide was already added to the deck and may still be there: check the deck.",
+  "{n} slides were already added to the deck and may still be there: check the deck.":
+    "{n} slides were already added to the deck and may still be there: check the deck.",
+  "Up to 1 agenda slide was already added to the deck and could not be told apart from the user's own, so it was left in place.":
+    "Up to 1 agenda slide was already added to the deck and could not be told apart from the user's own, so it was left in place.",
+  "Up to {n} agenda slides were already added to the deck and could not be told apart from the user's own, so they were left in place.":
+    "Up to {n} agenda slides were already added to the deck and could not be told apart from the user's own, so they were left in place.",
+  "No shape from the failed draw remains on the slide.": "No shape from the failed draw remains on the slide.",
+  "The partly drawn chart remains on the slide ({left} of its shapes could not be removed).":
+    "The partly drawn chart remains on the slide ({left} of its shapes could not be removed).",
+  "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).":
+    "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
+  "Part of SSF Charts ({what}) could not be loaded — either the connection dropped or SSF Charts was updated since this pane was opened. Close the pane and open it again — your slides are untouched.":
+    "Part of SSF Charts ({what}) could not be loaded — either the connection dropped or SSF Charts was updated since this pane was opened. Close the pane and open it again — your slides are untouched.",
+  "Could not read the selected chart's settings: PowerPoint would not give the tags of a selected shape. Try again.":
+    "Could not read the selected chart's settings: PowerPoint would not give the tags of a selected shape. Try again.",
+  "Could not read the selected chart's settings: PowerPoint did not answer for 1 selected shape. Try again.":
+    "Could not read the selected chart's settings: PowerPoint did not answer for 1 selected shape. Try again.",
+  "Could not read the selected chart's settings: PowerPoint did not answer for {n} selected shapes. Try again.":
+    "Could not read the selected chart's settings: PowerPoint did not answer for {n} selected shapes. Try again.",
+  "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Fix the shape's tags and try again.":
+    "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Fix the shape's tags and try again.",
+  "{n} charts are selected, and this works on one. Select one chart and try again.":
+    "{n} charts are selected, and this works on one. Select one chart and try again.",
+  "PowerPoint did not keep {missing} of the chart's shapes": "PowerPoint did not keep {missing} of the chart's shapes",
+  "PowerPoint did not keep the new chart's group": "PowerPoint did not keep the new chart's group",
+  "PowerPoint did not keep the new chart's settings": "PowerPoint did not keep the new chart's settings",
 } as const;
 
 /** Every translatable key. A language dictionary must cover all of these. */
@@ -1003,10 +1064,15 @@ export function tn(count: number, one: StringKey, many: StringKey, params?: Reco
   return t(pluralKey(count, one, many), params);
 }
 
+/** A text the render layer wrote (`scanGap`, an error's message) with its own sentences in the pane's language. */
+export function inPaneLanguage(text: string): string {
+  return activeDict ? eachSaid(text, t) : text;
+}
+
 /**
- * `errorText` for a message the person reads: the same line, with the one sentence
- * the render layer can only write in English (`NO_ERROR_DETAIL`) put through the
- * catalogue. Only that exact part is translated; a host's own words pass through, and its `at=`, `code=` and `debugInfo=` parts are left out (see below).
+ * `errorText` for a message the person reads: the same line, with the sentences
+ * the render layer can only write in English (`inPaneLanguage`, `NO_ERROR_DETAIL`) put through the
+ * catalogue. Only those are translated; a host's own words pass through, and its `at=`, `code=` and `debugInfo=` parts are left out (see below).
  */
 export function errorLine(err: unknown): string {
   return (
@@ -1016,7 +1082,7 @@ export function errorLine(err: unknown): string {
       // carry the chart's own text) for the trace and the round log, which read them. A person is shown the message and the sentences
       // the pane added after it; the technical text is in the trace of the same failure ("action failed").
       .filter((part) => !/^(at|code|debugInfo|stack)=/.test(part))
-      .map((part) => (part === NO_ERROR_DETAIL || part === SCENE_TOO_LARGE ? t(part) : part))
+      .map((part) => (part === NO_ERROR_DETAIL || part === SCENE_TOO_LARGE ? t(part) : inPaneLanguage(part)))
       .join(" | ")
   );
 }

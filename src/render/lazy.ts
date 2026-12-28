@@ -13,6 +13,7 @@
  * sentence names BOTH causes. The advice is right for both: the browser keeps a failed module fetch for the life of the
  * page, so only a fresh pane can load it.
  */
+import { say } from "./said";
 
 /** Thrown in place of the browser's own message when a chunk would not load. */
 export class StaleBuildError extends Error {
@@ -21,8 +22,10 @@ export class StaleBuildError extends Error {
     readonly cause?: unknown,
   ) {
     super(
-      `Part of SSF Charts (${what}) could not be loaded — either the connection dropped or ` +
-        `SSF Charts was updated since this pane was opened. Close the pane and open it again — your slides are untouched.`,
+      say(
+        "Part of SSF Charts ({what}) could not be loaded — either the connection dropped or SSF Charts was updated since this pane was opened. Close the pane and open it again — your slides are untouched.",
+        { what },
+      ),
     );
     this.name = "StaleBuildError";
   }

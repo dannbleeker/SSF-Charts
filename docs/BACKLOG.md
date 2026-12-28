@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-28, 21 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-28, 20 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -66,7 +66,6 @@ numbers.
     41  the live harness: measurements nobody has finished
     42  a content-security policy for the pages (after launch)
     43  the Office.js address (owner)
-    45  sentences the renderer builds in English, outside the catalogue
     48  combos and Same scale
 
 ### For the owner
@@ -140,8 +139,8 @@ Each shape carries the engine's name since round 129, so what is left is to stam
 - One this build never touched has no binding. If only its anchor was dragged, it reads as a copy: it is redrawn and its old shapes stay,
   with a note.
 - PowerPoint hands out shape ids again after a reopen. A listed part is not bound, so a stranger with a reused id and the same engine name
-  can be taken for a part. Only `list-fit.ts` guards that, and a wedge or a line has no size to compare. A chart pasted into another deck can meet the same (round 63, on
-  the fake host: 4 of 36 runs with colliding ids and engine names).
+  can be taken for a part. `strangersIn` (`list-fit.ts`) refuses a list none of whose rects and texts have the size the chart gives them near its place, if
+  the chart carries the fingerprint of its scene. What is left: a chart without one, and a list that names shapes of both charts.
 - A copy pasted to the same place on another slide is not told apart.
 - `withTrueAnchor` does not mend a chart whose by-id read was refused, or a deck chart of one shape. Both move by their ink offset on the
   first edit. Tests pin both, so a change shows.
@@ -163,9 +162,6 @@ correctness.
 
 **40. Crowded slides.** A chart on a new slide goes in as a file, in under a second. On a slide with content it is drawn shape by shape, and every
 shape already there makes the next batch slower. The pane offers the chart a slide of its own instead. The cost itself is not removed.
-
-**45. English built outside the catalogue.** `scanGap` in `src/render/deck-scan.ts`, and the error texts of `src/render`, reach a pane note as
-finished English. It matters only when the pane gets a second language, and is best done then, all at once.
 
 **48. Combos in Same scale.** Combo, Pareto, bump, radar, violin and candlestick charts, and tables of sparklines, take no part: the run sets the axis of the kinds whose range it can
 work out from the columns alone, and says how many it left. Recommended, if someone asks for it: combos whose lines share the columns' axis first.
