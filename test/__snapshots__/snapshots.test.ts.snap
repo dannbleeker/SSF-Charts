@@ -503,7 +503,7 @@ exports[`SVG snapshots > sample funnel 1`] = `
 exports[`SVG snapshots > sample gantt 1`] = `
 "<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300" font-family="Segoe UI, Arial, sans-serif" role="img">
 <title>Programme plan (weeks)</title>
-<desc>Gantt chart. 3 data series: Start, End, Milestone. 5 categories: Scoping, Design, Build, Test and 1 more.</desc>
+<desc>Gantt chart. 5 categories: Scoping, Design, Build, Test and 1 more.</desc>
 <text x="0" y="12" font-size="12" fill="#0b0b0b" text-anchor="start" font-weight="600" data-name="title">Programme plan (weeks)</text>
 <line x1="47.8" y1="38" x2="47.8" y2="294" stroke="#e1e0d9" stroke-width="0.75" data-name="gridline"/>
 <text x="47.8" y="33.24" font-size="9" fill="#52514e" text-anchor="middle" data-name="timeline">0</text>
