@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 141. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 142. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -26,7 +26,8 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 142, a calendar that begins with a whole month** names it, and says its years (from round 141, never released). Test: `test/heatmap-dense-cells-and-month-labels.test.ts`.
 - **Round 142, a narrow Mekko column** keeps its name where the share finds no room beside it (from round 141, never released). Test: `test/name-value-labels-cut-the-name-not-the-value.test.ts`.
 - **Round 142, a moved callout label in small multiples** follows its callout when a column goes and the callout is on every panel (from round 141, never released). Test: `test/a-nudged-list-label-keeps-its-place.test.ts`.
-- **Round 142, small things.** "Save style to deck" saves the style of the moment you pressed it. An agenda's `highlight` may be written as text.
+- **Round 142, a chart whose update stopped part-way** stays where it is at the next one. The stopped update had moved the chart's corner, and the next read that as you having dragged it, up to 80 points. Test: `test/a-chart-left-part-way-stays-where-it-is.test.ts`.
+- **Round 142, small things.** "Save style to deck" saves the style of the moment you pressed it. An element's insert lets go of a selected shape first, as a chart's does: PowerPoint on the web can delete it. An agenda's `highlight` may be written as text.
 - **Round 141, options written by hand** (JSON) are read however they are spelled, "Tukey" as "tukey" and `"false"` as off, and a word no option knows leaves the default. Each chart type compared the word itself, and a misspelled one could draw another chart. Test: `test/an-option-word-is-read-the-same-everywhere.test.ts`.
 - **Round 141, an update that stopped half-way** no longer shrinks the chart at the next one. Bars that had already got their new length were taken for a chart you had made smaller. Test: `test/half-written-in-place-update-is-read-back.test.ts`.
 - **Round 141, a line's number beside the cut of an axis** is moved before it is lost or cut through (from round 140, never released). Test: `test/a-name-and-its-colour-stay-together.test.ts`.

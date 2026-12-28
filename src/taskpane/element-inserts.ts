@@ -4,6 +4,7 @@ import type { Scene } from "../core/scene";
 import {
   insertAgendaSlides,
   insertSceneIntoSlide,
+  readInsertSelection,
   slideSize,
   takePictureRefused,
   takeUnnamedInsertLeft,
@@ -191,7 +192,7 @@ export function wireElementInserts(guard: Guard): void {
         const top = startOnSlide(at.top, built.height, slide.height);
         const left = startOnSlide(at.left, built.width, slide.width);
         // As the chart inserts do (`planInsert`): the host deletes or refuses over a shape that is still selected.
-        await deselectShapes();
+        if (!(await readInsertSelection()).empty) await deselectShapes();
         const inserted = await insertSceneIntoSlide(
           built,
           { left, top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },
