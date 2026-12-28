@@ -17,7 +17,7 @@ import {
 } from "../src/render/powerpoint";
 import { settleTiming } from "../src/render/draw-first";
 import { _setBatchTimeoutForTest } from "../src/render/host-timing";
-import { groupBoxFollowsMembers, liveGroups, liveShapes } from "./helpers/group-resize";
+import { groupBoxFollowsMembers, liveGroups, liveShapes, userResizes } from "./helpers/group-resize";
 import { faults, installHost, makeSlide, type FakeSlide } from "./helpers/office-host";
 
 const pauses = { ...settleTiming };
@@ -106,14 +106,58 @@ describe("a chart an update left part-way stays where it is", () => {
         }
       }, 60_000);
 
-  it("and one the person dragged since stays where they put it", async () => {
-    const { from, to } = configs("stacked", triple);
+  /** Edits that move most of the shapes by one distance, as a drag does. */
+  const larger: Edit = (v) => [(v[0] ?? 0) * 2.5 + 3, ...v.slice(1)];
+  const MOVED: { kind: ChartConfig["kind"]; loose: boolean; to: (from: ChartConfig) => ChartConfig }[] = [
+    { kind: "stacked", loose: false, to: () => configs("stacked", triple).to },
+    { kind: "mekko", loose: false, to: () => configs("mekko", larger).to },
+    { kind: "mekko", loose: true, to: () => configs("mekko", triple).to },
+    { kind: "area", loose: false, to: () => configs("area", (v) => v.map((x) => (x ?? 0) * 1000)).to },
+    { kind: "clustered", loose: false, to: (from) => ({ ...from, style: { ...from.style, fontSize: 14 } }) },
+  ];
+  for (const { kind, loose, to: edited } of MOVED)
+    for (const nth of [1, 2, 4, 5, 8])
+      it(`${kind}${loose ? ", loose" : ""}, stopped at write ${nth}: where it was, or where it was dragged since`, async () => {
+        const { from } = configs(kind, triple);
+        const to = edited(from);
+        for (const by of [0, 40]) {
+          const slide = await drawn(from, loose);
+          await stopped(slide, to, nth);
+          for (const s of liveShapes(slide)) {
+            s.left += by;
+            s.top += by;
+          }
+          expect(await next(to)).toBeUndefined();
+          expect(places(slide, by), `dragged ${by}`).toEqual(places(await drawn(to, loose)));
+        }
+      }, 60_000);
+
+  it.each(["heatmap", "tilemap"] as const)(
+    "%s, resized since: from the corner it had",
+    async (kind) => {
+      const { from, to } = configs(kind, triple);
+      const slide = await drawn(from, false);
+      await stopped(slide, to, 1);
+      for (const g of liveGroups(slide)) userResizes(g, 1.25, 1.25);
+      expect(await next(to)).toBeUndefined();
+      const corner = (s: FakeSlide) => [
+        Math.round(Math.min(...liveShapes(s).map((x) => x.left))),
+        Math.round(Math.min(...liveShapes(s).map((x) => x.top))),
+      ];
+      expect(corner(slide)).toEqual(corner(await drawn(to, false)));
+    },
+    60_000,
+  );
+
+  it("and a drag before the stopped write is kept, with no shape that stands", async () => {
+    const { from } = configs("clustered", triple);
+    const to: ChartConfig = { ...from, style: { ...from.style, fontSize: 14 } };
     const slide = await drawn(from, false);
-    await stopped(slide, to, 1);
     for (const s of liveShapes(slide)) {
       s.left += 40;
       s.top += 40;
     }
+    await stopped(slide, to, 3);
     expect(await next(to)).toBeUndefined();
     expect(places(slide, 40)).toEqual(places(await drawn(to, false)));
   }, 60_000);

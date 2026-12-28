@@ -25,6 +25,7 @@ import { sceneFingerprint } from "../core/scene-diff";
 import { trace } from "../core/trace";
 import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG } from "./chart-tags";
 import { pauseMs } from "./draw-first";
+import { spotOf } from "./begun-frame";
 import { cornerAfterEdit } from "./frame-origin";
 import {
   changesUnseen,
@@ -190,6 +191,9 @@ async function writeNodes(
     const chart = await reread(context);
     if (!chart) throw new Error("the chart's shapes could not be found to write them");
     const scene = to === "new" ? w.it.scene : w.prev;
+    // The shape the mark names goes back with the first of them (it is the first of the plan), and the mark says so in the same sync.
+    if (to === "old" && w.spot && w.was.scene && positions[0] === 0)
+      chart.old.tags.add(CHART_SCENE_TAG, begunTag(w.was.scene, spotOf(w.prev, w.spot.k)));
     for (let i = 0; i < positions.length; i += REPAIR_WRITES_PER_SYNC) {
       for (const k of positions.slice(i, i + REPAIR_WRITES_PER_SYNC)) {
         const n = w.plan.changed[k];
@@ -209,7 +213,7 @@ async function writeTags(w: WriteStarted, reread: Reread, to: "new" | "old", bud
   const config = to === "new" ? w.it.opts?.tagData : w.was.config;
   const drawn = sceneFingerprint(w.it.scene);
   // The mark stays on a chart whose corner is still to be recorded: `finished` takes it away with the origin tag.
-  const scene = to === "old" ? w.was.scene : w.marksCorner ? begunTag(drawn) : drawn;
+  const scene = to === "old" ? w.was.scene : w.marksCorner ? begunTag(drawn, w.spot) : drawn;
   if (config === undefined || scene === undefined)
     throw new Error("the chart's tags are not known, so they cannot be written");
   await ppRun(async (context) => {

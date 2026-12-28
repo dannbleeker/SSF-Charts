@@ -27,6 +27,7 @@ import {
   type SeenOnTheSlide,
   type WriteStarted,
 } from "./shape-evidence";
+import { spotOf, withSpotFirst } from "./begun-frame";
 import { boundedSync } from "./host-deadline";
 import { syncsOf } from "./host-run";
 import { groupMembersInOrder } from "./group-members";
@@ -189,7 +190,7 @@ async function writeInPlace(
   const drawn = sceneFingerprint(it.scene);
   const queueTags = () => {
     old.tags.add(CHART_TAG, tagData);
-    old.tags.add(CHART_SCENE_TAG, w.marksCorner ? begunTag(drawn) : drawn);
+    old.tags.add(CHART_SCENE_TAG, w.marksCorner ? begunTag(drawn, w.spot) : drawn);
     applyAltText(old, opts);
   };
   // Small first, then what the last sync measured decides (`batch-pace.ts`), never over `IN_PLACE_WRITES_PER_SYNC`. A write is a
@@ -198,8 +199,10 @@ async function writeInPlace(
   let chunk = startBatchSize(paceKey, IN_PLACE_WRITES_PER_SYNC);
   // Marked with the first shapes, unless they and the tags are one sync: a write that ends part-way may leave nobody who knows of it, and
   // the next update then rewrites every shape (`planInPlaceWrite`).
-  if (w.was.scene && !(tagsRideLast && chunk >= plan.changed.length))
-    old.tags.add(CHART_SCENE_TAG, begunTag(w.was.scene));
+  if (w.was.scene && !(tagsRideLast && chunk >= plan.changed.length)) {
+    old.tags.add(CHART_SCENE_TAG, begunTag(w.was.scene, w.spot));
+    markFrame(w, old);
+  }
   for (let i = 0; i < plan.changed.length;) {
     const upTo = Math.min(i + chunk, plan.changed.length);
     for (let k = i; k < upTo; k++)
@@ -234,6 +237,18 @@ async function writeInPlace(
     if (moved) landed = moved;
   }
   return landed;
+}
+
+/**
+ * The frame a write draws at, on record with its mark where it is not the one there: a chart that is resized after a write stopped on it
+ * has nothing else to go by (`withStandingFrame`).
+ */
+function markFrame(w: WriteStarted, old: PowerPoint.Shape): void {
+  const o = w.it.target.origin;
+  const [left, top] = [loadedValue(() => old.left), loadedValue(() => old.top)];
+  if (!o || !w.cornerMayMove || left === undefined || top === undefined) return;
+  if (w.healing || Math.abs(left - o.anchorLeft) > 0.01 || Math.abs(top - o.anchorTop) > 0.01)
+    old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([w.dx, w.dy, left, top]));
 }
 
 /** `tryInPlaceUpdate`'s way of declining: traces why and answers false. */
@@ -503,7 +518,8 @@ async function writeInPlaceAndReport(
   config: string,
 ): Promise<EditTarget | false> {
   const { context, it, old, opts, seen, no, run, syncMs, syncsAtStart, startedAt } = call;
-  const { shapes, plan, healed, read } = planned;
+  const { shapes, healed, read } = planned;
+  const plan = withSpotFirst(planned.plan, it.scene);
   const { prev, scene: sceneTag } = stored;
   const { dx, dy } = frameOrigin(opts);
   // Whether this edit can have moved the corner the origin tag is measured from.
@@ -529,6 +545,7 @@ async function writeInPlaceAndReport(
     was: { config, scene: sceneTag },
     healing: !!healed,
     cornerMayMove,
+    spot: plan.parts[0]?.includes("box") ? spotOf(it.scene, plan.changed[0]) : undefined,
     marksCorner: cornerMayMove && (!!healed || from?.x !== to?.x || from?.y !== to?.y),
   };
   seen.writing = writing;

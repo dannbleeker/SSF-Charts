@@ -3,59 +3,51 @@
  *
  * The next update reads a drag as "the corner now, less the corner on record" (`frameOriginAt`), which holds only while nothing but a
  * person moves the corner. A write that stopped part-way has moved it too (a group's box follows its tallest bar) and has not recorded
- * where it left it, so the chart walked by the difference. Such a chart says so itself (`isBegun`), and its shapes say where the frame
- * is: every one the write did not reach, or did not have to move, still stands where the stored scene puts it.
+ * where it left it, so the chart walked by the difference.
+ *
+ * Nothing on the slide tells afterwards which shapes a write had reached, and it can move most of them by one distance, as a drag does.
+ * So the mark it leaves (`begunTag`) says where ONE shape stands in the frame: a shape written in the very sync that writes the mark.
+ * The next update reads the frame off that shape. Where the shape is not the size the mark says, the chart was resized since, and the
+ * frame is the one on record.
  */
 import type { Scene } from "../core/scene";
-import type { ChartConfig } from "../core/types";
+import type { SceneUpdatePlan } from "../core/scene-diff";
 import { trace } from "../core/trace";
-import { configTagValue } from "./chart-tags";
 import type { Frame } from "./frame-origin";
 import { groupMembersInOrder } from "./group-members";
 import { writtenAttrs } from "./half-write-attrs";
 import { loadedValue, tagValue } from "./office-proxy-read";
-import { buildStoredScene } from "./scene-limit";
-import { isBegun } from "./scene-tags";
+import { isBegun, spotIn, type Spot } from "./scene-tags";
 import type { EditTarget } from "./render-types";
 
-/** How many shapes have to agree on a frame before it is believed: one that a write moved agrees with nobody. */
-const MIN_AGREEING = 2;
-/** How far apart two shapes may put the frame and still agree on it, in points: the host rounds what it stores. */
-const AGREES = 0.3;
+/** How far a side may be from the drawn one and still be the drawn one, in points: the host rounds what it stores. */
+const SAME_SIDE = 0.3;
 
-/** The frame most of the shapes stand in, the one on record if any two do; undefined when no two agree. */
-export function standingFrame(scene: Scene, shapes: readonly PowerPoint.Shape[], recorded: Frame): Frame | undefined {
-  if (shapes.length !== scene.nodes.length) return undefined;
-  const says: Frame[] = [];
-  scene.nodes.forEach((n, k) => {
-    const drawn = writtenAttrs(n, ["box"], { dx: 0, dy: 0 });
-    const left = loadedValue(() => shapes[k].left);
-    const top = loadedValue(() => shapes[k].top);
-    if (typeof left !== "number" || typeof top !== "number") return;
-    if (typeof drawn.left === "number" && typeof drawn.top === "number")
-      says.push({ left: left - drawn.left, top: top - drawn.top });
-  });
-  const agreeing = (at: Frame) =>
-    says.filter((f) => Math.abs(f.left - at.left) <= AGREES && Math.abs(f.top - at.top) <= AGREES).length;
-  if (agreeing(recorded) >= MIN_AGREEING) return recorded;
-  // Shapes that say the same are asked once, so a chart nobody dragged costs one pass and a dragged one a handful.
-  const asked = new Set<string>();
-  let best: Frame | undefined;
-  let most = MIN_AGREEING - 1;
-  for (const f of says) {
-    const key = `${f.left.toFixed(1)},${f.top.toFixed(1)}`;
-    if (asked.has(key)) continue;
-    asked.add(key);
-    const n = agreeing(f);
-    if (n > most) [best, most] = [f, n];
-  }
-  return best;
+/** Where the scene puts node `k`, as a mark says it; undefined for a node that has no box. */
+export function spotOf(scene: Scene, k: number): Spot | undefined {
+  const { left, top, width, height } = writtenAttrs(scene.nodes[k], ["box"], { dx: 0, dy: 0 });
+  const box = [left, top, width, height];
+  if (!box.every((v): v is number => typeof v === "number" && Number.isFinite(v))) return undefined;
+  const [x, y, w, h] = box;
+  return { k, x, y, w, h };
 }
 
 /**
- * The target of a chart left part-way, its origin read off the shapes that still stand, with `at` as the corner it goes with. Every
- * other chart, and one whose shapes agree on nothing, comes back as it came. Not written back: the write that finishes the chart
- * records its corner (`cornerAfterEdit`).
+ * The plan with the shape its mark will name in front, so that both go in one sync: a rect where one is moved (the host keeps its size
+ * to the point), else a text, else whatever is moved. As it came when no box is written: the corner then stays.
+ */
+export function withSpotFirst(plan: SceneUpdatePlan, scene: Scene): SceneUpdatePlan {
+  const boxed = plan.changed.flatMap((n, i) => (plan.parts[i].includes("box") && spotOf(scene, n) ? [i] : []));
+  const of = (kind: string) => boxed.find((i) => scene.nodes[plan.changed[i]].kind === kind);
+  const at = of("rect") ?? of("text") ?? boxed[0];
+  if (!at) return plan;
+  const front = <T>(list: readonly T[]): T[] => [list[at], ...list.slice(0, at), ...list.slice(at + 1)];
+  return { ...plan, changed: front(plan.changed), parts: front(plan.parts) };
+}
+
+/**
+ * The target of a chart left part-way, its origin read off the shape its mark names, with `at` as the corner it goes with. Every other
+ * chart comes back as it came. Not written back: the write that finishes the chart records its corner (`cornerAfterEdit`).
  */
 export function withStandingFrame<I extends { target: EditTarget }>(
   it: I,
@@ -63,26 +55,29 @@ export function withStandingFrame<I extends { target: EditTarget }>(
     old: PowerPoint.Shape;
     parts: PowerPoint.Shape[];
     groupMembers: PowerPoint.ShapeScopedCollection | undefined;
-    wasConfig: PowerPoint.Tag | undefined;
     wasScene: PowerPoint.Tag | undefined;
   },
   at: Frame,
 ): I {
   const o = it.target.origin;
-  const config = chart.wasConfig && configTagValue(chart.wasConfig);
-  if (!o || !config || !isBegun(chart.wasScene && tagValue(chart.wasScene))) return it;
+  const mark = chart.wasScene && tagValue(chart.wasScene);
+  const spot = mark && isBegun(mark) ? spotIn(mark) : undefined;
+  if (!o || !spot) return it;
   const shapes = chart.parts.length ? [chart.old, ...chart.parts] : groupMembersInOrder(chart.groupMembers);
-  let frame: Frame | undefined;
-  try {
-    frame = standingFrame(buildStoredScene(JSON.parse(config) as ChartConfig), shapes, { left: o.left, top: o.top });
-  } catch {
-    return it;
-  }
-  trace("update", "the frame of a chart a write left part-way, read off its shapes", {
+  const shape: PowerPoint.Shape | undefined = shapes[spot.k];
+  const read = (key: "left" | "top" | "width" | "height") => (shape ? loadedValue(() => shape[key]) : undefined);
+  const [left, top, width, height] = [read("left"), read("top"), read("width"), read("height")];
+  const stands =
+    left !== undefined &&
+    top !== undefined &&
+    Math.abs((width ?? NaN) - spot.w) <= SAME_SIDE &&
+    Math.abs((height ?? NaN) - spot.h) <= SAME_SIDE;
+  const frame = stands ? { left: left - spot.x, top: top - spot.y } : { left: o.left, top: o.top };
+  trace("update", "the frame of a chart a write left part-way, read off the shape its mark names", {
     recorded: [o.left, o.top],
-    frame: frame ? [frame.left, frame.top] : null,
+    frame: [frame.left, frame.top],
+    stands,
     slideId: it.target.slideId,
   });
-  if (!frame) return it;
   return { ...it, target: { ...it.target, origin: { ...frame, anchorLeft: at.left, anchorTop: at.top } } };
 }

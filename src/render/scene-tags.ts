@@ -17,10 +17,32 @@ import { loadedValue, tagValue } from "./office-proxy-read";
  * it was left part-way by a write that never finished: its shapes are not the stored config's, whatever they say.
  */
 const BEGUN = "~";
-export const begunTag = (fingerprint: string): string => fingerprint + BEGUN;
-export const isBegun = (tag: string | undefined): boolean => !!tag?.endsWith(BEGUN);
+/** Where one shape of a chart stands in its frame: its place in the scene, its corner and its size. */
+export interface Spot {
+  k: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** `spot` is a shape written with the mark, by which the chart's frame can be read off the slide (`begun-frame.ts`). */
+export const begunTag = (fingerprint: string, spot?: Spot): string =>
+  fingerprint +
+  BEGUN +
+  (spot ? [spot.k, ...[spot.x, spot.y, spot.w, spot.h].map((v) => Math.round(v * 100) / 100)].join() : "");
+export const isBegun = (tag: string | undefined): boolean => !!tag?.includes(BEGUN);
+/** The shape the mark names; undefined when it names none, or says something no write of ours says. */
+export function spotIn(tag: string): Spot | undefined {
+  const [k, x, y, w, h, ...more] = tag
+    .slice(tag.indexOf(BEGUN) + BEGUN.length)
+    .split(",")
+    .map((v) => (/^-?\d{1,6}(\.\d{1,2})?$/.test(v) ? Number(v) : NaN));
+  if (more.length || ![k, x, y, w, h].every((v) => Number.isFinite(v)) || !Number.isInteger(k) || k < 0)
+    return undefined;
+  return { k, x, y, w, h };
+}
 /** The fingerprint of the scene the chart was drawn from, begun or not. */
-export const fingerprintIn = (tag: string): string => (isBegun(tag) ? tag.slice(0, -BEGUN.length) : tag);
+export const fingerprintIn = (tag: string): string => (isBegun(tag) ? tag.slice(0, tag.indexOf(BEGUN)) : tag);
 
 /** The same of a tag as it was read off a shape. Every reader that compares it with a scene's takes it from here, or a begun chart has none. */
 export const storedFingerprint = (tag: PowerPoint.Tag | undefined): string | undefined => {
@@ -28,8 +50,8 @@ export const storedFingerprint = (tag: PowerPoint.Tag | undefined): string | und
   return text && fingerprintIn(text);
 };
 
-/** The longest a scene fingerprint can be (32 bits in base 36 is 7, and `BEGUN`); anything longer is not one. */
-const MAX_SCENE_TAG_CHARS = 16;
+/** The longest a scene fingerprint can be (32 bits in base 36 is 7, and the mark of `begunTag`); anything longer is not one. */
+const MAX_SCENE_TAG_CHARS = 64;
 
 /** The most scene text, in characters, one update reads: a real fingerprint is 7, so this is thousands of charts. */
 export const SCENE_READ_BUDGET = 64 * 1024;
