@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 140. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 141. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,16 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 141, options written by hand** (JSON) are read however they are spelled, "Tukey" as "tukey" and `"false"` as off, and a word no option knows leaves the default. Each chart type compared the word itself, and a misspelled one could draw another chart. Test: `test/an-option-word-is-read-the-same-everywhere.test.ts`.
+- **Round 141, an update that stopped half-way** no longer shrinks the chart at the next one. Bars that had already got their new length were taken for a chart you had made smaller. Test: `test/half-written-in-place-update-is-read-back.test.ts`.
+- **Round 141, a line's number beside the cut of an axis** is moved before it is lost or cut through (from round 140, never released). Test: `test/a-name-and-its-colour-stay-together.test.ts`.
+- **Round 141, a year's calendar that begins with the last days of December** names every month. It named every other one. Test: `test/heatmap-dense-cells-and-month-labels.test.ts`.
+- **Round 141, a table pasted from a program that gives only HTML** has no line breaks of the page's source in its cells. Test: `test/clipboard-html-only-paste.test.ts`.
+- **Round 141, a label you moved** beside a value line stays with its line when "mean" or "median" is ticked, and one beside a callout in small multiples stays when a column goes. Test: `test/a-nudged-list-label-keeps-its-place.test.ts`.
+- **Round 141, Undo in the data sheet** also brings back the options the typing had greyed out. Test: `test/options-panel-says-why-a-number-format-does-nothing.test.ts`.
+- **Round 141, "Save to deck", "Take from deck" and "Use deck theme"** wait for an action under way, and never change a chart you have gone to since. Test: `test/pane-host-actions.test.ts`.
+- **Round 141, a chart an update left half-way** is protected as any other when it was pasted from another deck (from round 140, never released). Test: `test/a-pasted-charts-list-names-no-neighbour.test.ts`.
+- **Round 141, small things.** A row with no name is called by its number in the note about too many values. A name with no room beside its value leaves the value. `"multiples": true` makes small multiples. Two names around a sunburst no longer touch where one between them was left out.
 - **Round 140, a recolour or retitle that stopped half-way** is made whole by the chart's next update. Loading the chart again and pressing Update changed nothing and said all was well, over a chart in two colours. Test: `test/half-written-in-place-update-is-read-back.test.ts`.
 - **Round 140, a stepped area** shows its last value (`"before"`: its first), which was drawn nowhere, and an area with one category is drawn. Test: `test/area-names-stand-at-their-own-bands.test.ts`.
 - **Round 140, a combo line's numbers on a broken axis** stay with their points. Some were carried across the cut (from round 139, never released). Test: `test/a-name-and-its-colour-stay-together.test.ts`.

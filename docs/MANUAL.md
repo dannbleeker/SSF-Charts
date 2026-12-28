@@ -933,6 +933,9 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   in a cell and in every other setting that takes a number. Any other string (hex, `Infinity`,
   `1,5`, empty) is no number: a blank cell, or a setting that was not given. A `color` or `colors` entry that is no readable colour is dropped
   and the kind draws its palette colour.
+- **Options that are a word or a switch** (JSON): capitals and spaces around them do not matter (`"Tukey"`), and `"true"` and
+  `"false"` written as text are yes and no. Any other text is an option that was not given. A `kind` is the exception: it is spelled
+  exactly.
 - **Per-series `color` and per-cell `colors`** (JSON) are drawn by some kinds and
   not by others, because a kind only honours them where a mark maps to a cell
   or a series:
