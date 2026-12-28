@@ -41,15 +41,24 @@ export async function drawGrouped(
   return { slide, group, members: group.grouped as FakeShape[] };
 }
 
+/** What a turned shape covers, as a real group's box counts it: a pie's group is as wide as its circle. */
+function covers(k: FakeShape): { left: number; top: number; right: number; bottom: number } {
+  const turn = (((k as { rotation?: number }).rotation ?? 0) * Math.PI) / 180;
+  const [sin, cos] = [Math.abs(Math.sin(turn)), Math.abs(Math.cos(turn))];
+  const [w, h] = [k.width * cos + k.height * sin, k.width * sin + k.height * cos];
+  const [cx, cy] = [k.left + k.width / 2, k.top + k.height / 2];
+  return { left: cx - w / 2, top: cy - h / 2, right: cx + w / 2, bottom: cy + h / 2 };
+}
+
 /** A real group's box is the bounding box of its members, whenever one moves. */
 export function groupBoxFollowsMembers(group: FakeShape): void {
   const kids = () => (group.grouped as FakeShape[]).filter((k) => !k.deleted);
   const edge = (pick: (k: FakeShape) => number, fold: (...n: number[]) => number) => fold(...kids().map(pick));
   const box = {
-    left: () => edge((k) => k.left, Math.min),
-    top: () => edge((k) => k.top, Math.min),
-    width: () => edge((k) => k.left + k.width, Math.max) - box.left(),
-    height: () => edge((k) => k.top + k.height, Math.max) - box.top(),
+    left: () => edge((k) => covers(k).left, Math.min),
+    top: () => edge((k) => covers(k).top, Math.min),
+    width: () => edge((k) => covers(k).right, Math.max) - box.left(),
+    height: () => edge((k) => covers(k).bottom, Math.max) - box.top(),
   };
   for (const [key, read] of Object.entries(box))
     Object.defineProperty(group, key, { get: read, set: () => {}, configurable: true });

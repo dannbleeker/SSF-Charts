@@ -328,12 +328,14 @@ function checkStoredScene(
  * part deleted by hand. It is redrawn, and the redraw has to keep the person's size (`keepResizedSize`). Shapes are paired by name,
  * as their number may differ, and the bars' own factor is not enough: an engine that draws the bars on another axis makes them all
  * taller by one factor too. A person's resize stretches the texts' boxes with them, so every text has to say it as well.
+ * A chart a write left part-way (`begun`) has two scenes' sizes, so only the corner a deleted part held open is read off it.
  */
 function measureUnvouched(
   config: string,
   origin: EditTarget["origin"],
   shapes: PowerPoint.Shape[],
   seen: SeenOnTheSlide,
+  begun: boolean,
 ): void {
   let prev: Scene;
   try {
@@ -353,7 +355,7 @@ function measureUnvouched(
     const s = n.name ? named.get(n.name) : undefined;
     return s ? { name: n.name, width: loadedValue(() => s.width), height: loadedValue(() => s.height) } : {};
   });
-  const scale = liveScaleOfScene(prev, live, true) ?? undefined;
+  const scale = begun ? undefined : (liveScaleOfScene(prev, live, true) ?? undefined);
   // The corner of what is still in the group: a title deleted by hand no longer holds it open.
   const there = { ...prev, nodes: prev.nodes.filter((n) => !n.name || drawnFor.has(n.name)) };
   const [was, is] = [sceneInkOffset(prev), sceneInkOffset(there)];
@@ -691,7 +693,7 @@ export async function tryInPlaceUpdate(
   const { anchor, parts } = found;
   const stored = checkStoredScene(tags.config, tags.scene, parts, no);
   if (!stored) {
-    if (anchor && !begun) measureUnvouched(tags.config, it.target.origin, [anchor, ...parts], seen);
+    if (anchor) measureUnvouched(tags.config, it.target.origin, [anchor, ...parts], seen, begun);
     return false;
   }
   const planned = planInPlaceWrite(it, old, anchor, parts, stored, seen, no);

@@ -5,7 +5,7 @@ import { loadedValue } from "./office-proxy-read";
 import { storedFingerprint } from "./scene-tags";
 import type { Scene } from "../core/scene";
 import type { ChartConfig } from "../core/types";
-import { sceneFingerprint, sceneInkOffset } from "../core/scene-diff";
+import { nodeCorner, sceneFingerprint, sceneInkOffset } from "../core/scene-diff";
 import { trace } from "../core/trace";
 import type { EditTarget, InsertOptions } from "./render-types";
 import { buildStoredScene } from "./scene-limit";
@@ -67,6 +67,15 @@ export function frameOriginAt(target: EditTarget, at: { left: number; top: numbe
   };
 }
 
+/** Where the shape that stands for the chart has its corner in the scene: a group's, or that of node 0 when `anchor` is its shape. */
+function cornerInScene(scene: Scene, anchor: PowerPoint.Shape | undefined): { x: number; y: number } | null {
+  if (!anchor) return sceneInkOffset(scene);
+  const first = scene.nodes[0];
+  // By its name, or it is a picture, whose corner is the frame's.
+  const corner = first?.name && loadedValue(() => anchor.name) === first.name ? nodeCorner(first) : null;
+  return corner && { x: corner[0], y: corner[1] };
+}
+
 /** How near an origin tag's anchor must be to its frame origin to be the same number (as in `cornerAfterEdit`). */
 const ANCHOR_HAIR = 0.01;
 
@@ -95,6 +104,10 @@ const ANCHOR_HAIR = 0.01;
  * nothing in this file reads a shape's type beyond "is it a group", and a rule built on a guess about the host would walk a
  * picture that is right today.
  *
+ * A chart with NO origin (its tag is written in a sync of its own, after the config, and that sync can be refused or stopped) gets one
+ * the same way: its corner now, less the place of that corner in the stored scene. Read as the frame, the corner put the next edit
+ * out by the ink offset, 112 points on an untitled pie. A drag needs no record there, as the corner is the live one.
+ *
  * Not written back: the tag stays as it was until an edit (`cornerAfterEdit`) or a redraw (`groupAndTagAll`) records a new corner.
  */
 export function withTrueAnchor<I extends { target: EditTarget }>(
@@ -102,12 +115,14 @@ export function withTrueAnchor<I extends { target: EditTarget }>(
   old: PowerPoint.Shape,
   stored: PowerPoint.Tag | undefined,
   storedScene: PowerPoint.Tag | undefined,
+  at: Frame,
 ): I {
   const o = it.target.origin;
   const config = stored && configTagValue(stored);
   const drawn = storedFingerprint(storedScene);
-  if (!o || !config || !drawn || !isGroupShape(old)) return it;
-  if (Math.abs(o.anchorLeft - o.left) >= ANCHOR_HAIR || Math.abs(o.anchorTop - o.top) >= ANCHOR_HAIR) return it;
+  const group = isGroupShape(old);
+  if (!config || !drawn || (o && !group)) return it;
+  if (o && (Math.abs(o.anchorLeft - o.left) >= ANCHOR_HAIR || Math.abs(o.anchorTop - o.top) >= ANCHOR_HAIR)) return it;
   let scene: Scene;
   try {
     scene = buildStoredScene(JSON.parse(config) as ChartConfig);
@@ -116,12 +131,19 @@ export function withTrueAnchor<I extends { target: EditTarget }>(
   }
   // A different scene means today's ink offset may not be the group's.
   if (sceneFingerprint(scene) !== drawn) return it;
-  const ink = sceneInkOffset(scene);
+  const ink = cornerInScene(scene, group ? undefined : old);
   if (!ink || (Math.abs(ink.x) < ANCHOR_HAIR && Math.abs(ink.y) < ANCHOR_HAIR)) return it;
-  trace("update", "a legacy origin anchor, read as the group's own corner", {
-    origin: [o.left, o.top],
-    ink: [ink.x, ink.y],
-    slideId: it.target.slideId,
-  });
-  return { ...it, target: { ...it.target, origin: { ...o, anchorLeft: o.left + ink.x, anchorTop: o.top + ink.y } } };
+  trace(
+    "update",
+    o ? "a legacy origin anchor, read as the group's own corner" : "no origin on record, read off the corner",
+    {
+      origin: o && [o.left, o.top],
+      ink: [ink.x, ink.y],
+      slideId: it.target.slideId,
+    },
+  );
+  const origin = o
+    ? { ...o, anchorLeft: o.left + ink.x, anchorTop: o.top + ink.y }
+    : { left: at.left - ink.x, top: at.top - ink.y, anchorLeft: at.left, anchorTop: at.top };
+  return { ...it, target: { ...it.target, origin } };
 }

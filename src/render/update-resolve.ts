@@ -588,7 +588,7 @@ export async function resolveChartsToUpdate(
     // The one place the stored anchor is believed or mended, so every reader of `it.target.origin` below sees the same one (see
     // `withTrueAnchor`, and `withStandingFrame` for a chart a write left part-way).
     const at = { left, top };
-    return { ...e, it: withStandingFrame(withTrueAnchor(e.it, e.old, e.wasConfig, e.wasScene), e, at), at };
+    return { ...e, it: withStandingFrame(withTrueAnchor(e.it, e.old, e.wasConfig, e.wasScene, at), e, at), at };
   });
   return alive;
 }

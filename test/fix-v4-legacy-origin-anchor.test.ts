@@ -447,7 +447,7 @@ describe("a tag that is not the legacy one is read exactly as before", () => {
     expect(mended()).toHaveLength(0);
   });
 
-  it("reads a two-number origin and a missing one as it always did: where the group is", async () => {
+  it("reads a frame that is not on record off the group's corner and the scene that drew it", async () => {
     for (const tag of ["[60,90]", undefined]) {
       const cfg = untitled();
       const { slide, group, ink } = await drawLegacy(cfg, tag);
@@ -455,9 +455,8 @@ describe("a tag that is not the legacy one is read exactly as before", () => {
       setTracing(true);
       const next = aRowMore(cfg);
       await updateChartInSlide(buildChart(next), await targetOf(), { tagData: JSON.stringify(next) });
-      // No recorded frame, so the redraw is framed on the group's corner: the old
-      // behaviour, and nothing here is in a position to improve on it.
-      expect(wrongShapes(slide, buildChart(next), { left: FRAME.left + ink.x, top: FRAME.top + ink.y })).toEqual([]);
+      expect(Math.abs(ink.x) + Math.abs(ink.y), "the fixture's corner is its frame's").toBeGreaterThan(1);
+      expect(wrongShapes(slide, buildChart(next))).toEqual([]);
       expect(mended(), `${tag}: there was no anchor to mend`).toHaveLength(0);
       setTracing(false);
       vi.unstubAllGlobals();

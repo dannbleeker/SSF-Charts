@@ -7,21 +7,42 @@
  *
  * Nothing on the slide tells afterwards which shapes a write had reached, and it can move most of them by one distance, as a drag does.
  * So the mark it leaves (`begunTag`) says where ONE shape stands in the frame: a shape written in the very sync that writes the mark.
- * The next update reads the frame off that shape. Where the shape is not the size the mark says, the chart was resized since, and the
- * frame is the one on record.
+ * The next update reads the frame off that shape. A group resized since has every shape at one factor further from its corner. Where
+ * the shape cannot be found (a copy whose parts are the original's), nothing is known but the drag, which is then read as ever.
  */
 import type { Scene } from "../core/scene";
 import type { SceneUpdatePlan } from "../core/scene-diff";
 import { trace } from "../core/trace";
+import type { ChartConfig } from "../core/types";
+import { configTagValue } from "./chart-tags";
 import type { Frame } from "./frame-origin";
 import { groupMembersInOrder } from "./group-members";
 import { writtenAttrs } from "./half-write-attrs";
 import { loadedValue, tagValue } from "./office-proxy-read";
 import { isBegun, spotIn, type Spot } from "./scene-tags";
 import type { EditTarget } from "./render-types";
+import { buildStoredScene } from "./scene-limit";
 
 /** How far a side may be from the drawn one and still be the drawn one, in points: the host rounds what it stores. */
 const SAME_SIDE = 0.3;
+
+/** The scene the stored config draws, or undefined when it does not say. */
+function storedScene(stored: PowerPoint.Tag | undefined): Scene | undefined {
+  const config = stored && configTagValue(stored);
+  try {
+    return config ? buildStoredScene(JSON.parse(config) as ChartConfig) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The shape of node `k`: by its place, or by its name where a shape was deleted or not listed and the places say nothing. */
+function shapeOfNode(shapes: PowerPoint.Shape[], scene: Scene, k: number): PowerPoint.Shape | undefined {
+  if (shapes.length === scene.nodes.length) return shapes[k];
+  const name = scene.nodes[k]?.name;
+  const named = shapes.filter((s) => name && loadedValue(() => s.name) === name);
+  return named.length === 1 ? named[0] : undefined;
+}
 
 /** Where the scene puts node `k`, as a mark says it; undefined for a node that has no box. */
 export function spotOf(scene: Scene, k: number): Spot | undefined {
@@ -55,6 +76,7 @@ export function withStandingFrame<I extends { target: EditTarget }>(
     old: PowerPoint.Shape;
     parts: PowerPoint.Shape[];
     groupMembers: PowerPoint.ShapeScopedCollection | undefined;
+    wasConfig?: PowerPoint.Tag;
     wasScene: PowerPoint.Tag | undefined;
   },
   at: Frame,
@@ -62,17 +84,24 @@ export function withStandingFrame<I extends { target: EditTarget }>(
   const o = it.target.origin;
   const mark = chart.wasScene && tagValue(chart.wasScene);
   const spot = mark && isBegun(mark) ? spotIn(mark) : undefined;
-  if (!o || !spot) return it;
-  const shapes = chart.parts.length ? [chart.old, ...chart.parts] : groupMembersInOrder(chart.groupMembers);
-  const shape: PowerPoint.Shape | undefined = shapes[spot.k];
-  const read = (key: "left" | "top" | "width" | "height") => (shape ? loadedValue(() => shape[key]) : undefined);
+  const scene = o && spot && storedScene(chart.wasConfig);
+  if (!scene) return it;
+  const members = groupMembersInOrder(chart.groupMembers);
+  const shapes = members.length ? members : [chart.old, ...chart.parts];
+  const shape = shapeOfNode(shapes, scene, spot.k);
+  if (!shape) return it;
+  const read = (key: "left" | "top" | "width" | "height") => loadedValue(() => shape[key]);
   const [left, top, width, height] = [read("left"), read("top"), read("width"), read("height")];
-  const stands =
-    left !== undefined &&
-    top !== undefined &&
-    Math.abs((width ?? NaN) - spot.w) <= SAME_SIDE &&
-    Math.abs((height ?? NaN) - spot.h) <= SAME_SIDE;
-  const frame = stands ? { left: left - spot.x, top: top - spot.y } : { left: o.left, top: o.top };
+  if (left === undefined || top === undefined || width === undefined || height === undefined) return it;
+  const stands = Math.abs(width - spot.w) <= SAME_SIDE && Math.abs(height - spot.h) <= SAME_SIDE;
+  const factor = (live: number, drawn: number) => (Math.abs(live - drawn) <= SAME_SIDE || !drawn ? 1 : live / drawn);
+  // Only a rect says how much the group was resized: the host makes a text's box fit its text.
+  const sized = members.length > 0 && scene.nodes[spot.k].kind === "rect";
+  const [sx, sy] = [factor(width, spot.w), factor(height, spot.h)];
+  const frame =
+    stands || (sized && sx > 0 && sy > 0)
+      ? { left: at.left + (left - at.left) / sx - spot.x, top: at.top + (top - at.top) / sy - spot.y }
+      : { left: o.left, top: o.top };
   trace("update", "the frame of a chart a write left part-way, read off the shape its mark names", {
     recorded: [o.left, o.top],
     frame: [frame.left, frame.top],

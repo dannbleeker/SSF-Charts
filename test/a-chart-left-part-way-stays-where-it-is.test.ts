@@ -15,10 +15,11 @@ import {
   updateChartsInSlides,
   type EditTarget,
 } from "../src/render/powerpoint";
+import { CHART_ORIGIN_TAG } from "../src/render/chart-tags";
 import { settleTiming } from "../src/render/draw-first";
 import { _setBatchTimeoutForTest } from "../src/render/host-timing";
 import { groupBoxFollowsMembers, liveGroups, liveShapes, userResizes } from "./helpers/group-resize";
-import { faults, installHost, makeSlide, type FakeSlide } from "./helpers/office-host";
+import { faults, installHost, makeShape, makeSlide, type FakeSlide } from "./helpers/office-host";
 
 const pauses = { ...settleTiming };
 
@@ -67,6 +68,13 @@ const places = (slide: FakeSlide, by = 0) =>
   liveShapes(slide)
     .map((s) => `${s.name} ${Math.round(s.left - by)},${Math.round(s.top - by)}`)
     .sort();
+
+/** The furthest a shape is from where the other slide has it; the circle of a pie, drawn of pieces, is short of round by under a point. */
+function furthest(a: FakeSlide, b: FakeSlide): number {
+  const [is, want] = [a, b].map((s) => liveShapes(s).sort((p, q) => `${p.name}`.localeCompare(`${q.name}`)));
+  if (is.map((s) => s.name).join() !== want.map((s) => s.name).join()) return Infinity;
+  return Math.max(...is.map((s, i) => Math.max(Math.abs(s.left - want[i].left), Math.abs(s.top - want[i].top))));
+}
 
 async function update(target: EditTarget, to: ChartConfig): Promise<unknown> {
   let said: unknown;
@@ -161,4 +169,91 @@ describe("a chart an update left part-way stays where it is", () => {
     expect(await next(to)).toBeUndefined();
     expect(places(slide, 40)).toEqual(places(await drawn(to, false)));
   }, 60_000);
+
+  const cornerOf = (s: FakeSlide) =>
+    [(x: { left: number }) => x.left, (x: { top: number }) => x.top].map((at) =>
+      Math.round(Math.min(...liveShapes(s).map((x) => at(x as unknown as { left: number; top: number })))),
+    );
+
+  it("copied since, with no group: the copy is drawn where the copy is", async () => {
+    const { from, to } = configs("clustered", triple);
+    const slide = await drawn(from, true);
+    await stopped(slide, to, 1);
+    const originals = new Set(liveShapes(slide));
+    for (const s of originals) {
+      const box = { left: s.left + 400, top: s.top, width: s.width, height: s.height };
+      const c = Object.assign(makeShape(s.type, s.geo, box), { name: s.name, text: s.text });
+      for (const [k, v] of s.tagStore) c.tagStore.set(k, v);
+      slide.created.push(c);
+    }
+    const copy = (await listChartsInDeck()).charts.find((c) => c.target.left > 400)!;
+    await update(copy.target, to);
+    const fresh = liveShapes(slide).filter((s) => !originals.has(s));
+    expect(Math.min(...fresh.map((s) => s.left))).toBeGreaterThan(400);
+  }, 60_000);
+
+  it("resized and dragged since: where it was dragged", async () => {
+    const { from, to } = configs("clustered", triple);
+    const slide = await drawn(from, false);
+    await stopped(slide, to, 1);
+    for (const g of liveGroups(slide)) userResizes(g, 1.25, 1.25);
+    for (const x of liveShapes(slide)) {
+      x.left += 300;
+      x.top += 100;
+    }
+    expect(await next(to)).toBeUndefined();
+    const [left, top] = cornerOf(await drawn(to, false));
+    const [atLeft, atTop] = cornerOf(slide);
+    expect(Math.abs(atLeft - left - 300)).toBeLessThan(12);
+    expect(Math.abs(atTop - top - 100)).toBeLessThan(12);
+  }, 60_000);
+
+  it.each(["heatmap", "waffle", "tilemap"] as const)(
+    "%s with its title deleted since: where it was",
+    async (kind) => {
+      const from = { ...configs(kind, triple).from, title: "A title" };
+      const to = JSON.parse(JSON.stringify(from)) as ChartConfig;
+      to.data.series[0].values = to.data.series[0].values.map((v) => (v ?? 0) / 2);
+      const slide = await drawn(from, false);
+      await stopped(slide, to, 1);
+      const title = liveShapes(slide).find((x) => x.name === "title")!;
+      title.delete();
+      expect(await next(to)).toBeUndefined();
+      expect(places(slide)).toEqual(places(await drawn(to, false)));
+    },
+    60_000,
+  );
+});
+
+it("a pie whose title was deleted by hand stays where it is", async () => {
+  const from = { ...configs("pie", triple).from, title: "A title" };
+  const slide = await drawn(from, false);
+  liveShapes(slide)
+    .find((x) => x.name === "title")!
+    .delete();
+  const to = { ...from, style: { ...from.style, fontSize: 14 } };
+  expect(await next(to)).toBeUndefined();
+  expect(furthest(slide, await drawn(to, false))).toBeLessThan(1);
+});
+
+describe("a chart whose origin was never written stays where it is", () => {
+  const CHARTS: [ChartConfig["kind"], boolean, "a value" | "a font"][] = [
+    ["clustered", false, "a value"],
+    ["waterfall", false, "a value"],
+    ["pie", false, "a font"],
+    ["doughnut", false, "a font"],
+    ["clustered", true, "a value"],
+    ["clustered", true, "a font"],
+  ];
+  it.each(CHARTS)("%s, loose %s, an edit of %s", async (kind, loose, what) => {
+    const { from, to: valued } = configs(kind, (v) => [(v[0] ?? 0) * 0.9, ...v.slice(1)]);
+    const to = what === "a font" ? { ...from, style: { ...from.style, fontSize: 14 } } : valued;
+    const slide = await drawn(from, loose);
+    for (const x of slide.created) x.tagStore.delete(CHART_ORIGIN_TAG);
+    for (const x of liveShapes(slide)) x.left += 40;
+    expect(await next(to)).toBeUndefined();
+    const want = await drawn(to, loose);
+    for (const x of liveShapes(want)) x.left += 40;
+    expect(furthest(slide, want)).toBeLessThan(1);
+  });
 });
