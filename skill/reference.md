@@ -220,7 +220,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 | `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation; a chart with no other series draws the rows as ordinary series (the lib's `carriedRowRoles(kind, names)` says what each row becomes: "error", "target", "band" or null) |
 | `Target` | read by stacked/clustered/line/area/waterfall (in any other kind it is an ordinary series): bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); a total or point label the tick would strike stands above it, and a bar's own number moves off it into the longer part of its bar or past the end of a short one; on waterfalls also a hatched gap-to-target segment + label |
 | `Band low`, `Band high` | line charts only, and both rows are needed: shaded confidence/uncertainty ribbon (the rows never draw as lines; on an area chart, or one row alone, they draw nothing) |
-| `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes |
+| `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes; the mean line, arrows and callouts read the group with the highest median |
 | `Mean` | boxplot mean marker (×) |
 | `Open`, `High`, `Low`, `Close` | candlestick OHLC prices per period (category) |
 | `Outlier <n>` | boxplot: extra outlier dots in precomputed mode |
@@ -259,9 +259,9 @@ hand-written JSON. Calendar timelines pick weeks (with
 weekend shading), months, quarters or years by span automatically.
 
 **Waterfall semantics**: values are deltas; `waterfall.totalIndices` lists
-categories drawn from the baseline to the running total (think-cell's `e`); at
-index 0 there is nothing to sum, so a value given there is the opening level,
-drawn as a total column of that value.
+categories drawn from the baseline to the running total (think-cell's `e`); a
+total with nothing before it (index 0, or after blank columns) has nothing to
+sum, so a value given there is the opening level, drawn as a total column.
 Multiple series → stacked waterfall (contributions stack per column); a legend row on top names the series (the total bars have no entry) unless `decorations.seriesLabels` is false.
 
 **Clustered-stacked**: give series `stack: 0`, `stack: 1`, … — same index

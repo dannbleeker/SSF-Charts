@@ -247,7 +247,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Stacked | composition over categories | one unified engine — a simple column chart is a stacked chart with one series |
 | Clustered | side-by-side comparison | bar styles: plain bars, lollipop (stem + dot), dot plot, or a two-series dumbbell range |
 | 100% | share of total | `100%=` row lets columns fall short of 100% |
-| Waterfall | bridges (EBITDA, headcount) | values are deltas; type `e` in a cell for a computed total (in the first column there is nothing to sum, so a value typed there is the opening level, drawn as a total column of that value, which the pane keeps while you edit the value and drops when another column becomes the first (a column added or deleted at the start, Transpose, or a paste that brings another first category) and while the cell is blank; a bare `e` is an empty total); multiple series stack, gains up and losses down from where the column starts |
+| Waterfall | bridges (EBITDA, headcount) | values are deltas; type `e` in a cell for a computed total (a total with nothing before it has nothing to sum, so a value there is the opening level, drawn as a total column of that value; the pane keeps it as one while you edit the value, but not while the cell is blank or a column before it holds a number, nor after a paste that brings another first category; a bare `e` is an empty total); multiple series stack, gains up and losses down from where the column starts |
 | Mekko | two-dimensional composition | width ∝ column total; `X extent` row for explicit widths (a column whose width is blank or 0 is not drawn); only positive cells are drawn: a negative or blank cell draws no segment, and the column totals, percentages and widths are of the positive cells only |
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
@@ -637,7 +637,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   shows the decimals you typed, up to three (more where a very small one needs them to show a digit), unless you set the
   decimals. The mean is
   of one number per category that has data: a stacked column's or area's total, the tallest bar of a cluster, the first
-  line's value, a combo's columns (its lines do not count, and a combo with none has no mean line), a waterfall's running level, a candlestick's close, a box plot's or violin's median: an empty cell is left out of it, not averaged
+  line's value, a combo's columns (its lines do not count, and a combo with none has no mean line), a waterfall's running level, a candlestick's close, a violin's or box plot's median (with groups, the highest of the category's): an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
   against.

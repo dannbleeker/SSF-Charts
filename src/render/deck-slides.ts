@@ -783,7 +783,7 @@ async function deleteSlideByPosition(slideId: string): Promise<boolean> {
   } catch {
     return false;
   }
-  return slideIsGone(slideId);
+  return slideIsGonePatiently(slideId);
 }
 
 export function getTargetSlide(context: PowerPoint.RequestContext, slideId?: string): PowerPoint.Slide {

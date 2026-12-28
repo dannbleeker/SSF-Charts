@@ -9,12 +9,17 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 125. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 126. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 126, a bridge's opening total.** A total with only blank or zero columns before it is the opening level, in the pane as on the slide; the pane kept a typed value only in the first column and wrote the others over. A blank column added before it no longer turns it into an increase. Test: `test/pane-waterfall-opening-total-carried.test.ts`.
+- **Round 126, grouped box plots.** The mean line, the arrows and callouts read the group with the highest median, as a clustered chart its tallest bar. They read the first group alone, and skipped a category whose first group was blank. Test: `test/a-grouped-box-plot-speaks-of-every-group.test.ts`.
+- **Round 126, true and false as text.** `"title": false`, or a suffix, footnote, callout, band or KPI text set to true or false, draws nothing; round 125 drew the word. Test: `test/a-switch-is-no-text.test.ts`.
+- **Round 126, answers PowerPoint did not give.** Five places took no answer for one: a stopped update that had changed only alignment was called finished; a chart whose settings would not read was left out of Same scale without a word; a slide that was added but could not be counted was followed by a second copy as a picture; the clean-up after a failed draw could wait for ever, and said shapes "could not be removed" on a slide it had not found; a slide deleted by its place was reported as kept while the deck still listed it. Tests: `test/a-change-no-read-can-see-is-not-proven.test.ts`, `test/deck-scan-reads-tag-keys-before-values.test.ts`, `test/a-slide-count-that-does-not-answer-is-not-a-failed-insert.test.ts`, `test/sweep-says-may-remain-for-an-unresolved-stray.test.ts`, `test/a-slide-deleted-by-position-is-looked-for-patiently.test.ts`.
+- **Round 126, an arrow from a value line.** `difference.fromValueLine` written as text ("1") keeps its line when the pane's boxes are edited. Test: `test/pane-moves-indices-as-the-engine-reads-them.test.ts`.
 - **Round 125, the Other bucket.** A series or category called "Other" keeps its colour and pattern when the rest goes into it, and a growth arrow on it measures the bucket, not the tallest column. Each stack of a clustered-stacked chart is folded by itself; the tail of one was counted in another's total. `labels.other` as a number no longer stops the chart. Test: `test/a-chart-has-one-other.test.ts`.
 - **Round 125, the grand total.** Where every column is equally tall, the grand total ran into the last column's own total, or stood over that column as if it were its. It has a line of its own over them there. Test: `test/grand-total-clears-last-total.test.ts`.
 - **Round 125, callouts and KPI tiles.** A bubble steps off an error bar or target tick it would hide. A KPI number in full-width, Arabic or Indic digits is drawn; the tile was blank. Tests: `test/a-callout-lies-over-the-whiskers.test.ts`, `test/a-kpi-number-is-never-cut.test.ts`.
