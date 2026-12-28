@@ -77,8 +77,9 @@ export function queueGroupMembers(shape: PowerPoint.Shape): PowerPoint.ShapeScop
     if (!members) return undefined;
     // The ids in the group's own order (drawing order, as the parts tag records), plus names and sizes: a person can
     // break that order from inside the group (Bring to Front on one child) or resize it, and both are checked against
-    // the scene before anything is written (`checkShapesAgainstScene`).
-    members.load("items/id,items/name,items/width,items/height");
+    // the scene before anything is written (`checkShapesAgainstScene`). Where they stand says where the frame of a chart
+    // is that a write left part-way (`withStandingFrame`).
+    members.load("items/id,items/name,items/left,items/top,items/width,items/height");
     return members;
   } catch {
     return undefined;

@@ -14,6 +14,7 @@ import { slideIdsListed } from "./slide-listed";
 import { CHART_DRAW_TAG, CHART_TAG, isPlaceholderShape } from "./chart-tags";
 import { readSceneTags, SCENE_FIRST_BATCH, sceneKeyOf } from "./scene-tags";
 import { queueGroupMembers, queuePartReads } from "./group-members";
+import { withStandingFrame } from "./begun-frame";
 import { withTrueAnchor } from "./frame-origin";
 import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
@@ -585,8 +586,9 @@ export async function resolveChartsToUpdate(
     const left = loadedValue(() => e.old.left) ?? e.it.target.left;
     const top = loadedValue(() => e.old.top) ?? e.it.target.top;
     // The one place the stored anchor is believed or mended, so every reader of `it.target.origin` below sees the same one (see
-    // `withTrueAnchor`).
-    return { ...e, it: withTrueAnchor(e.it, e.old, e.wasConfig, e.wasScene), at: { left, top } };
+    // `withTrueAnchor`, and `withStandingFrame` for a chart a write left part-way).
+    const at = { left, top };
+    return { ...e, it: withStandingFrame(withTrueAnchor(e.it, e.old, e.wasConfig, e.wasScene), e, at), at };
   });
   return alive;
 }

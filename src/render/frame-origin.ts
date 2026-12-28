@@ -24,13 +24,15 @@ export type Frame = { left: number; top: number };
  *
  * What is compared is the OFFSET from frame to corner (the scene's ink margin): a drag moves both and leaves it alone. When it
  * changed, the answer is the target as the redraw would have returned it: the frame the edit was drawn at and the corner it left.
- * `undefined` means nothing to rewrite (or no origin); "unreadable" means the shape's position could not be read.
+ * `undefined` means nothing to rewrite (or no origin); "unreadable" means the shape's position could not be read. The tag of a chart
+ * an earlier write left part-way (`healing`) is not the corner that write left, so it is always rewritten.
  */
 export function cornerAfterEdit(
   target: EditTarget,
   old: PowerPoint.Shape,
   dx: number,
   dy: number,
+  healing: boolean,
 ): EditTarget | "unreadable" | undefined {
   const o = target.origin;
   const left = loadedValue(() => old.left);
@@ -39,7 +41,7 @@ export function cornerAfterEdit(
   if (typeof left !== "number" || typeof top !== "number") return "unreadable";
   const shifted =
     Math.abs(left - dx - (o.anchorLeft - o.left)) > 0.01 || Math.abs(top - dy - (o.anchorTop - o.top)) > 0.01;
-  if (!shifted) return undefined;
+  if (!shifted && !healing) return undefined;
   return { ...target, left, top, origin: { left: dx, top: dy, anchorLeft: left, anchorTop: top } };
 }
 

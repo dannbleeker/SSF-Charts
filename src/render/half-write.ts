@@ -44,7 +44,7 @@ import { canRotate } from "./host-support";
 import { BATCH_TIMEOUT_MS } from "./host-timing";
 import { errorText } from "./office-error-text";
 import { tagValue } from "./office-proxy-read";
-import { isBegun } from "./scene-tags";
+import { begunTag, isBegun } from "./scene-tags";
 import type { EditTarget } from "./render-types";
 import { isStopRequested, untilStopped } from "./run-stop";
 import { applyAltText, applyNodeInPlace } from "./shape-draw";
@@ -165,7 +165,7 @@ async function readChart(w: WriteStarted, reread: Reread, budgetMs: number): Pro
       }
       const nodes = judgeNodes(w, chart);
       const verdict = judgeChart(nodes);
-      const moved = w.cornerMayMove ? cornerAfterEdit(w.it.target, chart.old, w.dx, w.dy) : undefined;
+      const moved = w.cornerMayMove ? cornerAfterEdit(w.it.target, chart.old, w.dx, w.dy, w.healing) : undefined;
       return { verdict, nodes, tag: tagState(w, tag), begun: isBegun(tagValue(scene)), moved } as Read;
     });
   } catch (err) {
@@ -207,7 +207,9 @@ async function writeNodes(
 /** Write the tags of the scene `to` (and, for the new one, the alt text), in a fresh context. Throws. */
 async function writeTags(w: WriteStarted, reread: Reread, to: "new" | "old", budgetMs: number): Promise<void> {
   const config = to === "new" ? w.it.opts?.tagData : w.was.config;
-  const scene = to === "new" ? sceneFingerprint(w.it.scene) : w.was.scene;
+  const drawn = sceneFingerprint(w.it.scene);
+  // The mark stays on a chart whose corner is still to be recorded: `finished` takes it away with the origin tag.
+  const scene = to === "old" ? w.was.scene : w.marksCorner ? begunTag(drawn) : drawn;
   if (config === undefined || scene === undefined)
     throw new Error("the chart's tags are not known, so they cannot be written");
   await ppRun(async (context) => {
@@ -220,13 +222,22 @@ async function writeTags(w: WriteStarted, reread: Reread, to: "new" | "old", bud
   });
 }
 
-/** The origin tag after a corner that moved; best effort, it only keeps a later edit from walking the chart. */
-async function writeOrigin(w: WriteStarted, reread: Reread, moved: EditTarget, budgetMs: number): Promise<void> {
+/**
+ * The origin tag after a corner that moved, and the fingerprint without the mark of a write under way. Best effort: a chart that keeps
+ * the mark is read by its shapes at the next update (`withStandingFrame`), so it does not walk.
+ */
+async function writeOrigin(
+  w: WriteStarted,
+  reread: Reread,
+  moved: EditTarget | undefined,
+  budgetMs: number,
+): Promise<void> {
   try {
     await ppRun(async (context) => {
       const chart = await reread(context);
       if (!chart) return;
-      chart.old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([w.dx, w.dy, moved.left, moved.top]));
+      if (moved) chart.old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([w.dx, w.dy, moved.left, moved.top]));
+      chart.old.tags.add(CHART_SCENE_TAG, sceneFingerprint(w.it.scene));
       await boundedSync(context, "writing the chart's origin tag after an update stopped part-way", budgetMs);
     });
   } catch (err) {
@@ -360,10 +371,8 @@ async function finished(
       );
     return { verdict: "old" };
   }
-  let landed = w.it.target;
-  if (r.moved && r.moved !== "unreadable") {
-    if (!isStopRequested()) await writeOrigin(w, reread, r.moved, budgetMs);
-    landed = r.moved;
-  }
-  return { verdict: "new", landed };
+  // A corner the host would not say keeps the mark: the origin on record is not to be believed.
+  if (r.moved === "unreadable") return { verdict: "new", landed: w.it.target };
+  if ((r.moved || r.begun) && !isStopRequested()) await writeOrigin(w, reread, r.moved, budgetMs);
+  return { verdict: "new", landed: r.moved ?? w.it.target };
 }

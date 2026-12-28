@@ -53,6 +53,11 @@ export interface WriteStarted {
   unseenWritten?: boolean;
   /** The corner the origin tag is measured from may have moved. */
   cornerMayMove: boolean;
+  /**
+   * The new scene puts the corner somewhere else, or the one on record is not to be believed (`healing`): the mark of a write under way
+   * stays until the origin tag is written, or a write that stops between the two leaves a chart that reads its own edit as a drag.
+   */
+  marksCorner: boolean;
   /** What stopped the write: the error of the sync that failed, when it threw. */
   failure?: unknown;
 }

@@ -186,9 +186,10 @@ async function writeInPlace(
   const tagData = it.opts?.tagData ?? "";
   let landed: EditTarget = it.target;
   const tagsRideLast = !cornerMayMove && plan.changed.length > 0;
+  const drawn = sceneFingerprint(it.scene);
   const queueTags = () => {
     old.tags.add(CHART_TAG, tagData);
-    old.tags.add(CHART_SCENE_TAG, sceneFingerprint(it.scene));
+    old.tags.add(CHART_SCENE_TAG, w.marksCorner ? begunTag(drawn) : drawn);
     applyAltText(old, opts);
   };
   // Small first, then what the last sync measured decides (`batch-pace.ts`), never over `IN_PLACE_WRITES_PER_SYNC`. A write is a
@@ -222,14 +223,15 @@ async function writeInPlace(
     await timedSync(context, "writing the chart's tags after an in-place update", run.ms);
   }
   if (!cornerMayMove) return landed;
-  const moved = cornerAfterEdit(it.target, old, dx, dy);
+  const moved = cornerAfterEdit(it.target, old, dx, dy, w.healing);
   if (moved === "unreadable") return "unreadable";
-  if (moved) {
+  if (moved || w.marksCorner) {
     // Only when the corner really moved: its own sync, after the config and fingerprint, for the reason they are after the shapes.
-    old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([dx, dy, moved.left, moved.top]));
+    if (moved) old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([dx, dy, moved.left, moved.top]));
+    if (w.marksCorner) old.tags.add(CHART_SCENE_TAG, drawn);
     run.syncs++;
     await timedSync(context, "writing the chart's origin tag after an in-place update", run.ms);
-    landed = moved;
+    if (moved) landed = moved;
   }
   return landed;
 }
@@ -512,6 +514,9 @@ async function writeInPlaceAndReport(
     (anchor
       ? plan.parts.some((p) => p.includes("box"))
       : plan.changed.some((n, k) => n === 0 && plan.parts[k].includes("box")));
+  // The corner of the tagged shape in each scene: of all of them for a group, of node 0 otherwise.
+  const corner = (s: Scene) => sceneInkOffset(anchor ? s : { ...s, nodes: s.nodes.slice(0, 1) });
+  const [from, to] = [corner(prev), corner(it.scene)];
   // FROM HERE THE CHART MAY BE PART-WAY BETWEEN TWO SCENES, whatever this function then answers. Set before the first write is queued:
   // a batch the host runs and never answers has still run. `half-write.ts` reads the shapes and says which scene they are at.
   const writing: WriteStarted = {
@@ -524,6 +529,7 @@ async function writeInPlaceAndReport(
     was: { config, scene: sceneTag },
     healing: !!healed,
     cornerMayMove,
+    marksCorner: cornerMayMove && (!!healed || from?.x !== to?.x || from?.y !== to?.y),
   };
   seen.writing = writing;
   let landed: EditTarget;
