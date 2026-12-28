@@ -23,6 +23,8 @@ import { loadedValue } from "./office-proxy-read";
 export interface SeenOnTheSlide {
   prev?: Scene;
   scale?: LiveScale;
+  /** How far the group's corner has moved because a part that held it (the title, say) was deleted by hand. That is no drag. */
+  cornerLost?: { x: number; y: number };
   /** What the host handed back for the shapes this decision rests on: see `hostEvidence`. */
   host?: HostEvidence;
   /**

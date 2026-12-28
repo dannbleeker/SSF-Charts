@@ -25,6 +25,14 @@ describe("Save as template pressed while the name row is open", () => {
     expect(note).not.toContain("Replaced");
   });
 
+  it("suggests a title of two lines as one name", async () => {
+    const { state } = await import("../src/taskpane/pane-state");
+    state.title = "Revenue\nby region";
+    $("template-save").click();
+    expect($<HTMLInputElement>("template-name").value).toBe("Revenue by region");
+    $("template-name-cancel").click();
+  });
+
   it("Escape closes the row from its buttons too", () => {
     $("template-save").click();
     $("template-name-ok").focus();

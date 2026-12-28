@@ -1,4 +1,4 @@
-import { capText } from "../core/authored-text";
+import { capText, oneLine } from "../core/authored-text";
 import { isRecord } from "../core/config-parts";
 import { isImeKey } from "./ime-key";
 import { DEFAULT_SIZE } from "../core/chart";
@@ -242,7 +242,7 @@ function wireUndoOffer(): void {
 /** Wire the save / pick / delete buttons and fill the picker. Called once, at boot. */
 export function wireTemplates(): void {
   $("template-save").addEventListener("click", async () => {
-    const name = await askTemplateName(state.title || state.kind);
+    const name = await askTemplateName(oneLine(state.title) || state.kind);
     if (!name) return;
     const all = loadTemplates();
     // A name already in use is REPLACED; the earlier template is gone for good, so the pane says it happened.

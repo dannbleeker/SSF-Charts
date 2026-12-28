@@ -208,24 +208,40 @@ export function recordChartSwap(from: HeldChart, to: HeldChart) {
  * imported: edit-target.ts imports this file).
  */
 export function retargetHeld(from: EditTarget, to: EditTarget | null): void {
-  for (const e of [...undoStack, ...redoStack]) {
-    for (const held of e.whole ? [e.whole.from, e.whole.to] : []) {
-      if (held.target && held.target.slideId === from.slideId && held.target.shapeId === from.shapeId) held.target = to;
-    }
+  for (const held of heldCopiesOf(from)) held.target = to;
+}
+
+/** A chart's width and height, in points. */
+export interface ChartSize {
+  width: number;
+  height: number;
+}
+
+/** Every chart the undo and redo steps hold that stands on the slide as `at`. */
+function heldCopiesOf(at: EditTarget): HeldChart[] {
+  return [...undoStack, ...redoStack]
+    .flatMap((e) => (e.whole ? [e.whole.from, e.whole.to] : []))
+    .filter((held) => held.target?.slideId === at.slideId && held.target.shapeId === at.shapeId);
+}
+
+/** A write drew the slide chart `at` at the size it was stretched to: a held copy takes each side that it still had as it was. */
+export function resizeHeld(at: EditTarget, was: ChartSize, size: ChartSize): void {
+  for (const held of heldCopiesOf(at)) {
+    const cfg = JSON.parse(held.json) as ChartConfig;
+    const width = cfg.width === was.width ? size.width : cfg.width;
+    const height = cfg.height === was.height ? size.height : cfg.height;
+    held.json = JSON.stringify({ ...cfg, width, height });
   }
 }
 
 /** Same scale wrote a new axis to the slide chart `at`: a held copy gets each end that it still had as it was. */
 export function rescaleHeld(at: EditTarget, was: ChartConfig["scale"], scale: ChartConfig["scale"]): void {
-  for (const e of [...undoStack, ...redoStack]) {
-    for (const held of e.whole ? [e.whole.from, e.whole.to] : []) {
-      if (held.target?.slideId !== at.slideId || held.target.shapeId !== at.shapeId) continue;
-      const cfg = JSON.parse(held.json) as ChartConfig;
-      const { min, autoMin, max, autoMax }: StoredScale = scale ?? {};
-      const low = (cfg.scale?.min ?? null) === (was?.min ?? null) ? { min, autoMin } : {};
-      const high = (cfg.scale?.max ?? null) === (was?.max ?? null) ? { max, autoMax } : {};
-      held.json = JSON.stringify({ ...cfg, scale: { ...cfg.scale, ...low, ...high } });
-    }
+  const { min, autoMin, max, autoMax }: StoredScale = scale ?? {};
+  for (const held of heldCopiesOf(at)) {
+    const cfg = JSON.parse(held.json) as ChartConfig;
+    const low = (cfg.scale?.min ?? null) === (was?.min ?? null) ? { min, autoMin } : {};
+    const high = (cfg.scale?.max ?? null) === (was?.max ?? null) ? { max, autoMax } : {};
+    held.json = JSON.stringify({ ...cfg, scale: { ...cfg.scale, ...low, ...high } });
   }
 }
 

@@ -43,6 +43,7 @@ import {
   lineShape,
   ownValueLevels,
   ribbonsOf,
+  splitBandRows,
   slabSteps,
   splineSegments,
   type LineSeriesDraw,
@@ -167,17 +168,29 @@ function lineFrame(
 export const drawsBump = ({ kind, decorations, data }: ChartConfig): boolean =>
   kind === "line" && !!decorations?.bump && !decorations.sparkline && !decorations.slope && data.categories.length >= 2;
 
+/** The chart without its band rows, which are never series. */
+const withoutBandRows = (cfg: ChartConfig): ChartConfig => ({ ...cfg, data: splitBandRows(cfg.data).data });
+
+/** The sparkline, slope or bump chart these options make of a line chart; null for an ordinary one. None of them has a ribbon. */
+function lineVariant(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult | null {
+  const draw = decor.sparkline
+    ? layoutSparkline
+    : cfg.kind === "line" && decor.slope && cfg.data.categories.length >= 2
+      ? layoutSlope
+      : drawsBump(cfg)
+        ? layoutBump
+        : null;
+  if (!draw) return null;
+  const drawn = draw(withoutBandRows(cfg), style, decor);
+  // The levels are asked for by the config's own series index, which counts the band rows.
+  if (drawn.anchors.seriesLevels) drawn.anchors.seriesLevels = ownValueLevels(cfg.data);
+  return drawn;
+}
+
 /** Line and area charts over categories. Lines are 2pt with ≥3pt markers. */
 export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
-  if ((cfg.kind === "line" || cfg.kind === "area") && decor.sparkline) {
-    return layoutSparkline(cfg, style, decor);
-  }
-  if (cfg.kind === "line" && decor.slope && cfg.data.categories.length >= 2) {
-    return layoutSlope(cfg, style, decor);
-  }
-  if (drawsBump(cfg)) {
-    return layoutBump(cfg, style, decor);
-  }
+  const variant = lineVariant(cfg, style, decor);
+  if (variant) return variant;
   if ((cfg.kind === "line" || cfg.kind === "area") && cfg.horizontal) {
     return layoutLineHorizontal(cfg, style, decor);
   }
@@ -329,7 +342,7 @@ export interface SparkGutters {
 
 /** What one sparkline needs of both, and the text of each. */
 export function sparkGutters(cfg: ChartConfig, style: ChartStyle): SparkGutters & { label: string; endText: string } {
-  const { series } = cfg.data;
+  const { series } = withoutBandRows(cfg).data;
   const fs = style.fontSize;
   const single = series.length === 1;
   const label = cfg.title ?? (single ? series[0].name : "");
@@ -652,6 +665,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
     nodes,
     anchors: {
       namesFoot: titleH + headerH,
+      ranks: true,
       categoryX: xs,
       categoryWidth: data.categories.map(() => fs * 2),
       columnTop: highestPoints(data, toY, plot.y),

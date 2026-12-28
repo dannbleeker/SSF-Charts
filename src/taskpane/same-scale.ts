@@ -1,4 +1,4 @@
-import { clampDim, DEFAULT_SIZE, valueExtent } from "../core/chart";
+import { valueExtent } from "../core/chart";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
 import { niceEnds } from "../core/format";
@@ -22,7 +22,7 @@ import {
 import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
 import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
-import { adoptKeptSize, dropTarget, followTarget, holdTarget } from "./edit-target";
+import { adoptKeptSize, drawnSize, dropTarget, followTarget, holdTarget } from "./edit-target";
 import { rescaleHeld } from "./history";
 import { inPaneLanguage, t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-box-values";
@@ -788,7 +788,7 @@ function followRescale(
   rescaled.forEach((c, k) => {
     const to = applied.perItem[k];
     if (to && !to.lost) {
-      followTarget(c.target, to);
+      followTarget(c.target, to, drawnSize(c.cfg));
       rescaleHeld(to, c.was, c.cfg.scale);
     } else if (to && !sameChart(c.target, state.editTarget)) dropTarget(c.target);
   });
@@ -823,11 +823,6 @@ function followRescale(
   // The pane is learning what the slide shows, not editing it: drawn, but not pushed back by Auto-update.
   // (`adoptKeptSize` draws too.) The slide's own size stands for the pane's at the start: a different one was typed
   // and not pushed, and "only the scale is taken over" promises it survives.
-  const { width, height } = rescaled[i].cfg;
-  if (back.size)
-    adoptKeptSize(back, {
-      width: clampDim(width, DEFAULT_SIZE.width),
-      height: clampDim(height, DEFAULT_SIZE.height),
-    });
+  if (back.size) adoptKeptSize(back, drawnSize(rescaled[i].cfg));
   else drawPreview();
 }

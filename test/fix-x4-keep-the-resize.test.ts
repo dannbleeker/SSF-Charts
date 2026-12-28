@@ -283,6 +283,10 @@ describe("x4: a redraw after a resize comes out at the person's size", () => {
       "that lost a label by hand",
       (g: FakeShape) => void ((g.grouped as FakeShape[]).find((m) => m.name === "category-0")!.deleted = true),
     ],
+    [
+      "that lost its title by hand",
+      (g: FakeShape) => void ((g.grouped as FakeShape[]).find((m) => m.name === "title")!.deleted = true),
+    ],
   ])("keeps the size of a chart %s", async (_, change) => {
     const cfg = clustered();
     const { slide, group } = await drawGrouped(cfg);
@@ -294,6 +298,19 @@ describe("x4: a redraw after a resize comes out at the person's size", () => {
     const back = await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
     expect(back?.size).toEqual({ width: 720, height: 300 });
     expect(wrongShapes(slide, buildChart(sizedTo(next, 720, 300)))).toEqual([]);
+  });
+
+  it.each(["title", "category-0"])("redraws a chart that lost its %s by hand where it stood", async (part) => {
+    const cfg = clustered();
+    const { slide, group } = await drawGrouped(cfg);
+    groupBoxFollowsMembers(group);
+    (group.grouped as FakeShape[]).find((m) => m.name === part)!.deleted = true;
+    const next = aValueEdit(cfg);
+    const target = (await listChartsInDeck()).charts[0].target;
+    const back = await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+    expect(back?.size).toBeUndefined();
+    expect([back?.origin?.left, back?.origin?.top]).toEqual([FRAME.left, FRAME.top]);
+    expect(wrongShapes(slide, buildChart(next))).toEqual([]);
   });
 
   it("does not take bars drawn on another axis by an earlier build for a resize", async () => {

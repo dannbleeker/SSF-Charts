@@ -143,7 +143,7 @@ function cagrGeometry(
     (decor.cagr.periods != null && decor.cagr.periods > 0 ? decor.cagr.periods : null) ??
     yearsBetween(cfg.data.categories, cagrPair.first, cagrPair.last, cfg.kind === "line") ??
     cagrPair.last - cagrPair.first;
-  const rate = cagr(vFrom, vTo, periods);
+  const rate = a.ranks ? null : cagr(vFrom, vTo, periods);
   // Where each end is anchored, and whether it stands on a measurement (`cagrEnd`).
   const fromEnd = cagrEnd(cfg, a, from, si);
   const toEnd = cagrEnd(cfg, a, to, si);
@@ -326,10 +326,27 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // The arrow stands beside the LATER column; pointing back at an earlier one ({from: 3, to: 0}) the tip gets a level line of
       // its own, running to the column it points at.
       if (from > to) nodes.push(level("diff-level-to", to, yTo));
-      nodes.push(
-        { kind: "line", x1: x, y1: yFrom, x2: x, y2: yTo, stroke: style.text, strokeWidth: 1.25, name: "diff-line" },
-        { kind: "arrowhead", x, y: yTo, angle: yTo < yFrom ? -90 : 90, size: 5, fill: style.text, name: "diff-head" },
-      );
+      nodes.push({
+        kind: "line",
+        x1: x,
+        y1: yFrom,
+        x2: x,
+        y2: yTo,
+        stroke: style.text,
+        strokeWidth: 1.25,
+        name: "diff-line",
+      });
+      // Between two equal values there is no way to point.
+      if (yTo !== yFrom)
+        nodes.push({
+          kind: "arrowhead",
+          x,
+          y: yTo,
+          angle: yTo < yFrom ? -90 : 90,
+          size: 5,
+          fill: style.text,
+          name: "diff-head",
+        });
     }
     const usePct = decor.difference.percent ?? true;
     // Resolved against the two ends it measures, not handed the raw `numberFormat`: `formatNumber`'s auto ladder stops at two
@@ -338,8 +355,10 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
     // A PERCENTAGE NEEDS A POSITIVE BASE: `vTo / vFrom - 1` inverts its sign when `vFrom` is negative (-100 -> -200, a loss
     // doubled, would read "+100%" under an arrow pointing down), and growth from a negative base is no meaningful ratio (`cagr()`
     // returns null there too). So it falls back to the ABSOLUTE difference, true on every base.
-    const label =
-      usePct && vFrom > 0
+    // Ranks are named and not subtracted: from 1st to 3rd is a fall, whichever sign the step has.
+    const label = a.ranks
+      ? `${formatNumber(vFrom, diffFmt)} → ${formatNumber(vTo, diffFmt)}`
+      : usePct && vFrom > 0
         ? formatPercent(vTo / vFrom - 1, 0, true, cfg.numberFormat?.locale)
         : formatNumber(vTo - vFrom, { ...diffFmt, forceSign: true });
     // The label reads to the RIGHT of the arrow, in a margin only the cartesian frame reserves; a line chart's last category sits

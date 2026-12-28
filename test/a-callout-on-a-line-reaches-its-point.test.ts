@@ -30,7 +30,7 @@ function tailAndPoints(cfg: Partial<ChartConfig>, callout: object): { tail: numb
 
 it.each([
   ["a line below zero", { data: net }, {}],
-  ["a line with no value above zero", { data: { ...net, series: [{ name: "Net", values: [-5, -8, -3, -6] }] } }, {}],
+  ["a line with no value above zero", { data: { ...net, series: [{ name: "Net", values: [-5, -8.4, -3, -6] }] } }, {}],
   ["a sparkline", { data: net, decorations: { sparkline: true } }, {}],
   ["a bump chart", { data: ranks, decorations: { bump: true } }, {}],
   ["a bump chart, its series named", { data: ranks, decorations: { bump: true } }, { series: 0 }],

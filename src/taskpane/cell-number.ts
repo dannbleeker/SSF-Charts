@@ -8,7 +8,7 @@
 
 import { MAX_DATA_CELL_CHARS, decimalMarkOf, localeTag, parseDateToken } from "../core/format";
 import { CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_PATTERN } from "../core/currency-codes";
-import { latinNumerals } from "../core/native-digits";
+import { GROUP_GAP, latinNumerals } from "../core/native-digits";
 
 /** `numericValue`'s one-reading shape: "12", "-3", "0.5", "-12.75". */
 const PLAIN_DECIMAL = /^-?\d+(?:\.\d+)?$/;
@@ -96,12 +96,6 @@ const CURRENCY_ALL = new RegExp(CURRENCY, "gu");
 const MINUS_SIGNS = String.raw`\u{2212}\u{2012}\u{2013}\u{fe63}\u{ff0d}`;
 const LEADING_MINUS = new RegExp(`[${MINUS_SIGNS}-]`, "gu");
 const LEADING_SIGN = new RegExp(`[${MINUS_SIGNS}+-]`, "gu");
-/**
- * What a thousands group may be separated by: a plain, no-break, narrow no-break (fr-FR) or thin space, or the
- * APOSTROPHE de-CH, fr-CH and it-CH print ("1'234.50", and U+2019). Nothing else uses an apostrophe between digits,
- * so unlike a comma it names a thousands mark and nothing more.
- */
-const GROUP_GAP = String.raw`[ \u{a0}\u{202f}\u{2009}'\u{2019}]`;
 const GROUP_GAP_ALL = new RegExp(GROUP_GAP, "gu");
 
 /**
@@ -141,8 +135,12 @@ const DRESSED_NUMBER = new RegExp(
   "u",
 );
 
-/** "12.-" and "50,–" are prices with no cents: the dash after a decimal mark stands for the decimals and is no minus. */
-const PRICE_DASH = new RegExp(String.raw`(\d[.,])[${MINUS_SIGNS}\u{2014}-]`, "u");
+/**
+ * "12.-", "50,–" and "12.--" are prices with no cents: the one or two dashes after a decimal mark stand for the decimals and are
+ * no minus. Digits or more dashes behind them make it something else, which stays a gap.
+ */
+const ANY_DASH = `${MINUS_SIGNS}\\u{2014}-`;
+const PRICE_DASH = new RegExp(String.raw`(\d[.,])[${ANY_DASH}]{1,2}(?!\s?[\d${ANY_DASH}])`, "u");
 const withoutPriceDash = (text: string): string => text.replace(PRICE_DASH, (_, digit: string) => `${digit}0`);
 
 interface ReadNumber {

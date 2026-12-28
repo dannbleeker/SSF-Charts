@@ -29,7 +29,7 @@ import { oldMayStay, sayNothingChanged, sayPressed, shapesLeftSentences, type Le
 import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
 import { t, tn } from "./i18n";
 import { noMarksSentence } from "./no-marks";
-import { adoptKeptSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
+import { adoptKeptSize, drawnSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
 import { sameChart, state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
 import { selectionAtPress, type PressedSelection } from "./pressed-selection";
@@ -321,7 +321,7 @@ async function runExplode(pressed: PaneAtPress, phase: { writing: boolean }) {
   // held none, or another, is handed the chart Explode worked on, UNLESS the person changed it while Explode ran: what
   // the pane held when Explode was pressed is what Explode may replace, anything since is the person's
   // (`paneStillHolds`), and the exploded chart is still one click away.
-  followTarget(found.target, next);
+  followTarget(found.target, next, drawnSize(cfg));
   let behind = false;
   let leftAlone = false;
   // The pane as it last agreed with this chart: when Explode began if it held the chart then, or as Edit selected chart

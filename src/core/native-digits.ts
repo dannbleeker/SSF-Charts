@@ -12,6 +12,13 @@ export const DECIMAL_DIGIT_ZEROS: readonly number[] = [
   0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e5f1, 0x1e950, 0x1fbf0,
 ];
 
+/**
+ * What a thousands group may be separated by: a plain, no-break, narrow no-break (fr-FR) or thin space, or the
+ * APOSTROPHE de-CH, fr-CH and it-CH print ("1'234.50", and U+2019). Nothing else uses an apostrophe between digits,
+ * so unlike a comma it names a thousands mark and nothing more.
+ */
+export const GROUP_GAP = String.raw`[ \u{a0}\u{202f}\u{2009}'\u{2019}]`;
+
 /** The value 0-9 of a decimal-digit code point (Nd), found from its block's zero. */
 function digitValue(cp: number): number {
   let lo = 0;

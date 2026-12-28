@@ -1,5 +1,7 @@
 import type { EditTarget } from "../render/powerpoint";
-import { retargetHeld } from "./history";
+import { clampDim, DEFAULT_SIZE } from "../core/chart";
+import type { ChartConfig } from "../core/types";
+import { resizeHeld, retargetHeld, type ChartSize } from "./history";
 import { drawPreview, renderActionState } from "./preview";
 import { writeBox } from "./number-box-values";
 import { sameChart, state } from "./pane-state";
@@ -37,9 +39,16 @@ export function followPressed(target: EditTarget | null): { target: EditTarget |
   return held;
 }
 
-/** A write handed back a new target for the chart `from`: the undo and redo entries that hold `from` follow it, whether or not the pane still shows that chart. `dropTarget` is its other half. */
-export function followTarget(from: EditTarget, to: EditTarget): void {
+/** The size a chart's config is drawn at. */
+export const drawnSize = ({ width, height }: ChartConfig): ChartSize => ({
+  width: clampDim(width, DEFAULT_SIZE.width),
+  height: clampDim(height, DEFAULT_SIZE.height),
+});
+
+/** A write handed back a new target for the chart `from`: the undo and redo entries that hold `from` follow it, whether or not the pane still shows that chart, and take the size the write kept for it (`size` is the one it had). `dropTarget` is its other half. */
+export function followTarget(from: EditTarget, to: EditTarget, size: ChartSize): void {
   retargetHeld(from, to);
+  if (to.size) resizeHeld(to, size, to.size);
   for (const held of awaited) if (sameChart(held.target, from)) held.target = to;
   selectionFollows(from, to);
 }
@@ -85,7 +94,7 @@ export function releaseTarget(began: EditTarget | null): void {
  * The width and the height each on its own, and only where the pane still holds what it held when the write began (`began`): one
  * typed since then is a pending edit like any other, and says nothing about the other.
  */
-export function adoptKeptSize(kept: EditTarget | null | undefined, began: { width: number; height: number }): void {
+export function adoptKeptSize(kept: EditTarget | null | undefined, began: ChartSize): void {
   if (!kept?.size) return;
   for (const [id, side] of [
     ["chart-w", "width"],

@@ -16,6 +16,7 @@ import {
   isStopRequested,
   slideSize,
   takeBackAddedSlide,
+  takeChartWentToTheSelectedSlide,
   takePictureRefused,
   takeUnnamedInsertLeft,
   takeUnnamedUntaggedInsert,
@@ -38,7 +39,7 @@ interface BatchOutcome {
   landed: number;
   /** Of those, the ones that went on the user's own slide because no slide could be added. */
   crowded: number;
-  /** Of those, the ones that went there because the slide the add may have made could not be found: an empty slide may be in the deck. */
+  /** Of those, the ones that went there because the slide the add made, or may have made, could not be found: an empty slide may be in the deck. */
   unfoundSlide?: number;
   /** Charts that went in cut to what a chart holds (`clipChartData`): their data past the limits is not in the deck. */
   clipped?: number;
@@ -155,6 +156,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
           pic = await chartPicture(cfg, scene);
         }
       }
+      takeChartWentToTheSelectedSlide();
       const inserted = await insertSceneIntoSlide(scene, {
         tagData: JSON.stringify(cfg),
         left: at.left,
@@ -162,6 +164,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
         pictureBase64: pic.png,
         ...(slideId ? { slideId } : {}),
       });
+      const wentElsewhere = !!takeChartWentToTheSelectedSlide();
       out.landed++;
       if (wasCut) out.clipped = (out.clipped ?? 0) + 1;
       ownSlideId = undefined;
@@ -173,7 +176,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       // Apart from the counters above, and not in their else-if chain: a chart can be unlisted AND have left a picture behind.
       const rest = insertRestOf(left);
       if (Object.keys(rest).length) (out.left ??= []).push(rest);
-      if (!slideId) {
+      if (wentElsewhere) out.unfoundSlide = (out.unfoundSlide ?? 0) + 1;
+      else if (!slideId) {
         if (added.mayHaveAdded) out.unfoundSlide = (out.unfoundSlide ?? 0) + 1;
         else out.crowded++;
       }

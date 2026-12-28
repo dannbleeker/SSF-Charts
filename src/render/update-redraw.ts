@@ -23,7 +23,7 @@ import {
 import { boundedSync, isTimeout } from "./host-deadline";
 import { forgetNamedShape } from "./named-shape";
 import { step } from "./host-run";
-import { type Frame } from "./frame-origin";
+import { frameOriginAt, type Frame } from "./frame-origin";
 import { groupAndTagAll, type Grouping } from "./group-tag";
 import { throwIfStopped } from "./run-stop";
 import { settleHalfWrite, type Reread, type Settled } from "./half-write";
@@ -279,8 +279,14 @@ export async function redrawChart(
   },
   run: RedrawRoute,
 ): Promise<unknown> {
-  const { entry, i, frame, seen, half } = c;
-  let { opts } = c;
+  const { entry, i, seen, half } = c;
+  let { frame, opts } = c;
+  if (seen.cornerLost && entry.it.target.origin) {
+    // On the entry, so that the target handed back is placed by it too.
+    entry.at = { left: entry.at.left - seen.cornerLost.x, top: entry.at.top - seen.cornerLost.y };
+    frame = frameOriginAt(entry.it.target, entry.at);
+    opts = redrawOptions(entry.it, frame);
+  }
   // `entry.it` is updated too: the settle pass writes `alive`'s config back if the tag did not land.
   const kept = keepResizedSize(entry.it, seen);
   if (kept) {

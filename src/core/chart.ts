@@ -418,8 +418,16 @@ function cleanEntryNumbers(key: (typeof OBJECT_LIST_DECORATIONS)[number], entry:
     if (isLostNumber(e.dy)) delete fixed.dy;
     return fixed;
   }
-  if (key === "valueLines") return e.mode === "value" && (e.value === undefined || isLostNumber(e.value)) ? null : e;
+  if (key === "valueLines") {
+    // Settled here, so that the axis, the drawing and Same scale read one mode: a line of any other spelling is at its value.
+    const mode = typeof e.mode === "string" && /^(mean|average)$/i.test(e.mode.trim()) ? "mean" : "value";
+    if (mode === "value" && (e.value === undefined || isLostNumber(e.value))) return null;
+    return e.mode === mode ? e : { ...e, mode };
+  }
   if (isLostNumber(e.from) || isLostNumber(e.to)) return null;
+  // A band that does not say it is over the categories is one of values.
+  const axis = typeof e.axis === "string" && e.axis.trim().toLowerCase() === "x" ? "x" : "y";
+  if (e.axis !== axis) return cleanEntryNumbers(key, { ...e, axis });
   // A band colour that is no readable colour is dropped, so the band draws in the default grey.
   return e.color == null || isReadableColor(e.color) ? e : { ...e, color: undefined };
 }
@@ -599,6 +607,8 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
     waterfall,
     pie,
     axisBreak,
+    // The bars of a Pareto are columns; on another kind it would turn the chart into a combo of its first series.
+    ...(cfg.pareto && cfg.kind !== "clustered" && cfg.kind !== "combo" ? { pareto: undefined } : {}),
     data: normalizeData(cfg.data, cfg.kind, locale),
     decorations: cfg.decorations && cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS)),
     labelOffsets: cfg.labelOffsets && cleanOffsets(cfg.labelOffsets),

@@ -11,6 +11,7 @@ import {
   liveScaleOfScene,
   planSceneUpdate,
   sceneFingerprint,
+  sceneInkOffset,
   sizesOfAHalfWrite,
   type SceneUpdatePlan,
   type ShapeMismatch,
@@ -304,6 +305,7 @@ function checkStoredScene(
  */
 function measureUnvouched(
   config: string,
+  sceneTag: string | undefined,
   group: PowerPoint.Shape,
   shapes: PowerPoint.Shape[],
   seen: SeenOnTheSlide,
@@ -325,10 +327,19 @@ function measureUnvouched(
     return s ? { name: n.name, width: loadedValue(() => s.width), height: loadedValue(() => s.height) } : {};
   });
   const members = liveScaleOfScene(prev, live);
-  const box = groupScaleOfScene(prev, liveBox(group));
-  if (!members || !box) return;
+  // The group's box is the box of what is still in it: a title deleted by hand no longer holds it open.
+  const there = { ...prev, nodes: prev.nodes.filter((n) => !n.name || named.has(n.name)) };
+  const box = groupScaleOfScene(there, liveBox(group));
   const agree = (a: number, b: number) => Math.abs(a - b) <= 0.1 * Math.max(a, b);
-  if (!agree(members.x, box.x) || !agree(members.y, box.y)) return;
+  const stretched = !!members && !!box && agree(members.x, box.x) && agree(members.y, box.y);
+  const [was, is] = [sceneInkOffset(prev), sceneInkOffset(there)];
+  // Only of the very scene that was drawn: a part an earlier build never drew is not one that was deleted.
+  const drawn = !!sceneTag && sceneFingerprint(prev) === sceneTag;
+  if (drawn && was && is && (is.x !== was.x || is.y !== was.y)) {
+    const by = stretched ? members : { x: 1, y: 1 };
+    seen.cornerLost = { x: (is.x - was.x) * by.x, y: (is.y - was.y) * by.y };
+  }
+  if (!stretched) return;
   seen.prev = prev;
   seen.scale = members;
 }
@@ -607,7 +618,7 @@ export async function tryInPlaceUpdate(
   const { anchor, parts } = found;
   const stored = checkStoredScene(tags.config, tags.scene, parts, no);
   if (!stored) {
-    if (anchor) measureUnvouched(tags.config, old, [anchor, ...parts], seen);
+    if (anchor) measureUnvouched(tags.config, tags.scene, old, [anchor, ...parts], seen);
     return false;
   }
   const planned = planInPlaceWrite(it, old, anchor, parts, stored.prev, seen, no);
