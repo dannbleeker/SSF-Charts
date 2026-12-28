@@ -384,6 +384,17 @@ describe("x4: a redraw after a resize comes out at the person's size", () => {
     },
   );
 
+  it("does not ask a picture for the shapes of a group when the caller knows it is one", async () => {
+    const cfg = { ...clustered(), render: "image" as const };
+    installHost([makeSlide("s1")]);
+    await insertSceneIntoSlide(buildChart(cfg), { ...FRAME, tagData: JSON.stringify(cfg), pictureBase64: "AAAA" });
+    const next = { ...cfg, render: "shapes" as const };
+    const target = (await listChartsInDeck()).charts[0].target;
+    faults.refuseGroupReadTimes = 1;
+    await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next), ofPicture: true });
+    expect(faults.refuseGroupReadTimes, "the group was asked for").toBe(1);
+  });
+
   it.each([
     ["a group whose id is refused", drawGrouped, { refuseShapeById: true }],
     ["a group that will not list its members", drawGrouped, { refuseGroupReadTimes: 1 }],

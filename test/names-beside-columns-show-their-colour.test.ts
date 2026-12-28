@@ -48,6 +48,12 @@ it("stacks side by side are named at their level, each with its colour", () => {
   }
 });
 
+it("the chip of a plan is hollow as its columns are", () => {
+  const cfg = chart();
+  cfg.data.series[1].scenario = "PL";
+  expect(read(cfg).chips[1]).toMatchObject({ fill: "none", stroke: "#118811" });
+});
+
 it.each([
   ["one stack", chart({ kind: "stacked" })],
   ["one column", { ...chart(), data: { categories: ["Q1"], series: [{ name: "Online", values: [3] }] } }],

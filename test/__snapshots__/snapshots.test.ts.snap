@@ -305,36 +305,40 @@ exports[`SVG snapshots > sample candlestick 1`] = `
 <title>Share price — last two weeks</title>
 <desc>candlestick chart. 4 data series: Open, High, Low, Close. 10 categories: Mon, Tue, Wed, Thu and 6 more.</desc>
 <text x="0" y="12" font-size="12" fill="#0b0b0b" text-anchor="start" font-weight="600" data-name="title">Share price — last two weeks</text>
-<text x="25.7" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-0">Mon</text>
-<text x="73.1" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-1">Tue</text>
-<text x="120.5" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-2">Wed</text>
-<text x="167.9" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-3">Thu</text>
-<text x="215.3" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-4">Fri</text>
-<text x="262.7" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-5">Mon</text>
-<text x="310.1" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-6">Tue</text>
-<text x="357.5" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-7">Wed</text>
-<text x="404.9" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-8">Thu</text>
-<text x="452.3" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-9">Fri</text>
-<line x1="25.7" y1="198" x2="25.7" y2="265.2" stroke="#0b0b0b" stroke-width="1" data-name="wick-0"/>
-<rect x="13.85" y="214.8" width="23.7" height="33.6" fill="#ffffff" stroke="#1a9e6e" stroke-width="1" data-name="body-0"/>
-<line x1="73.1" y1="181.2" x2="73.1" y2="248.4" stroke="#0b0b0b" stroke-width="1" data-name="wick-1"/>
-<rect x="61.25" y="214.8" width="23.7" height="16.8" fill="#e34948" stroke="#e34948" stroke-width="0.5" data-name="body-1"/>
-<line x1="120.5" y1="164.4" x2="120.5" y2="248.4" stroke="#0b0b0b" stroke-width="1" data-name="wick-2"/>
-<rect x="108.65" y="181.2" width="23.7" height="50.4" fill="#ffffff" stroke="#1a9e6e" stroke-width="1" data-name="body-2"/>
-<line x1="167.9" y1="164.4" x2="167.9" y2="214.8" stroke="#0b0b0b" stroke-width="1" data-name="wick-3"/>
-<rect x="156.05" y="181.2" width="23.7" height="16.8" fill="#e34948" stroke="#e34948" stroke-width="0.5" data-name="body-3"/>
-<line x1="215.3" y1="147.6" x2="215.3" y2="214.8" stroke="#0b0b0b" stroke-width="1" data-name="wick-4"/>
-<rect x="203.45" y="164.4" width="23.7" height="33.6" fill="#ffffff" stroke="#1a9e6e" stroke-width="1" data-name="body-4"/>
-<line x1="262.7" y1="114" x2="262.7" y2="181.2" stroke="#0b0b0b" stroke-width="1" data-name="wick-5"/>
-<rect x="250.85" y="130.8" width="23.7" height="33.6" fill="#ffffff" stroke="#1a9e6e" stroke-width="1" data-name="body-5"/>
-<line x1="310.1" y1="97.2" x2="310.1" y2="164.4" stroke="#0b0b0b" stroke-width="1" data-name="wick-6"/>
-<rect x="298.25" y="130.8" width="23.7" height="16.8" fill="#e34948" stroke="#e34948" stroke-width="0.5" data-name="body-6"/>
-<line x1="357.5" y1="130.8" x2="357.5" y2="198" stroke="#0b0b0b" stroke-width="1" data-name="wick-7"/>
-<rect x="345.65" y="147.6" width="23.7" height="33.6" fill="#e34948" stroke="#e34948" stroke-width="0.5" data-name="body-7"/>
-<line x1="404.9" y1="147.6" x2="404.9" y2="214.8" stroke="#0b0b0b" stroke-width="1" data-name="wick-8"/>
-<rect x="393.05" y="164.4" width="23.7" height="16.8" fill="#ffffff" stroke="#1a9e6e" stroke-width="1" data-name="body-8"/>
-<line x1="452.3" y1="114" x2="452.3" y2="181.2" stroke="#0b0b0b" stroke-width="1" data-name="wick-9"/>
-<rect x="440.45" y="130.8" width="23.7" height="33.6" fill="#ffffff" stroke="#1a9e6e" stroke-width="1" data-name="body-9"/>
+<text x="30" y="285.24" font-size="9" fill="#52514e" text-anchor="end" data-name="value-axis">40</text>
+<text x="30" y="201.24" font-size="9" fill="#52514e" text-anchor="end" data-name="value-axis">45</text>
+<text x="30" y="117.24" font-size="9" fill="#52514e" text-anchor="end" data-name="value-axis">50</text>
+<text x="30" y="33.24" font-size="9" fill="#52514e" text-anchor="end" data-name="value-axis">55</text>
+<text x="56.1" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-0">Mon</text>
+<text x="100.3" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-1">Tue</text>
+<text x="144.5" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-2">Wed</text>
+<text x="188.7" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-3">Thu</text>
+<text x="232.9" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-4">Fri</text>
+<text x="277.1" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-5">Mon</text>
+<text x="321.3" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-6">Tue</text>
+<text x="365.5" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-7">Wed</text>
+<text x="409.7" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-8">Thu</text>
+<text x="453.9" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-9">Fri</text>
+<line x1="56.1" y1="198" x2="56.1" y2="265.2" stroke="#0b0b0b" stroke-width="1" data-name="wick-0"/>
+<rect x="45.05" y="214.8" width="22.1" height="33.6" fill="#ffffff" stroke="#1a9e6e" stroke-width="1" data-name="body-0"/>
+<line x1="100.3" y1="181.2" x2="100.3" y2="248.4" stroke="#0b0b0b" stroke-width="1" data-name="wick-1"/>
+<rect x="89.25" y="214.8" width="22.1" height="16.8" fill="#e34948" stroke="#e34948" stroke-width="0.5" data-name="body-1"/>
+<line x1="144.5" y1="164.4" x2="144.5" y2="248.4" stroke="#0b0b0b" stroke-width="1" data-name="wick-2"/>
+<rect x="133.45" y="181.2" width="22.1" height="50.4" fill="#ffffff" stroke="#1a9e6e" stroke-width="1" data-name="body-2"/>
+<line x1="188.7" y1="164.4" x2="188.7" y2="214.8" stroke="#0b0b0b" stroke-width="1" data-name="wick-3"/>
+<rect x="177.65" y="181.2" width="22.1" height="16.8" fill="#e34948" stroke="#e34948" stroke-width="0.5" data-name="body-3"/>
+<line x1="232.9" y1="147.6" x2="232.9" y2="214.8" stroke="#0b0b0b" stroke-width="1" data-name="wick-4"/>
+<rect x="221.85" y="164.4" width="22.1" height="33.6" fill="#ffffff" stroke="#1a9e6e" stroke-width="1" data-name="body-4"/>
+<line x1="277.1" y1="114" x2="277.1" y2="181.2" stroke="#0b0b0b" stroke-width="1" data-name="wick-5"/>
+<rect x="266.05" y="130.8" width="22.1" height="33.6" fill="#ffffff" stroke="#1a9e6e" stroke-width="1" data-name="body-5"/>
+<line x1="321.3" y1="97.2" x2="321.3" y2="164.4" stroke="#0b0b0b" stroke-width="1" data-name="wick-6"/>
+<rect x="310.25" y="130.8" width="22.1" height="16.8" fill="#e34948" stroke="#e34948" stroke-width="0.5" data-name="body-6"/>
+<line x1="365.5" y1="130.8" x2="365.5" y2="198" stroke="#0b0b0b" stroke-width="1" data-name="wick-7"/>
+<rect x="354.45" y="147.6" width="22.1" height="33.6" fill="#e34948" stroke="#e34948" stroke-width="0.5" data-name="body-7"/>
+<line x1="409.7" y1="147.6" x2="409.7" y2="214.8" stroke="#0b0b0b" stroke-width="1" data-name="wick-8"/>
+<rect x="398.65" y="164.4" width="22.1" height="16.8" fill="#ffffff" stroke="#1a9e6e" stroke-width="1" data-name="body-8"/>
+<line x1="453.9" y1="114" x2="453.9" y2="181.2" stroke="#0b0b0b" stroke-width="1" data-name="wick-9"/>
+<rect x="442.85" y="130.8" width="22.1" height="33.6" fill="#ffffff" stroke="#1a9e6e" stroke-width="1" data-name="body-9"/>
 </svg>"
 `;
 
@@ -380,29 +384,31 @@ exports[`SVG snapshots > sample clustered 1`] = `
 <title>Sales by quarter</title>
 <desc>clustered column chart. 2 data series: 2024, 2025. 4 categories: Q1, Q2, Q3, Q4.</desc>
 <text x="0" y="12" font-size="12" fill="#0b0b0b" text-anchor="start" font-weight="600" data-name="title">Sales by quarter</text>
-<text x="57.05" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-0">Q1</text>
-<text x="167.15" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-1">Q2</text>
-<text x="277.25" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-2">Q3</text>
-<text x="387.35" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-3">Q4</text>
-<rect x="20.85" y="149.7" width="35.7" height="132.3" fill="#2a78d6" stroke="#ffffff" stroke-width="0" data-name="seg-0-0"/>
-<text x="38.7" y="219.45" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-0-0">42</text>
-<rect x="57.55" y="121.35" width="35.7" height="160.65" fill="#1baf7a" stroke="#ffffff" stroke-width="0" data-name="seg-1-0"/>
-<text x="75.4" y="205.28" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-1-0">51</text>
-<rect x="130.95" y="130.8" width="35.7" height="151.2" fill="#2a78d6" stroke="#ffffff" stroke-width="0" data-name="seg-0-1"/>
-<text x="148.8" y="210" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-0-1">48</text>
-<rect x="167.65" y="108.75" width="35.7" height="173.25" fill="#1baf7a" stroke="#ffffff" stroke-width="0" data-name="seg-1-1"/>
-<text x="185.5" y="198.98" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-1-1">55</text>
-<rect x="241.05" y="140.25" width="35.7" height="141.75" fill="#2a78d6" stroke="#ffffff" stroke-width="0" data-name="seg-0-2"/>
-<text x="258.9" y="214.73" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-0-2">45</text>
-<rect x="277.75" y="99.3" width="35.7" height="182.7" fill="#1baf7a" stroke="#ffffff" stroke-width="0" data-name="seg-1-2"/>
-<text x="295.6" y="194.25" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-1-2">58</text>
-<rect x="351.15" y="89.85" width="35.7" height="192.15" fill="#2a78d6" stroke="#ffffff" stroke-width="0" data-name="seg-0-3"/>
-<text x="369" y="189.53" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-0-3">61</text>
-<rect x="387.85" y="61.5" width="35.7" height="220.5" fill="#1baf7a" stroke="#ffffff" stroke-width="0" data-name="seg-1-3"/>
-<text x="405.7" y="175.35" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-1-3">70</text>
-<line x1="2" y1="282" x2="442.4" y2="282" stroke="#a5a49e" stroke-width="1" data-name="baseline"/>
-<text x="446.4" y="175.35" font-size="10" fill="#0b0b0b" text-anchor="start" data-name="series-label-0">2025</text>
-<text x="446.4" y="189.53" font-size="10" fill="#0b0b0b" text-anchor="start" data-name="series-label-1">2024</text>
+<text x="55.8" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-0">Q1</text>
+<text x="163.4" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-1">Q2</text>
+<text x="271" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-2">Q3</text>
+<text x="378.6" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-3">Q4</text>
+<rect x="20.43" y="149.7" width="34.87" height="132.3" fill="#2a78d6" stroke="#ffffff" stroke-width="0" data-name="seg-0-0"/>
+<text x="37.87" y="219.45" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-0-0">42</text>
+<rect x="56.3" y="121.35" width="34.87" height="160.65" fill="#1baf7a" stroke="#ffffff" stroke-width="0" data-name="seg-1-0"/>
+<text x="73.73" y="205.28" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-1-0">51</text>
+<rect x="128.03" y="130.8" width="34.87" height="151.2" fill="#2a78d6" stroke="#ffffff" stroke-width="0" data-name="seg-0-1"/>
+<text x="145.47" y="210" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-0-1">48</text>
+<rect x="163.9" y="108.75" width="34.87" height="173.25" fill="#1baf7a" stroke="#ffffff" stroke-width="0" data-name="seg-1-1"/>
+<text x="181.33" y="198.98" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-1-1">55</text>
+<rect x="235.63" y="140.25" width="34.87" height="141.75" fill="#2a78d6" stroke="#ffffff" stroke-width="0" data-name="seg-0-2"/>
+<text x="253.07" y="214.73" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-0-2">45</text>
+<rect x="271.5" y="99.3" width="34.87" height="182.7" fill="#1baf7a" stroke="#ffffff" stroke-width="0" data-name="seg-1-2"/>
+<text x="288.93" y="194.25" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-1-2">58</text>
+<rect x="343.23" y="89.85" width="34.87" height="192.15" fill="#2a78d6" stroke="#ffffff" stroke-width="0" data-name="seg-0-3"/>
+<text x="360.67" y="189.53" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-0-3">61</text>
+<rect x="379.1" y="61.5" width="34.87" height="220.5" fill="#1baf7a" stroke="#ffffff" stroke-width="0" data-name="seg-1-3"/>
+<text x="396.53" y="175.35" font-size="10" fill="#ffffff" text-anchor="middle" data-name="label-1-3">70</text>
+<line x1="2" y1="282" x2="432.4" y2="282" stroke="#a5a49e" stroke-width="1" data-name="baseline"/>
+<rect x="436.4" y="168.25" width="7" height="7" fill="#2a78d6" data-name="legend-chip-0"/>
+<text x="446.4" y="175.35" font-size="10" fill="#0b0b0b" text-anchor="start" data-name="series-label-0">2024</text>
+<rect x="436.4" y="182.43" width="7" height="7" fill="#1baf7a" data-name="legend-chip-1"/>
+<text x="446.4" y="189.53" font-size="10" fill="#0b0b0b" text-anchor="start" data-name="series-label-1">2025</text>
 </svg>"
 `;
 
@@ -1075,15 +1081,20 @@ exports[`SVG snapshots > sample violin 1`] = `
 <title>Response time distribution (ms)</title>
 <desc>violin plot. 10 observations. 3 categories: API, Web, Batch.</desc>
 <text x="0" y="12" font-size="12" fill="#0b0b0b" text-anchor="start" font-weight="600" data-name="title">Response time distribution (ms)</text>
-<text x="81" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-0">API</text>
-<text x="239" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-1">Web</text>
-<text x="397" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-2">Batch</text>
-<polygon points="96.04,248.4 139.17,242.1 145.66,240.52 147.35,239.48 147.36,238.95 145.76,237.9 139.87,236.33 104.39,230.55 90.37,227.4 71.63,227.4 57.61,230.55 22.13,236.33 17.78,237.38 15.18,238.43 14.65,239.48 15.21,240 18,241.05 22.83,242.1 65.96,248.4" fill="#d8dff3" stroke="#2a78d6" stroke-width="1" stroke-linejoin="round" data-name="violin-0"/>
-<line x1="57.77" y1="239" x2="104.23" y2="239" stroke="#0b0b0b" stroke-width="1.75" data-name="median-0"/>
-<polygon points="252.55,226.72 264.47,224.38 297.47,218.92 303.06,217.36 305.36,215.8 305.31,215.02 303.34,213.46 294.53,209.57 284.21,204.11 276.8,201.77 250.84,195.53 227.16,195.53 204.27,200.99 195.94,203.33 191.95,204.89 183.47,209.57 174.66,213.46 172.69,215.02 172.64,215.8 173.37,216.58 174.94,217.36 180.53,218.92 213.53,224.38 225.45,226.72" fill="#d8e9e0" stroke="#1baf7a" stroke-width="1" stroke-linejoin="round" data-name="violin-1"/>
-<line x1="215.77" y1="213.49" x2="262.23" y2="213.49" stroke="#0b0b0b" stroke-width="1.75" data-name="median-1"/>
-<polygon points="406.68,108.2 416.18,102.01 429.88,94.27 456.12,81.89 460.56,78.8 461.97,77.25 463.29,74.15 463.16,71.06 461.37,66.42 458.85,63.32 454.32,60.23 442.83,55.58 413.69,46.3 380.31,46.3 351.17,55.58 342.89,58.68 339.68,60.23 335.15,63.32 333.7,64.87 331.84,67.96 330.64,72.61 331.14,75.7 333.44,78.8 335.4,80.35 340.8,83.44 357.86,91.18 367.02,95.82 380.37,103.56 387.32,108.2" fill="#f9e6d7" stroke="#eda100" stroke-width="1" stroke-linejoin="round" data-name="violin-2"/>
-<line x1="373.77" y1="74.89" x2="420.23" y2="74.89" stroke="#0b0b0b" stroke-width="1.75" data-name="median-2"/>
+<text x="30" y="285.24" font-size="9" fill="#52514e" text-anchor="end" data-name="value-axis">0</text>
+<text x="30" y="222.24" font-size="9" fill="#52514e" text-anchor="end" data-name="value-axis">200</text>
+<text x="30" y="159.24" font-size="9" fill="#52514e" text-anchor="end" data-name="value-axis">400</text>
+<text x="30" y="96.24" font-size="9" fill="#52514e" text-anchor="end" data-name="value-axis">600</text>
+<text x="30" y="33.24" font-size="9" fill="#52514e" text-anchor="end" data-name="value-axis">800</text>
+<text x="107.67" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-0">API</text>
+<text x="255" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-1">Web</text>
+<text x="402.33" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-2">Batch</text>
+<polygon points="121.69,248.4 161.91,242.1 167.96,240.52 169.54,239.48 169.55,238.95 168.06,237.9 162.56,236.33 129.48,230.55 116.41,227.4 98.93,227.4 85.85,230.55 52.77,236.33 48.71,237.38 46.29,238.43 45.79,239.48 46.32,240 48.92,241.05 53.43,242.1 93.64,248.4" fill="#d8dff3" stroke="#2a78d6" stroke-width="1" stroke-linejoin="round" data-name="violin-0"/>
+<line x1="86.01" y1="239" x2="129.32" y2="239" stroke="#0b0b0b" stroke-width="1.75" data-name="median-0"/>
+<polygon points="267.64,226.72 278.76,224.38 309.53,218.92 314.74,217.36 316.88,215.8 316.84,215.02 314.99,213.46 306.78,209.57 297.15,204.11 290.25,201.77 266.04,195.53 243.96,195.53 222.62,200.99 214.85,203.33 211.13,204.89 203.22,209.57 195.01,213.46 193.16,215.02 193.12,215.8 193.8,216.58 195.26,217.36 200.47,218.92 231.24,224.38 242.36,226.72" fill="#d8e9e0" stroke="#1baf7a" stroke-width="1" stroke-linejoin="round" data-name="violin-1"/>
+<line x1="233.34" y1="213.49" x2="276.66" y2="213.49" stroke="#0b0b0b" stroke-width="1.75" data-name="median-1"/>
+<polygon points="411.36,108.2 420.22,102.01 433,94.27 457.46,81.89 461.6,78.8 462.92,77.25 464.15,74.15 464.02,71.06 462.36,66.42 460,63.32 455.78,60.23 445.07,55.58 417.9,46.3 386.77,46.3 359.6,55.58 351.88,58.68 348.88,60.23 344.66,63.32 343.3,64.87 341.57,67.96 340.45,72.61 340.92,75.7 343.06,78.8 344.89,80.35 349.93,83.44 365.84,91.18 374.38,95.82 386.83,103.56 393.31,108.2" fill="#f9e6d7" stroke="#eda100" stroke-width="1" stroke-linejoin="round" data-name="violin-2"/>
+<line x1="380.68" y1="74.89" x2="423.99" y2="74.89" stroke="#0b0b0b" stroke-width="1.75" data-name="median-2"/>
 </svg>"
 `;
 

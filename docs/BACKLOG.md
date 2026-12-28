@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-28, 20 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-28, 19 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -61,7 +61,6 @@ numbers.
     36  legacy charts and copies that nothing can tell apart
     37  a half-written recolour that is then reverted
     38  behaviour not yet seen on a real host
-    39  a doomed round trip when a picture is exploded
     40  a crowded slide is slow to draw on
     41  the live harness: measurements nobody has finished
     42  a content-security policy for the pages (after launch)
@@ -148,10 +147,6 @@ kept the half-written colour or text. Also, a Stop during a stalled in-place wri
 - Rotation written in place, on lines and arrowheads.
 - Bindings after a copy into another deck, after undo, with co-authoring, and on the desktop.
 - A resize from another corner, along one axis, or of a chart without bars.
-
-**39. The doomed round trip.** When a picture is exploded, the update asks the picture for its group. The host refuses the whole sync, and a second
-read repairs it, about once a round. Explode knows the shape is a picture, so the fix is a flag from that caller. It costs time, not
-correctness.
 
 **40. Crowded slides.** A chart on a new slide goes in as a file, in under a second. On a slide with content it is drawn shape by shape, and every
 shape already there makes the next batch slower. The pane offers the chart a slide of its own instead. The cost itself is not removed.

@@ -6,6 +6,7 @@ import type { ChartConfig, ChartStyle, Series } from "../types";
 import { extraLinesHeight, lineCount, maxLineCount, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { seriesColor } from "../style";
+import { markPaint, type MarkPaint } from "./column-legend";
 import { MIN_LABEL_FS, nameChipW, printedSeriesName, titleHeight, type Frame } from "./frame";
 
 /**
@@ -39,8 +40,8 @@ export function unmarkedAnchor(
 /** One name in the right-hand gutter, before it is spread. */
 export interface GutterName {
   name: string;
-  /** The chip before the name, where the columns stand side by side (`nameChipW`): the series and its colour. */
-  chip?: { si: number; color: string };
+  /** The chip before the name, where the columns stand side by side (`nameChipW`): the series, and how its columns are painted. */
+  chip?: { si: number; paint: MarkPaint };
   y: number | null;
   /** Node name to emit. Omitted for a config's own series — see below. */
   nodeName?: string;
@@ -79,7 +80,7 @@ export function seriesLabelNodes(
   const chips = nameChipW(cfg, style) > 0;
   const drawn = cfg.data.series.flatMap((s, si) => {
     const color = seriesColor(style, si, s.color);
-    const chip = chips && color !== "transparent" ? { si, color } : undefined;
+    const chip = chips && color !== "transparent" ? { si, paint: markPaint(style, color, s) } : undefined;
     return midYs[si] == null ? [] : [{ name: printedSeriesName(s), y: midYs[si], chip }];
   });
   const down = [...drawn].sort((a, b) => a.y - b.y);
@@ -113,7 +114,7 @@ function withChips(names: TextNode[], entries: readonly GutterName[]): SceneNode
     const size = n.fontSize * 0.7;
     const first = n.y + (n.h - extraLinesHeight(lineCount(n.text), n.fontSize)) / 2;
     const box = { x: n.x - n.fontSize, y: first - size / 2, w: size, h: size };
-    return [{ kind: "rect", ...box, fill: chip.color, name: `legend-chip-${chip.si}` }, n];
+    return [{ kind: "rect", ...box, ...chip.paint, name: `legend-chip-${chip.si}` }, n];
   });
 }
 

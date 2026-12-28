@@ -595,7 +595,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   radar, waffle, a grouped box plot's group legend, a stacked waterfall's series legend (the total bars have no entry) and a tile map's glyph
   legend; a series with no data at all is named nowhere — not in the gutter, not in a
   legend; kinds that show one series, or none by name, ignore it, and the pane
-  does not offer the box there. A series name too long for the margin at the right is drawn on two lines where that keeps it larger. **Segment
+  does not offer the box there. A series name too long for the margin at the right is drawn on two lines where that keeps it larger. Beside clustered columns, and stacks side by side, each name has a chip of its series' colour. **Segment
   labels** is honoured by the waterfall and the cascade as well (the waterfall's
   total bars follow **Column totals** where it is set, and **Segment labels**
   otherwise; the pane's **Column totals** box on a waterfall shows which of the
@@ -1488,7 +1488,7 @@ to say where the run's account and the file disagree.
 ### Very dense charts on the web
 
 At the default 480x300, a tile map is 122 native shapes and an area chart 112,
-where a waffle is 103, a sunburst 101 and a violin 79. PowerPoint on the web
+where a waffle is 103, a sunburst 101 and a violin 84. PowerPoint on the web
 will not draw the larger ones reliably — it is the one host with no
 resource limits of its own, so an add-in that asks too much takes the whole tab
 down rather than being throttled. On the web only, and only past 105 shapes,

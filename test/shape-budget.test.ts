@@ -144,8 +144,11 @@ const BUDGET: Record<string, number> = {
  *
  * 6429, from 6406, on 2026-12-28: the bands of a stacked area share one staircase, so no white shows between them.
  * "Revenue mix (stacked area) + margin %" +21, and the other areas +2.
+ *
+ * 6454, from 6429, on 2026-12-28: the names beside clustered columns have a chip of the series' colour, +2 or +4 on seven charts,
+ * and the violin and candlestick samples have a value axis, +5 and +4.
  */
-const TOTAL_BUDGET = 6429;
+const TOTAL_BUDGET = 6454;
 
 function measure(): { byKind: Map<string, number>; total: number; worst: Map<string, string> } {
   const items = JSON.parse(readFileSync("examples/showcase.json", "utf8")) as ChartConfig[];

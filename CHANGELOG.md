@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 137. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 138. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,14 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 138, names beside clustered columns** have a chip of their colour and stand in the order of the columns. They were black and in the order of the last columns' heights, so nothing said which name was which column's. Test: `test/names-beside-columns-show-their-colour.test.ts`.
+- **Round 138, an area chart with its segments in order of value** draws no band across another. Two series that changed places between two categories were drawn through each other, with white between them. Test: `test/segment-order-mekko-area.test.ts`.
+- **Round 138, a size you gave a chart by hand** is kept also when PowerPoint refuses the first read of it, which it does at every Explode. Test: `test/fix-x4-keep-the-resize.test.ts`.
+- **Round 138, callouts on a sunburst** with an empty or zero category point at the right slice. Test: `test/callouts-point-at-the-tile-or-slice-they-name.test.ts`.
+- **Round 138, the big percentage of a waffle with one share** is whole on a square or narrow chart, where it was cut. Test: `test/waffle.test.ts`.
+- **Round 138, "2019 - YTD" and "24-DEC"** on a KPI tile are no falls, and "3- %" is one. Test: `test/kpi-delta-dash-and-length.test.ts`.
+- **Round 138, a value line without a value** is no line in the pane either, whose box read "undefined". Test: `test/a-value-line-without-a-value.test.ts`.
+- **Round 138, small things.** The violin and candlestick samples have a value axis. A region given twice on a tile map takes the colour of the row it is drawn from. A note about a chart you have left says which chart it is about.
 - **Round 137, charts without a title stay where they are.** A pie, doughnut or violin chart without one moved across the slide at every update (from round 136, never released). Test: `test/fix-x4-keep-the-resize.test.ts`.
 - **Round 137, a chart whose title you deleted by hand** keeps its place and size also as a line, combo, stacked column or pie chart, and also when the skill made it. Test: the same.
 - **Round 137, Explode keeps the size you gave the picture.** It drew the shapes at the old size. Test: the same.
