@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 138. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 139. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,13 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 139, a warning about a chart stays** until that chart is updated. With Auto-update on, "The chart on the slide may no longer match its data" went away when the next chart you worked on was drawn. Test: `test/a-note-names-the-chart-it-is-about.test.ts`.
+- **Round 139, a failed update of a chart you have left** says which chart it was, and how to get back to it. It said "Press Update chart again", which by then updated another chart. Auto-update says all that a pressed Update says. Test: the same.
+- **Round 139, Same scale (selection) and Explode** change nothing when a chart you had selected is gone at their turn. They went to whatever was selected by then. Test: the same.
+- **Round 139, names beside an area chart** stand at their own bands where a value is zero or two are equal at the end. Test: `test/area-names-stand-at-their-own-bands.test.ts`.
+- **Round 139, names of a dumbbell chart** stand at their level again and have no chip (from round 138, never released). Test: `test/names-beside-columns-show-their-colour.test.ts`.
+- **Round 139, the chip before a name** moves with the name, and nothing is drawn on it. A callout or a line's name could cover it. Test: `test/a-name-and-its-colour-stay-together.test.ts`.
+- **Round 139, small things.** A combo line's numbers keep off the lines of a broken axis. Buttons that cannot be pressed look it. A note about loose shapes no longer speaks of a rest that is not there.
 - **Round 138, Update of a pie, doughnut, sunburst or gauge** does not stall PowerPoint. A slice was sent as one piece of up to 60 shapes, and PowerPoint for the web never answered. The slices now go in small batches as everything else does. Test: `test/redraw-batches-are-ten-on-every-slide.test.ts`.
 - **Round 138, names beside clustered columns** have a chip of their colour and stand in the order of the columns. They were black and in the order of the last columns' heights, so nothing said which name was which column's. Test: `test/names-beside-columns-show-their-colour.test.ts`.
 - **Round 138, an area chart with its segments in order of value** draws no band across another. Two series that changed places between two categories were drawn through each other, with white between them. Test: `test/segment-order-mekko-area.test.ts`.
