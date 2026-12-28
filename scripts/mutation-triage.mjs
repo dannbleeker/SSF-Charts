@@ -38,7 +38,7 @@
 
 import { readFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
-import { readArgs, readInput } from "./cli-args.mjs";
+import { listOf, readArgs, readInput } from "./cli-args.mjs";
 import { inertTitle } from "./inert.mjs";
 
 /**
@@ -188,6 +188,7 @@ function main(argv) {
     const json = JSON.parse(readFileSync(p, "utf8"));
     if (typeof json?.files !== "object" || json.files === null)
       throw new Error("that is not a Stryker report — no files in it");
+    for (const file of Object.values(json.files)) listOf(file?.mutants, (m) => typeof m.status === "string", "mutants");
     return json;
   });
   const all = survivorsOf(report);

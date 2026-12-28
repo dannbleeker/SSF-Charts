@@ -28,7 +28,7 @@
  */
 import { readFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
-import { readArgs, readInput } from "./cli-args.mjs";
+import { listOf, readArgs, readInput } from "./cli-args.mjs";
 import { inertTitle } from "./inert.mjs";
 
 /**
@@ -532,9 +532,7 @@ async function fetchIssues(pages = 3, perPage = 100) {
 
 /** The issues of a page saved from the API, which is a list. */
 function readSavedPage(path) {
-  const issues = JSON.parse(readFileSync(path, "utf8"));
-  if (!Array.isArray(issues)) throw new Error("it holds no list of issues");
-  return issues;
+  return listOf(JSON.parse(readFileSync(path, "utf8")), (issue) => Number.isInteger(issue.number), "issues");
 }
 
 async function main() {
