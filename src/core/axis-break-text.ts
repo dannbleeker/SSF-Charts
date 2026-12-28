@@ -22,13 +22,13 @@ function staysWithItsPoint(
   nodes: readonly SceneNode[],
   lines: number[],
 ): { reads: (at: Box, loosely: boolean) => boolean; beside: number[] } {
-  const [, line, column] = /^combo-label-(\d+)-(\d+)$/.exec(t.name ?? "") ?? [];
-  if (!line) return { reads: () => true, beside: [] };
+  const [, li, c] = /^combo-label-(\d+)-(\d+)$/.exec(t.name ?? "") ?? [];
+  if (!li) return { reads: () => true, beside: [] };
   const marks = nodes.filter((n) => n.kind === "rect" && /^combo-marker-\d+-/.test(n.name ?? "")) as RectNode[];
   const middle = (m: RectNode) => m.y + m.h / 2;
-  const own = marks.find((m) => m.name === `combo-marker-${line}-${column}`);
+  const own = marks.find((m) => m.name === `combo-marker-${li}-${c}`);
   if (!own) return { reads: () => false, beside: [] };
-  const others = marks.filter((m) => m !== own && m.name?.endsWith(`-${column}`));
+  const others = marks.filter((m) => m !== own && m.name?.endsWith(`-${c}`));
   const away = (at: Box, y: number) => Math.max(at.y - y, y - at.y - at.h, 0);
   const y = middle(own);
   const h = inkOf(t).h;
