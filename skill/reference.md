@@ -143,7 +143,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // a bubble's "area proportional to Size" still holds.
               trendDegree?: number },  // Trend row fit: 1 linear (default) … 4 quartic; a polynomial
                                       // above 1 draws as a sampled curve, clamped to points−2 and distinct x−2 (then the straight fit), R² stated
-  multiples?: { columns?: number },   // small multiples: one single-series panel per series,
+  multiples?: { columns?: number },   // `true` for the defaults; small multiples: one single-series panel per series,
                                       // shared value scale (stacked/clustered/line/area/waterfall/radar)
   boxplot?: { whiskers?: "tukey"|"minmax", quartileMethod?: "exclusive"|"inclusive",
               showMean?: boolean, iqrMultiplier?: number,
@@ -368,7 +368,7 @@ clustered-stacked chart is folded by itself. Small multiples ignore it.
 **Calendar heatmap** (`heatmap.calendar`): a single daily series with date
 categories (strings that read as dates — `2026-01-15`, `15.01.2026`, `Jan 2026`)
 is laid out as a weekday (row) × week (column) grid with month labels — the
-GitHub-contributions view. Give each day one value: of a day listed twice the last is drawn. A bare day number is NOT a date here, `data.dates`
+GitHub-contributions view. Give each day one value: of a day listed twice the last value is drawn. A bare day number is NOT a date here, `data.dates`
 or not (that flag belongs to Gantt rows; the heatmap never reads it), so it
 falls back to the plain matrix layout — as does any set with a category that
 is not a date, or whose dates are more than 4096 weeks (78 years) apart (a

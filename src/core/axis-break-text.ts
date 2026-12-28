@@ -14,23 +14,30 @@ const inkOf = (t: TextNode): Box => {
 
 /**
  * Whether the number of a combo line's point, moved to the box `at`, still reads as that point's: on the point's side of the cut, close
- * to its marker, and no closer to another line's in the same column. Any other number says yes.
+ * to its marker, and no closer to another line's in the same column; `loosely` only the last is asked, for a number that is cut through
+ * or left out where it stands. Any other number says yes. `beside` is right over and right under the marker.
  */
-function staysWithItsPoint(t: TextNode, nodes: readonly SceneNode[], lines: number[]): (at: Box) => boolean {
+function staysWithItsPoint(
+  t: TextNode,
+  nodes: readonly SceneNode[],
+  lines: number[],
+): { reads: (at: Box, loosely: boolean) => boolean; beside: number[] } {
   const [, line, column] = /^combo-label-(\d+)-(\d+)$/.exec(t.name ?? "") ?? [];
-  if (!line) return () => true;
+  if (!line) return { reads: () => true, beside: [] };
   const marks = nodes.filter((n) => n.kind === "rect" && /^combo-marker-\d+-/.test(n.name ?? "")) as RectNode[];
   const middle = (m: RectNode) => m.y + m.h / 2;
   const own = marks.find((m) => m.name === `combo-marker-${line}-${column}`);
-  if (!own) return () => false;
+  if (!own) return { reads: () => false, beside: [] };
   const others = marks.filter((m) => m !== own && m.name?.endsWith(`-${column}`));
   const away = (at: Box, y: number) => Math.max(at.y - y, y - at.y - at.h, 0);
-  return (at) => {
-    const y = middle(own);
-    if (y < lines[0] ? at.y > lines[0] : y > lines[1] && at.y + at.h < lines[1]) return false;
+  const y = middle(own);
+  const h = inkOf(t).h;
+  const reads = (at: Box, loosely: boolean) => {
     const gap = away(at, y);
-    return gap <= t.fontSize * 1.5 && others.every((m) => away(at, middle(m)) >= gap);
+    const across = y < lines[0] ? at.y > lines[0] : y > lines[1] && at.y + at.h < lines[1];
+    return (loosely || (!across && gap <= t.fontSize * 1.5)) && others.every((m) => away(at, middle(m)) >= gap);
   };
+  return { reads, beside: [own.y - h - 1.5, own.y + own.h + 1.5] };
 }
 
 /** The box of a node a number has to keep off: another text, a bar, or a line that crosses it. */
@@ -47,7 +54,7 @@ function boxOf(n: SceneNode): Box | undefined {
  * The last word on a broken axis. The layout keeps its columns' numbers off the lines of the cut, and then a whisker, a target or a
  * neighbour moves some of them, and a combo's lines bring their own, none of which knows of the cut. A number that ended on one of its lines, or on a value line by it, goes to the nearest
  * free place over the cut or a value line, under one of them, or in the middle of the cut; one written on its bar stays on that bar, and so out of the
- * middle, and a line's number stays with its point. With no such place it stays.
+ * middle, and a line's number stays with its point while it can. With no such place it stays.
  */
 export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bottom: number): void {
   const band = nodes.find((n) => n.name === "axis-break");
@@ -76,30 +83,36 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
       ({ n, box }) =>
         n.kind === "rect" && /^(?:seg|bar)-/.test(n.name ?? "") && ink.y >= box.y && ink.y + ink.h <= box.y + box.h,
     );
-    const ofItsPoint = staysWithItsPoint(t, nodes, lines);
-    const free = [
+    const point = staysWithItsPoint(t, nodes, lines);
+    const places = [
       lines[0] - BREAK_SKEW - ink.h - 0.5,
       lines[1] + BREAK_SKEW + 0.5,
       (lines[0] + lines[1] - ink.h) / 2,
+      ...point.beside,
       ...levels.flatMap((y) => [y - ink.h - 1.5, y + 1.5]),
     ]
       // `near` holds what stands within reach of the cut.
       .filter((y) => y + ink.h > lines[0] - reach && y < lines[1] + reach)
-      .sort((a, b) => Math.abs(a - ink.y) - Math.abs(b - ink.y))
-      .find((y) => {
+      .sort((a, b) => Math.abs(a - ink.y) - Math.abs(b - ink.y));
+    // A line's number that so much as touches another text is left out later (`unplaceableComboLabels`).
+    const whole = /^combo-/.test(t.name ?? "") && tightBox(t);
+    const hits = ({ n, box }: { n: SceneNode; box: Box }, y: number) =>
+      n.kind === "text" && whole
+        ? overlaps({ ...whole, y: whole.y + y - ink.y }, tightBox(n))
+        : overlaps({ ...ink, y }, box);
+    const freeAt = (loosely: boolean) =>
+      places.find((y) => {
         const at = { ...ink, y };
         if (strikes(at) || levelIn(at) !== undefined || y < top || y + ink.h > bottom) return false;
-        if (!ofItsPoint(at)) return false;
+        if (!point.reads(at, loosely)) return false;
         if (own && y + ink.h > lines[0] && y < lines[1]) return false;
         if (own && (y < own.box.y || y + ink.h > own.box.y + own.box.h)) return false;
-        // A line's number that so much as touches another text is left out later (`unplaceableComboLabels`).
-        const whole = /^combo-/.test(t.name ?? "") && { ...tightBox(t), y: tightBox(t).y + y - ink.y };
-        return !beside.some(
-          ({ n, box }) =>
-            n !== own?.n &&
-            (n.kind === "text" ? overlaps(whole || at, whole ? tightBox(n) : inkOf(n)) : overlaps(at, box)),
-        );
+        return !beside.some((b) => b.n !== own?.n && hits(b, y));
       });
+    // Where it stands a line of the cut may only graze it, which is better than far from its point.
+    const readable = lines.every((y) => y < ink.y + ink.h * 0.2 || y > ink.y + ink.h * 0.8);
+    const stays = readable && !beside.some((b) => b.n.kind === "text" && hits(b, ink.y));
+    const free = freeAt(false) ?? (stays ? undefined : freeAt(true));
     if (free != null) t.y += free - ink.y;
   }
 }

@@ -394,6 +394,35 @@ describe("the next update heals a chart a stopped one left half written", () => 
   });
 });
 
+describe("a chart left part-way by an edit that shortens every bar alike", () => {
+  const from = { ...oldConfig(), scale: { max: 150 } };
+  const to = { ...from, scale: { max: 200 } };
+  const more = clone(to);
+  more.data.categories.push("Q5");
+  for (const s of more.data.series) s.values.push(12);
+
+  // The bars are three quarters of the stored scene's, as they are in a chart the person made smaller.
+  it.each([
+    ["the same edit", to],
+    ["the old one back", from],
+    ["a category more", more],
+  ])("%s: drawn at its own size, not at the bars'", async (_name, next) => {
+    for (const nth of [4, 5, 6]) {
+      const { slide, target } = await draw(from);
+      const ids = new Set(slide.created.map((x) => x.id as string));
+      faults.writeFates = [{ nth, fate: "lands", deadAfter: true }];
+      await update(target, to);
+      dropWhatNeverLanded(slide, ids);
+      reloadHost(slide);
+      const again = (await listChartsInDeck()).charts[0];
+      const { error } = await update(again.target, next);
+      expect(error).toBeUndefined();
+      expect(problems(slide, buildChart(next)), `stopped at write ${nth}`).toEqual([]);
+      expect(JSON.parse((await listChartsInDeck()).charts[0].configJson).height).toBe(from.height);
+    }
+  });
+});
+
 describe("what is NOT a half written chart keeps today's behaviour", () => {
   const from = oldConfig();
   const to = scaled(from, 0.8);

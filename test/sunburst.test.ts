@@ -114,6 +114,27 @@ describe("outer labels stay on the canvas (regression)", () => {
  * labels, and moving those was measured as a worse trade twice.
  */
 describe("sunburst — adjacent outside labels", () => {
+  it("stay apart where the one between them was left out", () => {
+    const values = [
+      90, 51, 15, 12, 75, 26, 11, 52, 63, 88, 91, 24, 22, 64, 82, 67, 14, 81, 72, 84, 94, 1, 1, 95, 41, 37, 20, 15, 81,
+      49, 15, 9, 33, 67, 7, 90, 44, 7, 51, 43, 38, 93, 50, 36, 38,
+    ];
+    const cfg = { kind: "sunburst", width: 240, height: 300, style: { fontSize: 14 } } as ChartConfig;
+    const { nodes } = buildChart({
+      ...cfg,
+      data: { categories: values.map((_, i) => `Name${i}`), series: [{ name: "v", values }] },
+    });
+    const labels = nodes.filter((n): n is TextNode => n.kind === "text" && /^label-\d+$/.test(n.name ?? ""));
+    for (const side of ["left", "right"]) {
+      const mid = labels
+        .filter((l) => l.align === side)
+        .map((l) => ({ y: l.y + l.h / 2, fs: l.fontSize }))
+        .sort((a, b) => a.y - b.y);
+      for (let i = 1; i < mid.length; i++)
+        expect(mid[i].y - mid[i - 1].y).toBeGreaterThanOrEqual((mid[i].fs + mid[i - 1].fs) / 2);
+    }
+  });
+
   const outside = (cfg: ChartConfig) =>
     buildChart(cfg)
       .nodes.filter((n): n is TextNode => n.kind === "text" && /^label-\d+$/.test(n.name ?? "") && !!n.text.trim())

@@ -584,11 +584,13 @@ const ellipsisMark = (kept: string, rtl: boolean): string => (rtl && endsInRtl(k
 
 /**
  * "Name value" cut to `maxW` by shortening the NAME, so the value stays: the generic end-cut took the percentage off a
- * legend row and kept the name ("South America region long na…"). A row with no value is cut at its end, as ever.
+ * legend row and kept the name ("South America region long na…"). Where not even a cut name fits beside it, the value stands alone. A row
+ * with no value is cut at its end, as ever.
  */
 export function ellipsizeName(name: string, value: string, fontSize: number, bold: boolean, maxW: number): string {
   const full = `${name} ${value}`.trimEnd();
   if (!value || textWidth(full, fontSize, bold) <= maxW) return ellipsize(full, fontSize, bold, maxW);
+  const alone = textWidth(value, fontSize, bold) <= maxW ? value : ellipsize(full, fontSize, bold, maxW);
   const text = String(name ?? "");
   const chars = Array.from(text);
   const rtl = RTL_LETTER.test(text);
@@ -602,13 +604,13 @@ export function ellipsizeName(name: string, value: string, fontSize: number, bol
     if (textWidth(cut(mid), fontSize, bold) <= maxW) lo = mid;
     else hi = mid - 1;
   }
-  if (lo < 0) return ellipsize(full, fontSize, bold, maxW);
+  if (lo < 0) return alone;
   // The same steps `ellipsize` takes, on the name alone: a cut inside a number, a flag or a joined emoji moves back,
   // and a name with nothing left is not shown as "… 12%".
   const end = tidyCutEnd(text, chars.slice(0, lo).join("").length);
   const kept = text.slice(0, end).trimEnd();
   const tidy = `${kept}…${ellipsisMark(kept, rtl)} ${value}`;
-  return kept && textWidth(tidy, fontSize, bold) <= maxW ? tidy : ellipsize(full, fontSize, bold, maxW);
+  return kept && textWidth(tidy, fontSize, bold) <= maxW ? tidy : alone;
 }
 
 /** A character a number is spelled with: digits, grouping and decimal marks, sign, percent, a currency symbol. */

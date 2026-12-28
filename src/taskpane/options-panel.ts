@@ -691,7 +691,16 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   fn.append("Footnote / source ", fnInput);
   G.colours.body.appendChild(fn);
 
-  // Palette preset + per-series color overrides.
+  addPalette(G);
+
+  // The per-series swatches are filled by `syncSeriesSwatches` wherever the sheet or the palette changes.
+  const colors = document.createElement("div");
+  colors.className = "wide series-colors";
+  G.colours.body.appendChild(colors);
+}
+
+/** The palette preset, and the button that reads the deck's own colours as one. */
+function addPalette(G: Groups): void {
   const pal = document.createElement("label");
   pal.className = "wide";
   const palSel = document.createElement("select");
@@ -743,11 +752,6 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   palSel.setAttribute("aria-label", "Palette");
   pal.append("Palette ", palSel, " ", themeBtn);
   if (offersControl(state.kind, "palette")) G.colours.body.appendChild(pal);
-
-  // The per-series swatches are filled by `syncSeriesSwatches` wherever the sheet or the palette changes.
-  const colors = document.createElement("div");
-  colors.className = "wide series-colors";
-  G.colours.body.appendChild(colors);
 }
 
 const CONTROLS = "input, select, textarea, button";

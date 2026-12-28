@@ -163,13 +163,15 @@ export function plainParts(cfg: ChartConfig): ChartConfig {
   if (!cfg || typeof cfg !== "object") return cfg;
   let out: Record<string, unknown> | undefined;
   for (const k of Object.keys(OBJECT_PARTS)) {
-    const v = (cfg as unknown as Record<string, unknown>)[k];
+    const given = (cfg as unknown as Record<string, unknown>)[k];
+    // All of small multiples' own options may be left out, so a plain "on" says it all.
+    const v = k === "multiples" && given === true ? {} : given;
     if (v == null || cleanedOffsets.has(v)) continue;
     const plain = isRecord(v);
     let kept: object | undefined = plain ? fewFields(v, k === "labelOffsets" ? MAX_OFFSETS : undefined) : undefined;
     if (kept && k === "decorations") kept = fewDecorations(kept);
     if (kept) kept = readPartOptions(k, kept as Record<string, unknown>);
-    if (kept === v) continue;
+    if (kept === given) continue;
     out ??= { ...cfg } as unknown as Record<string, unknown>;
     if (plain) out[k] = kept;
     else delete out[k];

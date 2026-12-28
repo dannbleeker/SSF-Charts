@@ -357,6 +357,17 @@ const INK_RATIO = 1.01;
 const SNUG = 0.95;
 
 /**
+ * The one of two neighbours that goes: past the floor shrinking cannot separate them, so ONE goes, the smaller font (the narrower
+ * wedge, the smaller share). Dropping both loses a label the survivor's room could have carried.
+ */
+function smallerOfTwoTooClose(prev: OutsideLabel, cur: OutsideLabel): OutsideLabel | undefined {
+  const gap = cur.cy - prev.cy;
+  if (((prev.node.fontSize + cur.node.fontSize) / 2) * INK_RATIO <= gap || (gap / INK_RATIO) * SNUG >= MIN_LABEL_FS)
+    return undefined;
+  return prev.node.fontSize <= cur.node.fontSize ? prev : cur;
+}
+
+/**
  * Fit every outside label to the vertical gap it actually has, shrinking the nodes in place; returns the ones that had
  * to go. Each is already bounded by its own wedge's arc, which is blind to the neighbour (a wide wedge beside a narrow
  * one earns a tall label and still sits close to it). The gap between two neighbours carries HALF of each label's ink,
@@ -367,19 +378,22 @@ function fitOutsideLabels(outside: OutsideLabel[], fs: number): Set<TextNode> {
   const dropped = new Set<TextNode>();
   for (const side of [true, false]) {
     const mine = outside.filter((l) => l.rightHalf === side).sort((a, b) => a.cy - b.cy);
-    for (let i = 1; i < mine.length; i++) {
-      const prev = mine[i - 1];
-      const cur = mine[i];
+    const kept: OutsideLabel[] = [];
+    for (const cur of mine) {
+      // A label that goes leaves the one before it as the neighbour.
+      while (kept.length && smallerOfTwoTooClose(kept[kept.length - 1], cur) === kept[kept.length - 1])
+        dropped.add(kept.pop()!.node);
+      const prev = kept[kept.length - 1];
+      if (prev && smallerOfTwoTooClose(prev, cur)) {
+        dropped.add(cur.node);
+        continue;
+      }
+      kept.push(cur);
+      if (!prev) continue;
       const gap = cur.cy - prev.cy;
       const need = (prev.node.fontSize + cur.node.fontSize) / 2;
       if (need * INK_RATIO <= gap) continue;
       const fit = (gap / INK_RATIO) * SNUG;
-      // Past the floor shrinking cannot separate them, so ONE goes, the smaller font (the narrower wedge, the smaller
-      // share): dropping both loses a label the survivor's room could have carried.
-      if (fit < MIN_LABEL_FS) {
-        dropped.add((prev.node.fontSize <= cur.node.fontSize ? prev : cur).node);
-        continue;
-      }
       for (const l of [prev, cur]) {
         if (l.node.fontSize <= fit) continue;
         // Re-clip at the new size: a smaller font fits more characters into the same room.

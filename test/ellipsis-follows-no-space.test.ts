@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ellipsize, textWidth } from "../src/core/scene";
+import { ellipsize, ellipsizeName, textWidth } from "../src/core/scene";
 
 /**
  * A cut right after a space left "Area …" where the width a character wider or
@@ -28,4 +28,11 @@ describe("ellipsize", () => {
     const w = textWidth("720,000,000 …", 10, false) + 0.01;
     expect(ellipsize("720,000,000 (-12%)", 10, false, w)).toBe("720,000,000 …");
   });
+});
+
+it("a value keeps its place where not even a cut name fits beside it", () => {
+  const value = "1,234,567.00";
+  const room = textWidth(value, 10) + 2;
+  expect(ellipsizeName("North region", value, 10, false, room)).toBe(value);
+  expect(ellipsizeName("North region", value, 10, false, room + 40)).toMatch(/^N.*… 1,234,567\.00$/);
 });
