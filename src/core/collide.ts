@@ -82,13 +82,13 @@ const movableRank = (name: string | undefined): number => {
   return MOVABLE.findIndex((re) => re.test(name));
 };
 
-/** Actual painted extent of a text node, given its alignment: every line it draws, also past its box, as the renderers draw it. */
+/** Actual painted extent of a text node, given its alignment: every line it draws, also past its box, as the renderers draw it, and its swatch. */
 export function tightBox(n: TextNode): Box {
   const w = Math.min(n.w, textWidth(n.text, n.fontSize, n.bold));
   const h = Math.min(n.h, n.fontSize * 1.25) + extraLinesHeight(lineCount(n.text), n.fontSize);
   const x = n.align === "left" ? n.x : n.align === "right" ? n.x + n.w - w : n.x + (n.w - w) / 2;
   const y = n.valign === "top" ? n.y : n.valign === "bottom" ? n.y + n.h - h : n.y + (n.h - h) / 2;
-  return { x, y, w, h };
+  return n.swatch ? { x: x - n.fontSize, y, w: w + n.fontSize, h } : { x, y, w, h };
 }
 
 export const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;

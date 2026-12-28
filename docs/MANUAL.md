@@ -714,7 +714,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   pane does not show the **Label content** control for them.
 - **Footnote / source** — every good chart cites its source; renders
   bottom-left.
-- **Explode slices** (pie/doughnut): the slices' numbers, counted from 1, separated by commas, semicolons or spaces (`1, 3`).
+- **Explode slices** (pie/doughnut, not a semi-circle gauge, whose arc stays whole): the slices' numbers, counted from 1, separated by commas, semicolons or spaces (`1, 3`).
 - **Stepped line/area** (`decorations.stepped`: `"before"`, `"after"` or `"center"`): draws a
   staircase instead of sloped segments — good for rates that hold then jump.
 - **Area with negatives**: area charts stack positives above the zero

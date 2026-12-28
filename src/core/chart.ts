@@ -97,7 +97,7 @@ import {
   isWhole,
 } from "./format";
 import type { SceneNode } from "./scene";
-import { clipTextToFrame, finiteNodes } from "./scene";
+import { clipTextToFrame, drawSwatches, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
 import { keepInCanvas } from "./multiples-fit";
 import { endPassContext } from "./end-pass";
@@ -1807,7 +1807,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   return {
     width: cfg.width,
     height: cfg.height,
-    nodes: clipTextToFrame(aboveLabelFloor(finiteNodes(nodes), style.fontSize), cfg.width),
+    nodes: drawSwatches(clipTextToFrame(aboveLabelFloor(finiteNodes(nodes), style.fontSize), cfg.width)),
     ...a11y,
   };
 }

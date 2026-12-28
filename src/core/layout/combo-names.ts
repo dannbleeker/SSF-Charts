@@ -221,8 +221,7 @@ export function applyGutterSpread(
   for (let i = nodes.length - 1; i >= 0; i--) {
     const name = nodes[i].name ?? "";
     // The line names drawn on their own are laid out again with the rest.
-    if (/^(?:series-label|legend-chip)-\d+$/.test(name) || (fallback && /^combo-series-label-\d+$/.test(name)))
-      nodes.splice(i, 1);
+    if (/^series-label-\d+$/.test(name) || (fallback && /^combo-series-label-\d+$/.test(name))) nodes.splice(i, 1);
   }
   pushAll(nodes, gutter);
   // The secondary strip shares this gutter, and its own rule ran before the lines existed, so it yields again to these

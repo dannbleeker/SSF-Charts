@@ -6,7 +6,7 @@ import type { ChartConfig, ChartStyle, Series } from "../types";
 import { extraLinesHeight, lineCount, maxLineCount, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { seriesColor } from "../style";
-import { markPaint, type MarkPaint } from "./column-legend";
+import { markPaint } from "./column-legend";
 import { clusteredApart, MIN_LABEL_FS, nameChipW, printedSeriesName, titleHeight, type Frame } from "./frame";
 
 /**
@@ -41,7 +41,7 @@ export function unmarkedAnchor(
 export interface GutterName {
   name: string;
   /** The chip before the name, where the columns stand side by side (`nameChipW`): the series, and how its columns are painted. */
-  chip?: { si: number; paint: MarkPaint };
+  chip?: TextNode["swatch"];
   y: number | null;
   /** Node name to emit. Omitted for a config's own series — see below. */
   nodeName?: string;
@@ -80,7 +80,8 @@ export function seriesLabelNodes(
   const chips = nameChipW(cfg, style) > 0;
   const drawn = cfg.data.series.flatMap((s, si) => {
     const color = seriesColor(style, si, s.color);
-    const chip = chips && color !== "transparent" ? { si, paint: markPaint(style, color, s) } : undefined;
+    const chip =
+      chips && color !== "transparent" ? { ...markPaint(style, color, s), name: `legend-chip-${si}` } : undefined;
     return midYs[si] == null ? [] : [{ name: printedSeriesName(s), y: midYs[si], chip }];
   });
   const down = [...drawn].sort((a, b) => a.y - b.y);
@@ -96,27 +97,14 @@ export function seriesLabelNodes(
   const oneLine = placeNames(cfg, style, frame, entries);
   // A name too wide for the gutter is drawn on two lines where that keeps the names larger than one line would.
   const room = gutterRoom(cfg, style, frame);
-  if (!entries.some((e) => textWidth(e.name, style.fontSize) > room)) return withChips(oneLine, entries);
+  if (!entries.some((e) => textWidth(e.name, style.fontSize) > room)) return oneLine;
   const twoLines = placeNames(
     cfg,
     style,
     frame,
     entries.map((e) => (textWidth(e.name, style.fontSize) > room ? { ...e, name: onTwoLines(e.name) } : e)),
   );
-  return withChips((twoLines[0]?.fontSize ?? 0) > (oneLine[0]?.fontSize ?? 0) ? twoLines : oneLine, entries);
-}
-
-/** The names with their chips, each beside the first line of its own. */
-function withChips(names: TextNode[], entries: readonly GutterName[]): SceneNode[] {
-  return names.flatMap((n, i): SceneNode[] => {
-    const chip = entries[i].chip;
-    if (!chip) return [n];
-    const size = n.fontSize * 0.7;
-    const first = n.y + (n.h - extraLinesHeight(lineCount(n.text), n.fontSize)) / 2;
-    const box = { x: n.x - n.fontSize, y: first - size / 2, w: size, h: size };
-    const { si, paint } = chip;
-    return [{ kind: "rect", ...box, ...paint, name: `legend-chip-${si}` }, n];
-  });
+  return (twoLines[0]?.fontSize ?? 0) > (oneLine[0]?.fontSize ?? 0) ? twoLines : oneLine;
 }
 
 /** The width a name in the gutter has. */
@@ -206,6 +194,7 @@ function placeNames(
       valign: "middle" as const,
       // Assigned above, before the sort, so an extra cannot renumber a column.
       name: e.nodeName ?? "series-label",
+      ...(e.chip ? { swatch: e.chip } : {}),
     };
   });
 }

@@ -256,10 +256,11 @@ export function remainsOf(err: unknown): string[] {
 /** What a note says about the shapes of a chart: the fields of `UpdateLeft`, and whether its config was saved (`EditTarget.lost`). */
 export type LeftOfAChart = Partial<UpdateLeft> & { lost?: EditTarget["lost"] };
 
-/** How many of a chart's shapes sit loose on the slide as the user would count them, and whether that is only a minimum. */
+/** How many of a chart's shapes sit loose on the slide as the user would count them, whether that is only a minimum, and whether it is every shape. */
 export interface LooseCount {
   n: number;
   atLeast: boolean;
+  whole: boolean;
 }
 
 /**
@@ -269,12 +270,15 @@ export interface LooseCount {
  */
 export function looseAsCounted(x: LeftOfAChart): LooseCount {
   const n = x.looseShapes ?? 0;
-  if (!n || !x.looseUngrouped || !x.lost) return { n, atLeast: false };
-  return x.lost === "no-config" ? { n: n + 1, atLeast: false } : { n, atLeast: true };
+  if (!n || !x.looseUngrouped || !x.lost) return { n, atLeast: false, whole: false };
+  return x.lost === "no-config" ? { n: n + 1, atLeast: false, whole: true } : { n, atLeast: true, whole: false };
 }
 
 /** "N shapes could not be grouped ...", worded for one and for several, and for a count that is a minimum. */
-function looseSentence({ n, atLeast }: LooseCount): string {
+function looseSentence({ n, atLeast, whole }: LooseCount): string {
+  // With nothing grouped and nothing saved there is no "rest" to go with.
+  if (whole)
+    return t("{n} shapes could not be grouped and sit loose on the slide — move or delete them together.", { n });
   if (atLeast)
     return n === 1
       ? t("At least 1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.")
@@ -483,7 +487,11 @@ function totalLeft(xs: Partial<UpdateLeft>[]): Partial<UpdateLeft> {
 export function shapesLeftIn(targets: LeftOfAChart[]): string {
   // Each chart's loose shapes are counted by what ITS settings tag did, before the targets are added up: a minimum anywhere is a minimum.
   const looseOf = targets.map(looseAsCounted);
-  const loose = { n: looseOf.reduce((sum, c) => sum + c.n, 0), atLeast: looseOf.some((c) => c.atLeast) };
+  const loose = {
+    n: looseOf.reduce((sum, c) => sum + c.n, 0),
+    atLeast: looseOf.some((c) => c.atLeast),
+    whole: looseOf.every((c) => !c.n || c.whole),
+  };
   // A chart with both a count and "could not be counted" says it once (see `shapesLeftSentences`), apart from the rest.
   const counted = (x: (typeof targets)[number]) => (x.leftBehind ?? 0) + (x.leftKept ?? 0) > 0;
   const onOneChart = targets.filter((x) => x.leftBehindUnknown && !x.oldUnconfirmed && counted(x));

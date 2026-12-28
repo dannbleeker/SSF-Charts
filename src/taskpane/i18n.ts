@@ -545,6 +545,8 @@ export const EN = {
     "1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.",
   "{n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.":
     "{n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
+  "{n} shapes could not be grouped and sit loose on the slide — move or delete them together.":
+    "{n} shapes could not be grouped and sit loose on the slide — move or delete them together.",
   "At least 1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.":
     "At least 1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.",
   "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.":

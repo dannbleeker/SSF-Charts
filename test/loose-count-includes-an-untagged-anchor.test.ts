@@ -93,10 +93,11 @@ describe("the sentence for a chart's loose shapes, from what is known of its anc
     ]);
   });
 
-  it("settings refused: the anchor is one more loose shape", () => {
+  it("settings refused: the anchor is one more loose shape, and they are all of it, so there is no rest", () => {
     expect(shapesLeftSentences({ ...ungrouped, lost: "no-config" })).toEqual([
-      "24 shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
+      "24 shapes could not be grouped and sit loose on the slide — move or delete them together.",
     ]);
+    expect(shapesLeftIn([{ ...ungrouped, lost: "no-config" }, {}])).toMatch(/^24 .* them together\.$/);
   });
 
   it("settings not confirmed: at least the others, and one is singular", () => {

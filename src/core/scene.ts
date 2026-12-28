@@ -86,6 +86,11 @@ export interface TextNode {
   valign: "top" | "middle" | "bottom";
   fontFamily?: string;
   name?: string;
+  /**
+   * A square of colour right before the text, `fontSize` wide with its gap: part of the text for whatever moves it or keeps off it
+   * (`tightBox`), and a rect of its own once every text stands (`drawSwatches`). Only on a left-aligned, middle-set text.
+   */
+  swatch?: Pick<RectNode, "fill" | "stroke" | "strokeWidth" | "pattern" | "name">;
 }
 
 export interface EllipseNode {
@@ -270,6 +275,17 @@ export function clipTextToFrame<T extends SceneNode>(nodes: T[], width: number):
     else dropped.add(n);
   }
   return dropped.size ? nodes.filter((n) => !dropped.has(n)) : nodes;
+}
+
+/** Every swatch as a rect before its text, level with the first line: the renderers know rects. The last step, or the two could part. */
+export function drawSwatches(nodes: SceneNode[]): SceneNode[] {
+  return nodes.flatMap((n): SceneNode[] => {
+    if (n.kind !== "text" || !n.swatch) return [n];
+    const { swatch, ...text } = n;
+    const size = n.fontSize * 0.7;
+    const first = n.y + (n.h - extraLinesHeight(lineCount(n.text), n.fontSize)) / 2;
+    return [{ kind: "rect", x: n.x - n.fontSize, y: first - size / 2, w: size, h: size, ...swatch }, text];
+  });
 }
 
 /**

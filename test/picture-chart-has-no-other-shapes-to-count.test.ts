@@ -3,7 +3,7 @@
  * be counted" (PowerPoint for the web, 2026-12-23: a picture Update, a refused by-id resolve, and that false alarm).
  *
  * The re-resolve hands back the config tag unloaded and the anchor's fill unread, so nothing in the proxies said "picture".
- * The recovery now reads the recovered anchor's fill in a sync of its own (`loadRecoveredFills`), and the scan's config stands
+ * The recovery now reads the recovered anchor's fill beside its tags (`readRecoveredAnchors`), and the scan's config stands
  * in for the tag. The stored `render: "image"` flag decides nothing: a chart whose rasterising failed says it over native shapes.
  */
 import { describe, expect, it } from "vitest";
