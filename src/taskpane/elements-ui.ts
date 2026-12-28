@@ -36,10 +36,17 @@ function flowSteps(): string[] {
     .filter(Boolean);
 }
 
-export function flowScene(room = { width: 480 }): Scene {
-  const steps = flowSteps();
-  // A whole number; past the last drawn step means the last one; 0, empty or text is none. The box keeps what was typed.
-  const typed = Math.trunc(Number(($("flow-highlight") as HTMLInputElement).value));
+/** What is typed for the process flow: the steps, and the highlight box as a whole number. */
+export interface FlowTyped {
+  steps: string[];
+  highlight: number;
+}
+export function flowTyped(): FlowTyped {
+  return { steps: flowSteps(), highlight: Math.trunc(Number(($("flow-highlight") as HTMLInputElement).value)) };
+}
+
+export function flowScene(room = { width: 480 }, { steps, highlight: typed } = flowTyped()): Scene {
+  // Past the last drawn step means the last one; 0, empty or text is none. The box keeps what was typed.
   const drawn = Math.min(steps.length, PROCESS_FLOW_MAX_STEPS);
   const hl = typed >= 1 ? Math.min(typed, drawn) - 1 : -1;
   return buildProcessFlow(steps, hl, Math.min(480, room.width), 40, mergedStyle()?.background);
@@ -53,17 +60,14 @@ function boundFlowHighlight(): void {
   ($("flow-highlight") as HTMLInputElement).max = String(Math.min(flowSteps().length, PROCESS_FLOW_MAX_STEPS));
 }
 
-/** How many of the drawn steps have their name cut short: `scene` is the flow as built from the box. */
-export function flowNamesCut(scene: Scene): number {
-  const steps = flowSteps();
+/** How many of the drawn steps have their name cut short: `scene` is the flow as built from `steps`. */
+export function flowNamesCut(scene: Scene, steps: string[]): number {
   return scene.nodes.filter((n) => n.kind === "text" && n.text !== steps[Number(n.name?.slice("step-label-".length))])
     .length;
 }
 
-/** How many steps the process-flow box holds past the cap (they are left out of the drawing). */
-export function flowStepsLeftOut(): number {
-  return Math.max(0, flowSteps().length - PROCESS_FLOW_MAX_STEPS);
-}
+/** How many of the steps are past the cap (they are left out of the drawing). */
+export const flowStepsLeftOut = (steps: string[]): number => Math.max(0, steps.length - PROCESS_FLOW_MAX_STEPS);
 
 export function kpiScene(): Scene {
   return buildKpiTile({

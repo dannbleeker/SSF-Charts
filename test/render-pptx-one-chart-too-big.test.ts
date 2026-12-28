@@ -103,6 +103,12 @@ describe("the writer refuses one chart past the line", () => {
     expect(Date.now() - t).toBeLessThan(30_000);
   }, 90_000);
 
+  it("a radar the add-in would refuse for the edges of its outlines is refused here too, by the same count", () => {
+    const r = render(write("r.json", grid("radar", 4096, 20)), join(dir, "r.pptx"));
+    expect(r.stderr).toContain("this one chart is too big");
+    expect(r.status).toBe(1);
+  }, 120_000);
+
   it("names the chart and leaves the others of the file drawn", async () => {
     const small = (k: number) => grid("clustered", 12, 3, { title: `Small ${k}` });
     const out = join(dir, "d.pptx");

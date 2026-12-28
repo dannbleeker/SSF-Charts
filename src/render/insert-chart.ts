@@ -621,7 +621,7 @@ async function takeBackAgendaSlides(err: unknown, made: MadeSlides): Promise<voi
   if (stuck.length)
     appendToError(
       err,
-      `${stuck.length} ${stuck.length === 1 ? "slide was" : "slides were"} already added to the deck and could not be removed.`,
+      `${stuck.length} ${stuck.length === 1 ? "slide was" : "slides were"} already added to the deck and could not be removed: check the deck.`,
     );
   if (made.unattributed)
     appendToError(

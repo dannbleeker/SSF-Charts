@@ -241,6 +241,7 @@ export function noteHostActivity(now = Date.now()): void {
 
 /** How many questions the pane has put to the user and not had answered (see `whileUserDecides`). */
 let waitingOnUser = 0;
+export const askingUser = (): boolean => waitingOnUser > 0;
 
 /**
  * Await a question the pane has put to the USER (the slow-insert offer) without blaming the host for the wait: nothing

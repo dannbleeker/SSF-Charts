@@ -72,7 +72,7 @@ describe("Excel data bridge", () => {
 
   it("transposes when the series run across the top row", async () => {
     (document.getElementById("kind") as HTMLSelectElement).value = "stacked";
-    (document.getElementById("title") as HTMLInputElement).value = "";
+    (document.getElementById("title") as HTMLInputElement).value = "  "; // a title of spaces is none
     (document.getElementById("transpose") as HTMLInputElement).checked = true;
     rangeValues = [
       ["", "North", "South"], // series across the top
@@ -81,6 +81,7 @@ describe("Excel data bridge", () => {
     ];
     await generate();
     const cfg = output();
+    expect(cfg.title).toBeUndefined();
     expect(cfg.data.categories).toEqual(["Q1", "Q2"]);
     expect(cfg.data.series).toEqual([
       { name: "North", values: [10, 20] },

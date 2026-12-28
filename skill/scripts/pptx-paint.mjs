@@ -710,12 +710,12 @@ export function rasterWidth(scene) {
 export const MAX_DECK_SHAPES = 300_000;
 
 /**
- * The most ONE chart may draw as native shapes: 131,072, the most the add-in itself draws (`src/render/scene-limit.ts`), so
- * no chart in a file is one the add-in cannot redraw.
+ * The most ONE chart may draw as native shapes: 131,072, the most the add-in itself draws (`src/render/scene-limit.ts`), counted as
+ * it counts them (`estimateOfficeShapes`: a polygon is a line for each edge), so no chart in a file is one it cannot redraw.
  *
  * It was 66,000 while a shape had no name and pptxgenjs counted the slide's shapes to give it one: the time grew with the
  * square of the shapes, and 98,000 had not finished at 300 s. Named (`bounded`), a shape costs about 0.35 ms at any size:
- * a stacked chart of 4,096 categories took 8 s at 6 series (24,600 shapes), 22 s at 16 (65,553) and 45 s at 32 (131,105).
+ * a stacked chart of 4,096 categories took 8 s at 6 series (24,600 shapes), 22 s at 16 (65,553) and 45 s at 31 (127,008).
  * `render: "image"` draws a chart as one picture and is not held to it (`MAX_IMAGE_NODES` is its line).
  */
 export const MAX_CHART_SHAPES = 131_072;

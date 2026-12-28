@@ -227,7 +227,7 @@ function rangeToConfig(
     kind,
     data,
     ...DEFAULT_SIZE,
-    title: title ? capText(title) : undefined,
+    title: title?.trim() ? capText(title) : undefined,
     waterfall: kind === "waterfall" ? { totalIndices: [...totals] } : undefined,
   };
 }

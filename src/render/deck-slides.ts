@@ -679,6 +679,7 @@ export function deleteSlideById(slideId: string): Promise<boolean> {
 }
 
 async function deleteSlideByIdNow(slideId: string): Promise<boolean> {
+  let sent = false;
   try {
     const deleted = await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
@@ -687,6 +688,7 @@ async function deleteSlideByIdNow(slideId: string): Promise<boolean> {
       // Only a failed handle, not a verdict: the deck's own slide list settles it below.
       if (!isLive(slide)) return false;
       slide.delete();
+      sent = true;
       await boundedSync(context, "deleting a slide", READBACK_TIMEOUT_MS);
       return true;
     });
@@ -694,7 +696,8 @@ async function deleteSlideByIdNow(slideId: string): Promise<boolean> {
     // does not perform raises nothing (as with `slides.add()` dropped under load and tag writes acknowledged and absent).
     if (deleted && (await slideIsGonePatiently(slideId))) return true;
   } catch {
-    /* fall through — a context that failed has not proved the slide is still there */
+    // No answer is not "still there": a delete the host was sent, for an id it had just resolved, may have landed. The deck is asked.
+    if (sent && (await slideIsGonePatiently(slideId))) return true;
   }
   return deleteSlideByPosition(slideId);
 }
@@ -780,6 +783,7 @@ async function deleteSlideByPosition(slideId: string): Promise<boolean> {
   // reading it as "already gone" returned true and deleted nothing. This claims less and deletes no more; the caller's count check
   // (`slidesActuallyReturned`) turns the honest false into a report.
   if (index < 0) return false;
+  let sent = false;
   try {
     await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemAt(index);
@@ -787,10 +791,11 @@ async function deleteSlideByPosition(slideId: string): Promise<boolean> {
       await boundedSync(context, "checking a slide before it is deleted", READBACK_TIMEOUT_MS);
       if (loadedValue(() => slide.id) !== slideId) return;
       slide.delete();
+      sent = true;
       await boundedSync(context, "deleting a slide by position", READBACK_TIMEOUT_MS);
     });
   } catch {
-    return false;
+    if (!sent) return false;
   }
   return slideIsGonePatiently(slideId);
 }

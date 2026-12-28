@@ -172,13 +172,13 @@ async function runInsert(asNew: boolean, updating: boolean) {
 }
 
 /**
- * The charts in the JSON box for Insert batch: an array, or one config. Text that is not JSON gets Import's
+ * The charts in the JSON box for Insert batch, as it stood when the button was pressed: an array, or one config. Text that is not JSON gets Import's
  * "Invalid JSON: ..." note and no charts; the parser's bare message reads as an add-in crash.
  */
-function batchConfigsFromBox(): ChartConfig[] | undefined {
+function batchConfigs(box: string): ChartConfig[] | undefined {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readJsonBox());
+    parsed = JSON.parse(box);
   } catch (err) {
     noteAboutBoxUntilEdit("Invalid JSON: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
     return undefined;
@@ -236,8 +236,8 @@ async function wireInsert() {
     batchBtn.disabled = false;
     batchBtn.addEventListener(
       "click",
-      guard(async () => {
-        const configs = batchConfigsFromBox();
+      guard(async (box) => {
+        const configs = batchConfigs(box);
         if (!configs) return;
         const ran = await insertChartBatch(configs);
         // Stopped between charts: `guard` posts the stop, and a count here would read as a verdict on a cut-short batch.
@@ -270,7 +270,7 @@ async function wireInsert() {
             : "",
         });
         note(said.text, said.status);
-      }),
+      }, readJsonBox),
     );
     wireElementInserts(guard);
     wireAgendaInsert(guard);

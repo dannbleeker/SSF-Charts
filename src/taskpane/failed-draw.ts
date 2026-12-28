@@ -215,7 +215,7 @@ export function ownSlideSentence(fate: "removed" | "empty" | "holds-shapes" | "u
   if (fate === "empty") return t("An empty slide was added for the chart and is still in the deck — delete it.");
   if (fate === "holds-shapes")
     return t("The slide that was added for the chart is still in the deck and holds some of its shapes — delete it.");
-  return t("A slide was added for the chart and PowerPoint would not say whether it is still there — check the deck.");
+  return t("A slide was added for the chart and may still be in the deck — check the deck.");
 }
 
 /** The Insert drew on the slide the user had selected because the slide added for the chart never showed up in the deck. */

@@ -89,6 +89,7 @@ const {
   withNodeBudget,
   PREBUILD_ESTIMATE,
   drawsNoMarks,
+  estimateOfficeShapes,
   noMarksReason,
   tilemapGrid,
   tilemapUnmatched,
@@ -112,6 +113,7 @@ for (const [name, fn] of Object.entries({
   withNodeBudget,
   PREBUILD_ESTIMATE,
   drawsNoMarks,
+  estimateOfficeShapes,
   noMarksReason,
   tilemapGrid,
   tilemapUnmatched,
@@ -610,8 +612,8 @@ function boundedChart(config, index) {
   } catch (err) {
     throw err instanceof NodeBudgetExceeded ? tooBig() : err;
   }
-  // A layout the budget does not watch still ends here.
-  if (scene.nodes.length > most) throw tooBig();
+  // A layout the budget does not watch still ends here; and the add-in draws a polygon and a wedge as many shapes, and counts those.
+  if ((image ? scene.nodes.length : estimateOfficeShapes(scene)) > most) throw tooBig();
   return scene;
 }
 

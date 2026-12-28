@@ -227,8 +227,12 @@ export const EN = {
     "An empty slide was added for the chart and is still in the deck — delete it.",
   "The slide that was added for the chart is still in the deck and holds some of its shapes — delete it.":
     "The slide that was added for the chart is still in the deck and holds some of its shapes — delete it.",
-  "A slide was added for the chart and PowerPoint would not say whether it is still there — check the deck.":
-    "A slide was added for the chart and PowerPoint would not say whether it is still there — check the deck.",
+  "Waiting for the action before this one to finish.": "Waiting for the action before this one to finish.",
+  "Answer the question below first. This action starts after it.":
+    "Answer the question below first. This action starts after it.",
+  "The action pressed after it is done.": "The action pressed after it is done.",
+  "A slide was added for the chart and may still be in the deck — check the deck.":
+    "A slide was added for the chart and may still be in the deck — check the deck.",
   "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.":
     "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
   "Nothing was changed: the chart on the slide is as it was.":
