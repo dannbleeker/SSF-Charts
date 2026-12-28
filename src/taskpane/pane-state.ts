@@ -1,4 +1,5 @@
 import { clampDim, DEFAULT_SIZE, pinnedOnTable } from "../core/chart";
+import { withReadIndices } from "../core/authored-indices";
 import { fewFields } from "../core/config-parts";
 import { PALETTES } from "../core/style";
 import type { ChartConfig, ChartData, ChartKind, Decorations, Series } from "../core/types";
@@ -198,7 +199,8 @@ function plainText(v: unknown): string {
   return typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
 }
 
-export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> {
+export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"> {
+  const cfg = withReadIndices(given);
   // ONE ordering for the sheet and for the two positional side-channels below: `dataToSheet` regroups a
   // non-contiguous stack, and `seriesColors`/`seriesMeta` derived from the original order would be out of step with
   // the rows shown.

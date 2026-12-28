@@ -1,5 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { contrastInk, ellipsizeName, textWidth, type SceneNode } from "../scene";
+import { restName } from "../authored-text";
 import { clipToWidth } from "../elements";
 import { formatNumber, formatPercent, resolveFormat, shareDecimals } from "../format";
 import { MIN_LABEL_FS, titleInkBottom, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
@@ -332,7 +333,7 @@ function remainderNodes(d: CascadeDraw, c: number, x: number, h: number, rem: nu
   const segY = plot.y + h;
   const segH = d.toH(rem);
   const remPct = prev > 0 ? rem / prev : null;
-  const caption = dropLabel || cfg.labels?.other || "Other";
+  const caption = dropLabel || restName(cfg.labels);
   const numbers = `${formatNumber(rem, fmt)}${
     remPct != null ? ` (${formatPercent(remPct, shareDecimals(remPct, 1), false, cfg.numberFormat?.locale)})` : ""
   }`;

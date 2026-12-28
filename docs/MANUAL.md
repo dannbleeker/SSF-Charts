@@ -730,7 +730,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   last series on top — a "peer range + us" competitive profile.
 - **Other bucket** (`otherBucket`): collapse a long tail of stack segments
   into one "Other" series, keeping the largest few. A series called "Other" already
-  goes into it, as a category of that name goes into a pie's "Other" slice.
+  goes into it, as a category of that name goes into a pie's "Other" slice. Each stack of a
+  clustered-stacked chart is folded by itself; small multiples ignore it.
 - **Calendar heatmap** (`heatmap.calendar`): lay a daily date series out as a
   weekday × week grid with month labels (contributions view), each year's first with the year where there are several. Only the first
   series is drawn, and the colour scale follows it alone. Of a day listed more than once
@@ -1117,7 +1118,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   metrics where falling is better (costs, churn).
 - **Table from datasheet** — rule-based table (lines top/header/bottom only,
   never side borders, a gap every 5 rows, optional bold **Total row**).
-  Cells accept effect tokens: `[hb:0.75]` mini harvey ball, `[up]` `[down]`
+  Cells accept effect tokens: `[hb:0.75]` or `[hb:75%]` mini harvey ball (a number is a share of 1, so `[hb:75]` is full), `[up]` `[down]`
   `[flat]` trend arrows, `[good]` `[bad]` semantic colours. A formula
   (`=SUM(B2:B3)`) and a waterfall's computed total (`e`) print as the number the
   chart shows, not as typed; every other cell prints exactly as typed. The table is 480 pt wide, or as wide as a narrower slide allows (so is a process flow): a cell its

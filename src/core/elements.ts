@@ -19,6 +19,7 @@ import type { ChartStyle } from "./types";
 import { maxOf, pushAll } from "./agg";
 import { authoredStyle } from "./authored-style";
 import { labelText, oneLine } from "./authored-text";
+import { latinNumerals } from "./native-digits";
 
 const S = DEFAULT_STYLE;
 
@@ -204,7 +205,7 @@ const RISE = new RegExp(`^${MONEY}[+＋]\\s{0,3}${MONEY}[.,]?\\d`, "u");
 
 /** Which way a change goes, by the mark it starts with. A sign with no number after it ("- n/a", "— Q3 vs Q2", "+ TBD") is no change. */
 function directionOf(delta: string): "up" | "down" | "flat" {
-  const text = delta.trim();
+  const text = latinNumerals(delta).trim();
   // "+0,0 % vs 2025" is no change, whatever its sign: the first number is the change.
   const first = /\d[\d.,:]*/.exec(text);
   if (first && !/[1-9]/.test(first[0])) return "flat";
@@ -222,6 +223,17 @@ function boldFit(text: string, room: number, from: number, floor: number, step: 
   return fs;
 }
 
+/**
+ * The size the big text fits the tile at. Words are cut at the floor, a number never: it goes on down to the smallest size a label
+ * has. A sentence that ends in a year is words: a word of four letters stands before its first digit.
+ */
+function kpiValueSize(value: string, room: number, height: number): number {
+  const fs = boldFit(value, room, Math.min(26, height * 0.34), KPI_VALUE_FLOOR, 1);
+  const digits = (text: string) => text.replace(/\P{Nd}/gu, "");
+  const isWords = /^\P{Nd}*\p{L}{4}/u.test(value) || digits(clipToWidth(value, fs, room, true)) === digits(value);
+  return isWords ? fs : boldFit(value, room, fs, MIN_LABEL_FS, 0.5);
+}
+
 /** KPI / number tile: big number, delta arrow and caption. The delta takes its good/bad colour from the direction and `goodIsUp`. */
 export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Scene {
   // One line each: the tile has a row for each text. Coerced: `delta` arrives as JSON and may be a number.
@@ -234,13 +246,8 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
 
   const pad = 10;
   const labelFs = 10;
-  // Shrink the big number to fit the tile width.
   const room = width - pad * 2;
-  const digits = (text: string) => text.replace(/\D/g, "");
-  let valueFs = boldFit(value, room, Math.min(26, height * 0.34), KPI_VALUE_FLOOR, 1);
-  // Words are cut at the floor, a number never: it goes on down to the smallest size a label has.
-  if (digits(clipToWidth(value, valueFs, room, true)) !== digits(value))
-    valueFs = boldFit(value, room, valueFs, MIN_LABEL_FS, 0.5);
+  const valueFs = kpiValueSize(value, room, height);
 
   const nodes: SceneNode[] = [
     {

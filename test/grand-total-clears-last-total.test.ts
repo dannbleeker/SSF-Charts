@@ -99,3 +99,27 @@ it("keeps a space to a Pareto's last share, or the two read as one number", () =
     expect(apart > 4 || over > 0, `${height}: ${apart} apart`).toBe(true);
   }
 });
+
+it("columns of one height leave no place in the row: the grand total stands in a line over them", () => {
+  const bad: string[] = [];
+  for (const kind of ["stacked", "clustered"] as const)
+    for (const title of [undefined, "Title"])
+      for (const [w, h] of [
+        [300, 600],
+        [400, 300],
+        [300, 300],
+      ])
+        for (const n of [7, 12]) {
+          const { nodes } = buildChart({ ...stacked(w, h, n, 0, kind), title });
+          const box = (name: string) => {
+            const node = nodes.find((t) => t.name === name);
+            return node?.kind === "text" ? tightBox(node) : undefined;
+          };
+          const [grand, last] = [box("grand-total"), box(`total-${n - 1}`)];
+          if (!grand || !last) bad.push(`${kind} ${title} ${w}x${h} ${n}: not drawn`);
+          // Over the column's own total, never between it and the column, or clear of it to the side.
+          else if (grand.y + grand.h > last.y && Math.max(grand.x - last.x - last.w, last.x - grand.x - grand.w) < 1.9)
+            bad.push(`${kind} ${title} ${w}x${h} ${n}`);
+        }
+  expect(bad).toEqual([]);
+});

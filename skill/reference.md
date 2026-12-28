@@ -358,7 +358,8 @@ profile. The legend collapses the peers into one "Peer range" swatch.
 many series, show at most `max` series (2 or more): the `max - 1` largest (by absolute
 total) and one trailing "Other" segment that sums the rest and a series
 already called "Other" — think-cell's "Move
-to Other Series". No-op when there are already `max` or fewer series.
+to Other Series". No-op when there are already `max` or fewer series. Each stack of a
+clustered-stacked chart is folded by itself. Small multiples ignore it.
 
 **Calendar heatmap** (`heatmap.calendar`): a single daily series with date
 categories (strings that read as dates — `2026-01-15`, `15.01.2026`, `Jan 2026`)

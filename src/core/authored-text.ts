@@ -32,7 +32,7 @@ export const labelText = (v: unknown): string =>
 /** Is this name the engine's own word for the rest ("Other")? A chart that has it already gets the rest in it, never a second one. */
 export const isRest = (name: string, labels: { other?: string } | undefined): boolean =>
   name.trim().toLowerCase() === restName(labels).trim().toLowerCase();
-export const restName = (labels: { other?: string } | undefined): string => labels?.other ?? "Other";
+export const restName = (labels: { other?: string } | undefined): string => labels?.other || "Other";
 
 /** A label for a place with room for one line (a KPI tile's texts, an agenda's rows): its lines, less the blank ones, with a space between them. */
 export const oneLine = (v: unknown): string =>

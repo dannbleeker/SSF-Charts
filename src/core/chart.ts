@@ -14,6 +14,7 @@ import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimat
 import { DEFAULT_DECOR, resolveStyle, seriesColor } from "./style";
 import { isReadableColor } from "./color";
 import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
+import { authoredDetailGroups, authoredIndices } from "./authored-indices";
 import { authoredStyle } from "./authored-style";
 import { capText, isRest, labelText, oneLine, restName } from "./authored-text";
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
@@ -166,7 +167,7 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
   if (bands !== decor.bands) out = { ...(out ?? decor), bands };
   const q = decor.quadrants;
   if (q && typeof q === "object" && Array.isArray(q.labels)) {
-    const labels = q.labels.map((l) => (l !== null && typeof l === "object" ? "" : capText(l))) as typeof q.labels;
+    const labels = q.labels.map((l) => textField(l) ?? "") as typeof q.labels;
     if (labels.some((l, i) => l !== q.labels![i])) out = { ...(out ?? decor), quadrants: { ...q, labels } };
   }
   return out ?? decor;
@@ -179,11 +180,12 @@ export { MAX_CATEGORIES, MAX_SERIES };
 
 /**
  * `capText` for a free-text field: an object or a list is no text and is dropped, rather than drawn as "[object Object]", and one of
- * only spaces and line breaks is an empty one, which takes no room.
+ * only spaces and line breaks is an empty one, which takes no room. A number is its text, as in `labelText`.
  */
 const textField = (v: unknown): unknown => {
   if (v !== null && typeof v === "object") return undefined;
-  return typeof v === "string" && !/\S/.test(v) ? "" : capText(v);
+  const text = v == null ? v : labelText(v);
+  return typeof text === "string" && !/[^\s\u200b]/.test(text) ? "" : text;
 };
 
 const SCENARIOS: ReadonlySet<unknown> = new Set<Series["scenario"]>(["AC", "PY", "PL", "BU", "FC"]);
@@ -501,41 +503,6 @@ function cleanFields<T>(obj: T, keys: readonly string[], repair: (v: unknown) =>
   return (out as T | undefined) ?? obj;
 }
 
-/**
- * A list of category indices out of authored JSON: the array's finite numbers, a bare number as a list of one, or
- * undefined for anything else. These fields are iterated as lists, so a scalar would throw; the scalar
- * (`"totalIndices": 5`) is the natural slip and its reading is not in doubt.
- */
-function authoredIndices(v: unknown): number[] | undefined {
-  if (!Array.isArray(v)) {
-    const one = finiteNumber(v);
-    return one === undefined ? undefined : [one];
-  }
-  const kept = v
-    .map(finiteNumber)
-    .filter((i): i is number => i !== undefined)
-    .slice(0, MAX_DECORATION_ITEMS);
-  return kept.length === v.length && kept.every((i, k) => i === v[k]) ? (v as number[]) : kept;
-}
-
-/**
- * `waterfall.detailGroups` as the layout can read it: groups with a finite `of` (the parent) and `indices` (read as
- * `authoredIndices` does). A bare group is a list of one; a group with no parent or no members is dropped.
- */
-function authoredDetailGroups(v: unknown): unknown[] | undefined {
-  const list = Array.isArray(v) ? v : v && typeof v === "object" ? [v] : undefined;
-  if (!list) return undefined;
-  const kept = list.slice(0, MAX_DECORATION_ITEMS).flatMap((g: unknown) => {
-    if (!g || typeof g !== "object" || Array.isArray(g)) return [];
-    const group = g as { of?: unknown; indices?: unknown };
-    const indices = authoredIndices(group.indices);
-    const of = finiteNumber(group.of);
-    if (of === undefined || !indices) return [];
-    return [indices === group.indices && of === group.of ? g : { ...group, of, indices }];
-  });
-  return list === v && kept.length === list.length && kept.every((g, i) => g === list[i]) ? list : kept;
-}
-
 /** `scatter.spread` is an axis, "x" or "y"; the layout calls `.toUpperCase()` on it. */
 const authoredAxis = (v: unknown): "x" | "y" | undefined => (v === "x" || v === "y" ? v : undefined);
 
@@ -773,31 +740,48 @@ const OTHER_KINDS: ChartKind[] = ["stacked", "clustered", "stacked100"];
 /**
  * Collapse the long tail of series into one "Other" segment: keep the
  * (max − 1) largest by absolute total and sum the rest into "Other", so the
- * result has at most `max` series. A series that is called "Other" already goes into it. No-op when already within budget.
+ * result has at most `max` series. A series that is called "Other" already goes into it, and the bucket is that series with more
+ * in it: its colour, and the arrow or callout that names it. No-op when already within budget. The stacks of a clustered-stacked
+ * chart are folded one by one, or one stack's tail would be counted in another.
  */
 function collapseOther(cfg: ChartConfig): ChartConfig {
   const ob = cfg.otherBucket;
   if (!ob || !OTHER_KINDS.includes(cfg.kind)) return cfg;
   const max = Math.max(2, Math.floor(ob.max ?? 5));
-  const series = cfg.data.series;
-  if (series.length <= max) return cfg;
+  const { series } = cfg.data;
   const totals = series.map((s) => s.values.reduce((a: number, v) => a + Math.abs(v ?? 0), 0));
-  const named = series.flatMap((s, i) => (isRest(s.name, cfg.labels) ? [] : [i]));
-  const rank = named.sort((a, b) => totals[b] - totals[a]);
-  const keep = new Set(rank.slice(0, max - 1));
+  const keep = new Set(series.keys());
+  const buckets: { from: Series[]; own: number }[] = [];
+  for (const stack of new Set(series.map((s) => s.stack ?? 0))) {
+    const at = series.flatMap((s, i) => ((s.stack ?? 0) === stack ? [i] : []));
+    if (at.length <= max) continue;
+    const rank = at.filter((i) => !isRest(series[i].name, cfg.labels)).sort((a, b) => totals[b] - totals[a]);
+    const top = new Set(rank.slice(0, max - 1));
+    const folded = at.filter((i) => !top.has(i));
+    for (const i of folded) keep.delete(i);
+    const own = folded.find((i) => isRest(series[i].name, cfg.labels)) ?? -1;
+    buckets.push({ from: folded.map((i) => series[i]), own });
+  }
+  if (!buckets.length) return cfg;
   const kept = series.filter((_, i) => keep.has(i)); // original order preserved
   // A sum of nothing is blank, not zero: a category empty in every folded series would otherwise be a measured 0,
   // which `columnHasData` counts as data (a total of "0", a mean line dragged down). An authored blank is already
   // null; only this synthesized series can make the mistake.
-  const otherVals = cfg.data.categories.map((_, c) => {
-    const cells = series.flatMap((s, i) => (keep.has(i) ? [] : [s.values[c]])).filter((v): v is number => v != null);
-    return cells.length ? cells.reduce((a, v) => a + v, 0) : null;
+  const sum = (from: Series[]) =>
+    cfg.data.categories.map((_, c) => {
+      const cells = from.map((s) => s.values[c]).filter((v): v is number => v != null);
+      return cells.length ? cells.reduce((a, v) => a + v, 0) : null;
+    });
+  const rest = buckets.map(({ from, own }): Series => {
+    const { stack } = from[0];
+    return { ...(series[own] ?? (stack != null ? { stack } : {})), name: restName(cfg.labels), values: sum(from) };
   });
   return {
     ...cfg,
-    data: { ...cfg.data, series: [...kept, { name: restName(cfg.labels), values: otherVals }] },
-    // The folded series have no index of their own and the survivors moved up (see `remapSeriesDecorations`); null is the bucket.
-    decorations: remapSeriesDecorations(cfg.decorations, [...series.flatMap((_, i) => (keep.has(i) ? [i] : [])), null]),
+    data: { ...cfg.data, series: [...kept, ...rest] },
+    // The folded series have no index of their own and the survivors moved up (see `remapSeriesDecorations`); null is a bucket
+    // of the engine's own.
+    decorations: remapSeriesDecorations(cfg.decorations, [...keep, ...buckets.map((b) => (b.own < 0 ? null : b.own))]),
   };
 }
 
@@ -1631,6 +1615,8 @@ function drawBody(
   // The callouts last: a bubble is opaque, and a whisker or a target tick drawn after it would run through its sentence.
   if (!skipDecor) pushAll(nodes, calloutNodes(cfg, style, decor, result.anchors));
 
+  /** Is the grand total still against another number, with nowhere in its row to go? */
+  let grandStuck = false;
   const tidy = nodesHeldBefore() + nodes.length <= MAX_TIDY_NODES;
   if (tidy && (errors || targets) && markPos)
     clearWhiskers(
@@ -1660,20 +1646,33 @@ function drawBody(
 
   // Global de-collision for outside labels (vertical cartesian charts).
   if (tidy && !skipDecor) {
-    liftGrandTotal(nodes, titleInkBottom(cfg, style));
+    grandStuck = liftGrandTotal(nodes, titleInkBottom(cfg, style));
     resolveLabelCollisions(nodes, cfg.height);
     // A total a value line or a difference level crosses stands just over the line instead.
     clearTotalsOfLevelLines(nodes);
     // The one fixed label the passes above cannot move: see `clearGrandTotal`.
     liftGrandTotal(nodes, titleInkBottom(cfg, style));
-    clearGrandTotal(nodes);
+    grandStuck = clearGrandTotal(nodes) || grandStuck;
     // And the bubble that no label can dodge: see `clearCallouts`.
     clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
   }
   // The difference caption takes a place the data, the text and its own arrow leave clear.
   if (tidy) settleDifferenceCaption(nodes, cfg.width, cfg.height);
-  return { result, nodes, skipDecor, tidy, arrowAt: bands.length + result.nodes.length };
+  return { result, nodes, skipDecor, tidy, grandStuck, arrowAt: bands.length + result.nodes.length };
 }
+
+/** The categories a treemap drew a tile for. */
+function drawnTiles(nodes: SceneNode[]): Set<number> {
+  const tiles = new Set<number>();
+  for (const n of nodes) {
+    const m = n.kind === "rect" && n.w > 0 && n.h > 0 ? /^tile-(\d+)$/.exec(n.name ?? "") : null;
+    if (m) tiles.add(Number(m[1]));
+  }
+  return tiles;
+}
+
+/** The line a grand total needs over the columns' own totals, in font sizes. */
+const GRAND_TOTAL_LINE = 1.4;
 
 /** Build a renderer-agnostic scene from a chart config. Pure and synchronous. */
 export function buildChart(rawCfg: ChartConfig): Scene {
@@ -1694,16 +1693,26 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   const style: ChartStyle = resolveStyle(cfg.style);
   // A waterfall's highest gap to a target has its label over it, and over that the total's number where its bar is too narrow for
   // it. A pinned scale (a panel's) leaves no air of its own for the second.
-  const gapRoom =
+  let topRoom =
     cfg.kind === "waterfall" && targets && !cfg.horizontal
       ? style.fontSize * (collapsed.scale?.max != null ? 2.2 : 0.8)
       : 0;
-  let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, headroom: gapRoom, legendAlso: undefined };
+  let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, headroom: topRoom, legendAlso: undefined };
 
   let drawn = drawBody(cfg, style, decor, errors, targets);
   const wider = drawn.skipDecor ? undefined : scaleForValueLines(cfg, decor, drawn.result.anchors);
   if (wider) {
     cfg = { ...cfg, scale: wider };
+    drawn = drawBody(cfg, style, decor, errors, targets);
+  }
+  // A grand total with no room beside the columns' totals gets a line over them, and is left out where the scale is pinned.
+  if (drawn.grandStuck && collapsed.scale?.max == null) {
+    topRoom += style.fontSize * GRAND_TOTAL_LINE;
+    decor = { ...decor, headroom: topRoom };
+    drawn = drawBody(cfg, style, decor, errors, targets);
+  }
+  if (drawn.grandStuck) {
+    decor = { ...decor, grandTotal: false };
     drawn = drawBody(cfg, style, decor, errors, targets);
   }
   // The growth arrow goes over what is drawn between its ends, which only the drawn chart can say the height of: where it lacks
@@ -1712,7 +1721,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   if (decor.cagr && !drawn.skipDecor) {
     const arrowRoom = arrowShortfall(cfg, style, decor, drawn.result.anchors, drawn.nodes);
     if (arrowRoom !== 0 && collapsed.scale?.max == null) {
-      decor = arrowRoom ? { ...decor, headroom: gapRoom + arrowRoom } : { ...decor, cagr: undefined };
+      decor = arrowRoom ? { ...decor, headroom: topRoom + arrowRoom } : { ...decor, cagr: undefined };
       drawn = drawBody(cfg, style, decor, errors, targets);
     }
     const arrow = cagrArrowNodes(cfg, style, decor, drawn.result.anchors, drawn.nodes);
@@ -1726,14 +1735,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // A treemap's layout skips a tile a hairline group has no room for, which the config alone cannot say: the tiles it
   // DREW are named for their category, so the description counts those instead of running the layout twice. A tile
   // squeezed to nothing is drawn as an empty rect (the layout takes a point off each side), so it does not count.
-  if (cfg.kind === "treemap") {
-    const tiles = new Set<number>();
-    for (const n of result.nodes) {
-      const m = n.kind === "rect" && n.w > 0 && n.h > 0 ? /^tile-(\d+)$/.exec(n.name ?? "") : null;
-      if (m) tiles.add(Number(m[1]));
-    }
-    a11y.desc = describeChart(collapsed, tiles);
-  }
+  if (cfg.kind === "treemap") a11y.desc = describeChart(collapsed, drawnTiles(result.nodes));
 
   // A combo's totals and its line's point labels can both want one band on a short frame, where neither can move.
   // Whichever `tightLabelPriority` does not favour is dropped, but only where it is still colliding after every legal
