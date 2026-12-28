@@ -414,7 +414,9 @@ describe("a tag that is not the legacy one is read exactly as before", () => {
       await updateChartInSlide(buildChart(next), await targetOf(), { tagData: JSON.stringify(next) });
       expect(wrongShapes(slide, buildChart(next), { left: FRAME.left + drag, top: FRAME.top })).toEqual([]);
       expect(mended(), `drag ${drag}: a measured anchor was read as a legacy one`).toHaveLength(0);
-      expect(group.tagStore.get(CHART_ORIGIN_TAG), `drag ${drag}: the tag was rewritten`).toBe(before);
+      // The write records where the chart stands, which is the same frame and anchor moved by the drag.
+      const [x, y, ax, ay] = written;
+      expect(JSON.parse(group.tagStore.get(CHART_ORIGIN_TAG)!)).toEqual([x + drag, y, ax + drag, ay]);
       setTracing(false);
       vi.unstubAllGlobals();
     }

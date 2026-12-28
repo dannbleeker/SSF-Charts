@@ -354,6 +354,7 @@ export function looksEuropean(cells: string[][]): boolean {
  * back untouched.
  */
 export function fromEuropeanNumber(text: string): string {
+  if (text.length > MAX_DATA_CELL_CHARS) return text;
   // The dressing is carried through rather than dropped: `rawCellValue` strips it later, and a share table must
   // still READ as a share in the grid (and "(1.234,50)" as a negative).
   const d = readNumberText(text);

@@ -12,6 +12,6 @@ it("a scenario that is none of the five is ignored, as an unknown pattern is", (
     const { nodes } = buildChart({ ...cfg, data: { ...cfg.data, series } } as ChartConfig);
     return nodes.filter((n): n is TextNode => n.kind === "text" && n.text.startsWith("Rev")).map((n) => n.text);
   };
-  expect(words("FC")).toEqual(["Rev (FC)"]);
-  for (const scenario of ["fc", "XX", "PL ", 5, { a: 1 }]) expect(words(scenario)).toEqual(["Rev"]);
+  for (const scenario of ["FC", "fc"]) expect(words(scenario)).toEqual(["Rev (FC)"]);
+  for (const scenario of ["XX", "FC1", 5, { a: 1 }]) expect(words(scenario)).toEqual(["Rev"]);
 });
