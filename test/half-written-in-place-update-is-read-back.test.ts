@@ -247,6 +247,49 @@ describe("a sync of an in-place update the host never answers", () => {
   });
 });
 
+/**
+ * A recolour changes no size, so nothing on the slide said that a stopped one was there: loading the chart (its settings are still the
+ * old ones) and pressing Update compared old with old, wrote nothing and said all was well over a chart in two colours.
+ */
+describe("a recolour that stopped part-way is made whole by the next update, whatever that one changes", () => {
+  const from = oldConfig();
+  const recoloured = (): ChartConfig => {
+    const next = clone(from);
+    next.data.series.forEach((s, i) => (s.color = ["#112233", "#445566", "#778899", "#AABBCC"][i % 4]));
+    return next;
+  };
+  const retitled = { ...clone(from), title: "Another title" };
+
+  for (const [what, then] of [
+    ["the settings on the slide, unchanged", from],
+    ["another title", retitled],
+    ["the recolour again", recoloured()],
+  ] as const) {
+    it(what, async () => {
+      const { slide, target } = await draw(from);
+      faults.writeFates = [{ nth: 2, fate: "lands" }];
+      const stopper = setTimeout(requestStop, 20);
+      const { thrown } = await update(target, recoloured());
+      clearTimeout(stopper);
+      resetStop();
+      expect(mayNotMatchOf(thrown)?.state).toBe("mixed");
+      expect(problems(slide, buildChart(from)), "the write has to have stopped part-way").not.toEqual([]);
+      reloadHost(slide);
+      const loaded = (await listChartsInDeck()).charts[0].target;
+      const group = liveGroups(slide)[0];
+      const { error } = await update(loaded, then);
+      expect(error).toBeUndefined();
+      expect(problems(slide, buildChart(then))).toEqual([]);
+      expect(group.deleted, "written in place, not redrawn").toBeFalsy();
+      // The chart is whole and says so: the next edit writes what it changes and no more.
+      setTracing(true);
+      await update((await listChartsInDeck()).charts[0].target, { ...clone(then), title: "Yet another" });
+      const wrote = traceLog().entries.find((e) => e.message === "updated only the shapes that changed");
+      expect((wrote?.data as { changed: number }).changed).toBeLessThan(3);
+    });
+  }
+});
+
 describe("the fallback redraw fails too", () => {
   const from = oldConfig();
   const to = scaled(from, 0.8);

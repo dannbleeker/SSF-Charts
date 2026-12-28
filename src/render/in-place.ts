@@ -32,6 +32,7 @@ import { syncsOf } from "./host-run";
 import { groupMembersInOrder } from "./group-members";
 import { cornerAfterEdit, frameOrigin } from "./frame-origin";
 import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG, configTagValue, isGroupShape } from "./chart-tags";
+import { begunTag, fingerprintIn, isBegun } from "./scene-tags";
 import { nodeNameOf } from "./part-evidence";
 import { shapeIsPicture } from "./parts-list-kept";
 import { applyAltText, applyNodeInPlace } from "./shape-draw";
@@ -194,6 +195,10 @@ async function writeInPlace(
   // fact of its slide: its own key, apart from the draws', whose shapes cost more to add than these cost to change.
   const paceKey = it.target.slideId ? `write:${it.target.slideId}` : undefined;
   let chunk = startBatchSize(paceKey, IN_PLACE_WRITES_PER_SYNC);
+  // Marked with the first shapes, unless they and the tags are one sync: a write that ends part-way may leave nobody who knows of it, and
+  // the next update then rewrites every shape (`planInPlaceWrite`).
+  if (w.was.scene && !(tagsRideLast && chunk >= plan.changed.length))
+    old.tags.add(CHART_SCENE_TAG, begunTag(w.was.scene));
   for (let i = 0; i < plan.changed.length;) {
     const upTo = Math.min(i + chunk, plan.changed.length);
     for (let k = i; k < upTo; k++)
@@ -280,7 +285,7 @@ function checkStoredScene(
   sceneTag: string | undefined,
   parts: PowerPoint.Shape[],
   no: Decline,
-): { prev: Scene; scene: string } | false {
+): { prev: Scene; scene: string; begun: boolean } | false {
   // States the CONDITION, not a story about how it arose: a refusal cannot know why the tag is missing.
   if (!sceneTag) return no("the chart carries no scene fingerprint to compare against");
   let prev: Scene;
@@ -296,8 +301,9 @@ function checkStoredScene(
       parts: parts.length + 1,
       nodes: prev.nodes.length,
     });
-  if (sceneFingerprint(prev) !== sceneTag) return no("the stored config no longer renders to the scene that was drawn");
-  return { prev, scene: sceneTag };
+  const scene = fingerprintIn(sceneTag);
+  if (sceneFingerprint(prev) !== scene) return no("the stored config no longer renders to the scene that was drawn");
+  return { prev, scene, begun: isBegun(sceneTag) };
 }
 
 /**
@@ -397,7 +403,7 @@ function planInPlaceWrite(
   old: PowerPoint.Shape,
   anchor: PowerPoint.Shape | undefined,
   parts: PowerPoint.Shape[],
-  prev: Scene,
+  { prev, begun }: { prev: Scene; begun: boolean },
   seen: SeenOnTheSlide,
   no: Decline,
 ): InPlacePlan | false {
@@ -420,7 +426,8 @@ function planInPlaceWrite(
   // the group exactly when `anchor` came out of it.
   const byGroup = groupScaleIfMembersSilent(prev, anchor ? old : undefined, liveShapes);
   seen.scale = liveScaleOfScene(prev, liveShapes) ?? byGroup ?? undefined;
-  const planned = planSceneUpdate(prev, it.scene, canRotate());
+  // Begun and never finished: which shapes the edit changes is not known from the scenes, so all of them are written.
+  const planned = (begun ? fullWritePlan : planSceneUpdate)(prev, it.scene, canRotate());
   if (!planned) return no("the two scenes are not node-compatible");
   let plan: SceneUpdatePlan = planned;
   // No share limit: any node-compatible change is written in place. Measured on the real host: 34 of 40 shapes in seven syncs of at
@@ -442,8 +449,8 @@ function planInPlaceWrite(
   const read = checkShapesAgainstScene(prev, liveShapes, { sizes: writesGeometry });
   // A CHART AN EARLIER UPDATE LEFT HALF WRITTEN is not a chart somebody resized: it is rewritten whole, in place (`halfWrittenPlan`).
   const healed = halfWrittenPlan(prev, it.scene, liveShapes, { plan, read });
-  if (healed) {
-    plan = healed;
+  if (healed) plan = healed;
+  if (healed || (begun && !read.off)) {
     trace(
       "draw",
       "the chart's shapes are part-way between two scenes, as a stopped update leaves them — rewriting every shape",
@@ -464,7 +471,7 @@ function planInPlaceWrite(
       "the chart was resized since it was drawn — its members did not say how big they are, so the group's own box did, and writing its changed shapes at the stored config's size would mix two scales",
       { scale: { x: byGroup.x, y: byGroup.y } },
     );
-  return { shapes, plan, healed: !!healed, read };
+  return { shapes, plan, healed: !!healed || begun, read };
 }
 
 /** What the write step needs of the call it belongs to. */
@@ -661,7 +668,7 @@ export async function tryInPlaceUpdate(
     if (anchor) measureUnvouched(tags.config, it.target.origin, [anchor, ...parts], seen);
     return false;
   }
-  const planned = planInPlaceWrite(it, old, anchor, parts, stored.prev, seen, no);
+  const planned = planInPlaceWrite(it, old, anchor, parts, stored, seen, no);
   if (!planned) return false;
   return await writeInPlaceAndReport(
     { context, it, old, opts, seen, no, run, syncMs, syncsAtStart, startedAt },

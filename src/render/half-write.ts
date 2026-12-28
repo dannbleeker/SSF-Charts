@@ -44,6 +44,7 @@ import { canRotate } from "./host-support";
 import { BATCH_TIMEOUT_MS } from "./host-timing";
 import { errorText } from "./office-error-text";
 import { tagValue } from "./office-proxy-read";
+import { isBegun } from "./scene-tags";
 import type { EditTarget } from "./render-types";
 import { isStopRequested, untilStopped } from "./run-stop";
 import { applyAltText, applyNodeInPlace } from "./shape-draw";
@@ -84,6 +85,8 @@ interface Read {
   nodes: NodeVerdict[];
   /** Which config the tag holds: the new one, the old one, another, or the read did not say. */
   tag: "new" | "old" | "other" | "unknown";
+  /** The fingerprint still says that a write is under way (`begunTag`). */
+  begun: boolean;
   /** Where the corner is now, when it may have moved and the host said. */
   moved: EditTarget | "unreadable" | undefined;
 }
@@ -128,6 +131,8 @@ async function readChart(w: WriteStarted, reread: Reread, budgetMs: number): Pro
       const rotatable = canRotate();
       const tag = chart.old.tags.getItemOrNullObject(CHART_TAG);
       tag.load("value");
+      const scene = chart.old.tags.getItemOrNullObject(CHART_SCENE_TAG);
+      scene.load("value");
       if (w.cornerMayMove) chart.old.load("left,top");
       const perNode = w.plan.changed.map((n, k) => {
         const keys = [
@@ -161,7 +166,7 @@ async function readChart(w: WriteStarted, reread: Reread, budgetMs: number): Pro
       const nodes = judgeNodes(w, chart);
       const verdict = judgeChart(nodes);
       const moved = w.cornerMayMove ? cornerAfterEdit(w.it.target, chart.old, w.dx, w.dy) : undefined;
-      return { verdict, nodes, tag: tagState(w, tag), moved } as Read;
+      return { verdict, nodes, tag: tagState(w, tag), begun: isBegun(tagValue(scene)), moved } as Read;
     });
   } catch (err) {
     trace("draw", "could not read the chart after an update stopped part-way", {
@@ -347,7 +352,14 @@ async function finished(
   r: Read,
   budgetMs: number,
 ): Promise<Settled> {
-  if (verdict === "old") return { verdict: "old" };
+  if (verdict === "old") {
+    // The mark of a write under way goes too; one that stays costs the next update a full rewrite and nothing else.
+    if (r.begun && !isStopRequested())
+      await writeTags(w, reread, "old", budgetMs).catch((err: unknown) =>
+        trace("draw", "the mark of a write under way could not be taken away", { error: errorText(err) }),
+      );
+    return { verdict: "old" };
+  }
   let landed = w.it.target;
   if (r.moved && r.moved !== "unreadable") {
     if (!isStopRequested()) await writeOrigin(w, reread, r.moved, budgetMs);

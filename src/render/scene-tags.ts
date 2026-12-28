@@ -12,7 +12,17 @@
 import { CHART_SCENE_TAG, readChartTagValues, type TagBudget } from "./chart-tags";
 import { loadedValue, tagValue } from "./office-proxy-read";
 
-/** The longest a scene fingerprint can be (32 bits in base 36 is 7); anything longer is not one. */
+/**
+ * What an in-place write puts after the fingerprint with its first shapes, and the write of its tags takes away. A chart that still has
+ * it was left part-way by a write that never finished: its shapes are not the stored config's, whatever they say.
+ */
+const BEGUN = "~";
+export const begunTag = (fingerprint: string): string => fingerprint + BEGUN;
+export const isBegun = (tag: string | undefined): boolean => !!tag?.endsWith(BEGUN);
+/** The fingerprint of the scene the chart was drawn from, begun or not. */
+export const fingerprintIn = (tag: string): string => (isBegun(tag) ? tag.slice(0, -BEGUN.length) : tag);
+
+/** The longest a scene fingerprint can be (32 bits in base 36 is 7, and `BEGUN`); anything longer is not one. */
 const MAX_SCENE_TAG_CHARS = 16;
 
 /** The most scene text, in characters, one update reads: a real fingerprint is 7, so this is thousands of charts. */
