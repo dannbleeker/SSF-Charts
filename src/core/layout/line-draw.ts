@@ -302,45 +302,6 @@ export function ribbonsOf(
   return out;
 }
 
-/** One stacked-area series' band boundaries per category, and where the stack reaches after it. */
-interface AreaBand {
-  /** Boundaries in value units. */
-  lower: number[];
-  upper: number[];
-  /** The stack's reach AFTER this series (positives plus negatives), per category. */
-  reach: number[];
-}
-
-/**
- * The bands of a stacked area, series by series: positives stack above the zero
- * baseline and negatives below it, so a negative series dips under zero. `top` is the
- * top of the positive stack per category.
- */
-export function areaBands(shape: LineShape): { bands: AreaBand[]; top: number[] } {
-  const { data, n } = shape;
-  const posBase = data.categories.map(() => 0);
-  const negBase = data.categories.map(() => 0);
-  const bands: AreaBand[] = data.series.map(() => ({ lower: [], upper: [], reach: [] }));
-  for (let c = 0; c < n; c++) {
-    // Stacked in this category's Segment Order — the same order the columns take.
-    for (const si of segmentOrder(shape.drawn.segmentOrder, data.series, c)) {
-      const { lower, upper, reach } = bands[si];
-      const v = data.series[si].values[c] ?? 0;
-      if (v >= 0) {
-        lower[c] = posBase[c];
-        upper[c] = posBase[c] + v;
-        posBase[c] += v;
-      } else {
-        upper[c] = negBase[c];
-        lower[c] = negBase[c] + v;
-        negBase[c] += v;
-      }
-      reach[c] = (v < 0 ? negBase : posBase)[c];
-    }
-  }
-  return { bands, top: posBase };
-}
-
 /** The two edges of every series' band somewhere between two categories. */
 type Edges = [lower: number, upper: number][];
 
@@ -396,6 +357,52 @@ function* stretchesOf(shape: LineShape, c: number, span: number): Generator<Stre
   }
 }
 
+/** The stack at category `c` by the values it holds, which is what a stepped area draws. */
+const edgesAt = (shape: LineShape, c: number): Edges =>
+  stackOf(
+    shape,
+    shape.data.series.map((s) => s.values[c] ?? 0),
+  );
+
+/** One stacked-area series' band boundaries per category, in value units, and where the stack reaches after it. */
+interface AreaBand {
+  lower: number[];
+  upper: number[];
+  /** The band's far edge from zero. */
+  reach: number[];
+}
+
+/**
+ * The bands of a stacked area at each category, for what is placed by them (names, arrows, callouts), and `top`, the top of
+ * each category's stack. Read off the stretch that arrives there (the first category: the one that leaves it), because the values
+ * at the category do not say it all: two that are equal there keep the places they came with, and a zero the side it came from.
+ */
+export function areaBands(
+  shape: LineShape,
+  d: { centers: number[]; stepped: Decorations["stepped"] },
+): { bands: AreaBand[]; top: number[] } {
+  const { n } = shape;
+  const bands: AreaBand[] = shape.data.series.map(() => ({ lower: [], upper: [], reach: [] }));
+  const top: number[] = shape.data.categories.map(() => 0);
+  for (let c = 0; c < n; c++) {
+    let edges = edgesAt(shape, c);
+    if (!d.stepped && n > 1) {
+      const from = Math.max(0, c - 1);
+      for (const stretch of stretchesOf(shape, from, d.centers[from + 1] - d.centers[from])) {
+        edges = c ? stretch.to : stretch.from;
+        if (!c) break;
+      }
+    }
+    edges.forEach(([lo, up], si) => {
+      bands[si].lower[c] = lo;
+      bands[si].upper[c] = up;
+      bands[si].reach[c] = lo < 0 ? lo : up;
+      top[c] = Math.max(top[c], up);
+    });
+  }
+  return { bands, top };
+}
+
 /**
  * The slabs of a stacked area, series by series, so later series sit on top. `pos` maps a value to its place along
  * the value axis. Every band of a stretch is cut into the same slabs: with a count each, the staircases of two
@@ -416,15 +423,12 @@ export function areaSlabNodes(
   const fills = series.map((_, si) => fillOf(si));
   const each = drawn.filter(Boolean).length;
   let count = 0;
-  const edgesAt = (c: number) =>
-    stackOf(
-      shape,
-      series.map((s) => s.values[c] ?? 0),
-    );
   for (let c = 0; c < n - 1; c++) {
     const span = centers[c + 1] - centers[c];
     // A stepped area holds its value, so it crosses nothing on the way.
-    const stretches = stepped ? [{ t0: 0, t1: 1, from: edgesAt(c), to: edgesAt(c + 1) }] : stretchesOf(shape, c, span);
+    const stretches = stepped
+      ? [{ t0: 0, t1: 1, from: edgesAt(shape, c), to: edgesAt(shape, c + 1) }]
+      : stretchesOf(shape, c, span);
     let k = 0;
     for (const { t0, t1, from, to } of stretches) {
       const px = (edges: Edges) => edges.map(([lo, up]) => [pos(lo), pos(up)] as const);

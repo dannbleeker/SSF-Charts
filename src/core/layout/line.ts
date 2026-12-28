@@ -225,13 +225,9 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
   pushAll(nodes, ribbonsOf(shape, style, decor, along, nodes.length));
 
   if (area) {
-    const { bands, top } = areaBands(shape);
-    const slabs = areaSlabNodes(
-      shape,
-      { ...along, stepped: decor.stepped },
-      (si) => seriesColor(style, si, data.series[si].color),
-      nodes.length,
-    );
+    const drawing = { ...along, stepped: decor.stepped };
+    const { bands, top } = areaBands(shape, drawing);
+    const slabs = areaSlabNodes(shape, drawing, (si) => seriesColor(style, si, data.series[si].color), nodes.length);
     data.series.forEach((s, si) => {
       const band = bands[si];
       // The far edge of this series' own band, as the column layout publishes a segment's.
@@ -721,10 +717,11 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
   pushAll(nodes, ribbonsOf(shape, style, decor, along, nodes.length));
 
   if (area) {
-    const { top } = areaBands(shape);
+    const drawing = { ...along, stepped: decor.stepped };
+    const { top } = areaBands(shape, drawing);
     for (const slabs of areaSlabNodes(
       shape,
-      { ...along, stepped: decor.stepped },
+      drawing,
       (si) => seriesColor(style, si, data.series[si].color),
       nodes.length,
     ))
