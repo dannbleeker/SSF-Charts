@@ -144,7 +144,7 @@ describe("a waterfall's and a line's own numbers", () => {
 it.each([{ values: [17, -7, 0, -18, -14] }, { values: [0, 11, -14, 7, -11] }])(
   "a waterfall's number does not step off the mean line onto the zero line: $values",
   ({ values }) => {
-    const struck = (valueLine?: "mean") => {
+    const struck = (valueLine?: { mode: "mean" }) => {
       const data = { categories: ["a", "b", "c", "d", "e"], series: [{ name: "s", values }] };
       const decorations = { segmentLabels: true, valueLine };
       const nodes = buildChart({ kind: "waterfall", width: 480, height: 300, data, decorations } as ChartConfig).nodes;
@@ -155,6 +155,6 @@ it.each([{ values: [17, -7, 0, -18, -14] }, { values: [0, 11, -14, 7, -11] }])(
         return Math.abs(box.y + box.h / 2 - zero.y1) < n.fontSize * 0.36;
       }).length;
     };
-    expect(struck("mean")).toBeLessThanOrEqual(struck());
+    expect(struck({ mode: "mean" })).toBeLessThanOrEqual(struck());
   },
 );

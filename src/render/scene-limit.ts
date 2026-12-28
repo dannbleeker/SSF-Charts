@@ -18,6 +18,7 @@
  * scene that comes back.
  */
 import { buildChart } from "../core/chart";
+import { sceneFingerprint } from "../core/scene-diff";
 import { say } from "./said";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { plainParts } from "../core/config-parts";
@@ -126,6 +127,18 @@ export function assertBuildable(config: ChartConfig, estimate: NodeEstimator): v
  */
 export function isBuildable(config: ChartConfig, estimate: NodeEstimator = estimator): boolean {
   return estimate(config) <= MAX_PART_IDS;
+}
+
+/**
+ * The fingerprint of what a stored config draws (`CHART_SCENE_TAG`), or undefined when it does not say. Whoever writes a config on a chart
+ * after the fact writes this with it: a chart that has it says itself where its frame is (`withTrueAnchor`).
+ */
+export function fingerprintOfConfig(tagData: string): string | undefined {
+  try {
+    return sceneFingerprint(buildStoredScene(JSON.parse(tagData) as ChartConfig));
+  } catch {
+    return undefined;
+  }
 }
 
 /**

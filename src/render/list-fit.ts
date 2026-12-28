@@ -33,7 +33,7 @@ import type { ChartConfig } from "../core/types";
 import { appendTo, maxOf, minOf } from "../core/agg";
 import { trace } from "../core/trace";
 import { configTagValue } from "./chart-tags";
-import { frameOriginAt, type Frame } from "./frame-origin";
+import { cornerInScene, frameOriginAt, type Frame } from "./frame-origin";
 import { isLive, loadedValue } from "./office-proxy-read";
 import { storedFingerprint } from "./scene-tags";
 import type { EditTarget } from "./render-types";
@@ -223,8 +223,8 @@ function strangersIn(
   const scene = buildStoredScene(JSON.parse(cfg) as ChartConfig);
   const n0 = scene.nodes[0];
   const target = entry.it.target as EditTarget;
-  // With no origin on record the anchor says where the frame is, if it is a rect or a text.
-  const corner = !target.origin && n0 && boxed(n0) ? n0 : { x: 0, y: 0 };
+  // With no origin on record the anchor says where the frame is.
+  const corner = (!target.origin && cornerInScene(scene, entry.old)) || { x: 0, y: 0 };
   const at = frameOriginAt(target, { left, top });
   const frame = { left: at.left - corner.x, top: at.top - corner.y };
   const named = new Map<string | undefined, SceneNode[]>();

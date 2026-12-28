@@ -19,7 +19,7 @@ import { CHART_ORIGIN_TAG } from "../src/render/chart-tags";
 import { settleTiming } from "../src/render/draw-first";
 import { _setBatchTimeoutForTest } from "../src/render/host-timing";
 import { groupBoxFollowsMembers, liveGroups, liveShapes, userResizes } from "./helpers/group-resize";
-import { faults, installHost, makeShape, makeSlide, type FakeSlide } from "./helpers/office-host";
+import { faults, installHost, makeShape, makeSlide, type FakeShape, type FakeSlide } from "./helpers/office-host";
 
 const pauses = { ...settleTiming };
 
@@ -53,10 +53,10 @@ function configs(kind: ChartConfig["kind"], edit: Edit): { from: ChartConfig; to
   return { from, to };
 }
 
-async function drawn(cfg: ChartConfig, loose: boolean): Promise<FakeSlide> {
+async function drawn(cfg: ChartConfig, loose: boolean, refuseTagWrites = 0): Promise<FakeSlide> {
   const slide = makeSlide("s1");
   installHost([slide], [], slide, () => true);
-  faults.refuseGroups = loose ? 99 : 0;
+  Object.assign(faults, { refuseGroups: loose ? 99 : 0, refuseTagWrites });
   await insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), left: 60, top: 90 });
   faults.refuseGroups = 0;
   for (const g of liveGroups(slide)) groupBoxFollowsMembers(g);
@@ -192,6 +192,25 @@ describe("a chart an update left part-way stays where it is", () => {
     expect(Math.min(...fresh.map((s) => s.left))).toBeGreaterThan(400);
   }, 60_000);
 
+  it.each(["brought to the front", "made taller by hand"])(
+    "one shape %s since: where it was",
+    async (what) => {
+      for (const kind of ["clustered", "waterfall", "stacked"] as const) {
+        const { from, to } = configs(kind, triple);
+        const slide = await drawn(from, false);
+        await stopped(slide, to, 1);
+        const members = liveGroups(slide)[0].grouped as FakeShape[];
+        const bar = members.findIndex((m) => /^(seg|bar)-/.test(m.name ?? ""));
+        if (what === "made taller by hand") members[bar].height *= 1.3;
+        else members.push(...members.splice(bar, 1));
+        expect(await next(to)).toBeUndefined();
+        const [is, want] = [cornerOf(slide), cornerOf(await drawn(to, false))];
+        expect(Math.max(...is.map((v, i) => Math.abs(v - want[i]))), kind).toBeLessThan(2);
+      }
+    },
+    60_000,
+  );
+
   it("resized and dragged since: where it was dragged", async () => {
     const { from, to } = configs("clustered", triple);
     const slide = await drawn(from, false);
@@ -244,6 +263,11 @@ describe("a chart whose origin was never written stays where it is", () => {
     ["doughnut", false, "a font"],
     ["clustered", true, "a value"],
     ["clustered", true, "a font"],
+    // The anchor of these is a piece of a wedge or of a ring.
+    ["pie", true, "a font"],
+    ["doughnut", true, "a font"],
+    ["sunburst", true, "a font"],
+    ["radar", true, "a font"],
   ];
   it.each(CHARTS)("%s, loose %s, an edit of %s", async (kind, loose, what) => {
     const { from, to: valued } = configs(kind, (v) => [(v[0] ?? 0) * 0.9, ...v.slice(1)]);
@@ -255,5 +279,32 @@ describe("a chart whose origin was never written stays where it is", () => {
     const want = await drawn(to, loose);
     for (const x of liveShapes(want)) x.left += 40;
     expect(furthest(slide, want)).toBeLessThan(1);
+    expect(slide.created.some((x) => !x.deleted && x.tagStore.has(CHART_ORIGIN_TAG))).toBe(true);
+  });
+
+  it.each(["clustered", "waterfall", "tilemap"] as const)("%s with its title deleted since", async (kind) => {
+    const { from, to } = configs(kind, (v) => [(v[0] ?? 0) * 0.9, ...v.slice(1)]);
+    for (const c of [from, to]) c.title = "A title";
+    const slide = await drawn(from, false);
+    for (const x of slide.created) x.tagStore.delete(CHART_ORIGIN_TAG);
+    liveShapes(slide)
+      .find((x) => x.name === "title")!
+      .delete();
+    expect(await next(to)).toBeUndefined();
+    expect(furthest(slide, await drawn(to, false))).toBeLessThan(1);
+  });
+
+  it.each([
+    ["clustered", false],
+    ["waterfall", false],
+    ["pie", false],
+    ["pie", true],
+    ["mekko", true],
+  ] as const)("%s, loose %s, its settings refused at first and written afterwards", async (kind, loose) => {
+    const { from, to } = configs(kind, (v) => [(v[0] ?? 0) * 0.95, ...v.slice(1)]);
+    const slide = await drawn(from, loose, 1);
+    expect(slide.created.some((x) => x.tagStore.has(CHART_ORIGIN_TAG))).toBe(false);
+    expect(await next(to)).toBeUndefined();
+    expect(furthest(slide, await drawn(to, loose))).toBeLessThan(1);
   });
 });

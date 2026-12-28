@@ -1,5 +1,5 @@
 import { maxOf, minOf } from "../agg";
-import type { ChartData, ChartKind, Series } from "../types";
+import type { ChartKind, Series } from "../types";
 
 /**
  * Per-category column sums shared by the stacked-bar family (column, mekko,

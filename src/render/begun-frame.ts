@@ -25,6 +25,8 @@ import { buildStoredScene } from "./scene-limit";
 
 /** How far a side may be from the drawn one and still be the drawn one, in points: the host rounds what it stores. */
 const SAME_SIDE = 0.3;
+/** The least side a rect is drawn with. */
+const MIN_SIDE = 0.2;
 
 /** The scene the stored config draws, or undefined when it does not say. */
 function storedScene(stored: PowerPoint.Tag | undefined): Scene | undefined {
@@ -36,12 +38,39 @@ function storedScene(stored: PowerPoint.Tag | undefined): Scene | undefined {
   }
 }
 
-/** The shape of node `k`: by its place, or by its name where a shape was deleted or not listed and the places say nothing. */
-function shapeOfNode(shapes: PowerPoint.Shape[], scene: Scene, k: number): PowerPoint.Shape | undefined {
-  if (shapes.length === scene.nodes.length) return shapes[k];
-  const name = scene.nodes[k]?.name;
-  const named = shapes.filter((s) => name && loadedValue(() => s.name) === name);
-  return named.length === 1 ? named[0] : undefined;
+/**
+ * The shape of a node: the one in its place when it has the node's name, or the only one of that name (a shape was deleted, or brought to
+ * the front).
+ */
+function shapesOfNodes(shapes: PowerPoint.Shape[], scene: Scene): (k: number) => PowerPoint.Shape | undefined {
+  const nameOf = (s: PowerPoint.Shape) => loadedValue(() => s.name);
+  const placed = shapes.length === scene.nodes.length;
+  const only = new Map<string | undefined, PowerPoint.Shape | undefined>();
+  for (const s of shapes) only.set(nameOf(s), only.has(nameOf(s)) ? undefined : s);
+  return (k) => {
+    const name = scene.nodes[k]?.name;
+    if (placed && (!name || nameOf(shapes[k]) === name)) return shapes[k];
+    return name ? only.get(name) : undefined;
+  };
+}
+
+/**
+ * Whether some rect of the group besides node `k` is off the size the scene gives it by these factors too: the group was resized, and not
+ * that one shape by hand.
+ */
+function groupHasFactor(
+  shapeOf: (k: number) => PowerPoint.Shape | undefined,
+  scene: Scene,
+  k: number,
+  by: { sx: number; sy: number },
+): boolean {
+  return scene.nodes.some((n, i) => {
+    const shape = i !== k && n.kind === "rect" && shapeOf(i);
+    if (!shape) return false;
+    const near = (key: "width" | "height", size: number) =>
+      Math.abs((loadedValue(() => shape[key]) ?? NaN) - size) <= Math.max(SAME_SIDE, size * 0.005);
+    return near("width", Math.max(MIN_SIDE, n.w) * by.sx) && near("height", Math.max(MIN_SIDE, n.h) * by.sy);
+  });
 }
 
 /** Where the scene puts node `k`, as a mark says it; undefined for a node that has no box. */
@@ -88,7 +117,8 @@ export function withStandingFrame<I extends { target: EditTarget }>(
   if (!scene) return it;
   const members = groupMembersInOrder(chart.groupMembers);
   const shapes = members.length ? members : [chart.old, ...chart.parts];
-  const shape = shapeOfNode(shapes, scene, spot.k);
+  const shapeOf = shapesOfNodes(shapes, scene);
+  const shape = shapeOf(spot.k);
   if (!shape) return it;
   const read = (key: "left" | "top" | "width" | "height") => loadedValue(() => shape[key]);
   const [left, top, width, height] = [read("left"), read("top"), read("width"), read("height")];
@@ -99,7 +129,7 @@ export function withStandingFrame<I extends { target: EditTarget }>(
   const sized = members.length > 0 && scene.nodes[spot.k].kind === "rect";
   const [sx, sy] = [factor(width, spot.w), factor(height, spot.h)];
   const frame =
-    stands || (sized && sx > 0 && sy > 0)
+    stands || (sized && sx > 0 && sy > 0 && groupHasFactor(shapeOf, scene, spot.k, { sx, sy }))
       ? { left: at.left + (left - at.left) / sx - spot.x, top: at.top + (top - at.top) / sy - spot.y }
       : { left: o.left, top: o.top };
   trace("update", "the frame of a chart a write left part-way, read off the shape its mark names", {

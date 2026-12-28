@@ -13,7 +13,7 @@ it("a long parts list on a chart of very many shapes is judged in one look at ea
   const cfg = { kind: "stacked", width: 480, height: 300, data: { categories: cats, series } } as ChartConfig;
   expect(buildChart(cfg).nodes.length).toBeGreaterThan(10_000);
   const box = { left: 0, top: 0, width: 5, height: 5, isNullObject: false };
-  const ids = Array.from({ length: 6000 }, (_, k) => `p${k}`);
+  const ids = Array.from({ length: 20_000 }, (_, k) => `p${k}`);
   const parts = ids.map((id) => ({ ...box, id, name: "seg-0-0" }));
   const tag = (value: string) => ({ isNullObject: false, value });
   const entry = {
@@ -24,6 +24,6 @@ it("a long parts list on a chart of very many shapes is judged in one look at ea
   };
   const t0 = performance.now();
   const said = await judgeList(entry as never, parts as never, parts as never, { foreign: false });
-  expect(said.strangers?.size).toBe(6000);
+  expect(said.strangers?.size).toBe(20_000);
   expect(performance.now() - t0).toBeLessThan(8000);
 }, 120_000);

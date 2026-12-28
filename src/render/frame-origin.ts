@@ -5,11 +5,13 @@ import { loadedValue } from "./office-proxy-read";
 import { storedFingerprint } from "./scene-tags";
 import type { Scene } from "../core/scene";
 import type { ChartConfig } from "../core/types";
-import { nodeCorner, sceneFingerprint, sceneInkOffset } from "../core/scene-diff";
+import { sceneFingerprint, sceneInkOffset } from "../core/scene-diff";
 import { trace } from "../core/trace";
 import type { EditTarget, InsertOptions } from "./render-types";
 import { buildStoredScene } from "./scene-limit";
 import { configTagValue, isGroupShape } from "./chart-tags";
+import { pieceCorner } from "./fan-geometry";
+import { canRotate } from "./host-support";
 
 /** A frame origin on the slide, as `frameOriginAt` answers it. */
 export type Frame = { left: number; top: number };
@@ -67,13 +69,17 @@ export function frameOriginAt(target: EditTarget, at: { left: number; top: numbe
   };
 }
 
-/** Where the shape that stands for the chart has its corner in the scene: a group's, or that of node 0 when `anchor` is its shape. */
-function cornerInScene(scene: Scene, anchor: PowerPoint.Shape | undefined): { x: number; y: number } | null {
+/** Where the shape that stands for the chart has its corner in the scene: a group's, or that of node 0, or of its first piece, when `anchor` is its shape. */
+export function cornerInScene(scene: Scene, anchor: PowerPoint.Shape | undefined): { x: number; y: number } | null {
   if (!anchor) return sceneInkOffset(scene);
-  const first = scene.nodes[0];
   // By its name, or it is a picture, whose corner is the frame's.
-  const corner = first?.name && loadedValue(() => anchor.name) === first.name ? nodeCorner(first) : null;
-  return corner && { x: corner[0], y: corner[1] };
+  return scene.nodes.length
+    ? pieceCorner(
+        scene.nodes[0],
+        loadedValue(() => anchor.name),
+        canRotate(),
+      )
+    : null;
 }
 
 /** How near an origin tag's anchor must be to its frame origin to be the same number (as in `cornerAfterEdit`). */
@@ -108,7 +114,8 @@ const ANCHOR_HAIR = 0.01;
  * the same way: its corner now, less the place of that corner in the stored scene. Read as the frame, the corner put the next edit
  * out by the ink offset, 112 points on an untitled pie. A drag needs no record there, as the corner is the live one.
  *
- * Not written back: the tag stays as it was until an edit (`cornerAfterEdit`) or a redraw (`groupAndTagAll`) records a new corner.
+ * A mended tag stays as it was until an edit (`cornerAfterEdit`) or a redraw (`groupAndTagAll`) records a new corner; an origin there was
+ * no tag for goes on the slide with the next in-place edit (`writeInPlace`).
  */
 export function withTrueAnchor<I extends { target: EditTarget }>(
   it: I,
@@ -132,7 +139,8 @@ export function withTrueAnchor<I extends { target: EditTarget }>(
   // A different scene means today's ink offset may not be the group's.
   if (sceneFingerprint(scene) !== drawn) return it;
   const ink = cornerInScene(scene, group ? undefined : old);
-  if (!ink || (Math.abs(ink.x) < ANCHOR_HAIR && Math.abs(ink.y) < ANCHOR_HAIR)) return it;
+  // With nothing between the two an old tag is right as it is; a chart with none still needs one, or a title deleted by hand moves it.
+  if (!ink || (o && Math.abs(ink.x) < ANCHOR_HAIR && Math.abs(ink.y) < ANCHOR_HAIR)) return it;
   trace(
     "update",
     o ? "a legacy origin anchor, read as the group's own corner" : "no origin on record, read off the corner",
@@ -144,6 +152,6 @@ export function withTrueAnchor<I extends { target: EditTarget }>(
   );
   const origin = o
     ? { ...o, anchorLeft: o.left + ink.x, anchorTop: o.top + ink.y }
-    : { left: at.left - ink.x, top: at.top - ink.y, anchorLeft: at.left, anchorTop: at.top };
+    : { left: at.left - ink.x, top: at.top - ink.y, anchorLeft: at.left, anchorTop: at.top, unwritten: true };
   return { ...it, target: { ...it.target, origin } };
 }

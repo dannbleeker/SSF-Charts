@@ -186,7 +186,14 @@ export interface EditTarget extends UpdateLeft {
    */
   nonce?: string;
   /** The frame origin the chart was drawn at (CHART_ORIGIN_TAG), so an in-place update lands where the chart already is. Absent on older charts. */
-  origin?: { left: number; top: number; anchorLeft: number; anchorTop: number };
+  origin?: {
+    left: number;
+    top: number;
+    anchorLeft: number;
+    anchorTop: number;
+    /** Read off the chart's corner (`withTrueAnchor`): the slide holds no such tag yet. */
+    unwritten?: true;
+  };
   /**
    * Why this target cannot be used to edit the chart again; absent when it can. The chart is on the slide in both cases.
    *

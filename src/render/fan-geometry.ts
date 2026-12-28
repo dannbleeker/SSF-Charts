@@ -1,13 +1,12 @@
 /**
- * Where the host puts the shapes of a wedge's fan.
+ * Where the host puts the shapes of a node it draws in pieces: a wedge's fan, a polygon's edges.
  *
  * Pure, and shared with `shape-draw.ts`, which draws a wedge from `wedgeFanFrame`.
- * (`parts-claims.ts` once asked the same function where a chart's anchor is, to
- * prove ownership of an identical parts list from geometry; that proof is gone,
- * the parts name their chart instead, and this is only the drawing's.)
+ * `pieceCorner` asks the same functions where a chart's anchor stands in its scene.
  */
-import { polar, wedgeFanChord, wedgeFanSteps } from "../core/geometry";
-import type { WedgeNode } from "../core/scene";
+import { polar, segmentShape, wedgeFanChord, wedgeFanSteps } from "../core/geometry";
+import type { SceneNode, WedgeNode } from "../core/scene";
+import { nodeCorner } from "../core/scene-diff";
 
 /** The unrotated frame of fan shape `i` of a wedge, drawn at (`dx`, `dy`), and the angle it points along. */
 export function wedgeFanFrame(
@@ -31,4 +30,25 @@ export function wedgeFanFrame(
   const chord = wedgeFanChord(n.r, step);
   const center = polar(dx + n.cx, dy + n.cy, midR, mid);
   return { left: center.x - chord / 2, top: center.y - bandH / 2, width: chord, height: bandH, mid, annular };
+}
+
+/** Where the shape called `name` starts in the scene, when it is node `n` or one of the pieces `shape-draw.ts` draws it of; null when it is neither. */
+export function pieceCorner(
+  n: SceneNode,
+  name: string | undefined,
+  rotatable: boolean,
+): { x: number; y: number } | null {
+  if (!n.name || !name?.startsWith(n.name)) return null;
+  const piece = name.slice(n.name.length);
+  const k = Number(/^-[ef](\d+)$/.exec(piece)?.[1] ?? NaN);
+  const at = (box: { left: number; top: number }) => ({ x: box.left, y: box.top });
+  if (n.kind === "wedge") return Number.isInteger(k) ? at(wedgeFanFrame(n, k)) : null;
+  if (n.kind === "polygon") {
+    const [a, b] = [n.points[k], n.points[(k + 1) % n.points.length]];
+    return a && b ? at(segmentShape(a.x, a.y, b.x, b.y, n.strokeWidth, undefined, rotatable)) : null;
+  }
+  if (piece) return null;
+  if (n.kind === "line") return at(segmentShape(n.x1, n.y1, n.x2, n.y2, n.strokeWidth, n.dash, rotatable));
+  const corner = nodeCorner(n);
+  return corner && { x: corner[0], y: corner[1] };
 }

@@ -191,6 +191,8 @@ async function writeInPlace(
   const queueTags = () => {
     old.tags.add(CHART_TAG, tagData);
     old.tags.add(CHART_SCENE_TAG, w.marksCorner ? begunTag(drawn, w.spot) : drawn);
+    const o = it.target.origin;
+    if (o?.unwritten) old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([o.left, o.top, o.anchorLeft, o.anchorTop]));
     applyAltText(old, opts);
   };
   // Small first, then what the last sync measured decides (`batch-pace.ts`), never over `IN_PLACE_WRITES_PER_SYNC`. A write is a
