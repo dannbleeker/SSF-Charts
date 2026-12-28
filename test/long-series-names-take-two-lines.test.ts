@@ -25,7 +25,7 @@ describe("series names in the right margin", () => {
     (kind) => {
       const drawn = names(kind);
       expect(drawn).toHaveLength(4);
-      expect(drawn.map((n) => n.text.replace("\n", " ")).sort()).toEqual([...LONG].sort());
+      expect(drawn.map((n) => n.text.split("\n").join(" ")).sort()).toEqual([...LONG].sort());
       for (const n of drawn) {
         expect(n.fontSize).toBeGreaterThanOrEqual(7.5);
         for (const l of n.text.split("\n")) expect(textWidth(l, n.fontSize)).toBeLessThanOrEqual(n.w + 0.01);

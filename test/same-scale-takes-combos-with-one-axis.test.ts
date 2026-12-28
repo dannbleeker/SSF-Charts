@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildChart, valueExtent } from "../src/core/chart";
-import type { ChartConfig, ComboOptions } from "../src/core/types";
+import type { ChartConfig } from "../src/core/types";
 
 /** Same scale left every combo out, also one whose lines stand on the columns' own axis. */
 const combo = (more: Partial<ChartConfig> = {}): ChartConfig => ({
@@ -18,7 +18,7 @@ const combo = (more: Partial<ChartConfig> = {}): ChartConfig => ({
   decorations: { valueAxis: true, segmentLabels: false },
   ...more,
 });
-const as = (columns: ComboOptions["columns"]) => combo({ combo: { columns } });
+const as = (columns: NonNullable<ChartConfig["combo"]>["columns"]) => combo({ combo: { columns } });
 
 describe("the range of a combo on one axis", () => {
   it("holds the columns, as they are drawn, and the lines", () => {
