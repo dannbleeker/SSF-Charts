@@ -1,10 +1,9 @@
-import { fewFields, MAX_CATEGORIES, MAX_OFFSETS } from "../core/chart";
+import { MAX_CATEGORIES } from "../core/chart";
 import { MAX_COLOUR_CHARS } from "../core/color";
+import { isRecord, plainParts, tooDeep } from "../core/config-parts";
 import { clipDeckText } from "../core/deck-text";
-import { MAX_DECORATION_ITEMS } from "../core/node-estimate";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
-import { MAX_CONFIG_LEVELS } from "../render/chart-tags";
 import { hasStyleKeys, repairStoredStyle } from "./style-check";
 
 /**
@@ -19,19 +18,6 @@ export interface ShapeRefusal {
   params?: Record<string, string | number>;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-
-/**
- * Is the config nested deeper than any chart is? A field no one reads, a hundred thousand lists inside one another, is 200 KB and
- * loads, and then no `JSON.stringify` can write the chart: Insert and the exports ended in "Maximum call stack size exceeded". A
- * deck's chart is asked before it is parsed (`configTagValue`).
- */
-export function tooDeep(value: unknown, levels = MAX_CONFIG_LEVELS): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  if (levels === 0) return true;
-  return (Array.isArray(value) ? value : Object.values(value)).some((v: unknown) => tooDeep(v, levels - 1));
-}
-
 /**
  * Why `one` is not a chart the pane can read, or null when it is. `parsed` is what was pasted (a list is refused when
  * empty); `one` is the config itself. `fromLink` words the refusal for a shared link, which has no JSON box to point at.
@@ -41,9 +27,9 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
   if (Array.isArray(parsed) && parsed.length === 0) return { text: "That list has no charts in it." };
   // Whole sentences, not built from parts: each is a key of the i18n catalogue.
   // An exported style pasted into the JSON box: the other direction (style-ui.ts) already names the right button.
-  if (!fromLink && isObject(one) && one.data === undefined && one.kind === undefined && hasStyleKeys(one))
+  if (!fromLink && isRecord(one) && one.data === undefined && one.kind === undefined && hasStyleKeys(one))
     return { text: "That is a style, not a chart — use Import style instead." };
-  if (!isObject(one) || !isObject(one.data))
+  if (!isRecord(one) || !isRecord(one.data))
     return {
       text: fromLink
         ? 'That link does not hold a chart: a chart is an object with a "data" part holding categories and series.'
@@ -60,7 +46,7 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
     };
   // Each series is an object whose "values" is a list: one without threw "Cannot read properties of undefined
   // (reading '0')" out of `stateFromConfig`. A name of another type is coerced to text by the pane, so it is not refused.
-  if (!series.every((x) => isObject(x) && Array.isArray(x.values)))
+  if (!series.every((x) => isRecord(x) && Array.isArray(x.values)))
     return {
       text: fromLink
         ? 'That link does not hold a chart: every entry of "series" must be an object with a list of values.'
@@ -99,67 +85,7 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
  * length as a palette colour (`MAX_COLOUR_CHARS`, see `withShortSeriesColours`). The config passed in is not touched.
  */
 export function withSafeStyle(cfg: ChartConfig, fromDeck: boolean): ChartConfig {
-  return withShortSeriesColours(withRepairedStyle(withPlainObjects(cfg), fromDeck));
-}
-
-/** The parts of a config that are objects: the pane and the engine spread them, and a string spread is one entry per character. */
-const OBJECT_PARTS = [
-  "numberFormat",
-  "labels",
-  "pie",
-  "waterfall",
-  "decorations",
-  "scale",
-  "axisBreak",
-  "boxplot",
-  "heatmap",
-  "combo",
-  "multiples",
-  "scatter",
-  "radar",
-  "gantt",
-  "butterfly",
-  "tilemap",
-  "otherBucket",
-  "labelOffsets",
-] as const;
-
-/** The decorations with no more entries in a list than are drawn, and few fields in each; the SAME object when nothing is cut. */
-function fewDecorations(decor: object): object {
-  const out: Record<string, unknown> = { ...decor };
-  for (const [k, v] of Object.entries(decor)) {
-    if (!Array.isArray(v)) out[k] = fewFields(v);
-    else {
-      // Entries that are no object do not count, as they do not for the engine.
-      const entries =
-        v.length > MAX_DECORATION_ITEMS ? v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) : v;
-      const kept = entries.slice(0, MAX_DECORATION_ITEMS).map((e: unknown) => fewFields(e));
-      if (kept.length < v.length || kept.some((e, i) => e !== v[i])) out[k] = kept;
-    }
-  }
-  return Object.entries(decor).some(([k, v]) => out[k] !== v) ? out : decor;
-}
-
-/**
- * The config with every object-valued part that is not a plain object taken out (`"numberFormat": "0.0%"` is an easy slip by hand, and
- * spread it became one entry per character: 100,000 characters went into the export, the tag, the template and the link as 1.2 MB).
- * A part with more fields than any part has is cut as the engine cuts it (`fewFields`): a million stray ones in a deck's chart were
- * copied and written out at every edit, up to seven seconds each time. The SAME object comes back when every part is fine.
- */
-function withPlainObjects(cfg: ChartConfig): ChartConfig {
-  let out: Record<string, unknown> | undefined;
-  for (const k of OBJECT_PARTS) {
-    const v = (cfg as unknown as Record<string, unknown>)[k];
-    if (v == null) continue;
-    const plain = typeof v === "object" && !Array.isArray(v);
-    let kept = plain ? fewFields(v, k === "labelOffsets" ? MAX_OFFSETS : undefined) : undefined;
-    if (kept && k === "decorations") kept = fewDecorations(kept);
-    if (kept === v) continue;
-    out ??= { ...cfg } as unknown as Record<string, unknown>;
-    if (plain) out[k] = kept;
-    else delete out[k];
-  }
-  return (out as unknown as ChartConfig | undefined) ?? cfg;
+  return withShortSeriesColours(withRepairedStyle(plainParts(cfg), fromDeck));
 }
 
 function withRepairedStyle(cfg: ChartConfig, fromDeck: boolean): ChartConfig {
@@ -184,7 +110,7 @@ function withShortSeriesColours(cfg: ChartConfig): ChartConfig {
   if (!Array.isArray(series)) return cfg;
   let changed = false;
   const cleaned = series.map((s: Record<string, unknown>) => {
-    if (!s || typeof s !== "object") return s;
+    if (!isRecord(s)) return s;
     const colours = Array.isArray(s.colors) ? s.colors : null;
     const longOne = tooLong(s.color);
     const longList = colours?.some(tooLong) ?? false;

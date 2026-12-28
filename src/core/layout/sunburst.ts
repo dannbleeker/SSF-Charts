@@ -73,21 +73,14 @@ const LABEL_SCALE = 0.85;
 const OUTER_LABEL_SHARE = 0.3;
 
 /**
- * The ring's centre and radii for this frame.
- *
- * Reserves what the OUTER labels actually occupy, not a fixed guess. They sit
- * at radius r + fs*0.7 in a box fs*1.4 tall and as wide as their text, so the
- * old fs*0.5 vertical / fs*4 horizontal margins were always short: the stock
- * sample put its bottom label at y 295-309 on a 300pt canvas, and a long side
- * label ate the entire left margin.
+ * The ring's centre and radii for this frame. Reserves what the OUTER labels actually occupy: they sit at radius
+ * r + fs*0.7 in a box fs*1.4 tall and as wide as their text.
  */
 function ringGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, items: Item[], grouped: boolean): Ring {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   const footH = footnoteH(cfg, style, decor);
-  // Fitted so the ring's CENTRE and RADIUS both come off a positive box: on a
-  // frame too short for its title and footnote the raw height goes negative,
-  // which puts the centre below the bottom of the chart.
+  // Fitted so the centre and radius come off a positive box, even on a frame too short for title and footnote.
   const box = fitPlot(cfg, { x: 0, y: titleH, w: cfg.width, h: cfg.height - titleH - footH });
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;
@@ -102,11 +95,8 @@ function ringGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, i
   const marginY = outerLabels.length ? fs * 1.4 : fs * 0.5;
   const marginX = outerLabels.length ? labelW + fs * 0.9 : fs * 4;
   const rWant = Math.min(box.w / 2 - marginX, box.h / 2 - marginY);
-  // The 20pt floor keeps a ring visible on an ordinary chart, and like the
-  // tilemap's tile floor and the radar's web it yields to the frame: honouring
-  // it where `rWant` is smaller spends the margins reserved just above, and the
-  // outer labels then run past the edge — 13pt below a 300x60 chart. A small
-  // ring is still a ring; a label drawn off the chart is not there at all.
+  // Floored at 1pt, and like the tilemap's tile and the radar's web it yields to the frame: a small ring is still a
+  // ring, and a label drawn off the chart is not there at all.
   const r = Math.max(1, rWant);
   const rInner = r * 0.32;
   return {
@@ -115,10 +105,8 @@ function ringGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, i
     r,
     rInner,
     rMid: grouped ? r * 0.6 : rInner,
-    // Those margins are the whole of what an OUTSIDE label has to sit in. When the
-    // floor has to override the fit there is no margin left, so the outer ring of
-    // labels is dropped rather than drawn off the frame. Inside labels are bounded
-    // by the wedge they sit on and are unaffected.
+    // An OUTSIDE label needs these margins; when `rWant` is under 1 none are left, so the outer labels are dropped
+    // rather than drawn off the frame. Inside labels are bounded by their wedge and unaffected.
     outerLabelsFit: rWant >= 1,
   };
 }
@@ -142,21 +130,9 @@ function ringRoom(ring: Ring, p: { x: number; y: number }, rr: number, band: num
 }
 
 /**
- * Size and place one label — or answer null when it is not drawn.
- *
- * An OUTSIDE label runs away from the ring edge with nothing to stop it — the
- * same defect the pie's slice labels had, in the same shape. Clipped to the room
- * actually there between the ring and the frame.
- *
- * Both kinds are also bounded by their own WEDGE, which neither was: an inside
- * label was drawn verbatim at the ring font, so a group name wider than its arc
- * ran into the next group's, and an outside label sat as tall as the font
- * whatever the arc under it could carry. Twenty of the 237 overlapping text
- * pairs a sweep found were these two labels.
- *
- * Inside, the bound is the CHORD of the wedge at the label's radius, exactly as
- * the pie's inside labels take. Outside, it is the ARC each label gets at its
- * own radius, which is what separates it from its neighbours.
+ * Size and place one label, or answer null when it is not drawn. An OUTSIDE label is clipped to the room between the
+ * ring and the frame and its size is bounded by the ARC its wedge gives it at its own radius. An INSIDE label is
+ * bounded by the CHORD of the wedge at its radius, as the pie's inside labels are.
  */
 function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
   const { cfg, decor, ring } = ctx;
@@ -168,30 +144,15 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
   const rightHalf = norm(midAngle) < 180;
   const arc = (2 * Math.PI * rr * Math.min(360, Math.max(0, spanDeg))) / 360;
   const chord = 2 * rr * Math.sin((Math.min(spanDeg, 180) * Math.PI) / 360);
-  // An inside label is bounded sideways by its own wedge and vertically by
-  // nothing at all, and it is centred on a point the ring's own geometry
-  // chose — so at 32pt on an 80x60 chart a group name reached 12pt below the
-  // foot of the chart. The room it has is what lies between its anchor and
-  // the nearer edge, doubled because the ink is centred on that anchor, and a
-  // band that cannot carry a readable name loses it: the answer the outer
-  // ring's own margin already gives. The ratio is the label's own ink, which
-  // hangs 0.57 of a font size below its anchor against 0.44 above — measured
-  // from the box this function builds, not guessed at: 1.05 left 0.7pt of a
-  // descender outside the chart.
-  //
-  // NOT the ring's thickness, which was tried and is wrong: an inside label
-  // may legitimately stand a little proud of its band — `a sunburst keeps its
-  // INSIDE labels when the outer ring will not fit` is that case, and the
-  // radial bound dropped exactly the labels that gate exists to protect.
+  // An inside label is bounded sideways by its own wedge and vertically by the frame: the room it has is what lies
+  // between its anchor and the nearer edge, doubled because the ink is centred on the anchor, and a band that cannot
+  // carry a readable name loses it. The ratio is the label's own ink (0.57 of a font size below its anchor, 0.44
+  // above), not its box. Not the ring's thickness alone: an inside label may stand a little proud of its band.
   let lf = outside
     ? Math.min(fs * LABEL_SCALE, arc / 1.4)
     : Math.min(
         bandFontSize(fs * LABEL_SCALE, 2 * Math.min(p.y, cfg.height - p.y), 1.15),
-        // …and by the RING it sits in, which is what separates one inside
-        // label from the next: two group names on a 300x60 chart at 8pt sat
-        // 5.4pt apart with 5.9pt of ink. Measured on the ink rather than on
-        // the box (1.4 was tried and drops labels a roomier chart can carry —
-        // an inside label may stand a little proud of its band).
+        // …and by the RING it sits in, which separates one inside label from the next.
         bandFontSize(fs * LABEL_SCALE, band, 1.05),
       );
   // An outside label fitted to a thin wedge may come out under the floor, where an
@@ -221,10 +182,7 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
   const node: TextNode = {
     kind: "text",
     x: outside ? (rightHalf ? p.x : p.x - w) : p.x - w / 2,
-    // As a RATIO of the unshrunk size, so the box and the font move together
-    // and the geometry is byte-identical when nothing needed shrinking. The
-    // radar's ticks were written the other way once and moved three showcase
-    // slides on charts that needed no change at all.
+    // As a RATIO of the unshrunk size, so the box and the font move together and nothing moves when nothing shrank.
     y: p.y - fs * 0.7 * lfScale,
     w,
     h: fs * 1.4 * lfScale,
@@ -239,13 +197,9 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
 }
 
 /**
- * Place a label and add it to the scene.
- *
- * An outside label is fitted to its own wedge's ARC by `placeLabel`, and that
- * says nothing about where the NEIGHBOUR's midpoint falls: a wide wedge beside a
- * narrow one earns a tall label and still sits close to it. Every outside label
- * is on one circle, so `fitOutsideLabels` can fit each to the vertical gap it
- * actually has once they are all placed — which is why they are kept.
+ * Place a label and add it to the scene. `placeLabel` fits an outside label to its own wedge's ARC, which says nothing
+ * of where the neighbour's midpoint falls, so the outside labels are kept and `fitOutsideLabels` fits each to the
+ * vertical gap it actually has.
  */
 function addLabel(ctx: RingCtx, spec: LabelSpec): void {
   const placed = placeLabel(ctx, spec);
@@ -385,25 +339,11 @@ const INK_RATIO = 1.01;
 const SNUG = 0.95;
 
 /**
- * Fit every outside label to the vertical gap it actually has, shrinking the
- * nodes in place; returns the ones that had to go.
- *
- * Each was already bounded by its OWN wedge's arc, which is blind to where the
- * neighbour's midpoint falls — a wide wedge beside a narrow one earns a tall
- * label and still sits close to it. That left adjacent labels grazing by 0.3
- * to 1.0pt at 120x90 and 300x60: inside the frame, so no overflow gate could
- * see it, and the only overlaps left at the default font once every other
- * shape had been fixed.
- *
- * The gap between two neighbours has to carry HALF of each label's ink, so
- * sizing both to `gap / INK_RATIO` makes the two half-heights sum to exactly
- * the gap. `SNUG` takes it just inside that. Below the floor the label is
- * dropped, which is the answer the ring, radar, tilemap and pie reservations
- * already give when the room cannot be met — a label drawn through its
- * neighbour is not readable anyway.
- *
- * Sides are independent: a left label and a right label never meet, and
- * pooling them would shrink labels that have no neighbour near them.
+ * Fit every outside label to the vertical gap it actually has, shrinking the nodes in place; returns the ones that had
+ * to go. Each is already bounded by its own wedge's arc, which is blind to the neighbour (a wide wedge beside a narrow
+ * one earns a tall label and still sits close to it). The gap between two neighbours carries HALF of each label's ink,
+ * so sizing both to `gap / INK_RATIO` makes the half-heights sum to the gap, and `SNUG` takes it just inside. Below the
+ * floor the label is dropped. Sides are independent: pooling them would shrink labels with no neighbour near them.
  */
 function fitOutsideLabels(outside: OutsideLabel[], fs: number): Set<TextNode> {
   const dropped = new Set<TextNode>();
@@ -416,20 +356,15 @@ function fitOutsideLabels(outside: OutsideLabel[], fs: number): Set<TextNode> {
       const need = (prev.node.fontSize + cur.node.fontSize) / 2;
       if (need * INK_RATIO <= gap) continue;
       const fit = (gap / INK_RATIO) * SNUG;
-      // Past the floor, shrinking cannot separate them, so one has to go — but
-      // only ONE. Dropping both loses a label the survivor's room could have
-      // carried, and the smaller font is the narrower wedge, i.e. the smaller
-      // share of the data. Its neighbour keeps its size: with this one gone
-      // there is nothing left for it to collide with.
+      // Past the floor shrinking cannot separate them, so ONE goes, the smaller font (the narrower wedge, the smaller
+      // share): dropping both loses a label the survivor's room could have carried.
       if (fit < MIN_LABEL_FS) {
         dropped.add((prev.node.fontSize <= cur.node.fontSize ? prev : cur).node);
         continue;
       }
       for (const l of [prev, cur]) {
         if (l.node.fontSize <= fit) continue;
-        // Re-clip at the new size: a smaller font fits more characters into the
-        // same horizontal room, so keeping the old string would drop text the
-        // label now has space for.
+        // Re-clip at the new size: a smaller font fits more characters into the same room.
         const scale = fit / (fs * LABEL_SCALE);
         l.node.fontSize = fit;
         l.node.text = clipToWidth(l.text, fit, l.room);

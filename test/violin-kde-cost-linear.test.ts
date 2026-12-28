@@ -42,10 +42,10 @@ function rng(seed: number): () => number {
   };
 }
 
-describe("a violin's density costs one exp per observation", () => {
+describe("a violin's density costs a few exps per observation, not 41", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("calls Math.exp a handful of times per observation, not 41", () => {
+  it("calls Math.exp fewer than six times per observation", () => {
     const C = 64;
     const S = 128;
     const cfg = violins(C, S, (c, s) => ((c * 7 + s * 13) % 100) + 0.5);
@@ -56,12 +56,11 @@ describe("a violin's density costs one exp per observation", () => {
       return real(x);
     });
     buildChart(cfg);
-    // 3 per observation (its value, its first ratio, the recurrence constant is per category)
-    // plus a margin for the chrome; the direct evaluation was 41 per observation = 335,872.
+    // About 2 per observation were measured; 6 leaves a margin for the chrome; the direct evaluation was 41 per observation = 335,872.
     expect(calls).toBeLessThan(6 * C * S);
   });
 
-  it("builds the caps (4096 x 256) within a small multiple of a boxplot of the same grid", () => {
+  it("builds the caps (4096 x 256) in under three boxplot builds of the same grid plus half a second", () => {
     const fill = (c: number, s: number) => ((c * 7 + s * 13) % 100) + 0.5;
     const violin = violins(MAX_CATEGORIES, MAX_SERIES, fill);
     const box = { ...violin, kind: "boxplot" } as ChartConfig;
@@ -105,13 +104,13 @@ describe("the recurrence is the direct sum, to rounding", () => {
     expect(worstDensityError(36, 0)).toBeLessThan(1e-12);
   });
 
-  it("stays a thousandth of a pixel even where the data sits far from zero on a hair of spread", () => {
+  it("stays within 1e-8 of the peak even where the data sits far from zero on a hair of spread", () => {
     // Grid coordinates near 500 with a spread of 0.001 are rounded to ~1e-13, which is 1e-8 of
     // the bandwidth: noise both evaluations share, and the only thing left to differ by.
     expect(worstDensityError(37, 1000)).toBeLessThan(1e-8);
   });
 
-  it("draws a category whose axis is pinned past all its data the way the direct sum did", () => {
+  it("still draws a category whose axis is pinned past all its data", () => {
     // 199 zeros and a one under an axis of 0.4 to 0.6: every observation is 9-38 bandwidths away,
     // so the truncated sums are all zero where the direct ones are tiny and positive.
     const cfg = violins(1, 200, (_, s) => (s === 0 ? 1 : 0));

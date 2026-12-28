@@ -12,7 +12,7 @@ const AIR = 2;
 /** A quarter of a line at a time, at most twenty lines down a band. */
 const MAX_ROWS = 80;
 
-/** The rows (and every sixty-four marks read for one) a chart's names may try between them: a pasted config with hundreds of bands must not freeze the pane. */
+/** The rows (and every sixty-four marks read for one) a chart's names may try between them, so a config with hundreds of bands cannot freeze the pane. */
 const MAX_TRIES = 1000;
 
 /** The name as it is painted: its box is cut to the band's width, its ink is not. */
@@ -39,7 +39,7 @@ function insidePolygon(pts: { x: number; y: number }[], x: number, y: number): b
   return inside;
 }
 
-/** A polygon covers a box when an edge crosses it or the polygon holds it whole: a violin's box is wider than the violin. */
+/** A polygon covers a box when an edge crosses it or the polygon holds it whole (a violin's bounding box is wider than the violin). */
 function polygonHitsBox(pts: { x: number; y: number }[], b: Box): boolean {
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
@@ -49,10 +49,7 @@ function polygonHitsBox(pts: { x: number; y: number }[], b: Box): boolean {
   return insidePolygon(pts, b.x, b.y);
 }
 
-/**
- * What a name paints inside its text box: the box is a line and a quarter tall for the ascenders and descenders, and a
- * shape that only brushes its edge (a column's top against the line's foot) does not hide a letter.
- */
+/** What a name paints inside its text box: the box is a line and a quarter tall, so a shape that only brushes its edge hides no letter. */
 export const paint = (b: Box): Box => ({
   x: b.x + 0.5,
   y: b.y + 0.16 * b.h + 0.5,
@@ -153,23 +150,15 @@ function firstPlace(
 }
 
 /**
- * A band's name is decoration: secondary text that labels a stripe of the
- * background, and it sits where the stripe STARTS, wherever the data is. A
- * stacked sample with a y band from 7 to 22 drew "Target zone" straight through
- * the first category's value label, and a clustered one with a band over the
- * middle values drew "Tar" and lost the rest under the first column: the bands
- * are drawn BEHIND the data.
- *
- * The data text, the arrows and their captions come first and nothing of theirs
- * moves for a name. A name that text, an arrow or a data mark (a column, an area
- * slice, a violin, a box, a marker) covers takes the first clear place in its own
- * stripe, along the top and then a quarter of a line lower, and so on down.
- * Where there is none and only text or an arrow is in the way it is made SMALLER
- * until it clears them, down to the label floor, and where it cannot it is left
- * out. Where data covers it everywhere (a 100% stack fills the whole stripe) it is
- * drawn in FRONT of the data instead, at the top left of its stripe clear of other
- * text, on a small plate in the stripe's own colour. A name that is clear stays
- * where it is, and of two names that meet, the one that settles later yields.
+ * A band's name is secondary text that sits where its stripe STARTS, and the bands are drawn BEHIND
+ * the data, so data can hide it. The data text, the arrows and their captions come first and
+ * nothing of theirs moves for a name. A name that text, an arrow or a data mark covers takes the
+ * first clear place in its own stripe, along the top and then a quarter of a line lower, and so on
+ * down. Where there is none and only text or an arrow is in the way it is made SMALLER until it
+ * clears them, down to the label floor, and where it cannot it is left out. Where data covers it
+ * everywhere (a 100% stack fills the whole stripe) it is drawn in FRONT of the data instead, at the
+ * top left of its stripe clear of other text, on a small plate in the stripe's own colour. A name that
+ * is clear stays where it is, and of two names that meet, the one that settles later yields.
  *
  * Mutates the surviving names' position and font size in place (their box moves
  * with it, like the layout's own fit), puts a plated name and its plate last in
@@ -201,7 +190,7 @@ export function settleBandLabels(nodes: SceneNode[], width: number, background: 
     };
     standing.some(row, add);
     if (after >= 0) covering.some(paint(row), (m) => m.at > after && add(m.box));
-    // A row over thousands of marks costs what it takes to read them.
+    // Reading thousands of marks for one row is charged against the try budget.
     room.tries -= Math.floor(out.length / 64);
     return out.sort((a, b) => a[0] - b[0]);
   };

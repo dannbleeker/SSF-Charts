@@ -6,7 +6,7 @@ import { ellipsize, textWidth } from "../src/core/scene";
  * narrower gives "Area…". The space before the ellipsis is trimmed.
  */
 describe("ellipsize", () => {
-  it("never leaves a space before the ellipsis, at any width", () => {
+  it("never leaves a space before the ellipsis of cut words, at any width", () => {
     const text = "Area under the curve";
     const bad: string[] = [];
     for (let w = 10; w < textWidth(text, 10, false); w += 0.25) {

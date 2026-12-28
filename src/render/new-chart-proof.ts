@@ -1,10 +1,10 @@
 /**
  * IS THE NEW CHART ON THE SLIDE, AS A GROUP WITH ITS CONFIG? Asked before the old chart is deleted.
  *
- * A redraw deleted the old chart once the grouping and tag syncs had been ANSWERED, and an answer is not a landing: the addGroup sync
- * answered and the group never landed (40 loose, untagged shapes under a chart that was gone), or the config tag's sync answered, the
- * origin tag's stalled and the host rolled the earlier write back (one group, no tags). Both left a chart that exists nowhere in
- * editable form. So a FRESH context reads the slide first, and the old chart goes only when that read does not contradict the new one.
+ * An answered sync is not a landing. Observed: the addGroup sync answered and the group never landed (40 loose, untagged
+ * shapes under a chart that was gone), or the config tag's sync answered, the origin tag's stalled and the host rolled
+ * the earlier write back (one group, no tags). So a FRESH context reads the slide first, and the old chart goes only when
+ * that read does not contradict the new one.
  *
  * POSITIVE EVIDENCE ONLY. "loose": the slide lists some of the chart's own shapes at top level and does not list the group, which a
  * landed group cannot do. "bare": it lists the group (or the anchor of a chart that is not grouped) and the config tag's KEY is not on

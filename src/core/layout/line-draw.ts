@@ -1,11 +1,7 @@
 /**
- * What the line and area layouts share, upright and sideways: the slab arithmetic of a
- * filled band, the spline, the ribbon, the stacked area, the forecast divider and the
- * series loop that draws a line's segments, markers and point labels.
- *
- * The two layouts differ only in which way the categories run, so everything here takes
- * `sideways` and is written in terms of a position ALONG the category axis and one
- * ACROSS it (the value axis). Split out of `line.ts`.
+ * What the line and area layouts share, upright and sideways: the slab arithmetic of a filled band, the spline, the
+ * ribbon, the stacked area, the forecast divider and the series loop. Everything takes `sideways` and is written in
+ * terms of a position ALONG the category axis and one ACROSS it (the value axis).
  */
 import type { ChartConfig, ChartData, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import type { SceneNode } from "../scene";
@@ -19,54 +15,21 @@ import { columnHasData } from "./totals";
 import { segmentOrder } from "./segment-order";
 
 /**
- * Slab count for a filled area/ribbon segment.
- *
- * The live add-in's Office.js has no polygon fill (the skill's pptx has), so a segment is tiled with thin rects.
- * This was a flat 24 regardless of on-screen width, which put sub-pixel rects on
- * narrow charts and multiplied the Office.js shape count ~24× per segment (a
- * 30×5 stacked area is ~3,500 rects, right against the host's shape budget).
- * Scale to the segment's pixel span (~4px per slab, the eye can't resolve a
- * finer staircase) and cap at the old 24 so a wide segment never GAINS shapes;
- * a stepped (staircase) segment has a flat top and needs no tessellation.
- *
- * AND THE SPAN WAS ONLY HALF OF IT. A segment is tiled to approximate a SLOPING
- * edge, so what the tiling has to resolve is how far that edge MOVES — but the
- * count was taken from width alone. A perfectly level segment 80px wide got
- * twenty identical rectangles laid side by side, which is one rectangle drawn
- * twenty times.
- *
- * Measured against the real engine on 2026-08-30, taking the rise into account:
- *
- *     sample charts      400 slabs -> 304   (-24%)
- *     the shipped deck   652 slabs -> 412   (-37%)
- *     "Revenue mix (stacked area) + margin %"
- *                        300 shapes -> 128  (-57%)
- *
- * That last one matters beyond speed: round 150 recorded 400-500 shapes in one
- * context CRASHING PowerPoint on all seven attempts, and a chart we ship sits at
- * 300. Shapes are also the unit of cost — an in-place update runs about 767ms
- * PER SHAPE on this host, measured over 178 updates — so every slab removed is
- * paid back on insert, on edit and on every deck-wide rescale.
+ * Slab count for a filled area/ribbon segment. Office.js has no polygon fill, so a segment is tiled with thin rects,
+ * and every rect is a shape, the unit of cost in PowerPoint. About 4px per slab (a finer staircase is not visible),
+ * at most 24, and no more than the segment's rise needs. A stepped segment has a flat top and needs no tiling.
  */
 export function slabSteps(spanPx: number, stepped?: "before" | "after" | "center", risePx = Infinity): number {
   if (stepped) return stepped === "center" ? 2 : 1;
   const bySpan = Math.max(2, Math.min(24, Math.ceil(Math.abs(spanPx) / 4)));
-  // A caller that cannot say how far its edge moves gets exactly the old answer.
+  // Without a rise the span rule decides alone.
   if (!Number.isFinite(risePx)) return bySpan;
   /**
-   * The staircase error of a straight edge is `slope * slabWidth / 2`. Put
-   * `steps = rise / 2` into that and it is `(rise/span) * (span/(rise/2)) / 2`
-   * = **1pt**, whatever the span and whatever the slope. So the bound is
-   * arithmetic rather than a taste call.
-   *
-   * WITH ONE HONEST CAVEAT: that holds while THIS is the binding rule. On a
-   * steep edge `bySpan` caps first — 24 slabs, the historical ceiling — and the
-   * error is then whatever the old rule already gave, because on those segments
-   * this changes nothing at all. The 1pt claim is about the segments this rule
-   * actually decides, not about every segment.
+   * The staircase error of a straight edge is `slope * slabWidth / 2`; with `steps = rise / 2` that is 1pt whatever
+   * the span and slope. Where `bySpan` caps first (a steep edge, 24 slabs) the error is larger.
    */
   const byRise = Math.max(1, Math.ceil(Math.abs(risePx) / 2));
-  // The span rule stays as the CEILING, so no segment can ever GAIN a slab.
+  // The span rule stays the ceiling, so a segment never gains a slab.
   return Math.min(bySpan, byRise);
 }
 
@@ -78,17 +41,8 @@ export const BAND_ROW = /^band\s*(low|high)$/i;
 const isBandRow = (s: Series) => BAND_LOW.test(s.name.trim()) || BAND_HIGH.test(s.name.trim());
 
 /**
- * Split a `Band low` / `Band high` pair out of the series list.
- *
- * The rows are documented as never drawing as lines — they are the shaded
- * confidence ribbon — so the DRAWN data is the rest of the list. Shared by the
- * vertical and horizontal layouts because the horizontal one did not do it at
- * all: sideways, a chart with band rows drew them as two ordinary lines with
- * their own legend chips and no ribbon, which is neither what the reference
- * documents nor what the same config renders upright.
- *
- * One edge alone draws nothing, so it is taken out and not returned. The input comes back untouched when there is no band row, so
- * the ordinary chart is byte-identical.
+ * Split a `Band low` / `Band high` pair out of the series list: they shade a ribbon and never draw as lines. One edge
+ * alone draws nothing, so it is taken out and not returned. The input comes back untouched when there is no band row.
  */
 export function splitBandRows(raw: ChartData): {
   data: ChartData;
@@ -103,46 +57,24 @@ export function splitBandRows(raw: ChartData): {
 }
 
 /**
- * WHICH CATEGORIES `columnValue` IS A MEASUREMENT FOR, when it is the first
- * series' value — the question every `?? 0` in the anchors below cannot answer.
- *
- * `decorations.valueLines: [{ mode: "mean" }]` averages `columnValue`, and a
- * blank category arrived there as a zero AND as a denominator: a year-to-date
- * line with six actual months and six blank ones printed "Ø 55" where the
- * clustered column over the same data printed "Ø 110". `layoutColumns` has
- * published the flag since `35840f6`; its comment said "the column family is the
- * one that offers `valueLines`", which was never true — `buildChart` draws them
- * on every kind with a value map, the pane offers the control on every kind, and
- * the shipped "KPI trend (line)" template switches the mean on. So every
- * `columnValue` in this file is paired with the flag, not just the one that was
- * reported.
+ * Per category, whether `columnValue` (the first series' value) is a measurement or a blank, so a mean `valueLines`
+ * entry does not count a blank category as a zero.
  */
 export const firstSeriesHasData = (data: ChartData): boolean[] =>
   data.categories.map((_, c) => columnHasData(data.series.slice(0, 1), c));
 
 /**
- * Levels for series that each stand on the baseline: a series' level is its own
- * value, because nothing stacks on anything. What a level-qualified decoration
- * (`difference.series`, `callouts[].series`, `cagr.series`) anchors on — see
- * `LayoutAnchors.seriesLevels`. Indexed by the CONFIG's series list, band rows
- * included, because that is the list the decoration's index was written against.
+ * Levels for series that each stand on the baseline: a series' level is its own value. Indexed by the config's series
+ * list, band rows included, because that is the list a decoration's series index was written against.
  */
 export const ownValueLevels = (data: ChartData): number[][] =>
   data.categories.map((_, c) => data.series.map((s) => s.values[c] ?? 0));
 
 /**
- * A Catmull-Rom spline through a series' points, as line segments.
- *
- * Nulls break the line: the points are split into contiguous runs first, and
- * each run is sampled at STEPS points per segment. The maths is symmetric in x
- * and y, which is the whole reason this is shared — a horizontal chart's points
- * are (value, category) where a vertical chart's are (category, value), and
- * nothing else about the curve changes. It was inlined in the vertical path,
- * and the horizontal path simply had no curve at all.
- *
- * `c` is the category index the segment ENDS at, which is what decides whether
- * it belongs to the forecast; `k` distinguishes the samples within a segment so
- * every node gets its own name.
+ * A Catmull-Rom spline through a series' points, as line segments. Nulls break the line: the points are split into
+ * runs, each sampled `steps` times per segment. The maths is symmetric in x and y, so a horizontal chart reuses it
+ * with (value, category) points. `c` is the category index the segment ENDS at (it decides the forecast); `k` numbers
+ * the samples within a segment so every node gets its own name.
  */
 export function splineSegments(
   pts: ({ x: number; y: number; c: number } | null)[],
@@ -161,26 +93,9 @@ export function splineSegments(
   const out: { x1: number; y1: number; x2: number; y2: number; c: number; k: number }[] = [];
   for (const run of runs) {
     /**
-     * THE CURVE MAY NOT LEAVE THE BOX ITS OWN POINTS SPAN.
-     *
-     * A uniform Catmull-Rom spline is not monotone: next to a spike it swings
-     * past the neighbouring knot, so `[0, 0, 100, 0, 0]` dipped 7.4 value units
-     * BELOW the zero it was drawn from and `[100, 100, 0, 100, 100]` rose above
-     * the 100. Measured 2026-10-24 at 480x300: the curve reached y = 302.2 on a
-     * 300pt canvas, through the category names and off the chart; sideways it
-     * reached x = -20.3, 20pt off the left edge, with zero at x = 13.4. Launch-
-     * shaped data (`[0, 0, 0, 120, 15, 10, 8, 8]`) dipped 16pt below the baseline
-     * into the category labels. Each of those is a value the data never held,
-     * drawn where a reader reads values — and a mark off the chart, which
-     * `frame-fit.test.ts` says nothing a chart draws may be.
-     *
-     * Clamped to the extent of the run's own knots, in whichever axis: the knots
-     * are already inside the plot (`toY` and `toX` clip them), so the curve is
-     * too, and a curve that stays within its points never shows a value outside
-     * the range of the ones supplied. Where the spline already stays inside, as it
-     * does for most data, nothing moves; at a spike it runs flat along the
-     * neighbour's level for the part of the swing that went past it, which reads
-     * as the curve levelling off rather than as a negative number.
+     * The curve may not leave the box its own points span. A Catmull-Rom spline overshoots next to a spike, which
+     * would draw a value the data never held (below zero, above the maximum), possibly off the chart. Clamped to the
+     * extent of the run's knots; where the spline stays inside, nothing moves.
      */
     const span = {
       x0: minOf(run.map((p) => p.x)),
@@ -256,9 +171,7 @@ export function lineShape(cfg: ChartConfig): LineShape {
     ...(bandLow ?? []).filter((v): v is number => v != null),
     ...(bandHigh ?? []).filter((v): v is number => v != null),
   ];
-  // Area charts stack (positives above zero, negatives below); lines share
-  // one scale. Negative areas dip under the baseline — think-cell parity for
-  // P&L-over-time where a series can go negative.
+  // Area charts stack (positives above zero, negatives below); lines share one scale.
   const stackedPos = data.categories.map((_, c) => data.series.reduce((a, s) => a + Math.max(0, s.values[c] ?? 0), 0));
   const stackedNeg = data.categories.map((_, c) => data.series.reduce((a, s) => a + Math.min(0, s.values[c] ?? 0), 0));
   return {
@@ -306,9 +219,8 @@ function slabNode(
 }
 
 /**
- * A filled band between two value arrays — the slab technique, because the live add-in's
- * Office.js has no polygon fill: the gap between two lines is drawn as thin rects marching along
- * the CATEGORY axis. `pos` maps a value to its place along the value axis.
+ * A filled band between two value arrays, tiled with thin rects along the CATEGORY axis. `pos` maps a value to its
+ * place along the value axis.
  */
 function ribbonNodes(
   d: { n: number; centers: number[]; pos: (v: number) => number; sideways: boolean },
@@ -328,8 +240,7 @@ function ribbonNodes(
     const h1 = highs[c + 1];
     if (l0 == null || l1 == null || h0 == null || h1 == null) continue;
     const span = centers[c + 1] - centers[c];
-    // In PIXELS, not values: `pos` is what the rule is bounded in, and a value
-    // delta says nothing about how far the edge actually travels.
+    // Pixels, not values: a value delta says nothing about how far the edge travels.
     const steps = slabSteps(span, undefined, Math.max(Math.abs(pos(h1) - pos(h0)), Math.abs(pos(l1) - pos(l0))));
     const w = span / steps;
     for (let k = 0; k < steps; k++) {
@@ -358,7 +269,6 @@ export function ribbonsOf(
   if (area) return [];
   const ribbon = { ...d, n };
   const out: SceneNode[] = [];
-  // Confidence/uncertainty band from Band low / Band high rows.
   if (bandLow && bandHigh)
     pushAll(
       out,
@@ -371,7 +281,6 @@ export function ribbonsOf(
         held,
       ),
     );
-  // Filled gap between two named series (plan-vs-actual ribbon).
   if (decor.fillBetween) {
     const [ai, bi] = decor.fillBetween;
     const sa = data.series[ai]?.values;
@@ -432,9 +341,8 @@ export function areaBands(shape: LineShape): { bands: AreaBand[]; top: number[] 
 }
 
 /**
- * The slabs of one area series, as per-category tiles (the live add-in's Office.js has no polygon
- * fill), bottom-up so later series sit on top visually. `pos` maps a value to its place
- * along the value axis.
+ * The slabs of one area series, as per-category tiles, bottom-up so later series sit on top. `pos` maps a value to
+ * its place along the value axis.
  */
 export function areaSlabNodes(
   d: { n: number; centers: number[]; pos: (v: number) => number; sideways: boolean; stepped: Decorations["stepped"] },
@@ -447,20 +355,18 @@ export function areaSlabNodes(
   const out: SceneNode[] = [];
   for (let c = 0; c < n - 1; c++) {
     checkNodeBudget(held + out.length, out);
-    // Approximate the trapezoid with a rect at the average height.
     const up0 = pos(band.upper[c]);
     const up1 = pos(band.upper[c + 1]);
     const lo0 = pos(band.lower[c]);
     const lo1 = pos(band.lower[c + 1]);
     const span = centers[c + 1] - centers[c];
-    // BOTH edges: a band whose top is level but whose bottom climbs still
-    // needs tiling, so the tessellation is sized by whichever moves more.
+    // Both edges: a band whose top is level but whose bottom climbs still needs tiling.
     const steps = slabSteps(span, stepped, Math.max(Math.abs(up1 - up0), Math.abs(lo1 - lo0)));
     const w = span / steps;
     for (let k = 0; k < steps; k++) {
       const t = (k + 0.5) / steps;
-      // Stepped areas hold a flat edge across the interval (staircase);
-      // "after" carries the left value, "before" the right, "center" both.
+      // Stepped areas hold a flat edge across the interval: "after" carries the left value, "before" the right,
+      // "center" both.
       let up: number;
       let lo: number;
       if (stepped === "after" || (stepped === "center" && t < 0.5)) {
@@ -557,11 +463,8 @@ export interface LineSeriesDraw {
 }
 
 /**
- * The most curve segments a smooth line may add to a scene, across all its series.
- * Each segment costs 16 nodes at full smoothness, so a dense chart (4096 points x 32
- * series) became 2.4 million nodes before anything could refuse it. Past this budget
- * the samples per segment fall away, to one (a straight segment, the curve's chord) —
- * a chart with that many points has no visible curve to lose.
+ * The most curve segments a smooth line may add to a scene, across all its series. Past it the samples per segment
+ * fall away to one (a straight chord): a chart with that many points has no visible curve to lose.
  */
 const SMOOTH_NODE_BUDGET = 24000;
 
@@ -579,8 +482,7 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
   checkNodeBudget(nodes.length, nodes);
   const fc = decor.forecastFrom;
   const color = seriesColor(style, si, s.color);
-  // Smooth (Catmull-Rom) curves, sampled to a dense polyline. Ignored when
-  // stepped is set (mutually exclusive shapes).
+  // Smooth curves are ignored when stepped is set (the shapes are mutually exclusive).
   const smooth = !!decor.smooth && !decor.stepped;
   if (smooth) {
     const pts = s.values.map((v, c) => {
@@ -609,13 +511,11 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
     const v = s.values[c];
     const pt = d.pointAt(v, c);
     if (v == null || pt == null) {
-      // Bridge gaps: keep the previous point so the next value connects
-      // straight across the missing categories instead of breaking.
+      // Bridge gaps: keep the previous point so the next value connects across the missing categories.
       if (!decor.bridgeGaps) prev = null;
       continue;
     }
-    // A projection drawn with the same solid stroke and filled marker as measured
-    // data would show a forecast as if it were fact.
+    // A forecast drawn like measured data would read as fact.
     const forecast = fc != null && c >= fc;
     d.onPoint(si, c, pt);
     if (prev && !smooth) {
@@ -633,24 +533,11 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
           name: `line-${si}-${c}${suffix}`,
         });
     }
-    // Marker: small square with a background ring so crossings stay legible.
-    // A per-cell color override highlights the point (max/min/last…) with
-    // a larger, recolored marker. Forecast points render hollow.
-    //
-    // HOLLOW IS `fill: "none"`, not a fill in `style.background`. The knock-out
-    // painted a 4.8pt patch in the chart's canvas colour, which is the slide's
-    // only where the author set the two equal: on a slide of any other colour
-    // (or a picture) every forecast point was a white square with a coloured
-    // edge; only a transparent chart already got the hollow, by accident, because
-    // its "background" is no fill. `none` is the hollow the IBCS plan/budget bars
-    // already use (`markPaint`), drawn by all three sinks (svg `fill="none"`,
-    // Office.js `fill.clear()`, pptx `type: "none"`). The cost is that the dashed
-    // forecast segment now shows through the ring instead of stopping at it, which
-    // is what a hollow marker looks like everywhere else and what a transparent
-    // chart already drew.
+    // Marker: a small square with a background ring so crossings stay legible; a per-cell colour makes it larger and
+    // recoloured. A forecast marker is hollow: `fill: "none"`, not a background-coloured fill, which would show as a
+    // patch on a slide of any other colour.
     const cellColor = s.colors?.[c];
-    // Shrunk where the frame's edge is closer than the marker's own half
-    // extent, and dropped below a point of it — see `markInFrame`.
+    // Shrunk near the frame's edge, dropped below a point (see `markInFrame`).
     const r = markInFrame(cfg, pt.x, pt.y, cellColor ? 3.4 : 2.4);
     if (r > 0)
       nodes.push({

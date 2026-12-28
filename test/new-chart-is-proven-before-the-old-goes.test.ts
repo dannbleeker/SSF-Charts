@@ -220,6 +220,7 @@ describe("Update: no answer is no evidence", () => {
       faults.readsMissing = 0;
       faults.slideReadsEmpty = null;
       expect(untouchedOf(err), "a read that said nothing failed the Update").toBeUndefined();
+      expect(err, "the Update threw").toBeUndefined();
       expect(out).toBeTruthy();
       expect(configured(slides[0]).length).toBeGreaterThanOrEqual(1);
     }, 60_000);
@@ -227,7 +228,7 @@ describe("Update: no answer is no evidence", () => {
 });
 
 describe("an ordinary Update's cost", () => {
-  it("adds one context and two syncs (the listing, then the config keys) to a chart's redraw", async () => {
+  it("costs four contexts and fewer than 30 syncs for a chart's redraw", async () => {
     const { items } = await deck(1);
     const [syncs, contexts] = [trips.syncs, trips.contexts];
     await updateChartsInSlides(items);

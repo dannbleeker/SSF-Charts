@@ -35,10 +35,9 @@ async function shapeCounts(start: number, end: number): Promise<number[]> {
 }
 
 /**
- * Backoff before the blank re-read. A struggling host reports transient zeros
- * for hundreds of ms after a shape commit — the first pass may see 0, the
- * settled slide has content. The 200ms wall-clock is under the observed 3%
- * false-blank rate on the real deck; tuneable so tests can pass 0 and skip it.
+ * Backoff before the blank re-read. Measured: a struggling host reports transient zeros for hundreds of ms after a shape commit, so
+ * the first pass may see 0 where the settled slide has content (a 3% false-blank rate on the real deck at this delay). Tuneable so
+ * tests can pass 0 and skip it.
  */
 let BLANK_REREAD_DELAY_MS = 200;
 
@@ -48,8 +47,7 @@ export function _setBlankReReadDelayForTest(ms: number): void {
 }
 
 /**
- * Fetch the slot tag value from a slide by position, in a settled sync. Absent
- * when the host lacks Slide.tags (pre-1.3) or the tag write itself was lost.
+ * Fetch the slot tag value from a slide by position. Null when the host lacks Slide.tags (pre-1.3) or the tag write itself was lost.
  */
 async function readSlotTag(index: number): Promise<string | null> {
   return ppRun(async (context) => {
@@ -69,15 +67,10 @@ async function readSlotTag(index: number): Promise<string | null> {
 }
 
 /**
- * Find the ADDED slides (indices [before, after)) the host kept but left EMPTY,
- * returned as 1-based deck positions. Paged to stay clear of the web load ceiling.
- * A struggling host can report a transient 0 for a slide whose shapes have not
- * yet reconciled — a settled re-read after `BLANK_REREAD_DELAY_MS` catches this.
- * `complete` is false if any page's read faulted — so callers don't read an
- * empty list as "no blanks" when it really means "not fully measured".
- *
- * Enriched: each confirmed blank's slot tag is read back, so a caller can name
- * the missing chart by title rather than only its deck position.
+ * Find the ADDED slides (indices [before, after)) the host kept but left EMPTY, returned as 1-based deck positions. Paged to stay
+ * clear of the web load ceiling. A transient 0 is caught by a settled re-read after `BLANK_REREAD_DELAY_MS`. `complete` is false
+ * if any page's read faulted, so an empty list is not read as "no blanks" when it means "not fully measured". Each confirmed
+ * blank's slot tag is read back, so a caller can name the missing chart by title.
  */
 export async function findBlankAddedSlides(
   before: number,
@@ -97,7 +90,6 @@ export async function findBlankAddedSlides(
     }
   }
   if (candidates.length && BLANK_REREAD_DELAY_MS > 0) {
-    // Let the host reconcile before re-reading — see BLANK_REREAD_DELAY_MS.
     await new Promise((r) => setTimeout(r, BLANK_REREAD_DELAY_MS));
   }
   const positions: number[] = [];
@@ -121,38 +113,23 @@ export async function findBlankAddedSlides(
   const items: { position: number; title: string | null }[] = [];
   for (const pos of positions) {
     const raw = await readSlotTag(pos - 1);
-    let title: string | null = null;
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw) as { title?: unknown };
-        title = typeof parsed.title === "string" ? parsed.title : null;
-      } catch {
-        /* not our shape of tag — leave title null */
-      }
-    }
-    items.push({ position: pos, title });
+    items.push({ position: pos, title: (raw && parseSlotTag(raw)?.title) || null });
   }
   return { positions, items, complete };
 }
 
 /**
- * Read the added range back as `SlideSnapshot`s — the settled truth a repair
- * pass reasons over.
+ * Read the added range back as `SlideSnapshot`s: the settled truth a repair pass reasons over.
  *
- * Three passes, each independently fault-tolerant, because a single sync that
- * touches every shape's tags AND every group's children on a struggling host
- * is exactly the kind of call this whole module exists to survive:
+ * Three passes, each independently fault-tolerant, because one sync touching every shape's tags AND every group's children is
+ * too much for a struggling host:
  *
- *  A. names + slot tag per slide — gives the shape count, the banner, whether
- *     a group is present, and which item the slide belongs to.
- *  B. the config tag, queued for every shape on slides that have any. Same
- *     shape of sweep `listChartsInDeck` already does deck-wide.
- *  C. the group's child count, one context per grouped slide, since reaching
- *     `Shape.group` on a host below PowerPointApi 1.8 poisons its whole sync.
+ *  A. names + slot tag per slide: the shape count, the banner, whether a group is present, and which item the slide belongs to.
+ *  B. the config tag, queued for every shape on slides that have any.
+ *  C. the group's child count, paged, since reaching `Shape.group` on a host below PowerPointApi 1.8 poisons its whole sync.
  *
- * A pass that faults leaves its field unset rather than guessing: an unread
- * group reports `grouped` with no `groupChildren`, which `planReconcile` reads
- * as "do not touch this slide".
+ * A pass that faults leaves its field unset rather than guessing: an unread group reports `grouped` with no `groupChildren`, which
+ * `planReconcile` reads as "do not touch this slide".
  */
 export async function snapshotAddedSlides(before: number, after: number): Promise<SlideSnapshot[]> {
   return (await readAddedSlides(before, after)).snapshots;
@@ -161,13 +138,8 @@ export async function snapshotAddedSlides(before: number, after: number): Promis
 /**
  * The same read, plus how many slides it could NOT see.
  *
- * A page whose read throws is skipped, which is the safe thing to do — an
- * unseen slide is never deleted. But its slides then simply are not in the
- * result, and an item that lives on one comes back `lost`: indistinguishable,
- * in the run summary, from a slide the host really did drop. "Gantt: lost"
- * when Gantt rendered perfectly is exactly the report that makes someone run
- * the insert again. `DemoReport.blanksRead` already draws this distinction for
- * the blank check; this is the same honesty for the repair pass.
+ * A page whose read throws is skipped (an unseen slide is never deleted), so its slides are not in the result and an item on one
+ * would come back `lost`, which the run summary could not tell from a slide the host really dropped. `unread` says it.
  */
 export async function readAddedSlides(
   before: number,
@@ -175,14 +147,9 @@ export async function readAddedSlides(
   /**
    * Run passes B and C here, over everything pass A read.
    *
-   * False lets a caller locate the span FIRST and enrich only that. Pass A has
-   * to stay deck-wide — the span is discoverable only by reading slot tags, and
-   * assuming this run's slides sit at the tail is a bug this project has already
-   * shipped once (`insertSlidesFromBase64` put them at the FRONT on the first
-   * real run). Passes B and C are the expensive ones and none of their answers
-   * outside the span can ever be acted on: on a 39-slide deck holding earlier
-   * work, that is a tag read and two group-count syncs per slide, spent on
-   * charts the repair will never touch.
+   * False lets a caller locate the span FIRST and enrich only that. Pass A has to stay deck-wide, as the span is discoverable only
+   * by reading slot tags (this run's slides do not always sit at the tail). Passes B and C are the expensive ones and none of
+   * their answers outside the span can be acted on.
    */
   enrich = true,
 ): Promise<{ snapshots: SlideSnapshot[]; unread: number }> {
@@ -190,10 +157,8 @@ export async function readAddedSlides(
   let unread = 0;
   for (let start = before; start < after; start += READBACK_PAGE) {
     const end = Math.min(start + READBACK_PAGE, after);
-    // A stop ends the readback here, and the pages not reached are counted as
-    // UNREAD rather than as clean. That distinction is the whole point: an
-    // unseen slide is never deleted by the pass that follows, so a stopped
-    // read degrades to "we did not look" instead of "there was nothing there".
+    // A stop ends the readback here, and the pages not reached are counted as UNREAD rather than clean: "we did not look" is not
+    // "there was nothing there".
     if (isStopRequested()) {
       unread += after - start;
       trace("repair", "readback stopped by the user", { from: start, to: after });
@@ -241,10 +206,8 @@ export async function readAddedSlides(
         });
       });
     } catch {
-      // A page we cannot read is a page we cannot repair. Skipping it is the
-      // safe outcome: an unseen slide is never deleted. It IS counted, so the
-      // caller can say "could not read N slides" instead of reporting whatever
-      // was on them as lost.
+      // A page we cannot read is skipped (an unseen slide is never deleted) but IS counted, so the caller can say "could not read
+      // N slides" instead of reporting what was on them as lost.
       unread += end - start;
       continue;
     }
@@ -255,13 +218,7 @@ export async function readAddedSlides(
     range: [before, after],
     read: snapshots.length,
     unread,
-    // `withSlotTag`, not `tagged`. This counts DEMO_SLOT_TAG — the harness's own
-    // bookkeeping about which generated item a slide is — and says nothing about
-    // whether a chart carries its config. Under the old name it read as the
-    // second thing, and a real run log showing `tagged=38` next to a tag pass
-    // reporting 31 looked like two reads of one deck disagreeing. They were
-    // counting different tags. A number that answers a question nobody asked,
-    // under the name of the question everybody asks, is worse than no number.
+    // `withSlotTag`, not `tagged`: this counts DEMO_SLOT_TAG (which generated item a slide is), not whether a chart carries its config.
     withSlotTag: snapshots.filter((s) => s.slot !== null).length,
   });
   return { snapshots, unread };
@@ -270,10 +227,8 @@ export async function readAddedSlides(
 /**
  * A token identifying ONE run, written into every slide that run adds.
  *
- * Slot indices restart at 0 each run and the demo titles are fixed, so nothing
- * else in a slot tag distinguishes this run's Title slide from the one a run an
- * hour ago left in the same deck. See `SlideSnapshot.run` for what a repair
- * pass does when it cannot tell them apart.
+ * Slot indices restart at 0 each run and the demo titles are fixed, so nothing else in a slot tag distinguishes this run's Title
+ * slide from one an earlier run left in the same deck. See `SlideSnapshot.run`.
  */
 export function newRunId(): string {
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -290,8 +245,8 @@ export function runIdMark(): number {
 }
 
 /**
- * The run ids minted since `mark` (from `runIdMark`): the runs of ONE round, which is what says a slide is that
- * round's own. A slide pasted in from an earlier round carries a token minted before the mark.
+ * The run ids minted since `mark` (from `runIdMark`): the runs of ONE round, which is what says a slide is that round's own. A
+ * slide pasted in from an earlier round carries a token minted before the mark.
  */
 export function runIdsSince(mark: number): Set<string> {
   return new Set(mintedRunIds.slice(mark));
@@ -311,7 +266,7 @@ async function markTaggedSlides(snapshots: SlideSnapshot[]): Promise<void> {
   for (let attempt = 0; attempt < 2 && undetermined.length; attempt++) {
     undetermined = await tagPass(undetermined, attempt);
   }
-  // Still unknown after a second look. NOT "untagged": see `SlideSnapshot.tagRead`.
+  // Still unknown after a second look: NOT "untagged" (see `SlideSnapshot.tagRead`).
   for (const s of undetermined) s.tagRead = false;
   if (undetermined.length)
     trace("repair", "tag state undetermined after re-read", {
@@ -321,11 +276,8 @@ async function markTaggedSlides(snapshots: SlideSnapshot[]): Promise<void> {
 }
 
 /**
- * The slide indices in a page that came back with no config tag, capped.
- *
- * Pure and exported so the cap and the overflow marker can be tested without a
- * PowerPoint: the interesting case is a page where EVERY slide is untagged, and
- * reaching that through the fake costs a whole hostile-host run.
+ * The slide indices in a page that came back with no config tag, capped. Pure and exported so the cap and the overflow marker can be
+ * tested without a PowerPoint.
  */
 export function untaggedIndices(
   page: { index: number }[],
@@ -342,26 +294,16 @@ const UNTAGGED_NAMED = 12;
 /**
  * One sweep of the tag readback. Returns the slides it could NOT determine.
  *
- * The host has been observed answering this read with collections far shorter
- * than the ones pass A had just counted: on a real 38-slide run, page 2 asked
- * about 19 slides carrying 19 shapes and saw 3. Every shape it did see was
- * interrogated correctly, so the tag lookups are sound — it is the shape
- * collection that arrives hollow.
- *
- * Read naively, a hollow collection has no shapes, therefore no tags,
- * therefore "this chart is not re-editable" — and the repair then rewrites 14
- * tags that were already correct. Pass A's count is the check that catches it:
- * a slide that had shapes a moment ago and reports none now has not been read,
- * whatever else is true.
+ * Measured: the host answers this read with collections far shorter than the ones pass A had just counted (a page of 19 slides
+ * carrying 19 shapes showed 3). Read naively, a hollow collection means no tags, "not re-editable", and the repair rewrites tags
+ * that were already correct. Pass A's count catches it: a slide that had shapes a moment ago and reports fewer has not been read.
  */
 async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<SlideSnapshot[]> {
   const undetermined: SlideSnapshot[] = [];
   for (let start = 0; start < snapshots.length; start += READBACK_PAGE) {
     const page = snapshots.slice(start, start + READBACK_PAGE).filter((s) => s.shapes > 0);
     if (!page.length) continue;
-    // Stopped: every page not reached is undetermined, which is what a page
-    // that threw already reports. "We did not check" and "checked, no tag" are
-    // different answers and the repair plan acts on them differently.
+    // Stopped: every page not reached is undetermined ("we did not check" is not "checked, no tag").
     if (isStopRequested()) {
       pushAll(
         undetermined,
@@ -381,17 +323,13 @@ async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<Sli
           });
           await context.sync();
           const lookups = perSlide.map((p) => {
-            // Read the collection ONCE. Asking twice is a second round-trip's
-            // worth of answer from a host that has already been observed giving
-            // two different ones, and the count below has to describe the same
-            // shapes the tags were taken from.
+            // Read the collection ONCE: the host has been seen giving two different answers, and the count below has to describe
+            // the same shapes the tags were taken from.
             const items = p.shapes.items;
             return {
               want: p.want,
               seen: items.length,
-              // Not a placeholder's: see `isPlaceholderShape`. One rejects the whole
-              // sync of a tag read addressed to it, and the page came back
-              // undetermined where it carries a chart.
+              // Not a placeholder's: see `isPlaceholderShape` (one rejects the whole sync of a tag read addressed to it).
               tags: items
                 .filter((shape) => !isPlaceholderShape(shape))
                 .map((shape) => {
@@ -410,8 +348,7 @@ async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<Sli
           for (const l of lookups) {
             shapesSeen += l.seen;
             if (l.tags.some((t) => !t.isNullObject)) hit.add(l.want.index);
-            // Fewer shapes than pass A counted: this slide was not read, so it
-            // has told us nothing about its tags either way.
+            // Fewer shapes than pass A counted: this slide was not read, so it says nothing about its tags.
             else if (l.seen < l.want.shapes) short.push(l.want);
             for (const t of l.tags) untrack(t);
           }
@@ -429,22 +366,12 @@ async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<Sli
         shapesSeen: result.shapesSeen,
         tagsFound: result.hit.size,
         undetermined: result.short.length,
-        // WHICH slides came back without a config, not just how many.
-        //
-        // `tagsFound=14 slides=18` leaves a subtraction and no way to settle it:
-        // four slides with no chart tag are either four harness pages that never
-        // had one, or four charts that lost theirs, and those want opposite
-        // responses. A reader can only tell by opening the deck and counting —
-        // which is what this line saves, because a title page and a broken chart
-        // do not look alike once you know which slide to look at.
-        //
-        // Capped, because this runs per page on a deck that can be hundreds of
-        // slides and the whole list would bury the run log it shares.
+        // WHICH slides came back without a config, not just how many: a page without a chart tag and a chart that lost its tag
+        // want opposite responses. Capped, as this runs per page on a deck that can be hundreds of slides.
         withoutTag: untaggedIndices(page, result.hit),
       });
     } catch {
-      // A page that threw told us nothing at all — every slide on it is
-      // undetermined, not untagged.
+      // A page that threw says nothing: every slide on it is undetermined, not untagged.
       pushAll(undetermined, page);
     }
   }
@@ -454,37 +381,27 @@ async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<Sli
 /**
  * Pass C: how many shapes are inside each slide's SSF Charts group.
  *
- * PAGED, like passes A and B, and it was the one pass that was not. It opened
- * its own context with two syncs for EVERY grouped slide, which made it the
- * most expensive thing the repair does and made `READBACK_TIMEOUT_MS`
- * meaningless in aggregate: the budget is per slide, so sixty grouped slides is
- * ninety minutes of rope with a full ninety seconds left at every step. On a
- * real 38-slide run this pass accounted for a 49-second gap in the log — 43% of
- * the post-insert wall clock — immediately before the tab died.
+ * PAGED, like passes A and B: a context per grouped slide made the per-slide timeout meaningless in aggregate (measured, one 38-slide
+ * run lost 49 s here).
  *
- * `getCount` is a scalar rather than a load, so the >50-item ceiling
- * (office-js#4272) that sizes `READBACK_PAGE` does not apply to the counts
- * themselves; the `items/name` loads are what the page size is for.
+ * `getCount` is a scalar rather than a load, so the >50-item ceiling (office-js#4272) that sizes `READBACK_PAGE` does not apply to
+ * the counts themselves; the `items/name` loads are what the page size is for.
  *
- * A page whose sync faults falls back to one slide at a time, so a single bad
- * slide costs its own measurement rather than the whole page's. Every failure
- * is swallowed either way — `Shape.group` needs PowerPointApi 1.8, and reaching
- * for it on an older host rejects the sync it was queued in.
+ * A page whose sync faults falls back to one slide at a time, so a single bad slide costs its own measurement rather than the
+ * whole page's. Every failure is swallowed either way: `Shape.group` needs PowerPointApi 1.8, and reaching for it on an older
+ * host rejects the sync it was queued in.
  */
 async function countGroupChildren(snapshots: SlideSnapshot[]): Promise<void> {
   if (!supports("1.8")) return;
-  // Leaves groupChildren unset for anything not measured, which planReconcile
-  // already treats as "unmeasured" — see its unmeasured rule. Never as "empty".
+  // Leaves groupChildren unset for anything not measured, which `planReconcile` treats as "unmeasured", never as "empty".
   const wanted = snapshots.filter((s) => s.grouped);
   for (let from = 0; from < wanted.length; from += READBACK_PAGE) {
     if (isStopRequested()) break;
     const page = wanted.slice(from, from + READBACK_PAGE);
     try {
       await countGroupChildrenPage(page);
-      // THE PAGE ANSWERED AND A SLIDE STILL HAS NO COUNT. The group was not in
-      // the listing it came back with (a hollow or nameless collection), or its
-      // count did not load. As unmeasured as a fault, and it was the one way
-      // through here that said nothing. See `keptTwins` for what it costs.
+      // THE PAGE ANSWERED AND A SLIDE STILL HAS NO COUNT: the group was not in the listing (a hollow or nameless collection), or its
+      // count did not load. As unmeasured as a fault.
       const silent = page.filter((s) => s.groupChildren === undefined);
       if (silent.length)
         trace("repair", "group children left unmeasured", {
@@ -493,29 +410,14 @@ async function countGroupChildren(snapshots: SlideSnapshot[]): Promise<void> {
           slides: silent.map((s) => `#${s.index}${s.slot === null ? "" : ` (slot ${s.slot})`}: no count came back`),
         });
     } catch {
-      // The page's sync faulted, which says nothing about any individual slide
-      // on it. Retry one at a time so one unreadable group does not cost the
-      // other nineteen their measurement — and a measurement missing here is
-      // what makes the repair pass "fix" a chart that was never broken.
-      //
-      // NAMED WHEN IT FAILS, and it used to be `.catch(() => {})`. The sentence
-      // above is the reason: an unmeasured slide is the input the repair pass can
-      // act wrongly on, so which slides went unmeasured is exactly the fact the
-      // archive needs. Swallowing stays right — one unreadable group must not
-      // stop the sweep — but swallowing silently left `planReconcile` reasoning
-      // from an absence nobody could explain afterwards.
-      //
-      // ONE LINE FOR THE PAGE, not one per slide. A whole page faulting usually
-      // means all twenty retries fault too, and twenty trace lines for one
-      // mechanism is how a run log stops being read.
+      // The page's sync faulted, which says nothing about any individual slide on it. Retry one at a time so one unreadable group
+      // does not cost the rest their measurement (a missing one can make the repair pass "fix" a chart that was never broken).
+      // Which slides went unmeasured is traced; ONE LINE FOR THE PAGE, as a faulting page usually faults every retry too.
       const unmeasured: string[] = [];
       for (const s of page) {
         if (isStopRequested()) break;
         await countGroupChildrenPage([s]).catch((err: unknown) => {
-          // BY DECK INDEX, because that is what a snapshot carries and what
-          // `planReconcile` keys on — there is no slide id in a `SlideSnapshot`.
-          // The slot tag rides along when there is one, since index alone moves
-          // if the deck is reordered before anybody reads this.
+          // By deck index, which `planReconcile` keys on; the slot tag rides along, as an index moves if the deck is reordered.
           unmeasured.push(`#${s.index}${s.slot === null ? "" : ` (slot ${s.slot})`}: ${errorText(err)}`);
         });
       }
@@ -572,9 +474,8 @@ async function deleteStamp(slideIndex: number, proof: SlideProof): Promise<boole
         await context.sync();
         return true;
       }
-      // Not on the slide — look inside the chart's group, where an older
-      // rescue may have swept it before that code learned to leave the stamp
-      // out. Deleting one member leaves the group itself intact.
+      // Not on the slide: look inside the chart's group, where an older rescue may have swept it. Deleting one member leaves the
+      // group itself intact.
       const group = shapes.items.find((s) => s.name === GROUP_NAME);
       const inner = group?.group?.shapes;
       if (!inner) return false;
@@ -592,28 +493,18 @@ async function deleteStamp(slideIndex: number, proof: SlideProof): Promise<boole
 }
 
 /**
- * Delete one slide by index, in its own settled context — after checking it is
- * still the slide the plan profiled.
+ * Delete one slide by index, in its own context, after checking it is still the slide the plan profiled.
  *
- * A plan is a list of positions, decided from a readback taken some round-trips
- * ago. Positions are not identities: the pane does not lock the deck while a
- * repair runs, and nothing stops the user reordering or deleting slides in
- * PowerPoint's own UI between two of the pass's awaited calls. Every other
- * repair re-checks before it acts (`deleteStamp` matches the shape's name);
- * this one, the only irreversible one, took the index on faith.
- *
- * So re-read the slide id, the slot tag and the shape count and compare them with
- * what was profiled (`proveSlide`, the proof every index-addressed step shares).
- * A mismatch refuses the delete — reported as a step the host would not do,
- * which is exactly what it is from the user's side.
+ * A plan is a list of positions, decided from a readback taken some round-trips ago, and the pane does not lock the deck while a
+ * repair runs, so the user may reorder or delete slides in between. This is the only irreversible step, so it re-reads the slide
+ * id, the slot tag and the shape count and compares them with what was profiled (`proveSlide`). A mismatch refuses the delete.
  */
 async function deleteSlide(index: number, expect: SlideSnapshot): Promise<boolean> {
   try {
     return await boundedRun(`removing slide ${index + 1}`, async (context) => {
-      // The identity that made this slide deletable in the first place, and that it still holds what it held: a slide that
-      // gained shapes since the readback is one somebody has been working on. The proof is `slide-proof.ts`'s, shared with the
-      // steps that write by index; it LOADS the slot tag proxy rather than merely resolving it (a getItemOrNullObject proxy
-      // nobody loads never answers `isNullObject`, which made every guarded delete refuse, silently, on a host that enforces it).
+      // The identity that made this slide deletable, and that it still holds what it held: a slide that gained shapes since the
+      // readback is one somebody has been working on. The proof LOADS the slot tag proxy rather than merely resolving it (a
+      // getItemOrNullObject proxy nobody loads never answers `isNullObject`, so every guarded delete refused on a host that enforces it).
       if (!(await proveSlide(context, index, { expect, counts: [expect.shapes] }, "items/name"))) return false;
       (context.presentation.slides.getItemAt(index) as unknown as { delete(): void }).delete();
       await context.sync();
@@ -633,33 +524,23 @@ export interface ReconcileOutcome {
   applied: { unstamped: number; regrouped: number; deleted: number };
   /** Actions the host refused. The plan is re-runnable; nothing is corrupted. */
   refused: number;
-  /**
-   * Slides in range the readback could not see at all. Anything on them is
-   * reported `lost` for want of evidence, so a non-zero count here is the
-   * difference between "the host dropped it" and "we could not look".
-   */
+  /** Slides in range the readback could not see at all: anything on them is reported `lost` for want of evidence. */
   unread?: number;
 }
 
 /**
- * Apply a plan. Deletes run last and in descending index order — a plan is
- * written against the deck as it was READ, and removing slide 5 renumbers
- * every slide after it. `planReconcile` guarantees that ordering; this relies
- * on it and would otherwise delete the wrong slides.
+ * Apply a plan. Deletes run last and in descending index order: a plan is written against the deck as it was READ, and removing
+ * slide 5 renumbers every slide after it. `planReconcile` guarantees that ordering and this relies on it.
  *
- * Every step is best-effort and independent: a refused delete does not stop
- * the next unstamp. Re-running the pass is always safe, which is what makes it
- * usable as a button.
+ * Every step is best-effort and independent: a refused delete does not stop the next unstamp. Re-running the pass is always safe.
  *
- * EVERY STEP IS ADDRESSED BY INDEX, so every step proves its slide first (`slide-proof.ts`): the slide id, slot tag and run
- * the snapshot holds and the shape count, re-read in the same run as the write. A slide inserted, moved or deleted since the
- * readback leaves an index pointing at another slide, and an unstamp, regroup or retag there would have deleted, grouped or
- * tagged a user's own shapes. A mismatch writes nothing and counts as `refused`. A step with no snapshot to prove against
- * is refused too, a delete included.
+ * EVERY STEP IS ADDRESSED BY INDEX, so every step proves its slide first (`slide-proof.ts`): the slide id, slot tag and run the
+ * snapshot holds and the shape count, re-read in the same run as the write. A slide inserted, moved or deleted since the readback
+ * leaves an index pointing at another slide, and a step there would touch a user's own shapes. A mismatch writes nothing and
+ * counts as `refused`. A step with no snapshot to prove against is refused too, a delete included.
  *
- * The pass changes its own slides between planning and a later step on the same slide, and the proof allows for it: an
- * unstamp removes one top-level shape (or none, when the banner sat inside the group), and a regroup replaces the shape
- * count. Nothing else the pass does changes a slide it later returns to.
+ * The pass changes its own slides between planning and a later step on the same slide, and the proof allows for it: an unstamp
+ * removes one top-level shape (or none, when the banner sat inside the group), and a regroup replaces the shape count.
  */
 export async function applyReconcilePlan(
   plan: ReconcilePlan,
@@ -678,10 +559,8 @@ export async function applyReconcilePlan(
     return { expect, counts: counts.get(index) ?? null };
   };
   for (const action of plan.actions) {
-    // Between actions, never inside one. Every action so far has committed and
-    // the rest have not been touched — the same boundary the draw loop stops
-    // at, and the only one where a repair pass that DELETES slides can be
-    // interrupted without leaving the deck half-repaired.
+    // Between actions, never inside one: the only boundary where a pass that DELETES slides can stop without leaving the deck
+    // half-repaired.
     if (isStopRequested()) {
       trace("repair", "repair pass stopped by the user", { applied: { ...applied }, remaining: plan.actions.length });
       break;
@@ -713,12 +592,8 @@ export async function applyReconcilePlan(
 }
 
 /**
- * The whole repair: read the deck back, decide, act.
- *
- * Called at the end of a demo run — when the host has finally stopped moving,
- * which is the only moment any of this can be measured — and again, on demand,
- * by the pane's repair action, which is how a deck damaged by an EARLIER run
- * gets fixed without re-inserting anything.
+ * The whole repair: read the deck back, decide, act. Called at the end of a demo run, when the host has stopped moving, and on
+ * demand, so a deck damaged by an EARLIER run can be fixed without re-inserting anything.
  */
 export async function reconcileDeck(
   expected: ExpectedItem[],
@@ -730,17 +605,10 @@ export async function reconcileDeck(
   /**
    * NO SLIDE SHOWS ITS SLOT TAG IS NOT "NO SLIDE CLAIMS A SLOT".
    *
-   * The readback asks each slide for its slot tag once, and a null answer reads as
-   * "unclaimed" — the same word for a slide that carries none and for one whose
-   * tag the host has not published yet. Rounds 487 and 500 read four slides this
-   * way (`read 4, withSlotTag 0`): no claims, so no duplicates, so nothing was
-   * deleted and the pass reported four slides kept where the same build, minutes
-   * later, read all four tags and deleted two. Across 469 passes the archive has
-   * not one read-back with slides and no slot tags, so when the run just inserted
-   * slides it expects to find claimed and sees none, it asks once more after the
-   * settle the count read already uses, and keeps the second answer only if it
-   * sees a claim. A slide that really carries no tag costs one wait, and the safe
-   * outcome stays the safe one: an unclaimed slide is never deleted.
+   * A null slot tag reads as "unclaimed", the same for a slide that carries none and for one whose tag the host has not published
+   * yet (measured: a pass read four slides with no tags, and the same build minutes later read all four). So when the run just
+   * inserted slides it expects to find claimed and sees none, it asks once more after the settle the count read uses, and keeps
+   * the second answer only if it sees a claim. A slide that really carries no tag costs one wait; an unclaimed slide is never deleted.
    */
   if (slotTagsLookUnpublished(read.snapshots, expected)) {
     trace("repair", "no slide shows its slot tag yet — re-reading after a settle", {
@@ -756,9 +624,8 @@ export async function reconcileDeck(
     if (claimed > 0) read = again;
   }
   const plan = planReconcile(read.snapshots, expected, opts);
-  // Silent on a healthy pass: every slide in this range was added by the
-  // caller's own run, so one carrying a slot tag the run does not claim is the
-  // anomaly itself. See `refusedClaims` for the failure that had no record.
+  // Silent on a healthy pass: every slide in this range was added by the caller's own run, so one carrying a slot tag the run
+  // does not claim is the anomaly itself.
   const refused = refusedClaims(read.snapshots, expected, opts);
   if (refused.length)
     trace("repair", "slides in the range carry a slot tag this run does not claim", {
@@ -767,8 +634,7 @@ export async function reconcileDeck(
       refused: refused.slice(0, 8),
       ...(refused.length > 8 ? { more: refused.length - 8 } : {}),
     });
-  // The other half: twins that WERE claimed and were kept rather than deleted,
-  // with the facts the evidence rule read. Silent unless the plan kept one.
+  // The other half: twins that WERE claimed and were kept rather than deleted. Silent unless the plan kept one.
   const kept = keptTwins(read.snapshots, expected, opts);
   if (kept.length)
     trace("repair", "kept a twin as evidence instead of deleting it", {

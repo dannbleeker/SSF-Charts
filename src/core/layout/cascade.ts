@@ -47,10 +47,7 @@ function groupHeaderNodes(d: CascadeDraw, groups: string[], titleH: number): Sce
             y: titleH,
             w: x2 - x1,
             h: fs * 1.5,
-            // Centred in its band, so a header wider than the stages it spans
-            // spilled out of both ends of the chart — 50pt on a 120pt-wide
-            // cascade. Clipped to the band it names; a header that fits is
-            // untouched.
+            // Centred in its band, so clipped to the band it names.
             text: clipToWidth(groups[start], fs, x2 - x1, true),
             fontSize: fs,
             bold: true,
@@ -145,12 +142,9 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
         ]
       : []),
   ];
-  // The bar-height guard below is a cheap pre-filter and is NOT the test that
-  // matters: the lines sit at FRACTIONS of the bar's height, so the gap between
-  // them shrinks with the bar while their ink does not. A bar could clear the
-  // height guard and still stack its own name on its own value — four such
-  // pairs at the DEFAULT font on a 200x150 cascade. So the real check is the
-  // gap each line leaves the last one, measured rather than inferred.
+  // The bar-height guard below is a pre-filter, not the real test: the lines sit at FRACTIONS of the bar's height, so
+  // the gap between them shrinks with the bar while their ink does not. The real check is the gap each line leaves
+  // the last one, measured.
   let lastCentre = -Infinity;
   const roomy = h >= fs * (2.2 + (lines.length - 1) * 1.4) && h * 0.32 >= fs * 1.86;
   const [name, value, share] = lines.map((l) => l.text);
@@ -196,9 +190,7 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
       y: line.y,
       w: barW - 4,
       h: fs * 1.4,
-      // Centred in the bar, so a stage name wider than its own bar spills out
-      // of both sides — off the left of the chart for the first stage, 21pt on
-      // a 120pt-wide cascade. Clipped to the bar it labels.
+      // Clipped to the bar it labels (centred, so a wider name would spill out of both sides).
       text: clipToWidth(line.text, line.size, barW - 4, line.bold),
       fontSize: line.size,
       bold: line.bold,
@@ -212,12 +204,9 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
 }
 
 /**
- * A caption under the block ending at `blockBottom`, centred on the bar at `x` — so a
- * caption wider than the block spills equally both ways, off the LEFT of the chart for
- * the first column and off the right for the last (21pt and 62pt on a 120pt-wide
- * cascade). Clipped to what the chart can hold, then the centre nudged by exactly the
- * overflow, which is the same pair of moves the gantt's last tick label uses: a caption
- * that already fits is centred on its block as before.
+ * A caption under the block ending at `blockBottom`, centred on the bar at `x`. Clipped to what the chart can hold,
+ * then the centre nudged by exactly the overflow (a caption wider than the block would otherwise spill off the left of
+ * the chart for the first column and off the right for the last); a caption that fits is centred on its block.
  */
 function captionBelow(
   d: CascadeDraw,
@@ -273,16 +262,9 @@ function remainderLabels(
   const ink = contrastInk(style.neutral);
   const segY = seg.y;
   const segH = seg.h;
-  // Labels adapt to the segment — never the other way around, and none of
-  // them is drawn inside the TITLE's band.
-  //
-  // `fitPlot` grows the plot up from its bottom edge when the frame cannot
-  // pay for its chrome, and this chart's own comment calls that overlap
-  // "ugly and honest" — the bars end up over the title. What is neither is
-  // a CAPTION there: at 18pt on a 300x60 frame three of them were drawn
-  // across the title, at nearly the title's own size, over hairline blocks
-  // a point tall. The blocks stay (they are the data); the words that
-  // would be read as the title's do not.
+  // Labels adapt to the segment, never the other way around, and none is drawn inside the TITLE's band: `fitPlot` grows
+  // the plot up from its bottom edge when the frame cannot pay for its chrome, so the bars can end up over the title,
+  // but a caption there would be read as the title's. The blocks stay (they are the data).
   const fitsOneLine = textWidth(oneLine, fs * 0.9) <= barW - 6;
   const clearOfTitle = segY >= titleInkBottom(cfg, style);
   if (!clearOfTitle) return []; // nothing: the block is inside the title's band
@@ -345,11 +327,8 @@ function remainderLabels(
  */
 function remainderNodes(d: CascadeDraw, c: number, x: number, h: number, rem: number, prev: number, dropLabel: string) {
   const { cfg, style, plot, barW, fmt } = d;
-  // The column is ONE bar split in two: the colored segment above is
-  // what continues, this gray segment is what stops here. They are
-  // flush, share the bar width, and their heights are exact — so the
-  // block's span is identical to the previous column's continuing
-  // segment, and a column can never outgrow what feeds it.
+  // The column is ONE bar split in two: the coloured segment above continues, this grey one stops here. They are
+  // flush, share the bar width, and their heights are exact, so a column can never outgrow what feeds it.
   const segY = plot.y + h;
   const segH = d.toH(rem);
   const remPct = prev > 0 ? rem / prev : null;
@@ -395,13 +374,9 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const groups = parts.map((p) => p[2] ?? "");
   const n = stages.length;
   const { plot: values, raw } = firstSeriesValues(data, n);
-  // Valid cascades decrease, so the first stage IS the max; scaling by the
-  // max keeps malformed (growing) data inside the plot instead of overflowing.
-  //
-  // `|| 1` guards only the all-zero case. A floor of 1 here — `Math.max(...values,
-  // 1)` — also clamped any cascade whose data is below 1, and a cascade has no
-  // value axis to show why: [0.09, 0.06, 0.03] drew its first stage, which is the
-  // chart's whole reference, at 25.6pt of a 284pt plot.
+  // Valid cascades decrease, so the first stage IS the max; scaling by the max keeps malformed (growing) data inside
+  // the plot. `|| 1` guards only the all-zero case: a floor of 1 would clamp every cascade whose data is below 1, and
+  // a cascade has no value axis to show why.
   const v0 = Math.max(0, maxOf(values)) || 1;
 
   const titleH = titleHeight(cfg, style);
@@ -411,31 +386,15 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     x: 2,
     y: titleH + groupH + (hasGroups ? 4 : 0),
     w: cfg.width - 4,
-    // The last term is the OUTSIDE drop label. A block too thin for text inside
-    // it gets its caption underneath (see `captionBelow`), and the plot did not
-    // reserve for that — so on an ordinary 480x300 cascade the caption was drawn
-    // 7.5pt into the footnote's band, dark text over dark text.
-    //
-    // Reserved rather than clamped: clamping the label up to clear the footnote
-    // puts it on its own block, and where two thin blocks end together it stacks
-    // BOTH captions at the same y, which is a worse collision than the one it
-    // fixes. A decomposition ends in thin blocks by its nature, so this is a row
-    // the chart nearly always needs.
+    // The last term is the OUTSIDE drop label: a block too thin for text gets its caption underneath (`captionBelow`),
+    // so the plot reserves a row for it. Reserved rather than clamped, since clamping a caption up to clear the
+    // footnote puts it on its own block, and thin blocks ending together would stack both captions at one y.
     h: cfg.height - titleH - groupH - (hasGroups ? 4 : 0) - footnoteH(cfg, style, decor) - 4 - fs * 1.2,
   });
-  // The group band is chrome, and `fitPlot` is allowed to overrun it.
-  //
-  // The plot reserves `groupH` above itself, but `fitPlot` grows the plot UP
-  // from the bottom edge it was given — deliberately, because that edge is the
-  // baseline and moving it changes what the chart claims. On a frame too short
-  // to pay for its chrome the floored plot therefore rises back through the
-  // very band it reserved: at 300x60 the band occupies y 22-37 and the blocks'
-  // captions land at 29.5-32, inside it.
-  //
-  // So the headers are DROPPED when the reservation did not survive, which is
-  // the answer the radar, sunburst, tilemap and pie reservations already give.
-  // A header drawn across the bars it names is not a header, and keeping the
-  // bars is the right way round: they are the chart.
+  // The group band is chrome, and `fitPlot` is allowed to overrun it: it grows the plot UP from the bottom edge (the
+  // baseline, which must not move), so on a frame too short for its chrome the plot rises back through the band
+  // reserved above it. The headers are then DROPPED: a header drawn across the bars it names is not a header, and the
+  // bars are the chart.
   const groupsFit = !hasGroups || plot.y >= titleH + groupH;
   const slotW = plot.w / Math.max(1, n);
   const barW = slotW * 0.91;
@@ -485,28 +444,15 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     centers.push(x + barW / 2);
     columnTop.push(plot.y);
     const h = Math.max(2, draw.toH(v));
-    /**
-     * KNOWN — and something a share can honestly be taken OF.
-     *
-     * Unknown in, unknown out: a blank cell used to make this a 100% drop, and
-     * the null half of this gate fixed that. A NEGATIVE stage does the same
-     * thing by the same route, because `values` is the CLAMPED array and -50
-     * arrives here as 0: the stage got no bar and no label, and the remainder
-     * box beside it read "Other: 1,000 (100.0%)" — a total wipe-out that never
-     * happened, computed from a clamp, on a sheet whose only fault was a sign.
-     *
-     * A cascade stage is a surviving count. Negative is not a 100% drop; it is
-     * a number no share can be taken of.
-     */
+    // KNOWN, and something a share can honestly be taken OF. `values` is the CLAMPED array, so a blank or a negative
+    // stage arrives as 0 and would read as a 100% drop ("Other: 1,000 (100.0%)") on a sheet whose only fault was a
+    // sign. A cascade stage is a surviving count: negative is not a drop but a number no share can be taken of.
     const known = isKnown(raw, c);
     const pct = shareOf(raw, values, c);
     pushAll(nodes, stageNodes(draw, c, stages[c], v, x, h, pct).filter(clear));
 
-    // Remainder box: what the previous stage lost at this split.
-    // `known`, or the remainder is invented: with a blank stage clamped to 0 the
-    // subtraction said the whole of the previous stage was lost and captioned it
-    // "Other: 1,000 (100.0%)". If we do not know this stage, we do not know what
-    // stopped here.
+    // Remainder box: what the previous stage lost at this split, only where `known`: a stage we do not know says
+    // nothing about what stopped there.
     const rem = c > 0 && known ? Math.max(0, values[c - 1] - v) : 0;
     if (rem > 0) pushAll(nodes, remainderNodes(draw, c, x, draw.toH(v), rem, values[c - 1], dropLabels[c]));
   });

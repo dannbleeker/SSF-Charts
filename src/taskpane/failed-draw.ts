@@ -5,12 +5,8 @@ import { updateLeftOf, type EditTarget, type UpdateLeft } from "../render/render
 import { t, tn } from "./i18n";
 
 /**
- * Sentences added to a failed action's error.
- *
- * The pane prints a failure as "Failed: {error}", so these sentences are added to the error's own
- * message, the way the render layer's `sweepFailedDraw` adds "The partly drawn chart remains on the slide"
- * to a failed Insert. Update and Explode used to sweep quietly (a `console.warn`) and print only the host's
- * words, over a slide that still held the debris, or no chart at all.
+ * Sentences added to a failed action's error. The pane prints a failure as "Failed: {error}", so these join the error's own message,
+ * the way the render layer's `sweepFailedDraw` adds "The partly drawn chart remains on the slide" to a failed Insert.
  */
 function addToError(err: unknown, sentence: string): void {
   if (!err || typeof err !== "object") return;
@@ -50,10 +46,7 @@ export function explainRefusedLookup(err: unknown): void {
   }
 }
 
-/**
- * The sweep's "remains on the slide" sentences, by the error they were added to. A Stop prints `stopNote`, not the
- * error's message, so without this record the half-drawn chart a sweep could not clear stayed on the slide unsaid.
- */
+/** The sweep's "remains on the slide" sentences, by the error they were added to: a Stop prints `stopNote`, not the message. */
 const remainsOnError = new WeakMap<object, string[]>();
 
 /** `addToError` for a sentence about what the sweep left on the slide: also kept for the Stop note (`remainsOf`). */
@@ -65,8 +58,7 @@ export function sayRemains(err: unknown, sentence: string): void {
 
 /**
  * What a failure that left the old chart ALONE says: nothing was changed, and how many shapes of the failed draw may still be on the
- * slide. The new chart is drawn beside the old one and the old one goes only once the new one is whole, so a stall, a lost batch, a
- * refused group or a Stop costs the user nothing but the wait.
+ * slide. The old chart goes only once the new one is whole, so a stall, a lost batch, a refused group or a Stop costs only the wait.
  */
 export function untouchedSentences(err: unknown, stopped = false): string[] {
   const u = untouchedOf(err);
@@ -121,8 +113,7 @@ function pressedOn(err: unknown): string {
 
 /**
  * What a failure that left the chart POSSIBLY HALF WRITTEN says: the shapes may no longer match the data, and what to do about it.
- * Said whenever an in-place write had started and a fresh read of the shapes did not prove them whole at either scene. Never "unchanged"
- * and never "nothing was changed": the write may have run on the slide whatever it answered.
+ * Never "unchanged" or "nothing was changed": the write may have run on the slide whatever it answered.
  */
 export function mayNotMatchSentences(err: unknown, stopped = false): string[] {
   const m = mayNotMatchOf(err);
@@ -267,13 +258,9 @@ export interface LooseCount {
 }
 
 /**
- * The loose shapes of one chart, counted as the user would count them on the slide.
- *
- * `looseShapes` is what the grouping left outside the anchor: a subset group's leftovers, or, for a chart no group
- * holds at all, every shape but the anchor. Whether the anchor is itself loose depends on what the settings tag did,
- * which only the target's `lost` knows. Saved (`lost` unset): the anchor is the chart, and it is not counted. Refused
- * (`no-config`): the anchor is one more loose shape and the count has it. Unconfirmed (`unknown-shape`): it may or may
- * not be, so the count is a minimum. A chart that was grouped has its group for an anchor, which is never loose.
+ * The loose shapes of one chart, counted as the user would count them on the slide. `looseShapes` is what the grouping left outside
+ * the anchor; whether the anchor is itself loose depends on the target's `lost`. Unset (saved): the anchor is the chart, not counted.
+ * `no-config`: one more loose shape. `unknown-shape`: it may be, so the count is a minimum. A grouped chart's anchor is its group.
  */
 export function looseAsCounted(x: LeftOfAChart): LooseCount {
   const n = x.looseShapes ?? 0;
@@ -304,9 +291,8 @@ export function looseSaid(x: LeftOfAChart): string[] {
 }
 
 /**
- * What a run has to say about the shapes of the old chart that it did not take off the slide: an ungrouped chart
- * with no saved list of parts loses only its anchor, and Update never deletes a shape nobody listed, so the rest of
- * the old chart stays beside the new one.
+ * What a run says about the shapes of the old chart it did not take off the slide: Update never deletes a shape nobody listed, so an
+ * ungrouped chart with no saved list of parts loses only its anchor and the rest stays beside the new one.
  */
 export function shapesLeftSentences(next: LeftOfAChart, ofSeveralCharts = false, ofAPicture = false): string[] {
   return shapesLeft(next, ofSeveralCharts, looseAsCounted(next), ofAPicture);
@@ -318,8 +304,7 @@ export const oldMayStay = (x: LeftOfAChart): boolean => !!(x.oldNotRemoved || x.
 /** What a refused picture left: its rectangle on the slide (or no listing to say it did not), or only that the chart was drawn as shapes. */
 function pictureSentences(next: Partial<UpdateLeft>, ofSeveralCharts: boolean): string[] {
   const said: string[] = [];
-  // The picture PowerPoint refused left its rectangle behind (or no listing could say it did not).
-  // Of several charts these are several pictures, on several slides: "the picture" and "the slide" would name one.
+  // Of several charts these are several pictures on several slides: "the picture" and "the slide" would name one.
   if (next.pictureLeft)
     said.push(
       next.pictureLeft === 1
@@ -365,8 +350,8 @@ function shapesLeft(
   ofAPicture = false,
 ): string[] {
   const said: string[] = [];
-  // PowerPoint took the delete and the old chart is still there, under the new one. Nothing more is deleted.
-  // Named by a listing that is not proven whole (`oldUnconfirmed` too): a minimum, and nothing is said of the rest but that it is unconfirmed.
+  // PowerPoint took the delete and the old chart is still there, under the new one. Nothing more is deleted. With `oldUnconfirmed` too
+  // the count is a minimum, and nothing is said of the rest but that it is unconfirmed.
   if (next.oldNotRemoved && next.oldUnconfirmed)
     said.push(
       next.oldNotRemoved === 1
@@ -389,8 +374,8 @@ function shapesLeft(
     );
   // The estimate and the count of what was kept are one sentence: either way the old chart's shapes stayed.
   const left = (next.leftBehind ?? 0) + (next.leftKept ?? 0);
-  // On ONE chart a count AND "could not be counted" is one fact, not two: some are known to be there and there may be more.
-  // Said once. Over several charts (`shapesLeftIn`) they are about different charts and each stands.
+  // On ONE chart a count AND "could not be counted" is one fact (some are known to be there, and there may be more), said once. Over
+  // several charts (`shapesLeftIn`) they are about different charts and each stands.
   const more = !!next.leftBehindUnknown && !next.oldUnconfirmed && !ofSeveralCharts;
   if (left && more)
     said.push(
@@ -487,7 +472,7 @@ export function shapesLeftIn(targets: LeftOfAChart[]): string {
   // Each chart's loose shapes are counted by what ITS settings tag did, before the targets are added up: a minimum anywhere is a minimum.
   const looseOf = targets.map(looseAsCounted);
   const loose = { n: looseOf.reduce((sum, c) => sum + c.n, 0), atLeast: looseOf.some((c) => c.atLeast) };
-  // A chart that carries both a count and "could not be counted" says it once (see `shapesLeftSentences`), apart from the rest.
+  // A chart with both a count and "could not be counted" says it once (see `shapesLeftSentences`), apart from the rest.
   const counted = (x: (typeof targets)[number]) => (x.leftBehind ?? 0) + (x.leftKept ?? 0) > 0;
   const onOneChart = targets.filter((x) => x.leftBehindUnknown && !x.oldUnconfirmed && counted(x));
   // Said once for all of them, with the sum: the same sentence per chart would repeat itself.
@@ -501,14 +486,14 @@ export function shapesLeftIn(targets: LeftOfAChart[]): string {
   targets = targets.map((x) =>
     onOneChart.includes(x) ? { ...x, leftBehind: undefined, leftKept: undefined, leftBehindUnknown: undefined } : x,
   );
-  // Summed over the charts, field by field, over EVERY field of `UpdateLeft`: a count adds up, a flag is true if any chart has it.
+  // Summed field by field over EVERY field of `UpdateLeft`: a count adds up, a flag is true if any chart has it.
   const rest = shapesLeft(totalLeft(targets), targets.length > 1, loose);
   return [...merged, ...rest].join(" ");
 }
 
 /**
  * What the user can do when PowerPoint stopped answering: the host can lose changes it had already acknowledged, and a page that
- * crashed or hangs is mended by a refresh. Ends the note of every action that failed on a timeout, through `addStalledHelpOnce`.
+ * crashed or hangs is mended by a refresh.
  */
 export function hostStalledHelp(): string {
   return t(
@@ -536,8 +521,8 @@ const INSERT_SAYS_ITSELF = new Set<keyof UpdateLeft>([
 ]);
 
 /**
- * Every field of `UpdateLeft` that `x` carries and an Insert does not say itself: read as the whole record (`updateLeftOf`), so a
- * field added to the interface reaches the Insert's note and the batch's without either layer being edited.
+ * Every field of `UpdateLeft` that `x` carries and an Insert does not say itself. Read as the whole record, so a field added to the
+ * interface reaches the Insert's note and the batch's without either being edited.
  */
 export function insertRestOf(x: Partial<UpdateLeft> | undefined): Partial<UpdateLeft> {
   const rest: Record<string, unknown> = { ...updateLeftOf(x) };

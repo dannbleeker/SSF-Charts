@@ -81,7 +81,7 @@ describe("a Stop mid-redraw on a host that ignores delete()", () => {
   ] as const)
     it(`${what} says the old chart is as it was, and what of the half-drawn chart the host kept`, async () => {
       const { text, oldAnchor } = await stopMidRedraw(picture);
-      expect(oldAnchor.deleted, "the old chart is on the slide whole").toBeFalsy();
+      expect(oldAnchor.deleted, "the old chart's anchor shape is still on the slide").toBeFalsy();
       expect(text).toMatch(
         // CHANGED (patient delete reads, trace h2): the Stop ends the sweep's wait for a lagging listing, so the shapes the first read
         // still listed are "not confirmed removed" (may remain), not "could not be removed". Same shapes, weaker claim.

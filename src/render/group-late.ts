@@ -1,25 +1,21 @@
 /**
  * Group a chart AFTER its tags, in a context of its own, when the drawing context would not list its shapes.
  *
- * WHY. Real PowerPoint for the web, 2026-12-23: a chart redrawn right after its old one was deleted lists as EMPTY in the context
- * that deleted it for several seconds (four tries over 5.6 s), so `groupAndTagAll` gives grouping up ("no member handle this host
- * will accept") and leaves the chart loose, its config on the anchor and its other shapes on a parts list. The same slide, asked
- * 2 s later after the tags had landed, listed all 40 of the chart's shapes ("after its tags, the loose chart's slide lists").
- * So there is one more thing to try, once, and it costs a handful of syncs only where today's answer is a loose chart.
+ * WHY. Measured on PowerPoint for the web: a chart redrawn right after its old one was deleted lists as EMPTY in the deleting context
+ * for several seconds (over 5 s), so the ordinary grouping gives up and leaves the chart loose. The same slide, asked 2 s later in
+ * another context, lists all the chart's shapes. This is one more try, once, only where the answer would be a loose chart.
  *
  * WHAT IT DOES, in a NEW `PowerPoint.run`:
  *   1. lists the slide: every shape the chart drew must be on it, or nothing more is done;
  *   2. proves each shape is this draw's, BY ID AND DRAW NONCE and never by name: the anchor holds the nonce the config sync wrote
- *      (`CHART_DRAW_TAG`) and every part holds the owner `<anchorId>:<nonce>` (`CHART_OWNER_TAG`). A shape without that proof is
- *      not grouped, and a chart with one such shape is not grouped at all (a group a part short is the worst of both);
- *   3. groups them by ids resolved off a fresh slide handle in the grouping sync, as `groupChartShapes` does;
- *   4. writes the tags on the GROUP through `writeChartTags` (the writer the ordinary path uses), so the group is the anchor exactly
- *      as for any grouped chart: config, draw nonce, scene, origin, and no parts list;
+ *      (`CHART_DRAW_TAG`) and every part holds the owner `<anchorId>:<nonce>` (`CHART_OWNER_TAG`). A chart with one shape without that
+ *      proof is not grouped at all (a group a part short is the worst of both);
+ *   3. groups them by ids resolved off a fresh slide handle in the grouping sync;
+ *   4. writes the tags on the GROUP through `writeChartTags`, so the group is the anchor as for any grouped chart;
  *   5. only once the group's config is confirmed, takes the old tags off the anchor and the parts (best effort: a tag left behind
- *      inside the group is stale, not wrong). If the group's config did not land, the group is taken apart again and the chart is
- *      what it was.
+ *      inside the group is stale, not wrong). If the group's config did not land, the group is taken apart again.
  *
- * Every failure is today's answer: the chart stays loose and the notes say so. It never throws.
+ * Every failure leaves the chart loose, as it was. It never throws.
  */
 import { trace } from "../core/trace";
 import { ppRun } from "./host-run";
@@ -54,7 +50,7 @@ export interface LateChart {
   opts: InsertOptions;
 }
 
-/** What the tag writer says of the group it was handed: the ordinary writer, passed in so this module does not import its caller. */
+/** The ordinary tag writer, passed in so this module does not import its caller; says whether the group's config landed. */
 export type WriteGroupTags = (
   context: PowerPoint.RequestContext,
   group: PowerPoint.Shape,
@@ -69,7 +65,7 @@ export interface LateGrouped {
   nonce?: string;
 }
 
-/** The most charts one run groups late: each costs about six syncs, and a deck-wide run is not the case this is for. */
+/** The most charts one run groups late: each costs several syncs, and a deck-wide run is not the case this is for. */
 const MAX_LATE_CHARTS = 8;
 
 /** The tags the ordinary writer puts on a loose anchor, which a group does not carry on its members. */
@@ -190,7 +186,7 @@ async function groupOne(context: PowerPoint.RequestContext, chart: LateChart, wr
   try {
     await boundedSync(context, "grouping the chart late");
   } catch (err) {
-    // Not answered is not refused: the group may still form, round the anchor that holds the only config.
+    // Not answered is not refused: the group may still form.
     if (isTimeout(err)) return HELD;
     trace("group", "late grouping: the host refused the group", { index: chart.index, error: errorText(err) });
     return undefined;
@@ -239,7 +235,7 @@ async function groupHolding(
   return held === chart.nonce ? loadedValue(() => holding[0].id) : undefined;
 }
 
-/** A group holds the chart and its config did not land on it: the anchor inside still holds the config, and nothing tells the two apart. */
+/** A group may hold the chart without its config: the anchor inside still holds the config, so the chart's state is unsure. */
 const HELD = { held: true } as const;
 
 /** One chart whose grouping sync was not answered, in one fresh context: tagged through the group that landed, HELD, or undefined. */
@@ -257,8 +253,8 @@ async function adoptOne(context: PowerPoint.RequestContext, chart: LateChart, wr
 
 /**
  * A group that holds the whole chart is made its anchor: tagged like any group, the anchor's own tags dropped.
- * When its config did not land: a group THIS stage made is taken apart again (HELD when the host would not); a group found on the slide (a person's, or one a
- * sync made) is left as it is, nothing here made it, and is HELD.
+ * When its config did not land: a group THIS stage made is taken apart again (HELD when the host would not); a group found on the
+ * slide (a person's, or one a sync made) is left as it is, and is HELD.
  */
 async function tagTheGroup(
   context: PowerPoint.RequestContext,
@@ -296,8 +292,7 @@ async function tagTheGroup(
  * a chart can never end as two groups, and a group found here is never taken apart, whoever made it. Answers the charts that ended
  * grouped and tagged (`found`, by index) and the ones whose state is not known (`unsure`): a group holds the chart and its config
  * did not land on it, or the host did not answer a look (the first look that times out ends the asking, as a silent host would
- * otherwise cost one full deadline per chart, and the charts not asked are unsure). A look the host REFUSED does not stop the others.
- * Never throws.
+ * cost one full deadline per chart; the charts not asked are unsure). A look the host REFUSED does not stop the others. Never throws.
  */
 export async function adoptLateGroups(
   charts: LateChart[],

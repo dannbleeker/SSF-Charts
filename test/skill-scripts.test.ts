@@ -215,7 +215,7 @@ describe('render-pptx.mjs — render:"image" mode', () => {
     expect(slide3).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/);
   });
 
-  it("names the picture SSF Charts, like every other chart object", async () => {
+  it("names the picture PowerChart, like every other chart object", async () => {
     // Not cosmetic. Every repair path in src/render/ finds a chart by
     // `name === "PowerChart"` — retagSlideChart, rescueGroupAndTag,
     // slideHoldsOnlyChart — so a picture left with pptxgenjs's default
@@ -320,8 +320,12 @@ describe("render-pptx.mjs — exotic node kinds and error isolation", () => {
     // The exotic kinds land as native shapes (custGeom for the closed polygon /
     // sector arcs), not as pictures — the whole point of the renderer.
     expect(slides).toHaveLength(5);
-    const painted = slides.filter((s) => s.includes("custGeom") || s.includes("<p:sp>"));
-    expect(painted.length).toBeGreaterThanOrEqual(4);
+    const painted = slides.filter((s) => !s.includes("failed:") && (s.includes("custGeom") || s.includes("<p:sp>")));
+    expect(painted).toHaveLength(4);
+    expect(
+      slides.some((s) => s.includes("custGeom")),
+      "no custom geometry anywhere",
+    ).toBe(true);
     // The plain survivor after the error slide really rendered.
     expect(slides[4]).toContain("<p:sp>");
   });

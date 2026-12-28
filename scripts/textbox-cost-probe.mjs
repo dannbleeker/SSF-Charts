@@ -1,5 +1,5 @@
 /**
- * WHY DOES `table` NOT DRAW? A bench for BACKLOG item 24 — and a record of two
+ * WHY DOES `table` NOT DRAW? A bench (BACKLOG, "Drawing speed") — and a record of two
  * hypotheses it has already killed.
  *
  * `table` is the one Elements button that does not draw on PowerPoint on the

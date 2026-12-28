@@ -19,18 +19,10 @@ import {
 import { maxOf, pushAll } from "../agg";
 
 /**
- * One size for the whole strip, fitted to the distance between its ticks.
- *
- * Each label is centred on its tick and nothing measured it against the next
- * one, and this kind skips the decoration stage, so nothing de-collided them
- * either: the sample's numbers x1e6 at 480x300 put "200,000,000" and
- * "400,000,000" (50.5pt of ink) 46.6pt apart, and x1000 on a 320x200 chart ran
- * "200,000" into "400,000", on both flanks. Asked of the whole strip left to
- * right — the left flank's ticks mirrored outward, then the right's — so the
- * two zeroes either side of the gutter are a pair like any other, with the
- * 2pt of air the sideways value axis asks for. Shrunk together to the floor,
- * then dropped whole with the gridlines kept, as that axis does. At any size
- * where the labels already clear, this is `fs * 0.85` and nothing moves.
+ * One size for the whole strip, fitted to the distance between its ticks. This kind skips the decoration stage, so
+ * nothing else de-collides the labels. The strip is asked left to right (the left flank's ticks mirrored outward, then
+ * the right's), so the two zeroes either side of the gutter are a pair like any other, with the 2pt of air the
+ * sideways value axis asks for. Shrunk together to the floor, then dropped whole with the gridlines kept.
  */
 function tickStrip(
   ticks: number[],
@@ -108,13 +100,9 @@ function butterflyFrame(
   // category gutter, when the two together would leave the BARS nothing.
   const valueW0 = fs * 3.4;
   const gutterW0 = Math.min(cfg.width * 0.3, Math.max(0, maxOf(cfg.data.categories.map((c) => textWidth(c, fs)))) + 12);
-  // The chrome — a value strip on each flank and the category gutter down the
-  // middle — is priced in font sizes and label widths, so on a small frame it
-  // takes the chart: 84 of 120 points at a thumbnail, leaving both sets of bars
-  // 36 between them and the longest one 18pt. The bars are what a butterfly is
-  // read by, so the chrome is scaled to fit inside HALF the width, the same way
-  // the gantt scales its three text gutters into a budget. At any size where it
-  // already fits, the scale is 1 and nothing moves.
+  // The chrome (a value strip on each flank and the category gutter) is priced in font sizes and label widths, so on a
+  // small frame it takes the chart. The bars are what a butterfly is read by, so the chrome is scaled to fit inside
+  // HALF the width; where it already fits, the scale is 1.
   const chromeBudget = cfg.width * 0.5;
   const chrome = valueW0 * 2 + gutterW0;
   const chromeScale = chrome > chromeBudget ? chromeBudget / chrome : 1;
@@ -129,12 +117,8 @@ function butterflyFrame(
         name: `legend-${si}`,
       }))
     : [];
-  // Counted from `valueW` and drawn from `plot.x` below: the same place, to within
-  // the last bit of a float, because `fitPlot` only moves a plot it has to floor
-  // and the chrome budget above keeps the plot at least half the chart wide. Not
-  // unified into one variable on purpose — `plot.x` is `valueW + plot.w - plot.w`
-  // and differs from it in the last digit on 3,375 of 4,305 widths and fonts
-  // tried, which would move every stacked-flank legend by that much in the deck.
+  // Counted from `valueW` and drawn from `plot.x` below: the same place to within the last bit of a float. Deliberately
+  // not unified into one variable, which would move every stacked-flank legend by that last digit.
   const legendRows = legendRowCount(
     legendEntries.map((e) => e.label),
     fs,
@@ -143,28 +127,11 @@ function butterflyFrame(
   );
   const footH = footnoteH(cfg, style, decor);
   /**
-   * The stacked legend is drawn only if the frame can pay for ALL of its rows.
-   *
-   * Reserving them was never the gap — the rows counted and the rows drawn agree,
-   * to the row, in every cell the sweep flagged. What nothing asked is whether the
-   * reservation fits the frame. The band is priced in rows of `fs * 1.6`, so a
-   * narrow chart wraps three names onto three rows (48pt at the default font, 86
-   * at 18) and the title above it takes another 22 to 35: on an 80x60 chart that
-   * is 70pt of chrome for 60pt of chart, and the third row is drawn 8pt below the
-   * foot of it (57.6 at 18pt, 27.6 on a 120x90) — six of the 32 cells of the
-   * `butterfly.split` sweep, none of them at 480x300 or 960x540.
-   *
-   * A fit and a clamp, and the clamp wins: `fitPlot` floors the plot at
-   * `MIN_PLOT_SIDE` and grows it back UP from the bottom edge, so the plot rises
-   * through the legend that was reserved above it while the legend's rows keep
-   * walking down. Chrome that cannot be paid for is not drawn — the answer the
-   * tile map's glyph key, the scatter's group legend and the radar's key give. The
-   * test is the one the value axis below already makes (the plot it leaves must
-   * reach `MIN_PLOT_SIDE`), taken with the footnote subtracted as the plot itself
-   * subtracts it, so a legend that is kept is a legend whose every row is on the
-   * chart. A chart whose legend leaves a plot keeps it: over a grid of 11,020
-   * widths, heights, fonts and series counts, the cells whose legend or bars moved
-   * are exactly the ones that lost their legend.
+   * The stacked legend is drawn only if the frame can pay for ALL of its rows. A narrow chart wraps the names onto
+   * several rows of `fs * 1.6`, and `fitPlot` floors the plot at `MIN_PLOT_SIDE` and grows it back UP from the bottom
+   * edge, so the plot would rise through a legend whose rows keep walking down. Chrome that cannot be paid for is not
+   * drawn. The test is the value axis's below (the plot it leaves must reach `MIN_PLOT_SIDE`), with the footnote
+   * subtracted as the plot itself subtracts it.
    */
   const legendFits =
     stacked && decor.seriesLabels && cfg.height - titleH - fs * 1.6 * legendRows - 6 - footH >= MIN_PLOT_SIDE;
@@ -172,36 +139,19 @@ function butterflyFrame(
   // stacked one reserves the rows it will draw, or none when it draws no legend.
   const headerH = stacked ? (legendFits ? fs * 1.6 * Math.max(1, legendRows) : 0) : decor.seriesLabels ? fs * 1.6 : 0;
   /**
-   * A value axis reserves a strip at the bottom for tick labels on both flanks —
-   * and only when the frame can pay for it.
-   *
-   * `fitPlot` floors the plot's height and grows it back UP from the bottom edge
-   * it was given, so on a frame too short for its own chrome `plot.y + plot.h`
-   * runs past where this strip was meant to start, and the ticks were drawn
-   * BELOW the chart: y 68-83 on a 60pt-tall frame at an 18pt font, y 103-131 on
-   * a 90pt one at 32pt. Off the chart is off the slide's chart and onto whatever
-   * sits under it, since neither PowerPoint renderer clips.
-   *
-   * Dropped rather than squeezed, which is the answer every other reservation in
-   * this engine gives when it cannot be met. The draw below reads THIS value
-   * rather than `decor.valueAxis`, so the strip that is reserved and the strip
-   * that is drawn cannot come apart.
+   * A value axis reserves a strip at the bottom for tick labels on both flanks, only when the frame can pay for it:
+   * `fitPlot` grows a floored plot back UP from the bottom edge, so on a frame too short for its chrome the ticks
+   * would be drawn BELOW the chart. Dropped rather than squeezed. The draw reads THIS value, not `decor.valueAxis`, so
+   * the strip reserved and the strip drawn cannot come apart.
    */
   const axisH = decor.valueAxis && cfg.height - titleH - headerH - 6 - fs * 1.5 >= MIN_PLOT_SIDE ? fs * 1.5 : 0;
   const plot = fitPlot(cfg, {
     x: valueW,
     y: titleH + headerH + 2,
     w: Math.max(0, cfg.width - valueW * 2),
-    // Floor at 0 for the same reason halfW is floored below: a chart too short
-    // for its title/header/axis chrome would otherwise give every bar rect a
-    // NEGATIVE height, which SVG drops and PowerPoint clamps to a sliver.
-    //
-    // AND THE FOOTNOTE IS CHROME TOO, which this was the one cartesian kind not
-    // to say. `footnoteNode` is added centrally, so a butterfly with a footnote
-    // drew one and reserved nothing for it: the bottom rows' names and values
-    // were laid over the source line. 22 pairs in the variant sweep, all of them
-    // this kind. Every sibling that builds its own plot — the funnel, the
-    // waffle, the treemap, the gantt — already subtracts it here.
+    // Floored at 0, so a chart too short for its chrome does not give every bar rect a NEGATIVE height (SVG drops it,
+    // PowerPoint clamps it to a sliver). The footnote is chrome too: `footnoteNode` is added centrally and reserves
+    // nothing, so it is subtracted here.
     h: Math.max(0, cfg.height - titleH - headerH - 6 - axisH - footH),
   });
   // Floor at 0: a very narrow frame can drive plot.w below the gutter, which
@@ -230,26 +180,12 @@ function headerNodes(
       [right, rightEdge, plot.x + plot.w],
     ] as const
   ).forEach(([entry, x0, x1], i) => {
-    // Fitted to the HALF it names. The box is `x1 - x0` and the name was drawn
-    // at the chart font whatever that came to — so on a 60pt-wide butterfly
-    // each half is about twenty points and the two series names met in the
-    // middle. Shrunk to the room, floored at 5 the way this file's category
-    // gutter already is, and dropped below that rather than drawn across the
-    // other series' header.
-    //
-    // The HALF was only one axis of it. The band is `fs * 1.6` whatever the
-    // frame is, so a title and a header together outgrew a 60pt-tall chart at
-    // 24pt and the two names were drawn 41pt below its foot — centred in a box
-    // that starts inside the chart and ends outside it. Fitted to the band the
-    // frame actually leaves as well, and dropped when that band cannot carry a
-    // readable name: the same shrink-then-drop the heatmap's column headers
-    // and the tilemap's legend take.
+    // Fitted to the HALF it names: shrunk to the room, floored at 5 like the category gutter, and dropped below that
+    // rather than drawn across the other series' header. Also fitted to the band the frame actually leaves (the band is
+    // `fs * 1.6` whatever the frame is), and dropped when that cannot carry a readable name.
     const half = Math.max(0, x1 - x0);
     const name = entry?.s.name ?? "";
-    // AND THE FOOTNOTE, for the same reason the plot subtracts it: this band is
-    // what is left of the chart above the bars, and a footnote is drawn at the
-    // foot whether or not anything reserved room for it. On an 80x60 butterfly
-    // at 18pt the two names and the source line were laid over each other.
+    // The footnote is subtracted as the plot subtracts it: it is drawn at the foot whether or not room was reserved.
     const band = Math.max(0, Math.min(headerH, cfg.height - titleH - footnoteH(cfg, style, decor)));
     let hf = bandFontSize(fs, band, 1.6);
     if (!hf) return;
@@ -302,20 +238,9 @@ function gridlineNodes(
 }
 
 /**
- * The size of the category names: one for every row, fitted to the gutter AND to
- * the row they name.
- *
- * The gutter holds the category names, and it may have been scaled down above to
- * keep the bars a chart — so the names have to come with it or they spill onto
- * the bars they are naming (they are CENTRED in the gutter, so a name wider than
- * it overhangs both flanks). Shrunk together so every row reads at one size,
- * then clipped; at any size where the names already fit, this is `fs` and
- * nothing moves.
- *
- * A category name is bounded by BOTH the gutter it is centred in and the row it
- * names: the gutter is the width, `rowFs` the height. Fitting only the width left
- * the names overlapping each other vertically at a big font, which is the same
- * defect as the value labels beside them and wants the same bound.
+ * The size of the category names: one for every row, bounded by BOTH the gutter they are centred in (the width, which
+ * may have been scaled down above, so a wider name would overhang both flanks) and the row they name (`rowFs`, the
+ * height). Shrunk together so every row reads at one size, then clipped; where the names already fit, this is `fs`.
  */
 function categoryFontSize(categories: string[], fs: number, gutterW: number, rowFs: number): number {
   let f = fs;
@@ -432,9 +357,8 @@ function valueTickNodes(
 }
 
 /**
- * Butterfly (tornado) chart: think-cell models this as two bar charts placed
- * back-to-back, one rotated 180°, sharing the same scale. Uses the first two
- * series; category labels sit in the center gutter.
+ * Butterfly (tornado) chart: two bar charts back-to-back sharing one scale, the left rotated 180°. Uses the first two
+ * series (or `butterfly.split` stacks); category labels sit in the centre gutter.
  */
 export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
@@ -446,22 +370,16 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
 
   const all = data.series.flatMap((s) => s.values.filter((v): v is number => v != null)).map((v) => Math.abs(v));
   const sums = data.categories.flatMap((_, c) => [stackSum(left, c), stackSum(right, c)]);
-  // Floored at 0, not 1. `niceTicks(0, 0)` already answers [0, 1], so an all-zero
-  // chart has its guard; a floor of 1 on top forced every chart whose data is
-  // BELOW 1 onto a 0..1 axis. Shares and rates typed as 0.08 drew their longest
-  // bar at 22pt where the same numbers as 8 drew 149 — the unit set the picture.
+  // Floored at 0, not 1: `niceTicks(0, 0)` already guards an all-zero chart, and a floor of 1 would force every chart
+  // with data below 1 onto a 0..1 axis.
   const ticks = niceTicks(0, Math.max(0, maxOf(sums)), 4, tickStepFloor(cfg.numberFormat));
   const max = ticks[ticks.length - 1];
   const fmt = resolveFormat(all, cfg.numberFormat);
   const qOf = (v: number) => (Math.abs(v) / max) * halfW;
 
   const slotH = plot.h / Math.max(1, n);
-  // A value label is centred on its row in a box `fs * 1.5` tall, so once the
-  // font outgrows the row pitch the labels overlap each OTHER and the last one
-  // leaves the plot — 10.7pt past a 200x150 frame at a 32pt font, and colliding
-  // at any frame size once the font is big enough for the row count. Bound by
-  // the row it labels, which is the same thing that stops both. Last resort: at
-  // any font that already fits its row this is `fs` and nothing moves.
+  // A value label is centred on its row in a box `fs * 1.5` tall, so the font is bound by the row it labels, or the
+  // labels overlap each other and the last leaves the plot. Where the font fits its row this is `fs`.
   const rowFs = bandFontSize(fs, slotH, 1.5);
   const barH = slotH * (2 / 3);
 
@@ -471,9 +389,8 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
   if (!stacked) {
     if (decor.seriesLabels) pushAll(nodes, headerNodes(cfg, style, decor, frame, left[0], right[0]));
   } else if (legendFits) {
-    // Stacked flanks: one legend of all series across the top, via the shared
-    // wrapping row — the forked single-row walk marched chips off the canvas.
-    // Gated by the predicate that reserved its rows (see `legendFits`).
+    // Stacked flanks: one legend of all series across the top via the shared wrapping row, gated by the predicate that
+    // reserved its rows (`legendFits`).
     pushAll(nodes, legendRow(cfg, style, plot.x, titleH, { maxX: cfg.width - 4, entries: legendEntries }));
   }
   if (decor.gridlines) pushAll(nodes, gridlineNodes(style, frame, ticks, qOf));

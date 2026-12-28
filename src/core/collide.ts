@@ -1,15 +1,13 @@
 import type { SceneNode, TextNode } from "./scene";
-import { textWidth } from "./scene";
+import { extraLinesHeight, lineCount, textWidth } from "./scene";
 import { maxOf, minOf } from "./agg";
 import { BoxHash, gridCellFor, gridCellRobust } from "./grid";
 import { MIN_LABEL_FS } from "./layout/frame";
 
 /**
- * Global label de-collision pass (a lightweight take on think-cell's
- * guaranteed non-overlapping labels): after layout + decorations, outside
- * labels (totals, difference/value-line labels, series labels) are
- * nudged upward (a point's number, or a difference caption, also downward) until they clear every other label's tight box.
- * Inside-segment and axis labels stay fixed — they own their space.
+ * Global label de-collision pass: after layout + decorations, outside labels (totals, difference/value-line labels, series
+ * labels) are nudged upward (a point's number, or a difference caption, also downward) until they clear every other label's
+ * tight box. Inside-segment and axis labels stay fixed: they own their space.
  */
 
 export interface Box {
@@ -23,42 +21,24 @@ export interface Box {
 const MOVABLE = [
   /^total-/,
   /^value-line-label/,
-  // The column series' names and the combo LINE's name share one gutter, so
-  // they share one rank. Separate tiers put the line's name in the later one,
-  // where it settled against names already fixed and could only move UP —
-  // so on a 160x120 combo at the default font it climbed from 58.5 to 31.0,
-  // past "Services" at 48.6, and the gutter read Margin % / Services / Product
-  // top to bottom against lines running the other way. A label that names
-  // someone else's line is the failure the settle order below exists to
-  // prevent, and it is prevented WITHIN a rank only: same rank, sorted
-  // bottom-up, each nudge moves a label away from the one beneath it, so two of
-  // them can never cross.
+  // The column series' names and the combo LINE's name share one gutter, so they share one rank. In separate tiers the line's
+  // name settles against names already fixed, can only move UP, and climbs past the others, so the gutter reads in the wrong
+  // order. The order holds WITHIN a rank only: same rank, sorted bottom-up, each nudge moves a label away from the one beneath
+  // it, so two of them can never cross.
   /^(?:combo-)?series-label-/,
   /^diff-label$/,
-  // The combo line's point labels, LAST so they are the ones that move: the
-  // column's value label is anchored to the bar it sits on, where the line's
-  // label is a floater above a point. They were absent, so on an ordinary
-  // 480x300 combo at the default font a line label and a column label were drawn
-  // through each other — this pass exists for exactly that and was simply never
-  // told about them.
+  // The combo line's point labels, LAST so they are the ones that move: the column's value label is anchored to the bar it
+  // sits on, where the line's label is a floater above a point.
   /^combo-label-/,
 ];
 
 /**
  * Labels that may be flipped BELOW their mark when there is no room above.
  *
- * The nudge only goes up, for a good reason — of two labels naming different
- * things, pushing one down crosses the one beneath it and they end up naming
- * each other's marks. That reason does not apply to a label anchored to a
- * single POINT: below its point is as true as above it, which is where
- * think-cell puts one when the room above is spent.
- *
- * Without the flip these labels had nowhere to go. On a 480x300 combo at a 26pt
- * font a line's point label sat on the column total beneath it, was nudged 143
- * points up over ten tries, and came to rest inside the TITLE — every nudge
- * legal, the budget exhausted, and the collision merely relocated onto a worse
- * partner. Restricted to this list rather than opened to every movable label,
- * because a series label really can be reordered by moving down.
+ * The nudge only goes up because, of two labels naming different things, pushing one down crosses the one beneath it and
+ * they end up naming each other's marks. That does not apply to a label anchored to a single POINT: below its point is as
+ * true as above it. Restricted to this list rather than opened to every movable label, because a series label really can be
+ * reordered by moving down.
  */
 const FLIPPABLE = [/^combo-label-/];
 
@@ -70,10 +50,8 @@ const FLIPPABLE = [/^combo-label-/];
 const MAX_ANCHORED_TRAVEL = 2;
 
 /**
- * The farthest `resolveLabelCollisions` carries a label that is not anchored to
- * a single mark: ten upward steps of 0.55 em, in multiples of its own size. A
- * series name is free to travel this far, so a placer that is meant to do at
- * least as well as the pass it replaces for them must be allowed the same.
+ * The farthest `resolveLabelCollisions` carries a label that is not anchored to a single mark: ten upward steps of 0.55 em,
+ * in multiples of its own size. A placer meant to do at least as well for series names must be allowed the same.
  */
 export const MAX_NUDGE_TRAVEL = 5.5;
 
@@ -84,19 +62,12 @@ export const MAX_NUDGE_TRAVEL = 5.5;
 const POINT_LABEL = /^combo-label-/;
 
 /**
- * Labels that may step DOWN when the climb is blocked or spent, though they are
- * not anchored to a single point: the difference caption.
+ * Labels that may step DOWN when the climb is blocked or spent, though they are not anchored to a single point: the
+ * difference caption. It reads to the right of an arrow and says the same from a little lower, so `MAX_LOWER` font sizes of
+ * travel is nothing the arrow cannot carry. It needs this where the arrow is not drawn at all (a mekko, a 100% stack: no value
+ * axis) and the caption stands on the plot ceiling, in the row of the column totals, with the top of the canvas over its head.
  *
- * It reads to the right of an arrow and says the same from a little lower, so
- * `MAX_LOWER` font sizes of travel is nothing the arrow cannot carry. It needs
- * this where the arrow is not drawn at all (a mekko, a 100% stack: every column
- * shares the plot ceiling, so there is no value axis to measure against) and the
- * caption stands on the plot ceiling, in the row of the column totals, with the
- * top of the canvas over its head. Seven mekko columns at 480x300 laid "+100%"
- * on the fourth column's total (40.6 pt2), and no upward nudge could clear it.
- *
- * Not FLIPPABLE: that list also caps the CLIMB at two font sizes, and this
- * caption has always been free to climb the full 5.5.
+ * Not FLIPPABLE: that list also caps the CLIMB at two font sizes, and this caption is free to climb the full 5.5.
  */
 const LOWERABLE = [/^diff-label$/];
 
@@ -111,10 +82,10 @@ const movableRank = (name: string | undefined): number => {
   return MOVABLE.findIndex((re) => re.test(name));
 };
 
-/** Actual painted extent of a text node, given its alignment. */
+/** Actual painted extent of a text node, given its alignment: every line it draws, also past its box, as the renderers draw it. */
 export function tightBox(n: TextNode): Box {
   const w = Math.min(n.w, textWidth(n.text, n.fontSize, n.bold));
-  const h = Math.min(n.h, n.fontSize * 1.25);
+  const h = Math.min(n.h, n.fontSize * 1.25) + extraLinesHeight(lineCount(n.text), n.fontSize);
   const x = n.align === "left" ? n.x : n.align === "right" ? n.x + n.w - w : n.x + (n.w - w) / 2;
   const y = n.valign === "top" ? n.y : n.valign === "bottom" ? n.y + n.h - h : n.y + (n.h - h) / 2;
   return { x, y, w, h };
@@ -145,24 +116,14 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
     if (rank >= 0) movable.push({ node: t, rank });
     else fixed.push(tightBox(t));
   }
-  // Lower rank settles first and becomes an obstacle for the rest; within a
-  // rank, the LOWEST label settles first.
-  //
-  // The order within a rank used to be the order the layout emitted, and the
-  // nudge only ever goes up — so of two overlapping labels the one that
-  // happened to come first stayed put and the other was pushed past it. On a
-  // chart dense enough that its series labels cannot all fit at their minimum
-  // gap, that reordered them: every label still on the canvas, each naming the
-  // wrong line. Settling bottom-up makes the nudge move a label AWAY from the
-  // one below it, which can never cross.
+  // Lower rank settles first and becomes an obstacle for the rest; within a rank, the LOWEST label settles first. The nudge
+  // only goes up, so settling bottom-up moves a label AWAY from the one below it, which can never cross; in layout order the
+  // series labels of a dense chart ended up reordered, each naming the wrong line.
   movable.sort((a, b) => a.rank - b.rank || b.node.y - a.node.y);
 
-  // Spatial hash over the settled boxes so each movable label tests only its
-  // neighbourhood, not the whole settled set on every one of its ≤10 nudges. The
-  // exact `overlaps` test still decides, so the nudged positions are identical.
-  //
-  // The cells that answer overlap tests are sized by a typical box, so one wide title does not make every label
-  // share a bucket with it; `climbIntoGap` looks at the cells of the widest box (`nearby`), as it always has.
+  // Spatial hash over the settled boxes so each movable label tests only its neighbourhood; the exact `overlaps` test still
+  // decides. The cells are sized by a typical box so one wide title does not share a bucket with every label;
+  // `climbIntoGap` looks at the cells of the widest box (`nearby`).
   const boxes = [...fixed, ...movable.map((m) => tightBox(m.node))];
   const settled = new BoxHash<Box>(gridCellRobust(boxes), gridCellFor(boxes));
   for (const b of fixed) settled.insert(b, b);
@@ -171,21 +132,12 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
     let box = tightBox(node);
     let tries = 0;
     let clear = !settled.some(box, (s) => overlaps(box, s));
-    // How far a label anchored to a SINGLE MARK may travel before it stops being
-    // that mark's label. The budget below is ten steps of 0.55 em, so without a
-    // bound a combo point label could climb 5.5 times its own font size: measured
-    // over 25 kinds x 8 frames x 7 fonts, 68 of them moved and the worst went
-    // 123pt — five em — ending as a number floating in the title band with
-    // nothing under it, while every other family stayed within 1.7em. A label
-    // that far from its point is not labelling it, and the reader has no way to
-    // tell which point it came from.
-    //
-    // Restored rather than left where the climb ran out, which is what the flip
-    // below already does and for the same reason: a label that moved and did not
-    // clear collides somewhere its author did not choose.
-    //
-    // Only the anchored ones (`FLIPPABLE`, a combo's point labels). A series label names a LINE and reads correctly anywhere along
-    // it, and a total names the column beneath it however high it sits.
+    // How far a label anchored to a SINGLE MARK may travel before it stops being that mark's label. The budget below is ten
+    // steps of 0.55 em, which would let a combo point label climb 5.5 times its font size, into the title band, where the
+    // reader cannot tell which point it came from. Restored rather than left where the climb ran out, as the flip below is: a
+    // label that moved and did not clear collides somewhere its author did not choose. Only the anchored ones (`FLIPPABLE`);
+    // a series label names a LINE and reads correctly anywhere along it, and a total names the column beneath it however high
+    // it sits.
     const cap = canFlip(node.name) ? node.fontSize * MAX_ANCHORED_TRAVEL : Infinity;
     while (!clear && tries < 10) {
       if (startY - node.y + node.fontSize * 0.55 > cap) {
@@ -197,10 +149,8 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
       box = tightBox(node);
       tries++;
       if (box.y < 0) {
-        // Nudging would push the label off the top of the canvas (y=0 for every
-        // chart). An overlapping label still reads; an off-canvas one is lost — so
-        // give up and restore. Without this, a column total sharing the totals row
-        // with the fixed grand-total label was nudged clean off the top.
+        // Nudging would push the label off the top of the canvas (y=0 for every chart). An overlapping label still reads; an
+        // off-canvas one is lost, so give up and restore.
         node.y = startY;
         box = tightBox(node);
         break;
@@ -215,34 +165,20 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
         clear = true;
       } else node.y = climbed;
     }
-    // Up was blocked or spent, so try BELOW the mark — from the label's own
-    // starting point, never from wherever the failed climb left it. Only for a
-    // label anchored to a single point (see FLIPPABLE), and only while the
-    // canvas height is known: without it there is no bottom edge to refuse at,
-    // and this would push labels off the foot of the chart the way the guard
-    // above stops it pushing them off the head.
+    // Up was blocked or spent, so try BELOW the mark, from the label's own starting point, never from wherever the failed climb
+    // left it. Only for a label anchored to a single point (see FLIPPABLE) or LOWERABLE, and only while the canvas height is
+    // known: without it there is no bottom edge to refuse at.
     if (!clear && canvasH != null && (canFlip(node.name) || canLower(node.name))) {
       node.y = startY;
       /**
-       * HOW FAR BELOW ITS MARK A POINT LABEL MAY LAND, which the climb above has a
-       * cap for and this loop had none.
+       * HOW FAR BELOW ITS MARK A POINT LABEL MAY LAND, which the climb above caps and this loop would otherwise not: another
+       * label flipping into the space beneath the marker first can leave the only clear spot past it, inside the column
+       * beneath.
        *
-       * Ten steps of 0.55 em is 5.5 em, and the first text-clear spot was taken
-       * wherever it fell. A combo's "66" went from y 103 to 158 — 3.8 em under
-       * its own marker, inside the column beneath it and under that column's "68"
-       * — because another label had flipped into the space beneath the marker
-       * first and the only clear spot left was past it. That is the failure the
-       * cap exists to prevent ("a label that far from its point is not labelling
-       * it"), reached by the other direction. About 1% of random default-font
-       * combos end with a point label two em or more under its marker.
-       *
-       * Measured from the MARK, not from where the label started: the label
-       * starts above its marker, so getting just under it already costs 1.7-2.2
-       * em, and the climb's own bound (travel from the start) would refuse the
-       * ordinary flip. The mark is read off the label's own box — `valign` says
-       * which edge faces it (a point label hangs above its marker, so its bottom).
-       * Refused, the label stays home like every other label that found no place,
-       * and `unplaceableComboLabels` decides whether it survives.
+       * Measured from the MARK, not from where the label started: the label starts above its marker, so getting just under it
+       * already costs 1.7-2.2 em, and the climb's own bound would refuse the ordinary flip. The mark is read off the label's
+       * own box (`valign` says which edge faces it: a point label hangs above its marker, so its bottom). Refused, the label
+       * stays home and `unplaceableComboLabels` decides whether it survives.
        */
       const home = tightBox(node);
       const markY = node.valign === "bottom" ? home.y + home.h : node.valign === "top" ? home.y : home.y + home.h / 2;
@@ -267,10 +203,9 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
           }
         }
       }
-      // Neither direction cleared: leave it where the layout put it. A label
-      // moved and still colliding is strictly worse than one that never moved —
-      // it collides somewhere its author did not choose. A point's number that found a
-      // place only on its own mark is drawn a little smaller at home, or else takes it.
+      // Neither direction cleared: leave it where the layout put it, since a label moved and still colliding collides somewhere
+      // its author did not choose. A point's number that found a place only on its own mark is drawn a little smaller at home,
+      // or else takes it.
       if (!clear) {
         node.y = startY;
         if (onMark !== undefined && !smallerAtHome(node, settled)) node.y = onMark;
@@ -282,34 +217,22 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
 }
 
 /**
- * WHAT A SLOT KEEPS OFF EVERY OBSTACLE, and it is not for looks. `overlaps`
- * above is a strict inequality over floats, and two boxes that touch exactly —
- * which is what "the nearest free centre" is, by construction — come out of the
- * sums a hair either side of equal. `resolveLabelCollisions` then sees an
- * overlap, nudges the label it settles second, and the slot is gone.
- *
- * Measured on the names `seriesLabelNodes` shrinks to fit, whose pitch is
- * EXACTLY their tight height (`step / 1.25` at a 1.25 box): seven touching names
- * on a 120x90 dual-axis combo each climbed a step or two through that pass, and
- * the top one onto a line name placed in the clear air above them.
+ * WHAT A SLOT KEEPS OFF EVERY OBSTACLE, and it is not for looks: `overlaps` is a strict inequality over floats, and two boxes
+ * that touch exactly (which is what "the nearest free centre" is) come out of the sums a hair either side of equal. Then
+ * `resolveLabelCollisions` sees an overlap, nudges the label it settles second, and the slot is gone. It bites on the names
+ * `seriesLabelNodes` shrinks to fit, whose pitch is EXACTLY their tight height.
  */
 const AIR = 0.05;
 
 /**
- * The vertical centre NEAREST `want` at which a label `h` tall, painting across
- * `x0..x1`, keeps clear of `obstacles` — or null when no centre within
- * `maxTravel` of it does.
+ * The vertical centre NEAREST `want` at which a label `h` tall, painting across `x0..x1`, keeps clear of `obstacles`, or null
+ * when no centre within `maxTravel` of it does.
  *
- * ONE DIMENSION ON PURPOSE. A name in the right-hand gutter may move up or down
- * its strip and nowhere else: sideways is the plot on one side and the canvas
- * edge on the other, and a name that left its column would stop reading as part
- * of the strip. So the question is only which stretches of y an obstacle shuts
- * the label out of, and every answer is either `want` itself or one of those
- * stretches' two ends — just above an obstacle or just below it.
+ * ONE DIMENSION ON PURPOSE: a name in the right-hand gutter moves up or down its strip and nowhere else, since sideways is the
+ * plot on one side and the canvas edge on the other. So the question is which stretches of y an obstacle shuts the label out
+ * of, and every answer is `want` itself or one of those stretches' ends.
  *
- * `lo` and `hi` bound the label's own painted extent (the title's ink above,
- * the canvas below), not its centre, so a caller passes the same limits it
- * would give a box.
+ * `lo` and `hi` bound the label's own painted extent (the title's ink above, the canvas below), not its centre.
  */
 export function nearestClearCentre(
   want: number,
@@ -325,9 +248,7 @@ export function nearestClearCentre(
   const a = lo + half;
   const b = hi - half;
   if (b < a) return null;
-  // A centre c is shut out by an obstacle in this column when it lies strictly
-  // inside (top - half - AIR, bottom + half + AIR): the label's box would then
-  // cross it or come within AIR of it.
+  // A centre c is shut out by an obstacle in this column when it lies strictly inside (top - half - AIR, bottom + half + AIR).
   const shut = obstacles
     .filter((o) => o.x < x1 && o.x + o.w > x0)
     .map((o): [number, number] => [o.y - half - AIR, o.y + o.h + half + AIR]);
@@ -399,33 +320,15 @@ function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): v
 }
 
 /**
- * A combo chart's two families of value labels — the column totals and the
- * line's point labels — can both want the same band on a short frame, and on a
- * short frame neither can move.
+ * A combo chart's column totals and the line's point labels can both want the same band on a short frame, where neither can
+ * move: the point label's flip below its point is off the bottom and refused, and shrinking does not help when the column
+ * total and the line value coincide (a property of the DATA). So one of them goes, and `decor.tightLabelPriority` says which.
+ * This runs AFTER de-collision on purpose: only labels still colliding once every legal move has been tried are dropped.
  *
- * `resolveLabelCollisions` above resolves every one of these if the canvas is
- * unbounded: the point label is FLIPPABLE, so it goes below its point, landing
- * at y 57-75 on a 60pt-tall chart. That destination is off the bottom, so the
- * flip is correctly refused and the label stays where the layout put it —
- * drawn through the total. Shrinking does not help either, because the two are
- * centred at the same y whenever the column total and the line value coincide,
- * which is a property of the DATA.
- *
- * So one of them has to go, and `decor.tightLabelPriority` says which. This runs
- * AFTER de-collision on purpose: only labels that are still colliding once every
- * legal move has been tried are dropped, so a roomy chart keeps both and so does
- * a short chart whose data happens to separate them.
- *
- * Returns the nodes to drop rather than mutating, so the caller owns the scene
- * array and this stays a pure decision — the same split as `positionalSweepPlan`
- * and `chooseGroupMembers`.
+ * Returns the nodes to drop rather than mutating, so the caller owns the scene array.
  */
 export function unplaceableComboLabels(nodes: SceneNode[], priority: "columns" | "line" = "columns"): Set<SceneNode> {
-  // `!!n.text`, never `n.text.trim()`: `text` is `string` in the types and a
-  // number in a config someone pasted, so calling a string method on it throws.
-  // `resolveLabelCollisions` above tests truthiness for the same reason and
-  // `textWidth` coerces with `String(text ?? "")`. The hostile-input sweep
-  // caught this within one run of adding it.
+  // `!!n.text`, never `n.text.trim()`: `text` is a number in a config someone pasted.
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
   const totals = texts.filter((t) => /^total-/.test(t.name ?? ""));
   const points = texts.filter((t) => /^combo-label-/.test(t.name ?? ""));
@@ -433,32 +336,20 @@ export function unplaceableComboLabels(nodes: SceneNode[], priority: "columns" |
   dropPointLabelsOnEachOther(points, drop);
   // The loser is dropped, the winner is left exactly as de-collision settled it.
   const [losers, keepers] = priority === "line" ? [totals, points] : [points, totals];
-  // Only "is there anything to drop". This used to also require the KEEPER
-  // family to exist, which is why a HORIZONTAL combo — which draws no column
-  // totals at all — got no drop pass whatever it collided with, and its point
-  // labels sat on the line's own name with nothing able to separate them.
+  // Only "is there anything to drop": a HORIZONTAL combo draws no column totals and still needs a drop pass.
   if (!losers.length) return drop;
-  // The keeper family, plus every label that will not move for anyone: the
-  // title, the category names, the segment labels. A point label capped to two
-  // em of travel can no longer climb out from under those, and one left sitting
-  // on a category name is as unreadable as one sitting on a total. Movable
-  // labels are deliberately not in this list — they may still settle elsewhere,
-  // and dropping a label because of something that has not stopped moving is
-  // how a pass like this starts eating its own output.
+  // The keeper family, plus every label that will not move for anyone: the title, the category names, the segment labels. A
+  // point label capped in travel cannot climb out from under those. Movable labels are deliberately not in this list: dropping
+  // a label because of something that has not stopped moving eats the pass's own output.
   const others = [
     ...keepers,
     ...texts.filter((t) => movableRank(t.name) < 0),
-    // The line's own NAME, which settles a rank ahead of these labels and so is
-    // fixed by the time they are placed — movable in principle, immovable in
-    // practice for them. Sideways it sits at the line's last point, in the same
-    // few points of canvas the last point labels want, and one label naming the
-    // series is worth more than one more number on a chart that already carries
-    // its column totals.
+    // The line's own NAME settles a rank ahead of these labels, so it is fixed by the time they are placed. Sideways it sits at
+    // the line's last point, in the same few points the last point labels want, and one label naming the series is worth more
+    // than one more number.
     ...texts.filter((t) => /^combo-series-label-/.test(t.name ?? "")),
   ];
-  // Measured once, not once per loser: `tightBox` measures the text, nothing
-  // moves in this loop, and on a wide combo whose point labels all survive the
-  // repeated measuring was most of the build (200 categories: 60ms, 15ms after).
+  // Measured once, not once per loser: nothing moves in this loop, and repeated measuring was most of the build on a wide combo.
   const otherBoxes = others.map(tightBox);
   for (const l of losers) {
     const lb = tightBox(l);
@@ -468,36 +359,18 @@ export function unplaceableComboLabels(nodes: SceneNode[], priority: "columns" |
 }
 
 /**
- * Axis tick numbers a point label has been drawn over. The tick numbers go.
+ * Axis tick numbers a point label has been drawn over: the tick numbers go.
  *
- * SCATTER AND BUBBLE ONLY, by the names involved. The placer that positions
- * point labels is given a band a line and a half TALLER than the plot, and that
- * extra strip is where the x tick numbers live. That was decided and measured:
- * confining the band to the plot takes the overlapping-text count for these two
- * kinds from 889 to 599 and drops 56 of 301 point labels on a chart as
- * comfortable as 480x300. The verdict was that a point's label is DATA and a
- * tick number is chrome, so the chrome yields.
+ * SCATTER AND BUBBLE ONLY, by the names involved: the point-label placer is given a band a line and a half TALLER than the
+ * plot, and that extra strip is where the x tick numbers live. A point's label is DATA and a tick number is chrome, so the
+ * chrome yields (drawing both leaves two unreadable numbers where one readable one was wanted).
  *
- * IT DID NOT ACTUALLY YIELD. Both were drawn, on top of each other — the one
- * overlap the frame gate allows by name, and 140 pairs across the sweep. A
- * number printed through another number is not chrome giving way; it is two
- * unreadable numbers where the decision called for one readable one. This is the
- * pass that carries out the verdict already reached.
- *
- * The tick numbers are dropped, never moved. Moving one puts it beside the wrong
- * gridline, which on an axis is the same class of lie a pie label beside the
- * wrong wedge would be.
- *
- * NOT bounded by "keep at least N ticks". A bound like that would have to keep a
- * number the reader cannot see, which is the state this pass exists to end — and
- * the gridlines stay whatever happens, so the axis keeps its structure. Where
- * every tick on an axis is covered, the chart was already telling the reader
- * nothing on that axis, and now it says so honestly.
+ * The tick numbers are dropped, never moved: a tick moved lands beside the wrong gridline. Not bounded by "keep at least N
+ * ticks", which would keep a number the reader cannot see; the gridlines stay either way, so the axis keeps its structure.
  */
 export function tickLabelsUnderPointLabels(nodes: SceneNode[]): Set<SceneNode> {
   const drop = new Set<SceneNode>();
-  // `!!n.text` rather than `.trim()`, for the reason above: `text` is typed as a
-  // string and arrives as a number from a pasted config.
+  // `!!n.text`, as above.
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
   const points = texts.filter((t) => /^label-\d+$/.test(t.name ?? ""));
   if (!points.length) return drop;
@@ -519,36 +392,34 @@ export const SPACE = 0.4;
 /**
  * The grand total, stepped sideways off a label it still sits on.
  *
- * It is a FIXED anchor above, so the movable column totals nudge around it —
- * but the last column's total is a movable label that cannot move: on a chart
- * whose last column is also the tallest, that total sits in the row at the very
- * top of the canvas, the grand total hangs in the same row at the right edge,
- * and nudging the total up leaves the canvas (12 columns at 480x300: "98" under
- * "675", 12.6 pt2 shared). The other way out is the grand total: it is one
- * number for the whole chart and reads from anywhere along that row, where a
- * column's total names the column beneath it.
- *
- * So, after the pass above has settled everything else, a grand total that is
- * still covering text moves left to the nearest place that covers none, and
- * stays where it is when there is none. A grand total on nothing is untouched.
+ * It is a FIXED anchor above, so the movable column totals nudge around it, but the last column's total cannot move when that
+ * column is the tallest: its row is at the very top of the canvas, the grand total hangs in the same row at the right edge,
+ * and nudging up leaves the canvas. The grand total is one number for the whole chart and reads from anywhere along that row.
+ * So after the pass above, one still covering text moves left to the nearest place that covers none, and stays where it is
+ * when there is none. A grand total on nothing, and with a space's width to the number beside it, is untouched.
  */
 export function clearGrandTotal(nodes: SceneNode[]): void {
   const grand = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "grand-total");
   if (!grand) return;
-  const others = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && n !== grand).map(tightBox);
+  // Each label with a space on both sides, or two numbers side by side read as one (a Pareto's "100%" and "230").
+  const gap = Math.max(AIR_GAP, SPACE * grand.fontSize);
+  const others = nodes
+    .filter((n): n is TextNode => n.kind === "text" && !!n.text && n !== grand)
+    .map(tightBox)
+    .map((b) => ({ ...b, x: b.x - gap, w: b.w + 2 * gap }));
   const own = tightBox(grand);
   const hit = others.filter((o) => overlaps(own, o));
   if (!hit.length) return;
   // Flush against the left edge of each label in the way, and of each label past it.
-  const shifts = others.map((o) => own.x + own.w - (o.x - AIR_GAP)).filter((d) => d > 0 && own.x - d >= 0);
+  const shifts = others.map((o) => own.x + own.w - o.x).filter((d) => d > 0 && own.x - d >= 0);
   shifts.sort((a, b) => a - b);
   const clear = shifts.find((d) => !others.some((o) => overlaps({ ...own, x: own.x - d }, o)));
   if (clear !== undefined) grand.x -= clear;
 }
 
 /**
- * The grand total over the column's total it would share a row with, where the title leaves room: nudged past it by
- * `resolveLabelCollisions`, the column's own total stood ABOVE it, and the grand total, next to the column, read as its.
+ * The grand total over the column's total it would share a row with, where the title leaves room: otherwise the de-collision
+ * nudges it past, the column's own total stands ABOVE it, and the grand total next to the column reads as its.
  */
 export function liftGrandTotal(nodes: SceneNode[], top: number): void {
   const grand = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "grand-total");
@@ -564,30 +435,21 @@ export function liftGrandTotal(nodes: SceneNode[], top: number): void {
 /**
  * A callout bubble, moved off the text it sits on.
  *
- * A bubble hovers 4.2 font sizes over its anchor, and the clamp that keeps it on
- * the canvas (decor `calloutNodes`) pushes it DOWN into whatever else is up there
- * when the anchor is the tallest mark: the column totals first (a 960x540 stack
- * of [100, 40, 20] covered the first column's "100"), and, once those were
- * cleared, a boxplot's median label, a treemap tile's name and a value line's
- * label. A mekko publishes no `valueToY`, so every bubble hangs on the plot's
- * ceiling, where its totals are, and a line's bubble lands on a neighbouring
- * point's label. Every one of those is a fixed label by now — the passes before
- * this one have settled — and the bubble is the only thing left that can give way.
+ * A bubble hovers 4.2 font sizes over its anchor, and the clamp that keeps it on the canvas (decor `calloutNodes`) pushes it
+ * DOWN into whatever else is up there when the anchor is the tallest mark: column totals, a boxplot's median label, a treemap
+ * tile's name, a value line's label, a neighbouring point's label. Every one of those is fixed by now, so the bubble is the
+ * only thing left that can give way.
  *
- * The bubble has room all round: it is a comment ABOUT its anchor and its tail
- * still points there from a little way off. The BOX is opaque, so it is the box,
- * not the sentence's ink, that must clear the text. One rule for every kind: the
- * whole bubble (box, text and the tail's start) takes the NEAREST spot, sideways
- * or up or down, where the box covers no label, its tail runs through none, it
- * stays on the canvas under the title, and it covers no more of the data marks
- * than it does now. A bubble over plain marks is allowed, so where no such spot
- * exists the nearest label-free one is taken, over marks or with its tail through a label (a mekko's
- * totals span the plot's ceiling, and below them is data); where there is none
- * at all, the spot covering least text, else the present one. A bubble covering
- * no label is not touched.
+ * The bubble has room all round: it is a comment ABOUT its anchor and its tail still points there from a little way off. The
+ * BOX is opaque, so it is the box, not the sentence's ink, that must clear the text. One rule for every kind: the whole bubble
+ * (box, text and the tail's start) takes the NEAREST spot, sideways or up or down, where the box covers no label, its tail
+ * runs through none, it stays on the canvas under the title, and it covers no more of the data marks than it does now. A
+ * bubble over plain marks is allowed, so where no such spot exists the nearest label-free one is taken, over marks or with its
+ * tail through a label (a mekko's totals span the plot's ceiling, and below them is data); where there is none at all, the
+ * spot covering least text, else the present one. A bubble covering no label is not touched.
  *
- * The CAGR and difference arrows count too: the head and the start are kept clear like a label (the arrow seemed to
- * grow out of the comment), and the line between them is kept off where a spot within `reach` allows.
+ * The CAGR and difference arrows count too: the head and the start are kept clear like a label, and the line between them is
+ * kept off where a spot within `reach` allows.
  */
 export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: number, top = 0): void {
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
@@ -658,11 +520,10 @@ const TAIL_END_GAP = 1.5;
 /**
  * A callout's tail ends just short of the label that sits over its anchor.
  *
- * The tail runs to the top of its column, and on a stack, a cluster, a combo or a waterfall with totals the total
- * stands over that very point: the line was drawn straight through "74". `clearCallouts` lets the last `TAIL_TIP` of a
- * tail touch such a label so the bubble can stay beside its column, and the labels settle after the tail is made, so
- * the tail is shortened here, last, to where it meets the label: it still points at the column. A label the tail
- * crosses further from the anchor is not this one's business (`clearCallouts` keeps the tail off those).
+ * The tail runs to the top of its column, and on a stack, a cluster, a combo or a waterfall with totals the total stands over
+ * that very point. `clearCallouts` lets the last `TAIL_TIP` of a tail touch such a label so the bubble can stay beside its
+ * column, and the labels settle after the tail is made, so the tail is shortened here, last, to where it meets the label: it
+ * still points at the column. A label the tail crosses further from the anchor is not this one's business.
  */
 export function trimCalloutTails(nodes: SceneNode[]): void {
   let texts: { b: Box; lifted: number }[] | undefined;
@@ -702,7 +563,7 @@ const CALLOUT_GAP = 4;
 const TAIL_TIP = 3;
 /** The most box-against-label tests one bubble's search may spend, so a crowded chart cannot stall it. */
 const MAX_CALLOUT_TESTS = 1_500_000;
-/** And the most all the bubbles of a chart may spend together: 256 callouts over 4096 categories froze the pane for 17 s. */
+/** And the most all the bubbles of a chart may spend together. */
 const MAX_CHART_CALLOUT_TESTS = 3_000_000;
 
 /** Whether the segment (x1,y1)-(x2,y2) passes through `b`. */
@@ -734,12 +595,12 @@ function segmentEntry(x1: number, y1: number, x2: number, y2: number, b: Box): n
 }
 
 /**
- * Where a bubble should move, nearest first: a spot whose box covers no label, whose tail runs through
- * none either, and which covers no more of the data marks than now; failing that one that gives up the
- * marks, then the tail, then both; failing all of those the one covering least text; else nothing.
+ * Where a bubble should move, nearest first: a spot whose box covers no label, whose tail runs through none either, and which
+ * covers no more of the data marks than now; failing that one that gives up the marks, then the tail, then both; failing all of
+ * those the one covering least text; else nothing.
  *
- * THE BUBBLE STAYS BESIDE ITS ANCHOR: the better kinds of spot are looked for only within the bubble's own width and height of where
- * it was. Without that bound a Marimekko at 960x540 sent "Peak" to the far corner, 915 pt of tail across every column, because each
+ * THE BUBBLE STAYS BESIDE ITS ANCHOR: the better kinds of spot are looked for only within the bubble's own width and height of
+ * where it was. Without that bound a bubble on a mekko went to the far corner with its tail across every column, because each
  * nearer spot had its tail graze a total. Farther out, the first label-free spot is taken as it is.
  */
 function nearestClearSpot(
@@ -880,44 +741,31 @@ function overlapArea(a: Box, others: Box[]): number {
 /**
  * HOW MANY SETTLED BOXES MAY TOUCH A LABEL'S SEARCH AREA BEFORE `climbIntoGap` STOPS LOOKING FOR A GAP.
  *
- * The search tries a spot beside every one of them and tests each spot against the same neighbourhood, so a
- * label's work is the square of its neighbours and the pass over a crowd of them the cube: a 4096 x 16 line
- * chart whose values were +-1e300 piled tens of thousands of labels on one spot and took 274 s, where the same
- * chart with values that fit takes a second or two. A real chart puts a handful of labels in a neighbourhood;
- * a label with more than this ON ITS SEARCH AREA has no gap to find, and the search says so, which is the answer
- * it already gives when none is clear.
+ * The search tries a spot beside every one of them and tests each spot against the same neighbourhood, so a label's work is
+ * the square of its neighbours and the pass over a crowd of them the cube. A real chart puts a handful of labels in a
+ * neighbourhood; a label with more than this ON ITS SEARCH AREA has no gap to find, and the search says so, which is the
+ * answer it gives when none is clear.
  *
- * What is counted is the boxes that INTERSECT the search area, each once. It used to be every box the spatial
- * hash handed back, which is every resident of the cells the area touches (a box spanning several cells once per
- * cell), and the cells are as wide as the widest box, usually the title: an ordinary 20 x 3 stacked chart tripped
- * the bound and lost the gap beside its title. Over 28,500 charts the most that touched one area was 50.
+ * What is counted is the boxes that INTERSECT the search area, each once, not every box the spatial hash hands back (every
+ * resident of the cells the area touches, and the cells are as wide as the widest box, usually the title).
  */
 const MAX_GAP_NEIGHBOURS = 64;
 
 /**
- * HOW MANY BOXES `climbIntoGap` MAY BE HANDED BY THE HASH, touching the area or not, before it gives up.
- *
- * The bound above is on what the label could search among; this one is on what the hash returns on the way,
- * which is every resident of the cells the area touches, and a cell sized by one very wide box holds the whole
- * chart. No chart reaches it: the most any one search was handed over those 28,500 charts (up to 80 categories
- * x 10 series, 320 x 200 to 960 x 540) was 780.
+ * HOW MANY BOXES `climbIntoGap` MAY BE HANDED BY THE HASH, touching the area or not, before it gives up. The bound above is on
+ * what the label could search among; this one is on what the hash returns on the way, and a cell sized by one very wide box
+ * holds the whole chart.
  */
 const MAX_GAP_VISITED = 4096;
 
 /**
  * A free spot ABOVE a label's starting point that the fixed climb stepped over.
  *
- * The climb moves 0.55 em at a time, which is blind to a gap narrower than a
- * step plus the label: a small-multiples panel with a shared scale puts its
- * columns' totals at the top of the plot, and the panel's own title sits above
- * them with a gap 13 pt tall. The mean line's label (11.9 pt) fits it exactly,
- * but the steps land on the total, then across the title, then off the canvas,
- * and the label was left on the total in every panel (46.5 pt2).
- *
- * So after the stepped climb has failed, try the places a label could stop
- * against what is already settled — flush below each obstacle above it, flush
- * above each one beside it — nearest first, within `reach` of where it started.
- * Sets `node.y` and returns true when one is clear and on the canvas.
+ * The climb moves 0.55 em at a time, which is blind to a gap narrower than a step plus the label (a small-multiples panel with
+ * a shared scale: totals at the top of the plot, the panel's title above them, and a gap between that the label fits exactly).
+ * So after the stepped climb has failed, try the places a label could stop against what is already settled (flush below each
+ * obstacle above it, flush above each one beside it), nearest first, within `reach` of where it started. Sets `node.y` and
+ * returns true when one is clear and on the canvas.
  */
 function climbIntoGap(node: TextNode, startY: number, reach: number, settled: BoxHash<Box>): boolean {
   node.y = startY;
@@ -953,11 +801,11 @@ function climbIntoGap(node: TextNode, startY: number, reach: number, settled: Bo
 /**
  * A column total or a line's point label, moved off the error whisker or the Target tick it stands over.
  *
- * The whisker and the tick are drawn after the layout, at the value their column stands at, and a total or a point
- * label stands there too, so the stem ran through the number ("85" read struck out). The label goes ABOVE the
- * whisker's upper cap or the tick (beyond it, sideways), the place a reader looks for it; where that would leave the
- * canvas or meet the title (`top`), it stands BESIDE it instead. A tick belongs to no series, so every label it
- * strikes is lifted, not only the first line's. Before the collision pass, so a lifted label settles against the rest.
+ * The whisker and the tick are drawn after the layout, at the value their column stands at, and a total or a point label
+ * stands there too, so the stem ran through the number. The label goes ABOVE the whisker's upper cap or the tick (beyond it,
+ * sideways), the place a reader looks for it; where that would leave the canvas or meet the title (`top`), it stands BESIDE it
+ * instead. A tick belongs to no series, so every label it strikes is lifted, not only the first line's. Before the collision
+ * pass, so a lifted label settles against the rest.
  */
 export function clearWhiskers(
   nodes: SceneNode[],
@@ -1151,8 +999,8 @@ export function clearComboLines(nodes: SceneNode[], right?: number): void {
 }
 
 /**
- * Where every text of the scene stands, and every whisker, asked by place: 40,000 point labels compared pair by pair
- * took minutes. A label that moves is entered again; its old entry stays in the grid and no longer counts.
+ * Where every text of the scene stands, and every whisker, asked by place (comparing 40,000 point labels pair by pair is too
+ * slow). A label that moves is entered again; its old entry stays in the grid and no longer counts.
  */
 class TextIndex {
   private readonly grid: BoxHash<{ node: TextNode; box: Box }>;
@@ -1291,9 +1139,9 @@ function whiskerLabels(
 }
 
 /**
- * A label beside the whisker: right or left of it upright, above or below it sideways, whichever is on the canvas and
- * clear of every other label, off the chart's own lines first. The whisker's own label takes the first one on the canvas when none is clear, as it
- * always did; another's is left where it is.
+ * A label beside the whisker: right or left of it upright, above or below it sideways, whichever is on the canvas and clear of
+ * every other label, off the chart's own lines first. The whisker's own label takes the first one on the canvas when none is
+ * clear; another's is left where it is.
  */
 function stepBeside(
   n: TextNode,
@@ -1322,11 +1170,11 @@ function stepBeside(
 }
 
 /**
- * A column total a value line (the mean, a target) or a difference arrow's dotted level crosses is read through the line. It moves up to stand just over
- * the line when that place is clear of other text and on the canvas, and stays where it is when there is none. It never
- * lands on a line, arrowhead or box it does not already touch where it stands. A value's own number (in a segment, at a
- * waterfall's bar, at a line's point) steps over or under the line, whichever is nearer; one inside its bar stays inside it.
- * The grand total is no such text: it gives way after this (`liftGrandTotal`, `clearGrandTotal`).
+ * A column total that a value line (the mean, a target) or a difference arrow's dotted level crosses is read through the line.
+ * It moves up to stand just over the line when that place is clear of other text and on the canvas, and stays where it is when
+ * there is none. It never lands on a line, arrowhead or box it does not already touch where it stands. A value's own number (in
+ * a segment, at a waterfall's bar, at a line's point) steps over or under the line, whichever is nearer; one inside its bar
+ * stays inside it. The grand total is no such text: it gives way after this (`liftGrandTotal`, `clearGrandTotal`).
  */
 export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
   const lines = nodes.filter(

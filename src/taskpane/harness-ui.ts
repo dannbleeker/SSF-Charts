@@ -1300,7 +1300,7 @@ function wireRoundButton(guard: HarnessDeps["guard"], revealSteps: () => void): 
        * enabling it here — which the first version of this did — is a
        * regression that silently strips deck evidence from rounds.
        *
-       * `scripts/round.mjs:2002` is the reason:
+       * `scripts/round.mjs` is the reason:
        *
        *     if (/button "Download run log"(?! \[disabled\])/.test(dl)) break;
        *
@@ -1389,7 +1389,7 @@ function wireRoundButton(guard: HarnessDeps["guard"], revealSteps: () => void): 
         ...(tracing() ? { trace: traceLog(traceFrom) } : {}),
       };
       // NOW the round is over, and only now may the button say so — it is the
-      // driver's completion signal (`scripts/round.mjs:2002`), so enabling it
+      // driver's completion signal (`scripts/round.mjs`), so enabling it
       // any earlier makes the driver download a round that is still running.
       ($("demo-log") as HTMLButtonElement).disabled = false;
       // Only what THIS round added, and only what it could name. The button

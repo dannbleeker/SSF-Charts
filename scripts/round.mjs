@@ -2490,8 +2490,8 @@ export async function attempt(argv, deps, sh, healed = false) {
        * So the cost of finding out is one minute against a 30-minute wedge
        * budget, and the prize is a complete round — every verdict, every probe
        * answer — where today there is a crash report and a gap in the archive.
-       * `docs/BACKLOG.md` item 14 asks whether a STUB may be filed for these.
-       * The better answer is not to lose them.
+       * `docs/BACKLOG.md` rejected filing a STUB for these: the better answer is
+       * not to lose them.
        *
        * The crash evidence above is kept either way: the host really did crash,
        * and its account is worth having whether or not the round survives it.

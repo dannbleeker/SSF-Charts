@@ -22,13 +22,10 @@ import { altLine, xmlText } from "./svg";
 const DEFAULT_FONT = "Segoe UI";
 
 /**
- * Set the accessible alt text on the shape that stands for the chart.
- *
- * `Shape.altTextDescription` is PowerPointApi **1.10** — assigning it on an
- * older host is a queued command the host rejects at the NEXT sync, and a sync
- * carries more than this: the grouping, or the config tag. So it is gated
- * rather than merely wrapped, because losing a chart's group (or its
- * re-editability) to gain alt text is the wrong trade.
+ * Set the accessible alt text on the shape that stands for the chart. `Shape.altTextDescription` is PowerPointApi **1.10**:
+ * assigning it on an older host is a queued command the host rejects at the NEXT sync, which carries more than this (the grouping,
+ * or the config tag). So it is gated rather than wrapped: losing a chart's group or re-editability to gain alt text is the wrong
+ * trade.
  */
 export function applyAltText(shape: PowerPoint.Shape, opts: InsertOptions): void {
   if (!wantsAltText(opts)) return;
@@ -55,16 +52,11 @@ interface SegmentStyle {
 }
 
 /**
- * Draw a RANGE of a polygon's edges. No freeform paths in Office.js, so the
- * outline becomes connected line segments (translucent fills degrade to
- * outline-only in PowerPoint). These go through addSegment like any other line —
- * passing each edge's bounding box straight to addLine mirrored every up-right
- * edge and gave horizontal ones a zero-height box.
- *
- * The range exists because a single polygon can be far bigger than one batch: a
- * violin body is one node but 82 edges, i.e. 82 shapes. Each edge is an
- * independent shape with no ordering constraint, so the renderer splits them
- * across syncs rather than handing the host 82 at once (see renderShapesChunked).
+ * Draw a RANGE of a polygon's edges. Office.js has no freeform paths, so the outline becomes connected line segments (translucent
+ * fills degrade to outline-only). They go through addSegment like any other line: passing each edge's bounding box straight to
+ * addLine mirrored every up-right edge and gave horizontal ones a zero-height box. The range exists because one polygon can be far
+ * bigger than a batch (a violin body is 82 edges, i.e. 82 shapes); each edge is independent, so the renderer splits them across
+ * syncs (see renderShapesChunked).
  */
 export function addPolygonEdges(
   shapes: PowerPoint.ShapeCollection,
@@ -92,21 +84,16 @@ export function addPolygonEdges(
 }
 
 /**
- * Draw one straight segment as a native shape, in absolute slide coordinates.
+ * Draw one straight segment as a native shape, in absolute slide coordinates. addLine takes only a bounding box, so it cannot tell
+ * an up-right line from a down-right one, and a zero-thickness box makes the web host substitute a default and draw a giant
+ * diagonal. Three cases:
  *
- * PowerPoint's addLine takes only a bounding box, so it can't tell an up-right
- * line from a down-right one — and a zero-thickness box makes the web host
- * substitute a default and draw a giant diagonal. Three cases:
- *
- * - Axis-aligned (baselines, gridlines, connectors, value lines): addLine with
- *   the near-zero dimension clamped. The box is unambiguous.
- * - Dashed diagonal (scatter trend lines, forecast segments, pie breakout
- *   connectors): a real line shape, the only kind that can carry a native dash.
- *   addLine draws the box's top-left→bottom-right diagonal and the lineInverse
- *   geometry draws top-right→bottom-left, so between them the direction is
- *   explicit rather than guessed.
- * - Solid diagonal (line-chart series, the common case): a thin rotated
- *   rectangle, which is direction-correct on every host.
+ * - Axis-aligned (baselines, gridlines, connectors, value lines): addLine with the near-zero dimension clamped; the box is
+ *   unambiguous.
+ * - Dashed diagonal (scatter trend lines, forecast segments, pie breakout connectors): a real line shape, the only kind that can
+ *   carry a native dash. addLine draws the box's top-left to bottom-right diagonal and the lineInverse geometry draws top-right to
+ *   bottom-left, so the direction is explicit.
+ * - Solid diagonal (line-chart series, the common case): a thin rotated rectangle, direction-correct on every host.
  */
 function addSegment(
   shapes: PowerPoint.ShapeCollection,
@@ -118,9 +105,8 @@ function addSegment(
 ): PowerPoint.Shape {
   const seg = segmentShape(x1, y1, x2, y2, s.strokeWidth, s.dash, canRotate());
   const box = { left: seg.left, top: seg.top, width: seg.width, height: seg.height };
-  // `dashKind` answers `none` for an array that specifies no dash, which is what
-  // the preview has always drawn for one. Guarding on `s.dash` being TRUTHY put
-  // a dotted line in the deck where the preview drew it solid — `[]` is truthy.
+  // `dashKind` answers `none` for an array that specifies no dash. Guarding on `s.dash` being TRUTHY drew a dotted line where the
+  // preview drew it solid, because `[]` is truthy.
   const dashStyle = dashKind(s.dash);
   const setDash = (shape: PowerPoint.Shape) => {
     if (dashStyle === "none") return;
@@ -135,23 +121,11 @@ function addSegment(
   };
 
   /**
-   * A rotated rectangle cannot carry a dash style, so a dashed line has to be a
-   * real line shape. Same question as `setDash` asks, for the same reason: `[]`
-   * is truthy and was forcing this branch for a line that is not dashed.
-   *
-   * AND A HOST THAT CANNOT ROTATE BELONGS HERE TOO, which is the whole of a bug
-   * this drew on every build below PowerPointApi 1.10. The rectangle path ended
-   * `if (canRotate()) rect.rotation = …`, so where rotation was unavailable the
-   * rectangle was still created — right length, right midpoint — and left LYING
-   * FLAT. Every diagonal in a line chart, every scatter trend line and every
-   * radar outline came out as a stack of horizontal bars. That is worse than
-   * drawing nothing: a missing line reads as missing, a horizontal one reads as
-   * data.
-   *
-   * Nothing new is needed. This branch already draws a true diagonal without
-   * rotating anything — `addLine` for a down-right slope, `lineInverse` for an
-   * up-right one — because that is what it has always done for dashed lines. The
-   * host that could not rotate was simply never sent here.
+   * A rotated rectangle cannot carry a dash style, so a dashed line has to be a real line shape (`dashStyle` asks the same question
+   * as `setDash`, since `[]` is truthy). A host that cannot rotate belongs here too: the rectangle path set its rotation only when
+   * `canRotate()` held, so on a build below PowerPointApi 1.10 the rectangle was still created and left LYING FLAT, and every
+   * diagonal came out as a horizontal bar, which reads as data where a missing line reads as missing. This branch draws a true
+   * diagonal without rotating anything (`addLine` for a down-right slope, `lineInverse` for an up-right one).
    */
   if (seg.kind !== "bar") {
     const line =
@@ -175,21 +149,12 @@ function addSegment(
 }
 
 /**
- * A point size PowerPoint will accept, enforced where it is WRITTEN.
- *
- * The third sink again, and the same argument the skill's `fontPt` already
- * makes about its own bytes: `font.size` was assigned straight from the scene
- * node here, unchecked, where the pptx sink clamps to OOXML's `ST_TextFontSize`
- * (1pt to 4000pt) and the SVG sink at least substitutes for a non-finite value.
- *
- * It is the worst of the three places to be missing it. A rejected property
- * THROWS, and a throw inside a draw batch takes the batch's other work with it
- * — on this host that includes the config tag, so the user gets a chart that is
- * not re-editable, or no chart at all. A clamped label is merely small.
- *
- * The engine clamps `style.fontSize` on the way in and its layouts now floor
- * every fitted label, so nothing should arrive out of range. That is exactly
- * what was true of the other two sinks when each of them was found to need one.
+ * A point size PowerPoint will accept, enforced where it is WRITTEN. The third sink to need it, as for the skill's `fontPt`: the
+ * pptx sink clamps to OOXML's `ST_TextFontSize` (1pt to 4000pt) and the SVG sink substitutes for a non-finite value, while the font
+ * size here was assigned straight from the scene node. A rejected property THROWS, and a throw inside a draw batch takes the batch's
+ * other work with it, on this host including the config tag, so the user gets a chart that is not re-editable or none at all; a
+ * clamped label is merely small. The engine clamps `style.fontSize` on the way in and its layouts floor every fitted label, so
+ * nothing should arrive out of range.
  */
 export const officeFontPt = (v: number): number => (Number.isFinite(v) ? Math.min(4000, Math.max(1, v)) : 12);
 
@@ -202,48 +167,27 @@ export const officeFontPt = (v: number): number => (Number.isFinite(v) ? Math.mi
  * colour at all — normalises to `#RRGGBB`.
  */
 export const officeHex = (color: string): string => {
-  // The THIRD colour sink, and the one that runs in a real PowerPoint. The
-  // other two — `src/core/color.ts` and the skill's `pptx-paint.mjs` — each had
-  // the same hole independently: a palette of NUMBERS threw
-  // `color.trim is not a function`. Here it would take down a live insert, on
-  // the path a user is actually standing on, for a config that came out of the
-  // JSON box or a shape tag written in another deck.
-  //
-  // `toHex6` handles anything unrecognised already, so a non-string just needs
-  // to reach it rather than die on the way.
+  // The THIRD colour sink, and the one that runs in a real PowerPoint: a palette of NUMBERS threw `color.trim is not a function` in
+  // the other two, and here it would take down a live insert (a config can come from the JSON box or from a shape tag written in
+  // another deck). `toHex6` handles anything unrecognised, so a non-string only has to reach it.
   const raw = typeof color === "string" ? color.trim() : "";
-  // `transparent` is a colour NAME and Office.js is not one of the things
-  // that knows it: `setSolidColor("transparent")` is rejected, and
-  // the shape is left with whatever fill it had. It carries alpha 0 through
-  // `alphaOf`, so the concrete value here is never seen — it only has to be
-  // something the host accepts.
+  // `transparent` is a colour NAME Office.js does not know: setting it as a solid colour is rejected and the shape keeps its old
+  // fill. It carries alpha 0 through `alphaOf`, so the concrete value is never seen; it only has to be something the host accepts.
   if (/^transparent$/i.test(raw)) return "#ffffff";
-  // ALWAYS #RRGGBB, never a colour name. A name used to go to the host as written
-  // (`steelblue`) on the reasoning that Office.js knows the CSS names. It knows some
-  // of them, in some spellings: "RED", "grey" and "rebeccapurple" are CSS and were
-  // handed over verbatim, and a name the host does not take is rejected INSIDE the draw
-  // batch, which takes the whole chart with it. `toRgb` carries the CSS table, so the
-  // name is resolved here and the host is only ever sent a form it always accepts. A
-  // word that is no colour at all (`banana`, `constructor`) falls to the mid grey
-  // `toHex6` gives anything unreadable.
+  // ALWAYS #RRGGBB, never a colour name: the host knows only some CSS names in some spellings ("RED", "grey" and "rebeccapurple"
+  // were handed over verbatim), and a name it does not take is rejected INSIDE the draw batch, taking the whole chart with it.
+  // `toRgb` carries the CSS table, so the name is resolved here; a word that is no colour at all (`banana`, `constructor`) falls to
+  // the mid grey `toHex6` gives anything unreadable.
   return toHex6(raw);
 };
 
 /**
- * Set a solid fill, splitting any alpha (8-digit hex, rgba/hsla) off into
- * `fill.transparency` (PowerPointApi 1.4, the pinned set) so a translucent colour
- * authored in the config matches the SVG preview and the skill's pptx instead of
- * being dropped.
- *
- * `replacing` is for a shape that already has a fill, and it is the other half
- * of the sentence above. A NEW shape starts opaque, so an opaque colour needs no
- * transparency write and gets none; a shape being RECOLOURED may have been drawn
- * translucent, and `setSolidColor` is documented only as "sets the fill to a
- * uniform color" — nothing says it clears an alpha already there. Without the
- * write a series moved from `#1f77b480` to `#1f77b4` kept half its opacity, the
- * differ filed the change under `fill`, and the new fingerprint vouched for a
- * shape that was never made opaque. Written only on the in-place route, so what
- * a new shape is sent is exactly what it was.
+ * Set a solid fill, splitting any alpha (8-digit hex, rgba/hsla) off into `fill.transparency` (PowerPointApi 1.4, the pinned set)
+ * so a translucent colour in the config matches the SVG preview and the skill's pptx instead of being dropped. `replacing` is for a
+ * shape that already has a fill: a NEW shape starts opaque and needs no transparency write, but `setSolidColor` is documented only
+ * as "sets the fill to a uniform color" and nothing says it clears an alpha already there, so without the write a series moved from
+ * `#1f77b480` to `#1f77b4` kept half its opacity and the new fingerprint vouched for a shape never made opaque. Written only on the
+ * in-place route.
  */
 function solidFill(fill: PowerPoint.ShapeFill, color: string, replacing = false): void {
   fill.setSolidColor(officeHex(color));
@@ -258,14 +202,10 @@ function solidFill(fill: PowerPoint.ShapeFill, color: string, replacing = false)
 }
 
 /**
- * Set a line/border colour AND its alpha. addSegment used to set a line's colour
- * with a bare hex (dropping any alpha) while its rotated-rect fallback went
- * through solidFill (which kept the alpha) — so one series colour rendered at two
- * different opacities depending on segment slope. Routing both through this keeps
- * them consistent, and picks up the rgb()/hsl()/3-digit forms too.
- *
- * `replacing` is the same switch `solidFill` has, for the same reason: an outline
- * recoloured in place keeps whatever alpha it was drawn with unless it is told 0.
+ * Set a line/border colour AND its alpha. A bare hex dropped the alpha on one segment path while the rotated-rect path kept it (via
+ * solidFill), so one series colour rendered at two opacities depending on slope; routing both through this keeps them consistent
+ * and picks up the rgb()/hsl()/3-digit forms too. `replacing` is the same switch `solidFill` has: an outline recoloured in place
+ * keeps whatever alpha it was drawn with unless it is told 0.
  */
 function strokeColor(lf: PowerPoint.ShapeLineFormat, color: string, replacing = false): void {
   lf.color = officeHex(color);
@@ -280,42 +220,22 @@ function strokeColor(lf: PowerPoint.ShapeLineFormat, color: string, replacing = 
 }
 
 /**
- * Write a changed node onto the shape that already draws it.
+ * Write a changed node onto the shape that already draws it: the other half of `planSceneUpdate`, which decides which shapes a
+ * change can be applied to. Only `rect`, `text`, `line` and `arrowhead` reach here, because they are the only kinds whose whole
+ * drawn appearance is a closed set of property writes (the others have geometry baked at creation, with no freeform path to edit
+ * afterwards).
  *
- * The other half of `planSceneUpdate`: the planner decides which shapes a
- * change can be applied to, and this applies it. Only `rect`, `text`, `line` and
- * `arrowhead` reach here, because they are the only kinds whose whole drawn
- * appearance is a closed set of property writes (a line and an arrowhead are a
- * box and a rotation, from the same functions the adders use) — everything else
- * has geometry baked at creation with no freeform path to edit afterwards.
+ * MUST set every property `addNode` sets for the same kind: a property the adder writes and this one does not is a chart that looks
+ * right when first drawn and wrong after an edit, with nothing in any log to say so. A source scan in `test/office-render.test.ts`
+ * holds the two in lockstep and names the property you forgot.
  *
- * MUST set every property `addNode` sets for the same kind, and that is not a
- * style note. A property the adder writes and this one does not is a chart that
- * looks right when first drawn and wrong after an edit — a bar that keeps its
- * old colour, a label that keeps its old font — with nothing in any log to say
- * so, because from the host's point of view the update succeeded. The two are
- * held in lockstep by a source scan in `test/office-render.test.ts`; if you add
- * a line to one of the adders, that test will name the one you forgot.
+ * Queues only. The caller owns the sync, so a whole chart's changed shapes go out in one batch and a refusal takes the fallback
+ * rather than half a chart.
  *
- * Queues only. The caller owns the sync, so a whole chart's changed shapes go
- * out in one batch and a refusal takes the fallback rather than half a chart.
- *
- * `parts` names the property groups that actually differ; omit it and every
- * property is written, which is what this did unconditionally until
- * 2026-08-29 and is still the right answer for any caller without a diff.
- *
- * WHY IT MATTERS. The host's own statement list puts ONE text node at roughly
- * twenty statements. A retitle changes one string and was sending all twenty;
- * `same scale across the deck` moves eighteen nodes of twenty-four and was
- * sending some three hundred and sixty statements to change seventy-two
- * numbers. `planSceneUpdate` holds both scenes and therefore already knows
- * which of the twenty are stale — this just stops sending the rest.
- *
- * The frame constants (`wordWrap`, `autoSizeSetting`, the four margins) ride
- * with `box` rather than having a group of their own. Nothing in a scene can
- * change them, so a group keyed on them would never fire — but they are what
- * make a text box's geometry mean what the layout intended, so a node whose
- * geometry moves rewrites them and a pure retitle does not.
+ * `parts` names the property groups that actually differ; omit it and every property is written. It exists to cut statements: a text
+ * node is roughly twenty, so a retitle that changes one string should not send all twenty. The frame constants (`wordWrap`,
+ * `autoSizeSetting`, the four margins) ride with `box`: nothing in a scene can change them, but they make a text box's geometry mean
+ * what the layout intended, so a node whose geometry moves rewrites them and a pure retitle does not.
  */
 export function applyNodeInPlace(
   shape: PowerPoint.Shape,
@@ -333,21 +253,11 @@ export function applyNodeInPlace(
       shape.width = Math.max(0.2, n.w);
       shape.height = Math.max(0.2, n.h);
     }
-    // The adders write onto a shape that was just made, and this writes onto one
-    // that has a past. Two things a fresh shape never needs follow from that:
-    //
-    //   - the fill's alpha is written even when it is 0 (`solidFill`'s
-    //     `replacing`), or a bar recoloured from translucent to opaque stays
-    //     translucent;
-    //   - the outline is switched ON before it is coloured. A new rectangle
-    //     starts with its outline showing, so `addNode` never says so; but an
-    //     actual-scenario column is drawn with no stroke and gets
-    //     `lineFormat.visible = false`, and this branch is how it becomes a plan
-    //     or forecast column. Colour and weight alone left it hidden on the
-    //     fake, and nothing on record shows a host turning it back on.
-    //
-    // The lockstep scan in `test/office-render.test.ts` only asks that every
-    // property the adder writes is written here too, so it could not see either.
+    // The adders write onto a shape just made; this writes onto one with a past, so two things a fresh shape never needs: the
+    // fill's alpha is written even when it is 0 (`replacing`), or a bar recoloured from translucent to opaque stays translucent; and
+    // the outline is switched ON before it is coloured (a new rectangle starts with its outline showing, so `addNode` never says so,
+    // but an actual-scenario column is drawn with no stroke and this branch is how it becomes a plan or forecast column). The
+    // lockstep scan only asks that every property the adder writes is written here too, so it cannot see either.
     if (wants("fill")) {
       if (n.fill === "none") shape.fill.clear();
       else solidFill(shape.fill, n.fill, true);
@@ -361,9 +271,7 @@ export function applyNodeInPlace(
         shape.lineFormat.visible = false;
       }
     }
-    // The name every time, and it is one statement against the eight above. It
-    // is how the NEXT update finds this shape at all, so a run that skipped it
-    // would save nothing measurable and could cost the chart its mapping.
+    // The name every time: one statement against the eight above, and it is how the NEXT update finds this shape.
     if (n.name) shape.name = n.name;
     return;
   }
@@ -379,10 +287,8 @@ export function applyNodeInPlace(
     shape.lineFormat.visible = false;
   }
   const tf = shape.textFrame;
-  // The string itself. `addTextBox` takes it as an argument, so this is the one
-  // write with no counterpart in the adder's body — and it is the whole point
-  // of the fast path: a retitle changes one node, and this is the line that
-  // applies it.
+  // The string itself: the one write with no counterpart in the adder's body (`addTextBox` takes it as an argument), and the whole
+  // point of the fast path.
   if (wants("text")) tf.textRange.text = hostText(n.text);
   // `verticalAlignment` sits in this try with the frame constants because they
   // share a host, not because they share a cause — so it is written when
@@ -430,14 +336,10 @@ export function applyNodeInPlace(
 }
 
 /**
- * Write a changed line segment onto the shape that draws it: the box
- * `segmentShape` gives `addSegment`, and the rotation when it has one.
- *
- * The planner has already vouched that this segment is the same KIND of shape as
- * before (`segmentChangeInPlace`), so the colour goes where `addSegment` put it:
- * the fill of a rotated rectangle, the outline of a line. The weight likewise: a
- * rectangle's is its height, in the box; a line's is `lineFormat.weight`. The dash
- * is not written, because it cannot have changed.
+ * Write a changed line segment onto the shape that draws it: the box `segmentShape` gives `addSegment`, and the rotation when it has
+ * one. The planner has vouched that this segment is the same KIND of shape as before (`segmentChangeInPlace`), so the colour goes
+ * where `addSegment` put it (the fill of a rotated rectangle, the outline of a line), and likewise the weight (a rectangle's is its
+ * height, in the box; a line's is its own weight). The dash is not written, because it cannot have changed.
  */
 function applySegmentInPlace(
   shape: PowerPoint.Shape,
@@ -550,20 +452,11 @@ export function addNode(
       const table = PowerPoint.GeometricShapeType as unknown as Record<string, PowerPoint.GeometricShapeType>;
       const wanted = symbolPreset(n.shape);
       /**
-       * AND THE HOST'S ENUM IS NOT OUR TABLE'S.
-       *
-       * `symbolPreset` guards a name missing from OUR table. Nothing guarded a
-       * name missing from the HOST's: the lookup hands back `undefined`, which
-       * `addGeometricShape` accepts and draws as a shape with no geometry —
-       * invisible on the slide, and impossible to explain from the file
-       * afterwards. The fake's `GeometricShapeType` is a throwing Proxy for
-       * exactly this reason; a real host has no such courtesy.
-       *
-       * It stopped being hypothetical when the hex tile map moved onto
-       * `hexagon`: a shipped chart now rests on one of these names existing, on
-       * a node kind no round has ever drawn. `named-preset-resolves` asks the
-       * host directly; this makes the bad answer survivable rather than silent,
-       * by falling back to the one preset every host has and SAYING so.
+       * The HOST's enum is not our table: `symbolPreset` guards a name missing from OUR table, but a name missing from the host's
+       * gives `undefined`, which `addGeometricShape` accepts and draws as a shape with no geometry (invisible, and unexplainable from
+       * the file). The fake's `GeometricShapeType` is a throwing Proxy for this reason; a real host has no such courtesy. A shipped
+       * chart (the hex tile map, on `hexagon`) rests on one of these names existing, so a missing one falls back to `ellipse` and
+       * says so.
        */
       let geo = table[wanted];
       if (geo === undefined) {
@@ -596,24 +489,11 @@ export function addNode(
       // No freeform API in Office.js: a rotated geometric triangle whose tip is
       // offset onto (n.x, n.y) about the box centre — see arrowheadBox.
       /**
-       * AND WITHOUT ROTATION THERE IS NO ARROWHEAD TO DRAW, which the old
-       * comment here got wrong in a way that mattered.
-       *
-       * It said an ungated host "stays axis-aligned", as though the only loss
-       * were the angle. `arrowheadBox` (src/core/geometry.ts:67) computes the
-       * box FROM the rotation — `bx = x - (s/2)*sin(rad)` — so the tip lands on
-       * the target only ONCE ROTATED. Skip the rotation and the offset is still
-       * applied: the triangle points up AND sits displaced by `size` in two
-       * axes.
-       *
-       * A CAGR or difference arrow that points up whatever it measured is a
-       * bridge saying growth where the number fell. A missing arrow reads as
-       * missing; a confidently wrong one reads as data.
-       *
-       * So it is skipped and traced, exactly as `addWedgeFan` does one screen
-       * below. Below PowerPointApi 1.10 — most desktop Office, and volume
-       * builds for good — this is the honest outcome, and unlike the wedge it
-       * used to happen in total silence.
+       * Without rotation there is NO arrowhead to draw. `arrowheadBox` (src/core/geometry.ts) computes the box FROM the rotation, so
+       * the tip lands on the target only once rotated; skipping the rotation would leave the triangle pointing up AND displaced by
+       * `size` on two axes, a confidently wrong arrow (a CAGR arrow pointing up over a number that fell). So it is skipped and
+       * traced, as `addWedgeFan` does. Below PowerPointApi 1.10 (most desktop Office, volume builds for good) this is the honest
+       * outcome.
        */
       if (!canRotate()) {
         trace("draw", "cannot draw an arrowhead on this host", {
@@ -712,23 +592,11 @@ function addText(
 function addWedgeFan(shapes: PowerPoint.ShapeCollection, n: WedgeNode, dx: number, dy: number): PowerPoint.Shape[] {
   const created: PowerPoint.Shape[] = [];
   /**
-   * Every shape in the fan is rotated, so on a host without 1.10 there is no fan
-   * to draw. Checked ONCE, up front: gated rather than wrapped, because the
-   * rejection would otherwise land on the shared sync — see canRotate.
-   *
-   * AND IT IS TRACED, because until 2026-08-30 this was the quietest failure in
-   * the product. A pie, doughnut, sunburst or gauge on any build below
-   * PowerPointApi 1.10 — most desktop Office, and volume-licensed builds for
-   * good — inserted a chart with its title, its legend, its labels and NO
-   * SLICES, and said nothing anywhere. `docs/MANUAL.md` promised the opposite:
-   * "missing capabilities degrade gracefully — charts still insert".
-   *
-   * Unlike the diagonal-line case in `addSegment`, there is no rotation-free way
-   * to do this: a wedge cannot be built from axis-aligned shapes, which is why
-   * the fan exists at all. So the remedy is a product decision — refuse the
-   * insert with a message, or fall back to the picture path this engine already
-   * has — and it is recorded as one in `docs/BACKLOG.md`. What is NOT a decision
-   * is whether the failure should be silent.
+   * Every shape in the fan is rotated, so on a host without 1.10 there is no fan to draw. Checked ONCE, up front: gated rather than
+   * wrapped, because the rejection would otherwise land on the shared sync (see canRotate). And it is traced: a pie, doughnut,
+   * sunburst or gauge below PowerPointApi 1.10 would otherwise insert with its title, legend and labels and NO SLICES, silently.
+   * Unlike the diagonal-line case in `addSegment` there is no rotation-free way to draw a wedge, so the remedy (refuse the insert, or
+   * fall back to the picture path) is a product decision; whether the failure is silent is not.
    */
   if (!canRotate()) {
     trace("draw", "cannot draw a pie wedge on this host", {

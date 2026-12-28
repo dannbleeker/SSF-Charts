@@ -3,20 +3,13 @@ import { mayNotMatchSentences, ownSlideOf, stopLeadOf, untouchedSentences } from
 import { t, tn } from "./i18n";
 
 /**
- * The write queue: one write to a chart on the slide at a time, and the words for
- * a write that was stopped.
- *
- * Module state (`writesPending`, `writeTail`) is a single instance by design —
- * the whole pane queues behind one tail, so this file must never be duplicated
- * or its counters re-created per caller.
+ * The write queue: one write to a chart on the slide at a time, and the words for a write that was stopped. The module state is a
+ * single instance by design: the whole pane queues behind one tail.
  */
 
 /**
- * Writes that rewrite a chart on the slide — Update, Insert, Same Scale,
- * Explode — running now or waiting for their turn. See `inWriteTurn`.
- *
- * `guard()` disables the buttons a CLICK comes from, but the auto-update timer
- * calls `doInsert` directly and never sees that. See `maybeAutoUpdate`.
+ * Writes that rewrite a chart on the slide (Update, Insert, Same Scale, Explode), running now or waiting for their turn
+ * (`inWriteTurn`). `guard()` disables only the buttons a CLICK comes from; the auto-update timer calls `doInsert` directly.
  */
 let writesPending = 0;
 
@@ -26,31 +19,16 @@ let writeTail: Promise<void> = Promise.resolve();
 export const writeInFlight = (): boolean => writesPending > 0;
 
 /**
- * Run `write` once every write started before it has settled — NEVER TWO WRITES
- * TO ONE CHART AT ONCE, enforced where the writes start rather than by whoever
- * remembers to ask.
+ * Run `write` once every write started before it has settled: NEVER TWO WRITES TO ONE CHART AT ONCE, enforced where the writes start.
+ * On the fake host with the real renderer, two updates to one target started together both succeed and leave TWO tagged copies of
+ * the chart, and one started a few microtasks after the other resolves the shape id the first has just replaced, gets nothing back,
+ * and makes the pane say "That chart is no longer on the slide" about a chart that was written fine.
  *
- * The rule used to be a boolean, set by `doInsert` alone and read by the
- * auto-update timer alone, so it held in one direction only: the timer waited
- * for a clicked Update, and nothing waited for anything else. Same Scale and
- * Explode never set it; a click on Update never read it; and the timer is not a
- * guarded action, so the Insert button stays live while an auto-update writes.
- * Measured against the real renderer on the fake host, two updates to one target
- * started together both succeed and leave TWO tagged copies of the chart on the
- * slide (18 shapes where one chart has 9), and one started a few microtasks
- * after the other resolves the shape id the first has just replaced, gets
- * nothing back, and makes the pane say "That chart is no longer on the slide"
- * about a chart that was written fine.
+ * A QUEUE, NOT A REFUSAL: a click on Update during an auto-update is an edit the user wants on the slide. The write that waited reads
+ * the pane (config AND edit target) only when its turn comes, so it writes to the target the write before it returned.
  *
- * A QUEUE, NOT A REFUSAL. A click on Update during an auto-update is an edit the
- * user wants on the slide; dropping it loses it and refusing it makes the button
- * look broken. The write that waited reads the pane — config AND edit target —
- * only when its turn comes, so it writes to the target the write before it
- * returned and not to the one that write had just replaced.
- *
- * A counter rather than a flag, for the same reason `hostWork` is one: a flag
- * cleared by whichever write finishes first declares the slide idle while a
- * second is still waiting on it.
+ * A counter rather than a flag, as with `hostWork`: a flag cleared by whichever write finishes first would declare the slide idle
+ * while a second is still waiting.
  */
 export async function inWriteTurn<T>(write: () => Promise<T>): Promise<T> {
   const queued = writesPending > 0;
@@ -59,8 +37,7 @@ export async function inWriteTurn<T>(write: () => Promise<T>): Promise<T> {
   let pass!: () => void;
   writeTail = new Promise<void>((resolve) => (pass = resolve));
   try {
-    // Not awaited when nothing is ahead: an uncontended write starts in the same
-    // tick it always did, so only a write that actually has to wait pays for it.
+    // Not awaited when nothing is ahead: an uncontended write starts in the same tick, so only a write that has to wait pays for it.
     if (queued) await turn;
     return await write();
   } finally {
@@ -68,11 +45,12 @@ export async function inWriteTurn<T>(write: () => Promise<T>): Promise<T> {
     pass();
   }
 }
+
 /**
- * What the pane says once a Stop has taken effect. A redraw draws the new chart beside the old one and deletes the old one
- * last, so a Stop leaves the chart as it was: "anything already drawn was kept", with what the failed draw left on the slide
- * (`untouchedSentences`), or, for a chart that may not match its data, that (`mayNotMatchSentences`). An agenda insert says which
- * of its slides it took back. Same Scale and Explode reach this through the same error.
+ * What the pane says once a Stop has taken effect. A redraw draws the new chart beside the old one and deletes the old one last, so
+ * a Stop leaves the chart as it was ("anything already drawn was kept"), plus what the failed draw left on the slide
+ * (`untouchedSentences`) or, for a chart that may not match its data, that (`mayNotMatchSentences`). An agenda insert says which of
+ * its slides it took back.
  */
 export function stopNote(err?: unknown): string {
   // What became of a slide added for the chart ends every Stop note: it is on the deck whatever the chart's own fate was.

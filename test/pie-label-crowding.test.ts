@@ -15,8 +15,8 @@ import type { TextNode } from "../src/core/scene";
  * De-collision is not the remedy and `collide.ts` says why: it nudges upward
  * only, and pie labels are deliberately absent from `MOVABLE` because a nudge
  * past a neighbour leaves a label beside the wrong wedge with its leader line
- * pointing at it. Shrink-then-drop moves nothing, so nothing can end up
- * mislabelled — and it is the order this layout already takes for the whole
+ * pointing at it. Shrinking moves nothing, and the slide a label may get keeps its leader on its
+ * own wedge, so nothing can end up mislabelled — and it is the order this layout already takes for the whole
  * ring, for inside labels, and that the funnel and butterfly take before it.
  */
 const pie = (n: number, width = 480, height = 300): ChartConfig => ({
@@ -59,7 +59,7 @@ describe("a pie with more labels than ring", () => {
     expect(overlappingPairs(labels), "outside labels are colliding again").toBe(0);
   });
 
-  it("shrinks the crowded ones to the floor rather than past it, and names every wedge it can", () => {
+  it("shrinks the crowded ones to the floor rather than past it, and keeps most of the names", () => {
     // The mechanism has to actually engage — a rule that kept all 24 at full size
     // would pass the floor check below and fail the reader. It did, as
     // drop-the-smallest: 21 of 24 survived and the three lost were the narrowest
@@ -172,7 +172,7 @@ describe("outside labels measured where they are drawn", () => {
     expect(inkClashes(labels), "an exploded slice's label prints through its neighbour's").toEqual([]);
   });
 
-  it("takes a dropped label's leader line with it", () => {
+  it("leaves no leader line without its label", () => {
     // A leader is a pointer to a name; one pointing at nothing is a stray line.
     const names = new Set(buildChart(varR).nodes.map((n) => n.name ?? ""));
     for (const n of names) {
@@ -180,7 +180,7 @@ describe("outside labels measured where they are drawn", () => {
     }
   });
 
-  it("leaves a variable-radius pie whose labels already clear exactly as it was", () => {
+  it("keeps every label of a roomy variable-radius pie at the chart font", () => {
     // Three wide slices: every label has room at its own radius, so none is
     // shrunk or dropped by the check and each keeps the ring's own size.
     const roomy: ChartConfig = {
@@ -269,7 +269,7 @@ describe("inside labels measured against each other", () => {
     expect(clashes(labels)).toEqual([]);
   });
 
-  it("drops the smaller share's name, not the larger one's", () => {
+  it("keeps the largest share's name", () => {
     // CHANGED EXPECTATION: measured over every label, for the reason given above (the inside ones went outside).
     const labels = labelsOf(small(300, 60));
     const names = labels.map((l) => l.name);
@@ -303,6 +303,7 @@ describe("a leader line needs its label", () => {
     it(`draws no leader without a label on a 60x300 variable-radius pie at ${fs}pt`, () => {
       const names = new Set(buildChart(narrow(fs)).nodes.map((n) => n.name ?? ""));
       const leaders = [...names].filter((n) => n.startsWith("leader-"));
+      expect(names.size, "set-up: nothing drawn").toBeGreaterThan(0);
       for (const n of leaders) expect(names.has(n.replace("leader-", "label-")), `${n} names no label`).toBe(true);
     });
   }
@@ -354,6 +355,7 @@ describe("the names beside a breakout bar fit the room beside it", () => {
       expect(labels.length, "set-up: no breakout names drawn").toBeGreaterThan(1);
       for (const l of labels) {
         expect(l.text, `${l.name} was cut to fit`).not.toMatch(/…$/);
+        expect(l.text, `${l.name} is not a whole category name`).toMatch(/^(Benelux|DACH|Nordics|Iberia) \d+%$/);
         expect(l.fontSize, `${l.name} is below the floor`).toBeGreaterThanOrEqual(5);
       }
     });

@@ -27,7 +27,7 @@
  * (3) is the new behaviour; (4) is what stops it passing against a group left
  * over from an earlier insert.
  *
- * IT DRIVES THE REAL BUTTONS, not the engine. Calling `buildHarvey` in-process
+ * IT DRIVES THE REAL BUTTONS, not the engine. Calling `buildHarveyBall` in-process
  * would test the same `desc` strings this file already imports its expectations
  * from, and prove nothing about the deep links, the pane wiring or the 1.10
  * write. The buttons all share the accessible name "Insert", so they are
@@ -483,8 +483,8 @@ async function main() {
    *     table 6th  on 5 element groups -> Failed, shapes 11-20 of 23
    *     table 1st  again after that    -> Done
    *
-   * So the element works and the SLIDE LOAD is the variable — which is BACKLOG
-   * item 24's real subject and is not what this probe is for. This probe asks
+   * So the element works and the SLIDE LOAD is the variable — which is BACKLOG's
+   * "Drawing speed" and is not what this probe is for. This probe asks
    * whether each of the five carries its description; measuring each on a clean
    * slide is that question's honest scope, and leaving the accumulation in made
    * the answer depend on alphabetical luck.

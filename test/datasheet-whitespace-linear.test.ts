@@ -19,7 +19,7 @@ describe("reading a cell is linear in its length", () => {
     const ms = timeIt("1" + " ".repeat(80000) + "x");
     expect(ms, `${Math.round(ms)} ms`).toBeLessThan(500);
   });
-  it("80,000 spaces and nothing else, and a trailing-space percent", () => {
+  it("80,000 spaces before a letter, and between a number and its percent sign", () => {
     expect(timeIt(" ".repeat(80000) + "x")).toBeLessThan(500);
     expect(timeIt("12" + " ".repeat(80000) + "%")).toBeLessThan(500);
   });

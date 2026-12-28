@@ -1,29 +1,28 @@
 /**
  * Does a parts list sit where ITS ANCHOR's chart would? Evidence an update already holds without a sync.
  *
- * A chart from an old build has no owner tags, and the parts list is a bare list of ids with no anchor id in it. A
- * Ctrl+D copy of such a chart carries the original's list verbatim, so the copy's update would delete the ORIGINAL's old
- * shapes and leave the copy's own, with nothing said. Nothing in the list says whose it is, but the listed parts' boxes
- * are already loaded (`queuePartReads`: name, left, top, width, height) and the old config is on the anchor: the old
- * scene can be rebuilt, and a part of the chart sits at `anchor + (node.xy - node0.xy)`. A list that belongs to another
- * chart, read under this anchor, sits off that spot by the same shift on every part.
+ * A chart from an old build has no owner tags, and its parts list is a bare list of ids. A Ctrl+D copy carries the original's
+ * list verbatim, so the copy's update would delete the ORIGINAL's old shapes and leave the copy's own, with nothing said. The
+ * listed parts' boxes are already loaded (`queuePartReads`) and the old config is on the anchor, so the old scene can be rebuilt
+ * and a part of this chart sits at `anchor + (node.xy - node0.xy)`. A list that belongs to another chart sits off that spot by
+ * the same shift on every part.
  *
- * POSITIVE EVIDENCE ONLY, the discipline of `checkShapesAgainstScene`:
- *   - the rebuilt scene must be the one that is on the slide: at least MIN_PROOF listed shapes, found by a name that is
- *     unique in the scene and in the list, have the size the scene gives them (a rect's width and height, a text's
- *     width) within a point, and NONE disagrees. A chart the user resized fails the proof and says nothing;
- *   - at least MIN_SAMPLES of them must have a position to compare, NONE may sit where this anchor's chart would draw
- *     it, and they must all be off by the SAME shift. A copy moves every part by one vector. A chart dragged whole keeps
- *     every relative offset and all fit; parts the user nudged are off by different amounts, and the rest fit.
+ * Positive evidence only, as in `checkShapesAgainstScene`:
+ *   - the rebuilt scene must be the one on the slide: at least MIN_PROOF listed shapes, found by a name unique in the scene and
+ *     in the list, have the size the scene gives them (a rect's width and height, a text's width) within a point, and NONE
+ *     disagrees. A chart the user resized fails the proof and says nothing;
+ *   - at least MIN_SAMPLES of them must have a position to compare, NONE may sit where this anchor's chart would draw it, and they
+ *     must all be off by the SAME shift. A chart dragged whole keeps every relative offset and all fit; parts the user nudged are
+ *     off by different amounts, and the rest fit.
  * Anything less says nothing, and the update goes on as it did.
  *
- * A chart whose ANCHOR alone was dragged away is indistinguishable from a copy BY GEOMETRY and is read as one: the update redraws
- * and says its old shapes may still be on the slide, rather than deleting shapes nobody can vouch for. What tells them apart is the
- * anchor's own binding (`anchor-binding.ts`, `judgeList`): a binding taken at an earlier proven touch of the original names the
- * original and no copy. With it, the update deletes the parts the scene vouches for one for one (`provenByPlace`) and leaves the rest.
+ * A chart whose ANCHOR alone was dragged away is indistinguishable from a copy by geometry and is read as one: the update redraws
+ * and says its old shapes may still be on the slide, rather than deleting shapes nobody can vouch for. The anchor's own binding
+ * (`anchor-binding.ts`, `judgeList`) tells them apart: it was taken at an earlier proven touch of the original and names no copy.
+ * With it, the update deletes the parts the scene vouches for one for one (`provenByPlace`) and leaves the rest.
  *
- * COST: one `buildStoredScene` under the scene budget (`scene-limit.ts`), and only for a chart no part of which carries
- * an owner tag. A chart too big to rebuild, or a config that will not parse, says nothing.
+ * Cost: one `buildStoredScene` under the scene budget, only for a chart no part of which carries an owner tag. A chart too big to
+ * rebuild, or a config that will not parse, says nothing.
  */
 import type { SceneNode } from "../core/scene";
 import type { ChartConfig } from "../core/types";
@@ -48,9 +47,9 @@ const read = (s: PowerPoint.Shape, k: "left" | "top" | "width" | "height"): numb
 };
 
 /**
- * Whether the listed shapes prove the list is not the one the old config on `anchor` was drawn with, and WHICH listed positions did the
- * proving: the parts whose name is unique and whose size is the scene's, all of them one shift away from where this anchor would draw them.
- * A part that is not among them is one the evidence says nothing about (a stranger on a reused id, a part the user changed).
+ * Whether the listed shapes prove the list is not the one the old config on `anchor` was drawn with, and WHICH listed positions
+ * did the proving: parts whose name is unique and whose size is the scene's, all one shift away from where this anchor would draw
+ * them. Any other part is one the evidence says nothing about (a stranger on a reused id, a part the user changed).
  */
 function listOffItsAnchor(
   config: ChartConfig,
@@ -128,10 +127,10 @@ interface Shift {
 }
 
 /**
- * The listed parts the scene vouches for ONE FOR ONE (the list is the scene's nodes after the anchor, in drawing order, which is how an
+ * The listed parts the scene vouches for one for one (the list is the scene's nodes after the anchor, in drawing order, as an
  * in-place update maps them): the shape has the node's name, a rect or text has the node's size, and its corner is one shift off
- * where this anchor would put it. A node that is not a box (a wedge, a line) cannot be measured here and is vouched by its name and its
- * place in the list alone; whoever deletes it still requires an engine-style name (`drawnByEngine`). A part that does not match is left.
+ * where this anchor would put it. A node that is not a box (a wedge, a line) is vouched by its name and place in the list alone;
+ * whoever deletes it still requires an engine-style name (`drawnByEngine`). A part that does not match is left.
  */
 function provenByPlace(
   scene: { nodes: SceneNode[] },
@@ -215,13 +214,11 @@ export interface ListJudgment {
 }
 
 /**
- * `listIsNotThisAnchors`, and one more question when the answer is yes: is this anchor provably the ORIGINAL, whose anchor alone was
- * dragged, and not a copy whose list names the original's shapes? Geometry cannot say (both sit one shift from their list). The anchor's
- * own binding can: it was taken at a proven touch of the original, names that shape and no copy (a copy has its own shape id, and
- * another slide's twin another slide id; `anchor-binding.ts`). Asked of the host only then, in one short sync that never costs an error.
- *
- * NOTHING ELSE CHANGES THE VERDICT. A list another chart names, a list some part of which carries an owner tag, and a chart with no binding
- * ARE NOT HERE (`listFitProof` says no, or the binding does not answer), and the list stays "not this chart's", as before.
+ * `listIsNotThisAnchors`, and when the answer is yes one more question: is this anchor provably the ORIGINAL, whose anchor alone
+ * was dragged, and not a copy whose list names the original's shapes? Geometry cannot say; the anchor's own binding can (it names
+ * the original's shape id and slide id, which a copy or another slide's twin does not share; `anchor-binding.ts`). Asked of the
+ * host only then, in one short sync that never costs an error. A list another chart names, a list with an owner tag on some part,
+ * and a chart with no binding are not helped by this: the list stays "not this chart's".
  */
 export async function judgeList(
   entry: ListedAnchor,

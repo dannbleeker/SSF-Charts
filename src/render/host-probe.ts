@@ -2518,7 +2518,7 @@ const PROBES: Probe[] = [
     // Office.js gives each proxy its own object path, so a collection item and a
     // creation handle should be independent — and the fake itself takes that
     // view everywhere else, giving a fresh handle its own `syncCreated` and its
-    // own tag writer while sharing only the shape's state. `loadedProps` is
+    // own tag writer while sharing only the shape's state. `handleResolved` is
     // handle state modelled as shape state, which is either a bug in the fake or
     // the one place it is right and the rest is wrong.
     //

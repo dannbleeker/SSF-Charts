@@ -15,21 +15,18 @@ import { sceneDrawnExtent, sceneInkOffset } from "../core/scene-diff";
 import { proveSlide, type SlideProof } from "./slide-proof";
 
 /**
- * Whether the lone shape named `PowerChart` can be a chart that lost its config, and not somebody else's shape.
- *
- * A name is not proof, and two things the shape says about itself rule a candidate out. It already carries a config tag: it is a
- * chart's (this one's, or a copy's), and a write would replace that config with another chart's. Or it is not what a chart
- * without a config can be. That is one of:
+ * Whether the lone shape named `PowerChart` can be a chart that lost its config, and not somebody else's shape. A name is not proof;
+ * two things the shape says about itself rule a candidate out. It already carries a config tag (it is a chart's, and a write would
+ * replace that config), or it is not what a chart without a config can be. That is one of:
  * - a group (native shapes), an image or a picture (picture mode), or a rectangle that took a picture fill;
  * - a text box or geometric shape with NO fill: `tagFirstShape` (ooxml.ts) names the lone text shape `PowerChart` for a chart with no
  *   data to draw (a pie, funnel, treemap or violin with no categories), which the host reads back as a text box, or as a geometric
  *   shape when it is a drawn frame, and neither is filled. A FILLED rectangle that holds no picture is a bystander, and so are a
  *   table, a line, a placeholder, and every other type.
  *
- * What makes the unfilled case safe is not the shape but the slide: this runs only from the repair pass, which has by now proved
- * the slide is the run's own (`proveSlide`: its slot tag and run, in this same run), that it holds exactly one `PowerChart`
- * shape (the caller), and that the shape has no config. A name alone would not be enough; the slide the name sits on is.
- * Anything the host would not answer is refused as well: the repair then reports the chart unidentified, which is true.
+ * What makes the unfilled case safe is the slide: this runs only from the repair pass, which has proved the slide is the run's own
+ * (`proveSlide`), that it holds exactly one `PowerChart` shape (the caller), and that the shape has no config. Anything the host would
+ * not answer is refused: the repair then reports the chart unidentified, which is true.
  */
 async function mayBeRetagged(context: PowerPoint.RequestContext, target: PowerPoint.Shape): Promise<boolean> {
   const kind = String(loadedValue(() => (target as unknown as { type?: string }).type) ?? "").toLowerCase();
@@ -50,19 +47,13 @@ async function mayBeRetagged(context: PowerPoint.RequestContext, target: PowerPo
 }
 
 /**
- * Write the config tag onto a slide's single SSF Charts object.
+ * Write the config tag onto a slide's single SSF Charts object: the other half of `rescueGroupAndTag`, for where there is nothing to
+ * group (a degraded picture, or a group whose tagging sync was dropped while the shapes committed). Both are ONE shape named
+ * `PowerChart` carrying no `POWERCHART_CONFIG`. Needs only PowerPointApi 1.3 (shape tags), so a host that cannot group can still have
+ * its charts made editable.
  *
- * The other half of `rescueGroupAndTag`, for the case where there is nothing
- * to group: a degraded picture, or a group whose tagging sync was dropped
- * while the shapes themselves committed. Both are ONE shape named
- * `PowerChart` carrying no `POWERCHART_CONFIG` — visibly a chart, and not
- * re-editable, with no repair that could reach them until this existed.
- *
- * Needs only PowerPointApi 1.3 (shape tags), not 1.8 — there is no grouping
- * here, so a host that cannot group can still have its charts made editable.
- *
- * `proof` is how the repair pass proves the slide at `slideIndex` is still the one it planned (`slide-proof.ts`), read in
- * THIS run before the write. It is REQUIRED: an optional guard is one a later caller can leave out without anything failing.
+ * `proof` is how the repair pass proves the slide at `slideIndex` is still the one it planned (`slide-proof.ts`), read in THIS run
+ * before the write. It is REQUIRED: an optional guard is one a later caller can leave out without anything failing.
  */
 export async function retagSlideChart(
   slideIndex: number,
@@ -82,22 +73,10 @@ export async function retagSlideChart(
       if (named.length !== 1) return false;
       const target = named[0] as PowerPoint.Shape;
       if (!(await mayBeRetagged(context, target))) return false;
-      // ONLY the config tag. The origin is deliberately not written here, and
-      // takes no parameter, so it cannot be.
-      //
-      // It used to write `[caller.left, caller.top, shape.left, shape.top]`
-      // using the repair's DEFAULT origin of (60, 90). That is not where the
-      // chart was drawn — a generated deck centres its charts — so the pair
-      // stopped agreeing and `origin + (live - anchor)` no longer resolved to
-      // where the chart sits. On a real 38-slide run it rewrote 14 charts to
-      // `[60, 90, 239.988, 120]` against a correct `[239.988, 120, 239.988,
-      // 120]`, which would have teleported every one of them ~180pt left on
-      // its first edit.
-      //
-      // A repair pass reads a settled deck; it cannot know where a chart was
-      // originally drawn, so it must not claim to. Left absent or untouched,
-      // an update falls back to the shape's own position — a slightly
-      // different corner, not a different place on the slide.
+      // Only the config tag. The origin is deliberately not written, and takes no parameter, so it cannot be: a repair reads a settled
+      // deck and cannot know where a chart was drawn, and its default origin (60, 90) is not where a generated deck centres its charts
+      // (measured: 14 charts rewritten to `[60, 90, 239.988, 120]`, which would have teleported them ~180pt on their first edit). Left
+      // absent, an update falls back to the shape's own position.
       target.tags.add(CHART_TAG, tagData);
       try {
         await context.sync();
@@ -112,35 +91,18 @@ export async function retagSlideChart(
 }
 
 /**
- * Settle, then tag — the ordinary path's version of the repair pass's `retag`.
+ * Settle, then tag: the ordinary path's version of the repair pass's `retag`. `groupAndTagAll` writes the config tag inside the
+ * context that drew the chart, through a shape proxy several syncs old, and PowerPoint on the web refuses those (`InvalidParam passed
+ * to GetItem(id)`, code 5010, at `ShapeCollection.getItem`: 46 in one 38-item run). The demo path survives that through its settled
+ * re-read and `retag`; this gives the ordinary insert and update paths the same recovery.
  *
- * `groupAndTagAll` writes the config tag inside the context that drew the
- * chart, through a shape proxy that is by then several syncs old. PowerPoint on
- * the web refuses those: `InvalidParam passed to GetItem(id)`, code 5010, at
- * `ShapeCollection.getItem` — 46 of them in one 38-item run, and the same
- * failure is what the self-test's `same scale across the deck` scenario reports
- * as "3 of 8 charts carry the shared scale; 3 still re-editable".
+ * Not a retry of the write that just failed: the failed context is gone, and this opens a new one and re-reads the slide. A retry
+ * against a host that just dropped a sync is what gave this project duplicate slides; a settled re-read is not one. The
+ * read-then-write shape is copied from `retagSlideChart`: a shape handle from an `items` read, used in the batch after it, is the one
+ * proxy pattern this host has been observed to honour (the repair pass landed 23 retags that way in the run that lost 46 tag writes).
  *
- * The demo path already survives it, because `insertDemoDeck` re-reads the
- * settled deck afterwards and plans a `retag`. The ordinary insert and update
- * paths had no such pass, so on that host they simply shipped charts with no
- * config — visibly charts, and not re-editable, with nothing to recover them.
- * That is the whole of this function: give those two paths the recovery the
- * demo path has had all along.
- *
- * Not a retry of the write that just failed. The context that failed is gone;
- * this opens a new one and re-reads the slide, which is the same distinction
- * `groupAndTagAll`'s "no retry here on purpose" comment draws — a retry against
- * a host that just dropped a sync is what gave this project duplicate slides,
- * and a settled re-read is not one.
- *
- * The read-then-write shape is copied from `retagSlideChart` deliberately: a
- * shape handle from an `items` read, used in the batch after it, is the ONE
- * proxy pattern this host has been observed to honour — the repair pass landed
- * 23 retags that way in the same run that lost 46 tag writes.
- *
- * Best-effort, and silent about a chart it cannot identify: tagging the wrong
- * shape would make some other chart answer to this one's config.
+ * Best-effort, and silent about a chart it cannot identify: tagging the wrong shape would make some other chart answer to this one's
+ * config.
  */
 async function settleAndTagChart(
   slideId: string,
@@ -150,23 +112,10 @@ async function settleAndTagChart(
   box?: ChartBox,
 ): Promise<boolean | "blind"> {
   if (!supports("1.3") || !tagData) return false;
-  // THE BINDING FIRST, because the two routes below are the ones this host has
-  // been measured refusing: an id it will not give back, and a collection read
-  // that lists shapes under ids that are not ours. A binding was taken from the
-  // live proxy and needs neither.
-
-  // With an id, try the cheap thing first — one batch, resolve and write, no
-  // collection read at all.
-  //
-  // Not merely fewer round trips. A shape-collection read is the one thing on
-  // this host that comes back SHORT without saying so (`hollowReads` models a
-  // readback that asked about 19 shapes and was told 3), and a chart missing
-  // from a short answer looks exactly like a chart that is gone. So the id path
-  // stays first, and the collection read is what happens when it is refused.
-  //
-  // The whole chain is resolved inside the batch that uses it — slide, then
-  // shape, then the write — because a handle resolved by an earlier sync is
-  // what this host refuses (`shape-add-held-slide-proxy`: GeneralException).
+  // With an id, try the cheap thing first: one batch, resolve and write, no collection read. A shape-collection read is the one thing
+  // on this host that comes back SHORT without saying so, and a chart missing from a short answer looks exactly like a chart that is
+  // gone. The whole chain (slide, shape, write) is resolved inside the batch that uses it, because a handle resolved by an earlier
+  // sync is what this host refuses (`shape-add-held-slide-proxy`: GeneralException).
   if (shapeId) {
     let refusal: unknown;
     try {
@@ -176,15 +125,8 @@ async function settleAndTagChart(
           tagData,
           run,
         );
-        // Named apart from the collection-read write below, and that is the
-        // whole point of the wording. Both used to say "settling the chart's
-        // config tag", so a refusal in the round log could be either — and
-        // round 8 turned on exactly that: one chart's settle failed with the
-        // shared label and nothing said whether the by-id write had been
-        // refused, or whether it had been skipped for want of an id and the
-        // collection read's write refused instead. Those are different bugs
-        // wanting different fixes, and the two readings cost a forensic pass
-        // over Office.js statement annotations that could not settle it either.
+        // Named apart from the collection-read write below: both used to say "settling the chart's config tag", so a refusal in a
+        // round log could be either, and a refused by-id write and a skipped one are different bugs.
         await boundedSync(context, "settling the config tag by shape id");
         return true;
       });
@@ -194,26 +136,11 @@ async function settleAndTagChart(
       // Never answered is not refused: that write may have landed, whatever the writes after it say.
       if (isTimeout(err)) run.unanswered = true;
     }
-    // Refused — and on the web that is the ordinary case, not the rare one.
-    // Run 9 refused all five of them: `InvalidParam passed to GetItem(id)`,
-    // code 5010, at `ShapeCollection.getItem`, on a slide and a shape both
-    // resolved fresh inside a first sync of their own. That run's verdict was
-    // "3 of 8 charts carry the shared scale ... the update reported
-    // 5×no-config", which is those five refusals and nothing else.
-    //
-    // This used to give up here, on the grounds that "a collection search would
-    // only find a DIFFERENT shape to put this chart's config on". That is true
-    // with no id and false with one: the read below loads `items/id`, so the
-    // caller's id picks its own shape out of the answer, and a chart that is
-    // not in the answer is simply not tagged. The objection does not apply to
-    // this branch, and falling through is the difference between a chart that
-    // is re-editable and one that is not.
-    //
-    // Not a retry of the refused write, either — the same distinction the
-    // header draws, and the reason the fallback runs in a context of its own.
-    // The write above resolved the shape by id; the one below re-READS the
-    // slide and writes through a member of that read, which is the one proxy
-    // pattern this host has been observed to honour.
+    // Refused, which on the web is the ordinary case (measured: five of five by-id writes refused with `InvalidParam passed to
+    // GetItem(id)`, 5010, on a slide and shape both resolved fresh inside a sync of their own). So fall through to the collection
+    // read: it loads `items/id`, so the caller's id picks its own shape out of the answer, and a chart that is not in it is simply not
+    // tagged. Not a retry of the refused write: the read below re-READS the slide in a context of its own and writes through a member of
+    // that read, the proxy pattern this host honours.
     trace("group", "the host refused a settle by id — re-reading the slide", {
       slideId,
       error: errorText(refusal),
@@ -235,9 +162,6 @@ async function settleAndTagChart(
  * Only a caller with NO id gets here: one that holds its chart's id and does not find it in the read has found a shape that is
  * not its chart, by the uniqueness of ids, and says so before asking. The box test (`boxMatchesFrame`) is geometry and a
  * backstop: a table beside the chart is also a group named `PowerChart` with no config, which is why a yes is never a write.
- *
- * Extracted because the end-to-end path resolves by id and never reaches the name branch, the same reason `chooseGroupMembers`
- * and `targetWithNoTagResult` are their own functions: the rule is what is worth checking.
  */
 export function nameMatchIsACandidate(o: {
   hasConfig?: boolean;
@@ -251,18 +175,15 @@ export function nameMatchIsACandidate(o: {
 }
 
 /**
- * Where a chart was drawn, in slide points: the frame's corner and the scene's size.
+ * Where a chart was drawn, in slide points: the frame's corner and the scene's size, plus two things when the scene can say them.
  *
- * Two more things when the scene can say them, and each is absent when it cannot.
+ * `ink` is the box its GROUP takes, exactly: the group is the union of its parts, not the frame, and an untitled clustered chart's
+ * starts about 42pt in. It needs `sceneDrawnExtent`, which abstains on any scene with a node the host turns (a pie, a ring, a sunburst,
+ * a radar) and on any with a diagonal line or a polygon (stacked, line, combo, violin).
  *
- * `ink` is the box its GROUP takes, exactly: the group is the union of its parts, not the frame, and an
- * untitled clustered chart's starts about 42pt in. It needs `sceneDrawnExtent`, which abstains on any scene
- * with a node the host turns (a pie, a ring, a sunburst, a radar) AND on any with a diagonal line or a
- * polygon (stacked, line, combo, violin), so some of the most common kinds have none.
- *
- * `edge` is where that group's near corner is, which `sceneInkOffset` answers for every scene that draws
- * anything. For the kinds with no `ink` it is the one exact number there is: a combo under ~213pt wide
- * starts 10.65pt BEFORE its frame, and a pie's group starts up to 54pt AFTER it.
+ * `edge` is where that group's near corner is, which `sceneInkOffset` answers for every scene that draws anything. For the kinds with
+ * no `ink` it is the one exact number there is: a combo under ~213pt wide starts 10.65pt BEFORE its frame, and a pie's group starts up
+ * to 54pt AFTER it.
  */
 export type ChartBox = {
   left: number;
@@ -297,23 +218,20 @@ function isBox(box: Rect, want: Rect): boolean {
 }
 
 /**
- * The test for a chart whose group's box the scene cannot say: inside the frame, from where its ink begins,
- * not smaller than a fifth of it, and centred in it.
+ * The test for a chart whose group's box the scene cannot say: inside the frame from where its ink begins, not smaller than a fifth
+ * of the frame's SHORT side, and centred in it.
  *
- * Measured against every chart kind, titled and not, native and picture, in frames from 120x120 to 1000x300 and at
- * aspect ratios from 5:1 to 1:3, with the group the fake host makes: the group's near corner is never before `edge` by
- * more than 3.3pt in a frame of ordinary shape, but a stacked chart's CAGR line is a rotated shape whose unrotated box
- * hangs 13pt past the left of a 150pt-wide, 450pt-tall frame and 19pt past a 200x600 one (up to 9.6% of the width,
- * and 13% for a 120x120 scatter); its far side is never past the frame by more than 0.1pt, and its sides are at
- * least 32% of the frame's SHORT side. The floor is against the short side, not each side's own length: a pie is
- * height-limited, so in an 800x250 frame its 159x218 group is 19.9% of the width, and an untitled pie in 800x200 is
- * 16%, and a floor of a fifth of each side refused both. The slack is the larger of 5pt and 15% of a side; the floor
- * is 20% of the short side and the centring 30%, so none of those numbers is sized to the edge of what was seen.
+ * Measured against every chart kind (titled and not, native and picture) in frames from 120x120 to 1000x300, with the group the fake
+ * host makes: the group's near corner is never before `edge` by more than 3.3pt in a frame of ordinary shape, but a stacked chart's
+ * CAGR line is a rotated shape whose unrotated box hangs 13pt past the left of a 150x450 frame and 19pt past a 200x600 one; its far
+ * side is never past the frame by more than 0.1pt, and its sides are at least 32% of the short side. The floor is against the short
+ * side, not each side's own length, because a pie is height-limited: in 800x250 its 159x218 group is 19.9% of the width, an untitled
+ * pie in 800x200 is 16%, and a floor of a fifth of each side refused both. The slack is the larger of 5pt and 15% of a side, the
+ * floor 20% of the short side and the centring 30%, so none of those numbers is sized to the edge of what was seen.
  */
 function insideTheFrame(box: Rect, frame: ChartBox): boolean {
   const near = frame.edge ?? frame;
-  // A fifth of the frame's SHORT side, on both axes. A pie is height-limited, so in a wide short frame its group is a
-  // fifth of the height and under a fifth of the width (159x218 in 800x250 is 19.9% of the width).
+  // A fifth of the frame's SHORT side, on both axes.
   const floor = Math.min(frame.width, frame.height) * 0.2;
   const axis = (at: number, size: number, from: number, start: number, extent: number) => {
     const slack = Math.max(5, extent * 0.15);
@@ -331,24 +249,16 @@ function insideTheFrame(box: Rect, frame: ChartBox): boolean {
 }
 
 /**
- * Is this shape's box the chart that was just drawn at `frame`?
+ * Is this shape's box the chart that was just drawn at `frame`? A group's box is its INK, not its frame, so the frame's own corner
+ * would refuse every untitled, pie, donut, mekko, combo and waterfall chart's group. A candidate is the chart when it is EITHER the
+ * frame's box (a picture-mode chart is one rectangle on exactly the frame) or the group's: with the scene's ink box (`frame.ink`) the
+ * corner within 3pt and each side within 15%, and where the scene has none (see `ChartBox`) it must pass `insideTheFrame`. A host
+ * that gives no number for a side matches nothing.
  *
- * A group's box is its INK, not its frame, so the frame's own corner is the wrong thing to
- * compare against: round 24 required the corner within 3pt of the frame and refused every
- * untitled, pie, donut, mekko, combo and waterfall chart's own group.
- *
- * A candidate is the chart when it is EITHER of two boxes. The frame's: a picture-mode chart
- * is one rectangle on exactly the frame, whatever its ink would have been (round 25 refused all
- * of them). Or the group's: with the scene's ink box (`frame.ink`) the corner within 3pt and each
- * side within 15%. Where the scene has no ink box (see `ChartBox`) it must instead pass
- * `insideTheFrame`, which uses the scene's near corner as its near bound. A host that gives no
- * number for a side matches nothing.
- *
- * It is a backstop, not proof: a bystander the size of the chart that sits where it was drawn
- * passes. So does a decoy carrying a COPY of the config being written (`ownConfig` compares text only): with
- * the id read-back refused, the tag write lost, and such a decoy in the box, the chart is reported settled while the real
- * redraw stays untagged. A residual, like the bystander drawn over the redrawn chart; no tag or geometry tells them apart. What keeps that rare is that this is only asked when the host has already refused both
- * the shape ids and the tag write, and no tag or id tells a table's group from a chart's.
+ * A backstop, not proof: a bystander the size of the chart that sits where it was drawn passes. So does a decoy carrying a COPY of the
+ * config being written (`ownConfig` compares text only): with the id read-back refused, the tag write lost, and such a decoy in the
+ * box, the chart is reported settled while the real redraw stays untagged. That residual is kept rare because this is only asked when
+ * the host has already refused both the shape ids and the tag write, and no tag or id tells a table's group from a chart's.
  */
 export function boxMatchesFrame(box: Partial<ChartBox>, frame: ChartBox): boolean {
   const num = (a: number | undefined): a is number => typeof a === "number" && Number.isFinite(a);
@@ -359,14 +269,11 @@ export function boxMatchesFrame(box: Partial<ChartBox>, frame: ChartBox): boolea
 }
 
 /**
- * Is this loose shape inside the frame the chart was drawn at? The test for an UNGROUPED chart's anchor.
- *
- * An ungrouped chart is its loose parts, and the config tag sits on the first of them (`created[0]`): a title, a
- * background, a bar. Its box is that part's, not the chart's, so `boxMatchesFrame` (which asks for the chart's own
- * extent) refuses it. All that can be asked of a part is that it lies inside the frame, with the slack `insideTheFrame`
- * allows (a combo's first part starts 10.65pt before its frame, a rotated line hangs past the side). No size floor, no
- * centring: a title is a sliver. The geometry only narrows what has its config value read; the value must still equal
- * the one being written, which is what takes a shape.
+ * Is this loose shape inside the frame the chart was drawn at? The test for an UNGROUPED chart's anchor: the config tag sits on the
+ * first of its loose parts (a title, a background, a bar), whose box is that part's and not the chart's, so `boxMatchesFrame` refuses
+ * it. All that can be asked of a part is that it lies inside the frame, with the slack `insideTheFrame` allows (a combo's first part
+ * starts 10.65pt before its frame, a rotated line hangs past the side), and no size floor or centring: a title is a sliver. The
+ * geometry only narrows what has its config value read; the value must still equal the one being written, which is what takes a shape.
  */
 export function insideDrawnFrame(box: Partial<ChartBox>, frame: ChartBox): boolean {
   const num = (a: number | undefined): a is number => typeof a === "number" && Number.isFinite(a);
@@ -413,22 +320,20 @@ async function readNameCandidate(
 }
 
 /**
- * What one settle run (`settleUntaggedCharts`) may ask the host to read as config VALUES, across every pending chart and every slide: a
- * value can be 32 MiB (`MAX_CONFIG_TAG_CHARS`) and a decoy a hostile deck plants is read for free by the next chart unless the run
- * remembers it. A value that matches must equal some pending chart's config, so what is
- * looked for sets what may be read: the budget is twice the pending configs' total length (a grid of 4096 x 256 holds several MB, and
- * its own config is what is being settled) plus `RUN_VALUE_BASE`, so decoys cost at most in proportion to the legitimate data. Without
- * that, a fixed budget reported a big chart lost. Hostile: 12 pending charts over four 32 MiB decoys asked for 1.5 GB. A value's size is not known until it is read, so
- * none is refused for its size: loading stops once what was read has used the budget up. The batches start at one value and grow to
- * `MAX_VALUE_BATCH`, so the first costs at most one value and no single sync asks for more than four (4 x 32 MiB), whatever came before it.
+ * What one settle run (`settleUntaggedCharts`) may ask the host to read as config VALUES, across every pending chart and slide: a
+ * value can be 32 MiB (`MAX_CONFIG_TAG_CHARS`), and a decoy a hostile deck plants would be read for free by the next chart unless the
+ * run remembers it. A value that matches must equal some pending chart's config, so what is looked for sets what may be read: twice
+ * the pending configs' total length (a grid of 4096 x 256 holds several MB) plus `RUN_VALUE_BASE`, so decoys cost at most in
+ * proportion to the legitimate data. A value's size is not known until it is read, so none is refused for its size: loading stops
+ * once the budget is used up. The batches start at one value and grow to `MAX_VALUE_BATCH`, so no single sync asks for more than four
+ * (4 x 32 MiB).
  */
 const RUN_VALUE_BASE = 512 * 1024;
 /** Value loads per run before any chart is counted: the bound on a slide of tiny decoys, where the characters never run out. */
 const MAX_VALUE_LOADS = 32;
 /**
- * Value loads each pending chart adds to that: every chart that already holds its own config needs one load to be recognised, so a
- * flat 32 reported the 33rd of 40 charts (each on its own slide) lost, "no longer editable", over a fine chart. The characters scale
- * with the pending configs for the same reason; a decoy costs the small per-chart allowance, never more.
+ * Value loads each pending chart adds to that: every chart that already holds its own config needs one load to be recognised (a flat
+ * 32 reported the 33rd of 40 charts, each on its own slide, lost).
  */
 const VALUE_LOADS_PER_CHART = 4;
 /** Values asked for in one sync, at most: the worst a hostile slide can make one sync cost is this many 32 MiB tags. */
@@ -518,23 +423,24 @@ async function holdsOwnValue(
   return false;
 }
 /**
- * Both looks (among the groups named `PowerChart`, and among the loose shapes, where an ungrouped chart is dozens) measure every shape
- * they are given, up to this many: more than this and the slide is something else and the look does not run. The cost of a measure is the
- * four numbers and the key of each shape, a few bytes; what can be large, the config value, is capped separately and per run.
- * The named look was capped at 24 and reported a chart lost on a slide of 25 charts that held its config.
+ * Both looks (among the groups named `PowerChart`, and among the loose shapes, where an ungrouped chart is dozens) measure every
+ * shape they are given, up to this many; above it the slide is something else and the look does not run. A measure costs the four
+ * numbers and the key of each shape; the config value, which can be large, is capped separately and per run. (A cap of 24 reported a
+ * chart lost on a slide of 25 charts that held its config.)
  */
 const MAX_SHAPES_TO_MEASURE = 400;
 
 /**
- * With several groups named `PowerChart` on the slide and no id, the settle cannot choose one to WRITE onto. It can still see that
- * one of them already carries exactly this config in the box this chart was drawn at: that is the chart, tagged, and nothing is lost.
- * Another chart redrawn in the same run is the usual neighbour, and its group holds ITS config, not this one.
+ * With several groups named `PowerChart` on the slide and no id, the settle cannot choose one to WRITE onto, but it can see that one
+ * of them already carries exactly this config in the box this chart was drawn at: that is the chart, tagged. Another chart redrawn in
+ * the same run is the usual neighbour, and its group holds ITS config.
  *
- * Two syncs whatever the number of charts, never one per chart. The first loads the four numbers of every shape and whether it holds a
- * config at all (the tag's key, a few bytes each); the box test and "holds one" discard the neighbours and the bare shapes. The second
- * loads the config VALUE, which can be 32 MiB, of those left, through the run (`holdsOwnValue`: once per shape for the whole run, and capped): asking presence first is what lets an ungrouped
- * chart's anchor be found among dozens of loose parts, where reading the first four in the box would read the wrong ones. This used to read each group's value before its geometry, one sync apiece: 12 charts on a slide cost 78
- * syncs, and 400 groups named `PowerChart` 402 syncs and 1.68 GB asked for. Above `MAX_SHAPES_TO_MEASURE` it does not look.
+ * Two syncs whatever the number of charts. The first loads the four numbers of every shape and whether it holds a config at all (the
+ * tag's key, a few bytes each); the box test and "holds one" discard the neighbours and the bare shapes. The second loads the config
+ * VALUE of those left, through the run (`holdsOwnValue`). Presence first is what lets an ungrouped chart's anchor be found among dozens
+ * of loose parts, where reading the first four in the box would read the wrong ones. Reading each group's value before its geometry
+ * cost one sync apiece (measured: 400 groups named `PowerChart` took 402 syncs and 1.68 GB asked for). Above
+ * `MAX_SHAPES_TO_MEASURE` it does not look.
  */
 async function anyHoldsOwnConfig(
   context: PowerPoint.RequestContext,
@@ -594,13 +500,11 @@ function hasBox(sh: PowerPoint.Shape): boolean {
 }
 
 /**
- * The settle's one look at the slide: its shapes, and whether that look could have SEEN the chart.
- *
- * "Found nothing" is only a finding when the listing was whole. It is empty (the slide read came back with no shape), short (the
- * slide's own count, queued in the same sync, says more shapes than were listed), or hollow (a shape answered with no name) when the
- * host could not show the slide, and a chart missing from such a listing says nothing about its config. `blind` is that, and a settle
- * that finds nothing on a blind look must not report the config unsaved: the grouped chart's tag had landed in the case that found this.
- * No sync of its own: the count rides the listing's, as the deck scan's does, and a host with no `getCount` costs the corroboration only.
+ * The settle's one look at the slide: its shapes, and whether that look could have SEEN the chart. "Found nothing" is a finding only
+ * when the listing was whole. It is empty (no shape came back), short (the slide's own count, queued in the same sync, says more
+ * shapes than were listed) or hollow (a shape answered with no name) when the host could not show the slide, and `blind` is that: a
+ * settle that finds nothing on a blind look must not report the config unsaved. No sync of its own: the count rides the listing's,
+ * and a host with no `getCount` costs the corroboration only.
  */
 async function listSlideToSettle(
   context: PowerPoint.RequestContext,
@@ -635,9 +539,7 @@ async function listSlideToSettle(
   }
   // Never a placeholder (`isPlaceholderShape`): this add-in tags only shapes it drew, so none is the chart or its anchor.
   const items = (listed ?? []).filter((sh) => !isPlaceholderShape(sh));
-  // Say it. This was a bare `return false`, and reconstructing what the settle had actually done on a real host then took a
-  // forensic pass over the statement shapes in a run log, because a settle that never ran, one that ran and found nothing, and one that
-  // ran and was refused all end at `settled=0 lost=1`. Four of five settles in one round ended HERE, on the empty collection read.
+  // Said, because a settle that never ran, one that ran and found nothing, and one that was refused all end at `settled=0 lost=1`.
   if (!items.length) {
     trace("group", "the settle's re-read came back empty", { slideId, askedById: Boolean(shapeId) });
     return { items, blind: true };
@@ -720,23 +622,11 @@ async function settleByCollectionRead(
         });
         return unmeasured ? "blind" : unsettled;
       }
-      // A chart found BY NAME is not provably ours, and the header above only
-      // guarded half of that.
-      //
-      // "Exactly one thing that calls itself a chart" stops the guess when there
-      // are several. It does not stop the guess when the one on the slide is
-      // somebody else's: our chart is ungrouped — which is WHY it has no
-      // shapeId, and why the name search cannot see it — while the group that
-      // is there belongs to a chart whose own config landed perfectly well. The
-      // settle then wrote our config over theirs and reported a repair, so
-      // the user opens that chart and gets a different one's data.
-      //
-      // A shape that already carries a config is by definition not the shape
-      // that lost one — unless the config is exactly the one this settle is
-      // writing (`ownConfig`), in which case it IS this chart's group, tagged,
-      // and is settled with no write. Asked only on the name branch, and only after a
-      // candidate exists, so the by-id path — the one that carries real charts
-      // — pays nothing.
+      // A chart found BY NAME is not provably ours: "exactly one thing that calls itself a chart" stops the guess when there are
+      // several, not when the one on the slide is somebody else's (our chart is ungrouped, which is why it has no shapeId, while the
+      // group there belongs to a chart whose own config landed). A shape that already carries a config is not the one that lost it,
+      // unless it is exactly the config this settle writes (`ownConfig`): then it IS this chart's group, tagged, and is settled with
+      // no write. Asked only on the name branch, so the by-id path pays nothing.
       if (!byId) {
         // Before the tag read: with an id held, the answer cannot change.
         if (shapeId) {
@@ -764,18 +654,14 @@ async function settleByCollectionRead(
           trace("group", "the chart found by name already carries this chart's config", { slideId });
           return true;
         }
-        // IDENTITY IS PROVEN BY ID OR BY DRAW NONCE, NEVER BY NAME. PowerPoint does not keep `PowerChart` unique: another chart's
-        // group (an overlapping chart whose own config write was refused, or one redrawn in this batch) is named the same and
-        // can sit in this frame, and three rounds of writes onto the wrong chart came of trusting that it is this one. A group
-        // found only by name is not written onto however well it fits; the chart is reported unidentified ("blind", the
-        // `unknown-shape` note: click it and press Edit it).
+        // Identity is proven by id or by draw nonce, never by name: PowerPoint does not keep `PowerChart` unique (another chart's
+        // group, say one whose own config write was refused, can sit in this frame under the same name). A group found only by name
+        // is not written onto however well it fits; the chart is reported unidentified ("blind", the `unknown-shape` note: click it
+        // and press Edit it).
         trace("group", "the chart found by name is not shown to be ours, so no config is written onto it", { slideId });
         return (await ownLoose()) || "blind";
       }
-      // Only the config tag. The origin pair is deliberately not rewritten
-      // here, for the reason `retagSlideChart` spells out: this context cannot
-      // know where the chart was originally drawn, and a wrong origin
-      // teleports the chart on its first edit.
+      // Only the config tag, for the reason `retagSlideChart` spells out: a wrong origin teleports the chart on its first edit.
       writing = true;
       queueConfigTag(target, tagData, run);
       // See the by-id write's label: these two must not share a name.
@@ -808,9 +694,8 @@ async function settleByCollectionRead(
 /**
  * Tag every chart whose config did not land, once the drawing context is gone.
  *
- * Traced as a group rather than per chart: on a host that refuses the whole
- * batch this runs once per chart in the run, and one line each would bury the
- * run log it shares with the drawing.
+ * Traced as a group rather than per chart: on a host that refuses the whole batch this runs once per chart, and one line each would
+ * bury the run log.
  *
  * Answers the keys it SETTLED. `blind`, when given, is filled with the keys it did not settle because its own look at the slide
  * could not have seen the chart (see `listSlideToSettle`): those are not shown to be unsaved, and the caller must not say they are.
@@ -829,12 +714,8 @@ export async function settleUntaggedCharts(
 ): Promise<Set<string>> {
   const settled = new Set<string>();
   if (!pending.length) return settled;
-  // Keyed by the CALLER's own key, not by `shapeId`. A chart whose new shapes
-  // could not be read back has no shape id to be keyed by — `shapeId` is
-  // legitimately undefined there — and keying on it collapsed every such chart
-  // into one bucket, so one settle landing would have cleared the `lost` marker
-  // off all of them.
-  // One run, one memory of the config values read: see `holdsOwnValue`.
+  // Keyed by the CALLER's own key, not `shapeId`: a chart whose new shapes could not be read back has no shape id, and keying on it
+  // collapsed every such chart into one bucket.
   const run = newSettleRun(pending);
   for (const p of pending) {
     run.nonce = undefined;
@@ -851,19 +732,9 @@ export async function settleUntaggedCharts(
       if (run.nonce) nonces.set(p.key, run.nonce);
     } else if (done === "blind") blind.add(p.key);
   }
-  // Say which of the three happened, in the MESSAGE. It used to be one
-  // sentence — "settled the config tag the drawing context could not write" —
-  // with the numbers underneath, and the 2026-08-08 round printed it five times
-  // carrying `settled: 0, lost: 1` every time. Anyone scanning messages, which
-  // is how a 190-entry run log is read, saw five repairs that never happened.
-  // A message that names an outcome has to be the outcome.
-  //
-  // All three share the `settle pass:` prefix, and that is load-bearing rather
-  // than tidy. The absence of this trace is itself a diagnosis — it is
-  // unconditional whenever `settleUntaggedCharts` is handed anything, so a run
-  // with `tagging failed` events and no line here proves the pass was never
-  // INVOKED, which is a different bug from a pass that ran and failed. That
-  // reading only survives if one search still finds every form.
+  // The outcome is in the MESSAGE, because a run log is scanned by message. All three share the `settle pass:` prefix, which is
+  // load-bearing: the line is unconditional whenever `settleUntaggedCharts` is handed anything, so `tagging failed` events with no line
+  // here prove the pass was never invoked, and that only holds if one search finds every form.
   const lost = pending.length - settled.size;
   trace(
     "group",
@@ -872,14 +743,8 @@ export async function settleUntaggedCharts(
       : lost === 0
         ? "settle pass: repaired every config tag the drawing context lost"
         : "settle pass: repaired SOME of the config tags the drawing context lost",
-    // `withId` is what separates the settle's two routes, and the round of
-    // 2026-08-11 shows why the summary needs it. Four charts in that scenario
-    // hit `the settle's re-read came back empty` and were lost; a fifth was
-    // repaired — and the call that repaired it was `settling the config tag on
-    // a shape found by NAME`, not by id. So the discriminator there was not
-    // whether the chart had been grouped (it had): it was whether the settle's
-    // own fresh-context collection read answered at all. Reading that out took
-    // a hand pass over `afterAnswering` strings; the count says it directly.
+    // `withId` separates the settle's two routes: whether the settle's own fresh collection read answered at all, not whether the
+    // chart was grouped.
     {
       charts: pending.length,
       settled: settled.size,
@@ -899,17 +764,11 @@ export async function settleUntaggedCharts(
  * Explode, Same Scale, the pane); `test/rescue-group-and-tag-is-harness-only.test.ts` fails if another module imports it.
  * It takes the `proof` the slide at `slideIndex` is the planned one (`slide-proof.ts`), required, and checks it in the write's own run.
  *
- * Fresh-context group+tag rescue for a slide whose addAndRenderItem context died
- * with shapes on the slide but no group (a lateSettled render, or a retry whose
- * grouping sync was swallowed). The original context is dead by the time we
- * decide to rescue; open a new one, re-load the slide's shape collection,
- * addGroup them, and write the CHART_TAG so the chart is re-editable.
- *
- * Best-effort: returns false when the host lacks grouping (pre-1.8), addGroup
- * throws, the slide has fewer than 2 shapes, or any sync in the rescue path
- * rejects. Called AFTER the per-item status has been decided — never used to
- * turn a "failed" into a "rendered", only to lift a "rendered" that stayed
- * ungrouped into a re-editable one.
+ * Fresh-context group+tag rescue for a slide whose addAndRenderItem context died with shapes on the slide but no group (a late-settled
+ * render, or a retry whose grouping sync was swallowed): open a new context, re-load the slide's shape collection, addGroup them, and
+ * write the CHART_TAG so the chart is re-editable. Best-effort: false when the host lacks grouping (pre-1.8), addGroup throws, the
+ * slide has fewer than 2 shapes, or any sync rejects. Called AFTER the per-item status is decided, to lift a "rendered" that stayed
+ * ungrouped, never to turn a "failed" into a "rendered".
  */
 export async function rescueGroupAndTag(
   slideIndex: number,
@@ -920,18 +779,15 @@ export async function rescueGroupAndTag(
   if (!supports("1.8")) return false;
   try {
     return await ppRun(async (context) => {
-      // The slide at this index is proved to be the planned one in THIS run, before anything is grouped: see `slide-proof.ts`.
-      // The proof is a REQUIRED parameter: an optional guard is one a later caller can leave out without anything failing.
+      // The slide at this index is proved to be the planned one in THIS run, before anything is grouped (`slide-proof.ts`).
       const proven = await proveSlide(context, slideIndex, proof, "items/name");
       if (!proven) return false;
       const shapes = proven as unknown as PowerPoint.ShapeCollection & {
         items: PowerPoint.Shape[];
         addGroup(items: PowerPoint.Shape[]): PowerPoint.Shape;
       };
-      // Never group the banner in with the chart. Once inside, it is invisible
-      // to every later repair (a snapshot reads top-level names) and it rides
-      // along with the chart forever. A real run shipped a Line chart whose
-      // group held 37 shapes — 36 of them the chart, one a NOT COMPLETE stripe.
+      // Never group the banner in with the chart: inside, it is invisible to every later repair (a snapshot reads top-level names) and
+      // rides along with the chart forever (measured: a Line chart's group held 37 shapes, one a NOT COMPLETE stripe).
       const items = shapes.items.filter((s) => (s as unknown as { name?: string }).name !== NOT_COMPLETE_NAME);
       if (items.length < 2) return false;
       let group: PowerPoint.Shape;

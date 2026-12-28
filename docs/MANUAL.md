@@ -253,7 +253,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Area | stacked trends | |
 | Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale (`butterfly.split` stacks more of them on each side); a negative value is a bar of its size on its own side, labelled with its sign |
 | Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p (the note goes where no point, line or name is, if there is such a spot; a point's name keeps off the trend and the partition lines in the same way, and never stands over a quadrant's name), or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic; its R² stands in the first corner of the plot the curve and the points leave free); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark or point's name covers (the top corner it has, the zone's other top corner, then its bottom corners) |
-| Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend, the colour ramp or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is), and left out where its numbers could only stand on a quadrant's name; a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
+| Bubble | scatter + size | add a `Size` row (the smallest sizes are drawn as a dot that can still be seen); a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend, the colour ramp or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is), and left out where its numbers could only stand on a quadrant's name; a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
 | Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
 | Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); an outside label is never printed over a slice (beside an exploded slice it hangs out to the exploded edge, and a name that still cannot be put clear is left out); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
@@ -402,7 +402,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   three parts, and with spaces for separators the year must be in full: `1/2`, `1:100`, `5 12` and `10 20 30` are not dates, and read as empty.
 
   A month in words (`Jan 2026`, `5 March 2026`, `Mon, 5 Jan 2026`, `5-Jan-2026`) is read by the add-in
-  itself, so it is the same date on Windows, Mac and the web; only a spelling too odd to list (`Jan.5.2026`,
+  itself, with English month names only (`5. marts 2026` is text and the pane says so: write `05.03.2026`), so it is the same date on Windows, Mac and the web; only a spelling too odd to list (`Jan.5.2026`,
   `Jan 5 0001`) is left to the browser.
 
   **A date with no year** (`15 Dec`, `Mar 1`) is placed in 2001, the year the browser's
@@ -432,11 +432,11 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 ### Gantt
 
 `Start`/`End` values (numbers or dates) become bars; `Milestone` circles;
-`After` (1-based row number, not of a section header) draws dependency arrows; `Today` a dashed red
+`After` (or `Dep`, `Dependency`: 1-based row number, not of a section header) draws dependency arrows; `Today` a dashed red
 line; `Holiday` shades dates; `Bracket <label>` spans an annotation.
 Category cells support `Activity | Owner | Remark` columns, a leading `>`
 for indenting, and section-header rows (no Start/End). Calendar timelines
-pick weeks (with weekend shading), months, or quarters automatically.
+pick weeks (with weekend shading), months, quarters or years automatically.
 
 A config whose dates are epoch days with a fraction (`19723.5` for noon on 1 January 2024) opens in the datasheet as its day (`2024-01-01`), because the grid
 only writes whole days. The pane remembers the fraction and writes it back unchanged on Insert or Update chart, so opening a chart and applying it does
@@ -729,16 +729,19 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Radar band** (`decorations.radarBand`): shade the peer min–max envelope and draw the
   last series on top — a "peer range + us" competitive profile.
 - **Other bucket** (`otherBucket`): collapse a long tail of stack segments
-  into one "Other" series, keeping the largest few.
+  into one "Other" series, keeping the largest few. A series called "Other" already
+  goes into it, as a category of that name goes into a pie's "Other" slice.
 - **Calendar heatmap** (`heatmap.calendar`): lay a daily date series out as a
   weekday × week grid with month labels (contributions view), each year's first with the year where there are several. Only the first
-  series is drawn, and the colour scale follows it alone.
+  series is drawn, and the colour scale follows it alone. Of a day listed more than once
+  the last value is drawn, and the pane says so.
 - **Butterfly stacked flanks** (`butterfly.split`): stack more than one
   series on each side of a butterfly chart. The series legend above them wraps
   onto more rows when the names do not fit one, and is left out when the room
   for it would leave the bars no plot.
 - **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its
-  own maximum so mixed-unit KPIs compare by shape.
+  own maximum so mixed-unit KPIs compare by shape. A spoke with a negative value
+  starts at its lowest value, not at 0.
 - **Missing-data bridge** (`decorations.bridgeGaps`): connect a line (also a bump chart's)
   straight across missing (null) points instead of breaking it.
 - **Floating segments**: a stacked-column series with `color: "transparent"`
@@ -782,6 +785,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
+  Small multiples (`multiples`) draw their panels without it: no line, and the bars in the order typed.
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
 - **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it. So do a value line, a target mark and the growth and difference arrows over one.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
@@ -796,6 +800,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Critical path** (`decorations.criticalPath` on Gantt): red-outlines the
   chain of `After`-dependent tasks that ends last — the tasks that drive the finish
   date; of two that end together, the longer — and draws its dependency arrows thicker in red.
+- **Box plot from raw samples**: in the JSON box `boxplot` also takes `whiskers: "minmax"`,
+  `quartileMethod: "inclusive"`, `showMean` and `iqrMultiplier`.
 - **Mean±SD box** (`boxplot.meanSd`): draws each box as mean ± 1 SD with the
   centre line at the mean and whiskers to mean ± 2 SD (raw-sample mode) — the
   scientific summary rather than the quartile one.
@@ -828,7 +834,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   touch for a histogram look; overlap (−100…100) sets how much clustered bars
   within a category overlap or gap.
 - **Same scale** (deck-wide or selection) re-renders charts on a common axis: stacked, clustered, line, area,
-  waterfall and box plot charts. Combo, Pareto, radar, violin and candlestick charts, and tables of sparklines, take no part, and the
+  waterfall and box plot charts. Combo, Pareto, bump, radar, violin and candlestick charts, and tables of sparklines, take no part, and the
   note says how many kept their own scale.
   The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set, so a
   score chart pinned at 100 stays at 100 beside a chart whose data reach only 80; when a maximum you set
@@ -906,10 +912,10 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 
 ## Colours & style
 
-- **Series values written as strings** (JSON): a string that spells a finite number in
+- **Numbers written as strings** (JSON): a string that spells a finite number in
   plain decimal or exponent syntax (`"10"`, `" 2.5 "`, `"1e2"`) is read as that number,
-  as `hundredPercent` and `xExtent` always did. Any other string (hex, `Infinity`, `1,5`,
-  empty) is a blank cell. A `color` or `colors` entry that is no readable colour is dropped
+  in a cell and in every other setting that takes a number. Any other string (hex, `Infinity`,
+  `1,5`, empty) is no number: a blank cell, or a setting that was not given. A `color` or `colors` entry that is no readable colour is dropped
   and the kind draws its palette colour.
 - **Per-series `color` and per-cell `colors`** (JSON) are drawn by some kinds and
   not by others, because a kind only honours them where a mark maps to a cell
@@ -1106,7 +1112,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 - **Process flow** — chevron step bar with a highlighted step. It holds at most 12 steps (past that
   the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out,
   or have their names cut short.
-- **KPI tile** — big number + delta arrow + caption; the arrow takes
+- **KPI tile** — big number (a long one is drawn smaller, down to 5 pt, and never cut) + delta arrow + caption; the arrow takes
   semantic colours from the delta's sign (`+`, a minus or a dash before the number, with or without a currency, a number in brackets, or an arrow; a dash with no number after it is no change), and **↓ good** flips them for
   metrics where falling is better (costs, churn).
 - **Table from datasheet** — rule-based table (lines top/header/bottom only,
@@ -1117,7 +1123,8 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   chart shows, not as typed; every other cell prints exactly as typed. The table is 480 pt wide, or as wide as a narrower slide allows (so is a process flow): a cell its
   column is too narrow for is cut short, and the note after Insert counts those. A table of so many columns that
   none could be read is not inserted. A table of many rows is drawn smaller until it fits the slide, down to 6 pt text (on a slide 7.5 inches high, 39 rows under the header);
-  a longer one runs off the slide and the note says so.
+  a longer one runs off the slide and the note says so. It takes the text colours the pane's charts are using, so on a dark deck,
+  with a dark style imported or loaded, it is drawn light on dark.
 - An element with nothing to show is not inserted: an empty process-flow box, a KPI tile with
   no label, value or delta (spaces count as empty), or a table whose every cell is blank gets
   *Nothing inserted — the … is empty, so there is nothing to draw.* in place of a green "Done.".
@@ -1583,6 +1590,8 @@ numbers Excel stores:
 - **Cells shown in thousands or millions** (a number format such as `#,##0,` or `0.0,,"M"`) arrive as the full number the cell
   holds, not the shortened one it shows: 1,234,567 shown as `1,235` is `1234567`. The note under the JSON says how many there are
   (*3 data cells are shown in thousands in Excel; the chart uses their full numbers.*).
+- **Times and durations** (`h:mm`, `[h]:mm`, `mm:ss`) arrive as Excel holds them, as parts of a day: 6:00 is 0.25. Multiply by 24 in
+  the sheet to chart hours.
 - **Dates** in the data become calendar days, which is what a Gantt needs, and
   follow the workbook's date system (1900 or 1904). A date-formatted cell that
   holds a number which is no date (a Unix timestamp, `20260105` — Excel shows
@@ -1651,10 +1660,10 @@ numbers Excel stores:
 
 - **Text length** — every text on a chart (title, footnote, value-axis title,
   category and series names, the "Other" and "Cumulative %" labels, callout and band text, quadrant
-  corners, extra legend entries) holds at most **2,000
-  characters**, and the number suffix, which is printed on every number, 60. Text past that is cut and ends in `…`. Nothing a person writes
+  corners) and on an element (a table cell, a flow step, a KPI tile, an agenda's title and
+  chapters) holds at most **2,000 characters**, and the number suffix, which is printed on every number, 60. Text past that is cut and ends in `…`. Nothing a person writes
   for a slide comes near it; it exists so that a pasted document in a cell
-  cannot make a chart take seconds to draw.
+  cannot make a chart take seconds to draw. A tab in a text is drawn as a space.
 - **Line breaks in a title or footnote** — an Alt+Enter line break in the
   title or footnote is kept, and the chart makes room for every line: the plot
   starts below the last title line and ends above the first footnote line.
@@ -1666,8 +1675,9 @@ numbers Excel stores:
   would have to shrink below that to fit is left out (a footnote is clipped
   with `…` instead). A chart whose own font size is set below 6pt is
   taken at its word and keeps its labels.
-- **Number length** — a cell typed as text is read as a number up to **400
-  characters** (more than any double needs); a longer one is treated as blank.
+- **Number length** — a cell, or a number in the JSON box's settings, written as text is read
+  up to **400 characters** (more than any double needs); a longer one is no number, so the
+  cell is blank and the setting is as if left out.
 - **Data cell length** — a data cell (not a label) longer than **1,024
   characters** is read as a gap, in the datasheet and in the Excel companion;
   no number, date or percent is that long. The grid keeps the text as pasted,

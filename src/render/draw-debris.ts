@@ -1,26 +1,19 @@
 /**
  * Which shapes a failed draw left on the slide, found by what the slide held before it began.
  *
- * A draw reads each batch's ids back on that batch's own sync, and the sweep that takes a failed
- * draw back used those ids alone. A host that commits the shapes and then will not say their ids
- * (`InvalidParam passed to GetItem(id)`, code 5010, on `load("id")`) left the sweep with nothing to
- * name: the first committed batch stayed on the slide and nothing said so, and an Update, which had
- * already deleted the old chart, reported no strays for a slide that held ten.
+ * A draw reads each batch's ids back on that batch's own sync, and the sweep that takes a failed draw back uses those
+ * ids. A host that commits the shapes and then will not say their ids (`InvalidParam passed to GetItem(id)`, code 5010,
+ * on `load("id")`) leaves the sweep nothing to name. The slide's own listing is the answer the host does give (a
+ * collection read is the one thing it honours), so the draw takes one listing of the slide's ids before it starts and,
+ * after a failure, the shapes it added are the ids now there that were not then. A shape that was on the slide already is
+ * never in the answer, so the sweep cannot take something the user owned.
  *
- * The slide's own listing is the answer the host does give (a collection read is the one thing it
- * honours), so the draw takes one listing of the slide's ids before it starts, and after a failure
- * the shapes the draw added are the ids that are now there and were not then. Only ever ids that
- * were absent before the first shape was queued: a shape that was on the slide already is never in
- * the answer, so a sweep by it cannot take something the user owned.
- *
- * A NEW ID IS NOT PROOF THE DRAW MADE IT. A co-author's shape added while the draw runs is new on the
- * slide too, and the old sweep took every new id when there were no more of them than the draw had
- * queued: a count, which proves nothing (and `drawn` counts what was QUEUED, not what committed). A
- * shape is deleted only on positive evidence that this draw made it: its id was read back on a batch's
- * own sync, or it carries an engine part name AND exactly the box of a part the draw queued (the draw
- * records each box it hands the host, `recordQueuedBoxes`, and counts the boxes of a batch only once that batch's
- * own sync RESOLVED, `markBatchResolved`; each box proves one shape). Any other new
- * shape is counted `unidentified` and left: "up to N shapes from the failed draw remain".
+ * A NEW ID IS NOT PROOF THE DRAW MADE IT: a co-author's shape added while the draw runs is new too, and a count proves
+ * nothing (`drawn` counts what was QUEUED, not what committed). A shape is deleted only on positive evidence: its id was
+ * read back on a batch's own sync, or it carries an engine part name AND exactly the box of a part the draw queued (the
+ * draw records each box it hands the host, `recordQueuedBoxes`, and counts a batch's boxes only once that batch's sync
+ * RESOLVED, `markBatchResolved`; each box proves one shape). Any other new shape is counted `unidentified` and left:
+ * "up to N shapes from the failed draw remain".
  */
 import { trace } from "../core/trace";
 import { noteListingWhole } from "./listing-whole";
@@ -40,10 +33,9 @@ export interface DrawDebris {
    */
   unidentified: number;
   /**
-   * The slide's listing as it was read AFTER the failure (the one that sorted the new shapes from the old), when it answered:
-   * every id on it, and whether the slide's shape count, read in the same sync, agrees it is the whole slide. What a listing
-   * taken BEFORE the failure said is stale once the host has stopped answering; this one is fresh. Absent when the read did
-   * not answer (a host that has stopped answering, or one that refused it).
+   * The slide's listing as read AFTER the failure (the one that sorted the new shapes from the old), when it answered:
+   * every id on it, and whether the slide's shape count, read in the same sync, agrees it is the whole slide. A listing
+   * taken BEFORE the failure is stale once the host has stopped answering. Absent when the read did not answer.
    */
   fresh?: { ids: Set<string>; whole: boolean };
 }
@@ -60,18 +52,17 @@ interface Box {
 const queuedBoxes = new WeakMap<object, Box>();
 
 /**
- * The shapes of batches whose sync resolved. A batch whose sync the host refused, or that never answered, was
- * not committed (or cannot be said to have been), so its queued boxes are no evidence that a shape on the
- * slide is the draw's: a co-author's lookalike (an engine part name and exactly that box) would otherwise be swept.
+ * The shapes of batches whose sync resolved. A batch whose sync was refused or never answered cannot be said to have
+ * committed, so its boxes are no evidence: a co-author's lookalike (an engine part name at exactly that box) would
+ * otherwise be swept.
  */
 const resolvedShapes = new WeakSet<object>();
 
 /**
- * The shapes of batches whose sync NEVER ANSWERED (a timeout). Not "committed" and not "refused": the host may have run the batch, and
- * a batch it did run is on the slide whatever it never said (live, 2026-12-23: a first batch of ten stalled, the ten landed, and the
- * sweep, which counted no box of an unanswered batch, found 10 new shapes, proved 0 and left them). Their boxes are evidence of a
- * weaker kind than a resolved batch's, and are used only by `proveByBox` with a check a resolved batch's need not pass: the listed
- * type must be what the adder makes. They never enter the accounting of what was `committed`: nothing says these were.
+ * The shapes of batches whose sync NEVER ANSWERED (a timeout). Not "committed" and not "refused": the host may have run
+ * the batch whatever it never said (observed live: a stalled first batch of ten landed all ten). Their boxes are weaker
+ * evidence than a resolved batch's, used only by `proveByBox` with the extra check that the listed type is what the
+ * adder makes. They never enter the accounting of what was `committed`.
  */
 const unansweredShapes = new WeakSet<object>();
 
@@ -84,10 +75,9 @@ function markBatchResolved(batch: PowerPoint.Shape[]): void {
 }
 
 /**
- * A batch's boxes count when its sync resolved, or was refused with the one answer that says the shapes
- * COMMITTED and cannot be named (`InvalidParam passed to GetItem(id)`, the case this module exists for).
- * Any other refusal (a rejected command) and a sync that never answers say nothing was created, and a
- * shape on the slide at that batch's box is a co-author's: no proof.
+ * A batch's boxes count when its sync resolved, or was refused with the one answer that says the shapes COMMITTED and
+ * cannot be named (`InvalidParam passed to GetItem(id)`). Any other refusal says nothing was created, and a shape at that
+ * box is a co-author's: no proof. A timeout is noted apart (`unansweredShapes`).
  */
 export function noteRefusedBatch(batch: PowerPoint.Shape[], err: unknown): void {
   if (isUnnameableRefusal(err)) markBatchResolved(batch);
@@ -95,10 +85,9 @@ export function noteRefusedBatch(batch: PowerPoint.Shape[], err: unknown): void 
 }
 
 /**
- * Whether the host's OWN words are `InvalidParam passed to GetItem(id)`: its message, or its debugInfo's,
- * and starting there. NOT `errorText(err)`: that prints `debugInfo.fullStatements`, the echoed source of the
- * batch, which carries the chart's own text, so a category or title that quotes the sentence made any
- * rejected batch count as committed and a co-author's lookalike at that box was swept.
+ * Whether the host's OWN words are `InvalidParam passed to GetItem(id)`: its message, or its debugInfo's, and starting
+ * there. NOT `errorText(err)`, which prints `debugInfo.fullStatements`, the echoed batch source with the chart's own
+ * text: a title quoting the sentence would make any rejected batch count as committed.
  */
 function isUnnameableRefusal(err: unknown): boolean {
   const words = (v: unknown) => typeof v === "string" && /^\s*InvalidParam passed to GetItem/i.test(v);
@@ -134,9 +123,8 @@ const BOX_TOLERANCE = 0.05;
 const ADDERS = new Set(["addGeometricShape", "addTextBox", "addLine"]);
 
 /**
- * `shapes`, with every shape it adds remembered by the box it was added at (the last argument of each
- * adder). Nothing else about the collection changes. A draw adds its shapes through this and a failed
- * draw's sweep reads the boxes back (`identifyDrawDebris`).
+ * `shapes`, with every shape it adds remembered by the box it was added at (the last argument of each adder); nothing
+ * else changes. A failed draw's sweep reads the boxes back (`identifyDrawDebris`).
  */
 export function recordQueuedBoxes(shapes: PowerPoint.ShapeCollection): PowerPoint.ShapeCollection {
   return new Proxy(shapes, {
@@ -163,11 +151,9 @@ export function recordQueuedBoxes(shapes: PowerPoint.ShapeCollection): PowerPoin
 }
 
 /**
- * Ask for the slide's shape ids on the NEXT sync, without syncing. Returns the collection to read
- * them off once that sync has run, or `undefined` when the load could not even be queued.
- *
- * For a caller that already has a sync to ride (an Update's delete): a redraw's round-trips do not
- * scale with anything, and a listing of its own per chart would make them.
+ * Ask for the slide's shape ids on the NEXT sync, without syncing. Returns the collection to read them off once that
+ * sync has run, or `undefined` when the load could not be queued. For a caller that already has a sync to ride (an
+ * Update's delete), so its round-trips do not scale with charts.
  */
 export function queueSlideShapeIds(getSlide: SlideThunk): PowerPoint.ShapeCollection | undefined {
   try {
@@ -180,10 +166,10 @@ export function queueSlideShapeIds(getSlide: SlideThunk): PowerPoint.ShapeCollec
 }
 
 /**
- * WHAT A REFUSED PICTURE LEFT ON THE SLIDE. The picture is one rectangle whose id is read in the sync that carries it; a host
- * that refuses that sync may still have created the rectangle, and the cleanup delete (its own sync) is not known to have taken
- * either. The slide's listing and shape count are queued in the cleanup's own sync (a path only a refused picture takes, so a
- * draw that works pays nothing), and kept here by the draw's `sink` for whoever owns the answer to read once the draw is done.
+ * WHAT A REFUSED PICTURE LEFT ON THE SLIDE. The picture is one rectangle whose id is read in the sync that carries it; a
+ * host that refuses that sync may still have created it, and the cleanup delete (its own sync) is not known to have
+ * taken either. The slide's listing and shape count are queued in the cleanup's sync (only a refused picture pays), and
+ * kept by the draw's `sink` for whoever owns the answer.
  */
 export interface PictureCleanup {
   /** A rectangle was queued and its cleanup was tried: without this there is nothing to say about the slide. */
@@ -257,24 +243,18 @@ export function shapeCountOf(count: { value: number } | undefined): number | und
  * How many of the `ids` a delete was queued for are STILL on the slide, judged by the slide's listing taken behind the
  * delete and by the slide's shape count taken before it and behind it.
  *
- * A host that ignores `delete()` throws nothing, and a listing that answers is not a listing that is true: it can be
- * short (a count of 24 and 3 shapes listed), empty, hollow (an id that did not read), or list every shape under ids
- * that match nothing we hold. Each of those reads "nothing of ours is left" over shapes that all stayed. So the listing
- * decides only when it is COMPLETE (every id read, as many items as the count behind the delete says); the counts
- * decide otherwise, and when both answer the larger of the two stands: a shape is counted gone only when nothing
- * contradicts it. `before` less `after` is how many left the slide, whatever ids it listed them under.
+ * A host that ignores `delete()` throws nothing, and a listing that answers is not true: it can be short, empty, hollow
+ * (an id that did not read), or list every shape under ids that match nothing we hold, each reading "nothing of ours is
+ * left" over shapes that stayed. So the listing decides only when COMPLETE (every id read, as many items as the count
+ * behind the delete says); the counts decide otherwise, and when both answer the larger stands. `before` less `after` is
+ * how many left the slide, whatever ids it listed them under. With no count to check against, the listing stands (a
+ * host without `getCount`); a listing the after-count contradicts, with no before-count, vouches for none.
  *
- * With no count to check a listing against, the listing stands as it always did (a host without `getCount`); a listing the
- * after-count contradicts, with no before-count to say how many went, vouches for none of them.
- *
- * SHAPES THAT ARRIVED BETWEEN THE COUNTS. `before` less `after` is how many left only while nothing came in: a co-author
- * who adds shapes while the deletes are queued makes it smaller, and the difference then reads as ours staying (3 added,
- * every one of ours gone: "3 stayed"). `idsBefore` is the slide's listing taken in the sync that counted `before`, read
- * as soon as that sync ran. When the after-listing is complete, a shape of ours that stayed is a shape that was in the
- * before-listing, so the count-derived answer is bounded by how many after-listed ids were: shapes that appeared after
- * the first listing are not ours and cannot be among those that stayed. (A host that lists one shape under different
- * ids in two reads cannot be told from one that gained shapes; on a slide that holds only our chart the bound then
- * lets the sweep say "gone".)
+ * SHAPES THAT ARRIVED BETWEEN THE COUNTS make `before` less `after` too small (3 added, all of ours gone: "3 stayed").
+ * `idsBefore` is the listing taken in the sync that counted `before`. When the after-listing is complete, a shape of
+ * ours that stayed was in the before-listing, so the count-derived answer is bounded by how many after-listed ids were.
+ * (A host that lists one shape under different ids in two reads cannot be told from one that gained shapes; on a slide
+ * holding only our chart the bound then lets the sweep say "gone".)
  */
 export function idsStillOnSlide(
   listing: PowerPoint.ShapeCollection | undefined,
@@ -298,23 +278,21 @@ export function idsStillOnSlide(
           complete ? survivorsBound(readIds as string[], first, before, ids.length) : ids.length,
         )
       : undefined;
-  // AN ID THE LISTING NAMES IS ON THE SLIDE, whether or not the listing is the whole slide: a positive, so it counts as stayed. Only
-  // "gone" needs a listing that answered and is proven whole.
+  // An id the listing names is on the slide whether or not the listing is whole: counted as stayed. Only "gone" needs a
+  // listing that answered and is proven whole.
   const named = countListedIds(listing, ids) ?? 0;
   if (byListing === undefined && byCounts === undefined) {
-    // NOTHING ANSWERED THAT CAN VOUCH (a listing that never answered, one whose ids did not all read, or one the count
-    // contradicts, with no second count to say how many went): the ids it names stayed, and of the rest nothing is known.
+    // Nothing answered that can vouch: the ids the listing names stayed, and of the rest nothing is known.
     return { stayed: named, unproven: true };
   }
   return { stayed: Math.max(named, byListing ?? 0, byCounts ?? 0), unproven: false };
 }
 
 /**
- * The most of our shapes the after-listing can show staying: how many of its ids the first listing held, less the
- * shapes that were not ours (they are among those it held, if they stayed). No bound
- * (`asked`) when there is no whole first listing to compare with, or when the story it tells is not credible: the
- * shapes that were not ours (`before` less `asked`) must still be listed under their first ids, or the two listings
- * name shapes differently and a new id says nothing about whether a shape is new.
+ * The most of our shapes the after-listing can show staying: how many of its ids the first listing held, less the shapes
+ * that were not ours. No bound (`asked`) when there is no whole first listing to compare with, or when the story is not
+ * credible: the shapes that were not ours (`before` less `asked`) must still be listed under their first ids, or a new
+ * id says nothing about whether a shape is new.
  */
 function survivorsBound(listed: string[], first: Set<string> | undefined, before: number, asked: number): number {
   if (!first || first.size !== before) return asked;
@@ -343,13 +321,11 @@ export async function slideShapeIds(
   // The slide's count rides the same sync (no sync is added), so the listing can be told whole or short: see `listingWasWhole`.
   const count = queueSlideShapeCount(getSlide);
   try {
-    // BOUNDED, like every sync of a draw: this one precedes the first batch, and a host that never
-    // answers must not hang the pane here with nothing to say. A silence is not an answer about the
-    // slide, so it too leaves the listing unread and the draw to meet the same host and name its own phase.
+    // BOUNDED, like every sync of a draw: a host that never answers must not hang the pane here. A silence leaves the
+    // listing unread.
     await boundedSync(context, "listing the slide's shapes before drawing");
   } catch {
-    // The listing is a convenience taken before the draw: a host that refuses it is a host whose
-    // debris will be reported as unidentified, which is the honest answer.
+    // A convenience taken before the draw: a refusal means the debris is reported as unidentified, the honest answer.
     return undefined;
   }
   const ids = readSlideShapeIds(shapes);
@@ -373,11 +349,9 @@ interface AddedSince {
 }
 
 /**
- * The shapes on the slide now whose ids are not in `before`, with the name, type and box the listing
- * gives them, read in a context of its own; undefined when the ids are unreadable.
- *
- * ONE sync, and no null check first: a slide the host cannot resolve rejects the listing, which is
- * the same answer (nothing could be read) and costs a round-trip less on a path that is already a failure.
+ * The shapes on the slide now whose ids are not in `before`, with the name, type and box the listing gives them, read in
+ * a context of its own; undefined when the ids are unreadable. ONE sync and no null check first: a slide the host cannot
+ * resolve rejects the listing, which is the same answer and saves a round-trip on a failure path.
  */
 async function shapesAddedSince(slideId: string, before: Set<string>): Promise<AddedSince | undefined> {
   try {
@@ -513,10 +487,10 @@ export async function identifyDrawDebris(
   before: Set<string> | undefined,
   drawn: PowerPoint.Shape[],
   /**
-   * The draw failed by the host not answering, and the caller trusts a listing read AFTER the silence over what the draw's batches were told
-   * before it (a host that stops answering can lose what it acknowledged): a fresh listing proven whole then clears the shapes of
-   * committed batches whose ids never came back, instead of leaving them "up to N". Not otherwise: a listing the host has hollowed
-   * out that agrees with its own empty count is no evidence against a batch that answered.
+   * The draw failed by the host not answering, and the caller trusts a listing read AFTER the silence over what the
+   * draw's batches were told before it (a host that stops answering can lose what it acknowledged): a fresh listing
+   * proven whole then clears committed shapes whose ids never came back, instead of leaving them "up to N". Not
+   * otherwise: a listing hollowed out that agrees with its own empty count is no evidence against a batch that answered.
    */
   trustFreshListing = false,
   /** Ids of shapes that are the draw's by their own id (the group its addGroup made, listed on the slide), not read off a drawn shape. */
@@ -550,24 +524,22 @@ export async function identifyDrawDebris(
       added: added.length,
       provenByBox: proven.length,
       unidentified: unproven,
-      // WHY a new shape was not proven, which "provenByBox 0, unidentified 10" could not say: how many boxes were eligible to prove
-      // anything (a resolved batch's, and an unanswered one's with the kind its adder makes), how many of the new shapes carry an engine
-      // part name, and how far the nearest eligible box lay from the nearest such shape (0 is a match; absent is no box at all).
+      // WHY a new shape was not proven: how many boxes were eligible, how many new shapes carry an engine part name, and
+      // the distance from the nearest eligible box (0 is a match; absent is no box at all).
       boxesResolved: queued.length,
       boxesUnanswered: unanswered.length,
       engineNamed: candidates.filter((l) => typeof l.name === "string" && isEngineName(l.name)).length,
       nearestBox: nearestBox(candidates, [...queued, ...unanswered]),
     });
-    // A LISTING THAT SHOWS LESS THAN THE DRAW COMMITTED CANNOT CLEAR THE REST. A shape of a batch whose sync
-    // resolved (or was refused with the one answer that says it committed) and whose id never came back is on the
-    // slide, so a listing that does not hold it (an empty one beside an empty baseline, or a short one) has no
-    // evidence about it: it is counted, as the shapes the listing is unable to rule out. Up to, never a number to delete by.
+    // A listing that shows less than the draw committed cannot clear the rest: a shape of a resolved batch whose id never
+    // came back is on the slide, so a listing without it (empty, or short) says nothing about it. Counted as "up to",
+    // never a number to delete by.
     const committed = drawn.filter(
       (s) => resolvedShapes.has(s) && !named.has(loadedValue(() => s.id) as string),
     ).length;
-    // After a silence only (`trustFreshListing`): a listing proven whole (its count agrees, read in the same sync) is evidence about a shape
-    // that is NOT on it too: a committed shape whose id never came back and that the whole slide does not list is not there, whatever
-    // its batch was told. Nothing is "up to" then. (A short baseline can only make an old shape look new, never hide a new one.)
+    // After a silence only (`trustFreshListing`): a listing proven whole is evidence about a shape not on it too: a
+    // committed shape the whole slide does not list is not there. (A short baseline can only make an old shape look new,
+    // never hide a new one.)
     const unseen = trustFreshListing && read.fresh.whole ? 0 : Math.max(0, committed - (proven.length + unproven));
     return {
       ids: [...new Set([...readable, ...alsoOurs, ...proven])],

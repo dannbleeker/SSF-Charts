@@ -1,8 +1,6 @@
 /**
- * Excel companion pane: turns the selected range into an SSF chart JSON
- * config (same datasheet convention: row 1 = categories, column A = series).
- * Users paste it into SSF Charts' Automation box in PowerPoint and re-run
- * whenever the data changes — the feasible substitute for live data links.
+ * Excel companion pane: turns the selected range into an SSF chart JSON config (row 1 = categories, column A = series)
+ * to paste into SSF Charts' Automation box in PowerPoint.
  */
 import type { ChartConfig, ChartKind } from "../core/types";
 import {
@@ -15,7 +13,8 @@ import {
 import { guardHeldKeys } from "../taskpane/held-key";
 import { CHART_KINDS } from "../core/samples";
 import { clipDeckText } from "../core/deck-text";
-import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES, capText } from "../core/chart";
+import { capText } from "../core/authored-text";
+import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import {
   cellText,
   dropLeading,
@@ -43,9 +42,8 @@ import {
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /**
- * The selected range as the bridge reads it: what the cells hold, what they
- * show, and what the workbook says about how to read them. Hidden and filtered
- * rows and columns are already gone from every grid.
+ * The selected range as the bridge reads it: what the cells hold, what they show, and what the workbook says about how
+ * to read them. Hidden and filtered rows and columns are already gone from every grid.
  */
 interface SelectedRange {
   values: unknown[][];
@@ -58,10 +56,7 @@ interface SelectedRange {
   hiddenCols: number;
   /** False where the host cannot say which are hidden, so none were left out. */
   hiddenKnown: boolean;
-  /**
-   * Set when only the top-left corner of a larger selection was read: the size of what was there
-   * (the selection's, or for whole columns and rows the data's used range), and what was read.
-   */
+  /** Set when only the top-left corner of a larger selection was read: the size of what was there (for whole columns and rows, the used range), and what was read. */
   clip?: { rows: number; cols: number; readRows: number; readCols: number; used?: boolean };
   /** True when the hidden or blank cells ahead of the data stopped the reading short of what a chart holds. */
   stopped?: boolean;
@@ -74,10 +69,7 @@ interface SelectedRange {
   firstColHidden?: boolean;
 }
 
-/**
- * The leading blank rows and columns go first, so the header is row 1 and the series names are
- * column A by the time `cellText` decides what is a label.
- */
+/** The leading blank rows and columns go first, so the header is row 1 and the series names column A when `cellText` decides what is a label. */
 function withoutLeadingBlanks(selected: SelectedRange): SelectedRange {
   const edge = leadingBlank(selected.values);
   return {
@@ -94,9 +86,9 @@ function isPlausibleHeaderNumber(v: number, format: unknown): boolean {
 }
 
 /**
- * A row of plain numbers shown as percent (10%, 20%, 30%) is a header more often than it is data: the steps of a sensitivity
- * table, a discount rate across the top. It is data when the percents are shares of one whole (they add up to 100%), which is
- * how a share table is laid out, so that row still gets the sentence. Not every cell percent-formatted: not this rule's business.
+ * A row of plain numbers shown as percent (10%, 20%, 30%) is more often a header (sensitivity steps, a discount rate)
+ * than data. It is data when the percents are shares of one whole (they add up to 100%), so that row still gets the
+ * sentence. Not every cell percent-formatted: not this rule's business.
  */
 function percentStepsLookLikeHeaders(filled: { v: unknown; format: unknown }[]): boolean {
   if (!filled.every((c) => typeof c.v === "number" && isPercentFormat(c.format))) return false;
@@ -105,15 +97,14 @@ function percentStepsLookLikeHeaders(filled: { v: unknown; format: unknown }[]):
 }
 
 /**
- * SAY SO WHEN THE SELECTION HAS NO HEADER ROW. The first row becomes the category labels and the first column the
- * series names whatever they hold (the manual says so), so a selection of data rows (Nord 1 2 / Syd 3 4) charts with
- * its first row eaten as labels and nothing said. It is said when every cell of the label row past its corner is a
- * number a header would not hold (years and dates are headers), and the sentence names the row that was used.
- * Empty when the row looks like a header, which is every ordinary selection.
+ * Says so when the selection has no header row. The first row becomes the category labels and the first column the
+ * series names whatever they hold, so a selection of data rows charts with its first row eaten as labels. Said when
+ * every cell of the label row past its corner is a number a header would not hold (years and dates are headers), and
+ * names the row that was used. Empty for every ordinary selection.
  */
 function headerlessSentence(selected: SelectedRange, transpose: boolean, names = false, alsoHeader = false): string {
   const sel = withoutLeadingBlanks(selected);
-  // The header row (the labels) is the first row; the names column (the series names) is the first column. Transposed, they swap.
+  // The labels are the first row and the series names the first column; transposed, they swap.
   const byRow = names === transpose;
   const lead = byRow ? (sel.values[0] ?? []) : sel.values.map((row) => row[0]);
   const leadFormat = byRow ? sel.numberFormat?.[0] : sel.numberFormat?.map((row) => row[0]);
@@ -124,10 +115,10 @@ function headerlessSentence(selected: SelectedRange, transpose: boolean, names =
     filled.length > 0 &&
     filled.every((c) => typeof c.v === "number" && Number.isFinite(c.v) && !isPlausibleHeaderNumber(c.v, c.format));
   if (!quantities || percentStepsLookLikeHeaders(filled)) return "";
-  // The corner is neither a label nor a name, so the list starts after it; blank cells are not listed. Each is shown as the chart shows it.
+  // The corner is neither label nor name, so the list starts after it; blank cells are not listed. Each is shown as the chart shows it.
   const shown = filled
     .slice(0, 6)
-    // A cell holds up to 32,767 characters and the note is read out whole: each shown value is cut as other people's text is.
+    // A cell holds up to 32,767 characters and the note is read out whole, so each value is clipped.
     .map((c) => clipDeckText(cellText(c.v, c.format, c.text, { label: true, date1904: sel.date1904 })))
     .join(", ");
   const which = `${shown}${filled.length > 6 ? ", …" : ""}`;
@@ -152,9 +143,8 @@ function headerNote(sel: SelectedRange, transpose: boolean): string {
 }
 
 /**
- * What the note says about data cells shown in thousands or millions (`#,##0,`): the chart gets the number the cell holds,
- * not the one it shows, so its labels read a thousand times larger than the sheet. The owner's decision (2026-12-24) is to
- * keep the full number and say so. Labels are not counted: they come through as shown.
+ * What the note says about data cells shown in thousands or millions (`#,##0,`). Deliberate: the chart gets the number
+ * the cell holds, not the one it shows, and the note says so. Labels are not counted: they come through as shown.
  */
 function scaledCellsSentence(selected: SelectedRange): string {
   const sel = withoutLeadingBlanks(selected);
@@ -177,9 +167,7 @@ function rangeToConfig(
   report?: SheetReadReport,
 ): ChartConfig {
   const sel = withoutLeadingBlanks(selected);
-  // Each cell's text is decided in `cellText` (dates, percents, labels); what
-  // is left to settle here is the shape. A selection larger than its data
-  // leaves blank edges that would become empty categories, so they are trimmed.
+  // Each cell's text is decided in `cellText`; what is left here is the shape. Blank edges would become empty categories, so they are trimmed.
   const labelAt = (r: number, c: number) => ({
     value: sel.values[r]?.[c],
     format: sel.numberFormat?.[r]?.[c],
@@ -205,31 +193,21 @@ function rangeToConfig(
             date1904: sel.date1904,
             misread,
           });
-          // A label is held to what the engine keeps of one: =REPT("x",32767) is a legal cell, and 500
-          // of them are 16 MB of JSON the pane would hand over only to have the engine cut them.
+          // A label is held to what the engine keeps of one: a legal cell can hold 32,767 characters.
           return label ? capText(text) : text;
         }),
       ),
     ),
   );
-  // The datasheet convention is row 1 = categories, column A = series. A user
-  // whose sheet is laid out the other way (series across the top) would silently
-  // get a transposed chart — the transpose toggle swaps axes before parsing.
+  // The transpose toggle swaps axes before parsing, for a sheet laid out with series across the top.
   const sheet = transpose ? transposeSheet({ cells }) : { cells };
   const totals = new Set<number>();
   const data = sheetToData(sheet, kind === "waterfall" ? totals : undefined, report);
-  // A single cell, a blank range, a header row on its own: a config with no categories or no
-  // series is not a chart, and "Generated" over it sent an empty one to the clipboard.
+  // A config with no categories or no series is not a chart.
   if (!data.categories.length || !data.series.length) {
-    // The used range holds cells past the window that was read, and the part read held no chart: that is
-    // not "nothing to chart", it is a window that ended before the data did (a stray cell far above a
-    // table makes the window start there and stop a chart's size below it).
-    //
-    // Only where reading more could have produced a chart. A chart needs a header row of categories AND a
-    // series below it, so a selection one column wide (one row wide, transposed) has no series however far it
-    // reads: the answer for that one is the plain "nothing to chart" below. Both axes, in either orientation: a
-    // selection one ROW wide has no series below its header either, transposed or not (transposing swaps which
-    // axis holds them, and a chart needs two of each).
+    // Cells lie past the window that was read and the part read held no chart: that is a window that ended before the
+    // data did (a stray cell far above a table), not "nothing to chart". Only where reading more could produce a
+    // chart: it needs a header row AND a series below it, so a selection one row or one column wide never will.
     const chartable = !sel.span || (sel.span.rows >= 2 && sel.span.cols >= 2);
     if (sel.past && chartable) {
       throw new Error(
@@ -240,11 +218,8 @@ function rangeToConfig(
       `There is nothing to chart in ${sel.address} — select a header row (the categories) with at least one row of numbers under it.`,
     );
   }
-  // Name a row whose column-A cell was blank. `sheetToData` used to do this and
-  // no longer does — an invented name is wrong where its answer is written back
-  // into a chart the user already authored (see the note at that call) and right
-  // here, where the input is an arbitrary spreadsheet selection and a nameless
-  // row is a gap in the user's sheet rather than a decision they made.
+  // Name a row whose column-A cell was blank. `sheetToData` leaves it blank because an invented name is wrong where
+  // the answer is written back into an authored chart; here a nameless row is a gap in the user's sheet.
   data.series.forEach((s, i) => {
     if (!s.name) s.name = `Series ${i + 1}`;
   });
@@ -258,26 +233,19 @@ function rangeToConfig(
 }
 
 /**
- * READ THE SELECTION, and everything the host can say about how to read it.
+ * Reads the selection, and everything the host can say about how to read it: `numberFormat` separates a date from a
+ * quantity and a percent from a fraction, and `text` is what the cell shows.
  *
- * `numberFormat` is what separates a date from a quantity and a percent from a
- * fraction, which Excel's `values` cannot; `text` is what the cell shows.
- *
- * WHAT NEEDS EXCELAPI 1.2 IS ASKED ABOUT, NOT REQUIRED: whether a row or column
- * is hidden, the workbook's date system, and the values-only argument of
- * `getUsedRange`. Each makes a result right without being what the pane is
- * for, and the manifest's floor stays at 1.1 (see `manifest-excel.xml` on why
- * that number cannot be hedged). A host that lacks them gets the older reading
- * and, where that can show, says so in the note rather than in silence.
+ * What needs ExcelApi 1.2 is asked about, not required: whether a row or column is hidden, the workbook's date system,
+ * and the values-only argument of `getUsedRange`. A host that lacks them gets the older reading and, where that can
+ * show, says so in the note.
  */
 async function readSelection(context: Excel.RequestContext, transpose: boolean): Promise<SelectedRange> {
   const modern = !!Office.context.requirements?.isSetSupported("ExcelApi", "1.2");
   let range = context.workbook.getSelectedRange();
-  // The size and address first, and only those: the cells of a selection are not asked for until
-  // the selection has been cut to what a chart can hold (see `cutWindow`).
+  // The size and address first, and only those: the cells are not asked for until the selection has been cut to what a chart can hold.
   range.load("address,rowCount,columnCount,columnIndex,rowIndex");
-  // DATE(2000,1,1) is the one thing that comes out differently on the 1904 date
-  // system, and it rides the sync that was already happening.
+  // DATE(2000,1,1) differs on the 1904 date system, and rides the sync that was already happening.
   const jan2000 = modern ? context.workbook.functions.date(2000, 1, 1) : undefined;
   jan2000?.load("value");
   await context.sync();
@@ -285,17 +253,12 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
   let address = range.address;
   let size = sizeOf(range, address);
   let usedRange = false;
-  // Set when the used range of a whole-column selection starts right of the selection's own first column (see `leadColumn`).
+  // Set when the used range of a whole-column selection starts right of the selection's first column (see `leadColumnOf`).
   let leadColumn = false;
   const selected = range;
-  /**
-   * A WHOLE COLUMN OR ROW HAS NO CELL DATA TO READ, AND ITS TOP-LEFT IS NOT WHERE THE DATA IS.
-   * Microsoft's unbounded-range rule: `values`, `numberFormat` and `text` come back null, so
-   * selecting A:D by its column headers — the natural way to say "all of this" — died on `null.map`.
-   * The used range inside it is bounded and holds the data, so it is asked for FIRST and everything
-   * below (the window, the note's sizes) is that range's. Cutting the 1,048,576 rows to the first
-   * 257 before looking sent a table starting at row 300 away empty.
-   */
+  // A whole column or row has no cell data: `values`, `numberFormat` and `text` come back null (unbounded ranges). Its
+  // used range holds the data, so it is asked for first and everything below is that range's; cutting to the first
+  // rows before looking would miss a table that starts further down.
   if (size && (size.rows >= SHEET_ROWS || size.cols >= SHEET_COLS)) {
     range = await usedWithin(context, range, modern, address);
     address = range.address;
@@ -321,8 +284,7 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
   }
   const grids = reading.grids;
   let cut = size ? cutWindow(grids, rowNeed, colNeed) : grids;
-  // The blank column `withLead` puts in front counts toward what a chart holds only where `leadingBlank` keeps it (the series-name
-  // column of an unnamed table); where it is dropped as padding, the block keeps its whole budget.
+  // The blank column `withLead` puts in front counts toward what a chart holds only where `leadingBlank` keeps it.
   if (size && leadColumn) {
     const shown = withLead(shownGrid(cut, cut.values as unknown[][], BLANK.values), true, BLANK.values) ?? [];
     if (leadingBlank(shown).cols === 0) cut = cutWindow(grids, rowNeed, colNeed - 1);
@@ -333,15 +295,14 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     size && (readRows < size.rows || readCols < size.cols)
       ? { rows: size.rows, cols: size.cols, readRows, readCols, used: usedRange }
       : undefined;
-  // "Read only the first 257 of 900 rows" is for data that was left out. The rest of a selection can be blank, and then it was all read.
+  // "Read only the first 257 of 900 rows" is for data that was left out; the rest of a selection can be blank.
   if (clip && !usedRange && !reading.past && !reading.stopped && !(await dataBeyond(context, selected, clip, modern)))
     clip = undefined;
 
-  // What is visible of the window, less the blank rows before the data and with one blank column
-  // standing for the blank columns before it (see `leadEdge`): the cells before them were not built.
+  // What is visible of the window, less the blank rows before the data and with one blank column standing for the blank columns before it (see `leadEdge`).
   const [rows, cols] = [cut.keepRow.filter(Boolean).length, cut.keepCol.filter(Boolean).length];
   if ((!rows || !cols) && reading.stopped) {
-    // The scan gave up before it reached a visible cell: that says nothing about the cells it never looked at.
+    // The scan gave up before it reached a visible cell, which says nothing about the cells it never looked at.
     throw new Error(
       `Stopped reading early: no visible cell was found in the first rows and columns of ${address}, and the hidden ones that follow were too many to read in one go. Select just the cells that hold the data.`,
     );
@@ -374,9 +335,9 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
 }
 
 /**
- * WHOLE COLUMNS READ AS THE RECTANGLE OVER THE SAME CELLS. A used range starts at its first value, so A:D over a table in B:D lost
- * the blank column A that A1:D4 keeps (the series-name column of a table whose rows are unnamed), and the first data column became
- * the names without a word. One visible column before the used range stands for however many there are, as in `leadEdge`.
+ * Whole columns read as the rectangle over the same cells. A used range starts at its first value, so A:D over a table
+ * in B:D loses the blank column A that A1:D4 keeps (the series-name column of a table with unnamed rows). One visible
+ * column before the used range stands for however many there are, as in `leadEdge`.
  */
 async function leadColumnOf(
   context: Excel.RequestContext,
@@ -397,7 +358,7 @@ async function dataBeyond(
   read: { readRows: number; readCols: number },
   modern: boolean,
 ): Promise<boolean> {
-  // A question the sentence can do without: whatever goes wrong, the sentence stays, as it always did.
+  // Only a sentence depends on this, so whatever goes wrong, the sentence stays.
   try {
     const used = modern ? selected.getUsedRange(true) : selected.getUsedRange();
     used.load("rowIndex,rowCount,columnIndex,columnCount");
@@ -411,7 +372,7 @@ async function dataBeyond(
 function pastWindow(used: Excel.Range, selected: Excel.Range, read: { readRows: number; readCols: number }): boolean {
   const endRow = used.rowIndex + used.rowCount - selected.rowIndex;
   const endCol = used.columnIndex + used.columnCount - selected.columnIndex;
-  // A host that does not say where the used range lies cannot clear the sentence: it stays.
+  // A host that does not say where the used range lies cannot clear the sentence.
   return !(Number.isFinite(endRow) && Number.isFinite(endCol)) || endRow > read.readRows || endCol > read.readCols;
 }
 
@@ -430,11 +391,8 @@ function shownGrid(g: Grids, grid: unknown[][] | undefined, blank: unknown): unk
 const SHEET_ROWS = 1048576;
 const SHEET_COLS = 16384;
 /**
- * The loaded size of a range, or nothing from a host that does not report it.
- *
- * A size that IS reported must be a count of rows and columns: a whole number a script can hold exactly. `typeof NaN` is "number", and
- * the window scan (`reachBoth`, `scanSpans`) ends when it has looked at `size` rows, which is never true of NaN, so a host that
- * answered `rowCount: NaN` kept the pane asking for ever. Anything else is refused with a note that says what Excel said.
+ * The loaded size of a range, or nothing from a host that does not report it. A reported size must be a whole count:
+ * `typeof NaN` is "number" and the window scan ends only when it has looked at `size` rows, so NaN would never end it.
  */
 function sizeOf(range: Excel.Range, address: string): { rows: number; cols: number } | undefined {
   const rows = range.rowCount;
@@ -447,10 +405,7 @@ function sizeOf(range: Excel.Range, address: string): { rows: number; cols: numb
   return { rows, cols };
 }
 
-/**
- * The used range inside `range`, size and address loaded. `getUsedRange` throws ItemNotFound when
- * nothing in the selection has a value.
- */
+/** The used range inside `range`, size and address loaded; throws a note when nothing in the selection has a value (`getUsedRange` throws ItemNotFound). */
 async function usedWithin(
   context: Excel.RequestContext,
   range: Excel.Range,
@@ -477,10 +432,7 @@ function span(keep: boolean[], n: number): number {
   return keep.length;
 }
 
-/**
- * CUT A WINDOW TO WHAT A CHART HOLDS, counted in visible cells after the blank leading edge. The
- * widening in `readSelection` can overshoot, and the rest must not reach the engine or the note.
- */
+/** Cuts a window to what a chart holds, counted in visible cells after the blank leading edge: the widening in `readSelection` can overshoot. */
 function cutWindow(g: Grids, rowNeed: number, colNeed: number): Grids {
   const edge = leadEdge(g.values ?? [], g.keepRow, g.keepCol, g.ro, g.co);
   const rows = span(g.keepRow, rowNeed + edge.rows);
@@ -504,8 +456,8 @@ function counted(n: number, one: string, many: string): string {
 }
 
 /**
- * What the note says about data cells that hold no number (text such as "n/a" or "tbd", an error such as #N/A, TRUE/FALSE): they are gaps in the chart, as the manual
- * says, and a sheet with a few of them looked complete. Said only when there are some.
+ * What the note says about data cells that hold no number (text such as "n/a", an error such as #N/A, TRUE/FALSE):
+ * they are gaps in the chart. Said only when there are some.
  */
 function textCellsSentence(n: number): string {
   if (!n) return "";
@@ -522,19 +474,15 @@ function leftOut(sel: SelectedRange): string {
   return named ? ` (left out: ${named})` : "";
 }
 
-/**
- * What the note says when the table is bigger than a chart holds. The config carries all of it and the
- * pane keeps the first 256 series and 4096 categories, as it always did, but the rest went without a word.
- */
+/** What the note says when the table is bigger than a chart holds: the config carries all of it but the pane keeps only the limit. */
 function overLimits(data: ChartConfig["data"], clip?: SelectedRange["clip"], stopped?: boolean): string {
-  // Not the chart's limits: the window ran out first, so say what it did read and why it stopped.
+  // The window ran out before the chart's limits: say what it did read and why it stopped.
   if (stopped) {
     return ` Stopped reading early: there are too many hidden, filtered-out or blank cells ahead of the data to read in one go, so only ${data.series.length} series and ${counted(data.categories.length, "category", "categories")} were read. Select just the cells that hold the data.`;
   }
-  // Only the top-left corner was read (see `cutWindow`), so `data` is already within the limits and its
-  // own size would say nothing about the selection: report the selection's.
+  // Only the top-left corner was read, so `data` is within the limits and its size would say nothing about the selection: report the selection's.
   if (clip) {
-    // Only the axis that was cut: "the first 5 of 5 columns" says nothing was left out of them.
+    // Only the axis that was cut.
     const cut = [
       clip.readRows < clip.rows && `${clip.readRows} of ${counted(clip.rows, "row", "rows")}`,
       clip.readCols < clip.cols && `${clip.readCols} of ${counted(clip.cols, "column", "columns")}`,
@@ -548,12 +496,9 @@ function overLimits(data: ChartConfig["data"], clip?: SelectedRange["clip"], sto
 }
 
 /**
- * The note for a Generate that threw.
- *
- * Excel's own message, after "Failed: ", except for one error it documents: `InvalidSelection`, the code
- * `getSelectedRange()` answers with when several separate ranges are selected (Ctrl-click). Its message, "The current
- * selection is invalid for this operation", says nothing a person can act on, so the note says what Generate needs and
- * how to get there, and keeps Excel's words after it. The code, not the message: the message is translated with Excel.
+ * The note for a Generate that threw: Excel's own message after "Failed: ", except `InvalidSelection`, which
+ * `getSelectedRange()` answers with when several separate ranges are selected (Ctrl-click) and whose message gives
+ * nothing to act on. Matched on the code, not the message, which is translated with Excel.
  */
 function failedNote(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err);
@@ -565,7 +510,7 @@ function failedNote(err: unknown): string {
   );
 }
 
-/** The number of the latest Generate: two presses overlap, and only the newer one may write the output, the note or a failure. */
+/** The number of the latest Generate: only the newest of overlapping presses may write the output, the note or a failure. */
 let latestRun = 0;
 let generating = false;
 
@@ -573,8 +518,7 @@ async function generate() {
   const note = $("note");
   const run = ++latestRun;
   generating = true;
-  // Cleared first, so a failure below cannot leave the previous chart's JSON under a "Failed"
-  // note for Copy to hand on.
+  // Cleared first, so a failure cannot leave the previous chart's JSON under a "Failed" note.
   ($("output") as HTMLTextAreaElement).value = "";
   note.textContent = "Reading the selection…";
   try {
@@ -601,9 +545,8 @@ async function generate() {
 }
 
 /**
- * The kinds this page offers, in the order it offers them. The ids are what Generate writes into the config;
- * the words on screen are the pane's own labels from `CHART_KINDS` ("100%", not "stacked100"). Offering more
- * kinds is a product decision, so the list stays explicit instead of being all of `CHART_KINDS`.
+ * The kinds this page offers, in order. The ids go into the config; the labels come from `CHART_KINDS`. Offering more
+ * kinds is a product decision, so the list is explicit rather than all of `CHART_KINDS`.
  */
 const EXCEL_KINDS: readonly ChartKind[] = [
   "stacked",
@@ -638,7 +581,7 @@ function wire() {
     $("note").textContent = "Not running inside Excel — sideload manifest-excel.xml to use the data bridge.";
   }
   $("generate").addEventListener("click", () => void generate());
-  // The text was made with the earlier settings: left in, Copy handed over a chart of the type that is no longer chosen.
+  // The text was made with the earlier settings, so Copy would hand over a chart of the type no longer chosen.
   for (const id of ["kind", "title", "transpose"])
     document.getElementById(id)?.addEventListener("change", () => {
       const out = $("output") as HTMLTextAreaElement;
@@ -659,32 +602,15 @@ function wire() {
         : "Nothing to copy — Generate works inside Excel only.";
       return;
     }
-    /**
-     * SAY WHETHER IT COPIED, and this used to say nothing either way.
-     *
-     * It read `void navigator.clipboard?.writeText(out).catch(() => {})`. Two
-     * silences in one line. The clipboard API rejects routinely — a document
-     * that is not focused, a permission the browser withholds, an add-in frame
-     * without clipboard-write — and the user, who pressed Copy and has a
-     * textarea full of JSON they now believe is on their clipboard, is told
-     * nothing and pastes whatever was there before.
-     *
-     * The `?.` hid a second one: where `navigator.clipboard` does not exist at
-     * all, optional chaining short-circuits the whole expression, so the catch
-     * never ran and a browser with no clipboard support also failed quietly.
-     *
-     * This file already had the right pattern six lines up — `generate()` puts
-     * both of its outcomes in `#note`. The copy button now does the same, and
-     * the failure names the way out, because selecting the textarea by hand is
-     * something the user can actually do.
-     */
+    // Say whether it copied. The clipboard API rejects routinely (unfocused document, withheld permission, add-in
+    // frame without clipboard-write), and `?.` on a missing `navigator.clipboard` would skip the catch too.
     const note = $("note");
     const clipboard = navigator.clipboard;
     if (!clipboard) {
       note.textContent = "This browser will not let an add-in write the clipboard — select the JSON above and copy it.";
       return;
     }
-    // A Generate pressed since has cleared the box and owns the note: what this copy says is about JSON that is gone.
+    // A Generate pressed since has cleared the box and owns the note.
     const current = () => ($("output") as HTMLTextAreaElement).value === out;
     void clipboard.writeText(out).then(
       () => {

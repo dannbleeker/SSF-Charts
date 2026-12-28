@@ -28,9 +28,9 @@ import { loadRounds } from "../scripts/rounds-gate.mjs";
 describe("round numbers past 999", () => {
   it("counts on from a four-digit round", () => {
     expect(
-      nextRoundNumber(["0998-x.json", "999-x.json"]),
+      nextRoundNumber(["998-x.json", "999-x.json", "1000-x.json"]),
       "a three-digit-only pattern cannot see a four-digit round, so the driver would reuse 1000 forever",
-    ).toBe("1000");
+    ).toBe("1001");
     expect(nextRoundNumber(["999-x.json", "1000-x.json", "1001-x.json"])).toBe("1002");
   });
 

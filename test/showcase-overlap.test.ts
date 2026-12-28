@@ -46,9 +46,9 @@ const sharedArea = (a: ReturnType<typeof ink>, b: ReturnType<typeof ink>) => {
 };
 
 /**
- * What each shape is allowed in the shipped deck, as of 2026-08-29. Total 4.
+ * What each shape is allowed in the shipped deck, as of 2026-12-27. Total 1.
  *
- * It opened at 9 across six charts, and five went the same morning:
+ * It opened at 9 across six charts, and five went the first morning:
  *
  *     mean# / median-label#   3 -> 0   the boxplot's median number sat under
  *                                      the mean's `x`; the two are pushed by

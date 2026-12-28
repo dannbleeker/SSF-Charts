@@ -15,7 +15,7 @@ import { $ } from "./dom";
 import { insertLeftSentences, looseSaid } from "./failed-draw";
 import { pluralKey, t, tn } from "./i18n";
 import { checkScene, flowNamesCut, flowScene, flowStepsLeftOut, harveyScene, kpiScene } from "./elements-ui";
-import { tableCells } from "./pane-state";
+import { mergedStyle, tableCells } from "./pane-state";
 import { maxOf } from "../core/agg";
 import { MAX_PART_IDS } from "../render/chart-tags";
 import { startOnSlide } from "../core/placement";
@@ -23,9 +23,8 @@ import { placeOnCurrentSlide } from "./slide-placement";
 import { appendToNote, note } from "./status";
 
 /**
- * The Elements tab's insert buttons (Harvey ball, checkbox, process flow, KPI,
- * table) and the Agenda tab's. Each goes through `guard`, so it gets the busy
- * note, the Stop button and a verdict like every other host action.
+ * The Elements tab's insert buttons (Harvey ball, checkbox, process flow, KPI, table) and the Agenda tab's. Each goes through
+ * `guard`, so it gets the busy note, the Stop button and a verdict like every other host action.
  */
 
 /** Where an element starts on a slide before anything on it moves it (they're compact shapes). */
@@ -35,10 +34,9 @@ const ELEMENT_ORIGIN = { left: 120, top: 160 };
 const SLIDE_MARGIN = 18;
 
 /**
- * Whether an element's scene would draw an empty frame: no nodes at all, or text nodes that are all
- * empty (whitespace counts as empty) and nothing else that carries meaning. A symbol or an
- * arrowhead is content in itself (a table cell that is only `[up]`), and a scene with no text node
- * at all (a Harvey ball, a checkbox) is a picture, not an empty box of words.
+ * Whether an element's scene would draw an empty frame: no nodes at all, or text nodes that are all empty (whitespace counts as
+ * empty) and nothing else that carries meaning. A symbol or an arrowhead is content in itself (a table cell that is only `[up]`),
+ * and a scene with no text node at all (a Harvey ball, a checkbox) is a picture, not an empty box of words.
  */
 function drawsNothingToRead(scene: Scene): boolean {
   if (!scene.nodes.length) return true;
@@ -117,6 +115,7 @@ export function wireElementInserts(guard: Guard): void {
         buildTableScene(tableCells(), Math.min(480, room.width), {
           totalRow: ($("table-total") as HTMLInputElement).checked,
           maxHeight: room.height,
+          chartStyle: mergedStyle(),
         }),
       "table",
     ],
@@ -127,8 +126,8 @@ export function wireElementInserts(guard: Guard): void {
       "click",
       guard(async () => {
         const table = id === "table-insert";
-        // Every cell is a shape: refused before the build, which takes up to half a minute. The grid mounts a window of
-        // 20,000 cells, but the sheet behind it holds up to 256 series of 4096 categories (`MAX_SHEET_CELLS`).
+        // Every cell is a shape: refused before the build, which can take very long. The grid mounts only a window of the sheet, which
+        // can hold more cells (`MAX_SHEET_CELLS`).
         if (table && tableCells().length * maxOf(tableCells().map((r) => r.length)) > MAX_PART_IDS) {
           note("Nothing inserted — the table has more cells than a slide can hold. Use fewer rows or columns.", "err");
           return;
@@ -140,12 +139,8 @@ export function wireElementInserts(guard: Guard): void {
         const flowLeftOut = id === "flow-insert" ? flowStepsLeftOut() : 0;
         const namesCut = id === "flow-insert" ? flowNamesCut(built) : 0;
         const cellsCut = table ? tableCellsCut(built) : 0;
-        /**
-         * A SCENE WITH NO NODES DRAWS NOTHING, and so does one whose every text is blank: a KPI
-         * tile with no label, value or delta is an empty frame. `guard` would close either press
-         * with "Done." in green (see `wireAgendaInsert`, which refuses the same shape of press).
-         * Every element goes through the same check so the next one cannot be forgotten.
-         */
+        // A SCENE WITH NO NODES DRAWS NOTHING, and neither does one whose every text is blank (a KPI tile with no label, value or
+        // delta): `guard` would close the press with a green "Done." (see `wireAgendaInsert`).
         if (drawsNothingToRead(built)) {
           if (cellsCut) {
             note(
@@ -157,27 +152,13 @@ export function wireElementInserts(guard: Guard): void {
           note("Nothing inserted — the {what} is empty, so there is nothing to draw.", "err", { what });
           return;
         }
-        /**
-         * ELEMENTS GET THE SAME TREATMENT AS CHARTS, and they are where it
-         * matters most: a Harvey ball is a WEDGE at every fraction between 1%
-         * and 99% — 0% and 100% are ellipses and survive, so a host without
-         * rotation loses exactly the informative range and draws an empty
-         * ring — and a table `[up]`/`[down]` cell is an arrowhead that
-         * vanishes while its text stays.
-         *
-         * This path calls `insertSceneIntoSlide` directly and never went near
-         * `chartPicture`, so shipping the guard on the chart path alone left
-         * the two element kinds that need it most dropping their glyphs in
-         * silence.
-         */
+        // Elements get the same undrawable-marks check as charts: a Harvey ball is a WEDGE at every fraction between 1% and 99% (0% and
+        // 100% are ellipses and survive), and a table `[up]`/`[down]` cell is an arrowhead that vanishes while its text stays. This path
+        // calls `insertSceneIntoSlide` directly, never `chartPicture`.
         const undrawable = await pictureForUndrawableMarks(built);
-        /**
-         * THROUGH THE SAME PLACEMENT AS A CHART — beside, below, or the cascade — and not a fixed
-         * point. Two inserts at one fixed point landed exactly on each other. Only the POSITION is
-         * taken: an element cannot be rescaled after it is built, so a place that fits only scaled
-         * down is not offered (`fullSize`: any free spot of its own size is looked for before the
-         * cascade), and it is never poured into an empty body placeholder (a Harvey ball is not a chart).
-         */
+        // THROUGH THE SAME PLACEMENT AS A CHART (beside, below, or the cascade), not a fixed point. Only the POSITION is taken: an
+        // element cannot be rescaled after it is built, so a place that fits only scaled down is not offered (`fullSize`), and it is
+        // never poured into an empty body placeholder (a Harvey ball is not a chart).
         const { at, occupied } = await placeOnCurrentSlide(built, {
           origin: ELEMENT_ORIGIN,
           fill: false,
@@ -191,14 +172,11 @@ export function wireElementInserts(guard: Guard): void {
           { left, top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },
           phaseNote,
         );
-        // AFTER the insert, like every other warning here: the insert's first
-        // act is `onPhase("context")`, which overwrites a note posted before
-        // it. See `chartPicture`'s own comment.
-        // A picture is a SUCCESS — the element went in complete — so it settles as
-        // "ok"; only the shapes-with-marks-missing case is an error.
-        // ON TOP OF WHAT IS THERE is said, because "Done." over an element that landed on a chart reads as a placement that worked.
-        // Only when the slide was read: a host that would not describe it gets the cascade for want of anything better, and "no free
-        // room" would be a claim about a slide nobody saw.
+        // AFTER the insert, like every other warning here: its first act is `onPhase("context")`, which overwrites an earlier note
+        // (see `chartPicture`). A picture is a SUCCESS (the element went in complete), so it settles as "ok"; only shapes with marks
+        // missing is an error. ON TOP OF WHAT IS THERE is said, because "Done." over an element that landed on a chart reads as a
+        // placement that worked; only when the slide was read, since a host that would not describe it gets the cascade for want of
+        // anything better and "no free room" would be a claim about a slide nobody saw.
         const over =
           occupied?.length && at.moved === "cascade"
             ? noRoomSentence(what === FLOW_BOX ? "process flow" : what)
@@ -230,24 +208,9 @@ export function wireAgendaInsert(guard: Guard): void {
     "click",
     guard(async () => {
       const chapters = agendaChapters();
-      /**
-       * A SILENT RETURN IS "Done." IN GREEN OVER AN INSERT THAT NEVER HAPPENED.
-       *
-       * `guard` closes out an action that posted no end state of its own by
-       * printing "Done." in green — it asks `noteIsBusy` whether the run was
-       * closed out, so that fallback is reliable. That makes a bare
-       * `return` here the one thing this pane must not do: press Insert with
-       * the chapters box empty — or holding nothing but blank lines, which
-       * `agendaChapters` filters away — and the pane reported success for zero
-       * slides. A verdict that cannot tell "did the thing" from "did nothing"
-       * is the defect class this file has spent the most effort on.
-       *
-       * An "err" note rather than a disabled button, and that is a choice: the
-       * pane's other two refusals — "No steps to copy yet." and "No run to
-       * save yet…" — let the press land and then say why nothing came of it. A
-       * button that greys itself out says only that it is unavailable, never
-       * which of the pane's boxes is the empty one.
-       */
+      // An "err" note, not a bare `return`: `guard` closes a press that posted no end state with a green "Done.", over an insert that
+      // never happened. Not a disabled button either, which says only that it is unavailable, never which box is empty. Blank lines
+      // are filtered away by `agendaChapters`, so a box holding only those is empty too.
       if (!chapters.length) {
         note("Nothing inserted — the agenda chapters box is empty. Put one chapter per line.", "err");
         return;

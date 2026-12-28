@@ -1,26 +1,10 @@
 /**
- * What actually changed between two renderings of the same chart.
- *
- * The add-in redraws a chart by deleting every shape and adding every shape
- * back. On PowerPoint for the web that is the single most expensive thing it
- * does: the 2026-08-11 rounds put a 24-shape chart at ~50 seconds — three
- * batches at ~17s each — and the cost grows with what is already on the slide,
- * so it gets worse as a deck fills up.
- *
- * Almost none of that work is needed. Measured against the clustered sample:
- *
- *     retitle                 1 of 24 nodes changed
- *     one data point edited   2 of 24
- *     rescale (scale.max)    18 of 24
- *
- * A retitle costs 24 deletes and 24 adds to move one text box's string.
- *
- * This module decides, from the two scenes alone, whether the difference can be
- * applied to the shapes already on the slide — and says no whenever anything is
- * less than obvious. It is pure so that the decision can be checked without a
- * PowerPoint, which is the same reason `positionalSweepPlan` and
- * `chooseGroupMembers` are their own functions: on this host the decision is
- * where the safety lives, and the host calls are just hands.
+ * What actually changed between two renderings of the same chart. The add-in used to redraw a chart by deleting and
+ * re-adding every shape, which is the most expensive thing it does on PowerPoint for the web, and a retitle moves one
+ * text box's string. This module decides, from the two scenes alone, whether the difference can be applied to the
+ * shapes already on the slide, and says no whenever anything is less than obvious. Pure, so the decision can be
+ * checked without a PowerPoint: on this host the decision is where the safety lives, and the host calls are just
+ * hands.
  */
 
 import type { ArrowheadNode, LineNode, Scene, SceneNode } from "./scene";
@@ -28,27 +12,13 @@ import { arrowheadBox, arrowheadFrame, dashKind, segmentShape } from "./geometry
 import { minOf } from "./agg";
 
 /**
- * Node kinds whose every drawn property can be written back onto an existing
- * shape, exactly as `addNode` would have set it.
- *
- * `rect`, `text`, `line` and `arrowhead`, and the list is short on purpose rather
- * than by accident. Each is ONE shape made by `addGeometricShape`, `addTextBox` or
- * `addLine` with a closed set of property writes — left, top, width, height and
- * rotation, fill, line, name; plus the string, font and alignment for text — so an
- * in-place applier can mirror them line for line and be checked against the adder.
- *
- * A line and an arrowhead were not on it until 2026-12-23, and the reason they
- * can be is that their "baked" geometry is only a box and a turn. A diagonal line
- * is a thin rectangle with `.rotation`, an arrowhead a rotated triangle, and
- * `left`, `top`, `width`, `height` and `rotation` are all writable
- * (PowerPointApi 1.10). `segmentShape` and `arrowheadFrame` in `geometry.ts` give
- * those five numbers to the adder and to the updater alike. What a property write
- * cannot do is change WHICH shape it is: see `segmentChangeInPlace`.
- *
- * Everything else is geometry BAKED AT CREATION and unreachable afterwards.
- * A wedge is a fan of rotated triangles, a polygon degrades to an outline:
- * changing the numbers that produced them means producing them again. Office.js
- * has no freeform paths to edit, so there is nothing to write to.
+ * Node kinds whose every drawn property can be written back onto an existing shape, exactly as `addNode` would have
+ * set it. The list is short on purpose: each is ONE shape made with a closed set of property writes (left, top,
+ * width, height, rotation, fill, line, name; plus string, font and alignment for text), so an in-place applier can
+ * mirror them line for line. A line's and an arrowhead's "baked" geometry is only a box and a turn (`segmentShape`,
+ * `arrowheadFrame`; rotation needs PowerPointApi 1.10); what a property write cannot do is change WHICH shape it is
+ * (see `segmentChangeInPlace`). Everything else (a wedge's fan of triangles, a polygon's outline) is geometry baked
+ * at creation, with nothing to write to.
  */
 const UPDATABLE = new Set<SceneNode["kind"]>(["rect", "text", "line", "arrowhead"]);
 
@@ -58,47 +28,29 @@ export function isUpdatableKind(kind: SceneNode["kind"]): boolean {
 }
 
 /**
- * A stable fingerprint of a scene's nodes.
+ * A stable fingerprint of a scene's nodes: written when the chart is drawn, checked when it is updated. An update
+ * rebuilds the OLD scene from the stored config, which equals what is on the slide only while the engine has not
+ * changed (a new default colour, an extra gridline); without the check the diff would call those nodes unchanged and
+ * leave the old rendering on the slide forever. A mismatch (a different engine, a hand-edited tag, a chart from
+ * another deck) takes the full redraw.
  *
- * This is what closes the version-skew hole, and without it the whole idea is
- * unsound. An update rebuilds the OLD scene from the config stored on the chart
- * and diffs it against the new one — but "what the stored config renders to
- * today" and "what was actually drawn on that slide" are the same thing only
- * while the engine has not changed. Ship a new default colour, a nudged label
- * offset, an extra gridline, and every chart already in the deck is one the
- * rebuilt scene does not describe. The diff would then report those nodes as
- * unchanged, skip them, and leave the old rendering on the slide FOREVER —
- * where today's redraw-everything quietly repairs them on the next edit.
- *
- * So the fingerprint is written when the chart is drawn and checked when it is
- * updated. Matching means the rebuilt scene is the one on the slide; anything
- * else — a different engine, a hand-edited tag, a chart from another deck —
- * fails the check and takes the full redraw, which is the behaviour that has
- * always been correct.
- *
- * FNV-1a over the same JSON the diff compares, so the hash cannot disagree with
- * the comparison it guards. Not a security boundary — a chart's tags are
- * editable in the host, and the worst a forged fingerprint buys is the redraw
- * path this function exists to avoid.
+ * FNV-1a over the same JSON the diff compares, so the hash cannot disagree with the comparison it guards. Not a
+ * security boundary: a forged fingerprint only buys the redraw path.
  */
 export function sceneFingerprint(scene: Scene): string {
   const text = JSON.stringify([scene.width, scene.height, scene.nodes]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
-    // 16777619, as shifts — `Math.imul` keeps it in 32 bits on every host.
+    // 16777619, as `Math.imul`, which keeps it in 32 bits on every host.
     h = Math.imul(h, 0x01000193);
   }
   return (h >>> 0).toString(36);
 }
 
 /**
- * The groups of shape properties an in-place write can set independently.
- *
- * These mirror `applyNodeInPlace`'s own structure so the two can be read
- * side by side, which is the same reason `UPDATABLE` is a closed set: an
- * applier that writes something this diff cannot describe would silently write
- * stale values.
+ * The groups of shape properties an in-place write can set independently. These mirror `applyNodeInPlace`'s own
+ * structure, so an applier that writes something this diff cannot describe would be visible.
  *
  *     box    left, top, width, height   (and, for text, the frame constants
  *                                        that only matter when geometry moves;
@@ -116,47 +68,25 @@ export interface SceneUpdatePlan {
   /** Indices into `next.nodes`, ascending. Empty means nothing changed at all. */
   changed: number[];
   /**
-   * For each entry of `changed`, in the same order, which groups actually
-   * differ.
-   *
-   * WHY THIS EXISTS. `applyNodeInPlace` wrote every property of a changed node
-   * unconditionally — the host's own statement list put ONE text node at
-   * roughly twenty statements (left, top, width, height, fill, fill.clear,
-   * lineFormat, textFrame, textRange, text, wordWrap, four font properties,
-   * paragraphFormat, name, tags). A retitle changes one string and was sending
-   * twenty; a rescale moves eighteen bars and was sending some three hundred
-   * and sixty statements to change seventy-two numbers.
-   *
-   * The diff already holds both scenes, so it already knows which of those
-   * twenty are stale. Saying so costs nothing here and is the only place the
-   * answer exists.
+   * For each entry of `changed`, in the same order, which groups actually differ. A changed text node would otherwise
+   * be written with all of its ~20 host statements; the diff already knows which are stale.
    */
   parts: NodeChange[][];
 }
 
 /**
- * The plan for turning `prev` into `next` by writing to shapes that already
- * exist, or `null` when that cannot be done safely.
- *
- * Null means "redraw the chart" and is the answer to every question this
- * function is not certain about. The bar is deliberately high, because the
+ * The plan for turning `prev` into `next` by writing to shapes that already exist, or `null` (redraw the chart) when
+ * that cannot be done safely. Null is the answer to every question this function is not certain about, because the
  * fallback costs seconds and a wrong plan costs a chart:
  *
- * - **The frame must be identical.** A chart that changed size is re-laid-out;
- *   every node moves, and the shapes' own box no longer matches the scene's.
- * - **Same node count, same order, same kind and same name at every index.**
- *   This is not a similarity metric. The shape a plan writes to is found
- *   POSITIONALLY — the chart's anchor is node 0 and its parts tag lists the
- *   rest in drawing order — so an index that means a different node in the two
- *   scenes writes a bar's geometry onto a label. Structural change of any sort
- *   is a redraw.
- * - **Every CHANGED node must be an updatable kind.** An unchanged wedge is
- *   fine and stays where it is; a changed one has no writable geometry, so its
- *   chart is redrawn whole.
+ * - **The frame must be identical.** A chart that changed size is re-laid-out and every node moves.
+ * - **Same node count, same order, same kind and same name at every index.** The shape a plan writes to is found
+ *   POSITIONALLY (the chart's anchor is node 0, its parts tag lists the rest in drawing order), so an index that
+ *   means a different node in the two scenes writes a bar's geometry onto a label.
+ * - **Every CHANGED node must be an updatable kind.** An unchanged wedge stays where it is; a changed one is redrawn
+ *   whole.
  *
- * An empty `changed` is a real answer and not the same as null: the config
- * round-tripped without altering the picture, and the right response is to
- * write the new config tag and touch no shapes at all.
+ * An empty `changed` is a real answer, not null: write the new config tag and touch no shapes.
  */
 export function planSceneUpdate(prev: Scene, next: Scene, rotatable = true): SceneUpdatePlan | null {
   if (prev.width !== next.width || prev.height !== next.height) return null;
@@ -167,9 +97,8 @@ export function planSceneUpdate(prev: Scene, next: Scene, rotatable = true): Sce
     const a = prev.nodes[i];
     const b = next.nodes[i];
     if (a.kind !== b.kind) return null;
-    // A node with no name cannot be found on the slide by any route, so a
-    // change to one is not applicable — but an unchanged one is harmless, and
-    // several kinds legitimately go unnamed. Compared rather than required.
+    // A node with no name cannot be found on the slide, so a change to one is not applicable, but an unchanged one is
+    // harmless.
     if (a.name !== b.name) return null;
     if (JSON.stringify(a) === JSON.stringify(b)) continue;
     if (!isUpdatableKind(b.kind)) return null;
@@ -177,11 +106,8 @@ export function planSceneUpdate(prev: Scene, next: Scene, rotatable = true): Sce
     if (!b.name) return null;
     if (!canWriteOntoShape(a, b, rotatable)) return null;
     const groups = changedGroups(a, b);
-    // A node that differs by JSON but names no group is a node whose change is
-    // in a field the applier cannot write. Refusing the whole plan is the same
-    // answer this function gives to every other "less than obvious" case, and
-    // it is what keeps `parts` honest: an empty list would be read as "write
-    // nothing" and would silently drop the edit.
+    // A node that differs by JSON but names no group changed in a field the applier cannot write. Refuse the plan: an
+    // empty `parts` entry would read as "write nothing" and drop the edit.
     if (!groups.length) return null;
     changed.push(i);
     parts.push(groups);
@@ -207,12 +133,9 @@ function allGroups(n: SceneNode): NodeChange[] {
 
 /**
  * The plan that rewrites EVERY writable node, for a chart a half-written update left at sizes neither scene draws.
- *
- * `planSceneUpdate` names the nodes that differ between the stored scene and the new one, and a chart that stopped part-way has
- * nodes at the stopped write's values: a node the new edit leaves alone (the person reverted that value) would stay wrong, and a node
- * written at the old edit's value is not the stored scene's. So nothing is skipped on a diff: every updatable node is written with
- * every group it has. Null on every ground `planSceneUpdate` says no (the frame, the node count, a kind or a name that differs, a
- * changed node that cannot be written), because a rewrite is only as safe as the mapping it writes through.
+ * Nothing is skipped on a diff: a node the new edit leaves alone may still sit at the stopped write's value, and one
+ * written at the old edit's value is not the stored scene's. Null on every ground `planSceneUpdate` says no, because
+ * a rewrite is only as safe as the mapping it writes through.
  */
 export function fullWritePlan(prev: Scene, next: Scene, rotatable = true): SceneUpdatePlan | null {
   if (!planSceneUpdate(prev, next, rotatable)) return null;
@@ -228,37 +151,22 @@ export function fullWritePlan(prev: Scene, next: Scene, rotatable = true): Scene
 }
 
 /**
- * Whether the shape that drew `a` can be turned into the one that draws `b` by
- * writing properties. True for every kind but a line and an arrowhead, whose
- * answer depends on the shape the host made.
- *
- * THE RULE IS THAT THE HOST SHAPE MUST BE OF THE SAME TYPE BEFORE AND AFTER.
- * `segmentChangeInPlace` and the arrowhead's need for rotation carry it; anything
- * they do not vouch for is a redraw.
+ * Whether the shape that drew `a` can be turned into the one that draws `b` by writing properties. True for every
+ * kind but a line and an arrowhead: the host shape must be of the same type before and after.
  */
 function canWriteOntoShape(a: SceneNode, b: SceneNode, rotatable: boolean): boolean {
   if (a.kind === "line" && b.kind === "line") return segmentChangeInPlace(a, b, rotatable);
-  // No rotation, no arrowhead was drawn at all (`addNode` returns nothing), so
-  // there is no shape here to write to and the one-for-one mapping is not this one.
+  // No rotation, no arrowhead was drawn at all (`addNode` returns nothing), so there is no shape to write to.
   if (b.kind === "arrowhead") return rotatable;
   return true;
 }
 
 /**
- * A line segment edit that leaves it the same KIND of host shape, with the same
- * dash, on a host that rotates.
- *
- * `segmentShape` says which of three shapes a segment is drawn as: an `addLine`
- * connector, a `lineInverse` preset or a rotated rectangle. A property write
- * cannot turn one into another, and the edits that would are ordinary ones — a
- * value line that reaches the baseline becomes axis-parallel, a CAGR line that
- * flattens, a dashed diagonal that flips from rising to falling. All are a
- * redraw. So is a dash that is added, removed or changes from dots to dashes: a
- * rotated rectangle cannot carry one, and writing a solid style back onto a dashed
- * connector is not something this module has ever seen a host accept.
- *
- * A host that cannot rotate answers no: `segmentShape` would put a diagonal on a
- * connector there, and nothing here knows which kind was drawn.
+ * A line segment edit that leaves it the same KIND of host shape (`segmentShape`: connector, `lineInverse` preset or
+ * rotated rectangle), with the same dash, on a host that rotates. A property write cannot turn one kind into another,
+ * and the edits that would are ordinary (a value line reaching the baseline, a dashed diagonal flipping from rising
+ * to falling); a rotated rectangle cannot carry a dash. A host that cannot rotate answers no: `segmentShape` would
+ * put a diagonal on a connector there, and nothing here knows which kind was drawn.
  */
 export function segmentChangeInPlace(a: LineNode, b: LineNode, rotatable: boolean): boolean {
   if (!rotatable) return false;
@@ -280,14 +188,11 @@ function lineGroups(a: LineNode, b: LineNode): NodeChange[] {
     from.rotation !== to.rotation
   )
     out.push("box");
-  // A rotated rectangle's weight is its height and is already in the box; a
-  // connector's is a line property of its own.
+  // A rotated rectangle's weight is its height and is already in the box; a connector's is a line property of its own.
   const weight = (n: LineNode) => n.strokeWidth ?? 1;
   if (a.stroke !== b.stroke || (to.kind !== "bar" && weight(a) !== weight(b))) out.push("line");
-  // A difference the host cannot see (a dash of other numbers but the same style,
-  // a weight under the half-point floor) still has to name a group, or the plan
-  // would be read as "nothing to write" for a node that differs. Rewriting the
-  // colour is idempotent.
+  // A difference the host cannot see (a dash of other numbers but the same style, a weight under the half-point floor)
+  // still has to name a group, or the node would read as unchanged. Rewriting the colour is idempotent.
   if (!out.length) out.push("line");
   return out;
 }
@@ -310,13 +215,9 @@ function arrowheadGroups(a: ArrowheadNode, b: ArrowheadNode): NodeChange[] {
 }
 
 /**
- * Which property groups differ between two versions of one node.
- *
- * Every field either belongs to a group or is compared by `planSceneUpdate`
- * before this is reached (`kind`, `name`). The `default` on the exhaustiveness
- * check below is what makes a NEW node field fail loudly: add `n.opacity` to a
- * rect and this returns no group for a node the differ says changed, which
- * `planSceneUpdate` turns into a redraw rather than a silent stale write.
+ * Which property groups differ between two versions of one node. Every field either belongs to a group or is compared
+ * by `planSceneUpdate` first (`kind`, `name`), so a NEW node field returns no group for a node the differ says
+ * changed, which `planSceneUpdate` turns into a redraw rather than a silent stale write.
  */
 function changedGroups(a: SceneNode, b: SceneNode): NodeChange[] {
   if (a.kind === "line" && b.kind === "line") return lineGroups(a, b);
@@ -343,9 +244,8 @@ function changedGroups(a: SceneNode, b: SceneNode): NodeChange[] {
 }
 
 /**
- * What a host read back from one shape. A field is absent when the host did not
- * answer for it, which is an ordinary outcome here and never evidence of
- * anything — see `checkShapesAgainstScene`.
+ * What a host read back from one shape. A field is absent when the host did not answer for it, which is never
+ * evidence of anything (see `checkShapesAgainstScene`).
  */
 export interface LiveShape {
   name?: string;
@@ -373,29 +273,19 @@ export interface ShapeCheck {
 }
 
 /**
- * How far a rect's live side may sit from the scene's before it counts as
- * changed. The host stores EMU and rounds, so a bar drawn 35.7pt wide reads back
- * as 35.7 to a couple of decimals; a point is far above that and far below any
- * resize a person would make on purpose.
+ * How far a rect's live side may sit from the scene's before it counts as changed: the host rounds EMU, a person's
+ * resize is far more.
  */
 const SIZE_TOLERANCE = 1;
 
-/**
- * The floor `addNode` and `applyNodeInPlace` both put under a rect's sides, so
- * a node that lays out to nothing is compared with what was actually drawn.
- */
+/** The floor `addNode` and `applyNodeInPlace` both put under a rect's sides. */
 const MIN_RECT_SIDE = 0.2;
 
 /**
- * The size an UNTURNED shape of this node is drawn at, or `null` for a node whose
- * size is not compared: a text box (autosize), and anything the host turns, whose
- * `width` and `height` may be the box before or after the turn
- * (`rotation-keeps-the-unrotated-box` has never been answered).
- *
- * A rect, and a line drawn as an `addLine` connector or a `lineInverse` preset
- * (gridlines, axes, baselines, a dashed segment). The lines are what lets a chart
- * with no rect in it — a line chart — notice a hand resize before an edit writes a
- * diagonal at the stored scale beside gridlines that were stretched.
+ * The size an UNTURNED shape of this node is drawn at, or `null` for a node whose size is not compared: a text box
+ * (autosize), and anything the host turns, whose `width`/`height` may be the box before or after the turn
+ * (`rotation-keeps-the-unrotated-box` has never been answered). A rect, or a line drawn as a connector or `lineInverse`
+ * preset, so a chart with no rect in it (a line chart) can still notice a hand resize.
  */
 function unturnedSize(node: SceneNode): [number, number] | null {
   if (node.kind === "rect") return [Math.max(MIN_RECT_SIDE, node.w), Math.max(MIN_RECT_SIDE, node.h)];
@@ -405,45 +295,22 @@ function unturnedSize(node: SceneNode): [number, number] | null {
 }
 
 /**
- * Do the shapes on the slide look like the scene the plan was diffed against?
+ * Do the shapes on the slide look like the scene the plan was diffed against? `planSceneUpdate` compares two scenes
+ * and `sceneFingerprint` the stored config, but NEITHER LOOKS AT A SHAPE, and a person can reorder members (Bring to
+ * Front), rename a bar, or resize the group while the member count survives. Two facts the host can be asked:
  *
- * `planSceneUpdate` compares two scenes with each other, and
- * `sceneFingerprint` compares the stored config with the stored fingerprint.
- * NEITHER LOOKS AT A SHAPE. "The rebuilt scene is what is on the slide" was a
- * premise, and the slide is something a person can change: select one member of
- * a group and Bring it to Front, rename a bar in the Selection Pane, drag the
- * group's handle. The count of members survives all three, so the one-for-one
- * guard passed and the writer put a bar's geometry on a label.
+ * - **name.** The fingerprint covers the names, so a matching one means the shape at index `i` was DRAWN under
+ *   `nodes[i].name`. If it now carries ANOTHER NODE'S name, two shapes have traded places. A name this scene has no
+ *   node for says nothing about order (the deck builder never names its shapes; a bar renamed in the Selection Pane
+ *   is still where it was). Kinds that draw several shapes under suffixed names (`-f0`, `-edge`) are not compared.
+ * - **size** (`sizes`), for rects and unrotated lines. A user resize scales every member, so writing the changed bars
+ *   at the scene's size would leave them beside stretched neighbours. A text box is left out (its host-side height
+ *   depends on an autosize setting that may not have landed). The caller asks for sizes only when it is about to
+ *   write geometry: a retitle is right on a stretched chart and should not cost the person their resize.
  *
- * Two facts the host can be asked, both already known to this module:
- *
- * - **name.** `applyNodeInPlace` and the live adders write `shape.name =
- *   node.name`, and the fingerprint covers the names, so a matching fingerprint
- *   means the shape at index `i` was DRAWN under `nodes[i].name`. If it now
- *   carries ANOTHER NODE'S name, two shapes have traded places and the
- *   positional mapping is no longer the mapping. That is the only name that is
- *   evidence: a name this scene has no node for says nothing about order. The
- *   deck builder (`skill/scripts/pptx-paint.mjs`) never names its shapes, so a
- *   chart inserted that way carries `Shape 3` and `Text 12` until its first
- *   redraw, and its first edit is allowed to be fast; a bar a person renamed in
- *   the Selection Pane is still where it was. Kinds that draw several shapes
- *   under suffixed names (`-f0`, `-edge`) are not compared at all.
- * - **size** (`sizes`), for rects only. A user resize scales every member, so
- *   writing the changed bars at the scene's size leaves them beside neighbours
- *   at the stretched one — and the edited bar reads the wrong value against
- *   its neighbours as well as sitting off the axis. A text box is left out
- *   because its host-side height depends on an autosize setting that is
- *   written in a try and may not have landed. The caller asks for sizes only
- *   when it is about to write geometry: a retitle writes none, is right on a
- *   stretched chart, and should not cost the person their resize.
- *
- * NARROW ON PURPOSE, the way `positionalGuessNamesOurs` is: a mismatch needs
- * POSITIVE evidence — another node's name, or a size the host read back and that
- * is wrong. A field the host did not answer for, or answered with a name this
- * scene does not know, is skipped, so a host that reads none of them behaves
- * exactly as before. `names` and `sizes` count what WAS compared, so the caller
- * can tell "checked 24 and all agree" from "checked nothing", which return the
- * same `off: null`.
+ * NARROW ON PURPOSE: a mismatch needs POSITIVE evidence (another node's name, or a size the host read back that is
+ * wrong). `names` and `sizes` count what WAS compared, so "checked 24 and all agree" differs from "checked nothing",
+ * which return the same `off: null`.
  */
 export function checkShapesAgainstScene(prev: Scene, live: readonly LiveShape[], opts: { sizes: boolean }): ShapeCheck {
   const out: ShapeCheck = { names: 0, sizes: 0, off: null };
@@ -474,9 +341,8 @@ export function checkShapesAgainstScene(prev: Scene, live: readonly LiveShape[],
 }
 
 /**
- * The factors a person has stretched a chart by since it was drawn: how many
- * times as wide and as tall its rects are now, against the scene they were drawn
- * from. `1` on an axis whose rects all still agree with the scene to within
+ * The factors a person has stretched a chart by since it was drawn: how many times as wide and as tall its rects are
+ * now, against the scene they were drawn from. `1` on an axis whose rects all still agree with the scene to within
  * `SIZE_TOLERANCE`, so a chart stretched in one direction reads `{ x: 1, y: 2 }`.
  */
 export interface LiveScale {
@@ -485,59 +351,36 @@ export interface LiveScale {
   /** Rects whose size the host read back and that the factors were fitted to. */
   samples: number;
   /**
-   * Whose size the factors were read off. Absent means the members', which is
-   * what `liveScaleOfScene` returns; `"group"` is `groupScaleOfScene`, read off
-   * the group's own box for a host whose members said nothing about size.
+   * Whose size the factors were read off: absent means the members' (`liveScaleOfScene`), `"group"` the group's own
+   * box (`groupScaleOfScene`).
    */
   via?: "group";
 }
 
-/**
- * Fewer rects than this say nothing about the chart as a whole: one bar a person
- * dragged by hand is a bar they changed, not a chart they resized.
- */
+/** Fewer rects than this say nothing about the chart as a whole: one dragged bar is not a resized chart. */
 const MIN_SCALE_SAMPLES = 2;
 
 /**
- * The factors beyond which a reading is a host that answered nonsense, not a
- * person: a chart a tenth of its size or ten times it. A reading outside them
- * is no evidence, so the chart keeps the size its config gives it as before.
+ * Factors beyond which a reading is a host that answered nonsense, not a person: the chart keeps the size its config
+ * gives it.
  */
 const MIN_LIVE_SCALE = 0.1;
 const MAX_LIVE_SCALE = 10;
 
 /**
- * How much a person has stretched a chart, read off the shapes the host reported
- * on — or `null` when they have not, or when the shapes cannot say.
+ * How much a person has stretched a chart, read off the shapes the host reported on, or `null` when they have not or
+ * the shapes cannot say. Resizing a group in PowerPoint scales every member about one corner, so the factor is one
+ * number per axis. POSITIVE EVIDENCE ONLY, in three ways:
  *
- * `checkShapesAgainstScene` answers "is a rect off by more than a point", and
- * stops at the first that is. That is enough to refuse writing a changed bar
- * beside stretched neighbours; it is not enough to draw the chart again at the
- * size the person made it, which needs the FACTOR. Resizing a group in
- * PowerPoint scales every member about one corner, so the factor is one number
- * per axis, and the rects the host already reported on carry it: no host call
- * of its own.
+ * - **The pairing has to be the real one.** A shape carrying another node's name (a child brought to the front) means
+ *   no mapping, and the answer is `null`.
+ * - **One factor per axis, and every rect has to agree with it** to within the same point. A person who dragged one bar
+ *   has not resized the chart; fitting a factor to that would redraw it at a size nobody chose.
+ * - **Silence is not evidence.** A rect whose size the host did not read is skipped; fewer than `MIN_SCALE_SAMPLES`
+ *   read, or every rect agreeing with the scene, means `null`.
  *
- * The same discipline as the check beside it, POSITIVE EVIDENCE ONLY, and in
- * three ways that matter when the answer is used to change what gets drawn:
- *
- * - **The pairing has to be the real one.** Rects are paired with nodes by
- *   position, so a shape that now carries another node's name (a child brought
- *   to the front) is no mapping at all and the answer is `null`.
- * - **One factor per axis, and every rect has to agree with it** to within the
- *   same point. A person who dragged a single bar, or two bars by different
- *   amounts, has not resized the chart; fitting a factor to that would redraw
- *   the whole chart at a size nobody chose. Such a chart gets `null` and keeps
- *   the old behaviour.
- * - **Silence is not evidence.** A rect whose size the host did not read is
- *   skipped, fewer than `MIN_SCALE_SAMPLES` read means `null`, and a chart whose
- *   rects all agree with the scene means `null` too, so a chart nobody touched
- *   never gets a factor and is redrawn exactly as it always was.
- *
- * The factor is the ratio of the SUMS of the sides, which weights each rect by
- * its size: a 0.2pt bar (the floor under a bar with no value) that the host
- * rounds is outvoted by the 300pt bar beside it. The per-rect agreement test is
- * what stops that from hiding an outlier.
+ * The factor is the ratio of the SUMS of the sides, so a 0.2pt floor-sized bar is outvoted by a 300pt one; the per-rect
+ * agreement test stops that from hiding an outlier.
  */
 export function liveScaleOfScene(prev: Scene, live: readonly LiveShape[]): LiveScale | null {
   if (checkShapesAgainstScene(prev, live, { sizes: false }).off) return null;
@@ -565,23 +408,16 @@ export function liveScaleOfScene(prev: Scene, live: readonly LiveShape[]): LiveS
 }
 
 /**
- * Whether the sizes on the slide are what a HALF-WRITTEN chart looks like and not a person's resize, with the reason either way.
+ * Whether the sizes on the slide are what a HALF-WRITTEN chart looks like and not a person's resize, with the reason
+ * either way. A resize scales EVERY member by one factor per axis (`liveScaleOfScene`), and nothing else a person
+ * does to a chart by hand does that. So: the names and order already match (the caller checked), the sizes disagree
+ * with the stored scene, and NO single factor per axis fits the rects the host reported. The repair is the full
+ * rewrite, every node in place.
  *
- * An in-place update that stopped part-way leaves some nodes at the new scene's size and the rest at the stored one's (live,
- * 2026-12-23: segment heights 52, 51, 60, 71.4 for values 34, 40, 47, 56, the first column at another scale than the other three).
- * The next update used to read "the chart was resized since it was drawn" and redraw it, which on that host stalls again, so the chart
- * never healed. A resize scales EVERY member by one factor per axis (`liveScaleOfScene`); nothing a person does to a chart by hand
- * but a resize does that. So the rule is the one test: the names and order already match (the caller checked), the sizes disagree
- * with the stored scene, and NO single factor per axis fits the rects the host reported. That is not a resize, and the repair is the
- * full rewrite, every node in place, which makes the chart one scene whatever it was before.
- *
- * The group's own box and the members the update does not change are NOT consulted. They were, and on the live chart (B1, with a CAGR
- * arrow, whose group the engine cannot measure) the unchanged members held a baseline 0.5 pt tall and text boxes, which carry no size
- * here, so the y axis had no reference and the first column at a third scale was not "the new scene's size" either: the chart was
- * declined, and the redraw that followed is the one that stalls and throws the person's hand edits away. What this means for a
- * hand-edited bar: one bar stretched by hand fits no single factor either, so it is rewritten in place with the rest (the redraw it
- * replaces would have deleted it and drawn every shape again). A uniform resize still fits one factor and is redrawn at the kept size;
- * a host whose members did not say how big they are (fewer than `MIN_SCALE_SAMPLES` rects read) has no evidence and is declined.
+ * The group's own box and the members the update does not change are deliberately NOT consulted: on a live chart with
+ * a CAGR arrow the engine could not measure them, and declining sent the chart to the redraw that stalls on this
+ * host. A hand-edited bar fits no single factor either, so it is rewritten with the rest; a uniform resize still fits
+ * one and is redrawn at the kept size; fewer than `MIN_SCALE_SAMPLES` rects read is no evidence and is declined.
  */
 export function sizesOfAHalfWrite(
   prev: Scene,
@@ -610,23 +446,10 @@ export function sizesOfAHalfWrite(
 }
 
 /**
- * How many members the host reported BOTH sides of, whatever each is drawn as.
- * Zero is a host whose members said nothing about size, which is the case
- * `groupScaleOfScene` exists for, and it is a different fact from "every rect
- * agreed with the scene" — `null` from `liveScaleOfScene` and `off: null` from
- * `checkShapesAgainstScene` are the same for both.
- *
- * EVERY MEMBER COUNTS, A TEXT BOX OR AN ELLIPSE AS MUCH AS A RECT. This used to
- * count rects only (`rectSizesRead`), which asked "did a RECT say how big it is"
- * when the question is "does this host say how big its members are". A scene with
- * no rect in it (showcase scatter #41 and #117, bubble #116, clustered #56: four
- * of 123 charts) read zero on a host that answered every one of its members, so
- * the group's box was consulted and a hand resize kept by it on the live host —
- * with no live evidence that those charts' boxes match what the scene derives
- * (the four matches on record are rect-bearing kinds). Whether a host answers a
- * size is a property of the host and not of the node kind; `liveScaleOfScene` and
- * `checkShapesAgainstScene` read the answers they get, and having none to read is
- * what lets the box stand in.
+ * How many members the host reported BOTH sides of, whatever each is drawn as. Zero is a host whose members said
+ * nothing about size (the case `groupScaleOfScene` exists for), a different fact from "every rect agreed with the
+ * scene", which both `liveScaleOfScene` and `checkShapesAgainstScene` report as null. Every member counts, not only
+ * rects: whether a host answers a size is a property of the host, not of the node kind.
  */
 export function memberSizesRead(live: readonly LiveShape[]): number {
   return live.filter((shape) => Number.isFinite(shape.width) && Number.isFinite(shape.height)).length;
@@ -645,31 +468,21 @@ export interface DrawnExtent {
 }
 
 /**
- * The floors `addNode`, `addText` and `addSegment` put under a side, so a node
- * that lays out to nothing is framed as what was drawn. `MIN_RECT_SIDE` is the
- * rect's, ellipse's, chevron's and symbol's.
+ * The floors `addNode`, `addText` and `addSegment` put under a side; `MIN_RECT_SIDE` is the rect's, ellipse's,
+ * chevron's and symbol's.
  */
 const MIN_TEXT_SIDE = 4;
 const MIN_LINE_SIDE = 0.5;
 
 /**
- * The frame one node becomes on the slide, as [left, top, right, bottom] in scene
- * points, or `null` for a node drawn as something the host ROTATES.
+ * The frame one node becomes on the slide, as [left, top, right, bottom] in scene points, or `null` for a node drawn
+ * as something the host ROTATES (a diagonal line, a wedge, an arrowhead). The group the host builds around those is
+ * framed on the box before or after the turn (`rotation-keeps-the-unrotated-box` has never been answered), so those
+ * nodes make the whole scene's extent unknown. A line that is horizontal, vertical or dashed is an unrotated
+ * `addLine` in its bounding box.
  *
- * A diagonal line is a rectangle of the segment's length turned about its midpoint,
- * a wedge is a fan of turned triangles and an arrowhead a turned triangle: each
- * has a box whose `left`/`top`/`width`/`height` is the one before the turn, and
- * the group the host builds around them is framed on the box after it — or not;
- * `rotation-keeps-the-unrotated-box` has never been answered. A frame that depends
- * on which is a frame this module will not guess, so those nodes make the whole
- * scene's extent unknown. What stays: rects, text, ellipses, chevrons, symbols,
- * and a line that is horizontal, vertical or dashed (`addSegment` draws those as
- * `addLine`, unrotated, in the line's own bounding box).
- *
- * KEPT IN STEP WITH THE ADDERS BY A MEASUREMENT, NOT BY A COMMENT. The constants
- * above are copied from them; `test/scene-drawn-extent.test.ts` draws every sample
- * kind and every chart in the showcase on the fake host and requires this to
- * equal the box the group it builds reports.
+ * The floor constants are copied from the adders; `test/scene-drawn-extent.test.ts` draws every sample kind and the
+ * showcase on the fake host and requires this to equal the box the group reports.
  */
 function drawnFrame(n: SceneNode): [number, number, number, number] | null {
   const at = nodeCorner(n);
@@ -702,17 +515,10 @@ function drawnFrame(n: SceneNode): [number, number, number, number] | null {
 }
 
 /**
- * Where a node's frame starts, [left, top] in scene points, for EVERY kind the
- * deck builder draws, or `null` for one it draws nothing for.
- *
- * The one place a node's corner is decided: `drawnFrame` takes the left and top of
- * its box from here, and `sceneInkOffset` is the least of these over a scene. A
- * node the host TURNS has a corner here although it has no frame in `drawnFrame`,
- * because the deck builder frames it unturned and `boundsOf` in `ooxml.ts` reads
- * only that frame: a wedge on its circle's box (a solid pie wedge, a ring and a
- * full turn alike), a polygon on its points, an arrowhead on `arrowheadBox`, and a
- * diagonal line on its bounding box. What the LIVE host frames a turned node on is
- * the `rotation-keeps-the-unrotated-box` question, and nothing here answers it.
+ * Where a node's frame starts, [left, top] in scene points, for EVERY kind the deck builder draws, or `null` for one
+ * it draws nothing for. The one place a node's corner is decided (`drawnFrame` and `sceneInkOffset` use it). A node
+ * the host TURNS has a corner here although it has no frame in `drawnFrame`, because the deck builder frames it
+ * unturned and `boundsOf` in `ooxml.ts` reads only that frame.
  */
 function nodeCorner(n: SceneNode): [number, number] | null {
   switch (n.kind) {
@@ -742,33 +548,16 @@ function nodeCorner(n: SceneNode): [number, number] | null {
 }
 
 /**
- * Where the group the DECK BUILDER frames on this scene begins, measured from the
- * frame origin the scene is drawn at: the first ink, `null` for a scene it draws
- * nothing for.
+ * Where the group the DECK BUILDER frames on this scene begins, measured from the frame origin the scene is drawn at:
+ * the first ink, `null` for a scene it draws nothing for. It can be positive or negative on either axis (a titled
+ * mekko starts before the frame, an untitled clustered chart 42pt down). `POWERCHART_ORIGIN` records the frame origin
+ * and the group's own corner; a reader that has only the first adds this to it. That only holds for the engine that
+ * drew the group (see `withTrueAnchor`).
  *
- * THE INK OFFSET. A titled chart has none as a rule (the title sits at 0,0), not
- * always: a titled mekko starts 2pt BEFORE the frame at every sample size, a titled
- * combo 10.65pt before it at 200x150, and a titled horizontal stacked chart at
- * 160x100 with its category axis off and a value axis on 22pt before it, where the
- * first tick label overhangs. An untitled clustered chart starts 42pt down and a
- * pie 112pt to the right, so it can be positive or negative on either axis.
- * `POWERCHART_ORIGIN` records the frame origin and the group's own corner; a reader
- * that has only the first (the tag the old deck generator wrote stored it twice)
- * adds this to it for the second. That only holds for the engine that drew the
- * group: see `withTrueAnchor`, which asks the scene's fingerprint first.
- *
- * AN ANSWER FOR EVERY KIND, where `sceneDrawnExtent` abstains on any scene with a
- * node the host turns. The two ask different questions. That one is the size of
- * the group the LIVE host makes, and for a turned node the host's frame is not the
- * scene's to guess. This is the corner of the group a FILE holds, which is the
- * deck builder's and nobody else's, and the deck builder frames every node
- * unturned (see `nodeCorner`). Only a node's own corner reaches it, never a floor
- * on its far side, so the floors that decide the extent of a hairline cannot move it.
- *
- * KEPT IN STEP BY A MEASUREMENT: `test/fix-v4-legacy-origin-anchor.test.ts` builds
- * every sample kind, titled and not, and the showcase, through `buildDeckBase64`,
- * whose tag records the corner of the group it really made, and requires the two
- * to agree.
+ * Unlike `sceneDrawnExtent` this answers for every kind, because a FILE's group is the deck builder's and it frames
+ * every node unturned (`nodeCorner`). Only a node's own corner reaches it, never a floor on its far side.
+ * `test/fix-v4-legacy-origin-anchor.test.ts` requires it to agree with the corner of the group `buildDeckBase64`
+ * really made.
  */
 export function sceneInkOffset(scene: Scene): { x: number; y: number } | null {
   let x = Infinity;
@@ -783,32 +572,13 @@ export function sceneInkOffset(scene: Scene): { x: number; y: number } | null {
 }
 
 /**
- * The size of the box the host's group takes around this scene's shapes, or
- * `null` when it cannot be known from the scene alone.
+ * The size of the box the host's group takes around this scene's shapes, or `null` when it cannot be known from the
+ * scene alone: the union of the members' frames, as `boundsOf` in `src/render/ooxml.ts` and the fake host's
+ * `addGroup` compute it, here over the nodes so the update path does not need a zip library.
  *
- * THE SAME COMPUTATION THE GROUP FOLLOWS, which is the union of its members'
- * frames: `boundsOf` in `src/render/ooxml.ts` frames the deck builder's group on
- * it and measures the origin anchor from it (0e9500f), and the fake host's
- * `addGroup` does the same over the shapes it was handed. This is that union over
- * the nodes' frames instead of over XML, because the update path has a scene and
- * must not load a zip library to ask a size.
- *
- * AND IT AGREES WITH THE LIVE HOST WHERE IT HAS BEEN COMPARED, which is what
- * makes the factor below worth trusting. The archive's deck inventories carry
- * the real group boxes of the charts the battery drew, but not the config behind
- * each, so this is a match of SIZES and not a join on identity. The configs the
- * battery draws derive these, and each is among the `PowerChart` boxes the
- * inventories record, to the hundredth of a point:
- *
- *     clustered 480x300   this 480 x 299     host 480 x 299     885 groups
- *     clustered 780x420   this 780 x 419     host 780 x 419      10
- *     clustered 168x80    this 168 x 79      host 168 x 79      361
- *     waffle    320x220   this 320 x 213.34  host 320 x 213.34    4
- *
- * Four coincidences like that are unlikely, and they say that for those two kinds
- * the host neither auto-sizes a text box nor widens the group by a stroke. Every
- * other kind rests on the fake host alone, which is why `groupScaleOfScene` stays
- * quiet inside a margin.
+ * Compared against the real host's group boxes, sizes matched to the hundredth of a point for clustered and waffle
+ * charts (the host neither auto-sizes a text box nor widens the group by a stroke there). Every other kind rests on the
+ * fake host alone, which is why `groupScaleOfScene` stays quiet inside a margin.
  */
 export function sceneDrawnExtent(scene: Scene): DrawnExtent | null {
   let left = Infinity;
@@ -827,12 +597,9 @@ export function sceneDrawnExtent(scene: Scene): DrawnExtent | null {
 }
 
 /**
- * The group's size against the size the scene would draw it at.
- *
- * `ratio` is live over drawn, per axis, and is present whenever both are known —
- * including when the chart was never touched and it reads 1. That is what a trace
- * needs to say how far the instrument is from a perfect reading on a healthy
- * chart, and `groupScaleOfScene` is what decides whether a ratio is a person.
+ * The group's size against the size the scene would draw it at. `ratio` is live over drawn, per axis, and present
+ * whenever both are known, including 1 for an untouched chart (a trace shows how far the instrument is from a perfect
+ * reading). `groupScaleOfScene` decides whether a ratio is a person.
  */
 export function measureGroup(
   prev: Scene,
@@ -845,14 +612,10 @@ export function measureGroup(
 }
 
 /**
- * How far the live group may sit from the drawn one before it is a person and not
- * the host: the larger of 5pt and 5% of that side. The host's box agreed to the
- * digit on every live comparison above, so this is not sized to a noise that has
- * been seen; it is sized to what a wrong answer COSTS. A reading outside it makes
- * the redraw lay the whole chart out at a new size, and that size is written into
- * the chart's config — a bias in this instrument would move every chart a little
- * further on every edit. A hand resize under 5% is left to the half-stretched
- * write it would get without this, which is under 5% off.
+ * How far the live group may sit from the drawn one before it is a person and not the host: the larger of 5pt and 5%
+ * of that side. Sized to what a wrong answer COSTS rather than to seen noise (the host's box agreed to the digit): a
+ * reading outside it redraws the chart at a new size that is written into its config. A resize under 5% is left to
+ * the half-stretched write.
  */
 const GROUP_NOISE_RATIO = 0.05;
 const GROUP_NOISE_POINTS = 5;
@@ -865,28 +628,17 @@ const MIN_GROUP_SCALE = 0.25;
 const MAX_GROUP_SCALE = 4;
 
 /**
- * How much a person has stretched a chart, read off the GROUP's own box — for the
- * host that will not say how big the group's members are.
- *
- * Everything `liveScaleOfScene` reads is a member, and a host can answer a
- * member's id and nothing else (`faults.groupMembersSilentOn`). The group is the
- * one shape the update path already holds and has already loaded the size of, and
- * resizing a group scales its box by the same factor it scales every member, so a
- * box that no longer matches what the scene draws is a resize.
+ * How much a person has stretched a chart, read off the GROUP's own box, for a host that will not say how big the
+ * group's members are (it answers a member's id and nothing else). Resizing a group scales its box by the factor it
+ * scales every member.
  *
  * WEAKER EVIDENCE, AND TREATED AS WEAKER:
  *
- * - **It cannot tell a resize from a dragged member.** Moving one bar inside the
- *   group moves the box too, and the per-rect agreement test that rejects that
- *   case is exactly what a silent host denies us. So the caller consults this
- *   ONLY when no member of any kind gave a size (`memberSizesRead` is zero); once
- *   a member has answered, `liveScaleOfScene` and `checkShapesAgainstScene` are
- *   the evidence and the group's box is only traced.
- * - **A scene with a rotated node has no known box** (`sceneDrawnExtent`), and
- *   answers `null`: a line chart or a pie is never read this way.
- * - **Inside the noise band an axis reads exactly 1**, so a chart stretched in one
- *   direction reads `{ x: 1.5, y: 1 }`, and a chart inside it on both reads
- *   `null` — as does a factor beyond 4x either way.
+ * - **It cannot tell a resize from a dragged member** (moving one bar moves the box too). So the caller consults it
+ *   ONLY when no member of any kind gave a size (`memberSizesRead` is zero); otherwise the box is only traced.
+ * - **A scene with a rotated node has no known box** (`sceneDrawnExtent`) and answers `null`.
+ * - **Inside the noise band an axis reads exactly 1**, so a chart stretched one way reads `{ x: 1.5, y: 1 }`, a chart
+ *   inside it on both reads `null`, and so does a factor beyond 4x either way.
  *
  * `samples` is 0 because no member size was read; `via` says whose box it was.
  */

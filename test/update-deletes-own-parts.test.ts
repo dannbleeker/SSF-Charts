@@ -66,9 +66,8 @@ describe("Update chart deletes every old part (ungrouped chart)", () => {
   });
 
   for (const { kind } of CHART_KINDS) {
-    it(`series removed: ${kind}`, async () => {
+    it.skipIf(sampleConfig(kind).data.series.length < 2)(`series removed: ${kind}`, async () => {
       const a = sampleConfig(kind);
-      if (a.data.series.length < 2) return;
       const b = { ...a, data: { ...a.data, series: a.data.series.slice(0, -1) } } as ChartConfig;
       expect(await leftOver(a, b)).toEqual([]);
     });

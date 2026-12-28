@@ -33,9 +33,8 @@ import { note, noteUntilEdit } from "./status";
 import { transposeSideChannels } from "./transpose-meta";
 
 /**
- * The datasheet as the pane wires it: the grid's mount, the positional
- * side-channels its structure edits must move, and Ctrl+Z / Ctrl+Y over the
- * history in `history.ts`.
+ * The datasheet as the pane wires it: the grid's mount, the positional side-channels its structure edits must move, and Ctrl+Z /
+ * Ctrl+Y over the history.
  */
 
 /** The mounted grid; assigned once, by `wireDatasheet`, before anything else in the pane can reach it. */
@@ -44,7 +43,7 @@ let sheetApi: { setSheet(next: SheetModel): void };
 /** A row or column edit moved an index field; its `onChange` follows, and the panel has to be told. */
 let fieldsMoved = false;
 
-/** Puts a whole chart back into the pane; registered by apply-config (which imports this module, not the reverse). */
+/** Puts a whole chart back into the pane; registered from outside because apply-config imports this module, not the reverse. */
 let chartRestorer: ((chart: HeldChart) => void) | undefined;
 /** Reads the chart the pane holds now, so an undo or redo can keep it for the way back. */
 let chartHolder: (() => HeldChart | null) | undefined;
@@ -54,10 +53,9 @@ export function onRestoreChart(fn: (chart: HeldChart) => void, hold?: () => Held
 }
 
 /**
- * How many categories and series a grid holds: a row, column or transpose edit changes it. Counted from the grid
- * (the header's columns, and the rows `sheetToData` turns into series: `seriesNamesOf` skips them the same way),
- * never by evaluating it: `sheetToData` parses every cell and runs every formula, and an undo paid for two of
- * those (5 s on a 20,000-cell sheet of chained formulas) to compare two counts.
+ * How many categories and series a grid holds, as `<categories>x<series>`: a row, column or transpose edit changes it. Counted from
+ * the grid (the header's columns, and the rows `sheetToData` turns into series) and never by evaluating it, which parses every cell
+ * and runs every formula.
  */
 export function dataShape(cells: string[][]): string {
   return `${Math.max(0, (cells[0]?.length ?? 0) - 1)}x${seriesNamesOf({ cells }).length}`;
@@ -76,10 +74,8 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
     seriesMeta: AppState["seriesMeta"];
   };
   endColourPick();
-  // A step that changed the grid's SHAPE was a row or column edit, which moved the
-  // index fields with it (`shiftIndexFields`); undoing it has to move them back.
-  // A same-shape step is a typed value, and must not overwrite a CAGR arrow or an
-  // explode list the user set in the panel since.
+  // A step that changed the grid's SHAPE was a row or column edit, which moved the index fields (`shiftIndexFields`), so undoing it
+  // moves them back. A same-shape step is a typed value and must not overwrite a CAGR arrow or explode list set in the panel since.
   const old = state.sheet.cells;
   const step = move.step;
   // A transpose of a square sheet keeps the shape and is a structure edit all the same.
@@ -90,10 +86,9 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
   const before = JSON.stringify(indexFieldsOf(state));
   const shapeBefore = dataShape(old);
   if (step && isShiftable(step.changes)) {
-    // Move the fields as they are NOW by the inverse (or the repeat) of the edit; the
-    // snapshot's copy predates whatever the panel did after it. Not gated on the grid's
-    // shape: a keystroke that blanks a series' last cell removes the series (the row
-    // stays, as a separator) and drops its fill and variance, with the shape unchanged.
+    // Move the fields as they are NOW by the inverse (or the repeat) of the edit; the snapshot's copy predates what the panel did
+    // after it. Not gated on the grid's shape: a keystroke that blanks a series' last cell removes the series (the row stays, as a
+    // separator) and drops its fill and variance with the shape unchanged.
     if (direction === "undo") undoStructureStep(step.changes, step.pre, step.post);
     else redoStructureStep(step.changes);
     // A transpose has no inverse to move them by: undone, they are what they were at the press, not at the last snapshot.
@@ -103,16 +98,10 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
   state.seriesColors = seriesColors;
   state.seriesMeta = seriesMeta;
   sheetApi.setSheet(state.sheet);
-  // The swatches show the colours that were just put back — and the series: an
-  // undone pick left its colour on the swatch while the chart beside it had gone
-  // back, and an undone "+ Row" left a picker for a series that no longer exists.
+  // The swatches show the colours just put back, and the series.
   syncSeriesSwatches();
-  // The arrow's from/to boxes, the exploded-slice list: they were filled when the panel was
-  // built and do not know the fields moved. Rebuilt only when they did, so a plain row edit
-  // leaves the colour pickers (and whoever has focus in them) alone.
-  // Also when the number of categories or series differs: the panel's ranges (an arrow's "to" box,
-  // the exploded-slice list, per-series pickers) were built for the OLD count, and an index field
-  // that happens not to move (a column inserted past the arrow) leaves them stale otherwise.
+  // The panel's boxes (an arrow's from/to, the exploded-slice list, per-series pickers) were built for the old index fields and the
+  // old count, so they are rebuilt when either changed; a plain row edit leaves the colour pickers (and whoever has focus) alone.
   if (JSON.stringify(indexFieldsOf(state)) !== before || dataShape(cells) !== shapeBefore) renderOptions();
   renderPreview();
 }
@@ -124,20 +113,10 @@ const NON_TEXT_INPUTS = new Set([
 ]);
 
 /**
- * Whether Ctrl+Z / Ctrl+Y landed in a text box that has an undo of its own.
- *
- * The listener below sits on `document` and answered every Ctrl+Z in the pane: in
- * the Agenda box, the JSON box, the chart title, the template name, a KPI or flow
- * field it reverted the DATASHEET by a step and cancelled the keystroke, so the
- * text the user was typing was not undone and their data changed on a tab they
- * were not looking at. With "Auto-update chart" on, `restore` ends in
- * `renderPreview` and the reverted data reached the slide too. Redo did the same.
- *
- * Only a text box is exempt. The grid's own cells are not: their edits ARE the
- * pane's history (`snapshot` runs on every `input`), so the grid keeps the pane's
- * undo and a native one there would fight it. And everywhere the page has no text
- * to undo — a checkbox, a select, a button, the page itself — the shortcut still
- * means "undo the last datasheet edit", which is what the README promises.
+ * Whether Ctrl+Z / Ctrl+Y landed in a text box that has an undo of its own. The listener sits on `document`, so without this it
+ * reverts the DATASHEET from the Agenda box, the JSON box or the title. Only a text box is exempt: the grid's cells are not, since
+ * their edits ARE the pane's history (`snapshot` runs on every `input`) and a native undo there would fight it. Everywhere with no
+ * text to undo (a checkbox, a select, a button, the page) the shortcut still means "undo the last datasheet edit".
  */
 function ownsTextUndo(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement) || target.closest("#datasheet")) return false;
@@ -146,10 +125,8 @@ function ownsTextUndo(target: EventTarget | null): boolean {
 }
 
 /**
- * Whether the Chart tab is the one showing. The datasheet lives on it and nowhere else, so
- * Ctrl+Z / Ctrl+Y over a button or a select on Elements, Agenda or Automation must not reach it:
- * it reverted data the user could not see (and, with auto-update on, the slide). A page with no
- * tab bar has no other tab to be on.
+ * Whether the Chart tab is the one showing. The datasheet lives only on it, so Ctrl+Z / Ctrl+Y on another tab must not revert data the
+ * user cannot see (and, with auto-update on, the slide). A page with no tab bar has no other tab to be on.
  */
 function chartTabActive(): boolean {
   const tab = document.querySelector<HTMLElement>('.tabs .tab[data-tab="chart"]');
@@ -161,15 +138,11 @@ export function setSheet(next: SheetModel): void {
   sheetApi.setSheet(next);
 }
 
-/**
- * Register Ctrl+Z / Ctrl+Y, mount the grid onto `#datasheet`, and take the
- * baseline snapshot the first undo returns to. Called once, at boot.
- */
+/** Register Ctrl+Z / Ctrl+Y, mount the grid onto `#datasheet`, and take the baseline snapshot the first undo returns to. Called once, at boot. */
 export function wireDatasheet(): void {
   document.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || isImeKey(e) || ownsTextUndo(e.target) || !chartTabActive()) return;
-    // Lower-cased, because Caps Lock reports Ctrl+Z as "Z"; and Ctrl+Shift+Z is
-    // the other standard redo, so Shift decides which way "z" goes.
+    // Lower-cased, because Caps Lock reports Ctrl+Z as "Z"; Ctrl+Shift+Z is the other standard redo.
     const key = e.key.toLowerCase();
     if (key === "z" && !e.shiftKey) {
       const move = undoStep(chartHolder);
@@ -207,10 +180,8 @@ export function wireDatasheet(): void {
       renderPreviewForEdit();
       syncDataGatedControls();
     },
-    // seriesColors / seriesMeta are POSITIONAL, so a row or column the grid
-    // splices in or out has to move them too — otherwise every series below the
-    // edit inherits its neighbour's colour and combo type, and a routine
-    // datasheet edit silently changes what the chart draws.
+    // seriesColors / seriesMeta are POSITIONAL, so a row or column the grid splices in or out has to move them too, or every series
+    // below the edit inherits its neighbour's colour and combo type.
     (change) => {
       // A list or nothing: see `stateFromConfig`. One bad field must not abort a
       // grid edit half-way.
@@ -270,16 +241,9 @@ export function wireDatasheet(): void {
         }
       }
     },
-    // The sheet's own voice — today only the European-paste reading, which
-    // rewrites the user's cells and therefore has to say so.
-    //
-    // "none", not "ok" and not "busy". Not "ok" because a green tick over a
-    // reinterpretation of the user's numbers reads as confirmation rather than as
-    // the flag it is. Not "busy" either, which was the first choice here and was
-    // picked for its colour without reading what it DOES: "busy" un-hides the
-    // progress bar and skips the settled count, so the pane would have implied
-    // work in flight for a paste that had already finished. A neutral hint says
-    // the one true thing — this happened, look at it — and claims nothing else.
+    // The sheet's own voice: today only the European-paste reading, which rewrites the user's cells and so has to say so. "none", not
+    // "ok" (a green tick over a reinterpretation of the numbers reads as confirmation) and not "busy" (it un-hides the progress bar and
+    // skips the settled count, implying work in flight for a paste that has finished).
     (message, params, untilEdit) => (untilEdit ? noteUntilEdit : note)(message, "none", params),
     () => followsPoints(state),
     () => state.kind === "waterfall",

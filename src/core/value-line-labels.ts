@@ -7,13 +7,13 @@ import { overlaps, segmentHitsBox, tightBox, type Box } from "./collide";
 /** The air kept between a value line's number and the column or text beside it, in points. */
 const AIR = 2;
 
-/** The places along a line tried for one number: a chart of thousands of columns must not make each number read them all. */
+/** The places along a line tried for one number, capped so a chart of thousands of columns does not make each number read them all. */
 const MAX_PLACES = 200;
-/** And with more lines than a person draws, fewer each: 256 lines over 4,096 columns took five seconds. */
+/** Fewer each when there are more lines than a person draws. */
 const placesFor = (labels: number) => (labels > 20 ? 4 : MAX_PLACES);
 
 /**
- * The total at the left end that its line strikes because the line's own number stands where the total would step to
+ * The total at the line's left end that the line strikes because the line's own number stands where the total would step to
  * (`clearTotalsOfLevelLines` keeps them apart), and the place just over the line it takes once that number is gone.
  */
 function totalUnderLine(
@@ -27,7 +27,7 @@ function totalUnderLine(
     const box = tightBox(t);
     if (!(line.y1 > box.y && line.y1 < box.y + box.h)) continue;
     const to = { ...box, y: line.y1 - 2 - box.h };
-    // As much air as that pass keeps.
+    // The 0.6 em of air `clearTotalsOfLevelLines` keeps beside a total.
     const air = { ...to, x: to.x - t.fontSize * 0.6, w: to.w + t.fontSize * 1.2 };
     if (overlaps(air, number) && to.y >= 0 && !blocked(air, t)) return { node: t, dy: to.y - box.y, air };
   }
@@ -35,8 +35,8 @@ function totalUnderLine(
 }
 
 /**
- * Where decor `valueLineNodes` put a number that `resolveLabelCollisions` has since carried more than its own height up its
- * line's side, off a text there (the first column's total): so far off it reads as another line's, or as nobody's.
+ * Where decor `valueLineNodes` put a number that `resolveLabelCollisions` has since carried more than its own height off its
+ * line's side to clear a text there (the first column's total): that home y, or undefined if it has not strayed.
  */
 function homeOf(label: TextNode, line: LineNode | undefined): number | undefined {
   if (!line || label.valign === "middle") return undefined;
@@ -46,22 +46,19 @@ function homeOf(label: TextNode, line: LineNode | undefined): number | undefined
 }
 
 /**
- * A value line's number stands at the left end of its line, where the first column can stand under it: "1,500" half on
- * white and half on the grey of a waterfall's first total, which is unreadable. It stays where no shape is under it.
- * Else it takes the first place along its line, from the left, that holds it clear of the columns and the other text: the
- * gap between two columns, or past the last. Else it stays and a plate in the chart's background goes under it, as under a
- * band's name over a 100% stack (`settleBandLabels`).
+ * Settles each value line's number. It starts at the left end of its line unless a shape under it (the first column, a
+ * waterfall's grey total) would make it unreadable; then it takes the first place along its line, from the left, clear of
+ * the columns and other text, or else stays and gets a plate in the chart's background, as in `settleBandLabels`.
+ * It leaves the place of the first column's total (`totalUnderLine`) the same way, if there is another.
  *
- * Where the total of the first column wants its place (`totalUnderLine`), it leaves it in the same way, if there is another.
+ * A number carried off its line (`homeOf`) comes back and takes a place as above, or one clear of other text on a plate
+ * over a column.
  *
- * A number that was carried off its line (`homeOf`) comes back to it, and takes a place along it as above, or one clear of the
- * other text on a plate over a column.
+ * A line with others close over AND under it keeps its number ON it, mid-height (decor `valueLineNodes`), since beside it
+ * it would read as another line's. It takes a place along the line clear of other text and numbers, and breaks the line
+ * with its plate.
  *
- * A line with others close over AND under it has its number ON it, in the middle of its height (decor `valueLineNodes`):
- * beside it, it would stand against another line and read as that one's. It keeps that height whatever the passes between
- * did to it, takes a place along the line clear of the other text and numbers, and breaks the line with its plate.
- *
- * Mutates a moved number's position in place, and puts a plated one and its plate last in `nodes`.
+ * Mutates positions in place, and puts a plated number and its plate last in `nodes`.
  */
 export function settleValueLineLabels(nodes: SceneNode[], background: unknown): void {
   const labels = nodes.filter(
@@ -98,7 +95,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
   const most = placesFor(labels.length);
   const plated: { label: TextNode; plate: RectNode }[] = [];
   const inPlace = labels.filter((l) => l.valign !== "middle" && !strayed.has(l));
-  // The lowest first, as that pass carried them: one that finds no place goes back up, and the next must see it there.
+  // The lowest first, as `resolveLabelCollisions` carried them: one that finds no place goes back up, and the next must see it there.
   const back = [...strayed.keys()].sort((a, b) => b.y - a.y);
   for (const label of [...inPlace, ...back, ...onItsLine]) {
     const line = lineOf(label);

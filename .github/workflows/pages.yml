@@ -3,7 +3,6 @@ name: Deploy Pages
 # Hosts the add-in + demo gallery on GitHub Pages (custom domain:
 # ssf-chart.struktureretsundfornuft.dk). Office add-ins load their task pane
 # and icons over HTTPS from here; the production manifests point at this origin.
-# Separate from ci.yml so a docs/test change doesn't redeploy the site.
 #
 # IT USED TO DEPLOY WHETHER OR NOT THE TESTS PASSED, and it did so eighteen
 # times. This ran on `push: branches: [main]` with no dependency on CI at all —

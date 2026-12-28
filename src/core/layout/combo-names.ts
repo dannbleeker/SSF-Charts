@@ -1,7 +1,6 @@
 /**
- * Where a combo chart's line names stand: beside the line's last point, in the
- * gutter shared with the column names, or spread with them. Split out of
- * `column.ts`; `layoutCombo` is the only caller.
+ * Where a combo chart's line names stand: beside the line's last point, in the gutter shared with the column names, or
+ * spread with them.
  */
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors } from "../types";
 import { textWidth, type LineNode, type SceneNode, type TextNode } from "../scene";
@@ -13,35 +12,19 @@ import { lineMeetsBox, MAX_SEPARATED } from "./line-labels";
 import { maxOf, minOf, pushAll } from "../agg";
 
 /**
- * Where a horizontal combo's line name sits relative to the line's last point.
+ * Where a horizontal combo's line name sits relative to the line's last point: the y of its box.
  *
- * Below it by preference, which is where it has always gone — but the floor at
- * 0 was the only bound it had, and `end.y` is wherever that point landed. On a
- * short frame the whole label was therefore drawn past the foot of the chart:
- * y 91.5 with a 14pt box on a 90pt canvas, the same at 300x60 and 200x150, all
- * at the DEFAULT font, and off the chart is onto whatever sits under it on the
- * slide since neither PowerPoint renderer clips.
+ * Below it by preference, and ABOVE when below runs past the foot of the canvas (neither PowerPoint renderer clips, so it
+ * would land on whatever sits under the chart). Above rather than clamped, because a clamp put the name on the line's own
+ * last point label, which cannot travel far from its mark to make room. Clamped only when the frame is too short for either.
  *
- * ABOVE the point when below does not fit, rather than clamped into the canvas:
- * clamping was tried first and put the name straight onto the line's own last
- * POINT LABEL on four frames — a trade the frame gate caught, and one nothing
- * downstream can undo now that a point label may not travel more than two em
- * from its mark. Above and below a point are equally true of it, which is the
- * argument `collide.ts` already makes for flipping a point label.
- *
- * The clamp stays as the last resort for a frame too short for either.
- *
- * AIMED AT THE GUTTER BETWEEN ROWS when the row pitch is known, which is the
- * correction 24 and 32pt forced. "Just below the point" is `fs * 0.9` away, and
- * sideways every row carries a category name on the left and a total on the
- * right, both CENTRED on the row — so a name a few points under its point is
- * inside the next row's numbers however small it is shrunk. The clear air is
- * the boundary between two rows, and that is a position rather than a size.
+ * With a known row pitch it aims at the gutter between rows: each row carries a category name and a total centred on it, so
+ * a name just under its point lands in the next row's numbers however small it is. The boundary between two rows is the
+ * clear air, and that is a position, not a size.
  */
 export function horizontalNameY(pointY: number, fs: number, canvasH: number, rowPitch = 0): number {
   const boxH = fs * 1.4;
-  // Half a row down lands on the boundary; without a pitch this is the old
-  // `fs * 0.9`, so a caller that does not know its rows behaves as before.
+  // Half a row down lands on the boundary between rows; with no pitch, `fs * 0.9` below the point.
   const below = pointY + (rowPitch > 0 ? rowPitch / 2 - boxH / 2 : fs * 0.9);
   if (below >= 0 && below + boxH <= canvasH) return below;
   const above = pointY - (rowPitch > 0 ? rowPitch / 2 + boxH / 2 : fs * 0.9 + boxH);
@@ -50,38 +33,26 @@ export function horizontalNameY(pointY: number, fs: number, canvasH: number, row
 }
 
 /**
- * Where an UPRIGHT combo's line name sits relative to the line's last point.
+ * Where an UPRIGHT combo's line name sits relative to the line's last point: the y of its box, or null when there is no place.
  *
- * Above it by preference, which is where it has always gone — and `end.y` is
- * wherever that point landed, so a line ending near the top of the plot put the
- * name outside the chart: 13pt above a 300x60 frame at 24pt. Below the point
- * when above does not fit, for the reason `horizontalNameY` gives for flipping
- * the other way, and clamped only as the last resort on a frame too short for
- * either.
+ * Above it by preference, below when above does not fit (as `horizontalNameY` flips). Null when neither fits, since a clamp
+ * would land it on the title, and a name that reads as part of the title names nothing.
  */
 export function uprightNameY(pointY: number, fs: number, canvasH: number, titleInk = 0): number | null {
   const boxH = fs * 1.4;
   const above = pointY - fs * 1.6;
-  // Clear of the TITLE, not merely of the canvas. A line ending near the top of
-  // a squeezed plot has the title above it and nothing else, and "on the
-  // canvas" put the name across it — the same trade `aboveMarkFontSize` refuses
-  // for every value drawn over a mark.
+  // Clear of the title's ink, not merely of the canvas.
   if (above >= titleInk) return above;
-  // Below the point, and never higher than the title's own ink — a point near
-  // the top of a squeezed plot is itself inside the title's band, so "just
-  // below it" is too.
+  // Below the point, never higher than the title's ink: a point near the top of a squeezed plot is itself inside the title's band.
   const below = Math.max(pointY + fs * 0.2, titleInk);
   if (below + boxH <= canvasH) return below;
-  // NEITHER position is available, so there is nowhere to put it. Null rather
-  // than the old clamp: the clamp's destination on a frame this short is the
-  // title, and a name that reads as part of the chart's title names nothing.
+  // Neither fits.
   return null;
 }
 
 /**
- * Does the legend already name this series, with something other than the legend
- * in the way of the name at the end of its line? Then the name is said twice and
- * yields — the rule explained where `layoutCombo` calls this.
+ * Does the legend already name this series, with something other than the legend in the way of the name at the end of its
+ * line? Then the name would be said twice, and it yields.
  */
 export function legendNamesItAndSomethingIsInTheWay(
   nodes: SceneNode[],
@@ -106,48 +77,19 @@ export function legendNamesItAndSomethingIsInTheWay(
 }
 
 /**
- * Where an upright combo's line name stands when its own spot has text in it:
- * that spot if it is clear, otherwise the nearest clear one UP OR DOWN the
- * gutter within the settle pass's reach, otherwise null (the name is homeless).
+ * Where an upright combo's line name stands when its own spot has text in it: that spot if it is clear, otherwise the nearest
+ * clear one UP OR DOWN the gutter within the settle pass's reach (`MAX_NUDGE_TRAVEL`), otherwise null (the name is homeless).
  *
- * WHY THE NAME NEEDS A PLACE OF ITS OWN. Where the gutter is merged, one spread
- * lays every name in it out against every other. Where it is not — a secondary
- * axis, a pareto, a 100% base — the name stands just above (or below) its line's
- * last point and knows nothing of what else is in the strip: the column names,
- * the secondary tick numbers, the other lines' names. Naming those lines again
- * (r2-11) put 90 new pairs of text over text into the overlap sweep, three
- * families of them, all one defect:
+ * Where the gutter is not merged (a secondary axis, a pareto, a 100% base) the name stands just above or below its line's last
+ * point and knows nothing of the other texts in the strip: the column names, the secondary tick numbers, the other lines'
+ * names. This finds it a place of its own.
  *
- *   - a pareto at 300x60/18: "Cumulative %" at 13.5pt just under the title and
- *     0.1pt onto the column name at 5pt, 46 pairs (one per kind the option
- *     rewrites into a combo);
- *   - a pareto at 480x300/18 with long series names: the name hangs 3.6pt under
- *     the point, and the top tick "100" is centred ON the point and reaches
- *     9.2pt below it, 13 pairs;
- *   - ten series on a dual-axis combo, three of them lines ending 3pt apart:
- *     three names above the same few points and seven column names beneath,
- *     31 pairs over five frames.
+ * Tick numbers are obstacles first: a spot among them is preferred to a tick given up, because the axis is what makes the
+ * line's values readable. Only when no spot clear of the ticks is near enough do they stop being obstacles, and the caller
+ * then drops the ones the name stands on (a tick that cannot be labelled keeps its gridline and loses its number).
  *
- * `resolveLabelCollisions` cannot be left to this, which was the first thought.
- * It only moves a label UP, a name already at the top of its strip has the title
- * above it and nothing to climb into, and of two names that collide it moves the
- * upper one — the column name, which had nowhere to go either way.
- *
- * Tick numbers are obstacles first: a spot among them is preferred to a tick
- * given up, because the axis is what makes the line's values readable. Only when
- * no spot clear of the ticks is near enough do they stop being obstacles, and the
- * caller then drops the ones the name stands on — the verdict `gutterExtras`
- * already carries for the merged gutter: a tick that cannot be labelled keeps its
- * gridline and loses its number, and an upright line name has no legend behind it.
- *
- * `limits` bound the name's own extent: the title's ink above (as `uprightNameY`
- * already insists), the foot of the plot below, and — tightened by the caller —
- * the names of the other lines already drawn, so the gutter reads in the order
- * the lines end. The travel allowed is the pass's own (`MAX_NUDGE_TRAVEL`): a
- * placer that may move a name less far than the pass it stands in for loses to it
- * exactly where the strip is crowded — over 3,000 random dual-axis charts a reach
- * of 2 em gave up 499 tick numbers and 142 line names, counted against the scene
- * before this placer existed, where this one gives up 241 and 118.
+ * `limits` bound the name's own extent: the title's ink above, the foot of the plot below, and, tightened by the caller, the
+ * names of the other lines already drawn, so the gutter reads in the order the lines end.
  */
 export function uprightNameSlot(
   settled: TextNode[],
@@ -159,9 +101,8 @@ export function uprightNameSlot(
   x1: number,
   limits: { top: number; bottom: number },
 ): number | null {
-  // The name's node is `fs * 1.4` tall with its text centred in it, so its centre
-  // is a fixed distance from its top whatever size the text is drawn at; what is
-  // painted is the text's own height, which is smaller when the name was shrunk.
+  // The name's node is `fs * 1.4` tall with its text centred in it, so its centre is a fixed distance from its top at any
+  // text size; the painted height is smaller when the name was shrunk.
   const toCentre = fs * 0.7;
   const painted = Math.min(fs * 1.4, lf * 1.25);
   for (const ticksBlock of [true, false]) {
@@ -181,26 +122,16 @@ export function uprightNameSlot(
 }
 
 /**
- * The line names an upright combo draws on its own, and the room they share —
- * what `layoutCombo` asks of `uprightNameSlot` and nothing else.
+ * The line names an upright combo draws on its own, and the room they share: what `layoutCombo` asks of `uprightNameSlot`.
  *
- * `settled` is the strip as the settle pass will leave it, WITHOUT the line
- * names: every other text on the chart, moved by `resolveLabelCollisions` exactly
- * as it will be once the whole scene is built. A name placed in clear air at
- * layout time is only clear if what is around it stays where it was, and the
- * column names do not: when the strip is full the spread pitches them at exactly
- * their own height, the pass reads touching as overlapping, and they climb into
- * whatever room was left above them — measured on a 120x90 dual-axis combo, where
- * seven names rose a step or two each, the top one onto a line name that had been
- * put in the clear air above them. Asking the pass itself is the one answer that cannot
- * disagree with it, and a name clear of THIS strip is left alone by the real
- * pass, by induction: it only ever moves a label up, settles bottom-up, and a
- * label stops at the first step that clears what is settled — a step that
- * already cleared the strip without the name still does.
+ * `settled` is the strip as the settle pass will leave it, WITHOUT the line names: every other text on the chart, moved by
+ * `resolveLabelCollisions` as it will be once the whole scene is built. A name placed in clear air at layout time is only
+ * clear if what is around it stays where it was, and the column names do not: when the strip is full they climb into
+ * whatever room is left above them. A name clear of this settled strip stays clear in the real pass, because that pass only
+ * moves a label up and stops at the first step that clears what is settled.
  *
- * Computed once, from a copy, because the pass moves nodes in place. The point
- * labels are left out because they settle after the names and move around them,
- * never the other way.
+ * Computed once, from a copy, because the pass moves nodes in place. The point labels are left out because they settle after
+ * the names and move around them.
  */
 export function ownNamePlacer(nodes: SceneNode[], cfg: ChartConfig, style: ChartStyle, decor: Decorations) {
   /** The names drawn so far: where each line ended, which line it is, and where its name stands. */
@@ -260,21 +191,14 @@ export function ownNamePlacer(nodes: SceneNode[], cfg: ChartConfig, style: Chart
 }
 
 /**
- * Lay the right-hand gutter out again in one pass, with the line names in it, and
- * say whether it was done.
+ * Lays the right-hand gutter out again in one pass, with the line names in it, and says whether it was done.
  *
- * `layoutColumns` has already spread its own names down this strip and emitted
- * them, knowing nothing of the lines. Those nodes are removed and the strip is
- * laid out again with every name in it.
+ * `layoutColumns` has already spread its own names down this strip and emitted them, knowing nothing of the lines. Those
+ * nodes are removed and the strip is laid out again with every name in it.
  *
- * AS A FALLBACK (`fallback`: the lines drew their own names and one found no room)
- * the spread is the way out for a strip that has no room to stand a name in, and a
- * strip it cannot lay out either is answered with NOTHING, for every name in it —
- * a verdict that may be taken for a chart nobody can read, and may not be taken
- * for one whose column names are standing and legible just because a line name
- * was homeless. There the spread is not applied: the column names stay as the base
- * laid them and the names the lines drew stay, which is the state this chart was
- * in before its lines were named at all, plus the ones that found room.
+ * With `fallback` (the lines drew their own names and one found no room) a strip the spread cannot lay out is answered with
+ * nothing for every name in it. That verdict is not taken for a chart whose column names are legible just because a line name
+ * was homeless: this returns false and the column names and the lines' own names stay as they were.
  */
 export function applyGutterSpread(
   nodes: SceneNode[],
@@ -285,8 +209,7 @@ export function applyGutterSpread(
   extras: GutterName[],
   fallback: boolean,
 ): boolean {
-  // The anchors are there: the lines collected a name only for a base that
-  // published them.
+  // The anchors exist: the lines collected a name only for a base that published them.
   const gutter = seriesLabelNodes(
     colCfg,
     style,
@@ -301,21 +224,8 @@ export function applyGutterSpread(
     if (/^series-label-\d+$/.test(name) || (fallback && /^combo-series-label-\d+$/.test(name))) nodes.splice(i, 1);
   }
   pushAll(nodes, gutter);
-  /**
-   * AND THE SECONDARY STRIP YIELDS AGAIN, because it shares this gutter and
-   * its own rule ran too early to see these names.
-   *
-   * That strip already gives way to whatever was drawn before it — the rule is
-   * a few hundred lines up — but it is emitted BEFORE the lines exist, so it
-   * could only yield to the column names. Moving the line names into the same
-   * strip put fourteen new pairs of tick number on line name: the shape of
-   * trade this file has already made twice, a family fixed and a neighbour
-   * grown.
-   *
-   * Same verdict as before. A tick that cannot be labelled inside the chart
-   * keeps its gridline and loses its number; a line name upright has no legend
-   * behind it and is the only thing naming that series.
-   */
+  // The secondary strip shares this gutter, and its own rule ran before the lines existed, so it yields again to these
+  // names: a tick that cannot be labelled inside the chart keeps its gridline and loses its number.
   const gutterBoxes = gutter.map((n) => tightBox(n as TextNode));
   for (let i = nodes.length - 1; i >= 0; i--) {
     const n = nodes[i];
@@ -331,11 +241,10 @@ export function applyGutterSpread(
 export const NAME_FLOOR = 6;
 
 /**
- * A sideways line's name that a line runs through, or that lies on another text (a bar's number, a row's total, a category), goes
- * along its row to the nearest place clear of both, a quarter smaller at most: near its point, or else further along, never nearer
- * to another line than to its own. Where there is
- * none it goes clear of the texts, a line across it or not, at whatever size that takes, and it keeps the smallest size where there
- * is no place at all.
+ * A sideways line's name that a line runs through, or that lies on another text (a bar's number, a row's total, a category),
+ * goes along its row to the nearest place clear of both, a quarter smaller at most: near its point, or else further along,
+ * never nearer to another line than to its own. Where there is none it goes clear of the texts, a line across it or not, at
+ * whatever size that takes, and it keeps the smallest size where there is no place at all.
  */
 export function settleSidewaysNames(nodes: readonly SceneNode[], canvasW: number): void {
   const lines = nodes.filter((n): n is LineNode => n.kind === "line" && /^combo-line-/.test(n.name ?? ""));
@@ -423,7 +332,8 @@ function placeInRow(
 
 /**
  * A sideways line's name that would land on another line's goes beside it, on the side its own line ends, or else a line
- * higher or lower in the clear air between the rows (`reach` each way), off the bars unless `onBars`. False where there is no such place.
+ * higher or lower in the clear air between the rows (`reach` each way), off the bars unless `onBars`. False where there is
+ * no such place.
  */
 export function stepAsideOfNames(
   name: TextNode,

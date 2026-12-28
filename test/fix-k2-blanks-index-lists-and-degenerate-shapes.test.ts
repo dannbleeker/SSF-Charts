@@ -267,7 +267,7 @@ describe("r3-50 / r3-71: a list option written as the wrong type is repaired, no
   });
 
   it("an option with no sensible reading is dropped, as if it were not written", () => {
-    for (const bad of [true, {}, "5", null, Number.NaN]) {
+    for (const bad of [true, {}, "five", null, Number.NaN]) {
       expect(scene(waterfall({ totalIndices: bad, spacerIndices: bad, detailGroups: bad }))).toBe(scene(waterfall({})));
     }
   });

@@ -4,10 +4,8 @@ import type { ChartConfig } from "../core/types";
 import { getSlideShapeBounds, slideSize } from "../render/powerpoint";
 
 /**
- * Where a new chart goes on the current slide: the cascade offset a run of
- * inserts steps along, and the collision-aware placement against what the slide
- * already holds. `insertOffset` is module state and a single instance — every
- * insert path (one chart, a batch) advances the same cascade.
+ * Where a new chart goes on the current slide: the cascade offset a run of inserts steps along (`insertOffset` is module state,
+ * shared by every insert path), and the collision-aware placement against what the slide already holds.
  */
 
 /** Cascading default insert position so repeated inserts don't pile up. */
@@ -27,43 +25,25 @@ export interface Placed {
 }
 
 /**
- * Where a NEW chart goes on the slide the user is looking at, and at what size.
- * Shared by the single insert and the batch insert's fallback, so the two cannot
- * disagree about what "placed" means.
+ * Where a NEW chart goes on the slide the user is looking at, and at what size. Shared by the single insert and the batch insert's
+ * fallback.
  *
- * Beside or below whatever is already on the slide, shrunk into the space left if
- * it will not fit at full size. A fixed 14pt cascade against a 480x300 chart
- * overlapped the previous one by better than 90%, which is what "they are built
- * on top of each other" looked like. The cascade survives as the last resort, for
- * a slide with room in neither direction.
+ * Beside or below whatever is already on the slide, shrunk into the space left if it will not fit at full size; the cascade is the
+ * last resort, for a slide with room in neither direction. The slide's real size is used, since whether a second chart fits beside
+ * the first is a question about the width.
  *
- * An EMPTY body or content placeholder is not an obstacle: the chart fills it (a fresh "Title and
- * Content" slide), unless something already sits over it. An empty title still is one. Elements
- * come through here too, with `fill: false` and `fullSize: true`: only their position is taken, and they are never shrunk, so a place
- * that fits only scaled down is no place for them (`placeChart`).
+ * An EMPTY body or content placeholder is not an obstacle: the chart fills it, unless something already sits over it. An empty
+ * title still is one. Elements come through here too, with `fill: false` and `fullSize: true`: only their position is taken, and
+ * they are never shrunk, so a place that fits only scaled down is no place for them (`placeChart`).
  *
- * The slide's real size, not an assumed one: whether a second chart can sit
- * beside the first is entirely a question about the width, and a 4:3 deck is
- * 240pt narrower than the 16:9 this used to take for granted.
+ * A host that will not describe the slide gets the cascade HERE, not inside `placeChart`, which cannot tell it from a slide with room
+ * everywhere: an empty `occupied` makes `placeBeside` succeed on its first pass and return the origin, so two inserts would land on
+ * the same point. A real host refused every shape read on a whole deck.
  *
- * A host that will not describe the slide gets the cascade, and gets it HERE
- * rather than inside `placeChart`. `placeChart` cannot tell the difference: an
- * empty `occupied` means "there is room everywhere", so `placeBeside` succeeds on
- * its first pass and returns the origin unmoved, and its `fallback` argument is
- * never reached. Two inserts onto a slide the host would not read therefore
- * landed on exactly the same point — the pile this whole rule exists to prevent,
- * and worse than the fixed cascade it replaced. A real host refused every shape
- * read on a whole deck.
+ * The ENGINE's clamp, not `??`: `width` arrives from the JSON box, templates and shape tags, so it is anything at all in practice,
+ * and `??` passes NaN, Infinity, 0 and negatives through; `placeChart` then shrinks a NaN width to a size wider than the slide.
  *
- * The ENGINE's clamp, not `??`. A config arrives from the JSON box, a saved
- * template, a shape tag written in another deck and the skill's caller, so
- * `width` is a number in the types and anything at all in practice — `??` passes
- * NaN, Infinity, 0 and negatives straight through. `placeChart` then shrinks a
- * NaN width to fit and hands back 882 points, which is wider than the slide and
- * finite enough to survive every check after it.
- *
- * `occupied` is handed back for the slow-insert offer, which prices the slide
- * from the read this already made. `null` means the host would not say.
+ * `occupied` is handed back for the slow-insert offer, which prices the slide from this read. `null` means the host would not say.
  */
 export async function placeOnCurrentSlide(
   cfg: Pick<ChartConfig, "width" | "height">,
@@ -90,11 +70,10 @@ export async function placeOnCurrentSlide(
 }
 
 /**
- * The empty body placeholder a chart fills, if the slide has one nothing sits on. It must be at least
- * the placement floor on both sides (a Comparison layout's 65pt "key message" box is a heading, not a
- * slot, and a chart in it is unreadable), a content slot beats a text body, and the largest wins,
- * reading order breaking a tie. Nothing big enough means normal placement. A chart already inserted over it makes it taken, so a second insert is placed
- * beside or below the first instead of on the same spot.
+ * The empty body placeholder a chart fills, if the slide has one nothing sits on. It must be at least the placement floor on both
+ * sides (a Comparison layout's 65pt "key message" box is a heading, not a slot), a content slot beats a text body, and the largest
+ * wins, reading order breaking a tie. Nothing big enough means normal placement. A chart already inserted over it makes it taken,
+ * so a second insert goes beside or below the first.
  */
 function fillableSlot(
   read: Rect[] | null,

@@ -5,33 +5,19 @@ import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { state } from "./pane-state";
 import { renderPreview } from "./preview";
 
-/**
- * The pane's own chrome: the tab strip, the "more actions" menu, and the chart
- * title and size inputs — plain form controls that write straight into `state`.
- */
+/** The pane's own chrome: the tab strip, the "more actions" menu, and the chart title and size inputs, which write straight into `state`. */
 
 /** Top-level mode tabs: Chart / Elements / Agenda / Automation. */
 export function wireTabs() {
   const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>(".tabs .tab"));
   const panels = Array.from(document.querySelectorAll<HTMLElement>(".tab-panel"));
   const bar = document.querySelector<HTMLElement>(".action-bar");
-  /**
-   * The action bar belongs to the Chart tab alone.
-   *
-   * Every one of its actions reads the CHART's state — "Insert into slide"
-   * inserts currentConfig(), and the ⋯ menu edits, rescales or downloads
-   * charts. On Elements it therefore offered a big primary button that inserts
-   * a stacked column chart, sitting directly under the small "Insert" that
-   * inserts the Harvey ball you are actually looking at: the prominent button
-   * was the wrong one. Elements and Agenda already carry their own insert
-   * buttons, so hiding it there removes a trap rather than a feature.
-   */
+  // The action bar belongs to the Chart tab alone: every one of its actions reads the CHART's state (Insert inserts `currentConfig()`),
+  // so on Elements it would be a prominent button that inserts a stacked column chart beside the small Insert for the element in
+  // view. Elements and Agenda carry their own insert buttons.
   const showBarFor = (name?: string) => bar?.toggleAttribute("hidden", name !== "chart");
-  // Select a tab and mirror it into the ARIA tab pattern: one tab is
-  // aria-selected and in the tab order (tabindex 0), the rest are out of it
-  // (tabindex -1) and reachable only via the arrow keys. Without this a screen
-  // reader can't tell which mode is active and keyboard users tab through every
-  // one. `focus` is false for the initial paint (don't steal focus on boot).
+  // Select a tab and mirror it into the ARIA tab pattern: one tab is aria-selected and in the tab order (tabindex 0), the rest are
+  // reachable only via the arrow keys. `focus` is false for the initial paint, so boot does not steal focus.
   const select = (tab: HTMLButtonElement, focus: boolean) => {
     const name = tab.dataset.tab;
     tabs.forEach((t) => {
@@ -47,8 +33,7 @@ export function wireTabs() {
   tabs.forEach((tab, i) => {
     tab.addEventListener("click", () => select(tab, false));
     tab.addEventListener("keydown", (e) => {
-      // Left/Right move between tabs (wrapping); Home/End jump to the ends —
-      // the WAI-ARIA tabs keyboard model.
+      // Left/Right move between tabs (wrapping); Home/End jump to the ends (the WAI-ARIA tabs model).
       const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
       let next = -1;
       if (delta) next = (i + delta + tabs.length) % tabs.length;
@@ -60,21 +45,17 @@ export function wireTabs() {
       }
     });
   });
-  // Seed the ARIA state to match the markup's default active tab, without
-  // moving focus. A ?tab= deep link CLICKS its tab afterwards, re-running select.
+  // Seed the ARIA state to match the markup's default active tab, without moving focus. A ?tab= deep link CLICKS its tab afterwards.
   const initial = tabs.find((t) => t.classList.contains("active")) ?? tabs[0];
   if (initial) select(initial, false);
 }
 
-/** The footer "⋯" overflow menu holding the secondary actions (edit selected,
- *  same scale, download). Opens upward; closes on item click, outside click,
- *  or Escape. */
+/** The footer "⋯" overflow menu holding the secondary actions. Opens upward; closes on item click, outside click, or Escape. */
 export function wireActionsMenu() {
   const btn = document.getElementById("more-actions");
   const menu = document.getElementById("actions-menu");
   if (!btn || !menu) return;
-  // Give the popup the ARIA menu role so a screen reader announces it as a menu
-  // and its entries as menu items, reachable with the arrow keys.
+  // The ARIA menu role, so a screen reader announces a menu and its items, reachable with the arrow keys.
   btn.setAttribute("aria-haspopup", "menu");
   menu.setAttribute("role", "menu");
   const items = Array.from(menu.querySelectorAll<HTMLButtonElement>("button"));
@@ -82,19 +63,9 @@ export function wireActionsMenu() {
     it.setAttribute("role", "menuitem");
     it.tabIndex = -1;
   });
-  /**
-   * An item a browser will actually give focus to: drawn, and not disabled.
-   *
-   * `focus()` on anything else is a silent no-op, and the menu used to call it
-   * blind. "Insert as new" is the FIRST item and is `display: none` until a chart
-   * is open for editing — the pane's usual state — so opening the menu from the
-   * keyboard left focus on the ⋯ button, the arrow keys (bound to the menu, not
-   * the button) never arrived, Tab skips every item (`tabIndex = -1`), and Edit
-   * selected chart, Same scale, Download and Copy link could only be reached with
-   * a mouse. The first item that IS focusable was still wrong in a browser tab,
-   * where the host-only items are disabled, and while `guard()` has a clicked one
-   * disabled: an arrow key walked onto the dead one and stopped.
-   */
+  // An item a browser will actually give focus to: drawn, and not disabled, since `focus()` on anything else is a silent no-op.
+  // "Insert as new" is the FIRST item and is `display: none` until a chart is open for editing; host-only items are disabled in a
+  // browser tab, and `guard()` disables the clicked one while it runs.
   const canFocus = (it: HTMLButtonElement) => !it.disabled && !it.hidden && it.style.display !== "none";
   /** Focus the first usable item from `from`, walking `step` (+1 or -1) round the list; false when none is. */
   const focusItem = (from: number, step = 1): boolean => {
@@ -118,9 +89,8 @@ export function wireActionsMenu() {
     e.stopPropagation();
     setOpen(menu.hidden);
   });
-  // The menu-button pattern: ArrowDown opens it onto the first item and ArrowUp
-  // onto the last. The arrow handler below is on the menu, which never sees a key
-  // typed on the button beside it.
+  // The menu-button pattern: ArrowDown opens it onto the first item and ArrowUp onto the last. The arrow handler below is on the
+  // menu, which never sees a key typed on the button.
   btn.addEventListener("keydown", (e) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
@@ -143,22 +113,18 @@ export function wireActionsMenu() {
       e.preventDefault();
       focusItem(items.length - 1, -1);
     } else if (e.key === "Tab") {
-      // WAI-ARIA menu button: Tab closes the menu. The key is NOT cancelled and focus is NOT sent back to the button,
-      // so the browser takes it where it would have gone. This does not wait for a focusout with a target: from the
-      // last stop in the pane Tab leaves the page, and that focusout has none.
+      // WAI-ARIA menu button: Tab closes the menu. The key is NOT cancelled and focus is NOT sent back to the button, so the
+      // browser takes it where it would have gone. This does not wait for a focusout with a target: from the last stop in the pane
+      // Tab leaves the page, and that focusout has none.
       setOpen(false);
     }
   });
   document.addEventListener("click", (e) => {
     if (!menu.hidden && e.target !== btn && !menu.contains(e.target as Node)) setOpen(false);
   });
-  /**
-   * FOCUS LEAVING THE MENU CLOSES IT (WAI-ARIA menu button: Tab closes). The items are `tabindex=-1`, so Tab from the
-   * one that holds focus walks on to the next control in the page and the menu stayed open over it. Closed only
-   * when focus goes to ANOTHER control (`relatedTarget` outside the menu and its button): moving between the items
-   * and the button keeps it open, and focus falling to nothing (an item the pane just disabled, the window losing
-   * focus) is no move at all. Focus is NOT sent back to the button: the person chose where it went.
-   */
+  // FOCUS LEAVING THE MENU CLOSES IT (WAI-ARIA menu button). The items are `tabindex=-1`, so Tab walks on to the next control in the
+  // page. Closed only when focus goes to ANOTHER control (`relatedTarget` outside the menu and its button); focus falling to nothing
+  // (an item just disabled, the window losing focus) is no move. Focus is NOT sent back to the button: the person chose where it went.
   const onFocusOut = (e: FocusEvent) => {
     const to = e.relatedTarget;
     if (menu.hidden || !(to instanceof Node) || menu.contains(to) || to === btn) return;
@@ -183,12 +149,8 @@ export function wireTitleInput(): void {
 }
 
 /**
- * The width and height boxes.
- *
- * Seed the inputs from state, then let them WRITE state on edit (state is the
- * source of truth currentConfig reads). A sub-usable value is ignored so the
- * preview holds its last good size instead of snapping to the default; leaving
- * the box puts the size in use back.
+ * The width and height boxes: seeded from state, then WRITING state on edit. A sub-usable value is ignored so the preview holds its
+ * last good size instead of snapping to the default; leaving the box puts the size in use back.
  */
 export function wireSizeInputs(): void {
   const chartWInput = $("chart-w") as HTMLInputElement | null;
@@ -198,8 +160,8 @@ export function wireSizeInputs(): void {
   const syncSizeFromInputs = () => {
     const w = Number(chartWInput?.value);
     const h = Number(chartHInput?.value);
-    // Held to the engine's own maximum (`clampDim`): a size above it was stored raw and went into the export, the
-    // shape tag and templates while the chart was built smaller. The box shows what was kept.
+    // Held to the engine's own maximum (`clampDim`), so the export, shape tag and templates agree with the chart as built. The box
+    // shows what was kept.
     if (Number.isFinite(w) && w >= 80) {
       state.width = clampDim(w, state.width);
       if (chartWInput && state.width < w) chartWInput.value = String(state.width);
@@ -212,8 +174,8 @@ export function wireSizeInputs(): void {
   };
   chartWInput?.addEventListener("input", syncSizeFromInputs);
   chartHInput?.addEventListener("input", syncSizeFromInputs);
-  // On leaving the box (never on `input`: "5","50" must stay typable on the way to "500") show the size in use, so
-  // an ignored or emptied value does not sit in the box while the chart keeps the old size.
+  // On leaving the box (never on `input`: "5", "50" must stay typable on the way to "500") show the size in use, so an ignored or
+  // emptied value does not sit in the box while the chart keeps the old size.
   chartWInput?.addEventListener("change", () => (chartWInput.value = String(state.width)));
   chartHInput?.addEventListener("change", () => (chartHInput.value = String(state.height)));
 }

@@ -93,7 +93,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     hundredPercentNote?: boolean,     // "100% = N" note (pie/doughnut; stacked100 where every column has the same total)
     forecastFrom?: number,            // line: dashed segments + hollow markers from this index
     barStyle?: "bar"|"lollipop"|"dot"|"range",  // clustered: stems+dots / dots / dumbbell
-    fillBetween?: [number, number],   // line: shade the gap between two series (plan vs actual)
+    fillBetween?: [number, number],   // line: shade the gap between two series (plan vs actual),
+                                      // counted among the lines drawn (no Error, Target or Band rows)
     stepped?: "before"|"after"|"center",  // line/area: staircase segments (jump at start / end / midpoint)
     smooth?: boolean,                 // line: smooth Catmull-Rom curves (sampled polyline)
     bridgeGaps?: boolean,             // line: connect straight across null points instead of breaking
@@ -111,7 +112,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   },
   footnote?: string,                  // source line, bottom-left ("Source: …, 2024")
   pie?: { explode?: number[],         // slice indices offset radially to highlight
-          breakout?: number[],        // pie only: collapse these categories into one "Other"
+          breakout?: number[],        // pie only: collapse these categories (and one already called Other) into one "Other"
                                       // slice detailed in a stacked bar beside the pie (bar-of-pie)
           semi?: boolean,             // doughnut only: 180° semi-circle gauge (scorecard)
           variableRadius?: boolean }, // pie: angle = 1st series, radius = a "Radius" row / 2nd series
@@ -189,7 +190,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                    forceSign?: boolean, locale?: "de-DE"|...,
                    grouping?: boolean },   // false: no thousands separator (years on a scatter's x axis: 2015, not 2,015). Default true
   style?: { palette?: string[], fontSize?, negative?, neutral?,   // series ink; fontSize is clamped to 2..2000pt
-            text?, mutedText?, axis?, gridline?, background? },   // canvas ink; each has its own light-theme default, so a dark background needs all four inks
+            text?, mutedText?, axis?, gridline?, background? },   // canvas ink; given a background, the default axis, gridline, neutral and mutedText are derived from it, `text` is not (default near-black), so a dark background needs `text`
   render?: "shapes"|"image"                 // "shapes" (default): native, editable PPT shapes.
                                             // "image": one raster picture per chart —
                                             //   sidesteps the PowerPoint-web dense-shape wall,
@@ -211,7 +212,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 | `Start`, `End`, `Milestone` | Gantt bars & milestone markers (numbers or day values) |
 | `% Complete` | Gantt: darker progress fill inside the bar (0-100, or 0-1 when no value in the row exceeds 1 — one unit per row) |
 | `Baseline start`, `Baseline end` | Gantt: thin ghost bars showing the original plan vs actual |
-| `After` | Gantt dependency: 1-based predecessor index → elbow arrow |
+| `After` (or `Dep`, `Dependency`) | Gantt dependency: 1-based predecessor index → elbow arrow |
 | `Today` | Gantt today line at the (single) value |
 | `Holiday` | Gantt: shade these dates |
 | `Bracket <label>` | Gantt: interval annotation spanning min→max of the row's values |
@@ -255,7 +256,7 @@ strings (`"2026-01-15"`) in the `Start`, `End`, `Milestone`, `Today`, `Holiday`,
 `Baseline Start`/`Baseline End` and `Bracket` rows: the engine itself parses them
 and sets `data.dates`, whether the config comes from the datasheet, the skill or
 hand-written JSON. Calendar timelines pick weeks (with
-weekend shading), months, or quarters by span automatically.
+weekend shading), months, quarters or years by span automatically.
 
 **Waterfall semantics**: values are deltas; `waterfall.totalIndices` lists
 categories drawn from the baseline to the running total (think-cell's `e`); at
@@ -361,7 +362,7 @@ to Other Series". No-op when there are already `max` or fewer series.
 **Calendar heatmap** (`heatmap.calendar`): a single daily series with date
 categories (strings that read as dates — `2026-01-15`, `15.01.2026`, `Jan 2026`)
 is laid out as a weekday (row) × week (column) grid with month labels — the
-GitHub-contributions view. A bare day number is NOT a date here, `data.dates`
+GitHub-contributions view. Give each day one value: of a day listed twice the last is drawn. A bare day number is NOT a date here, `data.dates`
 or not (that flag belongs to Gantt rows; the heatmap never reads it), so it
 falls back to the plain matrix layout — as does any set with a category that
 is not a date, or whose dates are more than 4096 weeks (78 years) apart (a
@@ -376,7 +377,8 @@ two-series butterfly (series 0 vs series 1).
 
 **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its own
 maximum so spokes carrying different KPI units become comparable in shape; the
-shared numeric ticks give way to unlabelled rings at a quarter, half, three quarters and the full scale.
+shared numeric ticks give way to unlabelled rings at a quarter, half, three quarters and the full scale
+(a spoke with a negative value starts at its lowest value, not at 0).
 
 **Radial bar chart / coxcomb** (`radar.bars`): instead of connecting the spokes
 into a polygon, draw each category as an equal-angle wedge whose radius encodes
@@ -447,7 +449,8 @@ the (first non-line) series descending and overlays a computed "Cumulative %"
 line on a secondary axis — the 80/20 view; a localised name for the line goes in
 `labels: { cumulative }` (the line and its axis read as percent whatever unit the bars
 carry). A `Target` or `Error` row is never the
-bar, wherever it is typed. Rewrites the chart into a combo.
+bar, wherever it is typed. Rewrites the chart into a combo. With `multiples` the panels
+are drawn without it: no line, and the categories in the order given.
 
 **Bump chart** (`kind: "line"` + `decorations.bump: true`): values are ranks
 (1 = best) drawn on an inverted integer axis (rank 1 at the top; a ranking that
@@ -547,7 +550,7 @@ a dark-styled config stays readable.
 `scripts/render-svg.mjs` emits SVGs for fast visual QA, on the chart's own
 `style.background` too. Both accept an
 `"agenda"` config and isolate a failing one, so a single bad entry cannot throw
-away the rest of the batch. An agenda holds at most 16 chapters (the row text would be under 9 pt past that): both
+away the rest of the batch. An agenda holds at most 16 chapters (the row text is about 9 pt at 16): both
 scripts print a note naming how many were left out, and refuse a slide whose `highlight` is not a whole number from `-1` to the last chapter drawn (0 is the first; an absent or null one is the plain overview),
 since it would highlight nothing. A chapter is text or a number; an object (`{"title": "Intro"}`) is refused, naming its position.
 Both print, per chart, a note on stderr counting the value cells the engine read as blank ("35%", "1,234", an object; `null` is a deliberate

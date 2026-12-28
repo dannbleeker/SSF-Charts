@@ -28,19 +28,11 @@ const GAUGE_LABEL_BOX = 1.5;
 const GAUGE_MARGIN_SHARE = 0.3;
 
 /**
- * How big each slice label may be, given the one next to it. `null` drops it.
- *
- * The gauge is a doughnut drawn over half a circle, and its labels crowd for
- * exactly the reason the full pie's outside labels did — 46 pairs of `label`
- * on `label` in the sweep, the same shape and the same cause. It never got the
- * fix the pie had because `layoutGauge` is a separate function that leaves
- * before any of that code runs.
- *
- * Same rule, then (`neighbourBudget`): SHRINK, THEN DROP, and nothing moves.
- * "Nothing moves" is true because the label band (`GAUGE_LABEL_OUT`) keeps the
- * vertical clamp from engaging: a clamped label is not where this compared it.
- * The divisor is the gauge's 1.5, not the pie's 1.25: a gauge label's box is
- * `lf * 1.5` tall where an outside pie label's is 1.25.
+ * How big each slice label may be, given the one next to it. `null` drops it. The gauge is a doughnut over half a
+ * circle, whose labels crowd as the full pie's outside labels do, and `layoutGauge` leaves before the pie's fix runs.
+ * Same rule (`neighbourBudget`): SHRINK, THEN DROP, and nothing moves, which holds because the label band
+ * (`GAUGE_LABEL_OUT`) keeps the vertical clamp from engaging. The divisor is the gauge's 1.5 (a gauge label's box is
+ * `lf * 1.5` tall), not the pie's 1.25.
  */
 function gaugeLabelSizes(
   values: number[],
@@ -65,13 +57,8 @@ interface GaugeFrame {
 }
 
 /**
- * The gauge's arc, fitted so the labels around it have somewhere to sit.
- *
- * The side margin has to hold the LABELS. `fs * 3` is 30pt at the default
- * font, and "Others 12%" is 58 — so the outer labels of the shipped showcase
- * gauge ran 32pt past the right edge of the slide. Measure the widest label
- * and reserve that, never less than the old guess (so a gauge whose labels
- * are short is unchanged).
+ * The gauge's arc, fitted so the labels around it have somewhere to sit. The side margin has to hold the LABELS: the
+ * widest is measured and reserved, never less than `fs * 3`.
  */
 function gaugeFrame(
   cfg: ChartConfig,
@@ -96,15 +83,10 @@ function gaugeFrame(
       )
     : fs * 3;
   /**
-   * THE LABEL BAND. A label for a slice near the top is centred `GAUGE_LABEL_OUT`
-   * outside the arc, so on an untitled gauge it started above y=0, was clamped
-   * onto the arc, and two such labels were clamped onto each other. The arc now
-   * starts below a band tall enough for a full-size label, and stops short of the
-   * foot by the half a label that hangs below the flat side — so no label needs
-   * the vertical clamp. A gauge with no slice labels needs neither and keeps
-   * its old `fs * 0.3` and its old height, and so does one too short to pay for
-   * the band and still leave the arc its 20pt floor — it is still a gauge, and
-   * its labels are clamped as they always were.
+   * THE LABEL BAND. A label for a slice near the top is centred `GAUGE_LABEL_OUT` outside the arc, so the arc starts
+   * below a band tall enough for a full-size label and stops short of the foot by the half a label that hangs below
+   * the flat side, and no label needs the vertical clamp. A gauge with no slice labels needs neither and keeps
+   * `fs * 0.3`, and so does one too short to pay for the band and still leave the arc its 20pt floor.
    */
   const hang = fs * (GAUGE_LABEL_BOX / 2);
   const fullBand = fs * GAUGE_LABEL_OUT + hang;
@@ -124,38 +106,13 @@ interface GaugeTotal {
 }
 
 /**
- * Where the big centre total will land, computed BEFORE the labels are placed.
+ * Where the big centre total will land, computed BEFORE the labels are placed: its box is clamped to stay inside the
+ * chart, and on a short gauge the clamp carries it down into the band the slice labels use. The total wins, being the
+ * headline; a slice label names one wedge, and its leader still points at that wedge.
  *
- * The note at its own push says "the centre is empty by construction so there
- * is nothing for it to land on". That is true of the centre and not of the
- * BOX: the total is clamped to stay inside the chart, and on a short gauge the
- * clamp carries it down into the band the slice labels use. 58 pairs of
- * `label` on `gauge-total` in the variant sweep — a number the gauge exists to
- * show, with a category name printed through it.
- *
- * The total wins, which is the same verdict its own note reaches for a
- * different reason. It is the headline; a slice label is a name for one wedge,
- * and the leader line still points at that wedge whether or not the name is
- * beside it.
- *
- * FITTED TO THE ARC IT SITS IN, which it was not.
- *
- * The box is `r * 2` wide and the text was always `fs * 1.7`, so on a small
- * gauge the number is drawn WIDER than its own box — centred, it then spills
- * equally off both sides. At 160x120 and an 18pt font that is a 30.6pt number
- * in a 40pt box, reaching 22pt to the left of where the box starts and onto
- * the slice label there. A box-to-box check cannot see it, which is how it
- * survived the check that was written for exactly this collision.
- *
- * Measured BOLD, because it is drawn bold. The first version asked `textWidth`
- * for the plain width and came out 2% short — enough that an 80x60 gauge still
- * had a 40.8pt number in a 40pt box and the test written for this caught it.
- *
- * Shrunk, not dropped, and not clamped either: the note at the push below is
- * right that this is the number the gauge exists to show. It stays as large as
- * the arc can hold it. Below the legibility floor there is nothing sensible
- * left to do, so the floor wins and the number is small but present — a gauge
- * with no total is not a gauge.
+ * FITTED TO THE ARC IT SITS IN: the box is `r * 2` wide, so the text is shrunk to it (measured BOLD, as drawn), or a
+ * small gauge would draw the number wider than its box and spill off both sides. Never dropped, and below the
+ * legibility floor the floor wins: a gauge with no total is not a gauge.
  */
 function gaugeTotal(cfg: ChartConfig, style: ChartStyle, frame: GaugeFrame, text: string): GaugeTotal {
   const fs = style.fontSize;
@@ -177,24 +134,14 @@ interface GaugeLabel {
 }
 
 /**
- * One slice's leader and name, or null when the name cannot be placed — in which
- * case NEITHER is drawn: a leader that points at nothing is a stub on the slide.
+ * One slice's leader and name, or null when the name cannot be placed, in which case NEITHER is drawn: a leader that
+ * points at nothing is a stub on the slide.
  *
- * FITTED TO THE ROOM BESIDE IT, then cut, then dropped.
- *
- * A label runs away from the arc, so the room it has is the frame's edge on its
- * own side: the rest of the width is the arc's. It was clamped into the frame
- * instead, and a clamp cannot place a box wider than the room. It slid the label
- * back over the arc, and a left name and a right name that were each too wide
- * slid across the middle and were drawn through each other. Now the name is
- * shrunk to that room, to the readable size, and below it the NAME is cut with an
- * ellipsis and the percentage kept; it goes only if not even that fits — so a
- * left label stays left of the middle and a right one right of it, and the sides
- * never meet. The margin that sizes the arc is measured to make this room; it
- * only falls short on a chart too narrow to hold the names at all.
- *
- * The same shrink-then-drop is asked vertically: a short chart's band between the
- * title and the foot may be shorter than a label's box.
+ * FITTED TO THE ROOM BESIDE IT, then cut, then dropped. A label runs away from the arc, so its room is the frame's
+ * edge on its own side (the rest of the width is the arc's); a clamp cannot place a box wider than the room, and would
+ * slide a left and a right name across the middle and through each other. The name shrinks to that room down to the
+ * readable size, then the NAME is cut with an ellipsis and the percentage kept, and it goes only if not even that
+ * fits. The same shrink-then-drop is asked vertically.
  */
 function gaugeSliceLabel(
   cfg: ChartConfig,
@@ -213,8 +160,7 @@ function gaugeSliceLabel(
   const fs = style.fontSize;
   const { cx, cy, r } = frame;
   const p = polar(cx, cy, r + fs * GAUGE_LABEL_OUT, mid);
-  // Starts from the neighbour budget rather than the chart font, then the
-  // frame fit below narrows it further if the chart is also too narrow.
+  // Starts from the neighbour budget rather than the chart font; the frame fit below narrows it further.
   if (budget == null) return null;
   const rightHalf = isRightHalf(mid);
   const room = (rightHalf ? cfg.width - p.x : p.x) - 4;
@@ -229,16 +175,11 @@ function gaugeSliceLabel(
   // pointer that is a little shorter still points.
   const leader = leaderNode(cfg, style, cx, cy, r + 1, r + fs * 0.65, mid, `leader-${name}`);
   const lx = rightHalf ? p.x : p.x - w;
-  // Clamped vertically. A slice ending near the gauge's flat side puts its label
-  // level with the centre line, and on a short chart the centre line is close
-  // enough to the foot that the box hangs below it; a slice near the top puts it
-  // above the arc's peak, in the title's band. Held between the title's ink and
-  // the foot — the fit above made sure there is a box's height between them.
+  // Clamped vertically between the title's ink and the foot (the fit above made sure there is a box's height between
+  // them): a slice near the flat side would hang below a short chart, one near the top would sit in the title's band.
   const ly = Math.max(top, Math.min(cfg.height - lf * GAUGE_LABEL_BOX, p.y - lf * (GAUGE_LABEL_BOX / 2)));
-  // THE CENTRE TOTAL WINS. Its box is clamped into the chart too, and on a
-  // short gauge that carries it down into this band. It is the headline; a slice
-  // name is one wedge's, and it goes with its leader (an orphaned stub is worse
-  // than no pointer).
+  // THE CENTRE TOTAL WINS. Its box is clamped into the chart too, and on a short gauge that carries it down into this
+  // band. A slice name goes with its leader (an orphaned stub is worse than no pointer).
   if (
     lx < totalBox.x + totalBox.w &&
     totalBox.x < lx + w &&
@@ -274,9 +215,8 @@ function gaugeSliceLabel(
 }
 
 /**
- * Semi-circle gauge (half doughnut): categories fill a 180° arc across the top
- * (9 o'clock → 12 → 3 o'clock), with a big total in the open centre. A
- * scorecard staple.
+ * Semi-circle gauge (half doughnut): categories fill a 180° arc across the top (9 o'clock → 12 → 3 o'clock), with a
+ * big total in the open centre.
  */
 export function layoutGauge(
   cfg: ChartConfig,
@@ -345,19 +285,13 @@ export function layoutGauge(
     }
     angle += span;
   });
-  // Big total in the open centre of the arc.
-  // Computed with the label budget above, so the box the labels were checked
-  // against is the box that is drawn. Two copies of this arithmetic is how a
-  // collision check comes to guard a rectangle nothing occupies.
+  // Big total in the open centre of the arc, computed with the label budget so the box the labels were checked against
+  // is the box that is drawn.
   nodes.push({
     kind: "text",
     x: cx - r,
-    // HELD INSIDE THE CHART. Hung from the centre line it is `fs * 1.7` tall at
-    // a font of the same size, so on a 60pt gauge at 18pt the box ends 5pt below
-    // the chart. Clamped rather than shrunk or dropped: this is the number the
-    // gauge exists to show, the centre is empty by construction so there is
-    // nothing for it to land on, and a gauge whose own total is a few points
-    // higher than the centre line still reads as that total.
+    // HELD INSIDE THE CHART: clamped rather than shrunk or dropped, being the number the gauge exists to show, and the
+    // centre is empty by construction.
     y: centre.box.y,
     w: r * 2,
     h: centre.height,

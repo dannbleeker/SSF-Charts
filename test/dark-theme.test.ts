@@ -162,12 +162,12 @@ describe("label ink and tints follow the surface", () => {
 
 /**
  * The colour scales and the "no data" fill each hardcode a light-canvas literal
- * and mirror it onto a dark canvas. The light branch keeps default charts
- * byte-identical; the dark branch is what makes a dark-themed deck legible, and
+ * and mirror it onto a dark canvas. White keeps the literal, so default charts
+ * are byte-identical; the dark branch is what makes a dark-themed deck legible, and
  * these exercise that dark branch directly rather than through a whole chart.
  */
 describe("noDataFill", () => {
-  it("returns the literal light-canvas grey on a light background", () => {
+  it("returns the literal grey on white, and darkens another light canvas", () => {
     expect(noDataFill("#ffffff")).toBe(NO_DATA);
     expect(contrastRatio(noDataFill("#e7e6e6"), "#e7e6e6")).toBeGreaterThan(1.2);
   });

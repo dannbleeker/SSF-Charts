@@ -165,7 +165,7 @@ export async function readDeckBytes(bytes) {
     let slot = null;
     let slotMalformed = false;
     // ONE ENTRY PER CONFIG TAG ON THE SLIDE, not one for the slide. This kept a
-    // single `config`, `configRaw` and `configRid` and overwrote them on every
+    // single config and overwrote it on every
     // tag part the relationships listed, so the audit judged whichever config
     // happened to be listed LAST and never looked at the others. A slide holds
     // several charts as a matter of course — the self-test draws two onto one

@@ -26,7 +26,7 @@ import { sourceFiles } from "./helpers/module-source";
  * `src/core` imports the RENDERER, which is the architecture's stated rule and is
  * true. None looked for a cycle WITHIN `src/core`, and there are three, all
  * between `column.ts` and the combo base kinds it dispatches to. They are
- * deliberate, documented at `column.ts:38`, and listed below.
+ * deliberate, documented at `column.ts`, and listed below.
  *
  * The rest of the graph is a DAG: the `taskpane → render` edge is one-way, and
  * inside `src/render/` it is `{host-probe, experiments} → powerpoint → {lazy,
@@ -186,7 +186,7 @@ export function findCycle(graph: Map<string, string[]>): string[] | null {
  * Edges that close a cycle and are ACCEPTED, with the reason and where the code
  * already says so.
  *
- * `src/core/layout/column.ts:38` carries the decision: *"Combo base kinds. These
+ * `src/core/layout/column.ts` carries the decision: *"Combo base kinds. These
  * modules import back from column (LayoutResult / horizontalChrome), but the
  * calls happen at runtime so the ESM cycle resolves."* That reasoning is sound —
  * every symbol crossing the cycle is a hoisted `function` declaration, and

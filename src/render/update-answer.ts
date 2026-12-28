@@ -21,40 +21,24 @@ import { type ResolvedChart, type UpdateItem } from "./update-resolve";
 import { watchForLateCopies } from "./shape-sweep";
 
 /**
- * What an update hands back for a chart whose group-and-tag step produced no
- * target at all — two different situations that look identical from here.
+ * What an update hands back for a chart whose group-and-tag step produced no target at all. Two situations look
+ * identical from here:
  *
- * Extracted because getting one of the two wrong is invisible in a green
- * suite and expensive on a real host, and because the state that produces it
- * needs four simultaneous host failures to reproduce end-to-end. The rule is
- * pure; it should be checkable without a PowerPoint.
- *
- * - **Drew, then lost its identity.** `groupAndTagAll` could not group it,
- *   could not tag it, and could not even read an id back — a real PowerPoint
- *   did all three in one scenario on 2026-08-06, ending `reading back where the
- *   charts landed | InvalidParam passed to GetItem(id)`. The chart is on the
- *   slide and carries no config, so it is `no-config`: THERE, but not
- *   re-openable. This case used to return the target bare, and that hole is why
- *   the settle pass never ran on that host — `lost` stayed undefined, the
- *   `no-config` filter matched nothing, and `settleUntaggedCharts` returned
- *   before it could even trace. Five "tagging failed" events in one run and not
- *   one settle attempt, which from outside looked exactly like a settle that
- *   had tried and failed. Two entirely different bugs; only one was real.
- * - **Never drew.** A stop or a failed draw came before the old chart was deleted (the new chart is drawn first, and the old one
- *   goes only after it is whole), so the chart still has its shapes and its old target is still true: it comes back untouched.
+ * - Drew, then lost its identity: `groupAndTagAll` could not group it, tag it or read an id back (measured: a real
+ *   PowerPoint did all three, ending `InvalidParam passed to GetItem(id)`). The chart is on the slide with no
+ *   config, so it is `no-config`: there, but not re-openable. The settle pass keys on that marker.
+ * - Never drew: a stop or a failed draw came before the old chart was deleted (the new chart is drawn first), so the
+ *   chart still has its shapes and its old target is still true: it comes back untouched.
  */
 export function targetWithNoTagResult(old: EditTarget, drew: boolean): EditTarget {
   return drew ? { ...old, lost: "no-config" } : old;
 }
 
 /**
- * `targets` with the per-chart answer attached — see `UpdatedTargets`.
- *
- * `touchedAs` maps an index in `targets` to the index of the chart asked about
- * that it answers for, and holds ONLY the charts this call touched: the rest stay
- * `null`. Built from the call's own bookkeeping rather than read back off the
- * targets, because a target cannot say it: the one a Stop left alone and the one
- * an in-place edit returned are the same object.
+ * `targets` with the per-chart answer attached (see `UpdatedTargets`). `touchedAs` maps an index in `targets` to the
+ * index of the chart asked about that it answers for, and holds only the charts this call touched; the rest stay
+ * `null`. It comes from the call's own bookkeeping because a target cannot say it: the one a Stop left alone and the
+ * one an in-place edit returned are the same object.
  */
 export function withPerItemAnswer(
   targets: EditTarget[],
@@ -70,15 +54,7 @@ export function withPerItemAnswer(
   return Object.defineProperty(targets, "perItem", { value: perItem }) as UpdatedTargets;
 }
 
-/**
- * The charts an update drew whose config tag did not land, as the settle pass
- * wants them — keyed by their index in `updated`.
- *
- * Same contract as the insert path: charts whose config tag the drawing context
- * could not write, settled and tagged from a fresh one afterwards. This is the
- * path `same scale across the deck` drives, and the one that reported "3 of 8
- * charts carry the shared scale" on a real host.
- */
+/** The charts an update drew whose config tag did not land, as the settle pass wants them, keyed by index in `updated`. */
 export function chartsToSettle(
   updated: EditTarget[],
   planned: (string | undefined)[],
@@ -93,18 +69,14 @@ export function chartsToSettle(
 }[] {
   return (
     updated
-      // `planned`, not `items` — the two are different index spaces the moment a
-      // single item is filtered out, and mixing them tagged the wrong chart.
+      // `planned`, not `items`: the two index spaces differ once an item is filtered out.
       .map((t, i) => ({ t, i, tagData: planned[i] }))
       .filter(({ t, tagData }) => t.lost === "no-config" && tagData)
       .map(({ t, i, tagData }) => ({
         key: String(i),
         slideId: t.slideId,
         tagData: tagData!,
-        // Omitted for a chart whose new shapes were never read back: its
-        // `shapeId` names the shape THIS call deleted. Handing that to the settle
-        // buys a guaranteed failure on a dead id in place of the collection
-        // search that is the only thing left with a chance.
+        // Omitted for a chart whose new shapes were never read back: its `shapeId` names the shape this call deleted.
         shapeId: untargeted.has(i) ? undefined : t.shapeId,
         // With no id the name search has only where the chart was drawn to tell it from a table beside it.
         box: untargeted.has(i) ? drawn.get(i) : undefined,
@@ -112,11 +84,7 @@ export function chartsToSettle(
   );
 }
 
-/**
- * What the old chart (and the new one's loose shapes) left on the slide after a redraw, as fields of the answer.
- * ONE place for every return of `updatedTargetsFor`: the branch whose new shape could not be read back used to return
- * before these were worked out, so an old chart that stayed under its redraw was never named. See `parts-list-kept.ts`.
- */
+/** What the old chart (and the new one's loose shapes) left on the slide after a redraw, as fields of the answer (see `parts-list-kept.ts`). */
 function leftoversOf(c: {
   it: UpdateItem;
   old: ResolvedChart["old"];
@@ -135,22 +103,19 @@ function leftoversOf(c: {
   pictureRefused: boolean;
 }): Partial<EditTarget> {
   const { it, old, wasConfig, ri, tagged, keptOld, notRemoved } = c;
-  // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
-  // A delete that was not verified (the listing behind it was short) may not have happened at all: the old chart may still be on the
-  // slide, and a number counted on the assumption that it did is not known to be right. Said once, as "may still be there".
+  // An ungrouped chart redrawn with no parts list: only its anchor could be deleted. A delete that was not verified (the
+  // listing behind it was short) may not have happened, so no number counted on the assumption that it did: said as "may still be there".
   const estimated =
     ri === undefined || c.unverified ? undefined : unlistedOldShapes({ target: it.target, old, config: wasConfig });
-  // The old chart's own loose shapes (a group that held only a subset) are not on any list: the target it was
-  // handed carries how many there were, and the redraw replaced the group and nothing else. A chart that was
-  // never grouped carries a count too, but those shapes ARE on its list, so `unlistedLoose` gives 0 for it.
+  // The old group's loose shapes (a subset group) are on no list: the target it was handed carries their count. A never-grouped
+  // chart carries a count too, but those shapes are on its list, so `unlistedLoose` gives 0 for it.
   const loose = ri === undefined ? 0 : unlistedLoose(it.target);
   const leftKept = (ri === undefined || c.unverified ? 0 : (keptOld ?? 0)) + loose;
-  // The estimate stands in for a list the chart does not have. When the slide's own listing counted old shapes the
-  // list named and the redraw left (`leftKept`), those ARE the shapes the estimate guesses at (a redraw that failed
-  // before the delete lands leaves them all): saying both made the pane sum them and report twice what is there.
+  // The estimate stands in for a list the chart lacks. When the slide's listing counted old shapes the redraw left (`leftKept`),
+  // those are the shapes the estimate guesses at; saying both made the pane report twice what is there.
   const leftBehind = leftKept ? undefined : estimated;
-  // Redrawn, and the list it carried was another chart's (a Ctrl+D copy's): its own other shapes were never listed, so none
-  // was taken and none can be counted. Said as "some may still be on the slide", with no number.
+  // The list it carried was another chart's (a Ctrl+D copy's): its own other shapes were never listed, so none was taken or
+  // can be counted. Said as "some may still be on the slide", with no number.
   const listIsNotItsOwn = ri !== undefined && (c.unverified || listIsAnothers(it.target.partIds, c.another));
   const newTag = ri === undefined ? undefined : tagged[ri];
   const newLoose = newTag?.loose;
@@ -159,7 +124,7 @@ function leftoversOf(c: {
     ...(leftKept ? { leftKept } : {}),
     ...(leftBehind === LEFT_BEHIND_UNKNOWN || listIsNotItsOwn ? { leftBehindUnknown: true as const } : {}),
     ...(ri !== undefined && c.unverified ? { oldUnconfirmed: true as const } : {}),
-    // The new chart's own shapes the group did not take: the same sentence the insert says.
+    // The new chart's own shapes the group did not take.
     ...(newLoose ? { looseShapes: newLoose } : {}),
     ...(newLoose && newTag?.looseUngrouped ? { looseUngrouped: true as const } : {}),
     ...(newTag?.missing ? { missingShapes: newTag.missing } : {}),
@@ -171,10 +136,7 @@ function leftoversOf(c: {
   };
 }
 
-/**
- * Step 6 of an update: the NEW target of every chart that survived the resolve,
- * in `alive` order, with the bookkeeping the settle and the per-item answer need.
- */
+/** The new target of every chart that survived the resolve, in `alive` order, with the bookkeeping the settle and the per-item answer need. */
 export function updatedTargetsFor(
   alive: ResolvedChart[],
   tagged: Awaited<ReturnType<typeof groupAndTagAll>>,
@@ -184,7 +146,7 @@ export function updatedTargetsFor(
     landedInPlace: Set<number>;
     movedInPlace: Map<number, EditTarget>;
     keptSize: Map<number, { width: number; height: number }>;
-    /** Each returned target's own `tagData`, in the SAME index space as the result. */
+    /** Each returned target's own `tagData`, in the same index space as the result. */
     planned: (string | undefined)[];
     /** Which chart ASKED about each returned target answers for. */
     touchedAs: Map<number, number>;
@@ -217,57 +179,27 @@ export function updatedTargetsFor(
     pictureLeft,
     pictureRefused,
   } = run;
-  // 6. Hand back the NEW targets. An update replaces every shape, so the
-  //    caller's target is dead as soon as this returns: the pane used to keep
-  //    the old one, and its next update resolved a shape id that no longer
-  //    existed, was filtered out as "the user deleted this chart", and did
-  //    nothing at all — silently. Auto-update died the same way after its
-  //    first push. Returning the new target is what lets a caller stay live.
+  // An update replaces every shape, so the caller's target is dead once this returns; handing back the new one is what lets
+  // the caller's next update resolve a live id instead of being filtered out as "the user deleted this chart".
   return alive.map(({ it, at, k, old, wasConfig, another }, i) => {
-    // The config THIS entry's chart carries, captured here and nowhere else.
-    //
-    // The settle plan below used to read `items[i]`, and `i` counts `alive`,
-    // not `items` — `alive` is what survives the live-slide and live-shape
-    // filters. Drop one item and every later pair is off by one, so the
-    // settle wrote chart N's POWERCHART_CONFIG onto chart N+1's shape, then
-    // returned true, which cleared `lost` and reported the chart fully
-    // re-editable. The user opens a good chart, gets someone else's data, and
-    // the next Update writes it in. That is precisely what
-    // `settleByCollectionRead`'s own header forbids, reached from the far side.
-    //
-    // Both triggers are ordinary on the web host: the user deletes one chart
-    // and runs Same Scale (the `alive` filter drops it), or the host declines
-    // to resolve one shape with the 5010 this repo has logged 66 times in a
-    // single run.
+    // The config this entry's chart carries, captured here: `i` counts `alive`, not `items`, so reading `items[i]` shifted
+    // every later pair by one after a filtered item and wrote chart N's config onto chart N+1's shape. Both triggers are
+    // ordinary on the web host (the user deleted a chart before Same Scale; the host declined one shape with 5010).
     planned[i] = it.opts?.tagData;
-    // TOUCHED means written: landed in place, or its old shapes are committed
-    // gone (`wrecked`: the redraw finished and the old chart was deleted).
-    // A chart a Stop came before, or whose redraw failed before the delete
-    // committed, is in neither, and its entry below is the target it went in with.
+    // Touched means written: landed in place, or its old shapes are committed gone (`wrecked`). A chart a Stop came before, or
+    // whose redraw failed before the delete committed, is in neither, and its entry below is the target it went in with.
     if (landedInPlace.has(i) || wrecked.has(i)) touchedAs.set(i, k);
     const stayed = movedInPlace.get(i);
     if (stayed) return stayed;
-    // Through `placed`, never by position: a chart that failed above is
-    // absent from `rendered`, so `tagged` is shorter than `alive` and
-    // indexing it directly would hand every chart after the failure the
-    // NEXT chart's shape id — an edit target pointing at somebody else's
-    // chart, which the next update would then overwrite.
+    // Through `placed`, never by position: a chart that failed above is absent from `rendered`, so `tagged` is shorter than
+    // `alive` and indexing it directly would hand later charts the next chart's shape id.
     const ri = placed.get(i);
     if (ri !== undefined && tagged[ri]?.tagUnconfirmed) unconfirmed.add(i);
     const t = ri === undefined ? undefined : tagged[ri]?.target;
-    // No id for the new shape. The caller's old target is the only thing left
-    // to hand back, and its `shapeId` names the shape THIS CALL DELETED — so
-    // it comes back marked spent. Returning it bare was a trap: the pane kept
-    // it as the live edit target and printed "Done." in green, and the next
-    // push resolved a dead id, was filtered out as "the user deleted this
-    // chart", and told them their chart was gone. There is no correct id here
-    // — the new one was never read back — so the signal is the fix, not the
-    // value.
-    //
-    // A chart that never drew (a stop, or a draw that failed) still has its shapes and its target, and goes back untouched.
-    //
-    // The OLD chart's leftovers are said on this answer too: a redraw whose new shape could not be read back still
-    // left the old chart's other shapes on the slide, and the pane reads them off whichever target comes back.
+    // No id for the new shape: the caller's old target is all that is left to hand back, and its `shapeId` names the shape
+    // this call deleted, so it comes back marked spent (bare, the pane would keep it as the live target and print "Done.").
+    // A chart that never drew keeps its shapes and its target and goes back untouched. The old chart's leftovers are said on
+    // this answer too, since the pane reads them off whichever target comes back.
     const leftover = leftoversOf({
       it,
       old,
@@ -287,9 +219,7 @@ export function updatedTargetsFor(
       if (back.lost === "no-config") untargeted.add(i);
       return Object.keys(leftover).length ? { ...back, ...leftover } : back;
     }
-    // The origin this pass actually rendered at, paired with where the tagged
-    // shape landed — the same (origin, anchor) contract groupAndTagAll wrote to
-    // the tag, so the caller's in-memory target and the on-slide tag agree.
+    // The origin this pass rendered at, paired with where the tagged shape landed: the same contract `groupAndTagAll` wrote to the tag.
     return {
       slideId: it.target.slideId,
       shapeId: t.id,
@@ -299,17 +229,13 @@ export function updatedTargetsFor(
       // The new anchor's own nonce, never the old one's: the old anchor is gone.
       ...(ri !== undefined && tagged[ri]?.nonce ? { nonce: tagged[ri]!.nonce } : {}),
       origin: { ...frameOriginAt(it.target, at), anchorLeft: t.left, anchorTop: t.top },
-      // Redrawn and located, but the config tag did not land — so the chart is
-      // on the slide and cannot be re-opened. Same signal the insert path
-      // carries, for the same reason.
-      // A grouping nobody answered: the group may form later round the anchor, and the chart may not be editable (`group-tag.ts`).
+      // No config tag: on the slide but not re-openable. A grouping nobody answered: the group may form later round the anchor (`group-tag.ts`).
       ...(ri !== undefined && tagged[ri]?.tagged
         ? tagged[ri]?.groupUnconfirmed
           ? { lost: "unknown-shape" as const }
           : {}
         : { lost: "no-config" as const }),
-      // The size the caller's own copy of the config has to take over, or its
-      // next edit is built at the old one. Absent unless the person resized.
+      // The size the caller's own config has to take over, or its next edit is built at the old one.
       ...(keptSize.has(i) ? { size: keptSize.get(i) } : {}),
       // The parts list the settle could not write after the config: the next Update would delete the anchor alone.
       ...(ri !== undefined && tagged[ri]?.partsUnlisted ? { partsUnlisted: true as const } : {}),
@@ -362,10 +288,7 @@ async function settledTargets(
   const nonces = new Map<string, string>();
   const unanswered = new Set<string>();
   const settledIds = await settleUntaggedCharts(untagged, blind, nonces, unanswered);
-  // Per chart, by INDEX: a run where one settle landed and another did not must
-  // not report both as re-editable, and the pane reads `lost` per target. Shape
-  // id cannot do this job — the charts that most need the settle are exactly
-  // the ones with no id to be keyed by.
+  // Per chart, by index: shape id cannot key this, since the charts that most need the settle have no id.
   const settled = updated.map((t, i) =>
     afterSettle(t, settleFacts(i, { settledIds, ...k, blind, nonces, unanswered })),
   );
@@ -399,33 +322,18 @@ function settleFacts(
 /**
  * What a target is worth once the settle has had its turn.
  *
- * A settle that lands puts the config back on the slide, so the chart IS
- * re-editable again and `no-config` should go. That is what this did — and it
- * stripped the marker without asking whether the target it was clearing still
- * NAMED anything.
+ * A settle that lands puts the config back, so `no-config` goes. But for a chart whose new shapes were never read back
+ * (`untargeted`) `shapeId` names the shape this call deleted: it becomes `unknown-shape` ("click the chart and press Edit
+ * it"; the config did land, so that works), never a bare live target.
  *
- * For a chart whose new shapes were never read back, `shapeId` names the shape
- * THIS call deleted; `untargeted` is the set of exactly those. Handing one back
- * bare is the trap the update path already documents twenty lines up: the pane
- * keeps it as the live edit target and prints "Done." in green, and the next
- * push resolves a dead id, is filtered out as "the user deleted this chart",
- * and tells them their chart is gone. The settle succeeding made that WORSE,
- * because it is the one path that cleared the marker protecting against it.
+ * A settle that did not land has two kinds of answer. Its look at the slide was whole and the chart was not on it: the
+ * config is not there and `no-config` stands. Or its look was blind (empty, short, hollow: `blind`): nothing says the config
+ * is missing, because the drawing context's tag write is reported failed when its readback was refused, and the tag has
+ * landed anyway (measured). That is `unknown-shape`, and the settle never writes onto a shape found this way.
  *
- * `unknown-shape` is the honest answer and the pane already says the right
- * thing for it — "PowerPoint would not say where the new chart landed … click
- * the chart and press Edit it to carry on" — which is now true rather than
- * pessimistic: the config did land, so clicking the chart works.
- *
- * A settle that did NOT land has two kinds of answer. Its look at the slide was whole and the chart was not on it, so the config is
- * not there and `no-config` stands. Or its look was blind (empty, short, hollow: `blind`), and then nothing says the config is
- * missing: the drawing context's tag write is reported failed when its readback was refused, and the tag had landed anyway (the deck
- * scan found the new config, while the pane said "no longer editable ... Undo"). That one is `unknown-shape`, the same honest
- * "click the chart and press Edit it", and it never writes onto a shape found this way.
- *
- * But only where the write was not REFUSED (`refused`; false for a chart whose config add the drawing context accepted and only
- * its readback failed, `GroupingRun.unconfirmed`). A write the host rejected (the add threw, or the sync carrying it was rejected)
- * left no config anywhere, so a blind look proves nothing either way and `no-config` stands: Edit would find nothing.
+ * Only where the write was not refused (`refused`; false for a config add the drawing context accepted and only its
+ * readback failed, `GroupingRun.unconfirmed`). A write the host rejected (the add threw, or its sync was rejected) left no
+ * config anywhere, so a blind look proves nothing and `no-config` stands.
  */
 export function afterSettle(
   t: EditTarget,
@@ -435,6 +343,6 @@ export function afterSettle(
   if (!o.settled) return o.blind && !o.refused ? { ...t, lost: "unknown-shape" } : t;
   if (o.untargeted) return { ...t, lost: "unknown-shape" };
   const { lost: _lost, ...ok } = t;
-  // The settle wrote a nonce with the config, on the anchor the target names: it carries it, so a later id reuse is told apart.
+  // The settle wrote a nonce with the config on the anchor the target names; carrying it tells a later id reuse apart.
   return o.nonce ? { ...ok, nonce: o.nonce } : ok;
 }

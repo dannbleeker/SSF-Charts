@@ -1,28 +1,24 @@
 /**
  * What an in-place update that stopped part-way left on the slide, and getting it to one scene.
  *
- * An in-place update writes a chart's changed shapes in syncs of six and then its tags. A sync the host never answers may or may not
- * have run (live, 2026-12-23: 34 of 40 shapes written, one sync silent, and the segment heights afterwards were 52, 51, 60, 71.4 for
- * values 34, 40, 47, 56), so the chart is then neither scene, and "the update failed, so nothing was changed" is no longer a thing
- * anyone knows. Every path that said so for such a chart (the redraw's "untouched" note, Same scale's "unchanged") said it from the
- * failure alone. This module is what says it from the SHAPES.
+ * An in-place update writes a chart's changed shapes in syncs of six and then its tags. A sync the host never answers may or
+ * may not have run (measured live), so the chart can be neither scene, and "the update failed, so nothing changed" cannot be
+ * said from the failure alone. This module says it from the SHAPES.
  *
- * ── WHAT IT DOES ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- * It reads the nodes the write touched in a FRESH context (the one that stalled is not trusted) and compares each with BOTH scenes
- * (`half-write-attrs.ts`: box, fill, line colour, text, font, rotation, whatever the plan writes, not only heights). Then:
+ * It reads the nodes the write touched in a FRESH context (the one that stalled is not trusted) and compares each with BOTH
+ * scenes (`half-write-attrs.ts`). Then:
  *
  * - every node new: finish it (config tag, scene tag, alt text, origin tag), and the update is a success;
  * - every node old: the chart is untouched, PROVEN, and the tags are made the old ones if the write got as far as the tags;
- * - a mix: carry on to the new scene with the missing nodes in small syncs (three), and if that does not answer, write the OLD
+ * - a mix: carry on to the new scene with the missing nodes in small syncs, and if that does not answer, write the OLD
  *   scene back; a fresh read decides which one worked;
  * - nothing readable: say so, and write nothing (a host that does not answer reads will not answer writes either).
  *
- * A write that stalled may land LATE, after the read that said it had not. So the LAST read decides, and a verdict is only believed
- * when a second read, a moment later, agrees with it. Total waiting is bounded (`TOTAL_BUDGETS` host timeouts), two silences in a row
- * end it (a host that stopped answering is not asked again and again), and a Stop ends every wait and every write: after a Stop it
- * reads, and writes nothing.
+ * A stalled write may land LATE, after the read that said it had not. So the LAST read decides, and a verdict is believed only
+ * when a second read, a moment later, agrees. Waiting is bounded (`TOTAL_BUDGETS` host timeouts), two silences in a row end
+ * it, and a Stop ends every wait and write: after a Stop it reads, and writes nothing.
  *
- * Whatever this cannot prove stays "may not match its data", which the note says in so many words (`markMayNotMatch`).
+ * Whatever this cannot prove stays "may not match its data" (`markMayNotMatch`).
  */
 import type { Scene } from "../core/scene";
 import { sceneFingerprint } from "../core/scene-diff";
@@ -58,20 +54,20 @@ export interface ChartShapes {
   shapes: PowerPoint.Shape[];
 }
 
-/** Resolve the chart's shapes in the context it is given (a fresh one: the settle never trusts the context that stalled). */
+/** Resolve the chart's shapes in the context it is given (always a fresh one). */
 export type Reread = (context: PowerPoint.RequestContext) => Promise<ChartShapes | undefined>;
 
 /** What settling says of the chart. */
 export type Settled = { verdict: "new"; landed: EditTarget } | { verdict: "old" } | { verdict: "mixed" | "unreadable" };
 
 /**
- * How long, and how often. Mutable only so the tests can shrink the pause; held on `globalThis` for the reason `settleTiming` is.
- * `confirmMs` is the gap before the second read that must agree; `passes` bounds the reads.
+ * `confirmMs` is the gap before the second read that must agree; `passes` bounds the reads. Mutable only so the tests can
+ * shrink the pause; held on `globalThis` for the reason `settleTiming` is.
  */
 export const halfWriteTiming: { confirmMs: number; passes: number } = ((
   globalThis as Record<string, unknown>
 ).__ssfHalfWriteTiming ??= {
-  // No pause under vitest (the fake answers at once and a test that wants a late landing counts syncs, not milliseconds).
+  // No pause under vitest: tests count syncs, not milliseconds.
   confirmMs: globalThis.process?.env?.VITEST ? 0 : 1_500,
   passes: 6,
 }) as { confirmMs: number; passes: number };
@@ -94,7 +90,7 @@ interface Read {
 const attrsOf = (w: WriteStarted, scene: Scene, k: number): Attrs =>
   writtenAttrs(scene.nodes[w.plan.changed[k]], w.plan.parts[k], { dx: w.dx, dy: w.dy });
 
-/** The verdict of each node the write touched, from what its shape says. Pure over loaded shapes. */
+/** The verdict of each node the write touched, from its loaded shape. */
 function judgeNodes(w: WriteStarted, chart: ChartShapes): NodeVerdict[] {
   return w.plan.changed.map((n, k) => {
     const next = attrsOf(w, w.it.scene, k);
@@ -116,8 +112,8 @@ function tagState(w: WriteStarted, tag: PowerPoint.Tag | undefined): Read["tag"]
 const silent = (err: unknown): boolean => isTimeout(err);
 
 /**
- * Read the chart in a fresh context: the shapes the write touched (geometry and the tag in one sync, fill, line, text and font in a
- * second, because a host may refuse those loads and the geometry must not go with them). Undefined when the host would not say.
+ * Read the chart in a fresh context: geometry and the tag in one sync, fill, line, text and font in a second, because a
+ * host may refuse those loads and the geometry must not go with them. Undefined when the host would not say.
  */
 async function readChart(w: WriteStarted, reread: Reread, budgetMs: number): Promise<Read | undefined> {
   try {
@@ -154,7 +150,7 @@ async function readChart(w: WriteStarted, reread: Reread, budgetMs: number): Pro
           budgetMs,
         );
       } catch (err) {
-        // A host that refuses these loads has still answered the geometry; one that does not answer has answered nothing.
+        // A refusal still leaves the geometry answered; silence does not.
         if (silent(err)) throw err;
       }
       const nodes = judgeNodes(w, chart);
@@ -171,7 +167,7 @@ async function readChart(w: WriteStarted, reread: Reread, budgetMs: number): Pro
   }
 }
 
-/** Write `nodes` (positions in the plan) at the scene `to`, `REPAIR_WRITES_PER_SYNC` per sync, in a fresh context. Throws what fails. */
+/** Write the plan positions `positions` at the scene `to`, `REPAIR_WRITES_PER_SYNC` per sync, in a fresh context. Throws. */
 async function writeNodes(
   w: WriteStarted,
   reread: Reread,
@@ -198,7 +194,7 @@ async function writeNodes(
   });
 }
 
-/** Write the tags of the scene `to` (and, for the new one, the alt text), in a fresh context. Throws what fails. */
+/** Write the tags of the scene `to` (and, for the new one, the alt text), in a fresh context. Throws. */
 async function writeTags(w: WriteStarted, reread: Reread, to: "new" | "old", budgetMs: number): Promise<void> {
   const config = to === "new" ? w.it.opts?.tagData : w.was.config;
   const scene = to === "new" ? sceneFingerprint(w.it.scene) : w.was.scene;
@@ -214,7 +210,7 @@ async function writeTags(w: WriteStarted, reread: Reread, to: "new" | "old", bud
   });
 }
 
-/** The origin tag after a corner that moved, best effort: it is only what keeps a later edit from walking the chart. */
+/** The origin tag after a corner that moved; best effort, it only keeps a later edit from walking the chart. */
 async function writeOrigin(w: WriteStarted, reread: Reread, moved: EditTarget, budgetMs: number): Promise<void> {
   try {
     await ppRun(async (context) => {
@@ -230,13 +226,13 @@ async function writeOrigin(w: WriteStarted, reread: Reread, moved: EditTarget, b
 
 const wait = (ms: number): Promise<void> => untilStopped(pauseMs(ms), undefined);
 
-/** The plan positions whose node is not at the scene `at` (and could be anywhere): what a write to `at` has to fix. */
+/** The plan positions whose node is not at the scene `at`: what a write to `at` has to fix. */
 const notAt = (r: Read, at: "new" | "old"): number[] =>
   r.nodes.flatMap((v, k) => (v === at || v === "both" ? [] : [k]));
 
 /**
- * Say which scene the chart is at, repairing it when `repair` and nothing has asked to stop. `repair: false` is the read that
- * judges a failed redraw: it finishes or restores the TAGS of a chart whose shapes are whole, and writes no shape.
+ * Say which scene the chart is at, repairing it when `repair` and nothing has asked to stop. `repair: false` finishes or
+ * restores the TAGS of a chart whose shapes are whole, and writes no shape.
  */
 export async function settleHalfWrite(w: WriteStarted, reread: Reread, repair: boolean): Promise<Settled> {
   const started = Date.now();
@@ -264,7 +260,7 @@ export async function settleHalfWrite(w: WriteStarted, reread: Reread, repair: b
       nodes: count(r.nodes),
     });
     const stopped = isStopRequested();
-    // Healing starts from a chart that was never the stored scene, so "old" is not a state it can be in: it is mixed.
+    // Healing starts from a chart that was never the stored scene, so "old" is not possible: it is mixed.
     const verdict: ChartVerdict = w.healing && r.verdict === "old" ? "mixed" : r.verdict;
     if (verdict === "new" || verdict === "old") {
       const tagOk = r.tag === verdict;
@@ -276,7 +272,7 @@ export async function settleHalfWrite(w: WriteStarted, reread: Reread, repair: b
         continue;
       }
       agreed = undefined;
-      // The shapes are whole but the tag is not what they are: finishing it is one small sync. Not after a Stop.
+      // The shapes are whole but the tag is not: finish it, but not after a Stop.
       if (stopped || pass === halfWriteTiming.passes - 1) break;
       try {
         await writeTags(w, reread, verdict, budget());
@@ -291,7 +287,7 @@ export async function settleHalfWrite(w: WriteStarted, reread: Reread, repair: b
     if (!repair || stopped || pass === halfWriteTiming.passes - 1) break;
     const tried = await carryOn(w, reread, r, budget);
     quiet += tried.silences;
-    // Nothing went in, either way: a read of the same chart would say the same, and the host's answer to a write is not changing.
+    // Nothing went in, either way: another read of the same chart would say the same.
     if (!tried.wrote) break;
     await wait(halfWriteTiming.confirmMs);
   }
@@ -308,8 +304,8 @@ function count(nodes: NodeVerdict[]): Record<string, number> {
 }
 
 /**
- * Carry on to the new scene with the missing nodes; if the host does not answer that, write the old scene back (a chart that was
- * already half written has no old scene to go back to). Says how many silences it met (0, 1 or 2) and whether a write was answered.
+ * Carry on to the new scene with the missing nodes; if the host does not answer, write the old scene back (a healing chart
+ * has no old scene). Returns the silences met and whether a write was answered.
  */
 async function carryOn(
   w: WriteStarted,
@@ -336,7 +332,7 @@ async function carryOn(
   return { silences, wrote: false };
 }
 
-/** A verdict two reads agree on: the target the chart now has (for the new scene), after the origin tag a moved corner needs. */
+/** A verdict two reads agree on: for the new scene, the chart's target, after writing the origin tag a moved corner needs. */
 async function finished(
   w: WriteStarted,
   reread: Reread,

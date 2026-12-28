@@ -3,14 +3,8 @@ import { categoriesOf, seriesNamesOf } from "./sheet-model";
 import { state } from "./pane-state";
 
 /**
- * WHAT THE COLOUR PICKERS ARE FOR, KIND BY KIND.
- *
- * The panel listed one picker per datasheet row on every kind. A kind only honours a
- * series colour where a mark maps to a series (docs/MANUAL.md, "Not drawn by"), so
- * fourteen kinds listed pickers that coloured nothing, the violin listed its ten
- * sample rows (the first of which recoloured EVERY violin) and the box plot coloured
- * from one of its five summary rows. A picker is listed here only for something the
- * kind colours, and writes exactly that item's colour.
+ * WHAT THE COLOUR PICKERS ARE FOR, KIND BY KIND. A kind only honours a series colour where a mark maps to a series (docs/MANUAL.md,
+ * "Not drawn by"), so a picker is listed here only for something the kind colours, and writes exactly that item's colour.
  *
  *  - a series each: the column kinds, waterfall, Mekko, line, area, combo, radar
  *    (butterfly: its two sides; tile map: its one ramp, or each series of a glyph map)
@@ -61,10 +55,8 @@ function seriesRead(n: number): number {
 }
 
 /**
- * Where series `i` takes its palette colour from. A combo numbers its columns first
- * and then its lines (combo-base.ts: `cols.length + li`), whatever order the rows
- * are in, so a line that sits above a column in the sheet is not the palette's
- * colour at its row.
+ * Where series `i` takes its palette colour from. A combo numbers its columns first and then its lines, whatever order the rows are
+ * in, so a line that sits above a column in the sheet is not the palette's colour at its row.
  */
 function paletteSlot(i: number, n: number): number {
   if (state.kind !== "combo") return i;
@@ -152,8 +144,8 @@ function categoryItems(kind: "boxplot" | "violin"): ColourItem[] {
 }
 
 /**
- * A one-series radial-bars radar: the bars are coloured by CATEGORY (radar.ts `multi`), from the
- * series' `colors` cell or the palette at the category's position, and never from its one `color`.
+ * A one-series radial-bars radar: the bars are coloured by CATEGORY, from the series' `colors` cell or the palette at the category's
+ * position, and never from its one `color`.
  */
 function barCategoryItems(): ColourItem[] {
   return categoriesOf(state.sheet).map((category, c, all) => ({

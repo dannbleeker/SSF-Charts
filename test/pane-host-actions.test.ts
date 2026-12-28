@@ -573,7 +573,7 @@ vi.mock("../src/render/powerpoint", () => {
     // The pane warms the custom-XML surface before reading it — a call whose
     // failure is the point. Absent from this mock, app.ts throws at boot and every
     // test in this file dies, which is how 110 of them went red at once.
-    // Found by `pane-mock-covers-the-renderer` on its first run: app.ts:2864 calls
+    // Found by `pane-mock-covers-the-renderer` on its first run: app.ts calls
     // this and the mock had no such key, so any pane test reaching that line would
     // have taken all 110 down with it. A landmine, not yet a crater.
     enrichSnapshots: vi.fn(async () => {}),
@@ -3252,7 +3252,7 @@ describe("demo-insert one-shot deck insert", () => {
      * THE BUTTON IS NOT PART OF THAT, and the first version of this test said it
      * was. Enabling `demo-log` early looked like belt-and-braces and was a
      * regression: that button becoming enabled is the DRIVER's "round finished"
-     * signal (`scripts/round.mjs:2002`), so enabling it before the tail made the
+     * signal (`scripts/round.mjs`), so enabling it before the tail made the
      * driver download a round that was still running — verdicts complete, `deck`
      * absent, trace snapshotted pre-scan. Rounds 313 and 318 are that race, and
      * I misread 313 as proof the new timeout had fired.

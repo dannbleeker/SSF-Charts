@@ -702,6 +702,28 @@ describe("a size typed while an Update ran survives the size the slide kept", ()
     slow.open();
     await idle("the Update to finish");
     expect(w.value, "the slide's kept size replaced a width typed while the Update ran").toBe("700");
+    expect(($("chart-h") as HTMLInputElement).value, "the height nobody typed was not taken over").toBe("338");
+  });
+
+  it("leaves a width typed half-way as it is, and shows the size when it is done with", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    hold.updateAnswer = () => ({ ...hold.updates[0].target, size: { width: 520, height: 338 } });
+    $("insert").click();
+    await until("the Update to reach the renderer", () => hold.updates.length === 1);
+    const w = $("chart-w") as HTMLInputElement;
+    w.value = "6";
+    w.dispatchEvent(new Event("input", { bubbles: true }));
+    hold.updateGate = null;
+    slow.open();
+    await idle("the Update to finish");
+    expect(w.value, "the kept width was written under the cursor").toBe("6");
+    w.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(w.value).toBe("520");
   });
 
   it("still takes the kept size when nothing was typed", async () => {
@@ -757,6 +779,7 @@ describe("a size the pane holds and has not pushed survives Same Scale's kept si
     await idle("Same Scale to finish");
     expect(noteText()).toMatch(/Same scale applied to 2 charts/);
     expect(w.value, "Same Scale replaced a width the pane had not pushed yet").toBe("700");
+    expect(($("chart-h") as HTMLInputElement).value, "the height nobody typed was not taken over").toBe("338");
   });
 
   it("still takes the kept size when the pane held the slide's size", async () => {
@@ -812,7 +835,7 @@ describe("Same Scale ending while the person types elsewhere in the pane", () =>
    * kept size"); the scale is held to the same rule, against the scale the slide
    * had before the rescale.
    */
-  it("leaves a scale typed into its box while Same Scale ran as it was typed", async () => {
+  it.each(["7", "7."])("leaves %s typed into a scale box while Same Scale ran as it was typed", async (typed) => {
     const deck = await deckWith(
       [
         { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
@@ -826,11 +849,11 @@ describe("Same Scale ending while the person types elsewhere in the pane", () =>
     const scaleMax = document.querySelector<HTMLInputElement>('input[data-number-key="scaleMax"]')!;
     $("same-scale").click();
     scaleMax.focus();
-    scaleMax.value = "7";
+    scaleMax.value = typed;
     scaleMax.dispatchEvent(new Event("input", { bubbles: true }));
     await idle("Same Scale to finish");
     expect(noteText()).toMatch(/Same scale applied to 2 charts/);
-    expect(scaleMax.value, "Same Scale wrote over a scale being typed").toBe("7");
+    expect(scaleMax.value, "Same Scale wrote over a scale being typed").toBe(typed);
   });
 
   it("keeps a scale typed before Same Scale, which the slide has not seen", async () => {

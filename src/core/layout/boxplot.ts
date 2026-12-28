@@ -22,7 +22,7 @@ import {
 import { horizontalChrome, legendRow, type LayoutResult } from "./column";
 import { checkNodeBudget } from "../node-budget";
 
-/** The five-number-summary datasheet rows (think-cell's own boxplot recipe). */
+/** The five-number-summary datasheet rows. */
 const SUMMARY_ROWS: [keyof FiveNum, RegExp][] = [
   ["min", /^min$/i],
   ["q1", /^q1$/i],
@@ -34,41 +34,23 @@ const MEAN_ROW = /^mean$/i;
 const OUTLIER_ROW = /^outliers?\b/i;
 
 /**
- * The ink of the mean marker `×`, as a multiple of the size it is drawn at.
- *
- * Read off the node `layoutBoxplot` draws it in — a `valign: middle` glyph in a
- * box `fs * 1.4` tall centred on the mean — by the rule the frame gate measures
- * ink with: the ink runs from 0.44 above the mean's position to 0.57 below it
- * (the 0.57 the median number's own fit below already uses), and is as wide as
- * the glyph is.
+ * The ink of the mean marker `×` as a multiple of the size it is drawn at: from 0.44 above the mean's position to 0.57
+ * below it, and as wide as the glyph.
  */
 const MEAN_INK_W = textWidth("×", 1, true);
 const MEAN_INK_UP = 0.44;
 const MEAN_INK_DOWN = 0.57;
 
 /**
- * The mean marker for the mean at `at`, or null when the plot has no room for one
- * that can be read.
+ * The mean marker for the mean at `at`, or null when the plot has no room for one that can be read.
  *
- * A mark is drawn AROUND its position, and this one sits at the one place on the
- * chart a layout cannot move it from: the mean's value. So it gives up size
- * instead, the answer `markInFrame` gives a line's markers, and is dropped below
- * `MIN_LABEL_FS` — the box and its whiskers still say where the data is. It was
- * drawn at the chart font whatever the plot could hold, and over raw
- * observations that put it through four neighbours at once (53 overlapping
- * pairs in the overlap sweep): the next category's `×`, the title, the category
- * names under the plot, and the value-axis ticks under a sideways one.
- *
- * Four bounds, each by `bandFontSize` so a marker that already fits keeps the
- * chart font to the last bit, and its box scales by a RATIO that is exactly 1
- * then (the median number's rule: a ratio keeps every ordinary chart's geometry
- * identical, where re-deriving the box from the new size moves it by a rounding):
- *   - the PLOT, every side of it: the glyph is centred on the mean, so its ink must
- *     stay inside the rectangle the data is drawn in, below the title's ink — the
- *     band a squeezed plot is grown up into.
- *   - the NEIGHBOUR along the category axis: `pitch` is the distance to the next
- *     mean marker, the slot (or a group's sub-slot), and what the glyph needs of
- *     it is its width upright and its height sideways. Two markers abut at worst.
+ * The marker sits at the one place a layout cannot move it from, the mean's value, so it gives up size instead (as
+ * `markInFrame` does for a line's markers) and is dropped below `MIN_LABEL_FS`: the box and whiskers still say where
+ * the data is. Each bound goes through `bandFontSize`, and the box scales by a RATIO that is exactly 1 when the marker
+ * fits, so an ordinary chart's geometry does not move by a rounding.
+ *   - the PLOT on every side: the glyph's ink stays inside the rectangle the data is drawn in, below the title's ink.
+ *   - the NEIGHBOUR along the category axis: `pitch` is the distance to the next mean marker (the slot, or a group's
+ *     sub-slot); the glyph needs its width upright and its height sideways.
  */
 function meanMark(
   cfg: ChartConfig,
@@ -135,11 +117,8 @@ function indexBoxplotRows(allSeries: ChartConfig["data"]["series"]) {
   // Grouped boxplots: "Min | 2024"-style suffixes split rows into groups.
   const baseName = (name: string) => name.split("|")[0].trim();
   const groupOf = (name: string) => (name.includes("|") ? name.split("|").slice(1).join("|").trim() : "");
-  //
-  // The rows are indexed ONCE: each row's group and base name are parsed a single time and
-  // the rows filed by group. The lookups below used to filter EVERY row by its group for
-  // every group and category - groups x categories x rows, 256 x 4096 x 256 at the caps
-  // for a boxplot whose rows are all named "Min|g<n>" (about 80 s, run twice).
+  // The rows are indexed ONCE, each row's group and base name parsed a single time, so the lookups below do not scan
+  // every row per group and category.
   type Series = (typeof allSeries)[number];
   type Row = { srs: Series; base: string };
   const groupNames: string[] = [];
@@ -189,10 +168,8 @@ export function boxplotRowsAreObservations(series: ChartConfig["data"]["series"]
 }
 
 /**
- * Every box the chart draws, in group-major order, plus the flat list of values
- * they span. The layout scales to these, and boxplotExtent reports them, so the
- * two can't drift apart — the mean±SD variant's whiskers reach beyond the raw
- * samples, and an extent taken from the samples alone understates it.
+ * Every box the chart draws, in group-major order, plus the flat list of values they span. The layout scales to these
+ * and `boxplotExtent` reports them, so the two cannot drift apart: the mean±SD whiskers reach beyond the raw samples.
  */
 export function boxplotBoxes(cfg: ChartConfig): {
   groupNames: string[];
@@ -205,20 +182,10 @@ export function boxplotBoxes(cfg: ChartConfig): {
   const { data } = cfg;
   const opts = cfg.boxplot ?? {};
   const { groupNames, groupRows, find, outlierRows } = indexBoxplotRows(data.series);
-  // A group is a five-number SUMMARY only when it carries all five rows. It was
-  // "any one row is named like one, and then the whole CHART is", and in raw-
-  // sample mode a row's name is whatever the observation is called: Anna, Ben,
-  // Max, Zoe, Ola switched the chart to summary mode, `boxFor` then wanted
-  // Min/Q1/Median/Q3/Max, found only the one, and drew no box in any category —
-  // axes and nothing else, with no message. Quarterly samples named Q1..Q4 hit
-  // the same switch with two of the five names. Asking for the full set is the
-  // one question a real summary always answers yes to and a stray name never
-  // does. The price is a half-typed summary (Median misspelt): its rows are now
-  // read as observations instead of drawing nothing.
-  //
-  // PER GROUP, because the rows of "| 2024" and "| 2025" are separate sheets that
-  // share a chart: one summary group used to flip every raw-sample group beside
-  // it to precomputed mode, where none of its rows could satisfy `find`.
+  // A group is a five-number SUMMARY only when it carries all five rows: in raw-sample mode a row is named after
+  // whatever the observation is called (Anna, Ben, Max, or Q1..Q4), and one stray match must not switch the chart to
+  // summary mode. A half-typed summary (Median misspelt) is read as observations. Decided PER GROUP, because the rows of
+  // "| 2024" and "| 2025" are separate sheets that share a chart.
   const summaryGroups = new Set(groupNames.filter((g) => SUMMARY_ROWS.every(([, re]) => find(g, re))));
 
   const boxFor = (g: string, c: number): Box | null => {
@@ -288,32 +255,20 @@ export function boxplotBoxes(cfg: ChartConfig): {
   const all = grouped
     .flat()
     .flatMap((b) => (b ? [b.min, b.max, ...b.outliers, ...(b.mean != null ? [b.mean] : [])] : []));
-  // The jitter overlay plots every raw observation. Normally the box already
-  // spans them, but the mean±SD variant's whiskers stop at mean ± 2·SD and it
-  // reports no outliers, so a sample past 2·SD has nothing covering it. The
-  // scale needs those dots; the number format does not (it describes the
-  // summary, and the samples it is derived from can only add noise).
+  // The jitter overlay plots every raw observation. The box normally spans them, but the mean±SD whiskers stop at
+  // mean ± 2·SD and report no outliers, so the scale needs the dots; the number format does not.
   const drawn = opts.jitter ? [...all, ...grouped.flat().flatMap((b) => b?.samples ?? [])] : all;
   const groupColors = groupNames.map((g) => groupRows(g).find((s) => s.color)?.color);
   return { groupNames, grouped, all, drawn, groupColors };
 }
 
 /**
- * The one value scale every box is drawn against, as a function of the frame.
+ * The one value scale every box is drawn against, as a function of the frame, because `computeFrame` sizes the
+ * value-axis column from the ticks the scale prints. The domain follows the data (no forced zero), as violin and
+ * candlestick do; `cfg.scale` overrides.
  *
- * A function of the frame because the frame needs it: `computeFrame` sizes the
- * value-axis column from the ticks the scale prints (see the column chart's
- * `scaleOf`). Data-driven domain (no forced zero): a boxplot of scores 40–95 must
- * not be squashed against 0 — matches violin/candlestick. `cfg.scale` still
- * overrides.
- *
- * `computeFrame` asks it of the frame BEFORE a grouped chart's legend takes its
- * rows off the top, so it measures a plot as tall as the final one or taller. The
- * ticks are the same on both (they follow the data and `cfg.scale`, not the
- * frame), and the labels are drawn no larger on the shorter plot, since the
- * spacing they are fitted to only shrinks. So the column errs WIDE: it may pay for
- * a size that a crowded, banded plot then shrinks the axis away from, and never
- * for less than the axis prints.
+ * `computeFrame` asks it BEFORE a grouped chart's legend takes its rows off the top, so it measures a plot as tall as
+ * the final one or taller. The ticks are the same, so the column errs wide and is never narrower than the axis prints.
  */
 function boxplotScaleOf(cfg: ChartConfig, drawn: readonly number[]): (frame: Frame) => ValueScale {
   const lo = drawn.length ? minOf(drawn) : 0;
@@ -362,11 +317,9 @@ interface BoxSlot {
 }
 
 /**
- * The frame (and the value scale it carries) the boxes are drawn in. Grouped
- * boxplots draw a wrapping group legend at the top; the frame only budgets its
- * usual single-row headroom, so one extra row per wrapped row is reserved and the
- * plot pushed down. A one-row legend reserves nothing extra, keeping existing
- * decks byte-identical.
+ * The frame (and the value scale it carries) the boxes are drawn in. A grouped boxplot draws a wrapping group legend
+ * at the top; the frame budgets only one row of headroom, so one extra row per wrapped row is reserved and the plot
+ * pushed down.
  */
 function boxplotPlane(
   cfg: ChartConfig,
@@ -377,22 +330,20 @@ function boxplotPlane(
 ): BoxPlane & { scale: ValueScale } {
   const fs = style.fontSize;
   const H = !!cfg.horizontal;
-  // One shared value scale across every box — that is the point of putting
-  // them in one chart.
+  // One shared value scale across every box.
   const scaleOf = boxplotScaleOf(cfg, drawn);
   let frame = H
     ? computeFrameHorizontal(cfg, style, { ...decor, seriesLabels: false, totals: false })
     : computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf).frame;
   if (groupNames.length > 1 && decor.seriesLabels) {
-    const extraRows = legendRowCount(groupNames, fs, sidewaysLegendX(cfg, style, frame.x), cfg.width - 4) - 1;
-    if (extraRows > 0) {
-      const band = extraRows * fs * 1.6;
-      frame = { ...frame, y: frame.y + band, h: frame.h - band };
-    }
+    const rows = legendRowCount(groupNames, fs, sidewaysLegendX(cfg, style, frame.x), cfg.width - 4);
+    // The legend ends over the topmost gridline and its number, except on a chart too low to give it a row.
+    const clear = titleHeight(cfg, style) + rows * fs * 1.6 + (H ? 0 : fs * 0.5) - frame.y;
+    const band = Math.max((rows - 1) * fs * 1.6, frame.h - clear > fs * 6 ? clear : 0);
+    if (band > 0) frame = { ...frame, y: frame.y + band, h: frame.h - band };
   }
   const scale = scaleOf(frame);
-  // Value coordinate along the value axis (x when horizontal, y otherwise).
-  // Clamped like `scale.toY` is — see the note on the same map in column.ts.
+  // Value coordinate along the value axis (x when horizontal, y otherwise), clamped like `scale.toY`.
   const qOf = H
     ? (v: number) =>
         frame.x + Math.max(0, Math.min(frame.w, ((v - scale.min) / (scale.max - scale.min || 1)) * frame.w))
@@ -535,13 +486,9 @@ function observationNodes(
 }
 
 /**
- * The median's number, or null when it cannot be placed legibly.
- *
- * Upright the number sits ABOVE the median line, and a box whose median
- * is near the top of the plot has nothing above it but the edge of the
- * chart — 10pt over the top of a 300x60 frame at 24pt. Fitted to the
- * band the median leaves and dropped when that band cannot carry a
- * readable number, which is what `gBoxW` already does sideways.
+ * The median's number, or null when it cannot be placed legibly. Upright it sits ABOVE the median line, so it is
+ * fitted to the band the median leaves under the title and the mean marker, and dropped when that band cannot carry a
+ * readable number.
  */
 function medianLabelNode(
   cfg: ChartConfig,
@@ -559,32 +506,9 @@ function medianLabelNode(
   const qMed = qOf(b.median);
   const label = formatNumber(b.median, fmt);
   /**
-   * AND THE MEAN MARKER IS IN THAT BAND TOO, when the mean sits above the
-   * median.
-   *
-   * The label was fitted against the title alone, and the shipped
-   * showcase is what caught it: `Boxplot from raw samples` draws both
-   * marks, and three of its boxes put the `×` exactly where the median's
-   * number goes. The two are pushed by the same loop a few lines apart and
-   * neither knew about the other.
-   *
-   * Its INK bottom, not its box. The `×` is a `valign: middle` glyph in a
-   * `fs * 1.4` box, so its ink runs to `y + fs * 0.57`; measuring the box
-   * would drop labels that clear the mark perfectly well. That is the
-   * distinction the gauge total and the gantt nudge each got wrong once.
-   *
-   * Only when the mean is ABOVE the median. Below it the marker is inside
-   * the box and nowhere near this label, and taking the max with it would
-   * collapse the band and drop a number for no reason.
-   *
-   * A MUTANT SURVIVES HERE AND IT IS NOT EQUIVALENT — the gates simply
-   * cannot see what it costs. Removing this line leaves every overlap
-   * count identical, because the drop below catches the same cases. What
-   * changes is how many labels SURVIVE: 19 median numbers in the shipped
-   * deck with it, 17 without. This shrinks a label that the drop would
-   * delete, which is the whole difference between fitting and refusing,
-   * and no overlap gate can measure it. Counted by hand rather than left
-   * to a mutation run's verdict.
+   * The mean marker is in that band too, when the mean sits above the median. Measured by its INK bottom
+   * (`y + fs * 0.57` of the `valign: middle` glyph), not its box, which would drop labels that clear the mark. Below
+   * the median the marker is inside the box and nowhere near this label.
    */
   // A marker that was not drawn (see `meanMark`) is nothing to clear.
   const meanY = b.mean != null && meanFs > 0 ? qOf(b.mean) : null;
@@ -597,19 +521,9 @@ function medianLabelNode(
       aboveMarkFontSize(fs * 0.9, qMed, titleInkBottom(cfg, style), 1.3);
   const medScale = medFs / (fs * 0.9);
   /**
-   * AND THE FIT IS TESTED ON THE PLACED LABEL, not on the band.
-   *
-   * Shrinking to the band clears the marker where the two are far enough
-   * apart, and cannot where they are not: the label usually stands just
-   * above the median line and the `×` sits at the mean, so a mean within
-   * a line-height of the median leaves nowhere to be. Two of the
-   * showcase's three collisions went to the shrink and the third did not.
-   *
-   * So where neither place nearer the line nor the one under it clears the
-   * mark, the median NUMBER goes: the median LINE is still drawn, and the `×` is the only thing that
-   * says where the mean is. This is remedy three from the pattern this
-   * repo keeps meeting: where a fit and a placement disagree, test the fit
-   * on the placed position.
+   * The fit is tested on the PLACED label, not on the band: shrinking to the band cannot clear a mean within a
+   * line-height of the median. Where neither place near the line nor the one under it clears the mark, the median
+   * NUMBER goes; the median line is still drawn and the `×` says where the mean is.
    */
   const usual = qMed - fs * 1.5 * medScale;
   const boxInk = fs * 1.3 * medScale - medFs * 0.25;
@@ -651,12 +565,7 @@ function medianLabelNode(
     : {
         kind: "text",
         x: p - gBoxW / 2,
-        // As a RATIO of the unshrunk size — exactly 1 where nothing
-        // needed shrinking, so the box and the font move together and
-        // the geometry is byte-identical on every chart that already
-        // fits. Written as `medFs * 1.667` first, and that rounding
-        // moved the boxplot's snapshot by a hundredth of a point on a
-        // chart nothing was wrong with.
+        // As a RATIO of the unshrunk size, exactly 1 where nothing shrank, so the box and font move together.
         y: medY,
         w: gBoxW,
         h: fs * 1.3 * medScale,
@@ -812,20 +721,13 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
       categoryWidth: data.categories.map(() => boxW),
       columnTop,
       columnValue: boxes.map((b) => b?.median ?? 0),
-      // No box is no median: a category with a blank summary row, or fewer than
-      // two raw observations, draws nothing and `columnValue` answers 0 for it.
-      // Averaged in or pointed at, that 0 printed "Ø 4.0" for medians of 4, 7, -, 5
-      // (the mean of what was measured is 5.3) and "-100%" on an arrow to the
-      // empty box. Asked of the same group `columnValue` reads.
+      // No box is no median: a category with a blank summary row, or fewer than two raw observations, draws nothing
+      // and `columnValue` answers 0 for it, so a mean or an arrow must skip it.
       columnHasData: boxes.map((b) => b != null),
       baselineY: H ? frame.x : frame.y + frame.h,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },
       valueToY: H ? undefined : qOf,
-      // Publish the sideways map too, for the reason the column and waterfall
-      // layouts publish theirs: `bandNodes` reads whichever axis carries the
-      // value, and with only the vertical one here a rotated boxplot dropped
-      // every `decorations.bands` zone in silence — the band was computed,
-      // found no map, and returned nothing.
+      // Published for a rotated boxplot too: `bandNodes` reads whichever axis carries the value.
       valueToX: H ? qOf : undefined,
     },
   };
@@ -833,9 +735,8 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
 
 /** Value extent for Same Scale, including whisker ends and outliers. */
 export function boxplotExtent(cfg: ChartConfig): { min: number; max: number } | null {
-  // Report the boxes, not the raw rows: mean±SD whiskers sit at mean ± 2·SD,
-  // outside the samples, and "Same scale" turns this extent into a hard scale
-  // override — understating it pushed those whiskers off the plot.
+  // The boxes, not the raw rows: mean±SD whiskers sit outside the samples, and "Same scale" turns this extent into a
+  // hard scale override.
   const { drawn } = boxplotBoxes(cfg);
   return drawn.length ? { min: minOf(drawn), max: maxOf(drawn) } : null;
 }

@@ -5,7 +5,7 @@ import { overlaps, tightBox, type Box } from "./collide";
 import { contrastRatio, flatOver, inkOnCanvas } from "./color";
 import { BoxHash, gridCellRobust } from "./grid";
 
-/** The least contrast a word needs with what is behind it, the one `inkOnCanvas` asks. */
+/** The least contrast a word needs with what is behind it; the bar `inkOnCanvas` uses. */
 const READS = 2;
 
 /** Reads on a pale ground and on a dark one: the ink of what lies half on each. */
@@ -20,10 +20,7 @@ const spotsIn = (b: Box): Box[] =>
 /** Half a line's stroke, and never less than half a spot. */
 const halfStroke = (l: LineNode) => Math.max(0.5, (l.strokeWidth ?? 1) / 2);
 
-/**
- * The same along both sides of a line, close enough that one of them falls between two bars it passes. Both sides, since one
- * on the very edge of a band lies half on it.
- */
+/** Spots along both sides of a line, close enough that one falls between two bars it passes; a spot on a band's edge lies half on it. */
 const spotsAlong = (l: LineNode): Box[] => {
   const [dx, dy] = [l.x2 - l.x1, l.y2 - l.y1];
   const off = halfStroke(l) / (Math.hypot(dx, dy) || 1);
@@ -55,10 +52,9 @@ function inked(n: SceneNode): { box: Box; spots: () => Box[]; color: string; set
 }
 
 /**
- * The text, the value lines, the arrows and the target marks over a band or a quadrant, and the captions in the style's `negative` red, in an
- * ink that reads there. Each was drawn in a colour picked for the slide: white point names on a dark slide were lost on a pale
- * band, and the red "R² = ..." on a grey one. What stands on a bar or another mark keeps the ink that was picked for the mark, and
- * so does everything that reads. A word half on a band takes an ink that reads on both halves.
+ * Re-inks the text, value lines, arrows, target marks and `negative`-red captions over a band or quadrant so they read there.
+ * What stands on a bar or another mark keeps its ink, and so does anything that already reads; a word half on a band gets an
+ * ink that reads on both halves.
  */
 export function inkOverZones(nodes: readonly SceneNode[], style: ChartStyle): void {
   const zones = nodes.flatMap((n, at) =>

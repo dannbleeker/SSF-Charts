@@ -24,7 +24,7 @@
  * The config also named both things that blocked automating it, and both were
  * real: `test/triage.test.ts` cannot run in Stryker's sandbox because it reads
  * repo files by a cwd-relative path, and `triage.mjs` was 6,655 lines, so
- * adding it whole risked the never-finishing run that `ignoreStatic` describes.
+ * adding it whole risked a run that never finished.
  * Splitting the pure half off answers both at once. The pools are now mutated
  * and their tests live in `test/round-pools.test.ts`, which is NOT excluded.
  *
@@ -594,7 +594,7 @@ export function poolScenarioFriction(logs) {
    *
    * `KEYS` was a literal naming four counters. The friction object carries
    * EIGHT — `errors`, `idRefusals`, `generalExceptions`, `emptyReReads`,
-   * `reReadsRepaired`, `shortReReads`, `unmatchedReReads`, `settledByBinding` —
+   * `reReadsRepaired`, `shortReReads`, `unmatchedReReads` and one since removed —
    * enumerated over all 4,285 friction records in the archive. Four never
    * reached a reader anywhere, and one of them is not idle: `reReadsRepaired` is
    * non-zero in 331 of those records. A hardcoded list goes stale silently,
@@ -686,7 +686,7 @@ export function poolTagFaults(logs) {
   //     `tagging failed` line that echoes it (counted in its own column below) —
   //     and all 78 archived rounds with a hit carry both, so `cfg-tag-5010` was
   //     exactly twice the number of failures. The journal's 3/8/8 for rounds
-  //     065-067 and BACKLOG's 8 for 069 are the true counts; this printed 6/16/16
+  //     065-067 and 8 for 069 are the true counts; this printed 6/16/16
   //     and 16, and put "scored 0 and 8 for cfg-tag-5010" in the headline noise
   //     floor for a build whose worst round had four failures and no 5010 at all.
   //   - ANY CODE. `at=` names the step, not the error: 148 of the 458 config-tag

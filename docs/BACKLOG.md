@@ -171,7 +171,7 @@ shape already there makes the next batch slower. The pane offers the chart a sli
 **45. English built outside the catalogue.** `scanGap` in `src/render/deck-scan.ts`, and the error texts of `src/render`, reach a pane note as
 finished English. It matters only when the pane gets a second language, and is best done then, all at once.
 
-**48. Combos in Same scale.** Combo, Pareto, radar, violin and candlestick charts, and tables of sparklines, take no part: the run sets the axis of the kinds whose range it can
+**48. Combos in Same scale.** Combo, Pareto, bump, radar, violin and candlestick charts, and tables of sparklines, take no part: the run sets the axis of the kinds whose range it can
 work out from the columns alone, and says how many it left. Recommended, if someone asks for it: combos whose lines share the columns' axis first.
 
 ### The live harness

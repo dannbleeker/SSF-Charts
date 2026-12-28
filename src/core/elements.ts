@@ -3,9 +3,22 @@
  * and a simple table — all as scenes for the same renderers as charts.
  */
 import type { Scene, SceneNode } from "./scene";
-import { contrastInk, ellipsize, finiteNodes, textWidth } from "./scene";
-import { DEFAULT_STYLE, PALETTE } from "./style";
+import {
+  contrastInk,
+  ellipsize,
+  extraLinesHeight,
+  finiteNodes,
+  lineCount,
+  maxLineCount,
+  MIN_LABEL_FS,
+  textWidth,
+} from "./scene";
+import { contrastRatio, layoutBackground, lerpColor } from "./color";
+import { DEFAULT_STYLE, PALETTE, resolveStyle } from "./style";
+import type { ChartStyle } from "./types";
 import { maxOf, pushAll } from "./agg";
+import { authoredStyle } from "./authored-style";
+import { labelText, oneLine } from "./authored-text";
 
 const S = DEFAULT_STYLE;
 
@@ -13,32 +26,21 @@ const S = DEFAULT_STYLE;
 const MIN_TABLE_FS = 6;
 
 /**
- * Shorten `text` with an ellipsis until it fits `maxW`. Neither PowerPoint
- * renderer wraps or clips a text box (wrap/wordWrap are off), so a label wider
- * than its shape is drawn straight over its neighbours — the last resort once
- * shrinking the font has hit its floor. Shared with the agenda slide.
+ * Shortens `text` with an ellipsis until it fits `maxW`. Neither PowerPoint renderer wraps or clips a text box, so a label
+ * wider than its shape is drawn over its neighbours: this is the last resort once the font is at its floor.
  */
 export function clipToWidth(text: string, fs: number, maxW: number, bold = false): string {
-  // Coerced for the reason `textWidth` gives just below it: the type says
-  // `string` and the value came out of a file someone pasted. A NUMBER made
-  // this quietly stop clipping — `(2024).length` is `undefined`, `undefined > 0`
-  // is false, so the walk never ran and the function returned its input with an
-  // ellipsis STUCK ON THE END, wider than what it was asked to fit. A KPI tile's
-  // value and a table cell are both routinely numeric.
+  // Coerced: the value may be a number (a KPI value, a year in a table cell), and `(2024).length` is undefined, so the walk
+  // would never run.
   const t = String(text ?? "");
   if (textWidth(t, fs, bold) <= maxW) return t;
-  // Through the SHARED walk — see `ellipsize` in scene.ts. This was its own
-  // copy of the same loop, and the two drifted the moment one of them learned
-  // not to cut a surrogate pair in half.
+  // The shared walk (`ellipsize` in scene.ts), which does not cut a surrogate pair in half.
   return ellipsize(t, fs, bold, maxW);
 }
 
 /**
- * An arrowhead node's (x, y) is its TIP, and its body extends 1.8*size back
- * along `angle` (see the parity contract in scene.ts). Passing the text's
- * centre line therefore hangs the whole triangle to one side of it — an [up]
- * row and a [down] row end up 1.8*size apart. Convert the glyph's intended
- * visual centre into the tip the node wants.
+ * An arrowhead node's (x, y) is its TIP, and its body extends 1.8*size back along `angle`. This turns the glyph's intended
+ * visual centre into that tip.
  */
 function arrowheadTip(cx: number, cy: number, angle: number, size: number): { x: number; y: number } {
   const rad = (angle * Math.PI) / 180;
@@ -47,7 +49,7 @@ function arrowheadTip(cx: number, cy: number, angle: number, size: number): { x:
 
 /** Harvey ball: fraction filled clockwise from 12 o'clock (0..1). */
 export function buildHarveyBall(fraction: number, size = 24): Scene {
-  const f = Math.max(0, Math.min(1, fraction));
+  const f = Math.max(0, Math.min(1, fraction || 0));
   const r = size / 2 - 1.5;
   const cx = size / 2;
   const cy = size / 2;
@@ -69,12 +71,7 @@ export function buildHarveyBall(fraction: number, size = 24): Scene {
       name: "harvey-fill",
     });
   }
-  // A TEXT ALTERNATIVE, because `sceneToSvg` marks every scene `role="img"`.
-  // Its own comment says why that matters: "role=img with no name is exactly
-  // what axe-core's role-img-alt reports as a 1.1.1 failure". `buildChart` sets
-  // `desc` on every chart and `test/a11y-svg.test.ts` pins it — the element
-  // builders were simply never given the same treatment, so the four Elements
-  // previews shipped unnamed. Measured against the live pane 2026-09-10.
+  // A text alternative: `sceneToSvg` marks every scene `role="img"`, and an unnamed one fails axe-core's role-img-alt.
   return { width: size, height: size, desc: `Harvey ball, ${Math.round(f * 100)}% filled.`, nodes: finiteNodes(nodes) };
 }
 
@@ -84,23 +81,10 @@ export type CheckState = "yes" | "no" | "partial";
 export function buildCheckbox(state: CheckState, size = 20): Scene {
   const colors: Record<CheckState, string> = { yes: "#0ca30c", no: "#d03b3b", partial: "#898781" };
   const glyph: Record<CheckState, string> = { yes: "✓", no: "✗", partial: "–" };
-  // A state that is not a state must not reach `Object.prototype`.
-  //
-  // `CheckState` is a union in the types and this function is exported from
-  // `src/index.ts`, so the argument is whatever a caller passed —
-  // `buildCheckbox("__proto__")` put Object.prototype into BOTH the glyph and
-  // the stroke, and `"constructor"` put a FUNCTION there; both reached the
-  // markup. This is the seventh table in this repo to need the same guard, and
-  // CLAUDE.md's list of the first six did not have this file on it.
-  //
-  // Falls back to `partial`, the neutral mark, rather than throwing: an element
-  // builder that refuses is worse for a caller than one that draws the
-  // undecided glyph.
+  // A state that is not a state must not reach `Object.prototype` (`"__proto__"`, `"constructor"`); it falls back to the
+  // neutral `partial` mark rather than throwing.
   const known: CheckState = Object.prototype.hasOwnProperty.call(glyph, state) ? state : "partial";
-  // See `buildHarveyBall` for why every element scene carries a `desc`. Named
-  // from the RESOLVED state, not the argument: a caller passing nonsense gets
-  // the neutral glyph above, and the text alternative has to agree with what
-  // was actually drawn rather than with what was asked for.
+  // Named from the resolved state, so the text alternative matches what was drawn.
   const said: Record<CheckState, string> = { yes: "yes", no: "no", partial: "partial" };
   return {
     width: size,
@@ -137,34 +121,41 @@ export function buildCheckbox(state: CheckState, size = 20): Scene {
 }
 
 /**
- * The most steps a process flow holds, so that a year in months fits. In the pane's 480 pt row, 12 chevrons leave each label about
- * 32 pt (short words read), 20 leave 17 pt (nothing reads) and 200 leave a negative width. Steps past the cap are not drawn.
+ * The most steps a process flow holds, so a year in months fits: in the pane's 480 pt row 12 chevrons leave each label about
+ * 32 pt. Steps past the cap are not drawn.
  */
 export const PROCESS_FLOW_MAX_STEPS = 12;
 
-/** Process flow: a row of chevrons with the active step highlighted. */
-export function buildProcessFlow(steps: string[], highlight = -1, width = 480, height = 40): Scene {
-  // A `string[]` in the types is not an array in the object someone passed.
-  // These builders are public API (`src/index.ts` exports all five), so a
-  // caller with no steps, or with a config field that came back undefined, gets
-  // an empty flow rather than "Cannot read properties of undefined (reading
-  // 'length')" out of a render. Same rule the config boundary already follows.
-  const list: string[] = Array.isArray(steps) ? steps.slice(0, PROCESS_FLOW_MAX_STEPS).map((s) => String(s ?? "")) : [];
+/** Process flow: a row of chevrons with the active step highlighted. `background` is the slide's colour where it is known. */
+export function buildProcessFlow(
+  steps: string[],
+  highlight = -1,
+  width = 480,
+  height = 40,
+  background?: string,
+): Scene {
+  const canvas = layoutBackground(background);
+  // The grey of the other steps, seen on a light grey slide, and darker on a slide of about that grey.
+  let rest = "#c3c2b7";
+  for (let t = 0.1; t < 1 && contrastRatio(rest, canvas) < 1.25; t += 0.1) rest = lerpColor("#c3c2b7", "#000000", t);
+  // Public API: a non-array `steps` gives an empty flow, not a crash.
+  const list: string[] = Array.isArray(steps) ? steps.slice(0, PROCESS_FLOW_MAX_STEPS).map(labelText) : [];
   const n = Math.max(1, list.length);
   const overlap = height * 0.28; // chevron notch overlaps the previous step
   const stepW = (width + overlap * (n - 1)) / n;
   const labelW = stepW - overlap * 1.6; // the flat part of the chevron
-  // Shrink the labels to fit their own chevron (as buildKpiTile does for its
-  // number): at a fixed 11pt a crowded flow drew each label over its neighbour
-  // and the first one off the left edge of the scene.
+  // Shrink the labels to fit their own chevron.
   let fontSize = Math.min(11, height * 0.3);
-  const overflows = (f: number) => list.some((s, i) => textWidth(s, f, i === highlight) > labelW);
+  const overflows = (f: number) =>
+    list.some(
+      (s, i) => textWidth(s, f, i === highlight) > labelW || f * 1.25 + extraLinesHeight(lineCount(s), f) > height,
+    );
   while (fontSize > 6 && overflows(fontSize)) fontSize -= 0.5;
   const nodes: SceneNode[] = [];
   list.forEach((label, i) => {
     const x = i * (stepW - overlap);
     const active = i === highlight;
-    const fill = active ? PALETTE[0] : "#dcdbd2";
+    const fill = active ? PALETTE[0] : rest;
     nodes.push(
       { kind: "chevron", x, y: 0, w: stepW, h: height, fill, flatLeft: i === 0, name: `step-${i}` },
       {
@@ -183,10 +174,7 @@ export function buildProcessFlow(steps: string[], highlight = -1, width = 480, h
       },
     );
   });
-  // See `buildHarveyBall`. Built from `list`, the SANITISED steps, so a caller
-  // that passed a non-array gets "Process flow with no steps." rather than a
-  // description of something that was not drawn — and the highlight is named
-  // only when it points at a step that exists.
+  // Described from `list`, the sanitised steps; the highlight is named only if that step exists.
   const flowDesc = list.length
     ? `Process flow: ${list.join(", ")}.` +
       (highlight >= 0 && highlight < list.length ? ` ${list[highlight]} highlighted.` : "")
@@ -224,33 +212,39 @@ function directionOf(delta: string): "up" | "down" | "flat" {
   return /^[▲▴↑]/.test(text) || RISE.test(text) ? "up" : "flat";
 }
 
-/** The largest bold size from `from` down to about `floor` at which `text` fits `room`. */
+/** The smallest a KPI tile's words are drawn: a smaller text defeats the tile. */
+const KPI_VALUE_FLOOR = 11;
+
+/** The largest bold size from `from` down to `floor` at which `text` fits `room`. */
 function boldFit(text: string, room: number, from: number, floor: number, step: number): number {
   let fs = from;
-  while (fs > floor && textWidth(text, fs, true) > room) fs -= step;
+  while (fs > floor && textWidth(text, fs, true) > room) fs = Math.max(floor, fs - step);
   return fs;
 }
 
-/**
- * KPI / number tile: big number + delta arrow + caption — the dashboard
- * scorecard element. The delta arrow and text take semantic colors
- * (good/bad) from the direction and `goodIsUp`.
- */
+/** The size the big text fits the tile at. Words are cut at the floor, a number never: it goes on down to the smallest size a label has. */
+function kpiValueSize(value: string, room: number, height: number): number {
+  const fs = boldFit(value, room, Math.min(26, height * 0.34), KPI_VALUE_FLOOR, 1);
+  const digits = (text: string) => text.replace(/\D/g, "");
+  return digits(clipToWidth(value, fs, room, true)) === digits(value)
+    ? fs
+    : boldFit(value, room, fs, MIN_LABEL_FS, 0.5);
+}
+
+/** KPI / number tile: big number, delta arrow and caption. The delta takes its good/bad colour from the direction and `goodIsUp`. */
 export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Scene {
-  // Coerced on the way in, like every other text boundary here: `delta` is typed
-  // `string` and arrives as JSON, and a bare `delta: 12` reached `.replace` and
-  // threw. `RegExp.test` coerces silently, so the direction was inferred fine
-  // and only the render step fell over — which is why it needs fixing once here
-  // rather than at the one call that happened to be strict.
-  const delta = opts.delta == null || opts.delta === "" ? undefined : String(opts.delta);
+  // One line each: the tile has a row for each text. Coerced: `delta` arrives as JSON and may be a number.
+  const label = oneLine(opts.label);
+  const value = oneLine(opts.value);
+  const delta = oneLine(opts.delta) || undefined;
   const dir = opts.direction ?? (delta ? directionOf(delta) : undefined);
   const goodIsUp = opts.goodIsUp ?? true;
   const deltaColor = dir === "flat" || dir == null ? S.mutedText : (dir === "up") === goodIsUp ? "#0ca30c" : "#d03b3b";
 
   const pad = 10;
   const labelFs = 10;
-  // Shrink the big number to fit the tile width.
-  const valueFs = boldFit(opts.value, width - pad * 2, Math.min(26, height * 0.34), 11, 1);
+  const room = width - pad * 2;
+  const valueFs = kpiValueSize(value, room, height);
 
   const nodes: SceneNode[] = [
     {
@@ -266,14 +260,14 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
     },
   ];
   let y = pad;
-  if (opts.label) {
+  if (label) {
     nodes.push({
       kind: "text",
       x: pad,
       y,
       w: width - pad * 2,
       h: labelFs * 1.3,
-      text: clipToWidth(opts.label, labelFs, width - pad * 2),
+      text: clipToWidth(label, labelFs, width - pad * 2),
       fontSize: labelFs,
       color: S.mutedText,
       align: "left",
@@ -288,12 +282,8 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
     y,
     w: width - pad * 2,
     h: valueFs * 1.25,
-    // Shrunk above, then ellipsized here: the shrink stops at 11pt, because a
-    // KPI number smaller than that is not the thing this tile exists to show —
-    // so a long value ran straight off the tile and over whatever sat beside it
-    // on the slide (47pt past a 160pt tile), neither renderer clipping a text
-    // box. Same shrink-then-clip order as the process flow and the table.
-    text: clipToWidth(opts.value, valueFs, width - pad * 2, true),
+    // Ellipsized, since neither renderer clips a text box.
+    text: clipToWidth(value, valueFs, room, true),
     fontSize: valueFs,
     bold: true,
     color: S.text,
@@ -338,13 +328,10 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
       name: "kpi-delta",
     });
   }
-  // See `buildHarveyBall`. Assembled from the COERCED locals above rather than
-  // from `opts`, so a `delta` that arrived as a number is described the way it
-  // was actually drawn. The value carries its own units ("€4.2m"), so it is
-  // read out as-is.
+  // Described from the coerced locals, so a numeric `delta` reads as drawn. The value carries its own units, so it is read as is.
   const kpiDesc = [
-    opts.label ? `${String(opts.label)}:` : "KPI:",
-    String(opts.value ?? ""),
+    label ? `${label}:` : "KPI:",
+    value,
     delta ? `${delta}${dir && dir !== "flat" ? ` (${dir})` : ""}` : "",
   ]
     .filter(Boolean)
@@ -354,20 +341,18 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
 
 export interface TableOptions {
   /**
-   * "rules" (default): horizontal rules only — top, under the header, and
-   * bottom; never side borders, no lines between data rows. "grid": legacy
-   * full grid with accent header and zebra rows.
+   * "rules" (default): horizontal rules only (top, under the header, bottom), never side borders or lines between data rows.
+   * "grid": a full grid with accent header and zebra rows.
    */
   style?: "rules" | "grid";
   /** Treat the last row as a totals row: bold, with a rule above and below. */
   totalRow?: boolean;
-  /**
-   * Insert a small separator gap after every N body rows so long tables stay
-   * scannable (default 5; 0 disables).
-   */
+  /** A small separator gap after every N body rows (default 5; 0 disables). */
   groupRows?: number;
   /** The height the rows are to fit, in points: the font shrinks for it as it does for the width, to the same floor. */
   maxHeight?: number;
+  /** The colours of the charts beside it: a "rules" table takes its `text` and `mutedText`, so that it is read on a dark slide. */
+  chartStyle?: Partial<ChartStyle>;
 }
 
 /** Semantic colors for in-cell effects. */
@@ -387,13 +372,8 @@ export function parseCell(raw: string): {
   trend?: "up" | "down" | "flat";
   color?: string;
 } {
-  // Coerced for the same reason `xmlText` and `textWidth` are: `cells` is typed
-  // `string[][]` and arrives as JSON — from the skill's caller, from a template,
-  // from the pane's datasheet. A cell holding the NUMBER 2024 is not exotic, it
-  // is a year in a table, and `(2024).match` threw `t.match is not a function`
-  // and took the whole element down. The `?? ""` at the call site caught null
-  // and undefined and nothing else.
-  const text0 = String(raw ?? "");
+  // Coerced: `cells` arrives as JSON, and a numeric cell (a year) has no `.match`.
+  const text0 = labelText(raw);
   let text = text0;
   const out: ReturnType<typeof parseCell> = { text: text0 };
   let m: RegExpMatchArray | null;
@@ -420,6 +400,7 @@ function cellEffectNodes(
   fs: number,
   ri: number,
   c: number,
+  ink: ChartStyle,
 ): SceneNode[] {
   const nodes: SceneNode[] = [];
   let gx = x;
@@ -455,7 +436,7 @@ function cellEffectNodes(
   if (cell.trend) {
     const size = fs * 0.42;
     const angle = cell.trend === "up" ? -90 : cell.trend === "down" ? 90 : 0;
-    const fill = cell.trend === "up" ? GOOD : cell.trend === "down" ? BAD : S.mutedText;
+    const fill = cell.trend === "up" ? GOOD : cell.trend === "down" ? BAD : ink.mutedText;
     // Centred on the text line and in its reserved slot, like the harvey ball above.
     const tip = arrowheadTip(gx + size, cy, angle, size);
     nodes.push({ kind: "arrowhead", x: tip.x, y: tip.y, angle, size, fill, name: `cell-trend-${ri}-${c}` });
@@ -467,28 +448,48 @@ function cellEffectNodes(
 const effectW = (cell: ReturnType<typeof parseCell>, fs: number) =>
   (cell.harvey != null ? fs + 3 : 0) + (cell.trend ? fs * 0.84 + 3 : 0);
 
+/** A cell's effect glyphs and its text. Every column but the first is right-aligned, so its glyph is placed at the text's own left edge. */
+function cellContentNodes(
+  cell: ReturnType<typeof parseCell>,
+  { x, y, w, h }: { x: number; y: number; w: number; h: number },
+  { fs, bold, color, ink }: { fs: number; bold: boolean; color: string; ink: ChartStyle },
+  ri: number,
+  c: number,
+): SceneNode[] {
+  const ew = effectW(cell, fs);
+  const alignRight = c !== 0;
+  const gx = alignRight ? Math.max(x + 5, x + w - 5 - textWidth(cell.text, fs, bold) - ew) : x + 5;
+  return [
+    ...cellEffectNodes(cell, gx, y + h / 2, fs, ri, c, ink),
+    {
+      kind: "text",
+      x: x + 5 + ew,
+      y,
+      w: w - 10 - ew,
+      h,
+      text: clipToWidth(cell.text, fs, w - 10 - ew, bold),
+      fontSize: fs,
+      bold,
+      color: cell.color ?? color,
+      align: alignRight ? "right" : "left",
+      valign: "middle",
+      name: `cell-text-${ri}-${c}`,
+    },
+  ];
+}
+
 /**
- * Table element. Default style follows chart-design practice: rules at the
- * top, under the header, and at the bottom — never side borders or lines
- * between data rows — with a separator gap every 5 rows and an optional
- * bold totals row. Cells accept in-cell effect tokens (see parseCell).
+ * Table element. The default "rules" style has rules at the top, under the header and at the bottom, a separator gap every
+ * `groupRows` rows and an optional bold totals row. Cells accept in-cell effect tokens (see parseCell).
  */
 export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOptions = {}): Scene {
   const styleMode = opts.style ?? "rules";
   const groupEvery = opts.groupRows ?? 5;
-  // A ROW is as untrusted as a cell. `string[][]` is the type; the value is
-  // JSON, and a row that came through as `null` (a blank line in a pasted
-  // block) or as a bare string (one row written without its inner array) threw
-  // out of `.map`/`.length` before any of the cell-level care below could run.
-  // A non-array row reads as an empty row, which is what it looks like.
+  // A row is as untrusted as a cell: a null or bare-string row reads as an empty row.
   const cells = (Array.isArray(cellsIn) ? cellsIn : []).map((r) => (Array.isArray(r) ? r : []));
   const rows = cells.length;
-  // No rows: the closing rule would be drawn at y = -0.5, i.e. above the top of
-  // a zero-height scene (and at a negative offset from the insertion point in
-  // the PowerPoint renderers). Nothing to draw.
-  // Still named, even with nothing in it: `sceneToSvg` stamps `role="img"` on
-  // every scene it renders, including this one, and an empty img with no
-  // accessible name is the same 1.1.1 failure as a full one.
+  // No rows: the closing rule would sit at y = -0.5, above a zero-height scene. It still gets a `desc`, since `sceneToSvg`
+  // marks every scene `role="img"`.
   if (rows === 0) return { width, height: 0, desc: "Empty table.", nodes: [] };
   const cols = Math.max(1, maxOf(cells.map((r) => r.length)));
   const parsed = cells.map((row) => row.map((c) => parseCell(c)));
@@ -497,25 +498,10 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
       Math.max(f * 3, maxOf(parsed.map((r) => textWidth(r[c]?.text ?? "", f) + effectW(r[c] ?? { text: "" }, f) + 12))),
     );
   /**
-   * The font every cell is drawn at, shrunk until the row of them fits.
-   *
-   * Column widths are proportional to their longest content and then SCALED to
-   * the table's width, so a table whose content is wider than it is gets every
-   * column squeezed while the text in them stayed at 10pt: the cells ran into
-   * each other and the last one ran off the end — 685pt past a 480pt table for
-   * one long sentence, drawn over whatever sits beside it on the slide, because
-   * neither PowerPoint renderer clips a text box.
-   *
-   * Shrinking is the remedy that fits this layout rather than a generic one:
-   * the widths are computed FROM the font, so a smaller font narrows the text
-   * without narrowing the column it sits in. Bold costs more than regular, and
-   * the header and total rows are bold, so the fit asks at the weight each cell
-   * is actually drawn at.
-   *
-   * Floored at MIN_TABLE_FS and then ellipsized, which is the order every fit in
-   * this engine uses — shrink while shrinking still buys readable text, clip
-   * what is left. A table that already fits never enters the loop and is
-   * byte-identical.
+   * The font every cell is drawn at, shrunk until the row fits. Column widths are proportional to the longest content and
+   * then scaled to the table's width, and they are computed FROM the font, so a smaller font narrows the text without
+   * narrowing its column. The fit asks at the weight each cell is drawn at (the header and total rows are bold). Floored at
+   * MIN_TABLE_FS and then ellipsized: shrink while that buys readable text, clip the rest.
    */
   const fits = (f: number): boolean => {
     const ws = colWidths(f);
@@ -533,23 +519,27 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
     styleMode === "rules"
       ? (groupEvery > 0 ? Math.max(0, Math.ceil((rows - (total ? 2 : 1)) / groupEvery) - 1) : 0) + (total ? 0.5 : 0)
       : 0;
-  const tooTall = (f: number) => (rows + 0.4 * gaps) * f * 2.1 > (opts.maxHeight ?? Infinity) + 0.01;
+  const lines = parsed.map((row) => maxLineCount(row.map((cell) => cell.text)));
+  const moreLines = lines.reduce((sum, n) => sum + n - 1, 0);
+  const tooTall = (f: number) =>
+    (rows + 0.4 * gaps) * f * 2.1 + extraLinesHeight(moreLines + 1, f) > (opts.maxHeight ?? Infinity) + 0.01;
   let fs = 10;
   while (fs > MIN_TABLE_FS && (tooTall(fs) || !fits(fs))) fs -= 0.5;
-  const rowH = fs * 2.1;
-  const gapH = rowH * 0.4;
+  const gapH = fs * 2.1 * 0.4;
   // Column widths proportional to their longest content (incl. effect glyphs).
   const widths = colWidths(fs);
   const totalW = widths.reduce((a, b) => a + b, 0) || 1;
   const scale = width / totalW;
   const rules = styleMode === "rules";
+  // A "grid" table has light cells of its own.
+  const ink = rules ? resolveStyle(authoredStyle(opts.chartStyle)) : S;
   const rule = (y: number, weight: number, name: string): SceneNode => ({
     kind: "line",
     x1: 0,
     y1: y,
     x2: width,
     y2: y,
-    stroke: S.text,
+    stroke: ink.text,
     strokeWidth: weight,
     name,
   });
@@ -565,12 +555,14 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
       y += gapH * 0.5;
       nodes.push(rule(y, 0.75, "rule-total"));
     }
+    // A cell of several lines makes its row that much higher.
+    const rowH = fs * 2.1 + extraLinesHeight(lines[ri], fs);
     const fill = header ? PALETTE[0] : ri % 2 === 0 ? "#f4f3f0" : "#ffffff";
     let x = 0;
     for (let c = 0; c < cols; c++) {
       const w = widths[c] * scale;
       const cell = parsed[ri][c] ?? { text: "" };
-      if (!rules) {
+      if (!rules)
         nodes.push({
           kind: "rect",
           x,
@@ -582,29 +574,8 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
           strokeWidth: 0.75,
           name: `cell-${ri}-${c}`,
         });
-      }
-      const ew = effectW(cell, fs);
-      // Every column but the first is right-aligned, so its text sits at the
-      // cell's right edge: anchoring the glyph at the left edge orphaned it
-      // from its own value and parked it next to the previous column's number.
-      const alignRight = c !== 0;
-      const bold = header || total;
-      const gx = alignRight ? Math.max(x + 5, x + w - 5 - textWidth(cell.text, fs, bold) - ew) : x + 5;
-      pushAll(nodes, cellEffectNodes(cell, gx, y + rowH / 2, fs, ri, c));
-      nodes.push({
-        kind: "text",
-        x: x + 5 + ew,
-        y,
-        w: w - 10 - ew,
-        h: rowH,
-        text: clipToWidth(cell.text, fs, w - 10 - ew, bold),
-        fontSize: fs,
-        bold,
-        color: cell.color ?? (!rules && header ? contrastInk(fill) : S.text),
-        align: alignRight ? "right" : "left",
-        valign: "middle",
-        name: `cell-text-${ri}-${c}`,
-      });
+      const color = !rules && header ? contrastInk(fill) : ink.text;
+      pushAll(nodes, cellContentNodes(cell, { x, y, w, h: rowH }, { fs, bold: header || total, color, ink }, ri, c));
       x += w;
     }
     y += rowH;
@@ -614,9 +585,7 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
     nodes.unshift(rule(0.5, 1.25, "rule-top"));
     nodes.push(rule(y - 0.5, 1.25, "rule-bottom"));
   }
-  // See `buildHarveyBall`. Reuses `cols` from above rather than recounting, so
-  // the description cannot disagree with the grid that was actually drawn — it
-  // is already the widest row, which is what a ragged paste is drawn to.
+  // `cols` is the widest row, which is what a ragged paste is drawn to; reusing it keeps the description equal to the grid.
   const tableDesc = `Table, ${rows} row${rows === 1 ? "" : "s"} by ${cols} column${cols === 1 ? "" : "s"}.`;
   return { width, height: y, desc: tableDesc, nodes: finiteNodes(nodes) };
 }

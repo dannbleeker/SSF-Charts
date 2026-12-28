@@ -365,7 +365,7 @@ export const KNOWN_DIVERGENCES = {
  * `scenario starting` as a run too. It read 11 of 11 where the truth is 11 of
  * 22. Denominators are the trap this archive keeps paying for and this table
  * walked into it. On the gate's own population — 424 rounds, collapsed ones
- * dropped at `rounds-gate.mjs:420`, which is what makes the totals 107 and 114:
+ * dropped at `rounds-gate.mjs`, which is what makes the totals 107 and 114:
  *
  *     a big chart on a slide of its own        stop a run mid-draw
  *     09-03   22 runs  11 deaths   500         09-01    3 runs  0 deaths    0
@@ -683,7 +683,7 @@ export const FATAL_SCENARIO_RATE = {
    * failed. `4bb16bd` took the delete away (the chart is now left on the slide
    * and the run says so). The 31 runs since, rounds 512 to 542, had no death:
    * 19 passed and 12 were skipped by that same failed read, which no longer
-   * deletes anything (`docs/BACKLOG.md`, the resize bullet, "The overnight run").
+   * deletes anything (`docs/BACKLOG.md`, "The resize scenario").
    *
    * WHY 13. It is the smallest whole number the gate itself names as holding
    * 2 deaths in 43 runs, so it is green today by a hair (an allowance of 2.05)

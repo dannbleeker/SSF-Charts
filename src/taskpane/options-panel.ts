@@ -69,33 +69,15 @@ export function updateGroupCounts() {
 const LABEL_LOCALES = ["en-US", "de-DE", "fr-FR", "da-DK"];
 
 /**
- * Fill the label-locale `<select>` so that it names the locale that is IN FORCE.
+ * Fill the label-locale `<select>` so that it names the locale that is IN FORCE, including one outside the four
+ * offered (`de_DE`, `en-GB`).
  *
- * It offered the four locales above and nothing else, so a chart that said any
- * other left the select on no option at all: `de_DE` (the POSIX spelling `$LANG`,
- * Java and Python write, which the engine reads as de-DE — `localeTag`), `en-GB`,
- * `sv-SE`. `state.locale` kept the value and the chart printed in that locale, and
- * the control said nothing about a setting that was in force. The m2 run met it
- * and left it (docs/BACKLOG.md, "Closed afterwards").
+ * The match is on the engine's own reading: `localeTag`, then Intl's canonical form (which settles case). A tag the
+ * list does not carry gets an option of its own, kept until the next rebuild. A tag Intl rejects (or an empty one) is
+ * en-US to the engine, so the control says en-US. It names the TAG, not always the printed locale: Intl accepts a
+ * well-formed tag with no data (`xx-YY`) and the engine then prints in the host's default.
  *
- * The match is on the engine's own reading: `localeTag`, then the canonical form
- * Intl uses, which also settles case (`da-dk` is da-DK). A tag the list does not
- * carry gets an option of its own, labelled with that tag and selected. The
- * option list is rebuilt only when the options are (a chart loaded, a rescale), so
- * picking another locale leaves the extra option listed and selectable until the
- * next load drops it. A tag Intl rejects is not in force at all — the engine
- * prints en-US for it (`numberFormatter`'s catch), and an empty one is such a tag —
- * so the control says en-US, which is what the chart shows.
- *
- * NAMES THE TAG, NOT ALWAYS THE PRINTED LOCALE. Intl accepts a tag that is
- * well-formed and has no data (`xx-YY`, a hand-typed `dk-DK`), and a locale that is
- * not a string at all; the engine's `Intl.NumberFormat` then resolves the HOST's
- * default locale, which this control cannot know. Rare, cosmetic, and nothing is
- * lost: `state.locale` and the export are untouched.
- *
- * Only the CONTROL is spelled this way. `state.locale` keeps what was loaded and
- * `currentConfig` writes that, so a chart that said `de_DE` exports `de_DE` unless
- * the person changes the control.
+ * Only the CONTROL is respelled: `state.locale` keeps what was loaded and is what `currentConfig` writes.
  */
 function fillLocaleSelect(sel: HTMLSelectElement, locale: string): void {
   let tag = "en-US";
@@ -114,15 +96,9 @@ function fillLocaleSelect(sel: HTMLSelectElement, locale: string): void {
 }
 
 /**
- * Tick or untick "Datamark axis (ticks only)", which shares `valueAxis` with the
- * "Value axis" box: the field is false, true or "datamarks", and the datamark
- * style REPLACES a plain axis rather than adding to it.
- *
- * Unticking wrote `false` whatever the field had been, so a chart that arrived
- * with a value axis (the built-in Line and Area samples both do) lost it to a
- * tick and an untick, and the "Value axis" box read unticked afterwards. The axis
- * the chart had is remembered when the datamark style takes it and given back
- * when the style is dropped.
+ * Tick or untick "Datamark axis (ticks only)", which shares `valueAxis` with the "Value axis" box: the field is false,
+ * true or "datamarks", and the datamark style REPLACES a plain axis. The axis the chart had is remembered when the
+ * style takes it and given back when it is dropped.
  */
 function setDatamarkAxis(d: Partial<Decorations>, on: boolean): void {
   if (on) state.axisUnderDatamarks = d.valueAxis === true;
@@ -132,12 +108,8 @@ function setDatamarkAxis(d: Partial<Decorations>, on: boolean): void {
 type Decor = typeof state.decorations;
 
 /**
- * Whether a decoration is DRAWN, which is what its checkbox has to show. The engine
- * default when the config is silent, except the waterfall's total bars: they follow
- * `totals` where it is set and `segmentLabels` otherwise (layout/waterfall.ts), so a
- * fresh waterfall draws its totals while `DEFAULT_DECOR.totals` says false. Read that
- * way the box was unticked over drawn totals and the first click wrote `true`, which
- * changed nothing.
+ * Whether a decoration is DRAWN, which is what its checkbox has to show: the engine default when the config is
+ * silent, except the waterfall's total bars, which follow `totals` where it is set and `segmentLabels` otherwise.
  */
 export function shownDecoration(kind: string, d: Partial<Decorations>, key: keyof Decorations): boolean {
   if (key === "totals" && kind === "waterfall") {
@@ -196,28 +168,16 @@ export type PaneControl =
   | "palette";
 
 /**
- * CONTROL -> THE KINDS WHOSE ENGINE READS IT. A control a kind never reads is not built
- * for that kind: it used to be, 425 kind x control pairs of boxes that did nothing, and
- * a person who ticks a box and sees no change cannot tell a broken box from a chart that
- * has nothing to say. (Label content and Explode slices were already offered per kind.)
+ * CONTROL -> THE KINDS WHOSE ENGINE READS IT. A control a kind never reads is not built for that kind (a box that does
+ * nothing looks broken).
  *
- * Derived by reading what each layout does with the field, not by what one sample
- * showed. Where a control works only on some data the kind is LISTED, because the
- * control works for that chart: the number-format controls on the violin and the
- * candlestick (they print numbers only with the value axis on), the radar's thousands
- * separator (its sample pins the scale to 0-5), a flat sunburst's number format (a
- * grouped one prints no values), a grouped box plot's, a glyph tile map's and a stacked
- * waterfall's series labels, and a combo's log scale (only a clustered combo base reads it). The
- * documented data variants are in test/options-panel-no-dead-controls.test.ts.
+ * Where a control works only on some data of a kind the kind is LISTED: the number-format controls on the violin and
+ * the candlestick (numbers print only with the value axis on), the radar's thousands separator, a flat sunburst's
+ * number format (a grouped one prints no values), a grouped box plot's, a glyph tile map's and a stacked waterfall's
+ * series labels, and a combo's log scale (only a clustered combo base reads it). The data variants are in
+ * test/options-panel-no-dead-controls.test.ts.
  *
- * Not offered, and why: Column totals print on the stacked, clustered, combo and
- * waterfall (its total bars) only, and the Grand total on the column kinds and combo;
- * Axis scale is never read by scatter and bubble; Axis break by the column and
- * waterfall kinds only (a 100% column has no value scale to break); Segment order by
- * the column kinds, combo, Mekko and area.
- *
- * Hiding a control changes nothing about a chart that already carries the field: it is
- * kept in the config and exported as it was.
+ * Hiding a control changes nothing about a chart that already carries the field: it is kept and exported as it was.
  */
 export const CONTROL_KINDS: Record<PaneControl, readonly string[]> = {
   segmentLabels: allExcept("area", "radar", "waffle", "violin", "candlestick"),
@@ -262,13 +222,9 @@ export const CONTROL_KINDS: Record<PaneControl, readonly string[]> = {
 };
 
 /**
- * WHY THE NUMBER-FORMAT CONTROLS WOULD CHANGE NOTHING, or undefined when they would.
- *
- * Some controls are offered for a kind because they work on one SHAPE of its data and not on another (see the kind x control
- * table in test/options-panel-no-dead-controls.test.ts). A sunburst whose categories name a parent ("EMEA | Nordics") draws
- * a ring of names and no values, so its decimals, suffix and thousands separator do nothing; a flat one prints values and they
- * work. They are disabled with this reason instead of left looking live: the value is kept in the state, so a flat chart
- * after it, or the same chart under another kind, still has what was typed.
+ * WHY THE NUMBER-FORMAT CONTROLS WOULD CHANGE NOTHING, or undefined when they would. A sunburst whose categories name
+ * a parent ("EMEA | Nordics") draws names and no values, so its decimals, suffix and thousands separator do nothing.
+ * They are disabled with this reason, and keep the value typed.
  */
 export function numberFormatDeadReason(kind: string, categories: () => readonly string[]): string | undefined {
   if (kind === "sunburst" && categories().some((c) => c.includes("|")))
@@ -277,12 +233,10 @@ export function numberFormatDeadReason(kind: string, categories: () => readonly 
 }
 
 /**
- * WHY THESE CONTROLS WOULD CHANGE NOTHING ON A SIDEWAYS CHART, or undefined when they would. The engine skips its decoration stage
- * when Horizontal is on (chart.ts `skipDecor`), so the Grand total, the CAGR and Difference arrows and the Value lines are not
- * drawn, and the value axis is never broken or logarithmic. Found by building every rotatable kind upright and sideways with and
- * without each option. Callouts and the IBCS variance tier (JSON only, no control here) are skipped the same way. The controls are
- * disabled with this reason and keep what was set, so turning Horizontal off brings them back. A kind that cannot rotate ignores
- * Horizontal, so nothing is greyed for it.
+ * WHY THESE CONTROLS WOULD CHANGE NOTHING ON A SIDEWAYS CHART, or undefined when they would. The engine skips its
+ * decoration stage when Horizontal is on (chart.ts `skipDecor`), so the Grand total, the CAGR and Difference arrows and
+ * the Value lines are not drawn, and the value axis is never broken or logarithmic. The controls are disabled with
+ * this reason and keep what was set. A kind that cannot rotate ignores Horizontal, so nothing is greyed for it.
  */
 export function sidewaysDeadReason(kind: string, horizontal: boolean): string | undefined {
   return horizontal && CONTROL_KINDS.horizontal.includes(kind)
@@ -333,11 +287,7 @@ export function offersControl(kind: string, control: PaneControl): boolean {
   return !EVERY_KIND.includes(kind) || CONTROL_KINDS[control].includes(kind);
 }
 
-/**
- * The checkboxes: one per decoration, plus the datamark-axis, horizontal and
- * thousands-separator boxes that sit beside them. Each is appended to its own
- * group, in the order the panel has always listed them.
- */
+/** The checkboxes: one per decoration, plus the datamark-axis, horizontal and thousands-separator boxes, each appended to its own group. */
 function addToggles(G: Groups, d: Decor): void {
   const toggles: { key: keyof Decorations & PaneControl; label: string; group: OptGroup }[] = [
     { key: "segmentLabels", label: "Segment labels", group: G.labels },
@@ -350,9 +300,8 @@ function addToggles(G: Groups, d: Decor): void {
     { key: "connectors", label: "Connector lines", group: G.layout },
     { key: "hundredPercentNote", label: "100% = note", group: G.labels },
   ];
-  // Made ahead of the toggles, appended after them: "Value axis" and "Datamark
-  // axis" are two boxes over ONE field, so the first has to be able to keep the
-  // second honest (see `setDatamarkAxis`).
+  // Made ahead of the toggles, appended after them: "Value axis" and "Datamark axis" are two boxes over ONE field, so
+  // the first has to keep the second in step (see `setDatamarkAxis`).
   const dmCb = document.createElement("input");
   const toggleBoxes = new Map<keyof Decorations, HTMLInputElement>();
   for (const t of toggles) {
@@ -361,20 +310,9 @@ function addToggles(G: Groups, d: Decor): void {
     const cb = document.createElement("input");
     cb.type = "checkbox";
     toggleBoxes.set(t.key, cb);
-    // THE ENGINE'S DEFAULT WHEN THE CONFIG IS SILENT, not `false`.
-    //
-    // `buildChart` draws with `{ ...DEFAULT_DECOR, ...cfg.decorations }`, and
-    // three of those defaults are ON: segment labels, series labels and category
-    // labels. A config that simply omits `decorations` — 97 of the 123 charts in
-    // the committed showcase omit `segmentLabels` alone, and so does every
-    // config an agent writes without thinking about decoration — therefore drew
-    // all three while these boxes read UNCHECKED. The box was not describing the
-    // chart in front of the user, and turning one of them OFF took two clicks:
-    // one to set the flag it already had, one to clear it.
-    //
-    // Read-side only. The change handler below still writes an explicit boolean,
-    // so an untouched chart exports byte-identically and the key appears only
-    // once the user has actually said something about it.
+    // The engine's default when the config is silent, not `false`: `buildChart` draws with `{ ...DEFAULT_DECOR,
+    // ...cfg.decorations }` and segment, series and category labels default ON. Read-side only: the change handler
+    // writes an explicit boolean, so an untouched chart exports unchanged.
     cb.checked = shownDecoration(state.kind, d, t.key);
     cb.addEventListener("change", () => {
       (d as Record<string, unknown>)[t.key] = cb.checked;
@@ -384,8 +322,7 @@ function addToggles(G: Groups, d: Decor): void {
         const tb = toggleBoxes.get("totals");
         if (tb) tb.checked = shownDecoration(state.kind, d, "totals");
       }
-      // Unticking "Value axis" over a datamark axis writes `false`, and the
-      // datamark box next to it used to stay ticked over a chart with no axis.
+      // Unticking "Value axis" over a datamark axis writes `false`, so the datamark box follows.
       dmCb.checked = d.valueAxis === "datamarks";
       renderPreview();
     });
@@ -400,10 +337,8 @@ function addToggles(G: Groups, d: Decor): void {
   dmCb.checked = d.valueAxis === "datamarks";
   dmCb.addEventListener("change", () => {
     setDatamarkAxis(d, dmCb.checked);
-    // The "Value axis" box next to it reads the same field, so it is set here and
-    // the panel is NOT rebuilt: the rebuild destroyed the box the person had just
-    // ticked (keyboard focus fell to the page) and shut the Axes group they were
-    // working in — the sibling toggles above already update in place.
+    // The "Value axis" box reads the same field and is set here. The panel is NOT rebuilt: that would destroy the box
+    // just ticked (focus falls to the page) and shut the Axes group.
     const axisBox = toggleBoxes.get("valueAxis");
     if (axisBox) axisBox.checked = !!(d.valueAxis ?? DEFAULT_DECOR.valueAxis);
     renderPreview();
@@ -425,10 +360,8 @@ function addToggles(G: Groups, d: Decor): void {
   rot.append(rotCb, "Horizontal (bar)");
   if (offersControl(state.kind, "horizontal")) G.layout.togs.appendChild(rot);
 
-  // `numberFormat.grouping`: untick it for numbers that are not quantities. A scatter
-  // whose X values are years prints "2,015" on its axis and beside its points, and
-  // nothing in the data says otherwise. Ticked is the default and is spelled by
-  // omission (`currentConfig`), so no existing chart changes.
+  // `numberFormat.grouping`: untick it for numbers that are not quantities (a scatter whose X values are years would
+  // print "2,015"). Ticked is the default and is spelled by omission (`currentConfig`).
   const grp = document.createElement("label");
   const grpCb = document.createElement("input");
   grpCb.type = "checkbox";
@@ -444,10 +377,8 @@ function addToggles(G: Groups, d: Decor): void {
 
 /** Analysis: CAGR arrow, difference arrow, and the value lines they can anchor to. */
 function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
-  // pairControl only knows from/to, but decorations.cagr also carries the series
-  // the arrow is anchored to — and core/decor.ts reads it. Emitting the bare pair
-  // dropped that anchor the moment the spinner was touched, so the arrow silently
-  // switched to the column totals and printed a different growth rate.
+  // pairControl only knows from/to, but decorations.cagr also carries the series the arrow is anchored to: carry it, or
+  // touching a spinner would switch the arrow to the column totals.
   const cagrSeries = d.cagr?.series;
   if (offersControl(state.kind, "cagr")) {
     G.analysis.body.appendChild(
@@ -470,11 +401,8 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   const dTo = numInput((d.difference?.to ?? Math.max(0, nCats() - 1)) + 1, 1, nCats(), "categories");
   const dSeries = numInput((d.difference?.series ?? -1) + 1, 0, seriesNow(), "series");
   dSeries.title = "0 = column totals, 1+ = level of that series";
-  // The two fields of the arrow that no control here sets — see `layOutValueLines`
-  // for the anchor. Rebuilding the arrow from the three spinners alone dropped
-  // them on the first touch, and `percent` defaults to ON in `core/decor.ts`: a
-  // chart that said `percent: false` drew a percentage the moment a spinner was
-  // pressed, and an arrow anchored on a value line stopped being drawn.
+  // The two fields of the arrow that no control here sets (`percent`, and the value-line anchor: see `layOutValueLines`)
+  // are carried over; `percent` defaults to ON in `core/decor.ts`.
   const loadedDiff = d.difference;
   const carried = () => ({ percent: loadedDiff?.percent, fromValueLine: valueLineLayout().anchor });
   const emitDiff = () => {
@@ -501,8 +429,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   vl.className = "wide";
   const vlMean = document.createElement("input");
   vlMean.type = "checkbox";
-  // Through `valueLinesOf`, and not the raw field: `stateFromConfig` repairs it,
-  // but this is the line that threw when it did not, and it empties the panel.
+  // Through `valueLinesOf`, not the raw field: a malformed one would throw here and empty the panel.
   const existing = valueLinesOf(d);
   vlMean.checked = existing.some((v) => v.mode === "mean");
   const vlValues = document.createElement("input");
@@ -544,9 +471,8 @@ function addSegmentOrder(G: Groups): void {
     ["ascending", "Ascending"],
     ["descending", "Descending"],
   ];
-  // A stored value that is not one of the four (a hand-edited "Reverse") gets an
-  // option of its own, as decimals and locale do: with none the select goes blank
-  // and shows an order other than the one in force.
+  // A stored value that is not one of the four (a hand-edited "Reverse") gets an option of its own, as decimals and
+  // locale do: with none the select goes blank.
   const soNow = String(state.segmentOrder);
   if (!soOptions.some(([v]) => v === soNow)) soOptions.push([soNow, soNow]);
   for (const [value, label] of soOptions) {
@@ -591,7 +517,7 @@ function addScaleAndLayout(G: Groups): void {
     const exInput = document.createElement("input");
     exInput.type = "text";
     exInput.placeholder = "e.g. 1, 3";
-    // By the pane's own font size (ten of its digits, and the box's padding), so the placeholder "e.g. 1, 3" is not clipped at any zoom.
+    // In the pane's own font size, so the placeholder is not clipped at any zoom.
     exInput.style.width = "calc(10ch + 14px)";
     exInput.value = state.pieExplode;
     exInput.addEventListener("input", () => {
@@ -636,11 +562,7 @@ function addAxisTitle(G: Groups): void {
   G.axes.body.appendChild(ax);
 }
 
-/**
- * The kinds that read `decorations.labelContent` (types.ts, "READ BY"; the manual's
- * label-content paragraph). Every other kind prints no per-cell value label that the
- * four parts could rewrite, so the control would do nothing there and is not offered.
- */
+/** The kinds that read `decorations.labelContent` (types.ts, "READ BY"): the others print no per-cell value label to rewrite. */
 export const LABEL_CONTENT_KINDS: readonly string[] = [
   "stacked",
   "clustered",
@@ -660,7 +582,6 @@ export const LABEL_CONTENT_KINDS: readonly string[] = [
 /** Label content (think-cell's label dropdown), for the kinds that read it. */
 function addLabelContent(G: Groups, d: Decor): void {
   if (!LABEL_CONTENT_KINDS.includes(state.kind)) return;
-  // Label content (think-cell's label dropdown).
   const lc = document.createElement("label");
   lc.className = "wide";
   const lcSel = document.createElement("select");
@@ -683,8 +604,7 @@ function addLabelContent(G: Groups, d: Decor): void {
   lcSel.value = state.labelContent;
   lcSel.addEventListener("change", () => {
     state.labelContent = lcSel.value;
-    // A pick replaces what the chart arrived with — including an empty list that
-    // `currentConfig` was carrying, which would otherwise come back on "Default".
+    // A pick replaces what the chart arrived with, including an empty list that would otherwise come back on "Default".
     delete d.labelContent;
     renderPreview();
   });
@@ -702,10 +622,8 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   nf.className = "wide";
   const nfDec = document.createElement("select");
   const decOptions = ["auto", "0", "1", "2"];
-  // An imported chart may carry decimals outside the four presets (3, say).
-  // Without an option of its own the select falls to value "", and emitNf — which
-  // writes BOTH controls — then rewrote decimals to 0 as soon as the suffix box
-  // was touched. Carry the loaded value as its own option instead.
+  // An imported chart may carry decimals outside the four presets (3, say): without an option of its own the select
+  // falls to "", and `emitNf` (which writes BOTH controls) would rewrite decimals when the suffix is touched.
   if (!decOptions.includes(state.decimals)) decOptions.push(state.decimals);
   for (const v of decOptions) {
     const opt = document.createElement("option");
@@ -734,7 +652,7 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
     respellNumberBoxes(was);
     renderPreview();
   });
-  // Each control its own name: a label round three controls named the first "Labels: decimals suffix locale en-US".
+  // Each control its own name (a label round all three would name the first by their joined text).
   nfDec.dataset.nfControl = "decimals";
   nfSuffix.dataset.nfControl = "suffix";
   nfDec.setAttribute("aria-label", "Labels: decimals");
@@ -746,7 +664,7 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   if (offersControl(state.kind, "suffix")) nf.append(" suffix ", nfSuffix);
   nf.append(" locale ", nfLoc);
   G.labels.body.appendChild(nf);
-  // Why a number-format control is greyed out, when it is: written by `syncDataGatedControls`, which runs as the sheet changes.
+  // Why a number-format control is greyed out: written by `syncDataGatedControls`.
   const dead = document.createElement("p");
   dead.className = "hint dead-reason";
   dead.hidden = true;
@@ -784,8 +702,7 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   palSel.value = state.paletteName;
   palSel.addEventListener("change", () => {
     state.paletteName = palSel.value;
-    // An explicit pick — "Default" included — replaces a custom palette the
-    // loaded chart brought with it.
+    // An explicit pick ("Default" included) replaces a custom palette the loaded chart brought.
     delete state.style?.palette;
     renderPreview();
   });
@@ -810,12 +727,8 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
     }
     state.paletteName = "Theme";
     palSel.value = "Theme";
-    // The panel is NOT rebuilt for this: the Theme option was added above and the
-    // swatches follow the palette from the preview. The rebuild shut the Colours
-    // group the person was working in and destroyed the button they had just
-    // pressed, taking keyboard focus with it. It was also what put a "Theme
-    // unavailable" from an earlier try back to the button's own words, so that
-    // is done by hand.
+    // The panel is NOT rebuilt (it would shut the Colours group and destroy the pressed button with its focus), so a
+    // "Theme unavailable" from an earlier try is reset by hand.
     themeBtn.textContent = t("Use deck theme");
     renderPreview();
   });
@@ -823,8 +736,7 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   pal.append("Palette ", palSel, " ", themeBtn);
   if (offersControl(state.kind, "palette")) G.colours.body.appendChild(pal);
 
-  // The per-series swatches are FILLED by `syncSeriesSwatches`, below and from
-  // every place the sheet or the palette changes — not built here once.
+  // The per-series swatches are filled by `syncSeriesSwatches` wherever the sheet or the palette changes.
   const colors = document.createElement("div");
   colors.className = "wide series-colors";
   G.colours.body.appendChild(colors);
@@ -842,11 +754,8 @@ function controlSignature(el: Element): string {
 }
 
 /**
- * The control that has focus inside the panel, as something that survives the panel
- * being emptied. Ctrl+Z from the Gridlines box undoes a column edit and, when that moved an
- * index field, rebuilds this panel: the focused element was removed and focus fell to
- * <body>, so the next keystroke or Tab started from the top of the page. Returned
- * is a function that puts focus on the same control in the new panel.
+ * The control that has focus inside the panel, as something that survives the panel being emptied (Ctrl+Z can rebuild
+ * it, and focus would fall to <body>). Returns a function that puts focus on the same control in the new panel.
  */
 function keepFocus(): () => void {
   const active = document.activeElement;
@@ -871,8 +780,6 @@ export function renderOptions() {
   optionsHost.innerHTML = "";
   const d = state.decorations;
   const nCats = () => Math.max(0, state.sheet.cells[0].length - 1);
-  // think-cell surfaces these controls contextually on the chart; in the pane
-  // they're grouped so the long list stays scannable.
   const G = {
     labels: optGroup("Labels", "labels"),
     axes: optGroup("Axes & scale", "axes"),
@@ -889,9 +796,7 @@ export function renderOptions() {
   for (const g of [G.labels, G.axes, G.analysis, G.layout, G.colours]) {
     // A group none of whose controls this kind reads is not shown empty.
     if (!g.togs.children.length && g.body.children.length === 1) continue;
-    // The groups the person had open stay open: this panel is rebuilt for a
-    // chart type pick and a load, and it used to snap all but Labels shut under
-    // the pointer.
+    // The groups the person had open stay open across a rebuild (a chart type pick, a load).
     const was = openGroups.get(g.details.dataset.group ?? "");
     if (was !== undefined) g.details.open = was;
     // One line for the group, not one per greyed control: written by `syncSidewaysControls`.
@@ -932,14 +837,10 @@ function numInput(value: number, min = 1, max?: number, bound?: "categories" | "
   return el;
 }
 
-/**
- * The zero-based category a from/to box names. An emptied box is the first one, which is where the engine clamps it too; it
- * used to be stored as -1 and come back as 0 when the chart was opened again. `putBack` shows that when the box is left.
- */
+/** The zero-based category a from/to box names. An emptied box is the first one, where the engine clamps it too; `putBack` shows that when the box is left. */
 const categoryIn = (box: HTMLInputElement): number => {
   const n = Math.max(1, Math.trunc(Number(box.value)) || 1);
-  // Not past the box's own maximum (the categories the sheet holds now). Only the value read out is clamped: a stored one is not
-  // rewritten when the data later shrinks, the engine clamps it as it draws.
+  // Not past the box's own maximum (the categories now). Only the value read out is clamped; the engine clamps a stored one as it draws.
   return (box.max === "" ? n : Math.min(n, Math.max(1, Number(box.max)))) - 1;
 };
 
@@ -962,9 +863,7 @@ function pairControl(
   const cb = document.createElement("input");
   cb.type = "checkbox";
   cb.checked = !!current;
-  // Bounded by the sheet as it is NOW: renderOptions runs again after a category is added or
-  // removed or the sheet is transposed, so an unticked pair names the new last category and a
-  // ticked one keeps the person's indices under a max that is true.
+  // Bounded by the sheet as it is NOW: `renderOptions` runs again after a category is added or removed or a transpose.
   const from = numInput((current?.from ?? 0) + 1, 1, nCats, "categories");
   const to = numInput((current?.to ?? Math.max(0, nCats - 1)) + 1, 1, nCats, "categories");
   const emit = () => onChange(cb.checked ? { from: categoryIn(from), to: categoryIn(to) } : undefined);

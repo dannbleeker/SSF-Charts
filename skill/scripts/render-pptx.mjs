@@ -93,7 +93,9 @@ const {
   tilemapGrid,
   tilemapUnmatched,
   CHART_KINDS,
-  parseDateToken,
+  tooDeep,
+  tooLong,
+  cellReader,
 } = engine;
 
 // A stale packaged lib (the skill ships no build step) can be missing an export,
@@ -113,7 +115,9 @@ for (const [name, fn] of Object.entries({
   noMarksReason,
   tilemapGrid,
   tilemapUnmatched,
-  parseDateToken,
+  tooDeep,
+  tooLong,
+  cellReader,
 })) {
   if (typeof fn !== "function") {
     console.error(`SSF Charts engine is missing export "${name}" — rebuild the lib (npm run build:lib)`);
@@ -402,6 +406,9 @@ function kindHint(known, kind) {
  * refuses it, as the pane refuses it ('"x" is not a chart type SSF Charts knows'), naming the nearest kind.
  */
 function kindProblem(cfg) {
+  // The add-in opens no chart nested deeper or longer, so none is written.
+  if (tooDeep(cfg)) return "nested deeper than any chart is";
+  if (tooLong(cfg)) return "longer than any chart is (over 32 million characters)";
   const known = CHART_KINDS.map((k) => k.kind);
   const list = `known kinds: ${known.join(", ")}, agenda`;
   const kind = cfg?.kind;
@@ -412,15 +419,7 @@ function kindProblem(cfg) {
   return `"${plain(short(kind))}" is not a chart kind${hint ? ` — did you mean ${hint}?` : ""} (${list})`;
 }
 
-/** The engine's own rule for a value cell (src/core/chart.ts `cell`): a finite number, or a string that spells one in plain decimal or exponent syntax. */
-const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-const readsAsNumber = (v) => {
-  const n =
-    typeof v === "string" && v.length <= 1600 && v.trim().length <= 400 && PLAIN_NUMBER.test(v.trim()) ? Number(v) : v;
-  return typeof n === "number" && Number.isFinite(n);
-};
-/** The rows the engine reads as dates (src/core/format.ts `GANTT_DATE_ROW`), and the rows a gantt cannot draw without. */
-const DATE_ROW = /^(?:start|end|milestone|today|holidays?|baseline\s*(?:start|end))$|^bracket\b/i;
+/** The rows a gantt cannot draw without. */
 const GANTT_NEEDS = /^(?:start|end|milestone)$/i;
 
 /**
@@ -476,12 +475,13 @@ function valueCells(cfg) {
       seen.first ??= `${quote(s.values)} (values must be a list), ${where} (${quote(name)})`;
       return;
     }
-    const needed = GANTT_NEEDS.test(name);
+    const needed = cfg.kind === "gantt" && GANTT_NEEDS.test(name);
+    const read = cellReader(cfg.kind, name, locale);
     for (let c = 0; c < categories.length; c++) {
       const v = s.values[c];
       if (v == null) continue;
-      const date = DATE_ROW.test(name) && typeof v === "string";
-      const ok = date ? parseDateToken(v, locale) != null : readsAsNumber(v);
+      const { value, date } = read(v);
+      const ok = value !== null;
       if (date && !ok) seen.dates = true;
       const say = () => `${quote(v)}, ${place(c)}`;
       add(seen, ok, say);
@@ -697,6 +697,9 @@ function sceneFor(cfg, index) {
 /** Text for one line of a slide or an attribute: every line break a space (xmlText deletes VT and FF, which would glue the words), then made safe for XML. */
 const oneLine = (s) => xmlText(String(s ?? "").replace(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/g, " "));
 
+const whyFailed = (err) =>
+  /^Maximum call stack/.test(err?.message) ? "nested deeper than any chart is" : (err?.message ?? err);
+
 /**
  * A visible error slide so a bad config in a batch surfaces instead of vanishing.
  *
@@ -712,7 +715,7 @@ const oneLine = (s) => xmlText(String(s ?? "").replace(/\r\n|[\n\r\v\f\u0085\u20
 function errorSlide(slide, i, err) {
   slide.background = { color: "FFFFFF" };
   // Through the same cleaning as every other text: a control character in the user's own words (a title the message quotes) is no XML.
-  const text = oneLine(`Chart ${i + 1} failed: ${err?.message ?? err}`);
+  const text = oneLine(`Chart ${i + 1} failed: ${whyFailed(err)}`);
   slide.addText(text, {
     x: 0.4,
     y: 0.4,
@@ -860,7 +863,7 @@ for (let i = 0; i < configs.length; i++) {
     // Exactly one slide per config, whichever half of the try failed.
     errorSlide(slide ?? deck.pres.addSlide(), i, err);
     // Listed one by one up to a point: thousands of identical lines would bury the sentence that ends a run.
-    if (failed <= 50) console.error(`chart ${i + 1}: ${plain(err?.message ?? err)}`);
+    if (failed <= 50) console.error(`chart ${i + 1}: ${plain(whyFailed(err))}`);
     else if (failed === 51) console.error("more charts failed; their error slides name each one");
     // An error slide is not a chart: no group, nothing to re-edit.
     dressing.push({ group: false });

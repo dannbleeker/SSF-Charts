@@ -1,51 +1,40 @@
 /**
  * Is the shape under a remembered id still the chart's anchor?
  *
- * An edit target is a snapshot: a slide id and a shape id read when the chart was found. Before the update lands a
- * co-author can delete the chart, and PowerPoint can hand its id to a different shape (a logo pasted in, an undo). The
- * id alone then names a shape the user owns, and the redraw's delete would take it. `chart-tags.ts` already treats an
- * id reused by a part as real; the anchor is no different.
+ * An edit target is a snapshot (slide id, shape id). Before the update lands a co-author can delete the chart and PowerPoint can
+ * hand its id to a different shape (a logo pasted in, an undo), and the redraw's delete would take that shape.
  *
- * WHAT PROVES IT IS OURS is the config tag (`POWERCHART_CONFIG`): every writer of a chart's anchor tags it, and a shape
- * that took over the id has not got it. A shape that took the id and DOES carry one (another real chart: a paste, a
- * Ctrl+D copy, an undo) is told apart by the DRAW NONCE: the anchor's `CHART_DRAW_TAG` is new for every anchor, the
- * target remembers it (`EditTarget.nonce`), and the shape must hold the same one. The nonce is read in the same
- * sync as the config tag. A Ctrl+D copy holds the original's nonce but another id, so an update of the original never
- * reaches it. Where the target has one, a shape that answers with no nonce, or another, is not the anchor it was read
- * from (a user shape that copied the config tag, another chart).
+ * What proves it is ours is the config tag (`POWERCHART_CONFIG`): every writer of a chart's anchor tags it. A shape that took the
+ * id AND carries one (another real chart: a paste, a Ctrl+D copy, an undo) is told apart by the DRAW NONCE: the anchor's
+ * `CHART_DRAW_TAG` is new for every anchor, the target remembers it (`EditTarget.nonce`), and the shape must hold the same one.
+ * A Ctrl+D copy holds the original's nonce but another id. Where the target has a nonce, a shape with none, or another, is not
+ * the anchor it was read from.
  *
- * A TARGET WITH NO NONCE (a chart drawn by an older build, a scan that refused an over-long value) is not proved by the
- * config tag alone: another real chart that took the id carries that too. Every chart this build draws holds a draw tag
- * (the settle pass that repairs a refused config write writes one with it, and the target it hands back names it), so a
- * nonce-less target is the anchor only of a shape that holds NO draw tag, asked by key in the same sync as the config
- * tag (nothing is transferred, no sync is added). A chart of an older build has none and is proved by presence, as before.
- * Residual: a chart whose nonce write the host refused while its config landed has none either, and so does a user shape
- * that copied the config tag onto a recycled id: both pass as an older build's chart.
+ * A target with NO nonce (a chart of an older build, a scan that refused an over-long value) is not proved by the config tag
+ * alone, since another real chart carries that too. Every chart this build draws holds a draw tag, so such a target is the anchor
+ * only of a shape that holds NO draw tag, asked by key in the same sync as the config tag. Residual: a chart whose nonce write the
+ * host refused while its config landed has none either, and so does a user shape that copied the config tag onto a recycled id:
+ * both pass as an older build's chart.
  *
- * An anchor whose tag write was refused (`lost: "no-config"`) is not editable (nothing finds it, and the pane says so)
- * and the settle pass that repairs it does not delete by id, so refusing a redraw on it loses nothing.
+ * An anchor whose tag write was refused (`lost: "no-config"`) is not editable and the settle pass that repairs it does not delete
+ * by id, so refusing a redraw on it loses nothing.
  *
  * Two ways to the evidence:
- * - a shape the by-id lookup resolved carries the tag reads queued in the same sync (`wasConfig`, `wasDraw`, both VALUE
- *   reads): present means ours, and a tag the host ANSWERED as absent means it is not;
- * - a shape with no answered tag read (re-acquired from the slide's own collection after a refused sync, which carried
- *   no tag proxy that landed; or a host whose `.tags` would not queue one) has its config KEY (and the nonce, when the
- *   target has one) asked here, in one sync, only when there is such a shape.
+ * - a shape the by-id lookup resolved carries tag reads queued in the same sync (`wasConfig`, `wasDraw`, both VALUE reads):
+ *   present means ours, and a tag the host ANSWERED as absent means it is not;
+ * - a shape with no answered tag read (re-acquired after a refused sync, or a host whose `.tags` would not queue one) has its
+ *   config KEY (and the nonce, when the target has one) asked here, in one sync, only when there is such a shape.
  *
- * NEVER A READ ON A PLACEHOLDER. `old` has its `type` loaded by the resolve sync, so a placeholder that took a chart's id
- * is known to be one without asking it anything: it is not the chart, and a tag read addressed to it (the date
- * placeholder) rejects the whole sync on the web host (office-js#6237), which used to cost the legitimate charts beside
- * it in the same batch (Same Scale) their proof.
+ * Never a read on a placeholder: the resolve sync loads its `type`, and a tag read addressed to a placeholder (the date
+ * placeholder) rejects the whole sync on the web host (office-js#6237), which cost the legitimate charts beside it their proof.
  *
- * THREE ANSWERS, NOT TWO. A shape the host answered for is `ours` or `not`; a shape it could not be asked about (the
- * read would not queue, or this sync failed) is `unconfirmed`: it is not touched, but it is not reported as gone either,
- * because nothing says it is. The caller hands that on (`UpdatedTargets.unconfirmed`) and the pane says it could not
- * confirm the chart and to try again, instead of "no longer on the slide — insert it again", which made a duplicate of a
- * chart that was still there. Nothing is thrown: the pane's recovery ladder rebuilds the slide on a throw. What the
+ * Four verdicts (`Verdict`). A shape the host could not be asked about (the read would not queue, or this sync failed) is
+ * `unconfirmed`: not touched, and not reported as gone either, because a "gone" report made the user insert a duplicate of a
+ * chart that was still there. Nothing is thrown (a throw sends the pane's recovery ladder to rebuild the slide), and what the
  * resolve sync already answered stands when this sync fails.
  *
- * The read is as old as the sync that carried it, so an id taken over between that sync and the delete is not seen. That
- * window is a few round trips, not the whole time the pane held the target.
+ * The read is as old as the sync that carried it, so an id taken over between that sync and the delete is not seen: a few round
+ * trips, not the whole time the pane held the target.
  */
 import { boundedSync } from "./host-deadline";
 import { CHART_DRAW_TAG, CHART_TAG, drawNonceOf, isPlaceholderShape } from "./chart-tags";

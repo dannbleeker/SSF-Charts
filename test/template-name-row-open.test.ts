@@ -25,6 +25,13 @@ describe("Save as template pressed while the name row is open", () => {
     expect(note).not.toContain("Replaced");
   });
 
+  it("Escape closes the row from its buttons too", () => {
+    $("template-save").click();
+    $("template-name-ok").focus();
+    $("template-name-ok").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect($("template-name-row").hidden).toBe(true);
+  });
+
   it("an empty name is asked for again, not taken for a Cancel", async () => {
     $("template-save").click();
     $<HTMLInputElement>("template-name").value = "  ";

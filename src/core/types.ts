@@ -1,14 +1,4 @@
-/**
- * A point shape — RE-EXPORTED, not restated.
- *
- * This was a second `"circle" | "square" | SymbolShape` beside the one in
- * ./geometry, and the two agreed only by luck. The file that owns `MARKER_AREA`
- * and `markerSymbolOf` is the one that decides what a marker may BE, so a copy
- * here could disagree with it and still typecheck. It nearly did: adding
- * `hexagon` to SymbolShape for the hex tile map widened both copies at once,
- * silently making a tile shape a public scatter marker in the config surface —
- * the accident the comment on the geometry-side type describes.
- */
+/** A point shape, re-exported from ./geometry, which owns what a marker may be. */
 import type { MarkerSymbol } from "./geometry";
 export type { MarkerSymbol };
 
@@ -60,8 +50,7 @@ export interface Series {
    */
   color?: string;
   /**
-   * Per-category fill overrides — highlight a single segment, point, or
-   * slice ("color on a data point"). null cells keep the series color.
+   * Per-category fill overrides ("color on a data point"); null cells keep the series color.
    * Drawn by the column family, line, combo, pie, doughnut, cascade, funnel,
    * waffle, mekko, butterfly, boxplot (ungrouped), violin, tilemap (the tile
    * fill, in the first series), radar (only as bars, `radar.bars`, with one series:
@@ -71,33 +60,24 @@ export interface Series {
    */
   colors?: (string | null)[];
   /**
-   * Hatch/dot pattern over the series fill — extends a tight color budget
-   * and survives grayscale printing. Column-family segments; SVG/preview
+   * Hatch/dot pattern over the series fill. Column-family segments; SVG/preview
    * renders the pattern, PowerPoint output degrades to the solid fill.
    */
   pattern?: "diagonal" | "crosshatch" | "dots" | "horizontal";
   /**
    * Combo charts: how this series renders over the columns. "line" connects the
-   * points; "marker" draws unconnected points only — a per-category benchmark,
-   * target or consensus, where a connecting line would falsely imply the values
-   * interpolate between categories.
-   *
-   * A marker series shares whatever scale the overlays use, so it only means
-   * what it looks like on the columns' own scale: don't put one on a
-   * `secondaryAxis` or under `combo.lineAxes: "independent"`, where it would be
-   * measured against a different axis than the columns it benchmarks.
+   * points; "marker" draws unconnected points only (a per-category benchmark or target).
+   * A marker series is only right on the columns' own scale: don't put one on a
+   * `secondaryAxis` or under `combo.lineAxes: "independent"`.
    */
   type?: "column" | "line" | "marker";
   /**
-   * Stack group for clustered-stacked charts (think-cell separates stacks
-   * with blank datasheet rows). Series sharing a stack index stack together;
-   * different indices sit side by side within each category.
+   * Stack group for clustered-stacked charts. Series sharing a stack index stack
+   * together; different indices sit side by side within each category.
    */
   stack?: number;
   /**
-   * IBCS scenario (International Business Communication Standards) — encodes the
-   * data's nature in the FILL, so actual vs plan vs forecast reads without a
-   * legend lookup. Column family only:
+   * IBCS scenario, encoded in the FILL. Column family only:
    *   AC (actual)        → solid fill
    *   PY (previous year) → lighter solid
    *   PL / BU (plan/budget) → outlined / hollow (fill + a coloured border)
@@ -111,49 +91,32 @@ export interface ChartData {
   categories: string[];
   series: Series[];
   /**
-   * think-cell's "100%=" datasheet row: per-category denominators for 100%
-   * charts. When set, columns whose series sum to less than this stay short
-   * of full height. Defaults to the column sum.
+   * think-cell's "100%=" row: per-category denominators for 100% charts. A column
+   * whose series sum to less than this stays short of full height. Default: the column sum.
    */
   hundredPercent?: (number | null)[];
-  /**
-   * think-cell's "X extent" row (Mekko with units): explicit column widths,
-   * scaled so the total matches the chart width.
-   */
+  /** think-cell's "X extent" row (Mekko): explicit column widths, scaled to the chart width. */
   xExtent?: (number | null)[];
-  /**
-   * Set when datasheet cells were parsed as calendar dates (values are days
-   * since the Unix epoch). Gantt charts render a month/year timeline then.
-   */
+  /** Set when datasheet cells were parsed as calendar dates (days since the Unix epoch); Gantt then draws a month/year timeline. */
   dates?: boolean;
 }
 
 export interface WaterfallOptions {
-  /**
-   * Categories rendered as cumulative totals (think-cell's "e" cell):
-   * the bar is drawn from the baseline to the running total at that point,
-   * regardless of the cell value.
-   */
+  /** Categories drawn as cumulative totals (think-cell's "e" cell): from the baseline to the running total, whatever the cell value. */
   totalIndices?: number[];
   /**
-   * Blank spacer categories that draw no bar and leave a gap — used to group
-   * a long bridge into sections. The running total carries across unchanged
-   * and the dashed connector bridges the gap. (Give the category an empty
-   * name so no axis label shows.)
+   * Blank spacer categories that draw no bar and leave a gap. The running total
+   * carries across and the dashed connector bridges the gap. Give the category an
+   * empty name so no axis label shows.
    */
   spacerIndices?: number[];
   /**
-   * "Of which" detail groups: `indices` are categories that decompose column
-   * `of`'s delta into a sub-bridge, drawn in line with the others but OFF the
-   * chain — they carry no running total, and the main dashed connector steps
-   * over the whole group from `of` to the next chain column.
-   *
-   * The parent is named, never inferred: guessing it (say, "the nearest
-   * preceding chain column") is what would make this look broken on the cases
-   * where the guess is wrong. At most 256 groups, of 256 indices each, are kept
-   * (as for `totalIndices` and `spacerIndices`). `indices` should be contiguous and sit after
-   * `of`. A group whose values don't sum to the parent's delta renders exactly
-   * as authored — the engine draws your numbers, it doesn't reconcile them.
+   * "Of which" detail groups: `indices` decompose column `of`'s delta into a
+   * sub-bridge that is OFF the chain: no running total, and the main connector
+   * steps over the group from `of` to the next chain column. The parent is named,
+   * never inferred. At most 256 groups of 256 indices each are kept (as for
+   * `totalIndices` and `spacerIndices`). `indices` should be contiguous and sit
+   * after `of`. Values that don't sum to the parent's delta render as authored.
    */
   detailGroups?: { of: number; indices: number[] }[];
 }
@@ -161,23 +124,10 @@ export interface WaterfallOptions {
 /** think-cell style decorations, all computed from layout anchors. */
 export interface Decorations {
   /**
-   * Series the legend must name that are NOT in `cfg.data.series` — set by the
-   * layout, never by a caller.
-   *
-   * A combo hands its column series to `layoutColumns` in a config it builds
-   * itself (`colCfg`), with the LINE series taken out, because those are drawn
-   * by the combo afterwards. The legend is drawn from that same config, so a
-   * combo's legend named its columns and never its lines — at every size, not
-   * only crowded ones. On a horizontal combo small enough that the line's own
-   * name will not fit either, the series was left with no name anywhere on the
-   * chart: 120x90 at 6pt drew "Product" and "Services" and nothing for
-   * "Margin %".
-   *
-   * It goes on `Decorations` rather than on the config because `decor` is the
-   * one thing threaded to BOTH the reservation (`horizontalLegendFits`, and the
-   * band `computeFrameHorizontal` keeps) and the draw (`horizontalChrome` into
-   * `legendRow`). Gating one without the other is the bug this file's own
-   * comments say has been written twice.
+   * Series the legend must name that are NOT in `cfg.data.series`. Set by the
+   * layout, never by a caller: some in a config are ignored. A combo draws its LINE series itself, outside the
+   * column config the legend is built from, so it lists them here. It lives on
+   * `Decorations` because `decor` is what reaches both the legend's reservation and its draw.
    */
   legendAlso?: { label: string; color: string; stroke?: string; strokeWidth?: number }[];
   /**
@@ -201,19 +151,15 @@ export interface Decorations {
   totals: boolean;
   /**
    * Grand total: one label at the top-right of a stacked/clustered column chart
-   * showing the sum of every category total (think-cell 14). Independent of
-   * `totals` — you can show the grand total without the per-column ones. Not
-   * meaningful on a 100%-stacked chart (every column totals 100%), so ignored there.
+   * showing the sum of every category total. Independent of `totals`; ignored on a
+   * 100%-stacked chart.
    */
   grandTotal?: boolean;
   /**
-   * IBCS variance tier: a strip below the columns showing the deviation of an
-   * `actual` series from a `reference` (plan / previous year) per category, as
-   * signed bars from a zero line — the IBCS "integrated variance" convention.
-   * `actual`/`reference` are series indices. `mode` is the absolute Δ (default)
-   * or relative Δ%. `goodIsUp` colours the sign (default true = up is favourable,
-   * green; down unfavourable, red) — set false for cost-like metrics. Vertical
-   * column family only.
+   * IBCS variance tier: a strip below the columns of signed bars, the deviation of
+   * series `actual` from series `reference` (indices) per category. `mode` is the absolute Δ
+   * (default) or relative Δ%. `goodIsUp` (default true) colours up green and down
+   * red; set false for cost-like metrics. Vertical column family only.
    */
   variance?: {
     actual: number;
@@ -222,25 +168,11 @@ export interface Decorations {
     goodIsUp?: boolean;
   };
   /**
-   * Combo charts only. Which set of value labels survives when the frame is too
-   * small to carry both — the column totals and the line's point labels.
-   *
-   * On a short frame these two genuinely have nowhere to go. The de-collision
-   * pass resolves every one of them if the canvas is unbounded, by flipping the
-   * point label BELOW its point; on a 60pt-tall chart that destination is off
-   * the bottom, so the label stays where it was and is drawn through the total.
-   * Neither shrinking nor nudging helps, because the two labels are centred at
-   * the same y whenever the column total and the line value coincide — which is
-   * a fact about the DATA, not about the layout.
-   *
-   * `"columns"` (default) keeps the totals and drops the point labels that
-   * collide, which is the ordering `MOVABLE` in `collide.ts` already encodes:
-   * the total is anchored to the bar it labels, the point label is a floater.
-   * `"line"` reverses it for charts whose subject is the line.
-   *
-   * Only labels that are ACTUALLY still colliding after de-collision are
-   * dropped, so a roomy chart — or a short one whose data happens to separate
-   * them — keeps both.
+   * Combo charts only. Which labels survive when the frame is too small for both
+   * the column totals and the line's point labels, and they still collide after
+   * de-collision (a fact about the data, which no layout change fixes).
+   * `"columns"` (default) keeps the totals and drops the colliding point labels;
+   * `"line"` reverses it. A chart where nothing collides keeps both.
    */
   tightLabelPriority?: "columns" | "line";
   /**
@@ -255,10 +187,7 @@ export interface Decorations {
    * "datamarks" draws Tufte-style tick dashes + labels with no axis line.
    */
   valueAxis: boolean | "datamarks";
-  /**
-   * Tick placement for datamark axes: "nice" round values (default) or
-   * "data" — ticks at the two ends of the scale only (Tufte's range frame, where the scale is the data's own range).
-   */
+  /** Tick placement for datamark axes: "nice" round values (default) or "data", ticks at the two ends of the scale only. */
   tickMode?: "nice" | "data";
   /** Radar: gridline web shape (default "polygon", business style). */
   gridShape?: "polygon" | "circle";
@@ -266,8 +195,8 @@ export interface Decorations {
   fillOpacity?: number;
   gridlines: boolean;
   /**
-   * Segment label content, think-cell's label dropdown: any combination of
-   * value, percent (of its column; of its own stack where a category has several), series name, and category name.
+   * Segment label content: any combination of value, percent (of its column; of its
+   * own stack where a category has several), series name, and category name.
    * Default: ["value"] (["percent"] on 100% charts).
    *
    * READ BY: the column kinds (stacked, clustered, 100%), line, combo, mekko, pie, doughnut, scatter,
@@ -285,8 +214,7 @@ export interface Decorations {
     series?: number;
     /**
      * Engine-set, not authored: the number of periods between the two categories
-     * as they stood BEFORE a category sort or pareto moved them. "p.a." belongs
-     * to the authored categories, not to where the sort left them.
+     * as they stood BEFORE a category sort or pareto moved them.
      */
     periods?: number;
   };
@@ -308,11 +236,7 @@ export interface Decorations {
   valueLines?: ({ mode: "mean" } | { mode: "value"; value: number })[];
   /** @deprecated legacy single value line; normalized into valueLines. */
   valueLine?: { mode: "mean" } | { mode: "value"; value: number };
-  /**
-   * Connector lines joining segment boundaries of adjacent stacked
-   * columns/bars — they make the development of each segment much easier
-   * to follow. Stacked/100% charts (single stack group).
-   */
+  /** Connector lines joining segment boundaries of adjacent stacked columns/bars. Stacked/100% charts (single stack group). */
   connectors?: boolean;
   /**
    * Speech-bubble callouts commenting on a value: anchored to a column top,
@@ -321,105 +245,72 @@ export interface Decorations {
    */
   callouts?: { text: string; category: number; series?: number; dx?: number; dy?: number }[];
   /**
-   * Shaded background bands highlighting a region of an axis, drawn behind
-   * the data. axis "y" spans a value range; axis "x" spans category indices
-   * (scatter/bubble: both axes are in value units). At most 256 are kept.
+   * Shaded background bands drawn behind the data. axis "y" spans a value range;
+   * axis "x" spans category indices (scatter/bubble: both axes are in value units).
+   * At most 256 are kept.
    */
   bands?: { axis: "x" | "y"; from: number; to: number; color?: string; label?: string }[];
-  /**
-   * Render a "100% = N" note in the footnote line — the classic annotation
-   * telling readers what the percentages are of. Pie/doughnut (series total)
-   * and 100% charts (uniform denominator).
-   */
+  /** Render a "100% = N" note in the footnote line. Pie/doughnut (series total) and 100% charts (uniform denominator). */
   hundredPercentNote?: boolean;
-  /**
-   * Line charts: categories from this index on are forecast — segments
-   * turn dashed, markers hollow, and a subtle divider marks the boundary.
-   */
+  /** Line charts: categories from this index on are forecast (dashed segments, hollow markers, a divider at the boundary). */
   forecastFrom?: number;
   /**
    * Scatter/bubble: one X/Y crossing shades four quadrant zones with
-   * optional corner labels ([top-left, top-right, bottom-left,
-   * bottom-right]) — BCG-matrix framing in one step.
+   * optional corner labels ([top-left, top-right, bottom-left, bottom-right]).
    */
   quadrants?: { x: number; y: number; labels?: [string?, string?, string?, string?] };
   /**
-   * Scatter/bubble: distribution histograms in a gutter along the top (x)
-   * and/or right (y) margin — where are the points concentrated, beside the
-   * chart that shows how they relate. Bins SUBDIVIDE the axis's own nice
-   * ticks, so every tick is a bin edge and a bar can be read straight against
-   * the scale next to it. The gutter takes real space: the plot shrinks, and
-   * the marginals are dropped rather than drawn if that would leave it too
-   * small to be a chart.
+   * Scatter/bubble: distribution histograms in a gutter along the top (x) and/or
+   * right (y) margin. Bins SUBDIVIDE the axis's own nice ticks, so every tick is a
+   * bin edge. The gutter takes real space: the plot shrinks, and the marginals are
+   * dropped rather than drawn if that would leave it too small to be a chart.
    */
   marginals?: "x" | "y" | "both";
-  /**
-   * Clustered charts: draw columns as lollipops (stem + dot), plain dots
-   * (Cleveland dot plot), or a two-series dumbbell range (dot–line–dot).
-   */
+  /** Clustered charts: draw columns as lollipops (stem + dot), plain dots (Cleveland dot plot), or a two-series dumbbell range (dot–line–dot). */
   barStyle?: "bar" | "lollipop" | "dot" | "range";
   /** Line charts: shade the gap between two series (indices) as a ribbon. */
   fillBetween?: [number, number];
   /**
-   * Line/area charts: draw stepped (staircase) segments instead of straight
-   * lines. "before" jumps to the new value at the start of the interval
-   * (VH), "after" holds then jumps at the next category (HV), "center"
-   * steps at the interval midpoint (HVH). Area fills follow the same steps.
+   * Line/area charts: draw stepped segments. "before" jumps to the new value at
+   * the start of the interval (VH), "after" holds then jumps at the next category
+   * (HV), "center" steps at the interval midpoint (HVH). Area fills follow the steps.
    */
   stepped?: "before" | "after" | "center";
   /**
-   * Line charts: draw smooth (Catmull-Rom) curves through the points instead
-   * of straight segments — sampled to a dense polyline since the renderers
-   * have no freeform paths. Ignored when `stepped` is set.
+   * Line charts: draw smooth (Catmull-Rom) curves, sampled to a dense polyline
+   * because the renderers have no freeform paths. Ignored when `stepped` is set.
    */
   smooth?: boolean;
-  /**
-   * Line charts: bridge missing data — connect straight across null points
-   * instead of breaking the line into segments. (Applies to plain straight
-   * lines, not smooth/stepped.)
-   */
+  /** Line charts: connect straight across null points instead of breaking the line. Plain straight lines only, not smooth/stepped. */
   bridgeGaps?: boolean;
   /**
-   * Line charts: bump-chart mode — values are ranks (1 = best), drawn on an
-   * inverted integer axis (rank 1 at the top) with thicker lines, markers and
-   * "Name" labels at both ends. Rank-over-time comparison.
+   * Line charts: bump-chart mode. Values are ranks (1 = best), drawn on an
+   * inverted integer axis (rank 1 at the top) with "Name" labels at both ends.
    */
   bump?: boolean;
   /**
-   * Line charts: slope-chart mode — no value axis or gridlines, vertical
-   * hairlines at the first and last category, and "Name value" labels at
-   * both line ends (best with 2 categories).
+   * Line charts: slope-chart mode. No value axis or gridlines, vertical
+   * hairlines at the first and last category, "Name value" labels at both ends.
    */
   slope?: boolean;
-  /**
-   * Scatter/bubble: connect the points in datasheet (row) order with a
-   * trail and a direction arrowhead — a Gapminder-style trajectory showing
-   * how one entity moved through the X/Y space over time.
-   */
+  /** Scatter/bubble: connect the points in datasheet (row) order with a trail and a direction arrowhead. */
   trajectory?: boolean;
-  /**
-   * Gantt: draw a summary bar (with end caps) on each section-header row,
-   * spanning min(start)→max(end) of the activities beneath it.
-   */
+  /** Gantt: draw a summary bar on each section-header row, spanning min(start)→max(end) of the activities beneath it. */
   summaryBars?: boolean;
   /**
-   * Gantt: highlight the critical path — the dependency chain (over the
-   * "After" edges) that ends last. Its bars get a red
-   * outline and its dependency arrows are drawn thicker in red (MS-Project
-   * convention). No-op without "After" rows.
+   * Gantt: highlight the critical path, the dependency chain (over the "After"
+   * edges) that ends last, in red. No-op without "After" rows.
    */
   criticalPath?: boolean;
   /**
-   * Line/area: sparkline mode — a compact, axis-less, word-sized trend line
-   * with no chrome, an optional leading label (the title/series name) and a
-   * trailing value, plus min/max/last dots. Pair with `multiples` for a table
-   * of sparklines, one row per series.
+   * Line/area: sparkline mode, a compact axis-less trend line with an optional
+   * leading label and a trailing value, plus min/max/last dots. Pair with
+   * `multiples` for one row per series.
    */
   sparkline?: boolean;
   /**
-   * Radar: shade the per-spoke min–max envelope of the "peer" series (all
-   * but the last) as a band, and draw the last series prominently on top —
-   * the "peer range + us" competitive-profiling view.
+   * Radar: shade the per-spoke min–max envelope of the "peer" series (all but the
+   * last) as a band, and draw the last series prominently on top.
    */
   radarBand?: boolean;
 }
@@ -434,20 +325,12 @@ export interface NumberFormat {
   /** BCP-47 locale for separators, e.g. "de-DE" → 1.234,5. Default en-US. */
   locale?: string;
   /**
-   * Group the thousands (1,234 / 1.234). Default true; `false` prints 1234.
-   *
-   * For a number that is not a quantity: a scatter or bubble chart whose X values
-   * are YEARS printed "2,015" … "2,018" on its axis and beside its points, and
-   * nothing in the data says a 2015 is a year and not two thousand and fifteen.
-   * The author says so. Read strictly (`=== false`), so anything else a hand-edited
-   * config writes there leaves the separator on, which is what it always did.
-   *
-   * Reaches every number the chart prints through `formatNumber` with the chart's
-   * format — ticks, value labels, totals, a scatter's point labels. Percent labels
-   * (a CAGR arrow, a share) keep their separator: they are quantities by
-   * construction. The three formats that pick `decimals` and `locale` out of this
-   * object by hand (the bubble Size key and the scatter Color legend in
-   * `scatter.ts`, a Gantt `Column` cell in `gantt.ts`) carry `grouping` with them.
+   * Group the thousands (1,234 / 1.234). Default true; `false` prints 1234, for
+   * numbers that are not quantities (a scatter's X values that are YEARS). Read
+   * strictly (`=== false`). Reaches every number printed through `formatNumber`
+   * with the chart's format; percent labels (a CAGR arrow, a share) keep their
+   * separator. Formats that pick `decimals` and `locale` out of this object by
+   * hand must carry `grouping` with them.
    */
   grouping?: boolean;
   /**
@@ -480,63 +363,42 @@ export interface ChartConfig {
   kind: ChartKind;
   data: ChartData;
   /**
-   * Rotate column charts into bar charts (think-cell's rotation handle).
-   * Applies to stacked, clustered, 100%, waterfall, mekko, line, area, combo and boxplot; decorations that
-   * assume a vertical value axis are skipped in horizontal orientation.
+   * Rotate column charts into bar charts. Applies to stacked, clustered, 100%,
+   * waterfall, mekko, line, area, combo and boxplot; decorations that assume a
+   * vertical value axis are skipped in horizontal orientation.
    */
   horizontal?: boolean;
-  /**
-   * Manual value-axis scale (think-cell's axis-handle dragging). Either end
-   * may be pinned; the other stays automatic.
-   */
+  /** Manual value-axis scale. Either end may be pinned; the other stays automatic. */
   scale?: { min?: number; max?: number };
-  /**
-   * think-cell's Segment Order menu: stacking order of series within each
-   * column. `ascending`/`descending` sort per column by value.
-   */
+  /** Stacking order of series within each column. `ascending`/`descending` sort per column by value. */
   segmentOrder?: "sheet" | "reverse" | "ascending" | "descending";
-  /**
-   * Sort categories by column total (think-cell's category sorting).
-   * Column/Mekko/pie families and butterfly only — order is meaningful for waterfall/Gantt.
-   */
+  /** Sort categories by column total. Column/Mekko/pie families and butterfly only; order is meaningful for waterfall/Gantt. */
   categorySort?: "ascending" | "descending";
-  /**
-   * Combo charts: give line series their own right-hand value axis
-   * (e.g. margin % over absolute columns).
-   */
+  /** Combo charts: give line series their own right-hand value axis (e.g. margin % over absolute columns). */
   secondaryAxis?: boolean;
-  /**
-   * think-cell axis break: compress the value range [from, to] into a small
-   * band so out-of-scale columns fit. Vertical column/waterfall charts only.
-   */
+  /** Axis break: compress the value range [from, to] into a small band so out-of-scale columns fit. Vertical column/waterfall charts only. */
   axisBreak?: { from: number; to: number };
   /** Units label shown at the top of the value axis (e.g. "€m"). */
   valueAxisTitle?: string;
   /**
-   * Manual label nudges by node name (e.g. {"label-0-2": {dx: 0, dy: -8}}) —
-   * the pane-based stand-in for think-cell's label dragging. Applied to text
-   * nodes after layout. The category in a name is its place as drawn: `categorySort` and `pareto` renumber them.
+   * Manual label nudges, in points, by node name (e.g. {"label-0-2": {dx: 0, dy: -8}}),
+   * applied to text nodes after layout. The category in a name is its place as
+   * drawn: `categorySort` and `pareto` renumber them.
    */
   labelOffsets?: Record<string, { dx: number; dy: number }>;
   /** Logarithmic value axis (decade ticks). Clustered/line charts, positive data. */
   logScale?: boolean;
   /**
-   * Column-family gap width, as Excel exposes it: the gap between columns as
-   * a percentage of column width (0–500). 0 makes columns touch (histogram
-   * look); higher values make them thinner. Default 50 (think-cell's spacing).
+   * Column-family gap between columns as a percentage of column width (0–500), as
+   * Excel exposes it. 0 makes columns touch; higher makes them thinner. Default 50.
    */
   gapWidth?: number;
   /**
-   * Clustered charts: overlap between bars within a category, as Excel
-   * exposes it (−100…100). 0 places bars edge to edge; positive values
-   * overlap them; negative values add a gap. Default 0.
+   * Clustered charts: overlap between bars within a category (−100…100), as Excel
+   * exposes it. 0 places bars edge to edge; positive overlaps them; negative adds a gap. Default 0.
    */
   overlap?: number;
-  /**
-   * Source/footnote line rendered bottom-left in small muted text
-   * (e.g. "Kilde: Danmarks Statistik, 2024"). Good charts always cite
-   * their source and period.
-   */
+  /** Source/footnote line rendered bottom-left in small muted text (e.g. "Kilde: Danmarks Statistik, 2024"). */
   footnote?: string;
   /**
    * Pie/doughnut options: `explode` offsets the listed slice indices
@@ -547,24 +409,23 @@ export interface ChartConfig {
   pie?: {
     explode?: number[];
     breakout?: number[];
-    /** Doughnut only: render as a semi-circle (180°) gauge for scorecards. */
+    /** Doughnut only: render as a semi-circle (180°) gauge. */
     semi?: boolean;
     /**
-     * Variable-radius pie: each slice's angle still encodes the first series,
-     * but its radius encodes a second metric — supply a `Radius` datasheet row
-     * (or set this flag to use the second series). Pie only, no breakout.
+     * Variable-radius pie: slice angle still encodes the first series, radius a
+     * second metric (a `Radius` datasheet row, or the second series when this is set).
+     * Pie only, no breakout.
      */
     variableRadius?: boolean;
   };
   /**
-   * Pareto helper: sort categories by the (first non-line) series descending
-   * and overlay a computed cumulative-% line on a secondary axis. Turns a
-   * clustered/combo chart into the classic Pareto (80/20) view.
+   * Pareto helper: sort categories by the (first non-line) series descending and
+   * overlay a cumulative-% line on a secondary axis. For a clustered/combo chart.
    */
   pareto?: boolean;
   /**
-   * Small multiples: split a multi-series chart into a grid of
-   * single-series panels titled by series name, sharing one value scale
+   * Small multiples: split a multi-series chart into a grid of single-series
+   * panels titled by series name, sharing one value scale
    * (stacked/clustered/line/area/waterfall/radar). Special rows (Error,
    * Target, Band low/high) are carried into every panel. A callout or an
    * arrow that names a `series` is drawn on that series' panel only, one that
@@ -584,23 +445,13 @@ export interface ChartConfig {
     showMean?: boolean;
     /** Tukey fence multiplier (default 1.5). */
     iqrMultiplier?: number;
-    /**
-     * Overlay the raw observations as deterministically jittered dots over
-     * each box (raw-sample mode only) — shows the underlying distribution
-     * and sample size behind the summary.
-     */
+    /** Overlay the raw observations as deterministically jittered dots over each box (raw-sample mode only). */
     jitter?: boolean;
-    /**
-     * Notch each box at the median ± 1.57·IQR/√n confidence interval
-     * (raw-sample mode only, where n is known) — non-overlapping notches
-     * suggest a significant difference in medians.
-     */
+    /** Notch each box at the median ± 1.57·IQR/√n interval (raw-sample mode only, where n is known). */
     notch?: boolean;
     /**
-     * Mean±SD box variant (raw-sample mode only): draw the box as mean ± one
-     * standard deviation with the centre line at the mean and whiskers to
-     * mean ± 2·SD, instead of the quartile/Tukey box. The scientific
-     * "mean and spread" summary rather than the order-statistic one.
+     * Mean±SD box variant (raw-sample mode only): the box is mean ± one standard
+     * deviation, the centre line the mean, whiskers mean ± 2·SD, instead of quartiles/Tukey.
      */
     meanSd?: boolean;
   };
@@ -613,47 +464,31 @@ export interface ChartConfig {
     mode?: "sequential" | "diverging" | "auto";
     totals?: "row" | "column" | "both";
     /**
-     * Mark each cell's sign (+ / −) for the reader who cannot use the color.
-     * A diverging scale says "which way" in hue alone, and hue is exactly what
-     * greyscale printing and red-green color blindness take away: the strongest
-     * positive and the strongest negative land within ~1.1:1 of each other in
-     * greyscale, i.e. the same tone.
-     *
-     * Drawn only where the cell has no value label — the label already prints
-     * the minus sign — which is what makes this matter under `sizeEncode`,
-     * where labels are suppressed entirely and color is the only sign carrier.
-     * Inert on one-signed data, where every mark would be identical.
-     *
-     * Not "up/down": an arrow on a matrix of KPIs reads as movement against
-     * last period, which is a claim this makes no attempt to check.
+     * Mark each cell's sign (+ / −) for a reader who cannot use the color
+     * (greyscale print, red-green color blindness). Drawn only where the cell has
+     * no value label (the label already prints the minus), which is what matters
+     * under `sizeEncode`, where labels are suppressed. Inert on one-signed data.
+     * Not an up/down arrow: that would read as movement against last period.
      */
     symbols?: "sign";
     /**
-     * Calendar layout: a single daily series with date categories is laid out
-     * as a weekday (row) × week (column) grid, with month labels — the
-     * GitHub-contributions view. Ignored without parseable date categories.
+     * Calendar layout: a single daily series with date categories is laid out as a
+     * weekday (row) × week (column) grid with month labels. Ignored without parseable date categories.
      */
     calendar?: boolean;
     /**
-     * Cell-size encoding: each cell shrinks to a centred square whose area
-     * encodes the value's magnitude (colour still encodes the signed value) —
-     * near-zero cells fade to dots, strong cells fill their slot (corrplot
-     * style). Good for correlation / signed matrices.
+     * Cell-size encoding: each cell shrinks to a centred square whose area encodes
+     * the value's magnitude (colour still encodes the signed value).
      */
     sizeEncode?: boolean;
-    /**
-     * Hierarchical row clustering: reorder the rows by average-linkage
-     * similarity and draw a dendrogram in a left gutter, so similar rows sit
-     * together. Needs 3 to 64 rows and at least 2 columns.
-     */
+    /** Hierarchical row clustering: reorder rows by average-linkage similarity and draw a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns. */
     cluster?: boolean;
   };
   /**
    * Column family: collapse the long tail of series into one "Other" segment.
    * `max` is the most series the chart shows, "Other" included: it keeps the
-   * `max - 1` largest (by absolute total) and sums the rest into Other, so the
-   * chart never has more than `max` series. No-op when there are already `max`
-   * or fewer series. think-cell's "Move to Other".
+   * `max - 1` largest (by absolute total) and sums the rest into Other. No-op when
+   * there are already `max` or fewer series.
    */
   otherBucket?: { max?: number };
   /**
@@ -664,73 +499,56 @@ export interface ChartConfig {
   tilemap?: { shape?: "square" | "hex"; glyph?: "bars" };
   /**
    * Butterfly options. `split` is the number of series on the left flank (the
-   * rest go right); each flank stacks its series. Omitted → the classic
-   * two-series butterfly (series 0 left, series 1 right).
+   * rest go right); each flank stacks its series. Omitted → series 0 left, series 1 right.
    */
   butterfly?: { split?: number };
   /** Scatter/bubble options. */
   scatter?: {
     /**
-     * Overlap relief: nudge markers along ONE axis so they stop covering each
-     * other, leaving the other axis exact. Position on the NAMED axis becomes
-     * approximate, and the chart says so in its footnote, quoting the cap. Off
-     * by default. Free 2D repulsion is deliberately not offered — it would
-     * corrupt both of a marker's readings at once, with nothing to bound it.
+     * Overlap relief: nudge markers along ONE axis, leaving the other exact.
+     * Position on the NAMED axis becomes approximate, and the footnote says so,
+     * quoting the cap. Off by default. Free 2D repulsion is deliberately not
+     * offered: it would corrupt both readings of a marker with nothing to bound it.
      */
     spread?: "x" | "y";
     /**
-     * Hard cap on the displacement, in DATA UNITS of the `spread` axis — the
-     * units the footnote quotes. Default: 2% of that axis's tick range, clamped
-     * to at most 10%. A marker is never moved further than this, even if
-     * overlap remains.
+     * Hard cap on the displacement, in DATA UNITS of the `spread` axis (the units
+     * the footnote quotes). Default: 2% of that axis's tick range, clamped to at
+     * most 10%. A marker never moves further, even if overlap remains.
      */
     spreadLimit?: number;
     /**
-     * Point shape per `Group`, cycled like the palette — the same channel
-     * color already carries, in a form that survives greyscale printing and
-     * red-green color blindness. `["circle", "diamond"]` gives group 1 circles
-     * and group 2 diamonds. Off by default (every point a circle).
-     *
-     * Shape follows Group and nothing else: a scatter has no series to hang it
-     * on (X/Y/Size/Group/Color are rows, points are categories), and encoding
-     * it against anything else would claim a grouping the data doesn't state.
-     * When this is set the legend draws the shapes, so the channel is always
-     * explained — including under a `Color` row, where color means something
-     * else and the group legend would otherwise be suppressed.
+     * Point shape per `Group`, cycled like the palette, so the grouping survives
+     * greyscale print. `["circle", "diamond"]` gives group 1 circles and group 2
+     * diamonds. Off by default (every point a circle). Shape follows Group only: a
+     * scatter has no series to hang it on. When set, the legend draws the shapes,
+     * also under a `Color` row.
      */
     markers?: MarkerSymbol[];
     /**
      * Degree of the `Trend` row's least-squares fit: 1 (linear, default) through
-     * 4 (quartic). A degree above 1 fits a polynomial and draws it as a sampled
-     * curve, still reporting R². Clamped to points − 2 (so a polynomial needs four
-     * points; fewer draw the straight fit) and never interpolates noise. Distinct
-     * from `decorations.smooth`, which visually smooths a line series
-     * (Catmull-Rom) rather than regressing the scatter.
+     * 4 (quartic). A degree above 1 draws a sampled curve, still reporting R².
+     * Clamped to points − 2 (so a polynomial needs four points; fewer draw the
+     * straight fit). Not `decorations.smooth`, which only smooths a line series.
      */
     trendDegree?: number;
   };
   /** Gantt options — the timeline itself; task data stays in datasheet rows. */
   gantt?: {
     /**
-     * Group tasks into lanes under a synthesized header per owner (the middle
-     * part of an "Activity | Owner | Remark" category).
-     *
-     * Opt-in on purpose. Row order is meaningful in a plan — it is the
-     * narrative — which is why `categorySort` refuses to touch a Gantt at all.
-     * This reorders only because you asked, and it is a stable partition rather
-     * than a sort: within a lane the rows keep the order you wrote them in, and
-     * tasks with no owner stay together at the end. `After` dependencies are
-     * renumbered to follow their rows.
+     * Group tasks into lanes under a synthesized header per owner (the middle part
+     * of an "Activity | Owner | Remark" category). Opt-in on purpose: row order is
+     * the plan's narrative (which is why `categorySort` refuses a Gantt). It is a
+     * stable partition: rows keep their order within a lane, tasks with no owner
+     * stay together at the end, and `After` dependencies are renumbered.
      */
     lanes?: "owner";
     /**
      * Working-day timeline: non-working days collapse to zero width, so a bar's
-     * LENGTH reads as working days rather than elapsed days (Mon→Mon is 5 units,
-     * not 7). `true` = Mon–Fri; an array of ISO weekday numbers (1=Mon … 7=Sun)
-     * sets a custom working week, e.g. [7,1,2,3,4] for Sun–Thu. `Holiday` rows
-     * are excluded too. Weekend/holiday shading switches off with it — those
-     * days have no width left to shade. Calendar timelines only (`data.dates`);
-     * a no-op on a numeric one, where "working day" means nothing.
+     * LENGTH reads as working days (Mon→Mon is 5 units, not 7). `true` = Mon–Fri; an
+     * array of ISO weekday numbers (1=Mon … 7=Sun) sets a custom week, e.g. [7,1,2,3,4].
+     * `Holiday` rows are excluded too, and weekend/holiday shading switches off.
+     * Calendar timelines only (`data.dates`); a no-op on a numeric one.
      */
     workdays?: boolean | number[];
   };
@@ -738,20 +556,17 @@ export interface ChartConfig {
    * Radar options. `perSpoke` normalizes each spoke to its own maximum, so
    * spokes carrying different KPI units become comparable in shape. The shared
    * numeric ticks are dropped for unlabelled fraction rings at 25/50/75/100 %
-   * of each spoke's own maximum; the maxima themselves are not printed.
+   * of each spoke's own scale (0 to its maximum, or from its lowest value where
+   * that is negative); the numbers themselves are not printed.
    */
   radar?: {
     perSpoke?: boolean;
     /**
-     * Radial (polar) bar chart / coxcomb: draw each category as an equal-angle
-     * wedge whose radius encodes its value, instead of connecting the spokes
-     * into a polygon. Multi-series data stacks the wedges outward.
+     * Radial (polar) bar chart / coxcomb: each category is an equal-angle wedge
+     * whose radius encodes its value. Multi-series data stacks the wedges outward.
      */
     bars?: boolean;
-    /**
-     * Stacked radar: series stack cumulatively along each spoke (part-to-whole
-     * across dimensions) — nested filled polygons instead of overlaid ones.
-     */
+    /** Stacked radar: series stack cumulatively along each spoke, as nested filled polygons. */
     stacked?: boolean;
   };
   /** Combo: how the column series render under the lines (default stacked). */
@@ -759,9 +574,8 @@ export interface ChartConfig {
     /** Base mode under the lines (default stacked). "area" = stacked area. */
     columns?: "stacked" | "clustered" | "stacked100" | "waterfall" | "mekko" | "area";
     /**
-     * "independent" gives each line series its own scale (labelled at the
-     * points, no shared secondary axis) so unlike-unit KPIs all read on one
-     * chart; "shared" (default) puts every line on one secondary axis.
+     * "independent" gives each line series its own scale (labelled at the points,
+     * no shared secondary axis); "shared" (default) puts every line on one secondary axis.
      */
     lineAxes?: "shared" | "independent";
   };
@@ -774,9 +588,8 @@ export interface ChartConfig {
   numberFormat?: Partial<NumberFormat>;
   style?: Partial<ChartStyle>;
   /**
-   * Overrides for the few labels the engine injects itself (everything else in a
-   * chart is user data). Lets a localized caller pass a translated word in; the
-   * engine stays language-agnostic and defaults to English.
+   * Overrides for the few labels the engine injects itself (everything else is
+   * user data), so a localized caller can pass a translated word. Defaults are English.
    */
   labels?: {
     /** The auto-collapsed long-tail bucket in column/pie families. Default "Other". */
@@ -786,23 +599,19 @@ export interface ChartConfig {
   };
   /**
    * How to insert the chart:
-   * - `"shapes"` (default): native, editable PowerPoint shapes — the think-cell
-   *   pattern the engine was built for. Re-editable via `POWERCHART_CONFIG`.
-   * - `"image"`: one raster picture per chart, sidesteps the web host's
-   *   dense-shape wall (office-js #4272 / #6498) and every
-   *   `slides.add()` drop that a chart-shape's own render can't. Not editable
-   *   in PowerPoint after insert; loses theme colours and blurs on rescale.
-   *   The config tag round-trips onto the picture, so "Edit selected chart"
-   *   still opens it and "Explode to native shapes" re-renders it as native
-   *   shapes on demand.
+   * - `"shapes"` (default): native, editable PowerPoint shapes, re-editable via `POWERCHART_CONFIG`.
+   * - `"image"`: one raster picture per chart, which sidesteps the web host's
+   *   dense-shape wall (office-js #4272 / #6498). Not editable in PowerPoint after
+   *   insert; loses theme colours and blurs on rescale. The config tag round-trips
+   *   onto the picture, so "Edit selected chart" still opens it and "Explode to
+   *   native shapes" re-renders it as shapes.
    *
    * Renderer support:
    * - Skill (`skill/scripts/render-pptx.mjs`): both modes.
    * - Office.js (`src/render/powerpoint.ts`): image mode is the pane's
    *   "Insert as picture" checkbox, and the density guard turns it on by
    *   itself on the web (`wantsAutoPicture`).
-   * - SVG (`src/render/svg.ts`): mode is ignored — the preview is always the
-   *   vector scene.
+   * - SVG (`src/render/svg.ts`): mode is ignored; the preview is always the vector scene.
    */
   render?: "shapes" | "image";
 }
@@ -818,59 +627,37 @@ export interface LayoutAnchors {
   /** Column total values (signed sum, or cumulative value for waterfall totals). */
   columnValue: number[];
   /**
-   * Whether each category had ANY measured cell — the question `columnValue`
-   * cannot answer, because every layout builds it with `?? 0`.
-   *
-   * A mean over `[100, null, 200]` was (100 + 0 + 200) / 3 = 100, and the line
-   * was drawn and labelled at a number nobody measured; the true mean of what
-   * was measured is 150. A blank is not a zero to average in, and it is not a
-   * third of the denominator either.
-   *
-   * OPTIONAL, and absent means "every category counts" — the honest default for
-   * a layout whose `columnValue` has no blank to coerce (a waterfall's running
-   * level carries across an empty step). It was also written for "a boxplot's
-   * median, a candlestick's close", and that was false: a category with no box
-   * or no Close is ordinary input, and both layouts answered 0 for it. Every
-   * layout that builds `columnValue` with `?? 0` has to answer, because the
-   * readers are not limited to the column family: `buildChart` draws
-   * `valueLines` on every kind that has a value map, and the difference and CAGR
-   * arrows read the same array. The line family (line, area, sparkline, slope,
-   * bump), candlestick, boxplot, violin and mekko answer alongside the columns.
+   * Whether each category had ANY measured cell, which `columnValue` cannot say
+   * because layouts build it with `?? 0`; a mean must skip a blank, not average in a zero.
+   * Absent means "every category counts" (a waterfall's running level carries across
+   * an empty step). Every layout that builds `columnValue` with `?? 0` has to answer,
+   * since `valueLines` and the difference and CAGR arrows read it on every kind with a value map.
    */
   columnHasData?: boolean[];
   /**
    * Per category, per series IN THE CONFIG'S INDEXING (the one a decoration's
-   * `series` is written against): where that series tops out, in value units —
+   * `series` is written against): where that series tops out, in value units,
    * the level a level arrow, a series CAGR or a callout anchors on. Stacked
-   * (columns, area) that is the cumulative value after the series; everywhere a
+   * (columns, area) that is the cumulative value after the series; where a
    * series stands on the baseline (clustered, line) it is the series' own value.
-   *
    * NaN: the series has no place on this chart's value scale (a combo's line on
-   * its own axis), so the decoration cannot be anchored on it. Absent: this
-   * layout publishes no levels, and a series-qualified decoration compares the
-   * category totals instead.
+   * its own axis). Absent: this layout publishes no levels, and a series-qualified
+   * decoration compares the category totals instead.
    */
   seriesLevels?: number[][];
   /**
    * Per category, per series IN THE CONFIG'S INDEXING: the centre of that series' mark along the category axis, where it
    * differs from `categoryX`. A clustered bar stands beside its neighbours, so a callout naming it anchors here and not at
-   * the middle of the cluster. Absent: every series stands on `categoryX` (stacked, line, area, anything sideways).
+   * the middle of the cluster. Absent: every series stands on `categoryX` (single-stack stacked, line, area, anything sideways).
    */
   seriesX?: number[][];
   /** Per category: the centre, across the category axis, of the mark `columnTop` is the top of (the tallest clustered bar, either way round). Absent: `categoryX`. */
   columnTopX?: number[];
   /**
-   * Where each series' right-margin name was ANCHORED — its last segment's
-   * midpoint — before `seriesLabelNodes` spread them apart. Absent when the
-   * chart draws no such names.
-   *
-   * Exposed for the combo, which cannot reconstruct it. A combo's line names and
-   * its column names share one gutter and are emitted by different code at
-   * different times: the columns are spread to fill the gutter before the lines
-   * exist, the lines are added at their own points afterwards, and the global
-   * de-collision pass then inherits ten labels in a strip sized for seven with
-   * only "up" to work with. Laying both out together is the fix, and it needs
-   * the anchors the first pass started from — not the positions it settled on.
+   * Where each series' right-margin name was ANCHORED (its last segment's
+   * midpoint) before `seriesLabelNodes` spread them apart. Absent when the chart
+   * draws no such names. The combo needs it to lay its line names and column
+   * names out together in one gutter.
    */
   seriesLabelAnchors?: (number | null)[];
   /** y coordinate of the zero baseline. */
@@ -880,9 +667,9 @@ export interface LayoutAnchors {
   /** Value → y mapping used by the layout (absent for 100% charts). */
   valueToY?: (v: number) => number;
   /**
-   * Value → x mapping, for horizontal (bar) orientation — where the value axis
-   * runs left-to-right and `categoryX` holds the category's Y centre. Absent
-   * for vertical charts and for 100% bars.
+   * Value → x mapping, for horizontal (bar) orientation, where the value axis runs
+   * left-to-right and `categoryX` holds the category's Y centre. Absent for
+   * vertical charts and for 100% bars.
    */
   valueToX?: (v: number) => number;
 }

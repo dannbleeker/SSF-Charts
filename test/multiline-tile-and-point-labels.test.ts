@@ -44,7 +44,12 @@ describe("multi-line labels in treemap tiles and scatter points", () => {
     const nodes = buildChart(cfg).nodes;
     const axis = texts(nodes).filter((t) => t.name === "x-axis");
     const hits: string[] = [];
-    for (const l of texts(nodes).filter((t) => /^label-/.test(t.name ?? ""))) {
+    const points = texts(nodes).filter((t) => /^label-/.test(t.name ?? ""));
+    expect(
+      axis.length * points.length,
+      "set-up: no x-axis numbers or no point labels, so nothing can clash",
+    ).toBeGreaterThan(0);
+    for (const l of points) {
       const a = ink(l);
       for (const x of axis) {
         const b = ink(x);

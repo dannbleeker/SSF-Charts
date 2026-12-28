@@ -122,7 +122,14 @@ describe("every number the pptx sink writes is one OOXML can carry", () => {
       ["subnormal values", { data: { categories: ["a", "b"], series: [{ name: "s", values: [5e-324, 0] }] } }],
       [
         "every arrow decoration",
-        { decorations: { cagrArrow: true, deltaArrow: true, valueLabels: true, totals: true } },
+        {
+          decorations: {
+            cagr: { from: 0, to: 1 },
+            difference: { from: 0, to: 1 },
+            segmentLabels: true,
+            totals: true,
+          },
+        },
       ],
     ];
     const faults: string[] = [];

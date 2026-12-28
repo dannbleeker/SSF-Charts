@@ -63,6 +63,26 @@ describe.each(SCRIPTS)("%s with a kind it does not know", (_name, args) => {
     expect(r.stderr).toMatch(/chart 1: "constructor" is not a chart kind \(known kinds:/);
   });
 
+  it("refuses a chart whose settings are longer than the add-in opens", () => {
+    const bands = Array.from({ length: 1_400_000 }, () => ({ axis: "y", from: 1, to: 2 }));
+    const r = spawnSync(process.execPath, args(file([{ ...good, decorations: { bands } }])), { encoding: "utf8" });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("chart 1: longer than any chart is");
+  });
+
+  // The add-in opens no chart nested more than 32 deep, so one written here could never be edited.
+  it("refuses a chart nested deeper than the add-in opens, and draws one just inside it", () => {
+    const nested = (levels: number) => {
+      let extra: object = {};
+      for (let i = 1; i < levels; i++) extra = { a: extra };
+      return { ...good, extra };
+    };
+    const r = spawnSync(process.execPath, args(file([nested(32), nested(31)])), { encoding: "utf8" });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("chart 1: nested deeper than any chart is");
+    expect(r.stderr).not.toContain("chart 2");
+  });
+
   it("still draws every kind it knows, and an agenda", () => {
     const r = spawnSync(
       process.execPath,

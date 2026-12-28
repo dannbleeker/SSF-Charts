@@ -10,12 +10,11 @@ import { bandFontSize, labelBesidePoint, pointLabelText, type Frame, printedSeri
 const DOT_R = 4;
 
 /**
- * How far past the END of category `c`'s marks the labels of a sideways RANGE reach. Both its dots share one row, and so
- * does the total, which stands past the end: it begins after the widest label. A dot or a lollipop is on a row of its
- * own, clear of the total's, and upright the total is over the mark. 0 for those, or where no labels are printed.
- *
- * Where every dot hangs left of the baseline the total stands at the baseline, not past a dot, and only what a label
- * spills over it counts: `along` says how far a value lies from the baseline (negative to the left), in points.
+ * How far past the END of category `c`'s marks the labels of a sideways RANGE reach: both its dots share one row, and
+ * so does the total, which begins after the widest label. A dot or a lollipop is on a row of its own, and upright the
+ * total is over the mark. 0 for those, or where no labels are printed. Where every dot hangs left of the baseline the
+ * total stands at the baseline, so only what a label spills over it counts: `along` gives a value's distance from the
+ * baseline in points (negative to the left).
  */
 export function dotLabelReach(
   cfg: ChartConfig,
@@ -42,9 +41,9 @@ export function dotLabelReach(
 }
 
 /**
- * Whether the total of category `c` only repeats the one label beside its dot: a sideways dot, lollipop or range with a single
- * measured cell in the row prints its value beside the mark, and the same number again right after it ("40 40", one per
- * small-multiples panel) says nothing more.
+ * Whether the total of category `c` only repeats the one label beside its dot: a sideways dot, lollipop or range with
+ * a single measured cell in the row prints its value beside the mark, and the same number again ("40 40") says
+ * nothing more.
  */
 export function totalRepeatsDotLabel(
   cfg: ChartConfig,
@@ -60,22 +59,14 @@ export function totalRepeatsDotLabel(
   return pointLabelText(decor, s.values[c]!, printedSeriesName(s), cfg.data.categories[c], fmt) === total;
 }
 
-/**
- * The air between the centre of a 1.5pt stem or connector and the ink of a label
- * lifted off it: the line's half-width, and as much again.
- */
+/** The air between the centre of a 1.5pt stem or connector and the ink of a label lifted off it. */
 const LINE_CLEAR = 1.5;
 
 /**
- * Where the line a SIDEWAYS dot hangs from ends along the value axis (x), or null
- * when it hangs from none: a lollipop's stem runs to `baseline`, and a dumbbell's
- * connector between the two series' dots is drawn BY series 1 and reaches series 0,
- * so the label of either end can ask where it runs.
- *
- * The rules for when a connector exists are the ones the dot block draws it by: it
- * needs a first value (a zero is one) and a second series with a dot to draw it
- * from, which a zero is not on a range — only a dot or a lollipop marks a
- * measured zero.
+ * Where the line a SIDEWAYS dot hangs from ends along the value axis (x), or null when it hangs from none: a
+ * lollipop's stem runs to `baseline`, and a dumbbell's connector is drawn BY series 1 and reaches series 0, so the
+ * label of either end can ask where it runs. A connector needs a first value (a zero is one) and a second series
+ * with a dot to draw it from, which a zero is not on a range.
  */
 function dotLineEnd(
   barStyle: string,
@@ -96,35 +87,19 @@ function dotLineEnd(
 }
 
 /**
- * The label of a dot, lollipop or range mark: BESIDE the dot along the value axis,
- * centred on it across — and, sideways, lifted clear of the line the dot hangs
- * from when it would otherwise be drawn through it.
+ * The label of a dot, lollipop or range mark: BESIDE the dot along the value axis, centred on it across, and,
+ * sideways, lifted clear of the line the dot hangs from (`dotLineEnd`, asked only sideways; upright the stem is
+ * vertical and the label hangs beside it). `val` is the dot's place on the value axis, `cross` its place across it.
  *
- * `val` is the dot's place on the value axis and `cross` its place across it; the
- * line it hangs from is `dotLineEnd`'s, asked only sideways. Upright, a stem is
- * vertical and the label hangs beside it, so this is a sideways defect only.
+ * Sideways, a stem or connector runs along the label's own row, so a label on the line's side of its dot has the line
+ * through its digits. The edge flip in `labelBesidePoint` puts one there (a dot at the scale maximum has no canvas on
+ * its right), as do a lollipop below zero and the near dot of a dumbbell. The label stays on its side and is LIFTED,
+ * its ink `LINE_CLEAR` above the line's centre: an overlapping number still reads where a dropped one does not.
+ * Lifted, it leaves its own bar band, so it is fitted to the room between this row's line and the neighbour's
+ * (`pitch`), and where that cannot carry a readable number it keeps its place on the line rather than vanishing.
  *
- * A lollipop's stem and a range's connector run along the value axis at the dot's
- * own row, and the label is centred on that same row — so a label on the
- * line's side of its dot has the line drawn through the middle of its digits. The
- * edge flip in `labelBesidePoint` is what put one there: a dot at the scale
- * maximum has no canvas on its right, and "left of the dot" is where the stem is
- * (the 30 of `[12, 30]` at 480x300, a stem crossing it at mid-height). The same
- * holds, unflipped, for a lollipop below zero (its stem runs back to the baseline
- * on the label's side) and for the near dot of a dumbbell, whose connector runs
- * toward the far one.
- *
- * The label stays on its side and is LIFTED, its ink resting `LINE_CLEAR` above
- * the line's centre: an overlapping number still reads where a dropped one does
- * not, and moving it to the dot's other side is not on offer where that is the
- * side with no canvas (or, below zero, with the category names). Lifted, it leaves
- * its own bar band, so it is fitted to the room between this row's line and the
- * neighbour's (`pitch`, the nearer of the next bar and the next category) and
- * where that cannot carry a readable number it keeps its place on the line, as it
- * did, rather than vanishing.
- *
- * A range's near dot, with the other dot close, has its label meet the label beside that dot. It goes to its own free side
- * (the connector runs the other way) where the plot has the room, and is dropped, null, where it has not.
+ * A range's near dot, with the other dot close, has its label meet the label beside that dot. It goes to its own free
+ * side where the plot has the room, and is dropped (null) where it has not.
  */
 function dotLabel(
   ctx: DotLabelContext,
@@ -251,9 +226,9 @@ function cellInks(nodes: SceneNode[], from: number): Map<number, CellInk[]> {
 const ELSEWHERE = 5;
 
 /**
- * Where else a dot's label can stand, in the order they are tried: on its free side (the other side of the dot), over
- * the dot, under it, then a dot's width further over and under.
- * Beside keeps the label's own height, which a lifted sideways label has set.
+ * Where else a dot's label can stand, in the order tried: its free side (the other side of the dot), over the dot,
+ * under it, then a dot's width further over and under. Beside keeps the label's own height, which a lifted sideways
+ * label has set.
  */
 function elsewhere(t: TextNode, dot: Ink): TextNode[] {
   const w = textWidth(t.text, t.fontSize) + 4;
@@ -275,11 +250,10 @@ function elsewhere(t: TextNode, dot: Ink): TextNode[] {
 
 /**
  * A dot's label stands beside it, and in a cluster of close values that is where the next series' dot, stem or label
- * stands: "1.250" printed over the "1.300" dot beside it. Such a label goes to its free side, or over its dot, or under
- * it, whichever is clear (and inside the plot), at its size or a fifth smaller; where none is, it is dropped, which is what a range's label does
- * (`dotLabel`). A dot or a lollipop only: a range has that rule of its own.
- *
- * Run once the categories are drawn, over the nodes from `from` on, so a label sees the marks of both its neighbours.
+ * stands. Such a label goes to its free side, over its dot, or under it, whichever is clear (and inside the plot), at
+ * its size or a fifth smaller; where none is, it is dropped, as a range's label is (`dotLabel`). A dot or a lollipop
+ * only: a range has that rule of its own. Run once the categories are drawn, over the nodes from `from` on, so a
+ * label sees the marks of both its neighbours.
  */
 export function separateDotLabels(nodes: SceneNode[], from: number, frame: Frame, barStyle: string | undefined): void {
   if (barStyle !== "dot" && barStyle !== "lollipop") return;
@@ -353,16 +327,12 @@ export interface DotMark {
 }
 
 /**
- * Lollipop / dot / dumbbell-range rendering for clustered charts: the value point
- * is a dot; lollipops add a stem from the baseline; range connects the two series'
- * dots with a line (drawn once, by series 1). `anchor` is where the series' name is
- * anchored when this is the last category.
+ * Lollipop / dot / dumbbell-range rendering for clustered charts: the value point is a dot; lollipops add a stem from
+ * the baseline; range connects the two series' dots with a line (drawn once, by series 1). `anchor` is where the
+ * series' name is anchored when this is the last category.
  *
- * Two coordinates rather than an x and a y: `cross` is the position on the
- * CATEGORY axis (a bar's x on a column chart, its y on a bar) and `val` is the
- * position on the VALUE axis. The rest of the block places marks in those terms and
- * maps them once, which is what lets the same dot, stem and connector serve both
- * orientations.
+ * Two coordinates rather than an x and a y: `cross` is the position on the CATEGORY axis and `val` the position on
+ * the VALUE axis, mapped once, so the same dot, stem and connector serve both orientations.
  */
 export function dotMarkNodes(
   m: DotMark,
@@ -412,30 +382,18 @@ export function dotMarkNodes(
   });
   if (m.label != null) {
     /**
-     * BOUND BY THE ROW, sideways — the bound every other horizontal label
-     * in this file got and this one did not.
-     *
-     * The label is centred on its dot in a box `fs * 1.4` tall. Turned
-     * sideways that box sits on the category's row, so once the font
-     * outgrows the row the labels of adjacent categories are drawn through
-     * each other and the last one is drawn off the foot of the chart —
-     * 5.4pt below a 300x60 lollipop at 18pt, and the same on three other
-     * frames. Upright the label sits BESIDE its dot with the next category
-     * a column away, so nothing there wants this and `fs` stands.
-     *
-     * Dropped rather than clamped past the floor: `bandFontSize` answers 0
-     * below `MIN_LABEL_FS`, and a two-point number over a dot is ink, not
-     * a value anyone can read.
+     * BOUND BY THE ROW, sideways: the label is centred on its dot in a box `fs * 1.4` tall, which sideways sits on
+     * the category's row, so once the font outgrows the row adjacent labels are drawn through each other and the
+     * last off the foot of the chart. Upright the next category is a column away and `fs` stands. Dropped rather
+     * than clamped past the floor: `bandFontSize` answers 0 below `MIN_LABEL_FS`.
      */
     const dotFs = H ? bandFontSize(m.fs, r.h, 1.4) : m.fs;
     const label = dotFs > 0 ? dotLabel(ctx, m.label, dotFs, barStyle, si, c, val, cross, dotR, m.pitch) : null;
     if (label)
       nodes.push({
         kind: "text",
-        // Beside the dot along the value axis, centred on it across — and on
-        // the other side of it when the canvas ends first, which a dot at the
-        // scale maximum always meets; sideways, lifted off its own stem or
-        // connector (see `dotLabel`).
+        // Beside the dot along the value axis, centred on it across; sideways, lifted off its own stem or connector
+        // (see `dotLabel`).
         ...label,
         name: `label-${si}-${c}`,
       });

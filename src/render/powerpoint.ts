@@ -1,50 +1,16 @@
 /**
- * Office.js renderer: draws a scene as native, individually editable
- * PowerPoint shapes on the current slide, then groups them.
+ * Office.js renderer: draws a scene as native, individually editable PowerPoint shapes on the current slide, then groups them
+ * (every bar and label is a shape, not a picture or an OLE chart).
  *
- * This is the same output strategy as think-cell/UpSlide-style tools —
- * charts stay fully editable in PowerPoint (every bar and label is a shape),
- * rather than being pasted as pictures or opaque OLE charts.
+ * Requires PowerPointApi 1.10, the manifest floor: a host below it cannot install the add-in, so grouping (1.8) and shape
+ * rotation (1.10) are there on every host that runs this. The per-version gates in `host-support` are a guard, not a fallback path.
  *
- * Requires PowerPointApi 1.10, the manifest floor: a host below it cannot install the
- * add-in, so grouping (1.8) and shape rotation (1.10) are there on every host that runs
- * this. The per-version gates in `host-support` stay as a guard, not as a fallback path.
- *
- * THIS FILE IS THE PUBLIC FAÇADE. The renderer was one 15,700-line file; it now
- * lives in the modules below, and everything it used to export is re-exported
- * from here so no caller changes. Each module's own header says what it holds.
- * Listed bottom-up: a module imports only from the ones above it, which
- * `test/import-cycles.test.ts` holds.
- *
- *   Foundations   chart-tags, render-types, run-state, run-stop
- *   Host calls    host-run (syncs, `step`), host-support (capability gates),
- *                 host-timing (deadlines), host-deadline (`withTimeout`)
- *   Slides        deck-slides, slide-size, deck-scan, named-shape
- *   Drawing       shape-draw (one node), frame-origin, render-shapes (batches),
- *                 slide-image, slide-shapes, pptx-insert
- *   Selection     selection-read, selection
- *   Grouping      shape-evidence, group-members, chart-shapes, tag-binding,
- *                 group-reread, ungrouped-fallback, group-tag, settle
- *   Operations    in-place, insert-chart, update-chart
- *   Deck-wide     deck-reconcile, demo-deck, probe-context, deck-style,
- *                 host-environment
- *
- * Module-level state (caches, generation counters, the test resets) lives in
- * exactly one module each; the façade holds none.
- *
- * `host-probe.ts` and `experiments.ts` import from HERE, not from the modules:
- * tests mock this path, and the probe must see the same functions they do.
+ * This file is the public façade: the renderer lives in the modules it re-exports, each with its own header. The modules have no
+ * import cycles (`test/import-cycles.test.ts`). Module-level state lives in exactly one module each; the façade
+ * holds none. `host-probe.ts` and `experiments.ts` import from here, not from the modules: tests mock this path, and the probe must
+ * see the same functions they do.
  */
 
-/**
- * RE-EXPORTED, so the move cost no call site anything.
- *
- * `errorText` and `stepOf` are imported from here by `app.ts` and
- * `selftest.ts`, and `trimDebugInfo` by `web-host.test.ts`. Rewriting those
- * imports would put behaviour-shaped churn in a commit whose whole claim is
- * that nothing changed. They can move later, one caller at a time, against a
- * green gate.
- */
 export { errorText, stepOf, trimDebugInfo } from "./office-error-text";
 export {
   syncsSoFar,

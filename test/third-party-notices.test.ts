@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error — a plain .mjs build helper, no types.
@@ -27,6 +27,9 @@ describe("third-party notices", () => {
 
   it("names the libraries inside jszip by hand, at the version they were read at", () => {
     expect(INSIDE_PREBUILT.jszip.inside).toEqual(expect.arrayContaining(["pako", "lie", "immediate", "setimmediate"]));
+    expect(INSIDE_PREBUILT.jszip.version).toBe(
+      JSON.parse(readFileSync("node_modules/jszip/package.json", "utf8")).version,
+    );
   });
 
   it("fails the build when a bundled package has no licence text", () => {
@@ -47,6 +50,7 @@ describe("third-party notices", () => {
 
   it("reads a scoped package's root and ignores project files", () => {
     expect(packageRootOf("/a/node_modules/@scope/pkg/lib/x.js")?.name).toBe("@scope/pkg");
+    expect(packageRootOf("/a/node_modules/@scope/pkg/lib/x.js")?.dir).toBe("/a/node_modules/@scope/pkg");
     expect(packageRootOf("/a/src/core/x.ts")).toBeUndefined();
     expect(existsSync("scripts/third-party-notices.mjs")).toBe(true);
   });

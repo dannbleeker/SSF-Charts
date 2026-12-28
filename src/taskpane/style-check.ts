@@ -1,3 +1,4 @@
+import { MAX_AUTHORED_FONT, MIN_AUTHORED_FONT } from "../core/authored-style";
 import { isReadableColor } from "../core/color";
 import { clipDeckText } from "../core/deck-text";
 import { PALETTE } from "../core/style";
@@ -45,7 +46,7 @@ function knownFields(raw: Record<string, unknown>): Record<string, unknown> {
 }
 
 /** The bounds `normalizeDeckStyle` holds a deck style's font size to (core/deck-style.ts). */
-const MIN_FONT = 1;
+const MIN_FONT = 2;
 const MAX_FONT = 400;
 const MAX_TEXT = 200;
 /** The most colours an imported palette keeps: a chart cycles through them, and more than this is a mistake, not a palette. */
@@ -123,15 +124,11 @@ export function checkStyleFields(raw: Record<string, unknown>): StyleCheck {
   return { style, dropped, rejected, trimmed };
 }
 
-/** The size range the engine draws (`clampFontSize`, core/chart.ts): a stored size inside it is kept, outside it is brought to the nearest end. */
-const STORED_MIN_FONT = 2;
-const STORED_MAX_FONT = 2000;
-
 /**
  * A style an older build stored, read back the way the engine reads it rather than the way an import is judged.
  * An import tells the user what it refused; a stored style has no one to tell, and dropping what the engine would
  * have drawn makes the same chart look different after a reload. So an unreadable palette entry takes the default
- * palette's colour for its slot (as `dropPaletteThatIsNoList` does), a palette with nothing usable is dropped, and a
+ * palette's colour for its slot (as `authoredStyle` does), a palette with nothing usable is dropped, and a
  * size outside the engine's range is clamped. What stays strict is what keeps a hostile value out of every chart's
  * config and tag: the palette length cap (`maxPalette`, 64 unless the caller has a reason for more), the string lengths, non-finite numbers and the prototype keys.
  */
@@ -146,7 +143,7 @@ export function repairStoredStyle(raw: Record<string, unknown>, maxPalette = MAX
   if ("fontSize" in style) {
     const size = style.fontSize;
     if (typeof size === "number" && Number.isFinite(size) && size > 0)
-      style.fontSize = Math.min(STORED_MAX_FONT, Math.max(STORED_MIN_FONT, size));
+      style.fontSize = Math.min(MAX_AUTHORED_FONT, Math.max(MIN_AUTHORED_FONT, size));
     else delete style.fontSize;
   }
   if ("fontFamily" in style) {

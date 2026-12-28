@@ -9,7 +9,7 @@ import type { ChartConfig } from "../src/core/types";
  *
  * This census is not an internal curiosity: it is printed in `STORE-LISTING.md`
  * as the reason the words "never flat pictures" were struck from the store copy,
- * and in `BACKLOG.md` item 10 as the evidence the owner decided WARN AND PICTURE
+ * and in `BACKLOG.md` as the evidence the owner decided WARN AND PICTURE
  * on. It is therefore a number a reviewer could check against the product.
  *
  * IT WAS PUBLISHED WRONG FOR A FORTNIGHT. From 2026-08-31 to 2026-09-13 both
@@ -108,10 +108,10 @@ describe("what a host below PowerPointApi 1.10 loses", () => {
       "STORE-LISTING.md no longer states the measured loss — update it or this claim is unsourced",
     ).toContain(`${c.loseInk} of ${c.total} shipped charts lose ink`);
     expect(listing, "STORE-LISTING.md publishes a different subject count").toContain(`and ${c.subjectCount} lose`);
-    expect(backlog, "BACKLOG.md item 10 publishes a different subject count").toContain(
+    expect(backlog, "BACKLOG.md publishes a different subject count").toContain(
       `those **${c.subjectCount} keep only their labels**`,
     );
-    expect(backlog, "BACKLOG.md item 10's heading publishes a different subject count").toContain(
+    expect(backlog, "BACKLOG.md's heading publishes a different subject count").toContain(
       `${c.loseInk} of ${c.total} charts, ${c.subjectCount} of them wholly`,
     );
   });

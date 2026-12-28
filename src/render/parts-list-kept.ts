@@ -1,36 +1,22 @@
 /**
  * An ungrouped chart whose list of parts never reached the slide, and what to say about it.
  *
- * An ungrouped chart is its anchor, which carries the config, plus the other shapes it drew, which
- * only the anchor's `POWERCHART_PARTS` tag names. Update deletes what that tag lists, and nothing
- * else: a shape nobody listed could be the user's, so it is never taken. When the tag write is
- * refused the draw's single tag sync takes the parts list with the config (`strictTags`,
- * `refuseTagWrites`), the settle writes the config alone by id, and the chart comes back
- * re-editable and without a list. Its next Update then deleted the anchor, drew a new chart, and
- * left every other old shape beside it: 134 shapes where one chart is 67, and "Done." over it.
+ * An ungrouped chart is its anchor (which carries the config) plus the other shapes it drew, which only the anchor's
+ * `POWERCHART_PARTS` tag names. Update deletes what that tag lists and nothing else: a shape nobody listed could be the
+ * user's. When the tag write is refused the settle writes the config alone, so the chart comes back re-editable without a
+ * list, and its next Update would delete the anchor and leave every other old shape beside the new chart.
  *
- * Two halves, because the list can be recovered at the draw and only reported afterwards:
+ *   `keepPartsListed`      at Insert, once the settle has written the config, writes the list by id in a context of its
+ *                          own; a host that refuses that too is said so (`partsUnlisted`).
+ *   `unlistedOldShapes`    at Update, how many other shapes an ungrouped chart with no list had, which the redraw could
+ *                          not name and so left.
+ *   `shapesKeptOnTheSlide` at Update, how many of the shapes the list did name were left all the same: a listed part is
+ *                          deleted only on proof that it is the chart's own (owner tag, engine name), and a short or
+ *                          hollow read (`hollowNameReads`, `readsMissingFirst`) withholds that proof. Returned as `leftKept`.
  *
- *   `keepPartsListed`      at Insert, once the settle has written the config, writes the list by
- *                          id in a context of its own, once more; a host that refuses that too is
- *                          said so (`partsUnlisted`), so the insert's status tells the user that
- *                          an Update will leave the old shapes.
- *   `unlistedOldShapes`    at Update, how many other shapes an ungrouped chart with no list had,
- *                          which the redraw could not name and so left, to be said by the pane.
- *   `shapesKeptOnTheSlide` at Update, how many of the shapes a chart's list DID name were left after the
- *                          redraw all the same: the update deletes a listed part only on proof that it is the
- *                          chart's own (owner tag, engine name), and a read that came back short or hollow
- *                          (`hollowNameReads`, `readsMissingFirst`) withholds that proof, so the part stays,
- *                          which is safe and was said by nothing: "Done." over 133 shapes for a 67-shape chart.
- *                          Counted from the slide's own listing taken with the delete, on the ids the list
- *                          named when the chart was asked about, less what was deleted and what provably
- *                          belongs to another chart. Returned as `leftKept`; the pane's `leftBehind` sentence says it.
- *
- * THE COUNT IS BUILT FROM A TAG, so it is bounded. The anchor's config is deck content: a hostile one
- * asked for 145,676 shapes (past `MAX_PART_IDS`) and cost 1.1 s of CPU for a number nothing on the slide
- * backed. A config whose grid estimates past `LEFT_BEHIND_ESTIMATE_LIMIT` nodes is not built, and one that
- * builds past `MAX_PART_IDS` is not believed: either way the answer is "unknown", which the pane says as
- * "the old chart's other shapes could not be counted, and some may still be on the slide — check the slide" with no number.
+ * The count is built from a tag, so it is bounded: the anchor's config is deck content (a hostile one asked for 145,676
+ * shapes). A config whose grid estimates past `LEFT_BEHIND_ESTIMATE_LIMIT` nodes is not built, and one that builds past
+ * `MAX_PART_IDS` is not believed: either way the answer is "unknown", said by the pane with no number.
  */
 import { priorConfigOf } from "./prior-config";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
@@ -47,7 +33,7 @@ import type { ChartConfig } from "../core/types";
 
 /**
  * Write a chart's parts list by shape id, in a context of its own. True only once the sync committed; "unanswered" when the sync
- * timed out (the host never answered, and a timed-out write may have landed); false when the host refused it or took no write.
+ * timed out (a timed-out write may have landed); false when the host refused it or took no write.
  */
 async function writePartsTag(
   slideId: string,
@@ -70,12 +56,10 @@ async function writePartsTag(
 }
 
 /**
- * The target of a chart whose config the settle has just written, with its parts list written too.
- *
- * Only for an UNGROUPED chart (`partIds` is only ever present on one): a grouped chart is one
- * shape and has no list to lose. The list is the one the draw built (the target carries it), and
- * a chart whose retry is refused comes back flagged `partsUnlisted`. `also` rides the same sync: the other tags the refused sync
- * carried (an update's origin and scene), whose loss is not said (it costs a drag's tracking and a diff, never a delete).
+ * The target of a chart whose config the settle has just written, with its parts list written too. Only for an ungrouped chart
+ * (`partIds` is only ever present on one). A chart whose retry is refused comes back flagged `partsUnlisted`. `also` rides the
+ * same sync: the other tags the refused sync carried (an update's origin and scene), whose loss is not said (it costs a drag's
+ * tracking and a diff, never a delete).
  */
 export async function keepPartsListed(target: EditTarget, also: [string, string][] = []): Promise<EditTarget> {
   if (!target.partIds?.length) {
@@ -91,7 +75,7 @@ function partsListOutcome(target: EditTarget, wrote: boolean | "unanswered"): Ed
     trace("group", "wrote the parts list the drawing context could not", { parts: target.partIds?.length });
     return target;
   }
-  // The host never answered: the list may be there, so neither "listed" nor "would not save" is known. Said as a "may".
+  // The host never answered: the list may be there, so this is said as a "may".
   if (wrote === "unanswered") {
     trace(
       "group",
@@ -109,9 +93,9 @@ function partsListOutcome(target: EditTarget, wrote: boolean | "unanswered"): Ed
 }
 
 /**
- * `keepPartsListed` for several charts, written in ONE sync: a host that went silent costs one deadline however many charts there are
- * (6 charts, one after another, waited out 13). A sync the host REFUSES is judged per chart, each alone, as before; once one of those
- * is not answered either, the rest are not asked (the host is silent), and are said "unanswered".
+ * `keepPartsListed` for several charts, written in one sync: a host that went silent costs one deadline however many charts there
+ * are. A sync the host refuses is judged per chart, each alone; once one of
+ * those is not answered either, the rest are not asked and are said "unanswered".
  */
 export async function keepPartsListedAll(
   writes: { target: EditTarget; also: [string, string][] }[],
@@ -152,7 +136,7 @@ export async function keepPartsListedAll(
 
 /**
  * The draw nonce each anchor holds now, by index, read in one sync: a string, `null` when the host answered that there is none, and
- * `undefined` when it did not answer (so also for every chart when the sync did not).
+ * `undefined` when it did not answer (every chart, when the sync did not).
  */
 export async function readDrawNonces(
   anchors: { slideId: string; shapeId: string }[],
@@ -186,10 +170,9 @@ export const LEFT_BEHIND_ESTIMATE_LIMIT = 40_000;
 export const LEFT_BEHIND_UNKNOWN = "unknown";
 
 /**
- * ShapeType values that are not the anchor of an ungrouped chart: a group is one shape, a picture is a degraded chart.
- * A picture-MODE chart is not in this set: it is a rectangle with an image fill, so its type says "geometricShape".
- * It is told by the shape's own fill type (`PICTURE_FILL`) and by nothing else: when that
- * read was not answered the answer is "unknown".
+ * ShapeType values that are not the anchor of an ungrouped chart: a group is one shape, a picture is a degraded chart. A
+ * picture-mode chart is not in this set: it is a rectangle with an image fill, so its type says "geometricShape", and it is
+ * told by its fill type (`PICTURE_FILL`) alone; when that read was not answered the answer is "unknown".
  */
 const NOT_AN_UNGROUPED_ANCHOR = new Set(["", "group", "image", "picture"]);
 
@@ -197,11 +180,9 @@ const NOT_AN_UNGROUPED_ANCHOR = new Set(["", "group", "image", "picture"]);
 const PICTURE_FILL = "pictureandtexture";
 
 /**
- * Whether the shape a chart is anchored on is its picture: a rectangle that took `fill.setImage` (or a host's image
- * shape), told by the same fill type `unlistedOldShapes` asks. A shape whose TYPE says it is one (an image) or a group (native
- * shapes) is told by that alone, whatever its fill read says. `undefined` when the host did not answer, which is not
- * "native" and not "picture": the caller says what it could not tell (Explode refuses and asks for a retry). A shape that
- * is gone answers `undefined` too.
+ * Whether the shape a chart is anchored on is its picture: a rectangle that took `fill.setImage`, told by the same fill type
+ * `unlistedOldShapes` asks, or a shape whose type is an image (or a group, which is native), whatever its fill read says.
+ * `undefined` when the host did not answer or the shape is gone: not "native" and not "picture".
  */
 export async function anchorIsPicture(slideId: string, shapeId: string): Promise<boolean | undefined> {
   if (!supports("1.3")) return undefined;
@@ -223,33 +204,26 @@ export async function anchorIsPicture(slideId: string, shapeId: string): Promise
 }
 
 /**
- * The shapes of the OLD chart no delete took and no list names: the loose shapes a subset group left beside it.
- * Zero for a chart that was never grouped (`looseUngrouped`): its shapes are on its parts list, and the list is
- * what the delete worked from, so counting them again said "23 shapes were left" over a slide that held none.
+ * The shapes of the old chart no delete took and no list names: the loose shapes a subset group left beside it. Zero for a chart
+ * that was never grouped (`looseUngrouped`): its shapes are on its parts list, which the delete worked from.
  */
 export function unlistedLoose(target: EditTarget): number {
   return target.looseUngrouped ? 0 : (target.looseShapes ?? 0);
 }
 
 /**
- * How many OTHER shapes the chart a redraw just replaced had, when it was ungrouped and carried no
- * parts list, so that only its anchor could be deleted. `undefined` when nothing was left behind
- * or there is nothing to say. `"unknown"` when shapes were left and the count would cost too much to
- * build from the tag or cannot be believed (see the header).
+ * How many other shapes the chart a redraw just replaced had, when it was ungrouped and carried no parts list, so that only its
+ * anchor could be deleted. `undefined` when nothing was left behind or there is nothing to say; `"unknown"` when shapes were left
+ * and the count would cost too much to build or cannot be believed (see the header). It is an estimate from the chart's stored
+ * config, not a read: nothing on the slide names those shapes.
  *
- * Counted from the chart's own stored config (the same scene the engine drew it from), which is an
- * estimate of what is there and not a read of it: nothing on the slide names those shapes.
+ * Whether the chart is one shape is asked of the shape, not the config: the web host's density guard inserts a picture and leaves
+ * `render` unset, and a `render: "image"` chart whose rasterising failed is native shapes. The anchor's `fill.type` says; when it
+ * was not answered, a chart that would have other shapes is `"unknown"`. A config tag the host never answered (an anchor recovered
+ * from the slide's collection, which lists no tags) is `"unknown"` too: only a config the host answered as absent is "nothing to say".
  *
- * Whether the chart is ONE shape is asked of the shape, not the config: the web host's density guard inserts a
- * picture and leaves `render` unset, and a `render: "image"` chart whose rasterising failed is native shapes. The
- * anchor's `fill.type` (loaded in the sync that resolved it) says; when that was not answered the stored flag cannot
- * stand in (wrong both ways) and a chart that would have other shapes is `"unknown"`. A config tag the host never
- * answered (an anchor recovered from the slide's collection, which lists no tags) is `"unknown"` too, never
- * `undefined`: only a config the host ANSWERED as absent is "nothing to say".
- *
- * The recovered anchor's config and fill are not re-read to get a number: `reReadRefusedShapes` hands back the
- * collection's shape with the ORIGINAL tag proxies on purpose (see `withTrueAnchor`), and a second sync there is a
- * change to the most sensitive path in the update.
+ * A recovered anchor's config and fill are not re-read: `reReadRefusedShapes` hands back the collection's shape with the original
+ * tag proxies on purpose (see `withTrueAnchor`), and a second sync there would change the most sensitive path in the update.
  */
 export function unlistedOldShapes(chart: {
   target: EditTarget;
@@ -259,33 +233,27 @@ export function unlistedOldShapes(chart: {
   if (chart.target.partIds?.length) return undefined;
   const kind = String(loadedValue(() => (chart.old as unknown as { type?: string }).type) ?? "").toLowerCase();
   if (NOT_AN_UNGROUPED_ANCHOR.has(kind)) return undefined;
-  // A picture is ONE shape: whatever the config says or was never asked, there is nothing else of it to have been left.
+  // A picture is one shape: nothing else of it can have been left.
   const anchorFill = loadedValue(() => String((chart.old as unknown as { fill: { type: unknown } }).fill.type));
   if (anchorFill?.toLowerCase() === PICTURE_FILL) return undefined;
   const read = loadedValue(() => chart.config && configTagValue({ isNullObject: false, value: chart.config.value }));
-  // The config the scan or selection read when it made this target stands in for a tag the re-resolve never loaded.
+  // The config the scan or selection read stands in for a tag the re-resolve never loaded.
   const stored = typeof read === "string" ? read : priorConfigOf(chart.target);
   if (typeof stored !== "string") {
-    // A config tag the host ANSWERED as absent is a chart with nothing to count. One it never answered (a by-id
-    // resolve that was refused and re-read from the slide's collection, which lists a shape without its tags) is not:
-    // the chart is a known non-group anchor with no list, and whether other shapes stay cannot be told. "Nothing to
-    // say" would claim that none do, over 23 shapes on the slide.
+    // Answered as absent: nothing to count. Never answered (a refused by-id resolve re-read from the slide's collection): whether
+    // other shapes stay cannot be told, and "nothing to say" would claim that none do.
     return loadedValue(() => chart.config?.isNullObject) === true ? undefined : LEFT_BEHIND_UNKNOWN;
   }
   try {
     const config = JSON.parse(stored) as ChartConfig;
     // Tighter than the build's own bound: this number is a courtesy, and a tag can ask it for a million nodes.
     if (!(estimateNodeCount(config) <= LEFT_BEHIND_ESTIMATE_LIMIT)) return LEFT_BEHIND_UNKNOWN;
-    // The estimate prices a sparse grid by its filled cells, but the build pads every series to the category count:
-    // 2,000 blank categories x 256 series with one value is ~28,000 nodes and half a million cells of work.
+    // The estimate prices a sparse grid by its filled cells, but the build pads every series to the category count.
     if (paddedGridCells(config) > LEFT_BEHIND_ESTIMATE_LIMIT) return LEFT_BEHIND_UNKNOWN;
     const others = estimateOfficeShapes(buildStoredScene(config)) - 1;
     if (others > MAX_PART_IDS) return LEFT_BEHIND_UNKNOWN;
     if (!(others > 0)) return undefined;
-    // The stored `render` flag cannot decide what the fill did not say: the web density guard inserts a picture and
-    // leaves it unset (23 shapes claimed over a slide holding one), and `render: "image"` is also what a chart whose
-    // rasterising failed says over native shapes (nothing claimed over 23 that stay). Nor can a size: a native
-    // chart's node 0 can span the scene. So the honest answer is that the count cannot be given.
+    // Neither the stored `render` flag (see above) nor a size can decide what the fill did not say, so the count cannot be given.
     return anchorFill === undefined ? LEFT_BEHIND_UNKNOWN : others;
   } catch (err) {
     return err instanceof SceneTooLargeError ? LEFT_BEHIND_UNKNOWN : undefined;
@@ -293,12 +261,10 @@ export function unlistedOldShapes(chart: {
 }
 
 /**
- * How many of the shapes a chart's parts list named an update LEFT on the slide, though it redrew the chart.
- *
- * `listedAfter` is which of `listedIds` the slide's own listing (queued with the delete) shows; when that listing
- * was not answered, `fallback` (the listed ids that were on the slide when the chart was resolved) stands in, which is
- * an upper bound. Never counted: what the update deleted (`deletedIds`; a delete the host ignored is
- * `oldNotRemoved`'s) and what provably belongs to another chart (`another`). Nothing is deleted on account of it.
+ * How many of the shapes a chart's parts list named an update left on the slide, though it redrew the chart. `listedAfter` is
+ * which of `listedIds` the slide's listing (queued with the delete) shows; when that listing was not answered, `fallback` (the
+ * listed ids on the slide when the chart was resolved) stands in as an upper bound. Not counted: what the update deleted
+ * (`deletedIds`; a delete the host ignored is `oldNotRemoved`'s) and what provably belongs to another chart (`another`).
  */
 export function shapesKeptOnTheSlide(
   listedAfter: string[] | undefined,
@@ -309,21 +275,15 @@ export function shapesKeptOnTheSlide(
 }
 
 /**
- * Whether the parts list a chart carries is not its own: it names shapes, and every one of them provably belongs to another
- * chart (`another`, from `partsNamedByAnotherChart`). That is a Ctrl+D copy of an ungrouped chart, whose list is the
- * original's verbatim and names the original's shapes. The copy's OWN other shapes are on no list, so no delete takes them and
- * nothing counts them: `shapesKeptOnTheSlide` drops what is another chart's, and an estimate would claim a number nothing on
- * the slide backs. What can be said is that some may still be there ("unknown"). Nothing is deleted on account of it: they
- * could be the user's.
+ * Whether the parts list a chart carries is not its own: every shape it names provably belongs to another chart (`another`).
+ * That is a Ctrl+D copy of an ungrouped chart, whose list is the original's verbatim. The copy's own other shapes are on no list,
+ * so no delete takes them and nothing counts them; all that can be said is that some may still be there ("unknown").
  */
 export function listIsAnothers(partIds: readonly string[] | undefined, another: ReadonlySet<string>): boolean {
   return !!partIds?.length && partIds.every((id) => another.has(id));
 }
 
-/**
- * `keepPartsListed` for every target the settle just made re-editable: the ones that were `no-config`
- * before it and carry no `lost` after. `before` and `after` are in the same order.
- */
+/** `keepPartsListed` for every target the settle just made re-editable (`no-config` before, no `lost` after); `before` and `after` are in the same order. */
 export async function keepSettledPartsListed(before: EditTarget[], after: EditTarget[]): Promise<EditTarget[]> {
   const out: EditTarget[] = [];
   for (const [i, t] of after.entries()) {

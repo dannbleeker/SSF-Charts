@@ -1,3 +1,4 @@
+import { isRecord } from "../core/config-parts";
 import { isImeKey } from "./ime-key";
 import { DEFAULT_SIZE } from "../core/chart";
 import type { ChartConfig } from "../core/types";
@@ -9,26 +10,13 @@ import { refusedShape } from "./export-io";
 import { dropNote, note, noteUntilEdit } from "./status";
 import { BUILTIN_TEMPLATES } from "./templates";
 
-/**
- * The template picker: starters shipped with the pane and the user's own saved
- * templates, which live in the browser's storage under a name the user types.
- */
-
-// --- Templates & style file ----------------------------------------------------
+/** The template picker: starters shipped with the pane and the user's own saved templates, kept in browser storage under a typed name. */
 
 const TEMPLATES_KEY = "ssf-charts-templates";
 
 /**
- * The keys these two used to have, read once when the new ones are empty.
- *
- * Renamed with the product on 2026-08-27. These hold WORK THE USER DID — saved
- * chart templates and a deck style — so a plain rename would not lose a
- * setting, it would lose their templates, silently, on the first load after an
- * update. The pane would come up looking correct and emptied.
- *
- * Read-through rather than a migration write: the old value is used when the
- * new key is absent, and the next save writes the new key. Nothing is deleted,
- * so a downgrade still finds its data.
+ * The previous storage key, read when the new one is empty. Read-through rather than a migration write: nothing is deleted, so a
+ * downgrade still finds its templates.
  */
 const LEGACY_TEMPLATES_KEY = "powerchart-templates";
 
@@ -41,44 +29,22 @@ function readStored(key: string, legacy: string): string | null {
   }
 }
 
-/** Whether the table holds an entry under `name`, whatever it holds: null, 0, "" and false are stored templates too (the build has no `Object.hasOwn`). */
+/** Whether the table holds an entry under `name`, whatever it holds (null, 0, "" and false are stored templates too). The build has no `Object.hasOwn`. */
 const hasTemplate = (all: Record<string, ChartConfig>, name: string): boolean =>
   Object.prototype.hasOwnProperty.call(all, name);
 
-const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-
 /**
- * The saved templates, on an object with NO prototype.
- *
- * This table is keyed by whatever the user typed into a name box, which makes
- * it the third in this repo to need the same guard — the notes say to apply it
- * to every one, and this one was missed. Both directions were wrong:
- *
- * - **Writing.** `all[name] = config` is a plain assignment for every name but
- *   one. For `__proto__` it hits the setter inherited from `Object.prototype`
- *   and re-parents the object instead of storing anything. `Object.keys` then
- *   does not see it, `JSON.stringify` does not write it, and the template the
- *   user just saved is gone — with a list that redraws as if nothing happened.
- * - **Reading.** `all[name]` for a name nobody saved — `constructor`,
- *   `toString`, `valueOf` — walks up to `Object.prototype` and hands back a
- *   FUNCTION, which is truthy. Only the picker being built from `Object.keys`
- *   stops that reaching `applyConfig` today, which is an accident rather than
- *   a guard.
- *
- * A null prototype fixes both at the root instead of at each call site: there
- * is no inherited setter to hit and nothing above to walk up to.
+ * The saved templates, on an object with NO prototype. The table is keyed by whatever the user typed, so `__proto__` must store and read
+ * back as an ordinary entry, and `constructor` or `toString` must not find an inherited function.
  */
 function loadTemplates(): Record<string, ChartConfig> {
   const empty = () => Object.create(null) as Record<string, ChartConfig>;
   try {
-    // `JSON.parse` creates `__proto__` as an OWN property (it uses
-    // CreateDataProperty, not assignment), so a template stored under that name
-    // survives the round trip once the target cannot be re-parented.
+    // `JSON.parse` creates `__proto__` as an OWN property, so it survives the round trip once the target cannot be re-parented.
     const stored: unknown = JSON.parse(readStored(TEMPLATES_KEY, LEGACY_TEMPLATES_KEY) ?? "{}");
-    // Only a table of templates is one: stored text would give one phantom template per character and a list one
-    // per index, and the next save would write them back. What a single entry holds is not judged here: the
-    // picker refuses an entry that is not a chart when it is chosen (see `openTemplate`), and says why.
-    return isPlainObject(stored) ? Object.assign(empty(), stored) : empty();
+    // Only a table of templates is one (stored text would give a phantom template per character). A single entry is judged when
+    // it is chosen: see `openTemplate`.
+    return isRecord(stored) ? Object.assign(empty(), stored) : empty();
   } catch {
     return empty();
   }
@@ -111,18 +77,8 @@ function renderTemplateList() {
 }
 
 /**
- * Ask for a template name, inline, and wait for the answer.
- *
- * WAS `prompt()`, WHICH THIS PANE MUST NOT CALL. It runs in an Office iframe
- * where a native modal blocks the HOST as well as the pane — the argument
- * `offerOwnSlide` already makes, under "A PROMISE ROUND A PAIR OF BUTTONS
- * rather than `confirm()`". That reasoning was written and this call site was
- * missed: one `prompt()` survived in the file that argues against it, on the
- * one screen a store reviewer is most likely to click.
- *
- * Resolves to a trimmed name, or null when the user backs out. Every handler
- * comes off on the way out, so pressing Save twice cannot leave the first
- * promise pending — the same care `offerOwnSlide` takes, for the same reason.
+ * Ask for a template name, inline (the pane must not call `prompt()`: a native modal blocks the host too).
+ * Resolves to a trimmed name, or null when the user backs out. Every handler comes off on the way out.
  */
 function askTemplateName(suggested: string): Promise<string | null> {
   const row = $("template-name-row");
@@ -144,7 +100,7 @@ function askTemplateName(suggested: string): Promise<string | null> {
       dropNote(NO_NAME);
       ok.removeEventListener("click", onOk);
       cancel.removeEventListener("click", onCancel);
-      input.removeEventListener("keydown", onKey);
+      row.removeEventListener("keydown", onKey);
       // Focus was in the row (the box, Save or Cancel): it goes back to the button that opened it.
       keepFocusWhile(row, () => {
         row.hidden = true;
@@ -158,41 +114,26 @@ function askTemplateName(suggested: string): Promise<string | null> {
       input.focus();
     };
     const onCancel = () => done(null);
-    // Enter and Escape both answer, because a text box that only takes the
-    // mouse is a worse dialog than the native one this replaces.
-    //
-    // The key is used up here: answering hands focus to "Save as template" while the key is still going down, and
-    // a browser then gives the same Enter to the button that has focus now, which opened the row again.
+    // Enter and Escape both answer. The key is used up here: answering moves focus to "Save as template" while the key is still
+    // going down, and the browser would give that same Enter to the button, which opened the row again.
     const onKey = (e: KeyboardEvent) => {
       // The Enter that confirms an IME conversion is the input method's, not an answer to the question.
       if (isImeKey(e)) return;
-      if (e.key !== "Enter" && e.key !== "Escape") return;
+      // Escape closes the row from its buttons too; Enter on a button is that button's.
+      if (e.key !== "Escape" && !(e.key === "Enter" && e.target === input)) return;
       e.preventDefault();
       if (e.key === "Enter") onOk();
       else onCancel();
     };
     ok.addEventListener("click", onOk);
     cancel.addEventListener("click", onCancel);
-    input.addEventListener("keydown", onKey);
+    row.addEventListener("keydown", onKey);
   });
 }
 
 /**
- * Write the template table back, and SAY SO when the browser refuses.
- *
- * The read side of this table has been guarded since it was written —
- * `readStored` and `loadTemplates` both swallow a throwing `localStorage`, and
- * the picture preference two screens away carries the argument in full: "a
- * browser with storage blocked must not take the pane down over a checkbox".
- * Both WRITES were left bare. An Office task pane is a third-party iframe, and
- * in one with site data blocked (or once the origin's quota is full)
- * `setItem` throws: the throw escaped the click handler, `renderTemplateList()`
- * never ran, and Save looked exactly like Save-with-nothing-to-do — the name row
- * closed, the picker did not change, and nothing was said.
- *
- * Louder than the picture preference on purpose. Failing to remember a checkbox
- * is a small loss; a template is the chart the user just built, and a save that
- * silently did not happen is discovered the next time they open the pane.
+ * Write the template table back, and SAY SO when the browser refuses: `setItem` throws in an iframe with site data blocked or a
+ * full quota, and a save that silently did not happen is found only the next time the pane opens.
  */
 function storeTemplates(all: Record<string, ChartConfig>, failure: string): boolean {
   try {
@@ -205,15 +146,8 @@ function storeTemplates(all: Record<string, ChartConfig>, failure: string): bool
 }
 
 /**
- * Open a stored template as the pane's chart, or REFUSE it and leave the pane as it was.
- *
- * A saved template is whatever the browser's storage holds under that name, so it is as foreign
- * as a pasted JSON: an older build's, a hand edit, a damaged entry. It used to go straight to
- * `applyConfig`, which threw a TypeError out of the picker's change handler for any of them and
- * said nothing. The same two refusals as the JSON box give it now: the shape check first (the
- * words "valid JSON, but not a chart" are the JSON box's own and are kept, so one fault reads
- * one way wherever it comes from), then whatever `applyConfig` still throws, which touches
- * nothing because `stateFromConfig` runs before the pane's state does.
+ * Open a stored template as the pane's chart, or REFUSE it and leave the pane as it was. A stored entry is as foreign as pasted JSON,
+ * so it gets the JSON box's two refusals: the shape check, then whatever `applyConfig` throws.
  */
 function openTemplate(cfg: ChartConfig): void {
   // A stored null, 0, "" or false: refused in the sentence a chart that will not open gets (the shape check below is for the rest).
@@ -234,11 +168,8 @@ function openTemplate(cfg: ChartConfig): void {
 }
 
 /**
- * UNDO FOR A DELETE, UNTIL THE NEXT ACTION. A template is the chart the person built, and Delete used to remove it at
- * once with no way back (a confirmation would be a native modal, which the pane must not call, and a second click for
- * every delete is a worse default than a way back). The deleted one is held here and a button next to the picker puts it
- * back; any other click, edit or pick anywhere in the pane ends the offer, so the button is never a stale promise.
- * Keyboard: the button follows the picker's controls in the tab order, and takes focus back to the picker when it goes.
+ * The deleted template, held until the next action so a button next to the picker can put it back (a confirmation would be a native
+ * modal, which the pane must not call). Any other click, edit or pick in the pane ends the offer; focus goes back to the picker.
  */
 let offered: { name: string; cfg: ChartConfig } | null = null;
 
@@ -308,8 +239,7 @@ export function wireTemplates(): void {
     const name = await askTemplateName(state.title || state.kind);
     if (!name) return;
     const all = loadTemplates();
-    // A name already in use is REPLACED, which is what saving under it means — but the earlier
-    // template is gone for good, so the pane says it happened.
+    // A name already in use is REPLACED; the earlier template is gone for good, so the pane says it happened.
     const replaced = name in all;
     all[name] = currentConfig();
     if (
@@ -331,17 +261,13 @@ export function wireTemplates(): void {
     const cfg = source === "builtin" ? BUILTIN_TEMPLATES.find((t) => t.name === name)?.config : stored[name];
     // `listed`, not `cfg`: a stored entry that holds a falsy value is still the person's, and a pick of it says why it will not open.
     if (cfg || listed) openTemplate(cfg as ChartConfig);
-    // A browser fires no `change` for the entry that is already selected, so a starter that stays
-    // showing could never be applied twice (after changing the chart, to get it back). A starter
-    // has nothing else to select it for. A saved template stays selected: Delete acts on the
-    // selection, and picking one and deleting it is the way that works today.
-    // applyConfig cleared the picker, as it does for every replacement; the saved template is the one pick that is
-    // still named by the chart it just opened.
+    // applyConfig cleared the picker. A starter stays cleared (a browser fires no `change` for the entry already selected, so it
+    // could not be applied twice); a saved template is re-selected, because Delete acts on the selection.
     picker.value = source === "builtin" || !(cfg || listed) ? "" : value;
   });
 
-  // Picking a chart type elsewhere leaves a saved template's name showing over a chart that is no
-  // longer it. The gallery is rebuilt on every pick, so the listener sits on its container.
+  // Picking a chart type elsewhere leaves a saved template's name showing over a different chart. The gallery is rebuilt on every
+  // pick, so the listener sits on its container.
   $("gallery").addEventListener("click", (e) => {
     if ((e.target as HTMLElement).closest(".thumb")) ($("template-list") as HTMLSelectElement).value = "";
   });
@@ -363,8 +289,7 @@ export function wireTemplates(): void {
     const all = loadTemplates();
     const gone = all[name];
     if (!hasTemplate(all, name)) {
-      // Another pane removed it since the list was drawn: nothing to delete, and nothing to offer back (an Undo would say "Restored"
-      // and store nothing).
+      // Another pane removed it since the list was drawn: nothing to offer back (an Undo would say "Restored" and store nothing).
       renderTemplateList();
       note("“{name}” was already deleted, so there is nothing to delete.", "none", { name });
       return;

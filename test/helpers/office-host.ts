@@ -34,7 +34,7 @@ const CHART_TAG_KEY = "POWERCHART_CONFIG";
  * which is exactly why the harness could not move: an importing module cannot
  * assign to another module's binding. Gathering them here is what lets any
  * suite drive the fake host — and lets a profile turn a set of them on at once
- * (see `WEB_PROFILE`).
+ * (see `applyWebProfile`).
  *
  * Every one of them was added AFTER a real PowerPoint taught us the behaviour
  * it models. That is the pattern this file exists to break: the next such
@@ -220,7 +220,7 @@ export const faults = {
   lateDrawBatches: [] as { batch: number; syncs: number }[],
   /**
    * Report the deck SHORT by this many slides, for the next
-   * `slideCountShortReads` resolutions of `getCount`.
+   * `slideCountCeilingBinds` resolutions of `getCount`.
    *
    * The fake already reports `getCount` one sync behind, which a real host does
    * and which `committedCount` models. Round 297 was worse, and this pair
@@ -244,7 +244,7 @@ export const faults = {
    *
    * `slideCountCeilingBinds` is how many reads it may CAP before lifting, and
    * "cap" is the operative word — a read the ceiling does not actually reduce
-   * spends nothing. Three shapes were tried before this one, and each was
+   * spends nothing. Several shapes were tried before this one, and each was
    * caught by the bug's own mutant staying alive rather than by a test failing:
    *
    * - counting SYNCS armed and expired before the read that mattered, because
@@ -1778,8 +1778,8 @@ export function makeShape(
       pendingShapeLoads.push(() => {
         via?.__land?.(names);
         // Through the shape's OWN handle, so this one is resolved. A load
-        // arriving through a fresh collection handle takes `loadDataOnly`
-        // instead and leaves this alone — see `handleResolved`.
+        // arriving through a fresh collection handle loads its data
+        // only and leaves this alone — see `handleResolved`.
         if (!via?.viaFreshHandle) handleResolved = true;
       });
     },
@@ -2264,7 +2264,7 @@ function handleFor(shape: FakeShape, rec: LoadRecord, override?: { id: string },
       if (prop === "syncCreated") return own;
       // An id the caller supplies instead of the shape's own — for a host that
       // lists a slide under ids that have not settled yet. See
-      // `faults.unmatchedIdsFirst`. Deliberately only the id: it is still the
+      // `faults.unmatchedIdReads`. Deliberately only the id: it is still the
       // same shape, and everything else about it must stay true.
       if (prop === "id" && override) return override.id;
       // A LOAD THROUGH THIS HANDLE RESOLVES THIS HANDLE, and not the one that
@@ -2764,7 +2764,7 @@ export function makeSlide(id: string) {
         }
         // Lists everything, under ids nothing can be joined to — the THIRD way
         // this re-read fails, and the one the fake could not express. See
-        // `unmatchedIdsFirst`.
+        // `unmatchedIdReads`.
         if (faults.unmatchedIdReads > 0 && lastShapeLoad.startsWith("items/id")) {
           faults.unmatchedIdReads--;
           return liveShapes.map((sh) => freshHandle(sh, { id: `unsettled-${sh.id}` }, itemLoads.record(sh)));
@@ -3590,7 +3590,7 @@ export function installHost(
     committedCount = slides.length;
   };
   /**
-   * What a resolving `getCount` should report — see `faults.slideCountShortBy`.
+   * What a resolving `getCount` should report — see `faults.slideCountCeilingBinds`.
    *
    * Floored at zero: a fake answering a negative count would fail callers for a
    * reason no host has ever produced.

@@ -42,7 +42,7 @@ const SOURCE_FILE = /\.(ts|html|css)$/;
  * Sorted, because `readdirSync` order is not guaranteed across platforms and a
  * sweep that reports offenders in a different order on CI than locally reads as
  * flakiness. This repo has already paid for an unsorted `readdirSync` once —
- * `round-driver.test.ts:2103` bans it as a default for exactly that reason.
+ * `round-driver.test.ts` bans it as a default for exactly that reason.
  */
 export function sourceFiles(dir = "src", match: RegExp = SOURCE_FILE): string[] {
   const out: string[] = [];
@@ -142,7 +142,7 @@ export function expectSweptSomething(dir = "src", floor = 40): string[] {
  *
  * Throws on zero matches and on more than one, because both are real answers:
  * zero means the declaration is gone (the guard is looking at nothing, which is
- * the state `office-render.test.ts:4894` already asserts against by hand), and
+ * the state `office-render.test.ts` already asserts against by hand), and
  * two means the name is ambiguous and a slice would pick arbitrarily.
  */
 export function sourceDeclaring(decl: RegExp, dir = "src", match: RegExp = SOURCE_FILE): string {

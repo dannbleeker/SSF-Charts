@@ -21,29 +21,19 @@ import {
 } from "./json-box";
 import { note } from "./status";
 
-/**
- * Getting a chart out of the pane and a config into it without PowerPoint:
- * download as SVG or PNG, the shareable link, and the JSON box's export/import.
- */
+/** Getting a chart out of the pane and a config into it without PowerPoint: download as SVG or PNG, the shareable link, and the JSON box's export/import. */
 
 /**
- * Encode the current chart into a shareable deep link. The config rides in the
- * URL hash (base64 of the JSON) so it never hits a server log, and the hash is
- * decoded on boot — reopening the exact chart in the pane. Round-trips
- * are UTF-8-safe via encodeURIComponent before btoa.
+ * The hash that carries a shareable chart link. The config rides in the URL hash (base64 of the URL-encoded JSON, so it is UTF-8-safe)
+ * and so never hits a server log; the hash is decoded on boot, reopening the exact chart in the pane.
  */
 export const CONFIG_HASH = "#c=";
 
 /**
- * THE SHAPE A CHART CONFIG MUST HAVE BEFORE THE PANE TRIES TO READ IT, said in plain words.
- *
- * Valid JSON that is not a chart (`null`, `5`, `{}`, `"data": null`, `"categories": 5`)
- * used to reach `stateFromConfig` and come back as the JavaScript exception that
- * tripped there: "Cannot read properties of undefined (reading 'series')". True, and
- * useless to the person who pasted it. The three things every chart must have are
- * checked first; anything subtler still falls to the generic note below.
- * Returns true when it refused (and has said why); nothing has been touched then. `fromLink` words the refusal for a shared
- * link ("That link does not hold a chart"), which has no JSON box to point at.
+ * The shape a chart config must have before the pane tries to read it, said in plain words: valid JSON that is not a chart (`null`,
+ * `5`, `{}`, `"data": null`, `"categories": 5`) would otherwise reach `stateFromConfig` and come back as a JavaScript exception.
+ * The three things every chart must have are checked first; anything subtler still falls to the generic note. Returns true when it
+ * refused (and has said why), with nothing touched. `fromLink` words the refusal for a shared link, which has no JSON box to point at.
  */
 export function refusedShape(parsed: unknown, one: unknown, fromLink = false): boolean {
   const refusal = shapeRefusal(parsed, one, fromLink);
@@ -52,11 +42,7 @@ export function refusedShape(parsed: unknown, one: unknown, fromLink = false): b
   return true;
 }
 
-/**
- * Build the scene a download is made from, or say why there is none and return null.
- * A chart past the size bound used to throw out of the click handler: an uncaught exception,
- * no note for the person. The same sentence the preview shows is shown here.
- */
+/** Build the scene a download is made from, or say why there is none and return null (the same sentence the preview shows). */
 function sceneForDownload(cfg: ChartConfig): Scene | null {
   try {
     return buildPaneScene(cfg);
@@ -83,14 +69,9 @@ export function wireExportIo(): void {
     revokeDownloadUrlLater(a.href);
   });
 
-  /**
-   * PNG export: the native-shapes output is the real deliverable, but SVG doesn't
-   * render in email/chat, so a rasterized fallback earns its place. Rasterize the
-   * SAME preview SVG through a canvas at 2× (capped, see `rasterSize`) for a crisp bitmap. The SVG carries no
-   * foreignObject or external refs, so the canvas never tags as tainted and
-   * toBlob() is allowed. Best-effort: a decode failure surfaces as an error note
-   * rather than a silent no-op.
-   */
+  // PNG export: SVG does not render in email or chat, so the SAME preview SVG is rasterized through a canvas (capped, see
+  // `rasterSize`). The SVG carries no foreignObject or external refs, so the canvas never tags as tainted and toBlob() is allowed.
+  // A decode failure surfaces as an error note, not a silent no-op.
   $("download-png").addEventListener("click", () => {
     const cfg = currentConfig();
     const scene = sceneForDownload(cfg);
@@ -149,7 +130,7 @@ export function wireExportIo(): void {
     }
   });
 
-  // --- Automation (JSON in / out, the open .ppttc idea) -------------------------
+  // --- JSON in / out ---
 
   $("json-export").addEventListener("click", () => {
     if (putInJsonBox(JSON.stringify(currentConfig(), null, 2))) {
@@ -159,22 +140,8 @@ export function wireExportIo(): void {
   });
 
   $("json-import").addEventListener("click", () => {
-    /**
-     * TWO FAILURES, TWO MESSAGES. One `try` covered both, so anything
-     * `applyConfig` threw was reported as a SYNTAX error. Measured on configs
-     * that are perfectly valid JSON:
-     *
-     *   {"kind":"clustered","data":null}
-     *     -> Invalid JSON: Cannot read properties of null (reading 'series')
-     *   {"kind":"clustered","data":{"categories":"A","series":"x"}}
-     *     -> Invalid JSON: data.series.some is not a function
-     *
-     * That sends the user hunting a syntax error that is not there, in text any
-     * validator will tell them is fine. `stateFromConfig`'s own comment records
-     * this symptom ("palette.join is not a function") and `asArray` made the
-     * common shapes survivable — it did not make the MESSAGE honest, and the
-     * shapes it does not cover still arrive here.
-     */
+    // TWO FAILURES, TWO MESSAGES: a syntax error and a config the pane cannot open (valid JSON such as
+    // `{"kind":"clustered","data":null}`, which throws "Cannot read properties of null") must not both read as "Invalid JSON".
     let parsed: unknown;
     try {
       parsed = JSON.parse(readJsonBox());

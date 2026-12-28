@@ -6,6 +6,7 @@
  * this corner is unit-testable on its own. The inserts, the table's too, are in
  * `element-inserts.ts`; the table is not here because it builds from the shared datasheet, unlike these four.
  */
+import { mergedStyle } from "./pane-state";
 import {
   buildHarveyBall,
   buildCheckbox,
@@ -41,7 +42,7 @@ export function flowScene(room = { width: 480 }): Scene {
   const typed = Math.trunc(Number(($("flow-highlight") as HTMLInputElement).value));
   const drawn = Math.min(steps.length, PROCESS_FLOW_MAX_STEPS);
   const hl = typed >= 1 ? Math.min(typed, drawn) - 1 : -1;
-  return buildProcessFlow(steps, hl, Math.min(480, room.width), 40);
+  return buildProcessFlow(steps, hl, Math.min(480, room.width), 40, mergedStyle()?.background);
 }
 
 /**
@@ -77,10 +78,12 @@ export function kpiScene(): Scene {
 export function renderElementPreviews(): void {
   boundFlowHighlight();
   $("harvey-val").textContent = `${($("harvey-pct") as HTMLInputElement).value}%`;
-  $("harvey-preview").innerHTML = sceneToSvg(harveyScene());
-  $("check-preview").innerHTML = sceneToSvg(checkScene());
-  $("flow-preview").innerHTML = sceneToSvg(flowScene());
-  $("kpi-preview").innerHTML = sceneToSvg(kpiScene());
+  // On the background the scenes choose their greys for.
+  const on = { background: mergedStyle()?.background ?? "#ffffff" };
+  $("harvey-preview").innerHTML = sceneToSvg(harveyScene(), on);
+  $("check-preview").innerHTML = sceneToSvg(checkScene(), on);
+  $("flow-preview").innerHTML = sceneToSvg(flowScene(), on);
+  $("kpi-preview").innerHTML = sceneToSvg(kpiScene(), on);
 }
 
 /** Wire live previews to the element controls and paint the initial state. */
@@ -97,5 +100,9 @@ export function wireElementPreviews(): void {
   ]) {
     $(id).addEventListener("input", renderElementPreviews);
   }
+  // A style is imported or loaded on other tabs (see `wireAgendaPreview`).
+  document.querySelectorAll(".tabs .tab").forEach((tab) => {
+    for (const event of ["click", "focus"]) tab.addEventListener(event, renderElementPreviews);
+  });
   renderElementPreviews();
 }

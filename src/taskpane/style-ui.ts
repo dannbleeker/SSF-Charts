@@ -1,4 +1,5 @@
 import { isEmptyStyle, normalizeDeckStyle } from "../core/deck-style";
+import { clipDeckText } from "../core/deck-text";
 import { readDeckStyleWithReason, writeDeckStyleWithReason } from "../render/powerpoint";
 import { $ } from "./dom";
 import { keepFocusWhile } from "./focus";
@@ -10,12 +11,7 @@ import { appendToNote, note } from "./status";
 import { t } from "./i18n";
 import { checkStyleFields, MAX_PALETTE, STYLE_KEYS } from "./style-check";
 
-/**
- * The style buttons: export / import the corporate style file as JSON, and move
- * a style between the browser and the deck (a deck carries its own, so it
- * travels with the file). What the style MEANS lives in `core/deck-style.ts`;
- * what is in force lives in `pane-state.ts` (`styleSources`).
- */
+/** The style buttons: export / import the corporate style file as JSON, and move a style between the browser and the deck. */
 
 /**
  * Show "Remove style" only while the browser holds a style of the person's own (`styleSources.file`): with none, there is
@@ -30,7 +26,7 @@ function syncRemoveButton(): void {
     }, [$("style-import")]);
 }
 
-/** A chart opened with a style of its own, or given a palette in the pane, keeps those fields (`mergedStyle`), so a change of style shows nothing of them on it: said, or the note reads as untrue. `status` is the note's own: a sentence added to a refusal leaves it one. */
+/** A chart open with a style of its own, or given a palette in the pane, keeps those fields (`mergedStyle`), so a change of style shows nothing of them on it: said, or the note reads as untrue. `status` is the note's own. */
 function sayAnOpenChartKeepsItsOwn(status: "ok" | "err" = "ok"): void {
   const has: readonly string[] = [
     ...Object.keys(state.style ?? {}),
@@ -46,7 +42,7 @@ function wireRemoveButton(): void {
   syncRemoveButton();
 }
 
-/** The key the style was stored under before the rename (`pane-state.ts` still reads it through). */
+/** The storage key the style had before the rename; removed along with the current one. */
 const OLD_STYLE_KEY = "powerchart-style";
 
 /**
@@ -86,9 +82,8 @@ function removeImportedStyle(): void {
 function importStyleFromBox(): void {
   try {
     const parsed = JSON.parse(readJsonBox());
-    // A style is one object. A list passed every check below (it has no `kind`),
-    // was stored, and was spread into every chart from then on as style
-    // {"0": {…the whole batch…}}: the box also takes Insert batch's list.
+    // A style is one object. A list has no `kind`, so it passed every check below, was stored, and was spread into every chart as
+    // style {"0": …} (the box also takes Insert batch's list).
     if (Array.isArray(parsed)) throw new Error("that is a list of charts — use Insert batch instead");
     if (!parsed || typeof parsed !== "object") throw new Error('a style is an object, like {"palette": ["#1c5cab"]}');
     // A chart config has a kind, or at least the data every chart has (a config with no kind is accepted as a chart).
@@ -104,44 +99,32 @@ function importStyleFromBox(): void {
       );
       return;
     }
-    // Refused BEFORE it is kept or stored. `"palette": null` is what a serialiser
-    // writes for a palette it does not have, and it is not "no palette": it
-    // overwrites the default one in every config this style is merged into, and
-    // every chart then died on `null.length` — "Could not render" on every
-    // preview, written to storage and so still there after a reload, behind a
-    // green "Style imported". Leaving the key out is the way to say none.
+    // Refused BEFORE it is kept or stored. `"palette": null` overwrites the default palette in every config the style is merged into,
+    // and every chart then dies on `null.length`, and still does after a reload. Leaving the key out is the way to say none.
     if (parsed.palette === null) throw new Error('"palette" is null — list its colours, or leave "palette" out');
-    // And a palette that is not a list is no palette to the charts (see the
-    // engine's `dropPaletteThatIsNoList`), so "Style imported" would be untrue.
-    // `"Blues"`, the dropdown's own name for one, is the likely slip.
+    // A palette that is not a list is no palette to the charts (see the engine's `authoredStyle`); `"Blues"`, the
+    // dropdown's own name for one, is the likely slip.
     if (parsed.palette !== undefined && !Array.isArray(parsed.palette))
       throw new Error('"palette" is a list of colours, like ["#1c5cab", "#7fb2e5"]');
-    // EACH FIELD ON ITS OWN. A palette of numbers, a colour that is not one and a font size
-    // of "big" or 1e9 used to be stored under "Style imported" and then reached every
-    // chart as something it could not read. The unusable ones are left out and named;
-    // a style with nothing usable in it is refused like any other bad file.
+    // EACH FIELD ON ITS OWN: the unusable ones are left out and named, and a style with nothing usable in it is refused like any
+    // other bad file.
     const { style: usable, dropped, rejected, trimmed } = checkStyleFields(parsed);
     const named = (keys: string[]) =>
       keys.join(", ") + (rejected.length > 0 ? " (not a colour: " + rejected.slice(0, 5).join(", ") + ")" : "");
     if (dropped.length > 0 && Object.keys(usable).length === 0)
       throw new Error(
         named(dropped) +
-          " could not be used — a palette is a list of colours, a font size a number of points (1 to 400)",
+          " could not be used — a palette is a list of colours, a font size a number of points (2 to 400)",
       );
-    // Nothing dropped and nothing kept: the file had no style field at all (`{}`, or only keys that are not one of
-    // the ten), and "Style imported" over it replaced the stored style with an empty one.
+    // Nothing dropped and nothing kept: the file had no style field at all (`{}`, or only keys that are not style keys).
     if (Object.keys(usable).length === 0)
       throw new Error("it has no style field in it — a style has palette, fontSize, text, background and so on");
-    // STORED FIRST, KEPT AFTER. Kept first, a browser that refused the write
-    // (site data blocked in the Office frame, or storage full) was told in red
-    // that the import failed, while every chart made for the rest of the session
-    // carried the style and none after a reload did.
+    // STORED FIRST, KEPT AFTER: a browser that refuses the write (site data blocked in the Office frame, or storage full) must report
+    // the import failed, not leave every chart of the session carrying a style that is gone after a reload.
     localStorage.setItem(STYLE_KEY, JSON.stringify(usable));
     styleSources.file = usable;
-    // An import is an explicit act by the person at the pane, so it wins over
-    // the deck's style for this session — otherwise the deck would silently
-    // undo what they just did, on the very chart they are looking at. "Use deck
-    // style" is the way back, which is why the flip needs no confirmation.
+    // An import is an explicit act at the pane, so it wins over the deck's style for this session; "Use deck style" is the way back,
+    // which is why the flip needs no confirmation.
     styleSources.prefer = "mine";
     syncRemoveButton();
     renderPreview();
@@ -149,7 +132,7 @@ function importStyleFromBox(): void {
       note("Style imported without {keys}, which could not be used — applied to every chart from this pane.", "ok", {
         keys: named(dropped),
       });
-      // Both said: a style with an unusable field AND a palette past the limit was told as the first only.
+      // Both said: a style with an unusable field AND a palette past the limit.
       if (trimmed > 0)
         appendToNote(
           t("Its palette of {n} colours was cut to the first {max}.", { n: String(trimmed), max: String(MAX_PALETTE) }),
@@ -178,7 +161,7 @@ function importStyleFromBox(): void {
     )
       appendToNote(
         t("Its font, {font}, was not used: charts keep Segoe UI, because they are measured with it.", {
-          font: font.slice(0, 40),
+          font: clipDeckText(font, 40),
         }),
         "ok",
       );
@@ -202,10 +185,8 @@ async function believeTheDeck(): Promise<void> {
 /** Wire the style buttons, and disable the deck ones off PowerPoint. Called once, at boot. */
 export function wireStyleButtons(): void {
   $("style-export").addEventListener("click", () => {
-    // What the pane is DRAWING with, which since decks carry their own style is
-    // not always the browser's copy. Exporting the copy while the preview shows
-    // the deck's would hand the user a file that does not describe what they can
-    // see — and this is the text they are about to send a colleague.
+    // What the pane is DRAWING with, which is not always the browser's copy: the file must describe what the user sees, since they
+    // are about to send it on.
     const current: StyleFile = { ...styleInForce() };
     if (state.paletteName === "Theme" && styleSources.theme) current.palette = styleSources.theme;
     else if (state.paletteName !== "Default") current.palette = namedPalette(state.paletteName);
@@ -226,30 +207,21 @@ export function wireStyleButtons(): void {
   $("style-import").addEventListener("click", importStyleFromBox);
 
   /**
-   * Put the style in force into the DECK, where it travels with the file.
-   *
-   * Writes what the pane is actually drawing with — the resolved style, not the
-   * browser's copy — because the button is beside a preview and what it saves has
-   * to be what the user can see. On a host below PowerPointApi 1.7 the write
-   * cannot happen at all, and the note says which of the two it was: a style
-   * nobody stored and a style stored somewhere invisible fail the same way from
-   * the outside, and only one of them is worth retrying.
+   * Put the style in force into the DECK, where it travels with the file. Writes the resolved style the pane is drawing with, not the
+   * browser's copy. Below PowerPointApi 1.7 the write cannot happen, and the note says whether it was that or a refused save, since
+   * only the second is worth retrying.
    */
   $("style-to-deck").addEventListener("click", async () => {
     const style = styleInForce();
-    // NOTHING IN FORCE IS NOTHING TO SAVE, NOT A STYLE TO SAVE AS NOTHING. This
-    // wrote `null`, which deletes every part of the deck's style. The resolved
-    // style is the deck's whenever the pane knows one, so it is only ever empty
-    // when the pane does not: its read failed, or has not answered yet (it is fired
-    // and forgotten, and has hung for 10s and 90s on the web host). A null write
-    // could only erase a style the pane could not see, under "Style saved".
+    // Nothing in force is nothing to save: a `null` write would delete every part of the deck's style. The resolved style is the
+    // deck's whenever the pane knows one, so it is empty only when the pane's read failed or has not answered (it is fired and
+    // forgotten, and has hung on the web host).
     if (isEmptyStyle(style)) {
       note("Nothing to save — no style is in force in this pane. Import one first.", "err");
       return;
     }
-    // WHAT THE DECK HOLDS, which is less than a browser style can carry: palette,
-    // fonts, negative and neutral (see `normalizeDeckStyle`). A style with none of
-    // those would have replaced the deck's own with an empty one, under "saved".
+    // What the deck holds is less than a browser style can carry (palette, fonts, negative and neutral: `normalizeDeckStyle`); a
+    // style with none of those would replace the deck's own with an empty one.
     const held = normalizeDeckStyle(style);
     const dropped = Object.keys(style).filter((k) => !(k in held));
     if (isEmptyStyle(held)) {
@@ -269,14 +241,12 @@ export function wireStyleButtons(): void {
       await believeTheDeck();
       return;
     }
-    // And the pane draws with what was saved. It kept the whole style in force, so
-    // the session exported keys the deck did not hold, and a reload, where the
-    // deck wins, changed the person's charts without a word.
+    // The pane then draws with what was saved: it kept the whole style in force, so a reload (where the deck wins) would change the
+    // person's charts without a word.
     styleSources.deck = held;
     styleSources.prefer = "deck";
-    // Drawn, not rendered: saving is not an edit of the chart that is open, and
-    // renderPreview would arm Auto-update to push it.
-    // A deck holds a shorter palette than an import does: the colours past its limit are not saved, and the charts now use what was.
+    // Drawn, not rendered: saving is not an edit of the open chart, and `renderPreview` would arm Auto-update to push it. A deck holds
+    // a shorter palette than an import does: the colours past its limit are not saved, and the charts now use what was.
     const cutFrom = style.palette?.length ?? 0;
     const cutTo = held.palette?.length ?? 0;
     if (dropped.length || cutFrom > cutTo) drawPreview();
@@ -309,12 +279,8 @@ export function wireStyleButtons(): void {
       note("This host cannot read a deck style (needs PowerPoint API 1.7).", "err");
       return;
     }
-    // A READ THAT FAILED IS NOT AN ABSENCE. This said "This deck carries no style"
-    // whenever the read came back empty for ANY reason, and round 089 caught the
-    // reason that makes it a lie: `reading the deck's style` hung for the full 90s
-    // on the real host. Telling someone their deck is unbranded — and switching
-    // them to the browser's style — on the strength of a timeout is the same
-    // mistake as reading an unreadable deck scan as "these slides are new".
+    // A READ THAT FAILED IS NOT AN ABSENCE: the read hung for 90 s on the real host, and "carries no style" on a timeout would
+    // switch the person to the browser's style on a false claim.
     if (unreadable) {
       note("Could not read this deck's style — leaving yours in place. Try again.", "err");
       return;

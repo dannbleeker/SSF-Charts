@@ -246,6 +246,28 @@ describe("radar perSpoke normalises against each spoke's own maximum", () => {
   });
 });
 
+it("a spoke of its own scale tells -20, -5 and 0 apart", () => {
+  const { nodes } = buildChart({
+    kind: "radar",
+    width: W,
+    height: H,
+    radar: { perSpoke: true },
+    data: {
+      categories: ["Growth", "Margin", "NPS"],
+      series: [
+        { name: "A", values: [-20, 40, 10] },
+        { name: "B", values: [-5, 20, 30] },
+        { name: "C", values: [0, 30, 20] },
+      ],
+    },
+  });
+  const top = [0, 1, 2].map(
+    (i) => (nodes.find((n) => n.name === `series-${i}`) as { points: { y: number }[] }).points[0].y,
+  );
+  expect(top[0] - top[1]).toBeGreaterThan(10);
+  expect(top[1] - top[2]).toBeGreaterThan(5);
+});
+
 describe("pinned scale keeps the web closed (regression)", () => {
   // Ticks came from the AUTO range while min/max came from cfg.scale, so any
   // tick beyond scale.max was mapped past the outer radius: a grid ring drawn

@@ -197,6 +197,24 @@ describe("a table of sparklines that an older Same scale pinned", () => {
     drawPreview();
     expect(pane.currentConfig().scale).toBeUndefined();
   });
+  it("comes back into its box spelled in the chart's locale, so typing on does not turn 1,234 into 1234", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { applyConfig } = await import("../src/taskpane/apply-config");
+    const { drawPreview } = await import("../src/taskpane/preview");
+    const pane = await import("../src/taskpane/pane-state");
+    const one = table({ min: 0, max: 1.234, autoMin: 0, autoMax: 1.234 });
+    one.data.series.pop();
+    applyConfig({ ...one, numberFormat: { locale: "da-DK" } } as ChartConfig, null);
+    const box = () => document.querySelector<HTMLInputElement>('input[data-number-key="scaleMax"]')!;
+    expect(box().value).toBe("1,234");
+    pane.state.sheet.cells.push(["B", "3", "4"]);
+    drawPreview();
+    expect(box().value).toBe("");
+    pane.state.sheet.cells.pop();
+    drawPreview();
+    expect(box().value).toBe("1,234");
+  });
   it("is not given to the next chart the pane opens", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

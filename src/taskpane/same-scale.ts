@@ -20,11 +20,11 @@ import {
 import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
 import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
-import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
+import { adoptKeptSize, dropTarget, followTarget, holdTarget } from "./edit-target";
 import { rescaleHeld } from "./history";
 import { t, tn, type StringKey } from "./i18n";
-import { refreshNumberBoxes } from "./number-boxes";
-import { state } from "./pane-state";
+import { refreshNumberBoxes } from "./number-box-values";
+import { sameChart, state } from "./pane-state";
 import { drawPreview } from "./preview";
 import { tagName } from "./selection-load";
 import { markStopSaid, note } from "./status";
@@ -37,34 +37,11 @@ import { maxOf, minOf, pushAll } from "../core/agg";
  */
 
 /**
- * What Same Scale did, then what it cost — one sentence for one slot.
+ * What Same Scale did, then what it cost: one sentence for one note slot. The applied count comes first and the
+ * qualifiers follow, so a run with several keeps its numbers.
  *
- * THREE NOTES USED TO GO OUT BACK TO BACK: the applied count, then a rescued
- * clause, then a degraded clause, into a channel that holds one. Each
- * replacement re-said "Same scale applied" and dropped the numbers the one
- * before it carried, so a run with both qualifiers showed only the degraded
- * clause — losing the rescued count, the chart count and the shared max.
- *
- * The rescued charts are the ones that cost most to lose. They went in as
- * PICTURES, and "Explode to native shapes" is the way back; saying nothing
- * about them steers the user away from the one control that recovers them.
- * `pane-host-actions.test.ts` already guards that harm from the other
- * direction — "does not report a successful auto-picture rescue as a fallback
- * to shapes" — and this was the same harm by a different route.
- *
- * OUTCOME FIRST, THEN QUALIFIERS, which is why this is not
- * `insertOutcomeSentence`. That one puts setbacks first and its docstring
- * argues for it; the same join under the opposite rule would make one of the
- * two comments a lie.
- *
- * TAKES TRANSLATED TEXT. Each clause is its own catalogue key with its own
- * params, so `t()` runs at the call site and this only joins. Exported for the
- * same reason `elapsedLabel` is: so what it says can be asserted directly.
- *
- * A RESCUE IS NOT A FAILURE — the comment at the call site is emphatic that it
- * is the guard working — so only `degraded` makes this red. So does `setback`,
- * which Insert batch uses for what it skipped or could not give a slide: work the
- * user asked for that did not happen.
+ * Takes translated text (each clause is its own catalogue key) and only joins. Only `degraded` and `setback` make
+ * the note red; a rescue (a chart that went in as a picture) is the guard working, not a failure.
  */
 export function sameScaleNote(parts: {
   base: string;
@@ -88,23 +65,13 @@ export function sameScaleNote(parts: {
 }
 
 /**
- * The charts Same Scale can put on one scale, read from the tags the scan found,
- * and the sentence about the ones it could not read (empty when there were none).
+ * The charts Same Scale can put on one scale, read from the tags the scan found, and the sentence about the ones it
+ * could not read (empty when there were none).
  *
- * A CHART THAT CANNOT BE READ IS LEFT OUT, NOT A REASON TO STOP.
- *
- * This was one `.map(JSON.parse).map(valueExtent)` over every tagged shape in the
- * deck, so the first tag that threw ended the whole run before anything was
- * touched — "Failed: chart config has no `data` object", over a deck of twenty
- * good charts. The tag does not have to be corrupt to throw: the skill used to
- * write `POWERCHART_CONFIG` onto the agenda slides it builds, `{kind: "agenda",
- * chapters}` with no data, and a deck-wide scan lists the group as a chart. A
- * hand-edited tag (`{not json`, `null`) did the same. `valueExtent` runs
- * `normalizeConfig`, which throws on purpose for a config it cannot draw.
- *
- * A chart with no value axis (a pie) answers null and is passed over without a
- * word, as it always was; one with an axis the run cannot set (`keepsOwnScale`)
- * is counted, and one that THROWS is named in the note.
+ * A chart that cannot be read is left out, not a reason to stop: `valueExtent` runs `normalizeConfig`, which throws
+ * on purpose for a config it cannot draw, and a deck-wide scan can list a group whose tag is not a chart config.
+ * A chart with no value axis (a pie) answers null and is passed over silently; one with an axis the run cannot set
+ * (`keepsOwnScale`) is counted, and one that throws is named in the note.
  */
 function readChartsToRescale(charts: { target: EditTarget; configJson: string }[]): {
   parsed: Parsed[];
@@ -126,27 +93,23 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
     let cfg: ChartConfig | undefined;
     try {
       cfg = JSON.parse(c.configJson) as ChartConfig;
-      // A chart that could never be built is left out before anything walks it. It used to stay in `parsed`, so
-      // `rescaleCharts` built every scene, this one threw, and every other scene was built a second time: one forged
-      // tag doubled the build of a deck at the budget.
+      // A chart that could never be built is left out before anything walks it, so `rescaleCharts` does not build
+      // every other scene twice.
       if (!isBuildable(cfg)) {
         undrawable.push(tagName(cfg));
         continue;
       }
-      // The PADDED GRID is charged first, to every chart that is looked at and whatever `valueExtent` would answer:
-      // `normalizeData` pads every series to the category count, so a 16 KB tag of blank categories is a million
-      // cells of work (0.2 s here, 0.9 s in the build) that no node estimate sees, and a chart with no value axis
-      // used to cost nothing at all (4,200 of them fit the scan: 14 minutes). The run is refused at the chart whose
-      // grid passes `SAME_SCALE_CELL_BUDGET`, before that chart is read.
+      // The padded grid is charged first, to every chart looked at, whatever `valueExtent` would answer:
+      // `normalizeData` pads every series to the category count, a cost no node estimate sees. The run is refused
+      // at the chart whose grid passes `SAME_SCALE_CELL_BUDGET`, before that chart is read.
       cells += paddedGridCells(cfg);
       if (cells > SAME_SCALE_CELL_BUDGET) {
         tooLarge = true;
         break;
       }
-      // Sized BEFORE `valueExtent`, which walks every value: a deck of chart tags that together pass the budget is
-      // refused at the chart that passes it, not after all of them have been read (31 charts of 2.1 MB of settings
-      // were ~16 s of synchronous reading before the refusal). A chart with no value axis never counts toward the
-      // nodes, so it is only let decide the matter once it would tip the total.
+      // Sized BEFORE `valueExtent`, which walks every value, so a deck past the budget is refused at the chart that
+      // passes it. A chart with no value axis never counts toward the nodes, so it only decides the matter once it
+      // would tip the total.
       const cost = sameScaleCost(cfg);
       if (total + cost > SAME_SCALE_NODE_BUDGET) {
         if (valueExtent(cfg)) {
@@ -183,6 +146,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
 /** Has the chart a value axis that Same scale does not set? Its lines or its data range decide it alone. */
 const keepsOwnScale = (cfg: ChartConfig): boolean =>
   !!cfg.pareto ||
+  (cfg.kind === "line" && !!cfg.decorations?.bump) ||
   ["combo", "radar", "violin", "candlestick"].includes(cfg.kind) ||
   !!(cfg.multiples && cfg.decorations?.sparkline);
 
@@ -190,18 +154,17 @@ function ownScaleSentence(n: number): string {
   return n
     ? tn(
         n,
-        "1 chart keeps its own scale: a combo, Pareto, radar, violin or candlestick chart, or a table of sparklines, takes no part in Same scale.",
-        "{n} charts keep their own scale: combo, Pareto, radar, violin and candlestick charts, and tables of sparklines, take no part in Same scale.",
+        "1 chart keeps its own scale: a combo, Pareto, bump, radar, violin or candlestick chart, or a table of sparklines, takes no part in Same scale.",
+        "{n} charts keep their own scale: combo, Pareto, bump, radar, violin and candlestick charts, and tables of sparklines, take no part in Same scale.",
         { n },
       )
     : "";
 }
 
 /**
- * A chart's stored scale as Same scale leaves it. `autoMin` and `autoMax` are the minimum and maximum Same scale
- * itself wrote, kept beside `min` and `max` in the tag (JSON, so they survive the slide) and ignored by the engine,
- * which reads only `min` and `max`. A bound with no mark beside it is taken to be the user's: decks Same scale
- * rewrote before `autoMax` existed hold maxima that cannot be told from one typed into Axis scale.
+ * A chart's stored scale as Same scale leaves it. `autoMin` and `autoMax` are the bounds Same scale itself wrote,
+ * kept beside `min` and `max` in the tag and ignored by the engine. A bound with no mark beside it is taken to be
+ * the user's.
  */
 export type StoredScale = NonNullable<ChartConfig["scale"]> & { autoMin?: number; autoMax?: number };
 
@@ -209,17 +172,13 @@ type Extent = NonNullable<ReturnType<typeof valueExtent>>;
 type Parsed = { target: EditTarget; cfg: ChartConfig; extent: Extent };
 
 /**
- * Pin every chart to the union of their extents and build its scene.
+ * Pin every chart to the union of their extents and build its scene. Nothing is written here.
  *
- * One chart whose scene cannot be built (a hostile or damaged config can throw
- * out of `buildChart`: 100,000 nested levels in a title is a RangeError) is left
- * out, named in `skipped`, and the union is taken again over the rest, so the
- * others still share one scale and none carries a bound that came from a chart
- * that was not drawn. Nothing is written here.
- *
- * Apply the shared scale FIRST, then build. Rasterising inside the same map
- * would capture the pre-scale scene — an image chart would be re-inserted
- * showing the old axis while the pane reported success.
+ * A chart whose scene cannot be built (a damaged config can throw out of `buildChart`) is left out, named in
+ * `skipped`, and the union is taken again over the rest, so no chart carries a bound that came from one that was
+ * not drawn.
+ * The shared scale is applied FIRST and the scenes built after: building inside the same map would capture the
+ * pre-scale scene.
  */
 export function rescaleCharts(
   all: Parsed[],
@@ -238,18 +197,15 @@ export function rescaleCharts(
   let live = all;
   let heldBy: Parsed[];
   for (;;) {
-    // A stacked column's extent is the SUM of its series, so the union carries float noise
-    // (0.1 + 0.2 is 0.30000000000000004) that would be stored in every tag and printed in
-    // the note and the Axis-scale box. Twelve significant digits is below anything a
-    // chart can show and above the noise.
+    // A stacked column's extent is the sum of its series, so the union carries float noise (0.1 + 0.2); twelve
+    // significant digits is below anything a chart can show and above the noise.
     const tidy = (n: number) => Number(n.toPrecision(12));
-    // A minimum the user SET on a chart is part of what that chart says (a truncated axis), and it
-    // was written over with "automatic" unless the union went below zero. Each chart's bound is its own
-    // minimum where it has one, and the shared minimum is the lowest bound: it is written when it is
-    // below zero (as before) or is one a chart set; when a lower automatic bound wins, the shared axis
-    // cannot start at the set one, and the minimum stays automatic.
-    // A minimum this feature wrote itself (`autoMin` names it, and it still equals `min`) is not one the user
-    // set: it came from another chart's negative value and is automatic again once the data no longer needs it.
+    // A minimum the user SET is part of what that chart says (a truncated axis). Each chart's bound is its own set
+    // minimum where it has one; the shared minimum is the lowest bound, written when below zero or when a chart set
+    // it. When a lower automatic bound wins, the shared axis cannot start at the set one and the minimum stays
+    // automatic.
+    // A minimum this feature wrote (`autoMin` names it and it still equals `min`) is not one the user set: it
+    // follows the data again.
     const setMin = (c: Parsed): number | undefined => {
       const w = was.get(c) as StoredScale | undefined;
       const m = w?.min;
@@ -263,9 +219,8 @@ export function rescaleCharts(
     const linear = live.filter((c) => !isLog(c));
     const min = tidy(minOf(linear.map((c) => setMin(c) ?? c.extent.min)));
     const keepMin = min < 0 || linear.some((c) => setMin(c) === min);
-    // The same for a MAXIMUM the user set (a score chart pinned at 100): it is part of what that chart says, and the
-    // shared one is the largest of every extent and every set maximum. One Same scale wrote itself (`autoMax`, still
-    // equal to `max`) follows the data again.
+    // The same for a MAXIMUM the user set (a score chart pinned at 100): the shared one is the largest of every
+    // extent and every set maximum. One Same scale wrote itself (`autoMax`, still equal to `max`) follows the data.
     const setMax = (c: Parsed): number | undefined => {
       const w = was.get(c) as StoredScale | undefined;
       const m = w?.max;
@@ -354,41 +309,30 @@ function sayNeedsTwoCharts(scope: "deck" | "selection", skipped: string, selecte
 }
 
 /**
- * The most shapes (by core's estimate) one Same Scale run will build scenes for: 16 x `MAX_PART_IDS`, 2,097,152.
+ * The most shapes (by core's estimate) one Same Scale run builds scenes for: 16 x `MAX_PART_IDS`, 2,097,152.
  *
- * `rescaleCharts` builds every chart's scene up front and keeps them all until the redraw is done, in one synchronous
- * run that Stop cannot interrupt. Each chart is bounded alone (`buildStoredScene` refuses one past `MAX_PART_IDS`) and
- * the whole read by `DECK_SCAN_CONFIG_BUDGET` (64 MiB of settings), but not their product: 400 legal 1000 x 20 charts
- * (65 KB of settings each, 26 MB in all) took 49.7 s and held 2 GB. Building costs about a microsecond per estimated
- * node (measured 0.5 to 1.1 on bars, lines, areas, heat maps and waterfalls at 500 x 10 to 1000 x 20), so this
- * budget is a build of 0.9 to 1.4 s (measured at the budget: 12 clustered, 10 waterfall or 12 line charts of 1000 x 20, or
- * 350 clustered of 100 x 5; 175,000 to 480,000 nodes) and still lets a few hundred ordinary charts (1,000 to 6,000
- * estimated nodes each) through. The estimate runs 4 to 12 times over what a chart draws.
- *
- * That is the build of charts that are FILLED. `normalizeData` pads every series to the category count, work the node
- * estimate does not price for a sparse grid: `SAME_SCALE_CELL_BUDGET` bounds it.
+ * `rescaleCharts` builds every scene up front and keeps them until the redraw is done, in one synchronous run that
+ * Stop cannot interrupt, so the total is bounded as well as each chart alone. Building costs about a microsecond
+ * per estimated node, so the budget is a build of about a second.
+ * The estimate does not price the padded grid of a sparse chart: `SAME_SCALE_CELL_BUDGET` bounds that.
  */
 export const SAME_SCALE_NODE_BUDGET = 16 * MAX_PART_IDS;
 
 /**
- * The most padded grid cells (categories x series, `paddedGridCells`) one Same Scale run may look at: 8 x `MAX_PART_IDS`,
- * 1,048,576, which is exactly one chart at the grid caps (4096 x 256).
+ * The most padded grid cells (categories x series, `paddedGridCells`) one Same Scale run may look at: 8 x
+ * `MAX_PART_IDS`, 1,048,576, exactly one chart at the grid caps (4096 x 256).
  *
- * `normalizeData` pads every series to the category count, so each chart that is read costs its whole grid in
- * `valueExtent` (measured 0.2 s per million cells) and, when it is built, in the build (0.9 s per million), whatever
- * the cells hold. The node budget cannot see that: a chart with no value axis is never added to it, and a sparse
- * clustered chart is priced by its filled cells (39 charts of one value each, 52,832 nodes apiece, fit it and took
- * 34 to 45 s). Every chart looked at is charged here BEFORE it is read, whatever the read answers, so the run is
- * bounded by one budget of grid work (about a second) however many tags the deck holds. An ordinary chart is
- * hundreds to a few thousand cells, and a chart the node budget lets through at 8 nodes a cell is under 262,144.
+ * `normalizeData` pads every series to the category count, so each chart read costs its whole grid in `valueExtent`
+ * and in the build, whatever the cells hold, and the node budget cannot see that. Every chart looked at is charged
+ * BEFORE it is read, whatever the read answers.
  */
 export const SAME_SCALE_CELL_BUDGET = 8 * MAX_PART_IDS;
 
 /**
  * What one chart adds to the budget: core's estimate of its nodes, or the most one chart may hold when that is not a number.
  *
- * A chart `buildStoredScene` would refuse alone (a forged 4096 x 256 tag) adds nothing: it is skipped as "could not
- * draw" whatever the rest of the deck is, and counting it made one hostile tag refuse a deck of good charts.
+ * A chart `buildStoredScene` would refuse alone adds nothing: it is skipped as "could not draw", and counting it
+ * would let one forged tag refuse a deck of good charts.
  */
 function sameScaleCost(cfg: ChartConfig): number {
   if (!isBuildable(cfg)) return 0;
@@ -414,9 +358,9 @@ function refuseOversizedRun(read: { parsed: { cfg: ChartConfig }[]; tooLarge: bo
 }
 
 /**
- * What to do about a deck scan that was short, by what made it short. A slide or shape that would not answer is the host's and a retry
- * may get through; a chart inside a group needs ungrouping first; a chart past the read budget is left out again on every retry, so the
- * advice is the selection, which reads only what is chosen.
+ * What to do about a short deck scan, by cause: a slide or shape that would not answer may answer on a retry; a
+ * chart inside a group needs ungrouping; a chart past the read budget is left out again on every retry, so the
+ * advice is the selection.
  */
 function deckGapAdvice(scan: DeckScan): StringKey {
   if (scan.overBudget)
@@ -456,19 +400,15 @@ async function chartsToRescale(
 }
 
 /**
- * think-cell's Set Same Scale: pin every chart that can share an axis (in the deck, or
- * just the selected ones) to the union of their extents and re-render them.
- *
- * It rewrites charts, so it takes a turn like any other write — see
- * `inWriteTurn`. Without one an auto-update pushed straight into the batch.
+ * Set Same Scale: pin every chart that can share an axis (in the deck, or just the selected ones) to the union of
+ * their extents and re-render them. It rewrites charts, so it takes a write turn (`inWriteTurn`).
  */
 export const doSameScale = (scope: "deck" | "selection" = "deck") => inWriteTurn(() => runSameScale(scope));
 
 /**
- * The sentence for the charts whose settings the settle could not confirm (`unknown-shape`: the host would not show the
- * slide, or would not give a shape's box, or the new shape's id was never read back). They were rescaled and are
- * most likely fine, so this is not the "no longer editable" sentence; it counts them, which nothing else did, and says
- * how to check one. The pane's own chart, when it was one of them, is already said (`paneLostSentence`) and not counted again.
+ * The sentence for charts whose settings the settle could not confirm (`unknown-shape`). They were rescaled and are
+ * most likely fine, so this is not the "no longer editable" sentence. The pane's own chart, when one of them, is
+ * already said by `paneLostSentence` and not counted again.
  */
 function unconfirmedSentence(applied: { lost?: string }[], paneOwnSaid: boolean): string {
   const n = applied.filter((x) => x.lost === "unknown-shape").length - (paneOwnSaid ? 1 : 0);
@@ -483,10 +423,12 @@ function unconfirmedSentence(applied: { lost?: string }[], paneOwnSaid: boolean)
 }
 
 /**
- * Same scale, ONE CHART AT A TIME: each chart is drawn, proven whole, grouped and tagged, and its old chart removed in a request context
- * of its own, so a failure, a stall or a stale proxy of one chart cannot touch the next, and a Stop is taken between charts. A chart whose
- * redraw fails stays as it was (the new chart is drawn first, see `draw-first.ts`) and the rest go on. Where all of them failed, the note
- * names each that PowerPoint refused; a failure nobody named, or a Stop alone, is thrown for `guard` to word. Answers what one `updateChartsInSlides` call over all of them would: the targets, in order, and one answer per chart asked.
+ * Same scale, one chart at a time: each chart is drawn, proven whole, grouped and tagged, and its old chart removed
+ * in a request context of its own, so one chart's failure or stall cannot touch the next, and a Stop is taken
+ * between charts. A chart whose redraw fails stays as it was (the new chart is drawn first, see `draw-first.ts`)
+ * and the rest go on. Where all of them failed, the note names each that PowerPoint refused; a failure nobody
+ * named, or a Stop alone, is thrown for `guard` to word.
+ * Answers like one `updateChartsInSlides` call over all of them: the targets, in order, and one answer per chart asked.
  */
 async function updateOneByOne(
   items: { scene: Scene; target: EditTarget; opts?: InsertOptions }[],
@@ -497,7 +439,7 @@ async function updateOneByOne(
   const unconfirmed: number[] = [];
   const settingsGone: number[] = [];
   let firstFailure: unknown;
-  /** A chart the host refused, named by `onFailed`: the note on those charts says what became of each, and of a Stop after them. */
+  /** True once `onFailed` has named a chart the host refused. */
   let refused = false;
   let landed = 0;
   let stopped = false;
@@ -523,9 +465,8 @@ async function updateOneByOne(
     } catch (err) {
       firstFailure ??= err;
       perItem.push(null);
-      // A Stop is `guard`'s to word, and the chart stays as it was. A chart `onFailed` named is already in "would not redraw": it comes
-      // back with its old target, as in a batch, so `missed` does not count it a second time. Any other throw is a chart nobody
-      // named: left out of the targets, so the note counts it as missed instead of applied.
+      // A Stop is `guard`'s to word. A chart `onFailed` named comes back with its old target, as in a batch, so
+      // `missed` does not count it twice; any other throw is left out of the targets, so the note counts it as missed.
       if (isStopped(err)) stopped = true;
       else if (named) refused = true;
       if (isStopped(err) || named) targets.push(item.target);
@@ -555,13 +496,8 @@ interface RescalePlan {
  * person is to be told has already been said.
  */
 async function prepareSameScale(scope: "deck" | "selection"): Promise<RescalePlan | undefined> {
-  // A deck-wide scan that could not see the whole deck cannot be the basis for
-  // "the deck now shares one scale" — that sentence is the entire feature, and
-  // it was being printed in green over a scan the code already knew was short.
-  // A real host produced `unread=8 slides=8` and, later in the same run,
-  // `unread=7 slides=8`; the self-test caught the consequence by re-reading the
-  // deck afterwards (`1 of 6 charts carry the shared scale`) and this path,
-  // which does not re-read, would have said 6 of 6.
+  // A scan that could not see the whole deck is refused in `chartsToRescale`: the success sentence would claim a
+  // shared scale the run cannot know.
   const scan = scope === "deck" ? await listChartsInDeck() : null;
   const charts = await chartsToRescale(scan);
   if (!charts) return undefined;
@@ -592,9 +528,8 @@ interface RedrawOutcome {
  * drawn beside the old one first), and `fails` says which.
  */
 async function redrawAndSweep(rescaled: Rescaled): Promise<RedrawOutcome> {
-  // Rasterise every image-mode chart before opening the request context — one
-  // context for the whole deck is the property doSameScale exists to protect,
-  // and awaiting a canvas inside it would be both slower and unsafe.
+  // Rasterise every image-mode chart before any redraw starts: awaiting a canvas inside a request context is slow
+  // and unsafe.
   const pictures = await Promise.all(rescaled.map((c) => chartPicture(c.cfg, c.scene)));
   const fails = collectRedrawFailures();
   const applied = await updateOneByOne(
@@ -663,33 +598,13 @@ function saySameScaleApplied(
   leftOver: string,
 ): void {
   const { held, max, skipped } = plan;
-  // `warn` alone is not a failure. `chartPicture` returns a warn WITH a png on
-  // its SUCCESS path — the web auto-picture rescue, where a chart too dense for
-  // this host was rasterised and inserted as a picture, and the warn is the
-  // explanation. Counting every warn reported those in RED as "fell back to
-  // native shapes", the opposite of what happened: it claimed the dangerous
-  // thing had occurred when the guard against it had just worked, and steered
-  // the user away from "Explode to native shapes" — the one control that turns
-  // a picture back.
+  // `warn` alone is not a failure: `chartPicture` returns a warn WITH a png on its success path (the web
+  // auto-picture rescue), and counting it as a fallback would steer the user away from "Explode to native shapes",
+  // the control that turns a picture back.
   // A chart whose picture the host refused was drawn as shapes: not rescued (its own sentence is in `leftOver`).
   const rescued = pictures.filter((p, i) => p.warn && p.png && !applied.perItem[i]?.pictureRefused).length;
   const degraded = pictures.filter((p) => p.warn && !p.png).length;
-  // `no-config` only. `unknown-shape` here is a chart whose settings DID land
-  // (the settle wrote them, or its own look at the slide was blind and could not say they
-  // had not: `afterSettle`) and whose new shape id was never read back: it is
-  // editable by clicking it and the next Same Scale finds it, so the sentence
-  // below, which ends in "Undo restores them", would send the person to revert a
-  // rescale that worked.
-  // But the pane's OWN chart coming back that way is one it has just let go of
-  // (see `followRescale`), and that needs saying, as Update and Explode say it.
-  // `no-config` for it is already in the sentence above.
-  /**
-   * ONE NOTE, NOT THREE. These used to be posted one after another into a
-   * single slot, so the last silently erased the others — and each opened with
-   * "Same scale applied" because each was written to stand alone. Composed,
-   * the base says that once and the clauses qualify it, which is why both lost
-   * their prefix. See `sameScaleNote`.
-   */
+  /** One note, not three: the base says "Same scale applied" once and the clauses qualify it. See `sameScaleNote`. */
   const said = sameScaleNote({
     base: t("Same scale applied to {n} charts (max {max}).", { n: applied.length, max }),
     held,
@@ -706,10 +621,8 @@ function saySameScaleApplied(
           n: degraded,
         })
       : "",
-    // Work the user asked for that did not happen: the deck is not entirely on
-    // one scale, and a retry will not change that. And charts that WERE
-    // rescaled and came back without their config: counted in `applied`, and
-    // no longer SSF charts, so the next Same Scale cannot find them.
+    // Work the user asked for that did not happen: skipped charts, and charts rescaled that came back without
+    // their config.
     setback: [skipped, leftOver, paneLostSentence(paneLost), lostSettingsSentence(applied)].filter(Boolean).join(" "),
     // After the setbacks, and no part of them: it must not turn a note that has none into an error.
     unconfirmed: unconfirmedSentence(applied, paneLost === "unknown-shape"),
@@ -718,9 +631,8 @@ function saySameScaleApplied(
 }
 
 /**
- * Charts that were rescaled and came back without their settings: counted in `applied`, and no longer SSF charts, so the next
- * Same Scale cannot find them. `no-config` only: `unknown-shape` is a chart whose settings landed (see `saySameScaleApplied`).
- * Every ending that reached a chart says this, so it is built once.
+ * Charts that were rescaled and came back without their settings: counted in `applied`, and no longer SSF charts,
+ * so the next Same Scale cannot find them. `no-config` only: `unknown-shape` is a chart whose settings landed.
  */
 function lostSettingsSentence(applied: UpdatedTargets): string {
   const lostSettings = applied.filter((x) => x.lost === "no-config");
@@ -761,10 +673,9 @@ interface RunFacts {
 }
 
 /**
- * What a run says about the charts it reached, in the one order every ending uses: how many were rescaled (a stall says it only when
- * some were, a Stop also "Nothing was changed." when nothing was and nothing was left on the slide, the "reached n of m" note has its own
- * count), what was left out, what the run left on the slide, the pane's own chart it lost track of, the charts that lost their settings
- * and those that were not confirmed. The success note composes the same facts (`saySameScaleApplied`).
+ * What a run says about the charts it reached, in the one order every ending uses: how many were rescaled (`count`
+ * says which endings add it), what was left out, what the run left on the slide, the pane's own chart it lost track
+ * of, the charts that lost their settings and those not confirmed.
  */
 function reachedSentences(f: RunFacts, count: "stopped" | "stalled" | "missed"): string[] {
   const how = stoppedRunSentence(f.applied, f.total);
@@ -799,37 +710,24 @@ async function runSameScale(scope: "deck" | "selection") {
   const { rescaled, skipped } = plan;
   const outcome = await redrawAndSweep(rescaled);
   const { applied, fails } = outcome;
-  // Before any of the early returns below: the pane's chart may have been
-  // redrawn under a new id whichever way this ends.
+  // Before any of the early returns below: the pane's chart may have been redrawn under a new id whichever way this
+  // ends.
   const paneLost = followRescale(rescaled, applied);
   // What the run left on the slides: the old shapes of a chart it replaced without being able to list them.
   const leftOver = shapesLeftIn(applied);
-  // Charts the host silently declined to resolve at all.
-  //
-  // `updateChartsInSlides` drops those — its `live`/`alive` filters are early
-  // returns rather than throws, so `onFailed` never fires and `stalled` stays
-  // empty. A stalled chart IS in the returned array (it comes back with its old
-  // target), so these two counts never double-report the same chart. The
-  // success note used to say `parsed.length`, the charts REQUESTED, which is
-  // how a run that rescaled one of six reported six with nothing else said.
-  //
-  // Counted on the list, not on `applied.perItem`, on purpose: the answer's
-  // `null`s are these charts AND the ones a Stop came before and the ones that
-  // stalled before their delete — a Stop is `guard`'s to report and a stall is
-  // already in `stalled` — so counting them all would report one chart twice.
-  // For a run that reaches the success and "reached n of m" notes the two agree.
+  // Charts the host silently declined to resolve at all: `updateChartsInSlides` drops those without calling
+  // `onFailed`, so `stalled` stays empty. A stalled chart comes back in the list with its old target, so the two
+  // counts never report one chart twice. Counted on the list, not on `applied.perItem`, whose `null`s also include
+  // charts a Stop came before.
   const missed = rescaled.length - applied.length;
   const facts: RunFacts = { applied, total: rescaled.length, skipped, leftOver, paneLost };
   if (fails.stalled.length) {
     sayStalled(fails, facts, missed);
     return;
   }
-  // Stopped part-way: the charts that were rescaled keep their new scale and the
-  // rest keep their old one, so claiming the deck is now on one scale would be
-  // false. `guard()` posts the "Stopped" note; this just declines to overwrite
-  // it with a success message first. A Stop that landed MID-redraw took that
-  // chart with it, which "anything already drawn was kept" does not say, so the
-  // stop itself goes up and `guard` words it from what it carries.
+  // Stopped part-way: the rescaled charts keep their new scale and the rest their old one, so the success sentence
+  // would be false. `guard()` posts the "Stopped" note; a Stop that landed MID-redraw took that chart with it, so
+  // the stop is thrown and `guard` words it from what it carries.
   if (isStopRequested()) {
     // The old shapes of a chart it replaced are still on the slide whether or not the Stop landed mid-redraw, and the pane's own chart
     // may have been moved: said first, and `guard` adds the Stop sentence after it (a Stop inside a chart carries them in its lead).
@@ -854,54 +752,20 @@ async function runSameScale(scope: "deck" | "selection") {
 }
 
 /**
- * Bring the pane back in step with a Same Scale that rewrote the chart it has
- * open.
+ * Bring the pane back in step with a Same Scale that rewrote the chart it has open.
  *
- * `runSameScale` read the targets it got back for a COUNT and nothing else, so
- * the pane learned of neither thing the rescale did to its chart:
+ * The rescale redraws the chart under a new shape id and gives it a `scale` the pane's copy lacks. Left alone, the
+ * next Update resolves a shape that is gone, or writes the pane's pre-rescale config back and silently undoes the
+ * rescale. Only the scale is taken over: the pane may hold edits the slide has not seen.
  *
- *  - The chart was REDRAWN, which gives it a new shape id (the rescale changes
- *    the scene's node structure whenever the charts' extents differ much — the
- *    ordinary case). The pane kept the old id, so its next Update resolved a
- *    shape that was gone, wrote nothing, and said "That chart is no longer on the
- *    slide — insert it again". `runInsert` and `runExplode` both adopt the target
- *    they are handed back for exactly this reason, and say so in their comments;
- *    this batch path was the one that did not.
- *  - The chart now carries a `scale`, and the pane's copy of it did not. Landed
- *    IN PLACE, the id survives and the next Update succeeds with a green "Done."
- *    — by writing the pane's pre-rescale config back, which silently undid Same
- *    Scale on the one chart the user was looking at. Only the scale is taken
- *    over: the pane may hold edits the slide has not seen, and replacing its
- *    config wholesale would throw them away.
- *
- * The list `applied` is the targets the renderer resolved, and a chart the host
- * dropped leaves a gap in it — so an entry can be matched to its chart by
- * position only where nothing was dropped. That used to be the whole deck: with
- * any chart missing anywhere the pane was left as it was, and "as it was" is a
- * dead id whenever the pane's own chart was one of those that WERE redrawn — the
- * host declining a different chart, or the user deleting one mid-run, is enough.
- * The next Update then said "That chart is no longer on the slide", flipped to
- * "Insert into slide", and pressing it put a second copy on the slide; a retry
- * of Same Scale could not help, because it matches on the id the pane no longer
- * has.
- *
- * Matching WITHIN the chart's slide settled every slide but the one with two or
- * more asked charts and a partial answer, where the list could not say which of
- * them had been dropped and the pane was left as it was, with a note that it
- * could not tell. `applied.perItem` says. It holds one answer for every chart
- * asked, in the order asked — the new target of one that was written, `null` for
- * one the renderer never touched — so the pane's chart is read off its own place
- * in it, whatever happened to the others on its slide or off it:
+ * The pane's chart is found by its own place in `applied.perItem`, which holds one answer per chart asked, in
+ * order, so a chart dropped elsewhere does not matter:
  *
  *  - written: the pane adopts the new target and the scale;
- *  - `null`: the pane is left alone. Its target is still live, and its copy of
- *    the config never got the scale — a chart a Stop came before used to be
- *    handed both, because the list carries it with the target it went in with;
+ *  - `null`: the pane is left alone, its target is still live and its config never got the scale;
  *  - written and spent (`lost`): the pane lets go of it.
  *
- * Matched against what the pane holds NOW rather than when this started: the
- * user may have opened another chart while it ran, and that chart's target is
- * the stale one only if it was read before its redraw.
+ * Matched against what the pane holds NOW, not when the run started: the user may have opened another chart meanwhile.
  */
 function followRescale(
   rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"] }[],
@@ -920,46 +784,38 @@ function followRescale(
   if (i < 0) return undefined;
   const back = applied.perItem[i];
   if (!back) return undefined;
-  // Redrawn and not something the pane can come back to — the same two reasons
-  // `runInsert` lets go of a lost target. The old id names a shape this very
-  // batch deleted. Said by the caller, which is why this answers which it was:
-  // let go of in silence, the button turned into Insert and the next press put
-  // a second copy of the chart on the slide.
+  // Redrawn and not something the pane can come back to: the old id names a shape this batch deleted. Said by the
+  // caller, hence the return: let go of in silence, the button would turn into Insert and the next press would add a
+  // second copy.
   if (back.lost) {
     dropTarget(rescaled[i].target);
     return back.lost;
   }
-  state.editTarget = back;
-  // The scale only over a pane that still held the slide's own, as the size is
-  // (below). A scale the person typed and has not pushed, before Same Scale or
-  // while it ran, is theirs: written over, the next key turned the 30 being typed
-  // into 305 (the box is rewritten under the cursor).
+  holdTarget(back);
+  // Each end only over a box that still holds the slide's own: a number the person typed and has not pushed is theirs,
+  // and the other end left behind would undo the rescale at the next Update.
   const scaleText = (n: number | undefined) => (n != null ? String(n) : "");
   const was = rescaled[i].was;
-  if (state.scaleMin === scaleText(was?.min) && state.scaleMax === scaleText(was?.max)) {
-    const scale = rescaled[i].cfg.scale;
+  const scale: StoredScale | undefined = rescaled[i].cfg.scale;
+  const { scaleMin, scaleMax } = state;
+  if (scaleMin === scaleText(was?.min)) {
     state.scaleMin = scaleText(scale?.min);
-    state.scaleMax = scaleText(scale?.max);
-    state.scaleAutoMin = (scale as StoredScale | undefined)?.autoMin;
-    state.scaleAutoMax = (scale as StoredScale | undefined)?.autoMax;
-    // The two scale boxes, in place. This was `renderOptions()`, which rebuilds the
-    // whole panel and so destroyed whichever control had focus: Same Scale runs
-    // for seconds, someone types a footnote meanwhile, and their next keystrokes
-    // went to the page. The scale is all that changed here, so only its two boxes
-    // are written: see `refreshNumberBoxes`.
-    refreshNumberBoxes(["scaleMin", "scaleMax"]);
+    state.scaleAutoMin = scale?.autoMin;
+    refreshNumberBoxes({ scaleMin });
   }
-  // The pane is learning what the slide now shows, not editing it: drawn, but
-  // not pushed back by Auto-update. (`adoptKeptSize` draws too, at the size.)
-  //
-  // The kept size only over a pane whose size is the one this rescale drew from,
-  // the slide's own. A different one is a size the person typed and has not
-  // pushed, before Same Scale or while it ran, and "only the scale is taken over"
-  // above is the promise that it survives. Same rule as `runInsert` and Explode.
-  const drewAt = rescaled[i].cfg;
-  const paneHeldSlideSize =
-    state.width === clampDim(drewAt.width, DEFAULT_SIZE.width) &&
-    state.height === clampDim(drewAt.height, DEFAULT_SIZE.height);
-  if (back.size && paneHeldSlideSize) adoptKeptSize(back);
+  if (scaleMax === scaleText(was?.max)) {
+    state.scaleMax = scaleText(scale?.max);
+    state.scaleAutoMax = scale?.autoMax;
+    refreshNumberBoxes({ scaleMax });
+  }
+  // The pane is learning what the slide shows, not editing it: drawn, but not pushed back by Auto-update.
+  // (`adoptKeptSize` draws too.) The slide's own size stands for the pane's at the start: a different one was typed
+  // and not pushed, and "only the scale is taken over" promises it survives.
+  const { width, height } = rescaled[i].cfg;
+  if (back.size)
+    adoptKeptSize(back, {
+      width: clampDim(width, DEFAULT_SIZE.width),
+      height: clampDim(height, DEFAULT_SIZE.height),
+    });
   else drawPreview();
 }

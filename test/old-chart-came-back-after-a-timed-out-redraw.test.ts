@@ -50,8 +50,7 @@ async function setup() {
     left: 20,
     top: 20,
   }))!;
-  // Another shape on the slide: a slide that holds only the chart is rebuilt (the swap), which takes the old chart with it, and the
-  // picture is the rung under test.
+  // Another shape on the slide: a slide that holds only the chart is rebuilt (the swap), which takes the old chart with it.
   slides[0].created.push(makeShape("geometric", "rect", { left: 700, top: 450, width: 40, height: 40 }) as never);
   const next = JSON.parse(JSON.stringify(cfg));
   next.title = "B";

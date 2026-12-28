@@ -1,7 +1,4 @@
-/**
- * The slope chart: the before/after comparison of a line chart with `decorations.slope`.
- * Split out of `line.ts`.
- */
+/** The slope chart: the before/after comparison of a line chart with `decorations.slope`. Split out of `line.ts`. */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { textWidth, type SceneNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
@@ -15,21 +12,10 @@ import { firstSeriesHasData, ownValueLevels } from "./line-draw";
 import { checkNodeBudget } from "../node-budget";
 
 /**
- * The value range a chart with no value axis maps onto its plot: the scale it
- * was handed where it was handed one, otherwise the range of its own data.
- *
- * The sparkline and the slope chart each took `min` and `max` from their own
- * values and never looked at `cfg.scale`, so a scale the author pinned — what
- * the pane's "Same scale" writes — drew exactly as no scale at all: a sparkline
- * of `[10, 12, 11, 14]` spanned 40.8pt with `scale: { min: 0, max: 100 }` and
- * with none. It is also how `buildMultiples` hands a panel the shared scale
- * ("so panels compare honestly"), which the slope chart now takes like any other
- * line panel; a table of sparklines is deliberately not given it there, because
- * its rows are KPIs of unlike units.
- *
- * A pinned range the data cannot live in — `min` at or above the data's top, or
- * an empty span — falls back to the data's own, as `valueScale` does for the
- * charts that have an axis. Unpinned, the answer is the data's range exactly.
+ * The value range a chart with no value axis (sparkline, slope) maps onto its plot: the scale it was handed where it
+ * was handed one (a pinned scale, or the shared scale `buildMultiples` gives a panel so panels compare honestly),
+ * otherwise the range of its own data. A pinned range the data cannot live in (`min` at or above the data's top, or
+ * an empty span) falls back to the data's own, as `valueScale` does. Unpinned, the answer is the data's range exactly.
  */
 export function valueRange(cfg: ChartConfig, all: number[]): { lo: number; hi: number } {
   const ownLo = all.length ? minOf(all) : 0;
@@ -62,19 +48,11 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat): Sl
     Math.max(fs, maxOf(data.series.map((s) => textWidth(endLabel(s, last), fs)))) + 10,
   );
   /**
-   * The size both gutters' labels are drawn at.
-   *
-   * Each gutter is sized from its own labels and then CAPPED at a third of the
-   * chart's width, and the labels were drawn at the full chart font regardless —
-   * so on a narrow chart a name-plus-value was wider than the room it had been
-   * given and ran off the edge of the chart: 16pt past an 80x60 frame at an 18pt
-   * font, 67pt at 32pt, and neither PowerPoint renderer clips a text box.
-   *
-   * Shrunk together and then clipped, for the reason the column chart's series
-   * names give: labels at differing sizes read as a hierarchy that is not there.
-   * Both sides take one size for the same reason. Where the cap does not bite —
-   * every comfortable chart — the gutter is the widest label plus 10, the loop
-   * does not run, and nothing moves.
+   * The size both gutters' labels are drawn at. Each gutter is sized from its own labels and then CAPPED at a third of
+   * the chart's width, so on a narrow chart a name-plus-value would be wider than its room and run off the edge
+   * (neither PowerPoint renderer clips a text box). Shrunk together and then clipped, since labels at differing sizes
+   * read as a hierarchy that is not there; both sides take one size for the same reason. Where the cap does not bite
+   * the loop does not run and nothing moves.
    */
   const endFits = (f: number) =>
     data.series.every(
@@ -96,12 +74,9 @@ interface SlopeGeom {
 }
 
 /**
- * The title, the rails at the two ends and their period labels.
- *
- * The labels are drawn where their band is ON the canvas: `titleH + headerH` is priced
- * in the font, so at a 32pt font on a 60pt-tall chart it ends below the foot of the
- * chart and both were drawn there. Same call the bump chart's period headers take — the
- * rails and the slopes are the chart, the period names are chrome.
+ * The title, the rails at the two ends and their period labels. The labels are drawn only where their band is ON the
+ * canvas (`titleH + headerH` is priced in the font and can end below the foot of a short chart): the rails and the
+ * slopes are the chart, the period names are chrome.
  */
 function slopeChrome(cfg: ChartConfig, style: ChartStyle, g: SlopeGeom): SceneNode[] {
   const { data } = cfg;
@@ -136,17 +111,10 @@ function slopeChrome(cfg: ChartConfig, style: ChartStyle, g: SlopeGeom): SceneNo
 }
 
 /**
- * Period headers (bump and slope), fitted to the spacing between periods.
- *
- * Each header was an 80pt box at the full chart font whatever the spacing, so
- * twelve month names across a 480pt chart (about 30pt apart) printed straight
- * through each other. The slot a header may use is the pitch between periods;
- * the font is shrunk to hold the widest name in it (never below a floor of
- * three quarters of the chart font, which is where a column's own category
- * strip stops shrinking), then every k-th header is kept where it still does not
- * fit, and a surviving header is clipped to its slot and kept on the canvas.
- * Where every header fits at the chart font — four quarters, five years — the
- * result is the same text at the same size, in a box that is only narrower.
+ * Period headers (bump and slope), fitted to the spacing between periods. The slot a header may use is the pitch
+ * between periods; the font is shrunk to hold the widest name in it (never below three quarters of the chart font),
+ * then every k-th header is kept where it still does not fit, and a surviving header is clipped to its slot and kept
+ * on the canvas. Where every header fits at the chart font the result is the same text at the same size.
  */
 export function periodHeaderNodes(
   cfg: ChartConfig,
@@ -172,11 +140,9 @@ export function periodHeaderNodes(
   cats.forEach((cat, c) => {
     if (c % step !== 0) return;
     const text = clipToWidth(cat, size, room, look.bold);
-    // The box stays CENTRED on its period: its half-width is the room to the
-    // nearer canvas edge, never shifted. `onCanvas` moved a slot-wide end box
-    // and the centred text went with it - a 2-period slope at 480pt printed
-    // "2023" ~150pt from its rail. A name too wide for even that (a rail close
-    // to the edge) is aligned to the edge it would cross instead.
+    // The box stays CENTRED on its period: its half-width is the room to the nearer canvas edge, never shifted (a
+    // shifted end box would carry its centred text off its rail). A name too wide for even that is aligned to the
+    // edge it would cross instead.
     const side = Math.max(0, Math.min(xs[c], cfg.width - xs[c]));
     const need = textWidth(text, size, look.bold) / 2;
     let half = Math.min(room / 2, side);
@@ -205,10 +171,7 @@ export function periodHeaderNodes(
   return nodes;
 }
 
-/**
- * One side's label positions: each label at its line end, pushed apart to a minimum
- * gap and clamped back inside the plot.
- */
+/** One side's label positions: each label at its line end, pushed apart to a minimum gap and clamped back inside the plot. */
 export function placeEndLabels(
   ys: (number | null)[],
   plot: SlopeGeom["plot"],
@@ -220,19 +183,16 @@ export function placeEndLabels(
     .map((y, i) => ({ y, i }))
     .filter((e): e is { y: number; i: number } => e.y != null)
     .sort((a, b) => a.y - b.y);
-  // `y` is the label's CENTRE and the box is fs*1.5 tall, so half a box of
-  // headroom keeps it on the canvas.
+  // `y` is the label's CENTRE and the box is fs*1.5 tall, so half a box of headroom keeps it on the canvas.
   const top = Math.max(plot.y, fs * 0.75);
   const bottom = Math.min(plot.y + plot.h, canvasH - fs * 0.75);
   for (let k = 1; k < idx.length; k++) idx[k].y = Math.max(idx[k].y, idx[k - 1].y + minGap);
   if (idx.length) {
     idx[idx.length - 1].y = Math.min(idx[idx.length - 1].y, bottom);
     for (let k = idx.length - 2; k >= 0; k--) idx[k].y = Math.min(idx[k].y, idx[k + 1].y - minGap);
-    // Only the BOTTOM was clamped, and the upward propagation then walked
-    // straight past the plot top, past the title and off the canvas — on a
-    // dense slope chart the topmost labels were simply lost. Spread evenly
-    // over the plot when the gap cannot be honoured: an overlapping label
-    // still reads, an off-canvas one does not (collide.ts's own rule).
+    // Only the BOTTOM was clamped, so the upward propagation could walk past the plot top and off the canvas. Spread
+    // evenly over the plot when the gap cannot be honoured: an overlapping label still reads, an off-canvas one does
+    // not.
     if (idx[0].y < top) {
       const step = idx.length > 1 ? (bottom - top) / (idx.length - 1) : 0;
       idx.forEach((e, k) => (e.y = top + k * step));
@@ -243,10 +203,7 @@ export function placeEndLabels(
   return out;
 }
 
-/**
- * The lines, markers and end labels of every series. `columnTop` is filled in with
- * the highest point drawn at each period.
- */
+/** The lines, markers and end labels of every series. `columnTop` is filled in with the highest point drawn at each period. */
 function slopeSeriesNodes(
   cfg: ChartConfig,
   style: ChartStyle,
@@ -350,10 +307,9 @@ function slopeSeriesNodes(
 }
 
 /**
- * Slope chart: the before/after comparison. No value axis or gridlines —
- * two vertical hairlines carry the periods, every series is a straight
- * line (or polyline for >2 categories) with a "Name value" label at both
- * ends, colored like its line. Labels de-overlap vertically per side.
+ * Slope chart: the before/after comparison. No value axis or gridlines: two vertical hairlines carry the periods,
+ * every series is a straight line (or polyline for >2 categories) with a "Name value" label at both ends, coloured
+ * like its line. Labels de-overlap vertically per side.
  */
 export function layoutSlope(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
@@ -367,12 +323,8 @@ export function layoutSlope(cfg: ChartConfig, style: ChartStyle, decor: Decorati
 
   const titleH = titleHeight(cfg, style);
   const headerH = fs * 1.5; // period labels above the rails
-  // Through `fitPlot`, like every other layout: this one subtracted its chrome
-  // and used the answer, so a frame too short to pay for a title, a period
-  // header and a footnote row gave it a NEGATIVE height — and a negative height
-  // is not a small plot, it is an inverted axis, with `toY` mapping larger
-  // values downward and the end labels placed by a band whose bottom sat above
-  // its top. An 80x60 slope chart at an 18pt font had exactly that.
+  // Through `fitPlot`, like every other layout: subtracting the chrome directly would give a frame too short for it a
+  // NEGATIVE height, which is an inverted axis (`toY` mapping larger values downward), not a small plot.
   const plot = fitPlot(cfg, {
     x: labels.gutterL,
     y: titleH + headerH + 4,

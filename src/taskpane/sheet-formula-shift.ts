@@ -1,32 +1,20 @@
-/**
- * Rewriting a formula's references when the sheet changes shape: a row or column inserted or removed, or the whole
- * sheet transposed. The reference grammar itself (`refCell`, `colLetters`) is in `sheet-formula.ts`.
- *
- * Moved out of datasheet.ts unchanged.
- */
+/** Rewriting a formula's references when the sheet changes shape: a row or column inserted or removed, or the whole sheet transposed. */
 
 import { colLetters, isFormulaText, refCell } from "./sheet-formula";
 
 /**
- * Swap the row and column of every A1 reference in a formula. A cell at (r,c)
- * lands at (c,r) after a transpose, so each of its references has to make the
- * same move — carrying "=SUM(B2:B3)" over verbatim left it summing a different
- * set of cells, silently changing the very numbers the transpose preserves.
+ * Swap the row and column of every A1 reference in a formula: a cell at (r,c) lands at (c,r) after a transpose, so each of its
+ * references makes the same move, or "=SUM(B2:B3)" would sum a different set of cells.
  */
 export function transposeFormula(text: string): string {
-  // The `$` markers belong to the ROW or COLUMN they were written on, and those swap,
-  // so `$B2` (column fixed) becomes `B$2` (row fixed): the marker that stood in
-  // front of the letters now stands in front of the digits, and back.
+  // The `$` markers belong to the ROW or COLUMN they were written on, and those swap: `$B2` (column fixed) becomes `B$2` (row fixed).
   // What stands before the reference is the first group, kept in the answer (`BEFORE_REF`).
   const absolute = new RegExp(`${BEFORE_REF}(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])`, "g");
   return text.replace(
     absolute,
     (m, before: string, colAbs: string, letters: string, rowAbs: string, digits: string) => {
-      // Left verbatim when the reference is outside the shared address space (see
-      // LAST_INDEX): the parser does not accept it either, so moving it would turn
-      // one unreadable reference into a different unreadable reference. Inside the
-      // space the swap is total — a transposed reference always parses, and
-      // transposing twice gives the text back.
+      // Left verbatim when the reference is outside the shared address space (see LAST_INDEX): the parser does not accept it either.
+      // Inside the space the swap is total: a transposed reference always parses, and transposing twice gives the text back.
       const at = refCell(letters, digits);
       return at ? `${before}${rowAbs}${colLetters(at.row)}${colAbs}${at.col + 1}` : m;
     },
@@ -78,9 +66,8 @@ function shiftRange(m: RegExpExecArray, edit: ShiftEdit): string {
   let two = l2 === undefined ? one : refCell(l2, d2);
   if (!one || !two) return m[0]; // outside the address space: left as the parser leaves it
   const along = edit.axis;
-  // A range written end-first (`D2:B2`, `B4:B2`) means the same cells as `B2:D2`. The shift below reads the
-  // first end as the start, so a reversed range lost its whole extent and became #REF!: its ends are put in
-  // order first, and it is written back in that order.
+  // A range written end-first (`D2:B2`) means the same cells as `B2:D2`, but the shift reads the first end as the start: the ends
+  // are put in order first, and the range is written back in that order.
   if (l2 !== undefined && one[along] > two[along]) {
     [c1a, r1a, c2a, r2a] = [c2a, r2a, c1a, r1a];
     [one, two] = [two, one];
@@ -116,10 +103,9 @@ function shiftFormula(text: string, edit: ShiftEdit): string {
 }
 
 /**
- * Move every reference in every formula of the grid for a row or column the grid just
- * inserted (`at` is where the new one stands) or removed (`at` is where it stood). Without
- * it the cells moved and their formulas did not: `=B2+C2` kept its text while B2 and C2
- * went elsewhere, and removing an unrelated column turned `=D2*2` into a self-reference.
+ * Move every reference in every formula of the grid for a row or column the grid just inserted (`at` is where the new one stands) or
+ * removed (`at` is where it stood), so `=B2+C2` follows its cells and removing an unrelated column does not turn `=D2*2` into a
+ * self-reference.
  */
 export function shiftFormulas(cells: string[][], edit: ShiftEdit): void {
   // Row 0 and column 0 are labels, which are never evaluated ("=C3 plan" is a name): they are not shifted either.
