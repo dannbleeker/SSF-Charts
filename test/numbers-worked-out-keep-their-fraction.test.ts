@@ -46,6 +46,36 @@ describe("a number worked out from whole ones", () => {
     expect(said).toEqual(["Gap +1.0"]);
   });
 
+  it.each([
+    [
+      [2.5, 3.5, 4.5],
+      [3, 6.4, 11],
+      ["+0.5", "+0.4", "+0.5"],
+    ],
+    [
+      [2.5, 3.5, 4.5],
+      [3, null, 100],
+      ["+0.5", "+89.5"],
+    ],
+    [
+      [40, 30.2, 20],
+      [40.3, 70, null],
+      ["+0.30", "-0.20"],
+    ],
+    [
+      [40, 30, 20],
+      [40.3, null, 95],
+      ["+0.30", "+5"],
+    ],
+  ])("one large target takes no decimals from the other gaps: %j to %j", (bars, targets, gaps) => {
+    const cfg = chart("waterfall", { D: bars, Target: bars });
+    cfg.data.series[1].values = targets;
+    const said = buildChart(cfg).nodes.flatMap((n) =>
+      n.kind === "text" && /^target-gap-label/.test(n.name ?? "") ? [n.text] : [],
+    );
+    expect(said.map((t) => t.replace(/^Gap /, ""))).toEqual(gaps);
+  });
+
   it("is written as the next point's: the coordinates of a scatter", () => {
     const cfg = chart("scatter", { X: [3, 3.5], Y: [4, 4] }, { decorations: { labelContent: ["value"] } });
     const said = buildChart(cfg).nodes.flatMap((n) => (n.kind === "text" && n.text.startsWith("(") ? [n.text] : []));
