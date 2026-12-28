@@ -104,6 +104,40 @@ describe("a stored style is repaired the way the engine reads it, not dropped", 
   }, 60000);
 });
 
+describe("what a shared link has to say survives the boot, however late Office answers", () => {
+  const wide = {
+    kind: "stacked",
+    data: { categories: ["a", "b"], series: [{ name: "s", values: [1, 2, 3, 4] }] },
+  };
+  it.each([
+    ["at once", 0],
+    ["after the pane is drawn", 60],
+  ])(
+    "Office answers %s",
+    async (_when, ms) => {
+      for (const [cfg, said] of [
+        [wide, /./],
+        [
+          { ...wide, data: { categories: ["a"], series: [{ name: "s", values: [1] }] } },
+          /^Chart loaded from a shared link\.$/,
+        ],
+      ] as const) {
+        await reopen(() => {
+          window.location.hash = "#c=" + enc(cfg);
+          const office = (globalThis as unknown as { Office: { onReady: (f: () => void) => void } }).Office;
+          const ready = office.onReady.bind(office);
+          if (ms) office.onReady = (f) => void setTimeout(() => ready(f), ms);
+        });
+        await sleep(ms + 100);
+        const note = document.getElementById("host-note")!.textContent!;
+        expect(note).toMatch(said);
+        if (cfg === wide) expect(note).not.toMatch(/Chart loaded/);
+      }
+    },
+    60000,
+  );
+});
+
 describe("a shared chart link is held to the shape check of the JSON box", () => {
   it("refuses a link that is no chart, in words, and leaves the pane as it was", async () => {
     await reopen(() => {

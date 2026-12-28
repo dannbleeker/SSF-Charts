@@ -132,7 +132,7 @@ drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing
 | Share with a long tail ("top 3 + the rest in detail") | `pie` + `pie.breakout: [indices]` (bar-of-pie) |
 | Same chart repeated per series ("one panel per region") | stacked, clustered, line, area, waterfall or radar + `multiples: {}` (shared scale) |
 | Before/after comparison of a few series | `line` + `decorations.slope: true` (slope chart: end rails, labels both ends) |
-| Trend over time | `line` (date categories space proportionally) or `stacked100`-style share via `area` |
+| Trend over time | `line` (date categories space proportionally); `area` for a stacked total over time, `stacked100` for shares |
 | Rates that hold then jump (policy rate, tiers) | `line`/`area` + `decorations.stepped: "after"` (staircase) |
 | P&L / net value over time that can go negative | `area` (negatives dip below the zero baseline) |
 | One entity's path through an X/Y space over time | `scatter`/`bubble` + `decorations.trajectory: true` (Gapminder trail) |

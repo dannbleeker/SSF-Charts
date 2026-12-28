@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 139. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 140. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,7 +19,16 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
-- **Round 139, a warning about a chart stays** until that chart is updated. With Auto-update on, "The chart on the slide may no longer match its data" went away when the next chart you worked on was drawn. Test: `test/a-note-names-the-chart-it-is-about.test.ts`.
+- **Round 140, a recolour or retitle that stopped half-way** is made whole by the chart's next update. Loading the chart again and pressing Update changed nothing and said all was well, over a chart in two colours. Test: `test/half-written-in-place-update-is-read-back.test.ts`.
+- **Round 140, a stepped area** shows its last value (`"before"`: its first), which was drawn nowhere, and an area with one category is drawn. Test: `test/area-names-stand-at-their-own-bands.test.ts`.
+- **Round 140, a combo line's numbers on a broken axis** stay with their points. Some were carried across the cut (from round 139, never released). Test: `test/a-name-and-its-colour-stay-together.test.ts`.
+- **Round 140, a sunburst with one ring** leaves room for the value beside a name, which cut the name short. Test: `test/sunburst.test.ts`.
+- **Round 140, − Row and − Column** follow a range typed with spaces, `=SUM(B2 : B4)`. It became an error. Test: `test/formula-with-a-leading-space-moves-with-its-cells.test.ts`.
+- **Round 140, label nudges** follow the names of a slope chart, callouts and shaded bands through an added or removed row or column, and stay put in small multiples. Test: `test/pane-index-offsets-kinds.test.ts`.
+- **Round 140, a shared link with more data than a chart holds** says so. The note was wiped as the pane opened. Test: `test/pane-stored-style-and-share-link-are-checked.test.ts`.
+- **Round 140, an edit that leaves a chart nothing to draw**, made just before you go to another chart, says that the chart was not updated. Test: `test/a-note-names-the-chart-it-is-about.test.ts`.
+- **Round 140, small things.** A process flow with tabs in its names no longer says they are cut short. The note about a slide that may have been rebuilt stays through the next automatic update. Notes about a chart you have left say how to get back to it. A name of two lines stays on the canvas.
+- **Round 139, a warning about a chart stays** when Auto-update draws another chart. With Auto-update on, "The chart on the slide may no longer match its data" went away when the next chart you worked on was drawn. Test: `test/a-note-names-the-chart-it-is-about.test.ts`.
 - **Round 139, a failed update of a chart you have left** says which chart it was, and how to get back to it. It said "Press Update chart again", which by then updated another chart. Auto-update says all that a pressed Update says. Test: the same.
 - **Round 139, Same scale (selection) and Explode** change nothing when a chart you had selected is gone at their turn. They went to whatever was selected by then. Test: the same.
 - **Round 139, names beside an area chart** stand at their own bands where a value is zero or two are equal at the end. Test: `test/area-names-stand-at-their-own-bands.test.ts`.

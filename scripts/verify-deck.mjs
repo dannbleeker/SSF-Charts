@@ -144,6 +144,7 @@ export async function readDeckBytes(bytes) {
   const zip = await JSZip.loadAsync(bytes);
   const types = await zip.file("[Content_Types].xml")?.async("string");
   const slides = slidePartsInOrder(zip);
+  if (!slides.length && !zip.file("ppt/presentation.xml")) throw new Error("it holds no presentation");
   const referencedTagParts = new Set();
   // Read once each: a slide can name the same part any number of times.
   const tagParts = new Map();

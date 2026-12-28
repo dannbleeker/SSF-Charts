@@ -35,8 +35,17 @@ const hold = vi.hoisted(() => ({
 
 vi.mock("../src/render/powerpoint", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/render/powerpoint")>();
+  // One deck that would not be counted after the rebuilt slide was handed over.
+  const maybe = () => (globalThis as { __maybeRebuilt?: boolean }).__maybeRebuilt;
   return {
     ...real,
+    canInsertSlidesFromBase64: () => maybe() || real.canInsertSlidesFromBase64(),
+    chartsOnSlide: async (...a: Parameters<typeof real.chartsOnSlide>) =>
+      maybe() ? { complete: true, oldThere: false } : real.chartsOnSlide(...a),
+    slideHoldsOnlyChart: async (...a: Parameters<typeof real.slideHoldsOnlyChart>) =>
+      maybe() ? true : real.slideHoldsOnlyChart(...a),
+    replaceSlideWithDeck: async (...a: Parameters<typeof real.replaceSlideWithDeck>) =>
+      maybe() ? "unread" : real.replaceSlideWithDeck(...a),
     updateChartInSlide: async (scene: unknown, target: EditTargetLike, opts: { tagData?: string } = {}) => {
       hold.updates.push({ target, tagData: opts.tagData });
       if (hold.updateGate) await hold.updateGate;
@@ -286,6 +295,37 @@ describe("a write that ends when the pane holds another chart", () => {
     await until("the push of A to be said", () => /edited before/.test(noteText()));
     expect(noteText()).toContain("Select it on the slide and press Edit it, then Update chart.");
     expect(noteText()).not.toContain("Try again");
+  }, 30000);
+
+  it("says that a chart with nothing left to draw was not updated, when the pane has gone on to another", async () => {
+    const deck = await two();
+    tickAutoUpdate();
+    const { state } = await import("../src/taskpane/pane-state");
+    state.kind = "pie";
+    state.sheet.cells = state.sheet.cells.map((row, r) => row.map((v, c) => (r && c ? "" : v)));
+    typeTitle("A emptied");
+    await loadB(deck);
+    await sleep(300);
+    expect(noteText()).toMatch(/^About the chart you edited before: Nothing to update/);
+  }, 30000);
+
+  it("keeps the note about a slide that may have been added when the next push lands", async () => {
+    await two();
+    tickAutoUpdate();
+    const g = globalThis as { __maybeRebuilt?: boolean };
+    g.__maybeRebuilt = true;
+    hold.updateAnswer = () => {
+      throw new Error("Boom.");
+    };
+    typeTitle("A edited");
+    await until("the note", () => /look for a new one right after it/.test(noteText()), 6000);
+    g.__maybeRebuilt = false;
+    hold.updateAnswer = undefined;
+    const before = hold.updates.length;
+    typeTitle("A again");
+    await until("the push", () => hold.updates.length > before, 6000);
+    await sleep(500);
+    expect(noteText()).toMatch(/look for a new one right after it/);
   }, 30000);
 
   it("takes the note away when the same chart is pushed whole", async () => {

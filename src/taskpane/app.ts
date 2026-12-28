@@ -14,7 +14,7 @@ import {
   type EditTarget,
 } from "../render/powerpoint";
 import { createGuard, keepDisabled, sayFailure } from "./action-guard";
-import { renderGallery, applyConfig, wireTypeSearch } from "./apply-config";
+import { renderGallery, applyConfig, noteClipped, wireTypeSearch } from "./apply-config";
 import { setAutoUpdatePush, wireAutoUpdateToggle } from "./auto-update";
 import { batchClauses, insertChartBatch } from "./batch-insert";
 import { leftOnSlideBy, markOfLeftChart, strayScratchSentence } from "./failed-draw";
@@ -231,6 +231,7 @@ async function wireInsert() {
   const loadBtn = $("load-selection") as HTMLButtonElement;
   if (isPowerPointHost()) {
     note("");
+    sayAboutLink();
     insertBtn.disabled = false;
     loadBtn.disabled = false;
     const guard = createGuard(insertBtn);
@@ -345,6 +346,7 @@ async function wireInsert() {
     loadBtn.disabled = true;
     ($("agenda-insert") as HTMLButtonElement).disabled = true;
     note("Not running inside PowerPoint — use Download SVG, or sideload the manifest to insert native shapes.");
+    sayAboutLink();
     // No host, so no panel to wire; showing the section is what this branch has always rendered.
     revealTestingSection();
   }
@@ -415,6 +417,16 @@ function linkPayload(hash: string): string {
   return raw.slice(0, end);
 }
 
+/**
+ * What there is to say about the shared link the pane was opened with. Said once boot has drawn its first preview, which clears a note
+ * that is only about an input, and again when Office answers, whose own note (`wireInsert`) takes its place, whichever comes last.
+ */
+let sayAboutLink = (): void => {};
+function saysOfLink(say: () => void): void {
+  sayAboutLink = say;
+  setTimeout(say, 0);
+}
+
 const requestedKind = deepLink.get("kind");
 if (requestedKind && CHART_KINDS.some((k) => k.kind === requestedKind)) {
   applyConfig(sampleConfig(requestedKind as ChartKind), null, true, "baseline");
@@ -426,14 +438,16 @@ if (location.hash.startsWith(CONFIG_HASH) && location.hash.length > CONFIG_HASH.
   try {
     const cfg = JSON.parse(decodeURIComponent(atob(linkPayload(location.hash)))) as ChartConfig;
     // The same shape check as the JSON box and the templates, a config with no kind included: a link that is no chart
-    // says so and touches nothing. Said again once boot has drawn its first preview, which clears a note that is only
-    // about an input; "loaded" goes the same way.
-    if (refusedShape(cfg, cfg, true)) setTimeout(() => refusedShape(cfg, cfg, true), 0);
-    else if (!applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, false, "baseline"))
-      setTimeout(() => note("Chart loaded from a shared link.", "ok"), 0);
+    // says so and touches nothing.
+    if (refusedShape(cfg, cfg, true)) saysOfLink(() => refusedShape(cfg, cfg, true));
+    else {
+      const linked = { ...DEFAULT_SIZE, ...cfg };
+      applyConfig(linked, null, false, "baseline");
+      saysOfLink(() => noteClipped(linked) || note("Chart loaded from a shared link.", "ok"));
+    }
   } catch {
     // The default chart stays, and the person who followed the link is told it is not the one they were sent.
-    setTimeout(() => note("That link could not be read. It may have been cut short when it was copied.", "err"), 0);
+    saysOfLink(() => note("That link could not be read. It may have been cut short when it was copied.", "err"));
   }
 }
 const requestedTab = deepLink.get("tab");

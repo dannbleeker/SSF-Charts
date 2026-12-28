@@ -297,6 +297,8 @@ export async function updateChartOnSlide(
   began: EditTarget,
   sizeAtStart: { width: number; height: number },
 ): Promise<void> {
+  // A push made because the pane goes to another chart starts before it has gone (`pushNow`): what is said here is said after that.
+  await Promise.resolve();
   paneLeft = !paneStillHolds(began);
   const scene = buildPaneScene(cfg);
   // No marks to draw (all-zero or empty values): the redraw would delete the chart and leave the slide empty (a picture of

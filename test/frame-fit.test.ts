@@ -760,8 +760,7 @@ describe("labels are not drawn on top of each other", () => {
         //
         // 120x90 followed once the sunburst's adjacent OUTSIDE labels were fitted
         // to the vertical gap between neighbours instead of to each wedge's own
-        // arc. That one pair was the only thing left on this frame upright — it is
-        // NOT in the rotated sweep below, which still has four (see there).
+        // arc. That one pair was the only thing left on this frame.
         //
         // 300x60 and 80x60 closed last, and each needed a different bound rather
         // than the de-collision work this comment used to predict: the upright

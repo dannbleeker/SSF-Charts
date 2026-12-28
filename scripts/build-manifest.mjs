@@ -14,7 +14,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { readArgs, readInput } from "./cli-args.mjs";
 
 const DEV_ORIGIN = "https://localhost:3000";
 const PAGES_ORIGIN = (process.env.PAGES_ORIGIN ?? "https://ssf-chart.struktureretsundfornuft.dk").replace(/\/$/, "");
@@ -72,7 +72,7 @@ function build(check) {
   let stale = false;
 
   for (const [dev, prod] of PAIRS) {
-    const src = readFileSync(dev, "utf8");
+    const src = readInput(dev, (path) => readFileSync(path, "utf8"));
     if (!src.includes(DEV_ORIGIN)) {
       throw new Error(`${dev} has no ${DEV_ORIGIN} origin to rewrite — did the dev manifest change shape?`);
     }
@@ -101,7 +101,7 @@ function build(check) {
   // — so it can never drift from what ships in anything but the one parameter, and
   // so it points at the deployed origin the driver already refuses to disagree with.
   {
-    const src = readFileSync(HARNESS_FROM, "utf8");
+    const src = readInput(HARNESS_FROM, (path) => readFileSync(path, "utf8"));
     const out = harnessManifest(src);
     if (out === src) {
       throw new Error(

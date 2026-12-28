@@ -44,7 +44,7 @@ editable PowerPoint shapes** rather than an opaque OLE object.
   decks, which is why they were not swept.)
 -->
 
-![SSF Charts demo gallery — one panel per chart kind, all drawn by the add-in's own layout engine](docs/gallery.png)
+![SSF Charts demo gallery — stacked, waterfall, Mekko, Gantt and other charts, all drawn by the add-in's own layout engine](docs/gallery.png)
 
 _Every chart above is produced by the same layout engine the PowerPoint add-in
 uses — here rendered to SVG, in PowerPoint rendered as native editable shapes._
