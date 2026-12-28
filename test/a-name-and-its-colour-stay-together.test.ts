@@ -26,6 +26,7 @@ const clustered = (text: string): ChartConfig => ({
 const combo = (fontSize: number): ChartConfig => ({
   kind: "combo",
   combo: { columns: "clustered" },
+  secondaryAxis: true,
   width: 360,
   height: 300,
   style: { fontSize },
@@ -45,8 +46,6 @@ const combo = (fontSize: number): ChartConfig => ({
     seriesLabels: true,
     valueAxis: true,
     difference: { from: 0, to: 5 },
-
-    secondaryAxis: true,
   },
 });
 
