@@ -25,11 +25,14 @@ export function paneStillHolds(began: EditTarget | null): boolean {
 /** The charts that presses waiting for their turn are about; each goes on with what the writes before it make of that chart. */
 const awaited = new Set<{ target: EditTarget | null }>();
 
-/** The chart the pane holds now, for a press that may wait: `target` follows the writes ahead of it, and is null when one of them loses the chart. */
-export function followedFromPress(): { target: EditTarget | null } {
+/** The chart the pane holds now, for a press that may wait. */
+export const followedFromPress = () => followPressed(state.editTarget);
+
+/** A chart a waiting press is about: `target` follows the writes ahead of it, and is null when one of them loses the chart. */
+export function followPressed(target: EditTarget | null): { target: EditTarget | null } {
   // With no write in flight nothing waits, so what an earlier press left here is spent.
   if (!writeInFlight()) awaited.clear();
-  const held = { target: state.editTarget };
+  const held = { target };
   awaited.add(held);
   return held;
 }

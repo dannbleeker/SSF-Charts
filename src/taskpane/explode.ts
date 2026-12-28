@@ -32,7 +32,8 @@ import { noMarksSentence } from "./no-marks";
 import { adoptKeptSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
 import { sameChart, state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
-import { chartOfTag, lastLoad, oneSelectedChart, paneFingerprint } from "./selection-load";
+import { selectionAtPress, type PressedSelection } from "./pressed-selection";
+import { chartOfTag, lastLoad, oneSelectedChart, paneFingerprint, saySeveralSelected } from "./selection-load";
 import { appendToNote, CHART_SETTINGS_GONE, inPlaceNote, note } from "./status";
 
 /**
@@ -44,7 +45,11 @@ import { appendToNote, CHART_SETTINGS_GONE, inPlaceNote, note } from "./status";
  * The pane as it was when Explode was PRESSED: Explode can wait behind an Update for seconds, and an edit typed in that wait is
  * the person's, not Explode's to replace. `render` is kept with it, as the fingerprint leaves it out.
  */
-export const paneAtPress = () => ({ fingerprint: paneFingerprint(), render: state.renderImage });
+export const paneAtPress = () => ({
+  fingerprint: paneFingerprint(),
+  render: state.renderImage,
+  selection: selectionAtPress(),
+});
 type PaneAtPress = ReturnType<typeof paneAtPress>;
 
 /**
@@ -107,7 +112,16 @@ async function chartOfThePane(target: EditTarget | null): Promise<{ configJson: 
 }
 
 /** The one chart to explode, selected or held by the pane; null when there is none or there are several, with the note written. */
-async function chartToExplode(held: EditTarget | null): Promise<{ configJson: string; target: EditTarget } | null> {
+async function chartToExplode(
+  held: EditTarget | null,
+  selection: PressedSelection,
+): Promise<{ configJson: string; target: EditTarget } | null> {
+  const atPress = await selection.charts();
+  if (atPress?.length === 1) return atPress[0];
+  if (atPress) {
+    saySeveralSelected(atPress.length);
+    return null;
+  }
   const selected = await oneSelectedChart();
   if (selected === "several") return null;
   const found = selected ?? (await chartOfThePane(held));
@@ -220,14 +234,14 @@ function refusedAsEmpty(scene: Scene, cfg: ChartConfig): boolean {
   return true;
 }
 
-async function runExplode(pressed: { fingerprint: string; render: boolean }, phase: { writing: boolean }) {
+async function runExplode(pressed: PaneAtPress, phase: { writing: boolean }) {
   // The pane as it is NOW, before the first await: the closing step compares against it to tell an edit typed while
   // this ran from a pane that stayed put.
   const atStart = paneFingerprint();
   const loadAtStart = lastLoad.seq;
   const sizeAtStart = { width: state.width, height: state.height };
   const targetAtStart = state.editTarget;
-  const found = await chartToExplode(targetAtStart);
+  const found = await chartToExplode(targetAtStart, pressed.selection);
   if (!found) return;
   // Whether the pane HELD this chart when Explode began, which is what makes "the pane differs" mean "an edit was
   // typed" (a pane that picked the chart up mid-run differs without one). From the target read BEFORE the await above,

@@ -83,6 +83,7 @@ import {
 } from "./collide";
 import {
   formatNumber,
+  niceEnds,
   niceTicks,
   authoredDecimals,
   resolveFormat,
@@ -1157,10 +1158,12 @@ function unionExtent(panels: readonly (ValueExtent | null)[]): ValueExtent | nul
   const exts = panels.filter((e) => e !== null);
   if (!exts.length) return null;
   const feet = exts.map((e) => e.logMin).filter((v) => v !== undefined);
+  const lows = exts.map((e) => e.low).filter((v) => v !== undefined);
   return {
     min: minOf(exts.map((e) => e.min)),
     max: maxOf(exts.map((e) => e.max)),
     ...(feet.length ? { logMin: minOf(feet) } : {}),
+    ...(lows.length ? { low: minOf(lows) } : {}),
   };
 }
 
@@ -1187,7 +1190,10 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     // a multiples radar of fractions onto a 0..1 web. `|| 1` guards an all-zero range (a pinned 0..0 would divide by
     // zero in every panel's `toR`). The min is the data minimum, so a negative value is not clamped onto the centre.
     const allVals = dataSeries.flatMap((s) => s.values.filter((v): v is number => v != null));
-    const global = unionExtent(exts) ?? { min: minOf(allVals, 0), max: maxOf(allVals, 0) || 1 };
+    const shared = unionExtent(exts);
+    const global = shared
+      ? { logMin: shared.logMin, ...niceEnds(shared.low ?? shared.min, shared.max, tickStepFloor(cfg.numberFormat)) }
+      : { logMin: undefined, min: minOf(allVals, 0), max: maxOf(allVals, 0) || 1 };
     const max = scale?.max ?? global.max;
     if (global.logMin !== undefined && scale?.min == null) logPanels = { min: global.logMin, max };
     scale = { min: scale?.min ?? global.min, max };

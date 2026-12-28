@@ -217,7 +217,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    once — the later one waits for the earlier to finish, and the note says so (*Waiting
    for the action before this one to finish.*). A write always goes to
    the chart it started from, even if you open another chart in the pane while
-   it runs or waits. If the earlier one failed, its error is said again at the
+   it runs or waits, and **Explode** and **Same scale (selection)** go to the charts selected when you pressed them. An insert goes to the slide that is
+   selected when its turn comes. If the earlier one failed, its error is said again at the
    end of the later one's note, after *The action before it:*. **Explode** on the chart the pane is holding leaves the pane as it
    is, so a change you type while it runs is still there afterwards; the slide
    shows the chart as it was read, so the note says the change has not been
@@ -652,7 +653,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   stay in datasheet order.
 - **Log scale** (upright clustered columns, lines, and a combo over clustered columns): each step of the value axis is ten times
   the one before. It has no zero, so a value of zero or less has no height on it: a line has a gap there, and a target or value line is not drawn. A chart with
-  nothing over zero keeps an ordinary axis.
+  nothing over zero keeps an ordinary axis (a combo chart goes by its columns).
 - **Axis scale** min/max pinning and **Axis break** (compresses an
   out-of-scale range, clearly marked; a column's total and a bar's number stand clear of the break's
   lines, and a label a bar has no height for beside the break is left out). The numbers typed into these two and into
@@ -1505,7 +1506,8 @@ three fallbacks on its own, least disruptive first:
    chart — a blank slide is added at the end for the duration and removed again
    when the redraw finishes. You may see it appear briefly. On the rare host
    that refuses to remove it, the pane says so; it is the last slide and safe to
-   delete.
+   delete. Closing the pane while a redraw runs leaves that slide too, and
+   sometimes the new chart beside the old one: delete the one you do not want.
 2. **It rebuilds the slide.** The chart is generated as a one-slide file and
    swapped in — no drawing at all. Only when the pane has read the slide again
    and found on it neither your old chart nor a whole new one, because the

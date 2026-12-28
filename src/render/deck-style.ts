@@ -166,9 +166,21 @@ export async function writeDeckStyle(style: DeckStyle | null): Promise<boolean> 
 }
 
 /** `writeDeckStyle`, saying which kind of "no" it was: a host that cannot hold a style, one that would not take this write, or one that did not answer it. */
-export async function writeDeckStyleWithReason(
-  style: DeckStyle | null,
-): Promise<{ saved: boolean; unsupported?: boolean; unanswered?: boolean }> {
+export function writeDeckStyleWithReason(style: DeckStyle | null): Promise<StyleWrite> {
+  const run = lastWrite.then(() => replaceDeckStyle(style));
+  lastWrite = run;
+  return run;
+}
+
+type StyleWrite = { saved: boolean; unsupported?: boolean; unanswered?: boolean };
+
+/**
+ * The write before this one, which the next waits for: each replaces the parts it read, and two that read the same ones would both
+ * add theirs and leave two, which read as no style. (`replaceDeckStyle` never rejects.)
+ */
+let lastWrite: Promise<unknown> = Promise.resolve();
+
+async function replaceDeckStyle(style: DeckStyle | null): Promise<StyleWrite> {
   if (!supports("1.7")) return { saved: false, unsupported: true };
   let sent = false;
   try {

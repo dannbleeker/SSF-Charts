@@ -718,7 +718,7 @@ interface Seg {
 
 /**
  * The CAGR and difference arrows as a bubble sees them: a small box at each end (the head's full size) and the line itself. The
- * whiskers and target ticks are lines too, which a bubble would hide.
+ * whiskers, the target ticks and the two lines of a cut axis are lines too, which a bubble would hide.
  */
 function arrowObstacles(nodes: SceneNode[]): { ends: Box[]; lines: Seg[] } {
   const ends: Box[] = [];
@@ -727,7 +727,7 @@ function arrowObstacles(nodes: SceneNode[]): { ends: Box[]; lines: Seg[] } {
     if (n.kind === "line" && (n.name === "cagr-line" || n.name === "diff-line")) {
       lines.push({ x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 });
       ends.push({ x: n.x1 - 3, y: n.y1 - 3, w: 6, h: 6 });
-    } else if (n.kind === "line" && /^(error|target)-/.test(n.name ?? "")) {
+    } else if (n.kind === "line" && /^(error|target|axis-break)-/.test(n.name ?? "")) {
       lines.push({ x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 });
     } else if (n.kind === "arrowhead" && (n.name === "cagr-head" || n.name === "diff-head")) {
       ends.push({ x: n.x - n.size, y: n.y - n.size, w: 2 * n.size, h: 2 * n.size });

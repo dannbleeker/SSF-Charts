@@ -23,7 +23,7 @@ function boxOf(n: SceneNode): Box | undefined {
 
 /**
  * The last word on a broken axis. The layout keeps its numbers off the lines of the cut, and then a whisker, a target or a
- * neighbour moves some of them, none of which knows of the cut. A number that ended on one of its lines goes to the nearest
+ * neighbour moves some of them, none of which knows of the cut. A number that ended on one of its lines, or on a value line by it, goes to the nearest
  * free place over the cut, under it, or in the middle of it; one written on its bar stays on that bar, and so out of the
  * middle. With no such place it stays.
  */
@@ -32,9 +32,15 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
   if (band?.kind !== "rect") return;
   const lines = [band.y, band.y + band.h];
   const strikes = (b: Box) => lines.some((y) => b.y < y + BREAK_SKEW && b.y + b.h > y - BREAK_SKEW);
-  const struck = nodes.filter(
-    (n): n is TextNode => n.kind === "text" && !!n.text && NUMBERS.test(n.name ?? "") && strikes(inkOf(n)),
-  );
+  // Close to the cut its lines are what kept a number under a value line (`clearTotalsOfLevelLines`), so both are answered here.
+  const levels = nodes.flatMap((n) => (n.kind === "line" && /^value-line-\d+$/.test(n.name ?? "") ? [n.y1] : []));
+  const levelIn = (b: Box) => levels.find((y) => y > b.y && y < b.y + b.h);
+  const numbers = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && NUMBERS.test(n.name ?? ""));
+  const atCut = (b: Box) => b.y < lines[1] + b.h && b.y + b.h > lines[0] - b.h;
+  const struck = numbers.filter((t) => {
+    const ink = inkOf(t);
+    return strikes(ink) || (levelIn(ink) !== undefined && atCut(ink));
+  });
   if (!struck.length) return;
   const reach = 3 * maxOf(struck.map((t) => inkOf(t).h)) + BREAK_SKEW;
   const near = nodes.flatMap((n) => {
@@ -48,7 +54,13 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
       ({ n, box }) =>
         n.kind === "rect" && /^(?:seg|bar)-/.test(n.name ?? "") && ink.y >= box.y && ink.y + ink.h <= box.y + box.h,
     );
-    const free = [lines[0] - BREAK_SKEW - ink.h - 0.5, lines[1] + BREAK_SKEW + 0.5, (lines[0] + lines[1] - ink.h) / 2]
+    const level = levelIn(ink);
+    const free = [
+      lines[0] - BREAK_SKEW - ink.h - 0.5,
+      lines[1] + BREAK_SKEW + 0.5,
+      (lines[0] + lines[1] - ink.h) / 2,
+      ...(level === undefined ? [] : [level - ink.h - 1, level + 1]),
+    ]
       .sort((a, b) => Math.abs(a - ink.y) - Math.abs(b - ink.y))
       .find((y) => {
         const at = { ...ink, y };

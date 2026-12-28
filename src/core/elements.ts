@@ -207,12 +207,14 @@ const MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}|${CURRENCY_ABBREVIATION
 /** The same before a bracket, where three capitals must be a currency's: "LTM (12 months)" is no fall. */
 const BRACKET_MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|${ISO_CURRENCY_PATTERN}|${CURRENCY_ABBREVIATION_PATTERN})\s?)?`;
 const MINUS = String.raw`[-−\u2010-\u2015﹣－]\s{0,3}`;
+/** A sign set right against a short name of a currency no list holds, and a space before its number: "-Cg. 3", "-F CFA 3". */
+const UNLISTED = String.raw`\p{Lu}\p{L}{0,3}\.?(?:\s\p{Lu}{2,4})?\s{1,3}[.,]?\d`;
 /** A minus or a dash and then its number: "-3", "– 3", "-US$ 3m", "DKK -3m". "(3)" and "£(3)" are an accountant's -3. */
 const FALL = new RegExp(
-  `^(?:${MONEY}${MINUS}${MONEY}[.,]?\\d|${BRACKET_MONEY}\\s{0,3}\\((?:${MINUS})?${MONEY}[.,]?\\d[^()]*\\))`,
+  `^(?:[-−]${UNLISTED}|${MONEY}${MINUS}${MONEY}[.,]?\\d|${BRACKET_MONEY}\\s{0,3}\\((?:${MINUS})?${MONEY}[.,]?\\d[^()]*\\))`,
   "u",
 );
-const RISE = new RegExp(`^${MONEY}[+＋]\\s{0,3}${MONEY}[.,]?\\d`, "u");
+const RISE = new RegExp(`^(?:[+＋]${UNLISTED}|${MONEY}[+＋]\\s{0,3}${MONEY}[.,]?\\d)`, "u");
 
 /** Which way a change goes, by the mark it starts with. A sign with no number after it ("- n/a", "— Q3 vs Q2", "+ TBD") is no change. */
 function directionOf(delta: string): "up" | "down" | "flat" {

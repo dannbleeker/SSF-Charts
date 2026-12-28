@@ -1734,6 +1734,16 @@ function settleTrendStats(nodes: SceneNode[], marks: readonly Box[], plot: PlotR
     .filter((n): n is TextNode => n.kind === "text" && n !== stat && !!String(n.text).trim())
     .map(tightBox);
   const lines = nodes.filter((n): n is LineNode => n.kind === "line" && /^(trend|quadrant)/.test(n.name ?? ""));
+  // The size key and the group and colour legends, which kept off the statistics where they first stood.
+  const keys = nodes
+    .filter((n) => /^(?:size-legend|legend|color-legend)-/.test(n.name ?? ""))
+    .flatMap((n) =>
+      n.kind === "rect"
+        ? [n]
+        : n.kind === "ellipse"
+          ? [{ x: n.cx - n.rx, y: n.cy - n.ry, w: 2 * n.rx, h: 2 * n.ry }]
+          : [],
+    );
   const from = stat.y;
   const clearOf = (y: number, boxes: readonly Box[], strokes: readonly LineNode[]) => {
     const b = tightBox({ ...stat, y });
@@ -1748,7 +1758,7 @@ function settleTrendStats(nodes: SceneNode[], marks: readonly Box[], plot: PlotR
     .map((k) => from + k * fs * 0.65)
     .filter((y, i) => i === 0 || (y >= plot.y && y + stat.h <= plot.y + plot.h));
   // Clear of everything, else of the texts and points (a line through it still reads), else of the texts. It stays where nothing is.
-  const points = [...texts, ...marks];
+  const points = [...texts, ...marks, ...keys];
   stat.y =
     spots.find((y) => clearOf(y, points, lines)) ??
     spots.find((y) => clearOf(y, points, [])) ??

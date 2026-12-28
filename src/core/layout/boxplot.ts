@@ -238,7 +238,8 @@ export function boxplotBoxes(cfg: ChartConfig): {
     let hi = sample[sample.length - 1];
     let outliers: number[] = [];
     if (whiskers === "tukey") {
-      const k = opts.iqrMultiplier ?? 1.5;
+      // A length: a negative one has no fence to give, and is read as the default.
+      const k = (opts.iqrMultiplier ?? -1) >= 0 ? opts.iqrMultiplier! : 1.5;
       const loFence = q1 - k * (q3 - q1);
       const hiFence = q3 + k * (q3 - q1);
       const inside = sample.filter((v) => v >= loFence && v <= hiFence);

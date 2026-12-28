@@ -99,14 +99,19 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   }
   let spot = at.find((p) => !struck({ x: p.x, y: p.y, w, h }));
   // Nowhere is clear, and where it stands the cut strikes it: over the cut or under it, on its bar as it was.
-  if (!spot && bold <= TIGHT_INK && cut && overlaps(own, cut))
-    spot = [cut.y - h - 0.5, cut.y + cut.h + 0.5]
+  if (!spot && bold <= TIGHT_INK && cut && overlaps(own, cut)) {
+    const beside = [cut.y - h - 0.5, cut.y + cut.h + 0.5]
       .sort((a, b) => Math.abs(a - own.y) - Math.abs(b - own.y))
-      .map((y) => ({ x: own.x, y }))
-      .find((p) => {
+      .map((y) => ({ x: own.x, y }));
+    // Along the arrow; a short one that ends at the cut has the caption just past its end.
+    const within = (past: number) =>
+      beside.find((p) => {
         const b = { ...p, w, h };
-        return p.y >= lo && p.y + h <= hi && !standing.some(b, (o) => overlaps(b, o));
+        const onArrow = p.y >= lo - past && p.y + h <= hi + past;
+        return onArrow && p.y >= 0 && p.y + h <= height && !standing.some(b, (o) => overlaps(b, o));
       });
+    spot = within(0) ?? within(h + cut.h);
+  }
   if (!spot) {
     // A crowded chart has no spot at the full allowance: the estimate and a tenth, which is what the caption always had.
     if (bold > TIGHT_INK) return settleDifferenceCaption(nodes, width, height, TIGHT_INK);

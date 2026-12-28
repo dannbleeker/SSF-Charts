@@ -35,7 +35,8 @@ import { wireActionsMenu, wireSizeInputs, wireTabs, wireTitleInput } from "./pan
 import { currentConfig, state, styleSources } from "./pane-state";
 import { drawPreview, renderActionState, renderPreview } from "./preview";
 import { noteAboutBoxUntilEdit, readJsonBox } from "./json-box";
-import { doLoadSelection } from "./selection-load";
+import { selectionAtPress } from "./pressed-selection";
+import { doLoadSelection, lastLoad, paneFingerprint } from "./selection-load";
 import { hostWorkFinished, hostWorkStarted, watchSelection } from "./selection-watch";
 import { wireDatasheet } from "./sheet-history";
 import { insertNewChart } from "./insert-new-chart";
@@ -155,6 +156,8 @@ interface PressedChart {
   held: ReturnType<typeof followedFromPress>;
   /** Another write was in flight, so the press waits. */
   waited: boolean;
+  /** How often Edit selected chart had loaded a chart (`lastLoad`). */
+  loads: number;
 }
 
 const paneChart = () => ({ config: currentConfig(), size: { width: state.width, height: state.height } });
@@ -163,6 +166,7 @@ const chartAtPress = (): PressedChart => ({
   ...paneChart(),
   updating: state.editTarget !== null,
   waited: writeInFlight(),
+  loads: lastLoad.seq,
   held: followedFromPress(),
 });
 
@@ -174,7 +178,12 @@ async function runInsert(asNew: boolean, pressed: PressedChart) {
   // One that waited while the pane kept its chart takes what the pane holds now: the edits typed since, and the size the write
   // before it kept. If the pane has gone to another chart, it takes the chart as it was at the press. The size a chart is
   // drawn at is worked out per slide (`planInsert`) and never carried between them.
-  const stillThere = pressed.waited && began !== null && paneStillHolds(began);
+  // One read back from the slide meanwhile (Edit selected chart on the same chart) is the slide as it was before this press: the
+  // press stands, and the pane goes back to it unless something was typed on top.
+  const reloaded = pressed.waited && lastLoad.seq !== pressed.loads;
+  const holds = pressed.waited && began !== null && paneStillHolds(began);
+  if (reloaded && holds && paneFingerprint() === lastLoad.fingerprint) applyConfig(pressed.config, began);
+  const stillThere = holds && !reloaded;
   const { config: base, size: sizeAtStart } = stillThere ? paneChart() : pressed;
   /**
    * An update that waited for its turn and found no chart to update is over, not a new insert. A clicked Update waits
@@ -252,7 +261,7 @@ async function wireInsert() {
     sameScaleSelBtn.disabled = false;
     sameScaleSelBtn.addEventListener(
       "click",
-      guard(() => doSameScale("selection")),
+      guard((selection) => doSameScale("selection", selection), selectionAtPress),
     );
     const batchBtn = $("json-insert-batch") as HTMLButtonElement;
     batchBtn.disabled = false;

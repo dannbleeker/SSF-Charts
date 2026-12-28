@@ -85,7 +85,7 @@ export const WATCHED_APIS = [
  * Whole Numbers have restricted integer values`, on the strength of the square
  * brackets. Only what the reporter typed after the colon counts.
  */
-const HOST_ANSWER = /host\s*\[[^\]]*\]\s*:?\s*\**\s*([^\n*]{0,40})/i;
+const HOST_ANSWER = /host\s*\[[^\]]{0,200}\]\s*:?\s*\**\s*([^\n*]{0,40})/i;
 
 /**
  * Does this issue say it is about PowerPoint?

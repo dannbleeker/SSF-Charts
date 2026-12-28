@@ -2,6 +2,7 @@ import type { LineNode, RectNode, SceneNode, TextNode } from "./scene";
 import { flatOver, layoutBackground } from "./color";
 import { BoxHash, gridCellRobust } from "./grid";
 import { bringToFront, dataMarks, inkBox, paint, type Mark } from "./band-labels";
+import { cutOf } from "./layout/frame";
 import { overlaps, segmentHitsBox, tightBox, type Box } from "./collide";
 
 /** The air kept between a value line's number and the column or text beside it, in points. */
@@ -43,6 +44,20 @@ function homeOf(label: TextNode, line: LineNode | undefined): number | undefined
   const fs = label.fontSize / 0.95;
   const home = label.valign === "top" ? line.y1 + fs * 0.1 : line.y1 - fs * 1.5;
   return home - label.y > label.fontSize ? home : undefined;
+}
+
+/**
+ * Where a number beside its line keeps off the two lines of a cut axis: where it is, else over or under its line, else over the
+ * cut or under it. The cut runs the whole way across, so no place along the line would do.
+ */
+function offCut(label: TextNode, line: LineNode | undefined, cut: { from: number; to: number } | undefined): number {
+  if (!cut || !line) return label.y;
+  const at = tightBox(label);
+  const clear = (y: number) => y >= 0 && (y + at.h * 0.85 <= cut.from || y + at.h * 0.15 >= cut.to);
+  const near = [line.y1 - at.h - 1, line.y1 + 1, cut.from - at.h, cut.to].filter(clear);
+  if (clear(at.y) || !near.length) return label.y;
+  near.sort((a, b) => Math.abs(a - at.y) - Math.abs(b - at.y));
+  return label.y + near[0] - at.y;
 }
 
 /**
@@ -91,6 +106,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
       strokes.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, digits))
     );
   };
+  const cut = cutOf(nodes);
   const totals = texts.filter((t) => /^total-\d+$/.test(t.name ?? ""));
   const most = placesFor(labels.length);
   const plated: { label: TextNode; plate: RectNode }[] = [];
@@ -101,6 +117,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     const line = lineOf(label);
     const wasAt = strayed.get(label);
     label.y = homeOf(label, line) ?? label.y;
+    label.y = offCut(label, line, cut);
     const onLine = label.valign === "middle" && !!line;
     if (onLine) label.y = line.y1 - label.h / 2;
     const ink = inkBox(label);
