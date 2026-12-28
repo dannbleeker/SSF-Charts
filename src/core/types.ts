@@ -634,13 +634,15 @@ export interface LayoutAnchors {
    * since `valueLines` and the difference and CAGR arrows read it on every kind with a value map.
    */
   columnHasData?: boolean[];
+  /** The foot of the period names where they stand OVER the plot (slope, bump): a growth arrow and its caption stay under it. */
+  namesFoot?: number;
   /**
    * Per category, per series IN THE CONFIG'S INDEXING (the one a decoration's
-   * `series` is written against): where that series tops out, in value units,
+   * `series` is written against): where that series' own mark ends, in value units,
    * the level a level arrow, a series CAGR or a callout anchors on. Stacked
-   * (columns, area) that is the cumulative value after the series; where a
+   * (columns, area) that is the far edge of its segment, over the baseline or under it; where a
    * series stands on the baseline (clustered, line) it is the series' own value.
-   * NaN: the series has no place on this chart's value scale (a combo's line on
+   * NaN: there is no such mark (a blank on a line, or a combo's line on
    * its own axis). Absent: this layout publishes no levels, and a series-qualified
    * decoration compares the category totals instead.
    */

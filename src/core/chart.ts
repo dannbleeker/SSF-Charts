@@ -22,7 +22,7 @@ import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
-import { drawsBump, layoutLine } from "./layout/line";
+import { drawsBump, layoutLine, sparkGutters, withSparkGutters } from "./layout/line";
 import { BAND_HIGH, BAND_LOW, BAND_ROW, splitBandRows } from "./layout/line-draw";
 import { layoutButterfly } from "./layout/butterfly";
 import { layoutScatter, spreadCap } from "./layout/scatter";
@@ -180,14 +180,10 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
 export { MAX_CATEGORIES, MAX_SERIES };
 
 /**
- * `capText` for a free-text field: an object, a list or `false` is no text and is dropped, rather than drawn as "[object Object]", and one of
- * only spaces and line breaks is an empty one, which takes no room. A number is its text, as in `labelText`.
+ * `labelText` for a free-text field: an object, a list or `false` is no text and is dropped, rather than drawn as "[object Object]",
+ * and a field left out stays out.
  */
-const textField = (v: unknown): unknown => {
-  if (isNoText(v)) return undefined;
-  const text = v == null ? v : labelText(v);
-  return typeof text === "string" && !/[^\s\u200b]/.test(text) ? "" : text;
-};
+const textField = (v: unknown): unknown => (isNoText(v) ? undefined : v == null ? v : labelText(v));
 
 const SCENARIOS: ReadonlySet<unknown> = new Set<Series["scenario"]>(["AC", "PY", "PL", "BU", "FC"]);
 
@@ -1202,10 +1198,17 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) pushAll(nodes, fitToCanvas([titleN]));
+  // A table of sparklines: one label and one last-value column for every row, or a period would stand elsewhere in each.
+  const rows = cfg.decorations?.sparkline ? panels.map((p) => sparkGutters(p, style)) : [];
+  const gutters = rows.length
+    ? { labelW: maxOf(rows.map((r) => r.labelW)), endW: maxOf(rows.map((r) => r.endW)) }
+    : undefined;
   panels.forEach((pcfg, si) => {
     // Built as a build that already holds the panels before it: one panel is a small part of a scene the budget bounds as a whole.
     const own = logPanels && drawsLogAxis(pcfg) ? logPanels : scale;
-    const panel = withNodesHeld(nodes.length, () => buildChart({ ...pcfg, scale: own }));
+    const panel = withNodesHeld(nodes.length, () =>
+      withSparkGutters(gutters, () => buildChart({ ...pcfg, scale: own })),
+    );
     const { notHere } = panelDecorations(cfg, dataSeries, si);
     const kept = notHere.length ? panel.nodes.filter((n) => !notHere.some((p) => n.name?.startsWith(p))) : panel.nodes;
     const dx = (si % cols) * (panelW + gap);

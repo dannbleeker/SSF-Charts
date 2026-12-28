@@ -461,7 +461,7 @@ const backgroundFor = (cfg) => cfg?.style?.background ?? "#ffffff";
 
 /**
  * The most ONE preview may draw: 50,000 shapes, about 6 MB of SVG. render-pptx.mjs refuses a chart at once past its own
- * line (66,000, set by how long the .pptx writer takes); a preview is built in seconds and written whole, so this line
+ * line (131,072, the most the add-in draws); a preview is built in seconds and written whole, so this line
  * is about the file. Unbounded, a 4,096 x 256 stacked chart (a million shapes) took 10 s and wrote 131 MB.
  */
 const MAX_PREVIEW_SHAPES = 50_000;

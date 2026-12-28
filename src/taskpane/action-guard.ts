@@ -16,7 +16,7 @@ import {
   stopElapsed,
   stopSaid,
 } from "./status";
-import { stopNote } from "./write-turn";
+import { inWriteTurn, stopNote } from "./write-turn";
 import { takeStrayScratchSlides } from "../render/scratch-leftover";
 import { addStalledHelpOnce, sayUntouched, strayScratchSentence } from "./failed-draw";
 
@@ -38,6 +38,11 @@ export function keepDisabled(btn: HTMLButtonElement): void {
  * Run a host action with a busy note, and lock out re-entry while it runs. Both the clicked button and the primary
  * Insert button go dead: the clicked one so a slow action cannot be queued twice, Insert because it acts on the same
  * deck. The clicked button comes from the event, so no call site can forget it.
+ *
+ * Every other host button stays live, so the action itself waits for its turn (`inWriteTurn`): taken here, for every one,
+ * because a rule each handler had to remember was the one the later handlers forgot. An action must therefore not take a
+ * turn of its own. What it has to know from the moment of the PRESS (the wait can be long) it reads in `atPress`.
+ * `readsOnly` is for the one that changes nothing on the slide: a chart can be picked up to edit while another is drawn.
  */
 export function createGuard(insertBtn: HTMLButtonElement) {
   /**
@@ -53,12 +58,13 @@ export function createGuard(insertBtn: HTMLButtonElement) {
    */
   let actionsInFlight = 0;
 
-  const guard = (fn: () => Promise<void>) =>
+  const guard = <P = undefined>(fn: (pressed: P) => Promise<void>, atPress?: () => P, readsOnly = false) =>
     async function (this: unknown, ev?: Event) {
       const clicked = ev?.currentTarget as HTMLButtonElement | undefined;
       // Every host action in the pane comes through here, so this is the one place that can log them all.
       const action = clicked?.id ?? "action";
       const startedAt = Date.now();
+      const pressed = atPress?.() as P;
       trace("pane", "action started", { action });
       const lock = [insertBtn, clicked].filter((b): b is HTMLButtonElement => !!b && !b.disabled);
       // Who held focus when the action began: a button that is disabled for the run loses it to the page.
@@ -79,7 +85,9 @@ export function createGuard(insertBtn: HTMLButtonElement) {
         showStop(true);
       }
       try {
-        await fn();
+        // One that waited and finds a Stop pressed meanwhile never starts: the Stop is said below.
+        const run = async () => (isStopRequested() ? undefined : fn(pressed));
+        await (readsOnly ? run() : inWriteTurn(run));
         trace("pane", "action finished", { action, ms: Date.now() - startedAt });
         // A stopped action that ended tidily (returned early rather than threw) still has to say it stopped.
         if (isStopRequested()) {

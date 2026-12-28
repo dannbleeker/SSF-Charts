@@ -5,7 +5,7 @@ import { DECK_STYLE_NS, type DeckStyle, isEmptyStyle, styleFromXml, styleToXml }
 import { trace } from "../core/trace";
 import { errorText } from "./office-error-text";
 import { ppRun } from "./host-run";
-import { boundedRun, boundedSync } from "./host-deadline";
+import { boundedRun, boundedSync, isTimeout } from "./host-deadline";
 import { deckStyleTimeoutMs, READBACK_TIMEOUT_MS, SELECTION_TIMEOUT_MS } from "./host-timing";
 import { supports } from "./host-support";
 
@@ -165,11 +165,12 @@ export async function writeDeckStyle(style: DeckStyle | null): Promise<boolean> 
   return (await writeDeckStyleWithReason(style)).saved;
 }
 
-/** `writeDeckStyle`, saying which kind of "no" it was: a host that cannot hold a style, or one that would not take this write. */
+/** `writeDeckStyle`, saying which kind of "no" it was: a host that cannot hold a style, one that would not take this write, or one that did not answer it. */
 export async function writeDeckStyleWithReason(
   style: DeckStyle | null,
-): Promise<{ saved: boolean; unsupported?: boolean }> {
+): Promise<{ saved: boolean; unsupported?: boolean; unanswered?: boolean }> {
   if (!supports("1.7")) return { saved: false, unsupported: true };
+  let sent = false;
   try {
     const saved = await ppRun(async (context) => {
       const parts = (
@@ -189,12 +190,14 @@ export async function writeDeckStyleWithReason(
       const old = [...scoped.items];
       if (!isEmptyStyle(style)) parts.add(styleToXml(style as DeckStyle));
       for (const p of old) p.delete();
+      sent = true;
       await boundedSync(context, "writing the deck's style", READBACK_TIMEOUT_MS);
       return true;
     });
     return { saved };
-  } catch {
-    return { saved: false };
+  } catch (err) {
+    // A write that never answered may have landed.
+    return { saved: false, ...(sent && isTimeout(err) ? { unanswered: true } : {}) };
   }
 }
 

@@ -34,12 +34,18 @@ import { sameChart, state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
 import { chartOfTag, lastLoad, oneSelectedChart, paneFingerprint } from "./selection-load";
 import { appendToNote, CHART_SETTINGS_GONE, inPlaceNote, note } from "./status";
-import { inWriteTurn } from "./write-turn";
 
 /**
  * Explode: turn the selected picture chart back into native, editable shapes —
  * and keep the pane honest about whatever the person did while it ran.
  */
+
+/**
+ * The pane as it was when Explode was PRESSED: Explode can wait behind an Update for seconds, and an edit typed in that wait is
+ * the person's, not Explode's to replace. `render` is kept with it, as the fingerprint leaves it out.
+ */
+export const paneAtPress = () => ({ fingerprint: paneFingerprint(), render: state.renderImage });
+type PaneAtPress = ReturnType<typeof paneAtPress>;
 
 /**
  * Turn the selected picture chart back into native, editable shapes. It adds NO renderer code: read the config off the
@@ -48,15 +54,12 @@ import { inWriteTurn } from "./write-turn";
  *
  * A chart that is already native shapes is refused (`refusedAsNative`). Acts on the SELECTION, which need not be the
  * chart the pane is editing: when it is, the pane keeps what it holds and takes the new target; when not, the pane is
- * handed the exploded chart (`keepPaneThroughExplode`). It rewrites a chart, so it takes a write turn (`inWriteTurn`).
+ * handed the exploded chart (`keepPaneThroughExplode`).
  */
-export const doExplode = () => {
-  // The pane as it was when Explode was PRESSED: Explode can wait behind an Update for seconds, and an edit typed in
-  // that wait is the person's, not Explode's to replace. `render` is kept with it, as the fingerprint leaves it out.
-  const pressed = { fingerprint: paneFingerprint(), render: state.renderImage };
+export const doExplode = (pressed: PaneAtPress = paneAtPress()) => {
   // Set when the redraw is about to begin: a failure before it (the reads that find and check the picture) changed nothing, and says so.
   const phase = { writing: false };
-  return inWriteTurn(() => runExplode(pressed, phase)).catch((err: unknown) => {
+  return runExplode(pressed, phase).catch((err: unknown) => {
     if (!phase.writing && !isStopped(err)) sayNothingChanged(err);
     throw err;
   });

@@ -255,6 +255,8 @@ export const EN = {
     "Its font, {font}, was not used: charts keep Segoe UI, because they are measured with it.",
   "Its palette of {n} colours was cut to the first {max}, which is what a deck style holds.":
     "Its palette of {n} colours was cut to the first {max}, which is what a deck style holds.",
+  "PowerPoint did not confirm that the style was saved into this deck. Save it again to be sure.":
+    "PowerPoint did not confirm that the style was saved into this deck. Save it again to be sure.",
   "Could not save the style into this deck. Try again.": "Could not save the style into this deck. Try again.",
   "Its palette of {n} colours was cut to the first {max}.": "Its palette of {n} colours was cut to the first {max}.",
   "Style imported without {keys}, which could not be used — applied to every chart from this pane.":
@@ -331,6 +333,8 @@ export const EN = {
     "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).",
   "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).":
     "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).",
+  "The sheet now has {rows} rows and {columns} columns of data.":
+    "The sheet now has {rows} rows and {columns} columns of data.",
   // − Row or − Column with no cell chosen (datasheet.ts): a windowed sheet or a fresh grid has no cursor until one is clicked.
   "Click a cell in the row to remove first.": "Click a cell in the row to remove first.",
   "Click a cell in the column to remove first.": "Click a cell in the column to remove first.",
@@ -530,8 +534,8 @@ export const EN = {
   "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.":
     "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.",
   "Stopped.": "Stopped.",
-  "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.":
-    "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.",
+  "{n} blank slides the add-in used while drawing may still be in the deck; delete those that are.":
+    "{n} blank slides the add-in used while drawing may still be in the deck; delete those that are.",
   "PowerPoint refused the picture, so it was drawn as shapes instead.":
     "PowerPoint refused the picture, so it was drawn as shapes instead.",
   "PowerPoint refused the picture of 1 chart, so it was drawn as shapes instead.":
@@ -540,8 +544,8 @@ export const EN = {
     "PowerPoint refused the pictures of {n} charts, so they were drawn as shapes instead.",
   "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.":
     "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.",
-  "A blank slide the add-in used while drawing could not be removed; delete it by hand.":
-    "A blank slide the add-in used while drawing could not be removed; delete it by hand.",
+  "A blank slide the add-in used while drawing may still be in the deck; delete it if it is.":
+    "A blank slide the add-in used while drawing may still be in the deck; delete it if it is.",
   "At least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.":
     "At least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
   "At least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.":

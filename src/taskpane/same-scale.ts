@@ -28,7 +28,6 @@ import { sameChart, state } from "./pane-state";
 import { drawPreview } from "./preview";
 import { tagName } from "./selection-load";
 import { markStopSaid, note } from "./status";
-import { inWriteTurn } from "./write-turn";
 import { maxOf, minOf, pushAll } from "../core/agg";
 
 /**
@@ -400,12 +399,6 @@ async function chartsToRescale(
 }
 
 /**
- * Set Same Scale: pin every chart that can share an axis (in the deck, or just the selected ones) to the union of
- * their extents and re-render them. It rewrites charts, so it takes a write turn (`inWriteTurn`).
- */
-export const doSameScale = (scope: "deck" | "selection" = "deck") => inWriteTurn(() => runSameScale(scope));
-
-/**
  * The sentence for charts whose settings the settle could not confirm (`unknown-shape`). They were rescaled and are
  * most likely fine, so this is not the "no longer editable" sentence. The pane's own chart, when one of them, is
  * already said by `paneLostSentence` and not counted again.
@@ -701,7 +694,11 @@ function stoppedRunSentence(applied: UpdatedTargets, total: number): { text: str
   return { text: unsure.size ? "" : t("Nothing was changed."), written };
 }
 
-async function runSameScale(scope: "deck" | "selection") {
+/**
+ * Set Same Scale: pin every chart that can share an axis (in the deck, or just the selected ones) to the union of
+ * their extents and re-render them.
+ */
+export async function doSameScale(scope: "deck" | "selection" = "deck") {
   const plan = await prepareSameScale(scope).catch((err: unknown) => {
     if (!isStopped(err)) sayNothingChanged(err);
     throw err;

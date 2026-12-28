@@ -19,7 +19,7 @@ afterEach(() => {
   faults.groupHidesChildren = false;
 });
 
-const STRAY = /A blank slide the add-in used while drawing could not be removed/;
+const STRAY = /A blank slide the add-in used while drawing (could not be removed|may still be in the deck)/;
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 async function act(o: { slides: number; picture: boolean; refuse: boolean; failDraw?: boolean }) {
@@ -126,7 +126,7 @@ describe("the guard says it for any action, with or without a position", () => {
     const guard = createGuard(document.createElement("button"));
     noteStrayScratchSlide(false);
     await guard(async () => {})();
-    expect($("host-note").textContent).toMatch(/could not be removed; delete it by hand\./);
+    expect($("host-note").textContent).toMatch(/may still be in the deck; delete it if it is\./);
     expect($("host-note").textContent).not.toMatch(/last slide/);
     // Said once: the next action has nothing to add.
     await guard(async () => {})();
@@ -146,7 +146,7 @@ describe("the guard says it for any action, with or without a position", () => {
     })();
     expect($("host-note").textContent).toMatch(/^Failed: boom/);
     expect($("host-note").textContent).toMatch(
-      /2 blank slides the add-in used while drawing could not be removed; delete them by hand\./,
+      /2 blank slides the add-in used while drawing may still be in the deck; delete those that are\./,
     );
   });
 });

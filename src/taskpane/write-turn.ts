@@ -8,8 +8,8 @@ import { t, tn } from "./i18n";
  */
 
 /**
- * Writes that rewrite a chart on the slide (Update, Insert, Same Scale, Explode), running now or waiting for their turn
- * (`inWriteTurn`). `guard()` disables only the buttons a CLICK comes from; the auto-update timer calls `doInsert` directly.
+ * The pane's actions on PowerPoint, running now or waiting for their turn (`inWriteTurn`). Two callers only: `guard()`, for
+ * every button, and the auto-update timer, which no button starts.
  */
 let writesPending = 0;
 

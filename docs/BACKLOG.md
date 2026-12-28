@@ -136,8 +136,8 @@ on one line where two lines of a readable size would fit. Not built.
 markers. No gate sees that one: a fix needs a showcase chart with both options on.
 
 **35. Skill-made charts.** Their first edit in the add-in is a full redraw. Stamping the fingerprint was built and held back on purpose:
-members are matched by position, and a skill file's shapes have no names to check, so a reordered group could get text on the wrong bar.
-Close it by giving each node an `objectName` in `skill/scripts/pptx-paint.mjs` first, then stamp.
+members are matched by position, and a skill file's shapes had no names to check, so a reordered group could get text on the wrong bar.
+Each shape carries the engine's name since round 129, so what is left is to stamp and to try it in PowerPoint.
 
 **36. Legacy charts and copies.** "Legacy" means drawn by a build that wrote no owner tags or nonce.
 

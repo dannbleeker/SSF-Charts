@@ -548,10 +548,10 @@ export function insertLeftSentences(left: Partial<UpdateLeft> | undefined, pictu
 /** What the user is told when blank slides the add-in used while drawing could not be removed (`takeStrayScratchSlides`). */
 export function strayScratchSentence(stray: { count: number; last: boolean }): string {
   if (stray.count > 1)
-    return t("{n} blank slides the add-in used while drawing could not be removed; delete them by hand.", {
+    return t("{n} blank slides the add-in used while drawing may still be in the deck; delete those that are.", {
       n: stray.count,
     });
   return stray.last
     ? t("A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.")
-    : t("A blank slide the add-in used while drawing could not be removed; delete it by hand.");
+    : t("A blank slide the add-in used while drawing may still be in the deck; delete it if it is.");
 }

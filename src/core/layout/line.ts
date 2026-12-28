@@ -42,7 +42,7 @@ import {
 } from "./line-draw";
 import { separateNeighbourLabels, separatePointLabels, separateSidewaysLabels } from "./line-labels";
 import { checkNodeBudget } from "../node-budget";
-import { layoutSlope, periodHeaderNodes, placeEndLabels, valueRange } from "./line-slope";
+import { arrowBandH, layoutSlope, periodHeaderNodes, placeEndLabels, valueRange } from "./line-slope";
 
 // Re-exported for tests.
 export { splineSegments };
@@ -200,7 +200,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     data.series.forEach((s, si) => {
       checkNodeBudget(nodes.length, nodes);
       const band = bands[si];
-      // The stack's reach AFTER this series, the same sum the column layout publishes.
+      // The far edge of this series' own band, as the column layout publishes a segment's.
       band.reach.forEach((reach, c) => (seriesLevels[c][cfg.data.series.indexOf(s)] = reach));
       // A series with no value at all draws no slabs.
       if (s.values.some((v) => v != null))
@@ -306,6 +306,73 @@ function sparkLabelNode(label: string, labelW: number, plot: { y: number; h: num
   };
 }
 
+/** The room a sparkline keeps for its leading label and for its trailing last value. */
+export interface SparkGutters {
+  labelW: number;
+  endW: number;
+}
+
+/** What one sparkline needs of both, and the text of each. */
+export function sparkGutters(cfg: ChartConfig, style: ChartStyle): SparkGutters & { label: string; endText: string } {
+  const { series } = cfg.data;
+  const fs = style.fontSize;
+  const single = series.length === 1;
+  const label = cfg.title ?? (single ? series[0].name : "");
+  const all = series.flatMap((s) => s.values.filter((v): v is number => v != null));
+  const last = single ? series[0].values.filter((v): v is number => v != null).pop() : undefined;
+  const endText = last === undefined ? "" : formatNumber(last, resolveFormat(all, cfg.numberFormat));
+  return {
+    label,
+    endText,
+    labelW: label ? Math.min(cfg.width * 0.38, textWidth(label, fs) + 8) : 0,
+    endW: endText ? textWidth(endText, fs) + 8 : 0,
+  };
+}
+
+/** The gutters every row of a table of sparklines shares, so that a period stands under the same period; set around the build of one row. */
+let sharedGutters: SparkGutters | undefined;
+export function withSparkGutters<T>(gutters: SparkGutters | undefined, build: () => T): T {
+  const outer = sharedGutters;
+  sharedGutters = gutters;
+  try {
+    return build();
+  } finally {
+    sharedGutters = outer;
+  }
+}
+
+/**
+ * The dots of one sparkline series: its lowest, highest and last value where it is the only series, to stay uncluttered. A series of
+ * one value has no line to be on, so it has the last one beside others too, or it would not be there.
+ */
+function sparkDots(
+  pts: { x: number; y: number; v: number }[],
+  si: number,
+  single: boolean,
+  color: string,
+  style: ChartStyle,
+): SceneNode[] {
+  if (!pts.length || (!single && pts.length > 1)) return [];
+  let minP = pts[0];
+  let maxP = pts[0];
+  for (const p of pts) {
+    if (p.v < minP.v) minP = p;
+    if (p.v > maxP.v) maxP = p;
+  }
+  const last = pts[pts.length - 1];
+  const dot = (p: { x: number; y: number }, r: number, fill: string, name: string): SceneNode => ({
+    kind: "ellipse",
+    cx: p.x,
+    cy: p.y,
+    rx: r,
+    ry: r,
+    fill,
+    name,
+  });
+  const ends = [dot(minP, 1.9, style.negative, `spark-min-${si}`), dot(maxP, 1.9, "#1a9e6e", `spark-max-${si}`)];
+  return [...(single ? ends : []), dot(last, 2.1, color, `spark-last-${si}`)];
+}
+
 /**
  * Sparkline: a compact, chrome-less trend line sized to sit inline. No axes, gridlines or category labels: a thin
  * line, an optional leading label (the title / series name) and a trailing value, with dots on the min (red), max
@@ -318,16 +385,13 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
   const area = cfg.kind === "area";
   const single = data.series.length === 1;
   const all = data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
-  const fmt = resolveFormat(all, cfg.numberFormat);
   const { lo, hi } = valueRange(cfg, all);
   const span = hi - lo || 1;
 
   // Leading label (title/series name) and trailing last value reserve gutters.
-  const label = cfg.title ?? (single ? data.series[0].name : "");
-  const labelW = label ? Math.min(cfg.width * 0.38, textWidth(label, fs) + 8) : 0;
-  const lastVal = single ? ([...data.series[0].values].reverse().find((v): v is number => v != null) ?? null) : null;
-  const endText = lastVal != null ? formatNumber(lastVal, fmt) : "";
-  const endW = endText ? textWidth(endText, fs) + 8 : 0;
+  const own = sparkGutters(cfg, style);
+  const { label, endText } = own;
+  const { labelW, endW } = sharedGutters ?? own;
   const padY = Math.max(2, cfg.height * 0.16);
   const plot = {
     x: labelW,
@@ -386,36 +450,22 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
         name: `spark-${si}-${pts[i + 1].c}`,
       });
     }
-    // Min / max / last dots (single-series only, to stay uncluttered).
-    if (single && pts.length) {
-      let minP = pts[0];
-      let maxP = pts[0];
-      for (const p of pts) {
-        if (p.v < minP.v) minP = p;
-        if (p.v > maxP.v) maxP = p;
-      }
-      const last = pts[pts.length - 1];
-      nodes.push(
-        { kind: "ellipse", cx: minP.x, cy: minP.y, rx: 1.9, ry: 1.9, fill: style.negative, name: `spark-min-${si}` },
-        { kind: "ellipse", cx: maxP.x, cy: maxP.y, rx: 1.9, ry: 1.9, fill: "#1a9e6e", name: `spark-max-${si}` },
-        { kind: "ellipse", cx: last.x, cy: last.y, rx: 2.1, ry: 2.1, fill: color, name: `spark-last-${si}` },
-      );
-      if (endText) {
-        nodes.push({
-          kind: "text",
-          x: plot.x + plot.w + 4,
-          y: last.y - fs * 0.75,
-          w: endW,
-          h: fs * 1.5,
-          text: endText,
-          fontSize: fs,
-          bold: true,
-          color: inkOnCanvas(color, style.background, style.text),
-          align: "left",
-          valign: "middle",
-          name: `spark-end-${si}`,
-        });
-      }
+    pushAll(nodes, sparkDots(pts, si, single, color, style));
+    if (endText && pts.length) {
+      nodes.push({
+        kind: "text",
+        x: plot.x + plot.w + 4,
+        y: pts[pts.length - 1].y - fs * 0.75,
+        w: endW,
+        h: fs * 1.5,
+        text: endText,
+        fontSize: fs,
+        bold: true,
+        color: inkOnCanvas(color, style.background, style.text),
+        align: "left",
+        valign: "middle",
+        name: `spark-end-${si}`,
+      });
     }
   });
 
@@ -436,6 +486,21 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
 }
 
 /**
+ * The two name gutters of a bump chart, capped at about a third of the width each (the plot is what is left after both, so uncapped
+ * it goes negative on a narrow chart at a large font), with the names shrunk to what the cap leaves and clipped past the floor.
+ */
+function bumpNames(cfg: ChartConfig, style: ChartStyle) {
+  const { series } = cfg.data;
+  const fs = style.fontSize;
+  const nameW = Math.min(cfg.width * 0.34, Math.max(fs * 3, maxOf(series.map((s) => textWidth(s.name, fs)))) + fs);
+  const nameRoom = Math.max(1, nameW - fs * 0.5);
+  let nameFs = fs;
+  while (nameFs > MIN_LABEL_FS && series.some((s) => textWidth(s.name, nameFs) > nameRoom))
+    nameFs = Math.max(MIN_LABEL_FS, nameFs - 0.5);
+  return { nameW, nameRoom, nameFs };
+}
+
+/**
  * Bump chart: rank-over-time. Categories are periods (x); each series is an
  * entity whose values are ranks (1 = best). Ranks map onto an inverted integer
  * axis (rank 1 at the top) with thick lines, round markers and a "Name" label
@@ -447,25 +512,19 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
   const n = data.categories.length;
   const titleH = titleHeight(cfg, style);
   const headerH = fs * 2.2;
+  const arrowH = arrowBandH(cfg, style, decor);
   const ranks = data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
   const maxRank = maxOf(ranks, 1);
   // The top row is rank 1 unless the data holds something lower (a 0-based ranking, a negative). The range starts at
   // the lowest value there is, so every rank stays on the chart in its own row; clamping to 1 would put two ranks on
   // one row. Seeded with 1, so the documented ranking is unchanged.
   const minRank = minOf(ranks, 1);
-  // The two name gutters, capped at about a third of the width each (the plot is what is left after both, so uncapped
-  // it goes negative on a narrow chart at a large font), with the names shrunk to what the cap leaves and clipped
-  // past the floor.
-  const nameW = Math.min(cfg.width * 0.34, Math.max(fs * 3, maxOf(data.series.map((s) => textWidth(s.name, fs)))) + fs);
-  const nameRoom = Math.max(1, nameW - fs * 0.5);
-  let nameFs = fs;
-  while (nameFs > MIN_LABEL_FS && data.series.some((s) => textWidth(s.name, nameFs) > nameRoom))
-    nameFs = Math.max(MIN_LABEL_FS, nameFs - 0.5);
+  const { nameW, nameRoom, nameFs } = bumpNames(cfg, style);
   const plot = fitPlot(cfg, {
     x: nameW,
-    y: titleH + headerH,
+    y: titleH + headerH + arrowH,
     w: cfg.width - nameW * 2,
-    h: cfg.height - titleH - headerH - fs * 1.6,
+    h: cfg.height - titleH - headerH - arrowH - fs * 1.6,
   });
   const xs = data.categories.map((_, c) => plot.x + (n === 1 ? 0 : (c / (n - 1)) * plot.w));
   const toY = (rank: number) =>
@@ -576,6 +635,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
   return {
     nodes,
     anchors: {
+      namesFoot: titleH + headerH,
       categoryX: xs,
       categoryWidth: data.categories.map(() => fs * 2),
       columnTop: highestPoints(data, toY, plot.y),

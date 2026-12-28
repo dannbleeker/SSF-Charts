@@ -33,7 +33,7 @@ function comboSeriesLevels(
   return colLevels.map((row, c) =>
     series.map((s) => {
       const k = colAt.get(s);
-      return k !== undefined ? row[k] : linesShareScale ? (s.values[c] ?? 0) : NaN;
+      return k !== undefined ? row[k] : linesShareScale ? (s.values[c] ?? NaN) : NaN;
     }),
   );
 }

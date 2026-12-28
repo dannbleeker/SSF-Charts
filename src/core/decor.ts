@@ -45,8 +45,8 @@ function finerFormat(around: number[], value: number, fmt: ChartConfig["numberFo
  * Where series `si` tops out at category `c`, in value units: the level a SERIES-QUALIFIED decoration (a level arrow, a CAGR
  * arrow, a callout) stands on. Three answers:
  *  - a number: the series has a mark here, drawn at `valueToY(level)`;
- *  - `NaN`: the layout knows this series but has no place for it on this chart's value scale (a combo's line on its own
- *    axis), and a level read as a number would be drawn on the wrong scale;
+ *  - `NaN`: the layout knows this series but has no mark for it here (a line's blank, a combo's line on its own axis), and
+ *    a level read as a number would point at nothing;
  *  - `undefined`: the layout publishes no levels, or the index is off the end of them; the decoration keeps its
  *    category-wide anchor.
  */
@@ -156,7 +156,8 @@ function cagrGeometry(
   const [x1, x2] = [a.categoryX[from], a.categoryX[to]];
   // The caption stands over the arrow, and under the title unless it is right of the title's ink.
   const capLeft = (x1 + x2) / 2 - Math.max(90, textWidth(capText, fs, true)) / 2;
-  const overTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? titleInkBottom(cfg, style) : 0;
+  const underTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? titleInkBottom(cfg, style) : 0;
+  const overTitle = Math.max(underTitle, a.namesFoot ?? 0);
   // The ARROW needs a rate as well: a caption that says "CAGR n/a" stays (it tells the reader why), but an arrow over it claims
   // growth the caption denies, and on a mekko of zeros its anchors are placeholders. The one n/a that keeps its arrow is a
   // measured positive start that falls to a measured zero: there the arrow really does reach the baseline.
@@ -292,7 +293,7 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // The same basis the value line is drawn on (`meanOfMeasured`). With no mean line drawn (nothing measured) the arrow stays
       // on its column.
       const level = vl.mode === "mean" ? meanOfMeasured(a) : vl.value;
-      if (level != null) {
+      if (level != null && inPlot(a, a.valueToY(level))) {
         vFrom = level;
         yFrom = a.valueToY(vFrom);
       }
@@ -367,6 +368,9 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
   return nodes;
 }
 
+/** Does this height stand in the plot? A bump chart's ranks do not widen for a line past them, which is then not drawn. */
+const inPlot = (a: LayoutAnchors, y: number): boolean => y >= a.plot.y - 0.5 && y <= a.plot.y + a.plot.h + 0.5;
+
 /** Dashed horizontals at fixed values, or at the mean of what was measured. */
 function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
   const nodes: SceneNode[] = [];
@@ -388,6 +392,7 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     valueLines.forEach((vl, i) => {
       const value = values[i];
       const y = heights[i];
+      if (!inPlot(a, y)) return;
       // Its number would stand on the line over it and read as that line's: it goes under its own, where there is room.
       const lineOver = heights.some((h) => near(y - h));
       const lineUnder = heights.some((h) => near(h - y));

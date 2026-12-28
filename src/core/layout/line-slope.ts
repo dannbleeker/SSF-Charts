@@ -25,6 +25,13 @@ export function valueRange(cfg: ChartConfig, all: number[]): { lo: number; hi: n
   return hi > lo ? { lo, hi } : { lo: ownLo, hi: ownHi };
 }
 
+/**
+ * The room between the period names and the plot for a growth arrow and its caption, which stand over the highest point: without
+ * it they are drawn across the names. At most a fifth of the chart, as `arrowShortfall` allows.
+ */
+export const arrowBandH = (cfg: ChartConfig, style: ChartStyle, decor: Decorations): number =>
+  decor.cagr ? Math.min(cfg.height / 5, style.fontSize * (decor.difference ? 4.6 : 3.4)) : 0;
+
 /** The two end-label gutters of a slope chart and the one size their labels are drawn at. */
 interface SlopeLabels {
   endLabel: (s: Series, c: number) => string;
@@ -323,13 +330,14 @@ export function layoutSlope(cfg: ChartConfig, style: ChartStyle, decor: Decorati
 
   const titleH = titleHeight(cfg, style);
   const headerH = fs * 1.5; // period labels above the rails
+  const arrowH = arrowBandH(cfg, style, decor);
   // Through `fitPlot`, like every other layout: subtracting the chrome directly would give a frame too short for it a
   // NEGATIVE height, which is an inverted axis (`toY` mapping larger values downward), not a small plot.
   const plot = fitPlot(cfg, {
     x: labels.gutterL,
-    y: titleH + headerH + 4,
+    y: titleH + headerH + arrowH + 4,
     w: cfg.width - labels.gutterL - labels.gutterR,
-    h: cfg.height - titleH - headerH - 4 - footnoteH(cfg, style, decor) - 6,
+    h: cfg.height - titleH - headerH - arrowH - 4 - footnoteH(cfg, style, decor) - 6,
   });
   const pad = plot.h * 0.08;
   const geom: SlopeGeom = {
@@ -346,6 +354,7 @@ export function layoutSlope(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   return {
     nodes,
     anchors: {
+      namesFoot: titleH + headerH,
       categoryX: geom.xs,
       categoryWidth: data.categories.map(() => fs * 2),
       columnTop,

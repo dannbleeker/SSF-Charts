@@ -9,12 +9,17 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 128. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 129. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 129, one action at a time.** An element or an agenda inserted while a chart was still being drawn wrote to the slide at the same time. Every button waits its turn now; picking a chart up to edit does not. Test: `test/buttons-take-turns-and-say-what-they-are.test.ts`.
+- **Round 129, callouts and arrows.** On stacked columns and areas with values below zero a callout, a level arrow or a growth arrow that names a series reaches the end of that series; it stood at the sum of all. On a line, one that names a series with a blank there points at the highest line instead of zero. On bump and slope charts the growth arrow runs under the period names, and a bump chart draws no value line outside its ranks. Test: `test/names-numbers-and-anchors-reach-their-marks.test.ts`.
+- **Round 129, names.** A cascade stage too low for text has its name and number over it. A thin sunburst slice is named where there is room, and a long name there gives way to its number. The rows of a table of sparklines share their columns, so a period stands under the same period. A calendar of one value shows the number of its colour. A KPI change of "£(5)" points down. Test: the same.
+- **Round 129, big charts from the skill.** Every shape in a deck the skill writes has the engine's name, as on a slide the add-in drew. A shape with none made the writer count the whole slide, so 65,000 shapes took 90 seconds and 98,000 never finished; now 65,000 take 22 seconds and 131,000 take 45. One chart may now have 131,072 shapes, as many as the add-in draws. Tests: `test/a-deck-writer-names-every-shape.test.ts`, `test/render-pptx-one-chart-too-big.test.ts`.
+- **Round 129, what PowerPoint did not confirm.** The note no longer says an added slide, or a blank one used while drawing, is still there when only the answer to its delete was lost, and a deck style whose save was not answered is not called refused. Tests: `test/own-slide-is-waited-for-and-taken-back.test.ts`, `test/deck-style-save-says-why-and-small-wording.test.ts`.
 - **Round 128, callouts on lines.** A callout on a line below zero points at the point, not at the zero line. On a sparkline and a bump chart it points at the highest line of its period, or the one it names; a bump chart also takes value lines and a difference arrow by rank. Test: `test/a-callout-on-a-line-reaches-its-point.test.ts`.
 - **Round 128, a slide PowerPoint did not confirm.** When the add of a new slide is not answered in time, the note says an empty slide may be in the deck, where it said none was added. Clearing a new slide's placeholders has an end too. Tests: `test/an-add-nobody-answered-may-have-landed.test.ts`, `test/every-host-call-has-a-deadline.test.ts`.
 - **Round 127, waiting for PowerPoint.** Every call the add-in makes to PowerPoint now has an end. A chart inserted as a picture could wait for ever, with the pane on "Working…"; so could adding or looking up a slide. A test reads the renderer for a wait without one. Tests: `test/every-host-call-has-a-deadline.test.ts`, `test/a-picture-nobody-answered-is-not-waited-for.test.ts`.

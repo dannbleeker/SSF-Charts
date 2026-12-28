@@ -23,11 +23,14 @@ export function capText(text: unknown, max = MAX_TEXT_CHARS): unknown {
 }
 
 /**
- * A label as text, for whatever turned up where a label belongs: a number becomes its text, and null, undefined and
- * an object become blank, which is what a gap in a category strip looks like.
+ * A label as text, for whatever turned up where a label belongs: a number becomes its text, and null, undefined, an
+ * object and a text with nothing to see in it (spaces, line breaks) become blank, which is what a gap in a category strip
+ * looks like. The one place that says what a blank text is.
  */
-export const labelText = (v: unknown): string =>
-  capText(v == null || typeof v === "object" ? "" : typeof v === "string" ? v : String(v));
+export const labelText = (v: unknown): string => {
+  const text = capText(v == null || typeof v === "object" ? "" : typeof v === "string" ? v : String(v));
+  return /[^\s\u200b]/.test(text) ? text : "";
+};
 
 /** A value that says nothing where a text belongs: an object or a list, and `true` or `false`, which is a switch (`"title": false`). */
 export const isNoText = (v: unknown): boolean => (v !== null && typeof v === "object") || typeof v === "boolean";

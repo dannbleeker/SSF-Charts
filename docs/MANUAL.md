@@ -261,11 +261,11 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up; a blank cell has no point, and the outline goes straight past it |
 | Heatmap | value matrices | series = rows, categories = columns, one global colour scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
 | Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected when at least 90 % of the codes are on one, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). Of a region listed twice the last number counts, and the pane says which. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
-| Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes |
+| Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes; a bar too low for text has its name and number over it |
 | Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
 | Treemap | part-to-whole with many items | squarified rectangles, area ∝ value (in two levels, within each group: a group's header and margins take their room first); categories named `"Group \| Item"` nest into two levels (group headers + child tiles); names without a bar beside such ones share one group with no name |
-| Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring; names without a bar share one group with no name |
+| Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring; names without a bar share one group with no name; a slice too thin for its name is named where the names beside it leave room |
 | Violin | full distribution per category | raw samples per column form a mirrored kernel-density shape with a median tick (fills degrade to outline in the live add-in) |
 | Candlestick | financial OHLC / price action | datasheet rows `Open`/`High`/`Low`/`Close`; green when the period rose, red when it fell |
 
@@ -788,7 +788,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
   Small multiples (`multiples`) draw their panels without it: no line, and the bars in the order typed.
-- **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
+- **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis. A value line outside the ranks is not drawn.
 - **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it. So do a value line, a target mark and the growth and difference arrows over one.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
   so categories run down the left and values extend to the right. Every line
@@ -807,7 +807,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Mean±SD box** (`boxplot.meanSd`): draws each box as mean ± 1 SD with the
   centre line at the mean and whiskers to mean ± 2 SD (raw-sample mode) — the
   scientific summary rather than the quartile one.
-- **Sparklines** (`decorations.sparkline` on line/area): compact, axis-less
+- **Sparklines** (`decorations.sparkline` on line/area; with `multiples.columns: 1` a table whose rows share their columns): compact, axis-less
   word-sized trend lines with min/max/last dots; pair with small multiples
   (`columns: 1`) for a KPI dashboard table, one row per series. Each row scales
   to its own values, so rows of unlike units read side by side; pin `scale` to
@@ -1178,7 +1178,7 @@ costs are real and worth reading before you tick it:
   more than 105 shapes, so there such a chart stays a picture: explode it in the desktop app.
   If PowerPoint will not say whether the selected chart is a picture, Explode changes nothing and asks you to try again
   (guessing wrong on a native chart would draw a second copy beside it).
-- It ignores the deck theme and blurs when rescaled (it is rasterised at 2×).
+- It blurs when it is made larger (it is rasterised at 2×).
 
 If the browser can't rasterise, the chart still lands as native shapes and the
 pane says so rather than failing.

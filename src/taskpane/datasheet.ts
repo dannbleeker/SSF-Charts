@@ -418,6 +418,13 @@ function placeGrid(host: HTMLElement, table: HTMLTableElement, cols: number, at:
   }
 }
 
+/** The grid's new size, for a screen reader, whose focus stays on the button. */
+function saySize(cells: string[][]): void {
+  const said = document.getElementById("sheet-said");
+  const [rows, columns] = [cells.length - 1, cells[0].length - 1];
+  if (said) said.textContent = t("The sheet now has {rows} rows and {columns} columns of data.", { rows, columns });
+}
+
 /**
  * Editable datasheet grid: an HTML table of inputs with Excel-style TSV paste.
  * Calls onChange with the raw sheet on every edit.
@@ -500,34 +507,31 @@ export function mountDatasheet(
     controls.className = "sheet-controls";
     // Row/column operations act at the cursor (insert after / delete at).
     controls.append(
-      button("+ Row", () => {
+      button("+ Row", "Add row", () => {
         const full = growNote(model.cells, "row");
         if (full) return onNote(...full);
         const at = Math.min((cursor?.row ?? model.cells.length - 1) + 1, model.cells.length);
         const si = insertSeriesRow(model.cells, at);
         shiftFormulas(model.cells, { axis: "row", op: "insert", at });
         onStructure({ kind: "series-insert", index: si, names: seriesNamesOf(model) });
-        render();
-        onChange(model);
+        resized();
       }),
-      button("+ Column", () => {
+      button("+ Column", "Add column", () => {
         const full = growNote(model.cells, "col");
         if (full) return onNote(...full);
         const at = Math.min((cursor?.col ?? model.cells[0].length - 1) + 1, model.cells[0].length);
         insertColumn(model.cells, at, onStructure);
-        render();
-        onChange(model);
+        resized();
         focusColumnHeader(host, at);
       }),
-      removeButton("− Row", "row"),
-      removeButton("− Column", "col"),
-      button("⇄ Transpose", () => {
+      removeButton("− Row", "Remove row", "row"),
+      removeButton("− Column", "Remove column", "col"),
+      button("⇄ Transpose", "Transpose", () => {
         // A transpose past what a chart holds would drop series without a word, so it is refused; so is one of a sheet only shown in part.
         const over = windowRefusal(model.cells) ?? transposeOverflow(model.cells);
         if (over) return onNote(...over);
         model = transposeAndReport(model, onStructure);
-        render();
-        onChange(model);
+        resized();
       }),
     );
     host.appendChild(controls);
@@ -587,25 +591,33 @@ export function mountDatasheet(
     sayAll(onNote, notes, aboutNow > 0 && notes.length === aboutNow);
   }
 
-  function removeButton(label: string, axis: "row" | "col"): HTMLButtonElement {
-    return button(label, () => {
+  /** A button changed the grid's size: drawn, handed on and said. */
+  function resized() {
+    render();
+    onChange(model);
+    saySize(model.cells);
+  }
+
+  function removeButton(label: string, spoken: string, axis: "row" | "col"): HTMLButtonElement {
+    return button(label, spoken, () => {
       // What goes takes its own broken formulas along, so they are not in the count before.
       const before = countLostReferences(model.cells, axis, cursor?.[axis]);
       const at = removeAtCursor(model.cells, cursor, axis, onStructure, onNote);
       if (!at) return;
       cursor = at;
-      render();
-      onChange(model);
+      resized();
       // A formula that named what was removed gives no number now, and its cell reads as a gap.
       const broken = countLostReferences(model.cells) - before;
       if (broken > 0) onNote(...noNumberNote(broken), true);
     });
   }
 
-  function button(label: string, onClick: () => void): HTMLButtonElement {
+  /** `spoken` is the name a screen reader says for a `label` that starts with a sign. */
+  function button(label: string, spoken: string, onClick: () => void): HTMLButtonElement {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = label;
+    b.setAttribute("aria-label", spoken);
     b.addEventListener("click", onClick);
     return b;
   }

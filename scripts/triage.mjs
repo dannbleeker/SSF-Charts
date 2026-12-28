@@ -2155,6 +2155,40 @@ function reportPositionalGuess(logs) {
     );
 }
 
+/** Every report over the pooled rounds, in the order they are printed: one list, for a log with its deck and a log without. */
+function reportHistory(pooled) {
+  reportStability(pooled);
+  reportStalls(pooled);
+  reportOccupancyStalls(pooled);
+  reportRoundAnatomy(pooled);
+  reportScenarioCost(pooled);
+  reportScratchChurn(pooled);
+  reportPassBias(pooled);
+  reportDormant(pooled);
+  reportNoiseFloor(pooled);
+  reportClaims(pooled);
+  reportPredictions(pooled);
+  reportFreshVsEstablished(pooled);
+  reportGroupVsTag(pooled);
+  reportBatchSpanVsGroup(pooled);
+  reportOriginTagLosses(pooled);
+  reportUpdateShortfalls(pooled);
+  reportScenarioFriction(pooled);
+  reportStarvedQuestions(pooled);
+  reportIdChurn(pooled);
+  reportPartsListOutcome(pooled);
+  reportPositionalGuess(pooled);
+  reportSettleAsks(pooled);
+  reportCrashes();
+  reportOccupancyCost(pooled);
+  reportUpdateCost(pooled);
+  reportFlatFields(pooled);
+  reportDrawCostCurve(pooled);
+  reportTagRoutes(pooled);
+  reportTagFaults(pooled);
+  reportPool(pooled);
+}
+
 /** The tag routes, with the denominator that was missing. */
 function reportTagRoutes(logs) {
   const t = poolTagRoutes(logs);
@@ -4196,36 +4230,7 @@ if (invokedDirectly) {
     reportTrace(log.trace);
     reportBatchCost(log);
     const failed = reportSelfTest(selftest);
-    reportStability(pooled);
-    reportStalls(pooled);
-    reportOccupancyStalls(pooled);
-    reportRoundAnatomy(pooled);
-    reportScenarioCost(pooled);
-    reportScratchChurn(pooled);
-    reportPassBias(pooled);
-    reportDormant(pooled);
-    reportNoiseFloor(pooled);
-    reportClaims(pooled);
-    reportPredictions(pooled);
-    reportFreshVsEstablished(pooled);
-    reportGroupVsTag(pooled);
-    reportBatchSpanVsGroup(pooled);
-    reportOriginTagLosses(pooled);
-    reportUpdateShortfalls(pooled);
-    reportScenarioFriction(pooled);
-    reportStarvedQuestions(pooled);
-    reportIdChurn(pooled);
-    reportPartsListOutcome(pooled);
-    reportPositionalGuess(pooled);
-    reportSettleAsks(pooled);
-    reportCrashes();
-    reportOccupancyCost(pooled);
-    reportUpdateCost(pooled);
-    reportFlatFields(pooled);
-    reportDrawCostCurve(pooled);
-    reportTagRoutes(pooled);
-    reportTagFaults(pooled);
-    reportPool(pooled);
+    reportHistory(pooled);
     process.exit(failed ? 1 : 0);
   }
   let deck;
@@ -4272,28 +4277,7 @@ if (invokedDirectly) {
     reportTrace(log.trace);
     reportBatchCost(log);
     reportSelfTest(selftest);
-    reportStability(pooled);
-    reportStalls(pooled);
-    reportOccupancyStalls(pooled);
-    reportRoundAnatomy(pooled);
-    reportScenarioCost(pooled);
-    reportScratchChurn(pooled);
-    reportPassBias(pooled);
-    reportDormant(pooled);
-    reportNoiseFloor(pooled);
-    reportClaims(pooled);
-    reportPredictions(pooled);
-    reportFreshVsEstablished(pooled);
-    reportGroupVsTag(pooled);
-    reportBatchSpanVsGroup(pooled);
-    reportOriginTagLosses(pooled);
-    reportStarvedQuestions(pooled);
-    reportIdChurn(pooled);
-    reportPartsListOutcome(pooled);
-    reportPositionalGuess(pooled);
-    reportTagRoutes(pooled);
-    reportTagFaults(pooled);
-    reportPool(pooled);
+    reportHistory(pooled);
     if (!results.length && !selftest.length && !log?.trace)
       console.log("\n  this log holds no runs and no self-test\n");
   }

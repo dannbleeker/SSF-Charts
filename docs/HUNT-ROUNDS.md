@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806 and #807.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807 and #808.
 
 ## Rules
 
@@ -95,3 +95,4 @@ How many issues each review round found, counted the same way every time. Source
 | 126 | 9 | 0 | 12 | 67 | 0 | Five of the bugs are one habit in five places: PowerPoint did not answer, and the add-in took that for an answer. One is round 125's own: it drew the word "false" where a text was switched off. |
 | 127 | 6 | 0 | 11 | 88 | 0 | The security review found nothing in the product. Three of the bugs are round 126's cause again, silence taken for an answer; a test now holds every call to PowerPoint to a deadline. |
 | 128 | 3 | 0 | 8 | 60 | 0 | The security review timed all 509 regular expressions and found nothing to use. One bug is what round 127's test for deadlines let through: it knew one spelling of the call, and now reads the code's structure. |
+| 129 | 9 | 0 | 13 | 114 | 0 | Whole-product round with three areas read in full. The bug with the longest history: the size limit for one chart in a skill deck had been set by a slowness nobody had traced, shapes without names. |

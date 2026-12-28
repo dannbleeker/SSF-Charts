@@ -26,7 +26,7 @@ import { $, optionsHost } from "./dom";
 import { wireAgendaInsert, wireElementInserts } from "./element-inserts";
 import { wireElementPreviews } from "./elements-ui";
 import { wireAgendaPreview } from "./agenda-ui";
-import { doExplode } from "./explode";
+import { doExplode, paneAtPress } from "./explode";
 import { CONFIG_HASH, refusedShape, wireExportIo } from "./export-io";
 import { errorLine, localizePane, tn } from "./i18n";
 import { updateGroupCounts, renderOptions } from "./options-panel";
@@ -111,7 +111,11 @@ setAutoUpdatePush(() => {
   takeUpdateLandedClean();
   const stamp = noteStamp();
   let failure: unknown;
-  return doInsert(false)
+  const updating = isUpdate();
+  hostWorkStarted();
+  // The timer has no `guard()`, so it takes the turn a clicked action gets there.
+  return inWriteTurn(() => runInsert(false, updating))
+    .finally(hostWorkFinished)
     .catch((err: unknown) => {
       failure = err;
       if (isStopped(err)) return;
@@ -138,18 +142,10 @@ setAutoUpdatePush(() => {
 });
 wirePaneControls();
 
-async function doInsert(asNew: boolean) {
-  hostWorkStarted();
-  // Whether this was an UPDATE when it was asked for, read before it waits for a turn. See `runInsert`.
-  const updating = !asNew && state.editTarget !== null;
-  try {
-    return await inWriteTurn(() => runInsert(asNew, updating));
-  } finally {
-    hostWorkFinished();
-  }
-}
+/** Whether a press of Insert/Update is an UPDATE, read when it is asked for and not when its turn comes. See `runInsert`. */
+const isUpdate = (): boolean => state.editTarget !== null;
 
-async function runInsert(asNew: boolean, updating = false) {
+async function runInsert(asNew: boolean, updating: boolean) {
   // The pane's own config; the size a chart is drawn at is worked out per slide (`planInsert`) and never carried between them.
   const base = currentConfig();
   // The chart this action works on, read BEFORE its first await and carried through every one after it:
@@ -210,19 +206,19 @@ async function wireInsert() {
     onStopRequested(requestStop);
     insertBtn.addEventListener(
       "click",
-      guard(() => doInsert(false)),
+      guard((updating) => runInsert(false, updating), isUpdate),
     );
     insertNewBtn.addEventListener(
       "click",
-      guard(() => doInsert(true)),
+      guard(() => runInsert(true, false)),
     );
-    loadBtn.addEventListener("click", guard(doLoadSelection));
-    $("selection-banner-load").addEventListener("click", guard(doLoadSelection));
+    loadBtn.addEventListener("click", guard(doLoadSelection, undefined, true));
+    $("selection-banner-load").addEventListener("click", guard(doLoadSelection, undefined, true));
     // Explode needs the same host surface as "Edit selected chart" (it reads the
     // selection's tag), so it lives or dies with the same gate.
     const explodeBtn = $("explode") as HTMLButtonElement;
     explodeBtn.disabled = false;
-    explodeBtn.addEventListener("click", guard(doExplode));
+    explodeBtn.addEventListener("click", guard(doExplode, paneAtPress));
     watchSelection();
     const sameScaleBtn = $("same-scale") as HTMLButtonElement;
     sameScaleBtn.disabled = false;
@@ -243,9 +239,7 @@ async function wireInsert() {
       guard(async () => {
         const configs = batchConfigsFromBox();
         if (!configs) return;
-        // A write like any other: `addSlideForChart` names the slide it added by diffing the deck, which another
-        // write adding one at the same moment would make unattributable.
-        const ran = await inWriteTurn(() => insertChartBatch(configs));
+        const ran = await insertChartBatch(configs);
         // Stopped between charts: `guard` posts the stop, and a count here would read as a verdict on a cut-short batch.
         if (ran.stopped) return;
         /**

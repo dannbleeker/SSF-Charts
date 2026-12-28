@@ -101,7 +101,7 @@
             <div class="element-row" style="margin-top: 8px">
               <select id="template-list" aria-label="Saved templates"></select>
               <button id="template-save">Save as template</button>
-              <button id="template-delete">Delete</button>
+              <button id="template-delete" aria-label="Delete template">Delete</button>
             </div>
             <!-- Offered after a Delete, until the next thing the person does: see wireTemplates. -->
             <p class="hint template-undo" id="template-undo-row" hidden>
@@ -143,6 +143,8 @@
           </details>
           <button type="button" class="skip-link" id="skip-datasheet">Skip the grid</button>
           <div id="datasheet"></div>
+          <!-- What a row or column button did, for a screen reader: the grid is rebuilt round the focus without a word. -->
+          <p class="sr-only" id="sheet-said" role="status"></p>
         </section>
 
         <details class="section acc" open>
@@ -179,9 +181,16 @@
               >
               <label><input type="checkbox" id="auto-update" /> Auto-update chart</label>
               <label
-                title="Insert one picture instead of native shapes. Use only for very dense charts that PowerPoint on the web can't draw as shapes — the picture is not editable in PowerPoint itself (edit it here in the pane), ignores the deck theme, and blurs when rescaled. Explode to native shapes turns it back, and a chart of more than 105 shapes only in the desktop app."
-                ><input type="checkbox" id="render-image" /> Insert as picture</label
+                ><input type="checkbox" id="render-image" aria-describedby="render-image-hint" /> Insert as
+                picture</label
               >
+              <!-- The label's tooltip is this text (`wirePicturePreference`), so a pointer and a screen reader get the same. -->
+              <p id="render-image-hint" hidden>
+                Insert one picture instead of native shapes. Use it only for a very dense chart, which PowerPoint on the
+                web cannot draw as shapes. The picture is not editable in PowerPoint itself (edit it here in the pane),
+                and it blurs when it is made larger. Explode to native shapes turns it back into shapes, a dense chart
+                only in the desktop app.
+              </p>
             </div>
             <div id="preview" class="preview"></div>
             <p class="hint" id="carried-row-hint" hidden></p>
@@ -286,8 +295,9 @@
             </div>
           </div>
           <p class="hint">
-            Cells accept <code>[hb:0.75]</code> Harvey balls, <code>[up]</code>/<code>[down]</code>/<code>[flat]</code>
-            arrows, <code>[good]</code>/<code>[bad]</code> colours.
+            In the Data tab, a cell of the table accepts <code>[hb:0.75]</code> Harvey balls,
+            <code>[up]</code>/<code>[down]</code>/<code>[flat]</code> arrows, <code>[good]</code>/<code>[bad]</code>
+            colours.
           </p>
         </section>
       </div>
@@ -537,7 +547,7 @@
           <h2>Automation (JSON)</h2>
           <p class="hint">
             Export the current chart as JSON, edit or generate it programmatically, and import it back — or paste an
-            array of configs and insert them all. Same schema as <code>npm run render</code>.
+            array of configs and insert them all.
           </p>
           <textarea id="json-io" rows="5" spellcheck="false" aria-label="Chart or style JSON"></textarea>
           <div class="actions">
@@ -566,7 +576,14 @@
          press the user just made, and a modal for a speed hint would be worse
          than the wait. It does gate this insert, because it is a question about
          THIS chart — "Add here anyway" simply proceeds. -->
-    <div class="slow-offer" id="slow-offer" role="group" aria-live="polite" hidden>
+    <div
+      class="slow-offer"
+      id="slow-offer"
+      role="group"
+      aria-label="Where to insert the chart"
+      aria-live="polite"
+      hidden
+    >
       <p class="slow-offer-text" id="slow-offer-text"></p>
       <div class="slow-offer-row">
         <button id="slow-offer-own" class="primary">Put it on its own slide</button>

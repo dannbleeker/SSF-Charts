@@ -179,9 +179,9 @@ export function buildProcessFlow(
   });
   // Described from `list`, the sanitised steps; the highlight is named only if that step exists.
   const flowDesc = list.length
-    ? `Process flow: ${list.join(", ")}.` +
+    ? `Process flow: ${list.filter((s) => s.trim()).join(", ")}.` +
       list
-        .filter((_, i) => i === highlight)
+        .filter((s, i) => i === highlight && s.trim())
         .map((s) => ` ${s} highlighted.`)
         .join("")
     : "Process flow with no steps.";
@@ -204,8 +204,11 @@ export interface KpiTileOptions {
 /** A currency as it stands before a number: "€", "US$", "DKK", "kr.", with the space after it. */
 const MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}|[Kk]r\.?|Kč|[Zz]ł|Ft|RM)\s?)?`;
 const MINUS = String.raw`[-−\u2010-\u2015﹣－]\s{0,3}`;
-/** A minus or a dash and then its number: "-3", "– 3", "-US$ 3m", "DKK -3m". "(3)" is an accountant's -3. */
-const FALL = new RegExp(`^(?:${MONEY}${MINUS}${MONEY}[.,]?\\d|\\((?:${MINUS})?${MONEY}[.,]?\\d[^()]*\\))`, "u");
+/** A minus or a dash and then its number: "-3", "– 3", "-US$ 3m", "DKK -3m". "(3)" and "£(3)" are an accountant's -3. */
+const FALL = new RegExp(
+  `^(?:${MONEY}${MINUS}${MONEY}[.,]?\\d|(?:[A-Z]{0,3}\\p{Sc}\\s?)?\\((?:${MINUS})?${MONEY}[.,]?\\d[^()]*\\))`,
+  "u",
+);
 const RISE = new RegExp(`^${MONEY}[+＋]\\s{0,3}${MONEY}[.,]?\\d`, "u");
 
 /** Which way a change goes, by the mark it starts with. A sign with no number after it ("- n/a", "— Q3 vs Q2", "+ TBD") is no change. */

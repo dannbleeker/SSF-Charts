@@ -158,6 +158,7 @@ export function isWebHost(): boolean {
 
 /** Wire the "Insert as picture" checkbox. Called once, at boot. */
 export function wirePicturePreference(): void {
+  $("render-image").closest("label")!.title = $("render-image-hint").textContent!.replace(/\s+/g, " ").trim();
   // The choice changes nothing about the scene (the preview always shows the vector chart) but changes what the next insert sends, so
   // with a chart loaded it is an edit: it goes through `renderPreview`, which arms Auto-update.
   $("render-image").addEventListener("change", () => {

@@ -251,13 +251,15 @@ function columnTotalNode(env: MekkoEnv, col: MekkoColumn): SceneNode | null {
   let totalFs = aboveMarkFontSize(fs, colTop, titleInkBottom(cfg, style), 1.45);
   while (totalFs > MIN_LABEL_FS && textWidth(totalText, totalFs, true) > ext)
     totalFs = Math.max(MIN_LABEL_FS, totalFs - 0.5);
+  // Four points over on each side, but not off the chart.
+  const slack = Math.max(0, Math.min(4, pos, cfg.width - pos - ext));
   // `measured[c]`: the same gate as the sideways branch above, for the same reason.
   if (!(measured[c] && totalFs >= MIN_LABEL_FS && textWidth(totalText, totalFs, true) <= ext)) return null;
   return {
     kind: "text",
-    x: pos - 4,
+    x: pos - slack,
     y: colTop - totalFs * 1.45,
-    w: ext + 8,
+    w: ext + 2 * slack,
     h: totalFs * 1.4,
     text: totalText,
     fontSize: totalFs,

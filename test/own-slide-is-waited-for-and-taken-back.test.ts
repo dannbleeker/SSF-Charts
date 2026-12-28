@@ -9,7 +9,7 @@
  *   - a draw that fails on the added slide takes it back out when it is proved ours and empty, or says an empty slide was added.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { faults, installHost, makeShape, makeSlide } from "./helpers/office-host";
+import { faults, installHost, makeShape, makeSlide, stallSyncOn, trips } from "./helpers/office-host";
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
 function crowded(id: string) {
@@ -139,6 +139,22 @@ describe("taking back an added slide", () => {
     const deck = [makeSlide("s1"), makeSlide("s2")];
     expect(await takeBack(deck, "somebody-elses")).toBe("unknown");
     expect(deck).toHaveLength(2);
+  });
+
+  it("says removed when the delete landed on a sync that never answered", async () => {
+    const deck = [makeSlide("s1"), makeSlide("s2")];
+    installHost(deck as never);
+    await bootPane();
+    const R = await import("../src/render/powerpoint");
+    R._setReadbackTimeoutForTest(15);
+    stallSyncOn.add(trips.syncs + 4);
+    try {
+      expect(await R.takeBackAddedSlide("s2")).toBe("removed");
+      expect(deck).toHaveLength(1);
+    } finally {
+      R._setReadbackTimeoutForTest(90_000);
+      stallSyncOn.clear();
+    }
   });
 
   it("control: an empty slide it is asked about is removed", async () => {
