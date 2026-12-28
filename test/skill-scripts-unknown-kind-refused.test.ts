@@ -64,8 +64,8 @@ describe.each(SCRIPTS)("%s with a kind it does not know", (_name, args) => {
   });
 
   it("refuses a chart whose settings are longer than the add-in opens", () => {
-    const bands = Array.from({ length: 1_400_000 }, () => ({ axis: "y", from: 1, to: 2 }));
-    const r = spawnSync(process.execPath, args(file([{ ...good, decorations: { bands } }])), { encoding: "utf8" });
+    const footnote = "x".repeat(33 * 1024 * 1024);
+    const r = spawnSync(process.execPath, args(file([{ ...good, footnote }])), { encoding: "utf8" });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("chart 1: longer than any chart is");
   });
