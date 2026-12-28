@@ -37,7 +37,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // gantt/heatmap/candlestick)
       pattern?: "diagonal"|"crosshatch"|"dots"|"horizontal",
                                       // hatch over the fill (SVG/preview; solid in PPT output)
-      type?: "column" | "line" | "marker",  // combo: "column" (default) stays a column; "line" draws it over the columns as a line, "marker" as
+      type?: "column" | "line" | "marker",  // combo: "column" (default) stays a column (with no "line" or "marker" series, the last one is the line); "line" draws it over the columns as a line, "marker" as
                                       // bare unconnected points ("marker") — a per-category
                                       // benchmark/target/consensus, where a line would imply the
                                       // values interpolate. A marker series shares the overlay

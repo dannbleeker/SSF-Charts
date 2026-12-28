@@ -42,6 +42,30 @@ describe("the range of a combo on one axis", () => {
     expect(valueExtent(combo({ pareto: true }))).toBeNull();
   });
 
+  it("ends at the tallest stack of columns side by side, and holds a line under them", () => {
+    const side = (sign: number, line: number[]): ChartConfig => {
+      const cfg = combo({ horizontal: false });
+      cfg.data.series = [
+        { name: "One", values: [100 * sign, 90 * sign], stack: 0 },
+        { name: "Two", values: [95 * sign, 100 * sign], stack: 1 },
+        { name: "Plan", type: "line", values: line },
+      ];
+      return cfg;
+    };
+    const nodes = (cfg: ChartConfig, name: RegExp) => buildChart(cfg).nodes.filter((n) => name.test(n.name ?? ""));
+    const tallest = (cfg: ChartConfig) =>
+      nodes(cfg, /^seg/).reduce((h, n) => Math.max(h, n.kind === "rect" ? n.h : 0), 0);
+    const alone = side(1, [20, 30]);
+    const plain: ChartConfig = {
+      ...alone,
+      kind: "stacked",
+      data: { ...alone.data, series: alone.data.series.slice(0, 2) },
+    };
+    expect(tallest(alone)).toBeGreaterThan(tallest(plain) * 0.9);
+    const [a, b] = nodes(side(-1, [-150, -160]), /^combo-marker/).map((n) => JSON.stringify({ ...n, x: 0, name: "" }));
+    expect(a).not.toBe(b);
+  });
+
   it("draws the columns to the scale it is given", () => {
     const bar = (max: number) =>
       buildChart(combo({ scale: { max } }))

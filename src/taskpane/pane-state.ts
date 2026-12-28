@@ -11,11 +11,10 @@ import { formatNumber } from "../core/format";
 import { isTotalToken, openingTotal, waterfallChain } from "../core/layout/waterfall";
 import { t } from "./i18n";
 import { repairStoredStyle } from "./style-check";
-import { dataToSheet, fractionalDays, restoreFractionalDays, type SheetModel } from "./sheet-model";
+import { dataToSheet, sheetSaysStacks, fractionalDays, restoreFractionalDays, type SheetModel } from "./sheet-model";
 import { formulaReader } from "./sheet-formula";
 import { clipChartData } from "./sheet-budget";
 import { sheetData } from "./sheet-data-memo";
-import { withStacksInOrder } from "./stack-order";
 
 /**
  * The pane's state, and the two translations between it and a `ChartConfig`: `stateFromConfig` fills it (load,
@@ -64,12 +63,13 @@ export interface AppState {
   /** Per-series color overrides, by ROW INDEX (see seriesMeta). */
   seriesColors: (string | undefined)[];
   /**
-   * Series fields the datasheet can't carry (combo `type`, hatch `pattern`, per-point `colors`, `scenario`),
+   * Series fields the datasheet can't carry (combo `type`, hatch `pattern`, per-point `colors`, `scenario`, and a `stack` where
+   * `sheetSaysStacks` is false),
    * re-attached by `currentConfig`. Indexed by ROW, not series name: the datasheet preserves the row index, and a
    * name key loses its entry when a series is renamed or two series share a name.
    */
   seriesMeta: (
-    | (Pick<Series, "type" | "pattern" | "colors" | "scenario"> & {
+    | (Pick<Series, "type" | "pattern" | "colors" | "scenario" | "stack"> & {
         /**
          * The fractional epoch days of a Gantt date row, by CATEGORY (null where the day is whole): the grid shows
          * each as its ISO day and reads it back floored. Spliced with the columns, like `colors`. See `fractionalDays`.
@@ -78,7 +78,7 @@ export interface AppState {
         /** A waterfall's opening-total mark, parked here when the sheet was transposed, for the next transpose to give back. See `transposeSideChannels`. */
         opening?: boolean;
         /**
-         * What a transpose parked here: the series-level colour, type, pattern and scenario of the series that are now
+         * What a transpose parked here: the series-level colour, type, pattern, scenario and stack of the series that are now
          * categories, by CATEGORY. Spliced with the columns, like `colors`. See `transposeSideChannels`.
          */
         carry?: ({
@@ -86,6 +86,7 @@ export interface AppState {
           type?: Series["type"];
           pattern?: Series["pattern"];
           scenario?: Series["scenario"];
+          stack?: number;
         } | null)[];
       })
     | undefined
@@ -182,10 +183,12 @@ export const state: AppState = {
 /** The fields of each series the sheet cannot carry, in the sheet's series order. */
 function seriesMetaOf(data: ChartData): AppState["seriesMeta"] {
   const days = fractionalDays(data);
+  const kept = !sheetSaysStacks(data);
   return data.series.map((s, i) => {
     const colors = Array.isArray(s.colors) ? s.colors : undefined;
-    return s.type || s.pattern || colors || s.scenario || days[i]
-      ? { type: s.type, pattern: s.pattern, colors, scenario: s.scenario, days: days[i] }
+    const stack = kept ? (s.stack ?? 0) : undefined;
+    return s.type || s.pattern || colors || s.scenario || days[i] || kept
+      ? { type: s.type, pattern: s.pattern, colors, scenario: s.scenario, stack, days: days[i] }
       : undefined;
   });
 }
@@ -206,14 +209,11 @@ function localeOf({ numberFormat }: ChartConfig): string | undefined {
 }
 
 export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"> {
-  const read = withReadIndices(given);
+  const cfg = withReadIndices(given);
   // Cut first to what a chart holds (`clipChartData`: 256 series, 4096 categories), the same first series and
   // categories `dataToSheet` keeps. NOT to what the grid mounts: the pane keeps the whole sheet and the grid shows a
   // window of it (sheet-budget.ts), so Update and the export write the chart's data back whole.
-  // Then ordered as the sheet can show it, before anything below reads a series by its place.
-  const cells = withReadCells(clipChartData(read.data), read.kind, localeOf(read));
-  const cfg = withStacksInOrder({ ...read, data: cells }, () => paletteInForce(read));
-  const { data } = cfg;
+  const data = withReadCells(clipChartData(cfg.data), cfg.kind, localeOf(cfg));
   const sheet = dataToSheet(data);
   let opening = false;
   let waterfall = cfg.waterfall;
@@ -360,12 +360,6 @@ export function styleInForce(): StyleFile {
   return resolveStyleFile(styleSources.deck, styleSources.file, styleSources.prefer).style;
 }
 
-/** The colours a chart that comes into the pane is drawn in there: its own, else the style's, else the default ones. */
-function paletteInForce(cfg: ChartConfig): string[] {
-  const own = asArray<string>(cfg.style?.palette);
-  return own.length ? own : (styleInForce().palette ?? PALETTES.Default);
-}
-
 /** The palette the box in the pane stands on, or undefined where it leaves the colours to the chart and the style in force. */
 export function pickedPalette(): string[] | undefined {
   if (state.paletteName === "Theme") return styleSources.theme ?? undefined;
@@ -488,6 +482,8 @@ export function currentConfig(): ChartConfig {
       if (m.pattern) s.pattern = m.pattern;
       if (m.colors) s.colors = m.colors;
       if (m.scenario) s.scenario = m.scenario;
+      // Blank rows in the sheet are the person's own word on the stacks, and stand over what the chart came with.
+      if (m.stack !== undefined && s.stack === undefined) s.stack = m.stack;
     }
   });
   restoreFractionalDays(data, state.sheet, state.seriesMeta);

@@ -99,21 +99,12 @@ function isoDay(v: number): string | null {
 }
 
 /**
- * The order the sheet can hold series of these stacks in, as places in the list, or null when they stand in it. The sheet says which
- * series stack together only by putting them next to each other, split by a blank row, and numbers the stacks from the top, so
- * `[0, 1, 0]` and `[1, 0]` cannot be written. `undefined` counts as stack 0, as in `sheetToData`.
+ * Whether the sheet can say which of these series stack together: only by putting them next to each other, split by a blank row, the
+ * stacks numbered from the top, so not `[0, 1, 0]` nor `[1, 0]`. Such a chart is shown with no blank rows, and the pane keeps the
+ * stacks beside the sheet (`seriesMeta`). `undefined` counts as stack 0, as in `sheetToData`.
  */
-export function stackOrder(stacks: (number | undefined)[]): number[] | null {
-  const at = (i: number) => stacks[i] ?? 0;
-  if (stacks.every((_, i) => i === 0 || at(i - 1) <= at(i))) return null;
-  return stacks.map((_, i) => i).sort((a, b) => at(a) - at(b) || a - b);
-}
-
-/** The data in that order. A chart is opened through `withStacksInOrder`, which moves what names a series by its place as well. */
-function contiguousStacks(data: ChartData): ChartData {
-  const order = stackOrder(data.series.map((s) => s.stack));
-  return order ? { ...data, series: order.map((i) => data.series[i]) } : data;
-}
+export const sheetSaysStacks = ({ series }: ChartData): boolean =>
+  series.every((s, i) => i === 0 || (series[i - 1].stack ?? 0) <= (s.stack ?? 0));
 
 /**
  * A label cell, ALWAYS as a string. A config arriving as JSON may omit a series name (`{ "values": [1, 2, 3] }`) or
@@ -125,7 +116,8 @@ const cellText = (v: unknown): string =>
 
 export function dataToSheet(input: ChartData): SheetModel {
   // Cut to what a chart holds (sheet-budget.ts), not to what the grid mounts: the grid shows a window of the sheet.
-  const data = contiguousStacks(clipChartData(input));
+  const data = clipChartData(input);
+  const split = sheetSaysStacks(data);
   const cells: string[][] = [["", ...data.categories.map(cellText)]];
   const numRow = (name: string, values: (number | null)[]) => [
     name,
@@ -138,7 +130,7 @@ export function dataToSheet(input: ChartData): SheetModel {
     // Blank separator row between stack groups. Compared as `?? 0`, not raw: a series with no `stack` is group 0, so
     // `[{name:"Plan"}, {name:"Actual", stack:1}]` needs a separator.
     const stack = s.stack ?? 0;
-    if (prevStack != null && stack !== prevStack) {
+    if (split && prevStack != null && stack !== prevStack) {
       cells.push(Array.from({ length: data.categories.length + 1 }, () => ""));
     }
     prevStack = stack;

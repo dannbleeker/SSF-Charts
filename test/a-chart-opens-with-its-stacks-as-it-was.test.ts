@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
+import { rowsMissing } from "../src/core/named-rows";
 import type { ChartConfig, ChartKind } from "../src/core/types";
 import { currentConfig, state, stateFromConfig } from "../src/taskpane/pane-state";
 
@@ -10,15 +11,7 @@ function reopened(cfg: ChartConfig): ChartConfig {
   return currentConfig();
 }
 
-/** What is drawn, without the names and the order: a legend lists the series as the sheet does. */
-const drawn = (cfg: ChartConfig): string[] =>
-  buildChart(cfg)
-    .nodes.map((n) => {
-      const rest: Record<string, unknown> = { ...n };
-      delete rest.name;
-      return JSON.stringify(rest, Object.keys(rest).sort());
-    })
-    .sort();
+const drawn = (cfg: ChartConfig) => buildChart(cfg).nodes;
 
 const base = (kind: ChartKind, stacks: (number | undefined)[]): ChartConfig => ({
   kind,
@@ -33,7 +26,7 @@ const base = (kind: ChartKind, stacks: (number | undefined)[]): ChartConfig => (
       { name: "US services", values: [9, 14], stack: stacks[3] },
     ],
   },
-  decorations: { segmentLabels: true, legend: false, seriesLabels: false } as ChartConfig["decorations"],
+  decorations: { segmentLabels: true, legend: true } as ChartConfig["decorations"],
 });
 
 const NAMING: Record<string, Partial<ChartConfig>> = {
@@ -43,6 +36,9 @@ const NAMING: Record<string, Partial<ChartConfig>> = {
   difference: { decorations: { difference: { from: 0, to: 1, series: 2 } } } as Partial<ChartConfig>,
   variance: { decorations: { variance: { actual: 1, reference: 2 } } },
   nudge: { labelOffsets: { "label-1-1": { dx: 7, dy: -5 }, "total-0-s1": { dx: 3, dy: 3 } } },
+  other: { otherBucket: { max: 2 }, labelOffsets: { "label-1-0": { dx: 30, dy: 0 } } },
+  panels: { multiples: true as never },
+  palette: { style: { palette: ["#aa0000", "#00aa00", "#0000aa"] } },
 };
 
 const ORDERS = [
@@ -89,12 +85,30 @@ it("a 100% chart is one column whatever stacks its series carry", () => {
     expect(drawn(base("stacked100", stacks))).toEqual(drawn(plain));
 });
 
-it("panels too, each of which is one series", () => {
-  const cfg: ChartConfig = { ...base("stacked", [0, 1, 0, 1]), multiples: true as never };
-  expect(drawn(reopened(cfg))).toEqual(drawn(cfg));
+it("a name that is no text is blank, as the chart reads it", () => {
+  for (const name of [{ toString: 1, valueOf: 1 }, ["Target"]]) {
+    const cfg = base("stacked", [1, 0, 1, 0]);
+    cfg.data.series[0].name = name as never;
+    expect(drawn(reopened(cfg))).toEqual(drawn(cfg));
+    expect(rowsMissing({ ...cfg, kind: "scatter" })).toEqual(["X", "Y"]);
+  }
 });
 
-it("keeps a palette of its own for the colours written on moved series", () => {
-  const cfg: ChartConfig = { ...base("stacked", [0, 1, 0, 1]), style: { palette: ["#aa0000", "#00aa00", "#0000aa"] } };
+it("a combo with no line marked keeps its last series as the line", () => {
+  const cfg = base("combo", [0, 1, undefined, undefined]);
   expect(drawn(reopened(cfg))).toEqual(drawn(cfg));
+  const sorted: ChartConfig = { ...base("combo", [1, 0, 1, 0]), pareto: true };
+  expect(drawn(reopened(sorted))).toEqual(drawn(sorted));
+});
+
+it("writes no colour of its own on a series, so a palette picked later colours them all", () => {
+  expect(reopened(base("stacked", [0, 1, 0, 1])).data.series.map((s) => s.color)).toEqual(Array(4).fill(undefined));
+});
+
+it("a blank row put in the sheet is the person's word on the stacks", () => {
+  const cfg = base("stacked", [0, 1, 0, 1]);
+  reopened(cfg);
+  expect(state.sheet.cells).toHaveLength(5);
+  state.sheet.cells.splice(2, 0, ["", "", ""]);
+  expect(currentConfig().data.series.map((s) => s.stack)).toEqual([0, 1, 1, 1]);
 });

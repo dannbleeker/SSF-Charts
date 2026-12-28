@@ -1,3 +1,4 @@
+import { labelText } from "./authored-text";
 import { drawsNoMarks, type Scene } from "./scene";
 import type { ChartConfig, ChartKind } from "./types";
 
@@ -13,11 +14,7 @@ const NAMED_ROWS: Partial<Record<ChartKind, readonly string[]>> = {
 
 /** The names of the chart's rows as they are compared: trimmed, in small letters. */
 const rowNames = (cfg: ChartConfig): string[] =>
-  (Array.isArray(cfg.data?.series) ? cfg.data.series : []).map((s) =>
-    String(s?.name ?? "")
-      .trim()
-      .toLowerCase(),
-  );
+  (Array.isArray(cfg.data?.series) ? cfg.data.series : []).map((s) => labelText(s?.name).trim().toLowerCase());
 
 /** The rows this kind of chart reads by name that the config does not have. */
 export function rowsMissing(cfg: ChartConfig): string[] {

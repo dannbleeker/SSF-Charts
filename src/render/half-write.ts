@@ -228,7 +228,7 @@ async function writeTags(w: WriteStarted, reread: Reread, to: "new" | "old", bud
 
 /**
  * The origin tag after a corner that moved, and the fingerprint without the mark of a write under way. Best effort: a chart that keeps
- * the mark is read by its shapes at the next update (`withStandingFrame`), so it does not walk.
+ * the mark is found by the shape it names at the next update (`withStandingFrame`), so it does not walk.
  */
 async function writeOrigin(
   w: WriteStarted,

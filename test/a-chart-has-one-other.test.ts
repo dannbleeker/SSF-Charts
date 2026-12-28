@@ -142,6 +142,14 @@ it.each(["", "  ", null])("a Pareto's line has its name with labels.cumulative a
   expect(buildChart(cfg).desc).toContain("Cumulative %");
 });
 
+it.each(["clustered", "stacked100"] as const)(
+  "%s: stacks in the data, which it does not draw, make no second Other",
+  (kind) => {
+    const series = rowsOf(["A", 9, 9], ["B", 8, 8], ["C", 7, 7], ["D", 6, 6]).map((s, i) => ({ ...s, stack: i >> 1 }));
+    expect(buildChart({ ...two(series, { otherBucket: { max: 2 } }), kind }).desc).toContain("2 data series: A, Other");
+  },
+);
+
 it.each(["", "  ", null, 5, true, false])("the word for the rest given as %j", (other) => {
   const series = rowsOf(["A", 9, 9], ["B", 8, 8], ["C", 7, 7]);
   const cfg = two(series, { otherBucket: { max: 2 }, labels: { other } });

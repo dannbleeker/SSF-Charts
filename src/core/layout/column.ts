@@ -18,7 +18,14 @@ import {
   type ValueScale,
   printedSeriesName,
 } from "./frame";
-import { columnHasData, columnNegativeTotal, columnPositiveTotal, columnSignedTotal } from "./totals";
+import {
+  chartHasData,
+  columnHasData,
+  columnNegativeTotal,
+  columnPositiveTotal,
+  columnSignedTotal,
+  drawnStack,
+} from "./totals";
 import { segmentOrder } from "./segment-order";
 import { maxOf, minOf, pushAll } from "../agg";
 import { horizontalChrome, sidewaysBaselineNode } from "./column-chrome";
@@ -159,8 +166,8 @@ function columnShape(cfg: ChartConfig, decor: Decorations): ColumnShape {
   const { data, kind } = cfg;
   const stacked = kind !== "clustered";
   const pct = kind === "stacked100";
-  // Clustered-stacked: series carry stack indices (blank datasheet rows). A 100% column is one stack whatever they carry.
-  const stackIds = pct ? [0] : [...new Set(data.series.map((s) => s.stack ?? 0))].sort((a, b) => a - b);
+  // Clustered-stacked: series carry stack indices (blank datasheet rows).
+  const stackIds = [...new Set(data.series.map((s) => drawnStack(kind, s)))].sort((a, b) => a - b);
   const posTotals = data.categories.map((_, c) => columnPositiveTotal(data.series, c));
   const negTotals = data.categories.map((_, c) => columnNegativeTotal(data.series, c));
   const signedTotals = data.categories.map((_, c) => columnSignedTotal(data.series, c));
@@ -761,7 +768,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // Clamping it down would put it in the title; a fixed anchor that lands on other text is worse than one not
   // drawn, and it only summarises numbers the chart already shows.
   const grandY = frame.y - fs * 1.5;
-  if (decor.grandTotal && !pct && !H && n > 0 && grandY >= 0)
+  if (decor.grandTotal && !pct && !H && chartHasData(data) && grandY >= 0)
     nodes.push(grandTotalNode(signedTotals, frame, grandY, fs, fmt, style));
 
   const geom = { H, frame, centers, colThick, qOf, slotLen };

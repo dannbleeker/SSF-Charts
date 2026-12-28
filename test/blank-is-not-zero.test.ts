@@ -290,3 +290,19 @@ describe("a blank cell is not a measured zero", () => {
     expect(got["total-1-s1"] ?? "", "the blank stack was still labelled a measured zero").toBe("");
   });
 });
+
+it.each<[ChartKind, string, Partial<ChartConfig>]>([
+  ["stacked", "grand-total", { decorations: { grandTotal: true } }],
+  ["clustered", "grand-total", { decorations: { grandTotal: true } }],
+  ["combo", "grand-total", { decorations: { grandTotal: true } }],
+  ["doughnut", "hole-label", {}],
+  ["doughnut", "gauge-total", { pie: { semi: true } }],
+])("a %s with no number in it prints no %s", (kind, name, more) => {
+  const total = (v: number | null) => {
+    const series = ["A", "B"].map((s) => ({ name: s, values: [v, v] }));
+    const cfg: ChartConfig = { ...DEFAULT_SIZE, kind, data: { categories: ["Q1", "Q2"], series }, ...more };
+    return buildChart(cfg).nodes.filter((n) => n.name === name).length;
+  };
+  expect(total(null)).toBe(0);
+  expect(total(3)).toBe(1);
+});

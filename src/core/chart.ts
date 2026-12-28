@@ -21,6 +21,7 @@ import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent, waterfallFormat } from "./layout/waterfall";
 import { comboExtent } from "./layout/combo-base";
+import { drawnStack, stackExtent } from "./layout/totals";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
 import { clearNumbersOfCut } from "./axis-break-text";
@@ -758,7 +759,7 @@ const OTHER_KINDS: ChartKind[] = ["stacked", "clustered", "stacked100"];
  * (max − 1) largest by absolute total and sum the rest into "Other", so the
  * result has at most `max` series. A series that is called "Other" already goes into it, and the bucket is that series with more
  * in it: its colour, and the arrow or callout that names it. No-op when already within budget. The stacks of a clustered-stacked
- * chart are folded one by one, or one stack's tail would be counted in another.
+ * chart are folded one by one, or one stack's tail would be counted in another; on a kind that draws no stacks the marks say nothing.
  */
 function collapseOther(cfg: ChartConfig): ChartConfig {
   const ob = cfg.otherBucket;
@@ -768,8 +769,9 @@ function collapseOther(cfg: ChartConfig): ChartConfig {
   const totals = series.map((s) => s.values.reduce((a: number, v) => a + Math.abs(v ?? 0), 0));
   const keep = new Set(series.keys());
   const buckets: { from: Series[]; own: number }[] = [];
-  for (const stack of new Set(series.map((s) => s.stack ?? 0))) {
-    const at = series.flatMap((s, i) => ((s.stack ?? 0) === stack ? [i] : []));
+  const stackOf = (s: Series) => drawnStack(cfg.kind, s);
+  for (const stack of new Set(series.map(stackOf))) {
+    const at = series.flatMap((s, i) => (stackOf(s) === stack ? [i] : []));
     if (at.length <= max) continue;
     const rank = at.filter((i) => !isRest(series[i].name, cfg.labels)).sort((a, b) => totals[b] - totals[a]);
     const top = new Set(rank.slice(0, max - 1));
@@ -1828,23 +1830,8 @@ function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {
   const vals = data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
   if (!vals.length) return null;
   switch (kind) {
-    case "stacked": {
-      // Each stack of a clustered-stacked chart on its own: the axis reaches the tallest of them, not their sum.
-      const stacks = new Map<number, ChartConfig["data"]["series"]>();
-      for (const s of data.series) stacks.set(s.stack ?? 0, [...(stacks.get(s.stack ?? 0) ?? []), s]);
-      const sums = (part: (v: number) => number) =>
-        [...stacks.values()].flatMap((list) => cats.map((c) => list.reduce((a, s) => a + part(s.values[c] ?? 0), 0)));
-      return {
-        min: minOf(
-          sums((v) => Math.min(0, v)),
-          0,
-        ),
-        max: maxOf(
-          sums((v) => Math.max(0, v)),
-          0,
-        ),
-      };
-    }
+    case "stacked":
+      return stackExtent(data.series, cats.length);
     case "clustered":
     case "line":
       return { min: minOf(vals, 0), max: maxOf(vals, 0) };

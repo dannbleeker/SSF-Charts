@@ -79,6 +79,9 @@ describe("a pasted block's width, pinned over realistic single- and two-column p
     "3,5 H2O\n4,5 H2O",
     "1,5m3\n2,5m3",
     "1,5E+06\n2,5E+06",
+    "6,5 l/100 km\n7,2 l/100 km",
+    "120,5 kg CO2/100 km\n98,2 kg CO2/100 km",
+    "3,5 m^2\n4,5 m^2",
   ];
   const two: string[] = [
     "Week 1,5\nWeek 2,8\nWeek 3,6",

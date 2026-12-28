@@ -3,6 +3,7 @@ import { polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { MIN_LABEL_FS, READABLE_FS, footnoteH, titleHeight, titleInkBottom, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
+import { chartHasData } from "./totals";
 import { seriesColor } from "../style";
 import {
   clearDrawnLabels,
@@ -289,7 +290,7 @@ export function layoutGauge(
   });
   // Big total in the open centre of the arc, computed with the label budget so the box the labels were checked against
   // is the box that is drawn.
-  nodes.push({
+  const totalN: TextNode = {
     kind: "text",
     x: cx - r,
     // HELD INSIDE THE CHART: clamped rather than shrunk or dropped, being the number the gauge exists to show, and the
@@ -304,7 +305,8 @@ export function layoutGauge(
     align: "center",
     valign: "middle",
     name: "gauge-total",
-  });
+  };
+  if (chartHasData(data)) nodes.push(totalN);
 
   return {
     // Checked again where the labels are drawn, as the ring's are: a label that
