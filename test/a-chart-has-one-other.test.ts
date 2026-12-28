@@ -152,7 +152,7 @@ it("a plan of thousands of owners is grouped in one pass over its rows", () => {
   const split = String.prototype.split;
   String.prototype.split = function (this: string, ...args: [string]) {
     if (/^Task \d+ \| Owner/.test(this)) reads++;
-    return split.apply(this, args);
+    return Reflect.apply(split, this, args) as string[];
   } as typeof split;
   try {
     const series = [
