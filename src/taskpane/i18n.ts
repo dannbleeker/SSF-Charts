@@ -839,8 +839,8 @@ export const EN = {
   "{n} of 1 chart went in.": "{n} of 1 chart went in.",
   "This chart is too large for a link. Use Export current and share the JSON.":
     "This chart is too large for a link. Use Export current and share the JSON.",
-  "That chart has more lists and objects in it than any chart has, so it was not opened.":
-    "That chart has more lists and objects in it than any chart has, so it was not opened.",
+  "That chart has more parts in it than any chart has, so it was not opened.":
+    "That chart has more parts in it than any chart has, so it was not opened.",
   "Inserted {n} of {total} charts.": "Inserted {n} of {total} charts.",
   "Inserted 1 chart, on its own slide.": "Inserted 1 chart, on its own slide.",
   "Inserted {n} charts, one per slide.": "Inserted {n} charts, one per slide.",

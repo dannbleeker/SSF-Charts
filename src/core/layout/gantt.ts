@@ -256,7 +256,11 @@ function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
     remarks,
     hasOwners: owners.some(Boolean),
     hasRemarks: remarks.some(Boolean),
-    isHeader: data.categories.map((_, c) => starts[c] == null && ends[c] == null && milestones[c] == null),
+    // A task that is planned and not started has only its baseline, and is a task.
+    isHeader: data.categories.map(
+      (_, c) =>
+        starts[c] == null && ends[c] == null && milestones[c] == null && (baseStarts[c] == null || baseEnds[c] == null),
+    ),
   };
 }
 

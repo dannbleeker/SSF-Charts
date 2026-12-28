@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-27, 22 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-28, 21 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -66,7 +66,6 @@ numbers.
     41  the live harness: measurements nobody has finished
     42  a content-security policy for the pages (after launch)
     43  the Office.js address (owner)
-    44  private vulnerability reporting (owner)
     45  sentences the renderer builds in English, outside the catalogue
     48  combos and Same scale
 
@@ -116,9 +115,6 @@ largest family in `test/overlap-budget.test.ts`, with none left in the showcase.
 `appsforoffice.microsoft.com` to `https://officeapis.public.onecdn.static.microsoft/1/office.js` and names the new address for Marketplace
 add-ins. Certification policy 1120.1 (version 1.67) still names the old address, and no end date is given. Recommendation: submit with the
 old address, which the policy names, and move after approval.
-
-**44. Private vulnerability reporting.** The owner turns on GitHub's private vulnerability reporting for the repository, then `SECURITY.md`
-is pointed at it. Today it is off, and `SECURITY.md` says so and sends reporters to a public issue.
 
 ### Product work
 
@@ -386,7 +382,7 @@ time fell.
 
 ### Text over text
 
-`test/overlap-budget.test.ts` holds the current numbers and the families that remain (the newest: ten panels in a 160 x 120 chart at 18pt). Do not quote an old count: each widening of the sweep
+`test/overlap-budget.test.ts` holds the current numbers and the families that remain. Do not quote an old count: each widening of the sweep
 found new shapes, so totals from different sweeps cannot be compared.
 
 - **A clamp moves a label onto something else.** Five defects had that one cause. Shift the whole strip, shrink the label, or test the

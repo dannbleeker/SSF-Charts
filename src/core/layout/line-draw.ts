@@ -457,8 +457,15 @@ export interface LineSeriesDraw {
   n: number;
   /** Where value `v` of category `c` is plotted, or null for a value the axis has no place for (a gap). */
   pointAt: (v: number | null | undefined, c: number) => Pt | null;
-  /** The label of a point, drawn where `decor.segmentLabels` is on. */
-  label: (s: Series, si: number, c: number, v: number, pt: Pt, cellColor: string | null | undefined) => SceneNode;
+  /** The label of a point, drawn where `decor.segmentLabels` is on, or null where there is no room for one. */
+  label: (
+    s: Series,
+    si: number,
+    c: number,
+    v: number,
+    pt: Pt,
+    cellColor: string | null | undefined,
+  ) => SceneNode | null;
   /** Told of every point drawn, for what the layout publishes about the marks. */
   onPoint: (si: number, c: number, pt: Pt) => void;
 }
@@ -552,7 +559,8 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
         strokeWidth: 1,
         name: `marker-${si}-${c}`,
       });
-    if (decor.segmentLabels) nodes.push(d.label(s, si, c, v, pt, cellColor));
+    const label = decor.segmentLabels ? d.label(s, si, c, v, pt, cellColor) : null;
+    if (label) nodes.push(label);
     prev = pt;
   }
 }

@@ -9,12 +9,19 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 133. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 134. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 134, a planned task that has not started.** A Gantt row with a baseline and no dates yet is drawn as a task with its plan; it became a section header and the plan was left out. Test: `test/a-label-without-room-gives-way.test.ts`.
+- **Round 134, a Gantt or a candlestick chart whose rows are empty is said.** It drew an empty grid with no word about it. Test: the same.
+- **Round 134, labels with no room.** A line's number no longer prints over the title of a low chart or panel, the caption of a difference arrow no longer lands on the bars of a crowded chart, a number on a thin bar steps beside its whisker, and the numbers of value lines keep off the axis under an axis break. Test: the same.
+- **Round 134, a loose half-filled Harvey ball** is not taken for a piece of a deleted chart. Test: `test/pieces-left-skips-another-charts-shapes-and-agenda-shapes.test.ts`.
+- **Round 134, a chart with hundreds of thousands of fields** is refused before anything reads them; a prepared file could freeze the pane. Test: `test/many-fields-refused-and-more-marks-of-a-change.test.ts`.
+- **Security problems can be reported privately,** through GitHub's own form; `SECURITY.md` has the link.
+- **Round 134, small things.** A KPI tile knows more arrows and a minus after the number. The note about Undo delete goes with its button.
 - **Round 133, broken axes with several value lines.** The numbers of value lines by the axis break no longer print on top of each other, and three lines there strike no total. Test: `test/value-line-numbers-by-a-cut-keep-apart.test.ts`.
 - **Round 133, a short difference arrow.** Its caption stays over the axis; it could stand in the row of the category names. Test: `test/a-difference-caption-is-no-category-name.test.ts`.
 - **Round 133, a Gantt without its rows is said.** One with no Start and End pair and no Milestone row drew an empty grid, and the pane said nothing. Test: `test/a-table-without-its-rows-and-other-size-notes.test.ts`.

@@ -103,8 +103,8 @@ evidence is stronger than the original guess.**
 ### Every hard workaround maps to an open Microsoft bug
 
 None of the defensive machinery in `src/render/` is compensating for our own
-misuse. Each of these is a PowerPoint-on-the-web defect, reported by others,
-still open:
+misuse. Each of these is a PowerPoint-on-the-web defect, reported by others;
+the last column says where each report stands:
 
 | Behaviour we defend against | Issue | Status |
 |---|---|---|
@@ -310,7 +310,7 @@ that **deletes slides** is precisely the failure this project has spent its
 time eliminating. It would still have to be verified against the slides — which
 is the expensive part it was meant to avoid.
 
-**Yes, for deck-level style.** This is a real gap with no alternative: the
+**Yes, for deck-level style** (built since: `src/core/deck-style.ts`). This was a real gap with no alternative: the
 imported style file and saved templates live in `localStorage`
 (`powerchart-style`, `powerchart-templates`), so they follow the *browser*, not
 the deck. Send a branded deck to a colleague and their charts do not match
@@ -360,8 +360,8 @@ slide-layout engine. The README feature table is the authoritative list.
   OLE vs custom XML parts) remains an open question; likewise the exact
   algorithms behind interactive-speed label placement, and how Excel data links
   could work from a sandboxed PowerPoint add-in.
-- §4b's issue links were read 2026-08-01. All were open then except #2903,
-  which was closed "not planned" on 2024-04-01, without a comment. Re-check before
+- §4b's issue links were read 2026-08-01. All were open then except #5022
+  (below), #1650, marked fixed, and #2903, which was closed "not planned" on 2024-04-01, without a comment. Re-check before
   assuming any of them has been resolved — and if #6363 is, the shape path's
   cost/benefit changes and is worth re-opening.
 

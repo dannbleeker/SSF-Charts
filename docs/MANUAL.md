@@ -429,7 +429,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
 | `Start`, `End`, `Milestone`, `After`, `Today`, `Holiday`, `Bracket <label>` | Gantt — see below |
-| `% Complete`, `Baseline start`, `Baseline end` | Gantt progress fill and plan-vs-actual ghost bars |
+| `% Complete`, `Baseline start`, `Baseline end` | Gantt progress fill and plan-vs-actual ghost bars; a task with only a baseline is planned and not started |
 | `Column <label>` | Gantt: a numeric table column beside the task labels (cost, FTE, days) |
 
 ### Gantt
@@ -837,7 +837,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   dots over each box (raw-sample mode).
 - **Gap width & overlap** (`gapWidth`, `overlap`): Excel's two column-spacing
   controls. Gap width (0–500%) sets how wide the columns are — 0 makes them
-  touch for a histogram look; overlap (−100…100) sets how much clustered bars
+  touch for a histogram look, and a waterfall and a Mekko keep their own; overlap (−100…100) sets how much clustered bars
   within a category overlap or gap.
 - **Same scale** (deck-wide or selection) re-renders charts on a common axis: stacked, clustered, line, area,
   waterfall and box plot charts. Combo, Pareto, bump, radar, violin and candlestick charts, and tables of sparklines, take no part, and the
@@ -1084,7 +1084,7 @@ drops point labels on charts as roomy as 480x300, which is the worse trade.
 
 **Chrome yields to the title.** On a chart too small to carry a title, an axis
 and a legend at the font you have chosen, the axis strip, the legend or the
-colour key is dropped and the title stays: it is the one label that says what
+colour key is dropped, and so is a line's number that would stand on the title; the title stays: it is the one label that says what
 the reader is looking at. A 300x60 banner at 24pt therefore shows its title and
 its bars, and no category names — give it more height, or a smaller font, and
 they come back.
@@ -1120,8 +1120,8 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 - **Process flow** — chevron step bar with a highlighted step. It holds at most 12 steps (past that
   the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out,
   or have their names cut short.
-- **KPI tile** — big number (a long one is drawn smaller, down to 5 pt, and never cut) + delta arrow + caption; the arrow takes
-  semantic colours from the delta's sign (`+`, a minus or a dash before the number, with or without a currency, a number in brackets, or an arrow; a dash with no number after it is no change), and **↓ good** flips them for
+- **KPI tile** — big number (a long one is drawn smaller, down to 5 pt, and never cut; one too long even for that is left out) + delta arrow + caption; the arrow takes
+  semantic colours from the delta's sign (`+`, a minus before or after the number, a dash before the number, with or without a currency, a number in brackets, or an arrow; a dash with no number after it is no change), and **↓ good** flips them for
   metrics where falling is better (costs, churn).
 - **Table from datasheet** — rule-based table (lines top/header/bottom only,
   never side borders, a gap every 5 rows, optional bold **Total row**).

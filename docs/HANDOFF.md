@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 132 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807, #808, #809, #810 and #811; this page came on #731). Round 133, a bug hunt and security review, comes on `claude/hunt-133`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 133 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807, #808, #809, #810, #811 and #812; this page came on #731). Round 134, a bug hunt and security review, comes on `claude/hunt-134`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -93,7 +93,8 @@ Rounds 53 to 132 and the refactor are on `main` (pull requests #729, #730, #733,
 - **Round 130:** 10 bugs and 13 nits, merged in #809. The most visible: with an error bar or a target, a bar's number could disappear in the axis break.
 - **Round 131:** 8 bugs, 2 small security items and 12 nits, merged in #810. The most serious: an Update that waited for another action wrote to whatever chart the pane then held.
 - **Round 132:** 9 bugs, 1 small security item and 12 nits, merged in #811. The most serious: Explode and Same scale that waited for another action changed the charts selected afterwards, and two quick saves of a deck style could lose it.
-- **Round 133:** 4 bugs, no security item and 16 nits, on `claude/hunt-133`. The most serious: Update of a deleted chart could tell the person to delete the shapes of an ungrouped KPI tile or table.
+- **Round 133:** 4 bugs, no security item and 16 nits, merged in #812. The most serious: Update of a deleted chart could tell the person to delete the shapes of an ungrouped KPI tile or table.
+- **Round 134:** 6 bugs, 1 small security item and 7 nits, on `claude/hunt-134`. The most serious: a Gantt task that is planned and not started lost its plan.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

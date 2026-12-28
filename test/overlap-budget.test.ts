@@ -148,6 +148,7 @@ const OPTIONS: Record<string, Record<string, unknown>> = {
   overlap: { overlap: 0.5 },
   footnote: { footnote: "Source: an internal model, restated for the 2024 perimeter" },
   pareto: { pareto: true },
+  "multiples 1 column": { multiples: { columns: 1 } },
   "multiples 2 columns": { multiples: { columns: 2 } },
   "multiples 3 columns": { multiples: { columns: 3 } },
   otherBucket: { otherBucket: { max: 3 } },
@@ -408,9 +409,6 @@ const BUDGET: Record<string, number> = {
   "title / category#": 3,
   "total# / title": 2,
   "legend# / footnote": 2,
-  // Ten horizontal area panels in 160 x 120 at 18pt: a panel is 19pt high, and its axis numbers reach 1pt into the name of the
-  // panel under it. They came with the round, labelled ends the panels share.
-  "p#-value-axis / p#-title": 9,
 };
 
 /**

@@ -47,11 +47,14 @@ export function noMarksReason(cfg: ChartConfig): NoMarksReason | null {
   return lacks("X", "Y") ? "needs-xy-rows" : null;
 }
 
-/**
- * Whether a chart draws no mark: `drawsNoMarks`, and a candlestick chart or a gantt without its rows, which keeps the names of its
- * periods or tasks.
- */
+/** The marks of the kinds that keep the names of their periods or tasks where they draw none. */
+const OWN_MARKS: Partial<Record<ChartKind, RegExp>> = {
+  candlestick: /^(?:wick|body)-\d/,
+  gantt: /^(?:bar|milestone|gantt-baseline)-\d/,
+};
+
+/** Whether a chart draws no mark, by what is in its scene: rows of the right names with nothing in them draw none either. */
 export function drawsNothing(scene: Scene, cfg: ChartConfig): boolean {
-  const why = noMarksReason(cfg);
-  return drawsNoMarks(scene) || why === "needs-price-rows" || why === "needs-task-rows";
+  const own = OWN_MARKS[cfg.kind];
+  return drawsNoMarks(scene) || (!!own && !scene.nodes.some((n) => own.test(n.name ?? "")));
 }

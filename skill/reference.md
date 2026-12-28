@@ -179,7 +179,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   scale?: { min?: number, max?: number },   // pin the value axis
   axisBreak?: { from: number, to: number }, // compress an out-of-scale range; ignored when horizontal is true
   logScale?: boolean,                       // clustered, line, and combo with columns "clustered"; positive data; ignored when horizontal is true
-  gapWidth?: number,                        // column family: Excel gap width 0–500 (% of column width; default 50)
+  gapWidth?: number,                        // stacked, clustered, 100% and combo: Excel gap width 0–500 (% of column width; default 50)
   overlap?: number,                         // clustered: Excel bar overlap −100…100 (default 0 = edge to edge)
   valueAxisTitle?: string,                  // units label, e.g. "€m"
   segmentOrder?: "sheet"|"reverse"|"ascending"|"descending",
@@ -211,7 +211,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 | `Trend` | any value present → OLS trend line, labelled with its R² and p-value |
 | `Start`, `End`, `Milestone` | Gantt bars & milestone markers (numbers or day values) |
 | `% Complete` | Gantt: darker progress fill inside the bar (0-100, or 0-1 when no value in the row exceeds 1 — one unit per row) |
-| `Baseline start`, `Baseline end` | Gantt: thin ghost bars showing the original plan vs actual |
+| `Baseline start`, `Baseline end` | Gantt: thin ghost bars showing the original plan vs actual; a row with only these is a task that has not started |
 | `After` (or `Dep`, `Dependency`) | Gantt dependency: 1-based predecessor index → elbow arrow |
 | `Today` | Gantt today line at the (single) value |
 | `Holiday` | Gantt: shade these dates |
@@ -478,7 +478,7 @@ close, green when the period rose and red when it fell. With neither a `High` wi
 a `Low` nor an `Open` with a `Close` nothing is drawn, and the script says so.
 
 **Gap width & overlap** (`gapWidth`, `overlap`): mirror Excel's two spacing
-controls for the column family. `gapWidth` (0–500, default 50) is the gap
+controls for stacked, clustered, 100% and combo charts (a waterfall and a Mekko keep their own). `gapWidth` (0–500, default 50) is the gap
 between columns as a percentage of column width — 0 makes them touch
 (histogram look), higher makes them thinner. `overlap` (−100…100, default 0)
 sets how much clustered bars within a category overlap: positive overlaps

@@ -175,9 +175,13 @@ function openTemplate(cfg: ChartConfig): void {
  */
 let offered: { name: string; cfg: ChartConfig } | null = null;
 
+const UNDO_OFFER = "Deleted template “{name}”. Undo delete brings it back until your next action.";
+
 function endUndoOffer(): void {
   if (!offered) return;
   offered = null;
+  // The note names a button that goes with the offer.
+  dropNote(UNDO_OFFER);
   keepFocusWhile(
     $("template-undo-row"),
     () => {
@@ -302,7 +306,7 @@ export function wireTemplates(): void {
     )
       return;
     renderTemplateList();
-    note("Deleted template “{name}”. Undo delete brings it back until your next action.", "none", { name });
+    note(UNDO_OFFER, "none", { name });
     offerUndo(name, gone);
   });
 

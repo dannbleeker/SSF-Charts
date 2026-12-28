@@ -4711,7 +4711,7 @@ if (isMain(import.meta.url, process.argv[1])) {
   if (flags["--archive"] !== undefined) {
     const file = flags["--archive"];
     if (!existsSync(file)) {
-      console.error("usage: node scripts/round.mjs --archive <ssf-charts-round.json>");
+      console.error(`could not read ${file}: there is no such file`);
       process.exit(2);
     }
     console.log(`archived as rounds/${archive(file, "rounds", readFileSync, writeFileSync, everyRoundEverFiled)}`);

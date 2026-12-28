@@ -34,16 +34,21 @@ export function tooDeep(value: unknown, levels = MAX_CONFIG_LEVELS): boolean {
   return (Array.isArray(value) ? value : Object.values(value)).some((v: unknown) => tooDeep(v, levels - 1));
 }
 
-/** The most lists and objects a config may hold: a chart at every limit has some thousands, and parsing millions of them costs seconds. */
+/** The most lists, objects and named fields a config may hold: a chart at every limit has some thousands, and going over millions of them costs seconds. */
 export const MAX_CONFIG_PARTS = 500_000;
 
-/** Does the config hold more lists and objects than any chart does? No reader opens one (`configTagValue`). */
+/**
+ * Does the config hold more lists, objects and named fields than any chart does? No reader opens one (`configTagValue`). Asked before
+ * `tooDeep`, which goes over every one of them.
+ */
 export function tooManyParts(cfg: unknown): boolean {
   const open: unknown[] = [cfg];
   for (let n = 0; open.length;) {
     const part = open.pop();
     if (typeof part !== "object" || part === null) continue;
-    if (++n > MAX_CONFIG_PARTS) return true;
+    const fields = Array.isArray(part) ? 0 : Object.keys(part).length;
+    n += 1 + fields;
+    if (n > MAX_CONFIG_PARTS) return true;
     for (const v of Array.isArray(part) ? part : Object.values(part))
       if (typeof v === "object" && v !== null) open.push(v);
   }

@@ -7,6 +7,7 @@ import { inkOnCanvas, lerpColor } from "../color";
 import { clipToWidth } from "../elements";
 import {
   MIN_LABEL_FS,
+  aboveMarkFontSize,
   baselineNode,
   categorySlots,
   chromeNodes,
@@ -18,6 +19,9 @@ import {
   fitPlot,
   labelBesidePoint,
   markInFrame,
+  titleFontSize,
+  titleInkBottom,
+  widestLine,
   pointLabelText,
   logFloor,
   titleHeight,
@@ -106,15 +110,24 @@ function lineScaleOf(
   return (f) => valueScale(f, lo, dataMax, cfg.scale, undefined, logOn, undefined, tickStepFloor(cfg.numberFormat));
 }
 
-/** The label of an upright line point: above its mark, never above the canvas. */
+/**
+ * The label of an upright line point: above its mark, never above the canvas. One that would stand on the chart's title takes the
+ * size the room under the title leaves it, and is not drawn where that is none.
+ */
 function uprightPointLabel(
+  cfg: ChartConfig,
   style: ChartStyle,
   decor: Decorations,
   p: { fmt: NumberFormat; categories: string[] },
   marks?: Map<string, number>,
 ): LineSeriesDraw["label"] {
-  const fs = style.fontSize;
+  const titleInk = titleInkBottom(cfg, style);
+  const titleW = cfg.title ? widestLine(String(cfg.title), titleFontSize(cfg, style), true) : 0;
   return (s, si, c, v, pt, cellColor) => {
+    const text = pointLabelText(decor, v, printedSeriesName(s), p.categories[c], p.fmt);
+    const underTitle = !!cfg.title && pt.x - textWidth(text, style.fontSize, !!cellColor) / 2 < titleW;
+    const fs = underTitle ? aboveMarkFontSize(style.fontSize, pt.y, titleInk, 1.5) : style.fontSize;
+    if (!fs) return null;
     marks?.set(`label-${si}-${c}`, pt.y);
     return {
       kind: "text",
@@ -124,7 +137,7 @@ function uprightPointLabel(
       y: Math.max(0, pt.y - fs * 1.65),
       w: 60,
       h: fs * 1.4,
-      text: pointLabelText(decor, v, printedSeriesName(s), p.categories[c], p.fmt),
+      text,
       fontSize: fs,
       bold: !!cellColor,
       color: cellColor ?? style.text,
@@ -240,7 +253,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
         const pv = plottable(v);
         return pv == null ? null : { x: slots.centers[c], y: scale.toY(pv) };
       },
-      label: uprightPointLabel(style, decor, { fmt, categories: data.categories }, pointMarks),
+      label: uprightPointLabel(cfg, style, decor, { fmt, categories: data.categories }, pointMarks),
       onPoint: (si, c, pt) => {
         columnTop[c] = Math.min(columnTop[c], pt.y);
         // The LAST DRAWN point, which is the last category only when the line reaches it: a line that stopped early
