@@ -176,11 +176,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       // Apart from the counters above, and not in their else-if chain: a chart can be unlisted AND have left a picture behind.
       const rest = insertRestOf(left);
       if (Object.keys(rest).length) (out.left ??= []).push(rest);
-      if (wentElsewhere) out.unfoundSlide = (out.unfoundSlide ?? 0) + 1;
-      else if (!slideId) {
-        if (added.mayHaveAdded) out.unfoundSlide = (out.unfoundSlide ?? 0) + 1;
-        else out.crowded++;
-      }
+      if (wentElsewhere || (!slideId && added.mayHaveAdded)) out.unfoundSlide = (out.unfoundSlide ?? 0) + 1;
+      else if (!slideId) out.crowded++;
       // A warn WITH a png is the rescue succeeding, not failing. A picture the host refused was drawn as shapes: fallen back, not rescued.
       if (takePictureRefused() || (pic.warn && !pic.png)) out.degraded++;
       else if (pic.warn) out.rescued++;

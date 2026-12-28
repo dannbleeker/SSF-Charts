@@ -250,6 +250,20 @@ export function cagrArrowNodes(...of: Parameters<typeof cagrGeometry>): SceneNod
   return nodes;
 }
 
+/** What a difference arrow from `from` to `to` says. */
+function differenceText(cfg: ChartConfig, a: LayoutAnchors, from: number, to: number, percent: boolean): string {
+  // Resolved against the two ends it measures, not handed the raw `numberFormat`: `formatNumber`'s auto ladder stops at two
+  // decimals under 1, so an arrow between columns labelled 0.0040 and 0.0060 would caption itself "+0.01".
+  const fmt = finerFormat([from, to], to - from, cfg.numberFormat);
+  // Ranks are named and not subtracted: from 1st to 3rd is a fall, whichever sign the step has.
+  if (a.ranks) return `${formatNumber(from, fmt)} → ${formatNumber(to, fmt)}`;
+  // A PERCENTAGE NEEDS A POSITIVE BASE: `to / from - 1` inverts its sign when `from` is negative (-100 -> -200, a loss
+  // doubled, would read "+100%" under an arrow pointing down), and growth from a negative base is no meaningful ratio (`cagr()`
+  // returns null there too). So it falls back to the ABSOLUTE difference, true on every base.
+  if (percent && from > 0) return formatPercent(to / from - 1, 0, true, cfg.numberFormat?.locale);
+  return formatNumber(to - from, { ...fmt, forceSign: true });
+}
+
 /** The difference arrow: a dashed level line and a vertical arrow between two ends. */
 function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
   const nodes: SceneNode[] = [];
@@ -348,19 +362,7 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
           name: "diff-head",
         });
     }
-    const usePct = decor.difference.percent ?? true;
-    // Resolved against the two ends it measures, not handed the raw `numberFormat`: `formatNumber`'s auto ladder stops at two
-    // decimals under 1, so an arrow between columns labelled 0.0040 and 0.0060 would caption itself "+0.01".
-    const diffFmt = finerFormat([vFrom, vTo], vTo - vFrom, cfg.numberFormat);
-    // A PERCENTAGE NEEDS A POSITIVE BASE: `vTo / vFrom - 1` inverts its sign when `vFrom` is negative (-100 -> -200, a loss
-    // doubled, would read "+100%" under an arrow pointing down), and growth from a negative base is no meaningful ratio (`cagr()`
-    // returns null there too). So it falls back to the ABSOLUTE difference, true on every base.
-    // Ranks are named and not subtracted: from 1st to 3rd is a fall, whichever sign the step has.
-    const label = a.ranks
-      ? `${formatNumber(vFrom, diffFmt)} → ${formatNumber(vTo, diffFmt)}`
-      : usePct && vFrom > 0
-        ? formatPercent(vTo / vFrom - 1, 0, true, cfg.numberFormat?.locale)
-        : formatNumber(vTo - vFrom, { ...diffFmt, forceSign: true });
+    const label = differenceText(cfg, a, vFrom, vTo, decor.difference.percent ?? true);
     // The label reads to the RIGHT of the arrow, in a margin only the cartesian frame reserves; a line chart's last category sits
     // against the plot edge, so the caption flips to the arrow's other side where the right has no room.
     const labelW = textWidth(label, fs, true) * BOLD_INK + 2;

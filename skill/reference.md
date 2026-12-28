@@ -81,6 +81,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // scatter, pie ...) draw none, and say nothing
     connectors?: boolean,             // lines joining stacked-segment boundaries between columns
     callouts?: [{ text, category, series?, dx?, dy? }],  // speech-bubble comments on a value
+                                      // butterfly, scatter, bubble, gantt, pie, doughnut, radar, heatmap,
+                                      // tilemap, cascade, funnel and waffle draw none, and say nothing
                                       // `series` (cagr / difference / callouts / variance) indexes
                                       // data.series as written, Error / Target rows counted. A blank
                                       // end draws no arrow, and the mean skips blank categories.
@@ -413,7 +415,7 @@ series is a stacked area instead of columns — trend-of-mix plus a KPI line
 
 **Missing-data bridge** (`decorations.bridgeGaps`): line charts connect
 straight across null categories instead of breaking into separate segments
-(applies to straight and stepped lines and bump charts, not `smooth`).
+(applies to straight and stepped lines and bump charts, not `smooth`, slope charts or sparklines).
 
 **Floating segments**: give a stacked-column series `color: "transparent"` and
 it occupies the stack without drawing — the segments above it "float" clear of
@@ -460,6 +462,7 @@ are drawn without it: no line, and the categories in the order given.
 (1 = best) drawn on an inverted integer axis (rank 1 at the top; a ranking that
 starts lower, such as 0-based, puts its lowest rank there) with thick lines,
 round markers and a "Name" label at each end the line reaches — rank-over-time.
+`difference` names the two ranks ("1 → 3"); `cagr` says n/a.
 
 **Horizontal profile chart** (`kind: "line" | "area"` + `horizontal: true`):
 rotates the line/area 90° — categories run down the left axis and values
