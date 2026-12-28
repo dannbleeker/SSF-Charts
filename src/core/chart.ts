@@ -29,11 +29,13 @@ import { layoutButterfly } from "./layout/butterfly";
 import { layoutScatter, spreadCap } from "./layout/scatter";
 import { layoutGantt } from "./layout/gantt";
 import { layoutPie } from "./layout/pie";
+import { noMarksReason } from "./named-rows";
 import { boxplotExtent, layoutBoxplot } from "./layout/boxplot";
 import { layoutRadar } from "./layout/radar";
 import { layoutHeatmap } from "./layout/heatmap";
 import {
   asList,
+  categoryNoun,
   countNamed,
   drawnCategoryIndices,
   drawnSeries,
@@ -1271,9 +1273,8 @@ const KIND_LABEL: Record<ChartKind, string> = {
 /**
  * A one-line text alternative for the chart — the accessible description a
  * screen reader reads after the title. Names the kind, the series and the
- * categories (scatter/bubble rows and points read as series/categories, which
- * is what the data model calls them). Deliberately concise; it is a summary,
- * not a data table.
+ * categories; a scatter or bubble chart's are its points and a gantt's its tasks, and the
+ * rows those are read from are no series. Deliberately concise; it is a summary, not a data table.
  */
 export function describeChart(
   cfg: ChartConfig,
@@ -1293,11 +1294,12 @@ export function describeChart(
   const list = (xs: string[], n = 4) =>
     xs.length <= n ? xs.join(", ") : `${xs.slice(0, n).join(", ")} and ${xs.length - n} more`;
   const bits: string[] = [`${label}${cfg.horizontal ? " (horizontal)" : ""}`];
+  const [one, many] = categoryNoun(cfg.kind);
+  if (one === "point" && !noMarksReason(cfg)) series = [];
   if (series.length && rowsAreObservations(cfg))
     bits.push(`${series.length} observation${series.length === 1 ? "" : "s"}`);
   else if (series.length) bits.push(countNamed(series.length, "data series", seriesNames, list));
-  if (allCats.length)
-    bits.push(countNamed(allCats.length, allCats.length === 1 ? "category" : "categories", cats, list));
+  if (allCats.length) bits.push(countNamed(allCats.length, allCats.length === 1 ? one : many, cats, list));
   return bits.join(". ") + ".";
 }
 

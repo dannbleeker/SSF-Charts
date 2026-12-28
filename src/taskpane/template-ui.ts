@@ -1,3 +1,4 @@
+import { capText } from "../core/authored-text";
 import { isRecord } from "../core/config-parts";
 import { isImeKey } from "./ime-key";
 import { DEFAULT_SIZE } from "../core/chart";
@@ -91,7 +92,8 @@ function askTemplateName(suggested: string): Promise<string | null> {
     return Promise.resolve(null);
   }
   const NO_NAME = "A template needs a name.";
-  input.value = suggested;
+  // `maxlength` holds what is typed, not what is written into the box.
+  input.value = capText(suggested, input.maxLength);
   row.hidden = false;
   input.focus();
   input.select();

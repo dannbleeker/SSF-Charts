@@ -474,7 +474,8 @@ SVG/pptx, outline-only in the live add-in.
 
 **Candlestick** (`kind: "candlestick"`): OHLC financial bars from rows named
 `Open` / `High` / `Low` / `Close`; a high–low wick carries a body from open to
-close, green when the period rose and red when it fell.
+close, green when the period rose and red when it fell. With neither a `High` with
+a `Low` nor an `Open` with a `Close` nothing is drawn, and the script says so.
 
 **Gap width & overlap** (`gapWidth`, `overlap`): mirror Excel's two spacing
 controls for the column family. `gapWidth` (0–500, default 50) is the gap

@@ -9,7 +9,7 @@ import type { ChartConfig, ChartData } from "../src/core/types";
 import { cellText } from "../src/excel/cell-text";
 import { configTagValue } from "../src/render/chart-tags";
 import { rescaleCharts } from "../src/taskpane/same-scale";
-import { chartClipNote, clipChartData } from "../src/taskpane/sheet-budget";
+import { chartClipNotes, clipChartData } from "../src/taskpane/sheet-budget";
 import { valueExtent } from "../src/core/chart";
 import type { EditTarget } from "../src/render/powerpoint";
 
@@ -101,7 +101,7 @@ describe("what a config holds and a chart does not draw", () => {
   const data = { categories: ["A", "B"], series: [{ name: "S", values: [1, 2, 3] }] } as unknown as ChartData;
   it("values past the last category are named", () => {
     expect(valuesPastCategories(data)).toEqual([{ name: "S", given: 3 }]);
-    expect(chartClipNote(clipChartData(data))?.[0]).toMatch(/past the last category/);
+    expect(chartClipNotes(clipChartData(data))[0][0]).toMatch(/past the last category/);
   });
   it("blanks there are nothing lost", () => {
     const blank = { categories: ["A"], series: [{ name: "S", values: [1, null, null] }] } as unknown as ChartData;

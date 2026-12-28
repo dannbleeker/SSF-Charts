@@ -173,26 +173,32 @@ export function clipChartData(data: ChartData): ChartData {
 }
 
 /**
- * The note for a config the pane opens with something to say, or null: it was cut to the engine's limits (the rest
- * is gone, and the note says so), a series had more values than there are categories, or the grid shows only a window of it (nothing is gone, and the note says that).
+ * What there is to say of the size of a config the pane opens: it was cut to the engine's limits (the rest is gone, and the note says
+ * so) or the grid shows only a window of it (nothing is gone, and the note says that), and series had more values than there are
+ * categories. Any two of them can hold of one chart, so each is a note of its own.
  */
-export function chartClipNote(data: ChartData): SheetNote | null {
+export function chartClipNotes(data: ChartData): SheetNote[] {
   const e = dataExtent(data);
-  if (!e) return null;
+  if (!e) return [];
+  const notes: SheetNote[] = [];
   const cut = e.kept.series < e.was.series || e.kept.categories < e.was.categories;
   const w = windowOf(e.kept.series + 1 + e.extra, e.kept.categories + 1);
-  if (cut) return w ? clipWindowNote(e.was, e.kept, w) : clipNote(e.was, e.kept);
-  const [long] = valuesPastCategories(data);
+  if (cut) notes.push(w ? clipWindowNote(e.was, e.kept, w) : clipNote(e.was, e.kept));
+  else if (w) notes.push(windowNote(w));
+  const [long, ...more] = valuesPastCategories(data);
   if (long)
-    return [
-      "{name} had {values} for {categories}: those past the last category belong to none and were left out.",
+    notes.push([
+      more.length
+        ? "{name} had {values} for {categories}, and {more} more series had too many as well: those past the last category belong to none and were left out."
+        : "{name} had {values} for {categories}: those past the last category belong to none and were left out.",
       {
         name: `"${clipDeckText(long.name, 40)}"`,
         values: tn(long.given, "1 value", "{n} values", { n: long.given }),
         categories: countedCategories(e.was.categories),
+        ...(more.length ? { more: more.length } : {}),
       },
-    ];
-  return w && windowNote(w);
+    ]);
+  return notes;
 }
 
 /**

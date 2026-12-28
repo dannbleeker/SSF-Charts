@@ -265,6 +265,8 @@ export const EN = {
   "Its palette of {n} colours was cut to the first {max}.": "Its palette of {n} colours was cut to the first {max}.",
   "Style imported without {keys}, which could not be used — applied to every chart from this pane.":
     "Style imported without {keys}, which could not be used — applied to every chart from this pane.",
+  "{name} had {values} for {categories}, and {more} more series had too many as well: those past the last category belong to none and were left out.":
+    "{name} had {values} for {categories}, and {more} more series had too many as well: those past the last category belong to none and were left out.",
   "1 value": "1 value",
   "{n} values": "{n} values",
   "{name} had {values} for {categories}: those past the last category belong to none and were left out.":
@@ -820,6 +822,25 @@ export const EN = {
     "Explode did not finish: the picture is no longer on the slide, and PowerPoint would not say what the slide holds. Press Undo (Ctrl+Z) to bring the picture back if the slide looks wrong, then check it.",
   "Nothing was changed.": "Nothing was changed.",
   "{n} of {total} charts went in.": "{n} of {total} charts went in.",
+  "Nothing was drawn — a Gantt chart needs rows named Start and End, or Milestone.":
+    "Nothing was drawn — a Gantt chart needs rows named Start and End, or Milestone.",
+  "Nothing to update — a Gantt chart needs rows named Start and End, or Milestone. The chart on the slide is unchanged.":
+    "Nothing to update — a Gantt chart needs rows named Start and End, or Milestone. The chart on the slide is unchanged.",
+  "Nothing to explode — a Gantt chart needs rows named Start and End, or Milestone.":
+    "Nothing to explode — a Gantt chart needs rows named Start and End, or Milestone.",
+  "1 is a Gantt chart without rows named Start and End, or Milestone":
+    "1 is a Gantt chart without rows named Start and End, or Milestone",
+  "{n} are Gantt charts without rows named Start and End, or Milestone":
+    "{n} are Gantt charts without rows named Start and End, or Milestone",
+  "Nothing was drawn for 1 chart — a Gantt chart needs rows named Start and End, or Milestone.":
+    "Nothing was drawn for 1 chart — a Gantt chart needs rows named Start and End, or Milestone.",
+  "Nothing was drawn for {n} charts — a Gantt chart needs rows named Start and End, or Milestone.":
+    "Nothing was drawn for {n} charts — a Gantt chart needs rows named Start and End, or Milestone.",
+  "{n} of 1 chart went in.": "{n} of 1 chart went in.",
+  "This chart is too large for a link. Use Export current and share the JSON.":
+    "This chart is too large for a link. Use Export current and share the JSON.",
+  "That chart has more lists and objects in it than any chart has, so it was not opened.":
+    "That chart has more lists and objects in it than any chart has, so it was not opened.",
   "Inserted {n} of {total} charts.": "Inserted {n} of {total} charts.",
   "Inserted 1 chart, on its own slide.": "Inserted 1 chart, on its own slide.",
   "Inserted {n} charts, one per slide.": "Inserted {n} charts, one per slide.",

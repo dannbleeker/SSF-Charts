@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { contrastInk, extraLinesHeight, lineCount, type SceneNode } from "../scene";
+import { contrastInk, ellipsize, extraLinesHeight, lineCount, type SceneNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { lerpColor } from "../color";
 import { MIN_LABEL_FS, fitPlot, footnoteH, titleHeight, titleNode, widestLine } from "./frame";
@@ -87,6 +87,16 @@ function fitFs(text: string, drawnFs: number, room: number, bold: boolean): numb
   return room > 0 && fits(f) ? f : 0;
 }
 
+/** The narrowest box a name is cut to rather than left out, in font sizes: some seven letters and the ellipsis. */
+const CUT_ROOM = 5;
+
+/** A name as it is written in a box `room` wide, and its size: whole where `fitFs` finds one, else cut with an ellipsis where that leaves something to read, else none (0). */
+function fitName(text: string, drawnFs: number, room: number): { text: string; size: number } {
+  const size = fitFs(text, drawnFs, room, true);
+  if (size > 0 || !(room >= drawnFs * CUT_ROOM)) return { text, size };
+  return { text: ellipsize(text, drawnFs, true, room), size: drawnFs };
+}
+
 /**
  * The name and value printed inside a tile `r`, `roomH` tall below any header: the name at the top in bold, the value
  * on the line under it.
@@ -94,7 +104,7 @@ function fitFs(text: string, drawnFs: number, room: number, bold: boolean): numb
  * WHICH TILES CARRY A NAME is decided by its REGULAR width at `fs * 0.85` within `r.w - 4`, and room for two lines.
  * The name is then drawn BOLD in a box `r.w - 6` wide, which is wider ink than the gate measured, and tiles are packed
  * edge to edge (neither renderer clips a text box), so the name is fitted bold to its box with `fitFs`: shrunk while
- * it overruns, dropped below `MIN_LABEL_FS`. The gate stays as the rule for which tiles are named, because measuring
+ * it overruns, and below `MIN_LABEL_FS` cut with an ellipsis or, in a tile too narrow for that, dropped (`fitName`). The gate stays as the rule for which tiles are named, because measuring
  * it bold would drop names that fit at a smaller size, and loosening it would name tiles correctly left bare.
  *
  * THE VALUE UNDER IT is fitted ON ITS OWN, regular as drawn, shrunk to `MIN_LABEL_FS` and dropped below that with the
@@ -115,8 +125,9 @@ function tileText(
   // A name with a line break (Alt+Enter in a datasheet cell) is taller than one line: the room gate, the label box and
   // the value line under it all take the lines past the first. A one-line name adds exactly 0.
   const lines = lineCount(text);
-  if (r.w - 4 < widestLine(text, fs * 0.85, false) || roomH < fs * 2.2 + extraLinesHeight(lines, fs * 0.85)) return [];
-  const labelFs = fitFs(text, fs * 0.85, r.w - 6, true);
+  const wide = r.w - 6 >= fs * 0.85 * CUT_ROOM || r.w - 4 >= widestLine(text, fs * 0.85, false);
+  if (!wide || roomH < fs * 2.2 + extraLinesHeight(lines, fs * 0.85)) return [];
+  const { text: shown, size: labelFs } = fitName(text, fs * 0.85, r.w - 6);
   if (labelFs === 0) return [];
   const extra = extraLinesHeight(lines, labelFs);
   const out: SceneNode[] = [
@@ -126,7 +137,7 @@ function tileText(
       y: top + 2,
       w: r.w - 6,
       h: fs * 1.3 + extra,
-      text,
+      text: shown,
       fontSize: labelFs,
       bold: true,
       color: ink,
@@ -249,11 +260,11 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // THE HEADER IS DRAWN ONLY IF THE CELL CAN HOLD IT. A group is squarified by its share, so a small one is a
       // hairline strip, and a header (a box `headerH` tall at the cell's top) placed regardless would stand under the
       // canvas or run over the next group's header. Hairline cells draw no header and tile the whole cell instead.
-      // AND ONLY IF ITS NAME FITS THE CELL'S WIDTH (`fitFs`); a group whose name does not fit even at the floor is
+      // AND ONLY IF ITS NAME FITS THE CELL'S WIDTH, whole or cut (`fitName`); a group too narrow for either is
       // tiled whole, the same way.
       const room = gr.w - 6;
-      const headerFs = gr.h >= headerH + 2 && g.name.trim() ? fitFs(g.name, fs * 0.9, room, true) : 0;
-      const headed = headerFs > 0;
+      const header = fitName(g.name, fs * 0.9, room);
+      const headed = gr.h >= headerH + 2 && !!g.name.trim() && header.size > 0;
       if (headed)
         nodes.push({
           kind: "text",
@@ -261,8 +272,8 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
           y: gr.y + 1,
           w: room,
           h: headerH,
-          text: g.name,
-          fontSize: headerFs,
+          text: header.text,
+          fontSize: header.size,
           bold: true,
           color: style.text,
           align: "left",

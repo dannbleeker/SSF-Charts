@@ -10,13 +10,13 @@ import { cancelAutoUpdate } from "./auto-update";
 import { gallery, setLiveDisplay } from "./dom";
 import { isImeKey } from "./ime-key";
 import { recordChartSwap, resetHistory, type HeldChart } from "./history";
-import { localizeTree } from "./i18n";
+import { localizeTree, t } from "./i18n";
 import { forgetParkedNudges, heldNudges, restoreHeldNudges } from "./index-shift";
 import { renderOptions } from "./options-panel";
 import { currentConfig, newChartPicturePref, state, stateFromConfig } from "./pane-state";
 import { cancelPendingRender, drawPreview, renderActionState, renderPreview } from "./preview";
 import { dropChartLoadedNote, note } from "./status";
-import { chartClipNote } from "./sheet-budget";
+import { chartClipNotes } from "./sheet-budget";
 import { matchesTypeSearch } from "./type-search";
 import { onRestoreChart, setSheet } from "./sheet-history";
 
@@ -50,7 +50,7 @@ export function applyConfig(
 ): boolean {
   const from = history === "swap" ? holdChart() : null;
   const cfg = withSafeStyle(config, editTarget !== null);
-  const clipped = chartClipNote(cfg.data);
+  const clipped = chartClipNotes(cfg.data);
   Object.assign(state, stateFromConfig(cfg), { editTarget });
   // Another chart: no cell of the last one is waiting for its point (an undo of a swap puts them back below).
   forgetParkedNudges();
@@ -88,8 +88,9 @@ export function applyConfig(
     drawPreview();
   } else renderPreview();
   renderActionState();
-  if (clipped) note(clipped[0], "none", clipped[1]);
-  return clipped !== null;
+  if (clipped.length === 1) note(clipped[0][0], "none", clipped[0][1]);
+  if (clipped.length > 1) note(clipped.map(([key, params]) => t(key, params)).join(" "));
+  return clipped.length > 0;
 }
 
 /** The chart the pane holds right now, as a copy; null if the pane cannot describe it (the swap is then a fresh timeline). */

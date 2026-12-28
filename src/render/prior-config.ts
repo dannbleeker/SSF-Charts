@@ -7,7 +7,8 @@ import type { EditTarget } from "./render-types";
  * the slide re-read from the collection) the config tag comes back as a proxy nobody loaded. The note then said
  * "the old chart's other shapes could not be counted" over a picture chart, which has none: the config WAS read, a
  * moment before, by the scan that made the target. Kept here so the count can use it. A bounded map keyed by slide
- * and shape id; a chart redrawn gets new shape ids, so a stale entry is never looked up under the old chart's id.
+ * and shape id. A redraw gives a chart new ids; an update in place keeps them, so the config kept can be the one before it: good
+ * enough for a count in a note, and used for nothing else.
  */
 const MAX_KEPT = 64;
 const kept = new Map<string, string>();

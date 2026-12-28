@@ -25,7 +25,7 @@ function boxOf(n: SceneNode): Box | undefined {
 /**
  * The last word on a broken axis. The layout keeps its numbers off the lines of the cut, and then a whisker, a target or a
  * neighbour moves some of them, none of which knows of the cut. A number that ended on one of its lines, or on a value line by it, goes to the nearest
- * free place over the cut, under it, or in the middle of it; one written on its bar stays on that bar, and so out of the
+ * free place over the cut or a value line, under one of them, or in the middle of the cut; one written on its bar stays on that bar, and so out of the
  * middle. With no such place it stays.
  */
 export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bottom: number): void {
@@ -55,13 +55,14 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
       ({ n, box }) =>
         n.kind === "rect" && /^(?:seg|bar)-/.test(n.name ?? "") && ink.y >= box.y && ink.y + ink.h <= box.y + box.h,
     );
-    const level = levelIn(ink);
     const free = [
       lines[0] - BREAK_SKEW - ink.h - 0.5,
       lines[1] + BREAK_SKEW + 0.5,
       (lines[0] + lines[1] - ink.h) / 2,
-      ...(level === undefined ? [] : [level - ink.h - 1.5, level + 1.5]),
+      ...levels.flatMap((y) => [y - ink.h - 1.5, y + 1.5]),
     ]
+      // `near` holds what stands within reach of the cut.
+      .filter((y) => y + ink.h > lines[0] - reach && y < lines[1] + reach)
       .sort((a, b) => Math.abs(a - ink.y) - Math.abs(b - ink.y))
       .find((y) => {
         const at = { ...ink, y };

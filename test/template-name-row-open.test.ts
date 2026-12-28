@@ -43,3 +43,12 @@ describe("Save as template pressed while the name row is open", () => {
     expect($("host-note").textContent).toBe("");
   });
 });
+
+it("a long chart title is suggested only as far as a name may go", async () => {
+  const { state } = await import("../src/taskpane/pane-state");
+  state.title = "T".repeat(200);
+  $("template-name-cancel").click();
+  $("template-save").click();
+  expect($<HTMLInputElement>("template-name").value).toHaveLength(60);
+  $("template-name-cancel").click();
+});

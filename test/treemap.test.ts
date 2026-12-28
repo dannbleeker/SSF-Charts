@@ -290,7 +290,10 @@ describe("treemap (tile labels fit their tiles)", () => {
   it("a label that is only a little too wide is shrunk to fit, not dropped", () => {
     // Every tile that carried a name still carries it: which tiles are named is
     // not what was wrong, the size the name was drawn at was.
-    const drawn = labels(buildChart(sales(320, 200, 14)).nodes);
+    const all = labels(buildChart(sales(320, 200, 14)).nodes);
+    // The next two tiles are named as well, whole at a smaller size or cut.
+    for (const t of all.slice(2)) expect(textWidth(t.text, t.fontSize, true)).toBeLessThanOrEqual(t.w);
+    const drawn = all.slice(0, 2);
     expect(
       drawn.map((t) => t.text),
       "both overrunning names are still drawn",

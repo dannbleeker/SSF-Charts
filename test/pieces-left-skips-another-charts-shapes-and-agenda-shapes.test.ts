@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
+import { buildKpiTile } from "../src/core/elements";
 import { sampleConfig } from "../src/core/samples";
+import { isElementName } from "../src/render/part-evidence";
+import { allEngineNodeNames, elementScenes } from "./helpers/engine-node-names";
 import { faults, hostSlideSize, installHost, makeSlide, type FakeShape } from "./helpers/office-host";
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
@@ -94,5 +97,27 @@ describe("the pieces of a chart that is gone", () => {
       n++;
     }
     expect(await updateNote(cfgA, found)).toMatch(GONE);
+  });
+});
+
+describe("the shapes of an element", () => {
+  it("are told from a chart's by one list, which holds every name an element draws and no chart does", () => {
+    for (const { nodes } of elementScenes())
+      for (const n of nodes) expect(isElementName(n.name ?? ""), n.name).toBe(true);
+    const shared = [...allEngineNodeNames()].filter(([name, where]) => where !== "element" && isElementName(name));
+    // A heatmap's cells and a table's shaded ones have one name.
+    expect(shared.filter(([name]) => !/^cell-\d+-\d+$/.test(name))).toEqual([]);
+  }, 100_000);
+
+  it("ungrouped beside a chart that is gone are not its pieces", async () => {
+    const { R } = await setup();
+    const tile = buildKpiTile({ label: "Revenue", value: "4.2", delta: "+3" });
+    faults.refuseGroups = 100000;
+    await R.insertSceneIntoSlide(tile, { slideId: "s1", left: 300, top: 30 });
+    faults.refuseGroups = 0;
+    const cfg = sampleConfig("clustered");
+    const note = await updateNote(cfg, { slideId: "s1", shapeId: "no-such-shape" });
+    expect(note).toMatch(GONE);
+    expect(note).not.toMatch(LOOSE);
   });
 });

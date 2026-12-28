@@ -1,7 +1,7 @@
 /**
  * The tag keys a drawn chart carries and the readers of them, plus the group name and the shape-kind predicates every reader shares.
  */
-import { MAX_CONFIG_CHARS, MAX_CONFIG_LEVELS } from "../core/config-parts";
+import { MAX_CONFIG_CHARS, MAX_CONFIG_LEVELS, MAX_CONFIG_PARTS } from "../core/config-parts";
 import { loadedValue, tagValue, untrack } from "./office-proxy-read";
 import type { EditTarget } from "./render-types";
 
@@ -79,9 +79,6 @@ export const DEMO_SLOT_TAG = "POWERCHART_DEMO_SLOT";
  * tag over it is not the pane's: it reads as no config and is never parsed.
  */
 export const MAX_CONFIG_TAG_CHARS = MAX_CONFIG_CHARS;
-
-/** The most lists and objects a config's text may open: a chart at every limit opens some thousands. */
-const MAX_CONFIG_PARTS = 500_000;
 
 /**
  * Does JSON text nest deeper than any chart does, or open more lists and objects? Asked of the text: parsing 32 MiB of nested

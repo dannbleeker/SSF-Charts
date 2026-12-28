@@ -170,7 +170,7 @@ describe.each(SCRIPTS)("%s on value cells the engine cannot read", (_name, scrip
     ]);
     expect(r.status).toBe(1);
     expect(r.line(0)).toContain(
-      'a gantt needs series named Start and End (or Milestone), and none of its series is: "Begin", "Finish"',
+      'a gantt needs series named Start and End (or Milestone), and its series are: "Begin", "Finish"',
     );
   });
 

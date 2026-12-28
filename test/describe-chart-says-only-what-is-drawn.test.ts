@@ -57,7 +57,7 @@ describe("describeChart says hierarchical names in words", () => {
 
   it("a Gantt says the activity and its owner, without the indent mark", () => {
     const d = describeChart(cfg("gantt", ["Design | Ann | note", "> Build | "], [{ name: "Start", values: [0, 1] }]));
-    expect(d).toContain("2 categories: Design (Ann), Build");
+    expect(d).toContain("2 tasks: Design (Ann), Build");
     expect(d).not.toMatch(/\||>/);
   });
 });
@@ -96,7 +96,7 @@ describe("describeChart on a Gantt with owner lanes describes the tasks", () => 
         ],
       },
     });
-    expect(scene.desc).toContain("4 categories: Spec (Ann), Build (Bob), Review (Ann), Ship (Bob)");
+    expect(scene.desc).toContain("4 tasks: Spec (Ann), Build (Bob), Review (Ann), Ship (Bob)");
     expect(scene.desc).not.toMatch(/>|data series/);
   });
 });

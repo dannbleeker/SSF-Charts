@@ -189,7 +189,7 @@ function followPoints(s: AppState, from: boolean[], to: boolean[]): void {
   const was = pointCategories(from);
   const place = new Map(pointCategories(to).map((c, n) => [c, n]));
   const offsets = isObj(s.extras.labelOffsets) ? s.extras.labelOffsets : {};
-  const next: Record<string, unknown> = {};
+  const next: Record<string, unknown> = Object.create(null);
   const moved: [number, unknown][] = [];
   for (const [key, value] of Object.entries(offsets)) {
     const m = POINT_KEY.exec(key);
@@ -211,7 +211,7 @@ function followPoints(s: AppState, from: boolean[], to: boolean[]): void {
 function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   const offsets = s.extras.labelOffsets;
   if (!isObj(offsets)) return;
-  const next: Record<string, unknown> = {};
+  const next: Record<string, unknown> = Object.create(null);
   // The live sheet is the one before the edit only when undo or redo moves the fields; the grid says it itself otherwise.
   let points: boolean[] | undefined = e.points;
   let cols: number[] | undefined;

@@ -1,4 +1,5 @@
 import { BOLD_INK, type SceneNode, type TextNode } from "./scene";
+import { maxOf, minOf } from "./agg";
 import { BoxHash, gridCellRobust } from "./grid";
 import { overlaps, segmentHitsBox, tightBox, type Box } from "./collide";
 import { dataMarks, paint } from "./band-labels";
@@ -10,9 +11,19 @@ const TIGHT_INK = 1.1;
 /** The air kept between the caption and what it stands beside, in points. */
 const AIR = 2;
 
+/** The row of the category names under or over a chart of columns, right across it: a caption between two names reads as one of them. */
+function nameRow(texts: { box: Box; node: TextNode }[], nodes: SceneNode[], width: number): Box | undefined {
+  const base = nodes.find((n) => n.name === "baseline");
+  if (base?.kind !== "line" || base.y1 !== base.y2) return undefined;
+  const boxes = texts.filter((t) => /^category-\d+$/.test(t.node.name ?? "")).map((t) => t.box);
+  if (!boxes.length) return undefined;
+  const y = minOf(boxes.map((b) => b.y));
+  return { x: 0, y, w: width, h: maxOf(boxes.map((b) => b.y + b.h)) - y };
+}
+
 /**
  * The difference arrow's caption reads to the right of the arrow, and the column or candle after the arrow's is
- * often right there. It takes the first place clear of the data, the other text, the callouts' lines, the cut of a broken axis and its own level lines: right of the
+ * often right there. It takes the first place clear of the data, the other text, the callouts' lines, the axis and the row of the names, the cut of a broken axis and its own level lines: right of the
  * arrow at each height along it, left of it, then past its head and past its tail. Where none is clear it stays
  * where the layout put it, and a caption that is clear already does not move. Its bold ink is allowed `BOLD_INK` times its
  * estimate; on a crowded chart with no such place it tries again with a tenth.
@@ -33,13 +44,15 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   for (const m of marks) covering.insert(m.box, m);
   // Its own arrow is no obstacle: the caption stands three points beside it, as the layout puts it.
   // Nor is the growth arrow, which is placed later and passes over this caption.
-  const arrows = nodes.filter((n) => n.kind === "line" && /^callout-tail-\d+$/.test(n.name ?? ""));
+  const arrows = nodes.filter((n) => n.kind === "line" && /^(?:callout-tail-\d+|baseline)$/.test(n.name ?? ""));
   const heads = nodes.filter((n) => n.kind === "arrowhead" && n !== head);
   // The dashed level lines, up to the arrow: the 4pt stub past it is where the caption's own side begins.
   const levels = nodes.filter((n) => n.kind === "line" && /^diff-level(-to)?$/.test(n.name ?? ""));
   const levelEnd = line?.kind === "line" ? line.x1 : Infinity;
   const band = nodes.find((n) => n.kind === "rect" && n.name === "axis-break");
   const cut = band?.kind === "rect" ? { ...band, y: band.y - BREAK_SKEW, h: band.h + 2 * BREAK_SKEW } : undefined;
+
+  const names = nameRow(texts, nodes, width);
 
   const struck = (box: Box) => {
     // The ink is wider than the estimate: it must clear the data and the text too, and what is past the edge is cut off.
@@ -48,6 +61,7 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
     const pad = { x: b.x - AIR, y: b.y - AIR, w: b.w + 2 * AIR, h: b.h + 2 * AIR };
     if (standing.some(pad, (o) => overlaps(pad, o))) return true;
     if (cut && overlaps(pad, cut)) return true;
+    if (names && overlaps(b, names)) return true;
     const ink = paint(b);
     if (covering.some(ink, (m) => overlaps(ink, m.box) && m.hits(ink))) return true;
     if (arrows.some((l) => l.kind === "line" && segmentHitsBox(l.x1, l.y1, l.x2, l.y2, pad))) return true;
