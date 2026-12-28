@@ -1,5 +1,6 @@
 import { maxOf, minOf } from "./agg";
 import { overlaps, tightBox, type Box } from "./collide";
+import { cutOf } from "./layout/frame";
 import type { RectNode, SceneNode, TextNode } from "./scene";
 
 /** One category's bars by series, their numbers, its whisker's stem and caps, and its target tick. */
@@ -41,6 +42,7 @@ function columnsWithWhiskers(nodes: readonly SceneNode[]): Column[] {
  * inside the bar and clear of everything else in that column. With no such place it stays.
  */
 export function clearNumbersOfWhiskers(nodes: readonly SceneNode[], horizontal: boolean): void {
+  const cut = cutOf(nodes);
   const [at, size, across, width] = horizontal ? (["x", "w", "y", "h"] as const) : (["y", "h", "x", "w"] as const);
   for (const { bars, numbers, whisker, tick } of columnsWithWhiskers(nodes))
     for (const { node, series } of numbers) {
@@ -60,8 +62,16 @@ export function clearNumbersOfWhiskers(nodes: readonly SceneNode[], horizontal: 
       ];
       const caps = whisker.filter((b) => b[width] > b[size]);
       const stem = whisker.filter((b) => b[size] >= b[width]);
+      const foot = bar[at] + bar[size];
       const spots: Box[] = [
-        { ...ink, [at]: (to + bar[at] + bar[size] - ink[size]) / 2 },
+        { ...ink, [at]: (to + foot - ink[size]) / 2 },
+        // Of a bar the axis cuts, the part under the cut, and the one between it and the whisker.
+        ...(cut
+          ? [
+              { ...ink, [at]: (Math.max(to, cut.to) + foot - ink[size]) / 2 },
+              { ...ink, [at]: (to + cut.from - ink[size]) / 2 },
+            ]
+          : []),
         { ...ink, [at]: (bar[at] + from - ink[size]) / 2 },
         ...beside(level, ink[at]),
         ...(stem.length ? caps : []).flatMap((cap) => [
@@ -70,6 +80,7 @@ export function clearNumbersOfWhiskers(nodes: readonly SceneNode[], horizontal: 
         ]),
       ];
       const others = [
+        ...(cut ? [{ x: bar.x, y: cut.from, w: bar.w, h: cut.to - cut.from }] : []),
         ...whisker,
         ...tick,
         ...numbers.flatMap((o) => (o.node === node || !o.node.text ? [] : [tightBox(o.node)])),

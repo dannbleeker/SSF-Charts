@@ -110,14 +110,16 @@ interface GaugeTotal {
  * chart, and on a short gauge the clamp carries it down into the band the slice labels use. The total wins, being the
  * headline; a slice label names one wedge, and its leader still points at that wedge.
  *
- * FITTED TO THE ARC IT SITS IN: the box is `r * 2` wide, so the text is shrunk to it (measured BOLD, as drawn), or a
- * small gauge would draw the number wider than its box and spill off both sides. Never dropped, and below the
+ * FITTED TO THE HOLE IT SITS IN (measured BOLD, as drawn), as a doughnut's is, or a long number runs across the ring. Never dropped, and below the
  * legibility floor the floor wins: a gauge with no total is not a gauge.
  */
 function gaugeTotal(cfg: ChartConfig, style: ChartStyle, frame: GaugeFrame, text: string): GaugeTotal {
   const fs = style.fontSize;
-  const { cx, cy, r } = frame;
-  const fontSize = Math.max(MIN_LABEL_FS, Math.min(fs * 1.7, (r * 2 - 2) / Math.max(1, textWidth(text, 1, true))));
+  const { cx, cy, r, innerR } = frame;
+  const fontSize = Math.max(
+    MIN_LABEL_FS,
+    Math.min(fs * 1.7, (innerR * 2 * 0.9) / Math.max(1, textWidth(text, 1, true))),
+  );
   const height = (fs * 2 * fontSize) / (fs * 1.7);
   return {
     fontSize,

@@ -230,7 +230,7 @@ export const EN = {
   "Waiting for the action before this one to finish.": "Waiting for the action before this one to finish.",
   "Answer the question below first. This action starts after it.":
     "Answer the question below first. This action starts after it.",
-  "The action pressed after it is done.": "The action pressed after it is done.",
+  "The action before it: {said}": "The action before it: {said}",
   "A slide was added for the chart and may still be in the deck — check the deck.":
     "A slide was added for the chart and may still be in the deck — check the deck.",
   "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.":
@@ -337,8 +337,7 @@ export const EN = {
     "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).",
   "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).":
     "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).",
-  "The sheet now has {rows} rows and {columns} columns of data.":
-    "The sheet now has {rows} rows and {columns} columns of data.",
+  "The sheet now has {rows} and {cols} of data.": "The sheet now has {rows} and {cols} of data.",
   // − Row or − Column with no cell chosen (datasheet.ts): a windowed sheet or a fresh grid has no cursor until one is clicked.
   "Click a cell in the row to remove first.": "Click a cell in the row to remove first.",
   "Click a cell in the column to remove first.": "Click a cell in the column to remove first.",

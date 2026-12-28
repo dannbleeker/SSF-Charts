@@ -55,15 +55,16 @@ it("the grid's buttons are named in words, and a new size is said", async () => 
   await pane();
   const buttons = Array.from($("datasheet").querySelectorAll<HTMLButtonElement>(".sheet-controls button"));
   expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
-    "Add row",
-    "Add column",
-    "Remove row",
-    "Remove column",
+    // Each holds the words on it: someone who steers by voice says what they see.
+    "+ Row: add a row",
+    "+ Column: add a column",
+    "− Row: remove the row",
+    "− Column: remove the column",
     "Transpose",
   ]);
   const before = $("sheet-said").textContent;
   buttons[0].click();
   expect(before).toBe("");
-  expect($("sheet-said").textContent).toMatch(/^The sheet now has \d+ rows and \d+ columns of data\.$/);
+  expect($("sheet-said").textContent).toMatch(/^The sheet now has \d+ rows? and \d+ columns? of data\.$/);
   expect($("template-delete").getAttribute("aria-label")).toBe("Delete template");
 });

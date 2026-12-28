@@ -206,7 +206,7 @@ const MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}|[Kk]r\.?|Kč|[Zz]ł|Ft|
 const MINUS = String.raw`[-−\u2010-\u2015﹣－]\s{0,3}`;
 /** A minus or a dash and then its number: "-3", "– 3", "-US$ 3m", "DKK -3m". "(3)" and "£(3)" are an accountant's -3. */
 const FALL = new RegExp(
-  `^(?:${MONEY}${MINUS}${MONEY}[.,]?\\d|(?:[A-Z]{0,3}\\p{Sc}\\s?)?\\((?:${MINUS})?${MONEY}[.,]?\\d[^()]*\\))`,
+  `^(?:${MONEY}${MINUS}${MONEY}[.,]?\\d|${MONEY}\\s{0,3}\\((?:${MINUS})?${MONEY}[.,]?\\d[^()]*\\))`,
   "u",
 );
 const RISE = new RegExp(`^${MONEY}[+＋]\\s{0,3}${MONEY}[.,]?\\d`, "u");

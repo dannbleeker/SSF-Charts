@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 128 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806 and #807; this page came on #731). Round 129, a bug hunt and security review, comes on `claude/hunt-129`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 129 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807 and #808; this page came on #731). Round 130, a bug hunt and security review, comes on `claude/hunt-130`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -89,7 +89,8 @@ Rounds 53 to 128 and the refactor are on `main` (pull requests #729, #730, #733,
 - **Round 126:** 9 bugs and 12 nits, merged in #805. The most visible: a grouped box plot's mean line and arrows spoke of the first group alone.
 - **Round 127:** 6 bugs and 11 nits, merged in #806. The most visible: a chart inserted as a picture could leave the pane on "Working…" for ever.
 - **Round 128:** 3 bugs and 8 nits, merged in #807. The most visible: a callout on a line below zero pointed at the zero line.
-- **Round 129:** 9 bugs and 12 nits, on `claude/hunt-129`. The most visible: an element inserted while a chart was being drawn wrote to the slide at the same time.
+- **Round 129:** 9 bugs and 12 nits, merged in #808. The most visible: an element inserted while a chart was being drawn wrote to the slide at the same time.
+- **Round 130:** 10 bugs and 13 nits, on `claude/hunt-130`. The most visible: with an error bar or a target, a bar's number could disappear in the axis break.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

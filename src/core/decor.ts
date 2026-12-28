@@ -5,7 +5,7 @@ import { BOLD_INK, contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
 import { contrastRatio, flatOver, zoneFill } from "./color";
 import { arrowEnds, underArrow } from "./growth-arrow";
-import { LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
+import { drawsLogAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
  * The mean of what was MEASURED, not of what was left after coercion: every layout builds `columnValue` with `?? 0`, so a
@@ -377,8 +377,10 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
   const fs = style.fontSize;
   // The mean of what was MEASURED (`meanOfMeasured`); with nothing measured there is none to draw.
   const mean = meanOfMeasured(a);
+  const log = drawsLogAxis(cfg);
   const valueLines = (decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : [])).filter(
-    (vl) => vl.mode !== "mean" || mean != null,
+    // A log axis has no place for zero or less: a line on its foot would read as the lowest decade.
+    (vl) => (vl.mode === "mean" ? mean != null : !(log && vl.value <= 0)),
   );
   if (valueLines.length && a.valueToY) {
     const values = valueLines.map((vl) => (vl.mode === "mean" ? mean! : vl.value));

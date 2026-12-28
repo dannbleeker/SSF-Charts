@@ -6,7 +6,7 @@ import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
 import { inkOnCanvas } from "../color";
 import { clipToWidth } from "../elements";
-import { MIN_LABEL_FS, fitPlot, footnoteH, markInFrame, titleHeight, titleNode } from "./frame";
+import { MIN_LABEL_FS, differenceLead, fitPlot, footnoteH, markInFrame, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { firstSeriesHasData, ownValueLevels } from "./line-draw";
 import { checkNodeBudget } from "../node-budget";
@@ -37,10 +37,12 @@ interface SlopeLabels {
   endLabel: (s: Series, c: number) => string;
   gutterL: number;
   gutterR: number;
+  /** What the right-hand labels stand clear of: a difference arrow that ends at the last period. */
+  lead: number;
   endFs: number;
 }
 
-function slopeLabels(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat): SlopeLabels {
+function slopeLabels(cfg: ChartConfig, style: ChartStyle, decor: Decorations, fmt: NumberFormat): SlopeLabels {
   const { data } = cfg;
   const fs = style.fontSize;
   const last = data.categories.length - 1;
@@ -67,7 +69,7 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat): Sl
     );
   let endFs = fs;
   while (endFs > MIN_LABEL_FS && !endFits(endFs)) endFs = Math.max(MIN_LABEL_FS, endFs - 0.5);
-  return { endLabel, gutterL, gutterR, endFs };
+  return { endLabel, gutterL, gutterR, lead: differenceLead(cfg, decor, style, gutterL + gutterR), endFs };
 }
 
 /** Where a slope chart's plot, period positions and value map are. */
@@ -223,7 +225,7 @@ function slopeSeriesNodes(
   const n = data.categories.length;
   const last = n - 1;
   const { plot, xs, toY } = g;
-  const { endLabel, gutterL, gutterR, endFs } = labels;
+  const { endLabel, gutterL, gutterR, lead, endFs } = labels;
   const leftYs = placeEndLabels(
     data.series.map((s) => (s.values[0] == null ? null : toY(s.values[0]!))),
     plot,
@@ -297,7 +299,7 @@ function slopeSeriesNodes(
     if (rightYs[si] != null) {
       nodes.push({
         kind: "text",
-        x: plot.x + plot.w + 6,
+        x: plot.x + plot.w + lead + 6,
         y: rightYs[si]! - fs * 0.75,
         w: gutterR - 6,
         h: fs * 1.5,
@@ -326,7 +328,7 @@ export function layoutSlope(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const fmt = resolveFormat(all, cfg.numberFormat);
   const { lo, hi } = valueRange(cfg, all);
   const span = hi - lo || 1;
-  const labels = slopeLabels(cfg, style, fmt);
+  const labels = slopeLabels(cfg, style, decor, fmt);
 
   const titleH = titleHeight(cfg, style);
   const headerH = fs * 1.5; // period labels above the rails
@@ -336,7 +338,7 @@ export function layoutSlope(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const plot = fitPlot(cfg, {
     x: labels.gutterL,
     y: titleH + headerH + arrowH + 4,
-    w: cfg.width - labels.gutterL - labels.gutterR,
+    w: cfg.width - labels.gutterL - labels.gutterR - labels.lead,
     h: cfg.height - titleH - headerH - arrowH - 4 - footnoteH(cfg, style, decor) - 6,
   });
   const pad = plot.h * 0.08;

@@ -9,12 +9,16 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 129. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 130. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 130, broken axes.** A number that an error bar, a target or a line moved could end on the lines of the axis break, or inside it where it cannot be read. It now goes to the nearest clear place, and the hatched gap of a waterfall's target no longer covers the break. Test: `test/a-label-keeps-off-the-axis-break-and-the-arrow.test.ts`.
+- **Round 130, arrows, gauges and signs.** The names at the end of a slope or bump chart start past a difference arrow; it ran through them. A gauge's total fits the hole and no longer runs across the ring. A KPI change of "DKK (5)" or "kr. (5)" points down. On a log scale a target or value line of zero or less is not drawn, and a chart with nothing over zero has an ordinary axis. Tests: the same, and `test/gauge-labels.test.ts`.
+- **Round 130, a button pressed while another action runs.** It uses what the boxes held when it was pressed, says that it waits, or that the question below needs an answer first, and has its own "Working…" with Insert locked when its turn comes. An error from the action before it is said again at the end. Test: `test/an-action-that-waits-says-so.test.ts`.
+- **Round 130, a slide PowerPoint did not confirm it had deleted.** The add-in looks whether the slide is gone before it says it could not be removed. Test: `test/a-slide-deleted-by-position-is-looked-for-patiently.test.ts`.
 - **Round 129, one action at a time.** An element or an agenda inserted while a chart was still being drawn wrote to the slide at the same time. Every button waits its turn now; picking a chart up to edit does not. Test: `test/buttons-take-turns-and-say-what-they-are.test.ts`.
 - **Round 129, callouts and arrows.** On stacked columns and areas with values below zero a callout, a level arrow or a growth arrow that names a series reaches the end of that series; it stood at the sum of all. On a line, one that names a series with a blank there points at the highest line instead of zero. On bump and slope charts the growth arrow runs under the period names, and a bump chart draws no value line outside its ranks. Test: `test/names-numbers-and-anchors-reach-their-marks.test.ts`.
 - **Round 129, names.** A cascade stage too low for text has its name and number over it. A thin sunburst slice is named where there is room, and a long name there gives way to its number. The rows of a table of sparklines share their columns, so a period stands under the same period. A calendar of one value shows the number of its colour. A KPI change of "£(5)" points down. Test: the same.

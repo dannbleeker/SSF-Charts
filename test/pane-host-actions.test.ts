@@ -9,7 +9,7 @@ import { sceneToSvg } from "../src/render/svg";
  * Pane ↔ host command handlers. `pane-state.test.ts` boots app.ts under jsdom
  * with no `Office` global, so it exercises everything EXCEPT the buttons that
  * talk to PowerPoint — Insert, Insert-new, Load-selection, Same-scale. Those
- * handlers (`doInsert`, `doLoadSelection`, `doSameScale`) were the pane's
+ * handlers (`runInsert`, `doLoadSelection`, `doSameScale`) were the pane's
  * largest untested surface: the branch that chooses a selected placeholder's
  * bounds over the tiled offset, the edit-in-place path, the union-extent maths
  * behind Same scale, and the "not an SSF chart" / "needs two charts" guards.
@@ -1464,7 +1464,7 @@ describe("Insert", () => {
     // chart under the readability floor — so down it goes. A pane that assumed
     // 16:9 here would run a chart off the right edge of every 4:3 deck.
     //
-    // A fresh pane, not a second insert into the previous test's: doInsert
+    // A fresh pane, not a second insert into the previous test's: runInsert
     // feeds the placed size back into the config it tags, so a follow-on insert
     // starts from the SHRUNK size and would be measuring two variables at once.
     const first = { left: 60, top: 90, width: 480, height: 300 };
@@ -2529,7 +2529,7 @@ describe("updating a chart the live canvas will not redraw", () => {
   }
 
   it("does not start a second write to the same chart while one is in flight", async () => {
-    // The auto-update timer calls doInsert DIRECTLY, so it never sees the
+    // The auto-update timer calls runInsert itself, so it never sees the
     // disabled buttons a click would. One resilient update can legitimately
     // take tens of seconds — a 45s stall, then a slide swap, then a bounded
     // raster — and a user editing through that could start a second update

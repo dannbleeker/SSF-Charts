@@ -421,8 +421,11 @@ function placeGrid(host: HTMLElement, table: HTMLTableElement, cols: number, at:
 /** The grid's new size, for a screen reader, whose focus stays on the button. */
 function saySize(cells: string[][]): void {
   const said = document.getElementById("sheet-said");
-  const [rows, columns] = [cells.length - 1, cells[0].length - 1];
-  if (said) said.textContent = t("The sheet now has {rows} rows and {columns} columns of data.", { rows, columns });
+  if (said)
+    said.textContent = t(
+      "The sheet now has {rows} and {cols} of data.",
+      countedRowsAndColumns(cells.length - 1, cells[0].length - 1),
+    );
 }
 
 /**
@@ -507,7 +510,7 @@ export function mountDatasheet(
     controls.className = "sheet-controls";
     // Row/column operations act at the cursor (insert after / delete at).
     controls.append(
-      button("+ Row", "Add row", () => {
+      button("+ Row", "+ Row: add a row", () => {
         const full = growNote(model.cells, "row");
         if (full) return onNote(...full);
         const at = Math.min((cursor?.row ?? model.cells.length - 1) + 1, model.cells.length);
@@ -516,7 +519,7 @@ export function mountDatasheet(
         onStructure({ kind: "series-insert", index: si, names: seriesNamesOf(model) });
         resized();
       }),
-      button("+ Column", "Add column", () => {
+      button("+ Column", "+ Column: add a column", () => {
         const full = growNote(model.cells, "col");
         if (full) return onNote(...full);
         const at = Math.min((cursor?.col ?? model.cells[0].length - 1) + 1, model.cells[0].length);
@@ -524,8 +527,8 @@ export function mountDatasheet(
         resized();
         focusColumnHeader(host, at);
       }),
-      removeButton("− Row", "Remove row", "row"),
-      removeButton("− Column", "Remove column", "col"),
+      removeButton("− Row", "− Row: remove the row", "row"),
+      removeButton("− Column", "− Column: remove the column", "col"),
       button("⇄ Transpose", "Transpose", () => {
         // A transpose past what a chart holds would drop series without a word, so it is refused; so is one of a sheet only shown in part.
         const over = windowRefusal(model.cells) ?? transposeOverflow(model.cells);

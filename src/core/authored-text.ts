@@ -29,7 +29,7 @@ export function capText(text: unknown, max = MAX_TEXT_CHARS): unknown {
  */
 export const labelText = (v: unknown): string => {
   const text = capText(v == null || typeof v === "object" ? "" : typeof v === "string" ? v : String(v));
-  return /[^\s\u200b]/.test(text) ? text : "";
+  return /[^\s\u00ad\u200b-\u200f\u2060\u2800]/.test(text) ? text : "";
 };
 
 /** A value that says nothing where a text belongs: an object or a list, and `true` or `false`, which is a switch (`"title": false`). */

@@ -256,6 +256,17 @@ export const logFloor = (values: readonly number[], dataMin: number): number => 
   return Number.isFinite(lo) ? lo : dataMin;
 };
 
+/** Is the value axis drawn logarithmic? The setting stays with a chart whose kind changes, and most kinds take no notice of it; nor does one with nothing over zero. */
+export function drawsLogAxis(cfg: ChartConfig): boolean {
+  if (!cfg.logScale || cfg.horizontal) return false;
+  if (cfg.kind !== "clustered" && cfg.kind !== "line" && !(cfg.kind === "combo" && cfg.combo?.columns === "clustered"))
+    return false;
+  // The three pictures of a line chart that have no value axis.
+  const { slope, bump, sparkline } = cfg.decorations ?? {};
+  if (cfg.kind === "line" && (sparkline || ((slope || bump) && cfg.data.categories.length >= 2))) return false;
+  return cfg.data.series.some((s) => s.values.some((v) => v != null && v > 0));
+}
+
 /** The decade a logarithmic axis starts at to show `v`: the power of ten under it, one lower where `v` is a power of ten itself. */
 export function decadeUnder(v: number): number {
   const e = Math.log10(v);
@@ -361,7 +372,7 @@ export function valueScale(
 }
 
 /** How far the break's two lines rise and fall from its band's edges. */
-const BREAK_SKEW = 2.5;
+export const BREAK_SKEW = 2.5;
 
 /** Slanted-band break marker drawn across the plot (over the columns). */
 function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartStyle, canvasW?: number): SceneNode[] {
@@ -409,6 +420,12 @@ function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartStyle, ca
   ];
 }
 
+/** The cut in a broken value axis as its lines leave it, or undefined where the axis is whole: no text stands in it. */
+export function cutOf(nodes: readonly SceneNode[]): { from: number; to: number } | undefined {
+  const band = nodes.find((n) => n.name === "axis-break");
+  return band?.kind === "rect" ? { from: band.y - BREAK_SKEW, to: band.y + band.h + BREAK_SKEW } : undefined;
+}
+
 /** Moves a column's total that the lines of the cut from `yHigh` to `yLow` strike to the middle of it, or over it. */
 function clearOfCut(t: TextNode, yHigh: number, yLow: number): void {
   const ink = t.fontSize * 0.4;
@@ -441,6 +458,7 @@ export function placeBreakMarker(
   const marker = breakMarkerNodes(frame, scale, style, canvasW);
   if (!marker.length || !scale.breakBand) return;
   const { yLow, yHigh } = scale.breakBand;
+  const cut = cutOf(marker)!;
   const section = nodes.splice(from);
   const marks = section.filter((n) => n.kind !== "text");
   const texts = section.filter((n) => n.kind === "text");
@@ -450,7 +468,9 @@ export function placeBreakMarker(
     if (t.kind !== "text" || !t.name?.startsWith("label-")) continue;
     const cy = t.y + t.h / 2;
     const half = (t.text.split("\n").length * t.fontSize) / 2;
-    if (!(cy + half > yHigh && cy - half < yLow)) continue;
+    // The digits, without the air of their line.
+    const ink = half - t.fontSize * 0.1;
+    if (!(cy + ink > cut.from && cy - ink < cut.to)) continue;
     const rest = t.name.slice("label-".length);
     const bar = marks.find(
       (m) =>
@@ -462,8 +482,8 @@ export function placeBreakMarker(
         cy <= m.y + m.h,
     );
     if (!bar || bar.kind !== "rect") continue;
-    const above = { lo: bar.y, hi: Math.min(yHigh, bar.y + bar.h) };
-    const below = { lo: Math.max(yLow, bar.y), hi: bar.y + bar.h };
+    const above = { lo: bar.y, hi: Math.min(cut.from, bar.y + bar.h) };
+    const below = { lo: Math.max(cut.to, bar.y), hi: bar.y + bar.h };
     const part = above.hi - above.lo >= below.hi - below.lo ? above : below;
     if (part.hi - part.lo <= 0) continue;
     if (part.hi - part.lo < half * 1.8) dropped.add(t);
@@ -511,12 +531,12 @@ export const LINE_LABEL_LIFT = 1.35;
  * How far right of the plot the series names start when the difference arrow stands past the last category: the
  * arrow, its caption beside it, and on a line or area chart the names after both. Beside columns the names come
  * after the arrow alone, less the gap after the last column that already holds part of it. Zero for a chart
- * without that arrow or those names.
+ * without that arrow or those names. `gutters`: the width a slope or bump chart keeps for the names at both its ends.
  */
-function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
+export function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle, gutters?: number): number {
   const d = decor.difference;
   const names = cfg.data.series.filter((x) => x.name.trim()).map(printedSeriesName);
-  if (!d || !decor.seriesLabels || !names.length || cfg.horizontal) return 0;
+  if (!d || !(decor.seriesLabels || gutters) || !names.length || cfg.horizontal) return 0;
   const columns = cfg.kind === "stacked" || cfg.kind === "clustered"; // and a combo, whose columns are laid out as one of them
   if (!columns && cfg.kind !== "line" && cfg.kind !== "area") return 0;
   const n = cfg.data.categories.length;
@@ -544,14 +564,16 @@ function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle)
     (d.percent ?? true)
       ? "+000%"
       : "+" + formatNumber(biggest * cfg.data.series.length, resolveFormat([biggest], cfg.numberFormat));
-  const lead = 13 + textWidth(caption, fs, true) + 2;
+  // Past the last category's own width, which on a slope or bump chart is the font's and has no gap beside it.
+  const start = gutters ? 10 + fs : 13;
+  const lead = start + textWidth(caption, fs, true) + 2;
   // On a small chart the lead would eat the plot: only the arrow's own part of it (the names then stand right of the arrow and
   // the caption finds its place over or under the arrow's end), and none when even that is over a quarter of the plot.
   const labelsW = Math.min(cfg.width * 0.3, maxOf(names.map((x) => textWidth(x, fs))) + 14);
-  const plotW = cfg.width - (decor.valueAxis ? VALUE_AXIS_W : 2) - Math.max(labelsW, 28) - 2;
+  const plotW = cfg.width - (gutters ?? (decor.valueAxis ? VALUE_AXIS_W : 2) + Math.max(labelsW, 28) + 2);
   const gapWidth = Math.max(0, Math.min(500, cfg.gapWidth ?? 50));
   const beside = columns ? (plotW / n / 2) * (gapWidth / (100 + gapWidth)) : 0;
-  const arrowOnly = Math.max(0, 13 + 2 - beside);
+  const arrowOnly = Math.max(0, start + 2 - beside);
   if (columns) return arrowOnly <= plotW / 4 ? arrowOnly : 0;
   return lead <= plotW / 4 ? lead : arrowOnly <= plotW / 4 ? arrowOnly : 0;
 }

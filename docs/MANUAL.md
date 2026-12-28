@@ -465,7 +465,7 @@ without a connecting line — a benchmark, target or consensus that belongs to
 each category rather than to a trend. Keep it on the columns' own scale: on a
 `secondaryAxis`, or under `combo.lineAxes: "independent"`, the marks would be
 measured against a different axis than the columns they benchmark, which is
-the one thing the mark is for. `pareto` keeps only the bars and its cumulative
+the one thing the mark is for. `pareto` keeps only the first bar series and its cumulative
 line, so a marker series does not survive it.
 
 **Overlap relief** (`scatter.spread: "x" | "y"` on scatter/bubble): when markers
@@ -649,9 +649,10 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   the order can differ from one category to the next; the legend and series names
   stay in datasheet order.
 - **Log scale** (upright clustered columns, lines, and a combo over clustered columns): each step of the value axis is ten times
-  the one before. It has no zero, so a value of zero or less has no height on it.
+  the one before. It has no zero, so a value of zero or less has no height on it, and a target or value line there is not drawn. A chart with
+  nothing over zero keeps an ordinary axis.
 - **Axis scale** min/max pinning and **Axis break** (compresses an
-  out-of-scale range, clearly marked; a column's total stands clear of the break's
+  out-of-scale range, clearly marked; a column's total and a bar's number stand clear of the break's
   lines, and a label a bar has no height for beside the break is left out). The numbers typed into these two and into
   the Value line box (a comma list, `50, 100`) are read in the *Labels* locale:
   with a decimal-comma locale (da-DK, de-DE, fr-FR) `3.000` is three thousand

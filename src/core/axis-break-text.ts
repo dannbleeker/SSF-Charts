@@ -1,0 +1,62 @@
+import { maxOf } from "./agg";
+import { overlaps, tightBox, type Box } from "./collide";
+import { BREAK_SKEW } from "./layout/frame";
+import type { SceneNode, TextNode } from "./scene";
+
+/** The numbers that stand at a height of their own, and so can come to stand on the lines of a cut. */
+const NUMBERS = /^(?:total|label|target-gap-label)-\d/;
+
+/** The digits of a text, without the air of its line. */
+const inkOf = (t: TextNode): Box => {
+  const box = tightBox(t);
+  return { ...box, y: box.y + box.h * 0.18, h: box.h * 0.68 };
+};
+
+/** The box of a node a number has to keep off: another text, a bar, or a line that crosses it. */
+function boxOf(n: SceneNode): Box | undefined {
+  if (n.kind === "text") return n.text ? inkOf(n) : undefined;
+  if (n.kind === "rect")
+    return n.name === "axis-break" || !/^(?:seg|bar|target-gap)-/.test(n.name ?? "") ? undefined : n;
+  if (n.kind !== "line" || !/^(?:error|target|value-line)-/.test(n.name ?? "")) return undefined;
+  return { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) };
+}
+
+/**
+ * The last word on a broken axis. The layout keeps its numbers off the lines of the cut, and then a whisker, a target or a
+ * neighbour moves some of them, none of which knows of the cut. A number that ended on one of its lines goes to the nearest
+ * free place over the cut, under it, or in the middle of it; one written on its bar stays on that bar, and so out of the
+ * middle. With no such place it stays.
+ */
+export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bottom: number): void {
+  const band = nodes.find((n) => n.name === "axis-break");
+  if (band?.kind !== "rect") return;
+  const lines = [band.y, band.y + band.h];
+  const strikes = (b: Box) => lines.some((y) => b.y < y + BREAK_SKEW && b.y + b.h > y - BREAK_SKEW);
+  const struck = nodes.filter(
+    (n): n is TextNode => n.kind === "text" && !!n.text && NUMBERS.test(n.name ?? "") && strikes(inkOf(n)),
+  );
+  if (!struck.length) return;
+  const reach = 3 * maxOf(struck.map((t) => inkOf(t).h)) + BREAK_SKEW;
+  const near = nodes.flatMap((n) => {
+    const box = boxOf(n);
+    return box && box.y < lines[1] + reach && box.y + box.h > lines[0] - reach ? [{ n, box }] : [];
+  });
+  for (const t of struck) {
+    const ink = inkOf(t);
+    const beside = near.filter(({ n, box }) => n !== t && box.x < ink.x + ink.w && box.x + box.w > ink.x);
+    const own = beside.find(
+      ({ n, box }) =>
+        n.kind === "rect" && !n.name?.startsWith("target-gap") && ink.y >= box.y && ink.y + ink.h <= box.y + box.h,
+    );
+    const free = [lines[0] - BREAK_SKEW - ink.h - 0.5, lines[1] + BREAK_SKEW + 0.5, (lines[0] + lines[1] - ink.h) / 2]
+      .sort((a, b) => Math.abs(a - ink.y) - Math.abs(b - ink.y))
+      .find((y) => {
+        const at = { ...ink, y };
+        if (strikes(at) || y < top || y + ink.h > bottom) return false;
+        if (own && y + ink.h > lines[0] && y < lines[1]) return false;
+        if (own && (y < own.box.y || y + ink.h > own.box.y + own.box.h)) return false;
+        return !beside.some(({ n, box }) => n !== own?.n && overlaps(at, n.kind === "text" ? inkOf(n) : box));
+      });
+    if (free != null) t.y += free - ink.y;
+  }
+}

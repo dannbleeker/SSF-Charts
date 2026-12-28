@@ -22,6 +22,7 @@ import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
+import { clearNumbersOfCut } from "./axis-break-text";
 import { drawsBump, layoutLine, sparkGutters, withSparkGutters } from "./layout/line";
 import { BAND_HIGH, BAND_LOW, BAND_ROW, splitBandRows } from "./layout/line-draw";
 import { layoutButterfly } from "./layout/butterfly";
@@ -49,6 +50,7 @@ import { layoutSunburst } from "./layout/sunburst";
 import { layoutViolin } from "./layout/violin";
 import { layoutCandlestick } from "./layout/candlestick";
 import {
+  drawsLogAxis,
   MIN_LABEL_FS,
   footnoteNode,
   footnoteRowH,
@@ -1375,14 +1377,6 @@ function widenScaleForMarks(
   };
 }
 
-/** Is the value axis drawn logarithmic? The setting stays with a chart whose kind changes, and most kinds take no notice of it. */
-function drawsLogAxis(cfg: ChartConfig): boolean {
-  if (!cfg.logScale || cfg.horizontal) return false;
-  if (cfg.kind !== "clustered" && cfg.kind !== "line" && !(cfg.kind === "combo" && cfg.combo?.columns === "clustered"))
-    return false;
-  return cfg.data.series.some((s) => s.values.some((v) => v != null && v > 0));
-}
-
 /**
  * The scale that also holds the value lines, or undefined where the drawn one does (or the author pinned it). Read off
  * the drawn chart, whose map of values to heights stops at the plot's edge: a line past it stands where a slightly
@@ -1477,6 +1471,7 @@ function targetTickNodes(
 ): void {
   const H = !!cfg.horizontal;
   const drawn = cfg.kind === "waterfall" ? barsByCategory(nodes) : null;
+  const log = drawsLogAxis(cfg);
   const names =
     drawn && !H ? nodes.flatMap((n) => (n.kind === "text" && /^category-/.test(n.name ?? "") ? [n.y] : [])) : [];
   const canvas = H
@@ -1485,7 +1480,8 @@ function targetTickNodes(
   cfg.data.categories.forEach((_, c) => {
     checkNodeBudget(nodes.length, nodes);
     const t = targets[c];
-    if (t == null) return;
+    // A log axis has no place for zero or less: a tick on its foot would read as the lowest decade.
+    if (t == null || (log && t <= 0)) return;
     const mid = a.categoryX[c];
     // A line's first and last point stand nearer the edge than the tick is long: shorten it, evenly, to stay on the canvas.
     const room = Math.min(mid, (H ? cfg.height : cfg.width) - mid) - TARGET_TICK_WIDTH / 2;
@@ -1499,7 +1495,12 @@ function targetTickNodes(
     if (!drawn) return;
     const gap = targetGapNodes(cfg, style, a, c, t, valueToPos);
     clearTargetGap(gap, drawn.get(c) ?? { bars: [], numbers: [] }, H, style.text, canvas);
-    pushAll(nodes, gap);
+    // Under the cut of a broken axis, as the bar it lies on is: over it, the axis reads as whole there.
+    const cut = nodes.findIndex((n) => n.name === "axis-break");
+    const [hatch, ...said] = gap;
+    if (cut < 0 || !hatch) return pushAll(nodes, gap);
+    nodes.splice(cut, 0, hatch);
+    pushAll(nodes, said);
   });
 }
 
@@ -1656,6 +1657,8 @@ function drawBody(
     // And the bubble that no label can dodge: see `clearCallouts`.
     clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
   }
+  // After every pass that moves a number, none of which knows of the cut in a broken axis.
+  if (tidy && cfg.axisBreak && !skipDecor) clearNumbersOfCut(nodes, titleInkBottom(cfg, style), cfg.height);
   // The difference caption takes a place the data, the text and its own arrow leave clear.
   if (tidy) settleDifferenceCaption(nodes, cfg.width, cfg.height);
   return { result, nodes, skipDecor, tidy, grandStuck, arrowAt: bands.length + result.nodes.length };

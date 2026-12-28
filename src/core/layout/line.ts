@@ -12,6 +12,8 @@ import {
   chromeNodes,
   computeFrame,
   computeFrameHorizontal,
+  differenceLead,
+  drawsLogAxis,
   fitPlot,
   labelBesidePoint,
   markInFrame,
@@ -165,7 +167,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
   const shape = lineShape(cfg);
   const { data, drawn, n, area, all, fmt, dataMin, dataMax } = shape;
 
-  const logOn = !area && !!cfg.logScale;
+  const logOn = drawsLogAxis(cfg);
   const scaleOf = lineScaleOf(cfg, all, dataMin, dataMax, logOn);
   const frame = lineFrame(cfg, style, decor, shape, scaleOf);
   const slots = categorySlots(frame, n, 0);
@@ -489,7 +491,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
  * The two name gutters of a bump chart, capped at about a third of the width each (the plot is what is left after both, so uncapped
  * it goes negative on a narrow chart at a large font), with the names shrunk to what the cap leaves and clipped past the floor.
  */
-function bumpNames(cfg: ChartConfig, style: ChartStyle) {
+function bumpNames(cfg: ChartConfig, style: ChartStyle, decor: Decorations) {
   const { series } = cfg.data;
   const fs = style.fontSize;
   const nameW = Math.min(cfg.width * 0.34, Math.max(fs * 3, maxOf(series.map((s) => textWidth(s.name, fs)))) + fs);
@@ -497,7 +499,8 @@ function bumpNames(cfg: ChartConfig, style: ChartStyle) {
   let nameFs = fs;
   while (nameFs > MIN_LABEL_FS && series.some((s) => textWidth(s.name, nameFs) > nameRoom))
     nameFs = Math.max(MIN_LABEL_FS, nameFs - 0.5);
-  return { nameW, nameRoom, nameFs };
+  // The names at the right start past a difference arrow that ends at the last period.
+  return { nameW, nameRoom, nameFs, lead: differenceLead(cfg, decor, style, nameW * 2) };
 }
 
 /**
@@ -519,11 +522,11 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
   // the lowest value there is, so every rank stays on the chart in its own row; clamping to 1 would put two ranks on
   // one row. Seeded with 1, so the documented ranking is unchanged.
   const minRank = minOf(ranks, 1);
-  const { nameW, nameRoom, nameFs } = bumpNames(cfg, style);
+  const { nameW, nameRoom, nameFs, lead } = bumpNames(cfg, style, decor);
   const plot = fitPlot(cfg, {
     x: nameW,
     y: titleH + headerH + arrowH,
-    w: cfg.width - nameW * 2,
+    w: cfg.width - nameW * 2 - lead,
     h: cfg.height - titleH - headerH - arrowH - fs * 1.6,
   });
   const xs = data.categories.map((_, c) => plot.x + (n === 1 ? 0 : (c / (n - 1)) * plot.w));
@@ -611,7 +614,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
     // The name at both ends of the line.
     const ends = [
       { side: "l", y: leftYs[si], x: 0, align: "right" },
-      { side: "r", y: rightYs[si], x: plot.x + plot.w + fs * 0.5, align: "left" },
+      { side: "r", y: rightYs[si], x: plot.x + plot.w + lead + fs * 0.5, align: "left" },
     ] as const;
     for (const { side, y, x, align } of ends)
       if (y != null)

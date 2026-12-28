@@ -90,11 +90,9 @@ describe("a gauge's labels and its total", () => {
       }
   });
 
-  it("fits the total to the arc instead of spilling out of its own box", () => {
-    // THE DEFECT A BOX-TO-BOX CHECK COULD NOT SEE. The box is `r * 2` wide and
-    // the text was always `fs * 1.7`, so at 160x120 and 18pt a 30.6pt number sat
-    // in a 40pt box — centred, it reached 22pt to the LEFT of where the box
-    // starts, onto the slice label there.
+  it("fits the total to the hole, not to the ring around it", () => {
+    // The box is `r * 2` wide and the ring takes the outer 42% of it on each
+    // side: a number as wide as its box runs across the ring.
     for (const [w, h] of FRAMES)
       for (const fontSize of [10, 18]) {
         const total = textsOf(gauge(w, h, fontSize), /^gauge-total$/)[0];
@@ -106,8 +104,8 @@ describe("a gauge's labels and its total", () => {
         if (total.fontSize > 5)
           expect(
             textWidth(total.text, total.fontSize, total.bold),
-            `${w}x${h} fs=${fontSize}: the total is wider than the box it is centred in`,
-          ).toBeLessThanOrEqual(total.w);
+            `${w}x${h} fs=${fontSize}: the total runs across the ring`,
+          ).toBeLessThanOrEqual(total.w * 0.58 * 0.9 + 1e-6);
       }
   });
 

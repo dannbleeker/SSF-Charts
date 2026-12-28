@@ -1,7 +1,7 @@
 import { maxOf, minOf } from "./agg";
 import { overlaps, tightBox, type Box } from "./collide";
 import { formatNumber, resolveFormat } from "./format";
-import { MIN_LABEL_FS } from "./layout/frame";
+import { MIN_LABEL_FS, cutOf } from "./layout/frame";
 import { textWidth, type RectNode, type SceneNode, type TextNode } from "./scene";
 import { BoxHash, gridCellRobust } from "./grid";
 import type { ChartConfig, ChartStyle, LayoutAnchors } from "./types";
@@ -161,6 +161,18 @@ export function clearTargetGap(
   else if (numbers.some((n) => overlaps(ink, tightBox(n)))) label.text = "";
 }
 
+/** What is left of a bar between `from` and `to` beside the places in it that are `taken`, the longest first. */
+function partsOf(from: number, to: number, taken: { from: number; to: number }[]): { from: number; room: number }[] {
+  const parts: { from: number; room: number }[] = [];
+  let at = from;
+  for (const t of [...taken].sort((a, b) => a.from - b.from)) {
+    parts.push({ from: at, room: Math.min(to, t.from) - at });
+    at = Math.max(at, t.to);
+  }
+  parts.push({ from: at, room: to - at });
+  return parts.sort((a, b) => b.room - a.room);
+}
+
 /** How many places past its bar's end a number tries, a quarter of its size apart. */
 const PAST_STEPS = 17;
 
@@ -195,6 +207,7 @@ export function clearTargetTicks(
       numbers.set(c, of);
     }
   }
+  const cut = cutOf(nodes);
   let around: BoxHash<SceneNode> | undefined;
   const boxOf = (n: SceneNode): Box | undefined =>
     n.kind === "rect" && n.name?.startsWith("seg-")
@@ -210,10 +223,10 @@ export function clearTargetTicks(
       const ink = tightBox(node);
       const bar = bars.get(key);
       if (!bar || !overlaps(ink, tick) || ink[at] < bar[at] || ink[at] + ink[size] > bar[at] + bar[size]) continue;
-      const parts = [
-        { from: bar[at], room: tick[at] - bar[at] },
-        { from: tick[at] + tick[size], room: bar[at] + bar[size] - tick[at] - tick[size] },
-      ].sort((a, b) => b.room - a.room);
+      const parts = partsOf(bar[at], bar[at] + bar[size], [
+        { from: tick[at], to: tick[at] + tick[size] },
+        ...(cut ? [cut] : []),
+      ]);
       const spot = parts
         .filter((p) => p.room >= ink[size])
         .map((p) => p.from + (p.room - ink[size]) / 2)
@@ -246,6 +259,7 @@ export function clearTargetTicks(
       const past = (horizontal ? [...after, ...before] : [...before, ...after]).find((v) => {
         const b = { ...ink, [at]: v };
         if (v < canvas.from || v + ink[size] > canvas.to) return false;
+        if (cut && v < cut.to && v + ink[size] > cut.from) return false;
         // A line is only in the way of the digits, not of the air over and under them.
         const digits = { ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 };
         const meets = (n: SceneNode) => n !== node && overlaps(n.kind === "line" ? digits : b, boxOf(n)!);

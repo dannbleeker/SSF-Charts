@@ -11,10 +11,9 @@ import {
   markStopSaid,
   note,
   noteIsBusy,
-  noteStamp,
   setProgress,
   showStop,
-  standingError,
+  shownError,
   startElapsed,
   stopElapsed,
   stopSaid,
@@ -101,14 +100,14 @@ export function createGuard(insertBtn: HTMLButtonElement) {
       }
       // The action from the moment it has its turn to its last word, so the next in line starts on a pane this one is done with.
       const act = async () => {
-        // An error the action before this one ended on: it stays on the note, and this one's success is added to it.
-        let errorBefore: number | undefined;
+        // The error the action before this one ended on: this one's notes write over it, so it is said again at the end.
+        let errorBefore: string | undefined;
         try {
-          if (waits) {
+          if (waits && !isStopRequested()) {
             // The one before has given Insert back, and its result stands on the note.
             lockButtons();
-            if (standingError() === undefined && !isStopRequested()) note("Working…", "busy");
-            else errorBefore = noteStamp();
+            errorBefore = shownError();
+            note("Working…", "busy");
             setProgress("busy");
           }
           // One that waited and finds a Stop pressed meanwhile never starts: the Stop is said below.
@@ -128,8 +127,6 @@ export function createGuard(insertBtn: HTMLButtonElement) {
             // Still on a busy note, so no one has closed the run out (see `noteIsBusy`). "Done." is a claim about the
             // pane, so only the last action in flight posts it, whichever began first.
             note("Done.", "ok");
-          } else if (errorBefore === noteStamp()) {
-            appendToNote(t("The action pressed after it is done."), "err");
           }
         } catch (err) {
           // The user's own stop is not a failure: "Failed: Stopped." reads like the add-in broke.
@@ -161,6 +158,7 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           // A blank slide the add-in drew on and could not remove is said beside the action's own result or error.
           const stray = takeStrayScratchSlides();
           if (stray) appendToNote(strayScratchSentence(stray), "err");
+          if (errorBefore) appendToNote(t("The action before it: {said}", { said: errorBefore }), "err");
           actionsInFlight = Math.max(0, actionsInFlight - 1);
           /**
            * The last one out turns off the lights. Gating on `owns` is right only while actions finish in the order they

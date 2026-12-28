@@ -84,6 +84,10 @@ export function noteIsBusy(): boolean {
   return shownBusy;
 }
 
+/** The words on the note when an action ended there on an error. */
+export const shownError = (): string | undefined =>
+  shownStatus === "err" && !shownBusy ? (hostNote.textContent ?? undefined) : undefined;
+
 /**
  * Whether the note now showing already says the action was stopped: a Stop is said once, since two actions can end on
  * the same stop flag and their sentences would contradict. `note` clears it; `markStopSaid` sets it.
