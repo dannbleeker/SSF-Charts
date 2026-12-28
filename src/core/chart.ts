@@ -19,7 +19,7 @@ import { authoredStyle } from "./authored-style";
 import { capText, isNoText, isRest, labelText, oneLine, restName } from "./authored-text";
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
-import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
+import { layoutWaterfall, waterfallExtent, waterfallFormat } from "./layout/waterfall";
 import { comboExtent } from "./layout/combo-base";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
@@ -66,7 +66,7 @@ import {
 } from "./layout/frame";
 import { settleGrowthCaption } from "./growth-arrow";
 import { clearNumbersOfWhiskers } from "./whisker-numbers";
-import { barsByCategory, clearTargetGap, clearTargetTicks, targetGapFormat, targetGapNodes } from "./target-gap";
+import { barsByCategory, clearTargetGap, clearTargetTicks, targetGapNodes } from "./target-gap";
 import { arrowShortfall, bandNodes, cagrArrowNodes, calloutNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
 import { inkOverZones } from "./zone-ink";
@@ -1508,7 +1508,8 @@ function targetTickNodes(
 ): void {
   const H = !!cfg.horizontal;
   const drawn = cfg.kind === "waterfall" ? barsByCategory(nodes) : null;
-  const gapFormat = drawn && targetGapFormat(cfg, a, targets);
+  // As the bars' numbers are written, and asked once: it reads them all.
+  const barFormat = drawn && waterfallFormat(cfg);
   const log = drawsLogAxis(cfg);
   const names =
     drawn && !H ? nodes.flatMap((n) => (n.kind === "text" && /^category-/.test(n.name ?? "") ? [n.y] : [])) : [];
@@ -1533,8 +1534,8 @@ function targetTickNodes(
       ? { x1: v, y1: mid - half, x2: v, y2: mid + half }
       : { x1: mid - half, y1: v, x2: mid + half, y2: v };
     nodes.push({ kind: "line", ...tick, stroke: style.text, strokeWidth: TARGET_TICK_WIDTH, name: `target-${c}` });
-    if (!drawn || !gapFormat) return;
-    const gap = targetGapNodes(cfg, style, a, c, t, valueToPos, gapFormat);
+    if (!drawn || !barFormat) return;
+    const gap = targetGapNodes(cfg, style, a, c, t, valueToPos, barFormat);
     clearTargetGap(gap, drawn.get(c) ?? { bars: [], numbers: [] }, H, style.text, canvas);
     const [hatch, ...said] = gap;
     if (cut < 0 || !hatch) return pushAll(nodes, gap);

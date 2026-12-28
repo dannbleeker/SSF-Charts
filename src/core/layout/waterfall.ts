@@ -1,4 +1,4 @@
-import type { ChartConfig, ChartStyle, Decorations } from "../types";
+import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { tightBox } from "../collide";
 import { clipToWidth } from "../elements";
@@ -462,6 +462,14 @@ function legendNodes(cfg: ChartConfig, style: ChartStyle, frame: Frame, names: s
     : [];
 }
 
+/** How the bars' numbers are written, and the gaps to their targets. */
+export function waterfallFormat(cfg: ChartConfig, bars = waterfallChain(cfg)): NumberFormat {
+  return resolveFormat(
+    bars.flatMap((b) => b.segs.map((s) => s.value)),
+    cfg.numberFormat,
+  );
+}
+
 export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
   const n = data.categories.length;
@@ -471,10 +479,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
   const allLevels = bars.flatMap((b) => b.segs.flatMap((s) => [s.from, s.to]));
   const hi = maxOf(allLevels, 0);
   const lo = minOf(allLevels, 0);
-  const fmt = resolveFormat(
-    bars.flatMap((b) => b.segs.map((s) => s.value)),
-    cfg.numberFormat,
-  );
+  const fmt = waterfallFormat(cfg, bars);
 
   // A function of the frame, because the value-axis column is sized from the ticks it prints.
   const scaleOf = (f: Frame) =>
