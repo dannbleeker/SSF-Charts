@@ -452,7 +452,7 @@ the (first non-line) series descending and overlays a computed "Cumulative %"
 line on a secondary axis — the 80/20 view; a localised name for the line goes in
 `labels: { cumulative }` (the line and its axis read as percent whatever unit the bars
 carry). The bars' axis ends at their total, so the line starts at the top of the first bar (upright, with no negative
-bar, and unless `scale`, `axisBreak` or `logScale` is set). A `Target` or `Error` row is never the
+bar or value line above the total, and unless `scale`, `axisBreak` or `logScale` is set). A `Target` or `Error` row is never the
 bar, wherever it is typed. Rewrites the chart into a combo. With `multiples` the panels
 are drawn without it: no line, and the categories in the order given.
 

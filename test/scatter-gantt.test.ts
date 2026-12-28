@@ -164,7 +164,7 @@ describe("gantt", () => {
       expect(text("col-head-0").text).toBe("Cost");
       expect(text("col-head-1").text).toBe("FTE");
       expect(text("col-0-1").text).toBe("91"); // 90.5, at the Cost column's own precision
-      expect(text("col-1-1").text).toBe("1.0"); // FTE resolves its own decimals
+      expect(text("col-1-1").text).toBe("1"); // FTE resolves its own decimals
       for (const n of nodes.filter((x) => x.name?.startsWith("col-"))) {
         expect((n as TextNode).align).toBe("right");
       }

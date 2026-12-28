@@ -98,7 +98,7 @@ const BUDGET: Record<string, number> = {
   bubble: 45,
   // 41, from 40, on 2026-10-25: "Pareto chart (defect causes)" now names its
   // cumulative-% line, the one shape its combo rewrite never drew.
-  clustered: 41,
+  clustered: 40,
   candlestick: 35,
   stacked100: 33,
   mekko: 32,

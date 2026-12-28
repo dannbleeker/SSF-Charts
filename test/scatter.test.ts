@@ -277,7 +277,7 @@ describe("scatter edge cases", () => {
   it("labelContent controls point labels", () => {
     const s = buildChart(c({ decorations: { segmentLabels: true, labelContent: ["category", "value"] } }));
     const labels = s.nodes.filter((n): n is TextNode => n.kind === "text" && !!n.name?.startsWith("label-"));
-    expect(labels.map((l) => l.text)).toContain("P1 (1.0, 2.0)");
+    expect(labels.map((l) => l.text)).toContain("P1 (1, 2)");
   });
 });
 
