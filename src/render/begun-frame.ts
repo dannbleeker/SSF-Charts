@@ -25,8 +25,8 @@ import { buildStoredScene } from "./scene-limit";
 
 /** How far a side may be from the drawn one and still be the drawn one, in points: the host rounds what it stores. */
 const SAME_SIDE = 0.3;
-/** The least side a rect is drawn with. */
-const MIN_SIDE = 0.2;
+type Box = Record<"left" | "top" | "width" | "height", number>;
+type Corner = { left: number; top: number };
 
 /** The scene the stored config draws, or undefined when it does not say. */
 function storedScene(stored: PowerPoint.Tag | undefined): Scene | undefined {
@@ -50,27 +50,51 @@ function shapesOfNodes(shapes: PowerPoint.Shape[], scene: Scene): (k: number) =>
   return (k) => {
     const name = scene.nodes[k]?.name;
     if (placed && (!name || nameOf(shapes[k]) === name)) return shapes[k];
-    return name ? only.get(name) : undefined;
+    // In its place under a name no shape of the chart has: renamed by hand.
+    return name && only.has(name) ? only.get(name) : placed ? shapes[k] : undefined;
   };
 }
 
+/** A shape's box, or undefined while the host has not said all of it. */
+function boxOf(shape: PowerPoint.Shape): Box | undefined {
+  const read = (key: keyof Box) => loadedValue(() => shape[key]);
+  const [left, top, width, height] = [read("left"), read("top"), read("width"), read("height")];
+  if (left === undefined || top === undefined || width === undefined || height === undefined) return undefined;
+  return { left, top, width, height };
+}
+
+/** The box is a spot's by these factors. */
+function hasSize(box: Box, spot: Spot, by: { sx: number; sy: number }): boolean {
+  const near = (live: number, size: number) => Math.abs(live - size) <= Math.max(SAME_SIDE, size * 0.005);
+  return near(box.width, spot.w * by.sx) && near(box.height, spot.h * by.sy);
+}
+
 /**
- * Whether some rect of the group besides node `k` is off the size the scene gives it by these factors too: the group was resized, and not
- * that one shape by hand.
+ * The marked shape is not of the size it was given. What the other rects say of it, each held against the stored scene and the one now
+ * being written, since the stopped write may have reached it: the frame they stand in when they kept their size, which leaves the one
+ * shape changed by hand; or undefined, which leaves the group resized.
  */
-function groupHasFactor(
+function frameOfTheOthers(
   shapeOf: (k: number) => PowerPoint.Shape | undefined,
-  scene: Scene,
+  scenes: Scene[],
   k: number,
   by: { sx: number; sy: number },
-): boolean {
-  return scene.nodes.some((n, i) => {
-    const shape = i !== k && n.kind === "rect" && shapeOf(i);
-    if (!shape) return false;
-    const near = (key: "width" | "height", size: number) =>
-      Math.abs((loadedValue(() => shape[key]) ?? NaN) - size) <= Math.max(SAME_SIDE, size * 0.005);
-    return near("width", Math.max(MIN_SIDE, n.w) * by.sx) && near("height", Math.max(MIN_SIDE, n.h) * by.sy);
-  });
+): Corner | "unclear" | undefined {
+  let found: Corner | "unclear" | undefined;
+  for (let i = 0; i < scenes[0].nodes.length; i++) {
+    const shape = i !== k && scenes[0].nodes[i].kind === "rect" && shapeOf(i);
+    const box = shape && boxOf(shape);
+    if (!box) continue;
+    const spots = scenes.flatMap((s) => (s.nodes[i]?.kind === "rect" ? (spotOf(s, i) ?? []) : []));
+    if (spots.some((p) => hasSize(box, p, by))) return undefined;
+    const own = spots.filter((p) => hasSize(box, p, { sx: 1, sy: 1 }));
+    if (!own.length) continue;
+    // One that moved and kept its size says nothing of which of the two places it has.
+    const same = own.every((p) => Math.abs(p.x - own[0].x) + Math.abs(p.y - own[0].y) <= SAME_SIDE);
+    if (same) found = typeof found === "object" ? found : { left: box.left - own[0].x, top: box.top - own[0].y };
+    else found ??= "unclear";
+  }
+  return found;
 }
 
 /** Where the scene puts node `k`, as a mark says it; undefined for a node that has no box. */
@@ -96,10 +120,38 @@ export function withSpotFirst(plan: SceneUpdatePlan, scene: Scene): SceneUpdateP
 }
 
 /**
+ * The frame of a chart whose marked shape has not the size it was given: the group was resized, or that one shape was changed by hand.
+ * A text says neither, for the host makes its box fit the text; it is the mark only where the write moved no rect, so any rect will do.
+ */
+function resizedFrame(
+  shapeOf: (k: number) => PowerPoint.Shape | undefined,
+  scenes: Scene[],
+  mark: Spot,
+  at: Frame,
+  grouped: boolean,
+): Corner | undefined {
+  const [stored] = scenes;
+  const isRect = (k: number) => stored.nodes[k].kind === "rect";
+  const k = isRect(mark.k) ? mark.k : stored.nodes.findIndex((_, i) => isRect(i) && !!shapeOf(i));
+  const spot = k === mark.k ? mark : k >= 0 ? spotOf(stored, k) : undefined;
+  const shape = spot && shapeOf(k);
+  const box = shape && boxOf(shape);
+  if (!box) return undefined;
+  const factor = (live: number, drawn: number) => (Math.abs(live - drawn) <= SAME_SIDE || !drawn ? 1 : live / drawn);
+  const by = { sx: factor(box.width, spot.w), sy: factor(box.height, spot.h) };
+  if (by.sx !== 1 || by.sy !== 1) {
+    const others = frameOfTheOthers(shapeOf, scenes, k, by);
+    if (others) return others === "unclear" ? undefined : others;
+    if (!grouped || !(by.sx > 0 && by.sy > 0)) return undefined;
+  }
+  return { left: at.left + (box.left - at.left) / by.sx - spot.x, top: at.top + (box.top - at.top) / by.sy - spot.y };
+}
+
+/**
  * The target of a chart left part-way, its origin read off the shape its mark names, with `at` as the corner it goes with. Every other
  * chart comes back as it came. Not written back: the write that finishes the chart records its corner (`cornerAfterEdit`).
  */
-export function withStandingFrame<I extends { target: EditTarget }>(
+export function withStandingFrame<I extends { target: EditTarget; scene: Scene }>(
   it: I,
   chart: {
     old: PowerPoint.Shape;
@@ -118,20 +170,13 @@ export function withStandingFrame<I extends { target: EditTarget }>(
   const members = groupMembersInOrder(chart.groupMembers);
   const shapes = members.length ? members : [chart.old, ...chart.parts];
   const shapeOf = shapesOfNodes(shapes, scene);
-  const shape = shapeOf(spot.k);
-  if (!shape) return it;
-  const read = (key: "left" | "top" | "width" | "height") => loadedValue(() => shape[key]);
-  const [left, top, width, height] = [read("left"), read("top"), read("width"), read("height")];
-  if (left === undefined || top === undefined || width === undefined || height === undefined) return it;
-  const stands = Math.abs(width - spot.w) <= SAME_SIDE && Math.abs(height - spot.h) <= SAME_SIDE;
-  const factor = (live: number, drawn: number) => (Math.abs(live - drawn) <= SAME_SIDE || !drawn ? 1 : live / drawn);
-  // Only a rect says how much the group was resized: the host makes a text's box fit its text.
-  const sized = members.length > 0 && scene.nodes[spot.k].kind === "rect";
-  const [sx, sy] = [factor(width, spot.w), factor(height, spot.h)];
-  const frame =
-    stands || (sized && sx > 0 && sy > 0 && groupHasFactor(shapeOf, scene, spot.k, { sx, sy }))
-      ? { left: at.left + (left - at.left) / sx - spot.x, top: at.top + (top - at.top) / sy - spot.y }
-      : { left: o.left, top: o.top };
+  const marked = shapeOf(spot.k);
+  const box = marked && boxOf(marked);
+  if (!box) return it;
+  const stands = Math.abs(box.width - spot.w) <= SAME_SIDE && Math.abs(box.height - spot.h) <= SAME_SIDE;
+  const frame = stands
+    ? { left: box.left - spot.x, top: box.top - spot.y }
+    : (resizedFrame(shapeOf, [scene, it.scene], spot, at, members.length > 0) ?? { left: o.left, top: o.top });
   trace("update", "the frame of a chart a write left part-way, read off the shape its mark names", {
     recorded: [o.left, o.top],
     frame: [frame.left, frame.top],

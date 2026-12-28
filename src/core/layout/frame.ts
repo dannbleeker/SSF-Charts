@@ -491,7 +491,7 @@ export function placeBreakMarker(
     const above = { lo: bar.y, hi: Math.min(cut.from, bar.y + bar.h) };
     const below = { lo: Math.max(cut.to, bar.y), hi: bar.y + bar.h };
     const part = above.hi - above.lo >= below.hi - below.lo ? above : below;
-    if (part.hi - part.lo <= 0) continue;
+    // Too short a part, or none: the whole segment is inside the cut.
     if (part.hi - part.lo < half * 1.8) dropped.add(t);
     t.y = (part.lo + part.hi) / 2 - t.h / 2;
   }

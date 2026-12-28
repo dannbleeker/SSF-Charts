@@ -139,7 +139,11 @@ describe("the label-overlap gate has no exception", () => {
     expect(read("README.md")).not.toContain("one declared exception");
     expect(read("docs/MANUAL.md")).not.toContain("declared exception");
     expect(read("docs/MANUAL.md")).toContain("with no exception");
-    expect(read("README.md")).toContain("no exception");
+    // The sweep is of the sample charts, at 6 to 32 pt; the README claims no more.
+    expect(read("README.md")).toMatch(
+      /No label of a sample chart drawn on top of another, at 6–32 pt .*a tick number under a point label is dropped/,
+    );
+    expect(read("README.md")).not.toContain("at any size or font");
     let pairs = 0;
     for (const fontSize of [6, 8, 10, 14, 18, 24, 32])
       for (const [w, h] of [

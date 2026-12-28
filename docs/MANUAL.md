@@ -1698,7 +1698,8 @@ numbers Excel stores:
 - **Smallest text** — a label is never drawn smaller than 5pt (a label inside a pie's slice, never under 8pt where it can hang outside the pie instead: see "A pie's inside labels" above). A label that
   would have to shrink below that to fit is left out (a footnote is clipped
   with `…` instead). A chart whose own font size is set below 6pt is
-  taken at its word and keeps its labels.
+  taken at its word and keeps its labels, but not the small print a kind draws below its own size: the date strip and range labels of a
+  Gantt, the rates of a funnel, the numbers of a heatmap's or tile map's colour key and of a bubble chart's size key.
 - **Number length** — a cell, or a number in the JSON box's settings, written as text is read
   up to **400 characters** (more than any double needs); a longer one is no number, so the
   cell is blank and the setting is as if left out.

@@ -158,3 +158,23 @@ it.each([{ values: [17, -7, 0, -18, -14] }, { values: [0, 11, -14, 7, -11] }])(
     expect(struck({ mode: "mean" })).toBeLessThanOrEqual(struck());
   },
 );
+
+it("a number under both the mean line and the difference level leaves them, over one stroke of a line", () => {
+  const s = buildChart({
+    kind: "combo",
+    width: 320,
+    height: 200,
+    data: {
+      categories: ["C0", "C1", "C2", "C3", "C4"],
+      series: [
+        { name: "S0", values: [71835, 65690, null, 96964, 44406] },
+        { name: "L", type: "line", values: [null, 92922, 39553, 51925, 99708] },
+      ],
+    },
+    decorations: { segmentLabels: true, totals: true, valueLines: [{ mode: "mean" }], difference: { from: 0, to: 4 } },
+  } as ChartConfig);
+  const ink = inkOf(s.nodes.find((n): n is TextNode => n.kind === "text" && n.text === "65,690")!);
+  const level = s.nodes.filter((n): n is LineNode => n.kind === "line" && n.y1 === n.y2 && n.x2 - n.x1 > 100);
+  expect(level.length).toBeGreaterThan(1);
+  expect(level.filter((l) => l.y1 > ink.y0 && l.y1 < ink.y1 && l.x1 < ink.x1 && l.x2 > ink.x0)).toEqual([]);
+});

@@ -211,21 +211,29 @@ describe("a chart an update left part-way stays where it is", () => {
     60_000,
   );
 
-  it("resized and dragged since: where it was dragged", async () => {
-    const { from, to } = configs("clustered", triple);
-    const slide = await drawn(from, false);
-    await stopped(slide, to, 1);
-    for (const g of liveGroups(slide)) userResizes(g, 1.25, 1.25);
-    for (const x of liveShapes(slide)) {
-      x.left += 300;
-      x.top += 100;
-    }
-    expect(await next(to)).toBeUndefined();
-    const [left, top] = cornerOf(await drawn(to, false));
-    const [atLeft, atTop] = cornerOf(slide);
-    expect(Math.abs(atLeft - left - 300)).toBeLessThan(12);
-    expect(Math.abs(atTop - top - 100)).toBeLessThan(12);
-  }, 60_000);
+  const RESIZED = (["clustered", "waterfall", "stacked", "mekko", "stacked100", "butterfly"] as const).flatMap((kind) =>
+    [1, 2, 3, 4, 5, 6, 7].map((nth) => [kind, nth] as const),
+  );
+  it.each(RESIZED)(
+    "%s, stopped at write %i, resized and dragged since: where it was dragged",
+    async (kind, nth) => {
+      const { from, to } = configs(kind, larger);
+      to.style = { ...to.style, fontSize: 12 };
+      const slide = await drawn(from, false);
+      await stopped(slide, to, nth);
+      for (const g of liveGroups(slide)) userResizes(g, 1.25, 1.25);
+      for (const x of liveShapes(slide)) {
+        x.left += 300;
+        x.top += 100;
+      }
+      expect(await next(to)).toBeUndefined();
+      const [left, top] = cornerOf(await drawn(to, false));
+      const [atLeft, atTop] = cornerOf(slide);
+      expect(Math.abs(atLeft - left - 300)).toBeLessThan(12);
+      expect(Math.abs(atTop - top - 100)).toBeLessThan(12);
+    },
+    60_000,
+  );
 
   it.each(["heatmap", "waffle", "tilemap"] as const)(
     "%s with its title deleted since: where it was",

@@ -1244,6 +1244,15 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
     });
     // What the digits themselves cover. The air over and under them may touch the zero line, which is no leave to put them on it.
     const inkAt = (step: number) => ({ ...box, y: box.y + step + t.fontSize * 0.265, h: box.h - t.fontSize * 0.53 });
+    const struck = (step: number) => {
+      const found = new Set<(typeof shapes)[number]>();
+      const ink = inkAt(step);
+      shapeHash.some(ink, (x) => {
+        if (x.hits(ink)) found.add(x);
+        return false;
+      });
+      return found;
+    };
     const dy = steps.find((step) => {
       const moved = { ...box, y: box.y + step };
       if (seg ? moved.y < seg.y || moved.y + moved.h > seg.y + seg.h : moved.y < 0) return false;
@@ -1251,8 +1260,11 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
       const air = { ...moved, x: moved.x - t.fontSize * 0.6, w: moved.w + t.fontSize * 1.2 };
       if (hash.some(air, (o) => o.node !== t && overlaps(air, o.box))) return false;
       const padded = { x: moved.x - 2, y: moved.y - 2, w: moved.w + 4, h: moved.h + 4 };
-      const [ink, was] = [inkAt(step), inkAt(0)];
-      return !shapeHash.some(padded, (x) => (x.hits(padded) && !x.hits(box)) || (x.hits(ink) && !x.hits(was)));
+      if (shapeHash.some(padded, (x) => x.hits(padded) && !x.hits(box))) return false;
+      // Nothing new on the digits, or fewer strokes than they stand under now.
+      const [now, was] = [struck(step), struck(0)];
+      const gained = [...now].filter((x) => !was.has(x)).length;
+      return gained === 0 || gained < [...was].filter((x) => !now.has(x)).length;
     });
     if (dy === undefined) continue;
     t.y += dy;
