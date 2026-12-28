@@ -90,7 +90,7 @@ it.each([
     kind: "waffle",
     width,
     height,
-    data: { categories: ["Sub"], series: [{ name: "S", values: [68] }] },
+    data: { categories: ["S"], series: [{ name: "S", values: [68] }] },
   });
   const pct = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "waffle-big-pct")!;
   expect(pct.text).toBe("68%");
