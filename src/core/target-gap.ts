@@ -6,11 +6,10 @@ import { textWidth, type RectNode, type SceneNode, type TextNode } from "./scene
 import { BoxHash, gridCellRobust } from "./grid";
 import type { ChartConfig, ChartStyle, LayoutAnchors, NumberFormat } from "./types";
 
-/** How every gap of a chart is written, in the precision of the bars' and targets' numbers. Asked once: it reads them all. */
-export function targetGapFormat(cfg: ChartConfig, a: LayoutAnchors, targets: readonly (number | null)[]): NumberFormat {
-  const shown = [...cfg.data.series.flatMap((s) => s.values), ...targets, ...a.columnValue];
-  const numbers = shown.filter((v): v is number => v != null);
-  return { ...resolveFormat(numbers, cfg.numberFormat), forceSign: true };
+/** A gap in the format of the bars' own numbers, `bars`. One too small for it is written in its own: a gap that is there is not "0". */
+function gapAmount(gap: number, bars: NumberFormat, own: ChartConfig["numberFormat"]): string {
+  const none = typeof bars.decimals === "number" && Number(gap.toFixed(bars.decimals)) === 0;
+  return formatNumber(gap, { ...(none ? resolveFormat([gap], own) : bars), forceSign: true });
 }
 
 /**
@@ -24,7 +23,7 @@ export function targetGapNodes(
   c: number,
   t: number,
   valueToPos: (v: number) => number,
-  fmt: NumberFormat,
+  bars: NumberFormat,
 ): SceneNode[] {
   const H = !!cfg.horizontal;
   const mid = a.categoryX[c];
@@ -45,7 +44,7 @@ export function targetGapNodes(
   const labelBox = H
     ? { x: lo - 4, y: mid - thick / 2 - fs * 1.5, w: span + 8, h: fs * 1.4 }
     : { x: mid - thick / 2 - 4, y: lo - fs * 1.5, w: thick + 8, h: fs * 1.4 };
-  const amount = formatNumber(gap, fmt);
+  const amount = gapAmount(gap, bars, cfg.numberFormat);
   const drawn = gapLabel(
     amount,
     fs * 0.95,
