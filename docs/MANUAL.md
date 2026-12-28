@@ -173,6 +173,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    pane wins over a hand resize. A chart resized unevenly, one bar at a time, is
    redrawn at the size in the pane's settings, and so is one whose stacking order
    inside the chart's group you changed (Bring to Front on a single bar or label).
+   A chart that stands on the slide as a picture goes back to the size in the pane's
+   settings when an update draws a new picture; Explode keeps the size you gave it.
    If PowerPoint will not report the sizes of the bars and labels themselves, the
    chart's own outline stands in for them: a resize of more than about 5% is still
    kept, and a smaller one is not noticed. A chart drawn with diagonal lines, pie
@@ -1483,7 +1485,7 @@ to say where the run's account and the file disagree.
 
 ### Very dense charts on the web
 
-At the default 480x300, a tile map is 122 native shapes and an area chart 111,
+At the default 480x300, a tile map is 122 native shapes and an area chart 112,
 where a waffle is 103, a sunburst 101 and a violin 79. PowerPoint on the web
 will not draw the larger ones reliably — it is the one host with no
 resource limits of its own, so an add-in that asks too much takes the whole tab

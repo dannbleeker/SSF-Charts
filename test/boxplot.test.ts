@@ -439,3 +439,21 @@ it("the median's number is inside a low box, over the median or under it", () =>
   expect(beside.over).toBeGreaterThan(0.5);
   expect(beside.under).toBeGreaterThan(0.5);
 });
+
+it("whole observations print whole medians, also with their mean drawn", () => {
+  const texts = (boxplot: object) =>
+    buildChart({
+      kind: "boxplot",
+      width: 480,
+      height: 300,
+      data: {
+        categories: ["A", "B"],
+        series: [2, 3, 6].map((v, i) => ({ name: `obs ${i}`, values: [v, v + 1] })),
+      },
+      boxplot,
+    } as ChartConfig)
+      .nodes.filter((n) => /median.*(label|value)|label.*median/i.test(n.name ?? ""))
+      .map((n) => (n.kind === "text" ? n.text : ""));
+  expect(texts({})).toEqual(["3", "4"]);
+  expect(texts({ showMean: true })).toEqual(texts({}));
+});

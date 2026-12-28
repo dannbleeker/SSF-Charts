@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-28, 19 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-28, 20 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -66,6 +66,7 @@ numbers.
     41  the live harness: measurements nobody has finished
     42  a content-security policy for the pages (after launch)
     43  the Office.js address (owner)
+    49  a resize by hand: two cases that are not kept
 
 ### For the owner
 
@@ -175,6 +176,13 @@ shape already there makes the next batch slower. The pane offers the chart a sli
 **42. A content-security policy.** None of the pages has one. No injection is known; a meta policy limiting scripts to the site itself and
 Microsoft's domains would be a second layer. It needs a trial on the real host, because Office.js loads more files itself and is moving
 domain (item 43). Deferred until after launch.
+
+**49. A resize by hand: two cases that are not kept.** Recorded in round 137.
+
+- A picture chart goes back to its stored size at an Update that draws a new picture. The picture is made in the pane before the slide is
+  read, so keeping the size means reading the slide first and drawing the picture again. Explode does keep it. The manual says so.
+- On an untitled chart, deleting the topmost of several tick labels by hand still moves the chart at the next update (7 pt on a line chart,
+  62 pt on a box plot): the labels share one name, so the add-in cannot tell which of them is gone.
 
 ## 2. Rejected or already covered (do not re-propose)
 

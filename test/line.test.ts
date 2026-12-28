@@ -265,7 +265,8 @@ describe("area with negative values", () => {
     const far = heightsAt(s, from + width * 0.75);
     expect(near.under).toBeLessThan(0.5);
     expect(far.over).toBeLessThan(0.5);
-    expect(near.over).toBeCloseTo(far.under, -0.5);
+    // To a slab: the staircase of one side is not the mirror of the other.
+    expect(Math.abs(near.over - far.under)).toBeLessThan(10);
     expect(near.over).toBeGreaterThan(20);
   });
 
@@ -281,8 +282,9 @@ describe("area with negative values", () => {
   });
 
   it("every band of an interval is cut in the same places, so no background shows between two", () => {
-    const cfg = mk([10, 30, 12]);
-    cfg.data.series.push({ name: "flat", values: [5, 5, 5] }, { name: "w", values: [20, 2, 9] });
+    // The shared edge rises a little and the outer one a lot.
+    const cfg = mk([10, 14, 10]);
+    cfg.data.series.push({ name: "v2", values: [5, 40, 5] }, { name: "w", values: [20, 2, 9] });
     const rects = areaRects(buildChart(cfg));
     const of = (si: number) => rects.filter((r) => r.name!.startsWith(`area-${si}-`));
     const [low, mid, high] = [of(0), of(1), of(2)];

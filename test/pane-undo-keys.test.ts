@@ -55,6 +55,22 @@ describe("undo and redo shortcuts", () => {
     key("Z");
     expect(first()).toBe(1);
   });
+  it("after an undo the row and column buttons still act on the cell that was clicked", async () => {
+    await bootPane();
+    importConfig({
+      ...base,
+      data: { categories: ["x", "y"], series: ["A", "B", "C"].map((name) => ({ name, values: [1, 2] })) },
+    } as never);
+    cell(3, 1).dispatchEvent(new Event("focus"));
+    typeInto(cell(3, 1), "99");
+    key("z");
+    [...document.querySelectorAll<HTMLButtonElement>("#datasheet button")]
+      .find((b) => b.textContent === "− Row")!
+      .click();
+    $("json-export").click();
+    const left = JSON.parse(($("json-io") as HTMLTextAreaElement).value) as ChartConfig;
+    expect(left.data.series.map((s) => s.name)).toEqual(["A", "B"]);
+  });
   it("Ctrl+Shift+Z redoes, and is not an undo", async () => {
     await bootPane();
     importConfig(base as never);

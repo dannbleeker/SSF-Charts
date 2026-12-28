@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 136. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 137. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,17 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 137, charts without a title stay where they are.** A pie, doughnut or violin chart without one moved across the slide at every update (from round 136, never released). Test: `test/fix-x4-keep-the-resize.test.ts`.
+- **Round 137, a chart whose title you deleted by hand** keeps its place and size also as a line, combo, stacked column or pie chart, and also when the skill made it. Test: the same.
+- **Round 137, Explode keeps the size you gave the picture.** It drew the shapes at the old size. Test: the same.
+- **Round 137, an area chart that crosses zero** stands on one side of the zero line at a time. Between a value above and one below, it was filled on both sides at once. The bands of a stacked area meet without white dashes between them. Test: `test/line.test.ts`.
+- **Round 137, callouts on treemaps and sunbursts** point at the tile or slice they name. All of them pointed at the middle of the chart. Test: `test/callouts-point-at-the-tile-or-slice-they-name.test.ts`.
+- **Round 137, an edit on its way to the slide** by Auto-update gets there when you go to another chart first; it was dropped without a word. Test: `test/a-press-goes-to-the-chart-it-was-made-for.test.ts`.
+- **Round 137, Undo and waiting updates** know everything a write changed of the chart. After an Explode, Undo made the chart a picture again, and an update that waited brought back an old size. Test: `test/copies-of-a-chart-learn-what-a-write-changed.test.ts`.
+- **Round 137, − Row and − Column after an Undo** act on the cell you clicked, not on the first one. Test: `test/pane-undo-keys.test.ts`.
+- **Round 137, a value line or band written with capitals or spaces** in the JSON is moved with the rows and shown in the pane as it is drawn. Test: `test/pane-moves-indices-as-the-engine-reads-them.test.ts`.
+- **Round 137, small things.** A two-line footnote does not run into a bump chart or a sparkline. The note after an Explode stops saying that an edit is being applied once it is. "1.234- DKK" is a fall on a KPI tile. Whole medians print whole also with the mean drawn. An untitled chart's template is offered under the chart type's name.
+- **A waterfall of thousands of bars with a target** is drawn in seconds again (from round 135, never released). Test: `test/one-rule-for-currencies-log-points-and-list-limits.test.ts`.
 - **Round 136, a chart whose title you deleted by hand** stays where it is at the next update, at the size you gave it. It moved down and went back to its old size. Test: `test/fix-x4-keep-the-resize.test.ts`.
 - **Round 136, Undo after a size was kept.** Ctrl+Z to a chart that Same scale or an update had redrawn at your size brought back the old size, and the next update shrank it. Test: `test/undo-keeps-a-size-a-write-kept.test.ts`.
 - **Round 136, Insert batch says** when a chart went on the selected slide because its own slide was not found. Test: `test/a-chart-that-went-to-another-slide-is-said.test.ts`.
