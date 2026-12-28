@@ -18,6 +18,7 @@ import { DEFAULT_STYLE, PALETTE, resolveStyle } from "./style";
 import type { ChartStyle } from "./types";
 import { maxOf, pushAll } from "./agg";
 import { authoredStyle } from "./authored-style";
+import { CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_PATTERN } from "./currency-codes";
 import { labelText, oneLine } from "./authored-text";
 import { latinNumerals } from "./native-digits";
 
@@ -202,11 +203,13 @@ export interface KpiTileOptions {
 }
 
 /** A currency as it stands before a number: "€", "US$", "DKK", "kr.", with the space after it. */
-const MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}|[Kk]r\.?|Kč|[Zz]ł|Ft|RM)\s?)?`;
+const MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}|${CURRENCY_ABBREVIATION_PATTERN})\s?)?`;
+/** The same before a bracket, where three capitals must be a currency's: "LTM (12 months)" is no fall. */
+const BRACKET_MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|${ISO_CURRENCY_PATTERN}|${CURRENCY_ABBREVIATION_PATTERN})\s?)?`;
 const MINUS = String.raw`[-−\u2010-\u2015﹣－]\s{0,3}`;
 /** A minus or a dash and then its number: "-3", "– 3", "-US$ 3m", "DKK -3m". "(3)" and "£(3)" are an accountant's -3. */
 const FALL = new RegExp(
-  `^(?:${MONEY}${MINUS}${MONEY}[.,]?\\d|${MONEY}\\s{0,3}\\((?:${MINUS})?${MONEY}[.,]?\\d[^()]*\\))`,
+  `^(?:${MONEY}${MINUS}${MONEY}[.,]?\\d|${BRACKET_MONEY}\\s{0,3}\\((?:${MINUS})?${MONEY}[.,]?\\d[^()]*\\))`,
   "u",
 );
 const RISE = new RegExp(`^${MONEY}[+＋]\\s{0,3}${MONEY}[.,]?\\d`, "u");

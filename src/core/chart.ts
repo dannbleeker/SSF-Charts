@@ -1477,8 +1477,11 @@ function targetTickNodes(
   const canvas = H
     ? { from: a.plot?.x ?? 0, to: cfg.width }
     : { from: titleInkBottom(cfg, style), to: Math.min(cfg.height, minOf(names)) };
+  // The gaps' hatches go under the cut of a broken axis, as the bars they lie on do: over it, the axis reads as whole there.
+  const cut = drawn ? nodes.findIndex((n) => n.name === "axis-break") : -1;
+  const hatches: SceneNode[] = [];
   cfg.data.categories.forEach((_, c) => {
-    checkNodeBudget(nodes.length, nodes);
+    checkNodeBudget(nodes.length + hatches.length, nodes);
     const t = targets[c];
     // A log axis has no place for zero or less: a tick on its foot would read as the lowest decade.
     if (t == null || (log && t <= 0)) return;
@@ -1495,13 +1498,15 @@ function targetTickNodes(
     if (!drawn) return;
     const gap = targetGapNodes(cfg, style, a, c, t, valueToPos);
     clearTargetGap(gap, drawn.get(c) ?? { bars: [], numbers: [] }, H, style.text, canvas);
-    // Under the cut of a broken axis, as the bar it lies on is: over it, the axis reads as whole there.
-    const cut = nodes.findIndex((n) => n.name === "axis-break");
     const [hatch, ...said] = gap;
     if (cut < 0 || !hatch) return pushAll(nodes, gap);
-    nodes.splice(cut, 0, hatch);
+    hatches.push(hatch);
     pushAll(nodes, said);
   });
+  if (!hatches.length) return;
+  const over = nodes.splice(cut);
+  pushAll(nodes, hatches);
+  pushAll(nodes, over);
 }
 
 /** The footnote line's parts: the "100% = N" note, the author's source, the spread disclosure. */

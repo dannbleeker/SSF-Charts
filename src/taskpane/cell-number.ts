@@ -7,7 +7,7 @@
  */
 
 import { MAX_DATA_CELL_CHARS, decimalMarkOf, localeTag, parseDateToken } from "../core/format";
-import { CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_PATTERN } from "./currency-codes";
+import { CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_PATTERN } from "../core/currency-codes";
 import { latinNumerals } from "../core/native-digits";
 
 /** `numericValue`'s one-reading shape: "12", "-3", "0.5", "-12.75". */

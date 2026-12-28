@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readEuropeanText } from "../src/excel/cell-text";
-import { ISO_CURRENCY_CODES } from "../src/taskpane/currency-codes";
+import { ISO_CURRENCY_CODES } from "../src/core/currency-codes";
 import { fromEuropeanNumber, looksEuropean, typedDecimal } from "../src/taskpane/cell-number";
 import { sheetToData } from "../src/taskpane/sheet-model";
 
