@@ -213,9 +213,9 @@ function boldFit(text: string, room: number, from: number, floor: number, step: 
 /** KPI / number tile: big number, delta arrow and caption. The delta takes its good/bad colour from the direction and `goodIsUp`. */
 export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Scene {
   // One line each: the tile has a row for each text. Coerced: `delta` arrives as JSON and may be a number.
-  const label = oneLine(opts.label).trim();
+  const label = oneLine(opts.label);
   const value = oneLine(opts.value);
-  const delta = oneLine(opts.delta).trim() || undefined;
+  const delta = oneLine(opts.delta) || undefined;
   const dir = opts.direction ?? (delta ? directionOf(delta) : undefined);
   const goodIsUp = opts.goodIsUp ?? true;
   const deltaColor = dir === "flat" || dir == null ? S.mutedText : (dir === "up") === goodIsUp ? "#0ca30c" : "#d03b3b";

@@ -120,6 +120,12 @@ describe("elements", () => {
     expect(texts(scene).filter((n) => labelLines(n.text).length > 1)).toEqual([]);
     expect(struck(scene)).toEqual([]);
   });
+  it("a blank line in a one-line text leaves no spare space", () => {
+    const scene = buildAgendaScene(["\nIntro", "Plan\n\nBudget"], { title: " \nAgenda" });
+    const drawn = texts(scene).map((n) => n.text);
+    for (const text of ["Agenda", "Intro", "Plan Budget"]) expect(drawn).toContain(text);
+    expect(texts(buildKpiTile({ label: "L", value: "\n42\n\n7" })).map((n) => n.text)).toContain("42 7");
+  });
   it("a KPI tile whose label is only space has none", () => {
     for (const label of [" ", "\n"])
       expect(buildKpiTile({ label, value: "5" })).toEqual(buildKpiTile({ label: "", value: "5" }));

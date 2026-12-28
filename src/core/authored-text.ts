@@ -29,5 +29,9 @@ export function capText(text: unknown, max = MAX_TEXT_CHARS): unknown {
 export const labelText = (v: unknown): string =>
   capText(v == null || typeof v === "object" ? "" : typeof v === "string" ? v : String(v));
 
-/** A label for a place that has room for one line (a KPI tile's texts, an agenda's rows): its lines with a space between them. */
-export const oneLine = (v: unknown): string => labelLines(labelText(v)).join(" ");
+/** A label for a place with room for one line (a KPI tile's texts, an agenda's rows): its lines, less the blank ones, with a space between them. */
+export const oneLine = (v: unknown): string =>
+  labelLines(labelText(v))
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ");
