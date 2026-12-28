@@ -77,6 +77,8 @@ const dottedQuad = (t: string): boolean => {
 
 /** "987,5" — a plain comma decimal, no grouping. */
 const EU_DECIMAL = /^[+-]?\d*,\d+$/;
+/** "1,5E+06": the same as Excel shows it in its scientific format. */
+const EU_SCIENTIFIC = /^[+-]?\d+,\d+E[+-]?\d{1,3}$/i;
 
 /**
  * ONE CURRENCY SIGN, as Excel prints it: any Unicode currency symbol, the Nordic "kr" / "kr.", or an ISO 4217 code in
@@ -330,7 +332,7 @@ export function looksEuropean(cells: string[][]): boolean {
       if (!t) continue;
       if (EU_GROUPED.test(t) && t.includes(",")) european = true;
       else if (EU_MANY_GROUPS.test(t) && !dottedQuad(t)) european = true;
-      else if (EU_DECIMAL.test(t) && !US_GROUPED.test(t)) european = true;
+      else if ((EU_DECIMAL.test(t) && !US_GROUPED.test(t)) || EU_SCIENTIFIC.test(t)) european = true;
       // American evidence: a US grouping (or its Indian cousin), or a dot decimal that CANNOT be a group because it
       // does not carry exactly three digits ("987.5", "1.2"). A bare "1.234" is not evidence either way, and neither
       // is "0.500" (0.5 in either reading): counting it would take the conversion away from every European cell
@@ -355,7 +357,7 @@ export function fromEuropeanNumber(text: string): string {
   // The dressing is carried through rather than dropped: `rawCellValue` strips it later, and a share table must
   // still READ as a share in the grid (and "(1.234,50)" as a negative).
   const d = readNumberText(text);
-  if (!d) return text;
+  if (!d) return EU_SCIENTIFIC.test(text.trim()) ? text.replace(",", ".") : text;
   if (EU_GROUPED.test(d.core)) return d.pre + d.core.replace(/\./g, "").replace(",", ".") + d.post;
   if (EU_DECIMAL.test(d.core)) {
     // ",5" has no digit before the comma: it becomes 0.5, which every reader of this sheet takes the same way.

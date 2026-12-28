@@ -191,7 +191,7 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
     }
   }
   const lfScale = lf / (fs * LABEL_SCALE);
-  const shown = numbers ? ellipsizeName(text, numbers, lf, false, room) : clipToWidth(text, lf, room);
+  const shown = numbers ? ellipsizeName(text, numbers, lf, false, room, "value") : clipToWidth(text, lf, room);
   if (!outside && !shown) return null;
   const w = textWidth(shown, lf) + 4;
   const node: TextNode = {
@@ -400,7 +400,7 @@ function fitOutsideLabels(outside: OutsideLabel[], fs: number): Set<TextNode> {
         const scale = fit / (fs * LABEL_SCALE);
         l.node.fontSize = fit;
         l.node.text = l.numbers
-          ? ellipsizeName(l.text, l.numbers, fit, false, l.room)
+          ? ellipsizeName(l.text, l.numbers, fit, false, l.room, "value")
           : clipToWidth(l.text, fit, l.room);
         l.node.w = textWidth(l.node.text, fit) + 4;
         // Re-anchored from the ring point, not nudged from the old box: a

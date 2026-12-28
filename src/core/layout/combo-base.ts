@@ -170,7 +170,7 @@ function comboColumnConfig(
 const COLUMN_KINDS: ComboPlan["columnsKind"][] = ["stacked", "clustered", "stacked100", "waterfall", "mekko", "area"];
 
 /** What the lines stand on. A word that is none of them is stacked columns, for the drawing and for Same scale alike. */
-const comboColumns = (cfg: ChartConfig): ComboPlan["columnsKind"] =>
+export const comboColumns = (cfg: ChartConfig): ComboPlan["columnsKind"] =>
   COLUMN_KINDS.find((k) => k === cfg.combo?.columns) ?? "stacked";
 
 export function comboPlan(cfg: ChartConfig): ComboPlan {

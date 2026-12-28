@@ -4,7 +4,8 @@ import { buildChart } from "../src/core/chart";
 import { CHART_KINDS, sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
 import { dataToSheet } from "../src/taskpane/sheet-model";
-import { nudgeAxes, shiftIndexFields } from "../src/taskpane/index-shift";
+import { shiftIndexFields } from "../src/taskpane/index-shift";
+import { nudgeAxes } from "../src/taskpane/nudge-names";
 import { state } from "../src/taskpane/pane-state";
 
 // A label nudge is keyed on the node's name, and the same name shape counts different things in different

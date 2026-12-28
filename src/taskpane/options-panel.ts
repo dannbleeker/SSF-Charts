@@ -10,7 +10,7 @@ import { spellNumber } from "./cell-number";
 import { dropLogFoot, numberPair, respellNumberBoxes } from "./number-boxes";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { sheetData } from "./sheet-data-memo";
-import { state, styleSources, valueLinesOf, type AppState } from "./pane-state";
+import { OWN_PALETTE, state, styleSources, valueLinesOf, type AppState } from "./pane-state";
 import { renderPreview, syncSeriesSwatches } from "./preview";
 import { listedNudges, placeListedNudges } from "./index-shift";
 import { layOutValueLines, valueListHint, valueSeparator } from "./value-lines";
@@ -704,7 +704,9 @@ function addPalette(G: Groups): void {
   const pal = document.createElement("label");
   pal.className = "wide";
   const palSel = document.createElement("select");
-  const palNames = [...Object.keys(PALETTES), ...(styleSources.theme ? ["Theme"] : [])];
+  // The chart's own colours are an entry of their own while it has them, or picking "Default" would be no change to the box.
+  const own = state.paletteName === OWN_PALETTE ? [OWN_PALETTE] : [];
+  const palNames = [...own, ...Object.keys(PALETTES), ...(styleSources.theme ? ["Theme"] : [])];
   for (const name of palNames) {
     const opt = document.createElement("option");
     opt.value = name;
@@ -714,8 +716,11 @@ function addPalette(G: Groups): void {
   palSel.value = state.paletteName;
   palSel.addEventListener("change", () => {
     state.paletteName = palSel.value;
-    // An explicit pick ("Default" included) replaces a custom palette the loaded chart brought.
-    delete state.style?.palette;
+    // An explicit pick ("Default" included) replaces a custom palette the loaded chart brought, and its entry goes with it.
+    if (palSel.value !== OWN_PALETTE) {
+      delete state.style?.palette;
+      [...palSel.options].find((o) => o.value === OWN_PALETTE)?.remove();
+    }
     renderPreview();
   });
   // Read the deck's theme accent colors (PowerPointApi 1.10) as a palette.

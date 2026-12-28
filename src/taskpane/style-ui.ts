@@ -5,7 +5,7 @@ import { $ } from "./dom";
 import { keepFocusWhile } from "./focus";
 import { noteAboutBox, putInJsonBox, readJsonBox } from "./json-box";
 import { syncHostOnlyButtons } from "./host-buttons";
-import { namedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleFile } from "./pane-state";
+import { mergedStyle, pickedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleFile } from "./pane-state";
 import { drawPreview, renderPreview } from "./preview";
 import { appendToNote, note } from "./status";
 import { t } from "./i18n";
@@ -28,10 +28,7 @@ function syncRemoveButton(): void {
 
 /** A chart open with a style of its own, or given a palette in the pane, keeps those fields (`mergedStyle`), so a change of style shows nothing of them on it: said, or the note reads as untrue. `status` is the note's own. */
 function sayAnOpenChartKeepsItsOwn(status: "ok" | "err" = "ok"): void {
-  const has: readonly string[] = [
-    ...Object.keys(state.style ?? {}),
-    ...(state.paletteName !== "Default" && !(state.paletteName === "Theme" && !styleSources.theme) ? ["palette"] : []),
-  ];
+  const has: readonly string[] = [...Object.keys(state.style ?? {}), ...(pickedPalette() ? ["palette"] : [])];
   const own = STYLE_KEYS.filter((k) => has.includes(k));
   if (own.length > 0)
     appendToNote(t("The chart that is open keeps its own {fields}.", { fields: own.join(", ") }), status);
@@ -187,9 +184,7 @@ export function wireStyleButtons(): void {
   $("style-export").addEventListener("click", () => {
     // What the pane is DRAWING with, which is not always the browser's copy: the file must describe what the user sees, since they
     // are about to send it on.
-    const current: StyleFile = { ...styleInForce() };
-    if (state.paletteName === "Theme" && styleSources.theme) current.palette = styleSources.theme;
-    else if (state.paletteName !== "Default") current.palette = namedPalette(state.paletteName);
+    const current = (mergedStyle() ?? {}) as StyleFile;
     // One note: the success sentence, and that it replaced the person's own text if it did.
     if (putInJsonBox(JSON.stringify(current, null, 2))) {
       note("Style exported — share the JSON as your corporate style file. It replaced what was in the JSON box.", "ok");

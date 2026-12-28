@@ -215,8 +215,10 @@ export function resolveTileLayout(pinned: string | undefined, codes: string[]): 
   const named = (key: string | null | undefined): TileLayout | undefined =>
     key && Object.prototype.hasOwnProperty.call(TILE_LAYOUTS, key) ? TILE_LAYOUTS[key] : undefined;
   const pinnedLayout = named(pinned);
-  if (pinnedLayout && codes.filter((c) => tileCode(c) in pinnedLayout).length * 2 >= codes.length) return pinnedLayout;
-  return named(detectLayout(codes)) ?? pinnedLayout;
+  // A blank category is none: columns left empty in the sheet have no say in whose map this is.
+  const given = codes.filter((c) => c.trim());
+  if (pinnedLayout && given.filter((c) => tileCode(c) in pinnedLayout).length * 2 >= given.length) return pinnedLayout;
+  return named(detectLayout(given)) ?? pinnedLayout;
 }
 
 /** The name of the grid a tile map draws ("us", "eu", "europe", "world"), which can differ from its `map`; undefined for none. */

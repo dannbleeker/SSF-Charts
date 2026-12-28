@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { looksEuropean, fromEuropeanNumber } from "../src/taskpane/cell-number";
+import { fromEuropeanNumber, looksEuropean, typedDecimal } from "../src/taskpane/cell-number";
 
 /**
  * WHEN THE PANE MAY DECIDE THAT A DOT IS A THOUSAND, AND WHEN IT MAY NOT.
@@ -84,4 +84,12 @@ describe("rewriting a European number into the form the sheet stores", () => {
     // 1000x error pointing the other way. The rewrite cannot tell; the gate can.
     expect(looksEuropean([["1,234"], ["2,500"]])).toBe(false);
   });
+});
+
+it("a decimal comma in Excel's scientific format is read as the typed boxes read it", () => {
+  expect(fromEuropeanNumber("1,5E+06")).toBe("1.5E+06");
+  expect(fromEuropeanNumber("1,23e-04")).toBe("1.23e-04");
+  expect(looksEuropean([["1,5E+06"]])).toBe(true);
+  expect(typedDecimal("-1,5E+06", 1, 1)).toBe("-1.5E+06");
+  expect(fromEuropeanNumber("1,5E+06,2")).toBe("1,5E+06,2");
 });

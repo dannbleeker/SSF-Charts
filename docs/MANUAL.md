@@ -51,7 +51,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    number of fields, at least two, on `;` or on `,` (a field in double quotes keeps
    its commas) — fills the cells as a table. One line is one value (`1,234` stays
    `1,234`), and so do a column of numbers (also with a unit or currency beside
-   them: `3,5 kg`, `DKK 1.234,50`, `1,234 units`), a column of `Last, First` names and
+   them: `3,5 kg`, `4,5 m²`, `DKK 1.234,50`, `1,234 units`), a column of `Last, First` names and
    lines of uneven length. A tab-separated paste is never reinterpreted.
    A clipboard that holds HTML and no plain text (some web pages, Teams and Outlook) is read from its first table; one with
    no table in it pastes nothing and says so (*Nothing was pasted — the clipboard holds no text and no table the sheet can read …*).
@@ -369,6 +369,9 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   with a few hundred large ranges.
 - **Blank rows split stacks**: in a stacked chart, series separated by a
   blank row form side-by-side sub-stacks (clustered-stacked). On such a chart the mean line, the CAGR and difference arrows, error bars and a callout without a series all speak of the tallest sub-stack of each category (the one the axis is scaled to), and a callout naming a series points at that series' own sub-stack. On a clustered chart the mean line and the two arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
+  A chart from JSON whose series are listed another way (by product, with the
+  stack by region) is opened with its series grouped stack by stack: the same chart, with its arrows, callouts and colours on the series they were on, and the
+  legend in the order of the sheet. A 100% chart is one column per category whatever the blank rows say.
   Only a row that is blank all the way across is a separator. A series that has
   no name and no values in range is written as a row whose name cell is `""`
   (two double quotes), which reads back as that unnamed, empty series and keeps
@@ -946,7 +949,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   | `series.colors` (per cell, first series where there is one mark per category) | stacked, clustered, 100% stacked, line, combo, pie, doughnut, cascade, funnel, waffle, Mekko, butterfly, boxplot (ungrouped), violin, tilemap (tile fill), radar (only as `radar.bars` with one series), treemap and sunburst (flat, not grouped with `Group \| Item`) | area, the radar polygon, waterfall, scatter, bubble, Gantt, heatmap, candlestick |
 
   A broken-out pie slice keeps the colour its category has in the plain pie.
-- **Palette** presets, per-series colour pickers, and **Use deck theme** —
+- **Palette** presets (the box says "Custom" for a chart in colours of its own; pick another entry to replace them), per-series colour pickers, and **Use deck theme** —
   reads the presentation's Accent 1–6 theme colours (PowerPointApi 1.10). There
   is one picker per series in the datasheet, named for it, on the kinds that
   colour by series (the "Drawn by" row of the table above), none for an Error, Target or Band row, which is no series; the list follows rows

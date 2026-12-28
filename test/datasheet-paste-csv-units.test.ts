@@ -69,6 +69,16 @@ describe("a pasted block's width, pinned over realistic single- and two-column p
     "1,234\n5,678",
     "CHF 1,234\nCHF 2,345",
     "GBP 12,5\nGBP 13,5",
+    "3,5 m²\n4,5 m²\n8,0 m²",
+    "1,234 m²\n5,678 m²",
+    "12,5 m³\n13,5 m³",
+    "12,5 kr./m²\n14,5 kr./m²",
+    "12,5 m2/pers.\n14,5 m2/pers.",
+    "1,5 CO2\n2,5 CO2",
+    "1,5 t CO2e\n2,5 t CO2e",
+    "3,5 H2O\n4,5 H2O",
+    "1,5m3\n2,5m3",
+    "1,5E+06\n2,5E+06",
   ];
   const two: string[] = [
     "Week 1,5\nWeek 2,8\nWeek 3,6",
@@ -91,6 +101,9 @@ describe("a pasted block's width, pinned over realistic single- and two-column p
     "Mio 3,2\nMio 4,2",
     "Item 7,19.5\nItem 8,20.5",
     "Sales,1,234",
+    "1,5 Jan 2024\n2,6 Jan 2024",
+    "1,10:30\n2,11:45",
+    "10,3-5\n20,4-6",
   ];
   const widthOf = (t: string) => new Set(parseClipboardGrid(t).map((r) => r.length));
   it.each(one)("one column: %j", (t) => {

@@ -270,7 +270,7 @@ sum, so a value given there is the opening level, drawn as a total column.
 Multiple series → stacked waterfall (contributions stack per column); a legend row on top names the series (the total bars have no entry) unless `decorations.seriesLabels` is false.
 
 **Clustered-stacked**: give series `stack: 0`, `stack: 1`, … — same index
-stacks together; different indices sit side by side per category. The axis,
+stacks together, in any order of the series; different indices sit side by side per category (a `stacked100` chart stays one column). The axis,
 the mean line, CAGR and difference arrows, error bars and an un-named callout
 all speak of the tallest stack.
 

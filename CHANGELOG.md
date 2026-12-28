@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 142. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 143. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,14 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 143, stacks listed alternately** in a chart from JSON (by product, with the stack by region) are the same chart after it is opened in the pane. The pane put the series in another order, and the callouts, arrows, moved labels and colours stayed behind on another series. Test: `test/a-chart-opens-with-its-stacks-as-it-was.test.ts`.
+- **Round 143, a 100% chart with a blank row in its sheet** is one column again. The two parts were drawn on top of each other. Test: `test/a-chart-opens-with-its-stacks-as-it-was.test.ts`.
+- **Round 143, the Palette box** says "Custom" for a chart in colours of its own, and "Default" can be picked over them. "Export style" gives the colours and fonts the pane draws with. Test: `test/the-palette-box-says-what-is-in-force.test.ts`.
+- **Round 143, a pasted column of numbers with a unit such as `3,5 m²` or `1,5 CO2`** stays one column. Test: `test/datasheet-paste-csv-units.test.ts`.
+- **Round 143, a narrow cascade** keeps its counts and shares (from round 142, never released), and a low bar holds its number whole. Test: `test/name-value-labels-cut-the-name-not-the-value.test.ts`.
+- **Round 143, a tile map with empty columns** finds its map by the codes that are there. Test: `test/tilemap-names-what-it-leaves-out.test.ts`.
+- **Round 143, a chart whose update stopped part-way** stays where it is, or where you dragged it since, also when the update moved every shape of it (from round 142, never released). Finding its place no longer takes minutes in a prepared file with a very large chart. Test: `test/a-chart-left-part-way-stays-where-it-is.test.ts`.
+- **Round 143, small things.** `1,5E+06`, as a Danish Excel shows it, is read as a number. A narrow Mekko column no longer reads "US (…".
 - **Round 142, options written by hand**: the words in a list (`labelContent`, `scatter.markers`) and a yes for `multiples` are read in any capitals, and a series' `stack` and a style's `fontSize` also as text. `["Percent"]` took every label off the chart. Test: `test/an-option-word-is-read-the-same-everywhere.test.ts`.
 - **Round 142, the render scripts read a config as the engine does.** `"render": "Image"` was written as shapes, `"map": "US"` hid the note about codes with no tile, and a width written as text was not fitted to the slide. Test: `test/the-scripts-read-options-as-the-engine-does.test.ts`.
 - **Round 142, a chart opened in the pane** holds the numbers it draws. A cell written as `"1,234"` or `"35%"` in a config is a blank to the chart, but the data sheet read it as typed, and the next Update drew it. Test: `test/an-opened-chart-holds-the-numbers-it-draws.test.ts`.
@@ -37,7 +45,7 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 141, Undo in the data sheet** also brings back the options the typing had greyed out. Test: `test/options-panel-says-why-a-number-format-does-nothing.test.ts`.
 - **Round 141, "Save style to deck" and "Use deck style"** wait for an action under way, and "Use deck theme" never changes a chart you have gone to since. Test: `test/an-action-that-waits-says-so.test.ts`.
 - **Round 141, a chart an update left half-way** is protected as any other when it was pasted from another deck (from round 140, never released). Test: `test/a-pasted-charts-list-names-no-neighbour.test.ts`.
-- **Round 141, small things.** A row with no name is called by its number in the note about too many values. A name with no room beside its value leaves the value. `"multiples": true` makes small multiples. Two names around a sunburst no longer touch where one between them was left out.
+- **Round 141, small things.** A row with no name is called by its number in the note about too many values. A name with no room beside its value leaves the value (since round 142 the name, on a Mekko's axis). `"multiples": true` makes small multiples. Two names around a sunburst no longer touch where one between them was left out.
 - **Round 140, a recolour or retitle that stopped half-way** is made whole by the chart's next update. Loading the chart again and pressing Update changed nothing and said all was well, over a chart in two colours. Test: `test/half-written-in-place-update-is-read-back.test.ts`.
 - **Round 140, a stepped area** shows its last value (`"before"`: its first), which was drawn nowhere, and an area with one category is drawn. Test: `test/area-names-stand-at-their-own-bands.test.ts`.
 - **Round 140, a combo line's numbers on a broken axis** stay with their points. Some were carried across the cut (from round 139, never released). Test: `test/a-name-and-its-colour-stay-together.test.ts`.

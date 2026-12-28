@@ -159,12 +159,12 @@ function columnShape(cfg: ChartConfig, decor: Decorations): ColumnShape {
   const { data, kind } = cfg;
   const stacked = kind !== "clustered";
   const pct = kind === "stacked100";
-  // Clustered-stacked: series carry stack indices (blank datasheet rows).
-  const stackIds = [...new Set(data.series.map((s) => s.stack ?? 0))].sort((a, b) => a - b);
+  // Clustered-stacked: series carry stack indices (blank datasheet rows). A 100% column is one stack whatever they carry.
+  const stackIds = pct ? [0] : [...new Set(data.series.map((s) => s.stack ?? 0))].sort((a, b) => a - b);
   const posTotals = data.categories.map((_, c) => columnPositiveTotal(data.series, c));
   const negTotals = data.categories.map((_, c) => columnNegativeTotal(data.series, c));
   const signedTotals = data.categories.map((_, c) => columnSignedTotal(data.series, c));
-  const nStacks = stacked && !pct ? stackIds.length : 1;
+  const nStacks = stacked ? stackIds.length : 1;
   const stackPos = new Map(stackIds.map((id, i) => [id, i]));
   const stackTotals =
     nStacks > 1

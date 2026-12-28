@@ -191,7 +191,7 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
           h: rowH,
           // Trimmed: a category whose value is unknown has no percentage, and the separator alone would read as a
           // truncated number. Cut in the NAME, so the percentage stays.
-          text: ellipsizeName(e.name, e.pct, fs, false, rowW, true),
+          text: ellipsizeName(e.name, e.pct, fs, false, rowW, "value"),
           fontSize: fs,
           color: style.text,
           align: "left",

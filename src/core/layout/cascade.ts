@@ -97,7 +97,9 @@ function stageNameOver(d: CascadeDraw, c: number, x: number, name: string, value
   const size = Math.min(d.numberFs, d.nameFs);
   const [text, numbers] = [d.categoryAxis ? name : "", d.segmentLabels ? value : ""];
   const shown =
-    text && numbers ? ellipsizeName(text, numbers, size, false, d.barW) : clipToWidth(text || numbers, size, d.barW);
+    text && numbers
+      ? ellipsizeName(text, numbers, size, false, d.barW, "value")
+      : clipToWidth(text || numbers, size, d.barW);
   if (!shown) return [];
   return [
     {
@@ -195,7 +197,8 @@ function stageNodes(
   const rows = numbered ?? onlyName;
   if (rows) {
     const size = Math.min(numberFs, nameFs);
-    const rowH = fs * 1.3;
+    // Of the size the rows are printed in, which is the one `shortStageRows` asks the bar's height for.
+    const rowH = size * 1.3;
     const top = plot.y + (h - rowH * rows.length) / 2;
     // Line 0 is the one with the stage's name, as below.
     const first = d.categoryAxis && rows[0].startsWith(name) ? 0 : 1;
@@ -265,7 +268,7 @@ function captionBelow(
   const lf = fs * 0.85;
   // With `numbers`, the caption is what is cut: the value after it stays.
   const room = Math.min(boxW, cfg.width);
-  const shown = numbers ? ellipsizeName(`${text}:`, numbers, lf, false, room) : clipToWidth(text, lf, room);
+  const shown = numbers ? ellipsizeName(`${text}:`, numbers, lf, false, room, "value") : clipToWidth(text, lf, room);
   const half = textWidth(shown, lf) / 2;
   const mid = Math.min(Math.max(x + barW / 2, half), Math.max(half, cfg.width - half));
   return {

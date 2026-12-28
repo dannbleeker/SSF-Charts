@@ -128,8 +128,8 @@ describe("a space between a quarter and a year is not a thousands gap", () => {
 
   it("ellipsizeName cuts inside a year back to the quarter, not past it", () => {
     // Rooms measured at 10 pt: a cut in the first year, and one in the second.
-    expect(ellipsizeName("Q3 2024 2025", "45%", 10, false, 50)).toBe("Q3… 45%");
-    expect(ellipsizeName("Q3 2024 2025", "45%", 10, false, 80)).toBe("Q3 2024… 45%");
+    expect(ellipsizeName("Q3 2024 2025", "45%", 10, false, 50, "value")).toBe("Q3… 45%");
+    expect(ellipsizeName("Q3 2024 2025", "45%", 10, false, 80, "value")).toBe("Q3 2024… 45%");
   });
 
   it("a cut inside the year keeps the quarter", () => {

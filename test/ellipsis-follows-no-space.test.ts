@@ -33,7 +33,9 @@ describe("ellipsize", () => {
 it("where not even a cut name fits beside its value, a row a chip tells apart keeps the value, and any other its name", () => {
   const value = "1,234,567.00";
   const room = textWidth(value, 10) + 2;
-  expect(ellipsizeName("North region", value, 10, false, room, true)).toBe(value);
-  expect(ellipsizeName("North region", value, 10, false, room)).toMatch(/^North.*…$/);
-  expect(ellipsizeName("North region", value, 10, false, room + 40)).toMatch(/^N.*… 1,234,567\.00$/);
+  expect(ellipsizeName("North region", value, 10, false, room, "value")).toBe(value);
+  expect(ellipsizeName("North region", value, 10, false, room, "name")).toBe(
+    ellipsize("North region", 10, false, room),
+  );
+  expect(ellipsizeName("North region", value, 10, false, room + 40, "name")).toMatch(/^N.*… 1,234,567\.00$/);
 });

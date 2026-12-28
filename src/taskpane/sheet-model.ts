@@ -99,25 +99,20 @@ function isoDay(v: number): string | null {
 }
 
 /**
- * Reorder series so every stack group is contiguous, keeping the chart the same.
- *
- * The grid says which series stack together only by putting them next to each other, split by a blank row, so
- * `stack: [0, 1, 0]` cannot be written (it would come back as [0, 1, 2]). Grouping by first appearance draws the same
- * chart. `undefined` counts as group 0, as in `sheetToData`.
- *
- * Idempotent, and returns the SAME object when nothing needs moving.
+ * The order the sheet can hold series of these stacks in, as places in the list, or null when they stand in it. The sheet says which
+ * series stack together only by putting them next to each other, split by a blank row, and numbers the stacks from the top, so
+ * `[0, 1, 0]` and `[1, 0]` cannot be written. `undefined` counts as stack 0, as in `sheetToData`.
  */
-export function contiguousStacks(data: ChartData): ChartData {
-  if (!data.series.some((s) => s.stack != null)) return data;
-  const groups = new Map<number, ChartData["series"]>();
-  for (const s of data.series) {
-    const key = s.stack ?? 0;
-    const bucket = groups.get(key);
-    if (bucket) bucket.push(s);
-    else groups.set(key, [s]);
-  }
-  const series = [...groups.values()].flat();
-  return series.every((s, i) => s === data.series[i]) ? data : { ...data, series };
+export function stackOrder(stacks: (number | undefined)[]): number[] | null {
+  const at = (i: number) => stacks[i] ?? 0;
+  if (stacks.every((_, i) => i === 0 || at(i - 1) <= at(i))) return null;
+  return stacks.map((_, i) => i).sort((a, b) => at(a) - at(b) || a - b);
+}
+
+/** The data in that order. A chart is opened through `withStacksInOrder`, which moves what names a series by its place as well. */
+function contiguousStacks(data: ChartData): ChartData {
+  const order = stackOrder(data.series.map((s) => s.stack));
+  return order ? { ...data, series: order.map((i) => data.series[i]) } : data;
 }
 
 /**

@@ -84,9 +84,11 @@ const WORDLIKE_CODES = new Set(
 const CURRENCY_PREFIX = [...ISO_CURRENCY_CODES.filter((c) => !WORDLIKE_CODES.has(c)).map(anyCase), "[A-Z]{3}"].join(
   "|",
 );
+/** The digits a unit has of its own stand right behind a letter ("m2", "CO2"); after a space they are a date's or another field's ("5 Jan 2024"). */
+const UNIT_DIGITS = String.raw`\p{L}\p{Nd}{1,4}`;
 const ONE_VALUE = new RegExp(
-  // A currency sign, code or abbreviation ("DKK 1.234,50", "kr. 12,50"), then the number, then a unit ("3,5 kg"). Not any short word.
-  String.raw`^\s*(?:(?:(?:${CURRENCY_PREFIX})\.?|${CURRENCY_ABBREVIATION_PATTERN})\s*|R\$\s*|[^\p{L}\p{N}\s,;]{1,3}\s*)?${COMMA_NUMBER}(?:\s*[^\p{N}\s,;][^\p{N},;]{0,15})?\s*$`,
+  // A currency sign, code or abbreviation ("DKK 1.234,50", "kr. 12,50"), then the number, then a unit ("3,5 kg", "4,5 m²", "1,5 t CO2e"). Not any short word.
+  String.raw`^\s*(?:(?:(?:${CURRENCY_PREFIX})\.?|${CURRENCY_ABBREVIATION_PATTERN})\s*|R\$\s*|[^\p{L}\p{N}\s,;]{1,3}\s*)?${COMMA_NUMBER}(?:\s*(?:${UNIT_DIGITS}|[^\p{N}\s,;])(?:${UNIT_DIGITS}|[^\p{Nd},;]){0,15})?\s*$`,
   "u",
 );
 

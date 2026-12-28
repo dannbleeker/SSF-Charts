@@ -11,10 +11,11 @@ import { formatNumber } from "../core/format";
 import { isTotalToken, openingTotal, waterfallChain } from "../core/layout/waterfall";
 import { t } from "./i18n";
 import { repairStoredStyle } from "./style-check";
-import { contiguousStacks, dataToSheet, fractionalDays, restoreFractionalDays, type SheetModel } from "./sheet-model";
+import { dataToSheet, fractionalDays, restoreFractionalDays, type SheetModel } from "./sheet-model";
 import { formulaReader } from "./sheet-formula";
 import { clipChartData } from "./sheet-budget";
 import { sheetData } from "./sheet-data-memo";
+import { withStacksInOrder } from "./stack-order";
 
 /**
  * The pane's state, and the two translations between it and a `ChartConfig`: `stateFromConfig` fills it (load,
@@ -205,14 +206,14 @@ function localeOf({ numberFormat }: ChartConfig): string | undefined {
 }
 
 export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"> {
-  const cfg = withReadIndices(given);
-  // ONE ordering for the sheet and for the two positional side-channels below: `dataToSheet` regroups a
-  // non-contiguous stack, and `seriesColors`/`seriesMeta` derived from the original order would be out of step with
-  // the rows shown.
+  const read = withReadIndices(given);
   // Cut first to what a chart holds (`clipChartData`: 256 series, 4096 categories), the same first series and
   // categories `dataToSheet` keeps. NOT to what the grid mounts: the pane keeps the whole sheet and the grid shows a
   // window of it (sheet-budget.ts), so Update and the export write the chart's data back whole.
-  const data = contiguousStacks(withReadCells(clipChartData(cfg.data), cfg.kind, localeOf(cfg)));
+  // Then ordered as the sheet can show it, before anything below reads a series by its place.
+  const cells = withReadCells(clipChartData(read.data), read.kind, localeOf(read));
+  const cfg = withStacksInOrder({ ...read, data: cells }, () => paletteInForce(read));
+  const { data } = cfg;
   const sheet = dataToSheet(data);
   let opening = false;
   let waterfall = cfg.waterfall;
@@ -318,6 +319,9 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
  */
 export type StyleFile = DeckStyle;
 
+/** What the palette box says of a chart in colours of its own (`state.style.palette`). */
+export const OWN_PALETTE = "Custom";
+
 /** The browser-storage key for the corporate style file (the pre-rename key is read through as a fallback). */
 export const STYLE_KEY = "ssf-charts-style";
 
@@ -356,6 +360,18 @@ export function styleInForce(): StyleFile {
   return resolveStyleFile(styleSources.deck, styleSources.file, styleSources.prefer).style;
 }
 
+/** The colours a chart that comes into the pane is drawn in there: its own, else the style's, else the default ones. */
+function paletteInForce(cfg: ChartConfig): string[] {
+  const own = asArray<string>(cfg.style?.palette);
+  return own.length ? own : (styleInForce().palette ?? PALETTES.Default);
+}
+
+/** The palette the box in the pane stands on, or undefined where it leaves the colours to the chart and the style in force. */
+export function pickedPalette(): string[] | undefined {
+  if (state.paletteName === "Theme") return styleSources.theme ?? undefined;
+  return ["Default", OWN_PALETTE].includes(state.paletteName) ? undefined : namedPalette(state.paletteName);
+}
+
 /** Style-file defaults + the palette preset chosen in the pane. */
 export function mergedStyle(): ChartConfig["style"] {
   // The loaded chart's own style beats the corporate defaults; an explicit
@@ -364,8 +380,8 @@ export function mergedStyle(): ChartConfig["style"] {
     ...styleInForce(),
     ...state.style,
   } as NonNullable<ChartConfig["style"]>;
-  if (state.paletteName === "Theme" && styleSources.theme) style.palette = styleSources.theme;
-  else if (state.paletteName !== "Default") style.palette = namedPalette(state.paletteName);
+  const picked = pickedPalette();
+  if (picked) style.palette = picked;
   return Object.keys(style).length ? style : undefined;
 }
 
@@ -374,7 +390,7 @@ export function mergedStyle(): ChartConfig["style"] {
  * template or an imported style file (user JSON): `PALETTES["constructor"]` is a function, so a `??` fallback would
  * not fire.
  */
-export function namedPalette(name: string): string[] {
+function namedPalette(name: string): string[] {
   return Object.prototype.hasOwnProperty.call(PALETTES, name)
     ? PALETTES[name as keyof typeof PALETTES]
     : PALETTES.Default;
@@ -431,14 +447,11 @@ export function valueLinesOf(d: Partial<Decorations>): ValueLine[] {
   return objectList<ValueLine>(d.valueLines ?? (d.valueLine ? [d.valueLine] : []));
 }
 
-/**
- * The preset name for a palette, or "Default" when it matches none — including
- * a chart's own custom palette, which `state.style` carries instead.
- */
+/** The preset name for a palette: "Default" for none, `OWN_PALETTE` for one that is no preset. */
 function paletteNameFor(palette?: string[]): string {
   const list = asArray<string>(palette);
   if (!list.length) return "Default";
-  return Object.entries(PALETTES).find(([, p]) => p.join() === list.join())?.[0] ?? "Default";
+  return Object.entries(PALETTES).find(([, p]) => p.join() === list.join())?.[0] ?? OWN_PALETTE;
 }
 
 /**
