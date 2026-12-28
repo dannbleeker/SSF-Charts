@@ -585,12 +585,19 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
 }
 
 /**
+ * Whether the marks of the last category stand side by side, so that the height of one says nothing of the name level with it:
+ * clustered columns, dots and lollipops. The dots of a dumbbell (`range`) share one line, and a name stands level with its own.
+ */
+export const clusteredApart = (cfg: ChartConfig): boolean =>
+  cfg.kind === "clustered" && cfg.decorations?.barStyle !== "range";
+
+/**
  * What the names at the right give up to a chip of the series' colour: columns that stand side by side end at no level of their
  * own, so nothing else says whose name is whose. A stack's names stand at its parts, and a line's at its end.
  */
 export function nameChipW(cfg: ChartConfig, style: ChartStyle): number {
-  const stacks = new Set(cfg.data.series.map((s) => (cfg.kind === "clustered" ? s : (s.stack ?? 0))));
-  const sideBySide = !cfg.horizontal && (cfg.kind === "clustered" || cfg.kind === "stacked") && stacks.size > 1;
+  const stacks = new Set(cfg.data.series.map((s) => (cfg.kind === "stacked" ? (s.stack ?? 0) : s)));
+  const sideBySide = !cfg.horizontal && (clusteredApart(cfg) || cfg.kind === "stacked") && stacks.size > 1;
   return sideBySide ? style.fontSize : 0;
 }
 

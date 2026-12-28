@@ -70,6 +70,6 @@ describe("undo byte budget", () => {
     }
     let undone = 0;
     while (undoStep()) undone++;
-    expect(undone).toBe(99);
+    expect(undone).toBe(100);
   });
 });

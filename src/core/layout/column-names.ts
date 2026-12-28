@@ -7,7 +7,7 @@ import { extraLinesHeight, lineCount, maxLineCount, textWidth, type SceneNode, t
 import { clipToWidth } from "../elements";
 import { seriesColor } from "../style";
 import { markPaint, type MarkPaint } from "./column-legend";
-import { MIN_LABEL_FS, nameChipW, printedSeriesName, titleHeight, type Frame } from "./frame";
+import { clusteredApart, MIN_LABEL_FS, nameChipW, printedSeriesName, titleHeight, type Frame } from "./frame";
 
 /**
  * Does a series that drew NO mark in the last column still get its name in the right-hand gutter? Yes when it carries
@@ -85,7 +85,7 @@ export function seriesLabelNodes(
   });
   const down = [...drawn].sort((a, b) => a.y - b.y);
   // Clustered columns are named in their own order: the heights of the last ones say nothing of whose name stands where.
-  const own: GutterName[] = (cfg.kind === "clustered" ? drawn : down).map((e, i) => ({
+  const own: GutterName[] = (clusteredApart(cfg) ? drawn : down).map((e, i) => ({
     ...e,
     y: down[i].y,
     nodeName: `series-label-${i}`,

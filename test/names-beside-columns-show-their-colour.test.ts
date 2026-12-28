@@ -54,6 +54,22 @@ it("the chip of a plan is hollow as its columns are", () => {
   expect(read(cfg).chips[1]).toMatchObject({ fill: "none", stroke: "#118811" });
 });
 
+it.each(["bar", "dot", "lollipop"] as const)("%s marks side by side are named in their own order", (barStyle) => {
+  const { chips, labels } = read(chart({ decorations: { barStyle, segmentLabels: true } }));
+  expect(labels.map((l) => l.text)).toEqual(names);
+  expect(chips).toHaveLength(3);
+});
+
+it("the dots of a dumbbell share one line, and each name stands level with its own", () => {
+  const { chips, labels } = read(chart({ decorations: { barStyle: "range", segmentLabels: true } }));
+  // 52, 51 and 50 at the end: the first series is the highest.
+  expect(labels.map((l) => l.text)).toEqual(names);
+  const turned = chart({ decorations: { barStyle: "range", segmentLabels: true } });
+  turned.data.series.forEach((s, i) => (s.values = [20, 30 + i * 10]));
+  expect(read(turned).labels.map((l) => l.text)).toEqual([...names].reverse());
+  expect(chips).toEqual([]);
+});
+
 it.each([
   ["one stack", chart({ kind: "stacked" })],
   ["one column", { ...chart(), data: { categories: ["Q1"], series: [{ name: "Online", values: [3] }] } }],

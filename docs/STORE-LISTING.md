@@ -52,7 +52,7 @@ org-wide admin deploy (see `PUBLISHING.md` "Distribution beyond sideloading").
 > image here."* (`pictureForUndrawableMarks`, `src/taskpane/chart-picture.ts`). The repo's
 > own measurement: **18 of 123 shipped charts lose ink below 1.10 and 9 lose
 > their subject entirely** — pie 4/4, doughnut 2/2, sunburst 2/2, and the
-> radial-bar radar, showcase #107, whose eight bars ARE eight wedges.
+> radial-bar radar, showcase slide 108, whose eight bars ARE eight wedges.
 >
 > **That ninth was published as an 8 until 2026-09-13.** Radar was filed under
 > the charts that "lose annotation arrows and keep their marks"; it has no
@@ -130,7 +130,7 @@ org-wide admin deploy (see `PUBLISHING.md` "Distribution beyond sideloading").
 > - **What the shipped deck holds: 9 of 123 shipped charts insert as a picture.**
 >   Over `examples/showcase.json` —
 >   the same denominator the 1.10 census uses — tile map 4/4, area 2, waffle 1
->   (#61 at 107, not the 103 of a 10×10 grid), line 1 (the Catmull-Rom smoothed
+>   (slide 62 at 107, not the 103 of a 10×10 grid), line 1 (the Catmull-Rom smoothed
 >   one, 226) and combo 1 (stacked area + margin line, 186). The showcase carries
 >   denser instances than the samples do, two of them in kinds the samples keep
 >   well under budget.

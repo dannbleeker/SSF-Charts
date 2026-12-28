@@ -13,7 +13,7 @@ import type { ChartConfig } from "../src/core/types";
  * on. It is therefore a number a reviewer could check against the product.
  *
  * IT WAS PUBLISHED WRONG FOR A FORTNIGHT. From 2026-08-31 to 2026-09-13 both
- * documents said EIGHT charts lose their subject. It is nine. Showcase #107 is
+ * documents said EIGHT charts lose their subject. It is nine. Showcase slide 108 is
  * a `radar` with `bars: true`, and its eight radial bars are eight `wedge`
  * nodes — so it was filed with gantt and waterfall under the charts that "lose
  * annotation arrows and keep their marks", and it has no arrows at all. Nothing

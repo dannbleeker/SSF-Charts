@@ -943,8 +943,9 @@ describe("the everyday paths under a host that answers nothing it was not asked 
      * The archive cannot answer "does a chart reach the update carrying a parts
      * list?" and that is the question the doomed round trip turns on: a chart
      * with parts never queues `.group`, and `.group` on a shape that is not a
-     * group is what poisons the resolve — twice a round, 274 rounds running,
-     * always repaired by a re-read that costs a whole extra pass.
+     * group is what poisons the resolve — it was twice a round for 274 rounds,
+     * always repaired by a re-read that cost a whole extra pass, until Explode
+     * stopped asking a picture for its group (2026-12-28).
      *
      * The counter that looked like it answered this is `churn.withParts`, and
      * it does not: it is incremented in the REDRAW loop, so it only ever sees
