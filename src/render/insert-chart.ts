@@ -65,6 +65,7 @@ export async function insertSceneIntoSlide(
       slideId: opts.slideId,
       nodes: scene.nodes.length,
     });
+    noteChartWentToTheSelectedSlide(opts.slideId);
     return traceAbout(drawKey(), () => insertSceneIntoSlideInner(scene, { ...opts, slideId: undefined }, onPhase));
   }
 }

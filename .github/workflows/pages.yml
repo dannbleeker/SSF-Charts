@@ -77,8 +77,9 @@ jobs:
     # to be tested explicitly or this change would do nothing at all.
     #
     # THE WHOLE WORKFLOW'S CONCLUSION, NOT JUST `test`'S, AND THAT WAS CHECKED
-    # RATHER THAN ASSUMED. `ci.yml` has three jobs and one of them, `manifest`,
-    # calls a Microsoft service — so the obvious worry is that an outage over
+    # RATHER THAN ASSUMED. ANY red job in `ci.yml` holds back the deploy, the upload
+    # of the skill included, and one of them, `manifest`, calls a Microsoft
+    # service — so the obvious worry is that an outage over
     # there stalls deployment here, and the obvious answer is a narrower gate
     # that asks the jobs API about `test` alone. Measured 2026-09-12 across the
     # last 60 CI runs on main: 18 were red, and every one of the twelve

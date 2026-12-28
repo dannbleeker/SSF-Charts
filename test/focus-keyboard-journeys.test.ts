@@ -45,6 +45,15 @@ const waitForRunEnd = async () => {
 };
 
 describe("template name row", () => {
+  it("suggests the chart type's own name for a chart without a title", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { state } = await import("../src/taskpane/pane-state");
+    Object.assign(state, { title: "", kind: "stacked100" });
+    $("template-save").click();
+    await sleep(10);
+    expect($<HTMLInputElement>("template-name").value).toBe("100%");
+  });
   it("Save by keyboard returns focus to the Save-as-template button", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

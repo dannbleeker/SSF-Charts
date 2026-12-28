@@ -1,4 +1,5 @@
 import { listChartsInSelection, loadChartFromTarget } from "../render/powerpoint";
+import type { EditTarget } from "../render/powerpoint";
 import { followPressed } from "./edit-target";
 import { writeInFlight } from "./write-turn";
 
@@ -18,7 +19,8 @@ export interface PressedSelection {
 export function selectionAtPress(): PressedSelection {
   if (!writeInFlight()) return { charts: async () => undefined };
   const read = listChartsInSelection().then(
-    (found) => (found.overBudget ? [] : found.charts.map((c) => followPressed(c.target))),
+    (found) =>
+      found.overBudget ? [] : found.charts.map((c) => followPressed({ target: c.target as EditTarget | null })),
     () => [],
   );
   return {

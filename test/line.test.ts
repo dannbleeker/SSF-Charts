@@ -244,6 +244,57 @@ describe("area with negative values", () => {
     expect(rects.some((r) => r.y < y0 - 1)).toBe(true); // fill extending above zero
   });
 
+  /** The values an area covers where it stands at `x`: how much of it is over the zero line and how much under. */
+  const heightsAt = (s: { nodes: SceneNode[] }, x: number, name = "area-") => {
+    const y0 = zeroY(s);
+    const slab = s.nodes.find(
+      (n): n is RectNode => n.kind === "rect" && !!n.name?.startsWith(name) && n.x <= x && x < n.x + n.w,
+    )!;
+    return { over: Math.max(0, y0 - slab.y), under: Math.max(0, slab.y + slab.h - y0) };
+  };
+
+  it("stands on one side of the zero line at a time where it crosses it", () => {
+    const s = buildChart(mk([10, -10, 8]));
+    const slabs = areaRects(s);
+    const y0 = zeroY(s);
+    expect(slabs.filter((r) => y0 - r.y > 1 && r.y + r.h - y0 > 1)).toEqual([]);
+    const [from, to] = [slabs[0].x, slabs.filter((r) => /-0-\d+$/.test(r.name!)).slice(-1)[0]];
+    const width = to.x + to.w - 0.5 - from;
+    // A quarter of the way it is half as high as it began; three quarters of the way as deep.
+    const near = heightsAt(s, from + width * 0.25);
+    const far = heightsAt(s, from + width * 0.75);
+    expect(near.under).toBeLessThan(0.5);
+    expect(far.over).toBeLessThan(0.5);
+    // To a slab: the staircase of one side is not the mirror of the other.
+    expect(Math.abs(near.over - far.under)).toBeLessThan(10);
+    expect(near.over).toBeGreaterThan(20);
+  });
+
+  it("a series stacked on one that crosses comes down onto the zero line and stays there", () => {
+    const cfg = mk([10, -10], ["A", "B"]);
+    cfg.data.series.push({ name: "w", values: [5, 5] });
+    const s = buildChart(cfg);
+    const y0 = zeroY(s);
+    const upper = areaRects(s).filter((r) => r.name!.startsWith("area-1-"));
+    const past = upper.slice(Math.ceil(upper.length / 2) + 1);
+    expect(past.length).toBeGreaterThan(0);
+    for (const r of past) expect(Math.abs(r.y + r.h - y0)).toBeLessThan(0.5);
+  });
+
+  it("every band of an interval is cut in the same places, so no background shows between two", () => {
+    // The shared edge rises a little and the outer one a lot.
+    const cfg = mk([10, 14, 10]);
+    cfg.data.series.push({ name: "v2", values: [5, 40, 5] }, { name: "w", values: [20, 2, 9] });
+    const rects = areaRects(buildChart(cfg));
+    const of = (si: number) => rects.filter((r) => r.name!.startsWith(`area-${si}-`));
+    const [low, mid, high] = [of(0), of(1), of(2)];
+    expect(mid.map((r) => r.x)).toEqual(low.map((r) => r.x));
+    for (let i = 0; i < low.length; i++) {
+      expect(mid[i].y + mid[i].h).toBeCloseTo(low[i].y, 6);
+      expect(high[i].y + high[i].h).toBeCloseTo(mid[i].y, 6);
+    }
+  });
+
   it("extends the value axis into the negatives (not clamped to 0)", () => {
     expect(hasNegAxisLabel(buildChart(mk([10, -6, 8])))).toBe(true);
   });

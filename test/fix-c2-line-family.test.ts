@@ -596,10 +596,9 @@ describe("r2-11, the other half: the names it draws again do not land on the tex
     ({ ...sampleConfig(kind), ...extra }) as ChartConfig;
 
   describe("a pareto on a frame too short for its font (300x60, 18pt)", () => {
-    // `pareto` rewrites whatever kind it is on into a combo, which is why the
-    // sweep counted this once per kind; two of them are enough to say so.
+    // The data of two samples, as columns.
     it.each<ChartKind>(["stacked", "mekko"])("%s: the line's name and the column's name share no ink", (kind) => {
-      const scene = buildChart(at(sample(kind, { pareto: true }), 300, 60, 18));
+      const scene = buildChart(at(sample(kind, { kind: "clustered", pareto: true }), 300, 60, 18));
       expect(lineNames(scene).map((t) => t.text)).toEqual(["Cumulative %"]);
       expect(columnNames(scene).length, "the column's name is still there").toBeGreaterThan(0);
       expect(gutterPairs(scene)).toEqual([]);
@@ -610,7 +609,7 @@ describe("r2-11, the other half: the names it draws again do not land on the tex
     it.each<ChartKind>(["cascade", "mekko"])(
       "%s: the name stands clear of the tick numbers and every one is kept",
       (kind) => {
-        const cfg = at(longNames(sample(kind, { pareto: true })), 480, 300, 18);
+        const cfg = at(longNames(sample(kind, { kind: "clustered", pareto: true })), 480, 300, 18);
         const scene = buildChart(cfg);
         expect(lineNames(scene).map((t) => t.text)).toEqual(["Cumulative %"]);
         expect(gutterPairs(scene)).toEqual([]);

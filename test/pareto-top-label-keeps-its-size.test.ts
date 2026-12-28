@@ -31,6 +31,29 @@ describe("an untitled Pareto's last cumulative label", () => {
     expect(Math.min(...labels.map((l) => l.y)), "inside the canvas").toBeGreaterThanOrEqual(0);
   });
 
+  it.each([
+    { secondaryAxis: true },
+    { combo: { columns: "waterfall" }, secondaryAxis: true },
+    { combo: { lineAxes: "independent" } },
+  ] as Partial<ChartConfig>[])("and so is any line's on an axis of its own: %j", (own) => {
+    const labels = buildChart({
+      kind: "combo",
+      width: 480,
+      height: 300,
+      data: {
+        categories: ["Q1", "Q2", "Q3", "Q4"],
+        series: [
+          { name: "Revenue", values: [120, 135, 150, 170] },
+          { name: "Margin", type: "line", values: [10, 15, 18, 20] },
+        ],
+      },
+      ...own,
+    }).nodes.filter((n): n is TextNode => n.kind === "text" && !!n.name?.startsWith("combo-label-0-"));
+    expect(labels).toHaveLength(4);
+    expect(new Set(labels.map((l) => l.fontSize)).size).toBe(1);
+    expect(Math.min(...labels.map((l) => l.y))).toBeGreaterThanOrEqual(0);
+  });
+
   it("leaves a titled Pareto's plot where it was", () => {
     const top = (cfg: ChartConfig) =>
       buildChart({ ...cfg, scale: { max: 50 } }).nodes.find((n) => n.name === "seg-0-0") as { y: number };

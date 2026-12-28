@@ -25,7 +25,7 @@ export const writeInFlight = (): boolean => writesPending > 0;
  * and makes the pane say "That chart is no longer on the slide" about a chart that was written fine.
  *
  * A QUEUE, NOT A REFUSAL: a click on Update during an auto-update is an edit the user wants on the slide. The write that waited
- * goes to the chart it was pressed for, under the target the writes before it returned (`followedFromPress`).
+ * goes to the chart it was pressed for, under the target the writes before it returned (`followPressed`).
  *
  * A counter rather than a flag, as with `hostWork`: a flag cleared by whichever write finishes first would declare the slide idle
  * while a second is still waiting.

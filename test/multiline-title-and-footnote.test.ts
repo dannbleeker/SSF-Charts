@@ -68,6 +68,28 @@ describe("a title or footnote with line breaks", () => {
     expect(bad).toEqual([]);
   });
 
+  it.each([
+    ["bump", { bump: true }],
+    ["slope", { slope: true }],
+    ["sparkline", { sparkline: true }],
+  ])("a 2-line footnote does not run into a %s chart", (_, decorations) => {
+    const data = {
+      categories: ["Q1", "Q2", "Q3"],
+      series: [
+        { name: "A", values: [1, 2, 3] },
+        { name: "B", values: [2, 3, 1] },
+        { name: "C", values: [3, 1, 2] },
+      ],
+    };
+    const footnote = "Source: finance, restated\nNote: FY2024 excludes the disposal";
+    const { nodes } = buildChart(cfgOf("line", { data, decorations, footnote }));
+    const foot = texts(nodes).find((t) => t.name === "footnote")!;
+    expect(collisions(foot, nodes)).toEqual([]);
+    const top = ink(foot).y0;
+    for (const n of nodes) if (n.kind === "line") expect(Math.max(n.y1, n.y2)).toBeLessThan(top);
+    for (const n of nodes) if (n.kind === "ellipse") expect(n.cy + n.ry).toBeLessThan(top);
+  });
+
   it("a single-line title and footnote are placed exactly as before", () => {
     const nodes = buildChart(cfgOf("clustered", { title: "T", footnote: "F", style: { fontSize: 10 } })).nodes;
     const title = texts(nodes).find((t) => t.name === "title")!;

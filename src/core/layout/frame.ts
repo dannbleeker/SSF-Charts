@@ -591,17 +591,25 @@ export const nameGutter = (frame: Frame, cfg: ChartConfig, style: ChartStyle, de
 });
 
 /**
+ * Whether an upright combo's lines have an axis of their own and print their numbers: a point may then stand at the very top of the
+ * plot (the 100% of a Pareto always does), and its number needs the room above the mark. A title is room already.
+ */
+function linesReachTheTop(cfg: ChartConfig, decor: Decorations): boolean {
+  if (cfg.horizontal || cfg.title) return false;
+  return cfg.combo?.lineAxes === "independent" || (hasSecondaryStrip(cfg) && !!decor.segmentLabels);
+}
+
+/**
  * Height of the band above the plot that carries the totals row, or the gap that stands in for it. The CAGR and
  * difference arrows are drawn on every upright kind, so only the totals and the grand total are asked of the kind.
  */
 function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
-  // An untitled upright Pareto's cumulative line ends at the plot top and its 100% label needs the room above the mark (a title is room already).
   const band =
     printsTotals(cfg, decor) ||
     printsGrandTotal(cfg, decor) ||
     decor.cagr ||
     decor.difference ||
-    (cfg.pareto && !cfg.horizontal && !cfg.title)
+    linesReachTheTop(cfg, decor)
       ? style.fontSize * 1.5 + 4
       : style.fontSize * 0.8;
   // A 100% column reaches the plot ceiling, so unlike every other stack it has no free axis above it for the CAGR arrow

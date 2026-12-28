@@ -29,12 +29,19 @@ import { oldMayStay, sayNothingChanged, sayPressed, shapesLeftSentences, type Le
 import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
 import { t, tn } from "./i18n";
 import { noMarksSentence } from "./no-marks";
-import { adoptKeptSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
+import { adoptKeptSize, drawnSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
 import { sameChart, state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
 import { selectionAtPress, type PressedSelection } from "./pressed-selection";
 import { chartOfTag, lastLoad, oneSelectedChart, paneFingerprint, saySeveralSelected } from "./selection-load";
-import { appendToNote, CHART_SETTINGS_GONE, inPlaceNote, note } from "./status";
+import {
+  appendToNote,
+  CHART_SETTINGS_GONE,
+  EXPLODED_APPLYING_NOTE,
+  EXPLODED_WAITING_NOTE,
+  inPlaceNote,
+  note,
+} from "./status";
 
 /**
  * Explode: turn the selected picture chart back into native, editable shapes —
@@ -239,7 +246,6 @@ async function runExplode(pressed: PaneAtPress, phase: { writing: boolean }) {
   // this ran from a pane that stayed put.
   const atStart = paneFingerprint();
   const loadAtStart = lastLoad.seq;
-  const sizeAtStart = { width: state.width, height: state.height };
   const targetAtStart = state.editTarget;
   const found = await chartToExplode(targetAtStart, pressed.selection);
   if (!found) return;
@@ -321,13 +327,14 @@ async function runExplode(pressed: PaneAtPress, phase: { writing: boolean }) {
   // held none, or another, is handed the chart Explode worked on, UNLESS the person changed it while Explode ran: what
   // the pane held when Explode was pressed is what Explode may replace, anything since is the person's
   // (`paneStillHolds`), and the exploded chart is still one click away.
-  followTarget(found.target, next);
+  const size = drawnSize(cfg);
+  followTarget(found.target, next, { ...size, render: stored.render }, { ...size, render: cfg.render });
   let behind = false;
   let leftAlone = false;
   // The pane as it last agreed with this chart: when Explode began if it held the chart then, or as Edit selected chart
   // picked it up meanwhile.
   const agreed = heldAtStart ? atStart : lastLoad.seq !== loadAtStart ? lastLoad.fingerprint : undefined;
-  if (paneStillHolds(found.target)) behind = keepPaneThroughExplode(next, agreed, sizeAtStart);
+  if (paneStillHolds(found.target)) behind = keepPaneThroughExplode(next, agreed, size);
   else if (
     paneStillHolds(targetAtStart) &&
     paneFingerprint() === atStart &&
@@ -344,14 +351,7 @@ async function runExplode(pressed: PaneAtPress, phase: { writing: boolean }) {
     exploded("Exploded to native shapes.", next);
     return;
   }
-  exploded(
-    behind
-      ? autoUpdating
-        ? "Exploded to native shapes — the edit you made while it ran is being applied by Auto-update."
-        : "Exploded to native shapes — the edit you made while it ran has not been applied yet. Press Update chart to apply it."
-      : inPlaceNote("exploded"),
-    next,
-  );
+  exploded(behind ? (autoUpdating ? EXPLODED_APPLYING_NOTE : EXPLODED_WAITING_NOTE) : inPlaceNote("exploded"), next);
 }
 
 /** The first sentence of an Explode whose new shapes the pane cannot come back to; Undo is promised only when the picture is gone. */
@@ -394,7 +394,7 @@ function exploded(text: string, next: LeftOfAChart, status: "ok" | "err" = "ok")
  * (Explode takes tens of seconds on the web and nothing locks the pane, so `applyConfig` would discard what was typed).
  *
  * The pane takes what the slide now IS: the target (every shape was replaced, the old id is dead), the size the chart
- * was kept at (only over a size the person left alone), and `render` (a pane still saying "picture" would redraw the
+ * was kept at (only over a size that is still the one it was `drawn` at), and `render` (a pane still saying "picture" would redraw the
  * picture Explode just replaced).
  *
  * NOTHING IS PUSHED HERE: an edit typed meanwhile armed Auto-update, whose timer waits out a write in flight
@@ -408,14 +408,14 @@ function exploded(text: string, next: LeftOfAChart, status: "ok" | "err" = "ok")
 function keepPaneThroughExplode(
   next: EditTarget,
   agreed: string | undefined,
-  sizeAtStart: { width: number; height: number },
+  drawn: { width: number; height: number },
 ): boolean {
   const behind = agreed !== undefined && paneFingerprint() !== agreed;
   holdTarget(next);
   state.renderImage = false;
   const box = document.getElementById("render-image") as HTMLInputElement | null;
   if (box) box.checked = false;
-  adoptKeptSize(next, sizeAtStart);
+  adoptKeptSize(next, drawn);
   return behind;
 }
 

@@ -69,6 +69,37 @@ describe("an Update that waits", () => {
   }, 60000);
 });
 
+describe("an edit that waits for Auto-update", () => {
+  const armed = async () => {
+    const pane = await heldPane();
+    const { autoUpdateArmed } = await import("../src/taskpane/auto-update");
+    ($("auto-update") as HTMLInputElement).checked = true;
+    await typeInto($("chart-title"), "X edited");
+    await vi.waitFor(() => expect(autoUpdateArmed()).toBe(true), { timeout: 800, interval: 5 });
+    const { applyConfig } = await import("../src/taskpane/apply-config");
+    return { ...pane, applyConfig };
+  };
+
+  it("goes to the slide when the pane goes to another chart first", async () => {
+    const { slides, state, end, write, applyConfig } = await armed();
+    applyConfig({ ...x, title: "Y" }, { ...state.editTarget!, slideId: "s2", shapeId: "another" });
+    end();
+    await write;
+    await vi.waitFor(() => expect(textsOn(slides[0])).toContain("X edited"), { timeout: 20000 });
+    expect(state.title).toBe("Y");
+    expect(state.editTarget?.shapeId).toBe("another");
+  }, 60000);
+
+  it("is not pushed when the same chart is read again", async () => {
+    const { slides, state, end, write, applyConfig } = await armed();
+    applyConfig(x, state.editTarget);
+    end();
+    await write;
+    await sleep(1200);
+    expect(textsOn(slides[0])).not.toContain("X edited");
+  }, 60000);
+});
+
 describe("the action after a failed one", () => {
   it("says an auto-update's failure, which came while it waited", async () => {
     const { state } = await heldPane().then(async (p) => {

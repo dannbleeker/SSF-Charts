@@ -106,6 +106,11 @@ export const CHART_LOADED_MANUAL_NOTE = "Chart loaded — press Update chart to 
 /** What an Explode says of the shapes it made, when edits update them in place; the same with Auto-update off. */
 const EXPLODED_IN_PLACE_NOTE = "Exploded to native shapes — edits now update them in place.";
 const EXPLODED_MANUAL_NOTE = "Exploded to native shapes — press Update chart to change them on the slide.";
+/** What an Explode says of an edit typed while it ran: Auto-update is about to push it, or it waits for the button. */
+export const EXPLODED_APPLYING_NOTE =
+  "Exploded to native shapes — the edit you made while it ran is being applied by Auto-update.";
+export const EXPLODED_WAITING_NOTE =
+  "Exploded to native shapes — the edit you made while it ran has not been applied yet. Press Update chart to apply it.";
 const autoUpdateOn = (): boolean =>
   (document.getElementById("auto-update") as HTMLInputElement | null)?.checked === true;
 /** The "edits update it in place" sentence that is true now: with Auto-update on, the old one; off, the one that names Update chart. */
@@ -121,9 +126,22 @@ export function swapStandingNote(): void {
       of === "loaded" ? [CHART_LOADED_NOTE, CHART_LOADED_MANUAL_NOTE] : [EXPLODED_IN_PLACE_NOTE, EXPLODED_MANUAL_NOTE];
     if (shownText !== now && other.includes(shownText)) restate(now);
   }
+  // The push the note spoke of went with the tick.
+  if (shownText === EXPLODED_APPLYING_NOTE && !autoUpdateOn()) restate(EXPLODED_WAITING_NOTE);
 }
-/** The four texts that say what an edit does to the chart on the slide: one list for the swap and for the drop. */
-const STANDING_NOTES = [CHART_LOADED_NOTE, CHART_LOADED_MANUAL_NOTE, EXPLODED_IN_PLACE_NOTE, EXPLODED_MANUAL_NOTE];
+/** Auto-update has written the pane's edits to the slide: none of them is waiting any more. */
+export function editsLanded(): void {
+  if (shownText === EXPLODED_APPLYING_NOTE || shownText === EXPLODED_WAITING_NOTE) restate(inPlaceNote("exploded"));
+}
+/** The texts that say what edits do to the chart on the slide: one list for the swap and for the drop. */
+const STANDING_NOTES = [
+  CHART_LOADED_NOTE,
+  CHART_LOADED_MANUAL_NOTE,
+  EXPLODED_IN_PLACE_NOTE,
+  EXPLODED_MANUAL_NOTE,
+  EXPLODED_APPLYING_NOTE,
+  EXPLODED_WAITING_NOTE,
+];
 /** The loaded and exploded notes end with the target they described (a gallery pick, a template, an import, Insert as new), whichever was showing. */
 export function dropChartLoadedNote(): void {
   if (STANDING_NOTES.includes(shownText)) restate("");

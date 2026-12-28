@@ -399,9 +399,9 @@ const BUDGET: Record<string, number> = {
   "value-axis-title / median-label#": 6,
   // The tail.
   "label# / label#": 2,
-  "title / series-label#": 10,
   "title / total#": 8,
-  "series-label# / series-label#": 4,
+  // One of these is a Marimekko of ten series counted once more: `pareto`, which it used to be turned into a combo by, leaves it alone.
+  "series-label# / series-label#": 5,
   "header# / label##": 4,
   "title / row#": 4,
   // `tile#-value / tile#-value` (4) is gone: a treemap tile's value is fitted

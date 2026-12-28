@@ -192,15 +192,20 @@ export async function anchorIsPicture(slideId: string, shapeId: string): Promise
       shape.load("type");
       shape.fill.load("type");
       await boundedSync(context, "reading whether a chart's anchor is a picture");
-      const kind = String(loadedValue(() => shape.type) ?? "").toLowerCase();
-      if (kind === "image" || kind === "picture") return true;
-      if (kind === "group") return false;
-      const fill = loadedValue(() => String(shape.fill.type));
-      return fill === undefined ? undefined : fill.toLowerCase() === PICTURE_FILL;
+      return shapeIsPicture(shape);
     });
   } catch {
     return undefined;
   }
+}
+
+/** `anchorIsPicture` of a shape whose `type` and fill type were asked for in a sync that has run. */
+export function shapeIsPicture(shape: PowerPoint.Shape): boolean | undefined {
+  const kind = String(loadedValue(() => shape.type) ?? "").toLowerCase();
+  if (kind === "image" || kind === "picture") return true;
+  if (kind === "group") return false;
+  const fill = loadedValue(() => String(shape.fill.type));
+  return fill === undefined ? undefined : fill.toLowerCase() === PICTURE_FILL;
 }
 
 /**

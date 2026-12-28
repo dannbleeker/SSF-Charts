@@ -7,10 +7,10 @@ import type { ChartConfig } from "../core/types";
 import {
   checkShapesAgainstScene,
   fullWritePlan,
-  groupScaleOfScene,
   liveScaleOfScene,
   planSceneUpdate,
   sceneFingerprint,
+  sceneInkOffset,
   sizesOfAHalfWrite,
   type SceneUpdatePlan,
   type ShapeMismatch,
@@ -32,6 +32,8 @@ import { syncsOf } from "./host-run";
 import { groupMembersInOrder } from "./group-members";
 import { cornerAfterEdit, frameOrigin } from "./frame-origin";
 import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG, configTagValue } from "./chart-tags";
+import { nodeNameOf } from "./part-evidence";
+import { shapeIsPicture } from "./parts-list-kept";
 import { applyAltText, applyNodeInPlace } from "./shape-draw";
 import { canRotate } from "./host-support";
 import { nextBatchSize, noteShapeMs, startBatchSize } from "./batch-pace";
@@ -300,11 +302,11 @@ function checkStoredScene(
  * THE RESIZE OF A CHART WHOSE SCENE IS NOT VOUCHED FOR: made by the skill (no fingerprint), drawn by an earlier build, or with a
  * part deleted by hand. It is redrawn, and the redraw has to keep the person's size (`keepResizedSize`). Shapes are paired by name,
  * as their number may differ, and the bars' own factor is not enough: an engine that draws the bars on another axis makes them all
- * taller by one factor too. A person's resize stretches the group's box by the same factor, so both have to say it.
+ * taller by one factor too. A person's resize stretches the texts' boxes with them, so every text has to say it as well.
  */
 function measureUnvouched(
   config: string,
-  group: PowerPoint.Shape,
+  origin: EditTarget["origin"],
   shapes: PowerPoint.Shape[],
   seen: SeenOnTheSlide,
 ): void {
@@ -315,22 +317,56 @@ function measureUnvouched(
     return;
   }
   const named = new Map<string, PowerPoint.Shape | null>();
+  const drawnFor = new Set<string>();
   for (const s of shapes) {
     const name = loadedValue(() => s.name);
     // Two shapes of one name are neither.
     if (name) named.set(name, named.has(name) ? null : s);
+    if (name) drawnFor.add(name).add(nodeNameOf(name));
   }
   const live = prev.nodes.map((n) => {
     const s = n.name ? named.get(n.name) : undefined;
     return s ? { name: n.name, width: loadedValue(() => s.width), height: loadedValue(() => s.height) } : {};
   });
-  const members = liveScaleOfScene(prev, live);
-  const box = groupScaleOfScene(prev, liveBox(group));
-  if (!members || !box) return;
-  const agree = (a: number, b: number) => Math.abs(a - b) <= 0.1 * Math.max(a, b);
-  if (!agree(members.x, box.x) || !agree(members.y, box.y)) return;
+  const scale = liveScaleOfScene(prev, live, true) ?? undefined;
+  // The corner of what is still in the group: a title deleted by hand no longer holds it open.
+  const there = { ...prev, nodes: prev.nodes.filter((n) => !n.name || drawnFor.has(n.name)) };
+  const [was, is] = [sceneInkOffset(prev), sceneInkOffset(there)];
+  // Only where the group began as this scene does: a part an earlier build never drew is not one that was deleted.
+  const began = (at: number, corner: number) => Math.abs(at - corner) < 0.5;
+  if (
+    origin &&
+    was &&
+    is &&
+    began(origin.anchorLeft - origin.left, was.x) &&
+    began(origin.anchorTop - origin.top, was.y)
+  ) {
+    const by = scale ?? { x: 1, y: 1 };
+    seen.cornerLost = { x: (is.x - was.x) * by.x, y: (is.y - was.y) * by.y };
+  }
+  if (!scale) return;
   seen.prev = prev;
-  seen.scale = members;
+  seen.scale = scale;
+}
+
+/**
+ * The resize of a chart that stands on the slide as one picture and is drawn as shapes now (Explode, or a picture chart whose
+ * tick was cleared). The picture is the chart's whole frame, so its box says the size.
+ */
+function measurePicture(config: string, old: PowerPoint.Shape, seen: SeenOnTheSlide): void {
+  const { width, height } = liveBox(old);
+  if (!width || !height || shapeIsPicture(old) !== true) return;
+  let prev: Scene;
+  try {
+    prev = buildStoredScene(JSON.parse(config) as ChartConfig);
+  } catch {
+    return;
+  }
+  const factor = (live: number, drawn: number) => (Math.abs(live - drawn) < 1 ? 1 : live / drawn);
+  const [x, y] = [factor(width, prev.width), factor(height, prev.height)];
+  if (x === 1 && y === 1) return;
+  seen.prev = prev;
+  seen.scale = { x, y, samples: 1 };
 }
 
 /** What the planning step decided: the shapes in node order, which of them to write, whether that heals a half write, and what was read. */
@@ -603,11 +639,14 @@ export async function tryInPlaceUpdate(
   if (it.opts.pictureBase64) return no("this update draws a picture, which is not in the scene the differ compares");
   if (!tags.config) return no("the chart carries no stored config to diff against");
   const found = findShapesForNodes(entry, no);
-  if (!found) return false;
+  if (!found) {
+    measurePicture(tags.config, old, seen);
+    return false;
+  }
   const { anchor, parts } = found;
   const stored = checkStoredScene(tags.config, tags.scene, parts, no);
   if (!stored) {
-    if (anchor) measureUnvouched(tags.config, old, [anchor, ...parts], seen);
+    if (anchor) measureUnvouched(tags.config, it.target.origin, [anchor, ...parts], seen);
     return false;
   }
   const planned = planInPlaceWrite(it, old, anchor, parts, stored.prev, seen, no);

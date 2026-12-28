@@ -344,6 +344,21 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     expect(hold.updates[1].picture).toBe(false);
     expect(JSON.parse(hold.updates[1].tagData!).title).toBe("typed during Explode");
     expect(chartsOn(deck.slides[0])[0].cfg.title).toBe("typed during Explode");
+    expect(noteText(), "the edit is on the slide, so nothing is being applied").toBe(
+      "Exploded to native shapes — edits now update them in place.",
+    );
+  });
+
+  it("says that the edit waits for the button when Auto-update is unticked before it went out", async () => {
+    const { finish } = await explodeHeld();
+    await tickAutoUpdate();
+    typeTitle("typed during Explode");
+    await finish();
+    expect(noteText()).toMatch(/is being applied by Auto-update/);
+    const box = $("auto-update") as HTMLInputElement;
+    box.checked = false;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(noteText()).toMatch(/has not been applied yet/);
   });
 
   it("changes nothing and pushes nothing when nothing was typed: the note stays the ordinary one", async () => {
@@ -393,7 +408,7 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     await until("the held edit to go out once Explode was done", () => hold.updates.length === 2, 4000);
     await idle("the auto-update to finish");
     expect(chartsOn(deck.slides[0])[0].cfg.title).toBe("typed during Explode");
-    expect(noteText()).toMatch(/being applied by Auto-update/);
+    expect(noteText()).toBe("Exploded to native shapes — edits now update them in place.");
     expect(noteText(), "told the person to press Update for an edit Auto-update had sent").not.toMatch(
       /Press Update chart/,
     );

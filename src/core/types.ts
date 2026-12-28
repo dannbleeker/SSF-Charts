@@ -340,7 +340,7 @@ export interface NumberFormat {
   autoFrom?: number;
   /** Not for authors: false where a value of the whole chart is not a whole number, so a panel of whole ones keeps the decimal. */
   autoWhole?: boolean;
-  /** Not for authors: set by the engine on a logarithmic chart, where a value under 10 that is not whole keeps two digits of its own beside values in the hundreds. */
+  /** Not for authors: set by the engine where the values are all whole, and on a logarithmic chart: a number under 10 that is not whole keeps digits of its own beside values in the hundreds. */
   ownUnderTen?: boolean;
 }
 
@@ -638,6 +638,8 @@ export interface LayoutAnchors {
   columnHasData?: boolean[];
   /** The foot of the period names where they stand OVER the plot (slope, bump): a growth arrow and its caption stay under it. */
   namesFoot?: number;
+  /** The values are ranks (a bump chart's): the step between two is no percentage, and has no growth rate. */
+  ranks?: boolean;
   /**
    * Per category, per series IN THE CONFIG'S INDEXING (the one a decoration's
    * `series` is written against): where that series' own mark ends, in value units,
@@ -655,6 +657,11 @@ export interface LayoutAnchors {
    * the middle of the cluster. Absent: every series stands on `categoryX` (single-stack stacked, line, area, anything sideways).
    */
   seriesX?: number[][];
+  /**
+   * Per category: a point inside its own mark, for the kinds whose marks stand on no axis (a treemap's tiles, a sunburst's slices)
+   * and whose `categoryX` is therefore a placeholder. A category without a mark has none. Absent: the mark stands at `categoryX`.
+   */
+  markAt?: ({ x: number; y: number } | undefined)[];
   /** Per category: the centre, across the category axis, of the mark `columnTop` is the top of (the tallest clustered bar, either way round). Absent: `categoryX`. */
   columnTopX?: number[];
   /**

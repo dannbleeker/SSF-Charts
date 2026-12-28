@@ -6,15 +6,15 @@ import { CHART_KINDS, sampleConfig } from "../core/samples";
 import type { ChartConfig, ChartKind } from "../core/types";
 import type { EditTarget } from "../render/powerpoint";
 import { sceneToSvg } from "../render/svg";
-import { cancelAutoUpdate } from "./auto-update";
+import { cancelAutoUpdate, pushNow } from "./auto-update";
 import { gallery, setLiveDisplay } from "./dom";
 import { isImeKey } from "./ime-key";
 import { recordChartSwap, resetHistory, type HeldChart } from "./history";
 import { localizeTree, t } from "./i18n";
 import { forgetParkedNudges, heldNudges, restoreHeldNudges } from "./index-shift";
 import { renderOptions } from "./options-panel";
-import { currentConfig, newChartPicturePref, state, stateFromConfig } from "./pane-state";
-import { cancelPendingRender, drawPreview, renderActionState, renderPreview } from "./preview";
+import { currentConfig, newChartPicturePref, sameChart, state, stateFromConfig } from "./pane-state";
+import { autoUpdateOnItsWay, cancelPendingRender, drawPreview, renderActionState, renderPreview } from "./preview";
 import { dropChartLoadedNote, note } from "./status";
 import { chartClipNotes } from "./sheet-budget";
 import { matchesTypeSearch } from "./type-search";
@@ -48,6 +48,8 @@ export function applyConfig(
   fresh = false,
   history: "swap" | "baseline" | "restoring" = "swap",
 ): boolean {
+  // The pane goes to another chart: an edit of this one that Auto-update was about to push goes to the slide now, or it never would.
+  if (state.editTarget && !sameChart(editTarget, state.editTarget) && autoUpdateOnItsWay()) pushNow();
   const from = history === "swap" ? holdChart() : null;
   const cfg = withSafeStyle(config, editTarget !== null);
   const clipped = chartClipNotes(cfg.data);
@@ -272,8 +274,11 @@ export function wireTypeSearch(): void {
   });
 }
 
+/** The name the pane shows for a chart type. */
+export const kindLabel = (kind: ChartKind): string => CHART_KINDS.find((k) => k.kind === kind)?.label ?? kind;
+
 /** Reflect the selected chart kind in the collapsed "1 · Chart type" summary. */
 function updateTypeSummary() {
   const sub = document.getElementById("type-sub");
-  if (sub) sub.textContent = CHART_KINDS.find((k) => k.kind === state.kind)?.label ?? state.kind;
+  if (sub) sub.textContent = kindLabel(state.kind);
 }

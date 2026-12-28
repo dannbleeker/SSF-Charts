@@ -73,7 +73,9 @@ const BUDGET: Record<string, number> = {
   // that was missing. Five other showcase combos and the Pareto rose by the
   // same one shape for the same reason; none is near the 400-500 that crashed
   // the host.
-  combo: 165,
+  // 186, from 165, on 2026-12-28: the bands of a stacked area share one staircase. With one each, the page showed
+  // through between two bands.
+  combo: 186,
   tilemap: 146,
   area: 123,
   waffle: 107,
@@ -139,8 +141,11 @@ const BUDGET: Record<string, number> = {
  *
  * 6406, from 6400, on 2026-12-28: small multiples end on a labelled line past the highest value.
  * "Small multiples — one panel per brand, shared scale" +6 (0 to 80 in each of three panels: a gridline and its number more).
+ *
+ * 6429, from 6406, on 2026-12-28: the bands of a stacked area share one staircase, so no white shows between them.
+ * "Revenue mix (stacked area) + margin %" +21, and the other areas +2.
  */
-const TOTAL_BUDGET = 6406;
+const TOTAL_BUDGET = 6429;
 
 function measure(): { byKind: Map<string, number>; total: number; worst: Map<string, string> } {
   const items = JSON.parse(readFileSync("examples/showcase.json", "utf8")) as ChartConfig[];

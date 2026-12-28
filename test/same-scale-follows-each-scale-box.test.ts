@@ -44,12 +44,13 @@ describe("Same scale while the pane holds a half-typed scale", () => {
   });
 
   it("an undo step follows the same rule", async () => {
-    const { recordChartSwap, rescaleHeld, resetHistory, undoStep } = await import("../src/taskpane/history");
+    const { recordChartSwap, teachHeld, resetHistory, undoStep } = await import("../src/taskpane/history");
     const at = { slideId: "s1", shapeId: "a", left: 0, top: 0 };
     resetHistory();
     const held = (scale: ChartConfig["scale"]) => ({ json: JSON.stringify({ ...chart([1, 2]), scale }), target: at });
     recordChartSwap(held({ min: 5 }) as never, held(undefined) as never);
-    rescaleHeld(at, undefined, { min: 0, max: 80 });
+    const size = { width: 400, height: 260 };
+    teachHeld(at, size, { ...size, scale: { min: 0, max: 80 } });
     expect(JSON.stringify(undoStep())).toContain(JSON.stringify(JSON.stringify({ min: 5, max: 80 })).slice(1, -1));
   });
 });

@@ -55,6 +55,12 @@ export function maybeAutoUpdate() {
   }, 900);
 }
 
+/** Push without waiting for the timer: the pane is about to let go of the chart. The push reads the chart before it first waits. */
+export function pushNow(): void {
+  cancelAutoUpdate();
+  if (isPowerPointHost()) void pushUpdate();
+}
+
 /** Whether a push is armed right now: `autoUpdateTimer` is undefined exactly when nothing is (see `autoUpdateOnItsWay`). */
 export const autoUpdateArmed = (): boolean => autoUpdateTimer !== undefined;
 

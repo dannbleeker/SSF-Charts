@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
-import { formatNumber, resolveFormat, tickStepFloor } from "../format";
+import { formatNumber, isWhole, resolveFormat, tickStepFloor } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
 import { lerpColor } from "../color";
@@ -632,9 +632,12 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const n = data.categories.length;
   const { groupNames, grouped, all, drawn, groupColors } = boxplotBoxes(cfg);
   const nG = groupNames.length;
-  // The medians are the numbers printed, and the median of whole observations need not be whole.
+  // The medians are the numbers printed. That of whole observations need not be whole, and under ten it keeps its fraction as any
+  // number worked out from whole ones does, so it does not make the list one with a fraction in it.
   const medians = data.categories.map((_, c) => grouped.flatMap((boxes) => boxes[c]?.median ?? []));
-  const fmt = resolveFormat([...all, ...medians.flat()], cfg.numberFormat);
+  // Read off the rows as typed: `all` holds means, which are worked out too.
+  const typed = data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
+  const fmt = resolveFormat(typed.every(isWhole) ? typed : [...all, ...medians.flat()], cfg.numberFormat);
   const plane = boxplotPlane(cfg, style, decor, groupNames, drawn);
   const { H, frame, qOf, scale } = plane;
 

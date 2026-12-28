@@ -1,4 +1,5 @@
-import { clampDim, DEFAULT_SIZE, valueExtent } from "../core/chart";
+import { isPareto } from "../core/authored-indices";
+import { valueExtent } from "../core/chart";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
 import { niceEnds } from "../core/format";
@@ -22,8 +23,7 @@ import {
 import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
 import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
-import { adoptKeptSize, dropTarget, followTarget, holdTarget } from "./edit-target";
-import { rescaleHeld } from "./history";
+import { adoptKeptSize, drawnSize, dropTarget, followTarget, holdTarget } from "./edit-target";
 import { inPaneLanguage, t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-box-values";
 import { sameChart, state } from "./pane-state";
@@ -146,7 +146,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
 
 /** Has the chart a value axis that Same scale does not set? Its lines or its data range decide it alone. */
 const keepsOwnScale = (cfg: ChartConfig): boolean =>
-  !!cfg.pareto ||
+  isPareto(cfg) ||
   (cfg.kind === "line" && !!cfg.decorations?.bump) ||
   ["combo", "radar", "violin", "candlestick"].includes(cfg.kind) ||
   !!(cfg.multiples && cfg.decorations?.sparkline);
@@ -788,8 +788,8 @@ function followRescale(
   rescaled.forEach((c, k) => {
     const to = applied.perItem[k];
     if (to && !to.lost) {
-      followTarget(c.target, to);
-      rescaleHeld(to, c.was, c.cfg.scale);
+      const size = drawnSize(c.cfg);
+      followTarget(c.target, to, { ...size, scale: c.was }, { ...size, scale: c.cfg.scale });
     } else if (to && !sameChart(c.target, state.editTarget)) dropTarget(c.target);
   });
   const i = rescaled.findIndex((c) => sameChart(c.target, state.editTarget));
@@ -823,11 +823,6 @@ function followRescale(
   // The pane is learning what the slide shows, not editing it: drawn, but not pushed back by Auto-update.
   // (`adoptKeptSize` draws too.) The slide's own size stands for the pane's at the start: a different one was typed
   // and not pushed, and "only the scale is taken over" promises it survives.
-  const { width, height } = rescaled[i].cfg;
-  if (back.size)
-    adoptKeptSize(back, {
-      width: clampDim(width, DEFAULT_SIZE.width),
-      height: clampDim(height, DEFAULT_SIZE.height),
-    });
+  if (back.size) adoptKeptSize(back, drawnSize(rescaled[i].cfg));
   else drawPreview();
 }

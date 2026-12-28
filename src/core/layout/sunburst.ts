@@ -1,4 +1,4 @@
-import type { ChartConfig, ChartStyle, Decorations } from "../types";
+import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors } from "../types";
 import { contrastInk, ellipsizeName, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
@@ -447,12 +447,18 @@ export function layoutSunburst(cfg: ChartConfig, style: ChartStyle, decor: Decor
   const out = dropped.size ? nodes.filter((n) => !dropped.has(n as TextNode)) : nodes;
 
   const { cx, cy, r } = ring;
+  const markAt: LayoutAnchors["markAt"] = data.categories.map(() => undefined);
+  for (const w of nodes) {
+    const slice = w.kind === "wedge" && /^slice-(\d+)$/.exec(w.name ?? "");
+    if (slice) markAt[Number(slice[1])] = polar(cx, cy, (w.r + (w.innerR ?? 0)) / 2, (w.startAngle + w.endAngle) / 2);
+  }
   return {
     nodes: out,
     anchors: {
       categoryX: items.map(() => cx),
       categoryWidth: items.map(() => r),
       columnTop: items.map(() => cy - r),
+      markAt,
       columnValue: data.categories.map((_, c) => data.series[0]?.values[c] ?? 0),
       baselineY: cy,
       plot: { x: cx - r, y: cy - r, w: r * 2, h: r * 2 },

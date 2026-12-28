@@ -173,6 +173,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    pane wins over a hand resize. A chart resized unevenly, one bar at a time, is
    redrawn at the size in the pane's settings, and so is one whose stacking order
    inside the chart's group you changed (Bring to Front on a single bar or label).
+   A chart that stands on the slide as a picture goes back to the size in the pane's
+   settings when an update draws a new picture; Explode keeps the size you gave it.
    If PowerPoint will not report the sizes of the bars and labels themselves, the
    chart's own outline stands in for them: a resize of more than about 5% is still
    kept, and a smaller one is not noticed. A chart drawn with diagonal lines, pie
@@ -684,7 +686,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   says until you change the box). A decimals count you set is also the finest
   step a value axis takes: with 0 decimals the gridlines fall on whole numbers,
   so two of them never carry the same label (on "auto" the axis adds decimals
-  instead). On "auto", a chart whose values are all whole shows no decimals, one with a fraction shows one where its largest value is under ten and none from ten up, values under 1 widen the decimals until the largest shows two
+  instead). On "auto", a chart whose values are all whole shows no decimals (a number under ten worked out from them, such as a median of 2.5, keeps its fraction), one with a fraction shows one where its largest value is under ten and none from ten up, values under 1 widen the decimals until the largest shows two
   significant digits, down to twelve decimals (1e-12), so a value of 3e-9 reads
   0.0000000030 rather than a plain 0, matching the axis (on a **Log scale** a value under 10 that is not whole keeps two digits of its own, also beside values in the hundreds); a percent label of a
   drawn part widens the same way and never reads 0%,
@@ -748,7 +750,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its
   own maximum so mixed-unit KPIs compare by shape. A spoke with a negative value
   starts at its lowest value, not at 0.
-- **Missing-data bridge** (`decorations.bridgeGaps`): connect a line (also a bump chart's)
+- **Missing-data bridge** (`decorations.bridgeGaps`): connect a line (also a bump chart's, not a slope chart's or a sparkline's)
   straight across missing (null) points instead of breaking it; a smooth line breaks.
 - **Floating segments**: a stacked-column series with `color: "transparent"`
   reserves its space without drawing, floating the bars above it.
@@ -794,7 +796,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   The bars' axis ends at their total, so the line starts at the top of the first bar and its 100% is all of them together
   (not on a sideways chart, with a negative bar, a value line above the total, a log scale or an axis break, or where you set the axis yourself).
   Small multiples (`multiples`) draw their panels without it: no line, and the bars in the order typed.
-- **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis. A value line outside the ranks is not drawn.
+- **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis. A value line outside the ranks is not drawn. A difference arrow names the two ranks ("1 → 3"), and a growth arrow says n/a.
 - **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it. So do a value line, a target mark and the growth and difference arrows over one.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
   so categories run down the left and values extend to the right. Every line
@@ -917,7 +919,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   decimals where a small deviation would read as zero. `goodIsUp`
   (default true) colours the sign green (favourable) / red (not); set it false
   for cost-like metrics.
-- Advanced (JSON-only, survive re-editing): callouts (speech bubbles),
+- Advanced (JSON-only, survive re-editing): callouts (speech bubbles; which charts draw them is in `skill/reference.md`),
   background bands, per-cell highlight colours, pattern fills, log scale
   presets — see `skill/reference.md` for the full schema.
 
@@ -1483,7 +1485,7 @@ to say where the run's account and the file disagree.
 
 ### Very dense charts on the web
 
-At the default 480x300, a tile map is 122 native shapes and an area chart 111,
+At the default 480x300, a tile map is 122 native shapes and an area chart 112,
 where a waffle is 103, a sunburst 101 and a violin 79. PowerPoint on the web
 will not draw the larger ones reliably — it is the one host with no
 resource limits of its own, so an add-in that asks too much takes the whole tab

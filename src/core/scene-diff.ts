@@ -360,6 +360,9 @@ export interface LiveScale {
 /** Fewer rects than this say nothing about the chart as a whole: one dragged bar is not a resized chart. */
 const MIN_SCALE_SAMPLES = 2;
 
+/** A rect smaller than this both ways (a line's marker) stays within `SIZE_TOLERANCE` when it is resized by a few percent, and says nothing. */
+const TELLING_RECT_SIDE = 20;
+
 /**
  * Factors beyond which a reading is a host that answered nonsense, not a person: the chart keeps the size its config
  * gives it.
@@ -379,18 +382,24 @@ const MAX_LIVE_SCALE = 10;
  * - **Silence is not evidence.** A rect whose size the host did not read is skipped; fewer than `MIN_SCALE_SAMPLES`
  *   read, or every rect agreeing with the scene, means `null`.
  *
+ * A chart without a bar (a line, a pie) is read off the boxes of its texts, and so is any with `withTexts`, where every text has to
+ * agree with the bars.
+ *
  * The factor is the ratio of the SUMS of the sides, so a 0.2pt floor-sized bar is outvoted by a 300pt one; the per-rect
  * agreement test stops that from hiding an outlier.
  */
-export function liveScaleOfScene(prev: Scene, live: readonly LiveShape[]): LiveScale | null {
+export function liveScaleOfScene(prev: Scene, live: readonly LiveShape[], withTexts = false): LiveScale | null {
   if (checkShapesAgainstScene(prev, live, { sizes: false }).off) return null;
   const want: [number, number][] = [];
   const got: [number, number][] = [];
+  const texts = withTexts || !prev.nodes.some((n) => n.kind === "rect" && Math.max(n.w, n.h) >= TELLING_RECT_SIDE);
   for (let i = 0; i < Math.min(prev.nodes.length, live.length); i++) {
     const node = prev.nodes[i];
     const { width, height } = live[i];
-    if (node.kind !== "rect" || !Number.isFinite(width) || !Number.isFinite(height)) continue;
-    want.push([Math.max(MIN_RECT_SIDE, node.w), Math.max(MIN_RECT_SIDE, node.h)]);
+    if (node.kind !== "rect" && !(texts && node.kind === "text")) continue;
+    const floor = node.kind === "rect" ? MIN_RECT_SIDE : MIN_TEXT_SIDE;
+    if (!Number.isFinite(width) || !Number.isFinite(height)) continue;
+    want.push([Math.max(floor, node.w), Math.max(floor, node.h)]);
     got.push([width as number, height as number]);
   }
   if (want.length < MIN_SCALE_SAMPLES) return null;

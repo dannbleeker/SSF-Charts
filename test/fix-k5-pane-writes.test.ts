@@ -279,7 +279,7 @@ describe("opening a chart is not an edit: Auto-update does not write it back (r3
     await idle("the update to finish");
   });
 
-  it("drops an edit still waiting for the chart that was open when another is loaded", async () => {
+  it("pushes an edit still waiting to the chart it was made in, never to the one loaded since", async () => {
     const deck = await deckWith(
       [
         { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
@@ -296,7 +296,9 @@ describe("opening a chart is not an edit: Auto-update does not write it back (r3
     userSelects(deck, "s2", [deck.ids[1]]);
     await loadSelected("B");
     await sleep(1400);
-    expect(hold.updates, "a pending push of A's edit went out against B").toHaveLength(0);
+    expect(hold.updates, "A's edit was lost, or pushed twice").toHaveLength(1);
+    expect(JSON.parse(hold.updates[0].tagData!).title).toBe("A edited, not yet pushed");
+    expect(hold.updates[0].target.shapeId, "a pending push of A's edit went out against B").toBe(deck.ids[0]);
   });
 });
 

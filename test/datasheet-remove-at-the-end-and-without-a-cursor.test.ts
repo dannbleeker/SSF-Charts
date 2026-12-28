@@ -53,6 +53,25 @@ describe("− Row and − Column from the end of the sheet and with no cursor", 
     expect(model.cells.length).toBe(2);
   });
 
+  it("an undo leaves the cell where it was, or on the last there is, and a new chart starts at the first", () => {
+    const { host, api } = mount(sheet(6, 6));
+    focus(host, 4, 5);
+    const undone = sheet(6, 6);
+    api.setSheet(undone, true);
+    click(host, "− Row");
+    click(host, "− Column");
+    expect(undone.cells.map((r) => r[0])).toEqual(["", "x10", "x20", "x30", "x50"]);
+    expect(undone.cells[0]).toEqual(["", "x01", "x02", "x03", "x04"]);
+    const smaller = sheet(3, 3);
+    api.setSheet(smaller, true);
+    click(host, "− Row");
+    expect(smaller.cells.map((r) => r[0])).toEqual(["", "x10"]);
+    const other = sheet(4, 4);
+    api.setSheet(other);
+    click(host, "− Row");
+    expect(other.cells.map((r) => r[0])).toEqual(["", "x20", "x30"]);
+  });
+
   it("with no cursor they change nothing and say what to do", () => {
     setCellBudgetForTest(400);
     const { host, notes, api } = mount(sheet(3, 3));

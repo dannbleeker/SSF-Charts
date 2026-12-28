@@ -13,6 +13,7 @@ import {
   readDeckStyle,
   requestStop,
   warmCustomXmlSurface,
+  type EditTarget,
 } from "../render/powerpoint";
 import { createGuard, keepDisabled } from "./action-guard";
 import { renderGallery, applyConfig, wireTypeSearch } from "./apply-config";
@@ -23,7 +24,7 @@ import { takeStrayScratchSlides } from "../render/scratch-leftover";
 import { wireBuildStamp } from "./build-stamp";
 import { boundedRaster, isWebHost, wirePicturePreference } from "./chart-picture";
 import { $, optionsHost } from "./dom";
-import { followedFromPress, paneStillHolds } from "./edit-target";
+import { drawnSize, followPressed, paneStillHolds } from "./edit-target";
 import { wireAgendaInsert, wireElementInserts } from "./element-inserts";
 import { wireElementPreviews } from "./elements-ui";
 import { wireAgendaPreview } from "./agenda-ui";
@@ -44,6 +45,7 @@ import { doSameScale, sameScaleNote } from "./same-scale";
 import {
   appendToNote,
   dropNote,
+  editsLanded,
   markActionOutcome,
   note,
   noteLateAnswer,
@@ -137,6 +139,7 @@ setAutoUpdatePush(() => {
       if (takeUpdateLandedClean()) {
         if (leftByAutoPush !== undefined) dropNote(leftByAutoPush);
         leftByAutoPush = undefined;
+        editsLanded();
       } else if (noteStamp() !== stamp) {
         // A note that tells of shapes or a slide still standing is not taken away by a later clean push: they are still there.
         const stays = left || stray !== undefined || (failure !== undefined && leftOnSlideBy(failure));
@@ -149,25 +152,20 @@ wirePaneControls();
 
 /** What a press of Insert or Update is about: the chart in the pane then, and the chart on the slide it stands for. */
 interface PressedChart {
-  config: ChartConfig;
-  size: { width: number; height: number };
   /** Whether the pane held a chart from the slide, so the press is an update. */
   updating: boolean;
-  held: ReturnType<typeof followedFromPress>;
+  held: { target: EditTarget | null; config: ChartConfig };
   /** Another write was in flight, so the press waits. */
   waited: boolean;
   /** How often Edit selected chart had loaded a chart (`lastLoad`). */
   loads: number;
 }
 
-const paneChart = () => ({ config: currentConfig(), size: { width: state.width, height: state.height } });
-
 const chartAtPress = (): PressedChart => ({
-  ...paneChart(),
   updating: state.editTarget !== null,
   waited: writeInFlight(),
   loads: lastLoad.seq,
-  held: followedFromPress(),
+  held: followPressed({ target: state.editTarget, config: currentConfig() }),
 });
 
 async function runInsert(asNew: boolean, pressed: PressedChart) {
@@ -182,9 +180,9 @@ async function runInsert(asNew: boolean, pressed: PressedChart) {
   // press stands, and the pane goes back to it unless something was typed on top.
   const reloaded = pressed.waited && lastLoad.seq !== pressed.loads;
   const holds = pressed.waited && began !== null && paneStillHolds(began);
-  if (reloaded && holds && paneFingerprint() === lastLoad.fingerprint) applyConfig(pressed.config, began);
+  if (reloaded && holds && paneFingerprint() === lastLoad.fingerprint) applyConfig(pressed.held.config, began);
   const stillThere = holds && !reloaded;
-  const { config: base, size: sizeAtStart } = stillThere ? paneChart() : pressed;
+  const base = stillThere ? currentConfig() : pressed.held.config;
   /**
    * An update that waited for its turn and found no chart to update is over, not a new insert. A clicked Update waits
    * behind an auto-update's write, which can end by clearing the
@@ -196,7 +194,7 @@ async function runInsert(asNew: boolean, pressed: PressedChart) {
     return;
   }
   if (!asNew && began) {
-    await updateChartOnSlide(base, began, sizeAtStart);
+    await updateChartOnSlide(base, began, drawnSize(base));
     return;
   }
   await insertNewChart(base, began);

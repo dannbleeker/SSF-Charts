@@ -1,5 +1,7 @@
 import type { EditTarget } from "../render/powerpoint";
-import { retargetHeld } from "./history";
+import { clampDim, DEFAULT_SIZE } from "../core/chart";
+import type { ChartConfig } from "../core/types";
+import { afterWrite, retargetHeld, teachHeld, type ChartSize, type WrittenFields } from "./history";
 import { drawPreview, renderActionState } from "./preview";
 import { writeBox } from "./number-box-values";
 import { sameChart, state } from "./pane-state";
@@ -23,24 +25,45 @@ export function paneStillHolds(began: EditTarget | null): boolean {
 }
 
 /** The charts that presses waiting for their turn are about; each goes on with what the writes before it make of that chart. */
-const awaited = new Set<{ target: EditTarget | null }>();
+const awaited = new Set<PressedOn>();
 
-/** The chart the pane holds now, for a press that may wait. */
-export const followedFromPress = () => followPressed(state.editTarget);
+/**
+ * A chart a waiting press is about: `target` follows the writes ahead of it, and is null when one of them loses the chart. `config`
+ * is the chart as the pane held it at the press, for a press that writes it, and learns what those writes changed of it.
+ */
+export interface PressedOn {
+  target: EditTarget | null;
+  config?: ChartConfig;
+}
 
-/** A chart a waiting press is about: `target` follows the writes ahead of it, and is null when one of them loses the chart. */
-export function followPressed(target: EditTarget | null): { target: EditTarget | null } {
+/** Follow a chart from a press that may wait. */
+export function followPressed<T extends PressedOn>(held: T): T {
   // With no write in flight nothing waits, so what an earlier press left here is spent.
   if (!writeInFlight()) awaited.clear();
-  const held = { target };
   awaited.add(held);
   return held;
 }
 
-/** A write handed back a new target for the chart `from`: the undo and redo entries that hold `from` follow it, whether or not the pane still shows that chart. `dropTarget` is its other half. */
-export function followTarget(from: EditTarget, to: EditTarget): void {
+/** The size a chart's config is drawn at. */
+export const drawnSize = ({ width, height }: ChartConfig): ChartSize => ({
+  width: clampDim(width, DEFAULT_SIZE.width),
+  height: clampDim(height, DEFAULT_SIZE.height),
+});
+
+/**
+ * A write handed back a new target for the chart `from`. The undo and redo entries that hold `from` and the presses that wait for it
+ * follow, whether or not the pane still shows that chart, and learn what the write changed: from `was` to `now`, and the size it kept.
+ * `dropTarget` is its other half.
+ */
+export function followTarget(from: EditTarget, to: EditTarget, was: WrittenFields, now = was): void {
+  const written = { ...now, ...to.size };
   retargetHeld(from, to);
-  for (const held of awaited) if (sameChart(held.target, from)) held.target = to;
+  teachHeld(to, was, written);
+  for (const held of awaited)
+    if (sameChart(held.target, from)) {
+      held.target = to;
+      if (held.config) held.config = afterWrite(held.config, was, written);
+    }
   selectionFollows(from, to);
 }
 
@@ -85,7 +108,7 @@ export function releaseTarget(began: EditTarget | null): void {
  * The width and the height each on its own, and only where the pane still holds what it held when the write began (`began`): one
  * typed since then is a pending edit like any other, and says nothing about the other.
  */
-export function adoptKeptSize(kept: EditTarget | null | undefined, began: { width: number; height: number }): void {
+export function adoptKeptSize(kept: EditTarget | null | undefined, began: ChartSize): void {
   if (!kept?.size) return;
   for (const [id, side] of [
     ["chart-w", "width"],

@@ -208,25 +208,47 @@ export function recordChartSwap(from: HeldChart, to: HeldChart) {
  * imported: edit-target.ts imports this file).
  */
 export function retargetHeld(from: EditTarget, to: EditTarget | null): void {
-  for (const e of [...undoStack, ...redoStack]) {
-    for (const held of e.whole ? [e.whole.from, e.whole.to] : []) {
-      if (held.target && held.target.slideId === from.slideId && held.target.shapeId === from.shapeId) held.target = to;
-    }
-  }
+  for (const held of heldCopiesOf(from)) held.target = to;
 }
 
-/** Same scale wrote a new axis to the slide chart `at`: a held copy gets each end that it still had as it was. */
-export function rescaleHeld(at: EditTarget, was: ChartConfig["scale"], scale: ChartConfig["scale"]): void {
-  for (const e of [...undoStack, ...redoStack]) {
-    for (const held of e.whole ? [e.whole.from, e.whole.to] : []) {
-      if (held.target?.slideId !== at.slideId || held.target.shapeId !== at.shapeId) continue;
-      const cfg = JSON.parse(held.json) as ChartConfig;
-      const { min, autoMin, max, autoMax }: StoredScale = scale ?? {};
-      const low = (cfg.scale?.min ?? null) === (was?.min ?? null) ? { min, autoMin } : {};
-      const high = (cfg.scale?.max ?? null) === (was?.max ?? null) ? { max, autoMax } : {};
-      held.json = JSON.stringify({ ...cfg, scale: { ...cfg.scale, ...low, ...high } });
-    }
+/** A chart's width and height, in points. */
+export interface ChartSize {
+  width: number;
+  height: number;
+}
+
+/** Every chart the undo and redo steps hold that stands on the slide as `at`. */
+function heldCopiesOf(at: EditTarget): HeldChart[] {
+  return [...undoStack, ...redoStack]
+    .flatMap((e) => (e.whole ? [e.whole.from, e.whole.to] : []))
+    .filter((held) => held.target?.slideId === at.slideId && held.target.shapeId === at.shapeId);
+}
+
+/** What a write itself may change of a chart, beside what it was asked to draw: the size it kept, shapes for a picture, a shared axis. */
+export type WrittenFields = ChartSize & Pick<ChartConfig, "render" | "scale">;
+
+/**
+ * A copy of a chart from before a write, brought up to what the write made of it: each of the fields the write knew (`was`) that
+ * the copy still has as it was becomes what it is now. One that the copy has otherwise was set by the person, and is theirs.
+ */
+export function afterWrite(cfg: ChartConfig, was: WrittenFields, now: WrittenFields): ChartConfig {
+  const next = { ...cfg };
+  if (cfg.width === was.width) next.width = now.width;
+  if (cfg.height === was.height) next.height = now.height;
+  if (was.render !== now.render && cfg.render === was.render) next.render = now.render;
+  if (was.scale !== now.scale) {
+    const { min, autoMin, max, autoMax }: StoredScale = now.scale ?? {};
+    const low = (cfg.scale?.min ?? null) === (was.scale?.min ?? null) ? { min, autoMin } : {};
+    const high = (cfg.scale?.max ?? null) === (was.scale?.max ?? null) ? { max, autoMax } : {};
+    next.scale = { ...cfg.scale, ...low, ...high };
   }
+  return next;
+}
+
+/** A write changed the slide chart `at`: the copies the undo and redo steps hold of it learn what it changed. */
+export function teachHeld(at: EditTarget, was: WrittenFields, now: WrittenFields): void {
+  for (const held of heldCopiesOf(at))
+    held.json = JSON.stringify(afterWrite(JSON.parse(held.json) as ChartConfig, was, now));
 }
 
 /** The chart held now, keeping the target it was recorded with when the pane has let go of that one (Insert as new); one gone from the slide has no target (`retargetHeld` cleared it). */

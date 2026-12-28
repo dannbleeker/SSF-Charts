@@ -1,4 +1,4 @@
-import type { ChartConfig, ChartStyle, Decorations } from "../types";
+import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors } from "../types";
 import { contrastInk, ellipsize, extraLinesHeight, lineCount, type SceneNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { lerpColor } from "../color";
@@ -193,7 +193,10 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const groupOf = (label: string) => (label.includes("|") ? label.split("|")[0].trim() : "");
   const labelOf = (label: string) => (label.includes("|") ? label.split("|").slice(1).join("|").trim() : label);
 
-  const drawTile = (r: Rect, fill: string, label: string, value: number, name: string, headerH = 0) => {
+  const markAt: LayoutAnchors["markAt"] = raw.map(() => undefined);
+  const drawTile = (r: Rect, fill: string, label: string, value: number, i: number) => {
+    const name = `tile-${i}`;
+    markAt[i] = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
     nodes.push({
       kind: "rect",
       x: r.x,
@@ -207,7 +210,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     });
     if (!decor.segmentLabels) return;
     const ink = contrastInk(fill);
-    pushAll(nodes, tileText(r, `${label}`, formatNumber(value, fmt), ink, fs, r.h - headerH, r.y + headerH, name));
+    pushAll(nodes, tileText(r, `${label}`, formatNumber(value, fmt), ink, fs, r.h, r.y, name));
   };
 
   if (!grouped) {
@@ -219,8 +222,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     );
     sorted.forEach((r) => {
       const rect = rects.get(r.key);
-      if (rect)
-        drawTile(rect, data.series[0]?.colors?.[r.i] ?? paletteColor(palette, r.i), r.label, r.value, `tile-${r.i}`);
+      if (rect) drawTile(rect, data.series[0]?.colors?.[r.i] ?? paletteColor(palette, r.i), r.label, r.value, r.i);
     });
   } else {
     // Level 1: squarify the groups (by total), preserving first-seen order.
@@ -298,13 +300,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
         // index would hand each tile the rectangle sized for another member.
         const rect = rects.get(r.key);
         if (rect)
-          drawTile(
-            rect,
-            lerpColor(gColor, style.background, 0.15 + 0.12 * (k % 4)),
-            labelOf(r.label),
-            r.value,
-            `tile-${r.i}`,
-          );
+          drawTile(rect, lerpColor(gColor, style.background, 0.15 + 0.12 * (k % 4)), labelOf(r.label), r.value, r.i);
       });
     });
   }
@@ -315,6 +311,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
       categoryX: raw.map(() => plot.x + plot.w / 2),
       categoryWidth: raw.map(() => plot.w),
       columnTop: raw.map(() => plot.y),
+      markAt,
       columnValue: raw.map((r) => r.value),
       baselineY: plot.y + plot.h,
       plot,

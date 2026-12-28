@@ -361,7 +361,7 @@ export async function updateChartOnSlide(
     return;
   }
   if (next) {
-    followTarget(began, next);
+    followTarget(began, next, sizeAtStart);
     // Only while the pane still shows this chart: adopting `next` over a chart the user opened mid-write would write
     // that chart's config over this one.
     if (paneStillHolds(began)) {

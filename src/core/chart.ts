@@ -14,7 +14,7 @@ import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimat
 import { DEFAULT_DECOR, resolveStyle, seriesColor } from "./style";
 import { isReadableColor } from "./color";
 import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
-import { authoredDetailGroups, authoredIndices } from "./authored-indices";
+import { authoredDetailGroups, authoredIndices, bandAxis, isPareto, valueLineMode } from "./authored-indices";
 import { authoredStyle } from "./authored-style";
 import { capText, isNoText, isRest, labelText, oneLine, restName } from "./authored-text";
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
@@ -418,8 +418,15 @@ function cleanEntryNumbers(key: (typeof OBJECT_LIST_DECORATIONS)[number], entry:
     if (isLostNumber(e.dy)) delete fixed.dy;
     return fixed;
   }
-  if (key === "valueLines") return e.mode === "value" && (e.value === undefined || isLostNumber(e.value)) ? null : e;
+  if (key === "valueLines") {
+    // Settled here, so that the axis, the drawing and Same scale read one mode.
+    const mode = valueLineMode(e.mode);
+    if (mode === "value" && (e.value === undefined || isLostNumber(e.value))) return null;
+    return e.mode === mode ? e : { ...e, mode };
+  }
   if (isLostNumber(e.from) || isLostNumber(e.to)) return null;
+  const axis = bandAxis(e.axis);
+  if (e.axis !== axis) return cleanEntryNumbers(key, { ...e, axis });
   // A band colour that is no readable colour is dropped, so the band draws in the default grey.
   return e.color == null || isReadableColor(e.color) ? e : { ...e, color: undefined };
 }
@@ -599,6 +606,8 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
     waterfall,
     pie,
     axisBreak,
+    // The bars of a Pareto are columns; on another kind it would turn the chart into a combo of its first series.
+    ...(cfg.pareto && !isPareto(cfg) ? { pareto: undefined } : {}),
     data: normalizeData(cfg.data, cfg.kind, locale),
     decorations: cfg.decorations && cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS)),
     labelOffsets: cfg.labelOffsets && cleanOffsets(cfg.labelOffsets),

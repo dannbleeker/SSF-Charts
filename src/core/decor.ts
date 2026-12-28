@@ -143,7 +143,7 @@ function cagrGeometry(
     (decor.cagr.periods != null && decor.cagr.periods > 0 ? decor.cagr.periods : null) ??
     yearsBetween(cfg.data.categories, cagrPair.first, cagrPair.last, cfg.kind === "line") ??
     cagrPair.last - cagrPair.first;
-  const rate = cagr(vFrom, vTo, periods);
+  const rate = a.ranks ? null : cagr(vFrom, vTo, periods);
   // Where each end is anchored, and whether it stands on a measurement (`cagrEnd`).
   const fromEnd = cagrEnd(cfg, a, from, si);
   const toEnd = cagrEnd(cfg, a, to, si);
@@ -250,6 +250,20 @@ export function cagrArrowNodes(...of: Parameters<typeof cagrGeometry>): SceneNod
   return nodes;
 }
 
+/** What a difference arrow from `from` to `to` says. */
+function differenceText(cfg: ChartConfig, a: LayoutAnchors, from: number, to: number, percent: boolean): string {
+  // Resolved against the two ends it measures, not handed the raw `numberFormat`: `formatNumber`'s auto ladder stops at two
+  // decimals under 1, so an arrow between columns labelled 0.0040 and 0.0060 would caption itself "+0.01".
+  const fmt = finerFormat([from, to], to - from, cfg.numberFormat);
+  // Ranks are named and not subtracted: from 1st to 3rd is a fall, whichever sign the step has.
+  if (a.ranks) return `${formatNumber(from, fmt)} → ${formatNumber(to, fmt)}`;
+  // A PERCENTAGE NEEDS A POSITIVE BASE: `to / from - 1` inverts its sign when `from` is negative (-100 -> -200, a loss
+  // doubled, would read "+100%" under an arrow pointing down), and growth from a negative base is no meaningful ratio (`cagr()`
+  // returns null there too). So it falls back to the ABSOLUTE difference, true on every base.
+  if (percent && from > 0) return formatPercent(to / from - 1, 0, true, cfg.numberFormat?.locale);
+  return formatNumber(to - from, { ...fmt, forceSign: true });
+}
+
 /** The difference arrow: a dashed level line and a vertical arrow between two ends. */
 function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
   const nodes: SceneNode[] = [];
@@ -326,22 +340,29 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // The arrow stands beside the LATER column; pointing back at an earlier one ({from: 3, to: 0}) the tip gets a level line of
       // its own, running to the column it points at.
       if (from > to) nodes.push(level("diff-level-to", to, yTo));
-      nodes.push(
-        { kind: "line", x1: x, y1: yFrom, x2: x, y2: yTo, stroke: style.text, strokeWidth: 1.25, name: "diff-line" },
-        { kind: "arrowhead", x, y: yTo, angle: yTo < yFrom ? -90 : 90, size: 5, fill: style.text, name: "diff-head" },
-      );
+      nodes.push({
+        kind: "line",
+        x1: x,
+        y1: yFrom,
+        x2: x,
+        y2: yTo,
+        stroke: style.text,
+        strokeWidth: 1.25,
+        name: "diff-line",
+      });
+      // Between two equal values there is no way to point.
+      if (yTo !== yFrom)
+        nodes.push({
+          kind: "arrowhead",
+          x,
+          y: yTo,
+          angle: yTo < yFrom ? -90 : 90,
+          size: 5,
+          fill: style.text,
+          name: "diff-head",
+        });
     }
-    const usePct = decor.difference.percent ?? true;
-    // Resolved against the two ends it measures, not handed the raw `numberFormat`: `formatNumber`'s auto ladder stops at two
-    // decimals under 1, so an arrow between columns labelled 0.0040 and 0.0060 would caption itself "+0.01".
-    const diffFmt = finerFormat([vFrom, vTo], vTo - vFrom, cfg.numberFormat);
-    // A PERCENTAGE NEEDS A POSITIVE BASE: `vTo / vFrom - 1` inverts its sign when `vFrom` is negative (-100 -> -200, a loss
-    // doubled, would read "+100%" under an arrow pointing down), and growth from a negative base is no meaningful ratio (`cagr()`
-    // returns null there too). So it falls back to the ABSOLUTE difference, true on every base.
-    const label =
-      usePct && vFrom > 0
-        ? formatPercent(vTo / vFrom - 1, 0, true, cfg.numberFormat?.locale)
-        : formatNumber(vTo - vFrom, { ...diffFmt, forceSign: true });
+    const label = differenceText(cfg, a, vFrom, vTo, decor.difference.percent ?? true);
     // The label reads to the RIGHT of the arrow, in a margin only the cartesian frame reserves; a line chart's last category sits
     // against the plot edge, so the caption flips to the arrow's other side where the right has no room.
     const labelW = textWidth(label, fs, true) * BOLD_INK + 2;
@@ -454,14 +475,17 @@ export function calloutNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     const c = categoryAt(co.category, a.categoryX.length);
     // A callout about no category has nowhere to stand (every coordinate would be NaN), and one without words says nothing.
     if (c == null || !co.text) return;
+    const mark = a.markAt?.[c];
+    // A kind that says where its marks are, and has none for this category (a blank or a zero): there is nothing to point at.
+    if (a.markAt && !mark) return;
     // A clustered bar stands beside its neighbours: the bubble points at the bar it names, or at the tallest one, and never
     // at the middle of the cluster. Layouts that publish no such place anchor on the category's centre.
     const lv = levelOf(a, c, co.series);
     const namedBar = lv !== undefined && Number.isFinite(lv) ? a.seriesX?.[c]?.[co.series!] : a.columnTopX?.[c];
-    const ax = Number.isFinite(namedBar) ? namedBar! : a.categoryX[c];
+    const ax = mark?.x ?? (Number.isFinite(namedBar) ? namedBar! : a.categoryX[c]);
     // A callout is a comment, not a claim: a series with no mark here (NaN, a line on its own axis) keeps its text and points
     // at the column, where a level ARROW is withheld.
-    const ay = lv !== undefined && Number.isFinite(lv) ? a.valueToY!(lv) : a.columnTop[c];
+    const ay = mark?.y ?? (lv !== undefined && Number.isFinite(lv) ? a.valueToY!(lv) : a.columnTop[c]);
     // FITTED TO THE CHART, then dropped: a callout is a sentence somebody typed and nothing else bounds it. The clamp below
     // centres a box that cannot fit between its bounds, so an oversized bubble would hang off both edges, and a box is not
     // clipped. Shrink-then-drop as every label; below `MIN_LABEL_FS` it is not drawn at all.

@@ -341,49 +341,116 @@ export function areaBands(shape: LineShape): { bands: AreaBand[]; top: number[] 
   return { bands, top: posBase };
 }
 
+/** The two edges of every series' band somewhere between two categories. */
+type Edges = [lower: number, upper: number][];
+
+/** The stack of `values`, a series with a falling sign under zero and every other one above it. */
+function stackOf(shape: LineShape, values: number[], falls: boolean[]): Edges {
+  const edges: Edges = values.map(() => [0, 0]);
+  let up = 0;
+  let down = 0;
+  const column = values.map((v) => ({ values: [v] }));
+  for (const si of segmentOrder(shape.drawn.segmentOrder, column, 0)) {
+    const v = values[si];
+    if (falls[si]) edges[si] = [(down += Math.min(0, v)), down - Math.min(0, v)];
+    else edges[si] = [up, (up += Math.max(0, v))];
+  }
+  return edges;
+}
+
+/** A stretch between two categories in which no series changes its sign, as shares `t0` to `t1` of the way. */
+interface Stretch {
+  t0: number;
+  t1: number;
+  from: Edges;
+  to: Edges;
+}
+
 /**
- * The slabs of one area series, as per-category tiles, bottom-up so later series sit on top. `pos` maps a value to
- * its place along the value axis.
+ * The stretches from category `c` to the next. A series that crosses zero on the way leaves the stack above the line
+ * and joins the one under it there, so the interval is cut where it does. Without the cut its band would run from
+ * above zero to under it beside itself, on both sides of the line at once. One at a time: a chart over its budget
+ * stops between two.
+ */
+function* stretchesOf(shape: LineShape, c: number, span: number): Generator<Stretch> {
+  const ends = shape.data.series.map((s) => [s.values[c] ?? 0, s.values[c + 1] ?? 0] as const);
+  const crossings = ends.filter(([v0, v1]) => v0 * v1 < 0).map(([v0, v1]) => v0 / (v0 - v1));
+  crossings.sort((a, b) => a - b);
+  // Two cuts closer than half a point are one: nothing could be drawn between them.
+  const apart = 0.5 / Math.max(1, Math.abs(span));
+  const cuts = [0];
+  for (const t of crossings) if (t - cuts[cuts.length - 1] > apart && 1 - t > apart) cuts.push(t);
+  cuts.push(1);
+  const at = (t: number) => ends.map(([v0, v1]) => (t === 0 ? v0 : t === 1 ? v1 : v0 + (v1 - v0) * t));
+  for (let i = 1; i < cuts.length; i++) {
+    const [t0, t1] = [cuts[i - 1], cuts[i]];
+    const falls = at((t0 + t1) / 2).map((v) => v < 0);
+    yield { t0, t1, from: stackOf(shape, at(t0), falls), to: stackOf(shape, at(t1), falls) };
+  }
+}
+
+/**
+ * The slabs of a stacked area, series by series, so later series sit on top. `pos` maps a value to its place along
+ * the value axis. Every band of a stretch is cut into the same slabs: with a count each, the staircases of two
+ * neighbours would not meet, and the background would show between them.
  */
 export function areaSlabNodes(
-  d: { n: number; centers: number[]; pos: (v: number) => number; sideways: boolean; stepped: Decorations["stepped"] },
-  band: AreaBand,
-  fill: string,
-  si: number,
+  shape: LineShape,
+  d: { centers: number[]; pos: (v: number) => number; sideways: boolean; stepped: Decorations["stepped"] },
+  fillOf: (si: number) => string,
   held = 0,
-): SceneNode[] {
-  const { n, centers, pos, sideways, stepped } = d;
-  const out: SceneNode[] = [];
+): SceneNode[][] {
+  const { n } = shape;
+  const { centers, pos, sideways, stepped } = d;
+  const { series } = shape.data;
+  const out: SceneNode[][] = series.map(() => []);
+  // A series with no value at all draws no slabs.
+  const drawn = series.map((s) => s.values.some((v) => v != null));
+  const fills = series.map((_, si) => fillOf(si));
+  const each = drawn.filter(Boolean).length;
+  let count = 0;
+  const edgesAt = (c: number) => {
+    const values = series.map((s) => s.values[c] ?? 0);
+    return stackOf(
+      shape,
+      values,
+      values.map((v) => v < 0),
+    );
+  };
   for (let c = 0; c < n - 1; c++) {
-    checkNodeBudget(held + out.length, out);
-    const up0 = pos(band.upper[c]);
-    const up1 = pos(band.upper[c + 1]);
-    const lo0 = pos(band.lower[c]);
-    const lo1 = pos(band.lower[c + 1]);
     const span = centers[c + 1] - centers[c];
-    // Both edges: a band whose top is level but whose bottom climbs still needs tiling.
-    const steps = slabSteps(span, stepped, Math.max(Math.abs(up1 - up0), Math.abs(lo1 - lo0)));
-    const w = span / steps;
-    for (let k = 0; k < steps; k++) {
-      const t = (k + 0.5) / steps;
-      // Stepped areas hold a flat edge across the interval: "after" carries the left value, "before" the right,
-      // "center" both.
-      let up: number;
-      let lo: number;
-      if (stepped === "after" || (stepped === "center" && t < 0.5)) {
-        up = up0;
-        lo = lo0;
-      } else if (stepped === "before" || stepped === "center") {
-        up = up1;
-        lo = lo1;
-      } else {
-        up = up0 + (up1 - up0) * t;
-        lo = lo0 + (lo1 - lo0) * t;
+    // A stepped area holds its value, so it crosses nothing on the way.
+    const stretches = stepped ? [{ t0: 0, t1: 1, from: edgesAt(c), to: edgesAt(c + 1) }] : stretchesOf(shape, c, span);
+    let k = 0;
+    for (const { t0, t1, from, to } of stretches) {
+      const px = (edges: Edges) => edges.map(([lo, up]) => [pos(lo), pos(up)] as const);
+      const [a, b] = [px(from), px(to)];
+      const rise = maxOf(
+        a.flatMap(([lo, up], si) => [Math.abs(b[si][0] - lo), Math.abs(b[si][1] - up)]),
+        0,
+      );
+      const steps = slabSteps(span * (t1 - t0), stepped, rise);
+      const w = (span * (t1 - t0)) / steps;
+      for (let i = 0; i < steps; i++, k++) {
+        checkNodeBudget(held + (count += each), out[0]);
+        const t = heldAt(stepped, (i + 0.5) / steps);
+        const x = centers[c] + span * t0 + i * w;
+        for (let si = 0; si < series.length; si++) {
+          if (!drawn[si]) continue;
+          const lo = a[si][0] + (b[si][0] - a[si][0]) * t;
+          const up = a[si][1] + (b[si][1] - a[si][1]) * t;
+          out[si].push(slabNode(sideways, x, w, up, lo, fills[si], `area-${si}-${c}-${k}`));
+        }
       }
-      out.push(slabNode(sideways, centers[c] + k * w, w, up, lo, fill, `area-${si}-${c}-${k}`));
     }
   }
   return out;
+}
+
+/** Where between its two values a slab stands: a stepped area holds the left one ("after"), the right ("before") or each for half. */
+function heldAt(stepped: Decorations["stepped"], t: number): number {
+  if (!stepped) return t;
+  return stepped === "after" || (stepped === "center" && t < 0.5) ? 0 : 1;
 }
 
 /**

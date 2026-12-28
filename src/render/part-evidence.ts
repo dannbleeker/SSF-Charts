@@ -119,6 +119,9 @@ const shapePattern = (shape: string): string =>
 const drawnNames = (shapes: readonly string[]): RegExp =>
   new RegExp(`^(?:p\\d+-)?(?:${shapes.map(shapePattern).join("|")})(?:-(?:[efs]\\d+|edge))?$`);
 
+/** The node a shape on the slide was drawn for, by name: a wedge's fan, a polygon's edges and a slice's outline carry its name and a suffix. */
+export const nodeNameOf = (shapeName: string): string => shapeName.replace(/-(?:[ef]\d+|edge)$/, "");
+
 const ENGINE_NAME = drawnNames(ENGINE_NAME_SHAPES);
 const ELEMENT_NAME = drawnNames(ELEMENT_NAME_SHAPES);
 
