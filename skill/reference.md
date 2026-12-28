@@ -550,7 +550,7 @@ a dark-styled config stays readable.
 `scripts/render-svg.mjs` emits SVGs for fast visual QA, on the chart's own
 `style.background` too. Both accept an
 `"agenda"` config and isolate a failing one, so a single bad entry cannot throw
-away the rest of the batch. An agenda holds at most 16 chapters (the row text would be under 9 pt past that): both
+away the rest of the batch. An agenda holds at most 16 chapters (the row text is about 9 pt at 16): both
 scripts print a note naming how many were left out, and refuse a slide whose `highlight` is not a whole number from `-1` to the last chapter drawn (0 is the first; an absent or null one is the plain overview),
 since it would highlight nothing. A chapter is text or a number; an object (`{"title": "Intro"}`) is refused, naming its position.
 Both print, per chart, a note on stderr counting the value cells the engine read as blank ("35%", "1,234", an object; `null` is a deliberate

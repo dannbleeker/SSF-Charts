@@ -1,7 +1,7 @@
 import { $, setLiveDisplay } from "./dom";
 import { keepFocusWhile } from "./focus";
 import { sameChart, state } from "./pane-state";
-import type { EditTarget } from "../render/powerpoint";
+import { dropShapeSelection, type EditTarget } from "../render/powerpoint";
 
 /** The chart last seen selected on the slide. */
 let selected: EditTarget | null = null;
@@ -11,6 +11,11 @@ export const selectedIs = (target: EditTarget): boolean => sameChart(selected, t
 export function selectionIs(target: EditTarget | null): void {
   selected = target;
   renderSelectionBanner();
+}
+
+/** Deselect the shapes on the slide before a draw: the pane made the move itself, so it knows without a read that no chart is selected. */
+export async function deselectShapes(): Promise<void> {
+  if (await dropShapeSelection()) selectionIs(null);
 }
 
 /** A write gave the chart `from` a new target. The pane's own follows next, and draws the banner. */

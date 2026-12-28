@@ -10,6 +10,7 @@ import type { SlideThunk } from "./render-types";
 import { DEMO_SLOT_TAG, isFurniturePlaceholder, isPlaceholderShape } from "./chart-tags";
 import { errorText } from "./office-error-text";
 import { supports } from "./host-support";
+import { parseSlotTag } from "./slide-proof";
 import { unwinding } from "./view-settle";
 import { pauseMs, settleTiming } from "./draw-first";
 import { untilStopped } from "./run-stop";
@@ -568,13 +569,7 @@ export async function slideIds(): Promise<string[] | undefined> {
 
 /** The `run` token a slot tag's value carries, or "" when the value is not the JSON the harness writes. */
 function slotRun(value: unknown): string {
-  if (typeof value !== "string") return "";
-  try {
-    const run = (JSON.parse(value) as { run?: unknown } | null)?.run;
-    return typeof run === "string" ? run : "";
-  } catch {
-    return "";
-  }
+  return (typeof value === "string" && parseSlotTag(value)?.run) || "";
 }
 
 /**

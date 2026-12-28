@@ -9,7 +9,7 @@ import type { ChartConfig } from "./types";
 export const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /**
- * The most characters a chart's config may have as JSON; no reader opens a longer one, so no writer may store it. The largest the
+ * The most characters a chart's config may have as JSON; no reader opens a longer one, and the scripts refuse to write it (what the pane can hold is far below). The largest the
  * engine accepts is 4096 categories x 256 series, 1,048,576 numbers of at most 25 characters each, so 26.2 MB; labels, names and
  * options fit in the margin up to 32 MiB.
  */

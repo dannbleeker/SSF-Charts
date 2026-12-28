@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { buildChart, normalizeConfig, valueExtent } from "../src/core/chart";
 import { CHART_KINDS } from "../src/core/samples";
 import { buildKpiTile, buildProcessFlow, buildTableScene } from "../src/core/elements";
+import { estimateNodeCount } from "../src/core/node-estimate";
 import type { ChartConfig } from "../src/core/types";
 
 /**
@@ -31,6 +32,18 @@ it("a list is no config either, and is refused before it is copied", () => {
   const began = performance.now();
   for (const read of [normalizeConfig, buildChart, valueExtent]) expect(() => read(list)).toThrow(/no `data` object/);
   expect(performance.now() - began).toBeLessThan(1500);
+});
+
+it("nor is it copied by the estimate, which reads a chart before anything has judged it", () => {
+  const list = Array.from({ length: 3_000_000 }, () => 0);
+  const categories = Array.from({ length: 4096 }, (_, c) => `C${c}`);
+  const rows = Array.from({ length: 11 }, (_, s) => ({ name: `S${s}`, values: [1, 2, 3] }));
+  for (const { kind } of CHART_KINDS) {
+    const cfg = { kind, data: { categories, series: [list, ...rows] } } as unknown as ChartConfig;
+    const began = performance.now();
+    expect(estimateNodeCount(cfg)).toBeGreaterThan(0);
+    expect(performance.now() - began, kind).toBeLessThan(800);
+  }
 });
 
 it("the texts of an element are held to the length a chart's are", () => {

@@ -144,9 +144,9 @@ function lineFrame(
   return short > 0 ? computeFrame(cfg, style, decor, names, scaleOf, short).frame : frame;
 }
 
-/** Is this line chart drawn as a bump chart: its values as ranks, on an axis of their own? */
-export const drawsBump = (cfg: ChartConfig): boolean =>
-  cfg.kind === "line" && !!cfg.decorations?.bump && cfg.data.categories.length >= 2;
+/** Is this line chart drawn as a bump chart: its values as ranks, on an axis of their own? A sparkline or a slope comes first. */
+export const drawsBump = ({ kind, decorations, data }: ChartConfig): boolean =>
+  kind === "line" && !!decorations?.bump && !decorations.sparkline && !decorations.slope && data.categories.length >= 2;
 
 /** Line and area charts over categories. Lines are 2pt with ≥3pt markers. */
 export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {

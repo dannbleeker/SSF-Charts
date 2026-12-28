@@ -1659,10 +1659,10 @@ numbers Excel stores:
 
 - **Text length** — every text on a chart (title, footnote, value-axis title,
   category and series names, the "Other" and "Cumulative %" labels, callout and band text, quadrant
-  corners, extra legend entries) holds at most **2,000
-  characters**, and the number suffix, which is printed on every number, 60. Text past that is cut and ends in `…`. Nothing a person writes
+  corners, extra legend entries) and on an element (a table cell, a flow step, a KPI tile, an agenda's title and
+  chapters) holds at most **2,000 characters**, and the number suffix, which is printed on every number, 60. Text past that is cut and ends in `…`. Nothing a person writes
   for a slide comes near it; it exists so that a pasted document in a cell
-  cannot make a chart take seconds to draw.
+  cannot make a chart take seconds to draw. A tab in a text is drawn as a space.
 - **Line breaks in a title or footnote** — an Alt+Enter line break in the
   title or footnote is kept, and the chart makes room for every line: the plot
   starts below the last title line and ends above the first footnote line.

@@ -15,7 +15,7 @@ import { DEFAULT_DECOR, resolveStyle, seriesColor } from "./style";
 import { isReadableColor } from "./color";
 import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
 import { authoredStyle } from "./authored-style";
-import { capText, labelText } from "./authored-text";
+import { capText, labelText, oneLine } from "./authored-text";
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
@@ -1128,7 +1128,7 @@ function panelConfigs(grid: PanelGrid): ChartConfig[] {
     // Pareto reorders categories too: left on, each single-series panel would sort itself and the panels would get
     // contradictory category orders, each growing its own cumulative-% line.
     pareto: undefined,
-    title: s.name,
+    title: oneLine(s.name), // one line for every panel, so that their plots are equally high
     footnote: undefined,
     width: panelW,
     height: panelH,

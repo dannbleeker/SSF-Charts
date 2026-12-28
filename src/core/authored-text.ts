@@ -7,15 +7,19 @@ import { labelLines } from "./scene";
  */
 const MAX_TEXT_CHARS = 2000;
 
-/** `text` cut to `max` characters with an ellipsis, never through a surrogate pair; anything else is returned as it came. */
+/**
+ * `text` cut to `max` characters with an ellipsis, never through a surrogate pair; anything else is returned as it came. A tab
+ * (a list pasted from Word has one after each number) is a space, as it is measured and previewed: PowerPoint would jump to a tab stop.
+ */
 export function capText(text: string, max?: number): string;
 export function capText(text: unknown, max?: number): unknown;
 export function capText(text: unknown, max = MAX_TEXT_CHARS): unknown {
-  if (typeof text !== "string" || text.length <= max) return text;
+  if (typeof text !== "string") return text;
+  if (text.length <= max) return text.replace(/\t/g, " ");
   let end = max - 1;
   const last = text.charCodeAt(end - 1);
   if (last >= 0xd800 && last <= 0xdbff) end--;
-  return `${text.slice(0, end)}…`;
+  return `${text.slice(0, end).replace(/\t/g, " ")}…`;
 }
 
 /**

@@ -64,4 +64,6 @@ it("a bump chart has no axis that Same scale could set", () => {
   const ranks: ChartConfig = { ...plot({ kind: "line" }), decorations: { bump: true } };
   expect(valueExtent(ranks)).toBeNull();
   expect(valueExtent({ ...ranks, decorations: {} })).not.toBeNull();
+  // A slope is drawn before a bump, and has one.
+  expect(valueExtent({ ...ranks, decorations: { bump: true, slope: true } })).not.toBeNull();
 });

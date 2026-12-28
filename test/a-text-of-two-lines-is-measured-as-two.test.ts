@@ -83,6 +83,20 @@ it.each(["stacked", "clustered", "line", "area"] as const)(
   },
 );
 
+it.each(["stacked", "clustered"] as const)("panels of %s are equally high when one is named on two lines", (kind) => {
+  const values = [5, 10, 20];
+  const cfg: ChartConfig = {
+    kind,
+    width: 600,
+    height: 400,
+    multiples: { columns: 2 },
+    data: { categories: ["a", "b", "c"], series: ["A", "B\nsecond", "C", "D"].map((name) => ({ name, values })) },
+  };
+  const bars = buildChart(cfg).nodes.flatMap((n) => (n.kind === "rect" && /^p\d.*seg/.test(n.name ?? "") ? [n.h] : []));
+  expect(bars.length).toBe(12);
+  expect(new Set(bars.map((h) => h.toFixed(3))).size).toBe(3);
+});
+
 describe("elements", () => {
   it.each(["rules", "grid"] as const)("a table's row holds a cell of three lines (%s)", (style) => {
     const cells = [

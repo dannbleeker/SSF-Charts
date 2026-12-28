@@ -1,3 +1,4 @@
+import { fewFields, isRecord } from "../core/config-parts";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { trace } from "../core/trace";
 import type { ChartConfig } from "../core/types";
@@ -230,7 +231,9 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }, pha
   // like `atStart`.
   const heldAtStart = sameChart(targetAtStart, found.target);
   if (await refusedAsNative(found.target)) return;
-  const cfg = { ...(JSON.parse(found.configJson) as ChartConfig), render: "shapes" as const };
+  const stored: unknown = JSON.parse(found.configJson);
+  const fields = isRecord(stored) ? fewFields(stored) : {};
+  const cfg = { ...(fields as unknown as ChartConfig), render: "shapes" as const };
   if (!cfg.data) {
     note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
     return;

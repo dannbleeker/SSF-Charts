@@ -529,7 +529,7 @@ export const MAX_DATA_CELL_CHARS = 1024;
 
 /**
  * The ONE reader of a series' cells, for the engine and for the scripts that say what it will read. A Gantt's date rows may
- * hold ISO text, which becomes days since 1970; `date` marks a day, and a text there that is neither day nor number. In every other row and kind ("Start" and
+ * hold ISO text, which becomes days since 1970; `date` marks a day, and a text there that is neither a day nor a number (read as null). In every other row and kind ("Start" and
  * "End" of a period, "Today") a cell is a number, and so is a day number written as text in a date row. What cannot be read is null.
  */
 export function cellReader(
@@ -537,14 +537,15 @@ export function cellReader(
   name: string,
   locale?: string,
 ): (raw: unknown) => { value: number | null; date: boolean } {
+  const reader = locale && locale.length <= MAX_LOCALE_CHARS ? locale : undefined;
   const dates = kind === "gantt" && GANTT_DATE_ROW.test(name.trim());
   return (raw) => {
     // The chart's own locale is the one thing that can settle `03-01-2026`: day-first for a da-DK or de-DE chart,
     // refused for one that says nothing.
     const day =
-      dates && typeof raw === "string" && raw.length <= MAX_DATA_CELL_CHARS ? parseDateToken(raw, locale) : null;
+      dates && typeof raw === "string" && raw.length <= MAX_DATA_CELL_CHARS ? parseDateToken(raw, reader) : null;
     const value = day ?? finiteNumber(raw) ?? null;
-    return { value, date: day !== null || (dates && value === null) };
+    return { value, date: day !== null || (dates && value === null && typeof raw === "string") };
   };
 }
 

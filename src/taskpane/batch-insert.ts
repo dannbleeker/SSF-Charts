@@ -10,7 +10,6 @@ import type { ChartConfig } from "../core/types";
 import type { UpdateLeft } from "../render/render-types";
 import {
   addSlideForChartOutcome,
-  dropShapeSelection,
   errorText,
   insertSceneIntoSlide,
   isStopped,
@@ -29,6 +28,7 @@ import { note } from "./status";
 import { clipChartData } from "./sheet-budget";
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
+import { deselectShapes } from "./selection-banner";
 
 /** Insert batch: one chart per slide for a JSON list, and the sentence that reports how it went. */
 
@@ -101,7 +101,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
   // Once: a host that answers only from its slow rung would otherwise charge that wait per chart.
   const slide = await slideSize();
   // As the single insert does (see `runInsert`).
-  await dropShapeSelection();
+  await deselectShapes();
   for (const [i, c] of configs.entries()) {
     if (isStopRequested()) {
       out.stopped = true;

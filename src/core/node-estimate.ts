@@ -125,17 +125,18 @@ function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unk
   let dots = 0;
   try {
     // Inside the try: `values` can be anything, and the sorts must see only numbers or blanks (`boxplotCell`).
+    // Only what `boxplotBoxes` counts by is taken over, field by field: nothing has judged this config yet, and spread as
+    // an object a list of millions in place of a series held the pane for seconds.
     const cut = {
-      ...config,
+      boxplot: config.boxplot,
       data: {
-        ...config.data,
         categories: config.data.categories.slice(0, C),
         series: seriesList.slice(0, S).map((s) => {
-          const values = (s as { values?: unknown })?.values;
-          return { ...(s as object), values: Array.isArray(values) ? values.slice(0, C).map(boxplotCell) : [] };
+          const { name, values } = (s ?? {}) as { name?: unknown; values?: unknown };
+          return { name, values: Array.isArray(values) ? values.slice(0, C).map(boxplotCell) : [] };
         }),
       },
-    } as ChartConfig;
+    } as unknown as ChartConfig;
     for (const g of boxplotBoxes(cut).grouped)
       for (const b of g) {
         if (!b) continue;

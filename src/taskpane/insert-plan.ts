@@ -2,10 +2,11 @@ import { clampDim, DEFAULT_SIZE } from "../core/chart";
 import { placeChart, type Rect } from "../core/placement";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import type { ChartConfig } from "../core/types";
-import { dropShapeSelection, readInsertSelection, readSelectedSlideId, slideSize } from "../render/powerpoint";
+import { readInsertSelection, readSelectedSlideId, slideSize } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { buildPaneScene } from "./guarded-build";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
+import { deselectShapes } from "./selection-banner";
 
 /**
  * Where a new chart goes, at what size, and the scene built for that size: the front half of an Insert, worked out for the slide the
@@ -39,7 +40,7 @@ export type ReplannedInsert = InsertPlan & { pic: Awaited<ReturnType<typeof char
 export async function planInsert(base: ChartConfig): Promise<InsertPlan> {
   const { bounds, empty: nothingSelected } = await readInsertSelection();
   const intoPlaceholder = !!bounds && bounds.width > 40 && bounds.height > 40;
-  if (!nothingSelected) await dropShapeSelection();
+  if (!nothingSelected) await deselectShapes();
   let occupied: Rect[] | null = null;
   let at: Placed;
   if (intoPlaceholder) at = { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height };

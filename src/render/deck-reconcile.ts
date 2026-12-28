@@ -113,16 +113,7 @@ export async function findBlankAddedSlides(
   const items: { position: number; title: string | null }[] = [];
   for (const pos of positions) {
     const raw = await readSlotTag(pos - 1);
-    let title: string | null = null;
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw) as { title?: unknown };
-        title = typeof parsed.title === "string" ? parsed.title : null;
-      } catch {
-        /* not our shape of tag — leave title null */
-      }
-    }
-    items.push({ position: pos, title });
+    items.push({ position: pos, title: (raw && parseSlotTag(raw)?.title) || null });
   }
   return { positions, items, complete };
 }

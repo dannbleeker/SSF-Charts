@@ -15,8 +15,12 @@ import { DEMO_SLOT_TAG } from "./chart-tags";
 import { supports } from "./host-support";
 import { loadedValue } from "./office-proxy-read";
 
-/** The `{ i, title, run }` envelope `insertDemoDeck` writes into a slide's slot tag, parsed defensively. */
+/** A slot tag holds a number, a title and a run token. */
+const MAX_SLOT_TAG_CHARS = 10_000;
+
+/** The `{ i, title, run }` envelope `insertDemoDeck` writes into a slide's slot tag: its one reader, whatever the tag holds. */
 export function parseSlotTag(raw: string): { i: number; title: string | null; run: string | null } | null {
+  if (raw.length > MAX_SLOT_TAG_CHARS) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
