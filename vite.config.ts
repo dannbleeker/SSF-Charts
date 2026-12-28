@@ -20,7 +20,7 @@ function buildStamp(): string {
   try {
     sha = execSync("git rev-parse --short HEAD", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
-    /* no git (a packaged build) — the timestamp still identifies it */
+    /* no git (a packaged build): the timestamp still identifies it, and `build:pages` refuses it (scripts/pages-postbuild.mjs) */
   }
   const when = new Date().toISOString().slice(0, 16).replace("T", " ");
   return `${sha} · ${when}Z`;

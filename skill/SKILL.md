@@ -42,7 +42,7 @@ node scripts/render-svg.mjs charts.json out/        # quick SVG previews
 `charts.json` may hold one config or an array (one slide each). A bad config in
 an array is isolated: it becomes a visible error slide and the rest still render, and the
 run exits 1. A chart that draws no mark, only its title and frame (an all-zero or all-negative pie, doughnut, treemap, sunburst or Mekko, a funnel with no stages), counts as bad:
-its error slide says "nothing was drawn" and names the chart (a scatter or bubble chart with no rows named X and Y says so).
+its error slide says "nothing was drawn" and names the chart (a scatter or bubble chart with no rows named `X` and `Y` and a candlestick with none named `Open`, `High`, `Low` and `Close` say so).
 A `kind` the engine does not know ("bar", "donut", "Waterfall" with a capital, a typo) or a config with no `kind` is bad in the same way: it is
 never drawn as a different chart. The error names the chart, the nearest kind (did you mean "clustered"?) and the known kinds;
 the words written most get the right kind named in that error, and are still refused ("bar chart", "column chart" and "histogram" name `clustered`, "stacked bar" names `stacked` with
@@ -50,8 +50,8 @@ the words written most get the right kind named in that error, and are still ref
 **Values the engine cannot read are blank cells.** A value is a number, or a string that spells one plainly (`"10"`, `"2.5"`, `"1e2"`);
 `"35%"`, `"1,234"`, `"€5"`, an object, a series that is a string and `values` that is no list are blank, and a blank cell draws nothing.
 Each script prints a note per chart on stderr (how many value cells were read as blank, the first one quoted with its series and category);
-`null` is a deliberate blank and is not counted. A chart given values of which none can be read is bad like "nothing was drawn" (error slide, exit 1),
-and so is a gantt with no `Start`, `End` or `Milestone` row, or with no readable date in them. Write numbers, not "35%" or "1,234" (35 and 1234).
+`null` is a deliberate blank and is not counted. A series with more values than there are categories gets a note too: the values past the last category are not drawn. A chart given values of which none can be read is bad like "nothing was drawn" (error slide, exit 1),
+and so is a gantt with neither a `Start` with an `End` row nor a `Milestone` row, or with no readable date in them. Write numbers, not "35%" or "1,234" (35 and 1234).
 An agenda chapter is text or a number: an object such as `{"title": "Intro"}` is refused, naming its position.
 A title, footnote, category or series name that is an object or a list (`{"title": {"text": "Revenue"}}`) is drawn blank, and the script says which on stderr: write a string.
 

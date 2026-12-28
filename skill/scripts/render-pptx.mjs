@@ -99,6 +99,7 @@ const {
   CHART_KINDS,
   tooDeep,
   tooLong,
+  tooManyParts,
   cellReader,
 } = engine;
 
@@ -125,6 +126,7 @@ for (const [name, fn] of Object.entries({
   tilemapUnmatched,
   tooDeep,
   tooLong,
+  tooManyParts,
   cellReader,
 })) {
   if (typeof fn !== "function") {
@@ -416,6 +418,7 @@ function kindHint(known, kind) {
 function kindProblem(cfg) {
   // The add-in opens no chart nested deeper or longer, so none is written.
   if (tooDeep(cfg)) return "nested deeper than any chart is";
+  if (tooManyParts(cfg)) return "made of more lists and objects than any chart is (over 500,000)";
   if (tooLong(cfg)) return "longer than any chart is (over 32 million characters)";
   if (cfg === null || typeof cfg !== "object" || Array.isArray(cfg))
     return `${quoted(cfg, 40)} is not a chart — each entry is an object such as {"kind": "stacked", "data": {...}}`;
@@ -429,7 +432,7 @@ function kindProblem(cfg) {
   return `"${plain(short(kind))}" is not a chart kind${hint ? ` — did you mean ${hint}?` : ""} (${list})`;
 }
 
-/** The rows a gantt cannot draw without. */
+/** The rows a gantt's bars and milestones take their dates from. */
 const GANTT_NEEDS = /^(?:start|end|milestone)$/i;
 
 /**
@@ -517,9 +520,9 @@ function valueProblem(cfg) {
   const cells = (n) => `${n} value cell${n === 1 ? "" : "s"}`;
   if (cfg.kind === "gantt" && seen.series > 0 && Array.isArray(cfg.data.series)) {
     const { need } = seen;
-    if (!seen.names.some((n) => GANTT_NEEDS.test(n)))
+    if (noMarksReason(cfg) === "needs-task-rows")
       return {
-        fatal: `a gantt needs series named Start and End (or Milestone), and none of its series is: ${
+        fatal: `a gantt needs series named Start and End (or Milestone), and its series are: ${
           seen.names
             .slice(0, 5)
             .map((n) => quoted(short(n, 30)))
@@ -584,6 +587,7 @@ function textProblem(cfg) {
 const NO_MARKS = {
   "needs-xy-rows": "a scatter or bubble chart needs rows named X and Y",
   "needs-price-rows": "a candlestick chart needs rows named Open, High, Low and Close",
+  "needs-task-rows": "a gantt needs series named Start and End, or Milestone",
 };
 /** A row that this kind of chart reads by its name and that is not there: a note, or null. */
 function rowProblem(cfg) {

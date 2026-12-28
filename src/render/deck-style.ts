@@ -111,6 +111,8 @@ export async function readDeckStyleWithReason(): Promise<{
   unsupported?: boolean;
 }> {
   if (!supports("1.7")) return { style: null, unreadable: false, unsupported: true };
+  // A save still on its way is what the person expects to read back.
+  await lastWrite;
   // One attempt, no retry: measured, a retry inside the read made the failure worse (the probe after it failed as well, and a
   // person waited two budgets). The bad first call is spent by `warmCustomXmlSurface` instead.
   return await attemptDeckStyleRead();

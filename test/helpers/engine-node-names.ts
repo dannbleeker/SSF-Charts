@@ -206,7 +206,7 @@ const OPTION_OVERLAYS: Record<string, unknown>[] = [
 ];
 
 /** The scenes the element builders produce (they are drawn and updated through the same path). */
-function elementScenes(): Scene[] {
+export function elementScenes(): Scene[] {
   return [
     ...[0, 0.25, 1].map((f) => buildHarveyBall(f)),
     ...(["yes", "no", "partial"] as const).map((c) => buildCheckbox(c)),

@@ -1,7 +1,8 @@
 import { clampDim, DEFAULT_SIZE } from "../core/chart";
 import { pushAll } from "../core/agg";
 import { clipDeckText } from "../core/deck-text";
-import { drawsNothing, noMarksReason } from "../core/named-rows";
+import { drawsNothing } from "../core/named-rows";
+import { nothingDrawnSentence, whyNothing, type WhyNothing } from "./no-marks";
 import { buildPaneScene } from "./guarded-build";
 import { placeChart } from "../core/placement";
 import { trace } from "../core/trace";
@@ -64,12 +65,8 @@ interface BatchOutcome {
   uneditableLoose?: { charts: number[]; shapes: number };
   /** What the landed charts left on the slide that the counters above do not say, one record per chart, read whole (`insertRestOf`). */
   left?: Partial<UpdateLeft>[];
-  /** The charts that would draw no mark (no data): nothing was put in the deck for them. Not counted in `landed`. */
-  empty?: number;
-  /** Of the `empty` ones, the scatter and bubble charts without rows named X and Y: said apart, as Insert, Update and Explode say it. Counted in `empty` too. */
-  emptyXY?: number;
-  /** Of `empty`, the candlestick charts without price rows. */
-  emptyPrice?: number;
+  /** The charts that would draw no mark, counted by why: nothing was put in the deck for them. Not counted in `landed`. */
+  empty?: Map<WhyNothing, number>;
   /** Stop was pressed. The counts are then not a verdict, and `guard` words the stop. */
   stopped: boolean;
 }
@@ -140,10 +137,9 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       // A title and axes with no mark are no chart, as shapes or as a picture: said, and nothing is put in the deck for it
       // (neither a slide nor its frame), and no picture is made.
       if (drawsNothing(scene, cfg)) {
-        out.empty = (out.empty ?? 0) + 1;
-        const why = noMarksReason(cfg);
-        if (why === "needs-xy-rows") out.emptyXY = (out.emptyXY ?? 0) + 1;
-        if (why === "needs-price-rows") out.emptyPrice = (out.emptyPrice ?? 0) + 1;
+        out.empty ??= new Map();
+        const why = whyNothing(cfg);
+        out.empty.set(why, (out.empty.get(why) ?? 0) + 1);
         continue;
       }
       let pic = await chartPicture(cfg, scene);
@@ -211,7 +207,7 @@ function stopLead(out: BatchOutcome, total: number): string[] {
 
 /** How far a stopped batch got: "1 of 3 charts went in." */
 function stopCountSentence(landed: number, total: number): string {
-  return landed ? t("{n} of {total} charts went in.", { n: landed, total }) : "";
+  return landed ? tn(total, "{n} of 1 chart went in.", "{n} of {total} charts went in.", { n: landed, total }) : "";
 }
 
 /**
@@ -292,60 +288,6 @@ function wentInButClauses(r: BatchOutcome): string[] {
 }
 
 /**
- * What a batch says of the charts that had nothing to draw: those with no values, those scatter or bubble charts with no rows named
- * X and Y, and those candlestick charts with no price rows. Several at once are one sentence with the count of each.
- */
-function nothingDrawnSentence(noValues: number, emptyXY: number, emptyPrice: number): string {
-  const kinds = [noValues, emptyXY, emptyPrice].filter((n) => n > 0).length;
-  if (kinds > 1) {
-    const parts = [
-      noValues > 0 && tn(noValues, "1 has no values to draw", "{n} have no values to draw", { n: noValues }),
-      emptyXY > 0 &&
-        tn(
-          emptyXY,
-          "1 is a scatter or bubble chart without rows named X and Y",
-          "{n} are scatter or bubble charts without rows named X and Y",
-          { n: emptyXY },
-        ),
-      emptyPrice > 0 &&
-        tn(
-          emptyPrice,
-          "1 is a candlestick chart without rows named Open, High, Low and Close",
-          "{n} are candlestick charts without rows named Open, High, Low and Close",
-          { n: emptyPrice },
-        ),
-    ].filter((p): p is string => !!p);
-    return t("Nothing was drawn for {n} charts — {first} and {second}.", {
-      n: noValues + emptyXY + emptyPrice,
-      first: parts.slice(0, -1).join(", "),
-      second: parts[parts.length - 1],
-    });
-  }
-  if (noValues > 0)
-    return tn(
-      noValues,
-      "Nothing was drawn for 1 chart — it has no values to draw.",
-      "Nothing was drawn for {n} charts — they have no values to draw.",
-      { n: noValues },
-    );
-  if (emptyXY > 0)
-    return tn(
-      emptyXY,
-      "Nothing was drawn for 1 chart — a scatter or bubble chart needs rows named X and Y.",
-      "Nothing was drawn for {n} charts — a scatter or bubble chart needs rows named X and Y.",
-      { n: emptyXY },
-    );
-  if (emptyPrice > 0)
-    return tn(
-      emptyPrice,
-      "Nothing was drawn for 1 chart — a candlestick chart needs rows named Open, High, Low and Close.",
-      "Nothing was drawn for {n} charts — a candlestick chart needs rows named Open, High, Low and Close.",
-      { n: emptyPrice },
-    );
-  return "";
-}
-
-/**
  * The two clauses of the batch note that are not about pictures: what was inserted, and what was not. Only the first three skipped
  * charts are named (one line in a narrow pane; the trace carries every one). Every count says its own number through `tn`.
  */
@@ -401,11 +343,7 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
         { n: r.stranded },
       ),
     );
-  const nothing = nothingDrawnSentence(
-    (r.empty ?? 0) - (r.emptyXY ?? 0) - (r.emptyPrice ?? 0),
-    r.emptyXY ?? 0,
-    r.emptyPrice ?? 0,
-  );
+  const nothing = nothingDrawnSentence(r.empty ?? new Map());
   if (nothing) setbacks.push(nothing);
   const alsoLoose = r.uneditableLoose;
   // Said apart: "insert them again" is the advice for a chart that is one shape or a group, and for a loose one it leaves the first set.

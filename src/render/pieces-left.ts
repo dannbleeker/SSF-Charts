@@ -7,7 +7,7 @@
  * does not answer is false, which leaves the plain sentence.
  *
  * WHAT COUNTS. A shape with a name only the engine gives (`drawnByEngine`), no settings of its own (that is a whole chart) and no other
- * chart's owner, that no other chart's parts list names and that is not part of an agenda slide. The members of a group never held an owner tag, so nothing proves WHICH chart they were: not their place, for the
+ * chart's owner, that no other chart's parts list names and that no element or agenda slide draws (`isElementName`): those are loose too where the host would not group them or the person ungrouped them. The members of a group never held an owner tag, so nothing proves WHICH chart they were: not their place, for the
  * chart may have been moved or resized since the pane last read it. The note therefore says "if you ungrouped it", and gives no number.
  */
 import { trace } from "../core/trace";
@@ -16,13 +16,11 @@ import { boundedSync } from "./host-deadline";
 import { loadedValue } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import { CHART_OWNER_TAG, CHART_PARTS_TAG, CHART_TAG, partIdsOf, readChartTagValues } from "./chart-tags";
-import { drawnByEngine } from "./part-evidence";
+import { drawnByEngine, isElementName } from "./part-evidence";
 import { ownerValue } from "./owner-tags";
 
 /** The fewest shapes said to be a chart's: one engine-named shape could be anything. */
 const LEAST_PIECES = 2;
-/** The agenda slides this add-in builds hold untagged shapes the engine-name test accepts; they are never a chart's. */
-const AGENDA_NAME = /^agenda-(?:title|rule|(?:item|num|hl)-\d+)$/;
 /** The most shapes whose tags are read. */
 const MOST_ASKED = 2000;
 /** The most anchors whose parts lists are read. */
@@ -47,7 +45,7 @@ export async function chartPiecesLeft(chart: { slideId: string; shapeId: string;
       const rows = items.slice(0, MOST_ASKED).map((shape) => {
         const settings = shape.tags.getItemOrNullObject(CHART_TAG);
         settings.load("key");
-        const engine = drawnByEngine(shape) && !AGENDA_NAME.test(loadedValue(() => shape.name) ?? "");
+        const engine = drawnByEngine(shape) && !isElementName(loadedValue(() => shape.name) ?? "");
         return { shape, settings, engine };
       });
       await boundedSync(context, "looking for which shapes hold chart settings");

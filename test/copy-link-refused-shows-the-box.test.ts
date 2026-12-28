@@ -100,3 +100,27 @@ describe("Export after a refused link, and over text in the JSON box", () => {
     }
   });
 });
+
+describe("Copy chart link of a chart too large for one", () => {
+  it("copies nothing and says what to use instead", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { state } = await import("../src/taskpane/pane-state");
+    let copied = 0;
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async () => void copied++ },
+    });
+    state.extras = { ...state.extras, junk: "x".repeat(1_600_000) } as never;
+    try {
+      $("copy-link").click();
+      await sleep(20);
+      expect(copied).toBe(0);
+      expect(note()).toContain("too large for a link");
+    } finally {
+      state.extras = {};
+      // @ts-expect-error remove the stub
+      delete navigator.clipboard;
+    }
+  });
+});

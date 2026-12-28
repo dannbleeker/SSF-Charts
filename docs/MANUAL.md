@@ -267,7 +267,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes; a bar too low for text has its name and number over it |
 | Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
-| Treemap | part-to-whole with many items | squarified rectangles, area ∝ value (in two levels, within each group: a group's header and margins take their room first); categories named `"Group \| Item"` nest into two levels (group headers + child tiles); names without a bar beside such ones share one group with no name |
+| Treemap | part-to-whole with many items | squarified rectangles, area ∝ value (in two levels, within each group: a group's header and margins take their room first); categories named `"Group \| Item"` nest into two levels (group headers + child tiles); names without a bar beside such ones share one group with no name; a name too long for its tile is made smaller, then cut with an ellipsis, and left out where the tile is too narrow for that |
 | Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring; names without a bar share one group with no name; a slice too thin for its name is named where the names beside it leave room |
 | Violin | full distribution per category | raw samples per column form a mirrored kernel-density shape with a median tick (fills degrade to outline in the live add-in) |
 | Candlestick | financial OHLC / price action | datasheet rows `Open`/`High`/`Low`/`Close`, by those names (without them the pane says that nothing is drawn); green when the period rose, red when it fell |
@@ -878,7 +878,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   can't go. The real deliverable is still **Insert into slide** (editable shapes).
 - **Copy chart link** (overflow menu) copies a URL that reopens the exact chart
   in the pane, in any browser — the config rides in the link's `#c=` hash (never a
-  server log). Good for support or sharing a config without a file. The link holds the chart only: nothing of the address the pane was opened with (host, version, language, tab) goes into it. A link that
+  server log). Good for support or sharing a config without a file. The link holds the chart only: nothing of the address the pane was opened with (host, version, language, tab) goes into it. A chart too large for a link a browser
+  can open (2 million characters) gets a note saying to use Export current instead. A link that
   does not hold a chart (no `data` with categories and series) is refused with a
   note that says so, and the pane is left as it was. A link damaged on the way is read after the characters a chat or
   mail client sticks to its end (a full stop, a line break, a bracket, a quote) are dropped; one that still cannot be read

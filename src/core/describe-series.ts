@@ -143,6 +143,14 @@ export function spokenCategory(kind: string, name: string): string {
   }
 }
 
+/** What one column of this kind's datasheet is on the chart, and several. */
+export const categoryNoun = (kind: string): [one: string, many: string] =>
+  kind === "scatter" || kind === "bubble"
+    ? ["point", "points"]
+    : kind === "gantt"
+      ? ["task", "tasks"]
+      : ["category", "categories"];
+
 /** Whether a chart's datasheet rows are observations (a violin's, a raw-sample box plot's) and not named series. */
 export function rowsAreObservations(cfg: ChartConfig): boolean {
   return cfg.kind === "violin" || (cfg.kind === "boxplot" && boxplotRowsAreObservations(asList(cfg.data?.series)));

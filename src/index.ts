@@ -4,7 +4,7 @@
  */
 export { buildChart, valueExtent, DEFAULT_SIZE, carriedRowRoles } from "./core/chart";
 export { finiteNumber } from "./core/authored-number";
-export { tooDeep, tooLong } from "./core/config-parts";
+export { tooDeep, tooLong, tooManyParts } from "./core/config-parts";
 export { estimateNodeCount } from "./core/node-estimate";
 // What the headless renderer stops one chart by: a build that passes a bound stops there, and the estimate refuses a chart before it is built.
 export { NodeBudgetExceeded, withNodeBudget } from "./core/node-budget";

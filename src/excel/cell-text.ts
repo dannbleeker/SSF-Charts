@@ -90,7 +90,9 @@ function percentPoints(fraction: number): number {
  * the space it reads as the 26th of January. Every other label is what the cell shows.
  */
 function dateLabel(shown: string, format: unknown): string {
-  return /^mmmm? yy$/i.test(formatPattern(format).trim()) ? shown.trim().replace(/ (?=\d\d$)/, "-") : shown;
+  // Excel spells the one format in several ways: `mmm yy`, `mmm\ yy`, `[$-409]mmm\ yy;@`.
+  const code = formatPattern(format).split(";")[0].replace(/\s/g, "");
+  return /^mmmm?yy$/i.test(code) ? shown.trim().replace(/ (?=\d\d$)/, "-") : shown;
 }
 
 /**

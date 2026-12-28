@@ -92,3 +92,12 @@ describe("a label nudge follows its series when an Error, Target or Band row sta
     expect(state.decorations.fillBetween).toEqual([0, 1]);
   });
 });
+
+it("a nudge under a name every object has stays a nudge like the others", () => {
+  const hostile = JSON.parse('{"__proto__": {"dx": 1, "dy": 1}, "label-0-0": {"dx": 2, "dy": 2}}');
+  setup("clustered", ["A", "B"], hostile);
+  edit((report) => removeRow(state.sheet.cells, 2, report));
+  const after = state.extras.labelOffsets as unknown as Record<string, unknown>;
+  expect(Object.keys(after).sort()).toEqual(["__proto__", "label-0-0"]);
+  expect((after as { dx?: number }).dx).toBeUndefined();
+});

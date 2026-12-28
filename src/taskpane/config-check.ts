@@ -1,6 +1,6 @@
 import { MAX_CATEGORIES } from "../core/chart";
 import { MAX_COLOUR_CHARS } from "../core/color";
-import { isRecord, plainParts, tooDeep } from "../core/config-parts";
+import { isRecord, plainParts, tooDeep, tooManyParts } from "../core/config-parts";
 import { clipDeckText } from "../core/deck-text";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
@@ -37,6 +37,8 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
     };
   if (tooDeep(one))
     return { text: "That chart has lists or objects nested deeper than any chart has, so it was not opened." };
+  if (tooManyParts(one))
+    return { text: "That chart has more lists and objects in it than any chart has, so it was not opened." };
   const { categories, series } = one.data;
   if (!Array.isArray(categories) || !Array.isArray(series))
     return {

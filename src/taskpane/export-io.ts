@@ -53,6 +53,9 @@ function sceneForDownload(cfg: ChartConfig): Scene | null {
   }
 }
 
+/** The longest link that is copied: a browser opens none over two million characters. */
+const MAX_LINK_CHARS = 2_000_000;
+
 /** Wire the download, share-link and JSON buttons. Called once, at boot. */
 export function wireExportIo(): void {
   wireJsonBoxInput();
@@ -117,6 +120,10 @@ export function wireExportIo(): void {
     const json = JSON.stringify(currentConfig());
     // No query: Office adds ?_host_Info= (host, OS, version, language) and the ribbon ?tab=&el=; the chart is all in the hash.
     const link = location.origin + location.pathname + CONFIG_HASH + btoa(encodeURIComponent(json));
+    if (link.length > MAX_LINK_CHARS) {
+      note("This chart is too large for a link. Use Export current and share the JSON.", "err");
+      return;
+    }
     try {
       await navigator.clipboard.writeText(link);
       note("Shareable chart link copied to the clipboard.", "ok");

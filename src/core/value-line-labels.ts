@@ -126,7 +126,8 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     const ink = inkBox(label);
     // Another value line through it runs the whole way across, so no place along the line is clear of it: a plate.
     const crossed = [...lines.values()].some((l) => l !== line && l.y1 > ink.y + 1 && l.y1 < ink.y + ink.h - 1);
-    const settle = () => (onItsLine.length || strayed.size) && standing.insert(tightBox(label), tightBox(label));
+    // Every number is there for the next: `offCut` and a way back can put two of them at one height.
+    const settle = () => standing.insert(tightBox(label), tightBox(label));
     const total =
       line && !onLine && !crossed
         ? totalUnderLine(totals, label, line, (b, own) => {
@@ -157,11 +158,12 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     if (total) starts.push(total.air.x + total.air.w);
     const taken = (b: Box) => struck(b) || onText(b);
     const mayCover = onLine || wasAt !== undefined;
-    const places = (crossed && !mayCover ? [] : starts).sort((p, q) => p - q).slice(0, most);
+    // With another line through it all along, only a text or number under it is a reason to move.
+    const places = (crossed && !mayCover && !onText(ink) ? [] : starts).sort((p, q) => p - q).slice(0, most);
     const clear = (hit: (b: Box) => boolean) =>
       places.find((s) => s >= ink.x && s + ink.w <= row.x + row.w && !hit({ ...ink, x: s }));
     // On its own line, or back at it, it may cover a column, never another text.
-    const x = clear(taken) ?? (mayCover ? clear(onText) : undefined);
+    const x = clear(taken) ?? (mayCover || crossed ? clear(onText) : undefined);
     if (x === undefined && wasAt !== undefined) {
       label.y = wasAt;
       settle();

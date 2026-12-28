@@ -86,6 +86,16 @@ export const ENGINE_NAME_SHAPES: readonly string[] = (
   "whisker-lo-# wick-# x-axis x-line y-axis y-axis-line y-line"
 ).split(" ");
 
+/**
+ * Those of them that an element or an agenda slide draws and no chart does, and a table's shaded cell, which a heatmap calls the same:
+ * loose shapes with these names are no sign of a chart (`chartPiecesLeft`).
+ */
+export const ELEMENT_NAME_SHAPES: readonly string[] = (
+  "agenda-hl-# agenda-item-# agenda-num-# agenda-rule agenda-title harvey-fill harvey-ring check-box check-glyph step-# step-label-# " +
+  "kpi-arrow kpi-box kpi-delta kpi-label kpi-value rule-bottom rule-header rule-top rule-total cell-#-# cell-hb-#-# cell-hb-ring-#-# " +
+  "cell-text-#-# cell-trend-#-#"
+).split(" ");
+
 /** The engine's own tokens, as the regular expressions they stand for. */
 const TOKEN: Record<string, string> = {
   "#": "\\d+",
@@ -105,6 +115,11 @@ const shapePattern = (shape: string): string =>
 const ENGINE_NAME = new RegExp(
   `^(?:p\\d+-)?(?:${ENGINE_NAME_SHAPES.map(shapePattern).join("|")})(?:-(?:[efs]\\d+|edge))?$`,
 );
+
+const ELEMENT_NAME = new RegExp(`^(?:${ELEMENT_NAME_SHAPES.map(shapePattern).join("|")})$`);
+
+/** True when `name` is one an element draws (`ELEMENT_NAME_SHAPES`). */
+export const isElementName = (name: string): boolean => name.length <= MAX_NAME_LENGTH && ELEMENT_NAME.test(name);
 
 /** True when `name` is one of the shapes the engine emits. */
 export function isEngineName(name: string): boolean {

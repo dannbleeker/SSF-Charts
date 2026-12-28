@@ -201,7 +201,7 @@ const extras: ChartConfig[] = [
   },
   {
     ...sampleConfig("waterfall"),
-    title: "Waterfall with CAGR-style difference",
+    title: "Waterfall with difference arrow",
     decorations: { categoryAxis: true, difference: { from: 0, to: 5 } },
   },
 ];
