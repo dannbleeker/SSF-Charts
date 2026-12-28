@@ -1,7 +1,6 @@
 import { finiteNumber } from "./authored-number";
 import { isReadableColor, MAX_COLOUR_CHARS } from "./color";
 import { DEFAULT_STYLE, PALETTE } from "./style";
-import { MAX_CATEGORIES } from "./node-estimate";
 import type { ChartStyle } from "./types";
 
 /**
@@ -37,6 +36,9 @@ function knownStyle(style: Partial<ChartStyle> | undefined): Partial<ChartStyle>
   return Object.fromEntries(kept.map((k) => [k, rec[k]])) as Partial<ChartStyle>;
 }
 
+/** The most colours read of a palette: one for each category a chart can have. */
+export const MAX_PALETTE_COLOURS = 4096;
+
 /**
  * `style.palette: null` is a palette that was not given: `resolveStyle` spreads the style over the defaults, so a
  * `null` would replace the default palette. So is any palette that is not a list: a string has a length and indexes
@@ -45,8 +47,7 @@ function knownStyle(style: Partial<ChartStyle> | undefined): Partial<ChartStyle>
 function dropPaletteThatIsNoList(style: Partial<ChartStyle> | undefined): Partial<ChartStyle> | undefined {
   if (!style || typeof style !== "object" || !("palette" in style)) return style;
   const given = style.palette;
-  // A chart paints at most a colour a category.
-  const pal = Array.isArray(given) && given.length > MAX_CATEGORIES ? given.slice(0, MAX_CATEGORIES) : given;
+  const pal = Array.isArray(given) && given.length > MAX_PALETTE_COLOURS ? given.slice(0, MAX_PALETTE_COLOURS) : given;
   // An entry that is no colour takes the default palette's colour for its slot. A list with nothing usable (`[]`
   // included) is a palette that was not given: layouts indexing `palette[i % palette.length]` would get `undefined`,
   // which the renderers disagree about painting.

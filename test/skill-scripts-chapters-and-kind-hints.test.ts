@@ -55,6 +55,14 @@ const HINTS: [string, string][] = [
 ];
 
 describe.each(SCRIPTS)("%s", (_name, script, out) => {
+  it("says which entries a chart holds no room for, and what an entry that is no chart is", () => {
+    const names = Array.from({ length: 4200 }, (_, i) => `c${i}`);
+    const data = { categories: names, series: [{ name: "S", values: names.map((_, i) => i) }] };
+    const r = runAll(script, out, [{ kind: "line", data }, 1]);
+    expect(r.line(0)).toContain('note: only the first 4096 of 4200 entries of "categories" are drawn');
+    expect(r.line(1)).toContain("1 is not a chart");
+  }, 60_000);
+
   it("refuses an agenda chapter that is no text or number, naming its position", () => {
     const r = runAll(script, out, [
       { kind: "agenda", chapters: ["Context", { title: "Intro" }, "Wrap"] },

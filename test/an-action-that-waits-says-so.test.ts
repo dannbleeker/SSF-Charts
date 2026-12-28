@@ -89,6 +89,21 @@ describe("a button's boxes are read when it is pressed", () => {
     expect(drawn).not.toContain("Typed later");
   });
 
+  it("a process flow takes the style of the press", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { state } = await import("../src/taskpane/pane-state");
+    const { flowScene, flowTyped } = await import("../src/taskpane/elements-ui");
+    const steps = $("flow-steps") as HTMLTextAreaElement;
+    steps.value = "One\nTwo";
+    state.style = { background: "#c3c2b7" };
+    const typed = flowTyped();
+    const before = JSON.stringify(flowScene({ width: 480 }, typed));
+    state.style = { background: "#ffffff" };
+    expect(JSON.stringify(flowScene({ width: 480 }, typed))).toBe(before);
+    expect(JSON.stringify(flowScene())).not.toBe(before);
+  });
+
   it("no guarded action reads a box itself", () => {
     // Every handler with a box of its own takes it from `atPress`; one that reads the pane inside its turn reads what was typed since.
     for (const file of ["src/taskpane/element-inserts.ts"]) {
@@ -97,7 +112,9 @@ describe("a button's boxes are read when it is pressed", () => {
       expect(handlers.length).toBeGreaterThan(1);
       for (const h of handlers) {
         const body = h.slice(0, h.search(/\n {4,6}(?:\},|\}\),)/));
-        expect(body).not.toMatch(/tableCells\(|flowTyped\(|agendaChapters\(|agendaDroppedCount\(|\)\.value|\.checked/);
+        expect(body).not.toMatch(
+          /tableCells\(|flowTyped\(|agendaChapters\(|agendaDroppedCount\(|mergedStyle\(|\)\.value|\.checked/,
+        );
       }
     }
   });

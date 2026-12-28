@@ -9,12 +9,17 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 130. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 131. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 131, a button pressed while another action runs.** Update goes to the chart it was pressed for, also when another chart was opened in the pane while it waited, and an insert takes the style of the press. An auto-update that fails while an action waits is said at the end of that action, once. Focus goes back to the button pressed last. Test: `test/a-press-goes-to-the-chart-it-was-made-for.test.ts`.
+- **Round 131, Stop.** Stop pressed while an update makes its slide or its picture ends it there. Before, the slide was swapped or the picture drawn all the same. Test: `test/stop-between-the-rungs-of-an-update.test.ts`.
+- **Round 131, signs, log scale and broken axes.** A KPI change reads the same currencies as the datasheet, and "LTM (12 months)" is no fall. A combo's line of zero or less on a log scale is a gap; it stood at the foot of the chart. The caption of a difference arrow keeps off the lines of an axis break. A target typed as 0.5 reads "0.5". Test: `test/one-rule-for-currencies-log-points-and-list-limits.test.ts`.
+- **Round 131, the skill says what it leaves out.** A file with more categories, series or notes than a chart holds names the lists and the numbers. Test: `test/skill-scripts-chapters-and-kind-hints.test.ts`.
+- **Round 131, security.** Two ways a prepared file could keep the add-in busy are closed: a long waterfall with targets, and a palette of millions of colours.
 - **Round 130, broken axes.** A number that an error bar, a target or a line moved could end on the lines of the axis break, or inside it where it cannot be read. It now goes to the nearest clear place, and the hatched gap of a waterfall's target no longer covers the break. Test: `test/a-label-keeps-off-the-axis-break-and-the-arrow.test.ts`.
 - **Round 130, arrows, gauges and signs.** The names at the end of a slope or bump chart start past a difference arrow; it ran through them. A gauge's total fits the hole and no longer runs across the ring. A KPI change of "DKK (5)" or "kr. (5)" points down. On a log scale a target or value line of zero or less is not drawn, and a chart with nothing over zero has an ordinary axis. Tests: the same, and `test/gauge-labels.test.ts`.
 - **Round 130, a button pressed while another action runs.** It uses what the boxes held when it was pressed, says that it waits, or that the question below needs an answer first, and has its own "Working…" with Insert locked when its turn comes. An error from the action before it is said again at the end. Test: `test/an-action-that-waits-says-so.test.ts`.

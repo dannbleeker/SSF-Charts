@@ -25,6 +25,21 @@ it("a table of the whole sheet is refused before it is built", async () => {
   expect(slide.created.length).toBe(0);
 }, 60000);
 
+it("a table whose arrows make more shapes than a slide holds is refused in the table's own words", async () => {
+  const slide = makeSlide("s1");
+  const ctx: any = installHost([slide], []);
+  ctx.presentation.setSelectedSlides(["s1"]);
+  await bootPane();
+  const nodes = Array.from({ length: 131_073 }, () => ({ kind: "text" as const, text: "a", x: 0, y: 0, w: 1, h: 1 }));
+  vi.mocked(buildTableScene).mockReturnValueOnce({ width: 480, height: 300, nodes } as any);
+  await importConfig({ kind: "stacked", data: { categories: ["A"], series: [{ name: "S", values: [1] }] } } as any);
+  $("table-insert").click();
+  await vi.waitFor(() =>
+    expect($("host-note").textContent).toContain("the table needs more shapes than a slide can hold"),
+  );
+  expect(slide.created.length).toBe(0);
+}, 60000);
+
 it.each([
   [24, null],
   [37, null],

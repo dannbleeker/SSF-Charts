@@ -579,7 +579,7 @@ function textProblem(cfg) {
 /** The lists longer than a chart draws: a note naming each and how many of it are left out, or null. */
 function cutProblem(cfg) {
   const cut = partsCut(cfg).map((p) => `the first ${p.drawn} of ${p.given} entries of "${p.part}"`);
-  return cut.length ? `only ${cut.join(", ")} ${cut.length > 1 ? "are" : "is"} drawn — a chart holds no more` : null;
+  return cut.length ? `only ${cut.join(", ")} are drawn — a chart holds no more` : null;
 }
 /** A tile map's categories that name no tile are left out without a mark: a note naming the first few and how many, or null. */
 function tilemapProblem(cfg) {
