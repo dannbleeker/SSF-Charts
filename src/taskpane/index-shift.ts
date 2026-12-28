@@ -117,7 +117,10 @@ const NODE_NAMES: NodeName[] = [
   // Counted by something that is neither a row nor a column (a group, a name's rank in the gutter, a combo's line, a
   // flank header, a tick, a size-legend step, a place in a list: see `renumberListed`): an edit to the grid renumbers none of them.
   { re: /^(group-label-)(\d+)()$/, axes: [null], kinds: ["treemap", "sunburst"] },
-  { re: /^((?:value-line-label|callout-text|band-label|series-label|combo-series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/, axes: [null] },
+  {
+    re: /^((?:value-line-label|callout-text|band-label|series-label|combo-series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/,
+    axes: [null],
+  },
   { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["series"] },
 ];
 

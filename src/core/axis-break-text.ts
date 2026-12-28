@@ -17,13 +17,13 @@ const inkOf = (t: TextNode): Box => {
  * to its marker, and no closer to another line's in the same column. Any other number says yes.
  */
 function staysWithItsPoint(t: TextNode, nodes: readonly SceneNode[], lines: number[]): (at: Box) => boolean {
-  const [, line, column] = /^combo-label-(\d+)-(\d+)$/.exec(t.name ?? "") ?? [];
-  if (!line) return () => true;
+  const [, li, c] = /^combo-label-(\d+)-(\d+)$/.exec(t.name ?? "") ?? [];
+  if (!li) return () => true;
   const marks = nodes.filter((n) => n.kind === "rect" && /^combo-marker-\d+-/.test(n.name ?? "")) as RectNode[];
   const middle = (m: RectNode) => m.y + m.h / 2;
-  const own = marks.find((m) => m.name === `combo-marker-${line}-${column}`);
+  const own = marks.find((m) => m.name === `combo-marker-${li}-${c}`);
   if (!own) return () => false;
-  const others = marks.filter((m) => m !== own && m.name?.endsWith(`-${column}`));
+  const others = marks.filter((m) => m !== own && m.name?.endsWith(`-${c}`));
   const away = (at: Box, y: number) => Math.max(at.y - y, y - at.y - at.h, 0);
   return (at) => {
     const y = middle(own);

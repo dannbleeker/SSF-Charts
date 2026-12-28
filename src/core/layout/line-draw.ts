@@ -465,9 +465,10 @@ export function areaSlabNodes(
   if (c >= 0 && n) {
     const w = d.slot / 2;
     const first = n > 1 && c === 0;
+    const k = first ? 1 : 0;
     const at = centers[c] - (n === 1 ? w / 2 : first ? w : 0);
     edgesAt(shape, c).forEach(([lo, up], si) => {
-      const slab = slabNode(sideways, at, w, pos(up), pos(lo), fills[si], `area-${si}-${c}-${first ? 1 : 0}`);
+      const slab = slabNode(sideways, at, w, pos(up), pos(lo), fills[si], `area-${si}-${c}-${k}`);
       if (drawn[si]) out[si].splice(first ? 0 : out[si].length, 0, slab);
     });
   }
