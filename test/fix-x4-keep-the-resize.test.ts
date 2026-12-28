@@ -37,6 +37,7 @@ import { faults, installHost, makeSlide, type FakeShape, type FakeSlide } from "
 afterEach(() => {
   vi.unstubAllGlobals();
   faults.refuseGroups = 0;
+  faults.refuseShapeById = false;
   setTracing(false);
 });
 
@@ -363,7 +364,7 @@ describe("x4: a redraw after a resize comes out at the person's size", () => {
     },
   );
 
-  it("a picture chart that is drawn as shapes comes out at the size the picture was given", async () => {
+  it.each([false, true])("a picture chart drawn as shapes takes the size the picture was given (its id refused: %s)", async (refused) => {
     const cfg = { ...clustered(), render: "image" as const };
     const slide = makeSlide("s1");
     installHost([slide]);
@@ -372,6 +373,7 @@ describe("x4: a redraw after a resize comes out at the person's size", () => {
     Object.assign(picture, { width: picture.width * 1.5, height: picture.height * 1.2 });
     const next = { ...cfg, render: "shapes" as const };
     const target = (await listChartsInDeck()).charts[0].target;
+    faults.refuseShapeById = refused;
     const back = await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
     expect(back?.size).toEqual({ width: 720, height: 360 });
     expect([back?.origin?.left, back?.origin?.top]).toEqual([FRAME.left, FRAME.top]);

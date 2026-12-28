@@ -21,6 +21,13 @@ import { judgeList } from "./list-fit";
 import { ownAnchors } from "./anchor-proof";
 
 /**
+ * What a write reads off a chart's anchor, by its id or, when the host refuses that, off the slide's list. The LIVE position: the
+ * caller's EditTarget is a snapshot from when the chart was loaded, so measuring a drag against it would put a chart dragged since
+ * back. The name and the size: an ungrouped chart's anchor is node 0 of its scene, and a picture's box is the only record of a resize.
+ */
+const ANCHOR_FIELDS = ["id", "left", "top", "type", "name", "width", "height"];
+
+/**
  * Second chance for the shapes a by-id lookup would not resolve. PowerPoint on the web refuses `shapes.getItem(id)` for shapes a run
  * has recently created, yet answers a collection read of the same slide, so this recovers the update itself where the refusal was
  * read as "the user deleted this chart".
@@ -60,8 +67,7 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
   try {
     const reads = [...bySlide.keys()].map((slideId) => {
       const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
-      // `left,top` alongside the id: the caller reads the live position off whatever proxy it ends up with.
-      shapes.load("items/id,items/type,items/name,items/left,items/top");
+      shapes.load(ANCHOR_FIELDS.map((f) => `items/${f}`).join());
       return { slideId, shapes };
     });
     await boundedSync(context, "re-reading a slide whose shape ids were refused");
@@ -438,11 +444,7 @@ export async function resolveChartsToUpdate(
     // added this session is what the web host refuses. The check keeps its own proxy.
     const shapes = context.presentation.slides.getItemOrNullObject(it.target.slideId).shapes;
     const old = shapes.getItemOrNullObject(it.target.shapeId);
-    // The shape's LIVE position, queued in the sync this resolution already costs: the caller's EditTarget is a snapshot (the pane
-    // holds one from when the chart was loaded), so measuring the user's drag against it misses a chart dragged since, and the update
-    // puts it back. `type` rides on the same load, and so do `name,width,height`: an ungrouped chart's tagged shape IS node 0, and
-    // `tryInPlaceUpdate` checks it against the scene before writing (`checkShapesAgainstScene`).
-    old.load("id,left,top,type,name,width,height");
+    old.load(ANCHOR_FIELDS.join());
     // Whether the anchor is a picture fill, asked in this same sync (see `unlistedOldShapes`). An unanswered fill makes the count
     // "unknown"; the stored render flag does not stand in, because it is wrong both ways.
     try {
