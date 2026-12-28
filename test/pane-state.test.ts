@@ -303,7 +303,7 @@ describe("task pane — loading a chart config", () => {
     pareto: { cumulative: true },
     multiples: { columns: 3 },
     boxplot: { whiskers: "minmax" },
-    map: { region: "world" },
+    map: "world",
     heatmap: { scheme: "blues" },
     otherBucket: { max: 3 },
     tilemap: { shape: "hex" },
