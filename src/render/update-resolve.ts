@@ -11,7 +11,7 @@ import { errorText } from "./office-error-text";
 import type { EditTarget, InsertOptions } from "./render-types";
 import { boundedSync } from "./host-deadline";
 import { slideIdsListed } from "./slide-listed";
-import { CHART_DRAW_TAG, CHART_TAG } from "./chart-tags";
+import { CHART_DRAW_TAG, CHART_TAG, isPlaceholderShape } from "./chart-tags";
 import { readSceneTags, SCENE_FIRST_BATCH, sceneKeyOf } from "./scene-tags";
 import { queueGroupMembers, queuePartReads } from "./group-members";
 import { withTrueAnchor } from "./frame-origin";
@@ -19,6 +19,20 @@ import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
 import { judgeList } from "./list-fit";
 import { ownAnchors } from "./anchor-proof";
+
+/**
+ * What a write reads off a chart's anchor, by its id or, when the host refuses that, off the slide's list. The LIVE position: the
+ * caller's EditTarget is a snapshot from when the chart was loaded, so measuring a drag against it would put a chart dragged since
+ * back. The name and the size: an ungrouped chart's anchor is node 0 of its scene, and a picture's box is the only record of a resize.
+ */
+const ANCHOR_FIELDS = ["id", "left", "top", "type", "name", "width", "height"];
+
+/** A chart's shapes as the slide's own list gave them, and what its anchor said when it was asked again. */
+interface Recovered {
+  shape: PowerPoint.Shape;
+  parts: (PowerPoint.Shape | undefined)[];
+  tags?: AnchorTags;
+}
 
 /**
  * Second chance for the shapes a by-id lookup would not resolve. PowerPoint on the web refuses `shapes.getItem(id)` for shapes a run
@@ -41,8 +55,8 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
   context: PowerPoint.RequestContext,
   entries: E[],
   wholeResolveRefused = false,
-): Promise<Map<E, { shape: PowerPoint.Shape; parts: (PowerPoint.Shape | undefined)[] }>> {
-  const out = new Map<E, { shape: PowerPoint.Shape; parts: (PowerPoint.Shape | undefined)[] }>();
+): Promise<Map<E, Recovered>> {
+  const out = new Map<E, Recovered>();
   // A refused sync resolved NOTHING, so every chart in the batch is a candidate: from out here there is no telling which lookup
   // poisoned it.
   const refused = entries.filter((e) => (wholeResolveRefused || !hostAnswered(e.old)) && e.it.target.shapeId);
@@ -60,8 +74,7 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
   try {
     const reads = [...bySlide.keys()].map((slideId) => {
       const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
-      // `left,top` alongside the id: the caller reads the live position off whatever proxy it ends up with.
-      shapes.load("items/id,items/type,items/name,items/left,items/top");
+      shapes.load(ANCHOR_FIELDS.map((f) => `items/${f}`).join());
       return { slideId, shapes };
     });
     await boundedSync(context, "re-reading a slide whose shape ids were refused");
@@ -84,10 +97,7 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
     trace("update", "the re-read of a refused slide would not answer either", { error: errorText(err) });
     return out;
   }
-  await loadRecoveredFills(
-    context,
-    [...out.values()].map((r) => r.shape),
-  );
+  await readRecoveredAnchors(context, out);
   trace("update", "re-read recovered shapes a by-id lookup had refused", {
     asked: refused.length,
     recovered: out.size,
@@ -99,18 +109,62 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
   return out;
 }
 
+/** What `queueAnchorReads` asked of an anchor. */
+interface AnchorTags {
+  /** The config the chart was drawn from. */
+  wasConfig: PowerPoint.Tag | undefined;
+  wasDraw: PowerPoint.Tag | undefined;
+  wasScene: PowerPoint.Tag | undefined;
+}
+
 /**
- * The fill type of the anchors a re-read recovered, in a sync of its own: a recovered anchor's fill was never read, and "the old
- * chart's other shapes could not be counted" was said over a picture, which has none (the stored `render` flag cannot say it: see
- * `unlistedOldShapes`). Apart from the re-read so a host that refuses a fill read costs this answer only, never the recovery.
+ * Queue what an update has to know of an anchor besides `ANCHOR_FIELDS`: whether it is a picture, and its tags. One function for
+ * the first read and for the one after a refusal: a chart the second read had left half known lost the size the person gave it.
  */
-async function loadRecoveredFills(context: PowerPoint.RequestContext, shapes: PowerPoint.Shape[]): Promise<void> {
-  if (!shapes.length) return;
+function queueAnchorReads(old: PowerPoint.Shape, nonce: string | undefined, withText: boolean): AnchorTags {
+  // An unanswered fill makes the count of `unlistedOldShapes` "unknown"; the stored render flag does not stand in, because it is
+  // wrong both ways.
   try {
-    for (const sh of shapes) sh.fill.load("type");
-    await boundedSync(context, "reading the fill of recovered anchors");
+    old.fill.load("type");
+  } catch {
+    /* unanswered */
+  }
+  // Wrapped, because `old` may name a shape the user has deleted, and reading `.tags` off a resolved-to-nothing proxy THROWS at
+  // queue time, out of the whole run (measured on a real host: "Cannot read properties of undefined (reading 'add')", four times in
+  // one run); the liveness check that would catch it is a sync away. No tags read is simply no fast path.
+  try {
+    const wasConfig = old.tags.getItemOrNullObject(CHART_TAG);
+    wasConfig.load("value");
+    // The anchor's draw tag, for `ownAnchors`. A target that REMEMBERS a nonce has the value read (one per target; a long value has
+    // no length-first form to ask for, so it is accepted, not capped). A target WITHOUT one (an older build's chart, a settle that
+    // could not write one, a scan that refused an over-long value: `nonceField`) is proven by its config tag alone, so only the KEY
+    // is asked: a shape that holds a draw tag is not an anchor the nonce-less target was read from.
+    const wasDraw = old.tags.getItemOrNullObject(CHART_DRAW_TAG);
+    wasDraw.load(nonce ? "value" : "key");
+    // The KEY only: its text is asked for later, in batches under a budget (`readSceneTags`).
+    return { wasConfig, wasDraw, wasScene: sceneKeyOf(old, withText) };
+  } catch {
+    return { wasConfig: undefined, wasDraw: undefined, wasScene: undefined };
+  }
+}
+
+/**
+ * What the refused sync was to say of the anchors a re-read recovered, in a sync of its own, so a host that refuses this one too
+ * costs these answers only and never the recovery. Not of a placeholder, whose tags refuse the sync (`ownAnchors`).
+ */
+async function readRecoveredAnchors(
+  context: PowerPoint.RequestContext,
+  recovered: Map<{ it: { target: EditTarget } }, Recovered>,
+): Promise<void> {
+  if (!recovered.size) return;
+  let texts = 0;
+  try {
+    for (const [e, r] of recovered)
+      if (!isPlaceholderShape(r.shape))
+        r.tags = queueAnchorReads(r.shape, e.it.target.nonce, texts++ < SCENE_FIRST_BATCH);
+    await boundedSync(context, "reading the recovered anchors");
   } catch (err) {
-    trace("update", "the recovered anchors' fill would not answer", { error: errorText(err) });
+    trace("update", "the recovered anchors would not answer", { error: errorText(err) });
   }
 }
 
@@ -335,7 +389,7 @@ async function settleListedParts<
   },
 >(
   withOld: E[],
-  recovered: Map<E, { shape: PowerPoint.Shape; parts: (PowerPoint.Shape | undefined)[] }>,
+  recovered: Map<E, Recovered>,
   v: {
     foreign: Set<E>;
     leave: Map<E, Set<string>>;
@@ -381,6 +435,7 @@ async function settleListedParts<
       again
         ? {
             ...base,
+            ...again.tags,
             ...asked,
             ...apartFrom,
             parts: own.parts,
@@ -438,41 +493,8 @@ export async function resolveChartsToUpdate(
     // added this session is what the web host refuses. The check keeps its own proxy.
     const shapes = context.presentation.slides.getItemOrNullObject(it.target.slideId).shapes;
     const old = shapes.getItemOrNullObject(it.target.shapeId);
-    // The shape's LIVE position, queued in the sync this resolution already costs: the caller's EditTarget is a snapshot (the pane
-    // holds one from when the chart was loaded), so measuring the user's drag against it misses a chart dragged since, and the update
-    // puts it back. `type` rides on the same load, and so do `name,width,height`: an ungrouped chart's tagged shape IS node 0, and
-    // `tryInPlaceUpdate` checks it against the scene before writing (`checkShapesAgainstScene`).
-    old.load("id,left,top,type,name,width,height");
-    // Whether the anchor is a picture fill, asked in this same sync (see `unlistedOldShapes`). An unanswered fill makes the count
-    // "unknown"; the stored render flag does not stand in, because it is wrong both ways.
-    try {
-      old.fill.load("type");
-    } catch {
-      /* unanswered */
-    }
-    // The config this chart was drawn from and the scene fingerprint, read in the sync already resolving the shape (see
-    // `tryInPlaceUpdate`). Wrapped, because `old` may name a shape the user has deleted, and reading `.tags` off a resolved-to-nothing
-    // proxy THROWS at queue time, out of the whole run (measured on a real host: "Cannot read properties of undefined (reading
-    // 'add')", four times in one run); the liveness check that would catch it is a sync away. No tags read is simply no fast path.
-    let wasConfig: PowerPoint.Tag | undefined;
-    let wasDraw: PowerPoint.Tag | undefined;
-    let wasScene: PowerPoint.Tag | undefined;
-    try {
-      wasConfig = old.tags.getItemOrNullObject(CHART_TAG);
-      wasConfig.load("value");
-      // The anchor's draw tag, for `ownAnchors`. A target that REMEMBERS a nonce has the value read (one per target; a long value has
-      // no length-first form to ask for, so it is accepted, not capped). A target WITHOUT one (an older build's chart, a settle that
-      // could not write one, a scan that refused an over-long value: `nonceField`) is proven by its config tag alone, so only the KEY
-      // is asked: a shape that holds a draw tag is not an anchor the nonce-less target was read from.
-      wasDraw = old.tags.getItemOrNullObject(CHART_DRAW_TAG);
-      wasDraw.load(it.target.nonce ? "value" : "key");
-      // The KEY only: its text is asked for later, in batches under a budget (`readSceneTags`).
-      wasScene = sceneKeyOf(old, sceneTexts++ < SCENE_FIRST_BATCH);
-    } catch {
-      wasConfig = undefined;
-      wasDraw = undefined;
-      wasScene = undefined;
-    }
+    old.load(ANCHOR_FIELDS.join());
+    const tags = queueAnchorReads(old, it.target.nonce, sceneTexts++ < SCENE_FIRST_BATCH);
     // An ungrouped chart is more than its tagged shape (see CHART_PARTS_TAG). Resolved in this same sync, so the delete knows which
     // of them the user has since removed by hand.
     const parts = (it.target.partIds ?? []).map((id) => shapes.getItemOrNullObject(id));
@@ -490,8 +512,10 @@ export async function resolveChartsToUpdate(
     // (`a by-id lookup refused the whole resolve`). It fires on every chart because the parts list is usually absent when this is
     // checked. A chart that arrives carrying parts never queues `.group`, so the parts-list repair may remove the cost; left until
     // measured.
-    const groupMembers = parts.length ? undefined : queueGroupMembers(old);
-    return { it, k, old, parts, groupMembers, wasConfig, wasDraw, wasScene };
+    // Nor does one that is a picture now (Explode knows), or is about to be one: neither is written in place.
+    const grouped = !parts.length && !it.opts?.ofPicture && !it.opts?.pictureBase64;
+    const groupMembers = grouped ? queueGroupMembers(old) : undefined;
+    return { it, k, old, parts, groupMembers, ...tags };
   });
   // What the batch arrived carrying, taken before the sync that may refuse it. `withParts` counts every chart in the batch.
   // `queuedGroup` is the population that can throw (`.group` on a non-group poisons this sync); it is NOT `charts - withParts`, since

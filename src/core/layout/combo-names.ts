@@ -226,7 +226,7 @@ export function applyGutterSpread(
   pushAll(nodes, gutter);
   // The secondary strip shares this gutter, and its own rule ran before the lines existed, so it yields again to these
   // names: a tick that cannot be labelled inside the chart keeps its gridline and loses its number.
-  const gutterBoxes = gutter.map((n) => tightBox(n as TextNode));
+  const gutterBoxes = gutter.flatMap((n) => (n.kind === "text" ? [tightBox(n)] : []));
   for (let i = nodes.length - 1; i >= 0; i--) {
     const n = nodes[i];
     if (n.name !== "secondary-axis" || n.kind !== "text") continue;

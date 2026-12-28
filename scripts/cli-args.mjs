@@ -62,6 +62,13 @@ export function readInput(path, read) {
   }
 }
 
+/** The list a report holds, for `readInput`: refused when it is no list, or when an item is not what the script goes on to read. */
+export function listOf(items, isOne, what) {
+  if (!Array.isArray(items) || !items.every((item) => item && isOne(item)))
+    throw new Error(`it holds no list of ${what}`);
+  return items;
+}
+
 /**
  * Text out of a file made safe to print on a terminal: the controls (an escape code clears the screen or sets the window's title;
  * U+009B is an 8-bit one), the line and paragraph separators, the direction marks and other characters nobody sees are written out as \uXXXX. Tabs, line ends and

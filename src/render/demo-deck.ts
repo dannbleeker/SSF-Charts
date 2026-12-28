@@ -31,9 +31,9 @@ import { hostFrictionCounts } from "./run-state";
  * and trying wastes ~45s. The densest charts (a filled area is one line per edge) run 100-200 shapes; the rest are well under.
  *
  * 105 admits the chart kinds measured to draw. `a big chart on a slide of its own` draws a WAFFLE of ~103 shapes, which failed 10 of
- * 12 times before the two-master fix and 1 of 35 after, so density at 103 is not what crashed the host. At their sample sizes sunburst
- * is 101 (admitted on its shape count, no draw of its own), area 111 and tile map 122 (never drawn as shapes on a host, so still
- * gated). Nothing this renderer produces lands in 104-105, so the raise never admits a chart denser than the 103 with completed draws
+ * 12 times before the two-master fix and 1 of 35 after, so density at 103 is not what crashed the host. At its sample size a
+ * sunburst is just under the line (admitted on its shape count, no draw of its own), and an area chart and a tile map are over it (never
+ * drawn as shapes on a host, so still gated). Nothing this renderer produces lands in 104-105, so the raise never admits a chart denser than the 103 with completed draws
  * behind it. On the demo path an item over the budget is skipped and stamped, unless the run has degraded to pictures.
  *
  * The unit is a shape count, not a time: Microsoft's resource limits do not apply to a browser and `untrack()` does not exist in the

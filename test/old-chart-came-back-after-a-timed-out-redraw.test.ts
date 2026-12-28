@@ -103,6 +103,7 @@ describe("a redraw whose DELETE of the old chart timed out after the new chart w
     faults.rollsBackOnStall = true;
     // Deletes after the rollback are accepted and ignored: the check afterwards sees the old chart still there.
     faults.ignoresDeletesAfterARollback = true;
+    (await import("../src/taskpane/edit-target")).holdTarget(target);
     await updateChartOnSlide(next, target, { width: 480, height: 300 }).catch(() => undefined);
     await sleep(500);
     expect(

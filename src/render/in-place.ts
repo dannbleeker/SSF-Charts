@@ -31,7 +31,7 @@ import { boundedSync } from "./host-deadline";
 import { syncsOf } from "./host-run";
 import { groupMembersInOrder } from "./group-members";
 import { cornerAfterEdit, frameOrigin } from "./frame-origin";
-import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG, configTagValue } from "./chart-tags";
+import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG, configTagValue, isGroupShape } from "./chart-tags";
 import { nodeNameOf } from "./part-evidence";
 import { shapeIsPicture } from "./parts-list-kept";
 import { applyAltText, applyNodeInPlace } from "./shape-draw";
@@ -240,12 +240,14 @@ function findShapesForNodes(
   entry: {
     it: { scene: Scene; target: EditTarget };
     parts: PowerPoint.Shape[];
+    listedParts?: (PowerPoint.Shape | undefined)[];
     groupMembers?: PowerPoint.ShapeScopedCollection;
   },
   no: Decline,
 ): { anchor: PowerPoint.Shape | undefined; parts: PowerPoint.Shape[] } | false {
   const { it, groupMembers } = entry;
-  let parts = entry.parts;
+  // A part the host refused by its id is read off the slide's own list: not to be written (`isLive`), but it says its size.
+  let parts = entry.parts.map((p, k) => (isLive(p) ? p : (entry.listedParts?.[k] ?? p)));
   // No parts tag is not no parts: a grouped chart never gets one, its shapes live inside the group, so they are read off the group.
   // The one-for-one check later is what makes this safe.
   // The anchor comes with them: for a parts-list chart the tagged shape IS node 0, for a grouped chart it is the GROUP and node 0 is
@@ -350,16 +352,24 @@ function measureUnvouched(
 }
 
 /**
- * The resize of a chart that stands on the slide as one picture and is drawn as shapes now (Explode, or a picture chart whose
- * tick was cleared). The picture is the chart's whole frame, so its box says the size.
+ * The resize of a chart that is one shape to the reader: a picture that is drawn as shapes now (Explode, or a picture chart whose
+ * tick was cleared), or a group whose members the host would not list (`groupScaleIfMembersSilent`). A picture is the chart's whole
+ * frame, so its box says the size; a group's box says it only of the very scene that was drawn.
  */
-function measurePicture(config: string, old: PowerPoint.Shape, seen: SeenOnTheSlide): void {
+function measureWhole(tags: { config: string; scene?: string }, old: PowerPoint.Shape, seen: SeenOnTheSlide): void {
   const { width, height } = liveBox(old);
-  if (!width || !height || shapeIsPicture(old) !== true) return;
+  if (!width || !height) return;
   let prev: Scene;
   try {
-    prev = buildStoredScene(JSON.parse(config) as ChartConfig);
+    prev = buildStoredScene(JSON.parse(tags.config) as ChartConfig);
   } catch {
+    return;
+  }
+  if (shapeIsPicture(old) !== true) {
+    // The anchor of an ungrouped chart is one of its shapes, and its box says nothing of the chart's.
+    if (!isGroupShape(old)) return;
+    const scale = sceneFingerprint(prev) === tags.scene && groupScaleIfMembersSilent(prev, old, []);
+    if (scale) Object.assign(seen, { prev, scale });
     return;
   }
   const factor = (live: number, drawn: number) => (Math.abs(live - drawn) < 1 ? 1 : live / drawn);
@@ -594,6 +604,8 @@ export async function tryInPlaceUpdate(
     it: { scene: Scene; target: EditTarget; opts?: InsertOptions };
     old: PowerPoint.Shape;
     parts: PowerPoint.Shape[];
+    /** The parts the slide's own collection listed, when the by-id lookups were refused. */
+    listedParts?: (PowerPoint.Shape | undefined)[];
     /** A grouped chart's members, read in the resolve sync. See `queueGroupMembers`. */
     groupMembers?: PowerPoint.ShapeScopedCollection;
     /** The config and scene-fingerprint tags, read in the same sync. */
@@ -640,7 +652,7 @@ export async function tryInPlaceUpdate(
   if (!tags.config) return no("the chart carries no stored config to diff against");
   const found = findShapesForNodes(entry, no);
   if (!found) {
-    measurePicture(tags.config, old, seen);
+    measureWhole({ config: tags.config, scene: tags.scene }, old, seen);
     return false;
   }
   const { anchor, parts } = found;

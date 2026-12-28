@@ -65,3 +65,38 @@ describe("Segment order on a Marimekko and an area", () => {
     });
   }
 });
+
+/** Two series that change places between two categories were ranked at each end, so their bands ran through each other. */
+describe("bands of an area ranked by value", () => {
+  it.each([
+    ["ascending", false],
+    ["descending", false],
+    ["ascending", true],
+  ] as const)("%s: every slab stands on the one below it (sideways: %s)", (segmentOrder, horizontal) => {
+    const values = [
+      [10, 60, 20],
+      [40, 15, 45],
+      [25, 30, 5],
+    ];
+    const { nodes } = buildChart({
+      kind: "area",
+      width: 480,
+      height: 300,
+      horizontal: horizontal || undefined,
+      segmentOrder,
+      data: { categories: ["A", "B", "C"], series: values.map((v, i) => ({ name: `S${i}`, values: v })) },
+    });
+    const columns = new Map<string, [number, number][]>();
+    for (const n of nodes) {
+      const at = n.kind === "rect" && /^area-\d+-(\d+-\d+)$/.exec(n.name ?? "");
+      if (!at || n.kind !== "rect") continue;
+      const ends: [number, number] = horizontal ? [n.x, n.x + n.w] : [n.y, n.y + n.h];
+      columns.set(at[1], [...(columns.get(at[1]) ?? []), ends]);
+    }
+    expect(columns.size).toBeGreaterThan(20);
+    for (const [k, slabs] of columns) {
+      slabs.sort((a, b) => a[0] - b[0]);
+      for (let i = 1; i < slabs.length; i++) expect(Math.abs(slabs[i][0] - slabs[i - 1][1]), k).toBeLessThan(0.3);
+    }
+  });
+});

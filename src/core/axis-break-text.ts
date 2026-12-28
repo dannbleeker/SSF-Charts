@@ -4,7 +4,7 @@ import { BREAK_SKEW } from "./layout/frame";
 import type { SceneNode, TextNode } from "./scene";
 
 /** The numbers that stand at a height of their own, and so can come to stand on the lines of a cut. */
-const NUMBERS = /^(?:total|label|target-gap-label)-\d/;
+const NUMBERS = /^(?:total|label|target-gap-label|combo-label)-\d/;
 
 /** The digits of a text, without the air of its line. */
 const inkOf = (t: TextNode): Box => {
@@ -23,8 +23,8 @@ function boxOf(n: SceneNode): Box | undefined {
 }
 
 /**
- * The last word on a broken axis. The layout keeps its numbers off the lines of the cut, and then a whisker, a target or a
- * neighbour moves some of them, none of which knows of the cut. A number that ended on one of its lines, or on a value line by it, goes to the nearest
+ * The last word on a broken axis. The layout keeps its columns' numbers off the lines of the cut, and then a whisker, a target or a
+ * neighbour moves some of them, and a combo's lines bring their own, none of which knows of the cut. A number that ended on one of its lines, or on a value line by it, goes to the nearest
  * free place over the cut or a value line, under one of them, or in the middle of the cut; one written on its bar stays on that bar, and so out of the
  * middle. With no such place it stays.
  */
@@ -69,7 +69,13 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
         if (strikes(at) || levelIn(at) !== undefined || y < top || y + ink.h > bottom) return false;
         if (own && y + ink.h > lines[0] && y < lines[1]) return false;
         if (own && (y < own.box.y || y + ink.h > own.box.y + own.box.h)) return false;
-        return !beside.some(({ n, box }) => n !== own?.n && overlaps(at, n.kind === "text" ? inkOf(n) : box));
+        // A line's number that so much as touches another text is left out later (`unplaceableComboLabels`).
+        const whole = /^combo-/.test(t.name ?? "") && { ...tightBox(t), y: tightBox(t).y + y - ink.y };
+        return !beside.some(
+          ({ n, box }) =>
+            n !== own?.n &&
+            (n.kind === "text" ? overlaps(whole || at, whole ? tightBox(n) : inkOf(n)) : overlaps(at, box)),
+        );
       });
     if (free != null) t.y += free - ink.y;
   }

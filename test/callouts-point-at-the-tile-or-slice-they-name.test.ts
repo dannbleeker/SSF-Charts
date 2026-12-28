@@ -56,3 +56,14 @@ it.each(["treemap", "sunburst"] as const)("a %s callout on a category without a 
   expect(tailOf(buildChart(cfg(kind, false, [40, null, 20, 10], 1)).nodes)).toBeUndefined();
   expect(tailOf(buildChart(cfg(kind, false, [40, 0, 20, 10], 0)).nodes)).toBeDefined();
 });
+
+/** The slices drawn were counted, not the categories, so a callout after a category that draws none pointed at its neighbour or nowhere. */
+it.each([0, null, -5])("a sunburst callout ends in its slice when an earlier category is %s", (empty) => {
+  const { nodes } = buildChart(cfg("sunburst", false, [empty, 30, 20, 10], 3));
+  const slice = nodes.find((n) => n.name === "slice-3");
+  const tail = tailOf(nodes);
+  if (slice?.kind !== "wedge" || !tail) throw new Error("no slice or tail");
+  const angle = ((Math.atan2(tail.x2 - slice.cx, slice.cy - tail.y2 - 2) * 180) / Math.PI + 360) % 360;
+  expect(angle).toBeGreaterThan(slice.startAngle);
+  expect(angle).toBeLessThan(slice.endAngle);
+});

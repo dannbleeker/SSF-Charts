@@ -49,8 +49,7 @@ export function maybeAutoUpdate() {
       return;
     }
     // No catch here: the injected push (`setAutoUpdatePush`, in `app.ts`) reports its own failure, named as an auto-update because
-    // no clicked control exists to attribute it to, so what is handed over never rejects. A stop stays silent unless it took the chart
-    // with it (`stopNote`), as in `guard`.
+    // no clicked control exists to attribute it to, so what is handed over never rejects.
     void pushUpdate();
   }, 900);
 }

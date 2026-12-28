@@ -111,18 +111,18 @@ interface TileScale {
   cellColors: Map<string, string>;
 }
 
-function tileScale(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): TileScale {
+function tileScale(cfg: ChartConfig, style: ChartStyle): TileScale {
   const { data } = cfg;
   const values = new Map<string, number>();
-  data.categories.forEach((code, c) => {
-    const v = data.series[0]?.values[c];
-    if (v != null && tileCode(code) in layout) values.set(tileCode(code), v);
-  });
   const cellColors = new Map<string, string>();
-  data.categories.forEach((code, c) => {
+  // Of a region given twice, the row `tileCategories` names: its number and its colour.
+  for (const c of tileCategories(cfg) ?? []) {
+    const code = tileCode(data.categories[c]);
+    const v = data.series[0]?.values[c];
     const col = data.series[0]?.colors?.[c];
-    if (col && tileCode(code) in layout) cellColors.set(tileCode(code), col);
-  });
+    if (v != null) values.set(code, v);
+    if (col) cellColors.set(code, col);
+  }
   const vals = [...values.values()];
   const min = minOf(vals);
   const max = maxOf(vals);
@@ -568,7 +568,7 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     return empty;
   }
 
-  const scale = tileScale(cfg, style, layout);
+  const scale = tileScale(cfg, style);
   const topts = cfg.tilemap ?? {};
   const hex = topts.shape === "hex";
   const glyph = topts.glyph === "bars" && data.series.length > 1 ? glyphData(cfg, style) : null;

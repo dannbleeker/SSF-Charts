@@ -366,7 +366,7 @@ function comboPointLabel(
  * The name at the end of line `li`, whose last drawn point is `end`: drawn here, or
  * handed to the gutter spread (`ov.gutterExtras`) where the strip is merged.
  */
-function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number; y: number }, color: string): void {
+function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number; y: number }): void {
   const { cfg, style, plan, H, rowPitch, pointFs, names } = ov;
   const { anchors, nodes } = ov.result;
   const fs = style.fontSize;
@@ -405,7 +405,6 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
    */
   const extra: GutterName = {
     name: shown,
-    color,
     y: end.y,
     nodeName: `combo-series-label-${li}`,
   };
@@ -527,5 +526,5 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
     prev = pt;
     last = pt;
   }
-  if (decor.seriesLabels && last != null) comboLineName(ov, s, li, last, color);
+  if (decor.seriesLabels && last != null) comboLineName(ov, s, li, last);
 }

@@ -26,8 +26,9 @@
  * its own repositories and the office-js API is out of reach from one. The
  * matching half is pure and is what the tests drive, through `--from`.
  */
+import { readFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { listOf, readArgs, readInput } from "./cli-args.mjs";
 import { inertTitle } from "./inert.mjs";
 
 /**
@@ -529,16 +530,18 @@ async function fetchIssues(pages = 3, perPage = 100) {
   return all;
 }
 
+/** The issues of a page saved from the API, which is a list. */
+function readSavedPage(path) {
+  return listOf(JSON.parse(readFileSync(path, "utf8")), (issue) => Number.isInteger(issue.number), "issues");
+}
+
 async function main() {
   const { flags } = readArgs(process.argv.slice(2), {
     usage: "usage: node scripts/office-js-watch.mjs [--from <saved-page.json>] [--json]",
     flags: { "--from": true, "--json": false },
     max: 0,
   });
-  const issues =
-    "--from" in flags
-      ? JSON.parse(await (await import("fs/promises")).readFile(flags["--from"], "utf8"))
-      : await fetchIssues();
+  const issues = "--from" in flags ? readInput(flags["--from"], readSavedPage) : await fetchIssues();
   const fresh = freshIssues(issues);
   if (flags["--json"]) {
     process.stdout.write(JSON.stringify({ checked: issues.length, fresh }, null, 2));

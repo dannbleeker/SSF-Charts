@@ -20,7 +20,7 @@ import {
 } from "./status";
 import { inWriteTurn, stopNote, writeInFlight } from "./write-turn";
 import { takeStrayScratchSlides } from "../render/scratch-leftover";
-import { addStalledHelpOnce, sayUntouched, strayScratchSentence } from "./failed-draw";
+import { addStalledHelpOnce, isOfLeftChart, sayUntouched, strayScratchSentence } from "./failed-draw";
 
 /**
  * `guard`: the wrapper every PowerPoint-touching button goes through. It posts the busy note, locks the buttons out,
@@ -36,12 +36,16 @@ export function keepDisabled(btn: HTMLButtonElement): void {
   btn.dataset.keepDisabled = "1";
 }
 
-/** What an action threw, on the note in one sentence and in the log in full. */
-function sayFailure(err: unknown, action: string, ms: number): void {
+/** Lead a sentence with the chart it is about, when the pane has left that chart. */
+const aboutItsChart = (err: unknown, said: string): string =>
+  isOfLeftChart(err) ? `${t("About the chart you edited before:")} ${said}` : said;
+
+/** What an action threw, on the note in one sentence and in the log in full. An automatic push has no button to be known by, so it is named. */
+export function sayFailure(err: unknown, action: string, ms: number): void {
   // The user's own stop is not a failure: "Failed: Stopped." reads like the add-in broke.
   if (isStopped(err)) {
     trace("pane", "action stopped", { action, ms });
-    note(stopNote(err), "err");
+    note(aboutItsChart(err, stopNote(err)), "err");
     markStopSaid();
   } else {
     // The stack, for a fault in our own code: a host refusal names itself through `errorText`, but our own
@@ -61,7 +65,10 @@ function sayFailure(err: unknown, action: string, ms: number): void {
     // debugInfo. A failure from PowerPoint not answering ends with what helps, once.
     addStalledHelpOnce(err);
     sayUntouched(err);
-    note("Failed: {error}", "err", { error: errorLine(err) });
+    const error = { error: errorLine(err) };
+    if (action !== "auto-update") note(aboutItsChart(err, t("Failed: {error}", error)), "err");
+    else if (isOfLeftChart(err)) note("Auto-update of the chart you edited before failed: {error}", "err", error);
+    else note("Auto-update failed: {error}", "err", error);
   }
 }
 

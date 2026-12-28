@@ -209,8 +209,10 @@ const STARTERS: Partial<Record<ChartKind, () => Sample>> = {
     },
     decorations: { segmentLabels: true },
   }),
+  // The two kinds whose marks carry no number: the axis is what says how much.
   violin: () => ({
     title: "Response time distribution (ms)",
+    decorations: { valueAxis: true },
     data: {
       categories: ["API", "Web", "Batch"],
       series: [
@@ -229,6 +231,7 @@ const STARTERS: Partial<Record<ChartKind, () => Sample>> = {
   }),
   candlestick: () => ({
     title: "Share price — last two weeks",
+    decorations: { valueAxis: true },
     data: {
       categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Mon", "Tue", "Wed", "Thu", "Fri"],
       series: [

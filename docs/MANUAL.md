@@ -219,7 +219,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    once — the later one waits for the earlier to finish, and the note says so (*Waiting
    for the action before this one to finish.*). A write always goes to
    the chart it started from, even if you open another chart in the pane while
-   it runs or waits, and **Explode** and **Same scale (selection)** go to the charts selected when you pressed them. An insert goes to the slide that is
+   it runs or waits, and **Explode** and **Same scale (selection)** go to the charts selected when you pressed them. If one of those is gone when its turn comes, nothing is changed and the pane says so. An insert goes to the slide that is
    selected when its turn comes. If the earlier one failed, its error is said again at the
    end of the later one's note, after *The action before it:*. **Explode** on the chart the pane is holding leaves the pane as it
    is, so a change you type while it runs is still there afterwards; the slide
@@ -422,7 +422,9 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 |---|---|
 | `100%=` | per-category denominators for 100% charts. The `=` is part of the name: a series called just `100%` (or `100 %`) is an ordinary series, so a row labelled `100%` pasted from Excel is a series, not the denominator |
 | `X extent` | Mekko-with-units column widths |
-| `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area, point groups |
+| `X`, `Y`, `Size`, `Group`, `Color` | scatter/bubble coordinates, bubble area, point groups, a value that colours each point on a scale |
+| `Radius` | pie and doughnut: how far out each slice reaches |
+| `Open`, `High`, `Low`, `Close` | candlestick: the four prices of each category |
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
 | `Error`, `Error+`, `Error-` | read by the stacked, clustered, line and area charts (in any other kind, a waterfall included, the row is an ordinary series): error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
@@ -593,7 +595,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   radar, waffle, a grouped box plot's group legend, a stacked waterfall's series legend (the total bars have no entry) and a tile map's glyph
   legend; a series with no data at all is named nowhere — not in the gutter, not in a
   legend; kinds that show one series, or none by name, ignore it, and the pane
-  does not offer the box there. A series name too long for the margin at the right is drawn on two lines where that keeps it larger. **Segment
+  does not offer the box there. A series name too long for the margin at the right is drawn on two lines where that keeps it larger. Beside clustered columns, and stacks side by side, each name has a chip of its series' colour. **Segment
   labels** is honoured by the waterfall and the cascade as well (the waterfall's
   total bars follow **Column totals** where it is set, and **Segment labels**
   otherwise; the pane's **Column totals** box on a waterfall shows which of the
@@ -712,7 +714,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   pane does not show the **Label content** control for them.
 - **Footnote / source** — every good chart cites its source; renders
   bottom-left.
-- **Explode slices** (pie/doughnut): the slices' numbers, counted from 1, separated by commas, semicolons or spaces (`1, 3`).
+- **Explode slices** (pie/doughnut, not a semi-circle gauge, whose arc stays whole): the slices' numbers, counted from 1, separated by commas, semicolons or spaces (`1, 3`).
 - **Stepped line/area** (`decorations.stepped`: `"before"`, `"after"` or `"center"`): draws a
   staircase instead of sloped segments — good for rates that hold then jump.
 - **Area with negatives**: area charts stack positives above the zero
@@ -1486,7 +1488,7 @@ to say where the run's account and the file disagree.
 ### Very dense charts on the web
 
 At the default 480x300, a tile map is 122 native shapes and an area chart 112,
-where a waffle is 103, a sunburst 101 and a violin 79. PowerPoint on the web
+where a waffle is 103, a sunburst 101 and a violin 84. PowerPoint on the web
 will not draw the larger ones reliably — it is the one host with no
 resource limits of its own, so an add-in that asks too much takes the whole tab
 down rather than being throttled. On the web only, and only past 105 shapes,
@@ -1536,7 +1538,7 @@ the note says that nothing was changed.
 If all three fail you get PowerPoint's own message, followed by what the failure left. Usually that is *Nothing was changed: the chart on the slide is as it was.*, because the old chart goes only once the new one is whole. If the pane could not clear the shapes it had drawn beside the old chart, it says only *The chart on the slide is as it was.* and adds *The partly drawn chart remains on the slide (n of its shapes could not be removed)* or *Up to n shapes from the failed draw may remain on the slide ...*. **Explode to native shapes** has no ladder (it was asked for shapes): one refused redraw ends it the same way.
 A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *They were not rescaled and are unchanged.*, with the names where only some of the charts in the note were left as they were), adds the same leftovers sentences, and names a chart that may no longer match its data when it was only rescaled part-way, by a failure or by a Stop.
 
-When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update chart again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
+When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update chart again (or Undo).* (Same scale names the chart and says *Press Same scale again*). If you have gone on to another chart in the pane by then, the note starts with *About the chart you edited before* and says *Select it on the slide and press Edit it, then Update chart (or Undo).* It stays until that chart is updated. A chart left like that is repaired in place by the next Update or Same scale.
 
 ### Stopping a long operation
 

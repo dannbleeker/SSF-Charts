@@ -6,7 +6,8 @@ import type { ChartConfig, ChartStyle, Series } from "../types";
 import { extraLinesHeight, lineCount, maxLineCount, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { seriesColor } from "../style";
-import { MIN_LABEL_FS, printedSeriesName, titleHeight, type Frame } from "./frame";
+import { markPaint } from "./column-legend";
+import { clusteredApart, MIN_LABEL_FS, nameChipW, printedSeriesName, titleHeight, type Frame } from "./frame";
 
 /**
  * Does a series that drew NO mark in the last column still get its name in the right-hand gutter? Yes when it carries
@@ -39,7 +40,8 @@ export function unmarkedAnchor(
 /** One name in the right-hand gutter, before it is spread. */
 export interface GutterName {
   name: string;
-  color: string;
+  /** The chip before the name, where the columns stand side by side (`nameChipW`): the series, and how its columns are painted. */
+  chip?: TextNode["swatch"];
   y: number | null;
   /** Node name to emit. Omitted for a config's own series — see below. */
   nodeName?: string;
@@ -75,21 +77,26 @@ export function seriesLabelNodes(
    * GUTTER, not their datasheet index, and the extras carry their own names, so interleaving them cannot renumber
    * the columns.
    */
-  const own: GutterName[] = cfg.data.series
-    .map((s, i) => ({
-      name: printedSeriesName(s),
-      color: seriesColor(style, i, s.color),
-      y: midYs[i],
-    }))
-    .filter((e) => e.y != null)
-    .sort((a, b) => (a.y as number) - (b.y as number))
-    .map((e, i) => ({ ...e, nodeName: `series-label-${i}` }));
+  const chips = nameChipW(cfg, style) > 0;
+  const drawn = cfg.data.series.flatMap((s, si) => {
+    const color = seriesColor(style, si, s.color);
+    const chip =
+      chips && color !== "transparent" ? { ...markPaint(style, color, s), name: `legend-chip-${si}` } : undefined;
+    return midYs[si] == null ? [] : [{ name: printedSeriesName(s), y: midYs[si], chip }];
+  });
+  const down = [...drawn].sort((a, b) => a.y - b.y);
+  // Clustered columns are named in their own order: the heights of the last ones say nothing of whose name stands where.
+  const own: GutterName[] = (clusteredApart(cfg) ? drawn : down).map((e, i) => ({
+    ...e,
+    y: down[i].y,
+    nodeName: `series-label-${i}`,
+  }));
   const entries = [...own, ...extra]
     .filter((e): e is GutterName & { y: number } => e.y != null)
     .sort((a, b) => a.y - b.y);
   const oneLine = placeNames(cfg, style, frame, entries);
   // A name too wide for the gutter is drawn on two lines where that keeps the names larger than one line would.
-  const room = gutterRoom(cfg, frame);
+  const room = gutterRoom(cfg, style, frame);
   if (!entries.some((e) => textWidth(e.name, style.fontSize) > room)) return oneLine;
   const twoLines = placeNames(
     cfg,
@@ -101,8 +108,8 @@ export function seriesLabelNodes(
 }
 
 /** The width a name in the gutter has. */
-const gutterRoom = (cfg: ChartConfig, frame: { x: number; w: number }) =>
-  Math.max(1, cfg.width - (frame.x + frame.w + 4));
+const gutterRoom = (cfg: ChartConfig, style: ChartStyle, frame: { x: number; w: number }) =>
+  Math.max(1, cfg.width - (frame.x + frame.w + 4 + nameChipW(cfg, style)));
 
 /** The names of the gutter, top first, spread so none stands on another and drawn at the one size that fits them all. */
 function placeNames(
@@ -163,11 +170,11 @@ function placeNames(
       labelFs = Math.max(MIN_LABEL_FS, Math.min(fs, step / block));
     }
   }
-  const x = frame.x + frame.w + 4;
+  const x = frame.x + frame.w + 4 + nameChipW(cfg, style);
   // The gutter is reserved from the series names but the reservation is capped, so on a narrow chart the names would
   // run off the right edge. Shrunk together and then clipped (labels that differ in size read as a hierarchy that is
   // not there), as a minimum with the crowding font so neither fix undoes the other.
-  const room = gutterRoom(cfg, frame);
+  const room = gutterRoom(cfg, style, frame);
   let nameFs = labelFs;
   while (nameFs > MIN_LABEL_FS && entries.some((e) => textWidth(e.name, nameFs) > room))
     nameFs = Math.max(MIN_LABEL_FS, nameFs - 0.5);
@@ -187,6 +194,7 @@ function placeNames(
       valign: "middle" as const,
       // Assigned above, before the sort, so an extra cannot renumber a column.
       name: e.nodeName ?? "series-label",
+      ...(e.chip ? { swatch: e.chip } : {}),
     };
   });
 }

@@ -113,7 +113,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       //  the plot shrinks; dropped if that would leave too little)
   },
   footnote?: string,                  // source line, bottom-left ("Source: …, 2024")
-  pie?: { explode?: number[],         // slice indices offset radially to highlight
+  pie?: { explode?: number[],         // slice indices offset radially to highlight (not on a semi gauge)
           breakout?: number[],        // pie only: collapse these categories (and one already called Other) into one "Other"
                                       // slice detailed in a stacked bar beside the pie (bar-of-pie)
           semi?: boolean,             // doughnut only: 180° semi-circle gauge (scorecard)

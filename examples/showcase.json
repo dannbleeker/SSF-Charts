@@ -945,6 +945,9 @@
     "width": 480,
     "height": 300,
     "title": "Violin — Response time distribution (ms)",
+    "decorations": {
+      "valueAxis": true
+    },
     "data": {
       "categories": [
         "API",
@@ -1040,6 +1043,9 @@
     "width": 480,
     "height": 300,
     "title": "Candlestick — Share price — last two weeks",
+    "decorations": {
+      "valueAxis": true
+    },
     "data": {
       "categories": [
         "Mon",

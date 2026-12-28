@@ -39,6 +39,8 @@ export interface InsertOptions {
    * chart is distorted. Never stored in ChartConfig or a shape tag.
    */
   pictureBase64?: string;
+  /** The chart on the slide is a picture (Explode asked it): an update does not ask it for a group, which it would refuse. */
+  ofPicture?: true;
 }
 
 /**

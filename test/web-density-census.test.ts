@@ -122,6 +122,10 @@ describe("the documents publish what this file measures", () => {
       "STORE-LISTING.md no longer states the shipped-deck figure — update it or the claim is unsourced",
     ).toContain(`${over} of ${showcase.length} shipped charts insert as a picture`);
     expect(listing, "STORE-LISTING.md no longer states the picker figure").toContain("2 of the 25 kinds");
+    const [map, area] = (["tilemap", "area"] as const).map((k) => estimateOfficeShapes(buildChart(sampleConfig(k))));
+    expect(listing).toContain(`Tile map (${map}) and Area (${area})`);
+    const combo = showcase.find((c) => c.kind === "combo" && picturedOnWeb(c))!;
+    expect(listing).toContain(`margin line, ${estimateOfficeShapes(buildChart(combo))})`);
     // The budget is the whole reason either figure is what it is. A raise that
     // left the prose alone would change both numbers silently.
     expect(listing, "STORE-LISTING.md quotes a budget the code no longer uses").toContain(

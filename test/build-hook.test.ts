@@ -114,11 +114,11 @@ describe("the sites that build a stored config ask the estimator", () => {
     const asked = vi.fn(() => 0);
     useNodeEstimator(asked);
     const found = (await listChartsInDeck()).charts.filter((c) => c.target.shapeId === anchor.id);
-    const next = { ...config, kind: "clustered" } as ChartConfig;
+    const next = { ...config, data: { ...config.data, categories: ["Renamed", "B", "C"] } } as ChartConfig;
     await updateChartsInSlides([
       { scene: buildChart(next), target: found[0].target, opts: { tagData: JSON.stringify(next) } },
     ]);
     expect(asked).toHaveBeenCalled();
-    expect(original.find((s) => s.tagStore.get(CHART_TAG))!.tagStore.get(CHART_TAG)).toContain("clustered");
+    expect(original.find((s) => s.tagStore.get(CHART_TAG))!.tagStore.get(CHART_TAG)).toContain("Renamed");
   });
 });

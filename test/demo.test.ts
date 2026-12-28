@@ -72,7 +72,7 @@ describe("demo deck", () => {
     const scene = (t: string) => items.find((i) => i.title === t)!.scene;
     // The bug the self-check exposed: node count under-counts the render. A wedge
     // fans out and a polygon draws one line per edge, so these explode.
-    // ~79 from 10 nodes. It was ~250 until the violin's KDE outlines were
+    // 84 from 15 nodes, the value axis included. It was ~250 until the violin's KDE outlines were
     // thinned to a quarter-point tolerance — 246 polygon edges down to 72 — and
     // the PROPERTY this test is about, that a polygon costs far more than its
     // node, is untouched. The line below states it without a magnitude at all.

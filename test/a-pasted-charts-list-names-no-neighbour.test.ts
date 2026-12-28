@@ -47,7 +47,7 @@ async function run(kind: string, neighbour: string, nonce: boolean, state: "past
   const chart = (await R.listChartsInDeck()).charts.find((c) => c.target.shapeId === anchor.id)!;
   const next = { ...JSON.parse(chart.configJson), title: "New", kind: kind === "clustered" ? "stacked" : "clustered" };
   await U.updateChartOnSlide(next, chart.target, { width: 480, height: 300 });
-  const others = created.filter((s) => live(s) && !old.includes(s)).length;
+  const others = created.filter((s) => live(s) && s.type !== "group" && !old.includes(s)).length;
   return { oldLeft: old.filter(live).length, old: old.length, left: others - buildChart(next).nodes.length };
 }
 

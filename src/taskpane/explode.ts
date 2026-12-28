@@ -32,7 +32,7 @@ import { noMarksSentence } from "./no-marks";
 import { adoptKeptSize, drawnSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
 import { sameChart, state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
-import { selectionAtPress, type PressedSelection } from "./pressed-selection";
+import { PRESSED_CHART_LOST, selectionAtPress, type PressedSelection } from "./pressed-selection";
 import { chartOfTag, lastLoad, oneSelectedChart, paneFingerprint, saySeveralSelected } from "./selection-load";
 import {
   appendToNote,
@@ -124,6 +124,10 @@ async function chartToExplode(
   selection: PressedSelection,
 ): Promise<{ configJson: string; target: EditTarget } | null> {
   const atPress = await selection.charts();
+  if (atPress === "lost") {
+    note(PRESSED_CHART_LOST, "err");
+    return null;
+  }
   if (atPress?.length === 1) return atPress[0];
   if (atPress) {
     saySeveralSelected(atPress.length);
@@ -286,7 +290,7 @@ async function runExplode(pressed: PaneAtPress, phase: { writing: boolean }) {
   phase.writing = true;
   let saidWhatIsThere = false;
   const next = await withSlideDeselected([found.target.slideId], () =>
-    updateChartInSlide(scene, found.target, { tagData: JSON.stringify(cfg) }, answer),
+    updateChartInSlide(scene, found.target, { tagData: JSON.stringify(cfg), ofPicture: true }, answer),
   ).catch(async (err: unknown) => {
     // No slide-swap or picture ladder: Explode was asked for shapes. A redraw that failed BEFORE the picture was touched
     // (the shapes are drawn beside it first) leaves the picture as the pane's chart; the action guard says so. A picture

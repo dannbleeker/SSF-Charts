@@ -57,6 +57,8 @@ export interface HistoryMove {
   chart?: HeldChart;
 }
 
+/** How many steps Ctrl+Z goes back. The stack holds one entry more: the state before the oldest step. */
+const MAX_STEPS = 100;
 const undoStack: Entry[] = [];
 const redoStack: Entry[] = [];
 
@@ -155,7 +157,7 @@ export function snapshot(typedIn?: string): boolean {
   }
   typingIn = typedIn;
   undoStack.push({ text, step: taken && { changes: taken.changes, pre: taken.pre, post: indexFieldsOf(state) } });
-  if (undoStack.length > 100) undoStack.shift();
+  if (undoStack.length > MAX_STEPS + 1) undoStack.shift();
   redoStack.length = 0;
   trimHistory();
   return true;
@@ -198,7 +200,7 @@ export function recordChartSwap(from: HeldChart, to: HeldChart) {
   pending = undefined;
   redoStack.length = 0;
   undoStack.push({ text: snapshotText(), whole: { from, to } });
-  if (undoStack.length > 100) undoStack.shift();
+  if (undoStack.length > MAX_STEPS + 1) undoStack.shift();
   trimHistory();
 }
 

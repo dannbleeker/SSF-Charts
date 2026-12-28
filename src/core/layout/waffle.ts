@@ -10,9 +10,15 @@ import { maxOf } from "../agg";
 /** The most of the frame the legend may take beside the grid: the grid gets the rest. */
 const LEGEND_SHARE = 0.4;
 
-/** The width of the legend beside the grid: as wide as its longest row, up to its share of the frame. */
+/** A single share's percentage, in sizes of the chart's font. */
+const BIG_PCT = 2.6;
+
+/** The width of the legend beside the grid: as wide as its longest row, up to its share of the frame. A single share is a big number over its name. */
 function legendWidth(cfg: ChartConfig, entries: { name: string; pct: string }[], fs: number): number {
-  const widest = maxOf(entries.map((e) => textWidth(`${e.name} ${e.pct}`.trimEnd(), fs)));
+  const widest =
+    entries.length === 1
+      ? Math.max(textWidth(entries[0].pct, fs * BIG_PCT, true), textWidth(entries[0].name, fs))
+      : maxOf(entries.map((e) => textWidth(`${e.name} ${e.pct}`.trimEnd(), fs)));
   return Math.min(cfg.width * LEGEND_SHARE, widest + fs * 2.2);
 }
 
@@ -131,14 +137,18 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
       // The big-number block spans fs*2.4 either side of the grid's middle: the percentage's box starts there and the
       // name's box ends fs*2.4 past it.
       const bigY = legendBandY(fs * 4.8);
+      const room = cfg.width - lx - 2;
+      const { pct } = legendEntries[0];
+      // Set smaller on a narrow chart, whose legend is cut to its share of the frame: the number is what the chart says.
+      const pctFs = Math.min(fs * BIG_PCT, (fs * BIG_PCT * room) / (textWidth(pct, fs * BIG_PCT, true) || 1));
       nodes.push({
         kind: "text",
         x: lx,
         y: bigY,
-        w: cfg.width - lx - 2,
+        w: room,
         h: fs * 3.2,
-        text: legendEntries[0].pct,
-        fontSize: fs * 2.6,
+        text: pct,
+        fontSize: pctFs,
         bold: true,
         color: inkOnCanvas(legendEntries[0].color, style.background, style.text),
         align: "left",

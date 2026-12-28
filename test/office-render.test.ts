@@ -6618,7 +6618,7 @@ describe("updating only what changed", () => {
     expect((pic!.data as { nodes?: number }).nodes, "the picture did not say what it replaced").toBeGreaterThan(1);
   });
 
-  it("writes one shape for a retitle and leaves the other 23 alone", async () => {
+  it("writes one shape for a retitle and leaves the others alone", async () => {
     const cfg = clustered();
     const slide = await drawLoose(cfg);
     const before = liveIds(slide);
@@ -6629,7 +6629,7 @@ describe("updating only what changed", () => {
 
     const said = traceLog().entries.filter((e) => e.message === "updated only the shapes that changed");
     expect(said.length, "the chart was redrawn rather than updated").toBe(1);
-    expect(said[0].data).toMatchObject({ changed: 1, of: 24 });
+    expect(said[0].data).toMatchObject({ changed: 1, of: 26 });
 
     // The strongest evidence available: an update that redraws cannot possibly
     // hand back the same shape ids, because every shape is new.
@@ -7929,13 +7929,15 @@ describe("a group refused in the batch redraws, and says so", () => {
     installHost([slide]);
     await insertSceneIntoSlide(buildChart(config), { tagData: JSON.stringify(config) });
     const group = slide.created.find((s) => s.type === "group")!;
+    // An edit that writes a shape: one that changes nothing asks nothing of the group.
+    const next = { ...config, data: { ...config.data, categories: ["Renamed", ...config.data.categories.slice(1)] } };
     setTracing(true);
     faults.refuseShapeById = true;
     try {
       await updateChartInSlide(
-        buildChart(config),
+        buildChart(next),
         { slideId: "s1", shapeId: group.id, left: 0, top: 0, nonce: group.tagStore.get(CHART_DRAW_TAG) },
-        { tagData: JSON.stringify(config) },
+        { tagData: JSON.stringify(next) },
       );
       const said = traceLog().entries;
       // NON-VACUITY FIRST. Without this the redraw assertion below would pass on
@@ -7947,13 +7949,7 @@ describe("a group refused in the batch redraws, and says so", () => {
       ).toBe(true);
       const redraw = said.find((e) => /^not updating in place — redrawing instead/.test(e.message));
       expect(redraw, "the chart should have redrawn").toBeTruthy();
-      // THE REASON IS NOT PINNED, deliberately. In production this redraw reads
-      // "no readable group members"; under this fixture it reads "no stored
-      // config to diff against", because `refuseShapeById` refuses the stored
-      // config read too and the chart never reaches the group check.
-      //
-      // Asserting the production wording here would be asserting an artifact of
-      // the fake. What this test is for is the BEHAVIOUR both paths share: a
+      // THE REASON IS NOT PINNED, deliberately. What this test is for is the BEHAVIOUR both paths share: a
       // chart whose shape was rescued but whose group was not still redraws,
       // rather than silently doing nothing to a chart the user is looking at.
       expect(String((redraw!.data as { why?: string }).why ?? ""), "the redraw gave no reason").not.toBe("");

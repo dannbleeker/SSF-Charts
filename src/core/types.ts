@@ -404,7 +404,7 @@ export interface ChartConfig {
   footnote?: string;
   /**
    * Pie/doughnut options: `explode` offsets the listed slice indices
-   * radially; `breakout` (pie only) collapses the listed category indices
+   * radially (not on a `semi` gauge); `breakout` (pie only) collapses the listed category indices
    * into one muted "Other" slice and details them in a stacked bar beside
    * the pie, joined by connector lines (Excel's bar-of-pie).
    */
