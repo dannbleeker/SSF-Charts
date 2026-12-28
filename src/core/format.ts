@@ -529,7 +529,8 @@ export const MAX_DATA_CELL_CHARS = 1024;
 
 /**
  * The ONE reader of a series' cells, for the engine and for the scripts that say what it will read. A Gantt's date rows may
- * hold ISO text, which becomes days since 1970; `date` marks a day, and a text there that is neither a day nor a number (read as null). In every other row and kind ("Start" and
+ * hold ISO text, which becomes days since 1970; `date` marks a day, and
+ * also a text there that is neither a day nor a number, whose value is null. In every other row and kind ("Start" and
  * "End" of a period, "Today") a cell is a number, and so is a day number written as text in a date row. What cannot be read is null.
  */
 export function cellReader(

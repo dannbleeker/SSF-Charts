@@ -16,6 +16,7 @@ import { lineMeetsBox } from "./line-labels";
 import { MIN_LABEL_FS, READABLE_FS, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
+import { isRest, restName } from "../authored-text";
 import { layoutGauge } from "./pie-gauge";
 import {
   breakoutLabelSizes,
@@ -89,10 +90,11 @@ function pieModel(
 ): PieModel {
   const { data } = cfg;
   const denom = total || 1;
-  // Bar-of-pie breakout (pie only): these categories collapse into one "Other" slice.
-  const breakout = !doughnut
-    ? [...new Set((cfg.pie?.breakout ?? []).filter((c) => c >= 0 && c < values.length && values[c] > 0))]
-    : [];
+  // Bar-of-pie breakout (pie only): these categories collapse into one "Other" slice, and a category of that name with them.
+  const drawn = (c: number) => c >= 0 && c < values.length && values[c] > 0;
+  const asked = doughnut ? [] : (cfg.pie?.breakout ?? []).filter(drawn);
+  const rest = asked.length ? data.categories.flatMap((name, c) => (isRest(name, cfg.labels) ? [c] : [])) : [];
+  const breakout = [...new Set([...asked, ...rest.filter(drawn)])];
   const hasBreakout = breakout.length > 0;
   // Variable-radius pie (pie only): radius encodes a "Radius" row, or the second series.
   const radiusRow = data.series.find((s) => /^radius$/i.test(s.name.trim()))?.values;
@@ -259,7 +261,7 @@ function insidePlanner(
  * number. A label with no number in it is cut at its end, as ever.
  */
 function fitOutside(ctx: SliceCtx, s: { v: number; c: number | "other" }, lf: number, room: number): string {
-  const name = s.c === "other" ? (ctx.cfg.labels?.other ?? "Other") : ctx.cfg.data.categories[s.c as number];
+  const name = s.c === "other" ? restName(ctx.cfg.labels) : ctx.cfg.data.categories[s.c as number];
   return fitSliceLabel(ctx.decor, name, (n) => ctx.sliceText(s.v, s.c, n), lf, room);
 }
 
@@ -892,8 +894,7 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   const titleN = titleNode(cfg, style);
 
   const labelText = sliceLabeller(cfg, decor, fmt, model.denom);
-  const nameOf = (c: number | "other") =>
-    c === "other" ? (cfg.labels?.other ?? "Other") : data.categories[c as number];
+  const nameOf = (c: number | "other") => (c === "other" ? restName(cfg.labels) : data.categories[c as number]);
   const sliceText: SliceText = (v, c, name) => labelText(v, name ?? nameOf(c));
   const readableFs = Math.min(READABLE_FS, style.fontSize);
   const plan = insidePlanner(model, frame, sliceText, nameOf, style, !!decor.segmentLabels, cfg.width, readableFs);

@@ -402,7 +402,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   three parts, and with spaces for separators the year must be in full: `1/2`, `1:100`, `5 12` and `10 20 30` are not dates, and read as empty.
 
   A month in words (`Jan 2026`, `5 March 2026`, `Mon, 5 Jan 2026`, `5-Jan-2026`) is read by the add-in
-  itself, so it is the same date on Windows, Mac and the web; only a spelling too odd to list (`Jan.5.2026`,
+  itself, with English month names only (`5. marts 2026` is text and the pane says so: write `05.03.2026`), so it is the same date on Windows, Mac and the web; only a spelling too odd to list (`Jan.5.2026`,
   `Jan 5 0001`) is left to the browser.
 
   **A date with no year** (`15 Dec`, `Mar 1`) is placed in 2001, the year the browser's
@@ -729,7 +729,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Radar band** (`decorations.radarBand`): shade the peer min–max envelope and draw the
   last series on top — a "peer range + us" competitive profile.
 - **Other bucket** (`otherBucket`): collapse a long tail of stack segments
-  into one "Other" series, keeping the largest few.
+  into one "Other" series, keeping the largest few. A series called "Other" already
+  goes into it, as a category of that name goes into a pie's "Other" slice.
 - **Calendar heatmap** (`heatmap.calendar`): lay a daily date series out as a
   weekday × week grid with month labels (contributions view), each year's first with the year where there are several. Only the first
   series is drawn, and the colour scale follows it alone. Of a day listed more than once
@@ -1659,7 +1660,7 @@ numbers Excel stores:
 
 - **Text length** — every text on a chart (title, footnote, value-axis title,
   category and series names, the "Other" and "Cumulative %" labels, callout and band text, quadrant
-  corners, extra legend entries) and on an element (a table cell, a flow step, a KPI tile, an agenda's title and
+  corners) and on an element (a table cell, a flow step, a KPI tile, an agenda's title and
   chapters) holds at most **2,000 characters**, and the number suffix, which is printed on every number, 60. Text past that is cut and ends in `…`. Nothing a person writes
   for a slide comes near it; it exists so that a pasted document in a cell
   cannot make a chart take seconds to draw. A tab in a text is drawn as a space.

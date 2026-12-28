@@ -108,6 +108,12 @@ export function drawnCategoryIndices(cfg: ChartConfig): number[] {
   return all.filter((i) => Math.max(0, values[i] ?? 0) > 0);
 }
 
+/** A series named in words: a box plot's summary row packs its box behind a "|" ("Q1 | 2025"). */
+export const spokenSeries = (kind: string, name: string): string => {
+  const [row, box] = kind === "boxplot" && typeof name === "string" ? name.split("|").map((x) => x.trim()) : [name];
+  return row && box ? `${row} (${box})` : name;
+};
+
 /**
  * A category named in words. Four kinds pack levels into one name with "|": "Group | Item" (sunburst, nested treemap),
  * "Stage | Drop label | Group" (cascade), "Activity | Owner | Remark" (Gantt). Read aloud the bars are noise.

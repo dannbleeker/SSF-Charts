@@ -94,7 +94,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     forecastFrom?: number,            // line: dashed segments + hollow markers from this index
     barStyle?: "bar"|"lollipop"|"dot"|"range",  // clustered: stems+dots / dots / dumbbell
     fillBetween?: [number, number],   // line: shade the gap between two series (plan vs actual),
-                                      // counted among the lines drawn (no Error / Target rows)
+                                      // counted among the lines drawn (no Error, Target or Band rows)
     stepped?: "before"|"after"|"center",  // line/area: staircase segments (jump at start / end / midpoint)
     smooth?: boolean,                 // line: smooth Catmull-Rom curves (sampled polyline)
     bridgeGaps?: boolean,             // line: connect straight across null points instead of breaking
@@ -112,7 +112,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   },
   footnote?: string,                  // source line, bottom-left ("Source: …, 2024")
   pie?: { explode?: number[],         // slice indices offset radially to highlight
-          breakout?: number[],        // pie only: collapse these categories into one "Other"
+          breakout?: number[],        // pie only: collapse these categories (and one already called Other) into one "Other"
                                       // slice detailed in a stacked bar beside the pie (bar-of-pie)
           semi?: boolean,             // doughnut only: 180° semi-circle gauge (scorecard)
           variableRadius?: boolean }, // pie: angle = 1st series, radius = a "Radius" row / 2nd series

@@ -125,7 +125,7 @@ export interface WaterfallOptions {
 export interface Decorations {
   /**
    * Series the legend must name that are NOT in `cfg.data.series`. Set by the
-   * layout; a caller may name some too. A combo draws its LINE series itself, outside the
+   * layout, never by a caller: some in a config are ignored. A combo draws its LINE series itself, outside the
    * column config the legend is built from, so it lists them here. It lives on
    * `Decorations` because `decor` is what reaches both the legend's reservation and its draw.
    */

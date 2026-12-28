@@ -10,12 +10,12 @@ import type {
 } from "./types";
 import type { Scene } from "./scene";
 import { maxOf, minOf, pushAll } from "./agg";
-import { MAX_DECORATION_ITEMS } from "./node-estimate";
+import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimate";
 import { DEFAULT_DECOR, resolveStyle, seriesColor } from "./style";
 import { isReadableColor } from "./color";
 import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
 import { authoredStyle } from "./authored-style";
-import { capText, labelText, oneLine } from "./authored-text";
+import { capText, isRest, labelText, oneLine, restName } from "./authored-text";
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
@@ -37,6 +37,7 @@ import {
   drawnSeries,
   rowsAreObservations,
   spokenCategory,
+  spokenSeries,
 } from "./describe-series";
 import { layoutTilemap } from "./layout/tilemap";
 import { layoutCascade } from "./layout/cascade";
@@ -151,8 +152,6 @@ function capTexts(cfg: ChartConfig): ChartConfig {
   };
 }
 
-const isNamed = (e: { label: string } | null) => typeof e?.label === "string";
-
 function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Decorations> | undefined {
   if (!decor || typeof decor !== "object") return decor;
   let out: Partial<Decorations> | undefined;
@@ -163,11 +162,8 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
   };
   const callouts = entries(decor.callouts, ["text"]);
   const bands = entries(decor.bands, ["label"]);
-  const also = Array.isArray(decor.legendAlso) ? entries(decor.legendAlso, ["label"]) : undefined;
-  const legendAlso = also?.every(isNamed) ? also : also?.filter(isNamed);
   if (callouts !== decor.callouts) out = { ...decor, callouts };
   if (bands !== decor.bands) out = { ...(out ?? decor), bands };
-  if (legendAlso !== decor.legendAlso) out = { ...(out ?? decor), legendAlso };
   const q = decor.quadrants;
   if (q && typeof q === "object" && Array.isArray(q.labels)) {
     const labels = q.labels.map((l) => (l !== null && typeof l === "object" ? "" : capText(l))) as typeof q.labels;
@@ -179,8 +175,7 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
 // Hard ceilings on grid size: buildChart is fed arbitrary authored JSON, and millions of categories × thousands of
 // series would make normalizeData allocate ~10⁹ cells. Far above any real chart (a multi-year daily calendar heatmap
 // is ~1–4k days), so truncating past them is a no-op for valid input.
-export const MAX_CATEGORIES = 4096;
-export const MAX_SERIES = 256;
+export { MAX_CATEGORIES, MAX_SERIES };
 
 /** `capText` for a free-text field: an object or a list is no text and is dropped, rather than drawn as "[object Object]". */
 const textField = (v: unknown): unknown => (v !== null && typeof v === "object" ? undefined : capText(v));
@@ -772,7 +767,7 @@ const OTHER_KINDS: ChartKind[] = ["stacked", "clustered", "stacked100"];
 /**
  * Collapse the long tail of series into one "Other" segment: keep the
  * (max − 1) largest by absolute total and sum the rest into "Other", so the
- * result has at most `max` series. No-op when already within budget.
+ * result has at most `max` series. A series that is called "Other" already goes into it. No-op when already within budget.
  */
 function collapseOther(cfg: ChartConfig): ChartConfig {
   const ob = cfg.otherBucket;
@@ -781,7 +776,8 @@ function collapseOther(cfg: ChartConfig): ChartConfig {
   const series = cfg.data.series;
   if (series.length <= max) return cfg;
   const totals = series.map((s) => s.values.reduce((a: number, v) => a + Math.abs(v ?? 0), 0));
-  const rank = series.map((_, i) => i).sort((a, b) => totals[b] - totals[a]);
+  const named = series.flatMap((s, i) => (isRest(s.name, cfg.labels) ? [] : [i]));
+  const rank = named.sort((a, b) => totals[b] - totals[a]);
   const keep = new Set(rank.slice(0, max - 1));
   const kept = series.filter((_, i) => keep.has(i)); // original order preserved
   // A sum of nothing is blank, not zero: a category empty in every folded series would otherwise be a measured 0,
@@ -793,7 +789,7 @@ function collapseOther(cfg: ChartConfig): ChartConfig {
   });
   return {
     ...cfg,
-    data: { ...cfg.data, series: [...kept, { name: cfg.labels?.other ?? "Other", values: otherVals }] },
+    data: { ...cfg.data, series: [...kept, { name: restName(cfg.labels), values: otherVals }] },
     // The folded series have no index of their own and the survivors moved up (see `remapSeriesDecorations`); null is the bucket.
     decorations: remapSeriesDecorations(cfg.decorations, [...series.flatMap((_, i) => (keep.has(i) ? [i] : [])), null]),
   };
@@ -869,6 +865,8 @@ function applyGanttLanes(cfg: ChartConfig): ChartConfig {
     if (o && !lanes.includes(o)) lanes.push(o);
   }
   if (!lanes.length) return cfg;
+  const rest = lanes.find((lane) => isRest(lane, cfg.labels));
+  if (rest !== undefined) lanes.push(...lanes.splice(lanes.indexOf(rest), 1));
 
   /** New row order: -1 marks a synthesized header. */
   const perm: number[] = [];
@@ -890,11 +888,13 @@ function applyGanttLanes(cfg: ChartConfig): ChartConfig {
   }
   // Unassigned rows keep their own order, after the lanes, under a header of their own: otherwise they would read as
   // the last owner's work and sit inside that owner's summary bar. Named with the caller's word for "Other"
-  // (`labels.other`), as the engine stays language-agnostic.
+  // (`labels.other`), as the engine stays language-agnostic; an owner of that name comes last, and they join its rows.
   const unowned = data.categories.flatMap((c, i) => (ownerOf(c) ? [] : [i]));
   if (unowned.length) {
-    labels.push(cfg.labels?.other ?? "Other");
-    perm.push(-1);
+    if (rest === undefined) {
+      labels.push(restName(cfg.labels));
+      perm.push(-1);
+    }
     for (const i of unowned) push(i);
   }
 
@@ -1291,7 +1291,7 @@ export function describeChart(
     .filter((c, i) => drawn.has(i) && !(spacers.has(i) && !c))
     .map((c) => spokenCategory(cfg.kind, c));
   const cats = allCats.filter(Boolean);
-  const seriesNames = series.map((s) => s.name).filter(Boolean);
+  const seriesNames = series.map((s) => spokenSeries(cfg.kind, s.name)).filter(Boolean);
   const list = (xs: string[], n = 4) =>
     xs.length <= n ? xs.join(", ") : `${xs.slice(0, n).join(", ")} and ${xs.length - n} more`;
   const bits: string[] = [`${label}${cfg.horizontal ? " (horizontal)" : ""}`];
@@ -1689,7 +1689,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     cfg.kind === "waterfall" && targets && !cfg.horizontal
       ? style.fontSize * (collapsed.scale?.max != null ? 2.2 : 0.8)
       : 0;
-  let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, headroom: gapRoom };
+  let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, headroom: gapRoom, legendAlso: undefined };
 
   let drawn = drawBody(cfg, style, decor, errors, targets);
   const wider = drawn.skipDecor ? undefined : scaleForValueLines(cfg, decor, drawn.result.anchors);

@@ -3,9 +3,9 @@ import { finiteNumber } from "./authored-number";
 import { smoothSteps } from "./layout/line-draw";
 import { boxplotBoxes } from "./layout/boxplot";
 
-/** The grid caps `normalizeData` truncates to (see `chart.ts`); the estimate reads the same cut. */
-const MAX_CATEGORIES = 4096;
-const MAX_SERIES = 256;
+/** The grid caps `normalizeData` truncates to (see `chart.ts`, which exports them); the estimate reads the same cut. */
+export const MAX_CATEGORIES = 4096;
+export const MAX_SERIES = 256;
 
 /**
  * The most entries kept of any hand-written list: `valueLines`, `callouts`, `bands`,
