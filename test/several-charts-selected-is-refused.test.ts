@@ -50,7 +50,11 @@ async function press(act: () => Promise<void>): Promise<string> {
   return $("host-note").textContent ?? "";
 }
 const edit = async () => press((await import("../src/taskpane/selection-load")).doLoadSelection);
-const explode = async () => press((await import("../src/taskpane/explode")).doExplode);
+const explode = async () => {
+  const { doExplode, paneAtPress } = await import("../src/taskpane/explode");
+  const pressed = paneAtPress();
+  return press(() => doExplode(pressed));
+};
 const paneState = async () => (await import("../src/taskpane/pane-state")).state;
 
 const REFUSED = "2 charts are selected — select one chart and try again. Nothing was changed.";

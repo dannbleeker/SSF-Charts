@@ -55,8 +55,8 @@ async function ungroupedChartWithoutAList(render?: "image") {
 }
 
 async function explode() {
-  const { doExplode } = await import("../src/taskpane/explode");
-  await doExplode();
+  const { doExplode, paneAtPress } = await import("../src/taskpane/explode");
+  await doExplode(paneAtPress());
   await sleep(50);
   return $("host-note");
 }

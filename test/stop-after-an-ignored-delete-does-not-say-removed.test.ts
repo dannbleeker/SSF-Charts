@@ -62,7 +62,7 @@ async function stopMidRedraw(picture: boolean) {
     const EX = await import("../src/taskpane/explode");
     ctx.presentation.setSelectedSlides(["s1"]);
     (sl as unknown as { setSelectedShapes(ids: string[]): void }).setSelectedShapes([target.shapeId]);
-    await guard(() => EX.doExplode())();
+    await guard(EX.doExplode, EX.paneAtPress)();
   } else {
     const UP = await import("../src/taskpane/update-chart");
     const next = JSON.parse(JSON.stringify(cfg));

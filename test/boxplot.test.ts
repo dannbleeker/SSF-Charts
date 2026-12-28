@@ -238,7 +238,7 @@ describe("boxplot extent reports the boxes, not the rows", () => {
       ...DEFAULT_SIZE,
       data: { categories: ["A"], series: [10, 20, 30, 40].map((v, i) => ({ name: `o${i}`, values: [v] })) },
     };
-    expect(valueExtent(cfg)).toEqual({ min: 0, max: 40 });
+    expect(valueExtent(cfg)).toEqual({ min: 0, max: 40, low: 10 });
   });
 });
 

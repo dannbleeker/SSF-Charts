@@ -1164,7 +1164,7 @@ describe("image render mode", () => {
     // Asserting "a payload exists" does NOT catch that — the stub returns the
     // same bytes for any input, and tagData reads the same mutated object either
     // way. So compare the SVG actually handed to the rasteriser against the two
-    // candidate renders. A chart whose own extent is [1,5] rescaled to max 90
+    // candidate renders. A chart whose own extent is [1,5] rescaled to max 100
     // draws visibly different bars, so the two SVGs differ.
     const raster = stubRaster();
     try {
@@ -1180,7 +1180,7 @@ describe("image render mode", () => {
       expect(rasterized, "exactly one chart was rasterised").toBeTruthy();
       const svgOf = (cfg: ChartConfig) => sceneToSvg(buildChart(cfg));
       const preScale = svgOf({ ...own, render: "image" });
-      const postScale = svgOf({ ...own, render: "image", scale: { min: undefined, max: 90 } });
+      const postScale = svgOf({ ...own, render: "image", scale: { min: undefined, max: 100 } });
       expect(preScale, "the two candidates must actually differ").not.toBe(postScale);
       expect(rasterized).toBe(postScale);
       expect(rasterized).not.toBe(preScale);
@@ -1909,10 +1909,10 @@ describe("Same scale", () => {
     expect(host.calls.updateCharts).toHaveLength(2);
     const batch = host.calls.updateCharts.flat();
     expect(batch).toHaveLength(2);
-    // Both charts are re-tagged with the SAME max — the union of the two extents.
+    // Both charts are re-tagged with the SAME max — the round number past the union of the two extents.
     const maxima = batch.map((b) => (JSON.parse(b.opts!.tagData!) as ChartConfig).scale?.max);
     expect(new Set(maxima).size).toBe(1);
-    expect(maxima[0]).toBe(90);
+    expect(maxima[0]).toBe(100);
   });
 
   it("counts the charts it could not confirm, and says to click one and Edit it", async () => {

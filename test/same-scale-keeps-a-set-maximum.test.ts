@@ -74,12 +74,12 @@ describe("Same scale and a maximum the user set", () => {
     expect([c.max, d.max]).toEqual([80, 80]);
     expect(d.autoMax).toBe(80);
   });
-  it("without a held maximum, the maximum is the data's, as before, and follows them down", () => {
+  it("without a held maximum, the maximum is the round number past the data, and follows them down", () => {
     const first = scalesAfter([chart([10, 20]), chart([5, 120])]);
-    expect(first.map((s) => s.max)).toEqual([120, 120]);
-    expect(first.map((s) => s.autoMax)).toEqual([120, 120]);
+    expect(first.map((s) => s.max)).toEqual([150, 150]);
+    expect(first.map((s) => s.autoMax)).toEqual([150, 150]);
     const second = scalesAfter([chart([10, 20], stored(first[0])), chart([5, 90], stored(first[1]))]);
-    expect(second.map((s) => s.max)).toEqual([90, 90]);
+    expect(second.map((s) => s.max)).toEqual([100, 100]);
   });
   it("a maximum an older build wrote carries no mark and is kept, and the note names the chart", () => {
     const r = run([chart([10, 20], { max: 120 }), chart([5, 90], { max: 120 })]);

@@ -44,9 +44,9 @@ describe("Same scale and a minimum the user set", () => {
     expect(a?.min).toBeUndefined();
     expect(b?.min).toBeUndefined();
   });
-  it("is as before for charts that set nothing", () => {
+  it("is the round number under the data for charts that set nothing, as on a chart of its own", () => {
     const [a, b] = scalesAfter([chart([10, 20]), chart([-5, 120])]);
-    expect(a?.min).toBe(-5);
-    expect(b?.min).toBe(-5);
+    expect(a?.min).toBe(-50);
+    expect(b?.min).toBe(-50);
   });
 });

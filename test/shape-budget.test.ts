@@ -136,8 +136,11 @@ const BUDGET: Record<string, number> = {
  *
  * 6400, from 6399, on 2026-12-27: a median number the mean's mark was in the way of stands under the median.
  * "Boxplot from raw samples (Tukey whiskers, outliers)" +1.
+ *
+ * 6406, from 6400, on 2026-12-28: small multiples end on a labelled line past the highest value.
+ * "Small multiples — one panel per brand, shared scale" +6 (0 to 80 in each of three panels: a gridline and its number more).
  */
-const TOTAL_BUDGET = 6400;
+const TOTAL_BUDGET = 6406;
 
 function measure(): { byKind: Map<string, number>; total: number; worst: Map<string, string> } {
   const items = JSON.parse(readFileSync("examples/showcase.json", "utf8")) as ChartConfig[];

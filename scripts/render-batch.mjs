@@ -432,7 +432,9 @@ const NO_MARKS = {
 /** A row that this kind of chart reads by its name and that is not there: a note, or null. */
 function rowProblem(cfg) {
   const missing = noMarksReason(cfg) ? [] : rowsMissing(cfg);
-  return missing.length ? `no series is named ${missing.join(" or ")}, so what a ${cfg.kind} chart draws from ${missing.length > 1 ? "them" : "it"} is missing` : null;
+  return missing.length
+    ? `no series is named ${missing.join(" or ")}, so what a ${cfg.kind} chart draws from ${missing.length > 1 ? "them" : "it"} is missing`
+    : null;
 }
 /** A series with more values than there are categories to draw them over: a note naming the first, or null. */
 function lengthProblem(cfg) {
@@ -565,7 +567,14 @@ function sceneFor(cfg, index) {
   if (problem) throw new Error(problem);
   const values = valueProblem(cfg);
   if (values.fatal) throw new Error(values.fatal);
-  for (const said of [values.note, rowProblem(cfg), lengthProblem(cfg), cutProblem(cfg), textProblem(cfg), tilemapProblem(cfg)])
+  for (const said of [
+    values.note,
+    rowProblem(cfg),
+    lengthProblem(cfg),
+    cutProblem(cfg),
+    textProblem(cfg),
+    tilemapProblem(cfg),
+  ])
     if (said) console.error(`chart ${index + 1}: note: ${said}`);
   const scene = boundedChart(cfg, index);
   // Refused as render-pptx.mjs refuses it: a frame with no mark is not a preview of the chart.
@@ -573,7 +582,8 @@ function sceneFor(cfg, index) {
     throw new Error(
       'nothing was drawn — too few of the categories are codes of one map; check them, or set "map" to "us", "eu", "europe" or "world"',
     );
-  if (drawsNothing(scene, cfg)) throw new Error(`nothing was drawn — ${NO_MARKS[noMarksReason(cfg)] ?? "the chart has no values to draw"}`);
+  if (drawsNothing(scene, cfg))
+    throw new Error(`nothing was drawn — ${NO_MARKS[noMarksReason(cfg)] ?? "the chart has no values to draw"}`);
   return scene;
 }
 

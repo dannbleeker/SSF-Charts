@@ -588,7 +588,9 @@ const NO_MARKS = {
 /** A row that this kind of chart reads by its name and that is not there: a note, or null. */
 function rowProblem(cfg) {
   const missing = noMarksReason(cfg) ? [] : rowsMissing(cfg);
-  return missing.length ? `no series is named ${missing.join(" or ")}, so what a ${cfg.kind} chart draws from ${missing.length > 1 ? "them" : "it"} is missing` : null;
+  return missing.length
+    ? `no series is named ${missing.join(" or ")}, so what a ${cfg.kind} chart draws from ${missing.length > 1 ? "them" : "it"} is missing`
+    : null;
 }
 /** A series with more values than there are categories to draw them over: a note naming the first, or null. */
 function lengthProblem(cfg) {

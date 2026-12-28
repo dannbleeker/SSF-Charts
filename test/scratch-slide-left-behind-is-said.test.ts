@@ -69,7 +69,7 @@ async function act(o: { slides: number; picture: boolean; refuse: boolean; failD
   if (o.picture) {
     const EX = await import("../src/taskpane/explode");
     (sl as unknown as { setSelectedShapes(ids: string[]): void }).setSelectedShapes([target.shapeId]);
-    await guard(() => EX.doExplode())();
+    await guard(EX.doExplode, EX.paneAtPress)();
   } else {
     const UP = await import("../src/taskpane/update-chart");
     const next = JSON.parse(JSON.stringify(cfg));

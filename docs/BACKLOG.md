@@ -386,7 +386,7 @@ time fell.
 
 ### Text over text
 
-`test/overlap-budget.test.ts` holds the current numbers and the families that remain. Do not quote an old count: each widening of the sweep
+`test/overlap-budget.test.ts` holds the current numbers and the families that remain (the newest: ten panels in a 160 x 120 chart at 18pt). Do not quote an old count: each widening of the sweep
 found new shapes, so totals from different sweeps cannot be compared.
 
 - **A clamp moves a label onto something else.** Five defects had that one cause. Shift the whole strip, shrink the label, or test the

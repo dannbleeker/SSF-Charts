@@ -61,7 +61,7 @@ type PaneAtPress = ReturnType<typeof paneAtPress>;
  * chart the pane is editing: when it is, the pane keeps what it holds and takes the new target; when not, the pane is
  * handed the exploded chart (`keepPaneThroughExplode`).
  */
-export const doExplode = (pressed: PaneAtPress = paneAtPress()) => {
+export const doExplode = (pressed: PaneAtPress) => {
   // Set when the redraw is about to begin: a failure before it (the reads that find and check the picture) changed nothing, and says so.
   const phase = { writing: false };
   return runExplode(pressed, phase).catch((err: unknown) => {
