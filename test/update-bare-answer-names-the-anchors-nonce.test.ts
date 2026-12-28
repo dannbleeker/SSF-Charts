@@ -48,14 +48,15 @@ const anchorOf = (slide: { created: FakeShape[] }) => live(slide).find((s) => s.
 const wide = (cfg: any) => ({ ...cfg, title: `${cfg.title ?? "T"}!`, width: (cfg.width ?? 480) - 40 });
 
 /**
- * The second write of the scene tag (the by-id write after the settle) is refused, or never answered and never landed. The fake applies a
+ * The third write of the scene tag (the by-id write after the settle) is refused, or never answered and never landed. The fake applies a
  * tag at once and cannot lose it, so the unanswered write is taken back by hand: the anchor goes back to what the settle left on it.
  */
 function sceneWriteFails(how: "refused" | "unanswered" | "landed", slide: { created: FakeShape[] }) {
   let writes = 0;
   faults.refuseTagNames = {
     includes: (k: string) => {
-      if (k !== CHART_SCENE_TAG || ++writes <= 1) return false;
+      // The first draw writes one, and the settle one with the config.
+      if (k !== CHART_SCENE_TAG || ++writes <= 2) return false;
       if (how === "refused") return true;
       const anchor = live(slide)
         .filter((s) => s.tagStore.has(CHART_TAG))
