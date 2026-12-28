@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
-import { buildKpiTile } from "../src/core/elements";
+import { buildHarveyBall, buildKpiTile, buildTableScene } from "../src/core/elements";
 import { sampleConfig } from "../src/core/samples";
-import { isElementName } from "../src/render/part-evidence";
+import { isElementName, isEngineName } from "../src/render/part-evidence";
 import { allEngineNodeNames, elementScenes } from "./helpers/engine-node-names";
 import { faults, hostSlideSize, installHost, makeSlide, type FakeShape } from "./helpers/office-host";
 import { $, bootPane, sleep } from "./helpers/pane-boot";
@@ -108,6 +108,27 @@ describe("the shapes of an element", () => {
     // A heatmap's cells and a table's shaded ones have one name.
     expect(shared.filter(([name]) => !/^cell-\d+-\d+$/.test(name))).toEqual([]);
   }, 100_000);
+
+  it("are known by the names the host draws them with, a node of several shapes too", async () => {
+    const { R, created } = await setup();
+    faults.refuseGroups = 100000;
+    const table = buildTableScene(
+      [
+        ["h", "v"],
+        ["a", "[hb:50%] 3"],
+        ["b", "[up] 4"],
+        ["Total", "7"],
+      ],
+      480,
+      { totalRow: true } as never,
+    );
+    for (const scene of [...elementScenes(), buildHarveyBall(0.5), table])
+      await R.insertSceneIntoSlide(scene, { slideId: "s1", left: 30, top: 30 });
+    faults.refuseGroups = 0;
+    const names = created.map((s) => s.name ?? "");
+    expect(names.filter((n) => /-f\d+$/.test(n)).length).toBeGreaterThan(10);
+    expect(names.filter((n) => isEngineName(n) && !isElementName(n))).toEqual([]);
+  }, 60_000);
 
   it("ungrouped beside a chart that is gone are not its pieces", async () => {
     const { R } = await setup();
