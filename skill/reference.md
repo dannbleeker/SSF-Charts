@@ -293,7 +293,8 @@ percentage (`68` → 68 cells + a big "68%" beside the grid).
 **Stepped line/area** (`decorations.stepped`): draw values as a staircase
 instead of sloped segments — `"after"` holds each value then jumps at the
 next category (HV), `"before"` jumps immediately (VH), `"center"` steps at
-the midpoint (HVH). Works for `line` and `area`; area fills follow the steps.
+the midpoint (HVH). Works for `line` and `area`; area fills follow the steps,
+and the end value that no interval holds is drawn for half a category.
 
 **Area with negative values**: `area` charts stack positives above the zero
 baseline and negatives below it, so a series that goes negative (e.g. net

@@ -452,6 +452,15 @@ export function areaSlabNodes(
       }
     }
   }
+  // "after" holds the last value and "before" the first from its category's middle on: half a category of it, or it would be drawn nowhere.
+  if (n > 1 && (stepped === "after" || stepped === "before")) {
+    const w = (centers[1] - centers[0]) / 2;
+    const [c, k, at] = stepped === "after" ? [n - 1, 0, centers[n - 1]] : [0, 1, centers[0] - w];
+    edgesAt(shape, c).forEach(([lo, up], si) => {
+      const slab = slabNode(sideways, at, w, pos(up), pos(lo), fills[si], `area-${si}-${c}-${k}`);
+      if (drawn[si]) out[si].splice(k ? 0 : out[si].length, 0, slab);
+    });
+  }
   return out;
 }
 

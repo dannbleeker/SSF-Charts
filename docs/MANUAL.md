@@ -716,7 +716,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   bottom-left.
 - **Explode slices** (pie/doughnut, not a semi-circle gauge, whose arc stays whole): the slices' numbers, counted from 1, separated by commas, semicolons or spaces (`1, 3`).
 - **Stepped line/area** (`decorations.stepped`: `"before"`, `"after"` or `"center"`): draws a
-  staircase instead of sloped segments — good for rates that hold then jump.
+  staircase instead of sloped segments — good for rates that hold then jump. In an
+  area the last value (`"before"`: the first) is held for half a category, so every value has its place.
 - **Area with negatives**: area charts stack positives above the zero
   line and negatives below it, so P&L-style series that go negative dip
   under the baseline instead of being clamped to zero.

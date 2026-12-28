@@ -94,7 +94,7 @@ function shiftFormula(text: string, edit: ShiftEdit): string {
   const ref = "(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])";
   // `(?!\()` keeps a function name that ends in digits from being read as a cell.
   // The character before the reference (none at the start) is the first group and goes back as it was (`BEFORE_REF`).
-  const re = new RegExp(`${BEFORE_REF}${ref}(?:\\:${ref})?(?!\\()`, "g");
+  const re = new RegExp(`${BEFORE_REF}${ref}(?:\\s*:\\s*${ref})?(?!\\()`, "g");
   return text.replace(
     re,
     (whole: string, before: string, ...rest: unknown[]) =>

@@ -52,6 +52,25 @@ describe("a formula with a leading space moves with the cells it names", () => {
     expect(valueOf(model(), 1, 2)).toBe(10);
   });
 
+  // The evaluator reads a formula without its spaces; the shift saw two cells beside a colon, and one of them was gone.
+  it.each(["=SUM(B2 : B4)", "=SUM(B2: B4)", "=SUM(B2 :B4)", "=SUM(B4 : B2)", "=SUM(B2:B4)"])(
+    "− Row on an end of the range %s",
+    (formula) => {
+      const { host, model } = mount([
+        ["", "a", "b"],
+        ["x", "1", ""],
+        ["y", "2", ""],
+        ["z", "3", formula],
+        ["w", "9", formula],
+      ]);
+      const cell = host.querySelectorAll<HTMLInputElement>("tr")[3].querySelectorAll("input")[1];
+      cell.focus();
+      btn(host, "− Row").click();
+      expect(model().cells).toHaveLength(4);
+      expect(valueOf(model(), 3, 2)).toBe(3);
+    },
+  );
+
   it("⇄ Transpose", () => {
     const { host, model } = mount(grid());
     btn(host, "⇄ Transpose").click();
