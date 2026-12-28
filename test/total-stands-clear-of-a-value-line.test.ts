@@ -173,7 +173,7 @@ it("a number under both the mean line and the difference level leaves them, over
     },
     decorations: { segmentLabels: true, totals: true, valueLines: [{ mode: "mean" }], difference: { from: 0, to: 4 } },
   } as ChartConfig);
-  const ink = inkOf(s.nodes.find((n): n is TextNode => n.kind === "text" && n.text === "65,690")!);
+  const ink = inkOf(s.nodes.find((n): n is TextNode => n.name === "total-1")!);
   const level = s.nodes.filter((n): n is LineNode => n.kind === "line" && n.y1 === n.y2 && n.x2 - n.x1 > 100);
   expect(level.length).toBeGreaterThan(1);
   expect(level.filter((l) => l.y1 > ink.y0 && l.y1 < ink.y1 && l.x1 < ink.x1 && l.x2 > ink.x0)).toEqual([]);

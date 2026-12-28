@@ -192,7 +192,7 @@ describe("a chart an update left part-way stays where it is", () => {
     expect(Math.min(...fresh.map((s) => s.left))).toBeGreaterThan(400);
   }, 60_000);
 
-  it.each(["brought to the front", "made taller by hand"])(
+  it.each(["brought to the front", "made taller by hand", "renamed"])(
     "one shape %s since: where it was",
     async (what) => {
       for (const kind of ["clustered", "waterfall", "stacked"] as const) {
@@ -202,6 +202,7 @@ describe("a chart an update left part-way stays where it is", () => {
         const members = liveGroups(slide)[0].grouped as FakeShape[];
         const bar = members.findIndex((m) => /^(seg|bar)-/.test(m.name ?? ""));
         if (what === "made taller by hand") members[bar].height *= 1.3;
+        else if (what === "renamed") for (const m of members) m.name = `mine ${m.name}`;
         else members.push(...members.splice(bar, 1));
         expect(await next(to)).toBeUndefined();
         const [is, want] = [cornerOf(slide), cornerOf(await drawn(to, false))];

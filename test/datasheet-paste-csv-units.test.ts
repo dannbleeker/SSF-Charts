@@ -99,9 +99,8 @@ describe("a pasted block's width, pinned over realistic single- and two-column p
   ];
   it.each(spelled)("one column with a unit and without: %j", (n) => {
     for (const unit of ["", " kg", " mio.", " m²", "\u00a0t", " kr."])
-      for (const unit of ["", " kg", " mio.", " m²", "\u00a0t", " kr."])
-        for (const other of ["987,5", n])
-          for (const row of parseClipboardGrid(`${n}${unit}\n${other}${unit}`)) expect(row, unit).toHaveLength(1);
+      for (const other of ["987,5", n])
+        for (const row of parseClipboardGrid(`${n}${unit}\n${other}${unit}`)) expect(row, unit).toHaveLength(1);
   });
   const two: string[] = [
     "Week 1,5\nWeek 2,8\nWeek 3,6",
