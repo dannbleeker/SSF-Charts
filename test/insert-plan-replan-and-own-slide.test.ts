@@ -24,7 +24,6 @@ vi.mock("../src/render/powerpoint", () => ({
     seen.selectionReads++;
     return { bounds: null, empty: true };
   }),
-  dropShapeSelection: vi.fn(async () => true),
   slideSize: vi.fn(async () => ({ width: 960, height: 540, source: "pageSetup" as const })),
 }));
 vi.mock("../src/taskpane/chart-picture", () => ({
@@ -43,6 +42,7 @@ vi.mock("../src/taskpane/slide-placement", () => ({
     };
   }),
 }));
+vi.mock("../src/taskpane/selection-banner", () => ({ deselectShapes: vi.fn(async () => {}) }));
 vi.mock("../src/taskpane/guarded-build", () => ({ buildPaneScene: (cfg: ChartConfig) => buildChart(cfg) }));
 
 import { planOnOwnSlide, replanIfMoved } from "../src/taskpane/insert-plan";
