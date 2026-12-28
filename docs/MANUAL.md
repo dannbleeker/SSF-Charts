@@ -591,7 +591,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   radar, waffle, a grouped box plot's group legend, a stacked waterfall's series legend (the total bars have no entry) and a tile map's glyph
   legend; a series with no data at all is named nowhere — not in the gutter, not in a
   legend; kinds that show one series, or none by name, ignore it, and the pane
-  does not offer the box there. **Segment
+  does not offer the box there. A series name too long for the margin at the right is drawn on two lines where that keeps it larger. **Segment
   labels** is honoured by the waterfall and the cascade as well (the waterfall's
   total bars follow **Column totals** where it is set, and **Segment labels**
   otherwise; the pane's **Column totals** box on a waterfall shows which of the
@@ -684,7 +684,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   says until you change the box). A decimals count you set is also the finest
   step a value axis takes: with 0 decimals the gridlines fall on whole numbers,
   so two of them never carry the same label (on "auto" the axis adds decimals
-  instead). On "auto", values under 1 widen the decimals until the largest shows two
+  instead). On "auto", a chart whose values are all whole shows no decimals, one with a fraction shows one where its largest value is under ten and none from ten up, values under 1 widen the decimals until the largest shows two
   significant digits, down to twelve decimals (1e-12), so a value of 3e-9 reads
   0.0000000030 rather than a plain 0, matching the axis (on a **Log scale** a value under 10 that is not whole keeps two digits of its own, also beside values in the hundreds); a percent label of a
   drawn part widens the same way and never reads 0%,
@@ -791,6 +791,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
+  The bars' axis ends at their total, so the line starts at the top of the first bar and its 100% is all of them together
+  (not on a sideways chart, with a negative bar, a value line above the total, a log scale or an axis break, or where you set the axis yourself).
   Small multiples (`multiples`) draw their panels without it: no line, and the bars in the order typed.
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis. A value line outside the ranks is not drawn.
 - **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it. So do a value line, a target mark and the growth and difference arrows over one.
@@ -840,7 +842,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   touch for a histogram look, and a waterfall and a Mekko keep their own; overlap (−100…100) sets how much clustered bars
   within a category overlap or gap.
 - **Same scale** (deck-wide or selection) re-renders charts on a common axis: stacked, clustered, line, area,
-  waterfall and box plot charts. Combo, Pareto, bump, radar, violin and candlestick charts, and tables of sparklines, take no part, and the
+  waterfall and box plot charts, and combos whose lines share the columns' axis. Pareto, bump, radar, violin and candlestick charts,
+  combos whose lines have their own axis, and tables of sparklines, take no part, and the
   note says how many kept their own scale.
   The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set, so a
   score chart pinned at 100 stays at 100 beside a chart whose data reach only 80; when a maximum you set
@@ -1772,7 +1775,7 @@ numbers Excel stores:
   `src/taskpane/i18n.ts`, and it reaches the pane's status and error messages,
   and the static labels whose text is a catalogue key. It does not reach
   everything: the labels of the controls the pane builds in code (Axis scale
-  min, Segment order, Labels: decimals …) and its `title`/`aria-label`
+  min, Segment order, Labels: decimals …), the offer of a new slide when a crowded one is slow, and its `title`/`aria-label`
   attributes stay English, and so does what a chart prints beyond its numbers —
   month names on a Gantt or heatmap, "Today", "Less"/"More", "no data",
   "CAGR n/a", "Gap", and the alt text. A chart set to da-DK writes its numbers

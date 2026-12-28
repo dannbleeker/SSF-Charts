@@ -9,19 +9,27 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 134. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 135. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Whole numbers print without a decimal.** A chart of 3, 6 and 8 read "3.0", "6.0" and "8.0"; on automatic decimals it now reads 3, 6 and 8, on the value axis too. Charts you already have change at their next update. Test: `test/whole-numbers-print-no-decimal.test.ts`.
+- **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
+- **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
+- **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 135, numbers the chart works out from whole ones** keep their fraction: a box plot's median, the ticks of a butterfly, the gap to a target. A median of 2.5 read "3" with the rule above. Clustered columns are no longer rounded for a sum nobody prints. Test: `test/numbers-worked-out-keep-their-fraction.test.ts`.
+- **Round 135, a chart resized by hand keeps its size** at the next update also when the skill or an earlier version drew it. Test: `test/fix-x4-keep-the-resize.test.ts`.
+- **Round 135, a price like "12.-"** is 12 in the datasheet and no fall on a KPI tile. Test: `test/numbers-worked-out-keep-their-fraction.test.ts`.
+- **Round 135, small things.** A Pareto with a value line over its total makes room for it, and a combo on a misspelled base is measured by Same scale as the stacked columns it is drawn as.
 - **Round 134, a planned task that has not started.** A Gantt row with a baseline and no dates yet is drawn as a task with its plan; it became a section header and the plan was left out. Test: `test/a-label-without-room-gives-way.test.ts`.
 - **Round 134, a Gantt or a candlestick chart whose rows are empty is said.** It drew an empty grid with no word about it. Test: the same.
 - **Round 134, labels with no room.** A line's number no longer prints over the title of a low chart or panel, the caption of a difference arrow no longer lands on the bars of a crowded chart, a number on a thin bar steps beside its whisker, and the numbers of value lines keep off the axis under an axis break. Test: the same.
 - **Round 134, a loose half-filled Harvey ball** is not taken for a piece of a deleted chart. Test: `test/pieces-left-skips-another-charts-shapes-and-agenda-shapes.test.ts`.
 - **Round 134, a chart with hundreds of thousands of fields** is refused before anything reads them; a prepared file could freeze the pane. Test: `test/many-fields-refused-and-more-marks-of-a-change.test.ts`.
 - **A chart pasted into another deck deletes nothing of its neighbours.** Its list of shapes can name ids that older charts there hold; a listed shape without an owner is deleted only where the chart itself draws one. Test: `test/a-pasted-charts-list-names-no-neighbour.test.ts`.
-- **Every sentence the pane shows is in its catalogue,** the ones written by the layer that talks to PowerPoint included, so a second language reaches them. Test: `test/every-sentence-of-the-renderer-is-in-the-catalogue.test.ts`.
+- **Every sentence of the layer that talks to PowerPoint is in the pane's catalogue,** so a second language reaches them. Test: `test/every-sentence-of-the-renderer-is-in-the-catalogue.test.ts`.
 - **Security problems can be reported privately,** through GitHub's own form; `SECURITY.md` has the link.
 - **Round 134, small things.** A KPI tile knows more arrows and a minus after the number. The note about Undo delete goes with its button.
 - **Round 133, broken axes with several value lines.** The numbers of value lines by the axis break no longer print on top of each other, and three lines there strike no total. Test: `test/value-line-numbers-by-a-cut-keep-apart.test.ts`.

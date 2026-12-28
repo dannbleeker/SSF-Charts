@@ -121,8 +121,8 @@ describe("a suffix belongs to the axis that declared it", () => {
     // once read "25 m%".
     const cfg = bubble({ decimals: "auto", suffix: " €m" });
     expect(text(cfg, "size-legend-label-")).toEqual(["600", "300"]);
-    expect(text(cfg, "color-legend-min")).toEqual(["1.0"]);
-    expect(text(cfg, "color-legend-max")).toEqual(["4.0"]);
+    expect(text(cfg, "color-legend-min")).toEqual(["1"]);
+    expect(text(cfg, "color-legend-max")).toEqual(["4"]);
     // …and the axes keep it, because it is theirs.
     expect(text(cfg, "y-axis").every((t) => t.endsWith(" €m"))).toBe(true);
   });

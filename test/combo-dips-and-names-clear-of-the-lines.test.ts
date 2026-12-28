@@ -158,7 +158,7 @@ it("a number half on an area's end and half on the canvas is read on both", () =
       ],
     },
   });
-  for (const words of ["1.0", "30"]) {
+  for (const words of ["1", "30"]) {
     const ink = text(all, words).color as string;
     expect(contrastRatio(ink, "#ffffff"), words).toBeGreaterThan(3);
     expect(contrastRatio(ink, "#2a78d6"), words).toBeGreaterThan(3);

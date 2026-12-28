@@ -192,7 +192,8 @@ describe("a combo's gutter names its lines in the order they run", () => {
     buildChart({ ...sampleConfig("combo"), width: w, height: h, style: { fontSize } } as ChartConfig)
       .nodes.filter((n): n is TextNode => n.kind === "text" && /^(?:combo-)?series-label-\d+$/.test(n.name ?? ""))
       .sort((a, b) => a.y - b.y)
-      .map((n) => n.text);
+      // A long name may stand on two lines.
+      .map((n) => n.text.split("\n").join(" "));
 
   it("keeps the line's name between the columns' names at every size", () => {
     // The sample's own order: Services (columns), Margin % (line), Product

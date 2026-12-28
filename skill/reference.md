@@ -186,7 +186,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   categorySort?: "ascending"|"descending",  // by column total; a pie/doughnut by its slices, the first series; a mekko by its widths, the positive cells (stacked, clustered, 100%, mekko, pie, doughnut and butterfly only)
   secondaryAxis?: boolean,                  // combo: right-hand axis for line series
   labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges; the category in a name is its place as drawn, after any sort
-  numberFormat?: { decimals?: number|"auto", suffix?: string,   // suffix: 60 characters at most, any other text 2,000; the rest is cut ("…")
+  numberFormat?: { decimals?: number|"auto", // auto: none where every value is whole; else by the largest value: one under 10, none from 10 up, more under 1
+                   suffix?: string,   // suffix: 60 characters at most, any other text 2,000; the rest is cut ("…")
                    forceSign?: boolean, locale?: "de-DE"|...,
                    grouping?: boolean },   // false: no thousands separator (years on a scatter's x axis: 2015, not 2,015). Default true
   style?: { palette?: string[], fontSize?, negative?, neutral?,   // series ink; fontSize is clamped to 2..2000pt
@@ -450,7 +451,8 @@ open centre.
 the (first non-line) series descending and overlays a computed "Cumulative %"
 line on a secondary axis — the 80/20 view; a localised name for the line goes in
 `labels: { cumulative }` (the line and its axis read as percent whatever unit the bars
-carry). A `Target` or `Error` row is never the
+carry). The bars' axis ends at their total, so the line starts at the top of the first bar (upright, with no negative
+bar or value line above the total, and unless `scale`, `axisBreak` or `logScale` is set). A `Target` or `Error` row is never the
 bar, wherever it is typed. Rewrites the chart into a combo. With `multiples` the panels
 are drawn without it: no line, and the categories in the order given.
 

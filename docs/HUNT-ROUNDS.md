@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807, #808, #809, #810, #811, #812 and #813.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807, #808, #809, #810, #811, #812, #813 and #815.
 
 ## Rules
 
@@ -101,3 +101,4 @@ How many issues each review round found, counted the same way every time. Source
 | 132 | 9 | 1 | 12 | 98 | 0 | Two bugs are again about what a waiting press belongs to: the selection, and a chart read back meanwhile. Two are data left out without a word. The security item is small and needs a prepared file. |
 | 133 | 4 | 0 | 16 | 78 | 0 | No security item. Two of the bugs are texts by an axis break and by a short arrow, one of them from round 132's own fix. The other two are lists written by hand in more than one place. |
 | 134 | 6 | 1 | 7 | 74 | 0 | Four of the bugs are texts with no room, one of them from round 133's own fix. Two overlaps that rounds 132 and 133 had left are gone too. The security item is small and needs a prepared file. |
+| 135 | 6 | 0 | 8 | 54 | 0 | It also read the four backlog items of #814 and found two bugs in them before they shipped: a median printed rounded, and a Pareto's value line at the wrong height. The oldest one: a chart resized by hand snapped back if the skill or an earlier version had drawn it. |

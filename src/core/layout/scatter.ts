@@ -1586,6 +1586,39 @@ function trailCoversPlot(nodes: readonly SceneNode[], fs: number): boolean {
   return length / Math.max(2, fs / 2) > 20_000;
 }
 
+/** What a point's label says: its category (default), optionally with "(x, y)". */
+function pointLabeller(
+  cfg: ChartConfig,
+  decor: Decorations,
+  pts: readonly ScatterPoint[],
+): (p: ScatterPoint) => string {
+  // A format for each axis, not for each point: one point's 4 is written as the next one's 3.5.
+  const fmtX = resolveFormat(
+    pts.map((p) => p.x),
+    cfg.numberFormat,
+  );
+  const fmtY = resolveFormat(
+    pts.map((p) => p.y),
+    cfg.numberFormat,
+  );
+  return (p) => {
+    // A list: a config that wrote a bare `"value"` would otherwise throw. `segmentLabel` coerces the same key, but
+    // scatter builds its own label.
+    const raw = decor.labelContent ?? ["category"];
+    const parts = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+    return parts
+      .map((part) =>
+        part === "category"
+          ? p.label
+          : part === "value"
+            ? `(${formatNumber(p.x, fmtX)}${decimalMarkOf(fmtX.locale) === "," ? "; " : ", "}${formatNumber(p.y, fmtY)})`
+            : null,
+      )
+      .filter(Boolean)
+      .join(" ");
+  };
+}
+
 /**
  * Greedy label placement, biggest bubbles first so important points win. Reads
  * the axis tick numbers off `nodes` (what has been drawn so far) as soft obstacles.
@@ -1607,24 +1640,7 @@ function pointLabelNodes(
   const out: TextNode[] = [];
   if (decor.segmentLabels === false) return out;
   const order = pts.map((_, i) => i).sort((a, b) => bubbles.radius(pts[b]) - bubbles.radius(pts[a]));
-  // Point label content: category (default), optionally with "(x, y)".
-  const pointLabel = (p: ScatterPoint) => {
-    // A list: a config that wrote a bare `"value"` would otherwise throw. `segmentLabel` coerces the same key, but
-    // scatter builds its own label.
-    const raw = decor.labelContent ?? ["category"];
-    const parts = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
-    const fmt = resolveFormat([p.x, p.y], cfg.numberFormat);
-    return parts
-      .map((part) =>
-        part === "category"
-          ? p.label
-          : part === "value"
-            ? `(${formatNumber(p.x, fmt)}${decimalMarkOf(fmt.locale) === "," ? "; " : ", "}${formatNumber(p.y, fmt)})`
-            : null,
-      )
-      .filter(Boolean)
-      .join(" ");
-  };
+  const pointLabel = pointLabeller(cfg, decor, pts);
   // Anchored to the mark as drawn (px/py): spread relief separates co-located points, so the spot a spread point
   // vacated is typically taken by a neighbour. A label with a line break is as wide as its widest line and as tall as
   // all of them, so the placer finds it a spot that holds the whole of it.

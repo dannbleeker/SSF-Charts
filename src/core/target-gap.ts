@@ -4,7 +4,13 @@ import { formatNumber, resolveFormat } from "./format";
 import { MIN_LABEL_FS, cutOf } from "./layout/frame";
 import { textWidth, type RectNode, type SceneNode, type TextNode } from "./scene";
 import { BoxHash, gridCellRobust } from "./grid";
-import type { ChartConfig, ChartStyle, LayoutAnchors } from "./types";
+import type { ChartConfig, ChartStyle, LayoutAnchors, NumberFormat } from "./types";
+
+/** A gap in the format of the bars' own numbers, `bars`. One too small for it is written in its own: a gap that is there is not "0". */
+function gapAmount(gap: number, bars: NumberFormat, own: ChartConfig["numberFormat"]): string {
+  const none = typeof bars.decimals === "number" && Number(gap.toFixed(bars.decimals)) === 0;
+  return formatNumber(gap, { ...(none ? resolveFormat([gap], own) : bars), forceSign: true });
+}
 
 /**
  * Budget-vs-actual bridge: on a waterfall, a hatched gap segment shows the
@@ -17,6 +23,7 @@ export function targetGapNodes(
   c: number,
   t: number,
   valueToPos: (v: number) => number,
+  bars: NumberFormat,
 ): SceneNode[] {
   const H = !!cfg.horizontal;
   const mid = a.categoryX[c];
@@ -37,7 +44,7 @@ export function targetGapNodes(
   const labelBox = H
     ? { x: lo - 4, y: mid - thick / 2 - fs * 1.5, w: span + 8, h: fs * 1.4 }
     : { x: mid - thick / 2 - 4, y: lo - fs * 1.5, w: thick + 8, h: fs * 1.4 };
-  const amount = formatNumber(gap, { ...resolveFormat([t, actual], cfg.numberFormat), forceSign: true });
+  const amount = gapAmount(gap, bars, cfg.numberFormat);
   const drawn = gapLabel(
     amount,
     fs * 0.95,

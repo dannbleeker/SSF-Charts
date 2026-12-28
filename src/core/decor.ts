@@ -41,7 +41,7 @@ function finerFormat(around: number[], value: number, fmt: ChartConfig["numberFo
   const written = (n: number) => (/e/.test(String(n)) ? Infinity : (String(n).split(".")[1]?.length ?? 0));
   // One smaller than three decimals show needs those that show it: 0.0004 is not "0".
   const shown = Math.max(written(+value.toFixed(3)), Math.min(dec(own), written(value)));
-  return { ...context, decimals: Math.max(dec(context), shown) };
+  return { ...context, ownUnderTen: false, decimals: Math.max(dec(context), shown) };
 }
 
 /**

@@ -155,8 +155,8 @@ function ownScaleSentence(n: number): string {
   return n
     ? tn(
         n,
-        "1 chart keeps its own scale: a combo, Pareto, bump, radar, violin or candlestick chart, or a table of sparklines, takes no part in Same scale.",
-        "{n} charts keep their own scale: combo, Pareto, bump, radar, violin and candlestick charts, and tables of sparklines, take no part in Same scale.",
+        "1 chart keeps its own scale: a Pareto, bump, radar, violin or candlestick chart, a combo whose lines have their own axis, or a table of sparklines, takes no part in Same scale.",
+        "{n} charts keep their own scale: Pareto, bump, radar, violin and candlestick charts, combos whose lines have their own axis, and tables of sparklines, take no part in Same scale.",
         { n },
       )
     : "";

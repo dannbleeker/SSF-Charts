@@ -141,6 +141,10 @@ const DRESSED_NUMBER = new RegExp(
   "u",
 );
 
+/** "12.-" and "50,–" are prices with no cents: the dash after a decimal mark stands for the decimals and is no minus. */
+const PRICE_DASH = new RegExp(String.raw`(\d[.,])[${MINUS_SIGNS}\u{2014}-]`, "u");
+const withoutPriceDash = (text: string): string => text.replace(PRICE_DASH, (_, digit: string) => `${digit}0`);
+
 interface ReadNumber {
   /** -1 for a minus sign or an accounting parenthesis, else 1. */
   sign: 1 | -1;
@@ -155,7 +159,7 @@ export function readNumberText(text: string): ReadNumber | null {
   // No number, date or percent is this long (`MAX_DATA_CELL_CHARS`): not walked, so one cell of 32,767 characters costs nothing.
   const raw = String(text ?? "").trim();
   if (raw.length > MAX_DATA_CELL_CHARS) return null;
-  const m = DRESSED_NUMBER.exec(latinNumerals(raw).trim());
+  const m = DRESSED_NUMBER.exec(withoutPriceDash(latinNumerals(raw).trim()));
   if (!m) return null;
   const [, pre, spaced, post] = m;
   const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;

@@ -155,7 +155,7 @@ interface ColumnShape {
   fmt: NumberFormat;
 }
 
-function columnShape(cfg: ChartConfig): ColumnShape {
+function columnShape(cfg: ChartConfig, decor: Decorations): ColumnShape {
   const { data, kind } = cfg;
   const stacked = kind !== "clustered";
   const pct = kind === "stacked100";
@@ -192,8 +192,12 @@ function columnShape(cfg: ChartConfig): ColumnShape {
       // fill down to -100% instead of dividing by 0.
       return posTotals[c] > 0 ? posTotals[c] : -negTotals[c];
     }),
+    // The numbers printed: a cluster's sum is none of them, unless its total is asked for.
     fmt: valueLabelFormat(
-      [...data.series.flatMap((s) => s.values.filter((v): v is number => v != null)), ...signedTotals],
+      [
+        ...data.series.flatMap((s) => s.values.filter((v): v is number => v != null)),
+        ...(stacked || decor.totals ? signedTotals : []),
+      ],
       cfg.numberFormat,
       drawsLogAxis(cfg),
     ),
@@ -668,7 +672,7 @@ function totalsPastLabels(
  */
 export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
-  const shape = columnShape(cfg);
+  const shape = columnShape(cfg, decor);
   const { n, stacked, pct, H, signedTotals, fmt } = shape;
   const fs = style.fontSize;
   const scaleOf = columnScaleOf(cfg, shape);

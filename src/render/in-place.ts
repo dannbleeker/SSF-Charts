@@ -7,6 +7,7 @@ import type { ChartConfig } from "../core/types";
 import {
   checkShapesAgainstScene,
   fullWritePlan,
+  groupScaleOfScene,
   liveScaleOfScene,
   planSceneUpdate,
   sceneFingerprint,
@@ -19,7 +20,13 @@ import { isConfirmedMember, isLive, loadedValue, tagValue } from "./office-proxy
 import { errorText } from "./office-error-text";
 import type { EditTarget, InsertOptions } from "./render-types";
 import { buildStoredScene } from "./scene-limit";
-import { groupScaleIfMembersSilent, hostEvidence, type SeenOnTheSlide, type WriteStarted } from "./shape-evidence";
+import {
+  groupScaleIfMembersSilent,
+  hostEvidence,
+  liveBox,
+  type SeenOnTheSlide,
+  type WriteStarted,
+} from "./shape-evidence";
 import { boundedSync } from "./host-deadline";
 import { syncsOf } from "./host-run";
 import { groupMembersInOrder } from "./group-members";
@@ -287,6 +294,43 @@ function checkStoredScene(
     });
   if (sceneFingerprint(prev) !== sceneTag) return no("the stored config no longer renders to the scene that was drawn");
   return { prev, scene: sceneTag };
+}
+
+/**
+ * THE RESIZE OF A CHART WHOSE SCENE IS NOT VOUCHED FOR: made by the skill (no fingerprint), drawn by an earlier build, or with a
+ * part deleted by hand. It is redrawn, and the redraw has to keep the person's size (`keepResizedSize`). Shapes are paired by name,
+ * as their number may differ, and the bars' own factor is not enough: an engine that draws the bars on another axis makes them all
+ * taller by one factor too. A person's resize stretches the group's box by the same factor, so both have to say it.
+ */
+function measureUnvouched(
+  config: string,
+  group: PowerPoint.Shape,
+  shapes: PowerPoint.Shape[],
+  seen: SeenOnTheSlide,
+): void {
+  let prev: Scene;
+  try {
+    prev = buildStoredScene(JSON.parse(config) as ChartConfig);
+  } catch {
+    return;
+  }
+  const named = new Map<string, PowerPoint.Shape | null>();
+  for (const s of shapes) {
+    const name = loadedValue(() => s.name);
+    // Two shapes of one name are neither.
+    if (name) named.set(name, named.has(name) ? null : s);
+  }
+  const live = prev.nodes.map((n) => {
+    const s = n.name ? named.get(n.name) : undefined;
+    return s ? { name: n.name, width: loadedValue(() => s.width), height: loadedValue(() => s.height) } : {};
+  });
+  const members = liveScaleOfScene(prev, live);
+  const box = groupScaleOfScene(prev, liveBox(group));
+  if (!members || !box) return;
+  const agree = (a: number, b: number) => Math.abs(a - b) <= 0.1 * Math.max(a, b);
+  if (!agree(members.x, box.x) || !agree(members.y, box.y)) return;
+  seen.prev = prev;
+  seen.scale = members;
 }
 
 /** What the planning step decided: the shapes in node order, which of them to write, whether that heals a half write, and what was read. */
@@ -562,7 +606,10 @@ export async function tryInPlaceUpdate(
   if (!found) return false;
   const { anchor, parts } = found;
   const stored = checkStoredScene(tags.config, tags.scene, parts, no);
-  if (!stored) return false;
+  if (!stored) {
+    if (anchor) measureUnvouched(tags.config, old, [anchor, ...parts], seen);
+    return false;
+  }
   const planned = planInPlaceWrite(it, old, anchor, parts, stored.prev, seen, no);
   if (!planned) return false;
   return await writeInPlaceAndReport(

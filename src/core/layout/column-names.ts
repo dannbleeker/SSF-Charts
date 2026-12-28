@@ -3,7 +3,7 @@
  * rules for which series get a name. Split out of `column.ts`.
  */
 import type { ChartConfig, ChartStyle, Series } from "../types";
-import { extraLinesHeight, lineCount, maxLineCount, textWidth, type SceneNode } from "../scene";
+import { extraLinesHeight, lineCount, maxLineCount, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { seriesColor } from "../style";
 import { MIN_LABEL_FS, printedSeriesName, titleHeight, type Frame } from "./frame";
@@ -45,6 +45,16 @@ export interface GutterName {
   nodeName?: string;
 }
 
+/** `name` on two lines, broken at the space nearest its middle, or as it is where it has none or a line break already. */
+function onTwoLines(name: string): string {
+  if (lineCount(name) > 1) return name;
+  const mid = name.length / 2;
+  const before = name.lastIndexOf(" ", mid);
+  const after = name.indexOf(" ", mid);
+  const at = after < 0 || (before > 0 && mid - before <= after - mid) ? before : after;
+  return at > 0 ? `${name.slice(0, at)}\n${name.slice(at + 1)}` : name;
+}
+
 /**
  * Right-hand series labels at the last column's segment midpoints, greedily pushed apart so they never overlap.
  */
@@ -60,10 +70,6 @@ export function seriesLabelNodes(
    */
   extra: GutterName[] = [],
 ): SceneNode[] {
-  const fs = style.fontSize;
-  const lineH = fs * 1.35;
-  /** Font the labels are actually drawn at — reduced only if they must be spread. */
-  let labelFs = fs;
   /**
    * Named BEFORE SORTING: a config's own series are emitted as `series-label-<n>` where n is their position DOWN THE
    * GUTTER, not their datasheet index, and the extras carry their own names, so interleaving them cannot renumber
@@ -81,6 +87,35 @@ export function seriesLabelNodes(
   const entries = [...own, ...extra]
     .filter((e): e is GutterName & { y: number } => e.y != null)
     .sort((a, b) => a.y - b.y);
+  const oneLine = placeNames(cfg, style, frame, entries);
+  // A name too wide for the gutter is drawn on two lines where that keeps the names larger than one line would.
+  const room = gutterRoom(cfg, frame);
+  if (!entries.some((e) => textWidth(e.name, style.fontSize) > room)) return oneLine;
+  const twoLines = placeNames(
+    cfg,
+    style,
+    frame,
+    entries.map((e) => (textWidth(e.name, style.fontSize) > room ? { ...e, name: onTwoLines(e.name) } : e)),
+  );
+  return (twoLines[0]?.fontSize ?? 0) > (oneLine[0]?.fontSize ?? 0) ? twoLines : oneLine;
+}
+
+/** The width a name in the gutter has. */
+const gutterRoom = (cfg: ChartConfig, frame: { x: number; w: number }) =>
+  Math.max(1, cfg.width - (frame.x + frame.w + 4));
+
+/** The names of the gutter, top first, spread so none stands on another and drawn at the one size that fits them all. */
+function placeNames(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  frame: { x: number; y: number; w: number; h: number },
+  names: readonly (GutterName & { y: number })[],
+): TextNode[] {
+  const entries = names.map((e) => ({ ...e }));
+  const fs = style.fontSize;
+  const lineH = fs * 1.35;
+  /** Font the labels are actually drawn at — reduced only if they must be spread. */
+  let labelFs = fs;
   /**
    * How tall each name's block is, and so how far apart two neighbours' centres must be: `lineH` for a one-line name,
    * plus the pitch of every further line for a name with a line break (Alt+Enter in a series-name cell). Priced at
@@ -132,7 +167,7 @@ export function seriesLabelNodes(
   // The gutter is reserved from the series names but the reservation is capped, so on a narrow chart the names would
   // run off the right edge. Shrunk together and then clipped (labels that differ in size read as a hierarchy that is
   // not there), as a minimum with the crowding font so neither fix undoes the other.
-  const room = Math.max(1, cfg.width - x);
+  const room = gutterRoom(cfg, frame);
   let nameFs = labelFs;
   while (nameFs > MIN_LABEL_FS && entries.some((e) => textWidth(e.name, nameFs) > room))
     nameFs = Math.max(MIN_LABEL_FS, nameFs - 0.5);

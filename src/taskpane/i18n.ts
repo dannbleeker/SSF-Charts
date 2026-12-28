@@ -651,10 +651,10 @@ export const EN = {
     "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
   "Skipped 1 chart it could not read — {which}.": "Skipped 1 chart it could not read — {which}.",
   "Skipped {n} charts it could not read — {which}.": "Skipped {n} charts it could not read — {which}.",
-  "1 chart keeps its own scale: a combo, Pareto, bump, radar, violin or candlestick chart, or a table of sparklines, takes no part in Same scale.":
-    "1 chart keeps its own scale: a combo, Pareto, bump, radar, violin or candlestick chart, or a table of sparklines, takes no part in Same scale.",
-  "{n} charts keep their own scale: combo, Pareto, bump, radar, violin and candlestick charts, and tables of sparklines, take no part in Same scale.":
-    "{n} charts keep their own scale: combo, Pareto, bump, radar, violin and candlestick charts, and tables of sparklines, take no part in Same scale.",
+  "1 chart keeps its own scale: a Pareto, bump, radar, violin or candlestick chart, a combo whose lines have their own axis, or a table of sparklines, takes no part in Same scale.":
+    "1 chart keeps its own scale: a Pareto, bump, radar, violin or candlestick chart, a combo whose lines have their own axis, or a table of sparklines, takes no part in Same scale.",
+  "{n} charts keep their own scale: Pareto, bump, radar, violin and candlestick charts, combos whose lines have their own axis, and tables of sparklines, take no part in Same scale.":
+    "{n} charts keep their own scale: Pareto, bump, radar, violin and candlestick charts, combos whose lines have their own axis, and tables of sparklines, take no part in Same scale.",
   "Skipped 1 chart it could not draw — {which}.": "Skipped 1 chart it could not draw — {which}.",
   "Skipped {n} charts it could not draw — {which}.": "Skipped {n} charts it could not draw — {which}.",
   "an unreadable chart": "an unreadable chart",

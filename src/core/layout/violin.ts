@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { type SceneNode } from "../scene";
-import { resolveFormat, tickStepFloor } from "../format";
+import { tickStepFloor } from "../format";
 import { maxOf, minOf } from "../agg";
 import { seriesColor } from "../style";
 import { lerpColor } from "../color";
@@ -198,8 +198,6 @@ export function layoutViolin(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     return s;
   };
   const allSamples = data.categories.flatMap((_, c) => samplesOf(c));
-  const fmt = resolveFormat(allSamples, cfg.numberFormat);
-  void fmt;
 
   const dataMin = minOf(allSamples.length ? allSamples : [0]);
   const dataMax = maxOf(allSamples.length ? allSamples : [1]);
