@@ -161,7 +161,7 @@ describe("boxplot", () => {
       data: { categories: ["A"], series: [4, 5, 6, 7, 25].map((v) => ({ name: "", values: [v] })) },
     });
     expect(buildChart(raw).nodes.some((n) => n.name?.startsWith("outlier-"))).toBe(false);
-    expect(valueExtent(raw)).toEqual({ min: 0, max: 25 });
+    expect(valueExtent(raw)).toEqual({ min: 0, max: 25, low: 4 });
   });
 });
 

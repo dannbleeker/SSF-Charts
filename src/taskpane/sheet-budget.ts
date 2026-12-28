@@ -189,11 +189,11 @@ export function chartClipNotes(data: ChartData): SheetNote[] {
   if (long)
     notes.push([
       more.length
-        ? "{name} had {n} values for {categories}, and {more} more series had too many as well: those past the last category belong to none and were left out."
-        : "{name} had {n} values for {categories}: those past the last category belong to none and were left out.",
+        ? "{name} had {values} for {categories}, and {more} more series had too many as well: those past the last category belong to none and were left out."
+        : "{name} had {values} for {categories}: those past the last category belong to none and were left out.",
       {
         name: `"${clipDeckText(long.name, 40)}"`,
-        n: long.given,
+        values: tn(long.given, "1 value", "{n} values", { n: long.given }),
         categories: countedCategories(e.was.categories),
         ...(more.length ? { more: more.length } : {}),
       },
