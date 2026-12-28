@@ -217,8 +217,8 @@ describe("skill/scripts/pptx-paint.mjs: the same XML filter, in the file that sh
 describe("sheet-formula-shift.ts: a cell reference not glued to a letter, digit, $ or point", () => {
   const REF = "(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])";
   // What the old code did with a match: the whole thing, or nothing when the character before blocked it.
-  const OLD_ONE = new RegExp(`(?<![A-Za-z0-9$.])${REF}(?:\\:${REF})?(?!\\()`, "g");
-  const NEW_ONE = new RegExp(`(^|[^A-Za-z0-9$.])${REF}(?:\\:${REF})?(?!\\()`, "g");
+  const OLD_ONE = new RegExp(`(?<![A-Za-z0-9$.])${REF}(?:\\s*:\\s*${REF})?(?!\\()`, "g");
+  const NEW_ONE = new RegExp(`(^|[^A-Za-z0-9$.])${REF}(?:\\s*:\\s*${REF})?(?!\\()`, "g");
   const OLD_PLAIN = new RegExp(`(?<![A-Za-z0-9$.])${REF}`, "g");
   const NEW_PLAIN = new RegExp(`(^|[^A-Za-z0-9$.])${REF}`, "g");
   /** Every match as [start of the reference, the reference's text, its groups]. */
@@ -230,7 +230,7 @@ describe("sheet-formula-shift.ts: a cell reference not glued to a letter, digit,
     const src = read("src/taskpane/sheet-formula-shift.ts");
     expect(src).toContain('const BEFORE_REF = "(^|[^A-Za-z0-9$.])";');
     expect(src).toContain("`${BEFORE_REF}(\\\\$?)([A-Za-z]{1,3})(\\\\$?)([0-9]{1,4})(?![0-9])`");
-    expect(src).toContain("`${BEFORE_REF}${ref}(?:\\\\:${ref})?(?!\\\\()`");
+    expect(src).toContain("`${BEFORE_REF}${ref}(?:\\\\s*:\\\\s*${ref})?(?!\\\\()`");
   });
   it("finds the same references, at the same places, with the same parts, in every formula text", () => {
     const alpha = ["A", "b", "AB", "ABCD", "$", ".", "1", "9", "12345", "(", ")", ":", "+", " ", "x", "é", "\n"];

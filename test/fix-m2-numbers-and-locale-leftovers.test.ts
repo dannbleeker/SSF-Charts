@@ -276,11 +276,21 @@ describe("M2a: numberFormat.grouping switches the thousands separator off", () =
     for (const { kind } of CHART_KINDS) {
       const base = sampleConfig(kind);
       const plain = JSON.stringify(buildChart(base));
-      for (const grouping of [true, "false", 0, null, "no"]) {
+      for (const grouping of [true, "true", 0, null, "nonsense"]) {
         const cfg = { ...base, numberFormat: { ...base.numberFormat, grouping } } as unknown as ChartConfig;
         expect(JSON.stringify(buildChart(cfg)), `${kind} grouping ${JSON.stringify(grouping)}`).toBe(plain);
       }
     }
+  });
+
+  it("false written as text is false", () => {
+    const base = sampleConfig("cascade");
+    const drawn = (grouping: unknown) =>
+      JSON.stringify(
+        buildChart({ ...base, numberFormat: { ...base.numberFormat, grouping } } as unknown as ChartConfig),
+      );
+    expect(drawn("false")).toBe(drawn(false));
+    expect(drawn(false)).not.toBe(drawn(true));
   });
 
   it("switching it off changes nothing on a chart that has nothing to group", () => {
