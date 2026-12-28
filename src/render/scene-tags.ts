@@ -22,6 +22,12 @@ export const isBegun = (tag: string | undefined): boolean => !!tag?.endsWith(BEG
 /** The fingerprint of the scene the chart was drawn from, begun or not. */
 export const fingerprintIn = (tag: string): string => (isBegun(tag) ? tag.slice(0, -BEGUN.length) : tag);
 
+/** The same of a tag as it was read off a shape. Every reader that compares it with a scene's takes it from here, or a begun chart has none. */
+export const storedFingerprint = (tag: PowerPoint.Tag | undefined): string | undefined => {
+  const text = tag && tagValue(tag);
+  return text && fingerprintIn(text);
+};
+
 /** The longest a scene fingerprint can be (32 bits in base 36 is 7, and `BEGUN`); anything longer is not one. */
 const MAX_SCENE_TAG_CHARS = 16;
 

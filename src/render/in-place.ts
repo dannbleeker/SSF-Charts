@@ -374,7 +374,10 @@ function measureWhole(tags: { config: string; scene?: string }, old: PowerPoint.
   if (shapeIsPicture(old) !== true) {
     // The anchor of an ungrouped chart is one of its shapes, and its box says nothing of the chart's.
     if (!isGroupShape(old)) return;
-    const scale = sceneFingerprint(prev) === tags.scene && groupScaleIfMembersSilent(prev, old, []);
+    const scale =
+      tags.scene !== undefined &&
+      sceneFingerprint(prev) === fingerprintIn(tags.scene) &&
+      groupScaleIfMembersSilent(prev, old, []);
     if (scale) Object.assign(seen, { prev, scale });
     return;
   }

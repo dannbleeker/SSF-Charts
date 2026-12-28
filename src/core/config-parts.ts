@@ -2,6 +2,7 @@ import { maxOf } from "./agg";
 import { finiteNumber } from "./authored-number";
 import { labelText } from "./authored-text";
 import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimate";
+import { readOwnOptions, readPartOptions, readSeriesOptions } from "./option-words";
 import type { ChartConfig, ChartData } from "./types";
 
 /**
@@ -142,10 +143,21 @@ function fewDecorations(decor: object): object {
   return Object.entries(decor).some(([k, v]) => out[k] !== v) ? out : decor;
 }
 
+/** `data` with the word options of the series that are drawn read; the SAME object when all are fine. */
+function dataOptions(given: Record<string, unknown>): Record<string, unknown> {
+  const data = readPartOptions("data", given);
+  if (!Array.isArray(data.series)) return data;
+  const all: unknown[] = data.series;
+  const drawn = all.slice(0, MAX_SERIES);
+  const read = drawn.map((s) => (isRecord(s) ? readSeriesOptions(s) : s));
+  return read.every((s, i) => s === drawn[i]) ? data : { ...data, series: read.concat(all.slice(MAX_SERIES)) };
+}
+
 /**
  * The config with every object-valued part that is not a plain object taken out, and with no more fields and list entries than are
  * read: the ONE place where that is judged, for the engine, the pane and the scripts. `"numberFormat": "0.0%"` is an easy slip by
- * hand, and text spread as an object is one entry a character. The SAME object comes back when every part is fine.
+ * hand, and text spread as an object is one entry a character. The options that are a word or a switch are read here too
+ * (`option-words.ts`). The SAME object comes back when every part is fine.
  */
 export function plainParts(cfg: ChartConfig): ChartConfig {
   if (!cfg || typeof cfg !== "object") return cfg;
@@ -156,12 +168,15 @@ export function plainParts(cfg: ChartConfig): ChartConfig {
     const plain = isRecord(v);
     let kept: object | undefined = plain ? fewFields(v, k === "labelOffsets" ? MAX_OFFSETS : undefined) : undefined;
     if (kept && k === "decorations") kept = fewDecorations(kept);
+    if (kept) kept = readPartOptions(k, kept as Record<string, unknown>);
     if (kept === v) continue;
     out ??= { ...cfg } as unknown as Record<string, unknown>;
     if (plain) out[k] = kept;
     else delete out[k];
   }
-  return (out as unknown as ChartConfig | undefined) ?? cfg;
+  const own = (out ?? cfg) as unknown as Record<string, unknown>;
+  const data = isRecord(own.data) ? dataOptions(own.data) : own.data;
+  return readOwnOptions(data === own.data ? own : { ...own, data }) as unknown as ChartConfig;
 }
 
 /**
@@ -201,9 +216,9 @@ export function partsCut(cfg: ChartConfig): { part: string; given: number; drawn
 export function valuesPastCategories(data: ChartData | undefined): { name: string; given: number }[] {
   if (!Array.isArray(data?.series) || !Array.isArray(data.categories)) return [];
   const n = data.categories.length;
-  return data.series.flatMap((s) => {
+  return data.series.flatMap((s, i) => {
     const values: unknown = s?.values;
     if (!Array.isArray(values) || values.length <= n || !values.slice(n).some((v) => v != null && v !== "")) return [];
-    return [{ name: labelText(s.name), given: values.length }];
+    return [{ name: labelText(s.name).trim() || `Series ${i + 1}`, given: values.length }];
   });
 }

@@ -52,7 +52,7 @@ import {
   standingError,
 } from "./status";
 import { syncHostOnlyButtons } from "./host-buttons";
-import { wireStyleButtons } from "./style-ui";
+import { saveStyleToDeck, takeStyleFromDeck, wireStyleButtons } from "./style-ui";
 import { guardHeldKeys } from "./held-key";
 import { wireTemplates } from "./template-ui";
 import { takeUpdateLandedClean, updateChartOnSlide, updateLeftShapes } from "./update-chart";
@@ -254,6 +254,9 @@ async function wireInsert() {
     const explodeBtn = $("explode") as HTMLButtonElement;
     explodeBtn.disabled = false;
     explodeBtn.addEventListener("click", guard(doExplode, paneAtPress));
+    // They talk to PowerPoint, which can take its time: guarded, so the pane says that it works and no late answer covers another action's note.
+    $("style-to-deck").addEventListener("click", guard(saveStyleToDeck));
+    $("style-from-deck").addEventListener("click", guard(takeStyleFromDeck));
     watchSelection();
     const sameScaleBtn = $("same-scale") as HTMLButtonElement;
     sameScaleBtn.disabled = false;

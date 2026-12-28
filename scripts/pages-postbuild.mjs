@@ -10,7 +10,7 @@
  */
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
-import { readArgs } from "./cli-args.mjs";
+import { readArgs, readInput } from "./cli-args.mjs";
 
 // Read first: `--help` or a typo must exit before dist/ is touched.
 readArgs(process.argv.slice(2), {
@@ -21,8 +21,9 @@ readArgs(process.argv.slice(2), {
 const dist = "dist";
 
 // Ribbon icons referenced by the manifests (not bundled by Vite).
+const inAssets = readInput("assets", (dir) => readdirSync(dir));
 mkdirSync(`${dist}/assets`, { recursive: true });
-const icons = readdirSync("assets").filter((f) => /^icon-\d+\.png$/.test(f));
+const icons = inAssets.filter((f) => /^icon-\d+\.png$/.test(f));
 for (const f of icons) copyFileSync(`assets/${f}`, `${dist}/assets/${f}`);
 
 /**

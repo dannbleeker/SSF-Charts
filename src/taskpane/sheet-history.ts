@@ -98,12 +98,17 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
   state.seriesColors = seriesColors;
   state.seriesMeta = seriesMeta;
   sheetApi.setSheet(state.sheet, true);
-  // The swatches show the colours just put back, and the series.
-  syncSeriesSwatches();
   // The panel's boxes (an arrow's from/to, the exploded-slice list, per-series pickers) were built for the old index fields and the
   // old count, so they are rebuilt when either changed; a plain row edit leaves the colour pickers (and whoever has focus) alone.
-  if (JSON.stringify(indexFieldsOf(state)) !== before || dataShape(cells) !== shapeBefore) renderOptions();
-  renderPreview();
+  afterSheetChange(JSON.stringify(indexFieldsOf(state)) !== before || dataShape(cells) !== shapeBefore, renderPreview);
+}
+
+/** What follows a change to the sheet, typed or undone: the swatches show its series, the panel its indices, and the controls its data decides on. */
+function afterSheetChange(rebuild: boolean, draw: () => void): void {
+  syncSeriesSwatches();
+  if (rebuild) renderOptions();
+  draw();
+  syncDataGatedControls();
 }
 
 /** Input types with no text of their own to undo — Ctrl+Z over them means the pane's undo. */
@@ -172,13 +177,11 @@ export function wireDatasheet(): void {
       snapshot(typed && `${typed.row},${typed.col}`);
       // After the structure handler below, which the grid calls first: the pickers
       // are positional, and the series colours they show have just been moved.
-      syncSeriesSwatches();
       // A row or column edit moved an index field (CAGR arrow, explode list); the panel's
       // boxes still show where it was, and an edit to one end would write the other back.
-      if (fieldsMoved) renderOptions();
+      const rebuild = fieldsMoved;
       fieldsMoved = false;
-      renderPreviewForEdit();
-      syncDataGatedControls();
+      afterSheetChange(rebuild, renderPreviewForEdit);
     },
     // seriesColors / seriesMeta are POSITIONAL, so a row or column the grid splices in or out has to move them too, or every series
     // below the edit inherits its neighbour's colour and combo type.

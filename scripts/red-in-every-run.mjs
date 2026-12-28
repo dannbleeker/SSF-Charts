@@ -113,9 +113,10 @@ function main(argv) {
   const reports = [];
   for (const path of files) {
     try {
-      reports.push(JSON.parse(readFileSync(path, "utf8")));
+      const report = JSON.parse(readFileSync(path, "utf8"));
+      if (Array.isArray(report?.testResults)) reports.push(report);
     } catch {
-      // A missing or truncated report is not this script's failure to report:
+      // A missing or truncated report, or a file that is none, is not this script's failure to report:
       // the run that should have written it already failed loudly.
     }
   }

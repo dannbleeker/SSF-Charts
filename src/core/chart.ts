@@ -192,11 +192,6 @@ export { MAX_CATEGORIES, MAX_SERIES };
  */
 const textField = (v: unknown): unknown => (isNoText(v) ? undefined : v == null ? v : labelText(v));
 
-const SCENARIOS: ReadonlySet<unknown> = new Set<Series["scenario"]>(["AC", "PY", "PL", "BU", "FC"]);
-
-/** The hatches a series can have; the name is written into every mark of the series. */
-const PATTERNS: ReadonlySet<unknown> = new Set<Series["pattern"]>(["diagonal", "crosshatch", "dots", "horizontal"]);
-
 const NO_DATA = "chart config has no `data` object (needs at least `{ categories: [], series: [] }`)";
 
 /** Coerce a data block to trustworthy arrays: every series padded to the category count, non-finite cells nulled, per-category arrays aligned. */
@@ -228,8 +223,6 @@ function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartD
       const named = { ...fewFields(s), name: labelText(s.name) };
       // A colour is a string a renderer can read, or it is no colour; dropped, the kind draws its palette colour.
       if (named.color != null && !isReadableColor(named.color)) delete named.color;
-      if (named.pattern != null && !PATTERNS.has(named.pattern)) delete named.pattern;
-      if (named.scenario != null && !SCENARIOS.has(named.scenario)) delete named.scenario;
       if (Array.isArray(named.colors)) {
         const pick = (c: number) => (isReadableColor(named.colors![c]) ? named.colors![c] : null);
         return { ...named, values, colors: Array.from({ length: n }, (_, c) => pick(c)) };
@@ -479,7 +472,8 @@ function singleValues<T extends object>(all: T, mayBeObjects: object = {}): T {
  * prints whole numbers (`safeDecimals` answers 0), and a repair is not the place to change that.
  */
 function authoredDecimalsCount(v: unknown): unknown {
-  return finiteNumber(v) ?? v;
+  const auto = typeof v === "string" && v.length < 20 && v.trim().toLowerCase() === "auto";
+  return auto ? "auto" : (finiteNumber(v) ?? v);
 }
 
 /**
@@ -510,9 +504,6 @@ function cleanFields<T>(obj: T, keys: readonly string[], repair: (v: unknown) =>
   }
   return (out as T | undefined) ?? obj;
 }
-
-/** `scatter.spread` is an axis, "x" or "y"; the layout calls `.toUpperCase()` on it. */
-const authoredAxis = (v: unknown): "x" | "y" | undefined => (v === "x" || v === "y" ? v : undefined);
 
 /**
  * Whether Same scale pinned this table of sparklines (`autoMax` marks it), which nobody chose. With one series there is
@@ -560,7 +551,7 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
   // (see `authoredNumber`), so a non-numeric string such as "auto" is dropped here and the default applies.
   const authored = cleanNumbers(cfg, ["gapWidth", "overlap"]);
   const otherBucket = cleanNumbers(cfg.otherBucket, ["max"]);
-  const scatter = cleanFields(cleanNumbers(cfg.scatter, ["spreadLimit", "trendDegree"]), ["spread"], authoredAxis);
+  const scatter = cleanNumbers(cfg.scatter, ["spreadLimit", "trendDegree"]);
   const butterfly = cleanNumbers(cfg.butterfly, ["split"]);
   const boxplot = cleanNumbers(cfg.boxplot, ["iqrMultiplier"]);
   const multiples = cleanNumbers(cfg.multiples, ["columns"]);

@@ -1,7 +1,8 @@
 /**
  * Where a chart's frame sits on the slide, and holding its anchor still while it is rewritten.
  */
-import { loadedValue, tagValue } from "./office-proxy-read";
+import { loadedValue } from "./office-proxy-read";
+import { storedFingerprint } from "./scene-tags";
 import type { Scene } from "../core/scene";
 import type { ChartConfig } from "../core/types";
 import { sceneFingerprint, sceneInkOffset } from "../core/scene-diff";
@@ -102,7 +103,7 @@ export function withTrueAnchor<I extends { target: EditTarget }>(
 ): I {
   const o = it.target.origin;
   const config = stored && configTagValue(stored);
-  const drawn = storedScene && tagValue(storedScene);
+  const drawn = storedFingerprint(storedScene);
   if (!o || !config || !drawn || !isGroupShape(old)) return it;
   if (Math.abs(o.anchorLeft - o.left) >= ANCHOR_HAIR || Math.abs(o.anchorTop - o.top) >= ANCHOR_HAIR) return it;
   let scene: Scene;

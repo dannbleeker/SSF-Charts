@@ -19,11 +19,18 @@ const BLOCKS =
   "p, div, li, ul, ol, dl, dt, dd, blockquote, pre, h1, h2, h3, h4, h5, h6, section, article, figure, table, tr, td, th";
 /** Marks where a block starts or ends in the cell's text: the null character, which an HTML parser never lets into a text. */
 const EDGE = "\0";
+/** Marks a line break that is seen (a `<br>`, a line of a `<pre>`): the source's own line breaks are only spaces. A control character, which no text is written with. */
+const BREAK = "\u0001";
 
-/** The cell's own words: line breaks kept, a line break between blocks (as for a `<br>`), runs of other whitespace made one space, and no script or style text, which nobody saw. */
+/** The cell's own words: line breaks that are seen kept, a line break between blocks (as for a `<br>`), runs of other whitespace made one space, and no script or style text, which nobody saw. */
 function cellText(cell: Element): string {
   for (const unseen of Array.from(cell.querySelectorAll("script, style, template"))) unseen.remove();
-  for (const br of Array.from(cell.querySelectorAll("br"))) br.replaceWith("\n");
+  for (const br of Array.from(cell.querySelectorAll("br"))) br.replaceWith(BREAK);
+  for (const pre of Array.from(cell.querySelectorAll("pre"))) {
+    if (pre.parentElement?.closest("pre")) continue;
+    const walk = pre.ownerDocument.createTreeWalker(pre, 4);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) n.nodeValue = (n.nodeValue ?? "").split("\n").join(BREAK);
+  }
   for (const block of Array.from(cell.querySelectorAll(BLOCKS))) {
     block.prepend(EDGE);
     block.append(EDGE);
@@ -32,8 +39,10 @@ function cellText(cell: Element): string {
     .split(EDGE)
     .map((part) =>
       part
-        .replace(/[^\S\n]+/g, " ")
-        .replace(/ ?\n ?/g, "\n")
+        .replace(/\s+/g, " ")
+        .split(BREAK)
+        .map((line) => line.trim())
+        .join("\n")
         .trim(),
     )
     .filter(Boolean)

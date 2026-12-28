@@ -1,5 +1,6 @@
 import { isPareto } from "../core/authored-indices";
 import { valueExtent } from "../core/chart";
+import { plainParts } from "../core/config-parts";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
 import { niceEnds } from "../core/format";
@@ -93,7 +94,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
   for (const c of charts) {
     let cfg: ChartConfig | undefined;
     try {
-      cfg = JSON.parse(c.configJson) as ChartConfig;
+      cfg = plainParts(JSON.parse(c.configJson) as ChartConfig);
       // A chart that could never be built is left out before anything walks it, so `rescaleCharts` does not build
       // every other scene twice.
       if (!isBuildable(cfg)) {

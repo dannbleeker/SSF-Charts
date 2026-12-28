@@ -12,6 +12,7 @@ import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { sheetData } from "./sheet-data-memo";
 import { state, styleSources, valueLinesOf, type AppState } from "./pane-state";
 import { renderPreview, syncSeriesSwatches } from "./preview";
+import { listedNudges, placeListedNudges } from "./index-shift";
 import { layOutValueLines, valueListHint, valueSeparator } from "./value-lines";
 
 /**
@@ -443,12 +444,14 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
     .join(valueSeparator(state.locale));
   const valueLineLayout = () =>
     layOutValueLines(existing, vlMean.checked, vlValues.value, loadedDiff?.fromValueLine, state.locale);
+  const nudged = listedNudges(state, "value-line-label-");
   const emitVl = () => {
-    const { lines, anchor } = valueLineLayout();
+    const { lines, anchor, places } = valueLineLayout();
     d.valueLines = lines.length ? lines : undefined;
     d.valueLine = undefined;
     // The arrow's anchor is an INDEX into the list just rebuilt.
     if (d.difference) d.difference = { ...d.difference, fromValueLine: anchor };
+    if (nudged.size) placeListedNudges(state, "value-line-label-", nudged, (place) => places[place] ?? -1);
     renderPreview();
   };
   vlMean.addEventListener("change", emitVl);
@@ -719,6 +722,11 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
       return;
     }
     styleSources.theme = loaded;
+    // The panel was built anew while PowerPoint answered (another chart, another type): "Theme" is offered there, and not picked for it.
+    if (!themeBtn.isConnected) {
+      renderOptions();
+      return;
+    }
     if (![...palSel.options].some((o) => o.value === "Theme")) {
       const opt = document.createElement("option");
       opt.value = "Theme";

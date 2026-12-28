@@ -209,3 +209,15 @@ describe("a layout table around the data table", () => {
 it("a private-use character of an icon font stays in its cell", () => {
   expect(tableTextFromHtml("<table><tr><td>a\uE000b</td><td>c</td></tr></table>")).toBe("a\uE000b\tc\r\n");
 });
+
+describe("a line break of the HTML's own source is a space, as a browser shows it", () => {
+  const cellOf = (inner: string) => tableTextFromHtml(`<table><tr><td>${inner}</td><td>x</td></tr></table>`);
+  it.each([
+    ["North\n            America", "North America\tx\r\n"],
+    ["<p><span>Revenue from new\r\n  customers</span></p>", "Revenue from new customers\tx\r\n"],
+    ["Line1<br>\r\n    Line2", '"Line1\nLine2"\tx\r\n'],
+    ["<pre>one\ntwo</pre>", '"one\ntwo"\tx\r\n'],
+  ])("%j", (inner, text) => {
+    expect(cellOf(inner)).toBe(text);
+  });
+});

@@ -34,7 +34,8 @@ import { appendTo, maxOf, minOf } from "../core/agg";
 import { trace } from "../core/trace";
 import { configTagValue } from "./chart-tags";
 import { frameOriginAt, type Frame } from "./frame-origin";
-import { isLive, loadedValue, tagValue } from "./office-proxy-read";
+import { isLive, loadedValue } from "./office-proxy-read";
+import { storedFingerprint } from "./scene-tags";
 import type { EditTarget } from "./render-types";
 import { anchorIsBoundHere } from "./anchor-binding";
 import { buildStoredScene } from "./scene-limit";
@@ -210,7 +211,7 @@ function strangersIn(
   const nonce = loadedValue(() => entry.wasDraw?.isNullObject) === false;
   const cfg = entry.wasConfig && configTagValue(entry.wasConfig);
   const [left, top] = [read(entry.old, "left"), read(entry.old, "top")];
-  const drawn = entry.wasScene && tagValue(entry.wasScene);
+  const drawn = storedFingerprint(entry.wasScene);
   if (!cfg || left === undefined || top === undefined || (!nonce && !drawn)) return nonce ? [...open] : [];
   const scene = buildStoredScene(JSON.parse(cfg) as ChartConfig);
   const n0 = scene.nodes[0];

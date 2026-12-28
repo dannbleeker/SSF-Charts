@@ -59,6 +59,27 @@ describe("number-format controls on a sunburst", () => {
     expect(note().hidden).toBe(true);
   });
 
+  it("are live again when the name that gave a parent is undone, and disabled again when it is redone", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const flat = JSON.parse(JSON.stringify(sampleConfig("sunburst")));
+    flat.data.categories = flat.data.categories.map((_: string, i: number) => `C${i}`);
+    await load(flat);
+    const dead = () => nf().map((e) => e.disabled);
+    const head = document.querySelector<HTMLInputElement>('#datasheet input[data-row="0"][data-col="1"]')!;
+    head.focus();
+    head.value = "G | A";
+    head.dispatchEvent(new Event("input", { bubbles: true }));
+    await sleep(60);
+    expect(dead()).toEqual([true, true, true]);
+    const press = (key: string) =>
+      document.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, bubbles: true }));
+    press("z");
+    expect(dead()).toEqual([false, false, false]);
+    press("y");
+    expect(dead()).toEqual([true, true, true]);
+  });
+
   it("keeps the value typed while the control is greyed out, and the chart still has it", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

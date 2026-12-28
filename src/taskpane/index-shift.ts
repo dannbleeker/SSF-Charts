@@ -117,7 +117,10 @@ const NODE_NAMES: NodeName[] = [
   // Counted by something that is neither a row nor a column (a group, a name's rank in the gutter, a combo's line, a
   // flank header, a tick, a size-legend step, a place in a list: see `renumberListed`): an edit to the grid renumbers none of them.
   { re: /^(group-label-)(\d+)()$/, axes: [null], kinds: ["treemap", "sunburst"] },
-  { re: /^((?:value-line-label|callout-text|band-label|series-label|combo-series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/, axes: [null] },
+  {
+    re: /^((?:value-line-label|callout-text|band-label|series-label|combo-series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/,
+    axes: [null],
+  },
   { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["series"] },
 ];
 
@@ -240,18 +243,33 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   s.extras.labelOffsets = next as never;
 }
 
-/** The nudges of a list's texts (`callout-text-N`, `band-label-N`), numbered by place in the list, after it lost some: `kept` holds the old places of those left. */
-function renumberListed(s: AppState, prefix: string, kept: number[]): void {
+/** The nudges of a list's texts (`callout-text-N`, `band-label-N`, `value-line-label-N`), by their place in the list. */
+export function listedNudges(s: AppState, prefix: string): Map<number, unknown> {
+  const offsets = isObj(s.extras.labelOffsets) ? s.extras.labelOffsets : {};
+  const listed = Object.entries(offsets).filter(([key]) => key.startsWith(prefix));
+  return new Map(listed.map(([key, value]) => [Number(key.slice(prefix.length)), value]));
+}
+
+/** Put the nudges `was` of a list's texts where its entries stand now: `to` answers the new place of an old one, or -1 for one that is gone. */
+export function placeListedNudges(
+  s: AppState,
+  prefix: string,
+  was: Map<number, unknown>,
+  to: (place: number) => number,
+): void {
   const offsets = s.extras.labelOffsets;
   if (!isObj(offsets)) return;
   const next: Record<string, unknown> = Object.create(null);
   for (const [key, value] of Object.entries(offsets)) {
-    const listed = key.startsWith(prefix);
-    const place = listed ? kept.indexOf(Number(key.slice(prefix.length))) : 0;
-    if (place >= 0) next[listed ? prefix + place : key] = value;
+    if (!key.startsWith(prefix)) next[key] = value;
   }
+  for (const [place, value] of was) if (to(place) >= 0) next[prefix + to(place)] = value;
   s.extras.labelOffsets = next as never;
 }
+
+/** The same after the list lost some entries: `kept` holds the old places of those left. */
+const renumberListed = (s: AppState, prefix: string, kept: number[]): void =>
+  placeListedNudges(s, prefix, listedNudges(s, prefix), (place) => kept.indexOf(place));
 
 /** The column a waterfall carries the mark of: an opening total with a value in it (`stateFromConfig`). */
 export const openingMark = (s: AppState): number | undefined =>
@@ -288,7 +306,8 @@ function shiftCategoryFields(s: AppState, e: Edit) {
       kept.push(i);
       return [isObj(c) ? { ...c, category: category as number } : c];
     });
-    renumberListed(s, "callout-text-", kept);
+    // Each panel of small multiples numbers its own callouts, and one nudge is for all of them.
+    if (!asksForPanels(s.kind, s.extras.multiples)) renumberListed(s, "callout-text-", kept);
   }
   // Scatter and bubble bands are in value units, not category indices.
   if (Array.isArray(d.bands) && s.kind !== "scatter" && s.kind !== "bubble") {
