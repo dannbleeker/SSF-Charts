@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799 and #800.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800 and #801.
 
 ## Rules
 
@@ -88,3 +88,4 @@ How many issues each review round found, counted the same way every time. Source
 | 119 | 4 | 1 low | 15 | 60 | 0 | All older. Two of the bugs are colours on grey slides; the security item is a sibling of round 118's. |
 | 120 | 6 | 1 low | 29 | 53 | 0 | All older. Two of the bugs are elements on a dark or grey slide. |
 | 121 | 14 | 2 | 17 | 70 | 0 | From this round on each finding is traced to its cause and the places that share it are searched, so more is found: five of the bugs turned up while round 120's causes were fixed. One bug came with that work, the others are older and small. |
+| 122 | 6 | 1 | 7 | 56 | 0 | Most are places that round 121's shared rules had not reached yet, so four of them now hold by one reader or one list that the compiler checks. |

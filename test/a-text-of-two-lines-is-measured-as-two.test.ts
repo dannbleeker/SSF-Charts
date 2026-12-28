@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { buildAgendaScene } from "../src/core/agenda";
 import { buildChart } from "../src/core/chart";
 import { overlaps, tightBox } from "../src/core/collide";
 import { buildKpiTile, buildProcessFlow, buildTableScene } from "../src/core/elements";
 import { sampleConfig } from "../src/core/samples";
-import type { Scene, TextNode } from "../src/core/scene";
+import { labelLines, type Scene, type TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 
 /**
@@ -98,6 +99,16 @@ describe("elements", () => {
     expect(struck(buildKpiTile({ label: "Net\nrevenue", value: "4\n200", delta: "+3%\nvs LY" }))).toEqual([]);
     const flow = texts(buildProcessFlow(["Plan\nand\nagree", "Do"]));
     for (const n of flow) expect(tightBox(n).h).toBeLessThanOrEqual(40);
+  });
+  it("an agenda has one line for its title and for each chapter", () => {
+    const two = Array.from({ length: 16 }, (_, i) => `Chapter ${i + 1}\vand more\nof it`);
+    const scene = buildAgendaScene(two, { title: "Strategy\nand direction", highlight: 2 });
+    expect(texts(scene).filter((n) => labelLines(n.text).length > 1)).toEqual([]);
+    expect(struck(scene)).toEqual([]);
+  });
+  it("a KPI tile whose label is only space has none", () => {
+    for (const label of [" ", "\n"])
+      expect(buildKpiTile({ label, value: "5" })).toEqual(buildKpiTile({ label: "", value: "5" }));
   });
   it("a table takes a style out of JSON as a chart does", () => {
     const scene = buildTableScene([["a"], ["b"]], 200, { chartStyle: { text: {} } as never });

@@ -6,8 +6,7 @@
  * or a calendar day (`rawCellValue`). Pure text in, number out: no DOM, no sheet, no formulas.
  */
 
-import { MAX_DATA_CELL_CHARS } from "../core/chart";
-import { decimalMarkOf, localeTag, parseDateToken } from "../core/format";
+import { MAX_DATA_CELL_CHARS, decimalMarkOf, localeTag, parseDateToken } from "../core/format";
 import { CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_PATTERN } from "./currency-codes";
 
 /** `numericValue`'s one-reading shape: "12", "-3", "0.5", "-12.75". */

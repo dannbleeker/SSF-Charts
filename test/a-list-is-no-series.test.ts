@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { buildChart, normalizeConfig, valueExtent } from "../src/core/chart";
 import { CHART_KINDS } from "../src/core/samples";
+import { buildKpiTile, buildProcessFlow, buildTableScene } from "../src/core/elements";
 import type { ChartConfig } from "../src/core/types";
 
 /**
@@ -22,4 +23,21 @@ it("a list among the series is left out, at no cost, in every kind", () => {
   }
   // Copied, the list costs over half a second a build, and there are fifty here.
   expect(performance.now() - began).toBeLessThan(8000);
+});
+
+/** A tag that is a list and not a config was copied the same way before it was refused: Same scale waited thirty seconds for one. */
+it("a list is no config either, and is refused before it is copied", () => {
+  const list = Array.from({ length: 3_000_000 }, () => 0) as unknown as ChartConfig;
+  const began = performance.now();
+  for (const read of [normalizeConfig, buildChart, valueExtent]) expect(() => read(list)).toThrow(/no `data` object/);
+  expect(performance.now() - began).toBeLessThan(1500);
+});
+
+it("the texts of an element are held to the length a chart's are", () => {
+  const long = "x".repeat(400_000);
+  const began = performance.now();
+  buildTableScene(Array.from({ length: 5 }, () => [long, long, long]));
+  buildProcessFlow([long, long]);
+  buildKpiTile({ label: long, value: long, delta: long });
+  expect(performance.now() - began).toBeLessThan(1500);
 });

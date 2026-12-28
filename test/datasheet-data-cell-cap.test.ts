@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installHost, makeSlide } from "./helpers/office-host";
-import { MAX_DATA_CELL_CHARS as CORE_CAP, buildChart } from "../src/core/chart";
+import { buildChart } from "../src/core/chart";
+import { MAX_DATA_CELL_CHARS as CORE_CAP } from "../src/core/format";
 import { MAX_DATA_CELL_CHARS as FROM_EXCEL_READER } from "../src/excel/cell-text";
 import { fromEuropeanNumber, looksEuropean } from "../src/taskpane/cell-number";
 import { parseClipboardBlock } from "../src/taskpane/clipboard-grid";

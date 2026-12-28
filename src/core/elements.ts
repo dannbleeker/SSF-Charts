@@ -18,6 +18,7 @@ import { DEFAULT_STYLE, PALETTE, resolveStyle } from "./style";
 import type { ChartStyle } from "./types";
 import { maxOf, pushAll } from "./agg";
 import { authoredStyle } from "./authored-style";
+import { labelText, oneLine } from "./authored-text";
 
 const S = DEFAULT_STYLE;
 
@@ -138,7 +139,7 @@ export function buildProcessFlow(
   let rest = "#c3c2b7";
   for (let t = 0.1; t < 1 && contrastRatio(rest, canvas) < 1.25; t += 0.1) rest = lerpColor("#c3c2b7", "#000000", t);
   // Public API: a non-array `steps` gives an empty flow, not a crash.
-  const list: string[] = Array.isArray(steps) ? steps.slice(0, PROCESS_FLOW_MAX_STEPS).map((s) => String(s ?? "")) : [];
+  const list: string[] = Array.isArray(steps) ? steps.slice(0, PROCESS_FLOW_MAX_STEPS).map(labelText) : [];
   const n = Math.max(1, list.length);
   const overlap = height * 0.28; // chevron notch overlaps the previous step
   const stepW = (width + overlap * (n - 1)) / n;
@@ -221,9 +222,9 @@ function boldFit(text: string, room: number, from: number, floor: number, step: 
 /** KPI / number tile: big number, delta arrow and caption. The delta takes its good/bad colour from the direction and `goodIsUp`. */
 export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Scene {
   // One line each: the tile has a row for each text. Coerced: `delta` arrives as JSON and may be a number.
-  const oneLine = (text: unknown) => labelLines(text).join(" ");
+  const label = oneLine(opts.label).trim();
   const value = oneLine(opts.value);
-  const delta = opts.delta == null || opts.delta === "" ? undefined : oneLine(opts.delta);
+  const delta = oneLine(opts.delta).trim() || undefined;
   const dir = opts.direction ?? (delta ? directionOf(delta) : undefined);
   const goodIsUp = opts.goodIsUp ?? true;
   const deltaColor = dir === "flat" || dir == null ? S.mutedText : (dir === "up") === goodIsUp ? "#0ca30c" : "#d03b3b";
@@ -247,14 +248,14 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
     },
   ];
   let y = pad;
-  if (opts.label) {
+  if (label) {
     nodes.push({
       kind: "text",
       x: pad,
       y,
       w: width - pad * 2,
       h: labelFs * 1.3,
-      text: clipToWidth(oneLine(opts.label), labelFs, width - pad * 2),
+      text: clipToWidth(label, labelFs, width - pad * 2),
       fontSize: labelFs,
       color: S.mutedText,
       align: "left",
@@ -318,7 +319,7 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
   }
   // Described from the coerced locals, so a numeric `delta` reads as drawn. The value carries its own units, so it is read as is.
   const kpiDesc = [
-    opts.label ? `${oneLine(opts.label)}:` : "KPI:",
+    label ? `${label}:` : "KPI:",
     value,
     delta ? `${delta}${dir && dir !== "flat" ? ` (${dir})` : ""}` : "",
   ]
@@ -361,7 +362,7 @@ export function parseCell(raw: string): {
   color?: string;
 } {
   // Coerced: `cells` arrives as JSON, and a numeric cell (a year) has no `.match`.
-  const text0 = String(raw ?? "");
+  const text0 = labelText(raw);
   let text = text0;
   const out: ReturnType<typeof parseCell> = { text: text0 };
   let m: RegExpMatchArray | null;

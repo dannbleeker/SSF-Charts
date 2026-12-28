@@ -5,10 +5,10 @@
  */
 
 import type { ChartData } from "../core/types";
-import { MAX_DATA_CELL_CHARS, carriedRowRoles } from "../core/chart";
+import { carriedRowRoles } from "../core/chart";
+import { MAX_DATA_CELL_CHARS, GANTT_DATE_ROW } from "../core/format";
 import { maxOf } from "../core/agg";
 import { isTotalToken } from "../core/layout/waterfall";
-import { GANTT_DATE_ROW } from "../core/format";
 import { clipChartData } from "./sheet-budget";
 import { rawCellValue } from "./cell-number";
 import { formulaReader, isFormulaText } from "./sheet-formula";

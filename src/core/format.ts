@@ -1,5 +1,6 @@
 import type { NumberFormat } from "./types";
 import { maxOf } from "./agg";
+import { finiteNumber } from "./authored-number";
 
 const DEFAULT_FORMAT: NumberFormat = { decimals: "auto" };
 
@@ -519,8 +520,33 @@ function readWordDate(t: string): number | undefined {
  * datasheet (epoch days back to ISO) and `normalizeConfig` (ISO in) need the same answer.
  */
 export const GANTT_DATE_ROW = /^(?:start|end|milestone|today|holidays?|baseline\s*(?:start|end))$|^bracket\b/i;
-/** The same question for the render scripts, which take only functions from the library. */
-export const isGanttDateRow = (name: string): boolean => GANTT_DATE_ROW.test(name);
+/**
+ * The most characters a data cell's text may have and still be read; a longer one is a gap, as any other text that
+ * is no number is. A data cell is a number, a date, a percent or a formula (read to `MAX_FORMULA_LENGTH`, 1,000), and
+ * every character of it walks through the datasheet reader. Labels are held to `capText` instead.
+ */
+export const MAX_DATA_CELL_CHARS = 1024;
+
+/**
+ * The ONE reader of a series' cells, for the engine and for the scripts that say what it will read. A Gantt's date rows may
+ * hold ISO text, which becomes days since 1970; `date` marks a day, and a text there that is neither day nor number. In every other row and kind ("Start" and
+ * "End" of a period, "Today") a cell is a number, and so is a day number written as text in a date row. What cannot be read is null.
+ */
+export function cellReader(
+  kind: unknown,
+  name: string,
+  locale?: string,
+): (raw: unknown) => { value: number | null; date: boolean } {
+  const dates = kind === "gantt" && GANTT_DATE_ROW.test(name.trim());
+  return (raw) => {
+    // The chart's own locale is the one thing that can settle `03-01-2026`: day-first for a da-DK or de-DE chart,
+    // refused for one that says nothing.
+    const day =
+      dates && typeof raw === "string" && raw.length <= MAX_DATA_CELL_CHARS ? parseDateToken(raw, locale) : null;
+    const value = day ?? finiteNumber(raw) ?? null;
+    return { value, date: day !== null || (dates && value === null) };
+  };
+}
 
 /**
  * THREE NUMBERS AND A YEAR LAST, in any spelling where day and month trade places between locales (`03/01/2026`,
@@ -801,9 +827,9 @@ export function formatDayRange(from: number, to: number): string {
 /** The ISO weekday (Monday 1 to Sunday 7) of an epoch day; day 0 was a Thursday, and days before 1970 are negative. */
 export const isoWeekday = (day: number): number => ((((Math.floor(day) + 3) % 7) + 7) % 7) + 1;
 
-/** Epoch-day values of every Monday covering [minDay, maxDay]. */
+/** Epoch-day values (whole days: midnights) of every Monday covering [minDay, maxDay]. */
 export function weekStarts(minDay: number, maxDay: number): number[] {
-  const first = minDay + ((8 - isoWeekday(minDay)) % 7);
+  const first = Math.floor(minDay) + ((8 - isoWeekday(minDay)) % 7);
   const out: number[] = [];
   for (let d = first; d <= maxDay && out.length < 120; d += 7) out.push(d);
   return out;

@@ -1,7 +1,7 @@
 /** Reading clipboard text into a grid of cell strings: quoted TSV first, then CSV with its own number-aware checks. */
 
-import { MAX_CATEGORIES, MAX_DATA_CELL_CHARS, MAX_SERIES } from "../core/chart";
-import { parseDateToken } from "../core/format";
+import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
+import { MAX_DATA_CELL_CHARS, parseDateToken } from "../core/format";
 import { fromEuropeanNumber, rawCellValue } from "./cell-number";
 import { anyCase, CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_CODES } from "./currency-codes";
 

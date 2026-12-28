@@ -1,6 +1,5 @@
 /** What one cell of the selection says to the datasheet, and which cells of the selection are in the chart. Pure functions of what Excel returned. */
-import { MAX_DATA_CELL_CHARS } from "../core/chart";
-import { parseDateToken } from "../core/format";
+import { MAX_DATA_CELL_CHARS, parseDateToken } from "../core/format";
 import { fromEuropeanNumber, looksEuropean } from "../taskpane/cell-number";
 import { excelSerialToISO, formatPattern, isDateFormat, precedesFirstDay, serialMs } from "./serial-dates";
 

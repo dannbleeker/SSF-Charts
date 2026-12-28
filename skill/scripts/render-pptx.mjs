@@ -93,11 +93,9 @@ const {
   tilemapGrid,
   tilemapUnmatched,
   CHART_KINDS,
-  parseDateToken,
   tooDeep,
   tooLong,
-  finiteNumber,
-  isGanttDateRow,
+  cellReader,
 } = engine;
 
 // A stale packaged lib (the skill ships no build step) can be missing an export,
@@ -117,11 +115,9 @@ for (const [name, fn] of Object.entries({
   noMarksReason,
   tilemapGrid,
   tilemapUnmatched,
-  parseDateToken,
   tooDeep,
   tooLong,
-  finiteNumber,
-  isGanttDateRow,
+  cellReader,
 })) {
   if (typeof fn !== "function") {
     console.error(`SSF Charts engine is missing export "${name}" — rebuild the lib (npm run build:lib)`);
@@ -479,12 +475,13 @@ function valueCells(cfg) {
       seen.first ??= `${quote(s.values)} (values must be a list), ${where} (${quote(name)})`;
       return;
     }
-    const needed = GANTT_NEEDS.test(name);
+    const needed = cfg.kind === "gantt" && GANTT_NEEDS.test(name);
+    const read = cellReader(cfg.kind, name, locale);
     for (let c = 0; c < categories.length; c++) {
       const v = s.values[c];
       if (v == null) continue;
-      const date = isGanttDateRow(name) && typeof v === "string";
-      const ok = date ? parseDateToken(v, locale) != null : finiteNumber(v) !== undefined;
+      const { value, date } = read(v);
+      const ok = value !== null;
       if (date && !ok) seen.dates = true;
       const say = () => `${quote(v)}, ${place(c)}`;
       add(seen, ok, say);

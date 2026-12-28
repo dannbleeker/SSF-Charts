@@ -13,7 +13,8 @@ import {
 import { guardHeldKeys } from "../taskpane/held-key";
 import { CHART_KINDS } from "../core/samples";
 import { clipDeckText } from "../core/deck-text";
-import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES, capText } from "../core/chart";
+import { capText } from "../core/authored-text";
+import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import {
   cellText,
   dropLeading,

@@ -9,6 +9,8 @@ it("the weekday of an epoch day, before and after 1970, whole or not", () => {
     expect(isoWeekday(day), String(day)).toBe(iso);
     expect(isoWeekday(day + 0.5), String(day)).toBe(iso);
     expect(isoWeekday(weekStarts(day, day + 6)[0]), String(day)).toBe(1);
+    // A plan that starts at noon has its weeks drawn from midnight, where its weekends end.
+    expect(weekStarts(day + 0.5, day + 30)[0] % 1, String(day)).toBe(0);
   }
 });
 

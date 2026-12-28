@@ -14,7 +14,7 @@ export { buildAgendaScene, AGENDA_MAX_CHAPTERS, SLIDE } from "./core/agenda";
 export { buildHarveyBall, buildCheckbox, buildProcessFlow, buildTableScene, buildKpiTile } from "./core/elements";
 export { sampleConfig, CHART_KINDS } from "./core/samples";
 export { PALETTE, PALETTES, DEFAULT_STYLE } from "./core/style";
-export { formatNumber, formatPercent, parseDateToken, isGanttDateRow, cagr } from "./core/format";
+export { formatNumber, formatPercent, parseDateToken, cellReader, cagr } from "./core/format";
 // Shared renderer geometry — the headless pptx renderer (skill/scripts/render-pptx.mjs)
 // consumes these from the built lib instead of re-deriving them.
 export {

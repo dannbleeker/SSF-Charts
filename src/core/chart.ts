@@ -15,12 +15,13 @@ import { DEFAULT_DECOR, resolveStyle, seriesColor } from "./style";
 import { isReadableColor } from "./color";
 import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
 import { authoredStyle } from "./authored-style";
+import { capText, labelText } from "./authored-text";
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
-import { layoutLine } from "./layout/line";
+import { drawsBump, layoutLine } from "./layout/line";
 import { BAND_HIGH, BAND_LOW, BAND_ROW, splitBandRows } from "./layout/line-draw";
 import { layoutButterfly } from "./layout/butterfly";
 import { layoutScatter, spreadCap } from "./layout/scatter";
@@ -84,7 +85,7 @@ import {
   resolveFormat,
   yearsBetween,
   tickStepFloor,
-  GANTT_DATE_ROW,
+  cellReader,
   MAX_LOCALE_CHARS,
 } from "./format";
 import type { SceneNode } from "./scene";
@@ -130,26 +131,8 @@ export function clampDim(v: number | undefined, fallback: number): number {
   return n > 0 ? Math.min(n, MAX_DIM) : fallback;
 }
 
-/**
- * The longest text any one chart field may hold, in UTF-16 code units. Every text is measured, clipped and drawn
- * character by character, so a huge one is slow to lay out; text past the cap is cut and ends in an ellipsis.
- * Far above any real label. Documented in MANUAL.md ("Limits").
- */
-const MAX_TEXT_CHARS = 2000;
-
 /** The longest suffix: it is printed on every number. */
 const MAX_SUFFIX_CHARS = 60;
-
-/** `text` cut to `max` characters with an ellipsis, never through a surrogate pair; anything else is returned as it came. */
-export function capText(text: string, max?: number): string;
-export function capText(text: unknown, max?: number): unknown;
-export function capText(text: unknown, max = MAX_TEXT_CHARS): unknown {
-  if (typeof text !== "string" || text.length <= max) return text;
-  let end = max - 1;
-  const last = text.charCodeAt(end - 1);
-  if (last >= 0xd800 && last <= 0xdbff) end--;
-  return `${text.slice(0, end)}…`;
-}
 
 /**
  * Every free-text field of a config held to `MAX_TEXT_CHARS` (category and series names are capped in `labelText`).
@@ -199,19 +182,6 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
 // is ~1–4k days), so truncating past them is a no-op for valid input.
 export const MAX_CATEGORIES = 4096;
 export const MAX_SERIES = 256;
-/**
- * The most characters a data cell's text may have and still be read; a longer one is a gap, as any other text that
- * is no number is. A data cell is a number, a date, a percent or a formula (read to `MAX_FORMULA_LENGTH`, 1,000), and
- * every character of it walks through the datasheet reader. Labels are held to `capText` instead.
- */
-export const MAX_DATA_CELL_CHARS = 1024;
-
-/**
- * A label as text, for whatever turned up where a label belongs: a number becomes its text, and null, undefined and
- * an object become blank, which is what a gap in a category strip looks like.
- */
-const labelText = (v: unknown): string =>
-  capText(v == null || typeof v === "object" ? "" : typeof v === "string" ? v : String(v));
 
 /** `capText` for a free-text field: an object or a list is no text and is dropped, rather than drawn as "[object Object]". */
 const textField = (v: unknown): unknown => (v !== null && typeof v === "object" ? undefined : capText(v));
@@ -221,17 +191,16 @@ const SCENARIOS: ReadonlySet<unknown> = new Set<Series["scenario"]>(["AC", "PY",
 /** The hatches a series can have; the name is written into every mark of the series. */
 const PATTERNS: ReadonlySet<unknown> = new Set<Series["pattern"]>(["diagonal", "crosshatch", "dots", "horizontal"]);
 
+const NO_DATA = "chart config has no `data` object (needs at least `{ categories: [], series: [] }`)";
+
 /** Coerce a data block to trustworthy arrays: every series padded to the category count, non-finite cells nulled, per-category arrays aligned. */
-function normalizeData(raw: ChartData, locale?: string): ChartData {
+function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartData {
   // A config with no data object is refused deliberately and by name: a silent empty frame would be worse than an
   // error for a batch renderer, which needs a sentence saying what was wrong. An empty `{}` is still fine.
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new Error("chart config has no `data` object (needs at least `{ categories: [], series: [] }`)");
-  }
+  if (!isRecord(raw)) throw new Error(NO_DATA);
   const data = fewFields(raw);
   const categories = (Array.isArray(data.categories) ? data.categories : []).slice(0, MAX_CATEGORIES).map(labelText);
   const n = categories.length;
-  const cell = (v: unknown): number | null => finiteNumber(v) ?? null;
   // Whether a Gantt row arrived as a calendar. The conversion below turns an ISO string into days-since-epoch, which
   // cannot say where it came from, and `layoutGantt` gates everything calendar on `data.dates`. The flag is `|| undefined`
   // rather than `false`, so a config that never carried dates is unchanged.
@@ -242,17 +211,11 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
     .filter((s) => isRecord(s))
     .map((s) => {
       const rawValues = Array.isArray(s.values) ? s.values : [];
-      // A Gantt Start/End row may arrive as ISO strings (SKILL.md: "dates as ISO strings only in Gantt rows"); left
-      // unparsed every string would be null and `layoutGantt` would read each task as a section header.
-      const dateRow = GANTT_DATE_ROW.test(labelText(s.name).trim());
+      const read = cellReader(kind, labelText(s.name), locale);
       const values = Array.from({ length: n }, (_, c) => {
-        const raw = rawValues[c];
-        if (!dateRow || typeof raw !== "string") return cell(raw);
-        // The chart's own locale is the one thing that can settle `03-01-2026`:
-        // day-first for a da-DK or de-DE chart, refused for one that says nothing.
-        const day = (raw as string).length > MAX_DATA_CELL_CHARS ? null : parseDateToken(raw, locale);
-        if (day != null) sawDate = true;
-        return day;
+        const { value, date } = read(rawValues[c]);
+        if (date && value !== null) sawDate = true;
+        return value;
       });
       // Always a string, even with no name at all: `Series.name` is a string and callers act on it unguarded
       // (`s.name.trim()`). An empty name is dropped by the one consumer that lists names, as an absent one is.
@@ -273,7 +236,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
   // `Array.isArray`, not truthiness: a falsy non-array (`xExtent: NaN`) would be handed straight back and die on
   // `.some`. Every cell is read as the series' cells are, so a NaN or infinite extent cannot reach the mekko.
   const pad = (arr: (number | null)[] | undefined): (number | null)[] | undefined =>
-    Array.isArray(arr) ? Array.from({ length: n }, (_, c) => cell(arr[c])) : undefined;
+    Array.isArray(arr) ? Array.from({ length: n }, (_, c) => finiteNumber(arr[c]) ?? null) : undefined;
   return {
     ...data,
     categories,
@@ -347,10 +310,17 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
   for (const key of ["cagr", "difference", "variance", "valueLine"] as const) {
     const v: unknown = (out ?? decor)[key];
     if (!v || typeof v !== "object" || Array.isArray(v)) continue;
-    const single = spelledNumbers(singleValues(v) as Record<string, unknown>, INDEX_FIELDS);
+    const single = spelledNumbers(singleValues(v) as Record<string, unknown>, numbersOf(key));
     if (single === v) continue;
     out ??= { ...decor } as Record<string, unknown>;
     out[key] = single;
+  }
+  // The crossing of the quadrants is one point: with either half no number there is none.
+  const q: unknown = (out ?? decor).quadrants;
+  if (isRecord(q)) {
+    const at = spelledNumbers(q, numbersOf("quadrants"));
+    const placed = Number.isFinite(at.x) && Number.isFinite(at.y);
+    if (at !== q || !placed) out = { ...(out ?? decor), quadrants: placed ? at : undefined };
   }
   const numbers = cleanFields(
     cleanFields(out ?? decor, ["fillOpacity"], finiteNumber) as Partial<Decorations>,
@@ -381,15 +351,40 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
   return (out as Partial<Decorations> | undefined) ?? decor;
 }
 
-/** The categories and series a decoration names: read as numbers at the entrance, since a sort or a fold looks them up. */
-const INDEX_FIELDS = ["from", "to", "series", "fromValueLine", "actual", "reference"];
+/** What a decoration holds its fields in: itself, or each entry of its list. */
+type Entry<T> = NonNullable<T> extends readonly (infer E)[] ? E : NonNullable<T>;
+type NumberFields<E> = E extends object
+  ? { [K in keyof E]-?: NonNullable<E[K]> extends number ? K : never }[keyof E]
+  : never;
 
-/** The numbers an entry of each list is placed by. */
-const ENTRY_NUMBERS = {
-  valueLines: ["value"],
-  callouts: ["dx", "dy", "category", "series"],
-  bands: ["from", "to"],
-} as const;
+/**
+ * The number fields of every decoration made of objects, each read as a number at the entrance: a sort or a fold looks an index up,
+ * and a value places a line. The type names every one that this list lacks, so a new field cannot be forgotten.
+ */
+const DECORATION_NUMBERS: {
+  [K in "cagr" | "difference" | "variance" | "valueLines" | "valueLine" | "callouts" | "bands" | "quadrants"]: Record<
+    NumberFields<Entry<Decorations[K]>>,
+    true
+  >;
+} & {
+  [
+    K in keyof Decorations as K extends "legendAlso"
+      ? never
+      : NumberFields<Entry<Decorations[K]>> extends never
+        ? never
+        : K
+  ]-?: unknown;
+} = {
+  cagr: { from: true, to: true, series: true, periods: true },
+  difference: { from: true, to: true, series: true, fromValueLine: true },
+  variance: { actual: true, reference: true },
+  valueLines: { value: true },
+  valueLine: { value: true },
+  callouts: { dx: true, dy: true, category: true, series: true },
+  bands: { from: true, to: true },
+  quadrants: { x: true, y: true },
+};
+const numbersOf = (key: keyof typeof DECORATION_NUMBERS): string[] => Object.keys(DECORATION_NUMBERS[key]);
 
 /** `e` with a number written as text ("50") read as that number, and anything else that is none as null. */
 function spelledNumbers(e: Record<string, unknown>, fields: readonly string[]): Record<string, unknown> {
@@ -409,7 +404,7 @@ function isLostNumber(v: unknown): boolean {
  * The same object comes back when nothing needs changing.
  */
 function cleanEntryNumbers(key: (typeof OBJECT_LIST_DECORATIONS)[number], entry: unknown): object | null {
-  const e = spelledNumbers(entry as Record<string, unknown>, ENTRY_NUMBERS[key]);
+  const e = spelledNumbers(entry as Record<string, unknown>, numbersOf(key));
   if (key === "callouts") {
     if (!isLostNumber(e.dx) && !isLostNumber(e.dy)) return e;
     const fixed = { ...e };
@@ -564,6 +559,8 @@ export function pinnedOnTable({ kind, multiples, decorations, scale, data }: Cha
  * every branch is a no-op unless the field is out of range, so valid configs render identically.
  */
 export function normalizeConfig(given: ChartConfig): ChartConfig {
+  // A list is no config, and is refused before it is copied: millions of entries would each become a field.
+  if (!isRecord(given)) throw new Error(NO_DATA);
   const cfg = plainParts(fewFields(given));
   const width = clampDim(cfg.width, DEFAULT_SIZE.width);
   const height = clampDim(cfg.height, DEFAULT_SIZE.height);
@@ -630,7 +627,7 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
     waterfall,
     pie,
     axisBreak,
-    data: normalizeData(cfg.data, locale),
+    data: normalizeData(cfg.data, cfg.kind, locale),
     decorations: cfg.decorations && cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS)),
     labelOffsets: cfg.labelOffsets && cleanOffsets(cfg.labelOffsets),
   });
@@ -1810,7 +1807,7 @@ type ValueExtent = { min: number; max: number; logMin?: number };
 
 /**
  * Value-axis extent of a chart (for Same Scale): the range the auto scale would cover. Null for charts without a
- * value axis (100%, Mekko, butterfly, scatter, gantt).
+ * value axis (100%, Mekko, butterfly, scatter, gantt) or with one that `scale` does not set (a bump chart's ranks).
  *
  * It reports what the layout draws, not what the datasheet holds: Error and Target rows are chart anatomy, pulled out
  * first and folded back in as the whiskers and ticks they become. Same Scale writes this back as a hard `scale`, which
@@ -1822,6 +1819,8 @@ export function valueExtent(cfg: ChartConfig): ValueExtent | null {
   // of the tail, taller than any series `dataExtent` sees) and `normalizeConfig` (it guarantees `Series.name` is a
   // string, which the passes below call `.trim()` on unguarded).
   const clean = normalizeConfig(cfg);
+  // A bump chart's axis is its ranks, whatever `scale` says.
+  if (drawsBump(clean)) return null;
   // Small multiples come first, as in `buildChart`: each panel draws one series, so the axis reaches the tallest of them and
   // not the stack of them all. A radar's panels have no extent, and nor has the chart. A table of sparklines has none either: each
   // row scales to itself.

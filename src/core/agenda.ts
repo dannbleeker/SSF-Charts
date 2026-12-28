@@ -3,6 +3,7 @@ import type { Scene, SceneNode } from "./scene";
 import { finiteNodes, textWidth } from "./scene";
 import { clipToWidth } from "./elements";
 import { authoredStyle } from "./authored-style";
+import { oneLine } from "./authored-text";
 import { clampDim } from "./chart";
 import { contrastRatio, zoneFill } from "./color";
 import { resolveStyle } from "./style";
@@ -37,7 +38,7 @@ const MEASURED_CHARS = 2000;
 export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): Scene {
   // Exported, so the caller may pass a non-array; an agenda with no chapters is an ordinary request, not a crash.
   const list: string[] = Array.isArray(chapters)
-    ? chapters.slice(0, AGENDA_MAX_CHAPTERS).map((c) => String(c ?? "").slice(0, MEASURED_CHARS))
+    ? chapters.slice(0, AGENDA_MAX_CHAPTERS).map((c) => oneLine(c).slice(0, MEASURED_CHARS))
     : [];
   // The same clamp as `buildChart`: `??` catches only null and undefined, and a non-number width would put NaN in every
   // coordinate (`x="Infinity"` makes Microsoft's validator reject the whole deck).
@@ -69,7 +70,7 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
 
   // The title is shrunk to half size, then ellipsized, as the rows are. The rule below stays where it is.
   const titleW = width - marginX * 2;
-  const title = String(opts.title ?? "Agenda").slice(0, MEASURED_CHARS);
+  const title = oneLine(opts.title ?? "Agenda").slice(0, MEASURED_CHARS);
   let titleFs = fsTitle;
   while (titleFs > fsTitle / 2 && textWidth(title, titleFs, true) > titleW) titleFs -= 0.5;
 

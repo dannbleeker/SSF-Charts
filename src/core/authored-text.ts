@@ -1,0 +1,29 @@
+import { labelLines } from "./scene";
+
+/**
+ * The longest text any one field of a chart or an element may hold, in UTF-16 code units. Every text is measured, clipped and drawn
+ * character by character, so a huge one is slow to lay out; text past the cap is cut and ends in an ellipsis.
+ * Far above any real label. Documented in MANUAL.md ("Limits").
+ */
+const MAX_TEXT_CHARS = 2000;
+
+/** `text` cut to `max` characters with an ellipsis, never through a surrogate pair; anything else is returned as it came. */
+export function capText(text: string, max?: number): string;
+export function capText(text: unknown, max?: number): unknown;
+export function capText(text: unknown, max = MAX_TEXT_CHARS): unknown {
+  if (typeof text !== "string" || text.length <= max) return text;
+  let end = max - 1;
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end--;
+  return `${text.slice(0, end)}…`;
+}
+
+/**
+ * A label as text, for whatever turned up where a label belongs: a number becomes its text, and null, undefined and
+ * an object become blank, which is what a gap in a category strip looks like.
+ */
+export const labelText = (v: unknown): string =>
+  capText(v == null || typeof v === "object" ? "" : typeof v === "string" ? v : String(v));
+
+/** A label for a place that has room for one line (a KPI tile's texts, an agenda's rows): its lines with a space between them. */
+export const oneLine = (v: unknown): string => labelLines(labelText(v)).join(" ");
