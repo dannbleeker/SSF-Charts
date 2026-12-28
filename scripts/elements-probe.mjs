@@ -42,11 +42,13 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { isMain } from "./is-main.mjs";
 import { readArgs } from "./cli-args.mjs";
 
 const CLI = process.env.PLAYWRIGHT_CLI_JS;
-const DIR = "C:\\devtools\\SSF-Charts\\.pw-session";
+/** The browser is found by the folder it was opened from: this clone's, as in `scripts/pw.sh`. */
+const DIR = process.env.PW_SESSION_DIR ?? fileURLToPath(new URL("../.pw-session", import.meta.url));
 
 /**
  * The name the renderer gives the group it forms, and where the description is

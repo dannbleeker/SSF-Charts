@@ -19,8 +19,9 @@
  * on a CI runner disagree about text rendering in ways nobody wants to arbitrate
  * every week, and a visual gate that cries wolf is a visual gate that gets
  * deleted. What is asserted instead are properties that hold on any renderer:
- * there is ink; the ink is not all one colour; it is inside the frame; and there
- * is neither almost none of it nor almost nothing but.
+ * there is ink; the ink is not all one colour; and there is neither almost none
+ * of it nor almost nothing but. That nothing leaves the frame is asked of the
+ * scene (`test/frame-fit.test.ts`): a picture is cropped to it.
  */
 import { accessSync, constants, readFileSync, writeFileSync, mkdirSync } from "fs";
 import { chromium } from "playwright-core";
@@ -124,7 +125,7 @@ export const MEASURE = `(svg, w, h) => new Promise((resolve, reject) => {
     ctx.drawImage(img, 0, 0, w, h);
     const { data } = ctx.getImageData(0, 0, w, h);
     const colours = new Set();
-    let ink = 0, minX = w, minY = h, maxX = -1, maxY = -1;
+    let ink = 0;
     for (let i = 0; i < data.length; i += 4) {
       const r = data[i], g = data[i + 1], b = data[i + 2];
       // Distance from the white background. Anti-aliased edges score low and
@@ -133,18 +134,15 @@ export const MEASURE = `(svg, w, h) => new Promise((resolve, reject) => {
       if (off < ${MIN_CONTRAST}) continue;
       ink++;
       colours.add((r >> 3) << 10 | (g >> 3) << 5 | (b >> 3));
-      const p = i / 4, x = p % w, y = (p / w) | 0;
-      if (x < minX) minX = x; if (x > maxX) maxX = x;
-      if (y < minY) minY = y; if (y > maxY) maxY = y;
     }
-    resolve({ ink: ink / (w * h), colours: colours.size, box: { minX, minY, maxX, maxY } });
+    resolve({ ink: ink / (w * h), colours: colours.size });
   };
   img.onerror = () => reject(new Error("the browser would not decode the SVG"));
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 })`;
 
 /** Turn one measurement into a verdict, with the reason a reader needs. */
-export function judge(name, m, size, expectedInk) {
+export function judge(name, m, expectedInk) {
   const problems = [];
   if (m.ink < MIN_INK) problems.push(`only ${(m.ink * 100).toFixed(2)}% of the frame carries ink`);
   else if (typeof expectedInk === "number" && m.ink < expectedInk * KIND_FLOOR)
@@ -154,11 +152,6 @@ export function judge(name, m, size, expectedInk) {
     );
   if (m.ink > MAX_INK) problems.push(`${(m.ink * 100).toFixed(0)}% of the frame is ink — a block, not a chart`);
   if (m.colours < MIN_COLOURS) problems.push(`${m.colours} distinct colour(s) — nothing is distinguishable`);
-  // Drawn outside the frame is the failure a text snapshot is least able to
-  // see: the SVG is identical whether a translate is right or wildly wrong.
-  if (m.box.maxX < 0) problems.push("nothing was drawn at all");
-  else if (m.box.minX < 0 || m.box.minY < 0 || m.box.maxX >= size.w || m.box.maxY >= size.h)
-    problems.push(`ink reaches outside the frame (${JSON.stringify(m.box)})`);
   return { name, ok: problems.length === 0, problems, ink: m.ink, colours: m.colours };
 }
 
@@ -181,7 +174,7 @@ async function main(update) {
       const scene = buildChart(sampleConfig(kind));
       const svg = sceneToSvg(scene, { background: "#ffffff" });
       const m = await page.evaluate(`(${MEASURE})(${JSON.stringify(svg)}, ${size.w}, ${size.h})`);
-      const verdict = judge(kind, m, size, coverage[kind]);
+      const verdict = judge(kind, m, coverage[kind]);
       if (update) coverage[kind] = Math.round(m.ink * 10000) / 10000;
       results.push(verdict);
       if (!verdict.ok) {
@@ -196,7 +189,8 @@ async function main(update) {
   } finally {
     await browser.close();
   }
-  if (update) {
+  // A chart that fails is not recorded as how it should look.
+  if (update && !failing.length) {
     writeFileSync(COVERAGE_FILE, `${JSON.stringify(coverage, null, 2)}\n`);
     process.stdout.write(`recorded ink coverage for ${Object.keys(coverage).length} charts\n`);
     return;

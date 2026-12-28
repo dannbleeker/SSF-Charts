@@ -1,16 +1,12 @@
 /**
- * WHY DOES `table` NOT DRAW? A bench (BACKLOG, "Drawing speed") — and a record of two
- * hypotheses it has already killed.
+ * WHAT DOES A BATCH OF TEXT BOXES COST? A bench (BACKLOG, "Drawing speed"), written to
+ * find out why `table` did not draw — and a record of the hypotheses it killed.
  *
- * `table` is the one Elements button that does not draw on PowerPoint on the
- * web. The pane names the failure itself, five times now, the last of them on a
- * host answering a bare read in 141ms where the other four Elements drew in
- * 11-43s and this bench completed 16 of 16 trials:
+ * THE ANSWER CAME FROM ELSEWHERE: `table` draws. The probe that watched it asked the
+ * host questions while it drew, and that is what stopped it. What the pane said then:
  *
  *   Failed: PowerPoint did not respond while drawing shapes 1-10 of 23 (45s)
  *   | at=drawing the chart's shapes
- *
- * So it is DETERMINISTIC, not the host's weather. That much is settled.
  *
  * WHAT THIS BENCH HAS ESTABLISHED, in order:
  *
@@ -28,13 +24,8 @@
  *      one. Adding exactly that to the styled batch: 1628ms against 1641ms.
  *      Nothing.
  *
- * SO THE CAUSE IS NOT IN THE SHAPES. The table's first batch, reproduced as
- * faithfully as this bench can reproduce it, completes in 1.6 seconds; the real
- * one does not complete in 45. The difference is something the renderer does
- * around the adds — the slide reference it draws onto, the names it sets, the
- * box geometry, or something outside `addText` entirely. The next arm should
- * close one of those, and the one after that should stop modelling and
- * instrument the real path instead.
+ * SO THE CAUSE WAS NOT IN THE SHAPES. The table's first batch, reproduced as
+ * faithfully as this bench can reproduce it, completes in 1.6 seconds.
  *
  * WHY IT IS A SEPARATE SCRIPT AND NOT A HOST-PROBE QUESTION. `host-probe.ts`
  * ships, and its questions run in every round; a question earns that cost by
@@ -48,11 +39,13 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { isMain } from "./is-main.mjs";
 import { readArgs } from "./cli-args.mjs";
 
 const CLI = process.env.PLAYWRIGHT_CLI_JS;
-const DIR = "C:\\devtools\\SSF-Charts\\.pw-session";
+/** The browser is found by the folder it was opened from: this clone's, as in `scripts/pw.sh`. */
+const DIR = process.env.PW_SESSION_DIR ?? fileURLToPath(new URL("../.pw-session", import.meta.url));
 
 /** What one sync is allowed before the trial is recorded as a non-answer. */
 export const TRIAL_BUDGET_MS = 60_000;
@@ -213,15 +206,15 @@ export function readTrial(out) {
 /**
  * Stop after a whole round in which nothing completed.
  *
- * TWELVE TRIALS AT A 60s BUDGET IS TWELVE MINUTES, and on 2026-09-18 all twelve
+ * EVERY TRIAL MAY SPEND ITS 60s BUDGET, and on 2026-09-18, with three kinds, all twelve
  * spent it against a pane that had died — including `rect`, the arm that is
  * supposed to be fast. Every one of them was the same non-answer, and the
  * twelfth was worth no more than the third.
  *
  * One full round is the unit, not one trial: a single timeout is this host on
- * an ordinary bad day, three in a row covering all three kinds is the host not
+ * an ordinary bad day, one of every kind in a row is the host not
  * answering at all. Abort then, and say so — the result is `could not ask`
- * either way, so the only thing the remaining nine minutes buys is a later
+ * either way, so the only thing the remaining minutes buy is a later
  * finish.
  */
 export function shouldAbort(results, kinds = KINDS.length) {

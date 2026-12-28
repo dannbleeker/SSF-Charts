@@ -84,18 +84,15 @@ const CURRENCY_PREFIX = [...ISO_CURRENCY_CODES.filter((c) => !WORDLIKE_CODES.has
 );
 /** The digits a unit has of its own stand right behind a letter, or inside it behind a slash or a caret ("m2", "CO2", "l/100 km", "m^2"). Right behind the number a slash is a date's ("3/15/2026"), and after a space they are another field's ("5 Jan 2024"). A power is one digit behind a minus ("m s-2"); "Jan-24" is a month. */
 const UNIT_DIGITS = String.raw`[\p{L}/^]\p{Nd}{1,4}|[\p{L}^][\u{2212}-]\p{Nd}(?!\p{Nd})`;
-/** What the number between them is spelled with; `readsAsOne` says whether it is one. */
-const NUMBER_BODY = String.raw`[-+\u{2212}]?\p{Nd}(?:[\p{Nd}.,]|${GROUP_GAP})*`;
+/** What the number between them is spelled with, up to its last digit: a mark behind that is the unit's ("5,5'"). `readsAsOne` says whether it is one. */
+const NUMBER_BODY = String.raw`[-+\u{2212}]?\p{Nd}(?:(?:[.,]|${GROUP_GAP})*\p{Nd})*`;
 const DRESSED_VALUE = new RegExp(
   // A currency sign, code or abbreviation ("DKK 1.234,50", "kr. 12,50"), then the number, then a unit ("3,5 kg", "4,5 m²", "1,5 t CO2e"). Not any short word.
   String.raw`^\s*(?:(?:(?:${CURRENCY_PREFIX})\.?|${CURRENCY_ABBREVIATION_PATTERN})\s*|R\$\s*|[^\p{L}\p{N}\s,;]{1,3}\s*)?(${NUMBER_BODY})(?:\s*(?:\p{L}\p{Nd}{1,4}|[^\p{N}\s,;])(?:${UNIT_DIGITS}|[^\p{Nd},;]){0,15})?\s*$`,
   "u",
 );
 
-/** A number with a comma in it that Indian grouping writes: "1,00,000". */
-const LAKH_GROUPED = /^[-+\u2212]?\d{1,2}(?:,\d\d)+,\d{3}(?:\.\d+)?$/;
-
-/** The text is one number, as the sheet reads it, with a comma for its decimals too, or grouped the Indian way. */
+/** The text is one number, as the sheet reads it, or with a comma for its decimals. */
 const readsAsOne = (t: string): boolean => {
   // Not a date: "Jan 5,3" reads as one, and is a label and a value.
   const reads = (text: string) => {
@@ -104,7 +101,7 @@ const readsAsOne = (t: string): boolean => {
   };
   // One comma is a decimal mark, unless a year stands ahead of it ("2023,5" is a row).
   const european = t.split(",").length === 2 && !/^(?:19|20)\d\d,/.test(t);
-  return reads(t) || LAKH_GROUPED.test(t) || (european && reads(fromEuropeanNumber(t)));
+  return reads(t) || (european && reads(fromEuropeanNumber(t)));
 };
 
 /**

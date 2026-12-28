@@ -4717,7 +4717,12 @@ if (isMain(import.meta.url, process.argv[1])) {
       console.error(`could not read ${file}: there is no such file`);
       process.exit(2);
     }
-    console.log(`archived as rounds/${archive(file, "rounds", readFileSync, writeFileSync, everyRoundEverFiled)}`);
+    try {
+      console.log(`archived as rounds/${archive(file, "rounds", readFileSync, writeFileSync, everyRoundEverFiled)}`);
+    } catch (e) {
+      console.error(`could not archive ${file}: ${e instanceof Error ? e.message : e}`);
+      process.exit(2);
+    }
     process.exit(0);
   }
   process.exit(await main(argv));

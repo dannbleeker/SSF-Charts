@@ -84,6 +84,10 @@ describe("a pasted block's width, pinned over realistic single- and two-column p
     "3,5 m^2\n4,5 m^2",
     "9,8 m s-2\n1,6 m s-2",
     "2,5 s^-1\n3,5 s^-1",
+    "3,5.\n4,5.",
+    "kr 12,50.-\nkr 13,50.-",
+    "5,5'\n6,5'",
+    "1,5 ’\n2,5 ’",
   ];
   // Every way the sheet groups a number, with and without a unit beside it.
   const spelled = [
@@ -129,6 +133,7 @@ describe("a pasted block's width, pinned over realistic single- and two-column p
     "1,3/15/2026\n2,4/1/2026",
     "1,2024/25\n2,2025/26",
     "3,5 Jan-2024\n4,6 Jan-2024",
+    "01,25,300\n02,30,450\n03,35,500",
     "3,5 Jan-24\n4,6 Jan-24",
     "2023,5 kg\n2024,6 kg",
   ];
