@@ -103,8 +103,6 @@ describe("the batch note counts its charts, slides and shapes (nit 9)", () => {
     ["crowded", 2, "2 charts went on the current slide because PowerPoint would not add a slide for them."],
     ["stranded", 1, "1 slide added for a skipped chart may be empty or half-drawn — delete it if so."],
     ["stranded", 3, "3 slides added for skipped charts may be empty or half-drawn — delete them if so."],
-    ["empty", 1, "Nothing was drawn for 1 chart — it has no values to draw."],
-    ["empty", 2, "Nothing was drawn for 2 charts — they have no values to draw."],
     [
       "unlisted",
       1,
@@ -133,6 +131,13 @@ describe("the batch note counts its charts, slides and shapes (nit 9)", () => {
   ] as const)("%s = %i says: %s", (field, n, text) => {
     expect(said({ [field]: n }).setback).toContain(text);
     expect(said({ [field]: n }).setback).not.toMatch(/\(s\)/);
+  });
+
+  it.each([
+    [1, "Nothing was drawn for 1 chart — it has no values to draw."],
+    [2, "Nothing was drawn for 2 charts — they have no values to draw."],
+  ])("empty = %i says: %s", (n, text) => {
+    expect(said({ empty: new Map([["no-values", n]]) }).setback).toContain(text);
   });
 
   it("says 'Chart 2' for one loose chart and 'Charts 1, 2' for several", () => {
