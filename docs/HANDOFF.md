@@ -95,6 +95,7 @@ Rounds 53 to 133 and the refactor are on `main` (pull requests #729, #730, #733,
 - **Round 132:** 9 bugs, 1 small security item and 12 nits, merged in #811. The most serious: Explode and Same scale that waited for another action changed the charts selected afterwards, and two quick saves of a deck style could lose it.
 - **Round 133:** 4 bugs, no security item and 16 nits, merged in #812. The most serious: Update of a deleted chart could tell the person to delete the shapes of an ungrouped KPI tile or table.
 - **Round 134:** 6 bugs, 1 small security item and 7 nits, on `claude/hunt-134`. The most serious: a Gantt task that is planned and not started lost its plan.
+- **Four items from the backlog** the hunt had left (whole numbers, the Pareto's axis, long series names, combos in Same scale), on `claude/hunt-backlog`.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open
@@ -119,8 +120,8 @@ Sign-in is the owner's alone: if a page asks for it, stop.
 All scripts are in `.pw-session/` in the main checkout, which git ignores. Run them from there, in Git Bash.
 
 1. **Open the browser**, if it is closed, from inside `.pw-session` (from the repository's own folder a settings file there fixes the page at 512 by 900, and the scripts miss): `playwright-cli -s=ms open --browser=chrome --headed --persistent --profile=C:/devtools/pw-profile`
-   with the OneDrive "My files" address. A first try may fail; try once more. Then, before the deck is opened, `bash r.sh big2.js 30`
-   sets the window to 1216 by 800: the scripts click where the buttons stand in a window of that size, and answer "no item" in any other.
+   with the OneDrive "My files" address. A first try may fail; try once more. `bash r.sh big2.js 30` gives the window
+   the size the scripts were tried in. "no item" means the add-in's button was not found: look at the ribbon with `shot.js`.
 2. `bash r.sh route-only.js 40` sends the add-in's requests for its own site to the local build in `.pw-session/dist`. Needed after every opening. When it does not come back, close the browser (`playwright-cli -s=ms close`) and start from step 1.
 3. `bash r.sh od.js 80` opens the test deck "Presentation.pptx". Then `bash r.sh open.js 100`, twice, and `bash r.sh esc.js 30` open the pane.
 4. `bash load.sh <commit>` builds that commit in the `SSF-Charts-live` worktree with tracing on, reloads the deck and opens the pane. The pane shows

@@ -15,6 +15,10 @@ reproduced before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **Whole numbers print without a decimal.** A chart of 3, 6 and 8 read "3.0", "6.0" and "8.0"; on automatic decimals it now reads 3, 6 and 8, on the value axis too. Charts you already have change at their next update. Test: `test/whole-numbers-print-no-decimal.test.ts`.
+- **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
+- **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
+- **Same scale takes in combos** whose lines share the columns' axis. Error bars, target marks and value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
 - **Round 134, a planned task that has not started.** A Gantt row with a baseline and no dates yet is drawn as a task with its plan; it became a section header and the plan was left out. Test: `test/a-label-without-room-gives-way.test.ts`.
 - **Round 134, a Gantt or a candlestick chart whose rows are empty is said.** It drew an empty grid with no word about it. Test: the same.
 - **Round 134, labels with no room.** A line's number no longer prints over the title of a low chart or panel, the caption of a difference arrow no longer lands on the bars of a crowded chart, a number on a thin bar steps beside its whisker, and the numbers of value lines keep off the axis under an axis break. Test: the same.

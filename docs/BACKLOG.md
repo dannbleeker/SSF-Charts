@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-28, 20 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-28, 19 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -66,7 +66,6 @@ numbers.
     41  the live harness: measurements nobody has finished
     42  a content-security policy for the pages (after launch)
     43  the Office.js address (owner)
-    48  combos and Same scale
 
 ### For the owner
 
@@ -97,11 +96,6 @@ PowerPoint. Every live result so far comes from one test browser, one account an
 - Pane borders and grid hairlines are under 3:1 contrast in both themes.
 - Formulas typed in the datasheet are not stored with the chart, so reopening it shows their values. The manual says so.
 - With "Category + %", a Pareto's line points show the category and not the cumulative share. That is the line chart's rule.
-- A Pareto's first line marker and its "48%" sit on the first bar's own number when that bar's share is near half of the value axis. A value
-  axis that ends at the total would start the line at the bar's top, as textbooks draw it, and lower every bar. Recommended after launch.
-- Automatic decimals print one decimal when the largest value is under ten, also where every value is whole: 3, 6 and 8 incidents read
-  "3.0", "6.0" and "8.0". Decimals 0 fixes it by hand. Recommended after launch: no decimal where all values are whole, which changes
-  charts people already have.
 
 **28. The value-axis unit.** Since round 82 the plot gives the unit a line of its own over the top number, while the plot keeps half the
 chart's height. What is left is charts too low for that, and long units: the unit is cut at 40% of the width and yields to the title. The
@@ -122,9 +116,7 @@ old address, which the policy names, and move after approval.
 **33. Line breaks in labels.** These still get a one-line box, so the second line falls outside it: the names in butterfly, funnel, gantt,
 mekko and radar; the slope chart's period headers; the tile map's glyph legend; scatter and bubble axes; the ends of the heatmap and tile
 map scales; heatmap row and column names; a combo's secondary ticks and line names; data, segment and pie labels; callouts and the
-waffle legend. The shared tools are `labelLines` and `extraLinesHeight` in `src/core/scene.ts`. The other side of the same item: the series
-names in the right margin (`seriesLabels` on stacked, clustered and line charts) are never wrapped. A long name shrinks to about 6 pt to fit the margin
-on one line where two lines of a readable size would fit. Not built.
+waffle legend. The shared tools are `labelLines` and `extraLinesHeight` in `src/core/scene.ts`.
 
 **34. Scatter.** `spreadCap` works out the ticks a second time instead of taking the layout's. The bubble size key is fitted against
 `chromeTop` where the other legends use `legendTop`. The trajectory joins the undisplaced points when `scatter.spread` has moved the
@@ -162,9 +154,6 @@ correctness.
 
 **40. Crowded slides.** A chart on a new slide goes in as a file, in under a second. On a slide with content it is drawn shape by shape, and every
 shape already there makes the next batch slower. The pane offers the chart a slide of its own instead. The cost itself is not removed.
-
-**48. Combos in Same scale.** Combo, Pareto, bump, radar, violin and candlestick charts, and tables of sparklines, take no part: the run sets the axis of the kinds whose range it can
-work out from the columns alone, and says how many it left. Recommended, if someone asks for it: combos whose lines share the columns' axis first.
 
 ### The live harness
 
