@@ -39,7 +39,7 @@ describe("a bare labelContent string", () => {
     expect(normalizeConfig(withContent("line", false, part)).decorations?.labelContent).toEqual([part]);
   });
 
-  it("an unknown string is left as written", () => {
-    expect(normalizeConfig(withContent("line", false, "nonsense")).decorations?.labelContent).toBe("nonsense");
+  it("an unknown string is an option that was not given", () => {
+    expect(normalizeConfig(withContent("line", false, "nonsense")).decorations?.labelContent).toBeUndefined();
   });
 });

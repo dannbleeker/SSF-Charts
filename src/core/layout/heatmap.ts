@@ -765,10 +765,10 @@ function monthNodes(
   }
   // Dense calendars have more months than room: print every k-th, the smallest k at which each printed name's ink clears the next.
   const monthFs = fs * 0.85;
-  // Over several years the first name printed in each carries its year, also where a short first month goes without its name.
-  const years = monthLabels.length > 0 && monthLabels[0].year !== monthLabels[monthLabels.length - 1].year;
+  // Over several years the first name printed in each carries its year.
   const textAt = (i: number, k: number, from: number) => {
     const { month, year } = monthLabels[i];
+    const years = monthLabels[from].year !== monthLabels[monthLabels.length - 1].year;
     return years && (i === from || year !== monthLabels[i - k].year) ? `${month} ${year}` : month;
   };
   const monthGap = fs * 0.3;

@@ -70,7 +70,7 @@ describe("calendar month labels", () => {
         data: { categories: days, series: [{ name: "v", values: days.map((_, i) => i % 7) }] },
       }),
     );
-    expect(m.map((n) => n.text).join(" ")).toBe("Jan 2026 Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec");
+    expect(m.map((n) => n.text).join(" ")).toBe("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec");
     expect(overprints(m)).toBe(0);
   });
   it("names a whole first month, and the years", () => {

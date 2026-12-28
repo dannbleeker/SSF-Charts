@@ -53,8 +53,8 @@ describe("labelContent normalisation", () => {
     expect(content(stacked([]))).toEqual([]);
   });
 
-  it("leaves a value that is not a list as written", () => {
+  it("takes a value that is no word and no list as not given", () => {
     expect(content(stacked(undefined))).toBeUndefined();
-    expect(content(stacked(5))).toBe(5);
+    expect(content(stacked(5))).toBeUndefined();
   });
 });

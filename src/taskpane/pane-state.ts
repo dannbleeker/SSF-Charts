@@ -200,8 +200,9 @@ function plainText(v: unknown): string {
   return typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
 }
 
-const localeOf = ({ numberFormat }: ChartConfig): string | undefined =>
-  typeof numberFormat?.locale === "string" ? numberFormat.locale : undefined;
+function localeOf({ numberFormat }: ChartConfig): string | undefined {
+  return typeof numberFormat?.locale === "string" ? numberFormat.locale : undefined;
+}
 
 export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"> {
   const cfg = withReadIndices(given);
