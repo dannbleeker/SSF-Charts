@@ -10,8 +10,9 @@ import {
   type EditTarget,
   type SeenOnTheSlide,
 } from "../src/render/powerpoint";
+import { CHART_SCENE_TAG } from "../src/render/chart-tags";
 import { setTracing, traceLog } from "../src/core/trace";
-import { buildChart } from "../src/core/chart";
+import { buildChart, valueExtent } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import { liveScaleOfScene, sceneFingerprint } from "../src/core/scene-diff";
 import type { Scene } from "../src/core/scene";
@@ -273,6 +274,39 @@ describe("x4: a redraw after a resize comes out at the person's size", () => {
     expect(back?.size).toEqual({ width: 960, height: 600 });
     expect(wrongShapes(slide, buildChart(sizedTo(next, 960, 600)))).toEqual([]);
     expect(liveGroups(slide)).toHaveLength(1);
+  });
+
+  it.each([
+    ["made by the skill, without a fingerprint", (g: FakeShape) => void g.tagStore.delete(CHART_SCENE_TAG)],
+    ["drawn by an earlier build", (g: FakeShape) => void g.tagStore.set(CHART_SCENE_TAG, "older")],
+    [
+      "that lost a label by hand",
+      (g: FakeShape) => void ((g.grouped as FakeShape[]).find((m) => m.name === "category-0")!.deleted = true),
+    ],
+  ])("keeps the size of a chart %s", async (_, change) => {
+    const cfg = clustered();
+    const { slide, group } = await drawGrouped(cfg);
+    groupBoxFollowsMembers(group);
+    userResizes(group, 1.5, 1);
+    change(group);
+    const target = (await listChartsInDeck()).charts[0].target;
+    const next = aValueEdit(cfg);
+    const back = await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+    expect(back?.size).toEqual({ width: 720, height: 300 });
+    expect(wrongShapes(slide, buildChart(sizedTo(next, 720, 300)))).toEqual([]);
+  });
+
+  it("does not take bars drawn on another axis by an earlier build for a resize", async () => {
+    const cfg = clustered();
+    const { group } = await drawGrouped(cfg);
+    groupBoxFollowsMembers(group);
+    // What this build draws from the stored config has every bar at half the height of the ones on the slide.
+    const top = valueExtent(cfg)!.max;
+    group.tagStore.set(CHART_TAG, JSON.stringify({ ...cfg, scale: { max: top * 2 } }));
+    const target = (await listChartsInDeck()).charts[0].target;
+    const next = { ...aValueEdit(cfg), scale: { max: top * 2 } };
+    const back = await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+    expect(back?.size).toBeUndefined();
   });
 
   it("keeps a stretch in one direction to that direction", async () => {

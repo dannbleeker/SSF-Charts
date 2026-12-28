@@ -37,7 +37,9 @@ export function targetGapNodes(
   const labelBox = H
     ? { x: lo - 4, y: mid - thick / 2 - fs * 1.5, w: span + 8, h: fs * 1.4 }
     : { x: mid - thick / 2 - 4, y: lo - fs * 1.5, w: thick + 8, h: fs * 1.4 };
-  const amount = formatNumber(gap, { ...resolveFormat([t, actual], cfg.numberFormat), forceSign: true });
+  // In the precision of the bars' own numbers.
+  const shown = cfg.data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
+  const amount = formatNumber(gap, { ...resolveFormat([...shown, t, actual], cfg.numberFormat), forceSign: true });
   const drawn = gapLabel(
     amount,
     fs * 0.95,

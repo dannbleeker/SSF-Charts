@@ -198,8 +198,6 @@ export function layoutViolin(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     return s;
   };
   const allSamples = data.categories.flatMap((_, c) => samplesOf(c));
-  const fmt = resolveFormat(allSamples, cfg.numberFormat);
-  void fmt;
 
   const dataMin = minOf(allSamples.length ? allSamples : [0]);
   const dataMax = maxOf(allSamples.length ? allSamples : [1]);

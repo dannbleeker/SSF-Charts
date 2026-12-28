@@ -632,7 +632,9 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const n = data.categories.length;
   const { groupNames, grouped, all, drawn, groupColors } = boxplotBoxes(cfg);
   const nG = groupNames.length;
-  const fmt = resolveFormat(all, cfg.numberFormat);
+  // The medians are the numbers printed, and the median of whole observations need not be whole.
+  const medians = data.categories.map((_, c) => grouped.flatMap((boxes) => boxes[c]?.median ?? []));
+  const fmt = resolveFormat([...all, ...medians.flat()], cfg.numberFormat);
   const plane = boxplotPlane(cfg, style, decor, groupNames, drawn);
   const { H, frame, qOf, scale } = plane;
 
@@ -714,7 +716,6 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
     nodes.push(baselineNode(frame, frame.y + frame.h, style));
   }
 
-  const medians = data.categories.map((_, c) => grouped.flatMap((boxes) => boxes[c]?.median ?? []));
   return {
     nodes,
     anchors: {

@@ -842,15 +842,20 @@ function applyPareto(cfg: ChartConfig): ChartConfig {
   };
 }
 
+/** The value lines of a chart, written as a list or as the one of old. */
+const valueLinesOf = (decor?: Partial<Decorations> | null): NonNullable<Decorations["valueLines"]> =>
+  decor?.valueLines ?? (decor?.valueLine ? [decor.valueLine] : []);
+
 /**
  * The bars' axis of a Pareto ends at their total, so 100% of the line stands level with it and the line starts at the top of the
  * first bar. Not where the author set an end, a break or a logarithmic axis, nor with a negative bar: the axis then
- * starts under zero, and the two cannot agree. A sideways one keeps its axis: a bar's number and the line's share its row.
+ * starts under zero, and the two cannot agree; nor with a value line above the total, which would be drawn at the total. A sideways one keeps its axis: a bar's number and the line's share its row.
  */
 function paretoScale(cfg: ChartConfig, bars: (number | null)[], total: number): ChartConfig["scale"] {
   const { scale, axisBreak, logScale, horizontal } = cfg;
   const own = scale?.min != null || scale?.max != null || axisBreak || logScale || horizontal;
-  return own || !Number.isFinite(total) || bars.some((v) => (v ?? 0) < 0) ? scale : { ...scale, max: total };
+  const over = valueLinesOf(cfg.decorations).some((l) => l.mode === "value" && (l.value ?? 0) > total);
+  return own || over || !Number.isFinite(total) || bars.some((v) => (v ?? 0) < 0) ? scale : { ...scale, max: total };
 }
 
 /** "After" / "Dep" row: a 1-based predecessor index, so it moves with the rows. */
@@ -1016,7 +1021,7 @@ function translateNodes(nodes: SceneNode[], dx: number, dy: number, prefix: stri
 }
 
 /**
- * The number format of each panel. "auto" decimals are read from the data, so a panel of 5 and 7 would print "5.0"
+ * The number format of each panel. "auto" decimals are read from the data, so a panel of 2.5 and 7 would print "7.0"
  * beside its neighbour's "10": every panel reads the whole chart's magnitude. An authored count is left alone, and so
  * is a table of sparklines, whose rows are unlike units.
  */
@@ -1408,7 +1413,7 @@ function widenScaleForMarks(
 function scaleForValueLines(cfg: ChartConfig, decor: Decorations, a: LayoutAnchors): ChartConfig["scale"] | undefined {
   const toY = a.valueToY;
   const log = drawsLogAxis(cfg);
-  const at = (decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []))
+  const at = valueLinesOf(decor)
     .map((l) => (l.mode === "value" ? l.value : NaN))
     .filter((v) => Number.isFinite(v) && !(log && v <= 0));
   if (!toY || !at.length) return undefined;
@@ -1989,7 +1994,7 @@ function widenForAnatomy(
   const decor = cfg.decorations;
   // A sideways chart draws no value line.
   const lineVals = nums(
-    (cfg.horizontal ? [] : (decor?.valueLines ?? (decor?.valueLine ? [decor.valueLine] : [])))
+    (cfg.horizontal ? [] : valueLinesOf(decor))
       .filter((l): l is { mode: "value"; value: number } => l.mode === "value")
       .map((l) => l.value),
   );

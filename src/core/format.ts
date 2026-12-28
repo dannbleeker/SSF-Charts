@@ -102,7 +102,7 @@ export function formatNumber(v: number, fmt: Partial<NumberFormat> = {}): string
   const abs = Math.abs(v);
   // A whole number takes no fractional digits: "3", not "3.0".
   let decimals = f.decimals === "auto" ? (isWhole(abs) ? 0 : abs < 1 ? 2 : abs < 10 ? 1 : 0) : safeDecimals(f.decimals);
-  if (f.ownUnderTen && abs < 10 && !Number.isInteger(abs)) decimals = Math.max(decimals, autoDecimals(abs));
+  if (f.ownUnderTen && abs < 10 && !isWhole(abs)) decimals = Math.max(decimals, autoDecimals(abs));
   // `!== false`, not truthiness: a config is JSON, and only the documented `false` takes the separator off.
   const nf = numberFormatter(f.locale ?? "en-US", decimals, undefined, f.grouping !== false);
   // A small negative that rounds toward zero would print "-0": normalise the VALUE, not the string (Intl's sign glyph,
@@ -144,7 +144,8 @@ export function resolveFormat(values: number[], format?: Partial<NumberFormat> |
   // Below 1, keep widening until the largest value shows two significant digits, capped at `MAX_AUTO_DECIMALS`: a
   // long label beats a false zero under an axis that names the value (`resolveAxisFormat` widens on the tick step).
   // Values that are all whole (or none) have no fraction to show: "3", not "3.0".
-  if (autoWhole !== false && seen.every(isWhole)) return { ...DEFAULT_FORMAT, ...own, decimals: 0 };
+  // A number worked out from them (the median of 2 and 3) may have one, and keeps it.
+  if (autoWhole !== false && seen.every(isWhole)) return { ...DEFAULT_FORMAT, ...own, decimals: 0, ownUnderTen: true };
   return { ...DEFAULT_FORMAT, ...own, decimals: autoDecimals(maxAbs) };
 }
 
@@ -196,7 +197,8 @@ export function authoredDecimals(fmt?: Partial<NumberFormat> | null): number | u
  * labels keep the plain magnitude rule: they are read one at a time, not against each other.
  */
 export function resolveAxisFormat(ticks: number[], format?: Partial<NumberFormat> | null): NumberFormat {
-  const fmt = asFormat(format);
+  // Whole ticks need no decimal, whatever the values are (`autoWhole` speaks of those).
+  const { autoWhole: _, ...fmt } = asFormat(format);
   const resolved = resolveFormat(ticks, fmt);
   // An explicit `decimals` is the author's call — never widen it.
   if (fmt.decimals != null && fmt.decimals !== "auto") return resolved;

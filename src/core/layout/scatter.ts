@@ -1608,18 +1608,26 @@ function pointLabelNodes(
   if (decor.segmentLabels === false) return out;
   const order = pts.map((_, i) => i).sort((a, b) => bubbles.radius(pts[b]) - bubbles.radius(pts[a]));
   // Point label content: category (default), optionally with "(x, y)".
+  // A format for each axis, not for each point: one point's 4 is written as the next one's 3.5.
+  const fmtX = resolveFormat(
+    pts.map((p) => p.x),
+    cfg.numberFormat,
+  );
+  const fmtY = resolveFormat(
+    pts.map((p) => p.y),
+    cfg.numberFormat,
+  );
   const pointLabel = (p: ScatterPoint) => {
     // A list: a config that wrote a bare `"value"` would otherwise throw. `segmentLabel` coerces the same key, but
     // scatter builds its own label.
     const raw = decor.labelContent ?? ["category"];
     const parts = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
-    const fmt = resolveFormat([p.x, p.y], cfg.numberFormat);
     return parts
       .map((part) =>
         part === "category"
           ? p.label
           : part === "value"
-            ? `(${formatNumber(p.x, fmt)}${decimalMarkOf(fmt.locale) === "," ? "; " : ", "}${formatNumber(p.y, fmt)})`
+            ? `(${formatNumber(p.x, fmtX)}${decimalMarkOf(fmtX.locale) === "," ? "; " : ", "}${formatNumber(p.y, fmtY)})`
             : null,
       )
       .filter(Boolean)

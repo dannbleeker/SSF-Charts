@@ -586,12 +586,12 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   marks (pie, doughnut, scatter, bubble, Gantt, tile map, waffle, treemap,
   sunburst) ignore it, and the pane does not offer the box there; pie, doughnut, scatter and bubble leave the names out through
   **Label content**. A sunburst whose categories are grouped (`Group | Item`) prints names and no values, so its **Decimals**, **Suffix** and **Thousands separator** are greyed out with the reason while it is grouped; what you typed in them is kept and works again on flat categories or another kind. **Series
-  labels** (a name too long for the margin at the right is drawn on two lines where that keeps it larger) switches off the series names, headers and legends: the column
+  labels** switches off the series names, headers and legends: the column
   kinds, line, area, Marimekko, butterfly (headers and split legend), combo,
   radar, waffle, a grouped box plot's group legend, a stacked waterfall's series legend (the total bars have no entry) and a tile map's glyph
   legend; a series with no data at all is named nowhere — not in the gutter, not in a
   legend; kinds that show one series, or none by name, ignore it, and the pane
-  does not offer the box there. **Segment
+  does not offer the box there. A series name too long for the margin at the right is drawn on two lines where that keeps it larger. **Segment
   labels** is honoured by the waterfall and the cascade as well (the waterfall's
   total bars follow **Column totals** where it is set, and **Segment labels**
   otherwise; the pane's **Column totals** box on a waterfall shows which of the
@@ -684,7 +684,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   says until you change the box). A decimals count you set is also the finest
   step a value axis takes: with 0 decimals the gridlines fall on whole numbers,
   so two of them never carry the same label (on "auto" the axis adds decimals
-  instead). On "auto", a chart whose values are all whole shows no decimals, one with a fraction under ten shows one, values under 1 widen the decimals until the largest shows two
+  instead). On "auto", a chart whose values are all whole shows no decimals, one with a fraction shows one where its largest value is under ten and none from ten up, values under 1 widen the decimals until the largest shows two
   significant digits, down to twelve decimals (1e-12), so a value of 3e-9 reads
   0.0000000030 rather than a plain 0, matching the axis (on a **Log scale** a value under 10 that is not whole keeps two digits of its own, also beside values in the hundreds); a percent label of a
   drawn part widens the same way and never reads 0%,
@@ -1775,7 +1775,7 @@ numbers Excel stores:
   `src/taskpane/i18n.ts`, and it reaches the pane's status and error messages,
   and the static labels whose text is a catalogue key. It does not reach
   everything: the labels of the controls the pane builds in code (Axis scale
-  min, Segment order, Labels: decimals …) and its `title`/`aria-label`
+  min, Segment order, Labels: decimals …), the offer of a new slide when a crowded one is slow, and its `title`/`aria-label`
   attributes stay English, and so does what a chart prints beyond its numbers —
   month names on a Gantt or heatmap, "Today", "Less"/"More", "no data",
   "CAGR n/a", "Gap", and the alt text. A chart set to da-DK writes its numbers

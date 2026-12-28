@@ -61,7 +61,7 @@ cannot drift apart.
   shorter than ~1.25× the font size or narrower than the label, and switch
   between black/white ink by background luminance (`contrastInk`).
 - **Chart-wide label precision**: decimals are resolved once per chart from the
-  data's magnitude (`resolveFormat`), so "+14" never sits next to "+9.0".
+  data's magnitude (`resolveFormat`), with none where every value is whole, so "+14" never sits next to "+9.0".
 - **Waterfall semantics**: a single series of deltas builds a running total;
   `e` cells draw a bar from the baseline to the running total; consecutive bar
   levels are joined with dashed connectors; floating deltas get signed labels,

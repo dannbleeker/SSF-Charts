@@ -224,8 +224,8 @@ const DOWN = new RegExp(`^[${DOWN_MARKS}]`);
 const UP = new RegExp(`^[${UP_MARKS}]`);
 /** The mark (with the sign that makes it a picture), which the drawn arrow stands for. */
 const LEADING_MARK = new RegExp(`^\\s*[${UP_MARKS}${DOWN_MARKS}]\\ufe0f?\\s*`);
-/** An accountant's minus after the number: "3-", "1.234,5 -". The datasheet reads it so too. */
-const TRAILING_MINUS = new RegExp(`^${MONEY}[.,]?\\d[\\d.,]{0,30}\\s?%?${DASH}$`, "u");
+/** An accountant's minus after the number: "3-", "1.234,5 -". The datasheet reads the one without a space so too. After a decimal mark it is a price's ("12.-"). */
+const TRAILING_MINUS = new RegExp(`^${MONEY}[.,]?\\d(?:[\\d.,]{0,30}\\d)?\\s?%?${DASH}$`, "u");
 
 /** Which way a change goes, by the mark it starts with. A sign with no number after it ("- n/a", "— Q3 vs Q2", "+ TBD") is no change. */
 function directionOf(delta: string): "up" | "down" | "flat" {

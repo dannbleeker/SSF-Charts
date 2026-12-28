@@ -1,7 +1,15 @@
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { authoredDecimals, formatNumber, niceTicks, resolveFormat, segmentLabel, tickStepFloor } from "../format";
+import {
+  authoredDecimals,
+  formatNumber,
+  niceTicks,
+  resolveAxisFormat,
+  resolveFormat,
+  segmentLabel,
+  tickStepFloor,
+} from "../format";
 import { seriesColor } from "../style";
 import { inkOnCanvas } from "../color";
 import { legendRow, type LayoutResult, type LegendEntry } from "./column";
@@ -443,7 +451,7 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
     });
   }
 
-  if (axisH > 0) pushAll(nodes, valueTickNodes(style, frame, ticks, fmt, qOf));
+  if (axisH > 0) pushAll(nodes, valueTickNodes(style, frame, ticks, resolveAxisFormat(ticks, cfg.numberFormat), qOf));
 
   return {
     nodes,
