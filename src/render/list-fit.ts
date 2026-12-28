@@ -24,7 +24,7 @@
  * A listed id can also be a STRANGER's: a paste into another deck gives a chart's shapes new ids, and the ids its list names may belong
  * to shapes already there. `strangersIn` leaves out what the scene does not vouch for, see there.
  *
- * Cost: one `buildStoredScene` under the scene budget, only for a chart no part of which carries an owner tag. A chart too big to
+ * Cost: one `buildStoredScene` under the scene budget and one look at each node and each part, only for a chart no part of which carries an owner tag. A chart too big to
  * rebuild, or a config that will not parse, says nothing.
  */
 import type { Scene, SceneNode } from "../core/scene";
@@ -172,9 +172,16 @@ const FRAME_SLACK = 12;
 /**
  * Whether a shape is where a chart of this scene, with its frame at `frame`, has a shape of that name. A rect or a text must have the
  * size and the place of one of the scene's nodes of its name; any other shape (a line, a wedge) has no box the scene can tell, and
- * must be inside the frame. `slack` is how far off its place it may be.
+ * must be inside the frame. `slack` is how far off its place it may be. `named` is the scene's nodes by name, sorted once for all the
+ * parts: a prepared deck sets both the parts and the nodes, and a search of the nodes for each part took minutes.
  */
-function standsInScene(scene: Scene, frame: Frame, shape: PowerPoint.Shape, slack = FIT_TOLERANCE): boolean {
+function standsInScene(
+  scene: Scene,
+  named: ReadonlyMap<string | undefined, SceneNode[]>,
+  frame: Frame,
+  shape: PowerPoint.Shape,
+  slack: number,
+): boolean {
   const [left, top] = [read(shape, "left"), read(shape, "top")];
   const [w, h] = [read(shape, "width"), read(shape, "height")];
   if (left === undefined || top === undefined || w === undefined) return false;
@@ -182,7 +189,7 @@ function standsInScene(scene: Scene, frame: Frame, shape: PowerPoint.Shape, slac
   const x = left - frame.left;
   const y = top - frame.top;
   const near = (a: number, b: number) => Math.abs(a - b) <= slack;
-  const nodes = scene.nodes.filter((n) => n.name === name);
+  const nodes = named.get(name) ?? [];
   if (!nodes.length || !nodes.every(boxed)) {
     const into = (at: number, size: number) => at >= -FRAME_SLACK && at <= size + FRAME_SLACK;
     return into(x, scene.width) && into(x + w, scene.width) && into(y, scene.height);
@@ -220,15 +227,22 @@ function strangersIn(
   const corner = !target.origin && n0 && boxed(n0) ? n0 : { x: 0, y: 0 };
   const at = frameOriginAt(target, { left, top });
   const frame = { left: at.left - corner.x, top: at.top - corner.y };
-  const off = open.filter((k) => !standsInScene(scene, frame, shapes[k]!, nonce ? FIT_TOLERANCE : HAND_MOVED));
-  if (nonce) return off;
+  const named = new Map<string | undefined, SceneNode[]>();
+  for (const n of scene.nodes) {
+    const same = named.get(n.name);
+    if (same) same.push(n);
+    else named.set(n.name, [n]);
+  }
+  const slack = nonce ? FIT_TOLERANCE : HAND_MOVED;
+  const stands = (k: number) => standsInScene(scene, named, frame, shapes[k]!, slack);
+  if (nonce) return open.filter((k) => !stands(k));
   const w = read(entry.old, "width");
   const whole = !!n0 && boxed(n0) && w !== undefined && Math.abs(w - n0.w) <= SIZE_TOLERANCE;
   if (!whole || sceneFingerprint(scene) !== drawn) return [];
   const names = new Set(scene.nodes.filter(boxed).map((n) => n.name));
   const isBox = (k: number) => names.has(loadedValue(() => shapes[k]!.name) as string);
   const boxes = open.filter(isBox);
-  return boxes.length >= MIN_SAMPLES && boxes.every((k) => off.includes(k)) ? [...open] : [];
+  return boxes.length >= MIN_SAMPLES && !boxes.some(stands) ? [...open] : [];
 }
 
 /** What the update already knows of one entry's parts list: the anchor, and its old config tag, as the resolve sync loaded them. */

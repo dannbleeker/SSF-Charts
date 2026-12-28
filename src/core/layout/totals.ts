@@ -56,6 +56,6 @@ export const columnHasData = (series: Series[], c: number): boolean =>
     return typeof v === "number" && Number.isFinite(v);
   });
 
-/** The same for a total of the whole chart: a grand total, the number in a doughnut or under a gauge. */
-export const chartHasData = ({ series, categories }: ChartData): boolean =>
-  categories.some((_, c) => columnHasData(series, c));
+/** The same for a total of the whole chart, asked of the series it sums: a grand total, the number in a doughnut or under a gauge. */
+export const anyColumnHasData = (series: Series[], nCats: number): boolean =>
+  Array.from({ length: nCats }, (_, c) => c).some((c) => columnHasData(series, c));

@@ -3,7 +3,7 @@ import { polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { MIN_LABEL_FS, READABLE_FS, footnoteH, titleHeight, titleInkBottom, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
-import { chartHasData } from "./totals";
+import { anyColumnHasData } from "./totals";
 import { seriesColor } from "../style";
 import {
   clearDrawnLabels,
@@ -306,7 +306,7 @@ export function layoutGauge(
     valign: "middle",
     name: "gauge-total",
   };
-  if (chartHasData(data)) nodes.push(totalN);
+  if (anyColumnHasData(data.series.slice(0, 1), data.categories.length)) nodes.push(totalN);
 
   return {
     // Checked again where the labels are drawn, as the ring's are: a label that

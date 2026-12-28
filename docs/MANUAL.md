@@ -331,7 +331,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   position): look the labels over after a transpose, and move the nudge back or clear the setting (a callout in the JSON).
   What the grid cannot hold does survive a transpose: per-point colours and a
   Gantt bar's half days swap with their cells, and a series' own colour, combo
-  type, pattern and scenario are parked and come back when you transpose again,
+  type, pattern, scenario and remembered stack are parked and come back when you transpose again,
   so there and back leaves the chart as it was (only while the pane holds the chart: not after an export or a re-open).
 - **Formulas** (a chart keeps their values and not their text, so a chart opened again from a slide shows numbers): cells starting with `=` evaluate A1-style references,
   `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
@@ -370,8 +370,8 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 - **Blank rows split stacks**: in a stacked chart, series separated by a
   blank row form side-by-side sub-stacks (clustered-stacked). On such a chart the mean line, the CAGR and difference arrows, error bars and a callout without a series all speak of the tallest sub-stack of each category (the one the axis is scaled to), and a callout naming a series points at that series' own sub-stack. On a clustered chart the mean line and the two arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
   A chart from JSON whose series are listed another way (by product, with the
-  stack by region) opens in its own order with no blank rows, and the pane remembers which series stack together; a blank row you put in the
-  sheet takes over from that. A 100% chart is one column per category whatever the blank rows say.
+  stack by region) opens in its own order with no blank rows, and the pane remembers which series stack together; a blank row you put between two series
+  takes over from that. A 100% chart is one column per category whatever the blank rows say.
   Only a row that is blank all the way across is a separator. A series that has
   no name and no values in range is written as a row whose name cell is `""`
   (two double quotes), which reads back as that unnamed, empty series and keeps

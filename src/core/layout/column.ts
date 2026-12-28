@@ -19,7 +19,7 @@ import {
   printedSeriesName,
 } from "./frame";
 import {
-  chartHasData,
+  anyColumnHasData,
   columnHasData,
   columnNegativeTotal,
   columnPositiveTotal,
@@ -768,7 +768,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // Clamping it down would put it in the title; a fixed anchor that lands on other text is worse than one not
   // drawn, and it only summarises numbers the chart already shows.
   const grandY = frame.y - fs * 1.5;
-  if (decor.grandTotal && !pct && !H && chartHasData(data) && grandY >= 0)
+  if (decor.grandTotal && !pct && !H && anyColumnHasData(data.series, data.categories.length) && grandY >= 0)
     nodes.push(grandTotalNode(signedTotals, frame, grandY, fs, fmt, style));
 
   const geom = { H, frame, centers, colThick, qOf, slotLen };

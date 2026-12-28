@@ -3,6 +3,7 @@ import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import type { LineNode, TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
+import { tightBox } from "../src/core/collide";
 import { inkOf } from "./helpers/label-ink";
 
 /**
@@ -139,3 +140,21 @@ describe("a waterfall's and a line's own numbers", () => {
     for (const l of labels) for (const v of lines) expect(v.y1 > inkOf(l).y0 && v.y1 < inkOf(l).y1, l.text).toBe(false);
   });
 });
+
+it.each([{ values: [17, -7, 0, -18, -14] }, { values: [0, 11, -14, 7, -11] }])(
+  "a waterfall's number does not step off the mean line onto the zero line: $values",
+  ({ values }) => {
+    const struck = (valueLine?: "mean") => {
+      const data = { categories: ["a", "b", "c", "d", "e"], series: [{ name: "s", values }] };
+      const decorations = { segmentLabels: true, valueLine };
+      const nodes = buildChart({ kind: "waterfall", width: 480, height: 300, data, decorations } as ChartConfig).nodes;
+      const zero = nodes.find((n) => n.name === "baseline") as LineNode;
+      return nodes.filter((n) => {
+        if (n.kind !== "text" || !/^label-/.test(n.name ?? "")) return false;
+        const box = tightBox(n);
+        return Math.abs(box.y + box.h / 2 - zero.y1) < n.fontSize * 0.36;
+      }).length;
+    };
+    expect(struck("mean")).toBeLessThanOrEqual(struck());
+  },
+);

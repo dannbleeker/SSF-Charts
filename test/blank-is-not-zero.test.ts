@@ -298,11 +298,13 @@ it.each<[ChartKind, string, Partial<ChartConfig>]>([
   ["doughnut", "hole-label", {}],
   ["doughnut", "gauge-total", { pie: { semi: true } }],
 ])("a %s with no number in it prints no %s", (kind, name, more) => {
-  const total = (v: number | null) => {
-    const series = ["A", "B"].map((s) => ({ name: s, values: [v, v] }));
+  const total = (v: number | null, second = v) => {
+    const series = [v, second].map((x, i) => ({ name: "AB"[i], values: [x, x] }));
     const cfg: ChartConfig = { ...DEFAULT_SIZE, kind, data: { categories: ["Q1", "Q2"], series }, ...more };
     return buildChart(cfg).nodes.filter((n) => n.name === name).length;
   };
   expect(total(null)).toBe(0);
   expect(total(3)).toBe(1);
+  // A ring draws and totals its first series only.
+  if (kind === "doughnut") expect(total(null, 3)).toBe(0);
 });

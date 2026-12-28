@@ -310,15 +310,11 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, re
   const series: ChartData["series"] = [];
   // Blank rows split stacks (think-cell's clustered-stacked convention).
   let stack = 0;
-  let usedStacks = false;
   rows.forEach((r) => {
     // `?? ""`: a SheetModel crosses a module boundary, so a missing cell is read as empty.
     const blank = r.every((c) => (c ?? "").trim() === "");
     if (blank) {
-      if (series.length) {
-        stack++;
-        usedStacks = true;
-      }
+      if (series.length) stack++;
       return;
     }
     const name = (r[0] ?? "").trim();
@@ -332,7 +328,8 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, re
       series.push({ name: seriesNameOfCell(name), values: parseRow(r, waterfallTotals, report), stack });
     }
   });
-  if (!usedStacks) for (const s of series) delete s.stack;
+  // A blank row with no series under it splits nothing.
+  if (!series[series.length - 1]?.stack) for (const s of series) delete s.stack;
   return { categories, series, hundredPercent, xExtent, dates: sawDate || undefined };
 }
 

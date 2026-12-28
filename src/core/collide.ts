@@ -1186,7 +1186,7 @@ function stepBeside(
 /**
  * A column total that a value line (the mean, a target) or a difference arrow's dotted level crosses is read through the line.
  * It moves up to stand just over the line when that place is clear of other text and on the canvas, and stays where it is when
- * there is none. It never lands on a line, arrowhead or box it does not already touch where it stands. A value's own number (in
+ * there is none. It never lands on a line, arrowhead or box its digits do not already touch where it stands. A value's own number (in
  * a segment, at a waterfall's bar, at a line's point) steps over or under the line, whichever is nearer; one inside its bar
  * stays inside it. The grand total is no such text: it gives way after this (`liftGrandTotal`, `clearGrandTotal`).
  */
@@ -1242,6 +1242,8 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
       const under = line.y1 + gap - box.y;
       return own ? [over, under].sort((p, q) => Math.abs(p) - Math.abs(q)) : [over];
     });
+    // What the digits themselves cover. The air over and under them may touch the zero line, which is no leave to put them on it.
+    const inkAt = (step: number) => ({ ...box, y: box.y + step + t.fontSize * 0.265, h: box.h - t.fontSize * 0.53 });
     const dy = steps.find((step) => {
       const moved = { ...box, y: box.y + step };
       if (seg ? moved.y < seg.y || moved.y + moved.h > seg.y + seg.h : moved.y < 0) return false;
@@ -1249,7 +1251,8 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
       const air = { ...moved, x: moved.x - t.fontSize * 0.6, w: moved.w + t.fontSize * 1.2 };
       if (hash.some(air, (o) => o.node !== t && overlaps(air, o.box))) return false;
       const padded = { x: moved.x - 2, y: moved.y - 2, w: moved.w + 4, h: moved.h + 4 };
-      return !shapeHash.some(padded, (x) => x.hits(padded) && !x.hits(box));
+      const [ink, was] = [inkAt(step), inkAt(0)];
+      return !shapeHash.some(padded, (x) => (x.hits(padded) && !x.hits(box)) || (x.hits(ink) && !x.hits(was)));
     });
     if (dy === undefined) continue;
     t.y += dy;

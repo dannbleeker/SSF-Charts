@@ -40,7 +40,7 @@
  * builds. That is about a tenth of `rounds/` again, already measured, already
  * paid for in host time, sitting unread.
  *
- * `src/taskpane/app.ts` now banks the log BEFORE that scan, so this should stop
+ * `src/taskpane/harness-ui.ts` now banks the log BEFORE that scan, so this should stop
  * finding new work. It exists for the records written before that landed, and as
  * the belt to that braces.
  *

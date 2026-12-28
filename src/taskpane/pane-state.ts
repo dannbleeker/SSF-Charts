@@ -1,4 +1,11 @@
-import { authoredDecimalsCount, clampDim, DEFAULT_SIZE, pinnedOnTable, withReadCells } from "../core/chart";
+import {
+  authoredDecimalsCount,
+  carriedRowRoles,
+  clampDim,
+  DEFAULT_SIZE,
+  pinnedOnTable,
+  withReadCells,
+} from "../core/chart";
 import { withReadIndices } from "../core/authored-indices";
 import { finiteNumber } from "../core/authored-number";
 import { fewFields } from "../core/config-parts";
@@ -208,12 +215,33 @@ function localeOf({ numberFormat }: ChartConfig): string | undefined {
   return typeof numberFormat?.locale === "string" ? numberFormat.locale : undefined;
 }
 
+/**
+ * The data with its stacks as a sheet can give them: numbered from 0, which is what a row added later has, and a row that is no column
+ * (a target, an error, a line) in the stack of the one above it, or it would seem to open another. The chart drawn is the same.
+ */
+function withStacksOfASheet(data: ChartData, kind: ChartKind): ChartData {
+  if (data.series.every((s) => s.stack == null)) return data;
+  const names = data.series.map((s) => (typeof s.name === "string" ? s.name : ""));
+  const roles = carriedRowRoles(kind, names);
+  const overlay = (s: Series) => s.type === "line" || s.type === "marker";
+  // With no line marked, the last series of a combo is it.
+  const line = kind === "combo" && !data.series.some(overlay) ? data.series.length - 1 : -1;
+  const stacks: number[] = [];
+  data.series.forEach((s, i) => {
+    const rider = s.stack == null && (roles[i] !== null || overlay(s) || i === line);
+    stacks.push((rider ? stacks[i - 1] : s.stack) ?? 0);
+  });
+  const numbered = [...new Set(stacks)].sort((a, b) => a - b);
+  return { ...data, series: data.series.map((s, i) => ({ ...s, stack: numbered.indexOf(stacks[i]) })) };
+}
+
 export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"> {
   const cfg = withReadIndices(given);
   // Cut first to what a chart holds (`clipChartData`: 256 series, 4096 categories), the same first series and
   // categories `dataToSheet` keeps. NOT to what the grid mounts: the pane keeps the whole sheet and the grid shows a
   // window of it (sheet-budget.ts), so Update and the export write the chart's data back whole.
-  const data = withReadCells(clipChartData(cfg.data), cfg.kind, localeOf(cfg));
+  const read = withReadCells(clipChartData(cfg.data), cfg.kind, localeOf(cfg));
+  const data = withStacksOfASheet(read, cfg.kind ?? "stacked");
   const sheet = dataToSheet(data);
   let opening = false;
   let waterfall = cfg.waterfall;

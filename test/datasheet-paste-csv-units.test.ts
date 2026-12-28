@@ -107,6 +107,8 @@ describe("a pasted block's width, pinned over realistic single- and two-column p
     "1,5 Jan 2024\n2,6 Jan 2024",
     "1,10:30\n2,11:45",
     "10,3-5\n20,4-6",
+    "1,3/15/2026\n2,4/1/2026",
+    "1,2024/25\n2,2025/26",
   ];
   const widthOf = (t: string) => new Set(parseClipboardGrid(t).map((r) => r.length));
   it.each(one)("one column: %j", (t) => {

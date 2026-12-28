@@ -10,6 +10,7 @@ import { spellNumber } from "./cell-number";
 import { dropLogFoot, numberPair, respellNumberBoxes } from "./number-boxes";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { sheetData } from "./sheet-data-memo";
+import { seriesNamesOf } from "./sheet-model";
 import { OWN_PALETTE, state, styleSources, valueLinesOf, type AppState } from "./pane-state";
 import { renderPreview, syncSeriesSwatches } from "./preview";
 import { listedNudges, placeListedNudges } from "./index-shift";
@@ -833,8 +834,8 @@ export function renderOptions() {
   restoreFocus();
 }
 
-/** The series the sheet holds now: its rows under the header. */
-const seriesNow = (): number => Math.max(0, state.sheet.cells.length - 1);
+/** The series the sheet holds now. */
+const seriesNow = (): number => seriesNamesOf(state.sheet).length;
 const categoriesNow = (): number => Math.max(0, (state.sheet.cells[0]?.length ?? 0) - 1);
 
 /** A box's maximum from the sheet as it is now. */

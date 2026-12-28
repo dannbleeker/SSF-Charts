@@ -101,6 +101,22 @@ it("a combo with no line marked keeps its last series as the line", () => {
   expect(drawn(reopened(sorted))).toEqual(drawn(sorted));
 });
 
+it("a row that is no column hides no blank row between the stacks above it", () => {
+  const rows = () => state.sheet.cells.map((r) => r[0]);
+  for (const last of [{ name: "Target" }, { name: "Error" }, { name: "Rate", type: "line" as const }]) {
+    const cfg = base(last.type ? "combo" : "stacked", [0, 0, 1, 1]);
+    cfg.data.series.push({ ...last, values: [40, 60] });
+    expect(drawn(reopened(cfg))).toEqual(drawn(cfg));
+    expect(rows()).toEqual(["", "EU product", "US product", "", "EU services", "US services", last.name]);
+  }
+});
+
+it("a row added to a chart whose stacks are numbered from 1 opens no stack of its own", () => {
+  reopened(base("stacked", [1, 2, 1, 2]));
+  state.sheet.cells.push(["New", "5", "6"]);
+  expect(currentConfig().data.series.map((s) => s.stack ?? 0)).toEqual([0, 1, 0, 1, 0]);
+});
+
 it("writes no colour of its own on a series, so a palette picked later colours them all", () => {
   expect(reopened(base("stacked", [0, 1, 0, 1])).data.series.map((s) => s.color)).toEqual(Array(4).fill(undefined));
 });
@@ -111,4 +127,8 @@ it("a blank row put in the sheet is the person's word on the stacks", () => {
   expect(state.sheet.cells).toHaveLength(5);
   state.sheet.cells.splice(2, 0, ["", "", ""]);
   expect(currentConfig().data.series.map((s) => s.stack)).toEqual([0, 1, 1, 1]);
+  // Under the last series it splits nothing: that series was cleared.
+  reopened(cfg);
+  state.sheet.cells[4] = ["", "", ""];
+  expect(currentConfig().data.series.map((s) => s.stack)).toEqual([0, 1, 0]);
 });

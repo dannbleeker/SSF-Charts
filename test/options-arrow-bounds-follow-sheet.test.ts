@@ -48,3 +48,17 @@ describe("unticked arrow boxes after a structure edit", () => {
     });
   }
 });
+
+it("the arrow's series box counts series, not the rows of the sheet", async () => {
+  await clustered();
+  const n = exportCfg().data.series.length;
+  btn("+ Row").click();
+  await sleep(50);
+  const name = cell(n + 1, 0);
+  name.value = "100%=";
+  name.dispatchEvent(new Event("input", { bubbles: true }));
+  name.dispatchEvent(new Event("change", { bubbles: true }));
+  await sleep(50);
+  expect(exportCfg().data.series).toHaveLength(n);
+  expect(document.querySelector<HTMLInputElement>('[aria-label="Difference arrow series"]')!.max).toBe(String(n));
+});
