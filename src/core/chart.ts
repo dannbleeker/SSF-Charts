@@ -1821,8 +1821,11 @@ function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {
   }
 }
 
-/** `logMin`: the foot of a logarithmic axis, which has no zero to start from; absent on every other chart. */
-type ValueExtent = { min: number; max: number; logMin?: number };
+/**
+ * `logMin`: the foot of a logarithmic axis, which has no zero to start from; absent on every other chart.
+ * `low`: the lowest value of a chart whose own axis does not start at zero either (a box plot over zero); absent on every other.
+ */
+type ValueExtent = { min: number; max: number; logMin?: number; low?: number };
 
 /**
  * Value-axis extent of a chart (for Same Scale): the range the auto scale would cover. Null for charts without a
@@ -1977,6 +1980,10 @@ function widenForAnatomy(
     min: Math.min(lowOk, 0, minOf(targetVals), minOf(lineVals)),
     max: Math.max(highOk, 0, maxOf(targetVals), maxOf(lineVals)),
   };
+  if (cfg.kind === "boxplot") {
+    const low = Math.min(lowOk, minOf(targetVals), minOf(lineVals));
+    if (low > 0) extent.low = low;
+  }
   if (drawsLogAxis(cfg)) {
     const values = cfg.data.series.flatMap((s) => nums(s.values));
     extent.logMin = decadeUnder(logFloor([...values, ...targetVals, ...lineVals, reach?.above ?? Infinity], 0));

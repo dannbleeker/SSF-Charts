@@ -88,9 +88,11 @@ const {
   NodeBudgetExceeded,
   withNodeBudget,
   PREBUILD_ESTIMATE,
-  drawsNoMarks,
+  drawsNothing,
   estimateOfficeShapes,
   noMarksReason,
+  rowsMissing,
+  valuesPastCategories,
   partsCut,
   tilemapGrid,
   tilemapUnmatched,
@@ -113,9 +115,11 @@ for (const [name, fn] of Object.entries({
   injectGroupsAndTagsToBytes,
   withNodeBudget,
   PREBUILD_ESTIMATE,
-  drawsNoMarks,
+  drawsNothing,
   estimateOfficeShapes,
   noMarksReason,
+  rowsMissing,
+  valuesPastCategories,
   partsCut,
   tilemapGrid,
   tilemapUnmatched,
@@ -576,6 +580,24 @@ function textProblem(cfg) {
     ? `${found.join(", ")} could not be read as text (an object or a list, such as {"text":"Revenue"}) and ${several || found.length > 1 ? "are" : "is"} drawn blank — write a string`
     : null;
 }
+/** Why a chart draws no mark, by the engine's own reason. */
+const NO_MARKS = {
+  "needs-xy-rows": "a scatter or bubble chart needs rows named X and Y",
+  "needs-price-rows": "a candlestick chart needs rows named Open, High, Low and Close",
+};
+/** A row that this kind of chart reads by its name and that is not there: a note, or null. */
+function rowProblem(cfg) {
+  const missing = noMarksReason(cfg) ? [] : rowsMissing(cfg);
+  return missing.length ? `no series is named ${missing.join(" or ")}, so what a ${cfg.kind} chart draws from ${missing.length > 1 ? "them" : "it"} is missing` : null;
+}
+/** A series with more values than there are categories to draw them over: a note naming the first, or null. */
+function lengthProblem(cfg) {
+  const long = valuesPastCategories(cfg.data);
+  const of = Array.isArray(cfg.data?.categories) ? cfg.data.categories.length : 0;
+  return long.length
+    ? `${quoted(short(String(long[0].name), 30))} has ${long[0].given} values for ${of} categor${of === 1 ? "y" : "ies"}${long.length > 1 ? `, and ${long.length - 1} more series as well` : ""} — the values past the last category are not drawn`
+    : null;
+}
 /** The lists longer than a chart draws: a note naming each and how many of it are left out, or null. */
 function cutProblem(cfg) {
   const cut = partsCut(cfg).map((p) => `the first ${p.drawn} of ${p.given} entries of "${p.part}"`);
@@ -686,19 +708,14 @@ function sceneFor(cfg, index) {
   if (problem) throw new Error(problem);
   const values = valueProblem(cfg);
   if (values.fatal) throw new Error(values.fatal);
-  for (const said of [values.note, cutProblem(cfg), textProblem(cfg), tilemapProblem(cfg)])
+  for (const said of [values.note, rowProblem(cfg), lengthProblem(cfg), cutProblem(cfg), textProblem(cfg), tilemapProblem(cfg)])
     if (said) console.error(`chart ${index + 1}: note: ${said}`);
   const scene = boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
   // A chart with no values (an all-zero pie, a funnel with no stages) draws no mark, only its title and frame: say so, as the pane
   // does ("Nothing was drawn"), rather than write a slide of chrome with no tag that reports success.
   if (scene.nodes.some((n) => n.name === "tilemap-error"))
     throw new Error('nothing was drawn — too few of the categories are codes of one map; check them, or set "map" to "us", "eu", "europe" or "world"');
-  if (drawsNoMarks(scene))
-    throw new Error(
-      noMarksReason(cfg) === "needs-xy-rows"
-        ? "nothing was drawn — a scatter or bubble chart needs rows named X and Y"
-        : "nothing was drawn — the chart has no values to draw",
-    );
+  if (drawsNothing(scene, cfg)) throw new Error(`nothing was drawn — ${NO_MARKS[noMarksReason(cfg)] ?? "the chart has no values to draw"}`);
   return scene;
 }
 

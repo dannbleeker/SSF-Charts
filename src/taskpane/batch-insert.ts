@@ -1,8 +1,7 @@
 import { clampDim, DEFAULT_SIZE } from "../core/chart";
 import { pushAll } from "../core/agg";
 import { clipDeckText } from "../core/deck-text";
-import { noMarksReason } from "../core/layout/scatter";
-import { drawsNoMarks } from "../core/scene";
+import { drawsNothing, noMarksReason } from "../core/named-rows";
 import { buildPaneScene } from "./guarded-build";
 import { placeChart } from "../core/placement";
 import { trace } from "../core/trace";
@@ -138,7 +137,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       let scene = buildPaneScene(cfg);
       // A title and axes with no mark are no chart, as shapes or as a picture: said, and nothing is put in the deck for it
       // (neither a slide nor its frame), and no picture is made.
-      if (drawsNoMarks(scene)) {
+      if (drawsNothing(scene, cfg)) {
         out.empty = (out.empty ?? 0) + 1;
         if (noMarksReason(cfg) === "needs-xy-rows") out.emptyXY = (out.emptyXY ?? 0) + 1;
         continue;

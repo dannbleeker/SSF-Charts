@@ -265,6 +265,8 @@ export const EN = {
   "Its palette of {n} colours was cut to the first {max}.": "Its palette of {n} colours was cut to the first {max}.",
   "Style imported without {keys}, which could not be used — applied to every chart from this pane.":
     "Style imported without {keys}, which could not be used — applied to every chart from this pane.",
+  "{name} had {n} values for {categories}: those past the last category belong to none and were left out.":
+    "{name} had {n} values for {categories}: those past the last category belong to none and were left out.",
   // JSON import: valid JSON that is not a chart, said without the JavaScript exception (config-check.ts).
   "That list has no charts in it.": "That list has no charts in it.",
   "That chart has lists or objects nested deeper than any chart has, so it was not opened.":
@@ -485,6 +487,12 @@ export const EN = {
     "Nothing to update — a scatter or bubble chart needs rows named X and Y. The chart on the slide is unchanged.",
   "Nothing to explode — a scatter or bubble chart needs rows named X and Y.":
     "Nothing to explode — a scatter or bubble chart needs rows named X and Y.",
+  "Nothing was drawn — a candlestick chart needs rows named Open, High, Low and Close.":
+    "Nothing was drawn — a candlestick chart needs rows named Open, High, Low and Close.",
+  "Nothing to update — a candlestick chart needs rows named Open, High, Low and Close. The chart on the slide is unchanged.":
+    "Nothing to update — a candlestick chart needs rows named Open, High, Low and Close. The chart on the slide is unchanged.",
+  "Nothing to explode — a candlestick chart needs rows named Open, High, Low and Close.":
+    "Nothing to explode — a candlestick chart needs rows named Open, High, Low and Close.",
   "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).":
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
   "PowerPoint refused the picture and left 1 shape of it on the slide — delete it by hand.":

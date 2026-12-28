@@ -1,5 +1,6 @@
 import { clampDim, DEFAULT_SIZE, pinnedOnTable } from "../core/chart";
 import { withReadIndices } from "../core/authored-indices";
+import { finiteNumber } from "../core/authored-number";
 import { fewFields } from "../core/config-parts";
 import { PALETTES } from "../core/style";
 import type { ChartConfig, ChartData, ChartKind, Decorations, Series } from "../core/types";
@@ -191,7 +192,7 @@ function seriesMetaOf(data: ChartData): AppState["seriesMeta"] {
 /** A number's text for a box, or "" for anything that is not a finite number (or the text of one). */
 function finiteText(v: unknown): string {
   if (typeof v === "number") return Number.isFinite(v) ? String(v) : "";
-  return typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? v : "";
+  return typeof v === "string" && finiteNumber(v) !== undefined ? v : "";
 }
 
 /** A text field as the box shows it: text and numbers as themselves, anything else (an object) as nothing. */
@@ -457,14 +458,9 @@ function withOpeningTotal(totals: Set<number>, data: ChartData): number[] {
 export function currentConfig(): ChartConfig {
   const { data, totals } = sheetData(state.sheet, state.kind === "waterfall");
   const size = { width: state.width, height: state.height };
-  const min = state.scaleMin.trim() === "" ? undefined : Number(state.scaleMin);
-  const max = state.scaleMax.trim() === "" ? undefined : Number(state.scaleMax);
-  const bFrom = Number(state.breakFrom);
-  const bTo = Number(state.breakTo);
-  const axisBreak =
-    state.breakFrom.trim() && state.breakTo.trim() && Number.isFinite(bFrom) && Number.isFinite(bTo) && bTo > bFrom
-      ? { from: bFrom, to: bTo }
-      : undefined;
+  const [min, max] = [finiteNumber(state.scaleMin), finiteNumber(state.scaleMax)];
+  const [bFrom, bTo] = [finiteNumber(state.breakFrom), finiteNumber(state.breakTo)];
+  const axisBreak = bFrom !== undefined && bTo !== undefined && bTo > bFrom ? { from: bFrom, to: bTo } : undefined;
   data.series.forEach((s, i) => {
     const c = state.seriesColors[i];
     if (c) s.color = c;
@@ -489,7 +485,7 @@ export function currentConfig(): ChartConfig {
       : undefined;
   const explode = state.pieExplode
     .split(EXPLODE_SEPARATORS)
-    .map((v) => Number(v.trim()) - 1)
+    .map((v) => (finiteNumber(v) ?? NaN) - 1)
     .filter((v) => Number.isInteger(v) && v >= 0);
   // pie / waterfall / numberFormat are half pane-driven, half carried in extras: merged, so the pane wins its own
   // fields (explode, total "e" tokens, decimals/suffix/locale/grouping) and the rest of an imported chart survives.

@@ -1,6 +1,7 @@
 import { clampDim, DEFAULT_SIZE, valueExtent } from "../core/chart";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
+import { niceTicks } from "../core/format";
 import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
 import { buildStoredScene, isBuildable } from "../render/scene-limit";
@@ -216,8 +217,13 @@ export function rescaleCharts(
     const setFoot = (c: Parsed) => (isLog(c) && setMin(c)! > 0 ? setMin(c) : undefined);
     const logMin = tidy(minOf(live.filter(isLog).map((c) => setFoot(c) ?? c.extent.logMin!)));
     const linear = live.filter((c) => !isLog(c));
-    const min = tidy(minOf(linear.map((c) => setMin(c) ?? c.extent.min)));
-    const keepMin = min < 0 || linear.some((c) => setMin(c) === min);
+    // A box plot's axis starts near its lowest value, each chart at its own: with one in the set the shared minimum is always written.
+    const lowest = tidy(minOf(linear.map((c) => setMin(c) ?? c.extent.low ?? c.extent.min)));
+    const wasSet = linear.some((c) => setMin(c) === lowest);
+    const offZero = linear.some((c) => c.extent.low !== undefined);
+    const min =
+      offZero && !wasSet && lowest > 0 ? tidy(niceTicks(lowest, maxOf(linear.map((c) => c.extent.max)))[0]) : lowest;
+    const keepMin = min < 0 || wasSet || offZero;
     // The same for a MAXIMUM the user set (a score chart pinned at 100): the shared one is the largest of every
     // extent and every set maximum. One Same scale wrote itself (`autoMax`, still equal to `max`) follows the data.
     const setMax = (c: Parsed): number | undefined => {

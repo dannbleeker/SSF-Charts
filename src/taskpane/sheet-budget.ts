@@ -1,3 +1,5 @@
+import { valuesPastCategories } from "../core/config-parts";
+import { clipDeckText } from "../core/deck-text";
 import type { ChartData } from "../core/types";
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { tn } from "./i18n";
@@ -172,7 +174,7 @@ export function clipChartData(data: ChartData): ChartData {
 
 /**
  * The note for a config the pane opens with something to say, or null: it was cut to the engine's limits (the rest
- * is gone, and the note says so), or the grid shows only a window of it (nothing is gone, and the note says that).
+ * is gone, and the note says so), a series had more values than there are categories, or the grid shows only a window of it (nothing is gone, and the note says that).
  */
 export function chartClipNote(data: ChartData): SheetNote | null {
   const e = dataExtent(data);
@@ -180,6 +182,12 @@ export function chartClipNote(data: ChartData): SheetNote | null {
   const cut = e.kept.series < e.was.series || e.kept.categories < e.was.categories;
   const w = windowOf(e.kept.series + 1 + e.extra, e.kept.categories + 1);
   if (cut) return w ? clipWindowNote(e.was, e.kept, w) : clipNote(e.was, e.kept);
+  const [long] = valuesPastCategories(data);
+  if (long)
+    return [
+      "{name} had {n} values for {categories}: those past the last category belong to none and were left out.",
+      { name: `"${clipDeckText(long.name, 40)}"`, n: long.given, categories: countedCategories(e.was.categories) },
+    ];
   return w && windowNote(w);
 }
 

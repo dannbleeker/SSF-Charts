@@ -1,6 +1,8 @@
+import { maxOf } from "./agg";
 import { finiteNumber } from "./authored-number";
+import { labelText } from "./authored-text";
 import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimate";
-import type { ChartConfig } from "./types";
+import type { ChartConfig, ChartData } from "./types";
 
 /**
  * An object of named fields. A list is none: spread or copied as one, it is a field for each entry, and a list of fifteen million
@@ -141,19 +143,46 @@ export function plainParts(cfg: ChartConfig): ChartConfig {
   return (out as unknown as ChartConfig | undefined) ?? cfg;
 }
 
-/** The parts of a config that hold more entries than are drawn, by their name in it: only the first `drawn` count. For the scripts, which have no pane to say it. */
+/**
+ * The lists of a config that hold more entries than are drawn, by their name in it: only the first `drawn` count. For the scripts,
+ * which have no pane to say it. An entry the engine passes over (no object in a list of objects, no number in a list of indices)
+ * does not count here either, so a list that is drawn whole is never named.
+ */
 export function partsCut(cfg: ChartConfig): { part: string; given: number; drawn: number }[] {
-  const lists: [string, unknown, number][] = [
-    ["categories", cfg.data?.categories, MAX_CATEGORIES],
-    ["series", cfg.data?.series, MAX_SERIES],
-    ...(isRecord(cfg.decorations) ? Object.entries(cfg.decorations) : []).map(([k, v]): [string, unknown, number] => [
+  const objects = (v: unknown) => (Array.isArray(v) ? v.filter(isRecord).length : 0);
+  const indices = (v: unknown) => (Array.isArray(v) ? v.filter((i) => finiteNumber(i) !== undefined).length : 0);
+  const { waterfall, pie } = plainParts(cfg);
+  const groups: unknown = waterfall?.detailGroups;
+  const lists: [string, number, number][] = [
+    ["categories", Array.isArray(cfg.data?.categories) ? cfg.data.categories.length : 0, MAX_CATEGORIES],
+    ["series", Array.isArray(cfg.data?.series) ? cfg.data.series.length : 0, MAX_SERIES],
+    ...Object.entries(isRecord(cfg.decorations) ? cfg.decorations : {}).map(([k, v]): [string, number, number] => [
       k,
-      v,
+      objects(v),
       MAX_DECORATION_ITEMS,
     ]),
-    ["labelOffsets", isRecord(cfg.labelOffsets) ? Object.keys(cfg.labelOffsets) : undefined, MAX_OFFSETS],
+    ["totalIndices", indices(waterfall?.totalIndices), MAX_DECORATION_ITEMS],
+    ["spacerIndices", indices(waterfall?.spacerIndices), MAX_DECORATION_ITEMS],
+    ["detailGroups", objects(groups), MAX_DECORATION_ITEMS],
+    [
+      "indices",
+      maxOf(Array.isArray(groups) ? groups.map((g: { indices?: unknown }) => indices(g?.indices)) : [], 0),
+      MAX_DECORATION_ITEMS,
+    ],
+    ["explode", indices(pie?.explode), MAX_DECORATION_ITEMS],
+    ["breakout", indices(pie?.breakout), MAX_DECORATION_ITEMS],
+    ["labelOffsets", isRecord(cfg.labelOffsets) ? Object.keys(cfg.labelOffsets).length : 0, MAX_OFFSETS],
   ];
-  return lists.flatMap(([part, list, drawn]) =>
-    Array.isArray(list) && list.length > drawn ? [{ part, given: list.length, drawn }] : [],
-  );
+  return lists.flatMap(([part, given, drawn]) => (given > drawn ? [{ part, given, drawn }] : []));
+}
+
+/** The series that hold values past the last category, which no chart draws; blanks there are nothing lost. */
+export function valuesPastCategories(data: ChartData | undefined): { name: string; given: number }[] {
+  if (!Array.isArray(data?.series) || !Array.isArray(data.categories)) return [];
+  const n = data.categories.length;
+  return data.series.flatMap((s) => {
+    const values: unknown = s?.values;
+    if (!Array.isArray(values) || values.length <= n || !values.slice(n).some((v) => v != null && v !== "")) return [];
+    return [{ name: labelText(s.name), given: values.length }];
+  });
 }

@@ -1,3 +1,4 @@
+import { finiteNumber } from "../core/authored-number";
 import { isRecord } from "../core/config-parts";
 import { carriedRowRoles } from "../core/chart";
 import type { ChartKind } from "../core/types";
@@ -309,10 +310,10 @@ function shiftCategoryFields(s: AppState, e: Edit) {
     s.pieExplode = s.pieExplode
       .split(EXPLODE_SEPARATORS)
       .flatMap((tok) => {
-        const n = Number(tok.trim());
+        const n = finiteNumber(tok);
         // An empty part (a leading space, a doubled comma) is not a slice.
         if (!tok.trim()) return [];
-        if (!Number.isInteger(n)) return [tok];
+        if (n === undefined || !Number.isInteger(n)) return [tok];
         const m = move(n - 1, e);
         return m === null ? [] : [String(m + 1)];
       })

@@ -700,16 +700,6 @@ interface ScatterPoint {
 const findRow = (cfg: ChartConfig, re: RegExp) => cfg.data.series.find((s) => re.test(s.name.trim()));
 
 /**
- * Why a chart draws no mark, where the config says: a scatter or bubble chart takes its points from the rows named X
- * and Y, and a table of other names has neither. The rows are not guessed from other names. Null where the config
- * gives no such reason. Asked where `drawsNoMarks` is true, to say why.
- */
-export function noMarksReason(cfg: ChartConfig): "needs-xy-rows" | null {
-  const points = cfg.kind === "scatter" || cfg.kind === "bubble";
-  return points && !(findRow(cfg, /^x$/i) && findRow(cfg, /^y$/i)) ? "needs-xy-rows" : null;
-}
-
-/**
  * The plotted points (those carrying both coordinates) and the rows that decorate them: partition lines, and whether
  * a `Trend` row asks for a fit.
  */
