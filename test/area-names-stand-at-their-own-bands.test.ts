@@ -80,6 +80,20 @@ describe("the parts of a stacked area that name a series", () => {
     }
   });
 
+  it("draws an area of one category, each series at its value", () => {
+    for (const more of [{}, { horizontal: true }, { decorations: { stepped: "after" } }]) {
+      const cfg = { ...config([40], [30], more) };
+      cfg.data.categories = ["Q1"];
+      const rects = buildChart(cfg).nodes.filter((n) => n.kind === "rect" && /^area-/.test(n.name ?? "")) as {
+        w: number;
+        h: number;
+      }[];
+      expect(rects).toHaveLength(2);
+      const [one, two] = rects.map((r) => ("horizontal" in more ? r.w : r.h));
+      expect(one / two).toBeCloseTo(4 / 3, 5);
+    }
+  });
+
   it("draws a difference arrow to the series' own band where two tie", () => {
     const { nodes } = buildChart(
       config([9, 8, 5], [1, 2, 5], {

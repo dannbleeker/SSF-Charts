@@ -131,9 +131,23 @@ function placeNames(
   const boxH = (e: GutterName) => lineH + extraLinesHeight(lineCount(e.name), fs);
   const gapBetween = (a: GutterName, b: GutterName) => (boxH(a) + boxH(b)) / 2;
   // Push overlapping labels apart, then clamp back into the frame.
-  for (let i = 1; i < entries.length; i++) {
-    const need = gapBetween(entries[i - 1], entries[i]);
-    if (entries[i].y - entries[i - 1].y < need) entries[i].y = entries[i - 1].y + need;
+  const spreadDown = () => {
+    for (let i = 1; i < entries.length; i++) {
+      const need = gapBetween(entries[i - 1], entries[i]);
+      if (entries[i].y - entries[i - 1].y < need) entries[i].y = entries[i - 1].y + need;
+    }
+  };
+  spreadDown();
+  // The floor is the TITLE's bottom, not the canvas top: the title is a full-width band, and walking the topmost label into it would
+  // cross the two texts.
+  const lastH = entries.length ? boxH(entries[entries.length - 1]) / 2 : 0;
+  const bottom = Math.max(lastH, Math.min(frame.y + frame.h, cfg.height - lastH));
+  // Clamped at `bottom` so the band can never invert.
+  const top = entries.length ? Math.min(titleHeight(cfg, style) + boxH(entries[0]) / 2, bottom) : 0;
+  // A tall name beside the topmost mark reaches over it: the names go down, as far as they push each other.
+  if (entries.length && entries[0].y < top) {
+    entries[0].y = top;
+    spreadDown();
   }
   const overflow = entries.length
     ? entries[entries.length - 1].y + boxH(entries[entries.length - 1]) / 2 - (frame.y + frame.h)
@@ -144,15 +158,9 @@ function placeNames(
       const need = gapBetween(entries[i], entries[i + 1]);
       if (entries[i + 1].y - entries[i].y < need) entries[i].y = entries[i + 1].y - need;
     }
-    // Only the BOTTOM was clamped, so the upward propagation could walk past the canvas top. The floor is the TITLE's
-    // bottom, not the canvas top: the title is a full-width band, and walking the topmost label into it would cross
-    // the two texts. Where the gap cannot be honoured, spread evenly over the band that IS available and shrink to it
+    // Only the BOTTOM was clamped, so the upward propagation could walk past the canvas top. Where the gap cannot be honoured, spread evenly over the band that IS available and shrink to it
     // (`collide.ts` only moves labels up, so it cannot rescue one already above the canvas). Each end holds half ITS
     // OWN block, so a name with a line break at either end keeps its first and last line on the canvas.
-    const lastH = boxH(entries[entries.length - 1]) / 2;
-    const bottom = Math.max(lastH, Math.min(frame.y + frame.h, cfg.height - lastH));
-    // Clamped at `bottom` so the band can never invert.
-    const top = Math.min(titleHeight(cfg, style) + boxH(entries[0]) / 2, bottom);
     if (entries[0].y < top) {
       const step = entries.length > 1 ? (bottom - top) / (entries.length - 1) : 0;
       // The shrink below is floored at MIN_LABEL_FS, so a band too short to give every label a line of its own would

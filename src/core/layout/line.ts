@@ -225,7 +225,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
   pushAll(nodes, ribbonsOf(shape, style, decor, along, nodes.length));
 
   if (area) {
-    const drawing = { ...along, stepped: decor.stepped };
+    const drawing = { ...along, slot: slots.slotWidth, stepped: decor.stepped };
     const { bands, top } = areaBands(shape, drawing);
     const slabs = areaSlabNodes(shape, drawing, (si) => seriesColor(style, si, data.series[si].color), nodes.length);
     data.series.forEach((s, si) => {
@@ -717,7 +717,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
   pushAll(nodes, ribbonsOf(shape, style, decor, along, nodes.length));
 
   if (area) {
-    const drawing = { ...along, stepped: decor.stepped };
+    const drawing = { ...along, slot: slotH, stepped: decor.stepped };
     const { top } = areaBands(shape, drawing);
     for (const slabs of areaSlabNodes(
       shape,

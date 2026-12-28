@@ -170,3 +170,20 @@ describe("sunburst — adjacent outside labels", () => {
     expect(names).not.toContain("label-6");
   });
 });
+
+/** The room beside the ring was measured from the names alone, and the value written after them cut the names short. */
+it("a single ring leaves room for the name and the value beside it", () => {
+  const { nodes } = buildChart({
+    kind: "sunburst",
+    width: 300,
+    height: 300,
+    data: {
+      categories: ["Sales", "Marketing", "Operations", "Finance"],
+      series: [{ name: "S", values: [40000, 25000, 20000, 15000] }],
+    },
+    decorations: { segmentLabels: true },
+  });
+  const said = nodes.flatMap((n) => (n.kind === "text" && /^label-/.test(n.name ?? "") ? [n.text] : []));
+  expect(said).toHaveLength(4);
+  expect(said.filter((t) => t.includes("…"))).toEqual([]);
+});

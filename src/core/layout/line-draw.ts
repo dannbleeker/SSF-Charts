@@ -410,7 +410,14 @@ export function areaBands(
  */
 export function areaSlabNodes(
   shape: LineShape,
-  d: { centers: number[]; pos: (v: number) => number; sideways: boolean; stepped: Decorations["stepped"] },
+  d: {
+    centers: number[];
+    /** How much of the category axis one category has. */
+    slot: number;
+    pos: (v: number) => number;
+    sideways: boolean;
+    stepped: Decorations["stepped"];
+  },
   fillOf: (si: number) => string,
   held = 0,
 ): SceneNode[][] {
@@ -452,13 +459,16 @@ export function areaSlabNodes(
       }
     }
   }
-  // "after" holds the last value and "before" the first from its category's middle on: half a category of it, or it would be drawn nowhere.
-  if (n > 1 && (stepped === "after" || stepped === "before")) {
-    const w = (centers[1] - centers[0]) / 2;
-    const [c, k, at] = stepped === "after" ? [n - 1, 0, centers[n - 1]] : [0, 1, centers[0] - w];
+  // A value no interval shows is held for half a category, or it would be drawn nowhere: the last one of "after", the first of
+  // "before", and the only one of a chart with a single category.
+  const c = n === 1 || stepped === "before" ? 0 : stepped === "after" ? n - 1 : -1;
+  if (c >= 0 && n) {
+    const w = d.slot / 2;
+    const first = n > 1 && c === 0;
+    const at = centers[c] - (n === 1 ? w / 2 : first ? w : 0);
     edgesAt(shape, c).forEach(([lo, up], si) => {
-      const slab = slabNode(sideways, at, w, pos(up), pos(lo), fills[si], `area-${si}-${c}-${k}`);
-      if (drawn[si]) out[si].splice(k ? 0 : out[si].length, 0, slab);
+      const slab = slabNode(sideways, at, w, pos(up), pos(lo), fills[si], `area-${si}-${c}-${first ? 1 : 0}`);
+      if (drawn[si]) out[si].splice(first ? 0 : out[si].length, 0, slab);
     });
   }
   return out;

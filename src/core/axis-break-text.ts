@@ -1,7 +1,7 @@
 import { maxOf } from "./agg";
 import { overlaps, tightBox, type Box } from "./collide";
 import { BREAK_SKEW } from "./layout/frame";
-import type { SceneNode, TextNode } from "./scene";
+import type { RectNode, SceneNode, TextNode } from "./scene";
 
 /** The numbers that stand at a height of their own, and so can come to stand on the lines of a cut. */
 const NUMBERS = /^(?:total|label|target-gap-label|combo-label)-\d/;
@@ -11,6 +11,27 @@ const inkOf = (t: TextNode): Box => {
   const box = tightBox(t);
   return { ...box, y: box.y + box.h * 0.18, h: box.h * 0.68 };
 };
+
+/**
+ * Whether the number of a combo line's point, moved to the box `at`, still reads as that point's: on the point's side of the cut, close
+ * to its marker, and no closer to another line's in the same column. Any other number says yes.
+ */
+function staysWithItsPoint(t: TextNode, nodes: readonly SceneNode[], lines: number[]): (at: Box) => boolean {
+  const [, line, column] = /^combo-label-(\d+)-(\d+)$/.exec(t.name ?? "") ?? [];
+  if (!line) return () => true;
+  const marks = nodes.filter((n) => n.kind === "rect" && /^combo-marker-\d+-/.test(n.name ?? "")) as RectNode[];
+  const middle = (m: RectNode) => m.y + m.h / 2;
+  const own = marks.find((m) => m.name === `combo-marker-${line}-${column}`);
+  if (!own) return () => false;
+  const others = marks.filter((m) => m !== own && m.name?.endsWith(`-${column}`));
+  const away = (at: Box, y: number) => Math.max(at.y - y, y - at.y - at.h, 0);
+  return (at) => {
+    const y = middle(own);
+    if (y < lines[0] ? at.y > lines[0] : y > lines[1] && at.y + at.h < lines[1]) return false;
+    const gap = away(at, y);
+    return gap <= t.fontSize * 1.5 && others.every((m) => away(at, middle(m)) >= gap);
+  };
+}
 
 /** The box of a node a number has to keep off: another text, a bar, or a line that crosses it. */
 function boxOf(n: SceneNode): Box | undefined {
@@ -26,7 +47,7 @@ function boxOf(n: SceneNode): Box | undefined {
  * The last word on a broken axis. The layout keeps its columns' numbers off the lines of the cut, and then a whisker, a target or a
  * neighbour moves some of them, and a combo's lines bring their own, none of which knows of the cut. A number that ended on one of its lines, or on a value line by it, goes to the nearest
  * free place over the cut or a value line, under one of them, or in the middle of the cut; one written on its bar stays on that bar, and so out of the
- * middle. With no such place it stays.
+ * middle, and a line's number stays with its point. With no such place it stays.
  */
 export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bottom: number): void {
   const band = nodes.find((n) => n.name === "axis-break");
@@ -55,6 +76,7 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
       ({ n, box }) =>
         n.kind === "rect" && /^(?:seg|bar)-/.test(n.name ?? "") && ink.y >= box.y && ink.y + ink.h <= box.y + box.h,
     );
+    const ofItsPoint = staysWithItsPoint(t, nodes, lines);
     const free = [
       lines[0] - BREAK_SKEW - ink.h - 0.5,
       lines[1] + BREAK_SKEW + 0.5,
@@ -67,6 +89,7 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
       .find((y) => {
         const at = { ...ink, y };
         if (strikes(at) || levelIn(at) !== undefined || y < top || y + ink.h > bottom) return false;
+        if (!ofItsPoint(at)) return false;
         if (own && y + ink.h > lines[0] && y < lines[1]) return false;
         if (own && (y < own.box.y || y + ink.h > own.box.y + own.box.h)) return false;
         // A line's number that so much as touches another text is left out later (`unplaceableComboLabels`).

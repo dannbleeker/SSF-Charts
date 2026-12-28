@@ -84,7 +84,14 @@ const OUTER_LABEL_SHARE = 0.3;
  * The ring's centre and radii for this frame. Reserves what the OUTER labels actually occupy: they sit at radius
  * r + fs*0.7 in a box fs*1.4 tall and as wide as their text.
  */
-function ringGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, items: Item[], grouped: boolean): Ring {
+function ringGeometry(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  /** The texts beside the ring, as they are written there. */
+  outer: string[],
+  grouped: boolean,
+): Ring {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   const footH = footnoteH(cfg, style, decor);
@@ -92,7 +99,7 @@ function ringGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, i
   const box = fitPlot(cfg, { x: 0, y: titleH, w: cfg.width, h: cfg.height - titleH - footH });
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;
-  const outerLabels = decor.segmentLabels ? items.map((r0) => labelOf(r0.label)) : [];
+  const outerLabels = decor.segmentLabels ? outer : [];
   // Bounded, so one long name does not squeeze the ring to a dot: `placeLabel` cuts it to the room it has.
   const labelW = Math.min(
     Math.max(cfg.width * OUTER_LABEL_SHARE, fs * 6),
@@ -429,7 +436,9 @@ export function layoutSunburst(cfg: ChartConfig, style: ChartStyle, decor: Decor
     cfg.numberFormat,
   );
   const grouped = items.some((r) => r.label.includes("|"));
-  const ring = ringGeometry(cfg, style, decor, items, grouped);
+  // A single ring writes the value after the name (`singleRingWedges`).
+  const outer = items.map((r) => (grouped ? labelOf(r.label) : `${r.label} ${formatNumber(r.value, fmt)}`));
+  const ring = ringGeometry(cfg, style, decor, outer, grouped);
 
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
