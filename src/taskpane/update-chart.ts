@@ -63,6 +63,10 @@ function sayKept(swept: string[], refused?: string): void {
   note(insertOutcomeSentence(swept, said), "err");
 }
 
+/** The chart's own slide is as it was, and a second one with the new chart may stand after it. */
+const MAYBE_REBUILT =
+  "PowerPoint would not say whether the rebuilt slide was added. This slide was left as it is; look for a new one right after it before you try again.";
+
 /**
  * The swap built the new slide and kept the original: both slides stay. Nothing here can safely pick one (deleting the
  * wrong slide loses the user's notes, transitions or a co-author's content), so name it and let them.
@@ -71,10 +75,6 @@ function sayKept(swept: string[], refused?: string): void {
  * own Stop sentence after it (it is marked said). Otherwise PowerPoint would not remove the original, did not answer
  * in time, or it changed while the new one was built (the swap rechecks before it deletes).
  */
-/** The chart's own slide is as it was, and a second one with the new chart may stand after it. */
-const MAYBE_REBUILT =
-  "PowerPoint would not say whether the rebuilt slide was added. This slide was left as it is; look for a new one right after it before you try again.";
-
 function sayOriginalKept(began: EditTarget, stopped: boolean): void {
   dropTarget(began);
   if (stopped) {
