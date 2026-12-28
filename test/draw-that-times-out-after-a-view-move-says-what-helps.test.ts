@@ -53,6 +53,7 @@ describe("an Update whose draw timed out right after the add-in moved the view",
     const next = JSON.parse(JSON.stringify(cfg));
     next.title = "B";
     next.width = (cfg.width ?? 480) - 20;
+    (await import("../src/taskpane/edit-target")).holdTarget(target as never);
     await guard(() => UP.updateChartOnSlide(next, target as never, { width: next.width, height: 300 }))();
     const note = $("host-note").textContent ?? "";
     expect(

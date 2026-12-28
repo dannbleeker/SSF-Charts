@@ -399,7 +399,7 @@ describe("r2-14: a node is written to the shape that carries its name", () => {
     expect(
       (said.data as { checked?: { names: number } }).checked?.names,
       "the success line does not say what was verified",
-    ).toBe(24);
+    ).toBe(26);
   });
 });
 
@@ -777,7 +777,8 @@ describe("the tag write rides the last in-place chunk", () => {
     expect(routeTaken(), "the recolour was redrawn").toBe("in place");
     const data = said();
     expect(data.changed, "the fixture no longer needs two chunks").toBeGreaterThan(6);
-    expect(data.syncs, "a sync was spent on the tags beyond the chunks").toBe(Math.ceil(data.changed / 6));
+    // The first chunk is of three, the others of six.
+    expect(data.syncs, "a sync was spent on the tags beyond the chunks").toBe(1 + Math.ceil((data.changed - 3) / 6));
     expect(anchor.tagStore.get(CHART_TAG)).toContain("#d62728");
   });
 

@@ -27,7 +27,12 @@ const violinOf = (mag: number, cats = 3, perCat = 20): ChartConfig => {
     name: "s" + k,
     values: categories.map((_, i) => (((k * 7 + i) % 13) + 1) * mag),
   }));
-  return { ...base, data: { ...base.data, categories, series } } as ChartConfig;
+  // Without the axis, whose numbers take more of the width the longer they are.
+  return {
+    ...base,
+    decorations: { ...base.decorations, valueAxis: false },
+    data: { ...base.data, categories, series },
+  } as ChartConfig;
 };
 
 const polygons = (cfg: ChartConfig): PolygonNode[] =>

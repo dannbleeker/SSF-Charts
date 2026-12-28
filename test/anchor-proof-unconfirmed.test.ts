@@ -37,7 +37,7 @@ const first = {
 const second = { ...first, title: "Edited" } as ChartConfig;
 const wasDeleted = (s: FakeShape): boolean => (s as unknown as { deleted?: boolean }).deleted === true;
 const modes = [
-  ["refused by id", () => (faults.refuseShapeById = true)],
+  // Refused by id is no longer one: the slide is read again then, with the settings, and there is nothing left to confirm.
   ["tags would not queue", () => (faults.tagsUndefinedOn = 1)],
 ] as const;
 const confirmFailed = () => traceLog().entries.some((e) => e.message.includes("could not be confirmed"));
