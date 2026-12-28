@@ -23,10 +23,10 @@ describe("options controls show what the chart has", () => {
   it("Segment order names a stored value that is not one of its four options", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
-    await importConfig({ ...(sampleConfig("stacked") as any), segmentOrder: "Reverse" });
+    await importConfig({ ...(sampleConfig("stacked") as any), segmentOrder: "backwards" });
     const s = selByText("Segment order");
     expect(s.selectedIndex).toBeGreaterThanOrEqual(0);
-    expect(s.value).toBe("Reverse");
+    expect(s.value).toBe("backwards");
   });
 
   it("Axis break boxes never print 'undefined' or 'null' for a partial break", async () => {
