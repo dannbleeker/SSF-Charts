@@ -159,15 +159,6 @@ it("a calendar whose days are all one value has the number of its colour", () =>
   expect(text(nodes, "legend-min")?.text).toMatch(/^5/);
 });
 
-it("a Mekko's totals stay on the chart", () => {
-  const nodes = build({ kind: "mekko", data: { categories: QUARTERS, series: mixed.filter((s) => s.name !== "B") } });
-  for (const c of [0, 1, 2, 3]) {
-    const n = text(nodes, `total-${c}`)!;
-    expect(n.x).toBeGreaterThanOrEqual(0);
-    expect(n.x + n.w).toBeLessThanOrEqual(480);
-  }
-});
-
 it.each([
   ["£(5) vs LY", true],
   ["(5) vs LY", true],

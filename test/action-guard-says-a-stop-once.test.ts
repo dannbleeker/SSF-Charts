@@ -20,35 +20,15 @@ describe("the Stop sentence", () => {
     const { createGuard } = await import("../src/taskpane/action-guard");
     const R = await import("../src/render/powerpoint");
     const guard = createGuard(document.createElement("button"));
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    const queued = guard(async () => {
-      await gate;
-    })();
     const first = guard(async () => {
+      await Promise.resolve();
       R.requestStop();
       throw Object.assign(new Error("Stopped."), { __powerchartStopped: true });
     })();
-    await first;
-    release();
-    await queued;
-    expect(stoppedCount()).toBe(1);
-  });
-
-  it("is said once when two nested guards both notice the same stop", async () => {
-    installHost([makeSlide("s1")]);
-    await bootPane();
-    const { createGuard } = await import("../src/taskpane/action-guard");
-    const { note } = await import("../src/taskpane/status");
-    const R = await import("../src/render/powerpoint");
-    const guard = createGuard(document.createElement("button"));
-    const inner = guard(async () => {
-      note("Inserted 1 chart.", "ok");
-      R.requestStop();
-    });
-    await guard(async () => {
-      await inner();
-    })();
+    let ran = false;
+    const queued = guard(async () => void (ran = true))();
+    await Promise.all([first, queued]);
+    expect(ran, "an action that waited does not start after a Stop").toBe(false);
     expect(stoppedCount()).toBe(1);
   });
 

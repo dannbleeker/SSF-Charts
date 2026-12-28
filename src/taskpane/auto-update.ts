@@ -30,14 +30,14 @@ export function cancelAutoUpdate(): void {
 
 export function maybeAutoUpdate() {
   // Cancel any pending push BEFORE the guard: it returns early once the edit target is gone (loading another chart does that), and a
-  // timer still armed against the previous chart would fire `doInsert`'s new-chart branch and drop a chart nobody asked for.
+  // timer still armed against the previous chart would fire `runInsert`'s new-chart branch and drop a chart nobody asked for.
   cancelAutoUpdate();
   const on = ($("auto-update") as HTMLInputElement | null)?.checked;
   if (!on || !state.editTarget || !isPowerPointHost()) return;
   autoUpdateTimer = setTimeout(() => {
     autoUpdateTimer = undefined; // fired: nothing is armed now unless this re-arms
     // THE TARGET CAN HAVE GONE SINCE THIS WAS ARMED: a running write ends by clearing the target (slide swap, duplicate, a chart it
-    // lost track of, Insert as new) without touching this timer, and `doInsert` would then put an unrequested chart on the slide.
+    // lost track of, Insert as new) without touching this timer, and `runInsert` would then put an unrequested chart on the slide.
     // The clear at the top of this function covers only the routes that call it.
     if (!state.editTarget) return;
     // Never two writes to the same chart at once. This timer bypasses `guard()`, so it does not see the disabled buttons, and one

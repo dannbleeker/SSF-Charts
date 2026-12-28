@@ -207,7 +207,7 @@ describe("names of controls in notes are the names on the buttons", () => {
     expect(readFileSync("src/taskpane/export-io.ts", "utf8")).toContain(
       "Export current replaced what was in the JSON box.",
     );
-    expect(html).toMatch(/> Insert as picture\s*<\/label/);
+    expect(html).toMatch(/> Insert as\s+picture<\/label/);
     expect(html).toContain('id="slow-offer-picture" hidden>Insert as picture<');
     expect(html.replace(/\s+/g, " ")).toMatch(
       /id="render-image-hint" hidden> Insert one picture[^<]*not editable in PowerPoint itself \(edit it here in the pane\)/,
