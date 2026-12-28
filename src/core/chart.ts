@@ -66,7 +66,7 @@ import {
 } from "./layout/frame";
 import { settleGrowthCaption } from "./growth-arrow";
 import { clearNumbersOfWhiskers } from "./whisker-numbers";
-import { barsByCategory, clearTargetGap, clearTargetTicks, targetGapNodes } from "./target-gap";
+import { barsByCategory, clearTargetGap, clearTargetTicks, targetGapFormat, targetGapNodes } from "./target-gap";
 import { arrowShortfall, bandNodes, cagrArrowNodes, calloutNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
 import { inkOverZones } from "./zone-ink";
@@ -1499,6 +1499,7 @@ function targetTickNodes(
 ): void {
   const H = !!cfg.horizontal;
   const drawn = cfg.kind === "waterfall" ? barsByCategory(nodes) : null;
+  const gapFormat = drawn && targetGapFormat(cfg, a, targets);
   const log = drawsLogAxis(cfg);
   const names =
     drawn && !H ? nodes.flatMap((n) => (n.kind === "text" && /^category-/.test(n.name ?? "") ? [n.y] : [])) : [];
@@ -1523,8 +1524,8 @@ function targetTickNodes(
       ? { x1: v, y1: mid - half, x2: v, y2: mid + half }
       : { x1: mid - half, y1: v, x2: mid + half, y2: v };
     nodes.push({ kind: "line", ...tick, stroke: style.text, strokeWidth: TARGET_TICK_WIDTH, name: `target-${c}` });
-    if (!drawn) return;
-    const gap = targetGapNodes(cfg, style, a, c, t, valueToPos);
+    if (!drawn || !gapFormat) return;
+    const gap = targetGapNodes(cfg, style, a, c, t, valueToPos, gapFormat);
     clearTargetGap(gap, drawn.get(c) ?? { bars: [], numbers: [] }, H, style.text, canvas);
     const [hatch, ...said] = gap;
     if (cut < 0 || !hatch) return pushAll(nodes, gap);
