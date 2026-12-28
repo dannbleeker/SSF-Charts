@@ -193,7 +193,11 @@ describe("a label nudge follows the node it was set on when a category or series
     state.extras.labelOffsets = { "callout-text-0": 0, "callout-text-1": 1, "callout-text-2": 2, title: 3 } as never;
     shiftIndexFields({ kind: "category-remove", index: 0 });
     expect(state.decorations.callouts.map((c) => c.text)).toEqual(["c1", "c2"]);
-    expect({ ...(state.extras.labelOffsets as object) }).toEqual({ "callout-text-0": 1, "callout-text-1": 2, title: 3 });
+    expect({ ...(state.extras.labelOffsets as object) }).toEqual({
+      "callout-text-0": 1,
+      "callout-text-1": 2,
+      title: 3,
+    });
     delete state.decorations.callouts;
   });
   it("so does a band's", () => {
