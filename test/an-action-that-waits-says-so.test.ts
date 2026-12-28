@@ -94,8 +94,7 @@ describe("a button's boxes are read when it is pressed", () => {
     await bootPane();
     const { state } = await import("../src/taskpane/pane-state");
     const { flowScene, flowTyped } = await import("../src/taskpane/elements-ui");
-    const steps = $("flow-steps") as HTMLTextAreaElement;
-    steps.value = "One\nTwo";
+    ($("flow-steps") as HTMLInputElement).value = "One, Two, Three";
     state.style = { background: "#c3c2b7" };
     const typed = flowTyped();
     const before = JSON.stringify(flowScene({ width: 480 }, typed));
