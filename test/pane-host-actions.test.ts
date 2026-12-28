@@ -9,7 +9,7 @@ import { sceneToSvg } from "../src/render/svg";
  * Pane ↔ host command handlers. `pane-state.test.ts` boots app.ts under jsdom
  * with no `Office` global, so it exercises everything EXCEPT the buttons that
  * talk to PowerPoint — Insert, Insert-new, Load-selection, Same-scale. Those
- * handlers (`doInsert`, `doLoadSelection`, `doSameScale`) were the pane's
+ * handlers (`runInsert`, `doLoadSelection`, `doSameScale`) were the pane's
  * largest untested surface: the branch that chooses a selected placeholder's
  * bounds over the tiled offset, the edit-in-place path, the union-extent maths
  * behind Same scale, and the "not an SSF chart" / "needs two charts" guards.
@@ -1164,7 +1164,7 @@ describe("image render mode", () => {
     // Asserting "a payload exists" does NOT catch that — the stub returns the
     // same bytes for any input, and tagData reads the same mutated object either
     // way. So compare the SVG actually handed to the rasteriser against the two
-    // candidate renders. A chart whose own extent is [1,5] rescaled to max 90
+    // candidate renders. A chart whose own extent is [1,5] rescaled to max 100
     // draws visibly different bars, so the two SVGs differ.
     const raster = stubRaster();
     try {
@@ -1180,7 +1180,7 @@ describe("image render mode", () => {
       expect(rasterized, "exactly one chart was rasterised").toBeTruthy();
       const svgOf = (cfg: ChartConfig) => sceneToSvg(buildChart(cfg));
       const preScale = svgOf({ ...own, render: "image" });
-      const postScale = svgOf({ ...own, render: "image", scale: { min: undefined, max: 90 } });
+      const postScale = svgOf({ ...own, render: "image", scale: { min: undefined, max: 100 } });
       expect(preScale, "the two candidates must actually differ").not.toBe(postScale);
       expect(rasterized).toBe(postScale);
       expect(rasterized).not.toBe(preScale);
@@ -1464,7 +1464,7 @@ describe("Insert", () => {
     // chart under the readability floor — so down it goes. A pane that assumed
     // 16:9 here would run a chart off the right edge of every 4:3 deck.
     //
-    // A fresh pane, not a second insert into the previous test's: doInsert
+    // A fresh pane, not a second insert into the previous test's: runInsert
     // feeds the placed size back into the config it tags, so a follow-on insert
     // starts from the SHRUNK size and would be measuring two variables at once.
     const first = { left: 60, top: 90, width: 480, height: 300 };
@@ -1909,10 +1909,10 @@ describe("Same scale", () => {
     expect(host.calls.updateCharts).toHaveLength(2);
     const batch = host.calls.updateCharts.flat();
     expect(batch).toHaveLength(2);
-    // Both charts are re-tagged with the SAME max — the union of the two extents.
+    // Both charts are re-tagged with the SAME max — the round number past the union of the two extents.
     const maxima = batch.map((b) => (JSON.parse(b.opts!.tagData!) as ChartConfig).scale?.max);
     expect(new Set(maxima).size).toBe(1);
-    expect(maxima[0]).toBe(90);
+    expect(maxima[0]).toBe(100);
   });
 
   it("counts the charts it could not confirm, and says to click one and Edit it", async () => {
@@ -2529,7 +2529,7 @@ describe("updating a chart the live canvas will not redraw", () => {
   }
 
   it("does not start a second write to the same chart while one is in flight", async () => {
-    // The auto-update timer calls doInsert DIRECTLY, so it never sees the
+    // The auto-update timer calls runInsert itself, so it never sees the
     // disabled buttons a click would. One resilient update can legitimately
     // take tens of seconds — a 45s stall, then a slide swap, then a bounded
     // raster — and a user editing through that could start a second update

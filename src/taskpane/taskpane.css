@@ -117,6 +117,8 @@ body.page-flow {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 10px;
+  /* A control reached with the keyboard stops under the sticky banner, two lines of it in a narrow pane, not behind it. */
+  scroll-padding-top: 68px;
 }
 
 /* ── header ─────────────────────────────────────────── */
@@ -351,6 +353,17 @@ body.page-flow {
 .steps:empty::before {
   content: "Steps appear here while a run is going.";
   color: var(--ink-2);
+}
+
+/* Read out, not seen. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .hint {

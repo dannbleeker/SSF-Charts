@@ -843,8 +843,8 @@ function lateChartOf(
   return { index: i, slideId, anchorId: anchor.id, nonce, ids: ids as string[], opts: it.opts };
 }
 
-/** How long a run waits for the late answer of a grouping sync that timed out, before it looks for the group it may have made (a test shortens it). */
-export const lateGroupWait = { ms: 3_000 };
+/** How long a run waits for the late answer of a grouping sync that timed out, before it looks for the group it may have made. */
+const lateGroupWait = { ms: 3_000 };
 
 /**
  * A grouping sync nobody answered may land after the tags: the chart was treated as ungrouped and its config written on the anchor,

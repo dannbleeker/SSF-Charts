@@ -49,7 +49,7 @@ function scalingOf(code: unknown): Scaling | null {
     conditions: sections.map((s) => /\[(<=|>=|<>|<|>|=)\s*(-?\d+(?:\.\d+)?)\]/.exec(s)),
     hidden: sections.map((s) =>
       s
-        .replace(/\[[^\]]*\]/g, "")
+        .replace(/\[[^\][]*\]/g, "")
         .split(".")
         .reduce((n, part) => n + (/[0#?](,+)[^0#?,]*$/.exec(part)?.[1].length ?? 0), 0),
     ),
@@ -86,6 +86,14 @@ function percentPoints(fraction: number): number {
 }
 
 /**
+ * A date label as the reader takes it: "Jan 26" in a month and two-digit year format gets the hyphen of "Jan-26", because with
+ * the space it reads as the 26th of January. Every other label is what the cell shows.
+ */
+function dateLabel(shown: string, format: unknown): string {
+  return /^mmmm? yy$/i.test(formatPattern(format).trim()) ? shown.trim().replace(/ (?=\d\d$)/, "-") : shown;
+}
+
+/**
  * Whether a date label's displayed text names the same day as the cell holds, at the resolution the format shows.
  *
  * The pane's date reader is month-first for a dashed date, so a Danish header showing "05-01-2026" (5 January) would
@@ -101,11 +109,11 @@ const NUMERIC_DAY =
   /^(?:\d{1,4}[-/. ]\d{1,2}[-/. ]\d{1,4}|\d{1,2}\/\d{1,2})(?:,?\s+\d{1,2}[:.]\d{2}(?:[:.]\d{2}(?:[.,]\d+)?)?(?:\s*[ap]\.?m\.?)?)?$/i;
 
 function displayNamesTheDay(shown: string, iso: string, format: unknown): boolean {
+  const pattern = formatPattern(format).toLowerCase();
   const day = parseDateToken(shown);
   if (day == null) return !NUMERIC_DAY.test(shown.trim());
   const [year, month, dayOfMonth] = iso.split("-").map(Number);
   const read = new Date(day * 86400000);
-  const pattern = formatPattern(format).toLowerCase();
   if (/y/.test(pattern) && read.getUTCFullYear() !== year) return false;
   if (/m/.test(pattern) && read.getUTCMonth() + 1 !== month) return false;
   // `d` and `dd` are the day of the month; `ddd` and `dddd` are weekday names.
@@ -126,7 +134,8 @@ export function misreadDateFormats(
     if (typeof value !== "number" || typeof shown !== "string" || misread.has(format) || !isDateFormat(format))
       continue;
     const iso = excelSerialToISO(value, date1904);
-    if (iso && !/^\s*#+\s*$/.test(shown) && !displayNamesTheDay(shown, iso, format)) misread.add(format);
+    if (iso && !/^\s*#+\s*$/.test(shown) && !displayNamesTheDay(dateLabel(shown, format), iso, format))
+      misread.add(format);
   }
   return misread;
 }
@@ -171,9 +180,10 @@ export function cellText(
   if (how.label && typeof shown === "string" && !tooNarrow) {
     if (!date) return shown;
     const iso = excelSerialToISO(value, how.date1904);
-    return iso && (how.misread?.has(format) || !displayNamesTheDay(shown, iso, format))
+    const label = dateLabel(shown, format);
+    return iso && (how.misread?.has(format) || !displayNamesTheDay(label, iso, format))
       ? iso + timeShown(value, format)
-      : shown;
+      : label;
   }
   if (typeof value === "number" && Number.isFinite(value)) {
     if (date) {

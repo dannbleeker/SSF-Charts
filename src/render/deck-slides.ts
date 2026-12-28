@@ -4,7 +4,7 @@
 import { isLive, loadedItems, loadedValue, queueNullCheck } from "./office-proxy-read";
 import { trace } from "../core/trace";
 import { ppRun } from "./host-run";
-import { boundedSync, withTimeoutOrVerify } from "./host-deadline";
+import { boundedSync, isTimeout, withTimeoutOrVerify } from "./host-deadline";
 import { COUNT_SETTLE_MS, READBACK_TIMEOUT_MS, readbackTimeoutMs } from "./host-timing";
 import type { SlideThunk } from "./render-types";
 import { DEMO_SLOT_TAG, isFurniturePlaceholder, isPlaceholderShape } from "./chart-tags";
@@ -25,7 +25,7 @@ export async function masterCount(): Promise<number | undefined> {
     return await ppRun(async (context) => {
       const masters = context.presentation.slideMasters;
       masters.load("items/id");
-      await context.sync();
+      await boundedSync(context, "counting the slide masters", READBACK_TIMEOUT_MS);
       return loadedItems(masters)?.length;
     });
   } catch {
@@ -59,7 +59,7 @@ export async function blankLayoutTarget(
   try {
     const masters = context.presentation.slideMasters;
     masters.load("items/id,items/layouts/items/id,items/layouts/items/type");
-    await context.sync();
+    await boundedSync(context, "reading the deck's layouts", READBACK_TIMEOUT_MS);
     const deck = await deckMasterOf(context);
     // Compared on the part before the `#`: one master answers to two names. Measured: walked out of `slideMasters` it read
     // `2147483660#2460954070`, and through `Slide.slideMaster` `2147483660`.
@@ -114,14 +114,14 @@ async function deckMasterOf(context: PowerPoint.RequestContext): Promise<{ id: s
   try {
     const slides = context.presentation.slides;
     slides.load("items/id");
-    await context.sync();
+    await boundedSync(context, "reading the deck's last slide", READBACK_TIMEOUT_MS);
     const items = loadedItems(slides);
     if (!items) return { id: undefined, empty: false };
     // The loaded item, not a fresh `getItemAt`: a by-index handle on this host does not reliably carry `slideMaster`.
     const last = items[items.length - 1];
     if (!last) return { id: undefined, empty: true };
     last.slideMaster.load("id");
-    await context.sync();
+    await boundedSync(context, "reading the deck's last slide", READBACK_TIMEOUT_MS);
     return { id: loadedValue(() => last.slideMaster.id), empty: false };
   } catch {
     return { id: undefined, empty: false };
@@ -239,17 +239,19 @@ export async function addSlides(
   if (count <= 0) return [];
   const slides = context.presentation.slides;
   const before = slides.getCount();
-  await context.sync();
+  await boundedSync(context, "adding slides", READBACK_TIMEOUT_MS);
   const start = before.value;
   // The options the adds are made with: dropped for good once the host has refused them (see `addWithoutOptions`).
   let options = layout;
   try {
     for (let i = 0; i < count; i++) slides.add(options ? { ...options } : undefined);
-    await context.sync();
+    await boundedSync(context, "adding slides", READBACK_TIMEOUT_MS);
   } catch (err) {
+    // An add nobody answered may land yet: not a refusal, and the caller must not say no slide was added.
+    if (progress && isTimeout(err)) progress.committed = true;
     if (!refusedItsOptions(err)) throw err;
     options = undefined;
-    await addWithoutOptions(count, start, err, !!layout);
+    await addWithoutOptions(count, start, err, !!layout, progress);
   }
   // A caller whose later step threw can tell "the adds were refused" from "they landed".
   if (progress) progress.committed = true;
@@ -264,7 +266,7 @@ export async function addSlides(
     await ppRun(async (retryContext) => {
       const retrySlides = retryContext.presentation.slides;
       for (let i = 0; i < toAdd; i++) retrySlides.add(options ? { ...options } : undefined);
-      await retryContext.sync();
+      await boundedSync(retryContext, "adding slides", READBACK_TIMEOUT_MS);
     });
     landed = await slideCount();
     have = landed - start;
@@ -281,7 +283,7 @@ export async function addSlides(
   // Confirm the deck is that long FROM THIS CONTEXT before handing out indices into it: `landed` comes from `slideCount()`'s own
   // context, and where the two disagree `getItemAt(i)` for an unaddressable `i` answered a bare GeneralException from inside the draw.
   const seen = context.presentation.slides.getCount();
-  await context.sync();
+  await boundedSync(context, "adding slides", READBACK_TIMEOUT_MS);
   const addressable = Math.max(0, seen.value - start);
   const actual = Math.min(have, count, addressable);
   if (actual < Math.min(have, count)) {
@@ -319,9 +321,15 @@ function refusedItsOptions(err: unknown): boolean {
  * A refused batch may have added some slides, so what is added is what is MISSING, read in a context of its own. If the add with
  * nothing is refused as well, or the deck cannot be counted, the error is in words, not the host's text (that is in the trace).
  */
-async function addWithoutOptions(count: number, start: number, refused: unknown, hadOptions: boolean): Promise<void> {
+async function addWithoutOptions(
+  count: number,
+  start: number,
+  refused: unknown,
+  hadOptions: boolean,
+  progress: { committed: boolean } | undefined,
+): Promise<void> {
   const said =
-    "PowerPoint refused to add a slide to this deck, with a layout and without one. Check the deck for slides that were added, then try again.";
+    "PowerPoint refused to add a slide to this deck. Check the deck for slides that were added, then try again.";
   trace("host", "slides.add was refused for its options", { hadOptions, error: errorText(refused) });
   if (!hadOptions) throw new Error(said);
   try {
@@ -331,9 +339,10 @@ async function addWithoutOptions(count: number, start: number, refused: unknown,
     if (missing <= 0) return;
     await ppRun(async (retryContext) => {
       for (let i = 0; i < missing; i++) retryContext.presentation.slides.add();
-      await retryContext.sync();
+      await boundedSync(retryContext, "adding slides", READBACK_TIMEOUT_MS);
     });
   } catch (err) {
+    if (progress && isTimeout(err)) progress.committed = true;
     trace("host", "the add with no layout failed too", { error: errorText(err) });
     throw Object.assign(new Error(said), { cause: err });
   }
@@ -352,18 +361,18 @@ async function clearInheritedPlaceholders(start: number, n: number): Promise<voi
     const removed = await ppRun(async (c) => {
       const lists = Array.from({ length: n }, (_, i) => c.presentation.slides.getItemAt(start + i).shapes);
       for (const shapes of lists) shapes.load("items/type,items/name");
-      await c.sync();
+      await boundedSync(c, "reading the new slides' placeholders", READBACK_TIMEOUT_MS);
       const empty: PowerPoint.Shape[] = [];
       for (const shapes of lists)
         for (const shape of loadedItems(shapes) ?? [])
           if (isPlaceholderShape(shape) && !isFurniturePlaceholder(shape)) empty.push(shape);
       if (!empty.length) return 0;
       for (const shape of empty) shape.textFrame.textRange.load("length");
-      await c.sync();
+      await boundedSync(c, "reading the new slides' placeholders", READBACK_TIMEOUT_MS);
       // Only a length read back as exactly 0 clears a placeholder: text, or a host that would not say, keeps it.
       const clear = empty.filter((shape) => loadedValue(() => shape.textFrame.textRange.length) === 0);
       for (const shape of clear) shape.delete();
-      if (clear.length) await c.sync();
+      if (clear.length) await boundedSync(c, "clearing the new slides' placeholders", READBACK_TIMEOUT_MS);
       if (clear.length < empty.length)
         trace("host", "kept the placeholders that hold text", { kept: empty.length - clear.length });
       return clear.length;
@@ -466,7 +475,7 @@ export async function addScratchSlide(
         const layout = await blankLayoutTarget(context);
         context.presentation.slides.add(layout ? { ...layout } : undefined);
         try {
-          await context.sync();
+          await boundedSync(context, "adding a test slide", READBACK_TIMEOUT_MS);
         } catch (err) {
           // The options were refused (see `addWithoutOptions`): one more try with nothing, in a context of its own.
           if (!layout || !refusedItsOptions(err)) throw err;
@@ -530,7 +539,7 @@ export async function addScratchSlide(
     const usable = await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(id);
       queueNullCheck(slide);
-      await context.sync();
+      await boundedSync(context, "adding a test slide", READBACK_TIMEOUT_MS);
       return isLive(slide);
     });
     if (!usable) {
@@ -661,7 +670,7 @@ export async function askWhatTheDeckStillHolds(
 }
 
 /**
- * Delete one slide by id, best-effort. True when it is gone (or already was).
+ * Delete one slide by id, best-effort. True when the deck confirms it is gone; false for all else, an id the deck does not list included.
  *
  * Only ever cleanup, so it is an `unwinding` call: after a Stop it waits out the view settle and is then sent, not abandoned.
  */
@@ -670,14 +679,16 @@ export function deleteSlideById(slideId: string): Promise<boolean> {
 }
 
 async function deleteSlideByIdNow(slideId: string): Promise<boolean> {
+  let sent = false;
   try {
     const deleted = await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
       queueNullCheck(slide);
-      await context.sync();
+      await boundedSync(context, "looking a slide up", READBACK_TIMEOUT_MS);
       // Only a failed handle, not a verdict: the deck's own slide list settles it below.
       if (!isLive(slide)) return false;
       slide.delete();
+      sent = true;
       await boundedSync(context, "deleting a slide", READBACK_TIMEOUT_MS);
       return true;
     });
@@ -685,7 +696,8 @@ async function deleteSlideByIdNow(slideId: string): Promise<boolean> {
     // does not perform raises nothing (as with `slides.add()` dropped under load and tag writes acknowledged and absent).
     if (deleted && (await slideIsGonePatiently(slideId))) return true;
   } catch {
-    /* fall through — a context that failed has not proved the slide is still there */
+    // No answer is not "still there": a delete the host was sent, for an id it had just resolved, may have landed. The deck is asked.
+    if (sent && (await slideIsGonePatiently(slideId))) return true;
   }
   return deleteSlideByPosition(slideId);
 }
@@ -722,7 +734,7 @@ async function slideIsGone(slideId: string): Promise<boolean> {
     return await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
       queueNullCheck(slide);
-      await context.sync();
+      await boundedSync(context, "looking for a deleted slide", READBACK_TIMEOUT_MS);
       return loadedValue(() => slide.isNullObject) === true;
     });
   } catch {
@@ -771,19 +783,21 @@ async function deleteSlideByPosition(slideId: string): Promise<boolean> {
   // reading it as "already gone" returned true and deleted nothing. This claims less and deletes no more; the caller's count check
   // (`slidesActuallyReturned`) turns the honest false into a report.
   if (index < 0) return false;
+  let sent = false;
   try {
     await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemAt(index);
       slide.load("id");
-      await context.sync();
+      await boundedSync(context, "checking a slide before it is deleted", READBACK_TIMEOUT_MS);
       if (loadedValue(() => slide.id) !== slideId) return;
       slide.delete();
+      sent = true;
       await boundedSync(context, "deleting a slide by position", READBACK_TIMEOUT_MS);
     });
   } catch {
-    return false;
+    if (!sent) return false;
   }
-  return slideIsGone(slideId);
+  return slideIsGonePatiently(slideId);
 }
 
 export function getTargetSlide(context: PowerPoint.RequestContext, slideId?: string): PowerPoint.Slide {

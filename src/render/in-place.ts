@@ -484,8 +484,8 @@ async function writeInPlaceAndReport(
  * Redraw a chart by writing only what changed, or say no. The normal update deletes every shape and adds each back, which on
  * PowerPoint for the web costs ~50 seconds for a 24-shape chart, though a retitle changes one node of twenty-four.
  *
- * Returns the target to hand back only when the chart is now correct on the slide. Every other answer is false, and false means the
- * caller deletes and redraws as it always has, so this can only make an update faster, never wrong. It refuses when:
+ * Returns the target to hand back only when the chart is now correct on the slide. Every other answer is false, and the caller redraws
+ * the chart, after settling a write that started and did not finish (`seen.writing`). It refuses, before any write, when:
  *
  * - the chart carries no stored config, so there is no old scene to diff;
  * - the stored config does not parse, or renders to a different node count than

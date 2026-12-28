@@ -91,7 +91,7 @@ cannot drift apart.
   and a smoke test that every sample builds inside its frame.
 - Demo gallery (`index.html`) — renders every chart kind through the same engine
   for visual review; screenshot it in CI with Playwright if desired.
-- The Office.js renderer is not thin: `src/render/` is about 34,000 lines in
+- The Office.js renderer is not thin: `src/render/` is some tens of thousands of lines in
   dozens of modules (`powerpoint.ts` is only the façade that re-exports them:
   shape drawing, grouping, config tags, the in-place update, deck scanning,
   host deadlines and repair). It still decides nothing about layout — it takes

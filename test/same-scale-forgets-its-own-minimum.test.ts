@@ -25,7 +25,7 @@ const stored = (s: ChartConfig["scale"]) => JSON.parse(JSON.stringify(s)) as Cha
 describe("Same scale tells its own minimum from one the user set", () => {
   it("a minimum Same scale wrote is automatic again on the next run, once the data no longer needs it", () => {
     const first = scalesAfter([chart([10, 20]), chart([-5, 120])]);
-    expect(first[0]?.min).toBe(-5);
+    expect(first[0]?.min).toBe(-50);
     const [a, b] = scalesAfter([chart([10, 20], stored(first[0])), chart([5, 120], stored(first[1]))]);
     expect(a?.min, "stale Same-scale minimum kept as if the user set it").toBeUndefined();
     expect(b?.min).toBeUndefined();
@@ -41,9 +41,9 @@ describe("Same scale tells its own minimum from one the user set", () => {
   it("the pane keeps the note across its own save while the minimum is untouched, and drops it when typed over", () => {
     const first = scalesAfter([chart([10, 20]), chart([-5, 120])]);
     Object.assign(state, stateFromConfig(chart([10, 20], stored(first[0]))));
-    expect(currentConfig().scale?.min).toBe(-5);
+    expect(currentConfig().scale?.min).toBe(-50);
     expect(rescaleCharts(parsed([currentConfig(), chart([5, 120])])).rescaled[0].cfg.scale?.min).toBeUndefined();
-    state.scaleMin = "-5";
+    state.scaleMin = "-50";
     state.scaleMin = "-7";
     expect((currentConfig().scale as { autoMin?: number }).autoMin).toBeUndefined();
   });

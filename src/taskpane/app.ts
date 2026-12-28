@@ -23,10 +23,11 @@ import { takeStrayScratchSlides } from "../render/scratch-leftover";
 import { wireBuildStamp } from "./build-stamp";
 import { boundedRaster, isWebHost, wirePicturePreference } from "./chart-picture";
 import { $, optionsHost } from "./dom";
+import { followedFromPress, paneStillHolds } from "./edit-target";
 import { wireAgendaInsert, wireElementInserts } from "./element-inserts";
 import { wireElementPreviews } from "./elements-ui";
 import { wireAgendaPreview } from "./agenda-ui";
-import { doExplode } from "./explode";
+import { doExplode, paneAtPress } from "./explode";
 import { CONFIG_HASH, refusedShape, wireExportIo } from "./export-io";
 import { errorLine, localizePane, tn } from "./i18n";
 import { updateGroupCounts, renderOptions } from "./options-panel";
@@ -34,7 +35,8 @@ import { wireActionsMenu, wireSizeInputs, wireTabs, wireTitleInput } from "./pan
 import { currentConfig, state, styleSources } from "./pane-state";
 import { drawPreview, renderActionState, renderPreview } from "./preview";
 import { noteAboutBoxUntilEdit, readJsonBox } from "./json-box";
-import { doLoadSelection } from "./selection-load";
+import { selectionAtPress } from "./pressed-selection";
+import { doLoadSelection, lastLoad, paneFingerprint } from "./selection-load";
 import { hostWorkFinished, hostWorkStarted, watchSelection } from "./selection-watch";
 import { wireDatasheet } from "./sheet-history";
 import { insertNewChart } from "./insert-new-chart";
@@ -54,7 +56,7 @@ import { wireStyleButtons } from "./style-ui";
 import { guardHeldKeys } from "./held-key";
 import { wireTemplates } from "./template-ui";
 import { takeUpdateLandedClean, updateChartOnSlide, updateLeftShapes } from "./update-chart";
-import { inWriteTurn } from "./write-turn";
+import { inWriteTurn, writeInFlight } from "./write-turn";
 
 // Re-exported for the tests that reach them through the pane's entry module.
 export { layOutValueLines } from "./value-lines";
@@ -108,17 +110,23 @@ let leftByAutoPush: string | undefined;
 // A failure here has no clicked control to attribute it to, so it names itself;
 // a stop is the user's own doing and stays silent.
 setAutoUpdatePush(() => {
-  takeUpdateLandedClean();
-  const stamp = noteStamp();
-  let failure: unknown;
-  return doInsert(false)
-    .catch((err: unknown) => {
+  const pressed = chartAtPress();
+  hostWorkStarted();
+  // The timer has no `guard()`, so it takes the turn a clicked action gets there. All it says is said inside the turn: a
+  // failure posted after it would be written over by the action next in line.
+  return inWriteTurn(async () => {
+    takeUpdateLandedClean();
+    const stamp = noteStamp();
+    let failure: unknown;
+    try {
+      await runInsert(false, pressed);
+    } catch (err) {
       failure = err;
-      if (isStopped(err)) return;
-      trace("pane", "auto-update failed", { error: errorText(err) });
-      note("Auto-update failed: {error}", "err", { error: errorLine(err) });
-    })
-    .finally(() => {
+      if (!isStopped(err)) {
+        trace("pane", "auto-update failed", { error: errorText(err) });
+        note("Auto-update failed: {error}", "err", { error: errorLine(err) });
+      }
+    } finally {
       // Not under a guard, so the blank slide an off-screen redraw could not remove is said here (see `takeStrayScratchSlides`).
       const stray = takeStrayScratchSlides();
       if (stray) appendToNote(strayScratchSentence(stray), "err");
@@ -134,37 +142,56 @@ setAutoUpdatePush(() => {
         const stays = left || stray !== undefined || (failure !== undefined && leftOnSlideBy(failure));
         leftByAutoPush = stays ? undefined : standingError();
       }
-    });
+    }
+  }).finally(hostWorkFinished);
 });
 wirePaneControls();
 
-async function doInsert(asNew: boolean) {
-  hostWorkStarted();
-  // Whether this was an UPDATE when it was asked for, read before it waits for a turn. See `runInsert`.
-  const updating = !asNew && state.editTarget !== null;
-  try {
-    return await inWriteTurn(() => runInsert(asNew, updating));
-  } finally {
-    hostWorkFinished();
-  }
+/** What a press of Insert or Update is about: the chart in the pane then, and the chart on the slide it stands for. */
+interface PressedChart {
+  config: ChartConfig;
+  size: { width: number; height: number };
+  /** Whether the pane held a chart from the slide, so the press is an update. */
+  updating: boolean;
+  held: ReturnType<typeof followedFromPress>;
+  /** Another write was in flight, so the press waits. */
+  waited: boolean;
+  /** How often Edit selected chart had loaded a chart (`lastLoad`). */
+  loads: number;
 }
 
-async function runInsert(asNew: boolean, updating = false) {
-  // The pane's own config; the size a chart is drawn at is worked out per slide (`planInsert`) and never carried between them.
-  const base = currentConfig();
+const paneChart = () => ({ config: currentConfig(), size: { width: state.width, height: state.height } });
+
+const chartAtPress = (): PressedChart => ({
+  ...paneChart(),
+  updating: state.editTarget !== null,
+  waited: writeInFlight(),
+  loads: lastLoad.seq,
+  held: followedFromPress(),
+});
+
+async function runInsert(asNew: boolean, pressed: PressedChart) {
   // The chart this action works on, read BEFORE its first await and carried through every one after it:
   // `state.editTarget` is whatever the pane holds NOW, and the pane keeps moving while the host works (see
   // `paneStillHolds`).
-  const began = state.editTarget;
-  // The size the pane held then, for the same reason: see `adoptKeptSize`.
-  const sizeAtStart = { width: state.width, height: state.height };
+  const began = pressed.held.target;
+  // One that waited while the pane kept its chart takes what the pane holds now: the edits typed since, and the size the write
+  // before it kept. If the pane has gone to another chart, it takes the chart as it was at the press. The size a chart is
+  // drawn at is worked out per slide (`planInsert`) and never carried between them.
+  // One read back from the slide meanwhile (Edit selected chart on the same chart) is the slide as it was before this press: the
+  // press stands, and the pane goes back to it unless something was typed on top.
+  const reloaded = pressed.waited && lastLoad.seq !== pressed.loads;
+  const holds = pressed.waited && began !== null && paneStillHolds(began);
+  if (reloaded && holds && paneFingerprint() === lastLoad.fingerprint) applyConfig(pressed.config, began);
+  const stillThere = holds && !reloaded;
+  const { config: base, size: sizeAtStart } = stillThere ? paneChart() : pressed;
   /**
    * An update that waited for its turn and found no chart to update is over, not a new insert. A clicked Update waits
-   * behind an auto-update's write and reads the pane only when its turn comes; that write can end by clearing the
+   * behind an auto-update's write, which can end by clearing the
    * target with the chart still on the slide, and falling through to the new-chart branch would put a second copy
    * next to it. Nothing is said here: the write ahead ended with a note of its own that says why.
    */
-  if (!asNew && updating && !began) {
+  if (!asNew && pressed.updating && !began) {
     trace("pane", "queued update dropped: the write before it left no chart to update");
     return;
   }
@@ -176,13 +203,13 @@ async function runInsert(asNew: boolean, updating = false) {
 }
 
 /**
- * The charts in the JSON box for Insert batch: an array, or one config. Text that is not JSON gets Import's
+ * The charts in the JSON box for Insert batch, as it stood when the button was pressed: an array, or one config. Text that is not JSON gets Import's
  * "Invalid JSON: ..." note and no charts; the parser's bare message reads as an add-in crash.
  */
-function batchConfigsFromBox(): ChartConfig[] | undefined {
+function batchConfigs(box: string): ChartConfig[] | undefined {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readJsonBox());
+    parsed = JSON.parse(box);
   } catch (err) {
     noteAboutBoxUntilEdit("Invalid JSON: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
     return undefined;
@@ -210,19 +237,19 @@ async function wireInsert() {
     onStopRequested(requestStop);
     insertBtn.addEventListener(
       "click",
-      guard(() => doInsert(false)),
+      guard((pressed) => runInsert(false, pressed), chartAtPress),
     );
     insertNewBtn.addEventListener(
       "click",
-      guard(() => doInsert(true)),
+      guard((pressed) => runInsert(true, pressed), chartAtPress),
     );
-    loadBtn.addEventListener("click", guard(doLoadSelection));
-    $("selection-banner-load").addEventListener("click", guard(doLoadSelection));
+    loadBtn.addEventListener("click", guard(doLoadSelection, undefined, true));
+    $("selection-banner-load").addEventListener("click", guard(doLoadSelection, undefined, true));
     // Explode needs the same host surface as "Edit selected chart" (it reads the
     // selection's tag), so it lives or dies with the same gate.
     const explodeBtn = $("explode") as HTMLButtonElement;
     explodeBtn.disabled = false;
-    explodeBtn.addEventListener("click", guard(doExplode));
+    explodeBtn.addEventListener("click", guard(doExplode, paneAtPress));
     watchSelection();
     const sameScaleBtn = $("same-scale") as HTMLButtonElement;
     sameScaleBtn.disabled = false;
@@ -234,18 +261,16 @@ async function wireInsert() {
     sameScaleSelBtn.disabled = false;
     sameScaleSelBtn.addEventListener(
       "click",
-      guard(() => doSameScale("selection")),
+      guard((selection) => doSameScale("selection", selection), selectionAtPress),
     );
     const batchBtn = $("json-insert-batch") as HTMLButtonElement;
     batchBtn.disabled = false;
     batchBtn.addEventListener(
       "click",
-      guard(async () => {
-        const configs = batchConfigsFromBox();
+      guard(async (box) => {
+        const configs = batchConfigs(box);
         if (!configs) return;
-        // A write like any other: `addSlideForChart` names the slide it added by diffing the deck, which another
-        // write adding one at the same moment would make unattributable.
-        const ran = await inWriteTurn(() => insertChartBatch(configs));
+        const ran = await insertChartBatch(configs);
         // Stopped between charts: `guard` posts the stop, and a count here would read as a verdict on a cut-short batch.
         if (ran.stopped) return;
         /**
@@ -276,7 +301,7 @@ async function wireInsert() {
             : "",
         });
         note(said.text, said.status);
-      }),
+      }, readJsonBox),
     );
     wireElementInserts(guard);
     wireAgendaInsert(guard);

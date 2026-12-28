@@ -13,7 +13,7 @@ import { CHART_SCENE_TAG, readChartTagValues, type TagBudget } from "./chart-tag
 import { loadedValue, tagValue } from "./office-proxy-read";
 
 /** The longest a scene fingerprint can be (32 bits in base 36 is 7); anything longer is not one. */
-export const MAX_SCENE_TAG_CHARS = 16;
+const MAX_SCENE_TAG_CHARS = 16;
 
 /** The most scene text, in characters, one update reads: a real fingerprint is 7, so this is thousands of charts. */
 export const SCENE_READ_BUDGET = 64 * 1024;

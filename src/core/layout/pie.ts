@@ -77,6 +77,12 @@ interface PieFrame {
   outerLabelsFit: boolean;
 }
 
+/** The colour of the "Other" slice: that of the category of that name, if it was given one. */
+function restColor({ cfg, model, style }: Pick<SliceCtx, "cfg" | "model" | "style">): string {
+  const own = model.breakout.find((c) => isRest(cfg.data.categories[c], cfg.labels));
+  return (own !== undefined && cfg.data.series[0]?.colors?.[own]) || style.neutral;
+}
+
 /** A slice's label; `name` stands in for the category name (a name cut short to make the label fit). */
 type SliceText = (v: number, c: number | "other", name?: string) => string;
 
@@ -439,7 +445,7 @@ function sliceNodes(ctx: SliceCtx): number {
     const other = c === "other";
     if (other) otherStart = angle;
     const rr = sliceRadius(model, r, c);
-    const fill = other ? style.neutral : seriesColor(style, c as number, cfg.data.series[0]?.colors?.[c as number]);
+    const fill = other ? restColor(ctx) : seriesColor(style, c as number, cfg.data.series[0]?.colors?.[c as number]);
     const exploded = !other && (cfg.pie?.explode?.includes(c as number) ?? false);
     const off = exploded ? polar(0, 0, rr * 0.08, angle + span / 2) : { x: 0, y: 0 };
     const ecx = cx + off.x;

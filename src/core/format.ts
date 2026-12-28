@@ -299,6 +299,21 @@ export function tickStepFloor(fmt?: Partial<NumberFormat> | null): number | unde
 }
 
 /**
+ * The ends of an axis over [min, max] that nobody set: outer ticks, so the highest and lowest values stand between two labels. For
+ * a scale several charts share, which is written on each of them; each then chooses its ticks between the ends anew and can take
+ * coarser ones (every 50 from 40 to 140), so the ends are the closest pair that is labelled still.
+ */
+export function niceEnds(min: number, max: number, minStep?: number): { min: number; max: number } {
+  const endsOf = (ticks: number[]) => ({ min: ticks[0], max: ticks[ticks.length - 1] });
+  const tried = [5, 4, 3, 2, 1].map((count) => endsOf(niceTicks(min, max, count, minStep)));
+  const holds = (e: { min: number; max: number }) => {
+    const again = endsOf(niceTicks(e.min, e.max, 5, minStep));
+    return again.min === e.min && again.max === e.max;
+  };
+  return tried.find(holds) ?? tried[0];
+}
+
+/**
  * "Nice" axis ticks covering [min, max] with roughly `count` steps.
  * Returns the tick values including the padded ends.
  */

@@ -39,9 +39,9 @@ function inBounds(opts) {
 }
 
 /** `slide`, with every shape and text it is given held in bounds. */
-const bounded = (slide) => ({
-  addShape: (kind, opts) => slide.addShape(kind, inBounds(opts)),
-  addText: (text, opts) => slide.addText(text, inBounds(opts)),
+const bounded = (slide, objectName) => ({
+  addShape: (kind, opts) => slide.addShape(kind, { ...inBounds(opts), objectName }),
+  addText: (text, opts) => slide.addText(text, { ...inBounds(opts), objectName }),
 });
 
 const to2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
@@ -473,7 +473,9 @@ export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrow
   return function addNode(rawSlide, node, dx, dy) {
     if (node === null || typeof node !== "object") return;
     const n = writable(node);
-    const slide = bounded(rawSlide);
+    // Every shape carries the engine's name for it, as on a slide the add-in drew. A shape with none is counted by
+    // pptxgenjs ("Shape 7") with a walk over the whole slide, so a chart of 25,000 shapes took half a minute on that alone.
+    const slide = bounded(rawSlide, xmlText(typeof n.name === "string" && n.name ? n.name : "part"));
     switch (n.kind) {
       case "rect": {
         slide.addShape("rect", {
@@ -708,20 +710,15 @@ export function rasterWidth(scene) {
 export const MAX_DECK_SHAPES = 300_000;
 
 /**
- * The most ONE chart may draw as native shapes: 66,000.
+ * The most ONE chart may draw as native shapes: 131,072, the most the add-in itself draws (`src/render/scene-limit.ts`), counted as
+ * it counts them (`estimateOfficeShapes`: a polygon is a line for each edge), so no chart in a file is one it cannot redraw.
  *
- * A deck's line (`MAX_DECK_SHAPES`) is about memory; one chart's is about time, and it is lower. Measured by running this
- * writer on one chart (4,096 categories, stacked, so one shape a cell): 8 series (32,777 shapes) took 29 s, 12 (49,165) 45 s,
- * 16 (65,553) 90 s, 17 (69,649) 160 s, and 24 (98,329) and 32 (131,105) had not finished at 300 s. An area chart of 4,096 x 8
- * (65,529 shapes) took 89 s, and the 4,096 x 40 one the documentation had called a chart that could be drawn (327,641 shapes)
- * had not finished at 160 s. Below 20,000 shapes a shape costs about 0.4 ms and from there the cost per shape climbs, steeply
- * past 65,000. The line is just above the largest chart measured to finish in about a minute and a half, so every chart that
- * took that long still does; the next size measured took nearly twice as long, and the one after never finished.
- * `render: "image"` draws a chart as one picture and is not held to it: 4,096 x 40 took 6 s, 4,096 x 192 (786,000 shapes) 20 s,
- * and 4,096 x 256 (1,048,578) fails in the rasteriser, which has a limit of its own. The first chart of a file used to be let
- * through the deck's line as "the author's to size", and one of 4,096 x 256 then ran until it was stopped.
+ * It was 66,000 while a shape had no name and pptxgenjs counted the slide's shapes to give it one: the time grew with the
+ * square of the shapes, and 98,000 had not finished at 300 s. Named (`bounded`), a shape costs about 0.35 ms at any size:
+ * a stacked chart of 4,096 categories took 8 s at 6 series (24,600 shapes), 22 s at 16 (65,553) and 45 s at 31 (127,008).
+ * `render: "image"` draws a chart as one picture and is not held to it (`MAX_IMAGE_NODES` is its line).
  */
-export const MAX_CHART_SHAPES = 66_000;
+export const MAX_CHART_SHAPES = 131_072;
 
 /**
  * What a slide costs beside the shapes on it, in shapes: 16.
@@ -763,8 +760,8 @@ export function chartRefusal(index, asked) {
   const n = (v) => v.toLocaleString("en-US");
   const which = asked > 1 ? ` (chart ${n(index + 1)} of ${n(asked)}; the other charts in the file are not the problem)` : "";
   return (
-    `this one chart is too big to draw as shapes${which}: it would take more than ${n(MAX_CHART_SHAPES)} of them, and a chart of that size runs for many minutes ` +
-    `without finishing. Use fewer categories or fewer series, or add "render": "image" to draw it as one picture (that takes up to about a million shapes)`
+    `this one chart is too big to draw as shapes${which}: it would take more than ${n(MAX_CHART_SHAPES)} of them, more than the add-in can redraw. ` +
+    `Use fewer categories or fewer series, or add "render": "image" to draw it as one picture (that takes up to about a million shapes)`
   );
 }
 

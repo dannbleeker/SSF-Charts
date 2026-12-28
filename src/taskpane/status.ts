@@ -84,6 +84,10 @@ export function noteIsBusy(): boolean {
   return shownBusy;
 }
 
+/** The words on the note when an action ended there on an error. */
+export const shownError = (): string | undefined =>
+  shownStatus === "err" && !shownBusy ? (hostNote.textContent ?? undefined) : undefined;
+
 /**
  * Whether the note now showing already says the action was stopped: a Stop is said once, since two actions can end on
  * the same stop flag and their sentences would contradict. `note` clears it; `markStopSaid` sets it.
@@ -100,8 +104,8 @@ export const CHART_LOADED_NOTE = "Chart loaded — edits will update it in place
 /** The same, with Auto-update off: an edit changes the pane only, until Update chart is pressed. */
 export const CHART_LOADED_MANUAL_NOTE = "Chart loaded — press Update chart to change it on the slide.";
 /** What an Explode says of the shapes it made, when edits update them in place; the same with Auto-update off. */
-export const EXPLODED_IN_PLACE_NOTE = "Exploded to native shapes — edits now update them in place.";
-export const EXPLODED_MANUAL_NOTE = "Exploded to native shapes — press Update chart to change them on the slide.";
+const EXPLODED_IN_PLACE_NOTE = "Exploded to native shapes — edits now update them in place.";
+const EXPLODED_MANUAL_NOTE = "Exploded to native shapes — press Update chart to change them on the slide.";
 const autoUpdateOn = (): boolean =>
   (document.getElementById("auto-update") as HTMLInputElement | null)?.checked === true;
 /** The "edits update it in place" sentence that is true now: with Auto-update on, the old one; off, the one that names Update chart. */
@@ -241,6 +245,7 @@ export function noteHostActivity(now = Date.now()): void {
 
 /** How many questions the pane has put to the user and not had answered (see `whileUserDecides`). */
 let waitingOnUser = 0;
+export const askingUser = (): boolean => waitingOnUser > 0;
 
 /**
  * Await a question the pane has put to the USER (the slow-insert offer) without blaming the host for the wait: nothing
@@ -262,7 +267,8 @@ export async function whileUserDecides<T>(answer: Promise<T>): Promise<T> {
 // The watchdog's feed: `trace()` pulses whether or not it records, so every pane (not only `?harness=1`) measures silence.
 onTracePulse(() => noteHostActivity());
 
-/** How long a run may go silent before the pane stops implying it is working. Generous: a draw batch on PowerPoint web has taken ~17 s and a stalled-but-alive sync 45 s. */
+/** How long a run may go silent before the pane stops implying it is working. Generous: a draw batch on PowerPoint web has
+ * taken ~17 s and a stalled-but-alive sync 45 s. A call may be waited for longer (`READBACK_TIMEOUT_MS`), and that wait is worth saying. */
 const SILENT_RUN_MS = 60_000;
 
 /**
@@ -311,8 +317,8 @@ export function stopElapsed() {
 }
 
 /**
- * Wire the Stop button, and let it say so the moment it is clicked: the batch already handed to PowerPoint still has
- * to come back (up to BATCH_TIMEOUT_MS), and the pane would look as if it ignored the click.
+ * Wire the Stop button, and let it say so the moment it is clicked: the call already handed to PowerPoint still has
+ * to come back (up to BATCH_TIMEOUT_MS or READBACK_TIMEOUT_MS), and the pane would look as if it ignored the click.
  */
 export function onStopRequested(handler: () => void): void {
   statusStop?.addEventListener("click", () => {

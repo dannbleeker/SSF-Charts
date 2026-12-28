@@ -23,3 +23,20 @@ it("words are cut at 11 pt, at every size of tile", () => {
     expect(node.text).toMatch(/…$/);
   }
 });
+
+it("a sentence that ends in a year is words", () => {
+  expect(value("Revenue growth in the Nordic region 2026").fontSize).toBe(11);
+});
+
+it.each(["１２３４５６７８９０１２３４５６７８９０", "١٢٣٤٥٦٧٨٩٠١٢٣٤٥٦٧٨٩٠"])(
+  "a number in other digits: %s",
+  (text) => {
+    expect(value(text).text).toBe(text);
+  },
+);
+
+it("a change written in other digits has its direction", () => {
+  const arrow = (delta: string) =>
+    buildKpiTile({ label: "x", value: "1", delta }).nodes.map((n) => ("text" in n ? n.text : n.kind));
+  expect(arrow("+１２%").join().replace("+１２%", "+12%")).toBe(arrow("+12%").join());
+});

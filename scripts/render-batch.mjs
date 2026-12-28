@@ -25,8 +25,11 @@ import {
   NodeBudgetExceeded,
   withNodeBudget,
   PREBUILD_ESTIMATE,
-  drawsNoMarks,
+  drawsNothing,
   noMarksReason,
+  rowsMissing,
+  valuesPastCategories,
+  partsCut,
   tilemapGrid,
   tilemapUnmatched,
   CHART_KINDS,
@@ -258,6 +261,8 @@ function kindProblem(cfg) {
   // The add-in opens no chart nested deeper or longer, so none is written.
   if (tooDeep(cfg)) return "nested deeper than any chart is";
   if (tooLong(cfg)) return "longer than any chart is (over 32 million characters)";
+  if (cfg === null || typeof cfg !== "object" || Array.isArray(cfg))
+    return `${quoted(cfg, 40)} is not a chart — each entry is an object such as {"kind": "stacked", "data": {...}}`;
   const known = CHART_KINDS.map((k) => k.kind);
   const list = `known kinds: ${known.join(", ")}, agenda`;
   const kind = cfg?.kind;
@@ -419,6 +424,31 @@ function textProblem(cfg) {
     ? `${found.join(", ")} could not be read as text (an object or a list, such as {"text":"Revenue"}) and ${several || found.length > 1 ? "are" : "is"} drawn blank — write a string`
     : null;
 }
+/** Why a chart draws no mark, by the engine's own reason. */
+const NO_MARKS = {
+  "needs-xy-rows": "a scatter or bubble chart needs rows named X and Y",
+  "needs-price-rows": "a candlestick chart needs rows named Open, High, Low and Close",
+};
+/** A row that this kind of chart reads by its name and that is not there: a note, or null. */
+function rowProblem(cfg) {
+  const missing = noMarksReason(cfg) ? [] : rowsMissing(cfg);
+  return missing.length
+    ? `no series is named ${missing.join(" or ")}, so what a ${cfg.kind} chart draws from ${missing.length > 1 ? "them" : "it"} is missing`
+    : null;
+}
+/** A series with more values than there are categories to draw them over: a note naming the first, or null. */
+function lengthProblem(cfg) {
+  const long = valuesPastCategories(cfg.data);
+  const of = Array.isArray(cfg.data?.categories) ? cfg.data.categories.length : 0;
+  return long.length
+    ? `${quoted(short(String(long[0].name), 30))} has ${long[0].given} values for ${of} categor${of === 1 ? "y" : "ies"}${long.length > 1 ? `, and ${long.length - 1} more series as well` : ""} — the values past the last category are not drawn`
+    : null;
+}
+/** The lists longer than a chart draws: a note naming each and how many of it are left out, or null. */
+function cutProblem(cfg) {
+  const cut = partsCut(cfg).map((p) => `the first ${p.drawn} of ${p.given} entries of "${p.part}"`);
+  return cut.length ? `only ${cut.join(", ")} are drawn — a chart holds no more` : null;
+}
 /** A tile map's categories that name no tile are left out without a mark: a note naming the first few and how many, or null. */
 function tilemapProblem(cfg) {
   let names;
@@ -461,7 +491,7 @@ const backgroundFor = (cfg) => cfg?.style?.background ?? "#ffffff";
 
 /**
  * The most ONE preview may draw: 50,000 shapes, about 6 MB of SVG. render-pptx.mjs refuses a chart at once past its own
- * line (66,000, set by how long the .pptx writer takes); a preview is built in seconds and written whole, so this line
+ * line (131,072, the most the add-in draws); a preview is built in seconds and written whole, so this line
  * is about the file. Unbounded, a 4,096 x 256 stacked chart (a million shapes) took 10 s and wrote 131 MB.
  */
 const MAX_PREVIEW_SHAPES = 50_000;
@@ -537,23 +567,23 @@ function sceneFor(cfg, index) {
   if (problem) throw new Error(problem);
   const values = valueProblem(cfg);
   if (values.fatal) throw new Error(values.fatal);
-  if (values.note) console.error(`chart ${index + 1}: note: ${values.note}`);
-  const text = textProblem(cfg);
-  if (text) console.error(`chart ${index + 1}: note: ${text}`);
-  const regions = tilemapProblem(cfg);
-  if (regions) console.error(`chart ${index + 1}: note: ${regions}`);
+  for (const said of [
+    values.note,
+    rowProblem(cfg),
+    lengthProblem(cfg),
+    cutProblem(cfg),
+    textProblem(cfg),
+    tilemapProblem(cfg),
+  ])
+    if (said) console.error(`chart ${index + 1}: note: ${said}`);
   const scene = boundedChart(cfg, index);
   // Refused as render-pptx.mjs refuses it: a frame with no mark is not a preview of the chart.
   if (scene.nodes.some((n) => n.name === "tilemap-error"))
     throw new Error(
       'nothing was drawn — too few of the categories are codes of one map; check them, or set "map" to "us", "eu", "europe" or "world"',
     );
-  if (drawsNoMarks(scene))
-    throw new Error(
-      noMarksReason(cfg) === "needs-xy-rows"
-        ? "nothing was drawn — a scatter or bubble chart needs rows named X and Y"
-        : "nothing was drawn — the chart has no values to draw",
-    );
+  if (drawsNothing(scene, cfg))
+    throw new Error(`nothing was drawn — ${NO_MARKS[noMarksReason(cfg)] ?? "the chart has no values to draw"}`);
   return scene;
 }
 

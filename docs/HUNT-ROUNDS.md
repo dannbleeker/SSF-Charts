@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802 and #803.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807, #808, #809, #810 and #811.
 
 ## Rules
 
@@ -91,3 +91,11 @@ How many issues each review round found, counted the same way every time. Source
 | 122 | 6 | 1 | 7 | 56 | 0 | Most are places that round 121's shared rules had not reached yet, so four of them now hold by one reader or one list that the compiler checks. |
 | 123 | 2 | 1 | 11 | 65 | 0 | Both bugs are texts with a character nobody had tried (a tab, a line break in a panel's title). The drawing and document reviews found no bug. |
 | 124 | 4 | 0 | 11 | 65 | 0 | The security review found nothing. Two bugs are a rule held in one place and missed in another: Explode read a tag without the check Edit has, and the KPI tile cut a number every other label shrinks. |
+| 125 | 8 | 1 | 10 | 65 | 0 | The security item is low: a plan with thousands of owners froze the pane. Four of the bugs follow from round 124's own rules: its "Other" forgot the series it took over, and its bubble hid the ticks it was drawn over. |
+| 126 | 9 | 0 | 12 | 67 | 0 | Five of the bugs are one habit in five places: PowerPoint did not answer, and the add-in took that for an answer. One is round 125's own: it drew the word "false" where a text was switched off. |
+| 127 | 6 | 0 | 11 | 88 | 0 | The security review found nothing in the product. Three of the bugs are round 126's cause again, silence taken for an answer; a test now holds every call to PowerPoint to a deadline. |
+| 128 | 3 | 0 | 8 | 60 | 0 | The security review timed all 509 regular expressions and found nothing to use. One bug is what round 127's test for deadlines let through: it knew one spelling of the call, and now reads the code's structure. |
+| 129 | 9 | 0 | 12 | 115 | 0 | Whole-product round with three areas read in full. The bug with the longest history: the size limit for one chart in a skill deck had been set by a slowness nobody had traced, shapes without names. |
+| 130 | 10 | 0 | 13 | 77 | 0 | Three of the bugs came with round 129's queue for buttons: an action that waits read its boxes late and said nothing. Five passes moved numbers without knowing of the axis break; one last pass now does. |
+| 131 | 8 | 2 | 12 | 98 | 0 | Four of the bugs are in the button queue and the steps of an update: what a waiting press belongs to, and Stop between two steps. The two security items are small and need a prepared file. |
+| 132 | 9 | 1 | 12 | 98 | 0 | Two bugs are again about what a waiting press belongs to: the selection, and a chart read back meanwhile. Two are data left out without a word. The security item is small and needs a prepared file. |

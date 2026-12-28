@@ -45,7 +45,7 @@ export function nextBatchSize(size: number, drew: number, ms: number, ceiling: n
 }
 
 /** The measured milliseconds per shape on a slide, when this run measured it lately. Never for the "(visible)" sentinel. */
-export function knownShapeMs(slideKey: string | undefined): number | undefined {
+function knownShapeMs(slideKey: string | undefined): number | undefined {
   if (!slideKey || slideKey === VISIBLE_SLIDE_KEY) return undefined;
   const seen = slideDrawRate.get(slideKey);
   if (!seen) return undefined;

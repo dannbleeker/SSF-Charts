@@ -28,6 +28,9 @@ export function drawnSeries(cfg: ChartConfig): Series[] {
         (cfg.pie?.variableRadius ? all[1] : undefined);
       return radius && !breakout ? [...new Set([all[0], radius])].filter(Boolean) : all.slice(0, 1);
     }
+    // A Gantt's rows are its tasks' dates and links, not series.
+    case "gantt":
+      return [];
     case "doughnut":
     case "waffle":
     case "funnel":

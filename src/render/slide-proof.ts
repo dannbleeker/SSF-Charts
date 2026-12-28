@@ -10,6 +10,8 @@
  * The repair pass is the one place a slide is chosen by index: identity elsewhere is proven by shape id or draw nonce, never
  * by name. This is the proof the pass has instead, and it is the one `deleteSlide` always had.
  */
+import { READBACK_TIMEOUT_MS } from "./host-timing";
+import { boundedSync } from "./host-deadline";
 import type { SlideSnapshot } from "../core/reconcile";
 import { DEMO_SLOT_TAG } from "./chart-tags";
 import { supports } from "./host-support";
@@ -79,7 +81,7 @@ export async function proveSlide(
       )
     : null;
   tag?.load("value");
-  await context.sync();
+  await boundedSync(context, "checking the slide", READBACK_TIMEOUT_MS);
   if (expect.slideId !== undefined && loadedValue(() => slide.id) !== expect.slideId) return null;
   const slot = tag && !tag.isNullObject ? parseSlotTag(tag.value) : null;
   if ((slot?.i ?? null) !== expect.slot || (slot?.run ?? null) !== (expect.run ?? null)) return null;

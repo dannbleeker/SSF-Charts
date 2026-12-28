@@ -61,6 +61,14 @@ describe("the deck scan reads keys first", () => {
     expect(loadsOf(CHART_ORIGIN_TAG)).toBe(3);
   });
 
+  it("counts a chart whose settings would not read as one it could not see", async () => {
+    deckOf(2, 0, "a".repeat(32 * MIB + 1), (n) => n === 0);
+    const scan = await listChartsInDeck();
+    expect(scan.charts).toHaveLength(0);
+    expect(scan.tagsUnread).toBe(1);
+    expect(scanIsComplete(scan)).toBe(false);
+  });
+
   it("asks for no value at all in a deck with no chart", async () => {
     deckOf(3, 30, SMALL, () => false);
     const scan = await listChartsInDeck();

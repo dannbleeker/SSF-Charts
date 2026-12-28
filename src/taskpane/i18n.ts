@@ -151,10 +151,10 @@ export const EN = {
   "Stopped — the agenda slide it had added was removed.": "Stopped — the agenda slide it had added was removed.",
   "Stopped — the {n} agenda slides it had added were removed.":
     "Stopped — the {n} agenda slides it had added were removed.",
-  "Stopped — an agenda slide it had added could not be removed and may still be in the deck.":
-    "Stopped — an agenda slide it had added could not be removed and may still be in the deck.",
-  "Stopped — {n} agenda slides it had added could not be removed and may still be in the deck.":
-    "Stopped — {n} agenda slides it had added could not be removed and may still be in the deck.",
+  "Stopped — an agenda slide it had added may still be in the deck.":
+    "Stopped — an agenda slide it had added may still be in the deck.",
+  "Stopped — {n} agenda slides it had added may still be in the deck.":
+    "Stopped — {n} agenda slides it had added may still be in the deck.",
   "An agenda slide it may have added could not be told apart from yours and was left in the deck.":
     "An agenda slide it may have added could not be told apart from yours and was left in the deck.",
   "Up to {n} agenda slides it may have added could not be told apart from yours and were left in the deck.":
@@ -214,6 +214,8 @@ export const EN = {
   "They were not rescaled and are unchanged.": "They were not rescaled and are unchanged.",
   "{n} charts were not rescaled and are unchanged: {which}.":
     "{n} charts were not rescaled and are unchanged: {which}.",
+  "PowerPoint did not say whether a second copy of the chart is on the slide. If there is one, delete it by hand.":
+    "PowerPoint did not say whether a second copy of the chart is on the slide. If there is one, delete it by hand.",
   "PowerPoint kept 1 extra shape on the slide (a second copy) — delete it by hand.":
     "PowerPoint kept 1 extra shape on the slide (a second copy) — delete it by hand.",
   "PowerPoint kept {n} extra shapes on the slide (a second copy) — delete them by hand.":
@@ -225,8 +227,12 @@ export const EN = {
     "An empty slide was added for the chart and is still in the deck — delete it.",
   "The slide that was added for the chart is still in the deck and holds some of its shapes — delete it.":
     "The slide that was added for the chart is still in the deck and holds some of its shapes — delete it.",
-  "A slide was added for the chart and PowerPoint would not say whether it is still there — check the deck.":
-    "A slide was added for the chart and PowerPoint would not say whether it is still there — check the deck.",
+  "Waiting for the action before this one to finish.": "Waiting for the action before this one to finish.",
+  "Answer the question below first. This action starts after it.":
+    "Answer the question below first. This action starts after it.",
+  "The action before it: {said}": "The action before it: {said}",
+  "A slide was added for the chart and may still be in the deck — check the deck.":
+    "A slide was added for the chart and may still be in the deck — check the deck.",
   "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.":
     "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
   "Nothing was changed: the chart on the slide is as it was.":
@@ -253,10 +259,16 @@ export const EN = {
     "Its font, {font}, was not used: charts keep Segoe UI, because they are measured with it.",
   "Its palette of {n} colours was cut to the first {max}, which is what a deck style holds.":
     "Its palette of {n} colours was cut to the first {max}, which is what a deck style holds.",
+  "PowerPoint did not confirm that the style was saved into this deck. Save it again to be sure.":
+    "PowerPoint did not confirm that the style was saved into this deck. Save it again to be sure.",
   "Could not save the style into this deck. Try again.": "Could not save the style into this deck. Try again.",
   "Its palette of {n} colours was cut to the first {max}.": "Its palette of {n} colours was cut to the first {max}.",
   "Style imported without {keys}, which could not be used — applied to every chart from this pane.":
     "Style imported without {keys}, which could not be used — applied to every chart from this pane.",
+  "1 value": "1 value",
+  "{n} values": "{n} values",
+  "{name} had {values} for {categories}: those past the last category belong to none and were left out.":
+    "{name} had {values} for {categories}: those past the last category belong to none and were left out.",
   // JSON import: valid JSON that is not a chart, said without the JavaScript exception (config-check.ts).
   "That list has no charts in it.": "That list has no charts in it.",
   "That chart has lists or objects nested deeper than any chart has, so it was not opened.":
@@ -329,6 +341,7 @@ export const EN = {
     "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).",
   "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).":
     "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX, with commas between arguments (not ;) and a point as the decimal sign (1.05, not 1,05).",
+  "The sheet now has {rows} and {cols} of data.": "The sheet now has {rows} and {cols} of data.",
   // − Row or − Column with no cell chosen (datasheet.ts): a windowed sheet or a fresh grid has no cursor until one is clicked.
   "Click a cell in the row to remove first.": "Click a cell in the row to remove first.",
   "Click a cell in the column to remove first.": "Click a cell in the column to remove first.",
@@ -476,6 +489,12 @@ export const EN = {
     "Nothing to update — a scatter or bubble chart needs rows named X and Y. The chart on the slide is unchanged.",
   "Nothing to explode — a scatter or bubble chart needs rows named X and Y.":
     "Nothing to explode — a scatter or bubble chart needs rows named X and Y.",
+  "Nothing was drawn — a candlestick chart needs rows named Open, High, Low and Close.":
+    "Nothing was drawn — a candlestick chart needs rows named Open, High, Low and Close.",
+  "Nothing to update — a candlestick chart needs rows named Open, High, Low and Close. The chart on the slide is unchanged.":
+    "Nothing to update — a candlestick chart needs rows named Open, High, Low and Close. The chart on the slide is unchanged.",
+  "Nothing to explode — a candlestick chart needs rows named Open, High, Low and Close.":
+    "Nothing to explode — a candlestick chart needs rows named Open, High, Low and Close.",
   "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).":
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
   "PowerPoint refused the picture and left 1 shape of it on the slide — delete it by hand.":
@@ -528,8 +547,8 @@ export const EN = {
   "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.":
     "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.",
   "Stopped.": "Stopped.",
-  "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.":
-    "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.",
+  "{n} blank slides the add-in used while drawing may still be in the deck; delete those that are.":
+    "{n} blank slides the add-in used while drawing may still be in the deck; delete those that are.",
   "PowerPoint refused the picture, so it was drawn as shapes instead.":
     "PowerPoint refused the picture, so it was drawn as shapes instead.",
   "PowerPoint refused the picture of 1 chart, so it was drawn as shapes instead.":
@@ -538,8 +557,8 @@ export const EN = {
     "PowerPoint refused the pictures of {n} charts, so they were drawn as shapes instead.",
   "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.":
     "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.",
-  "A blank slide the add-in used while drawing could not be removed; delete it by hand.":
-    "A blank slide the add-in used while drawing could not be removed; delete it by hand.",
+  "A blank slide the add-in used while drawing may still be in the deck; delete it if it is.":
+    "A blank slide the add-in used while drawing may still be in the deck; delete it if it is.",
   "At least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.":
     "At least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
   "At least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.":
@@ -547,6 +566,10 @@ export const EN = {
   "Adding a slide…": "Adding a slide…",
   "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.":
     "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.",
+  "PowerPoint would not say whether the slide was added. Look at the end of the deck before you insert the chart again.":
+    "PowerPoint would not say whether the slide was added. Look at the end of the deck before you insert the chart again.",
+  "PowerPoint would not say whether the rebuilt slide was added. This slide was left as it is; look for a new one right after it before you try again.":
+    "PowerPoint would not say whether the rebuilt slide was added. This slide was left as it is; look for a new one right after it before you try again.",
   "Could not add the slide{took} — inserting here as a picture.":
     "Could not add the slide{took} — inserting here as a picture.",
   "Could not add a slide — inserting here instead.": "Could not add a slide — inserting here instead.",
@@ -583,8 +606,8 @@ export const EN = {
     "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.",
   "Nothing inserted — the {what} is empty, so there is nothing to draw.":
     "Nothing inserted — the {what} is empty, so there is nothing to draw.",
-  "Nothing inserted — the table has more cells than a slide can hold. Use fewer rows or columns.":
-    "Nothing inserted — the table has more cells than a slide can hold. Use fewer rows or columns.",
+  "Nothing inserted — the table needs more shapes than a slide can hold. Use fewer rows or columns.":
+    "Nothing inserted — the table needs more shapes than a slide can hold. Use fewer rows or columns.",
   "The table is taller than the slide, so its last rows are off it. Remove rows, or split the table over two slides.":
     "The table is taller than the slide, so its last rows are off it. Remove rows, or split the table over two slides.",
   "Nothing inserted — the table has too many columns to read side by side. Remove some, or transpose the sheet.":
@@ -736,6 +759,14 @@ export const EN = {
   "{n} have no values to draw": "{n} have no values to draw",
   "1 is a scatter or bubble chart without rows named X and Y":
     "1 is a scatter or bubble chart without rows named X and Y",
+  "1 is a candlestick chart without rows named Open, High, Low and Close":
+    "1 is a candlestick chart without rows named Open, High, Low and Close",
+  "{n} are candlestick charts without rows named Open, High, Low and Close":
+    "{n} are candlestick charts without rows named Open, High, Low and Close",
+  "Nothing was drawn for 1 chart — a candlestick chart needs rows named Open, High, Low and Close.":
+    "Nothing was drawn for 1 chart — a candlestick chart needs rows named Open, High, Low and Close.",
+  "Nothing was drawn for {n} charts — a candlestick chart needs rows named Open, High, Low and Close.":
+    "Nothing was drawn for {n} charts — a candlestick chart needs rows named Open, High, Low and Close.",
   "{n} are scatter or bubble charts without rows named X and Y":
     "{n} are scatter or bubble charts without rows named X and Y",
   "Nothing was drawn for 1 chart — it has no values to draw.":

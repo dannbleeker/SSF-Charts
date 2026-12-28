@@ -75,16 +75,16 @@ describe("a waterfall's opening-total mark across a transpose", () => {
     expect(exportConfig().waterfall?.totalIndices).toEqual([0]);
   });
 
-  it("is not given back to a first column the swapped sheet no longer starts with", async () => {
+  it("goes back to its own column, past a blank one added before it", async () => {
     await bootPane();
     importConfig(wf([0], [100, 30, -20, 5]));
     btn("⇄ Transpose").click();
-    // + Row at the top of the swapped sheet: the series that carried the mark is not the first row any more.
+    // + Row at the top of the swapped sheet: a blank category before the opening one, which draws nothing.
     document
       .querySelector<HTMLInputElement>('#datasheet input[data-row="0"][data-col="1"]')!
       .dispatchEvent(new Event("focus"));
     btn("+ Row").click();
     btn("⇄ Transpose").click();
-    expect(exportConfig().waterfall?.totalIndices).toEqual([]);
+    expect(exportConfig().waterfall?.totalIndices).toEqual([1]);
   });
 });

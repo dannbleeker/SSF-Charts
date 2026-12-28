@@ -700,16 +700,6 @@ interface ScatterPoint {
 const findRow = (cfg: ChartConfig, re: RegExp) => cfg.data.series.find((s) => re.test(s.name.trim()));
 
 /**
- * Why a chart draws no mark, where the config says: a scatter or bubble chart takes its points from the rows named X
- * and Y, and a table of other names has neither. The rows are not guessed from other names. Null where the config
- * gives no such reason. Asked where `drawsNoMarks` is true, to say why.
- */
-export function noMarksReason(cfg: ChartConfig): "needs-xy-rows" | null {
-  const points = cfg.kind === "scatter" || cfg.kind === "bubble";
-  return points && !(findRow(cfg, /^x$/i) && findRow(cfg, /^y$/i)) ? "needs-xy-rows" : null;
-}
-
-/**
  * The plotted points (those carrying both coordinates) and the rows that decorate them: partition lines, and whether
  * a `Trend` row asks for a fit.
  */
@@ -1278,7 +1268,7 @@ function markerPlacement(
   pts: readonly ScatterPoint[],
   frame: ScatterFrame,
   bubbles: BubbleScale,
-  markerFor: (group: number) => MarkerSymbol,
+  enc: PointEncoding,
 ): { px: (p: ScatterPoint, i: number) => number; py: (p: ScatterPoint, i: number) => number } {
   const { plot, xAxis, yAxis } = frame;
   const cap = spreadCap(cfg);
@@ -1301,7 +1291,7 @@ function markerPlacement(
     );
     disp.forEach((d, i) => spread.set(i, d));
   }
-  const inset = (p: ScatterPoint) => markerExtent(markerFor(p.group), bubbles.radius(p));
+  const inset = (p: ScatterPoint) => drawnRadius(p, enc, bubbles);
   const px = (p: ScatterPoint, i: number) => {
     const e = inset(p);
     const at = xAxis.to(p.x) + (cap?.axis === "x" ? (spread.get(i) ?? 0) : 0);
@@ -1528,6 +1518,13 @@ function keyRings(
 }
 
 /**
+ * How far a point's mark reaches as drawn: an area-matched diamond about 1.25x its data radius. One rule for the box labels keep off
+ * and the spots a label is tried at: a name tried at the data radius lay on its own diamond everywhere, and was dropped.
+ */
+const drawnRadius = (p: ScatterPoint, enc: PointEncoding, bubbles: BubbleScale): number =>
+  markerExtent(enc.markerFor(p.group), bubbles.radius(p));
+
+/**
  * The point marks, painted largest first so that a big bubble cannot bury a smaller one, and the boxes labels must
  * keep off. Paint order only: every marker keeps its datasheet index in its name and its exact position. Ties keep
  * datasheet order (Array.sort is stable).
@@ -1558,8 +1555,7 @@ function markNodes(
     nodes.push(
       markerNode(markerFor(p.group), place.px(p, i), place.py(p, i), r, markFill, markStroke, markWidth, `point-${i}`),
     );
-    // Keep labels off the mark as drawn: an area-matched diamond reaches about 1.25x its data radius.
-    const mr = markerExtent(markerFor(p.group), r);
+    const mr = drawnRadius(p, enc, bubbles);
     boxes.push({ x: place.px(p, i) - mr, y: place.py(p, i) - mr, w: mr * 2, h: mr * 2 });
   }
   return { nodes, boxes };
@@ -1599,6 +1595,7 @@ function pointLabelNodes(
   style: ChartStyle,
   decor: Decorations,
   pts: readonly ScatterPoint[],
+  enc: PointEncoding,
   bubbles: BubbleScale,
   place: ReturnType<typeof markerPlacement>,
   { plot, mRight }: ScatterFrame,
@@ -1636,7 +1633,7 @@ function pointLabelNodes(
     return {
       cx: place.px(pts[i], i),
       cy: place.py(pts[i], i),
-      r: bubbles.radius(pts[i]),
+      r: drawnRadius(pts[i], enc, bubbles),
       w: widestLine(text, fs, false) + 2,
       h: fs * 1.3 + extraLinesHeight(lineCount(text), fs),
     };
@@ -1737,6 +1734,16 @@ function settleTrendStats(nodes: SceneNode[], marks: readonly Box[], plot: PlotR
     .filter((n): n is TextNode => n.kind === "text" && n !== stat && !!String(n.text).trim())
     .map(tightBox);
   const lines = nodes.filter((n): n is LineNode => n.kind === "line" && /^(trend|quadrant)/.test(n.name ?? ""));
+  // The size key and the group and colour legends, which kept off the statistics where they first stood.
+  const keys = nodes
+    .filter((n) => /^(?:size-legend|legend|color-legend)-/.test(n.name ?? ""))
+    .flatMap((n) =>
+      n.kind === "rect"
+        ? [n]
+        : n.kind === "ellipse"
+          ? [{ x: n.cx - n.rx, y: n.cy - n.ry, w: 2 * n.rx, h: 2 * n.ry }]
+          : [],
+    );
   const from = stat.y;
   const clearOf = (y: number, boxes: readonly Box[], strokes: readonly LineNode[]) => {
     const b = tightBox({ ...stat, y });
@@ -1751,10 +1758,11 @@ function settleTrendStats(nodes: SceneNode[], marks: readonly Box[], plot: PlotR
     .map((k) => from + k * fs * 0.65)
     .filter((y, i) => i === 0 || (y >= plot.y && y + stat.h <= plot.y + plot.h));
   // Clear of everything, else of the texts and points (a line through it still reads), else of the texts. It stays where nothing is.
-  const points = [...texts, ...marks];
+  const points = [...texts, ...marks, ...keys];
   stat.y =
     spots.find((y) => clearOf(y, points, lines)) ??
     spots.find((y) => clearOf(y, points, [])) ??
+    spots.find((y) => clearOf(y, [...texts, ...keys], [])) ??
     spots.find((y) => clearOf(y, texts, [])) ??
     from;
 }
@@ -1776,7 +1784,7 @@ function bubbleClearFrame(
   const first = scatterFrame(cfg, style, decor, pts, enc);
   if (cfg.kind !== "bubble" || !pts.some((p) => p.size != null)) return first;
   const bubbles = bubbleScale(cfg, pts, first.plot);
-  const e = Math.max(0, maxOf(pts.map((p) => markerExtent(enc.markerFor(p.group), bubbles.radius(p)))));
+  const e = Math.max(0, maxOf(pts.map((p) => drawnRadius(p, enc, bubbles))));
   const padFor = (axis: "x" | "y", len: number) => {
     const [lo, hi] = scatterDomain(cfg, axis);
     return len > 4 * e ? (e * (hi - lo)) / (len - 2 * e) : 0;
@@ -1820,7 +1828,7 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   pushAll(nodes, groupLegend.nodes);
 
   const bubbles = bubbleScale(cfg, pts, plot);
-  const place = markerPlacement(cfg, pts, frame, bubbles, enc.markerFor);
+  const place = markerPlacement(cfg, pts, frame, bubbles, enc);
   const marks = markNodes(cfg, style, pts, enc, bubbles, place);
   // Before the size legend and the point labels, which keep off the names where they stand.
   settleQuadrantNames(quadrants, marks.boxes);
@@ -1829,7 +1837,19 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
     ...nodeObstacles([...trend, ...colorLegend, ...groupLegend.nodes, ...quadrants.filter((n) => n.kind === "text")]),
   };
   const labelsAround = (key: SizeKey, offNames = false) =>
-    pointLabelNodes(cfg, style, decor, pts, bubbles, place, frame, [...key.boxes, ...marks.boxes], nodes, offNames);
+    pointLabelNodes(
+      cfg,
+      style,
+      decor,
+      pts,
+      enc,
+      bubbles,
+      place,
+      frame,
+      [...key.boxes, ...marks.boxes],
+      nodes,
+      offNames,
+    );
   // How far the legends over the plot reach: the groups' and the colour ramp's.
   const legendRight = colorLegend.reduce(
     (r, n) => (n.kind === "rect" || n.kind === "text" ? Math.max(r, n.x + n.w) : r),

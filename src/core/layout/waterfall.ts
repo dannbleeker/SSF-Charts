@@ -51,11 +51,14 @@ export interface Bar {
   level: number;
 }
 
-/** Category → the chain column its detail group decomposes. */
+/** Category → the chain column its detail group decomposes: a column before it. A group of anything else has no parent to decompose. */
 export function detailParents(cfg: ChartConfig): Map<number, number> {
   const map = new Map<number, number>();
   for (const g of cfg.waterfall?.detailGroups ?? []) {
-    for (const i of g.indices) map.set(i, g.of);
+    for (const i of g.indices) {
+      if (Number.isInteger(g.of) && g.of >= 0 && g.of < i) map.set(i, g.of);
+      else map.delete(i);
+    }
   }
   return map;
 }
@@ -83,6 +86,22 @@ function stackColumn(cfg: ChartConfig, c: number, nSeries: number, start: number
 }
 
 /**
+ * The total column that OPENS the bridge, or -1: the first total with nothing drawn before it (blank, zero and spacer columns draw
+ * nothing). It sums nothing, so a value typed there is the opening level. The pane asks this too, so both keep the same column's value.
+ */
+export function openingTotal(cfg: ChartConfig): number {
+  const totals = new Set(cfg.waterfall?.totalIndices ?? []);
+  const spacers = new Set(cfg.waterfall?.spacerIndices ?? []);
+  const detailOf = detailParents(cfg);
+  for (let c = 0; c < cfg.data.categories.length; c++) {
+    if (spacers.has(c)) continue;
+    if (totals.has(c) && !detailOf.has(c)) return c;
+    if (cfg.data.series.some((s) => s.values[c])) return -1;
+  }
+  return -1;
+}
+
+/**
  * Walk the bridge: one bar per category, each carrying its stacked segments and the running level it leaves behind.
  * The single source of truth for what a waterfall draws: anything that needs to know how high a waterfall reaches
  * calls this.
@@ -94,6 +113,7 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
   const totalSet = new Set(cfg.waterfall?.totalIndices ?? []);
   const spacerSet = new Set(cfg.waterfall?.spacerIndices ?? []);
   const detailOf = detailParents(cfg);
+  const opens = openingTotal(cfg);
   const bars: Bar[] = [];
   let running = 0;
   for (let c = 0; c < n; c++) {
@@ -103,7 +123,7 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
       continue;
     }
     const parent = detailOf.get(c);
-    if (parent != null && bars[parent]) {
+    if (parent != null) {
       // "Of which": decompose the parent's delta as a sub-bridge rising from the parent's own base. Off the chain:
       // `running` is untouched, like a total, so every downstream total stays correct whatever these add up to.
       const p = bars[parent];
@@ -116,8 +136,7 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
       continue;
     }
     if (totalSet.has(c)) {
-      // Nothing is summed before the opening column, so a value typed there IS the opening level.
-      const opening = bars.every((b) => !b.segs.length) ? stackColumn(cfg, c, nSeries, 0).end : 0;
+      const opening = c === opens ? stackColumn(cfg, c, nSeries, 0).end : 0;
       if (opening !== 0) running = opening;
       bars.push({
         segs: [{ series: 0, from: 0, to: running, value: running }],
@@ -540,7 +559,8 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     checkNodeBudget(nodes.length, nodes);
     const topQ = drawBar(draw, b, c);
     columnTop.push(b.segs.length ? (H ? frame.x + topQ : frame.y + frame.h - topQ) : y0);
-    pushAll(nodes, levelRules(draw, b, c, chain));
+    // Before the first bar there is no level to carry on.
+    if (openingBar >= 0 && c >= openingBar) pushAll(nodes, levelRules(draw, b, c, chain));
   });
 
   clearGroupRules(draw, chain.detailOf);

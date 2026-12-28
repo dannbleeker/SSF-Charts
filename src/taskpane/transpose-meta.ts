@@ -19,11 +19,10 @@ import type { AppState } from "./pane-state";
  *    given back when the sheet is transposed again. `carry` is spliced with the
  *    columns like `colors`, so a column added or removed meanwhile does not
  *    misplace it.
- *  - A waterfall's opening-total mark belongs to the first CATEGORY, which after the
- *    swap is the first series: it waits on that series' meta (`opening`) and goes
- *    back to the first column when the sheet is transposed again, but only if that
- *    series is still the one in the first row. The swapped sheet itself carries
- *    none: its first column is not an opening total.
+ *  - A waterfall's opening-total mark belongs to a CATEGORY, which after the swap is
+ *    a series: it waits on that series' meta (`opening`) and goes back to that row's
+ *    column when the sheet is transposed again. The swapped sheet itself carries
+ *    none: it has no opening total.
  *
  * Transposing twice therefore gives back exactly what there was; transposing
  * once shows no stale colour on a series that is now something else.
@@ -46,9 +45,9 @@ export function transposeSideChannels(
   nSeries: number,
   nCats: number,
   rows?: TransposeRows,
-  /** Whether the sheet being swapped holds the opening-total mark of its first category. */
-  opening = false,
-): Pick<AppState, "seriesColors" | "seriesMeta"> & { opening: boolean } {
+  /** The category of the sheet being swapped that holds the opening-total mark. */
+  opening?: number,
+): Pick<AppState, "seriesColors" | "seriesMeta"> & { opening: number | undefined } {
   // Without the sheet's rows every row is a series, in order: the sheet of a plain table.
   const from = rows?.from ?? [false, ...Array.from({ length: nSeries }, () => true)];
   const to = rows?.to ?? [false, ...Array.from({ length: nCats }, () => true)];
@@ -71,7 +70,6 @@ export function transposeSideChannels(
 
   const seriesColors: AppState["seriesColors"] = [];
   const seriesMeta: AppState["seriesMeta"] = [];
-  let first = true;
   for (let j = 0; j < nCats; j++) {
     // A column of the old sheet with nothing in it is a blank row of the new one: no series, and no place in the lists.
     if (!to[j + 1]) continue;
@@ -92,10 +90,10 @@ export function transposeSideChannels(
       colors: some(cellColors) ? cellColors : undefined,
       days: some(cellDays) ? cellDays : undefined,
       carry: any ? parked.map((l) => (l ? { ...l } : null)) : undefined,
-      opening: first && opening ? true : undefined,
+      opening: j === opening ? true : undefined,
     };
-    first = false;
     seriesMeta.push(Object.values(meta).some((v) => v !== undefined) ? meta : undefined);
   }
-  return { seriesColors, seriesMeta, opening: metas[0]?.opening === true && oldRows[0] === 1 };
+  const row = oldRows[metas.findIndex((m) => m?.opening === true)];
+  return { seriesColors, seriesMeta, opening: row === undefined ? undefined : row - 1 };
 }

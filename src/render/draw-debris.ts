@@ -220,7 +220,7 @@ export function readSlideShapeIds(shapes: PowerPoint.ShapeCollection | undefined
  * Unlike `readSlideShapeIds` it does not need every listed id to be readable: a shape that landed after the
  * load was queued has none, and says nothing about the shapes that were there when it was.
  */
-export function countListedIds(shapes: PowerPoint.ShapeCollection | undefined, ids: string[]): number | undefined {
+function countListedIds(shapes: PowerPoint.ShapeCollection | undefined, ids: string[]): number | undefined {
   return listedAmong(shapes, ids)?.length;
 }
 
@@ -302,7 +302,7 @@ function survivorsBound(listed: string[], first: Set<string> | undefined, before
 }
 
 /** Which of `ids` a collection queued by `queueSlideShapeIds` lists, or `undefined` when the host did not answer for it. */
-export function listedAmong(shapes: PowerPoint.ShapeCollection | undefined, ids: string[]): string[] | undefined {
+function listedAmong(shapes: PowerPoint.ShapeCollection | undefined, ids: string[]): string[] | undefined {
   const items = shapes ? loadedItems(shapes) : undefined;
   if (!items) return undefined;
   const wanted = new Set(ids);

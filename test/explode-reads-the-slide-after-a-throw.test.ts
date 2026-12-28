@@ -76,7 +76,7 @@ async function pictureChart(selected: boolean) {
 async function explode() {
   const { createGuard } = await import("../src/taskpane/action-guard");
   const EX = await import("../src/taskpane/explode");
-  await createGuard(document.createElement("button"))(() => EX.doExplode())();
+  await createGuard(document.createElement("button"))(EX.doExplode, EX.paneAtPress)();
   return $("host-note").textContent ?? "";
 }
 

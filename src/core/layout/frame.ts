@@ -256,6 +256,23 @@ export const logFloor = (values: readonly number[], dataMin: number): number => 
   return Number.isFinite(lo) ? lo : dataMin;
 };
 
+/** Is the value axis drawn logarithmic? The setting stays with a chart whose kind changes, and most kinds take no notice of it; nor does one with nothing over zero. */
+export function drawsLogAxis(cfg: ChartConfig): boolean {
+  if (!cfg.logScale || cfg.horizontal) return false;
+  if (cfg.kind !== "clustered" && cfg.kind !== "line" && !(cfg.kind === "combo" && cfg.combo?.columns === "clustered"))
+    return false;
+  // The three pictures of a line chart that have no value axis.
+  const { slope, bump, sparkline } = cfg.decorations ?? {};
+  if (cfg.kind === "line" && (sparkline || ((slope || bump) && cfg.data.categories.length >= 2))) return false;
+  return cfg.data.series.some((s) => s.values.some((v) => v != null && v > 0));
+}
+
+/**
+ * A point's value on a logarithmic axis: null, a gap, for zero and less. The scale puts those on the foot, which is right for a
+ * bar and untrue for a point, which would read as a real value of the lowest decade.
+ */
+export const onLogAxis = (v: number | null | undefined): number | null => (v == null || v <= 0 ? null : v);
+
 /** The decade a logarithmic axis starts at to show `v`: the power of ten under it, one lower where `v` is a power of ten itself. */
 export function decadeUnder(v: number): number {
   const e = Math.log10(v);
@@ -361,10 +378,10 @@ export function valueScale(
 }
 
 /** How far the break's two lines rise and fall from its band's edges. */
-const BREAK_SKEW = 2.5;
+export const BREAK_SKEW = 2.5;
 
 /** Slanted-band break marker drawn across the plot (over the columns). */
-export function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartStyle, canvasW?: number): SceneNode[] {
+function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartStyle, canvasW?: number): SceneNode[] {
   if (!scale.breakBand) return [];
   const { yLow, yHigh } = scale.breakBand;
   // The zigzag overhangs the plot on purpose (the convention that says the axis is cut), but by no more than the
@@ -409,6 +426,12 @@ export function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartSt
   ];
 }
 
+/** The cut in a broken value axis as its lines leave it, or undefined where the axis is whole: no text stands in it. */
+export function cutOf(nodes: readonly SceneNode[]): { from: number; to: number } | undefined {
+  const band = nodes.find((n) => n.name === "axis-break");
+  return band?.kind === "rect" ? { from: band.y - BREAK_SKEW, to: band.y + band.h + BREAK_SKEW } : undefined;
+}
+
 /** Moves a column's total that the lines of the cut from `yHigh` to `yLow` strike to the middle of it, or over it. */
 function clearOfCut(t: TextNode, yHigh: number, yLow: number): void {
   const ink = t.fontSize * 0.4;
@@ -441,6 +464,7 @@ export function placeBreakMarker(
   const marker = breakMarkerNodes(frame, scale, style, canvasW);
   if (!marker.length || !scale.breakBand) return;
   const { yLow, yHigh } = scale.breakBand;
+  const cut = cutOf(marker)!;
   const section = nodes.splice(from);
   const marks = section.filter((n) => n.kind !== "text");
   const texts = section.filter((n) => n.kind === "text");
@@ -450,7 +474,9 @@ export function placeBreakMarker(
     if (t.kind !== "text" || !t.name?.startsWith("label-")) continue;
     const cy = t.y + t.h / 2;
     const half = (t.text.split("\n").length * t.fontSize) / 2;
-    if (!(cy + half > yHigh && cy - half < yLow)) continue;
+    // The digits, without the air of their line.
+    const ink = half - t.fontSize * 0.1;
+    if (!(cy + ink > cut.from && cy - ink < cut.to)) continue;
     const rest = t.name.slice("label-".length);
     const bar = marks.find(
       (m) =>
@@ -462,8 +488,8 @@ export function placeBreakMarker(
         cy <= m.y + m.h,
     );
     if (!bar || bar.kind !== "rect") continue;
-    const above = { lo: bar.y, hi: Math.min(yHigh, bar.y + bar.h) };
-    const below = { lo: Math.max(yLow, bar.y), hi: bar.y + bar.h };
+    const above = { lo: bar.y, hi: Math.min(cut.from, bar.y + bar.h) };
+    const below = { lo: Math.max(cut.to, bar.y), hi: bar.y + bar.h };
     const part = above.hi - above.lo >= below.hi - below.lo ? above : below;
     if (part.hi - part.lo <= 0) continue;
     if (part.hi - part.lo < half * 1.8) dropped.add(t);
@@ -499,7 +525,7 @@ export function printsTotals(cfg: ChartConfig, decor: Decorations): boolean {
 }
 
 /** Does this kind print the grand total? Only the upright column family does. */
-export function printsGrandTotal(cfg: ChartConfig, decor: Decorations): boolean {
+function printsGrandTotal(cfg: ChartConfig, decor: Decorations): boolean {
   const column = cfg.kind === "stacked" || cfg.kind === "clustered" || cfg.kind === "combo";
   return !!decor.grandTotal && !cfg.horizontal && column;
 }
@@ -511,12 +537,12 @@ export const LINE_LABEL_LIFT = 1.35;
  * How far right of the plot the series names start when the difference arrow stands past the last category: the
  * arrow, its caption beside it, and on a line or area chart the names after both. Beside columns the names come
  * after the arrow alone, less the gap after the last column that already holds part of it. Zero for a chart
- * without that arrow or those names.
+ * without that arrow or those names. `gutters`: the width a slope or bump chart keeps for the names at both its ends.
  */
-export function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
+export function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle, gutters?: number): number {
   const d = decor.difference;
   const names = cfg.data.series.filter((x) => x.name.trim()).map(printedSeriesName);
-  if (!d || !decor.seriesLabels || !names.length || cfg.horizontal) return 0;
+  if (!d || !(decor.seriesLabels || gutters) || !names.length || cfg.horizontal) return 0;
   const columns = cfg.kind === "stacked" || cfg.kind === "clustered"; // and a combo, whose columns are laid out as one of them
   if (!columns && cfg.kind !== "line" && cfg.kind !== "area") return 0;
   const n = cfg.data.categories.length;
@@ -544,14 +570,16 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
     (d.percent ?? true)
       ? "+000%"
       : "+" + formatNumber(biggest * cfg.data.series.length, resolveFormat([biggest], cfg.numberFormat));
-  const lead = 13 + textWidth(caption, fs, true) + 2;
+  // Past the last category's own width, which on a slope or bump chart is the font's and has no gap beside it.
+  const start = gutters ? 10 + fs : 13;
+  const lead = start + textWidth(caption, fs, true) + 2;
   // On a small chart the lead would eat the plot: only the arrow's own part of it (the names then stand right of the arrow and
   // the caption finds its place over or under the arrow's end), and none when even that is over a quarter of the plot.
   const labelsW = Math.min(cfg.width * 0.3, maxOf(names.map((x) => textWidth(x, fs))) + 14);
-  const plotW = cfg.width - (decor.valueAxis ? VALUE_AXIS_W : 2) - Math.max(labelsW, 28) - 2;
+  const plotW = cfg.width - (gutters ?? (decor.valueAxis ? VALUE_AXIS_W : 2) + Math.max(labelsW, 28) + 2);
   const gapWidth = Math.max(0, Math.min(500, cfg.gapWidth ?? 50));
   const beside = columns ? (plotW / n / 2) * (gapWidth / (100 + gapWidth)) : 0;
-  const arrowOnly = Math.max(0, 13 + 2 - beside);
+  const arrowOnly = Math.max(0, start + 2 - beside);
   if (columns) return arrowOnly <= plotW / 4 ? arrowOnly : 0;
   return lead <= plotW / 4 ? lead : arrowOnly <= plotW / 4 ? arrowOnly : 0;
 }
@@ -566,7 +594,7 @@ export const nameGutter = (frame: Frame, cfg: ChartConfig, style: ChartStyle, de
  * Height of the band above the plot that carries the totals row, or the gap that stands in for it. The CAGR and
  * difference arrows are drawn on every upright kind, so only the totals and the grand total are asked of the kind.
  */
-export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
+function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
   // An untitled upright Pareto's cumulative line ends at the plot top and its 100% label needs the room above the mark (a title is room already).
   const band =
     printsTotals(cfg, decor) ||
@@ -604,7 +632,7 @@ export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: Ch
  * hangs from its top, so a name with a line break needs the pitch of every extra line. Priced at the chart font;
  * the shrink in `chromeNodes` can only make a name smaller.
  */
-export function categoryAxisHeight(decor: Decorations, style: ChartStyle, lines = 1): number {
+function categoryAxisHeight(decor: Decorations, style: ChartStyle, lines = 1): number {
   return decor.categoryAxis ? style.fontSize * 1.5 + 3 + extraLinesHeight(lines, style.fontSize) : 4;
 }
 
@@ -612,7 +640,7 @@ export function categoryAxisHeight(decor: Decorations, style: ChartStyle, lines 
  * The most lines any category name draws on (1 when none holds a line break). The reservation and the draw both
  * ask this, so the strip and the names agree on how tall the tallest is.
  */
-export function categoryLines(cfg: ChartConfig): number {
+function categoryLines(cfg: ChartConfig): number {
   return maxLineCount(cfg.data.categories ?? []);
 }
 
@@ -666,7 +694,7 @@ export function horizontalValueAxisHeight(cfg: ChartConfig, style: ChartStyle, d
  * chart. The room is what the frame has left after the bands that cannot be dropped, computed from the helpers
  * `computeFrame` reserves with. The reservation and the category axis under the band both ask this function.
  */
-export function varianceBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
+function varianceBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
   const drawsTier =
     !cfg.horizontal && (cfg.kind === "stacked" || cfg.kind === "clustered" || cfg.kind === "stacked100");
   if (!decor.variance || !drawsTier) return 0;

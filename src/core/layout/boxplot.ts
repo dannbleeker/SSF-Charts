@@ -238,7 +238,8 @@ export function boxplotBoxes(cfg: ChartConfig): {
     let hi = sample[sample.length - 1];
     let outliers: number[] = [];
     if (whiskers === "tukey") {
-      const k = opts.iqrMultiplier ?? 1.5;
+      // A length: a negative one has no fence to give, and is read as the default.
+      const k = (opts.iqrMultiplier ?? -1) >= 0 ? opts.iqrMultiplier! : 1.5;
       const loFence = q1 - k * (q3 - q1);
       const hiFence = q3 + k * (q3 - q1);
       const inside = sample.filter((v) => v >= loFence && v <= hiFence);
@@ -336,7 +337,7 @@ function boxplotPlane(
     ? computeFrameHorizontal(cfg, style, { ...decor, seriesLabels: false, totals: false })
     : computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf).frame;
   if (groupNames.length > 1 && decor.seriesLabels) {
-    const rows = legendRowCount(groupNames, fs, sidewaysLegendX(cfg, style, frame.x), cfg.width - 4);
+    const rows = legendRowCount(groupNames.filter(Boolean), fs, sidewaysLegendX(cfg, style, frame.x), cfg.width - 4);
     // The legend ends over the topmost gridline and its number, except on a chart too low to give it a row.
     const clear = titleHeight(cfg, style) + rows * fs * 1.6 + (H ? 0 : fs * 0.5) - frame.y;
     const band = Math.max((rows - 1) * fs * 1.6, frame.h - clear > fs * 6 ? clear : 0);
@@ -631,7 +632,6 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const n = data.categories.length;
   const { groupNames, grouped, all, drawn, groupColors } = boxplotBoxes(cfg);
   const nG = groupNames.length;
-  const boxes = grouped[0] ?? []; // group 0 keeps the single-group code path's shape
   const fmt = resolveFormat(all, cfg.numberFormat);
   const plane = boxplotPlane(cfg, style, decor, groupNames, drawn);
   const { H, frame, qOf, scale } = plane;
@@ -639,7 +639,8 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const catStart = H ? frame.y : frame.x;
   const catLen = H ? frame.h : frame.w;
   const slotW = catLen / Math.max(1, n);
-  const boxW = slotW * 0.55;
+  // What stands at a category: its box, or its groups' boxes side by side. The decorations keep clear of this.
+  const standW = slotW * (nG > 1 ? 0.7 : 0.55);
   const centers = data.categories.map((_, c) => catStart + slotW * (c + 0.5));
 
   // Summary rows (Min/Q1/…) are anatomy, not series — never a legend.
@@ -654,7 +655,9 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
         (v) => qOf(v) - frame.x,
       )
     : chromeNodes(cfg, style, { ...decor, seriesLabels: false }, frame, centers, scale);
-  const columnTop: number[] = [];
+  // What a category's groups are to its decorations: the box that reaches highest, as a clustered category's tallest bar.
+  const columnTop = data.categories.map(() => (H ? Infinity : frame.y + frame.h));
+  const columnTopX = [...centers];
 
   // Group legend (grouped mode only) — wrapping, via the shared row.
   if (nG > 1 && decor.seriesLabels) {
@@ -663,11 +666,10 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // Past the value axis's title, which stands on the same line, as a sideways chart's legend does.
       legendRow(cfg, style, sidewaysLegendX(cfg, style, frame.x), titleHeight(cfg, style), {
         maxX: cfg.width - 4,
-        entries: groupNames.map((g, gi) => ({
-          label: g,
-          color: seriesColor(style, gi, groupColors[gi]),
-          name: `legend-${gi}`,
-        })),
+        // Rows with no group's name beside rows with one are a group of their own, with nothing for a legend to say.
+        entries: groupNames.flatMap((g, gi) =>
+          g ? [{ label: g, color: seriesColor(style, gi, groupColors[gi]), name: `legend-${gi}` }] : [],
+        ),
       }),
     );
   }
@@ -679,14 +681,12 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
     groupBoxes.forEach((b, c) => {
       checkNodeBudget(nodes.length, nodes);
       // Sub-slot offset: groups sit side by side within the category slot.
-      const subW = nG > 1 ? (slotW * 0.7) / nG : boxW;
-      const p = nG > 1 ? centers[c] - (slotW * 0.7) / 2 + subW * (gi + 0.5) : centers[c];
-      const w = nG > 1 ? Math.max(4, subW - 3) : boxW;
-      if (!b) {
-        if (gi === 0) columnTop.push(frame.y + frame.h);
-        return;
-      }
-      if (gi === 0) columnTop.push(H ? p - w / 2 : Math.min(qOf(b.max), minOf(b.outliers.map(qOf))));
+      const subW = standW / nG;
+      const p = nG > 1 ? centers[c] - standW / 2 + subW * (gi + 0.5) : centers[c];
+      const w = nG > 1 ? Math.max(4, subW - 3) : standW;
+      if (!b) return;
+      const top = H ? p - w / 2 : Math.min(qOf(b.max), minOf(b.outliers.map(qOf)));
+      if (top < columnTop[c]) [columnTop[c], columnTopX[c]] = [top, p];
       const slot: BoxSlot = {
         c,
         p,
@@ -714,16 +714,19 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
     nodes.push(baselineNode(frame, frame.y + frame.h, style));
   }
 
+  const medians = data.categories.map((_, c) => grouped.flatMap((boxes) => boxes[c]?.median ?? []));
   return {
     nodes,
     anchors: {
       categoryX: centers,
-      categoryWidth: data.categories.map(() => boxW),
+      categoryWidth: data.categories.map(() => standW),
       columnTop,
-      columnValue: boxes.map((b) => b?.median ?? 0),
-      // No box is no median: a category with a blank summary row, or fewer than two raw observations, draws nothing
+      columnTopX,
+      // The highest median of the category's groups.
+      columnValue: medians.map((m) => (m.length ? maxOf(m) : 0)),
+      // No box is no median: a category with a blank summary row, or no raw observation, draws nothing
       // and `columnValue` answers 0 for it, so a mean or an arrow must skip it.
-      columnHasData: boxes.map((b) => b != null),
+      columnHasData: medians.map((m) => m.length > 0),
       baselineY: H ? frame.x : frame.y + frame.h,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },
       valueToY: H ? undefined : qOf,

@@ -8,8 +8,8 @@ const STOPPED_KEY = "__powerchartStopped";
 /**
  * Whether the user has asked the work in flight to stop.
  *
- * Cooperative: Office.js has no abort, so a `context.sync()` already handed to PowerPoint runs to completion (or to
- * `BATCH_TIMEOUT_MS`). A stop can only take effect between batches. Module state: one pane, one operation at a time.
+ * Cooperative: Office.js has no abort, so a `context.sync()` already handed to PowerPoint runs to completion (or to its
+ * deadline, `host-timing.ts`). A stop can only take effect between batches. Module state: one pane, one operation at a time.
  * `guard()` clears it before every action.
  */
 let stopRequested = false;

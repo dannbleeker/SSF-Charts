@@ -385,7 +385,7 @@ describe("a value nobody supplied is never printed as a measurement", () => {
     const drops = texts(ns, /^drop-label-/).join(" | ");
     expect(drops, `invented a drop from a blank stage: ${drops}`).not.toMatch(/100\.0%/);
     // The stage itself carries no number either.
-    expect(texts(ns, /^stage-label-1-/), "labelled a stage that has no value").toEqual([]);
+    expect(texts(ns, /^stage-label-1-/), "a number on a stage that has no value").toEqual(["Signups"]);
   });
 
   it("changes nothing when every value is present", () => {

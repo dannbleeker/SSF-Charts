@@ -1,6 +1,8 @@
 import { clampDim, DEFAULT_SIZE, valueExtent } from "../core/chart";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
+import { niceEnds } from "../core/format";
+import type { PressedSelection } from "./pressed-selection";
 import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
 import { buildStoredScene, isBuildable } from "../render/scene-limit";
@@ -28,7 +30,6 @@ import { sameChart, state } from "./pane-state";
 import { drawPreview } from "./preview";
 import { tagName } from "./selection-load";
 import { markStopSaid, note } from "./status";
-import { inWriteTurn } from "./write-turn";
 import { maxOf, minOf, pushAll } from "../core/agg";
 
 /**
@@ -217,8 +218,14 @@ export function rescaleCharts(
     const setFoot = (c: Parsed) => (isLog(c) && setMin(c)! > 0 ? setMin(c) : undefined);
     const logMin = tidy(minOf(live.filter(isLog).map((c) => setFoot(c) ?? c.extent.logMin!)));
     const linear = live.filter((c) => !isLog(c));
-    const min = tidy(minOf(linear.map((c) => setMin(c) ?? c.extent.min)));
-    const keepMin = min < 0 || linear.some((c) => setMin(c) === min);
+    // A box plot's axis starts near its lowest value, each chart at its own: with one in the set the shared minimum is always written.
+    const lowest = tidy(minOf(linear.map((c) => setMin(c) ?? c.extent.low ?? c.extent.min)));
+    const wasSet = linear.some((c) => setMin(c) === lowest);
+    const offZero = linear.some((c) => c.extent.low !== undefined);
+    // Where the data decide, the ends are the ones an axis of its own would take: past the values, on a labelled line.
+    const ends = niceEnds(lowest, maxOf(linear.map((c) => c.extent.max)));
+    const min = wasSet || !linear.length ? lowest : ends.min;
+    const keepMin = min < 0 || wasSet || offZero;
     // The same for a MAXIMUM the user set (a score chart pinned at 100): the shared one is the largest of every
     // extent and every set maximum. One Same scale wrote itself (`autoMax`, still equal to `max`) follows the data.
     const setMax = (c: Parsed): number | undefined => {
@@ -227,7 +234,8 @@ export function rescaleCharts(
       if (typeof m !== "number" || !Number.isFinite(m) || m === w?.autoMax) return undefined;
       return tidy(m);
     };
-    const dataMax = tidy(maxOf(live.map((c) => c.extent.max)));
+    const rawMax = tidy(maxOf(live.map((c) => c.extent.max)));
+    const dataMax = linear.length === live.length ? Math.max(rawMax, ends.max) : rawMax;
     const max = tidy(maxOf([dataMax, ...live.map((c) => setMax(c) ?? dataMax)]));
     // Charts whose own set maximum is above every extent: the ones that decided the axis.
     heldBy = max > dataMax ? live.filter((c) => setMax(c) === max) : [];
@@ -378,7 +386,10 @@ function deckGapAdvice(scan: DeckScan): StringKey {
  */
 async function chartsToRescale(
   scan: DeckScan | null,
+  selection: PressedSelection | undefined,
 ): Promise<{ target: EditTarget; configJson: string }[] | undefined> {
+  const atPress = scan ? undefined : await selection?.charts();
+  if (atPress) return atPress;
   const picked = scan ? undefined : await listChartsInSelection();
   if (scan && !scanIsComplete(scan)) {
     note(deckGapAdvice(scan), "err", { gap: scanGap(scan) });
@@ -398,12 +409,6 @@ async function chartsToRescale(
   }
   return scan ? scan.charts : picked!.charts;
 }
-
-/**
- * Set Same Scale: pin every chart that can share an axis (in the deck, or just the selected ones) to the union of
- * their extents and re-render them. It rewrites charts, so it takes a write turn (`inWriteTurn`).
- */
-export const doSameScale = (scope: "deck" | "selection" = "deck") => inWriteTurn(() => runSameScale(scope));
 
 /**
  * The sentence for charts whose settings the settle could not confirm (`unknown-shape`). They were rescaled and are
@@ -495,11 +500,14 @@ interface RescalePlan {
  * Scan, read, refuse and rescale: everything before the first write. `undefined` when the run ends here, and whatever the
  * person is to be told has already been said.
  */
-async function prepareSameScale(scope: "deck" | "selection"): Promise<RescalePlan | undefined> {
+async function prepareSameScale(
+  scope: "deck" | "selection",
+  selection: PressedSelection | undefined,
+): Promise<RescalePlan | undefined> {
   // A scan that could not see the whole deck is refused in `chartsToRescale`: the success sentence would claim a
   // shared scale the run cannot know.
   const scan = scope === "deck" ? await listChartsInDeck() : null;
-  const charts = await chartsToRescale(scan);
+  const charts = await chartsToRescale(scan, selection);
   if (!charts) return undefined;
   const read = readChartsToRescale(charts);
   if (refuseOversizedRun(read)) return undefined;
@@ -701,8 +709,12 @@ function stoppedRunSentence(applied: UpdatedTargets, total: number): { text: str
   return { text: unsure.size ? "" : t("Nothing was changed."), written };
 }
 
-async function runSameScale(scope: "deck" | "selection") {
-  const plan = await prepareSameScale(scope).catch((err: unknown) => {
+/**
+ * Set Same Scale: pin every chart that can share an axis (in the deck, or just the selected ones) to the union of
+ * their extents and re-render them.
+ */
+export async function doSameScale(scope: "deck" | "selection" = "deck", selection?: PressedSelection) {
+  const plan = await prepareSameScale(scope, selection).catch((err: unknown) => {
     if (!isStopped(err)) sayNothingChanged(err);
     throw err;
   });

@@ -20,6 +20,29 @@ describe("the wreckage sweep's account of ids the host will not resolve", () => 
     expect(report.unconfirmed).toBe(3);
   });
 
+  it("counts them all as unconfirmed when the slide itself will not resolve", async () => {
+    installHost([makeSlide("s1")]);
+    const U = await import("../src/render/shape-sweep");
+    const report = { unconfirmed: 0 };
+    expect(await U.deleteShapesById("no-such-slide", ["a", "b"], report)).toBe(0);
+    expect(report.unconfirmed).toBe(2);
+  });
+
+  it("ends on a host that never answers, with all of them unconfirmed", async () => {
+    installHost([makeSlide("s1")]);
+    const { _setReadbackTimeoutForTest } = await import("../src/render/host-timing");
+    _setReadbackTimeoutForTest(50);
+    (globalThis as unknown as { PowerPoint: { run: unknown } }).PowerPoint.run = (f: (c: unknown) => unknown) => {
+      const slide = { load: () => {}, isNullObject: false };
+      return f({ presentation: { slides: { getItemOrNullObject: () => slide } }, sync: () => new Promise(() => {}) });
+    };
+    const U = await import("../src/render/shape-sweep");
+    const report = { unconfirmed: 0 };
+    expect(await U.deleteShapesById("s1", ["a", "b"], report)).toBe(0);
+    expect(report.unconfirmed).toBe(2);
+    _setReadbackTimeoutForTest(90_000);
+  });
+
   it("CONTROL: a stray the host does resolve is deleted and counted swept", async () => {
     const slides = [makeSlide("s1")];
     const { makeShape } = await import("./helpers/office-host");

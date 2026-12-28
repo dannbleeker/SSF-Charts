@@ -230,7 +230,9 @@ async function chartsInsideUserGroups(
     level = [];
     for (const a of asked) {
       if (a.present === undefined) blind++;
-      else if (a.present && !(a.read && !a.config)) found.push({ slide: a.slide, title: a.title });
+      // A key and no settings: a chart is there and could not be read, as `chartsOfLookups` counts one on the slide itself.
+      else if (a.present && a.read && !a.config) blind++;
+      else if (a.present) found.push({ slide: a.slide, title: a.title });
       else if (isGroupShape(a.shape)) level.push({ slide: a.slide, shape: a.shape });
       untrack(a.shape);
     }
@@ -313,7 +315,11 @@ async function chartsOfLookups(
       l.asked = true;
       l.configJson = configTagValue(config);
       const at = targetRef(l.shape);
-      if (!l.configJson || !at) return true;
+      if (!l.configJson || !at) {
+        // The key said this is a chart and its settings did not read: one the scan could not see.
+        tagsUnread++;
+        return true;
+      }
       rememberConfig(l.slideId, at.id, l.configJson);
       charts.push({
         configJson: l.configJson,

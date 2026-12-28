@@ -196,7 +196,7 @@ const extras: ChartConfig[] = [
     decorations: {
       totals: true,
       difference: { from: 0, to: 3 },
-      valueLine: { mode: "mean" },
+      valueLines: [{ mode: "mean" }],
     },
   },
   {

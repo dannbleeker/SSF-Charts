@@ -395,41 +395,50 @@ export const SPACE = 0.4;
  * It is a FIXED anchor above, so the movable column totals nudge around it, but the last column's total cannot move when that
  * column is the tallest: its row is at the very top of the canvas, the grand total hangs in the same row at the right edge,
  * and nudging up leaves the canvas. The grand total is one number for the whole chart and reads from anywhere along that row.
- * So after the pass above, one still covering text moves left to the nearest place that covers none, and stays where it is
- * when there is none. A grand total on nothing, and with a space's width to the number beside it, is untouched.
+ * So after the pass above, one still covering text moves left to the nearest place that covers none. A grand total on nothing, and
+ * with a space's width to the number beside it, is untouched. True when there is no such place (columns of one height fill the row).
  */
-export function clearGrandTotal(nodes: SceneNode[]): void {
+export function clearGrandTotal(nodes: SceneNode[]): boolean {
   const grand = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "grand-total");
-  if (!grand) return;
-  // Each label with a space on both sides, or two numbers side by side read as one (a Pareto's "100%" and "230").
-  const gap = Math.max(AIR_GAP, SPACE * grand.fontSize);
+  if (!grand) return false;
+  // With a space on both sides, or two numbers side by side read as one (a Pareto's "100%" and "230").
   const others = nodes
     .filter((n): n is TextNode => n.kind === "text" && !!n.text && n !== grand)
-    .map(tightBox)
-    .map((b) => ({ ...b, x: b.x - gap, w: b.w + 2 * gap }));
+    .map((n) => spacedBox(n, grand));
   const own = tightBox(grand);
   const hit = others.filter((o) => overlaps(own, o));
-  if (!hit.length) return;
+  if (!hit.length) return false;
   // Flush against the left edge of each label in the way, and of each label past it.
   const shifts = others.map((o) => own.x + own.w - o.x).filter((d) => d > 0 && own.x - d >= 0);
   shifts.sort((a, b) => a - b);
   const clear = shifts.find((d) => !others.some((o) => overlaps({ ...own, x: own.x - d }, o)));
   if (clear !== undefined) grand.x -= clear;
+  return clear === undefined;
+}
+
+/** The box of a text with a space on both sides, as wide as `beside` has. */
+function spacedBox(n: TextNode, beside: TextNode): Box {
+  const gap = Math.max(AIR_GAP, SPACE * beside.fontSize);
+  const b = tightBox(n);
+  return { ...b, x: b.x - gap, w: b.w + 2 * gap };
 }
 
 /**
  * The grand total over the column's total it would share a row with, where the title leaves room: otherwise the de-collision
- * nudges it past, the column's own total stands ABOVE it, and the grand total next to the column reads as its.
+ * nudges it past, the column's own total stands ABOVE it, and the grand total next to the column reads as its. Where there is no
+ * such room it steps aside in its row (`clearGrandTotal`). True when it can do neither.
  */
-export function liftGrandTotal(nodes: SceneNode[], top: number): void {
+export function liftGrandTotal(nodes: SceneNode[], top: number): boolean {
   const grand = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "grand-total");
-  if (!grand) return;
+  if (!grand) return false;
   const own = tightBox(grand);
   const under = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && /^total-/.test(n.name ?? ""));
-  const hit = under.map(tightBox).filter((b) => overlaps(own, b));
-  if (!hit.length) return;
+  const hit = under.map((n) => spacedBox(n, grand)).filter((b) => overlaps(own, b));
+  if (!hit.length) return false;
   const dy = own.y + own.h - minOf(hit.map((b) => b.y)) + AIR_GAP;
-  if (own.y - dy >= top) grand.y -= dy;
+  if (own.y - dy < top) return clearGrandTotal(nodes);
+  grand.y -= dy;
+  return false;
 }
 
 /**
@@ -707,7 +716,10 @@ interface Seg {
   y2: number;
 }
 
-/** The CAGR and difference arrows as a bubble sees them: a small box at each end (the head's full size) and the line itself. */
+/**
+ * The CAGR and difference arrows as a bubble sees them: a small box at each end (the head's full size) and the line itself. The
+ * whiskers, the target ticks and the two lines of a cut axis are lines too, which a bubble would hide.
+ */
 function arrowObstacles(nodes: SceneNode[]): { ends: Box[]; lines: Seg[] } {
   const ends: Box[] = [];
   const lines: Seg[] = [];
@@ -715,6 +727,8 @@ function arrowObstacles(nodes: SceneNode[]): { ends: Box[]; lines: Seg[] } {
     if (n.kind === "line" && (n.name === "cagr-line" || n.name === "diff-line")) {
       lines.push({ x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 });
       ends.push({ x: n.x1 - 3, y: n.y1 - 3, w: 6, h: 6 });
+    } else if (n.kind === "line" && /^(error|target|axis-break)-/.test(n.name ?? "")) {
+      lines.push({ x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 });
     } else if (n.kind === "arrowhead" && (n.name === "cagr-head" || n.name === "diff-head")) {
       ends.push({ x: n.x - n.size, y: n.y - n.size, w: 2 * n.size, h: 2 * n.size });
     }

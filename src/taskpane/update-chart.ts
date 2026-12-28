@@ -63,6 +63,10 @@ function sayKept(swept: string[], refused?: string): void {
   note(insertOutcomeSentence(swept, said), "err");
 }
 
+/** The chart's own slide is as it was, and a second one with the new chart may stand after it. */
+const MAYBE_REBUILT =
+  "PowerPoint would not say whether the rebuilt slide was added. This slide was left as it is; look for a new one right after it before you try again.";
+
 /**
  * The swap built the new slide and kept the original: both slides stay. Nothing here can safely pick one (deleting the
  * wrong slide loses the user's notes, transitions or a co-author's content), so name it and let them.
@@ -133,6 +137,8 @@ async function updateChartResilient(
   next: EditTarget | null;
   swapped?: boolean;
   duplicated?: boolean;
+  /** The deck would not be counted after the rebuilt slide was handed over: it may be there, and the original is. */
+  maybeRebuilt?: boolean;
   /** The swap kept the original because the user pressed Stop: both slides stay, and the cause is the Stop. */
   stopped?: boolean;
   picture?: boolean;
@@ -189,13 +195,17 @@ async function updateChartResilient(
       // At the frame the chart had (its left and top), not centred: the chart keeps its place, size and mode.
       const at = frameOriginAt(target, { left: target.left, top: target.top });
       const built = await buildDeckBase64([{ scene, title: "Chart", configJson: opts.tagData, at }], await slideSize());
+      // Stop pressed while the slide was built: nothing is on the deck yet, and nothing goes on it.
+      if (isStopRequested()) throw asStopped(stall);
       const swap = await replaceSlideWithDeck(target.slideId, built.base64, target);
       if (swap === "swapped") return { next: null, swapped: true };
       // The new slide landed and only the old one's removal failed: rasterizing onto the surviving original would leave
       // the chart twice, so stop and say so.
       if (swap === "duplicated") return { next: null, duplicated: true };
+      if (swap === "unread") return { next: null, maybeRebuilt: true };
       if (swap === "stopped") return { next: null, stopped: true };
     } catch (err) {
+      if (isStopRequested()) throw asStopped(stall);
       console.warn("SSF Charts: slide swap failed — falling back to a picture", err);
     }
   }
@@ -206,7 +216,10 @@ async function updateChartResilient(
       rasterizeScene(scene),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error("rasterizing timed out")), 10_000)),
     ]);
+    // Checked here for a Stop pressed while the picture was made; `untouched` is one the update itself found before it began.
+    if (isStopRequested()) throw asStopped(stall);
     const next = await updateChartInSlide(scene, target, { ...opts, pictureBase64: png }, answer);
+    if (answer.untouched) throw asStopped(stall);
     if (answer.settingsGone) return { next: null, settingsGone: true };
     if (answer.unconfirmed) return { next: null, unconfirmed: true };
     return {
@@ -215,6 +228,8 @@ async function updateChartResilient(
       ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}),
     };
   } catch (err) {
+    // A Stop is not a failure of the picture, and says itself what it left.
+    if (isStopped(err)) throw err;
     // Nothing left to try: surface the host's own words rather than a rasterizer error.
     console.warn("SSF Charts: picture fallback failed too", err);
     throw stall;
@@ -281,14 +296,25 @@ export async function updateChartOnSlide(
   const { png, warn } = await chartPicture(cfg, scene);
   // Adopt the target the update hands back: every shape was replaced, so the one just used is dead, and a second
   // update would resolve a shape id that no longer exists.
-  const { next, swapped, duplicated, stopped, kept, refused, picture, remains, unconfirmed, settingsGone } =
-    await updateChartResilient(scene, began, {
-      tagData: JSON.stringify(cfg),
-      pictureBase64: png,
-    }).catch((err: unknown) => {
-      explainRefusedLookup(err);
-      throw err;
-    });
+  const {
+    next,
+    swapped,
+    duplicated,
+    maybeRebuilt,
+    stopped,
+    kept,
+    refused,
+    picture,
+    remains,
+    unconfirmed,
+    settingsGone,
+  } = await updateChartResilient(scene, began, {
+    tagData: JSON.stringify(cfg),
+    pictureBase64: png,
+  }).catch((err: unknown) => {
+    explainRefusedLookup(err);
+    throw err;
+  });
   // The shape under the target is there and holds no settings: not found, not gone, nothing was done to it. The slide
   // is the place to look, because inserting again beside a chart that is still there makes a second one.
   if (settingsGone) {
@@ -302,6 +328,10 @@ export async function updateChartOnSlide(
       t("PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again."),
       "err",
     );
+    return;
+  }
+  if (maybeRebuilt) {
+    note(t(MAYBE_REBUILT), "err");
     return;
   }
   // What the failed redraw's sweep could not clear goes with it.

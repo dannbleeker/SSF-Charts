@@ -14,10 +14,10 @@ import {
 import { trace } from "../core/trace";
 import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
-import { boundedRun } from "./host-deadline";
+import { boundedRun, boundedSync } from "./host-deadline";
 import { ppRun } from "./host-run";
 import { CHART_TAG, DEMO_SLOT_TAG, GROUP_NAME, isPlaceholderShape } from "./chart-tags";
-import { COUNT_SETTLE_MS, READBACK_PAGE } from "./host-timing";
+import { COUNT_SETTLE_MS, READBACK_PAGE, READBACK_TIMEOUT_MS } from "./host-timing";
 import { isStopRequested } from "./run-stop";
 import { slotTagsLookUnpublished, supports } from "./host-support";
 import { rescueGroupAndTag, retagSlideChart } from "./settle";
@@ -57,7 +57,7 @@ async function readSlotTag(index: number): Promise<string | null> {
     try {
       const tag = slide.tags.getItemOrNullObject(DEMO_SLOT_TAG);
       tag.load();
-      await context.sync();
+      await boundedSync(context, "reading a slide's mark", READBACK_TIMEOUT_MS);
       if (tag.isNullObject) return null;
       return tag.value;
     } catch {
@@ -98,7 +98,7 @@ export async function findBlankAddedSlides(
     try {
       const again = await ppRun(async (context) => {
         const cs = page.map((i) => context.presentation.slides.getItemAt(i).shapes.getCount());
-        await context.sync();
+        await boundedSync(context, "looking for blank slides", READBACK_TIMEOUT_MS);
         return cs.map((c) => c.value);
       });
       page.forEach((i, k) => {

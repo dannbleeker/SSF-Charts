@@ -4,8 +4,8 @@
 import { isLive, loadedItems, loadedValue } from "./office-proxy-read";
 import { trace } from "../core/trace";
 import { ppRun } from "./host-run";
-import { boundedRun } from "./host-deadline";
-import { BATCH_TIMEOUT_MS } from "./host-timing";
+import { boundedRun, boundedSync } from "./host-deadline";
+import { BATCH_TIMEOUT_MS, READBACK_TIMEOUT_MS } from "./host-timing";
 import { supports } from "./host-support";
 import { shapesDrawnOn } from "./run-state";
 import { isStopRequested, untilStopped } from "./run-stop";
@@ -30,14 +30,14 @@ export async function shapeGeometryByName(
     return await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
       slide.load("id");
-      await context.sync();
+      await boundedSync(context, "reading the slide's shapes", READBACK_TIMEOUT_MS);
       if (!isLive(slide)) return null;
       // `items/type` alongside the geometry, because the shapes worth measuring are usually inside groups (see the descent below).
       slide.shapes.load("items/name,items/left,items/top,items/width,items/height,items/type");
       // Asked of the API set, not tried: `load` only queues, so a host below 1.10 rejects the sync and all the geometry with it.
       const rotated = supports("1.10");
       if (rotated) slide.shapes.load("items/rotation");
-      await context.sync();
+      await boundedSync(context, "reading the slide's shapes", READBACK_TIMEOUT_MS);
       const items = loadedItems(slide.shapes);
       if (!items) return null;
       const read = (s: PowerPoint.Shape) => ({
@@ -77,7 +77,7 @@ export async function shapeGeometryByName(
           // One group refusing is not the others refusing.
         }
       }
-      await context.sync();
+      await boundedSync(context, "reading the slide's shapes", READBACK_TIMEOUT_MS);
       const inner: ReturnType<typeof read>[] = [];
       for (const c of collections) {
         const members = loadedItems(c as unknown as PowerPoint.ShapeCollection);
@@ -145,7 +145,7 @@ async function listSlide(
 ): Promise<ListedShape[] | null> {
   const slide = context.presentation.slides.getItemOrNullObject(slideId);
   slide.load("id");
-  await context.sync();
+  await boundedSync(context, "listing the slide's shapes", READBACK_TIMEOUT_MS);
   if (!isLive(slide)) return null;
   slide.shapes.load("items/id,items/name");
   let count: { value: number } | undefined;
@@ -154,7 +154,7 @@ async function listSlide(
   } catch {
     count = undefined;
   }
-  await context.sync();
+  await boundedSync(context, "listing the slide's shapes", READBACK_TIMEOUT_MS);
   const items = loadedItems(slide.shapes);
   if (!items) return null;
   const read = items.map((s) => ({
@@ -263,7 +263,7 @@ async function loneDrawOf(
   try {
     const draw = shape.tags.getItemOrNullObject(CHART_DRAW_TAG);
     draw.load("value");
-    await context.sync();
+    await boundedSync(context, "looking for the chart", READBACK_TIMEOUT_MS);
     return drawNonceOf(draw);
   } catch {
     return undefined;
@@ -275,7 +275,7 @@ async function loneNoDrawOf(context: PowerPoint.RequestContext, shape: PowerPoin
   try {
     const draw = shape.tags.getItemOrNullObject(CHART_DRAW_TAG);
     draw.load("key");
-    await context.sync();
+    await boundedSync(context, "looking for the chart", READBACK_TIMEOUT_MS);
     return loadedValue(() => draw.isNullObject);
   } catch {
     return undefined;

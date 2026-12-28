@@ -30,6 +30,7 @@ import { readFileSync, readdirSync } from "fs";
 import { checkClaims } from "./claims.mjs";
 import { join } from "path";
 import { readDeck, faultsIn } from "./verify-deck.mjs";
+import { tally } from "./round-file.mjs";
 import { isMain } from "./is-main.mjs";
 import { oneLine, parseOneLine, readArgs } from "./cli-args.mjs";
 /**
@@ -1766,9 +1767,9 @@ const stepHead = (step) => String(step).slice(0, 2000);
  * same split `host-baseline.mjs` keeps for the pane's sake.
  */
 export function fatalScenarios(crashes) {
-  const deaths = {};
+  const deaths = tally();
   /** Scenario name → the crash-record filenames that credited it. */
-  const credits = {};
+  const credits = tally();
   let attributed = 0;
   let unattributed = 0;
   for (const crash of crashes ?? []) {
@@ -1833,7 +1834,7 @@ export function fatalScenarios(crashes) {
  * which is precisely the population deaths come from.
  */
 export function scenarioRuns(rounds, crashes) {
-  const runs = {};
+  const runs = tally();
   for (const r of rounds ?? []) {
     for (const s of r?.selftest ?? []) if (s?.name) runs[s.name] = (runs[s.name] ?? 0) + 1;
   }
@@ -2022,7 +2023,7 @@ export function deathsAcknowledged(breaches, credits, acknowledged, ceilings) {
  * not the same claim and a percentage hides which one you have.
  */
 export function scenarioRatesOver(rounds) {
-  const per = {};
+  const per = tally();
   let partial = 0;
   for (const r of rounds ?? []) {
     if (r?.salvagedPartial) partial++;
@@ -2152,6 +2153,40 @@ function reportPositionalGuess(logs) {
       `    ${g.other + g.partial - g.refused} foreign pick(s) were NOT refused. Check whether they predate the guard
 ` + `    (round 179 does) before reading them as live corruption.`,
     );
+}
+
+/** Every report over the pooled rounds, in the order they are printed: one list, for a log with its deck and a log without. */
+function reportHistory(pooled) {
+  reportStability(pooled);
+  reportStalls(pooled);
+  reportOccupancyStalls(pooled);
+  reportRoundAnatomy(pooled);
+  reportScenarioCost(pooled);
+  reportScratchChurn(pooled);
+  reportPassBias(pooled);
+  reportDormant(pooled);
+  reportNoiseFloor(pooled);
+  reportClaims(pooled);
+  reportPredictions(pooled);
+  reportFreshVsEstablished(pooled);
+  reportGroupVsTag(pooled);
+  reportBatchSpanVsGroup(pooled);
+  reportOriginTagLosses(pooled);
+  reportUpdateShortfalls(pooled);
+  reportScenarioFriction(pooled);
+  reportStarvedQuestions(pooled);
+  reportIdChurn(pooled);
+  reportPartsListOutcome(pooled);
+  reportPositionalGuess(pooled);
+  reportSettleAsks(pooled);
+  reportCrashes();
+  reportOccupancyCost(pooled);
+  reportUpdateCost(pooled);
+  reportFlatFields(pooled);
+  reportDrawCostCurve(pooled);
+  reportTagRoutes(pooled);
+  reportTagFaults(pooled);
+  reportPool(pooled);
 }
 
 /** The tag routes, with the denominator that was missing. */
@@ -4195,36 +4230,7 @@ if (invokedDirectly) {
     reportTrace(log.trace);
     reportBatchCost(log);
     const failed = reportSelfTest(selftest);
-    reportStability(pooled);
-    reportStalls(pooled);
-    reportOccupancyStalls(pooled);
-    reportRoundAnatomy(pooled);
-    reportScenarioCost(pooled);
-    reportScratchChurn(pooled);
-    reportPassBias(pooled);
-    reportDormant(pooled);
-    reportNoiseFloor(pooled);
-    reportClaims(pooled);
-    reportPredictions(pooled);
-    reportFreshVsEstablished(pooled);
-    reportGroupVsTag(pooled);
-    reportBatchSpanVsGroup(pooled);
-    reportOriginTagLosses(pooled);
-    reportUpdateShortfalls(pooled);
-    reportScenarioFriction(pooled);
-    reportStarvedQuestions(pooled);
-    reportIdChurn(pooled);
-    reportPartsListOutcome(pooled);
-    reportPositionalGuess(pooled);
-    reportSettleAsks(pooled);
-    reportCrashes();
-    reportOccupancyCost(pooled);
-    reportUpdateCost(pooled);
-    reportFlatFields(pooled);
-    reportDrawCostCurve(pooled);
-    reportTagRoutes(pooled);
-    reportTagFaults(pooled);
-    reportPool(pooled);
+    reportHistory(pooled);
     process.exit(failed ? 1 : 0);
   }
   let deck;
@@ -4271,28 +4277,7 @@ if (invokedDirectly) {
     reportTrace(log.trace);
     reportBatchCost(log);
     reportSelfTest(selftest);
-    reportStability(pooled);
-    reportStalls(pooled);
-    reportOccupancyStalls(pooled);
-    reportRoundAnatomy(pooled);
-    reportScenarioCost(pooled);
-    reportScratchChurn(pooled);
-    reportPassBias(pooled);
-    reportDormant(pooled);
-    reportNoiseFloor(pooled);
-    reportClaims(pooled);
-    reportPredictions(pooled);
-    reportFreshVsEstablished(pooled);
-    reportGroupVsTag(pooled);
-    reportBatchSpanVsGroup(pooled);
-    reportOriginTagLosses(pooled);
-    reportStarvedQuestions(pooled);
-    reportIdChurn(pooled);
-    reportPartsListOutcome(pooled);
-    reportPositionalGuess(pooled);
-    reportTagRoutes(pooled);
-    reportTagFaults(pooled);
-    reportPool(pooled);
+    reportHistory(pooled);
     if (!results.length && !selftest.length && !log?.trace)
       console.log("\n  this log holds no runs and no self-test\n");
   }

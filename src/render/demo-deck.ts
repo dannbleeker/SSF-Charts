@@ -1,6 +1,7 @@
 /**
  * The demo deck: one chart per slide, stamped, drawn, grouped and reconciled.
  */
+import { READBACK_TIMEOUT_MS } from "./host-timing";
 import { type ExpectedItem, NOT_COMPLETE_NAME } from "../core/reconcile";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { trace, traceAbout } from "../core/trace";
@@ -19,6 +20,7 @@ import {
   lastLateSyncOwner,
   lastLateSyncSeq,
   waitForLateSync,
+  boundedSync,
 } from "./host-deadline";
 import { isStopRequested } from "./run-stop";
 import { hostFrictionCounts } from "./run-state";
@@ -89,14 +91,14 @@ async function stampSlide(
   } catch {
     /* a styling property the host lacks — the banner text is what matters */
   }
-  await context.sync();
+  await boundedSync(context, "marking an unfinished slide", READBACK_TIMEOUT_MS);
 }
 
 /** Stamp the LAST slide from a FRESH context — used after a render poisoned its own. */
 async function stampLastSlide(title: string, detail: string, ownedFrom = 0): Promise<void> {
   await ppRun(async (context) => {
     const count = context.presentation.slides.getCount();
-    await context.sync();
+    await boundedSync(context, "counting the slides", READBACK_TIMEOUT_MS);
     // "The last slide" is only OUR slide when this item's add landed: when the host swallowed it, stamping would deface the
     // previous item's finished slide.
     if (count.value < 1 || count.value <= ownedFrom) return;

@@ -23,11 +23,17 @@ export function capText(text: unknown, max = MAX_TEXT_CHARS): unknown {
 }
 
 /**
- * A label as text, for whatever turned up where a label belongs: a number becomes its text, and null, undefined and
- * an object become blank, which is what a gap in a category strip looks like.
+ * A label as text, for whatever turned up where a label belongs: a number becomes its text, and null, undefined, an
+ * object and a text with nothing to see in it (spaces, line breaks) become blank, which is what a gap in a category strip
+ * looks like. The one place that says what a blank text is.
  */
-export const labelText = (v: unknown): string =>
-  capText(v == null || typeof v === "object" ? "" : typeof v === "string" ? v : String(v));
+export const labelText = (v: unknown): string => {
+  const text = capText(v == null || typeof v === "object" ? "" : typeof v === "string" ? v : String(v));
+  return /[^\s\p{Default_Ignorable_Code_Point}\p{Cc}\u2800]/u.test(text) ? text : "";
+};
+
+/** A value that says nothing where a text belongs: an object or a list, and `true` or `false`, which is a switch (`"title": false`). */
+export const isNoText = (v: unknown): boolean => (v !== null && typeof v === "object") || typeof v === "boolean";
 
 /** Is this name the engine's own word for the rest ("Other")? A chart that has it already gets the rest in it, never a second one. */
 export const isRest = (name: string, labels: { other?: string } | undefined): boolean =>
@@ -36,7 +42,7 @@ export const restName = (labels: { other?: string } | undefined): string => labe
 
 /** A label for a place with room for one line (a KPI tile's texts, an agenda's rows): its lines, less the blank ones, with a space between them. */
 export const oneLine = (v: unknown): string =>
-  labelLines(labelText(v))
+  labelLines(isNoText(v) ? "" : labelText(v))
     .map((line) => line.trim())
     .filter(Boolean)
     .join(" ");

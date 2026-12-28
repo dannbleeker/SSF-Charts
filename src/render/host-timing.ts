@@ -108,15 +108,16 @@ export function _setCountSettleDelayForTest(ms: number): void {
 export const READBACK_PAGE = 20;
 
 /**
- * How long one repair-pass page may take before the run gives up on it.
+ * How long PowerPoint may take over any call that is not a batch of shapes (a listing, a slide added, a picture, a page of the repair
+ * pass) before the run gives up on it.
  *
- * Generous, and deliberately larger than `BATCH_TIMEOUT_MS`: a page reads twenty slides and their tags, where a draw batch
- * is ten shapes. Its only job is to stop an infinite wait (a host was seen unanswered at 1819 s), and every caller has an
- * honest answer for a page it could not read ("unread", "undetermined", "unmeasured"), so abandoning one is safe.
+ * Generous, and deliberately larger than `BATCH_TIMEOUT_MS`: a page of the repair pass reads twenty slides and their tags, where a draw
+ * batch is ten shapes. Its only job is to stop an infinite wait (a host was seen unanswered at 1819 s), and every caller has an honest
+ * answer for what it could not read or confirm, so giving up is safe.
  */
 export let READBACK_TIMEOUT_MS = 90_000;
 
-/** Test-only: shorten the repair-pass page budget so a stall is testable. */
+/** Test-only: shorten that budget so a stall is testable. */
 export function _setReadbackTimeoutForTest(ms: number): void {
   READBACK_TIMEOUT_MS = ms;
 }

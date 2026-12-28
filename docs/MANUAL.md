@@ -214,9 +214,12 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    it** and **Explode** read the chart off the slide and push nothing back until
    you change something. Writes to the slide take turns: a push, an **Update
    chart** click, **Same scale** and **Explode** never run on the same chart at
-   once — the later one waits for the earlier to finish. A write always goes to
+   once — the later one waits for the earlier to finish, and the note says so (*Waiting
+   for the action before this one to finish.*). A write always goes to
    the chart it started from, even if you open another chart in the pane while
-   it runs. **Explode** on the chart the pane is holding leaves the pane as it
+   it runs or waits, and **Explode** and **Same scale (selection)** go to the charts selected when you pressed them. An insert goes to the slide that is
+   selected when its turn comes. If the earlier one failed, its error is said again at the
+   end of the later one's note, after *The action before it:*. **Explode** on the chart the pane is holding leaves the pane as it
    is, so a change you type while it runs is still there afterwards; the slide
    shows the chart as it was read, so the note says the change has not been
    applied yet, and **Auto-update** or the next **Update chart** puts it on the
@@ -247,7 +250,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Stacked | composition over categories | one unified engine — a simple column chart is a stacked chart with one series |
 | Clustered | side-by-side comparison | bar styles: plain bars, lollipop (stem + dot), dot plot, or a two-series dumbbell range |
 | 100% | share of total | `100%=` row lets columns fall short of 100% |
-| Waterfall | bridges (EBITDA, headcount) | values are deltas; type `e` in a cell for a computed total (in the first column there is nothing to sum, so a value typed there is the opening level, drawn as a total column of that value, which the pane keeps while you edit the value and drops when another column becomes the first (a column added or deleted at the start, Transpose, or a paste that brings another first category) and while the cell is blank; a bare `e` is an empty total); multiple series stack, gains up and losses down from where the column starts |
+| Waterfall | bridges (EBITDA, headcount) | values are deltas; type `e` in a cell for a computed total (a total with nothing before it has nothing to sum, so a value there is the opening level, drawn as a total column of that value; the pane keeps it as one while you edit the value, but not while the cell is blank or a column before it holds a number, nor after a paste that brings another first category; a bare `e` is an empty total); multiple series stack, gains up and losses down from where the column starts |
 | Mekko | two-dimensional composition | width ∝ column total; `X extent` row for explicit widths (a column whose width is blank or 0 is not drawn); only positive cells are drawn: a negative or blank cell draws no segment, and the column totals, percentages and widths are of the positive cells only |
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
@@ -261,13 +264,13 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up; a blank cell has no point, and the outline goes straight past it |
 | Heatmap | value matrices | series = rows, categories = columns, one global colour scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
 | Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected when at least 90 % of the codes are on one, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). Of a region listed twice the last number counts, and the pane says which. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
-| Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes |
+| Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes; a bar too low for text has its name and number over it |
 | Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
 | Treemap | part-to-whole with many items | squarified rectangles, area ∝ value (in two levels, within each group: a group's header and margins take their room first); categories named `"Group \| Item"` nest into two levels (group headers + child tiles); names without a bar beside such ones share one group with no name |
-| Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring; names without a bar share one group with no name |
+| Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring; names without a bar share one group with no name; a slice too thin for its name is named where the names beside it leave room |
 | Violin | full distribution per category | raw samples per column form a mirrored kernel-density shape with a median tick (fills degrade to outline in the live add-in) |
-| Candlestick | financial OHLC / price action | datasheet rows `Open`/`High`/`Low`/`Close`; green when the period rose, red when it fell |
+| Candlestick | financial OHLC / price action | datasheet rows `Open`/`High`/`Low`/`Close`, by those names (without them the pane says that nothing is drawn); green when the period rose, red when it fell |
 
 Nine kinds rotate into **horizontal** bars/rows with the "Horizontal (bar)"
 toggle: the column family (stacked/clustered/100%), combo, waterfall, Mekko,
@@ -455,8 +458,9 @@ columns decompose that step's delta starting from its own base, and sit OFF the
 chain — they carry no running total, so every later total and the final one are
 unaffected no matter what the parts add up to — while the dashed connector
 steps over the whole group to the next real column, and a detail's number
-stands on the side of it where it is not struck. Name the parent (`of`); the
-engine never guesses it. If the parts don't sum to the parent, you get exactly
+stands on the side of it where it is not struck. Name the parent (`of`), a
+column before its details; the engine never guesses it, and a member whose
+parent is no such column is an ordinary step. If the parts don't sum to the parent, you get exactly
 the bars you typed — nothing is reconciled behind your back.
 
 **Combo marker series** (`type: "marker"` on a combo series): draws the points
@@ -464,7 +468,7 @@ without a connecting line — a benchmark, target or consensus that belongs to
 each category rather than to a trend. Keep it on the columns' own scale: on a
 `secondaryAxis`, or under `combo.lineAxes: "independent"`, the marks would be
 measured against a different axis than the columns they benchmark, which is
-the one thing the mark is for. `pareto` keeps only the bars and its cumulative
+the one thing the mark is for. `pareto` keeps only the first bar series and its cumulative
 line, so a marker series does not survive it.
 
 **Overlap relief** (`scatter.spread: "x" | "y"` on scatter/bubble): when markers
@@ -521,7 +525,7 @@ Set `gantt.lanes: "owner"` to regroup the tasks under one header per owner
 because a plan's row order IS the plan — nothing regroups behind your back —
 and it groups rather than sorts: inside a lane your rows keep the order you
 wrote them, unowned tasks stay together at the end under a header of their
-own ("Other"), so they never read as the last owner's work or count toward
+own ("Other", or an owner of that name, who then comes last), so they never read as the last owner's work or count toward
 that owner's summary bar, and `After` dependencies are renumbered so the
 arrows still join the same tasks. To control the
 grouping yourself, type a section-header row and indent its tasks with `>` —
@@ -637,7 +641,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   shows the decimals you typed, up to three (more where a very small one needs them to show a digit), unless you set the
   decimals. The mean is
   of one number per category that has data: a stacked column's or area's total, the tallest bar of a cluster, the first
-  line's value, a combo's columns (its lines do not count, and a combo with none has no mean line), a waterfall's running level, a candlestick's close, a box plot's or violin's median: an empty cell is left out of it, not averaged
+  line's value, a combo's columns (its lines do not count, and a combo with none has no mean line), a waterfall's running level, a candlestick's close, a violin's or box plot's median (with groups, the highest of the category's): an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
   against.
@@ -648,9 +652,10 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   the order can differ from one category to the next; the legend and series names
   stay in datasheet order.
 - **Log scale** (upright clustered columns, lines, and a combo over clustered columns): each step of the value axis is ten times
-  the one before. It has no zero, so a value of zero or less has no height on it.
+  the one before. It has no zero, so a value of zero or less has no height on it: a line has a gap there, and a target or value line is not drawn. A chart with
+  nothing over zero keeps an ordinary axis (a combo chart goes by its columns).
 - **Axis scale** min/max pinning and **Axis break** (compresses an
-  out-of-scale range, clearly marked; a column's total stands clear of the break's
+  out-of-scale range, clearly marked; a column's total and a bar's number stand clear of the break's
   lines, and a label a bar has no height for beside the break is left out). The numbers typed into these two and into
   the Value line box (a comma list, `50, 100`) are read in the *Labels* locale:
   with a decimal-comma locale (da-DK, de-DE, fr-FR) `3.000` is three thousand
@@ -730,7 +735,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   last series on top — a "peer range + us" competitive profile.
 - **Other bucket** (`otherBucket`): collapse a long tail of stack segments
   into one "Other" series, keeping the largest few. A series called "Other" already
-  goes into it, as a category of that name goes into a pie's "Other" slice.
+  goes into it, as a category of that name goes into a pie's "Other" slice. Each stack of a
+  clustered-stacked chart is folded by itself; small multiples ignore it.
 - **Calendar heatmap** (`heatmap.calendar`): lay a daily date series out as a
   weekday × week grid with month labels (contributions view), each year's first with the year where there are several. Only the first
   series is drawn, and the colour scale follows it alone. Of a day listed more than once
@@ -743,7 +749,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   own maximum so mixed-unit KPIs compare by shape. A spoke with a negative value
   starts at its lowest value, not at 0.
 - **Missing-data bridge** (`decorations.bridgeGaps`): connect a line (also a bump chart's)
-  straight across missing (null) points instead of breaking it.
+  straight across missing (null) points instead of breaking it; a smooth line breaks.
 - **Floating segments**: a stacked-column series with `color: "transparent"`
   reserves its space without drawing, floating the bars above it.
 - **Combo base modes** (`combo.columns`): put the lines over a waterfall
@@ -786,7 +792,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
   Small multiples (`multiples`) draw their panels without it: no line, and the bars in the order typed.
-- **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
+- **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis. A value line outside the ranks is not drawn.
 - **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it. So do a value line, a target mark and the growth and difference arrows over one.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
   so categories run down the left and values extend to the right. Every line
@@ -805,7 +811,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Mean±SD box** (`boxplot.meanSd`): draws each box as mean ± 1 SD with the
   centre line at the mean and whiskers to mean ± 2 SD (raw-sample mode) — the
   scientific summary rather than the quartile one.
-- **Sparklines** (`decorations.sparkline` on line/area): compact, axis-less
+- **Sparklines** (`decorations.sparkline` on line/area; with `multiples.columns: 1` a table whose rows share their columns): compact, axis-less
   word-sized trend lines with min/max/last dots; pair with small multiples
   (`columns: 1`) for a KPI dashboard table, one row per series. Each row scales
   to its own values, so rows of unlike units read side by side; pin `scale` to
@@ -841,8 +847,9 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   is what decided the axis, the note names that chart and says to clear its **Axis scale** max to let the
   axis follow the data. A maximum that Same scale itself wrote is remembered as its own and follows the data
   on the next run. A maximum written by an older build carries no such mark and is kept as yours, so clear
-  the **Axis scale** max on those charts once. The shared minimum is automatic (zero for
-  columns) unless it goes below zero, or a chart in the set has an **Axis scale** minimum of
+  the **Axis scale** max on those charts once. The shared maximum and minimum
+  are round numbers past the data, as on a chart of its own. The minimum is automatic (zero for
+  columns; box plots that all lie over zero share one just under the lowest of them) unless it goes below zero, or a chart in the set has an **Axis scale** minimum of
   its own that is the lowest bound: then every chart gets that minimum, so a truncated axis
   you set on purpose survives. When another chart in the set reaches lower than a minimum
   you set, the shared axis cannot start there and the minimum goes back to automatic.
@@ -1117,7 +1124,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   metrics where falling is better (costs, churn).
 - **Table from datasheet** — rule-based table (lines top/header/bottom only,
   never side borders, a gap every 5 rows, optional bold **Total row**).
-  Cells accept effect tokens: `[hb:0.75]` mini harvey ball, `[up]` `[down]`
+  Cells accept effect tokens: `[hb:0.75]` or `[hb:75%]` mini harvey ball (a number is a share of 1, so `[hb:75]` is full), `[up]` `[down]`
   `[flat]` trend arrows, `[good]` `[bad]` semantic colours. A formula
   (`=SUM(B2:B3)`) and a waterfall's computed total (`e`) print as the number the
   chart shows, not as typed; every other cell prints exactly as typed. The table is 480 pt wide, or as wide as a narrower slide allows (so is a process flow): a cell its
@@ -1176,7 +1183,7 @@ costs are real and worth reading before you tick it:
   more than 105 shapes, so there such a chart stays a picture: explode it in the desktop app.
   If PowerPoint will not say whether the selected chart is a picture, Explode changes nothing and asks you to try again
   (guessing wrong on a native chart would draw a second copy beside it).
-- It ignores the deck theme and blurs when rescaled (it is rasterised at 2×).
+- It blurs when it is made larger (it is rasterised at 2×).
 
 If the browser can't rasterise, the chart still lands as native shapes and the
 pane says so rather than failing.
@@ -1500,7 +1507,8 @@ three fallbacks on its own, least disruptive first:
    chart — a blank slide is added at the end for the duration and removed again
    when the redraw finishes. You may see it appear briefly. On the rare host
    that refuses to remove it, the pane says so; it is the last slide and safe to
-   delete.
+   delete. Closing the pane while a redraw runs leaves that slide too, and
+   sometimes the new chart beside the old one: delete the one you do not want.
 2. **It rebuilds the slide.** The chart is generated as a one-slide file and
    swapped in — no drawing at all. Only when the pane has read the slide again
    and found on it neither your old chart nor a whole new one, because the

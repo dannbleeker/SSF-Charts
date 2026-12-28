@@ -80,9 +80,16 @@ export const DEMO_SLOT_TAG = "POWERCHART_DEMO_SLOT";
  */
 export const MAX_CONFIG_TAG_CHARS = MAX_CONFIG_CHARS;
 
-/** Does JSON text nest deeper than any chart does? Asked of the text: parsing 32 MiB of brackets takes over ten seconds. */
-function nestedTooDeep(json: string): boolean {
+/** The most lists and objects a config's text may open: a chart at every limit opens some thousands. */
+const MAX_CONFIG_PARTS = 500_000;
+
+/**
+ * Does JSON text nest deeper than any chart does, or open more lists and objects? Asked of the text: parsing 32 MiB of nested
+ * brackets takes over ten seconds, and as much of `{},` four seconds and 700 MB.
+ */
+function pastAnyChart(json: string): boolean {
   let levels = 0;
+  let parts = 0;
   let quoted = false;
   for (let i = 0; i < json.length; i++) {
     const c = json[i];
@@ -91,24 +98,24 @@ function nestedTooDeep(json: string): boolean {
       else if (c === '"') quoted = false;
     } else if (c === '"') quoted = true;
     else if (c === "[" || c === "{") {
-      if (++levels > MAX_CONFIG_LEVELS) return true;
+      if (++levels > MAX_CONFIG_LEVELS || ++parts > MAX_CONFIG_PARTS) return true;
     } else if (c === "]" || c === "}") levels--;
   }
   return false;
 }
 
-/** What a config nested past any chart is read as: a chart, so it is not covered or passed over in silence, that nothing can open. */
+/** What a config no chart could be is read as: a chart, so it is not covered or passed over in silence, that nothing can open. */
 const UNREADABLE_CONFIG = "{}";
 
 /**
- * The config a chart's config tag carries, or undefined for none or too much. One nested past any chart (ten seconds to parse at its
+ * The config a chart's config tag carries, or undefined for none or too much. One no chart could be (`pastAnyChart`: ten seconds to parse at its
  * largest, and no `JSON.stringify` can write it) answers `UNREADABLE_CONFIG`. THE ONE READER of that tag's text: every site that
  * reads the config, or hands it to a caller that will parse it, goes through here.
  */
 export function configTagValue(tag: { isNullObject: boolean; value: string }): string | undefined {
   const v = tagValue(tag);
   if (v === undefined || v.length > MAX_CONFIG_TAG_CHARS) return undefined;
-  return nestedTooDeep(v) ? UNREADABLE_CONFIG : v;
+  return pastAnyChart(v) ? UNREADABLE_CONFIG : v;
 }
 
 /**
@@ -200,7 +207,7 @@ export const TAG_VALUE_BATCH = 4;
  * the first batch that did not, so an ordinary deck takes a few value syncs while a hostile one is met at 4 shapes. A hostile deck
  * can still put ordinary shapes first and then 20 of 32 MiB tags: one ramped batch is bounded, not small.
  */
-export const TAG_VALUE_BATCH_MAX = 20;
+const TAG_VALUE_BATCH_MAX = 20;
 const RAMP_SMALL_BYTES = 128 * 1024;
 
 /**
@@ -299,7 +306,7 @@ export async function readChartTagValues<T extends object = ChartTags>(
  */
 export const MAX_PART_IDS = 131072;
 export const MAX_PARTS_TAG_CHARS = MAX_PART_IDS * 16;
-export const MAX_PART_ID_LENGTH = 64;
+const MAX_PART_ID_LENGTH = 64;
 
 /**
  * Could this text be a flat array of strings: an opening bracket first and no
@@ -377,15 +384,6 @@ export function originOf(origin: PowerPoint.Tag): EditTarget["origin"] {
   } catch {
     return undefined;
   }
-}
-
-/**
- * Whether a tag read answered at all. `tagValue` collapses "no such tag" and "the host would not say" into undefined, which is right
- * for callers that only want a config but wrong for COUNTING: a scan that cannot tell a non-chart from a shape nobody could ask about
- * cannot report its own completeness.
- */
-export function tagAnswered(tag: { isNullObject: boolean; value: string }): boolean {
-  return loadedValue(() => tag.isNullObject) !== undefined;
 }
 
 /** Whether the host calls this shape a group. Case-folded: `ShapeType` spells it `group`. */

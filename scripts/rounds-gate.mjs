@@ -22,6 +22,7 @@ import { readFileSync, readdirSync } from "fs";
 import { execFileSync } from "child_process";
 import { isMain } from "./is-main.mjs";
 import { oneLine, parseOneLine, readArgs } from "./cli-args.mjs";
+import { soundRound } from "./round-file.mjs";
 import {
   scenarioRegressions,
   profileDivergence,
@@ -320,7 +321,9 @@ export function loadRounds(dir = "rounds", list = readdirSync, read = readFileSy
     .sort((a, b) => Number(/^(\d+)-/.exec(a)?.[1] ?? 0) - Number(/^(\d+)-/.exec(b)?.[1] ?? 0))
     .map((f) => {
       try {
-        return parseOneLine(read(`${dir}/${f}`, "utf8"));
+        const round = soundRound(parseOneLine(read(`${dir}/${f}`, "utf8")));
+        if (!round) unreadable.push(f);
+        return round;
       } catch {
         unreadable.push(f);
         return null;
@@ -908,7 +911,7 @@ if (isMain(import.meta.url, process.argv[1])) {
     // quoted whole nowhere else. `test/triage-repo.test.ts` now extracts the
     // regex and startsWith forms as well as the equality ones and holds this
     // list to every module that has any (r3-47).
-    const src = ["./triage.mjs", "./round-pools.mjs", "./claims.mjs", "./rounds-gate.mjs"]
+    const src = ["./triage.mjs", "./round-pools.mjs", "./round-file.mjs", "./claims.mjs", "./rounds-gate.mjs"]
       .map((f) => readFileSync(new URL(f, import.meta.url), "utf8"))
       .join("\n");
     const unread = unreadSignals(rounds[rounds.length - 1], src);

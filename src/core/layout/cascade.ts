@@ -1,5 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { contrastInk, ellipsizeName, textWidth, type SceneNode } from "../scene";
+import { restName } from "../authored-text";
 import { clipToWidth } from "../elements";
 import { formatNumber, formatPercent, resolveFormat, shareDecimals } from "../format";
 import { MIN_LABEL_FS, titleInkBottom, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
@@ -26,6 +27,8 @@ interface CascadeDraw {
   segmentLabels: boolean;
   /** `decorations.categoryAxis`: the stage names. */
   categoryAxis: boolean;
+  /** The height of the row over the bars that names a stage whose bar holds no line of text; 0 where every bar does. */
+  overH: number;
 }
 
 /** Spanning group header bands over consecutive same-group stages. */
@@ -86,6 +89,33 @@ function shortStageRows(
   return under ? [name, under] : alone ? [alone] : undefined;
 }
 
+/** The least height of a bar that holds one line, of its name or its number. */
+const oneLineH = (nameFs: number, numberFs: number): number => Math.min(numberFs, nameFs) * 1.3;
+
+/** The name and number of a stage whose bar holds neither, over the bar. A stage that is blank, or no count, has no number. */
+function stageNameOver(d: CascadeDraw, c: number, x: number, name: string, value: string): SceneNode[] {
+  const size = Math.min(d.numberFs, d.nameFs);
+  const [text, numbers] = [d.categoryAxis ? name : "", d.segmentLabels ? value : ""];
+  const shown =
+    text && numbers ? ellipsizeName(text, numbers, size, false, d.barW) : clipToWidth(text || numbers, size, d.barW);
+  if (!shown) return [];
+  return [
+    {
+      kind: "text",
+      x,
+      y: d.plot.y - d.overH,
+      w: d.barW,
+      h: d.overH,
+      text: shown,
+      fontSize: size,
+      color: d.style.text,
+      align: "center",
+      valign: "middle",
+      name: `stage-label-${c}-0`,
+    },
+  ];
+}
+
 /** A stage's share of the one before it, as the bar prints it. */
 const shareText = (cfg: ChartConfig, pct: number): string =>
   `(${formatPercent(pct, shareDecimals(pct, 1), false, cfg.numberFormat?.locale)})`;
@@ -123,11 +153,22 @@ function stageNameSize(stages: string[], room: number, fs: number): number {
  * Stage `c`'s bar at `x`, `h` tall, with its in-bar text: the stage name near the top,
  * the value and the share of the previous stage (`pct`) centred.
  */
-function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: number, h: number, pct: number | null) {
+function stageNodes(
+  d: CascadeDraw,
+  c: number,
+  stage: string,
+  v: number,
+  x: number,
+  h: number,
+  pct: number | null,
+  counted: boolean,
+) {
   const { style, fs, plot, barW, fmt, numberFs, nameFs } = d;
   const fill = seriesColor(style, c, d.cfg.data.series[0]?.colors?.[c]);
   const ink = contrastInk(fill);
   const nodes: SceneNode[] = [{ kind: "rect", x, y: plot.y, w: barW, h, fill, name: `stage-${c}` }];
+  if (d.overH && h < oneLineH(nameFs, numberFs))
+    return [...nodes, ...stageNameOver(d, c, x, stage, counted ? formatNumber(v, fmt) : "")];
   const lines = [
     { text: stage, y: plot.y + h * 0.18, bold: false, size: nameFs },
     { text: formatNumber(v, fmt), y: plot.y + h * 0.5 - fs * 0.75, bold: true, size: numberFs * 1.05 },
@@ -148,7 +189,10 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
   let lastCentre = -Infinity;
   const roomy = h >= fs * (2.2 + (lines.length - 1) * 1.4) && h * 0.32 >= fs * 1.86;
   const [name, value, share] = lines.map((l) => l.text);
-  const rows = d.segmentLabels && !roomy ? shortStageRows(d, name, value, share, barW - 4, h) : undefined;
+  // A bar too low for the name near its top holds it in the middle, with or without the numbers.
+  const onlyName = name && d.categoryAxis && h >= oneLineH(nameFs, numberFs) && h < fs * 2.2 ? [name] : undefined;
+  const numbered = d.segmentLabels && !roomy ? shortStageRows(d, name, value, share, barW - 4, h) : undefined;
+  const rows = numbered ?? onlyName;
   if (rows) {
     const size = Math.min(numberFs, nameFs);
     const rowH = fs * 1.3;
@@ -330,9 +374,10 @@ function remainderNodes(d: CascadeDraw, c: number, x: number, h: number, rem: nu
   // The column is ONE bar split in two: the coloured segment above continues, this grey one stops here. They are
   // flush, share the bar width, and their heights are exact, so a column can never outgrow what feeds it.
   const segY = plot.y + h;
-  const segH = d.toH(rem);
+  // The foot is where the two shares put it: a stage too small to see is drawn 2pt tall, and that is taken from this one.
+  const segH = Math.max(0, d.toH(prev - rem) + d.toH(rem) - h);
   const remPct = prev > 0 ? rem / prev : null;
-  const caption = dropLabel || cfg.labels?.other || "Other";
+  const caption = dropLabel || restName(cfg.labels);
   const numbers = `${formatNumber(rem, fmt)}${
     remPct != null ? ` (${formatPercent(remPct, shareDecimals(remPct, 1), false, cfg.numberFormat?.locale)})` : ""
   }`;
@@ -414,6 +459,12 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     ),
     sizeForAll(shares, barW - 4, fs, Math.min(fs, MIN_LABEL_FS), false),
   );
+  const nameFs = stageNameSize(stages, barW - 4, fs);
+  // A bar too low for any text has its name and number over it, in a row taken from the plot.
+  const tooLow = values.some((v) => (v / v0) * plot.h < oneLineH(nameFs, numberFs));
+  const overH = tooLow && (decor.segmentLabels || decor.categoryAxis) && plot.h > fs * 6 ? fs * 1.4 : 0;
+  plot.y += overH;
+  plot.h -= overH;
   const draw: CascadeDraw = {
     cfg,
     style,
@@ -424,9 +475,10 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     toH: (v) => (v / v0) * plot.h,
     fmt,
     numberFs,
-    nameFs: stageNameSize(stages, barW - 4, fs),
+    nameFs,
     segmentLabels: decor.segmentLabels,
     categoryAxis: decor.categoryAxis,
+    overH,
   };
 
   const nodes: SceneNode[] = [];
@@ -449,12 +501,12 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     // sign. A cascade stage is a surviving count: negative is not a drop but a number no share can be taken of.
     const known = isKnown(raw, c);
     const pct = shareOf(raw, values, c);
-    pushAll(nodes, stageNodes(draw, c, stages[c], v, x, h, pct).filter(clear));
+    pushAll(nodes, stageNodes(draw, c, stages[c], v, x, h, pct, raw[c] !== null && raw[c]! >= 0).filter(clear));
 
     // Remainder box: what the previous stage lost at this split, only where `known`: a stage we do not know says
     // nothing about what stopped there.
     const rem = c > 0 && known ? Math.max(0, values[c - 1] - v) : 0;
-    if (rem > 0) pushAll(nodes, remainderNodes(draw, c, x, draw.toH(v), rem, values[c - 1], dropLabels[c]));
+    if (rem > 0) pushAll(nodes, remainderNodes(draw, c, x, h, rem, values[c - 1], dropLabels[c]));
   });
 
   return {

@@ -85,7 +85,7 @@ describe("Same scale with one chart whose scene will not build", () => {
       .map((x) => JSON.parse(x.tagStore.get("POWERCHART_CONFIG")!))
       .filter((c) => c.title !== UNBUILDABLE)
       .map((c) => c.scale?.max);
-    expect(scales).toEqual([0.3, 0.5].map(() => 0.5));
+    expect(scales).toEqual([0.6, 0.6]);
   });
 
   it("leaves out a chart with a stray field nested past any chart, which could be read and built and never written back", async () => {

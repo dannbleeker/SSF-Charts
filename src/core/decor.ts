@@ -5,7 +5,7 @@ import { BOLD_INK, contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
 import { contrastRatio, flatOver, zoneFill } from "./color";
 import { arrowEnds, underArrow } from "./growth-arrow";
-import { LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
+import { drawsLogAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
  * The mean of what was MEASURED, not of what was left after coercion: every layout builds `columnValue` with `?? 0`, so a
@@ -31,22 +31,25 @@ function meanOfMeasured(a: LayoutAnchors): number | null {
  *  - the chart's: a mean is fractional where its columns are whole (a mean of -2.5 over columns labelled in whole numbers
  *    must not read "Ø -3").
  * An authored `decimals` collapses both onto itself and wins. A number the author `typed` keeps its own decimals too, up to
- * three: a target of 99.5 over whole columns must not say "100".
+ * three: a target of 99.5 over whole columns must not say "100", and one of 0.5 not "0.50".
  */
 function finerFormat(around: number[], value: number, fmt: ChartConfig["numberFormat"], typed = false): NumberFormat {
   const context = resolveFormat(around, fmt);
   const own = resolveFormat([value], fmt);
   const dec = (f: NumberFormat) => (typeof f.decimals === "number" ? f.decimals : 0);
-  const given = typed && typeof fmt?.decimals !== "number" ? String(+value.toFixed(3)).split(".")[1]?.length : 0;
-  return { ...context, decimals: Math.max(dec(context), dec(own), given ?? 0) };
+  if (!typed || typeof fmt?.decimals === "number") return { ...context, decimals: Math.max(dec(context), dec(own)) };
+  const written = (n: number) => (/e/.test(String(n)) ? Infinity : (String(n).split(".")[1]?.length ?? 0));
+  // One smaller than three decimals show needs those that show it: 0.0004 is not "0".
+  const shown = Math.max(written(+value.toFixed(3)), Math.min(dec(own), written(value)));
+  return { ...context, decimals: Math.max(dec(context), shown) };
 }
 
 /**
  * Where series `si` tops out at category `c`, in value units: the level a SERIES-QUALIFIED decoration (a level arrow, a CAGR
  * arrow, a callout) stands on. Three answers:
  *  - a number: the series has a mark here, drawn at `valueToY(level)`;
- *  - `NaN`: the layout knows this series but has no place for it on this chart's value scale (a combo's line on its own
- *    axis), and a level read as a number would be drawn on the wrong scale;
+ *  - `NaN`: the layout knows this series but has no mark for it here (a line's blank, a combo's line on its own axis), and
+ *    a level read as a number would point at nothing;
  *  - `undefined`: the layout publishes no levels, or the index is off the end of them; the decoration keeps its
  *    category-wide anchor.
  */
@@ -156,7 +159,8 @@ function cagrGeometry(
   const [x1, x2] = [a.categoryX[from], a.categoryX[to]];
   // The caption stands over the arrow, and under the title unless it is right of the title's ink.
   const capLeft = (x1 + x2) / 2 - Math.max(90, textWidth(capText, fs, true)) / 2;
-  const overTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? titleInkBottom(cfg, style) : 0;
+  const underTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? titleInkBottom(cfg, style) : 0;
+  const overTitle = Math.max(underTitle, a.namesFoot ?? 0);
   // The ARROW needs a rate as well: a caption that says "CAGR n/a" stays (it tells the reader why), but an arrow over it claims
   // growth the caption denies, and on a mekko of zeros its anchors are placeholders. The one n/a that keeps its arrow is a
   // measured positive start that falls to a measured zero: there the arrow really does reach the baseline.
@@ -292,7 +296,7 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // The same basis the value line is drawn on (`meanOfMeasured`). With no mean line drawn (nothing measured) the arrow stays
       // on its column.
       const level = vl.mode === "mean" ? meanOfMeasured(a) : vl.value;
-      if (level != null) {
+      if (level != null && inPlot(a, a.valueToY(level))) {
         vFrom = level;
         yFrom = a.valueToY(vFrom);
       }
@@ -367,14 +371,19 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
   return nodes;
 }
 
+/** Does this height stand in the plot? A bump chart's ranks do not widen for a line past them, which is then not drawn. */
+const inPlot = (a: LayoutAnchors, y: number): boolean => y >= a.plot.y - 0.5 && y <= a.plot.y + a.plot.h + 0.5;
+
 /** Dashed horizontals at fixed values, or at the mean of what was measured. */
 function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
   // The mean of what was MEASURED (`meanOfMeasured`); with nothing measured there is none to draw.
   const mean = meanOfMeasured(a);
+  const log = drawsLogAxis(cfg);
   const valueLines = (decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : [])).filter(
-    (vl) => vl.mode !== "mean" || mean != null,
+    // A log axis has no place for zero or less: a line on its foot would read as the lowest decade.
+    (vl) => (vl.mode === "mean" ? mean != null : !(log && vl.value <= 0)),
   );
   if (valueLines.length && a.valueToY) {
     const values = valueLines.map((vl) => (vl.mode === "mean" ? mean! : vl.value));
@@ -388,6 +397,7 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     valueLines.forEach((vl, i) => {
       const value = values[i];
       const y = heights[i];
+      if (!inPlot(a, y)) return;
       // Its number would stand on the line over it and read as that line's: it goes under its own, where there is room.
       const lineOver = heights.some((h) => near(y - h));
       const lineUnder = heights.some((h) => near(h - y));

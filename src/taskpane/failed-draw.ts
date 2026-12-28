@@ -215,7 +215,7 @@ export function ownSlideSentence(fate: "removed" | "empty" | "holds-shapes" | "u
   if (fate === "empty") return t("An empty slide was added for the chart and is still in the deck — delete it.");
   if (fate === "holds-shapes")
     return t("The slide that was added for the chart is still in the deck and holds some of its shapes — delete it.");
-  return t("A slide was added for the chart and PowerPoint would not say whether it is still there — check the deck.");
+  return t("A slide was added for the chart and may still be in the deck — check the deck.");
 }
 
 /** The Insert drew on the slide the user had selected because the slide added for the chart never showed up in the deck. */
@@ -317,7 +317,7 @@ function pictureSentences(next: Partial<UpdateLeft>, ofSeveralCharts: boolean): 
               n: next.pictureLeft,
             }),
     );
-  else if (next.pictureLeftUnknown)
+  if (next.pictureLeftUnknown && (ofSeveralCharts || !next.pictureLeft))
     said.push(
       ofSeveralCharts
         ? t(
@@ -419,7 +419,7 @@ function shapesLeft(
           ),
     );
   // Only when it did not say it would: a write the host never answered may have landed.
-  else if (next.partsUnlistedUnknown)
+  if (next.partsUnlistedUnknown && (ofSeveralCharts || !next.partsUnlisted))
     said.push(
       ofSeveralCharts
         ? t(
@@ -437,6 +437,13 @@ function shapesLeft(
         : t("PowerPoint kept {n} extra shapes on the slide (a second copy) — delete them by hand.", {
             n: next.secondCopy,
           }),
+    );
+  // Of several charts, an "unknown" is about another chart than the count beside it, here and below: each is said.
+  if (next.secondCopyUnknown && (ofSeveralCharts || !next.secondCopy))
+    said.push(
+      t(
+        "PowerPoint did not say whether a second copy of the chart is on the slide. If there is one, delete it by hand.",
+      ),
     );
   pushAll(said, pictureSentences(next, ofSeveralCharts));
   // Shapes the host answered with ids and then did not list: not called loose.
@@ -541,10 +548,10 @@ export function insertLeftSentences(left: Partial<UpdateLeft> | undefined, pictu
 /** What the user is told when blank slides the add-in used while drawing could not be removed (`takeStrayScratchSlides`). */
 export function strayScratchSentence(stray: { count: number; last: boolean }): string {
   if (stray.count > 1)
-    return t("{n} blank slides the add-in used while drawing could not be removed; delete them by hand.", {
+    return t("{n} blank slides the add-in used while drawing may still be in the deck; delete those that are.", {
       n: stray.count,
     });
   return stray.last
     ? t("A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.")
-    : t("A blank slide the add-in used while drawing could not be removed; delete it by hand.");
+    : t("A blank slide the add-in used while drawing may still be in the deck; delete it if it is.");
 }

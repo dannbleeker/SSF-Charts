@@ -364,7 +364,7 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
   let liveCanvas = false;
   try {
     // Bounded, on the selection budget: this is the first thing an in-place update does, and a host that goes quiet here does not
-    // throw: the promise never settles, `doInsert`'s `finally` never runs and the pane's busy counter stays up for the session. The
+    // throw: the promise never settles, `runInsert`'s `finally` never runs and the pane's busy counter stays up for the session. The
     // failure is silence, so only a deadline can see it.
     const moved = await boundedRun(
       "looking away from the slide being redrawn",

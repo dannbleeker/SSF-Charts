@@ -18,7 +18,9 @@ import { DEFAULT_STYLE, PALETTE, resolveStyle } from "./style";
 import type { ChartStyle } from "./types";
 import { maxOf, pushAll } from "./agg";
 import { authoredStyle } from "./authored-style";
+import { CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_PATTERN } from "./currency-codes";
 import { labelText, oneLine } from "./authored-text";
+import { latinNumerals } from "./native-digits";
 
 const S = DEFAULT_STYLE;
 
@@ -72,7 +74,9 @@ export function buildHarveyBall(fraction: number, size = 24): Scene {
     });
   }
   // A text alternative: `sceneToSvg` marks every scene `role="img"`, and an unnamed one fails axe-core's role-img-alt.
-  return { width: size, height: size, desc: `Harvey ball, ${Math.round(f * 100)}% filled.`, nodes: finiteNodes(nodes) };
+  // A ball neither empty nor full is not described as one.
+  const percent = f > 0 && f < 1 ? Math.min(99, Math.max(1, Math.round(f * 100))) : f * 100;
+  return { width: size, height: size, desc: `Harvey ball, ${percent}% filled.`, nodes: finiteNodes(nodes) };
 }
 
 export type CheckState = "yes" | "no" | "partial";
@@ -176,8 +180,11 @@ export function buildProcessFlow(
   });
   // Described from `list`, the sanitised steps; the highlight is named only if that step exists.
   const flowDesc = list.length
-    ? `Process flow: ${list.join(", ")}.` +
-      (highlight >= 0 && highlight < list.length ? ` ${list[highlight]} highlighted.` : "")
+    ? `Process flow: ${list.filter((s) => s.trim()).join(", ")}.` +
+      list
+        .filter((s, i) => i === highlight && s.trim())
+        .map((s) => ` ${s} highlighted.`)
+        .join("")
     : "Process flow with no steps.";
   return { width, height, desc: flowDesc, nodes: finiteNodes(nodes) };
 }
@@ -196,15 +203,22 @@ export interface KpiTileOptions {
 }
 
 /** A currency as it stands before a number: "€", "US$", "DKK", "kr.", with the space after it. */
-const MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}|[Kk]r\.?|Kč|[Zz]ł|Ft|RM)\s?)?`;
+const MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}|${CURRENCY_ABBREVIATION_PATTERN})\s?)?`;
+/** The same before a bracket, where three capitals must be a currency's: "LTM (12 months)" is no fall. */
+const BRACKET_MONEY = String.raw`(?:(?:[A-Z]{0,3}\p{Sc}|${ISO_CURRENCY_PATTERN}|${CURRENCY_ABBREVIATION_PATTERN})\s?)?`;
 const MINUS = String.raw`[-−\u2010-\u2015﹣－]\s{0,3}`;
-/** A minus or a dash and then its number: "-3", "– 3", "-US$ 3m", "DKK -3m". "(3)" is an accountant's -3. */
-const FALL = new RegExp(`^(?:${MONEY}${MINUS}${MONEY}[.,]?\\d|\\((?:${MINUS})?${MONEY}[.,]?\\d[^()]*\\))`, "u");
-const RISE = new RegExp(`^${MONEY}[+＋]\\s{0,3}${MONEY}[.,]?\\d`, "u");
+/** A sign set right against a short name of a currency no list holds, and a space before its number: "-Cg. 3", "-F CFA 3". */
+const UNLISTED = String.raw`\p{Lu}\p{L}{0,3}\.?(?:\s\p{Lu}{2,4})?\s{1,3}[.,]?\d`;
+/** A minus or a dash and then its number: "-3", "– 3", "-US$ 3m", "DKK -3m". "(3)" and "£(3)" are an accountant's -3. */
+const FALL = new RegExp(
+  `^(?:[-−]${UNLISTED}|${MONEY}${MINUS}${MONEY}[.,]?\\d|${BRACKET_MONEY}\\s{0,3}\\((?:${MINUS})?${MONEY}[.,]?\\d[^()]*\\))`,
+  "u",
+);
+const RISE = new RegExp(`^(?:[+＋]${UNLISTED}|${MONEY}[+＋]\\s{0,3}${MONEY}[.,]?\\d)`, "u");
 
 /** Which way a change goes, by the mark it starts with. A sign with no number after it ("- n/a", "— Q3 vs Q2", "+ TBD") is no change. */
 function directionOf(delta: string): "up" | "down" | "flat" {
-  const text = delta.trim();
+  const text = latinNumerals(delta).trim();
   // "+0,0 % vs 2025" is no change, whatever its sign: the first number is the change.
   const first = /\d[\d.,:]*/.exec(text);
   if (first && !/[1-9]/.test(first[0])) return "flat";
@@ -222,13 +236,15 @@ function boldFit(text: string, room: number, from: number, floor: number, step: 
   return fs;
 }
 
-/** The size the big text fits the tile at. Words are cut at the floor, a number never: it goes on down to the smallest size a label has. */
+/**
+ * The size the big text fits the tile at. Words are cut at the floor, a number never: it goes on down to the smallest size a label
+ * has. A sentence that ends in a year is words: a word of four letters stands before its first digit.
+ */
 function kpiValueSize(value: string, room: number, height: number): number {
   const fs = boldFit(value, room, Math.min(26, height * 0.34), KPI_VALUE_FLOOR, 1);
-  const digits = (text: string) => text.replace(/\D/g, "");
-  return digits(clipToWidth(value, fs, room, true)) === digits(value)
-    ? fs
-    : boldFit(value, room, fs, MIN_LABEL_FS, 0.5);
+  const digits = (text: string) => text.replace(/\P{Nd}/gu, "");
+  const isWords = /^\P{Nd}*\p{L}{4}/u.test(value) || digits(clipToWidth(value, fs, room, true)) === digits(value);
+  return isWords ? fs : boldFit(value, room, fs, MIN_LABEL_FS, 0.5);
 }
 
 /** KPI / number tile: big number, delta arrow and caption. The delta takes its good/bad colour from the direction and `goodIsUp`. */

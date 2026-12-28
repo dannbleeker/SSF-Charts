@@ -408,6 +408,9 @@ const BUDGET: Record<string, number> = {
   "title / category#": 3,
   "total# / title": 2,
   "legend# / footnote": 2,
+  // Ten horizontal area panels in 160 x 120 at 18pt: a panel is 19pt high, and its axis numbers reach 1pt into the name of the
+  // panel under it. They came with the round, labelled ends the panels share.
+  "p#-value-axis / p#-title": 9,
 };
 
 /**

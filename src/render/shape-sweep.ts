@@ -10,7 +10,9 @@ import { errorText } from "./office-error-text";
 import type { EditTarget } from "./render-types";
 import { forgetShapesDrawnOn } from "./run-state";
 import { forgetNamedShape } from "./named-shape";
+import { boundedSync } from "./host-deadline";
 import { ppRun } from "./host-run";
+import { READBACK_TIMEOUT_MS } from "./host-timing";
 import { unwinding } from "./view-settle";
 import {
   idsStillOnSlide,
@@ -88,9 +90,12 @@ async function sweepOnce(slideId: string, ids: string[], report: SweepOnce): Pro
     return await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
       queueNullCheck(slide);
-      await context.sync();
+      // Bounded, all three: this runs right after the host stopped answering.
+      await boundedSync(context, "finding the slide of a failed draw", READBACK_TIMEOUT_MS);
       if (!isLive(slide)) {
         trace("insert", "wreckage sweep could not resolve the slide", { slideId, strays: ids.length });
+        // Neither seen nor deleted: "may remain".
+        report.unconfirmed += ids.length;
         return 0;
       }
       const shapes = ids.map((id) => slide.shapes.getItemOrNullObject(id));
@@ -98,7 +103,7 @@ async function sweepOnce(slideId: string, ids: string[], report: SweepOnce): Pro
       // The slide's shape count before any delete, in the sync that resolves them: see `idsStillOnSlide`.
       const countBefore = queueSlideShapeCount(() => slide);
       const listingBefore = queueSlideShapeIds(() => slide);
-      await context.sync();
+      await boundedSync(context, "finding the shapes of a failed draw", READBACK_TIMEOUT_MS);
       const idsBefore = readSlideShapeIds(listingBefore);
       let gone = 0;
       let unresolved = 0;
@@ -119,7 +124,7 @@ async function sweepOnce(slideId: string, ids: string[], report: SweepOnce): Pro
       // the counts (`idsStillOnSlide`).
       const after = queueSlideShapeIds(() => slide);
       const countAfter = queueSlideShapeCount(() => slide);
-      await context.sync();
+      await boundedSync(context, "deleting the shapes of a failed draw", READBACK_TIMEOUT_MS);
       const { stayed, unproven } = idsStillOnSlide(
         after,
         queuedIds,
@@ -164,10 +169,10 @@ async function sweepOnce(slideId: string, ids: string[], report: SweepOnce): Pro
  * Remove the shapes of a first attempt that landed after its repair drew the chart again, and say how many could not be removed.
  * The host may show them seconds late (`settleTiming.late`), so the slide is read patiently and each one listed is deleted; then it
  * is read until a read finds none (a copy can show up on the checking read). What is still listed after the last delete is a
- * second copy that stays. 0 when there was no late copy or it went. Never throws.
+ * second copy that stays. 0 when there was no late copy or it went, "unknown" when the last look was not answered. Never throws.
  */
-async function clearLateCopies(slideId: string, ids: string[]): Promise<number> {
-  let stuck = 0;
+async function clearLateCopies(slideId: string, ids: string[]): Promise<number | "unknown"> {
+  let stuck: number | "unknown" = "unknown";
   const present = async (): Promise<string[] | undefined> => {
     const facts = await freshSlideFacts(slideId);
     return facts?.ids ? ids.filter((id) => facts.ids!.has(id)) : undefined;
@@ -183,15 +188,16 @@ async function clearLateCopies(slideId: string, ids: string[]): Promise<number> 
     // Checked, and removed again if it came in on the check itself.
     for (let round = 0; round < 3; round++) {
       const found = await present();
-      stuck = found?.length ?? 0;
-      if (!stuck) break;
-      await sweepShapesById(slideId, found!);
+      stuck = found?.length ?? "unknown";
+      if (!found?.length) break;
+      await sweepShapesById(slideId, found);
     }
     if (stuck) stuck = (await present())?.length ?? stuck;
   } catch (err) {
     trace("draw", "watching for a late copy failed", { error: errorText(err) });
   }
-  if (stuck) trace("draw", "a second copy of the chart stays on the slide", { shapes: stuck });
+  if (stuck === "unknown") trace("draw", "could not look for a late copy of the first draw");
+  else if (stuck) trace("draw", "a second copy of the chart stays on the slide", { shapes: stuck });
   return stuck;
 }
 
@@ -202,6 +208,7 @@ export async function watchForLateCopies(
 ): Promise<void> {
   for (const [i, w] of watch) {
     const stuck = await clearLateCopies(w.slideId, w.ids);
-    if (stuck && targets[i]) targets[i] = { ...targets[i], secondCopy: stuck };
+    if (stuck && targets[i])
+      targets[i] = { ...targets[i], ...(stuck === "unknown" ? { secondCopyUnknown: true } : { secondCopy: stuck }) };
   }
 }

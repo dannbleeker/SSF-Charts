@@ -144,7 +144,7 @@ import { maxOf, minOf } from "../core/agg";
  * costs a round: `Number("")` is 0 but `Number("abc")` is NaN, and a NaN
  * setTimeout fires immediately rather than failing loudly.
  */
-export const SCAN_SETTLE_KEY = "ssf-charts-scan-settle-ms";
+const SCAN_SETTLE_KEY = "ssf-charts-scan-settle-ms";
 export const SCAN_SETTLE_MAX_MS = 60_000;
 
 export function scanSettleMs(read: (key: string) => string | null = readScanSettle): number {
@@ -761,7 +761,7 @@ export function pickLoneChart(slideIds: readonly string[], wantLoaded = false): 
  * which arm produced its number. Same discipline as `scanSettleMs`: an untraced
  * default is how an experiment contaminates its own control.
  */
-export const LONE_LOADED_KEY = "ssf-charts-lone-chart-loaded";
+const LONE_LOADED_KEY = "ssf-charts-lone-chart-loaded";
 
 export function wantsLoadedLoneChart(read: (key: string) => string | null = readLoneLoaded): boolean {
   try {
@@ -1381,7 +1381,7 @@ async function stillThere(target: { slideId: string; shapeId?: string }): Promis
  * Kept as a predicate over the same inputs rather than a flag threaded through
  * the note, so the two can never disagree about which branch was taken.
  */
-export function lossNoteIsInconclusive(refusalsDuring: number, stillOnSlide?: boolean): boolean {
+function lossNoteIsInconclusive(refusalsDuring: number, stillOnSlide?: boolean): boolean {
   return stillOnSlide === false && refusalsDuring > 0;
 }
 
@@ -2426,7 +2426,7 @@ export interface Box {
  * `sideSlot` and needed by a caller that places a FIXED-size box, which has to
  * know the same margin to keep that box on the slide.
  */
-export const slotMargin = (slide: { height: number }): number => Math.round(slide.height * 0.037);
+const slotMargin = (slide: { height: number }): number => Math.round(slide.height * 0.037);
 
 /**
  * Fit a fixed-size box into the band, without letting it hang off the slide.
@@ -3327,7 +3327,7 @@ export function stallDetail(
  * honest move is to keep the verdict and say how thin it was, so a reader can
  * tell 0.7% from 55% without opening the round file.
  */
-export const THIN_VISIBILITY_RATIO = 0.02;
+const THIN_VISIBILITY_RATIO = 0.02;
 
 /**
  * WHERE two renderings of a slide first differ, and how much of them does.

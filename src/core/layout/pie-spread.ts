@@ -75,6 +75,9 @@ interface Side {
  */
 function solveCrowd(side: Side, crowd: Set<number>, size: (number | null)[]) {
   const idx = side.order.filter((i) => crowd.has(i) || size[i] !== null);
+  // More labels than the side has room for at the smallest size: no need to try the others.
+  const smallest = side.sizes[side.sizes.length - 1] * side.boxRatio;
+  if ((idx.length - 1) * smallest > side.hi - side.lo + 1e-9) return null;
   for (const s of side.sizes) {
     const slots = idx.map((i) => ({
       target: side.anchors[i].y,

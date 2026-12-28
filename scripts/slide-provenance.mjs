@@ -25,6 +25,7 @@
 import { readdirSync, readFileSync } from "fs";
 import { isMain } from "./is-main.mjs";
 import { readArgs } from "./cli-args.mjs";
+import { soundRound } from "./round-file.mjs";
 
 /**
  * The id is double-escaped: `debugInfo` is a JSON string INSIDE a data field,
@@ -72,11 +73,11 @@ export function survey(dir = "rounds", list = readdirSync, read = readFileSync) 
   for (const f of files) {
     let j;
     try {
-      j = JSON.parse(read(`${dir}/${f}`, "utf8"));
+      j = soundRound(JSON.parse(read(`${dir}/${f}`, "utf8")));
     } catch {
       continue;
     }
-    if (!j.deck?.inventory) continue;
+    if (!j?.deck?.inventory) continue;
     rounds++;
     const added = new Set(j.deck.newSlides || []);
     const all = new Set(j.deck.inventory.map((s) => s.slideId));

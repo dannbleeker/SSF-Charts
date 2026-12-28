@@ -1,3 +1,5 @@
+import { valuesPastCategories } from "../core/config-parts";
+import { clipDeckText } from "../core/deck-text";
 import type { ChartData } from "../core/types";
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { tn } from "./i18n";
@@ -49,7 +51,7 @@ export function countedCategories(n: number): string {
 }
 
 /** Rows and columns trimmed to the cell budget. The SHORTER side gives way, so the longer one (the categories, usually) is kept whole. */
-export function fitCellCount(rows: number, cols: number): { rows: number; cols: number } {
+function fitCellCount(rows: number, cols: number): { rows: number; cols: number } {
   if (rows * cols <= cellBudget()) return { rows, cols };
   return rows >= cols
     ? { rows, cols: Math.max(2, Math.floor(cellBudget() / rows)) }
@@ -172,7 +174,7 @@ export function clipChartData(data: ChartData): ChartData {
 
 /**
  * The note for a config the pane opens with something to say, or null: it was cut to the engine's limits (the rest
- * is gone, and the note says so), or the grid shows only a window of it (nothing is gone, and the note says that).
+ * is gone, and the note says so), a series had more values than there are categories, or the grid shows only a window of it (nothing is gone, and the note says that).
  */
 export function chartClipNote(data: ChartData): SheetNote | null {
   const e = dataExtent(data);
@@ -180,6 +182,16 @@ export function chartClipNote(data: ChartData): SheetNote | null {
   const cut = e.kept.series < e.was.series || e.kept.categories < e.was.categories;
   const w = windowOf(e.kept.series + 1 + e.extra, e.kept.categories + 1);
   if (cut) return w ? clipWindowNote(e.was, e.kept, w) : clipNote(e.was, e.kept);
+  const [long] = valuesPastCategories(data);
+  if (long)
+    return [
+      "{name} had {values} for {categories}: those past the last category belong to none and were left out.",
+      {
+        name: `"${clipDeckText(long.name, 40)}"`,
+        values: tn(long.given, "1 value", "{n} values", { n: long.given }),
+        categories: countedCategories(e.was.categories),
+      },
+    ];
   return w && windowNote(w);
 }
 

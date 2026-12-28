@@ -211,11 +211,11 @@ function rangeToConfig(
     const chartable = !sel.span || (sel.span.rows >= 2 && sel.span.cols >= 2);
     if (sel.past && chartable) {
       throw new Error(
-        `Stopped reading early: what was read of ${sel.address} holds nothing to chart, and there are more cells past it than were read in one go. Select just the cells that hold the data.`,
+        `Stopped reading early: what was read of ${sel.address} holds nothing to chart${sel.hiddenKnown ? leftOut(sel) : ""}, and there are more cells past it than were read in one go. Select just the cells that hold the data.`,
       );
     }
     throw new Error(
-      `There is nothing to chart in ${sel.address} — select a header row (the categories) with at least one row of numbers under it.`,
+      `There is nothing to chart in ${sel.address} — select a header row (the categories) with at least one row of numbers under it${sel.hiddenKnown ? leftOut(sel) : ""}.`,
     );
   }
   // Name a row whose column-A cell was blank. `sheetToData` leaves it blank because an invented name is wrong where
@@ -227,7 +227,7 @@ function rangeToConfig(
     kind,
     data,
     ...DEFAULT_SIZE,
-    title: title ? capText(title) : undefined,
+    title: title?.trim() ? capText(title) : undefined,
     waterfall: kind === "waterfall" ? { totalIndices: [...totals] } : undefined,
   };
 }

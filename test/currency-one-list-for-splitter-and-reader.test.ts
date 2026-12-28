@@ -4,7 +4,7 @@ import { mountDatasheet } from "../src/taskpane/datasheet";
 import { sheetToData, type SheetModel } from "../src/taskpane/sheet-model";
 import { parseClipboardBlock } from "../src/taskpane/clipboard-grid";
 import { readNumberText } from "../src/taskpane/cell-number";
-import { ANY_CASE_WORDS, AS_WRITTEN_WORDS } from "../src/taskpane/currency-codes";
+import { ANY_CASE_WORDS, AS_WRITTEN_WORDS } from "../src/core/currency-codes";
 
 /**
  * The clipboard splitter and the number reader each had a list of currency words, and they had drifted: "99,00 zł" split as one

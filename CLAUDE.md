@@ -66,7 +66,7 @@ neither `status.ts` nor `harness-ui.ts` may import `./app`.
 all of it back.** Since 2026-09-29 `app.ts` reaches the panel through
 `await lazy(() => import("./harness-ui"), …)`, behind the same `?harness=1` the
 opt-in gate reads. That took the pane chunk from 319,021 to 164,912 bytes and
-put ~13,400 lines — `harness-ui.ts`, `selftest.ts`, `host-probe.ts`,
+put ~14,000 lines — `harness-ui.ts`, `selftest.ts`, `host-probe.ts`,
 `experiments.ts`, `core/demo.ts`, `crashlog.ts` — into a chunk a user's pane
 never fetches. A single static edge from the product path to any of those six
 pulls the whole subgraph back, and nothing in `npm test` measures a bundle, so
@@ -959,7 +959,7 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   axis fit shrinks a label to the room it has and answers whatever the
   arithmetic says — six y ticks 1.6pt apart on a 200x150 scatter at a 26pt font
   produced six ONE-POINT labels, ink no reader can resolve, from a fit that
-  reported success. Below `MIN_LABEL_FS` (5pt, `layout/frame.ts`, enforced once at the
+  reported success. Below `MIN_LABEL_FS` (5pt, `src/core/scene.ts`, enforced once at the
   end of every scene by `aboveLabelFloor`, unless the chart's own font is below 6pt) the labels are dropped and the gridlines
   kept, which is the answer the radar, sunburst, tilemap and pie reservations
   already gave when their band could not be met.

@@ -89,3 +89,86 @@ it("a box plot's summary rows are named without the bar that packs them", () => 
   expect(said).toContain("Min (2025)");
   expect(said).not.toContain("|");
 });
+
+const rowsOf = (...rows: [string, number, number, object?][]) =>
+  rows.map(([name, a, b, more]) => ({ name, values: [a, b], ...more }));
+const two = (series: object[], more: object): ChartConfig =>
+  ({ ...size, kind: "stacked", data: { categories: ["2024", "2025"], series }, ...more }) as ChartConfig;
+
+it("the bucket is the user's Other with more in it: its look, and the arrow that measures it", () => {
+  const series = rowsOf(
+    ["Hardware", 50, 60],
+    ["Other", 45, 40, { color: "#888888", pattern: "dots" }],
+    ["Services", 20, 22],
+    ["Support", 10, 12],
+  );
+  const otherBucket = { max: 3 };
+  const fills = buildChart(two(series, { otherBucket })).nodes.filter((n) => n.kind === "rect" && n.fill === "#888888");
+  expect(fills.length).toBeGreaterThan(1);
+  const cagr = { from: 0, to: 1, series: 1 };
+  const said = texts(two(series, { kind: "clustered", otherBucket, decorations: { cagr } }));
+  expect(said.join()).toContain("-5.5% p.a.");
+});
+
+it("each stack of a clustered stack is folded by itself, and its total stays its own", () => {
+  const [a, b] = [{ stack: 0 }, { stack: 1 }];
+  const series = rowsOf(
+    ["A1", 50, 60, a],
+    ["A2", 20, 25, a],
+    ["A3", 5, 6, a],
+    ["A4", 1, 1, a],
+    ["B1", 40, 45, b],
+    ["B2", 30, 33, b],
+  );
+  const totals = (cfg: ChartConfig) =>
+    textsOf(buildChart(cfg)).flatMap((n) => (/^total-|stack-?total/.test(n.name ?? "") ? [n.text] : []));
+  const whole = totals(two(series, { decorations: { totals: true } }));
+  expect(whole.length).toBeGreaterThan(3);
+  expect(totals(two(series, { otherBucket: { max: 2 }, decorations: { totals: true } }))).toEqual(whole);
+});
+
+it("a pie's Other slice has the colour given to that category", () => {
+  const colors = [null, null, null, "#ff00ff"];
+  const data = { categories: ["A", "B", "C", "Other"], series: [{ name: "S", values: [60, 20, 10, 10], colors }] };
+  const slice = buildChart({ ...size, kind: "pie", data, pie: { breakout: [2] } }).nodes.find(
+    (n) => n.name === "slice-other",
+  );
+  expect(slice).toMatchObject({ fill: "#ff00ff" });
+});
+
+it.each(["", "  ", null])("a Pareto's line has its name with labels.cumulative as %j", (cumulative) => {
+  const data = { categories: ["a", "b"], series: [{ name: "S", values: [2, 1] }] };
+  const cfg = { ...size, kind: "clustered", pareto: true, labels: { cumulative }, data } as unknown as ChartConfig;
+  expect(buildChart(cfg).desc).toContain("Cumulative %");
+});
+
+it.each(["", "  ", null, 5, true, false])("the word for the rest given as %j", (other) => {
+  const series = rowsOf(["A", 9, 9], ["B", 8, 8], ["C", 7, 7]);
+  const cfg = two(series, { otherBucket: { max: 2 }, labels: { other } });
+  const word = typeof other === "number" ? String(other) : "Other";
+  expect(buildChart(cfg).desc).toContain(`2 data series: A, ${word}`);
+});
+
+it("a plan of thousands of owners is grouped in one pass over its rows", () => {
+  // Each lane once went over every row again: 4096 owners took fourteen seconds, at every load and every Update.
+  let reads = 0;
+  const n = 1000;
+  const categories = Array.from({ length: n }, (_, i) => `Task ${i} | Owner ${i}`);
+  const values = categories.map((_, i) => i);
+  const split = String.prototype.split;
+  String.prototype.split = function (this: string, ...args: [string]) {
+    if (/^Task \d+ \| Owner/.test(this)) reads++;
+    return Reflect.apply(split, this, args) as string[];
+  } as typeof split;
+  try {
+    const series = [
+      { name: "Start", values },
+      { name: "End", values: values.map((v) => v + 1) },
+    ];
+    buildChart({ ...size, kind: "gantt", gantt: { lanes: "owner" }, data: { categories, series } });
+  } finally {
+    String.prototype.split = split;
+  }
+  expect(reads).toBeGreaterThan(0);
+  expect(reads).toBeLessThan(20 * n);
+});

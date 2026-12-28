@@ -14,10 +14,11 @@ import { pictureForUndrawableMarks } from "./chart-picture";
 import { $ } from "./dom";
 import { insertLeftSentences, looseSaid } from "./failed-draw";
 import { pluralKey, t, tn } from "./i18n";
-import { checkScene, flowNamesCut, flowScene, flowStepsLeftOut, harveyScene, kpiScene } from "./elements-ui";
+import { checkScene, flowNamesCut, flowScene, flowStepsLeftOut, flowTyped, harveyScene, kpiScene } from "./elements-ui";
 import { mergedStyle, tableCells } from "./pane-state";
 import { maxOf } from "../core/agg";
 import { MAX_PART_IDS } from "../render/chart-tags";
+import { isDrawable } from "../render/scene-limit";
 import { startOnSlide } from "../core/placement";
 import { placeOnCurrentSlide } from "./slide-placement";
 import { appendToNote, note } from "./status";
@@ -47,10 +48,10 @@ function drawsNothingToRead(scene: Scene): boolean {
 }
 
 /** The table's cells whose words are not printed whole: a column too narrow for its text cuts it, down to nothing. */
-function tableCellsCut(scene: Scene): number {
+function tableCellsCut(scene: Scene, cells: string[][]): number {
   const printed = new Map(scene.nodes.flatMap((n) => (n.kind === "text" ? [[n.name, n.text] as const] : [])));
   let cut = 0;
-  tableCells().forEach((row, r) =>
+  cells.forEach((row, r) =>
     row.forEach((raw, c) => {
       if (printed.get(`cell-text-${r}-${c}`)?.trim() !== parseCell(raw).text.trim()) cut++;
     }),
@@ -102,43 +103,64 @@ function shortSentences(short: {
 /** The empty-box sentence names the steps box; the placement note names what was placed, the process flow. */
 const FLOW_BOX = "process flow steps box";
 
+/** An element as its boxes stood when its button was pressed: the insert can wait for its turn while they are edited. */
+interface PressedElement {
+  /** The two that can be larger than a slide are built to its room. */
+  scene(room: { width: number; height: number }): Scene;
+  steps?: string[];
+  cells?: string[][];
+}
+
+const asBuilt = (scene: Scene): PressedElement => ({ scene: () => scene });
+
+function pressedFlow(): PressedElement {
+  const typed = flowTyped();
+  return { scene: (room) => flowScene(room, typed), steps: typed.steps };
+}
+
+function pressedTable(): PressedElement {
+  const cells = tableCells();
+  const look = { totalRow: ($("table-total") as HTMLInputElement).checked, chartStyle: mergedStyle() };
+  return {
+    scene: (room) => buildTableScene(cells, Math.min(480, room.width), { ...look, maxHeight: room.height }),
+    cells,
+  };
+}
+
+const TABLE_TOO_LARGE =
+  "Nothing inserted — the table needs more shapes than a slide can hold. Use fewer rows or columns.";
+
 /** The Elements tab's insert buttons, each placed like a chart. */
 export function wireElementInserts(guard: Guard): void {
-  for (const [id, scene, what] of [
-    ["harvey-insert", harveyScene, "Harvey ball"],
-    ["check-insert", checkScene, "checkbox"],
-    ["flow-insert", flowScene, FLOW_BOX],
-    ["kpi-insert", kpiScene, "KPI tile"],
-    [
-      "table-insert",
-      (room: { width: number; height: number }) =>
-        buildTableScene(tableCells(), Math.min(480, room.width), {
-          totalRow: ($("table-total") as HTMLInputElement).checked,
-          maxHeight: room.height,
-          chartStyle: mergedStyle(),
-        }),
-      "table",
-    ],
+  for (const [id, atPress, what] of [
+    ["harvey-insert", () => asBuilt(harveyScene()), "Harvey ball"],
+    ["check-insert", () => asBuilt(checkScene()), "checkbox"],
+    ["flow-insert", pressedFlow, FLOW_BOX],
+    ["kpi-insert", () => asBuilt(kpiScene()), "KPI tile"],
+    ["table-insert", pressedTable, "table"],
   ] as const) {
     const btn = $(id) as HTMLButtonElement;
     btn.disabled = false;
     btn.addEventListener(
       "click",
-      guard(async () => {
-        const table = id === "table-insert";
+      guard(async ({ scene, steps, cells }: PressedElement) => {
         // Every cell is a shape: refused before the build, which can take very long. The grid mounts only a window of the sheet, which
         // can hold more cells (`MAX_SHEET_CELLS`).
-        if (table && tableCells().length * maxOf(tableCells().map((r) => r.length)) > MAX_PART_IDS) {
-          note("Nothing inserted — the table has more cells than a slide can hold. Use fewer rows or columns.", "err");
+        if (cells && cells.length * maxOf(cells.map((r) => r.length)) > MAX_PART_IDS) {
+          note(TABLE_TOO_LARGE, "err");
           return;
         }
         // The two that can be larger than a slide are built to it: a portrait slide is narrower than their 480 points.
-        const slide = table || id === "flow-insert" ? await slideSize() : { width: Infinity, height: Infinity };
+        const slide = cells || steps ? await slideSize() : { width: Infinity, height: Infinity };
         const built = scene({ width: slide.width - 2 * SLIDE_MARGIN, height: slide.height - 2 * SLIDE_MARGIN });
-        // Counted before the insert: the box can be edited while it runs.
-        const flowLeftOut = id === "flow-insert" ? flowStepsLeftOut() : 0;
-        const namesCut = id === "flow-insert" ? flowNamesCut(built) : 0;
-        const cellsCut = table ? tableCellsCut(built) : 0;
+        // An arrow or a small chart in a cell is more shapes still.
+        if (cells && !isDrawable(built)) {
+          note(TABLE_TOO_LARGE, "err");
+          return;
+        }
+        const flowLeftOut = steps ? flowStepsLeftOut(steps) : 0;
+        const namesCut = steps ? flowNamesCut(built, steps) : 0;
+        const cellsCut = cells ? tableCellsCut(built, cells) : 0;
         // A SCENE WITH NO NODES DRAWS NOTHING, and neither does one whose every text is blank (a KPI tile with no label, value or
         // delta): `guard` would close the press with a green "Done." (see `wireAgendaInsert`).
         if (drawsNothingToRead(built)) {
@@ -195,7 +217,7 @@ export function wireElementInserts(guard: Guard): void {
           if (said.length) appendToNote(over, status);
           else note(over, "ok");
         }
-      }),
+      }, atPress),
     );
   }
 }
@@ -206,42 +228,45 @@ export function wireAgendaInsert(guard: Guard): void {
   agendaBtn.disabled = false;
   agendaBtn.addEventListener(
     "click",
-    guard(async () => {
-      const chapters = agendaChapters();
-      // An "err" note, not a bare `return`: `guard` closes a press that posted no end state with a green "Done.", over an insert that
-      // never happened. Not a disabled button either, which says only that it is unavailable, never which box is empty. Blank lines
-      // are filtered away by `agendaChapters`, so a box holding only those is empty too.
-      if (!chapters.length) {
-        note("Nothing inserted — the agenda chapters box is empty. Put one chapter per line.", "err");
-        return;
-      }
-      const dropped = agendaDroppedCount();
-      const { width, height } = await slideSize();
-      const incomplete = await insertAgendaSlides(chapters.map((_, i) => agendaSlide(chapters, i, { width, height })));
-      // AFTER the insert, so its own phase notes do not overwrite it. Lines past the cap are not
-      // inserted, and a green "Done." over a shorter agenda than was typed would hide that.
-      if (dropped) {
-        note(
-          pluralKey(
-            dropped,
-            "Inserted the first {max} chapters — 1 more line was left out, as an agenda holds at most {max}.",
-            "Inserted the first {max} chapters — {n} more lines were left out, as an agenda holds at most {max}.",
-          ),
-          "err",
-          { max: AGENDA_MAX_CHAPTERS, n: dropped },
+    guard(
+      async ({ chapters, dropped, style }) => {
+        // An "err" note, not a bare `return`: `guard` closes a press that posted no end state with a green "Done.", over an insert that
+        // never happened. Not a disabled button either, which says only that it is unavailable, never which box is empty. Blank lines
+        // are filtered away by `agendaChapters`, so a box holding only those is empty too.
+        if (!chapters.length) {
+          note("Nothing inserted — the agenda chapters box is empty. Put one chapter per line.", "err");
+          return;
+        }
+        const { width, height } = await slideSize();
+        const incomplete = await insertAgendaSlides(
+          chapters.map((_, i) => agendaSlide(chapters, i, { width, height }, style)),
         );
-      }
-      // Slides the host kept only part of: ungrouped, nothing else would say so.
-      if (incomplete.length) {
-        const said = tn(
-          incomplete.length,
-          "The agenda slide for chapter {list} is missing some of its shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.",
-          "The agenda slides for chapters {list} are missing some of their shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.",
-          { list: incomplete.map((i) => i + 1).join(", ") },
-        );
-        if (dropped) appendToNote(said, "err");
-        else note(said, "err");
-      }
-    }),
+        // AFTER the insert, so its own phase notes do not overwrite it. Lines past the cap are not
+        // inserted, and a green "Done." over a shorter agenda than was typed would hide that.
+        if (dropped) {
+          note(
+            pluralKey(
+              dropped,
+              "Inserted the first {max} chapters — 1 more line was left out, as an agenda holds at most {max}.",
+              "Inserted the first {max} chapters — {n} more lines were left out, as an agenda holds at most {max}.",
+            ),
+            "err",
+            { max: AGENDA_MAX_CHAPTERS, n: dropped },
+          );
+        }
+        // Slides the host kept only part of: ungrouped, nothing else would say so.
+        if (incomplete.length) {
+          const said = tn(
+            incomplete.length,
+            "The agenda slide for chapter {list} is missing some of its shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.",
+            "The agenda slides for chapters {list} are missing some of their shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.",
+            { list: incomplete.map((i) => i + 1).join(", ") },
+          );
+          if (dropped) appendToNote(said, "err");
+          else note(said, "err");
+        }
+      },
+      () => ({ chapters: agendaChapters(), dropped: agendaDroppedCount(), style: mergedStyle() }),
+    ),
   );
 }

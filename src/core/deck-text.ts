@@ -1,5 +1,5 @@
 /** How long a piece of text read from a deck (a title, a kind) may be where a note or a trace repeats it. */
-export const DECK_TEXT_CHARS = 80;
+const DECK_TEXT_CHARS = 80;
 
 /**
  * A deck's text as one short line: cut to `max` characters with an ellipsis, never between the halves of a surrogate pair.

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { faults, installHost, makeSlide } from "./helpers/office-host";
+import { faults, installHost, makeSlide, stallSyncOn, trips } from "./helpers/office-host";
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
 afterEach(async () => {
@@ -92,6 +92,19 @@ describe("Save style to deck", () => {
     expect(answer).toEqual({ saved: false });
     faults.refuseCustomXmlWrites = false;
     expect(await R.readDeckStyle()).toEqual({ palette: ["#111111"] });
+  });
+
+  it("a write that never answered is not called refused", async () => {
+    installHost([makeSlide("s1")]);
+    const R = await import("../src/render/powerpoint");
+    R._setReadbackTimeoutForTest(15);
+    stallSyncOn.add(trips.syncs + 2);
+    try {
+      expect(await R.writeDeckStyleWithReason({ palette: ["#222222"] })).toEqual({ saved: false, unanswered: true });
+    } finally {
+      R._setReadbackTimeoutForTest(90_000);
+      stallSyncOn.clear();
+    }
   });
 
   it("says a host below API 1.7 is that, and a refused write is not", async () => {
@@ -194,10 +207,10 @@ describe("names of controls in notes are the names on the buttons", () => {
     expect(readFileSync("src/taskpane/export-io.ts", "utf8")).toContain(
       "Export current replaced what was in the JSON box.",
     );
-    expect(html).toContain("> Insert as picture</label");
+    expect(html).toMatch(/> Insert as\s+picture<\/label/);
     expect(html).toContain('id="slow-offer-picture" hidden>Insert as picture<');
-    expect(html).toMatch(
-      /title="Insert one picture[^"]*not editable in PowerPoint itself \(edit it here in the pane\)/,
+    expect(html.replace(/\s+/g, " ")).toMatch(
+      /id="render-image-hint" hidden> Insert one picture[^<]*not editable in PowerPoint itself \(edit it here in the pane\)/,
     );
   });
 });

@@ -5,6 +5,7 @@ import { writeBox } from "./number-box-values";
 import { sameChart, state } from "./pane-state";
 import { selectionFollows, selectionIs, selectedIs } from "./selection-banner";
 import { dropChartLoadedNote } from "./status";
+import { writeInFlight } from "./write-turn";
 
 /**
  * Which chart on the slide the pane is bound to (`state.editTarget`), and the small moves every write path makes on it: compare,
@@ -21,9 +22,25 @@ export function paneStillHolds(began: EditTarget | null): boolean {
   return began ? sameChart(state.editTarget, began) : state.editTarget === null;
 }
 
+/** The charts that presses waiting for their turn are about; each goes on with what the writes before it make of that chart. */
+const awaited = new Set<{ target: EditTarget | null }>();
+
+/** The chart the pane holds now, for a press that may wait. */
+export const followedFromPress = () => followPressed(state.editTarget);
+
+/** A chart a waiting press is about: `target` follows the writes ahead of it, and is null when one of them loses the chart. */
+export function followPressed(target: EditTarget | null): { target: EditTarget | null } {
+  // With no write in flight nothing waits, so what an earlier press left here is spent.
+  if (!writeInFlight()) awaited.clear();
+  const held = { target };
+  awaited.add(held);
+  return held;
+}
+
 /** A write handed back a new target for the chart `from`: the undo and redo entries that hold `from` follow it, whether or not the pane still shows that chart. `dropTarget` is its other half. */
 export function followTarget(from: EditTarget, to: EditTarget): void {
   retargetHeld(from, to);
+  for (const held of awaited) if (sameChart(held.target, from)) held.target = to;
   selectionFollows(from, to);
 }
 
@@ -41,6 +58,7 @@ export function dropTarget(began: EditTarget | null): void {
   // The chart is gone whatever the pane shows now: the undo entries that held it hold no target (see `followTarget`).
   if (began) {
     retargetHeld(began, null);
+    for (const held of awaited) if (sameChart(held.target, began)) held.target = null;
     if (selectedIs(began)) selectionIs(null);
   }
   releaseTarget(began);

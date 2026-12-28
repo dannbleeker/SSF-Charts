@@ -511,7 +511,7 @@ export function insertSeriesRow(cells: string[][], at: number): number {
  * Say which columns an edit made a scatter point or took out of the points, so a label nudge (numbered among the points) follows its
  * point. `was` is `pointColumns` before the edit; a sheet with no X or no Y row, before or after, has no numbering to follow.
  */
-export function reportPointFlips(
+function reportPointFlips(
   was: boolean[] | undefined,
   cells: string[][],
   onStructure: (change: SheetStructureChange) => void,

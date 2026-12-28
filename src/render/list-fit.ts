@@ -164,7 +164,7 @@ interface ListedAnchor {
 }
 
 /** The same evidence, with the positions in the list that supplied it (empty unless the list is off). Never throws. */
-export function listFitProof(
+function listFitProof(
   entry: ListedAnchor,
   parts: readonly PowerPoint.Shape[],
   listed: readonly (PowerPoint.Shape | undefined)[],

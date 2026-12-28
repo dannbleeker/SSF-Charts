@@ -6,7 +6,7 @@ import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
 import { inkOnCanvas } from "../color";
 import { clipToWidth } from "../elements";
-import { MIN_LABEL_FS, fitPlot, footnoteH, markInFrame, titleHeight, titleNode } from "./frame";
+import { MIN_LABEL_FS, differenceLead, fitPlot, footnoteH, markInFrame, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { firstSeriesHasData, ownValueLevels } from "./line-draw";
 import { checkNodeBudget } from "../node-budget";
@@ -25,15 +25,24 @@ export function valueRange(cfg: ChartConfig, all: number[]): { lo: number; hi: n
   return hi > lo ? { lo, hi } : { lo: ownLo, hi: ownHi };
 }
 
+/**
+ * The room between the period names and the plot for a growth arrow and its caption, which stand over the highest point: without
+ * it they are drawn across the names. At most a fifth of the chart, as `arrowShortfall` allows.
+ */
+export const arrowBandH = (cfg: ChartConfig, style: ChartStyle, decor: Decorations): number =>
+  decor.cagr ? Math.min(cfg.height / 5, style.fontSize * (decor.difference ? 4.6 : 3.4)) : 0;
+
 /** The two end-label gutters of a slope chart and the one size their labels are drawn at. */
 interface SlopeLabels {
   endLabel: (s: Series, c: number) => string;
   gutterL: number;
   gutterR: number;
+  /** What the right-hand labels stand clear of: a difference arrow that ends at the last period. */
+  lead: number;
   endFs: number;
 }
 
-function slopeLabels(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat): SlopeLabels {
+function slopeLabels(cfg: ChartConfig, style: ChartStyle, decor: Decorations, fmt: NumberFormat): SlopeLabels {
   const { data } = cfg;
   const fs = style.fontSize;
   const last = data.categories.length - 1;
@@ -60,7 +69,7 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat): Sl
     );
   let endFs = fs;
   while (endFs > MIN_LABEL_FS && !endFits(endFs)) endFs = Math.max(MIN_LABEL_FS, endFs - 0.5);
-  return { endLabel, gutterL, gutterR, endFs };
+  return { endLabel, gutterL, gutterR, lead: differenceLead(cfg, decor, style, gutterL + gutterR), endFs };
 }
 
 /** Where a slope chart's plot, period positions and value map are. */
@@ -216,7 +225,7 @@ function slopeSeriesNodes(
   const n = data.categories.length;
   const last = n - 1;
   const { plot, xs, toY } = g;
-  const { endLabel, gutterL, gutterR, endFs } = labels;
+  const { endLabel, gutterL, gutterR, lead, endFs } = labels;
   const leftYs = placeEndLabels(
     data.series.map((s) => (s.values[0] == null ? null : toY(s.values[0]!))),
     plot,
@@ -290,7 +299,7 @@ function slopeSeriesNodes(
     if (rightYs[si] != null) {
       nodes.push({
         kind: "text",
-        x: plot.x + plot.w + 6,
+        x: plot.x + plot.w + lead + 6,
         y: rightYs[si]! - fs * 0.75,
         w: gutterR - 6,
         h: fs * 1.5,
@@ -319,17 +328,18 @@ export function layoutSlope(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const fmt = resolveFormat(all, cfg.numberFormat);
   const { lo, hi } = valueRange(cfg, all);
   const span = hi - lo || 1;
-  const labels = slopeLabels(cfg, style, fmt);
+  const labels = slopeLabels(cfg, style, decor, fmt);
 
   const titleH = titleHeight(cfg, style);
   const headerH = fs * 1.5; // period labels above the rails
+  const arrowH = arrowBandH(cfg, style, decor);
   // Through `fitPlot`, like every other layout: subtracting the chrome directly would give a frame too short for it a
   // NEGATIVE height, which is an inverted axis (`toY` mapping larger values downward), not a small plot.
   const plot = fitPlot(cfg, {
     x: labels.gutterL,
-    y: titleH + headerH + 4,
-    w: cfg.width - labels.gutterL - labels.gutterR,
-    h: cfg.height - titleH - headerH - 4 - footnoteH(cfg, style, decor) - 6,
+    y: titleH + headerH + arrowH + 4,
+    w: cfg.width - labels.gutterL - labels.gutterR - labels.lead,
+    h: cfg.height - titleH - headerH - arrowH - 4 - footnoteH(cfg, style, decor) - 6,
   });
   const pad = plot.h * 0.08;
   const geom: SlopeGeom = {
@@ -346,6 +356,7 @@ export function layoutSlope(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   return {
     nodes,
     anchors: {
+      namesFoot: titleH + headerH,
       categoryX: geom.xs,
       categoryWidth: data.categories.map(() => fs * 2),
       columnTop,

@@ -16,7 +16,7 @@
 import { MAX_PART_IDS } from "./chart-tags";
 
 /** Twice what one slide can hold: more ids than that in the parts tags of one slide is not a deck anyone drew. */
-export const MAX_CLAIM_IDS_PER_SLIDE = MAX_PART_IDS * 2;
+const MAX_CLAIM_IDS_PER_SLIDE = MAX_PART_IDS * 2;
 
 /**
  * The most parts-tag text one slide's shapes are read for, in all, counted by `.length` (8 Mi characters: four times the largest

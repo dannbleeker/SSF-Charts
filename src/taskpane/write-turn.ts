@@ -8,8 +8,8 @@ import { t, tn } from "./i18n";
  */
 
 /**
- * Writes that rewrite a chart on the slide (Update, Insert, Same Scale, Explode), running now or waiting for their turn
- * (`inWriteTurn`). `guard()` disables only the buttons a CLICK comes from; the auto-update timer calls `doInsert` directly.
+ * The pane's actions on PowerPoint, running now or waiting for their turn (`inWriteTurn`). Two callers only: `guard()`, for
+ * every button, and the auto-update timer, which no button starts.
  */
 let writesPending = 0;
 
@@ -24,8 +24,8 @@ export const writeInFlight = (): boolean => writesPending > 0;
  * the chart, and one started a few microtasks after the other resolves the shape id the first has just replaced, gets nothing back,
  * and makes the pane say "That chart is no longer on the slide" about a chart that was written fine.
  *
- * A QUEUE, NOT A REFUSAL: a click on Update during an auto-update is an edit the user wants on the slide. The write that waited reads
- * the pane (config AND edit target) only when its turn comes, so it writes to the target the write before it returned.
+ * A QUEUE, NOT A REFUSAL: a click on Update during an auto-update is an edit the user wants on the slide. The write that waited
+ * goes to the chart it was pressed for, under the target the writes before it returned (`followedFromPress`).
  *
  * A counter rather than a flag, as with `hostWork`: a flag cleared by whichever write finishes first would declare the slide idle
  * while a second is still waiting.
@@ -69,8 +69,8 @@ function stopNoteOfAgenda(err: unknown): string | undefined {
   const lead = a.stuck
     ? tn(
         a.stuck,
-        "Stopped — an agenda slide it had added could not be removed and may still be in the deck.",
-        "Stopped — {n} agenda slides it had added could not be removed and may still be in the deck.",
+        "Stopped — an agenda slide it had added may still be in the deck.",
+        "Stopped — {n} agenda slides it had added may still be in the deck.",
         { n: a.stuck },
       )
     : removed

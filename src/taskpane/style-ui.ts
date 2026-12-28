@@ -237,7 +237,12 @@ export function wireStyleButtons(): void {
       return;
     }
     if (!saved.saved) {
-      note("Could not save the style into this deck. Try again.", "err");
+      note(
+        saved.unanswered
+          ? "PowerPoint did not confirm that the style was saved into this deck. Save it again to be sure."
+          : "Could not save the style into this deck. Try again.",
+        "err",
+      );
       await believeTheDeck();
       return;
     }

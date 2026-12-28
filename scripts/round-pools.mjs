@@ -1950,8 +1950,9 @@ export function poolOccupancyCost(logs) {
  * denominator, and a change made on either would be made blind.
  */
 export function poolTagRoutes(logs) {
-  const ok = {};
-  const failed = {};
+  // No prototype: a scenario may be called "constructor".
+  const ok = Object.create(null);
+  const failed = Object.create(null);
   let rounds = 0;
   for (const log of logs ?? []) {
     let any = false;

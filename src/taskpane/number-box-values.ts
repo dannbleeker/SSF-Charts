@@ -1,3 +1,4 @@
+import { finiteNumber } from "../core/authored-number";
 import { spellNumber, typedNumber } from "./cell-number";
 import { optionsHost } from "./dom";
 import { state } from "./pane-state";
@@ -12,8 +13,8 @@ import { state } from "./pane-state";
  * machine spelling (`boxValue`), and anything that is not a number is shown as it was typed.
  */
 export function boxText(stored: string): string {
-  const n = Number(stored);
-  return stored.trim() !== "" && Number.isFinite(n) ? spellNumber(n, state.locale) : stored;
+  const n = finiteNumber(stored);
+  return n !== undefined ? spellNumber(n, state.locale) : stored;
 }
 
 /**

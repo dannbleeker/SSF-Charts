@@ -132,8 +132,9 @@ describe("what the pane says", () => {
     selection(1);
     await bootPane();
     faults.unansweredTagLoads = 1;
-    const { doExplode } = await import("../src/taskpane/explode");
-    const note = await paneNote(() => doExplode());
+    const { doExplode, paneAtPress } = await import("../src/taskpane/explode");
+    const pressed = paneAtPress();
+    const note = await paneNote(() => doExplode(pressed));
     expect(note).toMatch(/PowerPoint did not answer for 1 selected shape\. Try again\./);
     expect(note).not.toMatch(/Select an inserted chart first/);
   });

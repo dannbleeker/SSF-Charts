@@ -100,7 +100,7 @@ interface SelectedCarriers {
 /**
  * The first two syncs of both selection reads: the selected slide's id, the deck's ids and the selected shapes, then
  * the config tag's KEY of every selected shape. Answers the slide's id, the shapes that carry a config, and how many
- * shapes the host would not answer for; the refusals that follow differ per caller and stay with it.
+ * shapes the host would not answer for; the refusals that follow differ per caller and stay with it, as the deadline does.
  */
 async function readSelectedCarriers(context: PowerPoint.RequestContext): Promise<SelectedCarriers> {
   const slides = context.presentation.getSelectedSlides();

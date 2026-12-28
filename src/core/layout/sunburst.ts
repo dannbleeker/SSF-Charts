@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { contrastInk, polar, textWidth, type SceneNode, type TextNode } from "../scene";
+import { contrastInk, ellipsizeName, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
 import { lerpColor } from "../color";
@@ -29,6 +29,8 @@ interface Ring {
 interface OutsideLabel {
   node: TextNode;
   text: string;
+  /** The value after the name: a label too long for its room loses letters of the name, never the number. */
+  numbers: string;
   color: string;
   rightHalf: boolean;
   /** The ring point this label hangs off — its anchor, needed to re-place it. */
@@ -43,6 +45,7 @@ interface LabelSpec {
   rr: number;
   midAngle: number;
   text: string;
+  numbers?: string;
   color: string;
   name: string;
   outside: boolean;
@@ -60,7 +63,12 @@ interface RingCtx {
   ring: Ring;
   nodes: SceneNode[];
   outside: OutsideLabel[];
+  /** The names of slices too thin for one beside them (`THIN_SLICE`), for `nameThinSlices`. */
+  thin: LabelSpec[];
 }
+
+/** Under this many degrees a slice's own arc is no room for a name: it gets one only where the others leave a place. */
+const THIN_SLICE = 12;
 
 const norm = (a: number) => ((a % 360) + 360) % 360;
 const groupOf = (label: string) => (label.includes("|") ? label.split("|")[0].trim() : "");
@@ -137,7 +145,7 @@ function ringRoom(ring: Ring, p: { x: number; y: number }, rr: number, band: num
 function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
   const { cfg, decor, ring } = ctx;
   const fs = ctx.style.fontSize;
-  const { rr, midAngle, text, color, name, outside, spanDeg, band = Infinity } = spec;
+  const { rr, midAngle, text, numbers = "", color, name, outside, spanDeg, band = Infinity } = spec;
   if (!decor.segmentLabels) return null;
   if (outside && !ring.outerLabelsFit) return null;
   const p = polar(ring.cx, ring.cy, rr, midAngle);
@@ -176,7 +184,7 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
     }
   }
   const lfScale = lf / (fs * LABEL_SCALE);
-  const shown = clipToWidth(text, lf, room);
+  const shown = numbers ? ellipsizeName(text, numbers, lf, false, room) : clipToWidth(text, lf, room);
   if (!outside && !shown) return null;
   const w = textWidth(shown, lf) + 4;
   const node: TextNode = {
@@ -193,7 +201,7 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
     valign: "middle",
     name,
   };
-  return { node, text, color, rightHalf, px: p.x, cy: p.y, room };
+  return { node, text, numbers, color, rightHalf, px: p.x, cy: p.y, room };
 }
 
 /**
@@ -202,6 +210,10 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
  * vertical gap it actually has.
  */
 function addLabel(ctx: RingCtx, spec: LabelSpec): void {
+  if (spec.outside && spec.spanDeg < THIN_SLICE) {
+    ctx.thin.push(spec);
+    return;
+  }
   const placed = placeLabel(ctx, spec);
   if (!placed) return;
   ctx.nodes.push(placed.node);
@@ -276,16 +288,15 @@ function groupedWedges(ctx: RingCtx, items: Item[], total: number, palette: stri
         strokeWidth: 1,
         name: `slice-${m.i}`,
       });
-      if (mspan >= 12)
-        addLabel(ctx, {
-          rr: r + fs * 0.7,
-          midAngle: a2 + mspan / 2,
-          text: labelOf(m.label),
-          color: style.text,
-          name: `label-${m.i}`,
-          outside: true,
-          spanDeg: mspan,
-        });
+      addLabel(ctx, {
+        rr: r + fs * 0.7,
+        midAngle: a2 + mspan / 2,
+        text: labelOf(m.label),
+        color: style.text,
+        name: `label-${m.i}`,
+        outside: true,
+        spanDeg: mspan,
+      });
       a2 += mspan;
     });
     angle += span;
@@ -319,16 +330,16 @@ function singleRingWedges(
       strokeWidth: 1,
       name: `slice-${m.i}`,
     });
-    if (span >= 12)
-      addLabel(ctx, {
-        rr: ring.r + fs * 0.7,
-        midAngle: angle + span / 2,
-        text: `${m.label} ${formatNumber(m.value, fmt)}`,
-        color: style.text,
-        name: `label-${m.i}`,
-        outside: true,
-        spanDeg: span,
-      });
+    addLabel(ctx, {
+      rr: ring.r + fs * 0.7,
+      midAngle: angle + span / 2,
+      text: m.label,
+      numbers: formatNumber(m.value, fmt),
+      color: style.text,
+      name: `label-${m.i}`,
+      outside: true,
+      spanDeg: span,
+    });
     angle += span;
   });
 }
@@ -367,7 +378,9 @@ function fitOutsideLabels(outside: OutsideLabel[], fs: number): Set<TextNode> {
         // Re-clip at the new size: a smaller font fits more characters into the same room.
         const scale = fit / (fs * LABEL_SCALE);
         l.node.fontSize = fit;
-        l.node.text = clipToWidth(l.text, fit, l.room);
+        l.node.text = l.numbers
+          ? ellipsizeName(l.text, l.numbers, fit, false, l.room)
+          : clipToWidth(l.text, fit, l.room);
         l.node.w = textWidth(l.node.text, fit) + 4;
         // Re-anchored from the ring point, not nudged from the old box: a
         // right-aligned label's x is `px - w`, so a narrower box moves it.
@@ -378,6 +391,24 @@ function fitOutsideLabels(outside: OutsideLabel[], fs: number): Set<TextNode> {
     }
   }
   return dropped;
+}
+
+/**
+ * The names of the thin slices, the largest first, each only where it stands clear of every name on its side of the ring:
+ * a slice's own arc cannot hold one, but beside a wide neighbour there is often room.
+ */
+function nameThinSlices(ctx: RingCtx, standing: OutsideLabel[]): void {
+  for (const spec of [...ctx.thin].sort((a, b) => b.spanDeg - a.spanDeg)) {
+    // Judged by the room around it, not by its arc.
+    const placed = placeLabel(ctx, { ...spec, spanDeg: 360 });
+    if (!placed) continue;
+    const meets = (o: OutsideLabel) =>
+      o.rightHalf === placed.rightHalf &&
+      Math.abs(o.cy - placed.cy) < ((o.node.fontSize + placed.node.fontSize) / 2) * INK_RATIO;
+    if (standing.some(meets)) continue;
+    standing.push(placed);
+    ctx.nodes.push(placed.node);
+  }
 }
 
 /**
@@ -404,11 +435,15 @@ export function layoutSunburst(cfg: ChartConfig, style: ChartStyle, decor: Decor
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
 
-  const ctx: RingCtx = { cfg, style, decor, ring, nodes, outside: [] };
+  const ctx: RingCtx = { cfg, style, decor, ring, nodes, outside: [], thin: [] };
   if (grouped) groupedWedges(ctx, items, total, palette);
   else singleRingWedges(ctx, items, total, (i) => data.series[0]?.colors?.[i] ?? paletteColor(palette, i), fmt);
 
   const dropped = fitOutsideLabels(ctx.outside, style.fontSize);
+  nameThinSlices(
+    ctx,
+    ctx.outside.filter((l) => !dropped.has(l.node)),
+  );
   const out = dropped.size ? nodes.filter((n) => !dropped.has(n as TextNode)) : nodes;
 
   const { cx, cy, r } = ring;

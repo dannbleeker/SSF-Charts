@@ -20,7 +20,6 @@ export function lineNumberFormat(cfg: ChartConfig): ChartConfig["numberFormat"] 
 }
 
 /**
-/**
  * The one shift that brings a sideways secondary strip onto the canvas, `ats` being where its labels are centred and
  * `half` half of each box (`boxW` wide). The boxes are `fs * 3.4` wide, wider than most numbers in them, so a box that
  * hangs off an end does not mean the ink does. The shift the boxes ask for stands wherever it keeps every label's INK

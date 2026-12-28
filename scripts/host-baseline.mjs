@@ -503,6 +503,8 @@ export const KNOWN_DIVERGENCES = {
  * `scripts/triage.mjs`, and `scenarioRuns` for the denominator.
  */
 export const FATAL_SCENARIO_RATE = {
+  // No prototype: a scenario named "constructor" has no rate here, not a function for one.
+  __proto__: null,
   /**
    * IT KILLED POWERPOINT ON NEARLY HALF ITS RUNS, FOR ONE DAY. Five deaths in
    * eleven when this was seeded on 2026-09-03 — written that day to isolate the

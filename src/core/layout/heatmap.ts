@@ -571,19 +571,7 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // Sign marks only say something when the data has both signs; on one-signed data every cell would carry the same mark.
   const wantSign = opts.symbols === "sign" && scale.min < 0 && scale.max > 0;
   if (drawn) {
-    return calendarLayout(
-      cfg,
-      style,
-      decor,
-      calDays as number[],
-      data.series[0].values,
-      drawn,
-      scale.colorOf,
-      scale.min,
-      scale.max,
-      scale.constant,
-      wantSign,
-    );
+    return calendarLayout(cfg, style, decor, calDays as number[], data.series[0].values, drawn, scale, wantSign);
   }
 
   // Hierarchical row clustering: rows reordered by average linkage, with a dendrogram in a left gutter.
@@ -826,12 +814,10 @@ function calendarLayout(
   days: number[],
   values: (number | null)[],
   drawn: ReadonlySet<number>,
-  colorOf: (v: number) => string,
-  min: number,
-  max: number,
-  constant: boolean,
+  scale: HeatScale,
   wantSign: boolean,
 ): LayoutResult {
+  const { colorOf, min, max, constant } = scale;
   const fs = style.fontSize;
   const weekdayOf = (d: number) => isoWeekday(d) - 1; // Mon=0 … Sun=6
   const minDay = minOf(days);
@@ -901,7 +887,8 @@ function calendarLayout(
   const steps = 12;
   // Chrome that has no room left under or beside the grid is not drawn, as the matrix's own legend is not.
   const legendFits = ly + fs <= foot && gridX + steps * 4 + 2 <= cfg.width;
-  if (legendFits && !constant) {
+  if (legendFits && constant) pushAll(nodes, constantLegendNodes(cfg, style, scale, gridX, ly, cfg.height - foot, gap));
+  else if (legendFits) {
     // The legend band is a constant reserve while `cell` grows as the range shortens, so the swatch is clamped to
     // the room left below the grid and to the width the strip plus its "More" label may use.
     const sw = Math.max(3, Math.min(cell * 0.8, foot - ly - 1, (cfg.width - gridX - fs * 3.4) / steps - 1));
@@ -943,7 +930,7 @@ function calendarLayout(
       name: "legend-more",
     });
     if (gap) pushAll(nodes, noDataKeyNodes(cfg, style, gridX, steps * (sw + 1) + 2 + fs * 2.2, ly));
-  } else if (legendFits && gap) pushAll(nodes, noDataKeyNodes(cfg, style, gridX - fs, 0, ly));
+  }
 
   return {
     nodes,

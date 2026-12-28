@@ -11,14 +11,13 @@ import {
   chartRefusal,
   countXmlNodes,
 } from "../skill/scripts/pptx-paint.mjs";
+import { MAX_PART_IDS } from "../src/render/chart-tags";
 
 /**
  * ONE CHART THAT IS TOO BIG IS REFUSED, WHEREVER IT SITS IN THE FILE.
  *
  * The deck's line exempted the first chart ("one big chart is the author's to size"), so one chart of 4,096 categories x
- * 256 series (a million shapes) went to the writer and never finished. Measured on the writer, one chart takes 29 s at
- * 32,777 shapes, 90 s at 65,553, 160 s at 69,649 and does not finish at 98,329 (see `MAX_CHART_SHAPES`), and the
- * 4,096 x 40 chart named in docs/WHAT-WE-KNOW.md (327,641 shapes) had not finished at 160 s either. A chart past the line is
+ * 256 series (a million shapes) went to the writer and never finished. The line is the most shapes the add-in itself draws. A chart past it is
  * stopped before it is built where the engine's estimate says so, and at the line where the build is stopped on the way.
  */
 
@@ -68,11 +67,9 @@ describe("the sentence for one chart that is too big", () => {
     expect(why).toContain("the other charts in the file are not the problem");
   });
 
-  it("is below the deck's line, since time is what a single chart runs out of first", () => {
+  it("is the most the add-in draws, and below the deck's line", () => {
     expect(MAX_CHART_SHAPES).toBeLessThan(MAX_DECK_SHAPES);
-    // The largest charts measured to finish (65,553 stacked, 65,529 area shapes) are under it, the next one measured (69,649) is not.
-    expect(MAX_CHART_SHAPES).toBeGreaterThan(65_553);
-    expect(MAX_CHART_SHAPES).toBeLessThan(69_649);
+    expect(MAX_CHART_SHAPES).toBe(MAX_PART_IDS);
   });
 });
 
@@ -97,15 +94,20 @@ describe("the writer refuses one chart past the line", () => {
     expect(Date.now() - t).toBeLessThan(30_000);
   }, 90_000);
 
-  it("a chart the estimate lets through is stopped at the line while it is being built (4,096 x 17 stacked, 69,649 shapes)", () => {
-    // 4,096 x 17 is under the estimate's refusal (it says about 51,000 where 69,649 are drawn), so it is the BUILD that
-    // stops it. Unstopped it is a 160 s write.
+  it("a chart the estimate lets through is stopped at the line while it is being built (4,096 x 33 stacked, 135,201 shapes)", () => {
+    // 4,096 x 33 is under the estimate's refusal, so it is the BUILD that stops it.
     const t = Date.now();
-    const r = render(write("c.json", grid("stacked", 4096, 17)), join(dir, "c.pptx"));
+    const r = render(write("c.json", grid("stacked", 4096, 33)), join(dir, "c.pptx"));
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("this one chart is too big");
     expect(Date.now() - t).toBeLessThan(30_000);
   }, 90_000);
+
+  it("a radar the add-in would refuse for the edges of its outlines is refused here too, by the same count", () => {
+    const r = render(write("r.json", grid("radar", 4096, 20)), join(dir, "r.pptx"));
+    expect(r.stderr).toContain("this one chart is too big");
+    expect(r.status).toBe(1);
+  }, 120_000);
 
   it("names the chart and leaves the others of the file drawn", async () => {
     const small = (k: number) => grid("clustered", 12, 3, { title: `Small ${k}` });

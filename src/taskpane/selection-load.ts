@@ -24,6 +24,11 @@ export function tagName(cfg: unknown): string {
   return typeof kind === "string" ? `kind "${clipDeckText(kind)}"` : t("an unreadable chart");
 }
 
+/** An action that works on one chart, pressed with several selected. */
+export function saySeveralSelected(n: number): void {
+  note("{n} charts are selected — select one chart and try again. Nothing was changed.", "err", { n });
+}
+
 /**
  * The one selected chart, for an action that works on one: null when the selection holds none, and `"several"` when it
  * holds more, with the note already written and nothing changed. Which of several charts is meant is not the pane's to guess.
@@ -33,7 +38,7 @@ export async function oneSelectedChart(): Promise<Awaited<ReturnType<typeof load
     return await loadChartFromSelection();
   } catch (err) {
     if (!(err instanceof SeveralChartsSelected)) throw err;
-    note("{n} charts are selected — select one chart and try again. Nothing was changed.", "err", { n: err.charts });
+    saySeveralSelected(err.charts);
     return "several";
   }
 }

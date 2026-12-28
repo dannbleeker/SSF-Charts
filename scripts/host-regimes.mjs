@@ -444,7 +444,7 @@ function main(argv) {
       console.log(`  WHAT THE SHAPE COLLECTION DID — the defect everything else hangs off\n`);
       for (const e of ct.events) {
         const mark = e.verdict === "answered" ? "ok      " : e.verdict === "refused" ? "REFUSED " : "never-put";
-        console.log(`    ${(e.atMs / 1000).toFixed(1).padStart(7)}s  ${mark} ${e.answer.padEnd(18)} ${e.id}`);
+        console.log(`    ${(e.atMs / 1000).toFixed(1).padStart(7)}s  ${mark} ${String(e.answer).padEnd(18)} ${e.id}`);
       }
       console.log(`\n    ${ct.answered} answered, ${ct.refused} refused across the round`);
       console.log(

@@ -24,7 +24,7 @@ import { keepVisible, leadingBlank } from "./cell-text";
 import { pushAll } from "../core/agg";
 
 /** How often the window is widened for the blank edge before it is taken as it is. */
-export const WIDEN_PASSES = 4;
+const WIDEN_PASSES = 4;
 /** How many rows or columns of one axis are looked at for hidden-ness before the search gives up. */
 const HIDDEN_SCAN_MAX = 262144;
 /** The first span asked about as a whole, and how many parts a mixed span is split into. */

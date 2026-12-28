@@ -56,7 +56,7 @@ describe("the Stop note of an agenda insert", () => {
   it("says how many may still be in the deck when a removal is not confirmed", async () => {
     const { slides, note } = await agendaStoppedOnSlide3(true);
     expect(slides.length - 1, "the host ignored every delete").toBeGreaterThan(0);
-    expect(note).toMatch(/agenda slides it had added could not be removed and may still be in the deck/);
+    expect(note).toMatch(/agenda slides it had added may still be in the deck/);
     expect(note).not.toMatch(/kept/);
   });
 });

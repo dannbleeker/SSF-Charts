@@ -366,7 +366,7 @@ export function tagFirstShape(slideXml: string, rid: string, descr?: string): st
  * live: a direct child of `<p:cSld>`, after `</p:spTree>` and before
  * `<p:extLst>` — the order `CT_CommonSlideData` requires.
  */
-export function tagSlide(slideXml: string, rid: string): string {
+function tagSlide(slideXml: string, rid: string): string {
   const treeClose = slideXml.indexOf("</p:spTree>");
   if (treeClose < 0) throw new Error("ooxml: slide has no <p:spTree>");
   const at = treeClose + "</p:spTree>".length;
@@ -573,7 +573,7 @@ function slideChildren(slideXml: string): string[] {
 }
 
 /** Top-level shapes on a slide, before it is grouped. */
-export function countSlideShapes(slideXml: string): number {
+function countSlideShapes(slideXml: string): number {
   return slideChildren(slideXml).length;
 }
 

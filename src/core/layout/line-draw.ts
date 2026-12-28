@@ -10,7 +10,7 @@ import { maxOf, minOf, pushAll } from "../agg";
 import { lerpColor } from "../color";
 import { seriesColor } from "../style";
 import { checkNodeBudget } from "../node-budget";
-import { markInFrame, type Frame } from "./frame";
+import { drawsLogAxis, markInFrame, type Frame } from "./frame";
 import { columnHasData } from "./totals";
 import { segmentOrder } from "./segment-order";
 
@@ -65,10 +65,11 @@ export const firstSeriesHasData = (data: ChartData): boolean[] =>
 
 /**
  * Levels for series that each stand on the baseline: a series' level is its own value. Indexed by the config's series
- * list, band rows included, because that is the list a decoration's series index was written against.
+ * list, band rows included, because that is the list a decoration's series index was written against. NaN where the series
+ * has no value: there is no mark to point at.
  */
 export const ownValueLevels = (data: ChartData): number[][] =>
-  data.categories.map((_, c) => data.series.map((s) => s.values[c] ?? 0));
+  data.categories.map((_, c) => data.series.map((s) => s.values[c] ?? NaN));
 
 /**
  * A Catmull-Rom spline through a series' points, as line segments. Nulls break the line: the points are split into
@@ -186,7 +187,7 @@ export function lineShape(cfg: ChartConfig): LineShape {
     stackedNeg,
     dataMax: area ? maxOf(stackedPos, 0) : maxOf(all, 0),
     dataMin: area ? minOf(stackedNeg, 0) : minOf(all, 0),
-    fmt: valueLabelFormat(all, cfg.numberFormat, !area && !cfg.horizontal && !!cfg.logScale),
+    fmt: valueLabelFormat(all, cfg.numberFormat, drawsLogAxis(cfg)),
   };
 }
 
@@ -334,7 +335,7 @@ export function areaBands(shape: LineShape): { bands: AreaBand[]; top: number[] 
         lower[c] = negBase[c] + v;
         negBase[c] += v;
       }
-      reach[c] = posBase[c] + negBase[c];
+      reach[c] = (v < 0 ? negBase : posBase)[c];
     }
   }
   return { bands, top: posBase };

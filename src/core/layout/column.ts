@@ -3,6 +3,7 @@ import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { authoredDecimals, formatNumber, niceTicks, segmentLabel, tickStepFloor, valueLabelFormat } from "../format";
 import { seriesColor } from "../style";
 import {
+  drawsLogAxis,
   baselineNode,
   placeBreakMarker,
   chromeNodes,
@@ -194,7 +195,7 @@ function columnShape(cfg: ChartConfig): ColumnShape {
     fmt: valueLabelFormat(
       [...data.series.flatMap((s) => s.values.filter((v): v is number => v != null)), ...signedTotals],
       cfg.numberFormat,
-      cfg.kind === "clustered" && !cfg.horizontal && !!cfg.logScale,
+      drawsLogAxis(cfg),
     ),
   };
 }
@@ -267,9 +268,9 @@ function percentScaleOf(shape: ColumnShape, numberFormat?: ChartConfig["numberFo
  */
 function columnScaleOf(cfg: ChartConfig, shape: ColumnShape): (f: Frame) => ValueScale {
   if (shape.pct) return percentScaleOf(shape, cfg.numberFormat);
-  const { stacked, H } = shape;
+  const { H } = shape;
   const allValues = cfg.data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
-  const logOn = !stacked && !H && !!cfg.logScale;
+  const logOn = drawsLogAxis(cfg);
   const { dataMin, dataMax } = columnDomain(cfg, shape, allValues);
   return (f) =>
     valueScale(
@@ -509,10 +510,10 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
    */
   const marksAPoint = barStyle === "dot" || barStyle === "lollipop";
   const r = raw != null && (v !== 0 || marksAPoint) ? placeSegment(d, band, si, position, sp, v) : null;
-  // Where THIS series' mark tops out, in value units: what a level-anchored decoration (difference arrow,
-  // callout) points at. Stacked, the cumulative level; clustered, each bar stands on the baseline, so the bar's
-  // own value (`ups`/`downs` only advance in the stacked branch).
-  band.levels[si] = stacked ? ups[sp] + downs[sp] : v;
+  // Where THIS series' mark ends, in value units: what a level-anchored decoration (difference arrow, callout)
+  // points at. Stacked, the far edge of its own segment, up from the baseline or down from it; clustered, each bar
+  // stands on the baseline, so the bar's own value (`ups`/`downs` only advance in the stacked branch).
+  band.levels[si] = stacked ? (v < 0 ? downs : ups)[sp] : v;
   // A range's two dots share one connector, on the category's centre; every other clustered mark stands in its own place.
   if (!stacked && barStyle !== "range")
     band.xs[si] = d.centers[c] - d.colThick / 2 + band.barW / 2 + position * band.barStep;

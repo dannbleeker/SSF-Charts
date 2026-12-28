@@ -13,6 +13,7 @@ import {
   labelBesidePoint,
   pointLabelText,
   bandFontSize,
+  drawsLogAxis,
   markInFrame,
   MIN_LABEL_FS,
   printedSeriesName,
@@ -116,9 +117,9 @@ function comboPointText(
  * lose every digit. A shared-axis combo keeps the one format its ticks are labelled in. An explicit `numberFormat.decimals`
  * wins either way.
  */
-function comboLineFormats(cfg: ChartConfig, { lines, independent, secondary, columnsKind }: ComboPlan): NumberFormat[] {
+function comboLineFormats(cfg: ChartConfig, { lines, independent, secondary }: ComboPlan): NumberFormat[] {
   // On the columns' own axis the lines' numbers follow its rule for a logarithmic one.
-  const logs = !!cfg.logScale && !cfg.horizontal && columnsKind === "clustered" && !secondary;
+  const logs = drawsLogAxis(cfg) && !secondary;
   const fmt = valueLabelFormat(
     lines.flatMap((s) => s.values.filter((v): v is number => v != null)),
     lineNumberFormat(cfg),

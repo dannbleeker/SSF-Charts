@@ -17,8 +17,8 @@ import { MAX_SHEET_COLS, MAX_SHEET_ROWS } from "./clipboard-grid";
 
 const BLOCKS =
   "p, div, li, ul, ol, dl, dt, dd, blockquote, pre, h1, h2, h3, h4, h5, h6, section, article, figure, table, tr, td, th";
-/** Marks where a block starts or ends in the cell's text; a private-use character no cell holds. */
-const EDGE = "\uE000";
+/** Marks where a block starts or ends in the cell's text: the null character, which an HTML parser never lets into a text. */
+const EDGE = "\0";
 
 /** The cell's own words: line breaks kept, a line break between blocks (as for a `<br>`), runs of other whitespace made one space, and no script or style text, which nobody saw. */
 function cellText(cell: Element): string {
