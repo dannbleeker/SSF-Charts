@@ -36,6 +36,35 @@ export function keepDisabled(btn: HTMLButtonElement): void {
   btn.dataset.keepDisabled = "1";
 }
 
+/** What an action threw, on the note in one sentence and in the log in full. */
+function sayFailure(err: unknown, action: string, ms: number): void {
+  // The user's own stop is not a failure: "Failed: Stopped." reads like the add-in broke.
+  if (isStopped(err)) {
+    trace("pane", "action stopped", { action, ms });
+    note(stopNote(err), "err");
+    markStopSaid();
+  } else {
+    // The stack, for a fault in our own code: a host refusal names itself through `errorText`, but our own
+    // `TypeError` says only what it tripped over. Recorded only for a native `Error` with a stack, the first few
+    // frames, capped to what a crash log carries (a RichApi.Error's stack is Office.js plumbing).
+    const stack =
+      err instanceof Error && typeof err.stack === "string"
+        ? err.stack.split("\n").slice(0, 6).join(" | ").slice(0, 600)
+        : null;
+    trace("pane", "action failed", {
+      action,
+      ms,
+      error: errorText(err),
+      ...(stack ? { stack } : {}),
+    });
+    // `errorText`, not err.message: a RichApi.Error's message is generic and the useful part is in code and
+    // debugInfo. A failure from PowerPoint not answering ends with what helps, once.
+    addStalledHelpOnce(err);
+    sayUntouched(err);
+    note("Failed: {error}", "err", { error: errorLine(err) });
+  }
+}
+
 const WAITS_FOR_ACTION = "Waiting for the action before this one to finish.";
 const WAITS_FOR_ANSWER = "Answer the question below first. This action starts after it.";
 
@@ -129,31 +158,7 @@ export function createGuard(insertBtn: HTMLButtonElement) {
             note("Done.", "ok");
           }
         } catch (err) {
-          // The user's own stop is not a failure: "Failed: Stopped." reads like the add-in broke.
-          if (isStopped(err)) {
-            trace("pane", "action stopped", { action, ms: Date.now() - startedAt });
-            note(stopNote(err), "err");
-            markStopSaid();
-          } else {
-            // The stack, for a fault in our own code: a host refusal names itself through `errorText`, but our own
-            // `TypeError` says only what it tripped over. Recorded only for a native `Error` with a stack, the first few
-            // frames, capped to what a crash log carries (a RichApi.Error's stack is Office.js plumbing).
-            const stack =
-              err instanceof Error && typeof err.stack === "string"
-                ? err.stack.split("\n").slice(0, 6).join(" | ").slice(0, 600)
-                : null;
-            trace("pane", "action failed", {
-              action,
-              ms: Date.now() - startedAt,
-              error: errorText(err),
-              ...(stack ? { stack } : {}),
-            });
-            // `errorText`, not err.message: a RichApi.Error's message is generic and the useful part is in code and
-            // debugInfo. A failure from PowerPoint not answering ends with what helps, once.
-            addStalledHelpOnce(err);
-            sayUntouched(err);
-            note("Failed: {error}", "err", { error: errorLine(err) });
-          }
+          sayFailure(err, action, Date.now() - startedAt);
         } finally {
           // A blank slide the add-in drew on and could not remove is said beside the action's own result or error.
           const stray = takeStrayScratchSlides();

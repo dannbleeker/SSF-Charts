@@ -46,7 +46,7 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
     const beside = near.filter(({ n, box }) => n !== t && box.x < ink.x + ink.w && box.x + box.w > ink.x);
     const own = beside.find(
       ({ n, box }) =>
-        n.kind === "rect" && !n.name?.startsWith("target-gap") && ink.y >= box.y && ink.y + ink.h <= box.y + box.h,
+        n.kind === "rect" && /^(?:seg|bar)-/.test(n.name ?? "") && ink.y >= box.y && ink.y + ink.h <= box.y + box.h,
     );
     const free = [lines[0] - BREAK_SKEW - ink.h - 0.5, lines[1] + BREAK_SKEW + 0.5, (lines[0] + lines[1] - ink.h) / 2]
       .sort((a, b) => Math.abs(a - ink.y) - Math.abs(b - ink.y))
