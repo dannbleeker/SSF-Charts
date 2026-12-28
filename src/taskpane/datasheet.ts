@@ -448,7 +448,7 @@ export function mountDatasheet(
   tracksPoints: () => boolean = () => true,
   /** Whether the chart is a waterfall, the one kind that takes `e`, `=` and `σ` in a cell as totals rather than text. */
   isWaterfall: () => boolean = () => false,
-): { setSheet(next: SheetModel): void } {
+): { setSheet(next: SheetModel, sameChart?: boolean): void } {
   let model = sheet;
   /**
    * Last focused cell, so row/column operations act at the cursor. Null when no mounted cell holds it (a new chart was
@@ -627,10 +627,13 @@ export function mountDatasheet(
 
   render();
   return {
-    setSheet(next: SheetModel) {
+    setSheet(next: SheetModel, sameChart = false) {
       model = next;
-      // A new chart: the old cell means nothing in it. A windowed one has no cursor until a cell is clicked.
-      cursor = sheetWindow(model.cells) ? null : { row: 1, col: 1 };
+      const last = { row: model.cells.length - 1, col: (model.cells[0]?.length ?? 1) - 1 };
+      // An undo is about the same chart: the cell stays the one clicked, or the last there is. In a new chart the old cell means
+      // nothing. A windowed one has no cursor until a cell is clicked.
+      if (sameChart && cursor) cursor = { row: Math.min(cursor.row, last.row), col: Math.min(cursor.col, last.col) };
+      else cursor = sheetWindow(model.cells) ? null : { row: 1, col: 1 };
       render();
       sayWindow(model.cells, onNote);
     },

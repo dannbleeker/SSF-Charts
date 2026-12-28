@@ -13,7 +13,7 @@ import {
 import { CHART_SCENE_TAG } from "../src/render/chart-tags";
 import { setTracing, traceLog } from "../src/core/trace";
 import { buildChart, valueExtent } from "../src/core/chart";
-import { sampleConfig } from "../src/core/samples";
+import { CHART_KINDS, sampleConfig } from "../src/core/samples";
 import { liveScaleOfScene, sceneFingerprint } from "../src/core/scene-diff";
 import type { Scene } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
@@ -312,6 +312,56 @@ describe("x4: a redraw after a resize comes out at the person's size", () => {
     expect([back?.origin?.left, back?.origin?.top]).toEqual([FRAME.left, FRAME.top]);
     expect(wrongShapes(slide, buildChart(next))).toEqual([]);
   });
+
+  /** Charts of every kind with a title and without one, as the pane draws them. */
+  const everyKind = CHART_KINDS.flatMap(({ kind }) =>
+    [true, false].map((titled) => [kind, titled ? "with a title" : "without one", titled] as const),
+  );
+  const plain = (kind: ChartConfig["kind"], titled: boolean): ChartConfig => {
+    const cfg = JSON.parse(JSON.stringify(sampleConfig(kind))) as ChartConfig;
+    if (!titled) delete cfg.title;
+    return cfg;
+  };
+  /** Another value in the first cell that has one, which no layout answers with the same scene. */
+  const changed = (cfg: ChartConfig): ChartConfig =>
+    edited(cfg, (c) => {
+      const values = c.data.series[0].values;
+      const at = values.findIndex((v) => typeof v === "number" && v !== 0);
+      values[at] = (values[at] as number) * 1.1;
+    });
+
+  it.each(everyKind)("an update of an untouched %s chart %s leaves its frame where it was", async (kind, _, titled) => {
+    let cfg = plain(kind, titled);
+    const { group } = await drawGrouped(cfg);
+    groupBoxFollowsMembers(group);
+    for (let i = 0; i < 2; i++) {
+      cfg = changed(cfg);
+      const target = (await listChartsInDeck()).charts[0].target;
+      const back = await updateChartInSlide(buildChart(cfg), target, { tagData: JSON.stringify(cfg) });
+      expect([back?.origin?.left, back?.origin?.top]).toEqual([FRAME.left, FRAME.top]);
+    }
+  });
+
+  it.each(["stacked", "combo", "line", "waterfall", "pie", "doughnut", "violin", "sunburst"] as const)(
+    "keeps the size and place of a %s chart that lost its title, whether the add-in drew it or the skill",
+    async (kind) => {
+      for (const bySkill of [false, true]) {
+        const cfg = plain(kind, true);
+        const { group } = await drawGrouped(cfg);
+        groupBoxFollowsMembers(group);
+        userResizes(group, 1.5, 1.2);
+        (group.grouped as FakeShape[]).find((m) => m.name === "title")!.deleted = true;
+        if (bySkill) group.tagStore.delete(CHART_SCENE_TAG);
+        const next = changed(cfg);
+        const target = (await listChartsInDeck()).charts[0].target;
+        const back = await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+        expect(back?.size).toEqual({ width: 720, height: 360 });
+        // The fake frames each piece of a slice before its turn, so its group of a pie begins inside the circle.
+        if (kind !== "pie") expect(back?.origin?.left).toBeCloseTo(FRAME.left, 0);
+        expect(back?.origin?.top).toBeCloseTo(FRAME.top, 0);
+      }
+    },
+  );
 
   it("does not take bars drawn on another axis by an earlier build for a resize", async () => {
     const cfg = clustered();

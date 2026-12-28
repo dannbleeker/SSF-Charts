@@ -657,6 +657,11 @@ export interface LayoutAnchors {
    * the middle of the cluster. Absent: every series stands on `categoryX` (single-stack stacked, line, area, anything sideways).
    */
   seriesX?: number[][];
+  /**
+   * Per category: a point inside its own mark, for the kinds whose marks stand on no axis (a treemap's tiles, a sunburst's slices)
+   * and whose `categoryX` is therefore a placeholder. A category without a mark has none. Absent: the mark stands at `categoryX`.
+   */
+  markAt?: ({ x: number; y: number } | undefined)[];
   /** Per category: the centre, across the category axis, of the mark `columnTop` is the top of (the tallest clustered bar, either way round). Absent: `categoryX`. */
   columnTopX?: number[];
   /**

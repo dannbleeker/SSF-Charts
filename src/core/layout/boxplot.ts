@@ -635,8 +635,9 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // The medians are the numbers printed. That of whole observations need not be whole, and under ten it keeps its fraction as any
   // number worked out from whole ones does, so it does not make the list one with a fraction in it.
   const medians = data.categories.map((_, c) => grouped.flatMap((boxes) => boxes[c]?.median ?? []));
-  const whole = all.every(isWhole);
-  const fmt = resolveFormat(whole ? all : [...all, ...medians.flat()], cfg.numberFormat);
+  // Read off the rows as typed: `all` holds means, which are worked out too.
+  const typed = data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
+  const fmt = resolveFormat(typed.every(isWhole) ? typed : [...all, ...medians.flat()], cfg.numberFormat);
   const plane = boxplotPlane(cfg, style, decor, groupNames, drawn);
   const { H, frame, qOf, scale } = plane;
 

@@ -75,17 +75,18 @@ it.each([
       },
     },
   ],
-] as const)("the growth arrow of a %s chart runs under the period names", (mode, cfg) => {
+] as const)("the growth arrow of a %s chart, or its words, stand under the period names", (mode, cfg) => {
   const last = cfg.data.categories.length - 1;
   const nodes = build({ ...cfg, decorations: { [mode]: true, cagr: { from: 0, to: last } } } as Partial<ChartConfig>);
   const arrow = nodes.find((n) => n.name === "cagr-line");
   const names = nodes.filter((n) => n.kind === "text" && (cfg.data.categories as readonly string[]).includes(n.text));
   expect(names.length).toBe(last + 1);
-  if (arrow?.kind !== "line") throw new Error("no arrow");
+  // Ranks have no growth rate, so nothing is drawn but the words.
+  expect(arrow?.kind).toBe(mode === "bump" ? undefined : "line");
   for (const n of names) {
     if (n.kind !== "text") continue;
     const foot = n.y + n.h / 2 + n.fontSize * 0.6;
-    expect(Math.min(arrow.y1, arrow.y2)).toBeGreaterThan(foot);
+    if (arrow?.kind === "line") expect(Math.min(arrow.y1, arrow.y2)).toBeGreaterThan(foot);
     expect(text(nodes, "cagr-label")!.y).toBeGreaterThanOrEqual(n.y + n.h / 2);
   }
 });

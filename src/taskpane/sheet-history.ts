@@ -38,7 +38,7 @@ import { transposeSideChannels } from "./transpose-meta";
  */
 
 /** The mounted grid; assigned once, by `wireDatasheet`, before anything else in the pane can reach it. */
-let sheetApi: { setSheet(next: SheetModel): void };
+let sheetApi: { setSheet(next: SheetModel, sameChart?: boolean): void };
 
 /** A row or column edit moved an index field; its `onChange` follows, and the panel has to be told. */
 let fieldsMoved = false;
@@ -97,7 +97,7 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
   state.sheet = { cells };
   state.seriesColors = seriesColors;
   state.seriesMeta = seriesMeta;
-  sheetApi.setSheet(state.sheet);
+  sheetApi.setSheet(state.sheet, true);
   // The swatches show the colours just put back, and the series.
   syncSeriesSwatches();
   // The panel's boxes (an arrow's from/to, the exploded-slice list, per-series pickers) were built for the old index fields and the

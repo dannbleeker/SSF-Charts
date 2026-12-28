@@ -17,6 +17,7 @@ import {
   drawsLogAxis,
   onLogAxis,
   fitPlot,
+  footnoteH,
   labelBesidePoint,
   markInFrame,
   titleFontSize,
@@ -225,23 +226,17 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
 
   if (area) {
     const { bands, top } = areaBands(shape);
+    const slabs = areaSlabNodes(
+      shape,
+      { ...along, stepped: decor.stepped },
+      (si) => seriesColor(style, si, data.series[si].color),
+      nodes.length,
+    );
     data.series.forEach((s, si) => {
-      checkNodeBudget(nodes.length, nodes);
       const band = bands[si];
       // The far edge of this series' own band, as the column layout publishes a segment's.
       band.reach.forEach((reach, c) => (seriesLevels[c][cfg.data.series.indexOf(s)] = reach));
-      // A series with no value at all draws no slabs.
-      if (s.values.some((v) => v != null))
-        pushAll(
-          nodes,
-          areaSlabNodes(
-            { ...along, n, stepped: decor.stepped },
-            band,
-            seriesColor(style, si, s.color),
-            si,
-            nodes.length,
-          ),
-        );
+      pushAll(nodes, slabs[si]);
       // A series with no data at all is not named (see `namesWithoutMark`).
       lastSegMid[si] =
         n > 0 && namesWithoutMark(s, seriesColor(style, si, s.color))
@@ -406,7 +401,7 @@ function sparkDots(
  * line, an optional leading label (the title / series name) and a trailing value, with dots on the min (red), max
  * (green) and last points.
  */
-function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): LayoutResult {
+function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
   const fs = style.fontSize;
   const n = data.categories.length;
@@ -425,7 +420,8 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
     x: labelW,
     y: padY,
     w: Math.max(10, cfg.width - labelW - endW - 4),
-    h: Math.max(4, cfg.height - padY * 2),
+    // The label and the last value reach a little out of the plot, and a footnote stands under them.
+    h: Math.max(4, cfg.height - padY - Math.max(padY, footnoteH(cfg, style, decor) + 4)),
   };
   const xs = data.categories.map((_, c) => plot.x + (n === 1 ? plot.w / 2 : (c / (n - 1)) * plot.w));
   // Clipped to the range, as `valueScale`'s `toY` is: a scale narrower than the data must not let it run off the end.
@@ -544,6 +540,8 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
   const arrowH = arrowBandH(cfg, style, decor);
   const ranks = data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
   const maxRank = maxOf(ranks, 1);
+  // The last row's names reach a little under it, and a footnote stands under them.
+  const footH = Math.max(fs * 1.6, footnoteH(cfg, style, decor) + fs * 0.7);
   // The top row is rank 1 unless the data holds something lower (a 0-based ranking, a negative). The range starts at
   // the lowest value there is, so every rank stays on the chart in its own row; clamping to 1 would put two ranks on
   // one row. Seeded with 1, so the documented ranking is unchanged.
@@ -553,7 +551,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
     x: nameW,
     y: titleH + headerH + arrowH,
     w: cfg.width - nameW * 2 - lead,
-    h: cfg.height - titleH - headerH - arrowH - fs * 1.6,
+    h: cfg.height - titleH - headerH - arrowH - footH,
   });
   const xs = data.categories.map((_, c) => plot.x + (n === 1 ? 0 : (c / (n - 1)) * plot.w));
   const toY = (rank: number) =>
@@ -723,21 +721,14 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
   pushAll(nodes, ribbonsOf(shape, style, decor, along, nodes.length));
 
   if (area) {
-    const { bands, top } = areaBands(shape);
-    data.series.forEach((s, si) => {
-      checkNodeBudget(nodes.length, nodes);
-      if (s.values.some((v) => v != null))
-        pushAll(
-          nodes,
-          areaSlabNodes(
-            { ...along, n, stepped: decor.stepped },
-            bands[si],
-            seriesColor(style, si, s.color),
-            si,
-            nodes.length,
-          ),
-        );
-    });
+    const { top } = areaBands(shape);
+    for (const slabs of areaSlabNodes(
+      shape,
+      { ...along, stepped: decor.stepped },
+      (si) => seriesColor(style, si, data.series[si].color),
+      nodes.length,
+    ))
+      pushAll(nodes, slabs);
     for (let c = 0; c < n; c++) columnTop[c] = toX(top[c]);
   } else {
     // The actuals/forecast divider: a HORIZONTAL rule, because the categories run down the side.

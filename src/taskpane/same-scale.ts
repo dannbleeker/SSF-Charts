@@ -24,7 +24,6 @@ import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
 import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
 import { adoptKeptSize, drawnSize, dropTarget, followTarget, holdTarget } from "./edit-target";
-import { rescaleHeld } from "./history";
 import { inPaneLanguage, t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-box-values";
 import { sameChart, state } from "./pane-state";
@@ -789,8 +788,8 @@ function followRescale(
   rescaled.forEach((c, k) => {
     const to = applied.perItem[k];
     if (to && !to.lost) {
-      followTarget(c.target, to, drawnSize(c.cfg));
-      rescaleHeld(to, c.was, c.cfg.scale);
+      const size = drawnSize(c.cfg);
+      followTarget(c.target, to, { ...size, scale: c.was }, { ...size, scale: c.cfg.scale });
     } else if (to && !sameChart(c.target, state.editTarget)) dropTarget(c.target);
   });
   const i = rescaled.findIndex((c) => sameChart(c.target, state.editTarget));
