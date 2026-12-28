@@ -24,7 +24,7 @@ const MIN_AGREEING = 2;
 const AGREES = 0.3;
 
 /** The frame most of the shapes stand in, the one on record if any two do; undefined when no two agree. */
-export function standingFrame(scene: Scene, shapes: readonly PowerPoint.Shape[], recorded: Frame): Frame | undefined {
+function standingFrame(scene: Scene, shapes: readonly PowerPoint.Shape[], recorded: Frame): Frame | undefined {
   if (shapes.length !== scene.nodes.length) return undefined;
   const says: Frame[] = [];
   scene.nodes.forEach((n, k) => {
