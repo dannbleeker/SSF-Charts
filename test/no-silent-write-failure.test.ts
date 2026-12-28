@@ -80,7 +80,7 @@ describe("the pane never discards a failure", () => {
     // to silence. Auto-update has no clicked control to attribute a failure to,
     // which is why it names itself rather than borrowing "Failed: {error}".
     expect(code, "the auto-update timer no longer reports its failures").toMatch(
-      /inWriteTurn\(async \(\) => \{[\s\S]{0,200}?runInsert\(false, pressed\);\s*\} catch \(err\) \{[\s\S]{0,300}?Auto-update failed/,
+      /inWriteTurn\(async \(\) => \{[\s\S]{0,200}?runInsert\(false, pressed\);\s*\} catch \(err\) \{[\s\S]{0,500}?Auto-update failed[\s\S]{0,40}?note\(said, "err"/,
     );
   });
 

@@ -29,7 +29,8 @@ afterEach(() => {
 });
 
 const LOOSE = /loose chart shapes are\./;
-const GONE = /^That chart is no longer on the slide\. If you undid the last update/;
+// The pane here holds no chart, so the note says which one it is about.
+const GONE = /^About the chart you edited before: That chart is no longer on the slide\. If you undid the last update/;
 
 async function loose(title: string, R: typeof import("../src/render/powerpoint"), left: number) {
   const cfg = { ...JSON.parse(JSON.stringify(sampleConfig("clustered"))), title };

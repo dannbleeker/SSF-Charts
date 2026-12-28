@@ -857,25 +857,18 @@ describe("a legacy tag whose stored config cannot give a scene", () => {
 
 describe("a legacy chart whose by-id resolve is refused", () => {
   /**
-   * A RECORDED RESIDUAL, NOT A FIX. A refused resolve re-acquires the chart's shape
-   * with `reReadRefusedShapes`, which loads only `id,left,top`, and keeps the tag
-   * proxies queued in the refused sync, which the host never answered. There is no
-   * config to read and no type to test, so `withTrueAnchor` has nothing to mend
-   * from and the chart moves by its ink offset on its first edit, as it did before
-   * the mend. Not changed, because the recovery re-read is the most sensitive path
-   * in `powerpoint.ts` and a legacy deck's shapes are old ones.
-   *
-   * This pins what the path does today, so that a change in it fails here and is
-   * written down in `withTrueAnchor` and the BACKLOG instead of passing for a fix.
+   * The second read of a refused chart asks everything the first one asks, so the
+   * chart is mended here too. Until 2026-12-28 it asked for `id,left,top` alone,
+   * and the chart moved by its ink offset on its first edit.
    */
   const refusals: [string, () => void][] = [
     ["a by-id lookup the host refuses", () => (faults.refuseShapeById = true)],
     ["a group read the host refuses once", () => (faults.refuseGroupReadTimes = 1)],
   ];
 
-  it.each(refusals)("is not mended under %s, and moves by its ink offset", async (_label, refuse) => {
+  it.each(refusals)("is mended under %s, and stays where it is", async (_label, refuse) => {
     const cfg = untitled();
-    const { slide, ink } = await drawLegacy(cfg);
+    const { slide } = await drawLegacy(cfg);
     const target = await targetOf();
     setTracing(true);
     refuse();
@@ -891,12 +884,8 @@ describe("a legacy chart whose by-id resolve is refused", () => {
       "the shapes were not re-acquired",
     ).toBe(true);
     expect(routeTaken()).toBe("redraw");
-    expect(mended(), "the refused path is mended now: say so in withTrueAnchor and the BACKLOG").toHaveLength(0);
-    expect(
-      wrongShapes(slide, buildChart(next)),
-      "the chart landed on its frame, so the residual is closed: flip this test and the docs",
-    ).not.toEqual([]);
-    expect(wrongShapes(slide, buildChart(next), { left: FRAME.left + ink.x, top: FRAME.top + ink.y })).toEqual([]);
+    expect(mended()).toHaveLength(1);
+    expect(wrongShapes(slide, buildChart(next))).toEqual([]);
   });
 });
 

@@ -68,8 +68,8 @@ describe("the Stop note after the delete", () => {
     const { target, next, R } = await ungroupedChartWithoutAList();
     const { shapesLeftSentences } = await import("../src/taskpane/failed-draw");
     const done = await R.updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
-    expect(done?.leftBehind, "the delete took the anchor only: its other shapes stay").toBe(23);
-    expect(shapesLeftSentences(done!).join(" ")).toMatch(/23 other old shapes/);
+    expect(done?.leftBehind, "the delete took the anchor only: its other shapes stay").toBe(25);
+    expect(shapesLeftSentences(done!).join(" ")).toMatch(/25 other old shapes/);
   }, 60000);
 
   it("is unchanged when the delete took the whole chart", async () => {

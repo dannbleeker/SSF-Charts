@@ -92,10 +92,6 @@ const ANCHOR_HAIR = 0.01;
  * nothing in this file reads a shape's type beyond "is it a group", and a rule built on a guess about the host would walk a
  * picture that is right today.
  *
- * Not reached when the resolve sync was refused: `reReadRefusedShapes` re-acquires the entry with its original tag proxies and
- * no config to read, so the tag comes back as it came and the chart moves by its ink offset on its first edit, as before the
- * mend. `test/fix-v4-legacy-origin-anchor.test.ts` pins this.
- *
  * Not written back: the tag stays as it was until an edit (`cornerAfterEdit`) or a redraw (`groupAndTagAll`) records a new corner.
  */
 export function withTrueAnchor<I extends { target: EditTarget }>(

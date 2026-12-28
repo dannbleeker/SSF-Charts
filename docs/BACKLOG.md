@@ -134,8 +134,7 @@ Each shape carries the engine's name since round 129, so what is left is to stam
   can be taken for a part. `strangersIn` (`list-fit.ts`) refuses a list none of whose rects and texts have the size the chart gives them near its place, if
   the chart carries the fingerprint of its scene. What is left: a chart without one, and a list that names shapes of both charts.
 - A copy pasted to the same place on another slide is not told apart.
-- `withTrueAnchor` does not mend a chart whose by-id read was refused, or a deck chart of one shape. Both move by their ink offset on the
-  first edit. Tests pin both, so a change shows.
+- `withTrueAnchor` does not mend a deck chart of one shape. It moves by its ink offset on the first edit. A test pins it, so a change shows.
 
 **37. A half-written recolour or retitle.** If the edit is reverted in the pane before the next Update, nothing tells the pane which shapes
 kept the half-written colour or text. Also, a Stop during a stalled in-place write waits for its timeout.

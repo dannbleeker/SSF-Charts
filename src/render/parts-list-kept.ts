@@ -225,10 +225,8 @@ export function unlistedLoose(target: EditTarget): number {
  * Whether the chart is one shape is asked of the shape, not the config: the web host's density guard inserts a picture and leaves
  * `render` unset, and a `render: "image"` chart whose rasterising failed is native shapes. The anchor's `fill.type` says; when it
  * was not answered, a chart that would have other shapes is `"unknown"`. A config tag the host never answered (an anchor recovered
- * from the slide's collection, which lists no tags) is `"unknown"` too: only a config the host answered as absent is "nothing to say".
- *
- * A recovered anchor's config and fill are not re-read: `reReadRefusedShapes` hands back the collection's shape with the original
- * tag proxies on purpose (see `withTrueAnchor`), and a second sync there would change the most sensitive path in the update.
+ * from the slide's collection whose tags it would not give either) is `"unknown"` too: only a config the host answered as absent is
+ * "nothing to say".
  */
 export function unlistedOldShapes(chart: {
   target: EditTarget;
