@@ -3,6 +3,7 @@ import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { authoredDecimals, formatNumber, niceTicks, segmentLabel, tickStepFloor, valueLabelFormat } from "../format";
 import { seriesColor } from "../style";
 import {
+  drawsLogAxis,
   baselineNode,
   placeBreakMarker,
   chromeNodes,
@@ -194,7 +195,7 @@ function columnShape(cfg: ChartConfig): ColumnShape {
     fmt: valueLabelFormat(
       [...data.series.flatMap((s) => s.values.filter((v): v is number => v != null)), ...signedTotals],
       cfg.numberFormat,
-      cfg.kind === "clustered" && !cfg.horizontal && !!cfg.logScale,
+      drawsLogAxis(cfg),
     ),
   };
 }
@@ -267,9 +268,9 @@ function percentScaleOf(shape: ColumnShape, numberFormat?: ChartConfig["numberFo
  */
 function columnScaleOf(cfg: ChartConfig, shape: ColumnShape): (f: Frame) => ValueScale {
   if (shape.pct) return percentScaleOf(shape, cfg.numberFormat);
-  const { stacked, H } = shape;
+  const { H } = shape;
   const allValues = cfg.data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
-  const logOn = !stacked && !H && !!cfg.logScale;
+  const logOn = drawsLogAxis(cfg);
   const { dataMin, dataMax } = columnDomain(cfg, shape, allValues);
   return (f) =>
     valueScale(

@@ -40,16 +40,18 @@ function flowSteps(): string[] {
 export interface FlowTyped {
   steps: string[];
   highlight: number;
+  background?: string;
 }
 export function flowTyped(): FlowTyped {
-  return { steps: flowSteps(), highlight: Math.trunc(Number(($("flow-highlight") as HTMLInputElement).value)) };
+  const highlight = Math.trunc(Number(($("flow-highlight") as HTMLInputElement).value));
+  return { steps: flowSteps(), highlight, background: mergedStyle()?.background };
 }
 
-export function flowScene(room = { width: 480 }, { steps, highlight: typed } = flowTyped()): Scene {
+export function flowScene(room = { width: 480 }, { steps, highlight: typed, background } = flowTyped()): Scene {
   // Past the last drawn step means the last one; 0, empty or text is none. The box keeps what was typed.
   const drawn = Math.min(steps.length, PROCESS_FLOW_MAX_STEPS);
   const hl = typed >= 1 ? Math.min(typed, drawn) - 1 : -1;
-  return buildProcessFlow(steps, hl, Math.min(480, room.width), 40, mergedStyle()?.background);
+  return buildProcessFlow(steps, hl, Math.min(480, room.width), 40, background);
 }
 
 /**

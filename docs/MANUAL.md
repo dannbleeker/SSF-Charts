@@ -214,9 +214,11 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    it** and **Explode** read the chart off the slide and push nothing back until
    you change something. Writes to the slide take turns: a push, an **Update
    chart** click, **Same scale** and **Explode** never run on the same chart at
-   once — the later one waits for the earlier to finish. A write always goes to
+   once — the later one waits for the earlier to finish, and the note says so (*Waiting
+   for the action before this one to finish.*). A write always goes to
    the chart it started from, even if you open another chart in the pane while
-   it runs. **Explode** on the chart the pane is holding leaves the pane as it
+   it runs or waits. If the earlier one failed, its error is said again at the
+   end of the later one's note, after *The action before it:*. **Explode** on the chart the pane is holding leaves the pane as it
    is, so a change you type while it runs is still there afterwards; the slide
    shows the chart as it was read, so the note says the change has not been
    applied yet, and **Auto-update** or the next **Update chart** puts it on the
@@ -649,7 +651,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   the order can differ from one category to the next; the legend and series names
   stay in datasheet order.
 - **Log scale** (upright clustered columns, lines, and a combo over clustered columns): each step of the value axis is ten times
-  the one before. It has no zero, so a value of zero or less has no height on it, and a target or value line there is not drawn. A chart with
+  the one before. It has no zero, so a value of zero or less has no height on it: a line has a gap there, and a target or value line is not drawn. A chart with
   nothing over zero keeps an ordinary axis.
 - **Axis scale** min/max pinning and **Axis break** (compresses an
   out-of-scale range, clearly marked; a column's total and a bar's number stand clear of the break's
@@ -746,7 +748,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   own maximum so mixed-unit KPIs compare by shape. A spoke with a negative value
   starts at its lowest value, not at 0.
 - **Missing-data bridge** (`decorations.bridgeGaps`): connect a line (also a bump chart's)
-  straight across missing (null) points instead of breaking it.
+  straight across missing (null) points instead of breaking it; a smooth line breaks.
 - **Floating segments**: a stacked-column series with `color: "transparent"`
   reserves its space without drawing, floating the bars above it.
 - **Combo base modes** (`combo.columns`): put the lines over a waterfall

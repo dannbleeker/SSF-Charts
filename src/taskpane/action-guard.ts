@@ -1,7 +1,7 @@
 import type { InsertPhase } from "../render/powerpoint";
 import { trace } from "../core/trace";
 import { errorText, isStopped, isStopRequested, resetStop } from "../render/powerpoint";
-import { focusFirstUsable, focusIsLost } from "./focus";
+import { focusedOrLastFocused, focusFirstUsable, focusIsLost } from "./focus";
 import { hostWorkFinished, hostWorkStarted } from "./selection-watch";
 import { errorLine, t } from "./i18n";
 import {
@@ -91,6 +91,8 @@ export function createGuard(insertBtn: HTMLButtonElement) {
    * concurrently started action, which is the safe direction.
    */
   let actionsInFlight = 0;
+  /** What the last action in line ended on that said an earlier one's error again: its whole note, and the errors in it without the lead. */
+  let carried: { note?: string; errors: string } | undefined;
 
   const guard = <P = undefined>(fn: (pressed: P) => Promise<void>, atPress?: () => P, readsOnly = false) =>
     async function (this: unknown, ev?: Event) {
@@ -136,6 +138,7 @@ export function createGuard(insertBtn: HTMLButtonElement) {
             // The one before has given Insert back, and its result stands on the note.
             lockButtons();
             errorBefore = shownError();
+            if (carried && errorBefore === carried.note) errorBefore = carried.errors;
             note("Working…", "busy");
             setProgress("busy");
           }
@@ -163,7 +166,11 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           // A blank slide the add-in drew on and could not remove is said beside the action's own result or error.
           const stray = takeStrayScratchSlides();
           if (stray) appendToNote(strayScratchSentence(stray), "err");
-          if (errorBefore) appendToNote(t("The action before it: {said}", { said: errorBefore }), "err");
+          if (errorBefore) {
+            const errors = [errorBefore, shownError()].filter(Boolean).join(" ");
+            appendToNote(t("The action before it: {said}", { said: errorBefore }), "err");
+            carried = { note: shownError(), errors };
+          }
           actionsInFlight = Math.max(0, actionsInFlight - 1);
           /**
            * The last one out turns off the lights. Gating on `owns` is right only while actions finish in the order they
@@ -183,9 +190,11 @@ export function createGuard(insertBtn: HTMLButtonElement) {
             }
             b.disabled = false;
           }
-          // A keyboard user who has not moved focus since is on the page by now (the button went dead for the run): back to the button, now live.
-          if (focusIsLost() && (lock.some((b) => b === focusedAtStart) || document.activeElement?.id === "status-stop"))
-            focusFirstUsable([focusedAtStart, insertBtn]);
+          // A keyboard user whose focus fell to the page from a button this action locked is put back on it, now live. Focus that
+          // fell from another button since (an action waiting its turn) is that action's to give back.
+          const last = focusedOrLastFocused();
+          if (focusIsLost() && (lock.some((b) => b === last) || document.activeElement?.id === "status-stop"))
+            focusFirstUsable([last, focusedAtStart, insertBtn]);
           markActionOutcome();
         }
       };

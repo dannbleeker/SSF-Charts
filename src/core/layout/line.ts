@@ -14,6 +14,7 @@ import {
   computeFrameHorizontal,
   differenceLead,
   drawsLogAxis,
+  onLogAxis,
   fitPlot,
   labelBesidePoint,
   markInFrame,
@@ -52,11 +53,14 @@ export { splineSegments };
 /**
  * The levels `layoutLine` starts from, for the decorations that name a series (`difference.series`,
  * `callouts[].series`, `cagr.series`). Lines stand on the baseline, so a line's level is its own value; an area
- * stacks, so its level is the running sum, which the area loop fills in. NaN until then, and for a row that draws no
- * mark at all (a band row on an area chart).
+ * stacks, so its level is the running sum, which the area loop fills in. NaN until then, for a row that draws no
+ * mark at all (a band row on an area chart), and for a point a logarithmic axis has no place for.
  */
-const lineLevels = (cfg: ChartConfig, area: boolean): number[][] =>
-  area ? cfg.data.categories.map(() => cfg.data.series.map(() => NaN)) : ownValueLevels(cfg.data);
+const lineLevels = (cfg: ChartConfig, area: boolean): number[][] => {
+  if (area) return cfg.data.categories.map(() => cfg.data.series.map(() => NaN));
+  const own = ownValueLevels(cfg.data);
+  return drawsLogAxis(cfg) ? own.map((row) => row.map((v) => onLogAxis(v) ?? NaN)) : own;
+};
 
 /**
  * `columnValue` and `columnHasData` for a line or an area, upright and sideways. An area's value is the stack's sum,
@@ -180,12 +184,8 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
   }
   const scale = scaleOf(frame);
   const y0 = scale.toY(0);
-  /**
-   * A value a log axis has no place for, read as a gap. `valueScale`'s log `toY` clamps to the floor, which is right
-   * for a bar but a lie for a point: zero and negatives would sit on the bottom decade line as a genuine 10. A gap is
-   * what this layout already does with a null, and `bridgeGaps` still bridges it.
-   */
-  const plottable = (v: number | null | undefined): number | null => (v == null || (logOn && v <= 0) ? null : v);
+  // A value a log axis has no place for is a gap, as a null is, and `bridgeGaps` bridges it.
+  const plottable = (v: number | null | undefined): number | null => (logOn ? onLogAxis(v) : (v ?? null));
 
   const nodes: SceneNode[] = chromeNodes(cfg, style, decor, frame, slots.centers, scale);
   const lastSegMid: (number | null)[] = data.series.map(() => null);

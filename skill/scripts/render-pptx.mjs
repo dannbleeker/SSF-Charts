@@ -91,6 +91,7 @@ const {
   drawsNoMarks,
   estimateOfficeShapes,
   noMarksReason,
+  partsCut,
   tilemapGrid,
   tilemapUnmatched,
   CHART_KINDS,
@@ -115,6 +116,7 @@ for (const [name, fn] of Object.entries({
   drawsNoMarks,
   estimateOfficeShapes,
   noMarksReason,
+  partsCut,
   tilemapGrid,
   tilemapUnmatched,
   tooDeep,
@@ -411,6 +413,8 @@ function kindProblem(cfg) {
   // The add-in opens no chart nested deeper or longer, so none is written.
   if (tooDeep(cfg)) return "nested deeper than any chart is";
   if (tooLong(cfg)) return "longer than any chart is (over 32 million characters)";
+  if (cfg === null || typeof cfg !== "object" || Array.isArray(cfg))
+    return `${quoted(cfg, 40)} is not a chart — each entry is an object such as {"kind": "stacked", "data": {...}}`;
   const known = CHART_KINDS.map((k) => k.kind);
   const list = `known kinds: ${known.join(", ")}, agenda`;
   const kind = cfg?.kind;
@@ -572,6 +576,11 @@ function textProblem(cfg) {
     ? `${found.join(", ")} could not be read as text (an object or a list, such as {"text":"Revenue"}) and ${several || found.length > 1 ? "are" : "is"} drawn blank — write a string`
     : null;
 }
+/** The lists longer than a chart draws: a note naming each and how many of it are left out, or null. */
+function cutProblem(cfg) {
+  const cut = partsCut(cfg).map((p) => `the first ${p.drawn} of ${p.given} entries of "${p.part}"`);
+  return cut.length ? `only ${cut.join(", ")} ${cut.length > 1 ? "are" : "is"} drawn — a chart holds no more` : null;
+}
 /** A tile map's categories that name no tile are left out without a mark: a note naming the first few and how many, or null. */
 function tilemapProblem(cfg) {
   let names;
@@ -677,11 +686,8 @@ function sceneFor(cfg, index) {
   if (problem) throw new Error(problem);
   const values = valueProblem(cfg);
   if (values.fatal) throw new Error(values.fatal);
-  if (values.note) console.error(`chart ${index + 1}: note: ${values.note}`);
-  const text = textProblem(cfg);
-  if (text) console.error(`chart ${index + 1}: note: ${text}`);
-  const regions = tilemapProblem(cfg);
-  if (regions) console.error(`chart ${index + 1}: note: ${regions}`);
+  for (const said of [values.note, cutProblem(cfg), textProblem(cfg), tilemapProblem(cfg)])
+    if (said) console.error(`chart ${index + 1}: note: ${said}`);
   const scene = boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
   // A chart with no values (an all-zero pie, a funnel with no stages) draws no mark, only its title and frame: say so, as the pane
   // does ("Nothing was drawn"), rather than write a slide of chrome with no tag that reports success.

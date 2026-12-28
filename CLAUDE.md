@@ -66,7 +66,7 @@ neither `status.ts` nor `harness-ui.ts` may import `./app`.
 all of it back.** Since 2026-09-29 `app.ts` reaches the panel through
 `await lazy(() => import("./harness-ui"), …)`, behind the same `?harness=1` the
 opt-in gate reads. That took the pane chunk from 319,021 to 164,912 bytes and
-put ~13,400 lines — `harness-ui.ts`, `selftest.ts`, `host-probe.ts`,
+put ~14,000 lines — `harness-ui.ts`, `selftest.ts`, `host-probe.ts`,
 `experiments.ts`, `core/demo.ts`, `crashlog.ts` — into a chunk a user's pane
 never fetches. A single static edge from the product path to any of those six
 pulls the whole subgraph back, and nothing in `npm test` measures a bundle, so

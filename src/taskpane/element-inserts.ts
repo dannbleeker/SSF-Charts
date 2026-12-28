@@ -18,6 +18,7 @@ import { checkScene, flowNamesCut, flowScene, flowStepsLeftOut, flowTyped, harve
 import { mergedStyle, tableCells } from "./pane-state";
 import { maxOf } from "../core/agg";
 import { MAX_PART_IDS } from "../render/chart-tags";
+import { isDrawable } from "../render/scene-limit";
 import { startOnSlide } from "../core/placement";
 import { placeOnCurrentSlide } from "./slide-placement";
 import { appendToNote, note } from "./status";
@@ -126,6 +127,9 @@ function pressedTable(): PressedElement {
   };
 }
 
+const TABLE_TOO_LARGE =
+  "Nothing inserted — the table needs more shapes than a slide can hold. Use fewer rows or columns.";
+
 /** The Elements tab's insert buttons, each placed like a chart. */
 export function wireElementInserts(guard: Guard): void {
   for (const [id, atPress, what] of [
@@ -143,12 +147,17 @@ export function wireElementInserts(guard: Guard): void {
         // Every cell is a shape: refused before the build, which can take very long. The grid mounts only a window of the sheet, which
         // can hold more cells (`MAX_SHEET_CELLS`).
         if (cells && cells.length * maxOf(cells.map((r) => r.length)) > MAX_PART_IDS) {
-          note("Nothing inserted — the table has more cells than a slide can hold. Use fewer rows or columns.", "err");
+          note(TABLE_TOO_LARGE, "err");
           return;
         }
         // The two that can be larger than a slide are built to it: a portrait slide is narrower than their 480 points.
         const slide = cells || steps ? await slideSize() : { width: Infinity, height: Infinity };
         const built = scene({ width: slide.width - 2 * SLIDE_MARGIN, height: slide.height - 2 * SLIDE_MARGIN });
+        // An arrow or a small chart in a cell is more shapes still.
+        if (cells && !isDrawable(built)) {
+          note(TABLE_TOO_LARGE, "err");
+          return;
+        }
         const flowLeftOut = steps ? flowStepsLeftOut(steps) : 0;
         const namesCut = steps ? flowNamesCut(built, steps) : 0;
         const cellsCut = cells ? tableCellsCut(built, cells) : 0;
@@ -220,7 +229,7 @@ export function wireAgendaInsert(guard: Guard): void {
   agendaBtn.addEventListener(
     "click",
     guard(
-      async ({ chapters, dropped }) => {
+      async ({ chapters, dropped, style }) => {
         // An "err" note, not a bare `return`: `guard` closes a press that posted no end state with a green "Done.", over an insert that
         // never happened. Not a disabled button either, which says only that it is unavailable, never which box is empty. Blank lines
         // are filtered away by `agendaChapters`, so a box holding only those is empty too.
@@ -230,7 +239,7 @@ export function wireAgendaInsert(guard: Guard): void {
         }
         const { width, height } = await slideSize();
         const incomplete = await insertAgendaSlides(
-          chapters.map((_, i) => agendaSlide(chapters, i, { width, height })),
+          chapters.map((_, i) => agendaSlide(chapters, i, { width, height }, style)),
         );
         // AFTER the insert, so its own phase notes do not overwrite it. Lines past the cap are not
         // inserted, and a green "Done." over a shorter agenda than was typed would hide that.
@@ -257,7 +266,7 @@ export function wireAgendaInsert(guard: Guard): void {
           else note(said, "err");
         }
       },
-      () => ({ chapters: agendaChapters(), dropped: agendaDroppedCount() }),
+      () => ({ chapters: agendaChapters(), dropped: agendaDroppedCount(), style: mergedStyle() }),
     ),
   );
 }

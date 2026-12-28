@@ -10,7 +10,7 @@ import { maxOf, minOf, pushAll } from "../agg";
 import { lerpColor } from "../color";
 import { seriesColor } from "../style";
 import { checkNodeBudget } from "../node-budget";
-import { markInFrame, type Frame } from "./frame";
+import { drawsLogAxis, markInFrame, type Frame } from "./frame";
 import { columnHasData } from "./totals";
 import { segmentOrder } from "./segment-order";
 
@@ -187,7 +187,7 @@ export function lineShape(cfg: ChartConfig): LineShape {
     stackedNeg,
     dataMax: area ? maxOf(stackedPos, 0) : maxOf(all, 0),
     dataMin: area ? minOf(stackedNeg, 0) : minOf(all, 0),
-    fmt: valueLabelFormat(all, cfg.numberFormat, !area && !cfg.horizontal && !!cfg.logScale),
+    fmt: valueLabelFormat(all, cfg.numberFormat, drawsLogAxis(cfg)),
   };
 }
 

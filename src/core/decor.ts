@@ -31,14 +31,17 @@ function meanOfMeasured(a: LayoutAnchors): number | null {
  *  - the chart's: a mean is fractional where its columns are whole (a mean of -2.5 over columns labelled in whole numbers
  *    must not read "Ø -3").
  * An authored `decimals` collapses both onto itself and wins. A number the author `typed` keeps its own decimals too, up to
- * three: a target of 99.5 over whole columns must not say "100".
+ * three: a target of 99.5 over whole columns must not say "100", and one of 0.5 not "0.50".
  */
 function finerFormat(around: number[], value: number, fmt: ChartConfig["numberFormat"], typed = false): NumberFormat {
   const context = resolveFormat(around, fmt);
   const own = resolveFormat([value], fmt);
   const dec = (f: NumberFormat) => (typeof f.decimals === "number" ? f.decimals : 0);
-  const given = typed && typeof fmt?.decimals !== "number" ? String(+value.toFixed(3)).split(".")[1]?.length : 0;
-  return { ...context, decimals: Math.max(dec(context), dec(own), given ?? 0) };
+  if (!typed || typeof fmt?.decimals === "number") return { ...context, decimals: Math.max(dec(context), dec(own)) };
+  const short = +value.toFixed(3);
+  const given = String(short).split(".")[1]?.length ?? 0;
+  // One with more decimals than three needs those that show it: 0.0004 is not "0".
+  return { ...context, decimals: Math.max(dec(context), given, short === value ? 0 : dec(own)) };
 }
 
 /**

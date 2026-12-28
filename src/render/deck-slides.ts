@@ -670,7 +670,7 @@ export async function askWhatTheDeckStillHolds(
 }
 
 /**
- * Delete one slide by id, best-effort. True when it is gone (or already was).
+ * Delete one slide by id, best-effort. True when the deck confirms it is gone; false for all else, an id the deck does not list included.
  *
  * Only ever cleanup, so it is an `unwinding` call: after a Stop it waits out the view settle and is then sent, not abandoned.
  */

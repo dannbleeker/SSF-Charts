@@ -151,10 +151,10 @@ export const EN = {
   "Stopped — the agenda slide it had added was removed.": "Stopped — the agenda slide it had added was removed.",
   "Stopped — the {n} agenda slides it had added were removed.":
     "Stopped — the {n} agenda slides it had added were removed.",
-  "Stopped — an agenda slide it had added could not be removed and may still be in the deck.":
-    "Stopped — an agenda slide it had added could not be removed and may still be in the deck.",
-  "Stopped — {n} agenda slides it had added could not be removed and may still be in the deck.":
-    "Stopped — {n} agenda slides it had added could not be removed and may still be in the deck.",
+  "Stopped — an agenda slide it had added may still be in the deck.":
+    "Stopped — an agenda slide it had added may still be in the deck.",
+  "Stopped — {n} agenda slides it had added may still be in the deck.":
+    "Stopped — {n} agenda slides it had added may still be in the deck.",
   "An agenda slide it may have added could not be told apart from yours and was left in the deck.":
     "An agenda slide it may have added could not be told apart from yours and was left in the deck.",
   "Up to {n} agenda slides it may have added could not be told apart from yours and were left in the deck.":
@@ -596,8 +596,8 @@ export const EN = {
     "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.",
   "Nothing inserted — the {what} is empty, so there is nothing to draw.":
     "Nothing inserted — the {what} is empty, so there is nothing to draw.",
-  "Nothing inserted — the table has more cells than a slide can hold. Use fewer rows or columns.":
-    "Nothing inserted — the table has more cells than a slide can hold. Use fewer rows or columns.",
+  "Nothing inserted — the table needs more shapes than a slide can hold. Use fewer rows or columns.":
+    "Nothing inserted — the table needs more shapes than a slide can hold. Use fewer rows or columns.",
   "The table is taller than the slide, so its last rows are off it. Remove rows, or split the table over two slides.":
     "The table is taller than the slide, so its last rows are off it. Remove rows, or split the table over two slides.",
   "Nothing inserted — the table has too many columns to read side by side. Remove some, or transpose the sheet.":

@@ -195,6 +195,8 @@ async function updateChartResilient(
       // At the frame the chart had (its left and top), not centred: the chart keeps its place, size and mode.
       const at = frameOriginAt(target, { left: target.left, top: target.top });
       const built = await buildDeckBase64([{ scene, title: "Chart", configJson: opts.tagData, at }], await slideSize());
+      // Stop pressed while the slide was built: nothing is on the deck yet, and nothing goes on it.
+      if (isStopRequested()) throw asStopped(stall);
       const swap = await replaceSlideWithDeck(target.slideId, built.base64, target);
       if (swap === "swapped") return { next: null, swapped: true };
       // The new slide landed and only the old one's removal failed: rasterizing onto the surviving original would leave
@@ -203,6 +205,7 @@ async function updateChartResilient(
       if (swap === "unread") return { next: null, maybeRebuilt: true };
       if (swap === "stopped") return { next: null, stopped: true };
     } catch (err) {
+      if (isStopRequested()) throw asStopped(stall);
       console.warn("SSF Charts: slide swap failed — falling back to a picture", err);
     }
   }
@@ -213,7 +216,10 @@ async function updateChartResilient(
       rasterizeScene(scene),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error("rasterizing timed out")), 10_000)),
     ]);
+    // Checked here for a Stop pressed while the picture was made; `untouched` is one the update itself found before it began.
+    if (isStopRequested()) throw asStopped(stall);
     const next = await updateChartInSlide(scene, target, { ...opts, pictureBase64: png }, answer);
+    if (answer.untouched) throw asStopped(stall);
     if (answer.settingsGone) return { next: null, settingsGone: true };
     if (answer.unconfirmed) return { next: null, unconfirmed: true };
     return {
@@ -222,6 +228,8 @@ async function updateChartResilient(
       ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}),
     };
   } catch (err) {
+    // A Stop is not a failure of the picture, and says itself what it left.
+    if (isStopped(err)) throw err;
     // Nothing left to try: surface the host's own words rather than a rasterizer error.
     console.warn("SSF Charts: picture fallback failed too", err);
     throw stall;

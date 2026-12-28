@@ -10,7 +10,7 @@ import { layoutWaterfall, waterfallExtent } from "./waterfall";
 import { layoutMekko } from "./mekko";
 import { layoutLine } from "./line";
 import { layoutColumns, type LayoutResult } from "./column";
-import { decadeUnder, logFloor, printedSeriesName } from "./frame";
+import { decadeUnder, drawsLogAxis, logFloor, printedSeriesName } from "./frame";
 import { lineNumberFormat, secondaryStripRoom } from "./combo-axis";
 
 /** What a combo is made of, worked out from its config alone. */
@@ -139,7 +139,7 @@ function comboColumnConfig(
       : undefined;
   // A logarithmic axis has a power of ten for its foot: the one under the lowest number drawn on it, the lines' among
   // them.
-  const logs = cfg.logScale && !cfg.horizontal && columnsKind === "clustered";
+  const logs = drawsLogAxis(cfg);
   const lowest = logs ? logFloor(numbers(independent ? cols : cfg.data.series), 0) : 0;
   return {
     ...cfg,

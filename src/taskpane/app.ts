@@ -23,6 +23,7 @@ import { takeStrayScratchSlides } from "../render/scratch-leftover";
 import { wireBuildStamp } from "./build-stamp";
 import { boundedRaster, isWebHost, wirePicturePreference } from "./chart-picture";
 import { $, optionsHost } from "./dom";
+import { followedFromPress, paneStillHolds } from "./edit-target";
 import { wireAgendaInsert, wireElementInserts } from "./element-inserts";
 import { wireElementPreviews } from "./elements-ui";
 import { wireAgendaPreview } from "./agenda-ui";
@@ -54,7 +55,7 @@ import { wireStyleButtons } from "./style-ui";
 import { guardHeldKeys } from "./held-key";
 import { wireTemplates } from "./template-ui";
 import { takeUpdateLandedClean, updateChartOnSlide, updateLeftShapes } from "./update-chart";
-import { inWriteTurn } from "./write-turn";
+import { inWriteTurn, writeInFlight } from "./write-turn";
 
 // Re-exported for the tests that reach them through the pane's entry module.
 export { layOutValueLines } from "./value-lines";
@@ -108,21 +109,23 @@ let leftByAutoPush: string | undefined;
 // A failure here has no clicked control to attribute it to, so it names itself;
 // a stop is the user's own doing and stays silent.
 setAutoUpdatePush(() => {
-  takeUpdateLandedClean();
-  const stamp = noteStamp();
-  let failure: unknown;
-  const updating = isUpdate();
+  const pressed = chartAtPress();
   hostWorkStarted();
-  // The timer has no `guard()`, so it takes the turn a clicked action gets there.
-  return inWriteTurn(() => runInsert(false, updating))
-    .finally(hostWorkFinished)
-    .catch((err: unknown) => {
+  // The timer has no `guard()`, so it takes the turn a clicked action gets there. All it says is said inside the turn: a
+  // failure posted after it would be written over by the action next in line.
+  return inWriteTurn(async () => {
+    takeUpdateLandedClean();
+    const stamp = noteStamp();
+    let failure: unknown;
+    try {
+      await runInsert(false, pressed);
+    } catch (err) {
       failure = err;
-      if (isStopped(err)) return;
-      trace("pane", "auto-update failed", { error: errorText(err) });
-      note("Auto-update failed: {error}", "err", { error: errorLine(err) });
-    })
-    .finally(() => {
+      if (!isStopped(err)) {
+        trace("pane", "auto-update failed", { error: errorText(err) });
+        note("Auto-update failed: {error}", "err", { error: errorLine(err) });
+      }
+    } finally {
       // Not under a guard, so the blank slide an off-screen redraw could not remove is said here (see `takeStrayScratchSlides`).
       const stray = takeStrayScratchSlides();
       if (stray) appendToNote(strayScratchSentence(stray), "err");
@@ -138,29 +141,48 @@ setAutoUpdatePush(() => {
         const stays = left || stray !== undefined || (failure !== undefined && leftOnSlideBy(failure));
         leftByAutoPush = stays ? undefined : standingError();
       }
-    });
+    }
+  }).finally(hostWorkFinished);
 });
 wirePaneControls();
 
-/** Whether a press of Insert/Update is an UPDATE, read when it is asked for and not when its turn comes. See `runInsert`. */
-const isUpdate = (): boolean => state.editTarget !== null;
+/** What a press of Insert or Update is about: the chart in the pane then, and the chart on the slide it stands for. */
+interface PressedChart {
+  config: ChartConfig;
+  size: { width: number; height: number };
+  /** Whether the pane held a chart from the slide, so the press is an update. */
+  updating: boolean;
+  held: ReturnType<typeof followedFromPress>;
+  /** Another write was in flight, so the press waits. */
+  waited: boolean;
+}
 
-async function runInsert(asNew: boolean, updating: boolean) {
-  // The pane's own config; the size a chart is drawn at is worked out per slide (`planInsert`) and never carried between them.
-  const base = currentConfig();
+const paneChart = () => ({ config: currentConfig(), size: { width: state.width, height: state.height } });
+
+const chartAtPress = (): PressedChart => ({
+  ...paneChart(),
+  updating: state.editTarget !== null,
+  waited: writeInFlight(),
+  held: followedFromPress(),
+});
+
+async function runInsert(asNew: boolean, pressed: PressedChart) {
   // The chart this action works on, read BEFORE its first await and carried through every one after it:
   // `state.editTarget` is whatever the pane holds NOW, and the pane keeps moving while the host works (see
   // `paneStillHolds`).
-  const began = state.editTarget;
-  // The size the pane held then, for the same reason: see `adoptKeptSize`.
-  const sizeAtStart = { width: state.width, height: state.height };
+  const began = pressed.held.target;
+  // One that waited while the pane kept its chart takes what the pane holds now: the edits typed since, and the size the write
+  // before it kept. If the pane has gone to another chart, it takes the chart as it was at the press. The size a chart is
+  // drawn at is worked out per slide (`planInsert`) and never carried between them.
+  const stillThere = pressed.waited && began !== null && paneStillHolds(began);
+  const { config: base, size: sizeAtStart } = stillThere ? paneChart() : pressed;
   /**
    * An update that waited for its turn and found no chart to update is over, not a new insert. A clicked Update waits
-   * behind an auto-update's write and reads the pane only when its turn comes; that write can end by clearing the
+   * behind an auto-update's write, which can end by clearing the
    * target with the chart still on the slide, and falling through to the new-chart branch would put a second copy
    * next to it. Nothing is said here: the write ahead ended with a note of its own that says why.
    */
-  if (!asNew && updating && !began) {
+  if (!asNew && pressed.updating && !began) {
     trace("pane", "queued update dropped: the write before it left no chart to update");
     return;
   }
@@ -206,11 +228,11 @@ async function wireInsert() {
     onStopRequested(requestStop);
     insertBtn.addEventListener(
       "click",
-      guard((updating) => runInsert(false, updating), isUpdate),
+      guard((pressed) => runInsert(false, pressed), chartAtPress),
     );
     insertNewBtn.addEventListener(
       "click",
-      guard(() => runInsert(true, false)),
+      guard((pressed) => runInsert(true, pressed), chartAtPress),
     );
     loadBtn.addEventListener("click", guard(doLoadSelection, undefined, true));
     $("selection-banner-load").addEventListener("click", guard(doLoadSelection, undefined, true));

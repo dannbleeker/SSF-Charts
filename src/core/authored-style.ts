@@ -1,6 +1,7 @@
 import { finiteNumber } from "./authored-number";
 import { isReadableColor, MAX_COLOUR_CHARS } from "./color";
 import { DEFAULT_STYLE, PALETTE } from "./style";
+import { MAX_CATEGORIES } from "./node-estimate";
 import type { ChartStyle } from "./types";
 
 /**
@@ -43,12 +44,14 @@ function knownStyle(style: Partial<ChartStyle> | undefined): Partial<ChartStyle>
  */
 function dropPaletteThatIsNoList(style: Partial<ChartStyle> | undefined): Partial<ChartStyle> | undefined {
   if (!style || typeof style !== "object" || !("palette" in style)) return style;
-  const pal = style.palette;
+  const given = style.palette;
+  // A chart paints at most a colour a category.
+  const pal = Array.isArray(given) && given.length > MAX_CATEGORIES ? given.slice(0, MAX_CATEGORIES) : given;
   // An entry that is no colour takes the default palette's colour for its slot. A list with nothing usable (`[]`
   // included) is a palette that was not given: layouts indexing `palette[i % palette.length]` would get `undefined`,
   // which the renderers disagree about painting.
   if (Array.isArray(pal) && pal.some((c) => isReadableColor(c))) {
-    return pal.every((c) => isReadableColor(c))
+    return pal === given && pal.every((c) => isReadableColor(c))
       ? style
       : { ...style, palette: pal.map((c, i) => (isReadableColor(c) ? c : PALETTE[i % PALETTE.length])) };
   }

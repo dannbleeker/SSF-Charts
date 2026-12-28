@@ -267,6 +267,12 @@ export function drawsLogAxis(cfg: ChartConfig): boolean {
   return cfg.data.series.some((s) => s.values.some((v) => v != null && v > 0));
 }
 
+/**
+ * A point's value on a logarithmic axis: null, a gap, for zero and less. The scale puts those on the foot, which is right for a
+ * bar and untrue for a point, which would read as a real value of the lowest decade.
+ */
+export const onLogAxis = (v: number | null | undefined): number | null => (v == null || v <= 0 ? null : v);
+
 /** The decade a logarithmic axis starts at to show `v`: the power of ten under it, one lower where `v` is a power of ten itself. */
 export function decadeUnder(v: number): number {
   const e = Math.log10(v);

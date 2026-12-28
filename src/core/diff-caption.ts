@@ -2,6 +2,7 @@ import { BOLD_INK, type SceneNode, type TextNode } from "./scene";
 import { BoxHash, gridCellRobust } from "./grid";
 import { overlaps, segmentHitsBox, tightBox, type Box } from "./collide";
 import { dataMarks, paint } from "./band-labels";
+import { BREAK_SKEW } from "./layout/frame";
 
 /** The bold allowance of a crowded chart, where no place is clear at `BOLD_INK`. */
 const TIGHT_INK = 1.1;
@@ -11,7 +12,7 @@ const AIR = 2;
 
 /**
  * The difference arrow's caption reads to the right of the arrow, and the column or candle after the arrow's is
- * often right there. It takes the first place clear of the data, the other text, the callouts' lines and its own level lines: right of the
+ * often right there. It takes the first place clear of the data, the other text, the callouts' lines, the cut of a broken axis and its own level lines: right of the
  * arrow at each height along it, left of it, then past its head and past its tail. Where none is clear it stays
  * where the layout put it, and a caption that is clear already does not move. Its bold ink is allowed `BOLD_INK` times its
  * estimate; on a crowded chart with no such place it tries again with a tenth.
@@ -37,6 +38,8 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   // The dashed level lines, up to the arrow: the 4pt stub past it is where the caption's own side begins.
   const levels = nodes.filter((n) => n.kind === "line" && /^diff-level(-to)?$/.test(n.name ?? ""));
   const levelEnd = line?.kind === "line" ? line.x1 : Infinity;
+  const band = nodes.find((n) => n.kind === "rect" && n.name === "axis-break");
+  const cut = band?.kind === "rect" ? { ...band, y: band.y - BREAK_SKEW, h: band.h + 2 * BREAK_SKEW } : undefined;
 
   const struck = (box: Box) => {
     // The ink is wider than the estimate: it must clear the data and the text too, and what is past the edge is cut off.
@@ -44,6 +47,7 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
     if (b.x < 0 || b.y < 0 || b.x + b.w > width || b.y + b.h > height) return true;
     const pad = { x: b.x - AIR, y: b.y - AIR, w: b.w + 2 * AIR, h: b.h + 2 * AIR };
     if (standing.some(pad, (o) => overlaps(pad, o))) return true;
+    if (cut && overlaps(pad, cut)) return true;
     const ink = paint(b);
     if (covering.some(ink, (m) => overlaps(ink, m.box) && m.hits(ink))) return true;
     if (arrows.some((l) => l.kind === "line" && segmentHitsBox(l.x1, l.y1, l.x2, l.y2, pad))) return true;
@@ -93,7 +97,16 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
     // Then higher over the head, past the numbers at the columns' ends.
     for (let d = h / 2; d <= h * 3; d += h / 2) beside(past(tip, up) + (up ? -d : d));
   }
-  const spot = at.find((p) => !struck({ x: p.x, y: p.y, w, h }));
+  let spot = at.find((p) => !struck({ x: p.x, y: p.y, w, h }));
+  // Nowhere is clear, and where it stands the cut strikes it: over the cut or under it, on its bar as it was.
+  if (!spot && bold <= TIGHT_INK && cut && overlaps(own, cut))
+    spot = [cut.y - h - 0.5, cut.y + cut.h + 0.5]
+      .sort((a, b) => Math.abs(a - own.y) - Math.abs(b - own.y))
+      .map((y) => ({ x: own.x, y }))
+      .find((p) => {
+        const b = { ...p, w, h };
+        return p.y >= lo && p.y + h <= hi && !standing.some(b, (o) => overlaps(b, o));
+      });
   if (!spot) {
     // A crowded chart has no spot at the full allowance: the estimate and a tenth, which is what the caption always had.
     if (bold > TIGHT_INK) return settleDifferenceCaption(nodes, width, height, TIGHT_INK);

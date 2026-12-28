@@ -20,7 +20,7 @@ it("a table of the whole sheet is refused before it is built", async () => {
   await importConfig({ kind: "stacked", data: { categories, series } } as any);
   $("table-insert").click();
   await sleep(300);
-  expect($("host-note").textContent).toContain("the table has more cells than a slide can hold");
+  expect($("host-note").textContent).toContain("the table needs more shapes than a slide can hold");
   expect(vi.mocked(buildTableScene)).not.toHaveBeenCalled();
   expect(slide.created.length).toBe(0);
 }, 60000);

@@ -1,5 +1,5 @@
 import { finiteNumber } from "./authored-number";
-import { MAX_DECORATION_ITEMS } from "./node-estimate";
+import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimate";
 import type { ChartConfig } from "./types";
 
 /**
@@ -139,4 +139,21 @@ export function plainParts(cfg: ChartConfig): ChartConfig {
     else delete out[k];
   }
   return (out as unknown as ChartConfig | undefined) ?? cfg;
+}
+
+/** The parts of a config that hold more entries than are drawn, by their name in it: only the first `drawn` count. For the scripts, which have no pane to say it. */
+export function partsCut(cfg: ChartConfig): { part: string; given: number; drawn: number }[] {
+  const lists: [string, unknown, number][] = [
+    ["categories", cfg.data?.categories, MAX_CATEGORIES],
+    ["series", cfg.data?.series, MAX_SERIES],
+    ...(isRecord(cfg.decorations) ? Object.entries(cfg.decorations) : []).map(([k, v]): [string, unknown, number] => [
+      k,
+      v,
+      MAX_DECORATION_ITEMS,
+    ]),
+    ["labelOffsets", isRecord(cfg.labelOffsets) ? Object.keys(cfg.labelOffsets) : undefined, MAX_OFFSETS],
+  ];
+  return lists.flatMap(([part, list, drawn]) =>
+    Array.isArray(list) && list.length > drawn ? [{ part, given: list.length, drawn }] : [],
+  );
 }

@@ -36,10 +36,15 @@ export class SceneTooLargeError extends Error {
   }
 }
 
-/** Refuse a scene whose native shapes pass `MAX_PART_IDS`. Cheap: it counts nodes, never builds anything. */
-export function assertDrawable(scene: Scene): void {
+/** Can a slide hold this scene's native shapes? Cheap: it counts nodes, never builds anything. */
+export function isDrawable(scene: Scene): boolean {
   // Nodes first: every node is at least one shape, so a count past the bound needs no walk of the scene.
-  if (scene.nodes.length > MAX_PART_IDS || estimateOfficeShapes(scene) > MAX_PART_IDS) throw new SceneTooLargeError();
+  return scene.nodes.length <= MAX_PART_IDS && estimateOfficeShapes(scene) <= MAX_PART_IDS;
+}
+
+/** Refuse a scene whose native shapes pass `MAX_PART_IDS`. */
+export function assertDrawable(scene: Scene): void {
+  if (!isDrawable(scene)) throw new SceneTooLargeError();
 }
 
 /** How many scene nodes a config would build, without building them. */

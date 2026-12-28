@@ -3,7 +3,7 @@
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { MAX_DATA_CELL_CHARS, parseDateToken } from "../core/format";
 import { fromEuropeanNumber, rawCellValue } from "./cell-number";
-import { anyCase, CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_CODES } from "./currency-codes";
+import { anyCase, CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_CODES } from "../core/currency-codes";
 
 /**
  * A clipboard block read as QUOTED TSV, which is what Excel writes: a cell holding a line break, a tab or a double quote is quoted

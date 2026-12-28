@@ -11,6 +11,7 @@ import { clearSegmentLabelsOfMarks, separatePointLabels, separateSidewaysLabels 
 import { standingTexts } from "../collide";
 import { applyGutterSpread, settleSidewaysNames } from "./combo-names";
 import { settleDipNumbers } from "./combo-dips";
+import { drawsLogAxis, onLogAxis } from "./frame";
 import type { LayoutResult } from "./column";
 import { pushAll } from "../agg";
 
@@ -58,10 +59,24 @@ function comboSeriesX(
 }
 
 /**
+ * The config with a gap for every point of a line that has no place on the logarithmic axis it shares with the columns: zero and
+ * less, as on a line chart (`onLogAxis`). The SAME object when there is none.
+ */
+function lessOffLogAxis(cfg: ChartConfig): ChartConfig {
+  const { lines, secondary, independent } = comboPlan(cfg);
+  if (!drawsLogAxis(cfg) || secondary || independent) return cfg;
+  const off = (v: number | null | undefined) => v != null && onLogAxis(v) === null;
+  if (!lines.some((s) => s.values.some(off))) return cfg;
+  const series = cfg.data.series.map((s) => (lines.includes(s) ? { ...s, values: s.values.map(onLogAxis) } : s));
+  return { ...cfg, data: { ...cfg.data, series } };
+}
+
+/**
  * Combo chart: stacked columns plus line series drawn over them on the same value axis. Series with `type: "line"`
  * become lines; if none is marked, the last series does.
  */
-export function layoutCombo(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
+export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
+  const cfg = lessOffLogAxis(asked);
   const plan = comboPlan(cfg);
   const { lines, cols, secondary, independent } = plan;
   const result = comboBaseLayout(cfg, style, decor, plan);

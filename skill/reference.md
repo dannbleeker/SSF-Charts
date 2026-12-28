@@ -412,7 +412,7 @@ series is a stacked area instead of columns — trend-of-mix plus a KPI line
 
 **Missing-data bridge** (`decorations.bridgeGaps`): line charts connect
 straight across null categories instead of breaking into separate segments
-(applies to plain straight lines and bump charts, not `smooth`/`stepped`).
+(applies to straight and stepped lines and bump charts, not `smooth`).
 
 **Floating segments**: give a stacked-column series `color: "transparent"` and
 it occupies the stack without drawing — the segments above it "float" clear of
