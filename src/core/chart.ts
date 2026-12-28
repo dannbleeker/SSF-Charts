@@ -141,7 +141,8 @@ const MAX_SUFFIX_CHARS = 60;
  */
 function capTexts(cfg: ChartConfig): ChartConfig {
   const top = cleanFields(cfg, ["title", "footnote", "valueAxisTitle"], textField);
-  const labels = cleanFields(top.labels, ["other", "cumulative"], textField);
+  // A blank word is no word: the engine's own is used.
+  const labels = cleanFields(top.labels, ["other", "cumulative"], (v) => textField(v) || undefined);
   const numberFormat = cleanFields(top.numberFormat, ["suffix"], (v) => capText(textField(v), MAX_SUFFIX_CHARS));
   const decorations = capDecorationText(top.decorations);
   if (labels === top.labels && numberFormat === top.numberFormat && decorations === top.decorations) return top;

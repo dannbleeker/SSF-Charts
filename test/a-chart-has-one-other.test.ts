@@ -136,6 +136,12 @@ it("a pie's Other slice has the colour given to that category", () => {
   expect(slice).toMatchObject({ fill: "#ff00ff" });
 });
 
+it.each(["", "  ", null])("a Pareto's line has its name with labels.cumulative as %j", (cumulative) => {
+  const data = { categories: ["a", "b"], series: [{ name: "S", values: [2, 1] }] };
+  const cfg = { ...size, kind: "clustered", pareto: true, labels: { cumulative }, data } as unknown as ChartConfig;
+  expect(buildChart(cfg).desc).toContain("Cumulative %");
+});
+
 it.each(["", "  ", null, 5, true])("the word for the rest given as %j", (other) => {
   const series = rowsOf(["A", 9, 9], ["B", 8, 8], ["C", 7, 7]);
   const cfg = two(series, { otherBucket: { max: 2 }, labels: { other } });

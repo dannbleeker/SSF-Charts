@@ -451,7 +451,7 @@ describe("r3-10: a calendar heatmap's size does not depend on how far a mistyped
 });
 
 describe("r3-59: a dense gantt carries no text below the floor — owner, remark and gutter cells go with the name", () => {
-  /** The floor every fitted label in the engine keeps (MIN_LABEL_FS in frame.ts). */
+  /** The floor every fitted label in the engine keeps (MIN_LABEL_FS in scene.ts). */
   const FLOOR = 5;
   const gantt = (rows: number, size = { width: 480, height: 300 }): ChartConfig =>
     junk({

@@ -716,8 +716,10 @@ interface Seg {
   y2: number;
 }
 
-/** The CAGR and difference arrows as a bubble sees them: a small box at each end (the head's full size) and the line itself. */
-/** And the whiskers and target ticks: lines a bubble would hide. */
+/**
+ * The CAGR and difference arrows as a bubble sees them: a small box at each end (the head's full size) and the line itself. The
+ * whiskers and target ticks are lines too, which a bubble would hide.
+ */
 function arrowObstacles(nodes: SceneNode[]): { ends: Box[]; lines: Seg[] } {
   const ends: Box[] = [];
   const lines: Seg[] = [];
