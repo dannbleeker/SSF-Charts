@@ -450,7 +450,7 @@ line on a secondary axis — the 80/20 view; a localised name for the line goes 
 `labels: { cumulative }` (the line and its axis read as percent whatever unit the bars
 carry). A `Target` or `Error` row is never the
 bar, wherever it is typed. Rewrites the chart into a combo. With `multiples` the panels
-are drawn without it.
+are drawn without it: no line, and the categories in the order given.
 
 **Bump chart** (`kind: "line"` + `decorations.bump: true`): values are ranks
 (1 = best) drawn on an inverted integer axis (rank 1 at the top; a ranking that

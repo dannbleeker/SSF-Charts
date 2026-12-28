@@ -1,9 +1,7 @@
 import { loadChartFromSelection } from "../render/powerpoint";
 import { SeveralChartsSelected } from "../render/several-charts";
 import { unrelatedToStop } from "../render/view-settle";
-import { setSelectionBanner } from "./selection-banner";
-import { sameChart } from "./edit-target";
-import { state } from "./pane-state";
+import { selectionIs } from "./selection-banner";
 import { writeInFlight } from "./write-turn";
 
 /**
@@ -85,14 +83,10 @@ async function refreshSelectionBanner(): Promise<void> {
     // The banner is the pane's own read, not part of any action: a Stop pressed while it waits for the view to settle is not its to
     // act on (`unrelatedToStop`), so it finishes and refreshes the banner rather than failing and leaving it stale.
     const found = await unrelatedToStop(() => loadChartFromSelection(SELECTION_WATCH_BUDGET_MS));
-    // Shown unless the selected chart IS the one the pane has open, by slide AND shape id: ids repeat across slides (Duplicate Slide
-    // keeps every one), so the shape id alone hid the banner over the copy. Written only when it changes: the banner is a live
-    // region, and an identical re-write is a DOM mutation a screen reader may announce again.
-    const display = found && !sameChart(found.target, state.editTarget) ? "" : "none";
-    setSelectionBanner(display === "");
+    selectionIs(found?.target ?? null);
   } catch (err) {
     // Several charts: an answer, and "Edit it" would only refuse, so there is nothing to offer.
-    if (err instanceof SeveralChartsSelected) setSelectionBanner(false);
+    if (err instanceof SeveralChartsSelected) selectionIs(null);
     // Otherwise a hiccup or a deadline: leave the banner as it is, because hiding it loses a true offer and showing it makes a false one.
   } finally {
     selectionReadInFlight = false;

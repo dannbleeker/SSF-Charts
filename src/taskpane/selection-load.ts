@@ -4,7 +4,7 @@ import type { ChartConfig } from "../core/types";
 import { loadChartFromSelection } from "../render/powerpoint";
 import { SeveralChartsSelected } from "../render/several-charts";
 import { applyConfig } from "./apply-config";
-import { setSelectionBanner } from "./selection-banner";
+import { selectionIs } from "./selection-banner";
 import { currentConfig } from "./pane-state";
 import { inPlaceNote, note } from "./status";
 import { t } from "./i18n";
@@ -64,19 +64,18 @@ export async function doLoadSelection() {
       );
       return;
     }
+    // The chart loads into the Chart tab: with Elements, Agenda or Automation open it is a hidden panel, and the focus that leaves the
+    // banner with it has nowhere to go.
+    document.getElementById("tab-chart")?.click();
     clipped = applyConfig(cfg as ChartConfig, found.target);
   } catch {
     note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
     return;
   }
-  // The chart loads into the Chart tab: with Elements, Agenda or Automation open it is a hidden panel, and focus would go there.
-  document.getElementById("tab-chart")?.click();
   lastLoad = { seq: lastLoad.seq + 1, fingerprint: paneFingerprint() };
   // "Edits will update it" is only so with Auto-update on: the note says the sentence that is true now.
   if (!clipped) note(inPlaceNote("loaded"), "ok");
-  // The banner offers to load the selected chart, so it is stale once loaded. Hidden here, not in the banner's click handler, so the
-  // "Edit selected chart" button covers it too.
-  setSelectionBanner(false);
+  selectionIs(found.target);
 }
 
 /**

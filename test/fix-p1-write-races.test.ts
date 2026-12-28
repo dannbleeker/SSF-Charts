@@ -942,6 +942,27 @@ describe("r2-18 — the selection banner knows two charts on different slides ap
     expect($("selection-banner").style.display, "the other slide's chart was mistaken for the loaded one").toBe("");
   });
 
+  it("follows the chart the pane holds, also where the pane changes it by itself", async () => {
+    const { deck, aId } = await twinCharts();
+    const shown = () => $("selection-banner").style.display === "";
+    for (const slide of ["s1", "s2"]) {
+      userSelects(deck, slide, aId);
+      await sleep(40);
+      $("selection-banner-load").click();
+      await idle();
+    }
+    userSelects(deck, "s1", aId);
+    await sleep(40);
+    expect(shown(), "set-up: the pane holds the chart on s2").toBe(true);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+    await sleep(40);
+    expect(shown(), "undo brought the selected chart back, and the banner still offers it").toBe(false);
+    // A click in the gallery starts a new chart: the selected one is no longer open.
+    document.querySelector<HTMLButtonElement>('#gallery [data-kind="pie"]')!.click();
+    await sleep(40);
+    expect(shown()).toBe($("insert").textContent !== "Update chart");
+  });
+
   it("stays hidden for the loaded chart itself", async () => {
     const { deck, aId } = await twinCharts();
     userSelects(deck, "s1", aId);

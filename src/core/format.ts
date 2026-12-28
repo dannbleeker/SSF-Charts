@@ -519,6 +519,8 @@ function readWordDate(t: string): number | undefined {
  * datasheet (epoch days back to ISO) and `normalizeConfig` (ISO in) need the same answer.
  */
 export const GANTT_DATE_ROW = /^(?:start|end|milestone|today|holidays?|baseline\s*(?:start|end))$|^bracket\b/i;
+/** The same question for the render scripts, which take only functions from the library. */
+export const isGanttDateRow = (name: string): boolean => GANTT_DATE_ROW.test(name);
 
 /**
  * THREE NUMBERS AND A YEAR LAST, in any spelling where day and month trade places between locales (`03/01/2026`,

@@ -33,6 +33,8 @@ import {
   parseDateToken,
   tooDeep,
   tooLong,
+  finiteNumber,
+  isGanttDateRow,
 } from "../dist-lib/ssf-charts.js";
 
 const [, self] = process.argv;
@@ -268,15 +270,7 @@ function kindProblem(cfg) {
   return `"${plain(short(kind))}" is not a chart kind${hint ? ` — did you mean ${hint}?` : ""} (${list})`;
 }
 
-/** The engine's own rule for a value cell (src/core/chart.ts `cell`): a finite number, or a string that spells one in plain decimal or exponent syntax. */
-const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-const readsAsNumber = (v) => {
-  const n =
-    typeof v === "string" && v.length <= 1600 && v.trim().length <= 400 && PLAIN_NUMBER.test(v.trim()) ? Number(v) : v;
-  return typeof n === "number" && Number.isFinite(n);
-};
-/** The rows the engine reads as dates (src/core/format.ts `GANTT_DATE_ROW`), and the rows a gantt cannot draw without. */
-const DATE_ROW = /^(?:start|end|milestone|today|holidays?|baseline\s*(?:start|end))$|^bracket\b/i;
+/** The rows a gantt cannot draw without. */
 const GANTT_NEEDS = /^(?:start|end|milestone)$/i;
 
 /**
@@ -336,8 +330,8 @@ function valueCells(cfg) {
     for (let c = 0; c < categories.length; c++) {
       const v = s.values[c];
       if (v == null) continue;
-      const date = DATE_ROW.test(name) && typeof v === "string";
-      const ok = date ? parseDateToken(v, locale) != null : readsAsNumber(v);
+      const date = isGanttDateRow(name) && typeof v === "string";
+      const ok = date ? parseDateToken(v, locale) != null : finiteNumber(v) !== undefined;
       if (date && !ok) seen.dates = true;
       const say = () => `${quote(v)}, ${place(c)}`;
       add(seen, ok, say);

@@ -784,7 +784,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
-  Small multiples (`multiples`) draw their panels without it.
+  Small multiples (`multiples`) draw their panels without it: no line, and the bars in the order typed.
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
 - **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it. So do a value line, a target mark and the growth and difference arrows over one.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
@@ -799,10 +799,11 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Critical path** (`decorations.criticalPath` on Gantt): red-outlines the
   chain of `After`-dependent tasks that ends last — the tasks that drive the finish
   date; of two that end together, the longer — and draws its dependency arrows thicker in red.
+- **Box plot from raw samples**: in the JSON box `boxplot` also takes `whiskers: "minmax"`,
+  `quartileMethod: "inclusive"`, `showMean` and `iqrMultiplier`.
 - **Mean±SD box** (`boxplot.meanSd`): draws each box as mean ± 1 SD with the
   centre line at the mean and whiskers to mean ± 2 SD (raw-sample mode) — the
-  scientific summary rather than the quartile one. In the JSON box `boxplot` also takes
-  `whiskers: "minmax"`, `quartileMethod: "inclusive"`, `showMean` and `iqrMultiplier`.
+  scientific summary rather than the quartile one.
 - **Sparklines** (`decorations.sparkline` on line/area): compact, axis-less
   word-sized trend lines with min/max/last dots; pair with small multiples
   (`columns: 1`) for a KPI dashboard table, one row per series. Each row scales
@@ -1673,8 +1674,9 @@ numbers Excel stores:
   would have to shrink below that to fit is left out (a footnote is clipped
   with `…` instead). A chart whose own font size is set below 6pt is
   taken at its word and keeps its labels.
-- **Number length** — a cell typed as text is read as a number up to **400
-  characters** (more than any double needs); a longer one is treated as blank.
+- **Number length** — a cell, or a number in the JSON box's settings, written as text is read
+  up to **400 characters** (more than any double needs); a longer one is no number, so the
+  cell is blank and the setting is as if left out.
 - **Data cell length** — a data cell (not a label) longer than **1,024
   characters** is read as a gap, in the datasheet and in the Excel companion;
   no number, date or percent is that long. The grid keeps the text as pasted,

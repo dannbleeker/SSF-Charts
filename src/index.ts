@@ -3,6 +3,7 @@
  * add-in (batch SVG rendering, .ppttc-style automation pipelines, tests).
  */
 export { buildChart, valueExtent, DEFAULT_SIZE, carriedRowRoles } from "./core/chart";
+export { finiteNumber } from "./core/authored-number";
 export { tooDeep, tooLong } from "./core/config-parts";
 export { estimateNodeCount } from "./core/node-estimate";
 // What the headless renderer stops one chart by: a build that passes a bound stops there, and the estimate refuses a chart before it is built.
@@ -13,7 +14,7 @@ export { buildAgendaScene, AGENDA_MAX_CHAPTERS, SLIDE } from "./core/agenda";
 export { buildHarveyBall, buildCheckbox, buildProcessFlow, buildTableScene, buildKpiTile } from "./core/elements";
 export { sampleConfig, CHART_KINDS } from "./core/samples";
 export { PALETTE, PALETTES, DEFAULT_STYLE } from "./core/style";
-export { formatNumber, formatPercent, parseDateToken, cagr } from "./core/format";
+export { formatNumber, formatPercent, parseDateToken, isGanttDateRow, cagr } from "./core/format";
 // Shared renderer geometry — the headless pptx renderer (skill/scripts/render-pptx.mjs)
 // consumes these from the built lib instead of re-deriving them.
 export {

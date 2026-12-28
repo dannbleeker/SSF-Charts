@@ -595,3 +595,8 @@ export function tableCells(): string[][] {
 
 /** One entry of `decorations.valueLines`. */
 export type ValueLine = NonNullable<Decorations["valueLines"]>[number];
+
+/** Two edit targets name the same chart. BOTH halves are the identity: shape ids are per slide on a real host (Duplicate Slide keeps every one), so a shape id alone names a chart only within one slide. */
+export function sameChart(a: EditTarget | null | undefined, b: EditTarget | null | undefined): boolean {
+  return !!a && !!b && a.slideId === b.slideId && a.shapeId === b.shapeId;
+}

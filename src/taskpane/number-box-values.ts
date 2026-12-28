@@ -30,13 +30,19 @@ export function boxValue(typed: string): string {
 export type NumberBoxKey = "scaleMin" | "scaleMax" | "breakFrom" | "breakTo";
 
 /**
- * Put the number boxes `keys` names (all four when it names none) back to what `state` holds, in place: nothing rebuilt, focus left
- * alone. A box that is written is written whole, so a caller names only the boxes whose state it changed ("5." half-typed would
- * read back as "5").
+ * A write to PowerPoint, or the pane itself, changed the value behind a box from `was` to `now` (both as the box shows them). A box
+ * that shows anything else is being typed in ("6" on the way to 600, "5." to 5.5) and is left alone: what is typed next goes to the
+ * state as ever, and a box left as it is shows the state again when it is done with (its `change`).
  */
-export function refreshNumberBoxes(keys?: readonly NumberBoxKey[]): void {
+export function writeBox(box: HTMLInputElement | null, was: string, now: string): void {
+  if (box?.value === was) box.value = now;
+}
+
+/** The state behind the number boxes `was` names has changed from what it holds: show the new one, in place. */
+export function refreshNumberBoxes(was: Partial<Record<NumberBoxKey, string>>): void {
   optionsHost.querySelectorAll<HTMLInputElement>("input[data-number-key]").forEach((box) => {
     const key = box.dataset.numberKey as NumberBoxKey;
-    if (!keys || keys.includes(key)) box.value = boxText(state[key]);
+    const old = was[key];
+    if (old !== undefined) writeBox(box, boxText(old), boxText(state[key]));
   });
 }

@@ -20,11 +20,11 @@ import {
 import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
 import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
-import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
+import { adoptKeptSize, dropTarget, followTarget, holdTarget } from "./edit-target";
 import { rescaleHeld } from "./history";
 import { t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-box-values";
-import { state } from "./pane-state";
+import { sameChart, state } from "./pane-state";
 import { drawPreview } from "./preview";
 import { tagName } from "./selection-load";
 import { markStopSaid, note } from "./status";
@@ -790,22 +790,22 @@ function followRescale(
     dropTarget(rescaled[i].target);
     return back.lost;
   }
-  state.editTarget = back;
+  holdTarget(back);
   // Each end only over a box that still holds the slide's own: a number the person typed and has not pushed is theirs,
   // and the other end left behind would undo the rescale at the next Update.
   const scaleText = (n: number | undefined) => (n != null ? String(n) : "");
   const was = rescaled[i].was;
   const scale: StoredScale | undefined = rescaled[i].cfg.scale;
-  // Only a box whose state changed is written: one left alone may hold a number typed half-way.
-  if (state.scaleMin === scaleText(was?.min)) {
+  const { scaleMin, scaleMax } = state;
+  if (scaleMin === scaleText(was?.min)) {
     state.scaleMin = scaleText(scale?.min);
     state.scaleAutoMin = scale?.autoMin;
-    refreshNumberBoxes(["scaleMin"]);
+    refreshNumberBoxes({ scaleMin });
   }
-  if (state.scaleMax === scaleText(was?.max)) {
+  if (scaleMax === scaleText(was?.max)) {
     state.scaleMax = scaleText(scale?.max);
     state.scaleAutoMax = scale?.autoMax;
-    refreshNumberBoxes(["scaleMax"]);
+    refreshNumberBoxes({ scaleMax });
   }
   // The pane is learning what the slide shows, not editing it: drawn, but not pushed back by Auto-update.
   // (`adoptKeptSize` draws too.) The slide's own size stands for the pane's at the start: a different one was typed

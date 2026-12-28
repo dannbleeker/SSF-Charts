@@ -33,10 +33,9 @@ import {
   sayUntouchedRemains,
   shapesLeftSentences,
 } from "./failed-draw";
-import { adoptKeptSize, dropTarget, followTarget, paneStillHolds } from "./edit-target";
+import { adoptKeptSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
 import { t } from "./i18n";
 import { noMarksSentence } from "./no-marks";
-import { state } from "./pane-state";
 import { CHART_SETTINGS_GONE, markStopSaid, note } from "./status";
 
 /** The slide swap kept the original because the user pressed Stop (see `SwapOutcome`). */
@@ -336,7 +335,7 @@ export async function updateChartOnSlide(
     // Only while the pane still shows this chart: adopting `next` over a chart the user opened mid-write would write
     // that chart's config over this one.
     if (paneStillHolds(began)) {
-      state.editTarget = next;
+      holdTarget(next);
       adoptKeptSize(next, sizeAtStart);
     }
     // The setbacks, then the rasterizer's warning for a too-dense chart: one note, whichever way the chart was drawn.

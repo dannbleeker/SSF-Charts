@@ -1,18 +1,15 @@
 import type { EditTarget } from "../render/powerpoint";
 import { retargetHeld } from "./history";
 import { drawPreview, renderActionState } from "./preview";
-import { state } from "./pane-state";
+import { writeBox } from "./number-box-values";
+import { sameChart, state } from "./pane-state";
+import { selectionFollows, selectionIs, selectedIs } from "./selection-banner";
 import { dropChartLoadedNote } from "./status";
 
 /**
  * Which chart on the slide the pane is bound to (`state.editTarget`), and the small moves every write path makes on it: compare,
  * check the pane still holds what a write began with, let go of it, and adopt the size the slide kept.
  */
-
-/** Two edit targets name the same chart. BOTH halves are the identity: shape ids are per slide on a real host (Duplicate Slide keeps every one), so a shape id alone names a chart only within one slide. */
-export function sameChart(a: EditTarget | null | undefined, b: EditTarget | null | undefined): boolean {
-  return !!a && !!b && a.slideId === b.slideId && a.shapeId === b.shapeId;
-}
 
 /**
  * Whether the pane still holds what an action began with: that chart, or, for an action that began with none, no chart. An action
@@ -27,6 +24,13 @@ export function paneStillHolds(began: EditTarget | null): boolean {
 /** A write handed back a new target for the chart `from`: the undo and redo entries that hold `from` follow it, whether or not the pane still shows that chart. `dropTarget` is its other half. */
 export function followTarget(from: EditTarget, to: EditTarget): void {
   retargetHeld(from, to);
+  selectionFollows(from, to);
+}
+
+/** The pane goes on with the chart it holds under the target a write handed back. */
+export function holdTarget(next: EditTarget): void {
+  state.editTarget = next;
+  renderActionState();
 }
 
 /**
@@ -35,7 +39,10 @@ export function followTarget(from: EditTarget, to: EditTarget): void {
  */
 export function dropTarget(began: EditTarget | null): void {
   // The chart is gone whatever the pane shows now: the undo entries that held it hold no target (see `followTarget`).
-  if (began) retargetHeld(began, null);
+  if (began) {
+    retargetHeld(began, null);
+    if (selectedIs(began)) selectionIs(null);
+  }
   releaseTarget(began);
 }
 
@@ -68,8 +75,7 @@ export function adoptKeptSize(kept: EditTarget | null | undefined, began: { widt
   ] as const) {
     if (state[side] !== began[side]) continue;
     state[side] = kept.size[side];
-    const field = document.getElementById(id) as HTMLInputElement | null;
-    if (field) field.value = String(state[side]);
+    writeBox(document.getElementById(id) as HTMLInputElement | null, String(began[side]), String(state[side]));
   }
   drawPreview();
 }

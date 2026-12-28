@@ -16,6 +16,7 @@ import { $, preview, optionsHost } from "./dom";
 import { endColourPick, recordColourPick } from "./history";
 import { localizeTree, t, tn } from "./i18n";
 import { refreshNumberBoxes } from "./number-box-values";
+import { renderSelectionBanner } from "./selection-banner";
 import { namesList } from "./same-scale-failures";
 import { currentConfig, mergedStyle, state } from "./pane-state";
 import { colourItems } from "./colour-items";
@@ -171,6 +172,7 @@ export const canvasColor = (cfg: ChartConfig) => cfg.style?.background ?? "#ffff
  */
 function dropTablePin(): void {
   const held = state.tablePin;
+  const was = { scaleMin: state.scaleMin, scaleMax: state.scaleMax };
   if (state.scaleMin !== "" || state.scaleMax !== "") state.tablePin = undefined;
   else if (held) Object.assign(state, held);
   if (state.scaleAutoMax === undefined) return;
@@ -179,7 +181,7 @@ function dropTablePin(): void {
   state.tablePin = table ? { scaleMin, scaleMax, scaleAutoMin, scaleAutoMax } : undefined;
   if (table) Object.assign(state, { scaleMin: "", scaleMax: "", scaleAutoMin: undefined, scaleAutoMax: undefined });
   if (table === !!held) return;
-  refreshNumberBoxes(["scaleMin", "scaleMax"]);
+  refreshNumberBoxes(was);
 }
 
 /**
@@ -265,12 +267,14 @@ export function renderPreview() {
   }, 80);
 }
 
+/** What the pane offers to do with the chart it holds; for whoever changes `state.editTarget`. */
 export function renderActionState() {
   const insertBtn = $("insert") as HTMLButtonElement;
   insertBtn.textContent = state.editTarget ? "Update chart" : "Insert into slide";
   ($("insert-new") as HTMLButtonElement).style.display = state.editTarget ? "" : "none";
   // Rewritten after `localizePane` ran, so it must be re-translated; `localizeTree` only looks at descendants, hence the parent.
   if (insertBtn.parentElement) localizeTree(insertBtn.parentElement);
+  renderSelectionBanner();
 }
 
 /**

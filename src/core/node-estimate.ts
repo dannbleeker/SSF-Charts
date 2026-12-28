@@ -1,4 +1,5 @@
 import type { ChartConfig, ChartKind } from "./types";
+import { finiteNumber } from "./authored-number";
 import { smoothSteps } from "./layout/line-draw";
 import { boxplotBoxes } from "./layout/boxplot";
 
@@ -99,19 +100,15 @@ const EXACT_BOX_NODES = 6;
 const EXACT_MEAN_NODES = 1;
 const EXACT_NOTCH_NODES = 9;
 
-/** Longest string `normalizeData` still reads as a number (`MAX_NUMBER_CHARS * 4`); a longer one is a blank there. */
-const MAX_NUMBER_TEXT = 1600;
-
 /**
- * A stored cell as the build reads it: a finite number, or a string that parses as one, else a blank (null).
+ * A stored cell as the build reads it (`finiteNumber`), or a blank (null).
  *
  * The exact path sorts every cell, and `sort((a, b) => a - b)` on an array or object cell coerces it to
  * text on EVERY comparison. `normalizeData` blanks those cells before the build, so pricing them as
- * blanks loses nothing; a short string is parsed and may over-price, never under.
+ * blanks loses nothing.
  */
 function boxplotCell(v: unknown): number | null {
-  const n = typeof v === "string" ? (v.length <= MAX_NUMBER_TEXT ? Number(v) : NaN) : v;
-  return typeof n === "number" && Number.isFinite(n) ? n : null;
+  return finiteNumber(v) ?? null;
 }
 
 function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unknown[]): number {

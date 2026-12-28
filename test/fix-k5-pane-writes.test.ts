@@ -705,6 +705,27 @@ describe("a size typed while an Update ran survives the size the slide kept", ()
     expect(($("chart-h") as HTMLInputElement).value, "the height nobody typed was not taken over").toBe("338");
   });
 
+  it("leaves a width typed half-way as it is, and shows the size when it is done with", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    hold.updateAnswer = () => ({ ...hold.updates[0].target, size: { width: 520, height: 338 } });
+    $("insert").click();
+    await until("the Update to reach the renderer", () => hold.updates.length === 1);
+    const w = $("chart-w") as HTMLInputElement;
+    w.value = "6";
+    w.dispatchEvent(new Event("input", { bubbles: true }));
+    hold.updateGate = null;
+    slow.open();
+    await idle("the Update to finish");
+    expect(w.value, "the kept width was written under the cursor").toBe("6");
+    w.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(w.value).toBe("520");
+  });
+
   it("still takes the kept size when nothing was typed", async () => {
     const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
     await bootPane();

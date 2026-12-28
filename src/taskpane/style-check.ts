@@ -1,3 +1,4 @@
+import { MAX_AUTHORED_FONT, MIN_AUTHORED_FONT } from "../core/authored-style";
 import { isReadableColor } from "../core/color";
 import { clipDeckText } from "../core/deck-text";
 import { PALETTE } from "../core/style";
@@ -123,10 +124,6 @@ export function checkStyleFields(raw: Record<string, unknown>): StyleCheck {
   return { style, dropped, rejected, trimmed };
 }
 
-/** The size range the engine draws (`clampFontSize`, core/chart.ts): a stored size inside it is kept, outside it is brought to the nearest end. */
-const STORED_MIN_FONT = 2;
-const STORED_MAX_FONT = 2000;
-
 /**
  * A style an older build stored, read back the way the engine reads it rather than the way an import is judged.
  * An import tells the user what it refused; a stored style has no one to tell, and dropping what the engine would
@@ -146,7 +143,7 @@ export function repairStoredStyle(raw: Record<string, unknown>, maxPalette = MAX
   if ("fontSize" in style) {
     const size = style.fontSize;
     if (typeof size === "number" && Number.isFinite(size) && size > 0)
-      style.fontSize = Math.min(STORED_MAX_FONT, Math.max(STORED_MIN_FONT, size));
+      style.fontSize = Math.min(MAX_AUTHORED_FONT, Math.max(MIN_AUTHORED_FONT, size));
     else delete style.fontSize;
   }
   if ("fontFamily" in style) {

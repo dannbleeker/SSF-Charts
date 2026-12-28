@@ -35,7 +35,10 @@ export function numberPair(
     state[keys[1]] = boxValue(boxes[1].value);
     renderPreview();
   };
-  boxes.forEach((box) => box.addEventListener("input", emit));
+  boxes.forEach((box, i) => {
+    box.addEventListener("input", emit);
+    box.addEventListener("change", () => (box.value = boxText(state[keys[i]])));
+  });
   label.append(before, boxes[0], between, boxes[1]);
   return [label, boxes[0], boxes[1]];
 }
@@ -46,9 +49,10 @@ export function numberPair(
  */
 export function dropLogFoot(): void {
   if (!(Number(state.scaleMin) > 0) || Number(state.scaleMin) !== state.scaleAutoMin) return;
+  const { scaleMin } = state;
   state.scaleMin = "";
   state.scaleAutoMin = undefined;
-  refreshNumberBoxes(["scaleMin"]);
+  refreshNumberBoxes({ scaleMin });
 }
 
 /**
@@ -57,7 +61,9 @@ export function dropLogFoot(): void {
  * Value-line list has no state of its own, so it is read in the old locale and written in the new.
  */
 export function respellNumberBoxes(was: string): void {
-  refreshNumberBoxes();
+  optionsHost
+    .querySelectorAll<HTMLInputElement>("input[data-number-key]")
+    .forEach((box) => (box.value = boxText(state[box.dataset.numberKey as NumberBoxKey])));
   const list = optionsHost.querySelector<HTMLInputElement>("input[data-value-list]");
   if (!list) return;
   list.value = respellValueList(list.value, was, state.locale);

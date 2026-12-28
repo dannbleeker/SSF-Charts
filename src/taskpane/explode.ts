@@ -24,13 +24,12 @@ import {
 import { buildStoredScene } from "../render/scene-limit";
 import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
-import { setSelectionBanner } from "./selection-banner";
 import { oldMayStay, sayNothingChanged, sayPressed, shapesLeftSentences, type LeftOfAChart } from "./failed-draw";
 import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
 import { t, tn } from "./i18n";
 import { noMarksSentence } from "./no-marks";
-import { adoptKeptSize, dropTarget, followTarget, paneStillHolds, sameChart } from "./edit-target";
-import { state } from "./pane-state";
+import { adoptKeptSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
+import { sameChart, state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
 import { lastLoad, oneSelectedChart, paneFingerprint, tagName } from "./selection-load";
 import { appendToNote, CHART_SETTINGS_GONE, inPlaceNote, note } from "./status";
@@ -297,7 +296,6 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }, pha
     // The lost target must not become `state.editTarget`: the next push would resolve a dead id and do nothing.
     // `dropTarget` clears the pane's target only if it held THIS chart.
     dropTarget(found.target);
-    setSelectionBanner(false);
     exploded(lostSentence(next), next, "err");
     return;
   }
@@ -322,8 +320,6 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }, pha
   )
     applyConfig(next.size ? { ...cfg, ...next.size } : cfg, next, false, "baseline");
   else leftAlone = true;
-  // Left alone, the banner stays: it is still the cue to the exploded chart, which the pane does not hold.
-  if (!leftAlone) setSelectionBanner(false);
   // With Auto-update on its way, the edit's own timer pushes it the moment Explode is done (`maybeAutoUpdate` waits out
   // a write). ARMED, NOT TICKED: ticking the box arms nothing, so an edit typed with the box clear is still waiting for
   // the Update button.
@@ -399,7 +395,7 @@ function keepPaneThroughExplode(
   sizeAtStart: { width: number; height: number },
 ): boolean {
   const behind = agreed !== undefined && paneFingerprint() !== agreed;
-  state.editTarget = next;
+  holdTarget(next);
   state.renderImage = false;
   const box = document.getElementById("render-image") as HTMLInputElement | null;
   if (box) box.checked = false;

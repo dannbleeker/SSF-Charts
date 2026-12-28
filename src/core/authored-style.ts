@@ -9,11 +9,11 @@ import type { ChartStyle } from "./types";
  * Clamped rather than replaced with the default, unlike the unreadable case: a caller asking for 5000pt has said
  * something about intent, and the largest size the format can carry honours it better than 12 does.
  */
-const MIN_FONT = 2;
-const MAX_FONT = 2000;
+export const MIN_AUTHORED_FONT = 2;
+export const MAX_AUTHORED_FONT = 2000;
 function clampFontSize(v: unknown): number {
   const n = finiteNumber(v) ?? 0;
-  return n > 0 ? Math.min(MAX_FONT, Math.max(MIN_FONT, n)) : DEFAULT_STYLE.fontSize;
+  return n > 0 ? Math.min(MAX_AUTHORED_FONT, Math.max(MIN_AUTHORED_FONT, n)) : DEFAULT_STYLE.fontSize;
 }
 
 const STYLE_COLOURS = ["text", "mutedText", "axis", "gridline", "negative", "neutral", "background"] as const;
