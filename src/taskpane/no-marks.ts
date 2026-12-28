@@ -82,7 +82,10 @@ export const noMarksSentence = (
 
 /** The same of a batch: how many charts there were nothing to draw of, by reason. Several reasons are one sentence with the count of each. */
 export function nothingDrawnSentence(counts: ReadonlyMap<WhyNothing, number>): string {
-  const why = [...counts];
+  const why = (Object.keys(SAID) as WhyNothing[]).flatMap((w) => {
+    const n = counts.get(w);
+    return n ? [[w, n] as const] : [];
+  });
   if (!why.length) return "";
   if (why.length === 1) {
     const [[reason, n]] = why;

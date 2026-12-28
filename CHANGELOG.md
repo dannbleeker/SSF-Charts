@@ -9,12 +9,17 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 132. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 133. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 133, broken axes with several value lines.** The numbers of value lines by the axis break no longer print on top of each other, and three lines there strike no total. Test: `test/value-line-numbers-by-a-cut-keep-apart.test.ts`.
+- **Round 133, a short difference arrow.** Its caption stays over the axis; it could stand in the row of the category names. Test: `test/a-difference-caption-is-no-category-name.test.ts`.
+- **Round 133, a Gantt without its rows is said.** One with no Start and End pair and no Milestone row drew an empty grid, and the pane said nothing. Test: `test/a-table-without-its-rows-and-other-size-notes.test.ts`.
+- **Round 133, an update of a chart that is gone.** The note no longer takes the shapes of an ungrouped KPI tile, table, process flow or checkbox for loose pieces of that chart, to be deleted. Test: `test/pieces-left-skips-another-charts-shapes-and-agenda-shapes.test.ts`.
+- **Round 133, small things.** The description of a scatter or bubble chart counts points. A long treemap name is cut with an ellipsis, where it was left out. Copy chart link says when a chart is too large for a link.
 - **Round 132, a button pressed while another action runs.** Explode and Same scale (selection) go to the charts that were selected at the press. An Update that waits still writes the edit it was pressed for when Edit selected chart reads the chart back meanwhile. Two quick presses of Save style to deck leave one style; they could leave two, which read as none. Test: `test/a-waiting-press-keeps-its-selection-and-two-saves-one-style.test.ts`.
 - **Round 132, axes several charts share.** Same scale gives box plots over zero one minimum, where each kept its own. Same scale and small multiples end on a labelled line past the highest and lowest values. Test: `test/shared-axis-ends-and-what-a-chart-leaves-out.test.ts`.
 - **Round 132, what a chart cannot draw is said.** A candlestick chart without rows named Open, High, Low and Close, and a series with more values than there are categories, in the pane and in the skill. Excel's "nothing to chart" names the hidden rows. Test: the same file.

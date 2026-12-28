@@ -56,6 +56,28 @@ function sceneForDownload(cfg: ChartConfig): Scene | null {
 /** The longest link that is copied: a browser opens none over two million characters. */
 const MAX_LINK_CHARS = 2_000_000;
 
+/** Copy chart link: the chart of the pane, in the hash of the pane's own address. */
+async function copyLink() {
+  const json = JSON.stringify(currentConfig());
+  // No query: Office adds ?_host_Info= (host, OS, version, language) and the ribbon ?tab=&el=; the chart is all in the hash.
+  const link = location.origin + location.pathname + CONFIG_HASH + btoa(encodeURIComponent(json));
+  if (link.length > MAX_LINK_CHARS) {
+    note("This chart is too large for a link. Use Export current and share the JSON.", "err");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(link);
+    note("Shareable chart link copied to the clipboard.", "ok");
+  } catch {
+    // Clipboard blocked (no permission / not focused): take the person to the JSON box, link selected, to copy it by hand.
+    const text = showInJsonBox(link)
+      ? "Clipboard blocked, so the link replaced what was in the JSON box and is selected there: copy it from there."
+      : "Clipboard blocked, so the link is selected in the JSON box: copy it from there.";
+    note(text, "err");
+    noteAboutBox(text);
+  }
+}
+
 /** Wire the download, share-link and JSON buttons. Called once, at boot. */
 export function wireExportIo(): void {
   wireJsonBoxInput();
@@ -116,26 +138,7 @@ export function wireExportIo(): void {
     img.src = url;
   });
 
-  $("copy-link").addEventListener("click", async () => {
-    const json = JSON.stringify(currentConfig());
-    // No query: Office adds ?_host_Info= (host, OS, version, language) and the ribbon ?tab=&el=; the chart is all in the hash.
-    const link = location.origin + location.pathname + CONFIG_HASH + btoa(encodeURIComponent(json));
-    if (link.length > MAX_LINK_CHARS) {
-      note("This chart is too large for a link. Use Export current and share the JSON.", "err");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(link);
-      note("Shareable chart link copied to the clipboard.", "ok");
-    } catch {
-      // Clipboard blocked (no permission / not focused): take the person to the JSON box, link selected, to copy it by hand.
-      const text = showInJsonBox(link)
-        ? "Clipboard blocked, so the link replaced what was in the JSON box and is selected there: copy it from there."
-        : "Clipboard blocked, so the link is selected in the JSON box: copy it from there.";
-      note(text, "err");
-      noteAboutBox(text);
-    }
-  });
+  $("copy-link").addEventListener("click", () => void copyLink());
 
   // --- JSON in / out ---
 

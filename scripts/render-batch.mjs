@@ -261,8 +261,8 @@ function kindHint(known, kind) {
 function kindProblem(cfg) {
   // The add-in opens no chart nested deeper or longer, so none is written.
   if (tooDeep(cfg)) return "nested deeper than any chart is";
-  if (tooManyParts(cfg)) return "made of more lists and objects than any chart is (over 500,000)";
   if (tooLong(cfg)) return "longer than any chart is (over 32 million characters)";
+  if (tooManyParts(cfg)) return "made of more lists and objects than any chart is (over 500,000)";
   if (cfg === null || typeof cfg !== "object" || Array.isArray(cfg))
     return `${quoted(cfg, 40)} is not a chart — each entry is an object such as {"kind": "stacked", "data": {...}}`;
   const known = CHART_KINDS.map((k) => k.kind);

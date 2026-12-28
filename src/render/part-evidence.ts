@@ -90,7 +90,7 @@ export const ENGINE_NAME_SHAPES: readonly string[] = (
  * Those of them that an element or an agenda slide draws and no chart does, and a table's shaded cell, which a heatmap calls the same:
  * loose shapes with these names are no sign of a chart (`chartPiecesLeft`).
  */
-export const ELEMENT_NAME_SHAPES: readonly string[] = (
+const ELEMENT_NAME_SHAPES: readonly string[] = (
   "agenda-hl-# agenda-item-# agenda-num-# agenda-rule agenda-title harvey-fill harvey-ring check-box check-glyph step-# step-label-# " +
   "kpi-arrow kpi-box kpi-delta kpi-label kpi-value rule-bottom rule-header rule-top rule-total cell-#-# cell-hb-#-# cell-hb-ring-#-# " +
   "cell-text-#-# cell-trend-#-#"

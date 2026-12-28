@@ -57,7 +57,7 @@ it("a scatter is described by the points it draws, those with an X and a Y", () 
     { name: "X", values: [1, 2, null] },
     { name: "Y", values: [1, null, 3] },
   ];
-  expect(described({ kind: "scatter", data: { categories: ["a", "b", "c"], series } })).toContain("1 category: a");
+  expect(described({ kind: "scatter", data: { categories: ["a", "b", "c"], series } })).toContain("1 point: a");
 });
 
 it("a column chart is not described by a row with no number in it", () => {
@@ -147,5 +147,5 @@ it("a row with no number is no observation of a violin or a box, and no row of a
   ).toContain("6 observations");
   const xy = ["X", "Y", "Empty"].map((name, i) => ({ name, values: i === 2 ? [null, null] : [1, 2] }));
   for (const kind of ["scatter", "bubble"] as const)
-    expect(described({ kind, data: { categories: ["A", "B"], series: xy } })).toContain("2 data series: X, Y.");
+    expect(described({ kind, data: { categories: ["A", "B"], series: xy } })).toContain("2 points: A, B.");
 });
