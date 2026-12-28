@@ -222,6 +222,15 @@ function boldFit(text: string, room: number, from: number, floor: number, step: 
   return fs;
 }
 
+/** The size the big text fits the tile at. Words are cut at the floor, a number never: it goes on down to the smallest size a label has. */
+function kpiValueSize(value: string, room: number, height: number): number {
+  const fs = boldFit(value, room, Math.min(26, height * 0.34), KPI_VALUE_FLOOR, 1);
+  const digits = (text: string) => text.replace(/\D/g, "");
+  return digits(clipToWidth(value, fs, room, true)) === digits(value)
+    ? fs
+    : boldFit(value, room, fs, MIN_LABEL_FS, 0.5);
+}
+
 /** KPI / number tile: big number, delta arrow and caption. The delta takes its good/bad colour from the direction and `goodIsUp`. */
 export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Scene {
   // One line each: the tile has a row for each text. Coerced: `delta` arrives as JSON and may be a number.
@@ -234,13 +243,8 @@ export function buildKpiTile(opts: KpiTileOptions, width = 160, height = 90): Sc
 
   const pad = 10;
   const labelFs = 10;
-  // Shrink the big number to fit the tile width.
   const room = width - pad * 2;
-  const digits = (text: string) => text.replace(/\D/g, "");
-  let valueFs = boldFit(value, room, Math.min(26, height * 0.34), KPI_VALUE_FLOOR, 1);
-  // Words are cut at the floor, a number never: it goes on down to the smallest size a label has.
-  if (digits(clipToWidth(value, valueFs, room, true)) !== digits(value))
-    valueFs = boldFit(value, room, valueFs, MIN_LABEL_FS, 0.5);
+  const valueFs = kpiValueSize(value, room, height);
 
   const nodes: SceneNode[] = [
     {

@@ -872,7 +872,10 @@ function applyGanttLanes(cfg: ChartConfig): ChartConfig {
   }
   if (!lanes.length) return cfg;
   const rest = lanes.find((lane) => isRest(lane, cfg.labels));
-  if (rest !== undefined) lanes.push(...lanes.splice(lanes.indexOf(rest), 1));
+  if (rest !== undefined) {
+    lanes.splice(lanes.indexOf(rest), 1);
+    lanes.push(rest);
+  }
 
   /** New row order: -1 marks a synthesized header. */
   const perm: number[] = [];
