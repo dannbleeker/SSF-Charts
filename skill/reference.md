@@ -356,7 +356,8 @@ profile. The legend collapses the peers into one "Peer range" swatch.
 
 **Other bucket** (`otherBucket.max`): for stacked/clustered/100% charts with
 many series, show at most `max` series (2 or more): the `max - 1` largest (by absolute
-total) and one trailing "Other" segment that sums the rest — think-cell's "Move
+total) and one trailing "Other" segment that sums the rest and a series
+already called "Other" — think-cell's "Move
 to Other Series". No-op when there are already `max` or fewer series.
 
 **Calendar heatmap** (`heatmap.calendar`): a single daily series with date
@@ -486,8 +487,8 @@ two categories — the before/after comparison. No value axis; vertical
 rails carry the two periods and every series gets a coloured "Name value"
 label at both ends (labels de-overlap automatically).
 
-**Bar-of-pie** (`pie.breakout`): the listed category indices collapse into
-one muted "Other" slice (rotated to face 3 o'clock) and are detailed in a
+**Bar-of-pie** (`pie.breakout`): the listed category indices, and one already
+called "Other", collapse into one muted "Other" slice (rotated to face 3 o'clock) and are detailed in a
 stacked bar on the right with dashed connectors; detail labels show the
 share of the grand total.
 

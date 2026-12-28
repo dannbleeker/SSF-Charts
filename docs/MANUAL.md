@@ -521,7 +521,7 @@ Set `gantt.lanes: "owner"` to regroup the tasks under one header per owner
 because a plan's row order IS the plan — nothing regroups behind your back —
 and it groups rather than sorts: inside a lane your rows keep the order you
 wrote them, unowned tasks stay together at the end under a header of their
-own ("Other"), so they never read as the last owner's work or count toward
+own ("Other", or an owner of that name, who then comes last), so they never read as the last owner's work or count toward
 that owner's summary bar, and `After` dependencies are renumbered so the
 arrows still join the same tasks. To control the
 grouping yourself, type a section-header row and indent its tasks with `>` —

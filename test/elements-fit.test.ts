@@ -185,10 +185,9 @@ describe("elements survive the JSON they are actually handed", () => {
  * These two are public API (`src/index.ts`, and the skill's own element
  * helpers), and both drew past their own frame:
  *
- * - `buildKpiTile` shrinks its big number, but stops at 11pt because a KPI
- *   number below that is not the thing a tile exists to show. Past the floor it
- *   simply overflowed — 47.8pt beyond a 160pt tile. Its label and its delta
- *   were never fitted at all.
+ * - `buildKpiTile` shrank its big text to 11pt and past that it overflowed, 47.8pt
+ *   beyond a 160pt tile. Words are cut at 11pt now, and a number shrinks on to 5pt.
+ *   Its label and its delta were never fitted at all.
  * - `buildTableScene` sizes columns in proportion to their content and then
  *   SCALES them to the table's width, while the text in them stayed at 10pt. A
  *   table whose content is wider than it is therefore ran its cells into each

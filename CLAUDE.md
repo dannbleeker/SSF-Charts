@@ -959,7 +959,7 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   axis fit shrinks a label to the room it has and answers whatever the
   arithmetic says — six y ticks 1.6pt apart on a 200x150 scatter at a 26pt font
   produced six ONE-POINT labels, ink no reader can resolve, from a fit that
-  reported success. Below `MIN_LABEL_FS` (5pt, `layout/frame.ts`, enforced once at the
+  reported success. Below `MIN_LABEL_FS` (5pt, `src/core/scene.ts`, enforced once at the
   end of every scene by `aboveLabelFloor`, unless the chart's own font is below 6pt) the labels are dropped and the gridlines
   kept, which is the answer the radar, sunburst, tilemap and pie reservations
   already gave when their band could not be met.
