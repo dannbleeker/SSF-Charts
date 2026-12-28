@@ -55,6 +55,11 @@ describe("Same scale and a maximum the user set", () => {
     const [d, e] = scalesAfter([chart([60, 70], { max: 100 }), chart([80, 50], { max: 120 })]);
     expect([d.max, e.max]).toEqual([120, 120]);
   });
+  it("ends on a round number with a logarithmic chart in the set, whichever chart is the highest", () => {
+    const log = (v: number[]) => chart(v, undefined, "clustered", { logScale: true });
+    expect(scalesAfter([log([1, 50]), chart([3, 97])]).map((s) => s.max)).toEqual([100, 100]);
+    expect(scalesAfter([log([1, 97]), chart([3, 50])]).map((s) => s.max)).toEqual([100, 100]);
+  });
   it("a set maximum below the data does not hold the axis down", () => {
     const [a, b] = scalesAfter([chart([60, 70], { max: 50 }), chart([80, 50])]);
     expect([a.max, b.max]).toEqual([80, 80]);

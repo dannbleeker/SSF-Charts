@@ -324,8 +324,9 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   the same edits. A nudge and a fill-between pair count the series the chart draws, so an `Error`, `Target` or
   `Band` row above the data rows (not a series, see the table below) does not move them; a callout, an arrow or a
   variance pair count every row of the sheet. In small multiples each panel draws one series,
-  so `label-0-2` is the third label of every panel. The category in a nudge's name is its place as drawn, so a sort or a Pareto ranking renumbers it:
-  look the nudged labels over after switching one on or off. **⇄ Transpose** does
+  so `label-0-2` is the third label of every panel. The category in a nudge's name is its place as drawn, so a sort or a Pareto ranking renumbers it,
+  and an `otherBucket` does the same to the series, by which of them it folds:
+  look the nudged labels over after switching one on or off, or after adding or removing a row under an `otherBucket`. **⇄ Transpose** does
   not carry them: they stay as typed, so after a transpose each one names the label or column at the same position, which is
   now a different thing. A label nudge or a callout left behind then sits on another label (when the new chart has that
   position): look the labels over after a transpose, and move the nudge back or clear the setting (a callout in the JSON).

@@ -2,6 +2,7 @@
 
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { MAX_DATA_CELL_CHARS, parseDateToken } from "../core/format";
+import { GROUP_GAP } from "../core/native-digits";
 import { fromEuropeanNumber, rawCellValue } from "./cell-number";
 import { anyCase, CURRENCY_ABBREVIATION_PATTERN, ISO_CURRENCY_CODES } from "../core/currency-codes";
 
@@ -66,9 +67,6 @@ function csvBlock(text: string, whole: string[][], cut: Cut): string[][] | null 
 const DATE_WITH_COMMAS =
   /^\s*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,[^,]*(?:,\s*\d{4}(?: \d{1,2}:\d\d[^,]*|\s*))?|[a-z]{3,9}\.? \d{1,2}, \d{4}(?: \d{1,2}:\d\d[^,]*|\s*))(?:,\s*\d{1,2}:\d\d[^,]*)?$/i;
 
-/** A number written with a comma — decimal ("3,5", "1.234,50"), thousands ("1,234") or Swiss ("1'234,50") — and not a year ahead of a comma. */
-const COMMA_NUMBER = String.raw`[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:['’]\d{3})+,\d+|\d{1,3}(?:\.\d{3})*,\d+|(?!(?:19|20)\d\d,)\d+,\d+)`;
-
 /**
  * ISO 4217 codes that are also ordinary words or units ("Top", "All", "Try", "Kgs"). Only the UPPER-case spelling is a currency:
  * "Top 10,5" is a label and a value.
@@ -84,35 +82,45 @@ const WORDLIKE_CODES = new Set(
 const CURRENCY_PREFIX = [...ISO_CURRENCY_CODES.filter((c) => !WORDLIKE_CODES.has(c)).map(anyCase), "[A-Z]{3}"].join(
   "|",
 );
-/** The digits a unit has of its own stand right behind a letter, or inside it behind a slash or a caret ("m2", "CO2", "l/100 km", "m^2"). Right behind the number a slash is a date's ("3/15/2026"), and after a space they are another field's ("5 Jan 2024"). */
-const UNIT_DIGITS = String.raw`[\p{L}/^]\p{Nd}{1,4}`;
-const ONE_VALUE = new RegExp(
+/** The digits a unit has of its own stand right behind a letter, or inside it behind a slash or a caret ("m2", "CO2", "l/100 km", "m^2"). Right behind the number a slash is a date's ("3/15/2026"), and after a space they are another field's ("5 Jan 2024"). A power is one digit behind a minus ("m s-2"); "Jan-24" is a month. */
+const UNIT_DIGITS = String.raw`[\p{L}/^]\p{Nd}{1,4}|[\p{L}^][\u{2212}-]\p{Nd}(?!\p{Nd})`;
+/** What the number between them is spelled with; `readsAsOne` says whether it is one. */
+const NUMBER_BODY = String.raw`[-+\u{2212}]?\p{Nd}(?:[\p{Nd}.,]|${GROUP_GAP})*`;
+const DRESSED_VALUE = new RegExp(
   // A currency sign, code or abbreviation ("DKK 1.234,50", "kr. 12,50"), then the number, then a unit ("3,5 kg", "4,5 m²", "1,5 t CO2e"). Not any short word.
-  String.raw`^\s*(?:(?:(?:${CURRENCY_PREFIX})\.?|${CURRENCY_ABBREVIATION_PATTERN})\s*|R\$\s*|[^\p{L}\p{N}\s,;]{1,3}\s*)?${COMMA_NUMBER}(?:\s*(?:\p{L}\p{Nd}{1,4}|[^\p{N}\s,;])(?:${UNIT_DIGITS}|[^\p{Nd},;]){0,15})?\s*$`,
+  String.raw`^\s*(?:(?:(?:${CURRENCY_PREFIX})\.?|${CURRENCY_ABBREVIATION_PATTERN})\s*|R\$\s*|[^\p{L}\p{N}\s,;]{1,3}\s*)?(${NUMBER_BODY})(?:\s*(?:\p{L}\p{Nd}{1,4}|[^\p{N}\s,;])(?:${UNIT_DIGITS}|[^\p{Nd},;]){0,15})?\s*$`,
   "u",
 );
 
-/**
- * One value that has a comma INSIDE its number and a unit or currency beside it. `readNumberText` takes the dressing Excel puts on a
- * displayed number, not a unit, so "3,5 kg" would otherwise split into "3" and "5 kg".
- */
-const isOneValue = (line: string): boolean => line.length <= MAX_DATA_CELL_CHARS && ONE_VALUE.test(line);
+/** A number with a comma in it that Indian grouping writes: "1,00,000". */
+const LAKH_GROUPED = /^[-+\u2212]?\d{1,2}(?:,\d\d)+,\d{3}(?:\.\d+)?$/;
 
-/**
- * The line is ONE number: a value the sheet reads ("1,234"), a comma number ("10,20" can be 10.2), or a European one as Excel
- * displays it ("€1.234,50", "(1.234,50)", "1 234,5"). Not "1,2,3" or "2023,2024,2025", which are fields of a row.
- */
-const isOneNumber = (line: string): boolean => {
+/** The text is one number, as the sheet reads it, with a comma for its decimals too, or grouped the Indian way. */
+const readsAsOne = (t: string): boolean => {
   // Not a date: "Jan 5,3" reads as one, and is a label and a value.
   const reads = (text: string) => {
     const v = rawCellValue(text);
     return Number.isFinite(v.n) && !v.date;
   };
-  const t = line.trim();
   // One comma is a decimal mark, unless a year stands ahead of it ("2023,5" is a row).
   const european = t.split(",").length === 2 && !/^(?:19|20)\d\d,/.test(t);
-  return reads(t) || isOneValue(line) || (european && reads(fromEuropeanNumber(t)));
+  return reads(t) || LAKH_GROUPED.test(t) || (european && reads(fromEuropeanNumber(t)));
 };
+
+/**
+ * One value with a unit or currency beside its number. `readNumberText` takes the dressing Excel puts on a displayed number, not a
+ * unit, so "3,5 kg" would otherwise split into "3" and "5 kg". The number itself is asked of the same reader as one that stands alone.
+ */
+const isOneValue = (line: string): boolean => {
+  const body = line.length <= MAX_DATA_CELL_CHARS ? DRESSED_VALUE.exec(line)?.[1] : undefined;
+  return body !== undefined && readsAsOne(body.trim());
+};
+
+/**
+ * The line is ONE number: a value the sheet reads ("1,234"), a comma number ("10,20" can be 10.2), or a European one as Excel
+ * displays it ("€1.234,50", "(1.234,50)", "1 234,5"). Not "1,2,3" or "2023,2024,2025", which are fields of a row.
+ */
+const isOneNumber = (line: string): boolean => readsAsOne(line.trim()) || isOneValue(line);
 
 /** `parseClipboardGrid`'s reader: quoted cells, one terminator, `delim` between cells. */
 function parseDelimited(text: string, delim: string, cut: Cut): string[][] {

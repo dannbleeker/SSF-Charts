@@ -224,7 +224,7 @@ export function rescaleCharts(
     const wasSet = linear.some((c) => setMin(c) === lowest);
     const offZero = linear.some((c) => c.extent.low !== undefined);
     // Where the data decide, the ends are the ones an axis of its own would take: past the values, on a labelled line.
-    const ends = niceEnds(lowest, maxOf(linear.map((c) => c.extent.max)));
+    const ends = niceEnds(lowest, maxOf(live.map((c) => c.extent.max)));
     const min = wasSet || !linear.length ? lowest : ends.min;
     const keepMin = min < 0 || wasSet || offZero;
     // The same for a MAXIMUM the user set (a score chart pinned at 100): the shared one is the largest of every
@@ -236,7 +236,7 @@ export function rescaleCharts(
       return tidy(m);
     };
     const rawMax = tidy(maxOf(live.map((c) => c.extent.max)));
-    const dataMax = linear.length === live.length ? Math.max(rawMax, ends.max) : rawMax;
+    const dataMax = linear.length ? Math.max(rawMax, ends.max) : rawMax;
     const max = tidy(maxOf([dataMax, ...live.map((c) => setMax(c) ?? dataMax)]));
     // Charts whose own set maximum is above every extent: the ones that decided the axis.
     heldBy = max > dataMax ? live.filter((c) => setMax(c) === max) : [];

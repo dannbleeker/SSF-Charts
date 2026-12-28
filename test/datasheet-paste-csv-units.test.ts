@@ -82,7 +82,27 @@ describe("a pasted block's width, pinned over realistic single- and two-column p
     "6,5 l/100 km\n7,2 l/100 km",
     "120,5 kg CO2/100 km\n98,2 kg CO2/100 km",
     "3,5 m^2\n4,5 m^2",
+    "9,8 m s-2\n1,6 m s-2",
+    "2,5 s^-1\n3,5 s^-1",
   ];
+  // Every way the sheet groups a number, with and without a unit beside it.
+  const spelled = [
+    "1 234,5",
+    "1\u00a0234,5",
+    "1\u202f234,5",
+    "1'234,5",
+    "1.234,5",
+    "1,234.5",
+    "1,00,000",
+    "+1 234,5",
+    "-1 234,5",
+  ];
+  it.each(spelled)("one column with a unit and without: %j", (n) => {
+    for (const unit of ["", " kg", " mio.", " m²", "\u00a0t", " kr."])
+      for (const unit of ["", " kg", " mio.", " m²", "\u00a0t", " kr."])
+        for (const other of ["987,5", n])
+          for (const row of parseClipboardGrid(`${n}${unit}\n${other}${unit}`)) expect(row, unit).toHaveLength(1);
+  });
   const two: string[] = [
     "Week 1,5\nWeek 2,8\nWeek 3,6",
     "Store 1,25\nStore 2,31",
@@ -109,6 +129,9 @@ describe("a pasted block's width, pinned over realistic single- and two-column p
     "10,3-5\n20,4-6",
     "1,3/15/2026\n2,4/1/2026",
     "1,2024/25\n2,2025/26",
+    "3,5 Jan-2024\n4,6 Jan-2024",
+    "3,5 Jan-24\n4,6 Jan-24",
+    "2023,5 kg\n2024,6 kg",
   ];
   const widthOf = (t: string) => new Set(parseClipboardGrid(t).map((r) => r.length));
   it.each(one)("one column: %j", (t) => {

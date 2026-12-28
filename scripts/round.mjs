@@ -3040,7 +3040,10 @@ async function collectRound(sh, stamp, sleep, driverSize = null, driverRun = nul
       // nowhere, so the two remaining legs of the night were lost to a
       // diagnosis that had to be read out of the source.
       console.error("  the pane offered no `Download run log` button — the round ran but cannot be filed");
-      console.error("  archive it by hand: node scripts/round.mjs --archive .playwright-cli/ssf-charts-run-log.json");
+      console.error(
+        "  nothing was downloaded: get this round's run log from the pane first, then archive that file by hand:",
+      );
+      console.error("  node scripts/round.mjs --archive <the downloaded file>");
       return null;
     }
     clickRef(sh, dl);
@@ -3071,7 +3074,7 @@ async function collectRound(sh, stamp, sleep, driverSize = null, driverRun = nul
       .map((p) => ({ p, at: statSync(p).mtimeMs }))
       .sort((a, b) => b.at - a.at);
     if (!found.length) {
-      console.error("  the run log did not arrive — archive it by hand once it does");
+      console.error(`  the run log did not arrive — archive it by hand once it is in ${candidates[0]}`);
       return null;
     }
     const logPath = found[0].p;

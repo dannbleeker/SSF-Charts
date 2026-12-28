@@ -132,3 +132,12 @@ it("a blank row put in the sheet is the person's word on the stacks", () => {
   state.sheet.cells[4] = ["", "", ""];
   expect(currentConfig().data.series.map((s) => s.stack)).toEqual([0, 1, 0]);
 });
+
+it.each(["line", "marker"] as const)(
+  "a series marked %s on a chart that draws no lines is a column of its own stack",
+  (type) => {
+    const cfg = base("stacked", [1, undefined, 2, 2]);
+    cfg.data.series[1].type = type;
+    expect(drawn(reopened(cfg))).toEqual(drawn(cfg));
+  },
+);

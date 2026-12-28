@@ -223,7 +223,8 @@ function withStacksOfASheet(data: ChartData, kind: ChartKind): ChartData {
   if (data.series.every((s) => s.stack == null)) return data;
   const names = data.series.map((s) => (typeof s.name === "string" ? s.name : ""));
   const roles = carriedRowRoles(kind, names);
-  const overlay = (s: Series) => s.type === "line" || s.type === "marker";
+  // Only a combo draws a series as a line; on another kind the mark says nothing and the series is a column.
+  const overlay = (s: Series) => kind === "combo" && (s.type === "line" || s.type === "marker");
   // With no line marked, the last series of a combo is it.
   const line = kind === "combo" && !data.series.some(overlay) ? data.series.length - 1 : -1;
   const stacks: number[] = [];
