@@ -1347,6 +1347,8 @@ input[type="checkbox"] {
   background: var(--accent-ink);
 }
 .actions button:disabled,
+.action-bar button:disabled,
+.banner button:disabled,
 .element-row button:disabled,
 .slow-offer-row button:disabled,
 .template-undo button:disabled {

@@ -5,10 +5,17 @@ import { writeInFlight } from "./write-turn";
 
 type SelectedCharts = Awaited<ReturnType<typeof listChartsInSelection>>["charts"];
 
+/** What an action says when a chart it was pressed on is lost. */
+export const PRESSED_CHART_LOST =
+  "A chart you had selected could not be found again when its turn came, so nothing was changed. Select what you want and press the button again.";
+
 /** What was selected when a button was pressed that works on the selection. */
 export interface PressedSelection {
-  /** The charts selected then as they are on the slide now, or undefined where the selection of this moment is the one to read. */
-  charts(): Promise<SelectedCharts | undefined>;
+  /**
+   * The charts selected then as they are on the slide now, undefined where the selection of this moment is the one to read, and
+   * "lost" when one of them is not to be found any more: what is selected now is something else, and nobody pressed for that.
+   */
+  charts(): Promise<SelectedCharts | "lost" | undefined>;
 }
 
 /**
@@ -29,7 +36,7 @@ export function selectionAtPress(): PressedSelection {
       for (const held of await read) {
         // Read again by its id and draw nonce: the write ahead may have changed it, or taken it away.
         const chart = held.target && (await loadChartFromTarget(held.target));
-        if (!chart) return undefined;
+        if (!chart) return "lost";
         now.push(chart);
       }
       return now.length ? now : undefined;

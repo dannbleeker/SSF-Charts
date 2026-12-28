@@ -106,6 +106,15 @@ export function sayPressed(err: unknown, control: "Same scale" | "Explode to nat
   if (err && typeof err === "object") pressedOnError.set(err, control);
 }
 
+const ofLeftChart = new WeakSet<object>();
+
+/** The run was of a chart the pane has left since: what is said of the error names that chart, and does not send the person to Update chart, which is another chart's now. */
+export function markOfLeftChart(err: unknown): void {
+  if (err && typeof err === "object") ofLeftChart.add(err);
+}
+
+export const isOfLeftChart = (err: unknown): boolean => !!err && typeof err === "object" && ofLeftChart.has(err);
+
 /** The name of the control to press again, as it is on the button. */
 function pressedOn(err: unknown): string {
   return t((err && typeof err === "object" ? pressedOnError.get(err) : undefined) ?? "Update chart");
@@ -118,30 +127,26 @@ function pressedOn(err: unknown): string {
 export function mayNotMatchSentences(err: unknown, stopped = false): string[] {
   const m = mayNotMatchOf(err);
   if (!m) return [];
-  const control = pressedOn(err);
   const mixed = m.state === "mixed";
-  const said = [
-    stopped
-      ? mixed
-        ? t(
-            "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press {control} again (or Undo).",
-            { control },
-          )
-        : t(
-            "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press {control} again (or Undo).",
-            { control },
-          )
-      : mixed
-        ? t(
-            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press {control} again (or Undo).",
-            { control },
-          )
-        : t(
-            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press {control} again (or Undo).",
-            { control },
-          ),
-  ];
-  return [...said, ...failedDrawLeft(m)];
+  const said = stopped
+    ? mixed
+      ? t(
+          "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is.",
+        )
+      : t(
+          "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is.",
+        )
+    : mixed
+      ? t(
+          "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is.",
+        )
+      : t(
+          "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is.",
+        );
+  const again = isOfLeftChart(err)
+    ? t("Select it on the slide and press Edit it, then Update chart (or Undo).")
+    : t("Press {control} again (or Undo).", { control: pressedOn(err) });
+  return [`${said} ${again}`, ...failedDrawLeft(m)];
 }
 
 /**

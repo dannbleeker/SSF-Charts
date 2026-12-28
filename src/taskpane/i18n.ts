@@ -244,14 +244,19 @@ export const EN = {
   "Stopped — nothing was changed.": "Stopped — nothing was changed.",
   "Stopped — nothing was changed: the chart on the slide is as it was.":
     "Stopped — nothing was changed: the chart on the slide is as it was.",
-  "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press {control} again (or Undo).":
-    "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press {control} again (or Undo).",
-  "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press {control} again (or Undo).":
-    "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press {control} again (or Undo).",
-  "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press {control} again (or Undo).":
-    "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press {control} again (or Undo).",
-  "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press {control} again (or Undo).":
-    "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press {control} again (or Undo).",
+  "Press {control} again (or Undo).": "Press {control} again (or Undo).",
+  "Select it on the slide and press Edit it, then Update chart (or Undo).":
+    "Select it on the slide and press Edit it, then Update chart (or Undo).",
+  "A chart you had selected could not be found again when its turn came, so nothing was changed. Select what you want and press the button again.":
+    "A chart you had selected could not be found again when its turn came, so nothing was changed. Select what you want and press the button again.",
+  "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is.":
+    "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is.",
+  "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is.":
+    "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is.",
+  "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is.":
+    "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is.",
+  "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is.":
+    "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is.",
   "1 chart may no longer match its data: {which}. It was only rescaled part-way. Don't use it as it is. Press Same scale again (or Undo).":
     "1 chart may no longer match its data: {which}. It was only rescaled part-way. Don't use it as it is. Press Same scale again (or Undo).",
   "{n} charts may no longer match their data: {which}. They were only rescaled part-way. Don't use them as they are. Press Same scale again (or Undo).":

@@ -32,7 +32,7 @@ import { noMarksSentence } from "./no-marks";
 import { adoptKeptSize, drawnSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
 import { sameChart, state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
-import { selectionAtPress, type PressedSelection } from "./pressed-selection";
+import { PRESSED_CHART_LOST, selectionAtPress, type PressedSelection } from "./pressed-selection";
 import { chartOfTag, lastLoad, oneSelectedChart, paneFingerprint, saySeveralSelected } from "./selection-load";
 import {
   appendToNote,
@@ -124,6 +124,10 @@ async function chartToExplode(
   selection: PressedSelection,
 ): Promise<{ configJson: string; target: EditTarget } | null> {
   const atPress = await selection.charts();
+  if (atPress === "lost") {
+    note(PRESSED_CHART_LOST, "err");
+    return null;
+  }
   if (atPress?.length === 1) return atPress[0];
   if (atPress) {
     saySeveralSelected(atPress.length);

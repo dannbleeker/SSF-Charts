@@ -3,7 +3,7 @@ import { valueExtent } from "../core/chart";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
 import { niceEnds } from "../core/format";
-import type { PressedSelection } from "./pressed-selection";
+import { PRESSED_CHART_LOST, type PressedSelection } from "./pressed-selection";
 import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
 import { buildStoredScene, isBuildable } from "../render/scene-limit";
@@ -389,6 +389,10 @@ async function chartsToRescale(
   selection: PressedSelection | undefined,
 ): Promise<{ target: EditTarget; configJson: string }[] | undefined> {
   const atPress = scan ? undefined : await selection?.charts();
+  if (atPress === "lost") {
+    note(PRESSED_CHART_LOST, "err");
+    return undefined;
+  }
   if (atPress) return atPress;
   const picked = scan ? undefined : await listChartsInSelection();
   if (scan && !scanIsComplete(scan)) {

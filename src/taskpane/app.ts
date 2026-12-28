@@ -6,20 +6,18 @@ import type { ChartConfig, ChartKind } from "../core/types";
 // keeps its code out of every user's bundle.
 import { lazy } from "../render/lazy";
 import {
-  errorText,
   isPowerPointHost,
-  isStopped,
   onLateSync,
   readDeckStyle,
   requestStop,
   warmCustomXmlSurface,
   type EditTarget,
 } from "../render/powerpoint";
-import { createGuard, keepDisabled } from "./action-guard";
+import { createGuard, keepDisabled, sayFailure } from "./action-guard";
 import { renderGallery, applyConfig, wireTypeSearch } from "./apply-config";
 import { setAutoUpdatePush, wireAutoUpdateToggle } from "./auto-update";
 import { batchClauses, insertChartBatch } from "./batch-insert";
-import { leftOnSlideBy, strayScratchSentence } from "./failed-draw";
+import { leftOnSlideBy, markOfLeftChart, strayScratchSentence } from "./failed-draw";
 import { takeStrayScratchSlides } from "../render/scratch-leftover";
 import { wireBuildStamp } from "./build-stamp";
 import { boundedRaster, isWebHost, wirePicturePreference } from "./chart-picture";
@@ -33,7 +31,7 @@ import { CONFIG_HASH, refusedShape, wireExportIo } from "./export-io";
 import { errorLine, localizePane, tn } from "./i18n";
 import { updateGroupCounts, renderOptions } from "./options-panel";
 import { wireActionsMenu, wireSizeInputs, wireTabs, wireTitleInput } from "./pane-chrome";
-import { currentConfig, state, styleSources } from "./pane-state";
+import { currentConfig, sameChart, state, styleSources } from "./pane-state";
 import { drawPreview, renderActionState, renderPreview } from "./preview";
 import { noteAboutBoxUntilEdit, readJsonBox } from "./json-box";
 import { selectionAtPress } from "./pressed-selection";
@@ -100,17 +98,17 @@ function wirePaneControls(): void {
 
 /**
  * The refusal or failure an automatic push left on the note (the red "Nothing to update", "Auto-update failed", ...). The next
- * push that redraws the chart with nothing to tell takes it away if it is still the note showing: the chart IS on the slide
+ * push that redraws the SAME chart with nothing to tell takes it away if it is still the note showing: the chart IS on the slide
  * now and the red line would say it is not. Kept only from a push that left nothing standing on the slide
  * (shapes or a slide the note still has to tell of), and compared by its text, so a note about
  * something else (an Explode, a bad JSON box) is never taken.
  */
-let leftByAutoPush: string | undefined;
+let leftByAutoPush: { said: string; chart: EditTarget | null } | undefined;
 
 // The timer's write is the pane's own Update; it is handed over here because the
 // preview that arms it sits below the insert flow in the import graph.
 // A failure here has no clicked control to attribute it to, so it names itself;
-// a stop is the user's own doing and stays silent.
+// apart from that it says what a clicked action says of one.
 setAutoUpdatePush(() => {
   const pressed = chartAtPress();
   hostWorkStarted();
@@ -119,20 +117,14 @@ setAutoUpdatePush(() => {
   return inWriteTurn(async () => {
     takeUpdateLandedClean();
     const stamp = noteStamp();
+    const startedAt = Date.now();
+    const chart = pressed.held.target;
     let failure: unknown;
     try {
       await runInsert(false, pressed);
     } catch (err) {
       failure = err;
-      if (!isStopped(err)) {
-        trace("pane", "auto-update failed", { error: errorText(err) });
-        const { target } = pressed.held;
-        const said =
-          target && !paneStillHolds(target)
-            ? "Auto-update of the chart you edited before failed: {error}"
-            : "Auto-update failed: {error}";
-        note(said, "err", { error: errorLine(err) });
-      }
+      sayFailure(err, "auto-update", Date.now() - startedAt);
     } finally {
       // Not under a guard, so the blank slide an off-screen redraw could not remove is said here (see `takeStrayScratchSlides`).
       const stray = takeStrayScratchSlides();
@@ -142,13 +134,16 @@ setAutoUpdatePush(() => {
       markActionOutcome();
       const left = updateLeftShapes();
       if (takeUpdateLandedClean()) {
-        if (leftByAutoPush !== undefined) dropNote(leftByAutoPush);
-        leftByAutoPush = undefined;
+        if (leftByAutoPush && sameChart(leftByAutoPush.chart, chart)) {
+          dropNote(leftByAutoPush.said);
+          leftByAutoPush = undefined;
+        }
         editsLanded();
       } else if (noteStamp() !== stamp) {
         // A note that tells of shapes or a slide still standing is not taken away by a later clean push: they are still there.
         const stays = left || stray !== undefined || (failure !== undefined && leftOnSlideBy(failure));
-        leftByAutoPush = stays ? undefined : standingError();
+        const said = stays ? undefined : standingError();
+        leftByAutoPush = said === undefined ? undefined : { said, chart: pressed.held.target ?? chart };
       }
     }
   }).finally(hostWorkFinished);
@@ -199,7 +194,12 @@ async function runInsert(asNew: boolean, pressed: PressedChart) {
     return;
   }
   if (!asNew && began) {
-    await updateChartOnSlide(base, began, drawnSize(base));
+    try {
+      await updateChartOnSlide(base, began, drawnSize(base));
+    } catch (err) {
+      if (!paneStillHolds(pressed.held.target ?? began)) markOfLeftChart(err);
+      throw err;
+    }
     return;
   }
   await insertNewChart(base, began);
