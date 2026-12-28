@@ -3,16 +3,7 @@
  * and a simple table — all as scenes for the same renderers as charts.
  */
 import type { Scene, SceneNode } from "./scene";
-import {
-  contrastInk,
-  ellipsize,
-  extraLinesHeight,
-  finiteNodes,
-  labelLines,
-  lineCount,
-  maxLineCount,
-  textWidth,
-} from "./scene";
+import { contrastInk, ellipsize, extraLinesHeight, finiteNodes, lineCount, maxLineCount, textWidth } from "./scene";
 import { contrastRatio, layoutBackground, lerpColor } from "./color";
 import { DEFAULT_STYLE, PALETTE, resolveStyle } from "./style";
 import type { ChartStyle } from "./types";

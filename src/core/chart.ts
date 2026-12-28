@@ -80,7 +80,6 @@ import {
 import {
   formatNumber,
   niceTicks,
-  parseDateToken,
   authoredDecimals,
   resolveFormat,
   yearsBetween,
