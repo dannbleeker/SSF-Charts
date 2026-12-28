@@ -1016,6 +1016,8 @@ arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-lis
   instead of 4 (3, 9, 10, 10, 8 on the model of those four numbers), one more sync of about 5 ms. A chart of 24 shapes or of 10 takes one more sync as well. On a crowded
   slide the total time is the shapes times their cost either way (the table's 94 s), and what changes is that no sync is the one that never answers: three shapes at
   4.5 s is 14 s, a third of the limit.
+- **A slice counted as one step until 2026-12-28.** An Update of a pie of three slices (46 shapes) on a slide of two pies ended after 45 s at "drawing shapes 1-22 of 46", four of four, on two builds:
+  a wedge's fan went whole into the first sync, past the three. Every node is cut into its shapes now (`officeShapesOf`), so no sync is over its size.
 - **What is not known.** Whether three is small enough where a shape costs more than 15 s (nothing measured that; the host then answers nothing anyway and the draw
   ends at the limit with the same note, now at "drawing shapes 1-3"). The model above is fitted to four batches on an empty slide; the crowded-slide rates are single
   readings (2.1 to 4.5 s a shape, spread 2x on the same slide).

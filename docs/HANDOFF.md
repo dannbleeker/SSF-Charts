@@ -98,7 +98,7 @@ Rounds 53 to 134 and the refactor are on `main` (pull requests #729, #730, #733,
 - **Round 135:** 6 bugs, no security item and 8 nits, on `claude/hunt-135`. The most visible: a median of 2.5 was printed as 3.
 - **Round 136:** 10 bugs, no security item and 7 nits, on `claude/hunt-136`. The most visible: a chart whose title was deleted by hand moved down at the next update.
 - **Round 137:** 11 bugs, no security item and 6 nits, on `claude/hunt-137`. The most visible: an untitled pie chart moved at every update (from round 136).
-- **Round 138:** 8 bugs, no security item and 10 nits, on `claude/hunt-138`. The most visible: the names beside clustered columns said nothing of which column was which.
+- **Round 138:** 9 bugs, no security item and 10 nits, on `claude/hunt-138`. The worst: Update of a pie or doughnut stalled PowerPoint for the web. The most visible: the names beside clustered columns said nothing of which column was which.
 - **Four items from the backlog** the hunt had left (whole numbers, the Pareto's axis, long series names, combos in Same scale), on `claude/hunt-backlog`.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
