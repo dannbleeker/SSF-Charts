@@ -265,8 +265,10 @@ export const EN = {
   "Its palette of {n} colours was cut to the first {max}.": "Its palette of {n} colours was cut to the first {max}.",
   "Style imported without {keys}, which could not be used — applied to every chart from this pane.":
     "Style imported without {keys}, which could not be used — applied to every chart from this pane.",
-  "{name} had {n} values for {categories}: those past the last category belong to none and were left out.":
-    "{name} had {n} values for {categories}: those past the last category belong to none and were left out.",
+  "1 value": "1 value",
+  "{n} values": "{n} values",
+  "{name} had {values} for {categories}: those past the last category belong to none and were left out.":
+    "{name} had {values} for {categories}: those past the last category belong to none and were left out.",
   // JSON import: valid JSON that is not a chart, said without the JavaScript exception (config-check.ts).
   "That list has no charts in it.": "That list has no charts in it.",
   "That chart has lists or objects nested deeper than any chart has, so it was not opened.":
