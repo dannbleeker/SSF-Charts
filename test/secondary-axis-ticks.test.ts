@@ -252,9 +252,9 @@ describe("the secondary value axis fits its own numbers", () => {
   });
 
   it("keeps most of the strip while doing it", () => {
-    // The yield must not empty the axis. Measured across the same sweep: 1,560
-    // tick numbers become 1,237. A fifth of them go, all of them ones that were
-    // being drawn through something else.
+    // The yield must not empty the axis. The sweep drew 1,237 tick numbers while
+    // every kind read `pareto`; the charts that read it since 2026-12-28 (columns
+    // and combos) and a combo's own axis have 146 of them, as they had before.
     let drawn = 0;
     for (const [, opt] of RAISERS)
       for (const { kind } of CHART_KINDS)
@@ -267,6 +267,6 @@ describe("the secondary value axis fits its own numbers", () => {
                 /* a kind that refuses this option contributes nothing */
               }
             }
-    expect(drawn, "the yield rule emptied the secondary axis").toBeGreaterThan(1000);
+    expect(drawn, "the yield rule emptied the secondary axis").toBeGreaterThanOrEqual(146);
   });
 });
