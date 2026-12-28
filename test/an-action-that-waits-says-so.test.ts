@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { sampleConfig } from "../src/core/samples";
 import { installHost, makeSlide } from "./helpers/office-host";
-import { $, bootPane } from "./helpers/pane-boot";
+import { $, bootPane, exportCfg } from "./helpers/pane-boot";
 
 /** A button pressed while another action runs waits for its turn: what it reads, what it says and what it locks. */
 
@@ -76,6 +76,28 @@ describe("the buttons that read or write the deck's style", () => {
     ($("insert") as HTMLButtonElement).click();
     $(id).click();
     expect(said()).toBe("Waiting for the action before this one to finish.");
+  });
+
+  it("the deck gets the style that was in force at the press", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { inWriteTurn } = await import("../src/taskpane/write-turn");
+    const { styleSources } = await import("../src/taskpane/pane-state");
+    let end!: () => void;
+    const ahead = inWriteTurn(() => new Promise<void>((resolve) => (end = resolve)));
+    await settle();
+    const take = (palette: string[]) => {
+      ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ palette });
+      $("style-import").click();
+    };
+    take(["#111111"]);
+    $("style-to-deck").click();
+    take(["#222222"]);
+    end();
+    await ahead;
+    await inWriteTurn(async () => {});
+    expect(styleSources.deck?.palette).toEqual(["#111111"]);
+    expect(exportCfg().style.palette).toEqual(["#222222"]);
   });
 
   it("the deck's theme is not picked for a chart that was opened meanwhile", async () => {

@@ -2,7 +2,7 @@ import { finiteNumber } from "../core/authored-number";
 import { isRecord } from "../core/config-parts";
 import { asksForPanels, carriedRowRoles } from "../core/chart";
 import type { ChartKind } from "../core/types";
-import { pointColumns } from "./sheet-model";
+import { pointColumns, seriesNamesOf } from "./sheet-model";
 import { EXPLODE_SEPARATORS, state, type AppState } from "./pane-state";
 
 /**
@@ -271,6 +271,17 @@ export function placeListedNudges(
 const renumberListed = (s: AppState, prefix: string, kept: number[]): void =>
   placeListedNudges(s, prefix, listedNudges(s, prefix), (place) => kept.indexOf(place));
 
+/**
+ * Whether the panels of small multiples number their callouts each on its own: with two series or more, a callout that names one of them
+ * is on that series' panel only (`panelDecorations`). One nudge is then for the callouts at that place in every panel.
+ */
+function panelsNumberTheirCallouts(s: AppState): boolean {
+  if (!asksForPanels(s.kind, s.extras.multiples)) return false;
+  const roles = carriedRowRoles(s.kind, seriesNamesOf(s.sheet));
+  const named = (s.decorations.callouts ?? []).some((c) => isObj(c) && roles[c.series ?? -1] === null);
+  return named && roles.filter((role) => role === null).length > 1;
+}
+
 /** The column a waterfall carries the mark of: an opening total with a value in it (`stateFromConfig`). */
 export const openingMark = (s: AppState): number | undefined =>
   s.kind === "waterfall" && isObj(s.extras.waterfall) && Array.isArray(s.extras.waterfall.totalIndices)
@@ -306,8 +317,7 @@ function shiftCategoryFields(s: AppState, e: Edit) {
       kept.push(i);
       return [isObj(c) ? { ...c, category: category as number } : c];
     });
-    // Each panel of small multiples numbers its own callouts, and one nudge is for all of them.
-    if (!asksForPanels(s.kind, s.extras.multiples)) renumberListed(s, "callout-text-", kept);
+    if (!panelsNumberTheirCallouts(s)) renumberListed(s, "callout-text-", kept);
   }
   // Scatter and bubble bands are in value units, not category indices.
   if (Array.isArray(d.bands) && s.kind !== "scatter" && s.kind !== "bubble") {

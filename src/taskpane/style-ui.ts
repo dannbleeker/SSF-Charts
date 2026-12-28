@@ -209,13 +209,15 @@ export function wireStyleButtons(): void {
   syncHostOnlyButtons();
 }
 
+/** The style in force and the browser's own at the press: one imported while the button waits for its turn is the later wish. */
+export const stylesAtPress = () => ({ style: styleInForce(), file: styleSources.file });
+
 /**
- * Put the style in force into the DECK, where it travels with the file. Writes the resolved style the pane is drawing with, not the
+ * Put `style`, the one in force at the press, into the DECK, where it travels with the file. Writes the resolved style the pane is drawing with, not the
  * browser's copy. Below PowerPointApi 1.7 the write cannot happen, and the note says whether it was that or a refused save, since
  * only the second is worth retrying.
  */
-export async function saveStyleToDeck(): Promise<void> {
-  const style = styleInForce();
+export async function saveStyleToDeck({ style, file }: ReturnType<typeof stylesAtPress>): Promise<void> {
   // Nothing in force is nothing to save: a `null` write would delete every part of the deck's style. The resolved style is the
   // deck's whenever the pane knows one, so it is empty only when the pane's read failed or has not answered (it is fired and
   // forgotten, and has hung on the web host).
@@ -252,7 +254,7 @@ export async function saveStyleToDeck(): Promise<void> {
   // The pane then draws with what was saved: it kept the whole style in force, so a reload (where the deck wins) would change the
   // person's charts without a word.
   styleSources.deck = held;
-  styleSources.prefer = "deck";
+  if (styleSources.file === file) styleSources.prefer = "deck";
   // Drawn, not rendered: saving is not an edit of the open chart, and `renderPreview` would arm Auto-update to push it. A deck holds
   // a shorter palette than an import does: the colours past its limit are not saved, and the charts now use what was.
   const cutFrom = style.palette?.length ?? 0;
@@ -278,7 +280,7 @@ export async function saveStyleToDeck(): Promise<void> {
 }
 
 /** Go back to whatever the deck says, after an import switched to the browser's copy. */
-export async function takeStyleFromDeck(): Promise<void> {
+export async function takeStyleFromDeck({ file }: ReturnType<typeof stylesAtPress>): Promise<void> {
   const { style, unreadable, unsupported } = await readDeckStyleWithReason();
   // A host below API 1.7 cannot say what the deck carries, so "carries no style" would be a claim it never checked.
   if (unsupported) {
@@ -292,6 +294,7 @@ export async function takeStyleFromDeck(): Promise<void> {
     return;
   }
   styleSources.deck = style;
+  if (styleSources.file !== file) return;
   styleSources.prefer = "deck";
   renderPreview();
   note(styleSources.deck ? "Using this deck's own style." : "This deck carries no style — using yours.", "ok");

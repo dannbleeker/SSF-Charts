@@ -46,4 +46,23 @@ describe("the nudge of a label numbered by its place in a list", () => {
     expect(state.decorations.callouts).toHaveLength(1);
     expect({ ...(state.extras.labelOffsets as object) }).toEqual({ "callout-text-0": NUDGE });
   });
+
+  it.each([[2], [1]])("follows a callout that is on every panel, with %i series", async (series) => {
+    const cfg = sampleConfig("clustered");
+    await open({
+      ...cfg,
+      multiples: true,
+      data: { ...cfg.data, series: cfg.data.series.slice(0, series) },
+      decorations: {
+        callouts: [
+          { category: 0, text: "first" },
+          { category: 2, text: "second" },
+        ],
+      },
+      labelOffsets: { "callout-text-1": NUDGE },
+    });
+    const { shiftIndexFields } = await import("../src/taskpane/index-shift");
+    shiftIndexFields({ kind: "category-remove", index: 0 });
+    expect(exportCfg().labelOffsets).toEqual({ "callout-text-0": NUDGE });
+  });
 });
