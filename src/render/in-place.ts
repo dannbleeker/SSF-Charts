@@ -374,10 +374,7 @@ function measureWhole(tags: { config: string; scene?: string }, old: PowerPoint.
   if (shapeIsPicture(old) !== true) {
     // The anchor of an ungrouped chart is one of its shapes, and its box says nothing of the chart's.
     if (!isGroupShape(old)) return;
-    const scale =
-      tags.scene !== undefined &&
-      sceneFingerprint(prev) === fingerprintIn(tags.scene) &&
-      groupScaleIfMembersSilent(prev, old, []);
+    const scale = sceneFingerprint(prev) === tags.scene && groupScaleIfMembersSilent(prev, old, []);
     if (scale) Object.assign(seen, { prev, scale });
     return;
   }
@@ -427,9 +424,10 @@ function planInPlaceWrite(
   seen.host = hostEvidence(prev, anchor ? old : undefined, shapes);
   // The group's own box, only for a host whose members said nothing about size (`groupScaleIfMembersSilent`). The tagged shape is
   // the group exactly when `anchor` came out of it.
-  const byGroup = groupScaleIfMembersSilent(prev, anchor ? old : undefined, liveShapes);
-  seen.scale = liveScaleOfScene(prev, liveShapes) ?? byGroup ?? undefined;
-  // Begun and never finished: which shapes the edit changes is not known from the scenes, so all of them are written.
+  // Begun and never finished: the sizes are partly those of another scene and say nothing of the person, and which shapes the edit
+  // changes is not known from the scenes, so all of them are written.
+  const byGroup = begun ? null : groupScaleIfMembersSilent(prev, anchor ? old : undefined, liveShapes);
+  seen.scale = begun ? undefined : (liveScaleOfScene(prev, liveShapes) ?? byGroup ?? undefined);
   const planned = (begun ? fullWritePlan : planSceneUpdate)(prev, it.scene, canRotate());
   if (!planned) return no("the two scenes are not node-compatible");
   let plan: SceneUpdatePlan = planned;
@@ -453,7 +451,7 @@ function planInPlaceWrite(
   // A CHART AN EARLIER UPDATE LEFT HALF WRITTEN is not a chart somebody resized: it is rewritten whole, in place (`halfWrittenPlan`).
   const healed = halfWrittenPlan(prev, it.scene, liveShapes, { plan, read });
   if (healed) plan = healed;
-  if (healed || (begun && !read.off)) {
+  if (healed || (begun && read.off?.what !== "name")) {
     trace(
       "draw",
       "the chart's shapes are part-way between two scenes, as a stopped update leaves them — rewriting every shape",
@@ -661,14 +659,16 @@ export async function tryInPlaceUpdate(
   if (it.opts.pictureBase64) return no("this update draws a picture, which is not in the scene the differ compares");
   if (!tags.config) return no("the chart carries no stored config to diff against");
   const found = findShapesForNodes(entry, no);
+  // No size is read as the person's off a chart that a write left part-way: its shapes have two scenes' sizes.
+  const begun = isBegun(tags.scene ?? "");
   if (!found) {
-    measureWhole({ config: tags.config, scene: tags.scene }, old, seen);
+    if (!begun) measureWhole({ config: tags.config, scene: tags.scene }, old, seen);
     return false;
   }
   const { anchor, parts } = found;
   const stored = checkStoredScene(tags.config, tags.scene, parts, no);
   if (!stored) {
-    if (anchor) measureUnvouched(tags.config, it.target.origin, [anchor, ...parts], seen);
+    if (anchor && !begun) measureUnvouched(tags.config, it.target.origin, [anchor, ...parts], seen);
     return false;
   }
   const planned = planInPlaceWrite(it, old, anchor, parts, stored, seen, no);
