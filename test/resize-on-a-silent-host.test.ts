@@ -549,8 +549,8 @@ describe("a chart with no rect in it, on a host that answers every member's size
    * four of 123) read zero on a host that answered every member — the live host
    * does, `sizes: 8` on 29 of 29 geometry-writing updates in rounds 498-501 — so
    * those charts consulted a box nobody has compared with the live host's and kept
-   * a hand resize by it. The live effect of the detector has to be nil wherever the
-   * members answer, whatever they are drawn as.
+   * a hand resize by it. The box is not asked wherever the members answer, whatever
+   * they are drawn as: the size is read off the members, here the texts.
    */
   const scatter = (): ChartConfig => JSON.parse(JSON.stringify(SHOWCASE[41])) as ChartConfig;
   /** Scatter #41 drawn, then doubled by hand: its group is twice what the scene draws. */
@@ -572,21 +572,21 @@ describe("a chart with no rect in it, on a host that answers every member's size
     expect(target.shapeId).toBeTruthy();
   });
 
-  it("redraws at the config's own size and does not keep a size read off the group's box", async () => {
+  it("redraws at the size its texts say it was given, not at one read off the group's box", async () => {
     const { cfg, slide, drawn, target } = await doubledScatter();
     setTracing(true);
     const next = aYEdit(cfg);
     const back = await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
 
     expect(routeTaken(), "the scene changed node for node, so it is redrawn").toBe("redraw");
-    expect(keptTrace(), "a size was kept off the group's box on a host that answers its members").toEqual([]);
-    expect("size" in back!, "the person's size was adopted from the group's box").toBe(false);
+    expect(keptTrace().map((e) => e.data?.via)).toEqual(["members"]);
+    expect(back?.size).toEqual({ width: 960, height: 600 });
     expect(declines().map((d) => d.data?.why)).toEqual(["the two scenes are not node-compatible"]);
     const groups = liveGroups(slide);
     expect(groups).toHaveLength(1);
-    expect(Math.abs(groups[0].width - drawn.width), "the redraw took the doubled size").toBeLessThan(2);
-    expect(Math.abs(groups[0].height - drawn.height)).toBeLessThan(2);
-    expect(storedConfig(groups[0])).toMatchObject({ width: 480, height: 300 });
+    expect(Math.abs(groups[0].width - drawn.width * 2), "the redraw lost the doubled size").toBeLessThan(20);
+    expect(Math.abs(groups[0].height - drawn.height * 2)).toBeLessThan(20);
+    expect(storedConfig(groups[0])).toMatchObject({ width: 960, height: 600 });
   });
 
   it("still records the group's box beside the extent the scene draws, so a round measures it without acting on it", async () => {
