@@ -865,7 +865,9 @@ export function titleFontSize(cfg: ChartConfig, style: ChartStyle): number {
   // in `titleNode` so `titleInkBottom` and `printsOnTitle` agree with what is drawn.
   const lines = lineCount(text);
   let tf = Math.min(style.fontSize * 1.2, cfg.height / (1.21 + (lines - 1) * LINE_PITCH));
-  while (tf > 6 && widestLine(text, tf, true) > titleRoom(cfg)) tf -= 0.5;
+  // Measured once: a width is proportional to the size, and the search has thousands of steps for a huge font.
+  const unit = widestLine(text, 1, true);
+  while (tf > 6 && unit * tf > titleRoom(cfg)) tf -= 0.5;
   return tf;
 }
 

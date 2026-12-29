@@ -2935,13 +2935,13 @@ Apr 24 14:30 GMT	11436
 May 00	null
 May 00 14:30Z	null
 Jun 50	null
-Jun 50 14:30 +0200	-7154
+Jun 50 14:30 +0200	null
 Jul 99	null
 jul 99	null
 JUL 99	null
-Jul 99 14:30 -0500	10773
+Jul 99 14:30 -0500	null
 Aug 70	null
-Aug 70 01:00 +0200	212
+Aug 70 01:00 +0200	null
 Sep 26	11591
 Sep 26 14:30:15 UTC+0100	11591
 Oct 23	11618
@@ -2949,7 +2949,7 @@ oct 23	11618
 OCT 23	11618
 Oct 23 9:05 am UTC	11618
 Nov 49	null
-Nov 49 23:30 -0100	29159
+Nov 49 23:30 -0100	null
 Dec 24	11680
 Dec 24 10:00 +02:00	11680
 January 00	null
@@ -2978,7 +2978,7 @@ October 00 00:00	null
 November 50	null
 november 50	null
 NOVEMBER 50	null
-November 50 24:00	-7000
+November 50 24:00	null
 December 99	null
 December 99 14:30 UTC	null
 Jan 06 2024	19728

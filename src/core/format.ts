@@ -471,7 +471,7 @@ const YEAR4_OR_2 = "(?<y>[1-9]\\d{3}|\\d{2})";
 // A time of day, and a zone after it that is read and set aside: the instant is built as UTC, so a zone never moves it.
 const WORD_DATE_TIME =
   "(?:(?:,\\s*|\\s+)(?<hh>\\d{1,2}):(?<mi>\\d{2})(?::(?<ss>\\d{2})(?:\\.(?<ms>\\d{1,3}))?)?(?:\\s*(?<ap>[ap]m))?" +
-  "(?:\\s*(?:z|utc|gmt))?(?:\\s*[+-]\\d{2}:?\\d{2})?|\\s*(?:z|utc|gmt)(?:[+-]\\d{1,2}(?::?\\d{2})?)?)?";
+  "(?:\\s*(?:z|utc|gmt)(?:[+-]\\d{1,2}(?::?\\d{2})?)?)?(?:\\s*[+-]\\d{2}:?\\d{2})?|\\s*(?:z|utc|gmt)(?:[+-]\\d{1,2}(?::?\\d{2})?)?)?";
 const wordDate = (core: string) => new RegExp("^" + WEEKDAY + core + WORD_DATE_TIME + "$", "i");
 const WORD_DATES = [
   // Jan 2026, Jan, 2026
@@ -521,12 +521,8 @@ function readWordDate(t: string): number | undefined {
   const century = (yy: number) => (yy < 50 ? 2000 + yy : 1900 + yy);
   let year = 2001;
   if (g.y != null) year = g.y.length === 4 ? Number(g.y) : century(Number(g.y));
-  // With a time beside it, `Mar 49 14:00`, a number that is no day of the month is the year and the day is the 1st.
-  // (Alone, `Mar 49` is refused further on, as a day March does not have.)
-  else if (day > 31 || (day === 0 && g.d?.length === 2)) {
-    year = century(day);
-    day = 1;
-  }
+  // A number no month has as a day (`Mar 49`) names no date, with a time beside it or without.
+  else if (day > 31 || (day === 0 && g.d?.length === 2)) return NaN;
   let hour = g.hh == null ? 0 : Number(g.hh);
   const minute = g.mi == null ? 0 : Number(g.mi);
   const second = g.ss == null ? 0 : Number(g.ss);
@@ -575,8 +571,7 @@ export function cellReader(
   return (raw) => {
     // The chart's own locale is the one thing that can settle `03-01-2026`: day-first for a da-DK or de-DE chart,
     // refused for one that says nothing.
-    const day =
-      dates && typeof raw === "string" && raw.length <= MAX_DATA_CELL_CHARS ? parseDateToken(raw, reader) : null;
+    const day = dates && typeof raw === "string" ? parseDateToken(raw, reader) : null;
     const value = day ?? finiteNumber(raw) ?? null;
     return { value, date: day !== null || (dates && value === null && typeof raw === "string") };
   };
@@ -712,6 +707,8 @@ const NUMERIC_DATE =
  * day-first. See `readNumericDate`.
  */
 export function parseDateToken(raw: string, locale?: string): number | null {
+  // No date is this long, and the patterns below walk every character of what they are given: one entrance for every caller.
+  if (typeof raw === "string" && raw.length > MAX_DATA_CELL_CHARS) return null;
   // Coerced: `raw` is a CELL (pasted block, JSON config, the skill's caller), and a number or null must answer "not a
   // date". A comma before a fraction of a second (a log's "10:30:15,5") reads as the point it stands for.
   const t = String(raw ?? "")
@@ -786,6 +783,9 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // A month outside 1..12 is not a date: `Date.UTC` normalises rather than refuses (`2026-13-01` is 2027).
   const month = iso ? Number(iso[2]) : null;
   if (month != null && (month < 1 || month > 12)) return null;
+  // A time written as four digits after a short year (`31-Feb-26 1430`): the date before it must be one.
+  const clocked = /^(\d{1,2}[-/ ][A-Za-z]+\.?[-/ ]\d\d)\s+(?:[01]\d|2[0-3])[0-5]\d$/.exec(t);
+  if (clocked && Number.isNaN(readWordDate(clocked[1]))) return null;
   const ms = iso
     ? // `setUTCFullYear`, not `Date.UTC`, which reads a year of 0 to 99 as 1900 to 1999 (`0001-01-01`).
       new Date(0).setUTCFullYear(Number(iso[1]), Number(iso[2]) - 1, iso[3] ? Number(iso[3]) : 1)
@@ -800,10 +800,12 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // A weekday in front of the date ("Sat, 2026-02-28") says nothing about its numbers, and a time of day beside it none
   // about its day. A time that moves the day (24:00, or one with an offset) is left in, and with it the check on a lone
   // number.
-  const weekless = t.replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*[.,]?\s+/i, "");
-  const moved = /:\d\d(?::[\d.]+)?\s*(?:[ap]m\s*)?(?:GMT|UTC)?\s*[+-]\d/i.test(t);
-  const dated = moved ? weekless : weekless.replace(/\b(?:[01]?\d|2[0-3]):\d\d(?::[\d.]+)?/g, "");
-  const yearFirstDay = /^(\d{4})(?:-|\/|\s+)(\d{1,2})(?:-|\/|\s+)(\d{1,2})(?!\d)/.exec(dated);
+  const weekless = t.replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*[.,]?\s*(?=\d)/i, "");
+  const moved = /:\d\d(?::[\d.]+)?\s*(?:[ap]m\s*)?(?:(?:GMT|UTC)\s*)?[+-]\d/i.test(t);
+  const untimed = moved ? weekless : weekless.replace(/\b(?:[01]?\d|2[0-3]):\d\d(?::[\d.]+)?/g, "");
+  // A time written with a point ends the text.
+  const dated = untimed.replace(/\s(?:[01]?\d|2[0-3])\.[0-5]\d$/, "");
+  const yearFirstDay = /^(\d{4})(?:[-/.]|\s+)(\d{1,2})(?:[-/.]|\s+)(\d{1,2})(?!\d)/.exec(dated);
   if (yearFirstDay && calendarDay(Number(yearFirstDay[1]), Number(yearFirstDay[2]), Number(yearFirstDay[3])) == null)
     return null;
   // Only a token that NAMES its month in words can have its single one-or-two-digit number read as a day (`2025-12`

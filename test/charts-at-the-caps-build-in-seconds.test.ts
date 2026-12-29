@@ -208,6 +208,23 @@ describe("work at the size caps is bounded", () => {
     expect(seconds(() => buildChart(cfg))).toBeLessThan(10);
   }, 120000);
 
+  /** The title's size was searched for again, the whole title measured at every half point, wherever a layout asked. */
+  it("a long title in a huge font over many columns", () => {
+    const n = 600;
+    const cfg: ChartConfig = {
+      kind: "mekko",
+      title: "T ".repeat(1000),
+      width: 7199,
+      height: 7199,
+      style: { fontSize: 2000 },
+      data: {
+        categories: Array.from({ length: n }, (_, i) => `C${i}`),
+        series: [{ name: "S", values: Array.from({ length: n }, () => 5) }],
+      },
+    };
+    expect(seconds(() => buildChart(cfg))).toBeLessThan(3);
+  }, 120000);
+
   it("the panels of small multiples count together", () => {
     // Twelve columns, the last the tallest: the grand total steps aside for its total, unless the panels before it hold too much.
     const values = [40, 42, 45, 50, 52, 55, 60, 66, 70, 80, 90, 98];
