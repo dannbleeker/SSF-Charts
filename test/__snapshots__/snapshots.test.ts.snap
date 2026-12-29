@@ -912,7 +912,7 @@ exports[`SVG snapshots > sample sunburst 1`] = `
 <path d="M 291.76 215.28 A 75 75 0 0 1 165.76 150.33 L 200.41 155.31 A 40 40 0 0 0 267.6 189.95 Z" fill="#1baf7a" stroke="#ffffff" stroke-width="1" data-name="group-1"/>
 <text x="213.65" y="215.17" font-size="8.5" fill="#ffffff" text-anchor="middle" data-name="group-label-1">Americas</text>
 <path d="M 326.26 251.47 A 125 125 0 0 1 153.74 251.47 L 188.24 215.28 A 75 75 0 0 0 291.76 215.28 Z" fill="#72bf9a" stroke="#ffffff" stroke-width="1" data-name="slice-3"/>
-<text x="240" y="296.06" font-size="8.5" fill="#0b0b0b" text-anchor="end" data-name="label-3">Cloud</text>
+<text x="237" y="296.06" font-size="8.5" fill="#0b0b0b" text-anchor="end" data-name="label-3">Cloud</text>
 <path d="M 153.74 251.47 A 125 125 0 0 1 116.27 143.21 L 165.76 150.33 A 75 75 0 0 0 188.24 215.28 Z" fill="#92caad" stroke="#ffffff" stroke-width="1" data-name="slice-4"/>
 <text x="115.26" y="207.23" font-size="8.5" fill="#0b0b0b" text-anchor="end" data-name="label-4">Licenses</text>
 <path d="M 165.76 150.33 A 75 75 0 0 1 240 86 L 240 121 A 40 40 0 0 0 200.41 155.31 Z" fill="#eda100" stroke="#ffffff" stroke-width="1" data-name="group-2"/>

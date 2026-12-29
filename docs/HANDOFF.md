@@ -132,6 +132,7 @@ Rounds 53 to 147, four backlog items and the refactor are on `main` (pull reques
 - **Round 169:** 7 bugs, no security item and 10 nits, on `claude/hunt-169`.
 - **Round 170:** 7 bugs, no security item and 9 nits, on `claude/hunt-172`.
 - **Round 171:** 12 bugs, no security item and 10 nits, on `claude/hunt-172`.
+- **Round 172:** 22 bugs, no security item and 10 nits, on `claude/hunt-172`. Nine of the bugs and three of the nits came from the chart sweep (#850).
 - **Four items from the backlog** the hunt had left (whole numbers, the Pareto's axis, long series names, combos in Same scale), merged in #814.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
