@@ -235,8 +235,8 @@ export const EN = {
   "The action before it: {said}": "The action before it: {said}",
   "A slide was added for the chart and may still be in the deck — check the deck.":
     "A slide was added for the chart and may still be in the deck — check the deck.",
-  "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.":
-    "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
+  "The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.":
+    "The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
   "Nothing was changed: the chart on the slide is as it was.":
     "Nothing was changed: the chart on the slide is as it was.",
   "The chart on the slide is as it was.": "The chart on the slide is as it was.",

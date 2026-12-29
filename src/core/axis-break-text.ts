@@ -20,7 +20,8 @@ const acrossCut = (at: Box, top: number, bottom: number, lines: number[]): boole
 
 /**
  * Whether a number moved to the box `at` still reads as its own: a bar's stands on the bar's side of the cut, and a combo line's beside
- * its point (`staysWithItsPoint`). `loosely` that side is not asked, for a number that is cut through or left out where it stands.
+ * its point (`staysWithItsPoint`). `loosely` a bar's number is not asked for that side, and a point's not for the distance: the ways out of a number that is cut through.
+ * A point's number never crosses the cut, where it would stand in another series' bar and read as its value.
  * `beside` is where it stands closest.
  */
 function staysWithItsMark(t: TextNode, nodes: readonly SceneNode[], lines: number[]): Anchor {
@@ -50,7 +51,8 @@ function staysWithItsPoint(t: TextNode, li: string, c: string, nodes: readonly S
   const reads = (at: Box, loosely: boolean) => {
     const gap = away(at, y);
     return (
-      (loosely || (!acrossCut(at, y, y, lines) && gap <= t.fontSize * 1.5)) &&
+      !acrossCut(at, y, y, lines) &&
+      (loosely || gap <= t.fontSize * 1.5) &&
       others.every((m) => away(at, middle(m)) >= gap)
     );
   };
@@ -110,8 +112,10 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
     // A total is no bar's own number, though the cut may leave it standing on one. A point's number stands at its line.
     const total = /^total-/.test(t.name ?? "");
     const ofPoint = /^combo-/.test(t.name ?? "");
+    // The marker it stands by is no more in its way than its line is.
+    const ownMarker = ofPoint ? t.name?.replace("label", "marker") : undefined;
     const beside = near.flatMap(({ n, box: all }) => {
-      if (n === t || all.x >= ink.x + ink.w || all.x + all.w <= ink.x) return [];
+      if (n === t || n.name === ownMarker || all.x >= ink.x + ink.w || all.x + all.w <= ink.x) return [];
       const line = n.kind === "line" && /^combo-line-/.test(n.name ?? "") ? n : undefined;
       const box = line ? !ofPoint && lineBy(line, ink) : all;
       return box ? [{ n, box }] : [];

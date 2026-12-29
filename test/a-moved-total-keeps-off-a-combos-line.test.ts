@@ -47,3 +47,49 @@ function covered(cfg: ChartConfig): string[] {
 it("a total moved off the axis break does not land on the line of a combo, or on its marker", () => {
   expect(covered(combo([257, 504, 66, 29, 41]))).toEqual([]);
 });
+
+it("a point's number stays on its point's side of the cut, and out of the bars of other series", () => {
+  const cases = [
+    {
+      cfg: { width: 640, height: 360, axisBreak: { from: 150, to: 350 } },
+      categories: ["FY0", "Q1", "FY2", "North3", "North4"],
+      bars: [
+        [12, 114, 87, 78, 700],
+        [16, 43, 10, 843, 752],
+        [416, 77, 38, 860, 108],
+      ],
+      line: [87, 16, 9, 23, 21],
+    },
+    {
+      cfg: { width: 320, height: 300, axisBreak: { from: 60, to: 260 } },
+      categories: ["North0", "FY1", "Jan2"],
+      bars: [[39, 65, 875]],
+      line: [798, 82, 38],
+    },
+  ];
+  for (const { cfg, categories, bars, line } of cases) {
+    const { nodes } = buildChart({
+      kind: "combo",
+      ...cfg,
+      data: {
+        categories,
+        series: [...bars.map((values, i) => ({ name: `S${i}`, values })), { name: "L", type: "line", values: line }],
+      },
+      decorations: { totals: true },
+    });
+    const band = nodes.find((n) => n.name === "axis-break");
+    if (band?.kind !== "rect") throw new Error("no break");
+    let seen = 0;
+    for (const t of nodes) {
+      const at = t.kind === "text" && t.text ? /^combo-label-(.*)$/.exec(t.name ?? "") : null;
+      if (!at || t.kind !== "text") continue;
+      const marker = nodes.find((n) => n.name === `combo-marker-${at[1]}`);
+      if (marker?.kind !== "rect") throw new Error(`no marker for ${t.text}`);
+      if (marker.y <= band.y + band.h) continue;
+      seen++;
+      const ink = inkOf(t);
+      expect((ink.y0 + ink.y1) / 2, t.text).toBeGreaterThan(band.y);
+    }
+    expect(seen).toBeGreaterThan(0);
+  }
+});

@@ -65,7 +65,7 @@ numbers.
     41  the live harness: measurements nobody has finished
     42  a content-security policy for the pages (after launch)
     43  the Office.js address (owner)
-    49  a resize by hand: two cases that are not kept
+    49  a resize by hand: three cases that are not kept
 
 ### For the owner
 

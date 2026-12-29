@@ -115,7 +115,7 @@ async function insertSceneIntoSlideInner(
       // A slide the add reported is waited for: the deck's listing lags the add.
       const listed = await listUntilHeld(context, opts.slideId);
       ({ index, notInTheDeck } = listed);
-      if (index >= 0) followed = followSlide(context, opts.slideId, index, listed.ids);
+      if (index >= 0) followed = followSlide(context, opts, index, listed.ids);
       trace("insert", "resolved the target slide to an index", { slideId: opts.slideId, index });
       if (notInTheDeck) {
         trace("insert", "the slide named for this chart is not in the deck — drawing on the selected slide", {
@@ -134,6 +134,8 @@ async function insertSceneIntoSlideInner(
     const slide = followed?.() ?? getTargetSlide(context, notInTheDeck ? undefined : opts.slideId);
     slide.load("id");
     const getSlide: SlideThunk = followed ?? (() => slide);
+    // The slide's own name, which a host may change under the draw: the followed one, or what the load above answered.
+    const slideName = () => (followed ? opts.slideId : loadedValue(() => slide.id));
     onPhase?.("queue", `${scene.nodes.length} nodes`);
     // Committed in batches: the whole scene in one sync is what a live canvas will not take (see renderShapesChunked).
     let created: Awaited<ReturnType<typeof renderShapesChunked>>;
@@ -176,7 +178,7 @@ async function insertSceneIntoSlideInner(
       // what was drawn, as the pane says) or the slide itself is gone (nothing left to sweep).
       if (!isStopped(err) && reading !== "gone") {
         // `unwinding`: a Stop pressed during the sweep's wait for the view must not abandon the sweep.
-        await unwinding(() => sweepFailedDraw(err, loadedValue(() => slide.id) ?? opts.slideId, drawn, before));
+        await unwinding(() => sweepFailedDraw(err, slideName() ?? opts.slideId, drawn, before));
         // Silence is not a clean failure: the host may have lost, or may yet apply, what it acknowledged. Said last.
         if (isTimeout(err)) appendToError(err, say(HOST_STALLED_HELP));
       }
@@ -199,16 +201,18 @@ async function insertSceneIntoSlideInner(
     );
     // ANSWERED IS NOT LANDED: a group the slide does not list is loose shapes (`new-chart-proof.ts`).
     const tagged = await insertedGroupOnTheSlide(answered, {
-      slideId: loadedValue(() => slide.id),
+      slideId: slideName(),
       drawnIds: created.flatMap((sh) => loadedValue(() => sh.id) ?? []),
     });
+    // Deleted while the chart was grouped, the steps above had nothing to say of it: the chart is drawn again elsewhere.
+    await getSlide.prove?.();
     onPhase?.("done");
     // Hand back an edit target, so a caller that inserted as a RECOVERY (see updateChartResilient) can keep the chart editable.
     // Null only when there is no id at all; `lost` says whether the chart carries its config, so the caller can tell a re-editable
     // chart from one without.
     const t = tagged?.target;
-    // The slide's own id, which the load at the top asked for; a host that did not answer leaves nothing to re-open.
-    const slideId = loadedValue(() => slide.id);
+    // A host that did not answer leaves nothing to re-open.
+    const slideId = slideName();
     if (!t || typeof slideId !== "string") {
       // Said, so a silent skip is distinguishable from a settle that ran and failed: a chart that reaches here is never pushed to
       // `untagged`, because the push needs BOTH `t.id` and `slideId` (a settle re-opens the slide to find the shape). No `t` is a chart

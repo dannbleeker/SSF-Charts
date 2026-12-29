@@ -222,10 +222,10 @@ export function ownSlideSentence(fate: "removed" | "empty" | "holds-shapes" | "u
   return t("A slide was added for the chart and may still be in the deck — check the deck.");
 }
 
-/** The Insert drew on the slide the user had selected because the slide added for the chart never showed up in the deck. */
+/** The Insert drew on the slide the user had selected because the slide added for the chart never showed up in the deck, or was deleted while the chart was drawn. */
 export function wentToTheSelectedSlideSentence(): string {
   return t(
-    "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
+    "The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
   );
 }
 

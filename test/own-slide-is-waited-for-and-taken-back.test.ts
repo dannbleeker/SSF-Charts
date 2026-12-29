@@ -90,7 +90,7 @@ describe("a slide added for a chart that the deck's listing does not hold yet", 
     await ownSlide(deck);
     expect(taggedOn(deck[0]), "precondition: the chart went on the selected slide").toBe(1);
     expect($("host-note").textContent).toMatch(
-      /The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected\. If the added slide is there, it is empty — delete it\./,
+      /The slide added for the chart is not in the deck, so the chart went on the slide you had selected\. If the added slide is there, it is empty — delete it\./,
     );
     expect($("host-note").className).toMatch(/status-err/);
   }, 60000);

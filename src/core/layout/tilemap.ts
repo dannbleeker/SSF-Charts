@@ -572,7 +572,7 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const topts = cfg.tilemap ?? {};
   const hex = topts.shape === "hex";
   const glyph = topts.glyph === "bars" && data.series.length > 1 ? glyphData(cfg, style) : null;
-  const grid = tileGrid(cfg, style, decor, layout, hex, !!glyph, scale.vals.length > 0);
+  const grid = tileGrid(cfg, style, decor, layout, hex, !!glyph, !!glyph || scale.vals.length > 0);
 
   for (const [code, pos] of Object.entries(layout))
     pushAll(nodes, tileNodes(code, pos, style, decor, grid, scale, glyph));
