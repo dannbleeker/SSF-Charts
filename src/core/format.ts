@@ -815,21 +815,36 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   return Math.floor(ms / DAY_MS);
 }
 
-/** A day, a month word and a year, in the two orders, whatever stands between them. */
+/** A day, a month word and a year, in every order, whatever stands between them. */
+const YEAR_FIRST =
+  /(?:^|\D)(\d{4})[-/. ,]*(?:([a-z]{3,9})\.?[-/. ,]*(\d{1,2})|(\d{1,2})[-/. ,]*([a-z]{3,9}))(?![a-z\d])/i;
 const DAY_MONTH_YEAR = /(?:^|\D)(\d{1,2})[-/. ,]*([a-z]{3,9})\.?[-/. ,]*(\d{4}|\d\d)(?!\d)/i;
 const MONTH_DAY_YEAR = /([a-z]{3,9})\.?[-/. ,]*(\d{1,2})[-/. ,]+(\d{4}|\d\d)(?!\d)/i;
+
+/** The day, month word and year a text names, as written. */
+function namedParts(t: string): [day: string, word: string, year: string] | null {
+  // A four-digit year in front is the year, whatever follows the day.
+  const ymd = YEAR_FIRST.exec(t);
+  if (ymd) return [ymd[3] ?? ymd[4], ymd[2] ?? ymd[5], ymd[1]];
+  const dmy = DAY_MONTH_YEAR.exec(t);
+  // `99-Mar-12`: a number no month has days for is the year.
+  if (dmy && monthOf(dmy[2]) != null)
+    return Number(dmy[1]) > 31 && dmy[3].length === 2 ? [dmy[3], dmy[2], dmy[1]] : [dmy[1], dmy[2], dmy[3]];
+  const mdy = MONTH_DAY_YEAR.exec(t);
+  return mdy ? [mdy[2], mdy[1], mdy[3]] : null;
+}
 
 /**
  * Does a cell that names a month in words name a day that month does not have (`31-Feb-26`, `Sat,31 Apr 2026 1430`)?
  * Asked once, of the three parts alone, so that a weekday, a time or a zone beside them cannot hide the day from it.
+ * Clock times come out first: their digits are neither a day nor a year.
  */
 function namesNoSuchDay(t: string): boolean {
-  const dmy = DAY_MONTH_YEAR.exec(t);
-  const mdy = dmy && monthOf(dmy[2]) != null ? null : MONTH_DAY_YEAR.exec(t);
-  const [day, word, year] = mdy ? [mdy[2], mdy[1], mdy[3]] : dmy ? [dmy[1], dmy[2], dmy[3]] : [];
-  const month = word == null ? undefined : monthOf(word);
-  if (month == null) return false;
-  const full = year!.length === 4 ? Number(year) : Number(year) + (Number(year) < 50 ? 2000 : 1900);
+  const parts = namedParts(t.replace(/(^|\D)\d\d?:\d\d(?::[\d.]+)?/g, "$1 "));
+  const month = parts ? monthOf(parts[1]) : undefined;
+  if (!parts || month == null) return false;
+  const [day, , year] = parts;
+  const full = year.length === 4 ? Number(year) : Number(year) + (Number(year) < 50 ? 2000 : 1900);
   return calendarDay(full, month + 1, Number(day)) == null;
 }
 

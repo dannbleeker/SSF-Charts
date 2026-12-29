@@ -619,7 +619,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     checkNodeBudget(nodes.length, nodes);
     let topQ = drawBar(draw, b, c);
     // A slot with no bar stands at the level its bridge carries (see `levelRules`), and before the bridge starts at zero.
-    // An empty "of which" column has no bridge of its own and still sits at the level the chain stands at.
+    // An empty "of which" column has no bridge of its own and still sits where its group stands.
     if (!b.segs.length) topQ = openingBar >= 0 && c > openingBar ? qOf(b.level) : zeroQ;
     columnTop.push(H ? frame.x + topQ : frame.y + frame.h - topQ);
     // Before the first bar there is no level to carry on.

@@ -11,7 +11,7 @@
  * It bundles `src/` itself before running, so it never measures a stale build.
  * Every finding is a reason to look at the picture, not a verdict.
  */
-import { readArgs } from "./cli-args.mjs";
+import { listOf, readArgs, readInput } from "./cli-args.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -118,6 +118,13 @@ function markdown(report) {
 const USAGE =
   "usage: node scripts/chart-sweep.mjs [--count n] [--from n] [--seed n] [--out dir] [--baseline report.json]";
 
+/** The shapes an earlier report has seen: the ones it listed and the ones it left out as old. */
+function readSeen(file) {
+  const report = JSON.parse(fs.readFileSync(file, "utf8"));
+  const listed = listOf(report.findings, (f) => typeof f.signature === "string", "findings").map((f) => f.signature);
+  return [...listed, ...(Array.isArray(report.seen) ? report.seen : [])];
+}
+
 async function main(argv) {
   const { flags } = readArgs(argv, {
     usage: USAGE,
@@ -131,7 +138,10 @@ async function main(argv) {
   }
   const arg = (name, fallback) => flags[`--${name}`] ?? fallback;
   const out = path.resolve(arg("out", path.join(os.tmpdir(), "chart-sweep-out")));
-  fs.mkdirSync(out, { recursive: true });
+  // Read before the sweep, so that a mistyped path does not cost a long run and its report.
+  const baseline = arg("baseline");
+  const known = new Set(baseline ? readInput(baseline, readSeen) : []);
+  readInput(out, (folder) => fs.mkdirSync(folder, { recursive: true }));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chart-sweep-"));
   try {
     const enginePath = await bundle(dir);
@@ -153,11 +163,9 @@ async function main(argv) {
       enginePath,
       Array.from({ length: count }, (_, i) => from + i),
     );
-    const baseline = arg("baseline");
-    if (baseline) {
-      const known = new Set(JSON.parse(fs.readFileSync(baseline, "utf8")).findings.map((f) => f.signature));
-      findings = findings.filter((f) => !known.has(f.signature));
-    }
+    // Every shape seen so far, so that the report after next still knows what this one left out.
+    const seen = [...new Set([...known, ...findings.map((f) => f.signature)])];
+    findings = findings.filter((f) => !known.has(f.signature));
     // Roomy first; then the findings that are a comparison of two drawings, which are more often a fair trade.
     const hint = (f) => (HINTS.includes(f.check) ? 1 : 0);
     findings.sort((a, b) => hint(a) - hint(b) || Math.sign(b.roomy) - Math.sign(a.roomy) || b.count - a.count);
@@ -168,7 +176,7 @@ async function main(argv) {
       f.detail = check(f.config, engine, drawn).find((x) => x.signature === f.signature)?.detail ?? f.detail;
       delete f.rank;
     }
-    const report = { from, count, findings };
+    const report = { from, count, findings, seen };
     fs.writeFileSync(path.join(out, "report.json"), JSON.stringify(report, null, 1));
     fs.writeFileSync(path.join(out, "report.md"), markdown(report));
     console.log(

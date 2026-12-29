@@ -1,6 +1,7 @@
 import { buildPaneScene } from "./guarded-build";
 import { carriedRowRoles, scaleUnused, pinnedOnTable } from "../core/chart";
 import { BAND_ROW } from "../core/layout/line-draw";
+import { drawsBump, drawsSlope, drawsSparkline } from "../core/layout/line";
 import { clipDeckText } from "../core/deck-text";
 import { calendarRepeated } from "../core/layout/heatmap";
 import { tilemapRepeated } from "../core/layout/tilemap";
@@ -88,9 +89,12 @@ function syncCarriedRowHint(): void {
   if (!el) return;
   const names = seriesNamesOf(state.sheet);
   const roles = carriedRowRoles(state.kind, names);
-  // Only a line chart shades the band, and only from both rows: an area chart (or a lone row) takes them out and draws nothing.
+  // Only a plain line chart shades the band, and only from both rows: an area, slope or bump chart, a sparkline and a lone
+  // row take them out and draw nothing.
   const bounds = names.map((n) => BAND_ROW.exec(n.trim())?.[1]?.toLowerCase());
-  const bandDrawn = state.kind === "line" && bounds.includes("low") && bounds.includes("high");
+  const cfg = currentConfig();
+  const shaded = cfg.kind === "line" && !drawsSparkline(cfg) && !drawsSlope(cfg) && !drawsBump(cfg);
+  const bandDrawn = shaded && bounds.includes("low") && bounds.includes("high");
   const text = names
     .flatMap((name, i) => {
       if (roles[i] === "error")

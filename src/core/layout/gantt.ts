@@ -835,7 +835,7 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
     });
     // Percent-complete fill: the bar's own colour blended toward the text ink, so it darkens on a light canvas and brightens on a dark one.
     const pct = rows.completes[c];
-    const doneFill = lerpColor(barFill, style.text, 0.35);
+    const doneFill = lerpColor(flatOver(barFill, style.background), style.text, 0.35);
     if (pct != null && pct > 0) {
       nodes.push({
         kind: "rect",

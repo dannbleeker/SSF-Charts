@@ -3,7 +3,7 @@ import { plateFill } from "./color";
 import { BoxHash, gridCellRobust } from "./grid";
 import { bringToFront, dataMarks, inkBox, paint, type Mark } from "./band-labels";
 import { cutOf } from "./layout/frame";
-import { overlaps, segmentHitsBox, tightBox, type Box } from "./collide";
+import { overlaps, segmentHitsBox, tightBox, type Box, COLUMN_TOTAL } from "./collide";
 
 /** The air kept between a value line's number and the column or text beside it, in points. */
 const AIR = 2;
@@ -146,7 +146,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
   };
   const cut = cutOf(nodes);
   const axis = axisAt(nodes);
-  const totals = texts.filter((t) => /^total-\d+$/.test(t.name ?? ""));
+  const totals = texts.filter((t) => COLUMN_TOTAL.test(t.name ?? ""));
   const most = placesFor(labels.length);
   const plated: { label: TextNode; plate: RectNode }[] = [];
   const inPlace = labels.filter((l) => l.valign !== "middle" && !strayed.has(l));

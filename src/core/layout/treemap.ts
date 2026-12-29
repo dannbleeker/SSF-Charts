@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors } from "../types";
 import { contrastInk, ellipsize, extraLinesHeight, lineCount, type SceneNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
-import { lerpColor } from "../color";
+import { lerpColor, flatOver } from "../color";
 import { MIN_LABEL_FS, fitPlot, footnoteH, titleHeight, titleNode, widestLine } from "./frame";
 import type { LayoutResult } from "./column";
 import { PALETTE, paletteColor } from "../style";
@@ -254,7 +254,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
         y: gr.y,
         w: Math.max(0, gr.w - 1),
         h: Math.max(0, gr.h - 1),
-        fill: lerpColor(style.background, gColor, 0.14),
+        fill: lerpColor(style.background, flatOver(gColor, style.background), 0.14),
         stroke: gColor,
         strokeWidth: 1,
         name: `group-${g.gi}`,
@@ -300,7 +300,13 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
         // index would hand each tile the rectangle sized for another member.
         const rect = rects.get(r.key);
         if (rect)
-          drawTile(rect, lerpColor(gColor, style.background, 0.15 + 0.12 * (k % 4)), labelOf(r.label), r.value, r.i);
+          drawTile(
+            rect,
+            lerpColor(flatOver(gColor, style.background), style.background, 0.15 + 0.12 * (k % 4)),
+            labelOf(r.label),
+            r.value,
+            r.i,
+          );
       });
     });
   }

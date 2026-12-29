@@ -123,7 +123,7 @@ function unreadable(scene, engine) {
     if (!isText(t)) return;
     const ink = textInk(t, engine);
     for (const n of scene.nodes.slice(i + 1)) {
-      if (n.kind !== "rect" || n.pattern || !luminance(n.fill)) continue;
+      if (n.kind !== "rect" || n.pattern || luminance(n.fill) == null) continue;
       const s = shared(ink, markBox(n));
       if (s.w > 0 && s.h > 0 && s.w * s.h > 0.4 * area(ink))
         out.push(

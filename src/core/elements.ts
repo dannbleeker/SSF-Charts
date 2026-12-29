@@ -13,7 +13,7 @@ import {
   MIN_LABEL_FS,
   textWidth,
 } from "./scene";
-import { contrastRatio, layoutBackground, lerpColor } from "./color";
+import { contrastRatio, flatOver, layoutBackground, lerpColor, rgbToHex, toRgb } from "./color";
 import { DEFAULT_STYLE, PALETTE, resolveStyle } from "./style";
 import type { ChartStyle } from "./types";
 import { maxOf, pushAll } from "./agg";
@@ -50,7 +50,12 @@ function arrowheadTip(cx: number, cy: number, angle: number, size: number): { x:
 }
 
 /** The two colours of a Harvey ball: its full part and ring in the ink of the text beside it, on a disc that ink reads on. */
-const ballInk = (text: string, canvas: string) => ({ full: text, disc: contrastInk(text, canvas) });
+// The disc is picked for the ink's own colour, and the ink is then made solid as it is seen on that disc: a see-through
+// ink drawn on it would take its colour, and an empty ball would read as a full one.
+const ballInk = (text: string, canvas: string) => {
+  const disc = contrastInk(rgbToHex(toRgb(text)), canvas);
+  return { full: flatOver(text, disc), disc };
+};
 
 /** Harvey ball: fraction filled clockwise from 12 o'clock (0..1), in the text colour of the charts beside it (`chartStyle`). */
 export function buildHarveyBall(fraction: number, size = 24, chartStyle?: Partial<ChartStyle>): Scene {
@@ -81,7 +86,6 @@ export function buildHarveyBall(fraction: number, size = 24, chartStyle?: Partia
   // A text alternative: `sceneToSvg` marks every scene `role="img"`, and an unnamed one fails axe-core's role-img-alt.
   // A ball neither empty nor full is not described as one.
   const percent = f > 0 && f < 1 ? Math.min(99, Math.max(1, Math.round(f * 100))) : f * 100;
-  flattenPieces(nodes, style.background);
   return { width: size, height: size, desc: `Harvey ball, ${percent}% filled.`, nodes: finiteNodes(nodes) };
 }
 

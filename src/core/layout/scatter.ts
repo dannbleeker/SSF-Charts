@@ -179,7 +179,9 @@ const markerExtent = (shape: MarkerSymbol, r: number) => r * markerScale(shape);
  * marker symbol has no unfilled form in the PowerPoint renderers.
  */
 function bubblePaint(size: number | null, fill: string, background: string): [string, string, number] {
-  return size != null && size < 0 ? [lerpColor(background, fill, 0.18), fill, 1.5] : [fill, background, 1];
+  return size != null && size < 0
+    ? [lerpColor(background, flatOver(fill, background), 0.18), fill, 1.5]
+    : [fill, background, 1];
 }
 
 /**
@@ -1897,7 +1899,7 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
         yAxis,
         plot,
         { top: frame.mTop, right: frame.mRight },
-        lerpColor(style.background, (cfg.style?.palette ?? PALETTE)[0], 0.35),
+        lerpColor(style.background, flatOver((cfg.style?.palette ?? PALETTE)[0], style.background), 0.35),
       ),
     );
 

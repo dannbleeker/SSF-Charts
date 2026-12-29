@@ -582,7 +582,10 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       overlap(b, { x: m.x - MARK_GAP, y: m.y - MARK_GAP, w: m.w + 2 * MARK_GAP, h: m.h + 2 * MARK_GAP });
     const struck = here.marks.filter((m) => near(home, m));
     const crossed = struck.length || here.lines.some((l) => lineMeetsBox(l, home));
-    if (!crossed && !here.numbers.some((n) => overlap(home, tightBox(n)))) continue;
+    // Sideways a number that ends where this one begins reads as part of it, so it takes a space between them.
+    const air = sideways ? label.fontSize * SPACE : 0;
+    const touches = (o: Box) => overlap(home, { ...o, x: o.x - air, w: o.w + 2 * air });
+    if (!crossed && !here.numbers.some((n) => touches(tightBox(n)))) continue;
     if (!crossed && sideways) {
       besideLineNumbers(label, here, seg);
       continue;

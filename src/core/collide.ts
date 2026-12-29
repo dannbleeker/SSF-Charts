@@ -1226,6 +1226,9 @@ function stepBeside(
 export const isLevelLine = (n: SceneNode): n is LineNode =>
   n.kind === "line" && /^(value-line-\d+|diff-level(-to)?)$/.test(n.name ?? "") && n.y1 === n.y2;
 
+/** A column's total: `total-N`, and `total-N-sK` for one stack of a clustered-stacked chart. */
+export const COLUMN_TOTAL = /^total-\d+(-s\d+)?$/;
+
 /** The number of one value, by the name of its node, which every layout gives with the place it stands for. */
 export const VALUE_NUMBER = /^(?:total|label|target-gap-label|combo-label|median-label)-\d/;
 
@@ -1280,7 +1283,7 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
   for (const t of texts) {
     if (!VALUE_NUMBER.test(t.name ?? "")) continue;
     const own = !t.name!.startsWith("total-");
-    if (!own && !/^total-\d+$/.test(t.name!)) continue;
+    if (!own && !COLUMN_TOTAL.test(t.name!)) continue;
     const box = tightBox(t);
     // Of the numbers only these stand in a bar.
     const bar = t.name!.startsWith("label-") ? bars.get(t.name!.slice(6)) : undefined;

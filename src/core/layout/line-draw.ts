@@ -7,7 +7,7 @@ import type { ChartConfig, ChartData, ChartStyle, Decorations, NumberFormat, Ser
 import type { SceneNode } from "../scene";
 import { valueLabelFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
-import { lerpColor } from "../color";
+import { lerpColor, flatOver } from "../color";
 import { seriesColor } from "../style";
 import { checkNodeBudget } from "../node-budget";
 import { drawsLogAxis, markInFrame, type Frame } from "./frame";
@@ -358,7 +358,7 @@ export function ribbonsOf(
         ribbon,
         bandLow,
         bandHigh,
-        lerpColor(style.background, seriesColor(style, 0, data.series[0]?.color), 0.18),
+        lerpColor(style.background, flatOver(seriesColor(style, 0, data.series[0]?.color), style.background), 0.18),
         "band-ribbon",
         held,
       ),
@@ -374,7 +374,7 @@ export function ribbonsOf(
           ribbon,
           sa,
           sb,
-          lerpColor(style.background, seriesColor(style, ai, data.series[ai]?.color), 0.22),
+          lerpColor(style.background, flatOver(seriesColor(style, ai, data.series[ai]?.color), style.background), 0.22),
           "fill-between",
           held + out.length,
         ),
