@@ -1700,9 +1700,10 @@ numbers Excel stores:
 ## Limits
 
 - **Text length** — every text on a chart (title, footnote, value-axis title,
-  category and series names, the "Other" and "Cumulative %" labels, callout and band text, quadrant
+  callout and band text, quadrant
   corners) and on an element (a table cell, a flow step, a KPI tile, an agenda's title and
-  chapters) holds at most **2,000 characters**. A category or series name, which is printed in every label, holds 300, and the number suffix 60. Text past that is cut and ends in `…`. Nothing a person writes
+  chapters) holds at most **2,000 characters**. A category or series name and the "Other" and
+  "Cumulative %" labels hold **300**, and the number suffix 60. Text past that is cut and ends in `…`. Nothing a person writes
   for a slide comes near it; it exists so that a pasted document in a cell
   cannot make a chart take seconds to draw. A tab in a text is drawn as a space.
 - **Line breaks in a title or footnote** — an Alt+Enter line break in the
@@ -1724,7 +1725,7 @@ numbers Excel stores:
 - **Data cell length** — a data cell (not a label) longer than **1,024
   characters** is read as a gap, in the datasheet and in the Excel companion;
   no number, date or percent is that long. The grid keeps the text as pasted,
-  a formula is read to 1,000 characters, and a label keeps the 2,000 above.
+  a formula is read to 1,000 characters, and a name keeps the 300 above.
 - **Grid size** — at most 4,096 categories and 256 series per chart; the rest
   are ignored.
 - **Pasting into the datasheet** — a paste brings at most what a chart holds,

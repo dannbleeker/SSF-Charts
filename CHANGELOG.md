@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 165. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 166. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,14 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 166, an axis end set just past the data** is not used, and nothing on the chart is placed as if it were. The columns could be missing, or the targets, value lines and growth arrow stood by a scale that was not drawn. Test: `test/a-pin-just-past-the-data-is-not-used.test.ts`.
+- **Round 166, a set scale on a 100% chart or a Marimekko**, which have their own axis, changes nothing. It moved the title and the growth arrow. Test: `test/a-scale-no-axis-reads-changes-nothing.test.ts`.
+- **Round 166, a growth arrow** on a chart with a set maximum clears the number of a tall column between its ends. Test: `test/a-growth-arrow-passes-over-the-unit.test.ts`.
+- **Round 166, an Update that waited and found its chart gone** says "Nothing was updated.", not "Done.". Test: `test/fix-p1-write-races.test.ts`.
+- **Round 166, boxes and lists that cannot be used** for the chosen chart look greyed out, as the note above them says. Test: `test/status-note-scrolls-and-forced-colors.test.ts`.
+- **Round 166, a calendar heatmap's description** counts a day that is listed twice once. Test: `test/a-pin-just-past-the-data-is-not-used.test.ts`.
+- **Round 166, a long name of several lines** in a narrow Marimekko column keeps the start of each line. Test: `test/a-name-has-room-in-a-label.test.ts`.
+- **Round 166, security: a category or series name holds 300 characters**, not 2,000. A crafted chart with long names still held the pane for seconds in some scripts. Test: `test/a-name-has-room-in-a-label.test.ts`, `test/charts-at-the-caps-build-in-seconds.test.ts`.
 - **Round 165, a radar with a scale its numbers lie outside** (a minimum of 50 left in the box over values up to 30) is drawn on its own scale, as the other charts are. It put every value on the outer ring. Test: `test/a-scale-the-data-cannot-live-in-is-not-used.test.ts`.
 - **Round 165, a growth arrow** also clears the unit of the axis where the maximum is set, and where a wide unit stands over both its ends. Test: `test/a-growth-arrow-passes-over-the-unit.test.ts`.
 - **Round 165, a chart that goes on the selected slide** because its own is not in the deck says so when it had to go over what is there. Test: `test/a-chart-that-went-to-another-slide-is-said.test.ts`.
