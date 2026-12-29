@@ -448,7 +448,9 @@ async function runDemoDeck(
             ? "The run was stopped while this chart was drawn"
             : "PowerPoint stopped responding while drawing this chart",
           before,
-        ).catch(() => {});
+        ).catch(() => {
+          // The stamp is a note on the slide. The failure itself is in the report already, as `lastError`.
+        });
     }
     // Read before anything is awaited below: a wait for a late answer must not
     // be charged to the item as drawing time.

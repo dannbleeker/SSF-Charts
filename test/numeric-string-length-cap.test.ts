@@ -12,8 +12,8 @@ const drawn = (v: string) =>
 
 describe("a numeric string is a number up to 400 characters", () => {
   it("a 65-character and a 200-character number read like a short one", () => {
-    expect(drawn("0." + "0".repeat(62) + "1")).toBe(drawn("0.1"));
-    expect(drawn("1" + "0".repeat(199))).toBe(drawn("1000"));
+    expect(drawn("0.1" + "0".repeat(61) + "1")).toBe(drawn("0.1"));
+    expect(drawn("1000." + "0".repeat(195))).toBe(drawn("1000"));
   });
   it("a 400-character number is read, a 401-character one is a blank", () => {
     expect(drawn("0.1" + "0".repeat(397))).toBe(drawn("0.1"));
