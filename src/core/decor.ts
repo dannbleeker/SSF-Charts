@@ -5,6 +5,7 @@ import { BOLD_INK, contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
 import { contrastRatio, flatOver, zoneFill } from "./color";
 import { arrowEnds, underArrow } from "./growth-arrow";
+import { inkBox } from "./band-labels";
 import { drawsLogAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
@@ -264,8 +265,43 @@ function differenceText(cfg: ChartConfig, a: LayoutAnchors, from: number, to: nu
   return formatNumber(to - from, { ...fmt, forceSign: true });
 }
 
+/**
+ * Where the difference arrow stands: ten points right of the mark at `last`, held inside the frame (a sparkline has no margin). A
+ * point has its number, or its line's name, written beside it: there the arrow stands past what is level with it, or left of the
+ * point where the right has no room before the next one.
+ */
+function differenceArrowX(
+  cfg: ChartConfig,
+  a: LayoutAnchors,
+  last: number,
+  [top, foot]: [number, number],
+  drawn: readonly SceneNode[],
+): number {
+  const x = Math.min(markEnd(a, last) + 10, cfg.width - 5);
+  if (a.pointWidth === undefined) return x;
+  const reach = 4;
+  const level = drawn
+    .flatMap((n) => (n.kind === "text" && n.text.trim() ? [inkBox(n)] : []))
+    .filter((b) => b.y < foot + 1 && b.y + b.h > top - 1)
+    .sort((p, q) => p.x - q.x);
+  const hits = (at: number) => level.some((b) => b.x < at + reach && b.x + b.w > at - reach);
+  let right = x;
+  for (const b of level) if (b.x < right + reach && b.x + b.w > right - reach) right = b.x + b.w + reach;
+  const next = a.categoryX[last + 1];
+  const end = next === undefined ? cfg.width - 5 : next - a.pointWidth;
+  if (right <= end) return right;
+  const left = a.categoryX[last] - a.pointWidth / 2 - 10;
+  return left > a.plot.x && !hits(left) ? left : x;
+}
+
 /** The difference arrow: a dashed level line and a vertical arrow between two ends. */
-function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
+function differenceArrowNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  a: LayoutAnchors,
+  drawn: readonly SceneNode[],
+): SceneNode[] {
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
   // Total (column totals) by default; a level difference arrow when `series` names a series: it compares the cumulative stack
@@ -315,9 +351,8 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
         yFrom = a.valueToY(vFrom);
       }
     }
-    // Ten points right of the last category, held inside the frame: a sparkline has no margin, so its last category sits at
-    // the edge. The caption flips to the arrow's other side where its right has no room.
-    const x = Math.min(markEnd(a, last) + 10, cfg.width - 5);
+    // The caption flips to the arrow's other side where its right has no room.
+    const x = differenceArrowX(cfg, a, last, [Math.min(yFrom, yTo), Math.max(yFrom, yTo)], drawn);
     // A kind with no value axis (100% stacked, mekko: every column shares the plot-ceiling top and `valueToY` is not published)
     // puts both ends of the arrow on one y, so the zero-length geometry is left out and the caption, which reads the columns'
     // own totals, stands alone beside the later column.
@@ -552,11 +587,12 @@ export function decorationNodes(
   style: ChartStyle,
   decor: Decorations,
   a: LayoutAnchors,
+  drawn: readonly SceneNode[],
 ): SceneNode[] {
   // Every decoration anchors to the category geometry; a chart that drew no segments (a single-0 pie) has empty anchor arrays,
   // so there is nothing to annotate.
   if (!a.categoryX.length) return [];
-  return [...differenceArrowNodes(cfg, style, decor, a), ...valueLineNodes(cfg, style, decor, a)];
+  return [...differenceArrowNodes(cfg, style, decor, a, drawn), ...valueLineNodes(cfg, style, decor, a)];
 }
 
 /**

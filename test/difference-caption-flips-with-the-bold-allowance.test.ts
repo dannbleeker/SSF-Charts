@@ -36,7 +36,7 @@ const caption = (width: number, fontSize: number) => {
     data: { categories: ["A", "B"], series: [{ name: "S", values: [50, 100] }] },
   };
   const style = resolveStyle({ fontSize });
-  const nodes = decorationNodes(cfg, style, { ...off, difference: { from: 0, to: 1 } }, anchors);
+  const nodes = decorationNodes(cfg, style, { ...off, difference: { from: 0, to: 1 } }, anchors, []);
   return {
     cap: nodes.find((n): n is TextNode => n.name === "diff-label")!,
     arrow: nodes.find((n): n is LineNode => n.name === "diff-line")!,

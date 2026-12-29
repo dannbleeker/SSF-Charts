@@ -2,7 +2,7 @@ import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../type
 import { maxOf, minOf, pushAll } from "../agg";
 import { textWidth, type SceneNode } from "../scene";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
-import { seriesColor } from "../style";
+import { DEFAULT_DECOR, seriesColor } from "../style";
 import { inkOnCanvas, lerpColor } from "../color";
 import { clipToWidth } from "../elements";
 import {
@@ -341,11 +341,13 @@ export function sparkGutters(cfg: ChartConfig, style: ChartStyle): SparkGutters 
   const all = series.flatMap((s) => s.values.filter((v): v is number => v != null));
   const last = single ? series[0].values.filter((v): v is number => v != null).pop() : undefined;
   const endText = last === undefined ? "" : formatNumber(last, resolveFormat(all, cfg.numberFormat));
+  const labelW = label ? Math.min(cfg.width * 0.38, textWidth(label, fs) + 8) : 0;
+  const endW = endText ? textWidth(endText, fs) + 8 : 0;
   return {
     label,
     endText,
-    labelW: label ? Math.min(cfg.width * 0.38, textWidth(label, fs) + 8) : 0,
-    endW: endText ? textWidth(endText, fs) + 8 : 0,
+    labelW,
+    endW: endW + differenceLead(cfg, { ...DEFAULT_DECOR, ...cfg.decorations }, style, labelW + endW + 4),
   };
 }
 

@@ -537,12 +537,13 @@ export const LINE_LABEL_LIFT = 1.35;
  * How far right of the plot the series names start when the difference arrow stands past the last category: the
  * arrow, its caption beside it, and on a line or area chart the names after both. Beside columns the names come
  * after the arrow alone, less the gap after the last column that already holds part of it. Zero for a chart
- * without that arrow or those names. `gutters`: the width a slope or bump chart keeps for the names at both its ends.
+ * without that arrow or those names. `gutters`: the width a slope or bump chart, or a sparkline, keeps for the names and
+ * numbers at both its ends.
  */
 export function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle, gutters?: number): number {
   const d = decor.difference;
   const names = cfg.data.series.filter((x) => x.name.trim()).map(printedSeriesName);
-  if (!d || !(decor.seriesLabels || gutters) || !names.length || cfg.horizontal) return 0;
+  if (!d || !(gutters || (decor.seriesLabels && names.length)) || cfg.horizontal) return 0;
   const columns = cfg.kind === "stacked" || cfg.kind === "clustered"; // and a combo, whose columns are laid out as one of them
   if (!columns && cfg.kind !== "line" && cfg.kind !== "area") return 0;
   const n = cfg.data.categories.length;
@@ -570,15 +571,19 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
     (d.percent ?? true)
       ? "+000%"
       : "+" + formatNumber(biggest * cfg.data.series.length, resolveFormat([biggest], cfg.numberFormat));
-  // Past the last category's own width, which on a slope or bump chart is the font's and has no gap beside it.
-  const start = gutters ? 10 + fs : 13;
-  const lead = start + textWidth(caption, fs, true) + 2;
+  // As far past the mark as `differenceArrowX` puts it.
+  const start = 13;
   // On a small chart the lead would eat the plot: only the arrow's own part of it (the names then stand right of the arrow and
   // the caption finds its place over or under the arrow's end), and none when even that is over a quarter of the plot.
-  const labelsW = Math.min(cfg.width * 0.3, maxOf(names.map((x) => textWidth(x, fs))) + nameChipW(cfg, style) + 14);
+  const labelsW = Math.min(
+    cfg.width * 0.3,
+    maxOf([0, ...names.map((x) => textWidth(x, fs))]) + nameChipW(cfg, style) + 14,
+  );
   const plotW = cfg.width - (gutters ?? (decor.valueAxis ? VALUE_AXIS_W : 2) + Math.max(labelsW, 28) + 2);
   const gapWidth = Math.max(0, Math.min(500, cfg.gapWidth ?? 50));
-  const beside = columns ? (plotW / n / 2) * (gapWidth / (100 + gapWidth)) : 0;
+  // What the chart leaves right of its last mark already: half a gap beside a column, half a slot beside a point.
+  const beside = gutters ? 0 : (plotW / n / 2) * (columns ? gapWidth / (100 + gapWidth) : 1);
+  const lead = Math.max(0, start + textWidth(caption, fs, true) + 2 - beside);
   const arrowOnly = Math.max(0, start + 2 - beside);
   if (columns) return arrowOnly <= plotW / 4 ? arrowOnly : 0;
   return lead <= plotW / 4 ? lead : arrowOnly <= plotW / 4 ? arrowOnly : 0;

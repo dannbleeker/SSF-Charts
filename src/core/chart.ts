@@ -1655,7 +1655,7 @@ function drawBody(
       : [];
   const nodes = skipDecor
     ? [...bands, ...result.nodes]
-    : [...bands, ...result.nodes, ...decorationNodes(cfg, style, decor, result.anchors)];
+    : [...bands, ...result.nodes, ...decorationNodes(cfg, style, decor, result.anchors, result.nodes)];
 
   // Counted against the node budget with the end passes in view, as the layouts' nodes are.
   withEndPass(
