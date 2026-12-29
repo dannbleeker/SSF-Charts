@@ -5,21 +5,29 @@ import { labelLines } from "./scene";
  * character by character, so a huge one is slow to lay out; text past the cap is cut and ends in an ellipsis.
  * Far above any real label. Documented in MANUAL.md ("Limits").
  */
-const MAX_TEXT_CHARS = 2000;
+export const MAX_TEXT_CHARS = 2000;
+
+/** The most lines a text may hold. Each pass that places labels reads all lines of every label. More than a slide has room for in small text. */
+export const MAX_TEXT_LINES = 40;
+
+function firstLines(text: string): string {
+  const lines = labelLines(text);
+  return lines.length > MAX_TEXT_LINES ? `${lines.slice(0, MAX_TEXT_LINES).join("\n")}…` : text;
+}
 
 /**
- * `text` cut to `max` characters with an ellipsis, never through a surrogate pair; anything else is returned as it came. A tab
+ * `text` cut to `max` characters and `MAX_TEXT_LINES` lines with an ellipsis, never through a surrogate pair; anything else is returned as it came. A tab
  * (a list pasted from Word has one after each number) is a space, as it is measured and previewed: PowerPoint would jump to a tab stop.
  */
 export function capText(text: string, max?: number): string;
 export function capText(text: unknown, max?: number): unknown;
 export function capText(text: unknown, max = MAX_TEXT_CHARS): unknown {
   if (typeof text !== "string") return text;
-  if (text.length <= max) return text.replace(/\t/g, " ");
+  if (text.length <= max) return firstLines(text).replace(/\t/g, " ");
   let end = max - 1;
   const last = text.charCodeAt(end - 1);
   if (last >= 0xd800 && last <= 0xdbff) end--;
-  return `${text.slice(0, end).replace(/\t/g, " ")}…`;
+  return firstLines(`${text.slice(0, end)}…`).replace(/\t/g, " ");
 }
 
 /**

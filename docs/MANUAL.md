@@ -1703,7 +1703,7 @@ numbers Excel stores:
   callout and band text, quadrant
   corners) and on an element (a table cell, a flow step, a KPI tile, an agenda's title and
   chapters) holds at most **2,000 characters**. A category or series name and the "Other" and
-  "Cumulative %" labels hold **300**, and the number suffix 60. Text past that is cut and ends in `…`. Nothing a person writes
+  "Cumulative %" labels hold **300**, and the number suffix 60. No text holds more than **40 lines**. Text past that is cut and ends in `…`. Nothing a person writes
   for a slide comes near it; it exists so that a pasted document in a cell
   cannot make a chart take seconds to draw. A tab in a text is drawn as a space.
 - **Line breaks in a title or footnote** — an Alt+Enter line break in the

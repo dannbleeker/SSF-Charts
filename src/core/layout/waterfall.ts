@@ -161,18 +161,25 @@ export function waterfallExtent(cfg: ChartConfig): { min: number; max: number } 
 
 /**
  * The font and box of a sideways value label that does not fit inside its bar and is drawn to the RIGHT of it, given
- * the room the row has from there to the chart's edge. The box is as wide as the label needs and no wider than the row
+ * the room the row has from there to the chart's edge, or to the LEFT where the right has no room for it whole and the left has. The box is as wide as the label needs and no wider than the row
  * has, and where even that is short the label SHRINKS to the room (down to the 5pt floor) before it is clipped,
  * because a truncated number reads as a different, plausible one. `fs * 4` stays the floor of the box.
  *
  * A bar that ends at the frame's edge leaves the row less than that: the label keeps the box and font it had, and the
  * chart's frame clip (`clipTextToFrame`) decides what is left, since a number is never cut (see `ellipsize`).
  */
-function sideLabelFit(label: string, labelFs: number, fs: number, roomRight: number): { fs: number; w: number } {
-  if (roomRight <= fs * 4) return { fs: labelFs, w: fs * 4 };
+function sideLabelFit(
+  [label, bold]: [string, boolean],
+  labelFs: number,
+  fs: number,
+  roomRight: number,
+  roomLeft: number,
+): { fs: number; w: number; left?: boolean } {
   // Whole points: the caller clips to `w - 2`, and `(width + 2) - 2` is not always `width` in floating point, so a box
   // sized to the exact width could cut a character.
-  const need = (f: number) => Math.ceil(textWidth(label, f)) + 2;
+  const need = (f: number) => Math.ceil(textWidth(label, f, bold)) + 2;
+  if (need(labelFs) > roomRight && need(labelFs) <= roomLeft) return { fs: labelFs, w: need(labelFs), left: true };
+  if (roomRight <= fs * 4) return { fs: labelFs, w: fs * 4 };
   let f = labelFs;
   while (f > MIN_LABEL_FS && need(f) > roomRight) f = Math.max(MIN_LABEL_FS, f - 0.5);
   return { fs: f, w: Math.max(fs * 4, Math.min(need(f), roomRight)) };
@@ -272,7 +279,7 @@ function offZeroLine(d: WaterfallDraw, r: Rect, label: string, labelFs: number):
  * fits, otherwise beside it (sideways) or above it (upright).
  */
 function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rect, fill: string): SceneNode | null {
-  const { cfg, style, H, stacked, centers, slotLen, fs } = d;
+  const { cfg, style, H, stacked, centers, slotLen, fs, frame } = d;
   const label = d.labelFor(b.isTotal, c, seg.value, seg.series);
   if (!label) return null; // an empty `labelContent` list prints nothing
   const wide = (f: number) => textWidth(label, f, b.isTotal);
@@ -284,8 +291,9 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   const r = fits ? offZeroLine(d, r0, label, labelFs) : r0;
   // `labelFs` is 0 when the row is too thin for a legible label, which keeps a zero-size font (rejected by OOXML) out.
   if (!((fits || !stacked || b.isTotal) && labelFs > 0)) return null;
-  // Sideways, a label that cannot sit inside its bar sits to the right of it in the room the row has left.
-  const side = H && !fits ? sideLabelFit(label, labelFs, fs, cfg.width - (r.x + r.w + 2)) : null;
+  // Sideways, a label that cannot sit inside its bar sits beside it in the room the row has left.
+  const side =
+    H && !fits ? sideLabelFit([label, b.isTotal], labelFs, fs, cfg.width - (r.x + r.w + 2), r.x - 2 - frame.x) : null;
   // Upright, the box is centred on the bar and capped at the slot, so adjacent boxes ABUT instead of overlapping.
   const boxW = side ? side.w : H ? r.w + 12 : Math.min(r.w + 12, slotLen);
   // A label that does not fit INSIDE its bar is drawn above it, and above a bar that reaches the top of the plot there
@@ -296,7 +304,7 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   if (!(outsideFs > 0 && (H || textWidth(label, outsideFs, b.isTotal) <= Math.max(1, boxW - 2)))) return null;
   return {
     kind: "text",
-    x: H ? (fits ? r.x - 6 : r.x + r.w + 2) : centers[c] - boxW / 2,
+    x: side ? (side.left ? r.x - 2 - boxW : r.x + r.w + 2) : H ? r.x - 6 : centers[c] - boxW / 2,
     y: fits || H ? r.y + r.h / 2 - outsideFs * 0.75 : r.y - outsideFs * 1.45,
     w: boxW,
     h: outsideFs * 1.5,
@@ -304,7 +312,7 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
     fontSize: outsideFs,
     color: fits ? contrastInk(fill) : style.text,
     bold: b.isTotal,
-    align: fits ? "center" : H ? "left" : "center",
+    align: side ? (side.left ? "right" : "left") : "center",
     valign: "middle",
     name: `label-${c}${stacked && !b.isTotal ? `-s${seg.series}` : ""}`,
   };

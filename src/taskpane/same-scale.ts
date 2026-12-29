@@ -1,5 +1,5 @@
 import { isPareto } from "../core/authored-indices";
-import { valueExtent } from "../core/chart";
+import { usablePin, valueExtent } from "../core/chart";
 import { plainParts } from "../core/config-parts";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
@@ -174,6 +174,21 @@ export type StoredScale = NonNullable<ChartConfig["scale"]> & { autoMin?: number
 type Extent = NonNullable<ReturnType<typeof valueExtent>>;
 type Parsed = { target: EditTarget; cfg: ChartConfig; extent: Extent };
 
+// A stacked column's extent is the sum of its series, so the union carries float noise (0.1 + 0.2); twelve
+// significant digits is below anything a chart can show and above the noise.
+const tidy = (n: number) => Number(n.toPrecision(12));
+
+/**
+ * The ends the user SET, as the chart is drawn with them. One this feature wrote (`autoMin` names it and it still equals `min`)
+ * is not one the user set: it follows the data again. Nor is one the chart's data cannot live in, which `buildChart` drops.
+ */
+function ownEnds({ cfg, extent }: Parsed): { min?: number; max?: number } {
+  const stored = cfg.scale as StoredScale | undefined;
+  const own = (v: unknown, auto?: number) =>
+    typeof v === "number" && Number.isFinite(v) && v !== auto ? tidy(v) : undefined;
+  return usablePin({ min: own(stored?.min, stored?.autoMin), max: own(stored?.max, stored?.autoMax) }, extent);
+}
+
 /**
  * Pin every chart to the union of their extents and build its scene. Nothing is written here.
  *
@@ -196,25 +211,18 @@ export function rescaleCharts(
 } {
   // What the slide held before, which `followRescale` compares the pane's boxes to.
   const was = new Map(all.map((c) => [c, c.cfg.scale]));
+  const ends = new Map(all.map((c) => [c, ownEnds(c)]));
+  const setMin = (c: Parsed) => ends.get(c)!.min;
+  // The same for a MAXIMUM the user set (a score chart pinned at 100).
+  const setMax = (c: Parsed) => ends.get(c)!.max;
   const dropped: string[] = [...undrawable];
   let live = all;
   let heldBy: Parsed[];
   for (;;) {
-    // A stacked column's extent is the sum of its series, so the union carries float noise (0.1 + 0.2); twelve
-    // significant digits is below anything a chart can show and above the noise.
-    const tidy = (n: number) => Number(n.toPrecision(12));
     // A minimum the user SET is part of what that chart says (a truncated axis). Each chart's bound is its own set
     // minimum where it has one; the shared minimum is the lowest bound, written when below zero or when a chart set
     // it. When a lower automatic bound wins, the shared axis cannot start at the set one and the minimum stays
     // automatic.
-    // A minimum this feature wrote (`autoMin` names it and it still equals `min`) is not one the user set: it
-    // follows the data again.
-    const setMin = (c: Parsed): number | undefined => {
-      const w = was.get(c) as StoredScale | undefined;
-      const m = w?.min;
-      if (typeof m !== "number" || !Number.isFinite(m) || m === w?.autoMin) return undefined;
-      return tidy(m);
-    };
     // A logarithmic axis has no zero: such charts share a foot of their own, the lowest any of them needs or was set to.
     const isLog = (c: Parsed) => c.extent.logMin !== undefined;
     const setFoot = (c: Parsed) => (isLog(c) && setMin(c)! > 0 ? setMin(c) : undefined);
@@ -225,19 +233,12 @@ export function rescaleCharts(
     const wasSet = linear.some((c) => setMin(c) === lowest);
     const offZero = linear.some((c) => c.extent.low !== undefined);
     // Where the data decide, the ends are the ones an axis of its own would take: past the values, on a labelled line.
-    const ends = niceEnds(lowest, maxOf(live.map((c) => c.extent.max)));
-    const min = wasSet || !linear.length ? lowest : ends.min;
+    const nice = niceEnds(lowest, maxOf(live.map((c) => c.extent.max)));
+    const min = wasSet || !linear.length ? lowest : nice.min;
     const keepMin = min < 0 || wasSet || offZero;
-    // The same for a MAXIMUM the user set (a score chart pinned at 100): the shared one is the largest of every
-    // extent and every set maximum. One Same scale wrote itself (`autoMax`, still equal to `max`) follows the data.
-    const setMax = (c: Parsed): number | undefined => {
-      const w = was.get(c) as StoredScale | undefined;
-      const m = w?.max;
-      if (typeof m !== "number" || !Number.isFinite(m) || m === w?.autoMax) return undefined;
-      return tidy(m);
-    };
+    // The shared maximum is the largest of every extent and every set maximum.
     const rawMax = tidy(maxOf(live.map((c) => c.extent.max)));
-    const dataMax = linear.length ? Math.max(rawMax, ends.max) : rawMax;
+    const dataMax = linear.length ? Math.max(rawMax, nice.max) : rawMax;
     const max = tidy(maxOf([dataMax, ...live.map((c) => setMax(c) ?? dataMax)]));
     // Charts whose own set maximum is above every extent: the ones that decided the axis.
     heldBy = max > dataMax ? live.filter((c) => setMax(c) === max) : [];

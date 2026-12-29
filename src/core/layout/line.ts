@@ -87,8 +87,8 @@ const valueAnchors = ({ data, area, stackedPos, stackedNeg }: ReturnType<typeof 
  * DAYS, not the spelling (a year-less "Jan 24" parses as a day), so a newest-first list or a duplicate date falls back
  * to even spacing and keeps the author's order.
  */
-function dateSpacing(categories: string[]): number[] | null {
-  const days = forwardDays(categories);
+function dateSpacing({ data, numberFormat }: ChartConfig): number[] | null {
+  const days = forwardDays(data.categories, numberFormat?.locale);
   if (!days) return null;
   const d0 = days[0] as number;
   const d1 = days[days.length - 1] as number;
@@ -208,7 +208,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
   const slots = categorySlots(frame, n, 0);
   // Date categories ("2024-03", "Jan 2025", …) space x proportionally to time —
   // while they run forward; see `dateSpacing`.
-  const dateAt = area ? null : dateSpacing(data.categories);
+  const dateAt = area ? null : dateSpacing(cfg);
   if (dateAt) {
     const inset = slots.slotWidth / 2;
     for (let c = 0; c < n; c++) slots.centers[c] = frame.x + inset + dateAt[c] * (frame.w - inset * 2);
@@ -715,7 +715,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const slotH = frame.h / Math.max(1, n);
   const centers = data.categories.map((_, c) => frame.y + slotH * (c + 0.5));
   // Date categories space proportionally to time, as upright, while they run forward (see `dateSpacing`).
-  const dateAt = area ? null : dateSpacing(data.categories);
+  const dateAt = area ? null : dateSpacing(cfg);
   if (dateAt) {
     const inset = slotH / 2;
     for (let c = 0; c < n; c++) centers[c] = frame.y + inset + dateAt[c] * (frame.h - inset * 2);

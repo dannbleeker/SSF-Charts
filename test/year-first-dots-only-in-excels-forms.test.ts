@@ -12,7 +12,7 @@ describe("year-first dots: a date only in the forms Excel writes", () => {
     expect(rawCellValue(t).date, t).toBe(false);
   });
   it("a row of versions is no time axis", () => {
-    expect(forwardDays(["2021.3.1", "2022.3.20", "2023.2.1"])).toBeNull();
+    expect(forwardDays(["2021.3.1", "2022.3.20", "2023.2.1"], undefined)).toBeNull();
   });
 });
 

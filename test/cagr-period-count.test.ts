@@ -63,10 +63,10 @@ describe("CAGR period count", () => {
   it("four-digit labels are years only where they are plausible, increasing years", () => {
     // 1000/1500/2000 are not calendar years: three steps apart, not 1000 years
     expect(caption("clustered", ["1000", "1500", "2000"], [100, 150, 400])).toBe(pa(Math.sqrt(4) - 1));
-    expect(yearsBetween(["1000", "1500", "2000"], 0, 2, false)).toBeNull();
-    expect(yearsBetween(["1799", "1800"], 0, 1, false)).toBeNull();
-    expect(yearsBetween(["2200", "2201"], 0, 1, false)).toBeNull();
-    expect(yearsBetween(["1800", "2200"], 0, 1, false)).toBe(400);
+    expect(yearsBetween(["1000", "1500", "2000"], 0, 2, false, undefined)).toBeNull();
+    expect(yearsBetween(["1799", "1800"], 0, 1, false, undefined)).toBeNull();
+    expect(yearsBetween(["2200", "2201"], 0, 1, false, undefined)).toBeNull();
+    expect(yearsBetween(["1800", "2200"], 0, 1, false, undefined)).toBe(400);
   });
 
   it("anything else counts the steps between the two categories", () => {
@@ -87,8 +87,8 @@ describe("CAGR period count", () => {
   });
 
   it("yearsBetween says null where the categories name no years", () => {
-    expect(yearsBetween(["a", "b"], 0, 1, true)).toBeNull();
-    expect(yearsBetween(["2020", "2025"], 0, 1, false)).toBe(5);
-    expect(yearsBetween(["2020", "2025"], 1, 0, false)).toBeNull();
+    expect(yearsBetween(["a", "b"], 0, 1, true, undefined)).toBeNull();
+    expect(yearsBetween(["2020", "2025"], 0, 1, false, undefined)).toBe(5);
+    expect(yearsBetween(["2020", "2025"], 1, 0, false, undefined)).toBeNull();
   });
 });

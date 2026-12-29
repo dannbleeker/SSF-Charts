@@ -143,7 +143,7 @@ function cagrGeometry(
   // elapsed time on a line chart that spaces its dates by time); elsewhere n is how many steps lie between them.
   const periods =
     (decor.cagr.periods != null && decor.cagr.periods > 0 ? decor.cagr.periods : null) ??
-    yearsBetween(cfg.data.categories, cagrPair.first, cagrPair.last, cfg.kind === "line") ??
+    yearsBetween(cfg.data.categories, cagrPair.first, cagrPair.last, cfg.kind === "line", cfg.numberFormat?.locale) ??
     cagrPair.last - cagrPair.first;
   const rate = a.ranks ? null : cagr(vFrom, vTo, periods);
   // Where each end is anchored, and whether it stands on a measurement (`cagrEnd`).

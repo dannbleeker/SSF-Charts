@@ -637,13 +637,10 @@ function positionMap(order: number[]): (i: number) => number {
  * indices. An x-band spans a range that an arbitrary permutation does not keep contiguous; its endpoints are moved
  * and re-ordered, which is the best a span can do.
  */
-function remapDecorations<T extends Partial<Decorations> | undefined>(
-  decor: T,
-  order: number[],
-  categories: readonly string[],
-  byDate: boolean,
-): T {
+function remapDecorations(cfg: ChartConfig, order: number[]): ChartConfig["decorations"] {
+  const { decorations: decor, numberFormat } = cfg;
   if (!decor) return decor;
+  const { categories } = cfg.data;
   // Read as the drawing reads it: a category past the end is the last one, wherever the sort puts that one.
   const to = positionMap(order);
   const at = (i: number) => to(categoryAt(i, categories.length) ?? i);
@@ -653,7 +650,7 @@ function remapDecorations<T extends Partial<Decorations> | undefined>(
     const [from, to] = [categoryAt(c.from, categories.length), categoryAt(c.to, categories.length)];
     if (from == null || to == null) return c;
     const [lo, hi] = [Math.min(from, to), Math.max(from, to)];
-    return { ...c, periods: yearsBetween(categories, lo, hi, byDate) ?? hi - lo };
+    return { ...c, periods: yearsBetween(categories, lo, hi, cfg.kind === "line", numberFormat?.locale) ?? hi - lo };
   };
   // A band is a span, so its ends are put back in order. An arrow is a reading: `from -> to` is the direction the
   // number went, so it keeps its authored orientation (the layout orders where it stands).
@@ -741,7 +738,7 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
       hundredPercent: pick(data.hundredPercent),
       xExtent: pick(data.xExtent),
     },
-    decorations: remapDecorations(cfg.decorations, order, data.categories, cfg.kind === "line"),
+    decorations: remapDecorations(cfg, order),
     // `pie.explode` and `pie.breakout` are category indices that live outside `decorations`, so `remapDecorations`
     // does not see them; they move with the data points they name.
     ...(cfg.pie ? { pie: remapPieIndices(cfg.pie, order) } : {}),
@@ -854,10 +851,7 @@ function applyPareto(cfg: ChartConfig): ChartConfig {
       hundredPercent: pick(cfg.data.hundredPercent),
     },
     // Two series survive and only the bar was authored, so every other index is gone and 1 must not name the cumulative line.
-    decorations: remapSeriesDecorations(remapDecorations(cfg.decorations, order, cfg.data.categories, false), [
-      cfg.data.series.indexOf(bar),
-      null,
-    ]),
+    decorations: remapSeriesDecorations(remapDecorations(cfg, order), [cfg.data.series.indexOf(bar), null]),
   };
 }
 
@@ -871,10 +865,13 @@ const valueLinesOf = (decor?: Partial<Decorations> | null): NonNullable<Decorati
  * starts under zero, and the two cannot agree; nor with a value line above the total, which would be drawn at the total. A sideways one keeps its axis: a bar's number and the line's share its row.
  */
 function paretoScale(cfg: ChartConfig, bars: (number | null)[], total: number): ChartConfig["scale"] {
-  const { scale, axisBreak, logScale, horizontal } = cfg;
+  const { axisBreak, logScale, horizontal } = cfg;
+  const scale = livableScale(cfg.scale, [0, maxOf(bars.map((v) => v ?? 0))]);
   const own = scale?.min != null || scale?.max != null || axisBreak || logScale || horizontal;
   const over = valueLinesOf(cfg.decorations).some((l) => l.mode === "value" && (l.value ?? 0) > total);
-  return own || over || !Number.isFinite(total) || bars.some((v) => (v ?? 0) < 0) ? scale : { ...scale, max: total };
+  return own || over || !Number.isFinite(total) || bars.some((v) => (v ?? 0) < 0)
+    ? cfg.scale
+    : { ...scale, max: total };
 }
 
 /** "After" / "Dep" row: a 1-based predecessor index, so it moves with the rows. */
@@ -1411,6 +1408,10 @@ const BANDLESS_KINDS: ReadonlySet<ChartKind> = new Set<ChartKind>(["treemap", "s
 /** The Error / Error+ / Error− rows' per-category deltas, as `extractErrorRows` leaves them. */
 type ErrorDeltas = { plus: (number | null)[]; minus: (number | null)[] };
 
+/** The pinned scale as a chart of this extent uses it, or an empty one where its data cannot live in it. Same Scale asks it too. */
+export const usablePin = (scale: ChartConfig["scale"], ext: ValueExtent): NonNullable<ChartConfig["scale"]> =>
+  livableScale(scale, [ext.logMin ?? ext.low ?? ext.min, ext.max]);
+
 /** The kinds whose value axis `scale` pins. A 100% chart, a Marimekko and the kinds with no such axis have their own. */
 export const SCALE_KINDS: ChartKind[] = [
   "stacked",
@@ -1440,8 +1441,7 @@ function withLivableScale(
   // Lines with an axis of their own leave the pinned one to the columns.
   const ext = drawnExtent(cfg, errors, targets) ?? drawnExtent(columns, errors, targets);
   if (!ext) return cfg;
-  const scale = livableScale(cfg.scale, [ext.logMin ?? ext.low ?? ext.min, ext.max]);
-  return scale === cfg.scale ? cfg : { ...cfg, scale: undefined };
+  return usablePin(cfg.scale, ext) === cfg.scale ? cfg : { ...cfg, scale: undefined };
 }
 
 /**

@@ -98,8 +98,9 @@ function read(key: string): CrashLog | null {
 
 /** Live state. Held in memory and mirrored to storage on the flush timer. */
 let live: CrashLog | null = null;
-// Only a run being recorded has a crashed run to download, which the pane's note about a silent host says.
-setTestRunProbe(() => live !== null);
+/** Whether a test run is being recorded now. Only then is there a crashed run to download, which the pane's note about a silent host says. */
+export const isRecording = (): boolean => live !== null;
+setTestRunProbe(isRecording);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** Write the live record out. On a full store the newest half of the steps is retried once rather than abandoned. */

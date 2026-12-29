@@ -197,7 +197,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   secondaryAxis?: boolean,                  // combo: right-hand axis for line series
   labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges, plate, leader and legend colour follow; the category in a name is its place as drawn, after any sort
   numberFormat?: { decimals?: number|"auto", // auto: none where every value is whole; else by the largest value: one under 10, none from 10 up, more under 1
-                   suffix?: string,   // suffix: 60 characters at most, a category or series name 300, any other text 2,000; the rest is cut ("…")
+                   suffix?: string,   // suffix: 60 characters at most, a category or series name 300, any other text 2,000, and 40 lines; the rest is cut ("…")
                    forceSign?: boolean, locale?: "de-DE"|...,
                    grouping?: boolean },   // false: no thousands separator (years on a scatter's x axis: 2015, not 2,015). Default true
   style?: { palette?: string[], fontSize?, negative?, neutral?,   // series ink; fontSize is clamped to 2..2000pt

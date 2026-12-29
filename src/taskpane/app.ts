@@ -332,14 +332,12 @@ async function wireInsert() {
      * Caught, not thrown: a pane whose panel would not load is still a working pane, so the note says what happened
      * and `wireInsert` resolves anyway.
      *
-     * Its helpers are PASSED, not imported: that module cannot import this one without closing an ESM cycle, which
-     * `test/import-cycles.test.ts` cannot see through a dynamic import. `guard` and `keepDisabled` are this closure's;
-     * the other two are module scope.
+     * `guard` is passed, for it is this closure's, and that module cannot import this one without closing an ESM cycle.
      */
     if (harnessWanted) {
       try {
         const panel = await lazy(() => import("./harness-ui"), "the testing panel");
-        panel.wireHarness({ guard, keepDisabled, boundedRaster, isWebHost });
+        panel.wireHarness(guard);
         // Only now: the section stays out of the accessibility tree until its buttons have listeners (see
         // `revealTestingSection`).
         revealTestingSection();
