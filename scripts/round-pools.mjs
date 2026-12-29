@@ -2118,6 +2118,8 @@ export function poolUpdateCost(logs) {
     if (changes.length < 2) continue;
     const lo = changes[0];
     const hi = changes[changes.length - 1];
+    // The line is read at zero changes, so it may not be drawn further past its two ends than they are apart.
+    if (lo > hi - lo) continue;
     const loMs = median(here.filter((r) => r.changed === lo).map((r) => r.ms));
     const hiMs = median(here.filter((r) => r.changed === hi).map((r) => r.ms));
     const perShape = (hiMs - loMs) / (hi - lo);

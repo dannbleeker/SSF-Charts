@@ -31,6 +31,7 @@ import { readArgs } from "./cli-args.mjs";
 // Its own line: the grouped-import trap is documented in test/triage.test.ts and
 // has been paid for four times.
 import { RECEIPT_PATH } from "./round.mjs";
+import { SESSION_DIR } from "./this-clone.mjs";
 
 /**
  * The night's legs, in order.
@@ -251,7 +252,7 @@ if (isMain(import.meta.url, process.argv[1])) {
     whole: ["--retry"],
     max: 0,
   });
-  const dir = flags["--dir"] ?? ".pw-session";
+  const dir = flags["--dir"] ?? SESSION_DIR;
   const retry = flags["--retry"] ?? "6";
   const plan = cyclePlan({
     wide: process.env.PW_DECK_16_9 ?? undefined,

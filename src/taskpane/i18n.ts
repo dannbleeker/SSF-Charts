@@ -314,9 +314,6 @@ export const EN = {
     "Auto-update of the chart you edited before failed: {error}",
   "About the chart you edited before:": "About the chart you edited before:",
   "Couldn't render PNG: {error}": "Couldn't render PNG: {error}",
-  // The one note the datasheet raises on its own. A translator should keep the
-  // two worked examples: they are what let a user check the reading at a glance
-  // rather than take it on trust, and the digits carry that in any language.
   // A paste past what a sheet holds (datasheet.ts handlePaste): the rest was left out.
   "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories}.":
     "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories}.",
@@ -420,7 +417,7 @@ export const EN = {
     "1 chart was rescaled, but PowerPoint would not confirm its settings were kept. Click it and press Edit it to check.",
   "{n} charts were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.":
     "{n} charts were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.",
-  // The two clauses that qualify the line above. Catalogued because they are
+  // Clauses that qualify "Same scale applied to {n} charts". Catalogued because they are
   // now composed WITH it: uncatalogued, a localised pane got a sentence that
   // was translated up to the full stop and English after it.
   '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back in the desktop app.':
@@ -757,6 +754,9 @@ export const EN = {
   "1 column": "1 column",
   "{n} columns": "{n} columns",
   // Singular and plural pairs: `tn(count, one, many, params)` picks by the count, so a note never says "1 charts" or "(s)".
+  // The one note the datasheet raises on its own. A translator should keep the
+  // two worked examples: they are what let a user check the reading at a glance
+  // rather than take it on trust, and the digits carry that in any language.
   "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote 1 cell; edit it if it is wrong.":
     "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote 1 cell; edit it if it is wrong.",
   "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cells; edit any that are wrong.":

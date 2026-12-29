@@ -59,14 +59,19 @@ function tickStrip(
 /** One series on a flank, with its position in the datasheet (colours and names follow it). */
 type FlankSeries = { s: Series; si: number };
 
+/** How many of a butterfly's `n` series are drawn: all of them stacked by `split`, else the classic two. */
+export const butterflyDraws = (butterfly: ChartConfig["butterfly"], n: number): number =>
+  butterfly?.split != null ? n : Math.min(n, 2);
+
 /** The two flanks' series: classic series 0 / series 1, or `butterfly.split` stacks. */
 function flanksOf(cfg: ChartConfig): { left: FlankSeries[]; right: FlankSeries[]; stacked: boolean } {
   // Flanks: with butterfly.split, the first `split` series stack on the left
   // and the rest on the right; otherwise the classic series 0 / series 1.
-  const withIdx = cfg.data.series.map((s, si) => ({ s, si }));
-  const split = cfg.butterfly?.split;
-  const left = split != null ? withIdx.slice(0, split) : withIdx.slice(0, 1);
-  const right = split != null ? withIdx.slice(split) : withIdx.slice(1, 2);
+  const { series } = cfg.data;
+  const withIdx = series.slice(0, butterflyDraws(cfg.butterfly, series.length)).map((s, si) => ({ s, si }));
+  const split = cfg.butterfly?.split ?? 1;
+  const left = withIdx.slice(0, split);
+  const right = withIdx.slice(split);
   return { left, right, stacked: left.length > 1 || right.length > 1 };
 }
 

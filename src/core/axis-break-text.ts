@@ -1,7 +1,7 @@
 import { maxOf, minOf } from "./agg";
 import { isLevelLine, overlaps, tightBox, type Box } from "./collide";
 import { BREAK_SKEW } from "./layout/frame";
-import type { RectNode, SceneNode, TextNode } from "./scene";
+import type { LineNode, RectNode, SceneNode, TextNode } from "./scene";
 
 /** The numbers that stand at a height of their own, and so can come to stand on the lines of a cut. */
 const NUMBERS = /^(?:total|label|target-gap-label|combo-label)-\d/;
@@ -57,13 +57,24 @@ function staysWithItsPoint(t: TextNode, li: string, c: string, nodes: readonly S
   return { reads, beside: [own.y - h - 1.5, own.y + own.h + 1.5] };
 }
 
-/** The box of a node a number has to keep off: another text, a bar, or a line that crosses it. */
+/** A piece of a combo's line, as the box of what it passes at the columns `ink` covers: the whole line's box would be mostly air. */
+function lineBy(n: LineNode, ink: Box): Box | undefined {
+  const x0 = Math.max(Math.min(n.x1, n.x2), ink.x);
+  const x1 = Math.min(Math.max(n.x1, n.x2), ink.x + ink.w);
+  if (x0 >= x1) return undefined;
+  const at = (x: number) => n.y1 + ((n.y2 - n.y1) * (x - n.x1)) / (n.x2 - n.x1);
+  return { x: x0, y: Math.min(at(x0), at(x1)), w: x1 - x0, h: Math.abs(at(x1) - at(x0)) };
+}
+
+/** The bars, which the band of the cut hides. A combo's lines and markers are drawn over the band. */
+const isBar = (n: SceneNode): boolean => n.kind === "rect" && /^(?:seg|bar)-/.test(n.name ?? "");
+
+/** The box of a node a number has to keep off: another text, a bar, a marker, or a line that crosses it. */
 function boxOf(n: SceneNode): Box | undefined {
   // A value line's number gives way to the others when it is settled (`settleValueLineLabels`).
   if (n.kind === "text") return n.text && !/^value-line-label-/.test(n.name ?? "") ? inkOf(n) : undefined;
-  if (n.kind === "rect")
-    return n.name === "axis-break" || !/^(?:seg|bar|target-gap)-/.test(n.name ?? "") ? undefined : n;
-  if (n.kind !== "line" || !/^(?:error|target|value-line)-/.test(n.name ?? "")) return undefined;
+  if (n.kind === "rect") return /^(?:seg|bar|target-gap|combo-marker)-/.test(n.name ?? "") ? n : undefined;
+  if (n.kind !== "line" || !/^(?:error|target|value-line|combo-line)-/.test(n.name ?? "")) return undefined;
   return { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) };
 }
 
@@ -96,17 +107,16 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
   });
   for (const t of struck) {
     const ink = inkOf(t);
-    const beside = near.filter(({ n, box }) => n !== t && box.x < ink.x + ink.w && box.x + box.w > ink.x);
-    // A total is no bar's own number, though the cut may leave it standing on one.
+    // A total is no bar's own number, though the cut may leave it standing on one. A point's number stands at its line.
     const total = /^total-/.test(t.name ?? "");
-    const own = beside.find(
-      ({ n, box }) =>
-        !total &&
-        n.kind === "rect" &&
-        /^(?:seg|bar)-/.test(n.name ?? "") &&
-        ink.y >= box.y &&
-        ink.y + ink.h <= box.y + box.h,
-    );
+    const ofPoint = /^combo-/.test(t.name ?? "");
+    const beside = near.flatMap(({ n, box: all }) => {
+      if (n === t || all.x >= ink.x + ink.w || all.x + all.w <= ink.x) return [];
+      const line = n.kind === "line" && /^combo-line-/.test(n.name ?? "") ? n : undefined;
+      const box = line ? !ofPoint && lineBy(line, ink) : all;
+      return box ? [{ n, box }] : [];
+    });
+    const own = beside.find(({ n, box }) => !total && isBar(n) && ink.y >= box.y && ink.y + ink.h <= box.y + box.h);
     const point = staysWithItsMark(t, nodes, lines);
     const places = [
       lines[0] - BREAK_SKEW - ink.h - 0.5,
@@ -119,11 +129,11 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
       .filter((y) => y + ink.h > lines[0] - reach && y < lines[1] + reach)
       .sort((a, b) => Math.abs(a - ink.y) - Math.abs(b - ink.y));
     // A line's number that so much as touches another text is left out later (`unplaceableComboLabels`).
-    const whole = /^combo-/.test(t.name ?? "") && tightBox(t);
+    const whole = ofPoint && tightBox(t);
     const hits = ({ n, box }: { n: SceneNode; box: Box }, y: number) => {
       if (n.kind === "text" && whole) return overlaps({ ...whole, y: whole.y + y - ink.y }, tightBox(n));
       // The band of the cut hides the bar behind it, and a total may stand on it.
-      const hidden = total && n.kind === "rect" && y >= lines[0] && y + ink.h <= lines[1];
+      const hidden = total && isBar(n) && y >= lines[0] && y + ink.h <= lines[1];
       return !hidden && overlaps({ ...ink, y }, box);
     };
     const freeAt = (loosely: boolean, air = 1) =>

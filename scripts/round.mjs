@@ -52,7 +52,7 @@ import {
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { isMain } from "./is-main.mjs";
-import { HARNESS_MANIFEST } from "./this-clone.mjs";
+import { HARNESS_MANIFEST, SESSION_DIR } from "./this-clone.mjs";
 import { oneLine, parseArgs, readArgs } from "./cli-args.mjs";
 import { collectCrashEvidence } from "./crash-forensics.mjs";
 
@@ -3062,7 +3062,7 @@ async function collectRound(sh, stamp, sleep, driverSize = null, driverRun = nul
     // The download directory belongs to the RUNNING BROWSER SESSION, fixed when
     // it was opened, and does not move because a later invocation passed a
     // different `--dir`. So a browser opened by `node scripts/round.mjs` (dir =
-    // cwd) keeps downloading to `./.playwright-cli/` even when `cycle.mjs` then
+    // cwd, as it was then) keeps downloading to `./.playwright-cli/` even when `cycle.mjs` then
     // spawns legs with `--dir .pw-session` and reads `.pw-session/.playwright-cli/`.
     //
     // That mismatch cost two cycles on 2026-08-27, and its symptom was actively
@@ -4184,7 +4184,7 @@ export async function main(argv, deps = {}) {
     return read.help ? 0 : 2;
   }
   const { flags } = read;
-  const sh = cli(run, flags["--dir"] ?? process.cwd());
+  const sh = cli(run, flags["--dir"] ?? SESSION_DIR);
   const max = Number(flags["--retry"] ?? 0);
 
   const write = deps.write ?? writeFileSync;

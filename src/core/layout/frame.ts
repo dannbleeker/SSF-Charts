@@ -702,7 +702,7 @@ function categoryStripHeight(cfg: ChartConfig, decor: Decorations, style: ChartS
 export const DATAMARK_LENGTH = 4;
 
 /**
- * What a value axis marks, upright and sideways. "datamarks": Tufte-style tick dashes + labels, no axis line, no gridlines; tickMode
+ * What a value axis marks, upright and sideways. "datamarks": Tufte-style tick dashes + labels, no axis line (gridlines are their own setting); tickMode
  * "data" places them at the two ends of the scale instead of nice round values (the range frame).
  */
 export function valueAxisTicks(

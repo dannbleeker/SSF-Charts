@@ -586,8 +586,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   independent of the per-column totals), Category labels, Value axis, Gridlines,
   **Connector lines** (joins stacked-segment boundaries between columns),
   **100% = note**, **Datamark axis (ticks only)** — Tufte-style tick dashes
-  with no axis line, under the plot on a sideways chart and under both halves of a butterfly. A Marimekko draws no value axis, so Value axis, Datamark axis and
-  Gridlines are not offered there.
+  with no axis line, under the plot on a sideways chart and under both halves of a butterfly. A Marimekko draws no value axis (nor does a combo on Marimekko columns, or a line drawn as a slope, bump or sparkline), so Value axis, Datamark axis and
+  Gridlines are not offered for a Marimekko.
   **Category labels** switches off the category names of every kind that
   prints them on an axis, gutter or perimeter: the column kinds, line, area,
   waterfall, Marimekko, butterfly, combo, radar (and radial bars), box plot,
@@ -960,7 +960,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   series pickers: scatter, bubble, Gantt, heatmap and candlestick, and the kinds
   that colour by category (pie, doughnut, funnel, cascade, waffle, treemap,
   sunburst: use `colors`). The tile map lists its one ramp colour, or a picker
-  per series in glyph mode, and the butterfly its two sides.
+  per series in glyph mode, and the butterfly its two sides,
+  or every series stacked on them.
   The violin lists one picker per violin (the categories), each colouring that violin
   alone, over the first series' `color` that colours them all; the box plot one per
   box, or per group when its rows are grouped (`Min | A`), a group taking the first

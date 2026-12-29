@@ -22,7 +22,7 @@ Do the phases in order — later phases depend on the hosted URLs.
    + topics).
 4. **[agent] Branch protection** — ✅ done: ruleset "main: require CI green"
    (active) requires the `test` check and blocks force-push and deletion of
-   `main`. Only `test` is required because it is the only check that runs on
+   `main`. Only `test` is required: beside it only the short `manifest` job runs on
    `pull_request` — `build`/`deploy` (Pages) fire after CI on `main` and
    `release` on a tag, so requiring them would deadlock every PR. Repo admins keep an
    `always` bypass, so the owner can never be locked out of his own default
@@ -703,7 +703,8 @@ rendered":
 - **`(Could not read N slide(s) — anything on them counts as lost here.)`** — the
   read-back itself came back short.
 - **`Repaired: removed N slide(s) (X duplicate, Y empty), cleared N false
-  banner(s), re-grouped N chart(s).`** — what the run did to the deck after it
+  banner(s), re-grouped or
+  re-tagged N chart(s).`** — what the run did to the deck after it
   read it back. `⚠ N repair step(s) the host refused.` follows when it refused any.
 - **`Host failed on: …`** — with no read-back, the charts the host failed.
 - **`Drew the last N slide(s) as pictures — <reason>.`** — the web host's fallback;

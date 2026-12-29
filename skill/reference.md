@@ -16,7 +16,9 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // (render-svg draws it as it is, clamped to 7199)
   title?: string,
   horizontal?: boolean,               // rotate columns/waterfall/mekko/boxplot/combo into bars/rows;
-                                      // also line/area → a "profile chart" (categories down, values right)
+                                      // also line/area → a "profile chart" (categories down, values right).
+                                      // A horizontal chart draws no cagr, difference, valueLines, grandTotal,
+                                      // variance or callouts, and no axisBreak or logScale, and says nothing
   data: {
     categories: string[],             // column headers (x categories / activities / points)
     series: [{
@@ -65,7 +67,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     categoryAxis?: boolean,           // default true
     valueAxis?: boolean | "datamarks", gridlines?: boolean,  // default false;
                                       // "datamarks" = Tufte ticks-only axis, no line; also sideways and on a butterfly.
-                                      // A mekko draws no value axis: all three settings do nothing there
+                                      // A mekko (or a combo on mekko columns) and a line drawn as slope, bump or
+                                      // sparkline have no value axis: these settings do nothing there
     tickMode?: "nice" | "data",       // datamarks at round values or at the two ends of the scale
     tightLabelPriority?: "columns" | "line",  // combo: on a frame too small for both rows of
                                       // value labels, which survives. "columns" (default) keeps
@@ -547,7 +550,8 @@ point, `callouts` to comment on it, and `bands` to mark a reference region.
 
 Default 8-slot categorical palette (CVD-validated): `#2a78d6 #1baf7a #eda100
 #008300 #4a3aa7 #e34948 #e87ba4 #eb6834`. Waterfall decreases use `#e34948`,
-totals `#898781`. Override via `style.palette` or per-series `color`.
+totals `#898781`: `style.negative` and `style.neutral` change those two,
+`style.palette` or a per-series `color` the others.
 
 ## Output
 

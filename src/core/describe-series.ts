@@ -2,6 +2,7 @@ import type { ChartConfig, Series } from "./types";
 import { labelText } from "./authored-text";
 import { drawsCalendar } from "./layout/heatmap";
 import { boxplotRowsAreObservations } from "./layout/boxplot";
+import { butterflyDraws } from "./layout/butterfly";
 import { splitBandRows } from "./layout/line-draw";
 import { tileCategories } from "./layout/tilemap-layouts";
 import { columnPositiveTotal } from "./layout/totals";
@@ -41,7 +42,7 @@ export function drawnSeries(cfg: ChartConfig): Series[] {
     case "tilemap":
       return cfg.tilemap?.glyph === "bars" && all.length > 1 ? all : all.slice(0, 1);
     case "butterfly":
-      return cfg.butterfly?.split != null ? all : all.slice(0, 2);
+      return all.slice(0, butterflyDraws(cfg.butterfly, all.length));
     case "heatmap":
       return cfg.data && drawsCalendar(cfg) ? all.slice(0, 1) : all;
     // The band rows are drawn as one ribbon behind the lines.

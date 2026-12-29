@@ -22,6 +22,12 @@ export function parseClipboardGrid(text: string): string[][] {
 export const MAX_SHEET_ROWS = MAX_SERIES + 1;
 export const MAX_SHEET_COLS = MAX_CATEGORIES + 1;
 
+/**
+ * Zero in Excel's comma style, " -   ": the format keeps the places of two digits and a parenthesis behind the dash, and those blanks
+ * tell it from a dash somebody typed. Written into the sheet as 0, because the sheet trims its cells.
+ */
+const COMMA_STYLE_ZERO = /^[ \u{a0}]{0,3}-[ \u{a0}]{3}$/u;
+
 /** What a reader had to leave out: set when the text ran past the sheet's rows or columns. */
 interface Cut {
   hit: boolean;
@@ -30,7 +36,7 @@ interface Cut {
 /** `parseClipboardGrid`, and whether the text ran past what a sheet holds (the grid then ends at the limit). */
 export function parseClipboardBlock(text: string): { grid: string[][]; cut: boolean } {
   const tabCut: Cut = { hit: false };
-  const tabbed = parseDelimited(text, "\t", tabCut);
+  const tabbed = parseDelimited(text, "\t", tabCut).map((r) => r.map((c) => (COMMA_STYLE_ZERO.test(c) ? "0" : c)));
   // Tab-separated is the clipboard's own format and is never second-guessed.
   if (tabbed.some((r) => r.length > 1)) return { grid: tabbed, cut: tabCut.hit };
   const csvCut: Cut = { hit: false };

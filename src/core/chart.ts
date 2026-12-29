@@ -27,7 +27,7 @@ import { layoutMekko } from "./layout/mekko";
 import { clearNumbersOfCut } from "./axis-break-text";
 import { drawsBump, layoutLine, sparkGutters, withSparkGutters } from "./layout/line";
 import { BAND_HIGH, BAND_LOW, BAND_ROW, splitBandRows } from "./layout/line-draw";
-import { layoutButterfly } from "./layout/butterfly";
+import { butterflyDraws, layoutButterfly } from "./layout/butterfly";
 import { layoutScatter, spreadCap } from "./layout/scatter";
 import { layoutGantt } from "./layout/gantt";
 import { layoutPie } from "./layout/pie";
@@ -713,8 +713,8 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
   const ranked =
     cfg.kind === "pie" || cfg.kind === "doughnut"
       ? data.series.slice(0, 1)
-      : cfg.kind === "butterfly" && cfg.butterfly?.split == null
-        ? data.series.slice(0, 2)
+      : cfg.kind === "butterfly"
+        ? data.series.slice(0, butterflyDraws(cfg.butterfly, data.series.length))
         : data.series.filter((_, i) => roles[i] == null);
   // A Marimekko's columns are as wide as their positive cells, so those rank them. A butterfly's negative is a bar of its size.
   const size = cfg.kind === "mekko" ? (v: number) => Math.max(0, v) : cfg.kind === "butterfly" ? Math.abs : Number;
