@@ -17,6 +17,7 @@ import {
   type Frame,
   type ValueScale,
   printedSeriesName,
+  notedTotal,
 } from "./frame";
 import {
   anyColumnHasData,
@@ -178,6 +179,7 @@ function columnShape(cfg: ChartConfig, decor: Decorations): ColumnShape {
   // The totals that are printed: a stack's own where a category has several, and none on a 100% chart.
   const printed =
     nStacks > 1 ? stackRows.flatMap((own) => data.categories.map((_, c) => columnSignedTotal(own, c))) : signedTotals;
+  const noted = notedTotal(cfg, decor);
   return {
     n: data.categories.length,
     stacked,
@@ -202,6 +204,7 @@ function columnShape(cfg: ChartConfig, decor: Decorations): ColumnShape {
       [
         ...data.series.flatMap((s) => s.values.filter((v): v is number => v != null)),
         ...(decor.totals && !pct ? printed : []),
+        ...(noted == null ? [] : [noted]),
       ],
       cfg.numberFormat,
       drawsLogAxis(cfg),

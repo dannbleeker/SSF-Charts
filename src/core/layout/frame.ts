@@ -914,7 +914,7 @@ export function footnoteNode(cfg: ChartConfig, style: ChartStyle, text: string):
  * uniform per-category denominator for 100% charts (null when categories
  * have different denominators — the note would be a lie then).
  */
-export function hundredPercentTotal(cfg: ChartConfig): number | null {
+function hundredPercentTotal(cfg: ChartConfig): number | null {
   const { data, kind } = cfg;
   if (kind === "pie" || kind === "doughnut") {
     const total = data.categories.reduce((a, _, c) => a + Math.max(0, data.series[0]?.values[c] ?? 0), 0);
@@ -931,6 +931,22 @@ export function hundredPercentTotal(cfg: ChartConfig): number | null {
   return null;
 }
 
+/** The sum the "100% = N" note prints, or null where none is written. */
+export const notedTotal = (cfg: ChartConfig, decor: Decorations): number | null =>
+  decor.hundredPercentNote ? hundredPercentTotal(cfg) : null;
+
+/**
+ * The format of that sum. It counts among the numbers the layout formats, and here they count with it: the note and the
+ * labels it stands under print one number of decimals. Where every label is a percentage, the note is alone.
+ */
+export function notedTotalFormat(cfg: ChartConfig, decor: Decorations, total: number): NumberFormat {
+  // A pie draws its first series, and of that what is above zero.
+  const [rows, least] = cfg.kind === "stacked100" ? [cfg.data.series, -Infinity] : [cfg.data.series.slice(0, 1), 0];
+  const beside = cfg.kind === "doughnut" || decor.labelContent?.includes("value");
+  const values = beside ? rows.flatMap((s) => s.values.filter((v): v is number => v != null && v > least)) : [];
+  return resolveFormat([...values, total], cfg.numberFormat);
+}
+
 /** The height of a footnote's row. Lines past the first are reserved at the largest size the note is drawn at. */
 export const footnoteRowH = (text: string | undefined, style: ChartStyle): number =>
   style.fontSize * 1.3 + extraLinesHeight(lineCount(text), style.fontSize * 0.85);
@@ -942,7 +958,7 @@ export function footnoteH(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   // `hundredPercentNote` only draws a note for a pie, a doughnut or a 100% chart with one denominator
   // (`hundredPercentTotal` is null otherwise), so the reservation asks the same question, not the flag: a row
   // reserved for a note never written shrinks the plot and pushes the totals band off the chart.
-  const note = decor.hundredPercentNote && hundredPercentTotal(cfg) != null;
+  const note = notedTotal(cfg, decor) != null;
   return cfg.footnote || note || cfg.scatter?.spread ? footnoteRowH(cfg.footnote, style) : 0;
 }
 

@@ -19,7 +19,7 @@ import { authoredStyle } from "./authored-style";
 import { capText, isNoText, isRest, labelText, oneLine, restName } from "./authored-text";
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
-import { layoutWaterfall, waterfallExtent, waterfallFormat } from "./layout/waterfall";
+import { layoutWaterfall, waterfallExtent, waterfallFormat, waterfallNumbers } from "./layout/waterfall";
 import { comboExtent } from "./layout/combo-base";
 import { drawnStack, stackExtent } from "./layout/totals";
 import { clusteredTopValue } from "./layout/column-totals";
@@ -58,7 +58,8 @@ import {
   MIN_LABEL_FS,
   footnoteNode,
   footnoteRowH,
-  hundredPercentTotal,
+  notedTotal,
+  notedTotalFormat,
   titleHeight,
   titleInkBottom,
   titleNode,
@@ -1048,7 +1049,10 @@ function translateNodes(nodes: SceneNode[], dx: number, dy: number, prefix: stri
  */
 function panelNumberFormat(cfg: ChartConfig, dataSeries: ChartConfig["data"]["series"]): ChartConfig["numberFormat"] {
   if (authoredDecimals(cfg.numberFormat) !== undefined || cfg.decorations?.sparkline) return cfg.numberFormat;
-  const seen = dataSeries.flatMap((s) => s.values.filter((v): v is number => v != null && Number.isFinite(v)));
+  // A waterfall prints the totals it works out, and they are among the numbers its panels format.
+  const printed = (s: ChartConfig["data"]["series"][number]) =>
+    cfg.kind === "waterfall" ? waterfallNumbers({ ...cfg, data: { ...cfg.data, series: [s] } }) : s.values;
+  const seen = dataSeries.flatMap((s) => printed(s).filter((v): v is number => v != null && Number.isFinite(v)));
   return { ...cfg.numberFormat, autoFrom: maxOf(seen.map(Math.abs), 0), autoWhole: seen.every(isWhole) };
 }
 
@@ -1564,10 +1568,8 @@ function targetTickNodes(
 /** The footnote line's parts: the "100% = N" note, the author's source, the spread disclosure. */
 function footnoteParts(cfg: ChartConfig, decor: Decorations): string[] {
   const parts: string[] = [];
-  if (decor.hundredPercentNote) {
-    const total = hundredPercentTotal(cfg);
-    if (total != null) parts.push(`100% = ${formatNumber(total, resolveFormat([total], cfg.numberFormat))}`);
-  }
+  const total = notedTotal(cfg, decor);
+  if (total != null) parts.push(`100% = ${formatNumber(total, notedTotalFormat(cfg, decor, total))}`);
   if (cfg.footnote) parts.push(cfg.footnote);
   // Overlap relief is an approximation, so the chart discloses it, quoting the cap the layout enforces.
   const sc = spreadCap(cfg);

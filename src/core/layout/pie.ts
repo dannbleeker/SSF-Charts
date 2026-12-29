@@ -13,7 +13,7 @@ import {
 import { tightBox } from "../collide";
 import { formatNumber, resolveFormat } from "../format";
 import { lineMeetsBox } from "./line-labels";
-import { MIN_LABEL_FS, READABLE_FS, footnoteH, titleHeight, titleNode } from "./frame";
+import { MIN_LABEL_FS, READABLE_FS, footnoteH, notedTotal, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { anyColumnHasData } from "./totals";
 import { seriesColor } from "../style";
@@ -88,7 +88,7 @@ function restColor({ cfg, model, style }: Pick<SliceCtx, "cfg" | "model" | "styl
 type SliceText = (v: number, c: number | "other", name?: string) => string;
 
 /** The slices a pie draws, and the numbers its geometry and labels are judged on. */
-function pieModel(cfg: ChartConfig, values: number[], total: number, doughnut: boolean): PieModel {
+function pieModel(cfg: ChartConfig, decor: Decorations, values: number[], total: number, doughnut: boolean): PieModel {
   const { data } = cfg;
   const denom = total || 1;
   // Bar-of-pie breakout (pie only): these categories collapse into one "Other" slice, and a category of that name with them.
@@ -111,8 +111,11 @@ function pieModel(cfg: ChartConfig, values: number[], total: number, doughnut: b
     ...values.map((v, c) => ({ v, c: c as number | "other" })).filter((s) => !breakout.includes(s.c as number)),
     ...(hasBreakout ? [{ v: otherSum, c: "other" as const }] : []),
   ];
-  // The numbers printed: the slices, "Other", and the total only where there is a hole for it.
-  const fmt = resolveFormat([...values, otherSum, ...(doughnut ? [total] : [])], cfg.numberFormat);
+  // The numbers printed: the slices, "Other", and the total only where there is a hole or a note for it.
+  const fmt = resolveFormat(
+    [...values, otherSum, ...(doughnut || notedTotal(cfg, decor) != null ? [total] : [])],
+    cfg.numberFormat,
+  );
   return { values, total, denom, fmt, doughnut, breakout, hasBreakout, otherSum, slices, radius };
 }
 
@@ -894,7 +897,7 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   if (doughnut && cfg.pie?.semi)
     return layoutGauge(cfg, style, decor, values, total, resolveFormat([...values, total], cfg.numberFormat));
 
-  const model = pieModel(cfg, values, total, doughnut);
+  const model = pieModel(cfg, decor, values, total, doughnut);
   const frame = pieFrame(cfg, style, decor, model);
   const { cx, cy, r } = frame;
   const titleN = titleNode(cfg, style);

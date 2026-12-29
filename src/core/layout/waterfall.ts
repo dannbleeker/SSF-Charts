@@ -464,13 +464,13 @@ function legendNodes(cfg: ChartConfig, style: ChartStyle, frame: Frame, names: s
     : [];
 }
 
+/** The numbers of the bars: the changes, and the totals worked out from them. */
+export const waterfallNumbers = (cfg: ChartConfig, bars = waterfallChain(cfg)): number[] =>
+  bars.flatMap((b) => b.segs.map((s) => s.value));
+
 /** How the bars' numbers are written, and the gaps to their targets. */
-export function waterfallFormat(cfg: ChartConfig, bars = waterfallChain(cfg)): NumberFormat {
-  return resolveFormat(
-    bars.flatMap((b) => b.segs.map((s) => s.value)),
-    cfg.numberFormat,
-  );
-}
+export const waterfallFormat = (cfg: ChartConfig, bars = waterfallChain(cfg)): NumberFormat =>
+  resolveFormat(waterfallNumbers(cfg, bars), cfg.numberFormat);
 
 export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
