@@ -186,7 +186,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   combo?: { columns?: "stacked"|"clustered"|"stacked100"|"waterfall"|"mekko"|"area",  // base under the lines
             lineAxes?: "shared"|"independent" },  // "independent": each line its own scale + labels
   // (waterfall? is documented once above, with detailGroups)
-  scale?: { min?: number, max?: number },   // pin the value axis
+  scale?: { min?: number, max?: number },   // pin the value axis; not used where the data cannot be drawn on it, which the scripts note
   axisBreak?: { from: number, to: number }, // compress an out-of-scale range; ignored when horizontal is true
   logScale?: boolean,                       // clustered, line, and combo with columns "clustered"; positive data; ignored when horizontal is true
   gapWidth?: number,                        // stacked, clustered, 100% and combo: Excel gap width 0–500 (% of column width; default 50)
@@ -197,7 +197,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   secondaryAxis?: boolean,                  // combo: right-hand axis for line series
   labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges, plate, leader and legend colour follow; the category in a name is its place as drawn, after any sort
   numberFormat?: { decimals?: number|"auto", // auto: none where every value is whole; else by the largest value: one under 10, none from 10 up, more under 1
-                   suffix?: string,   // suffix: 60 characters at most, any other text 2,000; the rest is cut ("…")
+                   suffix?: string,   // suffix: 60 characters at most, a category or series name 300, any other text 2,000, and 40 lines; the rest is cut ("…")
                    forceSign?: boolean, locale?: "de-DE"|...,
                    grouping?: boolean },   // false: no thousands separator (years on a scatter's x axis: 2015, not 2,015). Default true
   style?: { palette?: string[], fontSize?, negative?, neutral?,   // series ink; fontSize is clamped to 2..2000pt
@@ -537,7 +537,7 @@ auto-detected** (its macro codes collide with ISO-2): always set
 `map: "world"`. A pin that matches fewer than half of the codes gives way to the layout the
 codes name (US postal codes under `map: "europe"` draw the US grid); a pin that
 matches more of them stays. A set that matches no layout draws no tiles, only
-the hint "Too few codes are on one map …" (the scripts refuse such a chart). A category that names no tile of
+the hint "Too few codes are on one map …" (the scripts and the pane refuse to put such a chart on a slide). A category that names no tile of
 the grid drawn (including every one, under a `map` that matches none) is left out, and
 the render scripts say so on stderr, naming the first three and how many.
 

@@ -13,7 +13,7 @@ import {
 import { guardHeldKeys } from "../taskpane/held-key";
 import { CHART_KINDS } from "../core/samples";
 import { clipDeckText } from "../core/deck-text";
-import { capText } from "../core/authored-text";
+import { capText, nameText } from "../core/authored-text";
 import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import {
   cellText,
@@ -193,8 +193,8 @@ function rangeToConfig(
             date1904: sel.date1904,
             misread,
           });
-          // A label is held to what the engine keeps of one: a legal cell can hold 32,767 characters.
-          return label ? capText(text) : text;
+          // A name is held to what the engine keeps of one: a legal cell can hold 32,767 characters.
+          return label ? nameText(text) : text;
         }),
       ),
     ),

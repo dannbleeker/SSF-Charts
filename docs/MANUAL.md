@@ -46,7 +46,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    matrix & spatial), with a search box to filter by name, also by the other names of a type (bar, bridge, donut) and by what it can draw (Pareto, gauge) (Escape in the box clears it and shows every type again);
    thumbnails are live previews.
 2. **Type or paste your data** into the datasheet — row 1 is categories,
-   column A is series names. Pasting a range from Excel (Ctrl+V) works.
+   column A is series names. Pasting a range from Excel (Ctrl+V) works:
+   a whole table with its headings goes in at the top-left corner cell.
    Text with no tabs that is really CSV — lines that all split into the same
    number of fields, at least two, on `;` or on `,` (a field in double quotes keeps
    its commas) — fills the cells as a table. One line is one value (`1,234` stays
@@ -126,10 +127,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    **If the slide is already busy, the pane may offer the chart a slide of its
    own.** Adding to a loaded slide is several times slower than adding to an
    empty one — the cost is PowerPoint's, and it grows with what is already
-   there — so when the wait looks long the pane says how long it will take
-   here, what it would take on a new slide, and lets you choose. Both figures
-   are estimates from measured inserts, and neither is called instant: a big
-   chart takes a while wherever it goes.
+   there — so when the wait looks long the pane says how many shapes the slide
+   holds and that a new slide would be quicker, and lets you choose. It names no
+   number of seconds, and does not call the new slide instant: a big chart takes
+   a while wherever it goes.
 
    The chart is drawn a few shapes at a time: the first few, and then as many as
    the slide is seen to take. On a busy slide you see the shapes arrive in
@@ -179,7 +180,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    A chart an earlier version laid out another way keeps your size when it has a title, which is what the size is read from.
    If PowerPoint will not report the sizes of the bars and labels themselves, the
    chart's own outline stands in for them: a resize of more than about 5% is still
-   kept, and a smaller one is not noticed. A chart drawn with diagonal lines, pie
+   kept, and a smaller one is not noticed. An edit that draws the chart anew, such as another category, makes a new object:
+   an animation, a link, an alt text of your own and a rotation or flip you gave the chart are not carried over. A chart drawn with diagonal lines, pie
    slices or arrowheads has no outline to go by, because it cannot be worked out
    from the chart alone — stacked columns with arrows, combo and line charts are
    among them. For such a chart an edit that can be written shape by shape (a new
@@ -297,7 +299,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 ## The datasheet
 
 - **Row 1** = category headers; **column A** = series names; the corner cell
-  is fixed.
+  shows the heading of a pasted table and cannot be typed in.
 - **A wide sheet scrolls inside its own box.** From five data columns on (six with the label column), every column keeps a
   readable width (about 80 px) and the grid scrolls sideways in a box of its own, so the pane itself never does. The row
   labels (column A) and the category row stay in view while you scroll, and the cell you Tab, arrow or paste into scrolls into view.
@@ -393,10 +395,12 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   - **Both numbers could be a month**: `03-01-2026` is 3 January in Europe and
     1 March in the US. It is read day first only when the chart's locale writes
     the day first (`numberFormat.locale` of `da-DK`, `de-DE`, `en-GB` and the
-    like), which settles the dates in a Gantt row of a JSON config. Otherwise it
-    is refused rather than guessed at, and the cell reads as empty. A month-first
-    locale such as `en-US` does not settle it, and neither does the datasheet,
-    whose cells carry no locale. Write `2026-01-03` or `03.01.2026` to say which
+    like), which settles the dates in a Gantt row of a JSON config and dates
+    used as categories. Otherwise it
+    is refused rather than guessed at: a data cell reads as empty, and a category
+    is a plain name. A month-first
+    locale such as `en-US` does not settle it, and no locale settles a data cell
+    typed in the datasheet. Write `2026-01-03` or `03.01.2026` to say which
     you meant.
   - **A two-digit year** (`03-01-26`) follows the same rule, except that a
     day-first reading is never "the only one": `15/01/26` could also be 26
@@ -429,7 +433,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 | `100%=` | per-category denominators for 100% charts. The `=` is part of the name: a series called just `100%` (or `100 %`) is an ordinary series, so a row labelled `100%` pasted from Excel is a series, not the denominator |
 | `X extent` | Mekko-with-units column widths |
 | `X`, `Y`, `Size`, `Group`, `Color` | scatter/bubble coordinates, bubble area, point groups, a value that colours each point on a scale |
-| `Radius` | pie and doughnut: how far out each slice reaches |
+| `Radius` | pie (not a doughnut, nor a pie with a breakout): how far out each slice reaches |
 | `Open`, `High`, `Low`, `Close` | candlestick: the four prices of each category |
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
@@ -620,7 +624,8 @@ Marimekko columns.
   value line).
   The difference arrow reads in the direction you set: *from* 2 *to* 1 is the
   change from category 2 to category 1 (50 → 100 prints "+100%"), and the head
-  points the way the number went. The arrow itself always stands beside the
+  points the way the number went. The change is in whole percent, with as many more decimals (to three) as a small one needs
+  not to read "0%": 1000 → 1004 prints "+0.4%". The arrow itself always stands beside the
   later of the two categories; when it points back at an earlier one, a dashed
   level line runs from its tip to that column as well. On 100% stacked and
   Marimekko charts, whose columns all reach the same top, there is no height to
@@ -629,7 +634,8 @@ Marimekko columns.
   On a line or area chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption (on a small chart, where the caption would take over a quarter of the plot, only the arrow's own width, and the caption then stands over or under the arrow's end). Beside columns the names come after the arrow. With no arrow drawn the caption stands over the later column, above its total.
   Where a column between the CAGR arrow's two ends stands taller than they do, the plot gives up the room the arrow needs to pass
   over it (at most a fifth of the chart's height). A chart whose axis maximum is set, by you or by Same scale, keeps its plot, so its columns still compare
-  with the others'; the row over the plot that the arrow stands in is kept there even when no arrow can be drawn.
+  with the others'; the row over the plot that the arrow stands in is kept there even when no arrow can be drawn. The arrow passes over the axis title as well;
+  on a chart whose maximum is set the title stands over the arrow's row, or, on a chart too low for that, where it does without an arrow.
   The CAGR arrow's caption takes the nearest free place along the arrow, clear of other text, the columns and the value lines.
   Its "p.a." is per year. When every category is a plain calendar
   year (1800 to 2200, rising: 2018, 2020, 2025) it divides by the difference of
@@ -647,7 +653,7 @@ Marimekko columns.
 - **Value line**: at the mean (drawn as "Ø") and/or fixed values. Only the stacked, clustered, waterfall, line,
   area, combo, boxplot, violin and candlestick charts draw one; the 100% stacked, Marimekko, scatter and the other kinds
   draw nothing for it. The value axis grows to hold a
-  fixed value past the data, unless you set that end of the axis yourself (**Axis scale**): then the line stands at the axis' end. Its number stands at
+  fixed value past the data, unless you set that end of the axis yourself (**Axis scale**) to a value the chart can use: then the line stands at the axis' end. Its number stands at
   the left end of the line; where a column is under it there, it takes the first gap between two columns, or the space
   past the last, and with none wide enough it stays on a plate in the chart's background. A line with others close above and below it,
   or one of two close together at the top of the chart, has its number on the line itself, which it breaks. A fixed value
@@ -665,9 +671,10 @@ Marimekko columns.
   the order can differ from one category to the next; the legend and series names
   stay in datasheet order.
 - **Log scale** (upright clustered columns, lines, and a combo over clustered columns): each step of the value axis is ten times
-  the one before. It has no zero, so a value of zero or less has no height on it: a line has a gap there, and a target or value line is not drawn. A chart with
+  the one before, and it runs from one whole step to another, also where a minimum or maximum typed into **Axis scale** lies between two. It has no zero, so a value of zero or less has no height on it: a line has a gap there, and a target or value line is not drawn. A chart with
   nothing over zero keeps an ordinary axis (a combo chart goes by its columns).
-- **Axis scale** min/max pinning and **Axis break** (compresses an
+- **Axis scale** min/max pinning (an end set alone that no value fits in, a minimum at or over the highest value or a maximum at or under
+  the foot of the axis, is not used, nor a minimum equal to the maximum, and a line under the preview says so) and **Axis break** (compresses an
   out-of-scale range, clearly marked; a column's total and a bar's number stand clear of the break's
   lines, and a label a bar has no height for beside the break is left out). The numbers typed into these two and into
   the Value line box (a comma list, `50, 100`) are read in the *Labels* locale:
@@ -762,7 +769,7 @@ Marimekko columns.
   for it would leave the bars no plot.
 - **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its
   own maximum so mixed-unit KPIs compare by shape. A spoke with a negative value
-  starts at its lowest value, not at 0.
+  starts at its lowest value, not at 0. **Axis scale** is not offered there.
 - **Missing-data bridge** (`decorations.bridgeGaps`): connect a line (also a bump chart's, not a slope chart's or a sparkline's)
   straight across missing (null) points instead of breaking it; a smooth line breaks.
 - **Floating segments**: a stacked-column series with `color: "transparent"`
@@ -836,7 +843,7 @@ Marimekko columns.
   put them all on one. One too small for a difference arrow beside its last value is drawn without the arrow, and so is one too low for a growth arrow to pass over its line.
 - **Radial bar chart** (`radar.bars`): a circular bar chart / Nightingale rose —
   each category is an equal-angle wedge whose radius encodes its value; multiple
-  series stack outward. A ring's number stands beside 12 o'clock, on the side no bar covers; where bars cover both sides it has a plate.
+  series stack outward. The bars start at zero, so of **Axis scale** only the maximum counts. A ring's number stands beside 12 o'clock, on the side no bar covers; where bars cover both sides it has a plate.
 - **Stacked radar** (`radar.stacked`): series stack cumulatively along each
   spoke as nested filled bands (part-to-whole across dimensions), each closed all the way round.
 - **Variable-radius pie** (`pie.variableRadius`, or a `Radius` datasheet row):
@@ -862,7 +869,7 @@ Marimekko columns.
   waterfall and box plot charts, and combos whose lines share the columns' axis. Pareto, bump, radar, violin and candlestick charts,
   combos whose lines have their own axis, and tables of sparklines, take no part, and the
   note says how many kept their own scale.
-  The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set, so a
+  The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set (an end the chart itself does not use does not count), so a
   score chart pinned at 100 stays at 100 beside a chart whose data reach only 80; when a maximum you set
   is what decided the axis, the note names that chart and says to clear its **Axis scale** max to let the
   axis follow the data. A maximum that Same scale itself wrote is remembered as its own and follows the data
@@ -973,12 +980,13 @@ Marimekko columns.
   The violin lists one picker per violin (the categories), each colouring that violin
   alone, over the first series' `color` that colours them all; the box plot one per
   box, or per group when its rows are grouped (`Min | A`), a group taking the first
-  colour any of its rows names.
+  colour any of its rows names. Radial bars of one series (`radar.bars`) have one picker per bar.
 - **Export style / Import style**: a corporate style file (JSON: palette,
   font size, negative/total colours) applied to every chart you make. Export gives you
   the style the pane is currently drawing with — which is not always your own
-  (see below). A style whose `"palette"` is null or not a list of colours is
-  refused with a message and not stored; leave the key out to say "no palette".
+  (see below). A style whose `"palette"` is null or not a list is
+  refused with a message and not stored; leave the key out to say "no palette". Of a list with a colour that cannot be
+  read, the whole palette is left out and named, and the other fields are kept.
   A file with no usable style field in it (an empty object, or only keys that are not one of the ten style fields) is
   refused and says so, instead of reporting "Style imported" over nothing. The empty object `{}` is what Export writes for
   the default style, so it gets its own sentence: *Nothing to import — {} is the default style, which every chart already uses …*.
@@ -1273,8 +1281,8 @@ Duplicate Slide, is reported and left alone.
 *Which selection call wedges the host* used to be one of them and is now part of
 an ordinary run. It asks the host, one call at a time, which selection call it
 stops answering, and it needs to be the first thing in the run that selects a
-*shape* — so it sits immediately before *edit the chart the user selected*, the
-only other place the add-in does that. If it finds a wedge, that scenario says
+*shape* — so it sits before the two others that do, *a selected shape survives an insert*
+and *edit the chart the user selected*. If it finds a wedge, the last of them says
 so and skips rather than spending another wait to learn less. It reports *ok*
 whatever it finds, because it is a measurement rather than a check.
 
@@ -1303,7 +1311,7 @@ deliberate — the scenarios' working slides are the evidence, and the deck is
 meant to be something you can open and scroll. But there are a lot of them and
 they are mostly blank: one real round added 43 slides of which 36 read back with
 nothing on them. The round now says so when it finishes, and **Clean up the last
-round** removes exactly the slides it added, by id, so nothing of yours is
+round** removes the slides it added that still carry the round's mark, so nothing of yours is
 touched. Nothing is lost by clearing them once the file is saved — the file
 carries the shape list and the pictures.
 
@@ -1495,9 +1503,9 @@ says it saved a file and nothing appears in your downloads, press
 **Download run log** — the run is still in the pane until you reload, and still
 in storage after you do.
 
-**Download run log** saves the last run as JSON: the run's identity token,
+**Download run log** saves the last run as JSON. A demo insert's holds the run's identity token,
 per-item timings, statuses, what the host did to each slide, and the repair
-pass's verdicts, an inventory of the open deck (every slide's shapes by name and place), plus the trace — which opens with a tally of every step and
+pass's verdicts; a round's or a self-test's holds the verdict of each scenario, and a round's an inventory of the open deck (every slide's shapes by name and place). Each has the trace, which opens with a tally of every step and
 every failure reason, so a long run can be read without reading all of it.
 Attach it to a bug report instead of retyping the summary line, and attach the
 deck with it: the token joins the two, and `npm run triage` reads them together
@@ -1569,7 +1577,7 @@ run for minutes on the web; Stop is the way out.
 An Insert onto a slide that already holds a crowded chart stops to ask whether to use a slide of its own, and waits for your answer in the box under the
 progress bar for as long as it takes: the strip reads *Waiting for your choice below.* and the silence count stays at zero until you answer. **Stop** closes that question, inserts nothing and says *Stopped*; the question's buttons then do nothing.
 
-If you choose a slide of its own, the pane adds the slide and waits for the deck to list it (every half second, for up to six seconds) before it draws on it. If the slide never shows up, or is deleted before the chart is finished, the chart goes on the slide you had selected and the note says so: *The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.* If the draw onto the added slide fails, the pane takes that slide out again when it is the one it added and it is empty, and says *The slide that was added for the chart was empty and has been removed.*; when the slide could not be taken out it says *An empty slide was added for the chart and is still in the deck — delete it.* If the draw fails or you press Stop after the added slide was deleted, it says *The slide added for the chart is not in the deck, so anything drawn is on the slide you had selected. If the added slide is there, it is empty — delete it.*
+If you choose a slide of its own, the pane adds the slide and waits for the deck to list it (every half second, for up to six seconds) before it draws on it. If the slide never shows up, or is deleted before the chart is finished, the chart goes on the slide you had selected, beside or below what stands there where there is room, and the note says so: *The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.* If the draw onto the added slide fails, the pane takes that slide out again when it is the one it added and it is empty, and says *The slide that was added for the chart was empty and has been removed.*; when the slide could not be taken out it says *An empty slide was added for the chart and is still in the deck — delete it.* If the draw fails or you press Stop after the added slide was deleted, it says *The slide added for the chart is not in the deck, so anything drawn is on the slide you had selected. If the added slide is there, it is empty — delete it.*
 
 The chart goes where you are when you answer. If you move to another slide while the question is open, "here" means the slide you are looking at then: the place, the size and the note are worked out for that slide, a picture goes onto it, and a slide of its own is still added at the end of the deck. The question is not asked again for the slide you moved to, even if it is crowded too.
 
@@ -1696,9 +1704,10 @@ numbers Excel stores:
 ## Limits
 
 - **Text length** — every text on a chart (title, footnote, value-axis title,
-  category and series names, the "Other" and "Cumulative %" labels, callout and band text, quadrant
+  callout and band text, quadrant
   corners) and on an element (a table cell, a flow step, a KPI tile, an agenda's title and
-  chapters) holds at most **2,000 characters**, and the number suffix, which is printed on every number, 60. Text past that is cut and ends in `…`. Nothing a person writes
+  chapters) holds at most **2,000 characters**. A category or series name and the "Other" and
+  "Cumulative %" labels hold **300**, and the number suffix 60. No text holds more than **40 lines**. Text past that is cut and ends in `…`. Nothing a person writes
   for a slide comes near it; it exists so that a pasted document in a cell
   cannot make a chart take seconds to draw. A tab in a text is drawn as a space.
 - **Line breaks in a title or footnote** — an Alt+Enter line break in the
@@ -1720,7 +1729,7 @@ numbers Excel stores:
 - **Data cell length** — a data cell (not a label) longer than **1,024
   characters** is read as a gap, in the datasheet and in the Excel companion;
   no number, date or percent is that long. The grid keeps the text as pasted,
-  a formula is read to 1,000 characters, and a label keeps the 2,000 above.
+  a formula is read to 1,000 characters, and a name keeps the 300 above.
 - **Grid size** — at most 4,096 categories and 256 series per chart; the rest
   are ignored.
 - **Pasting into the datasheet** — a paste brings at most what a chart holds,

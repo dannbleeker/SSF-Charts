@@ -365,13 +365,13 @@ describe("a big chart on a slide of its own", () => {
     const r = await bigChart();
     expect(r.ok, r.detail).toBe(true);
     expect(r.detail, "reported a count it never took").not.toMatch(/undefined/);
-    expect(r.detail).toMatch(/, \d+ shapes, /);
+    expect(r.detail).toMatch(/, \d+ shape(?:\(s\))?, /);
   });
 
   it("still counts them on a host that does not re-key", async () => {
     const r = await bigChart();
     expect(r.ok, r.detail).toBe(true);
-    expect(r.detail).toMatch(/, \d+ shapes, /);
+    expect(r.detail).toMatch(/, \d+ shape(?:\(s\))?, /);
   });
 
   it("fails a draw that reports success and leaves the slide empty, once the host has re-keyed it", async () => {

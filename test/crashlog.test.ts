@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   beginCrashLog,
+  isRecording,
+  runEnded,
   clearCrashLog,
   endCrashLog,
   flushCrashLog,
@@ -100,6 +102,17 @@ describe("the crash-surviving run log", () => {
 
     _resetCrashLogForTest();
     expect(recoverCrashLog(), "a run that finished and saved was offered as a crash").toBeNull();
+  });
+
+  it("a run that threw is over, though its record stays open to be offered", () => {
+    beginCrashLog({ ...meta, label: "demo deck" });
+    expect(isRecording()).toBe(true);
+    runEnded();
+    expect(isRecording()).toBe(false);
+    recordCrashStep("   0.2s  demo  a late answer");
+    flushCrashLog();
+    _resetCrashLogForTest();
+    expect(recoverCrashLog()?.steps.join()).toContain("a late answer");
   });
 
   it("still offers a run that FINISHED but never saved its file", () => {
@@ -358,10 +371,24 @@ describe("the crash-surviving run log", () => {
     recordCrashStep("   1.0s  selftest  something");
     flushCrashLog();
     _resetCrashLogForTest();
-    expect(recoverCrashLog()).not.toBeNull();
+    const saved = recoverCrashLog();
+    expect(saved).not.toBeNull();
 
-    clearCrashLog();
+    clearCrashLog(saved!);
     expect(recoverCrashLog(), "the banner would come back on every open").toBeNull();
+  });
+
+  it("offers the older of two crashed runs once the newer is saved", () => {
+    for (const label of ["first", "second"]) {
+      beginCrashLog({ ...meta, label });
+      recordCrashStep(`   1.0s  ${label}  step`);
+      flushCrashLog();
+      _resetCrashLogForTest();
+    }
+    const second = recoverCrashLog()!;
+    expect(second.label).toBe("second");
+    clearCrashLog(second);
+    expect(recoverCrashLog()?.label).toBe("first");
   });
 
   it("does not clear the run that is recording right now", () => {
@@ -373,11 +400,12 @@ describe("the crash-surviving run log", () => {
     recordCrashStep("   1.0s  old  step");
     flushCrashLog();
     _resetCrashLogForTest();
+    const earlier = recoverCrashLog()!;
     beginCrashLog({ ...meta, label: "running now" });
     recordCrashStep("   0.1s  new  step");
     flushCrashLog();
 
-    clearCrashLog();
+    clearCrashLog(earlier);
     // The live run is untouched: reading it back from a fresh context still
     // finds it, because it was never marked finished.
     _resetCrashLogForTest();

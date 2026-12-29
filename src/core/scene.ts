@@ -17,8 +17,8 @@
  *    `if (n.dash)` (`[]` is truthy).
  *  - TEXT alpha (a text.color carrying one): SVG and pptx honour it; Office.js `font.color` is a hex string with
  *    nowhere to put an alpha, so the live add-in draws such a label OPAQUE. A host limit, not a choice.
- *  - Chevron point depth and arrowhead proportions: SVG draws its own geometry, the PowerPoint renderers name a native
- *    preset whose default proportions differ slightly. Matching it exactly is not verifiable without a PowerPoint
+ *  - Arrowhead proportions: SVG draws its own geometry, the PowerPoint renderers name a native preset whose default
+ *    proportions differ slightly. Matching it exactly is not verifiable without a PowerPoint
  *    rasteriser.
  * ────────────────────────────────────────────────────────────────────────────
  */
@@ -122,8 +122,7 @@ export interface WedgeNode {
 }
 
 /**
- * Process-flow chevron / pentagon-arrow (PowerPoint's chevron & homePlate). SVG draws the notch at a fixed fraction
- * of the height; the native preset's point depth differs slightly (see the parity contract).
+ * Process-flow chevron / pentagon-arrow (PowerPoint's chevron & homePlate), its notch and its point `chevronDepth` deep.
  */
 export interface ChevronNode {
   kind: "chevron";
@@ -136,6 +135,9 @@ export interface ChevronNode {
   flatLeft?: boolean;
   name?: string;
 }
+
+/** How deep the notch and the point of PowerPoint's chevron and homePlate are as they come: the preset's adjustment is half the shorter side. */
+export const chevronDepth = (w: number, h: number): number => Math.min(w, h) / 2;
 
 /**
  * Filled marker symbol centred on (cx, cy), inscribed in a `2*size` square. Shape is an encoding channel that
@@ -326,11 +328,11 @@ export interface Scene {
  * is zero draws only that.
  */
 const CHROME_NAME =
-  /^(title|footnote|legend|size-legend|value-axis|x-axis|y-axis|timeline|gridline|grid-|tick-|baseline|header-|hole-label|col-|row-|section-|series-label-)/;
+  /^(title|footnote|legend|size-legend|value-axis|x-axis|y-axis|timeline|gridline|grid-|tick-|baseline|header-|hole-label|tilemap-error$|col-|row-|section-|series-label-)/;
 
 /**
  * Whether a chart scene draws nothing a reader could read a value from: every node is chrome (title, footnote,
- * legend, axis, grid, baseline or series name). A bar or line chart keeps its category labels, so it is never
+ * legend, axis, grid, baseline, series name, or the sentence in the place of a tile map). A bar or line chart keeps its category labels, so it is never
  * refused. A node with no name counts as a mark.
  */
 export function drawsNoMarks(scene: Scene): boolean {
@@ -449,6 +451,23 @@ function zeroWidth(cp: number): boolean {
   );
 }
 
+/** The answers of `advanceOf` for the code points under U+20000, 0 where it has not been asked. */
+const ADVANCE = new Uint8Array(0x20000);
+const [NO_ADVANCE, NARROW, WIDE] = [1, 2, 3];
+
+/**
+ * Whether a code point takes no width, a letter's or a full one. Asked of each once: a label is measured again for every size and place
+ * it is tried at, and an engine that does not compile the two long tests above took 7 s for a chart of long names.
+ */
+function advanceOf(cp: number): number {
+  const known = ADVANCE[cp];
+  if (known) return known;
+  const answer = zeroWidth(cp) ? NO_ADVANCE : fullWidth(cp) ? WIDE : NARROW;
+  // Past the end of the table this writes nothing.
+  ADVANCE[cp] = answer;
+  return answer;
+}
+
 /**
  * One code point's width, the unit `textWidth` sums. An ASTRAL code point outside the full-width set (a flag's
  * regional indicators, a playing card, a mathematical alphanumeric) is charged TWO narrow units, kept deliberately:
@@ -457,8 +476,9 @@ function zeroWidth(cp: number): boolean {
  * asked.
  */
 function charWidth(cp: number, fontSize: number, bold: boolean): number {
-  if (zeroWidth(cp)) return 0;
-  if (fullWidth(cp)) return fontSize;
+  const advance = advanceOf(cp);
+  if (advance === NO_ADVANCE) return 0;
+  if (advance === WIDE) return fontSize;
   return fontSize * (bold ? 0.58 : 0.54) * (cp > 0xffff ? 2 : 1);
 }
 
@@ -596,7 +616,7 @@ export function ellipsizeName(
   maxW: number,
   alone: "name" | "value",
 ): string {
-  const full = `${name} ${value}`.trimEnd();
+  const full = (value ? nameBeside(String(name ?? ""), value) : String(name ?? "")).trimEnd();
   if (!value || textWidth(full, fontSize, bold) <= maxW) return ellipsize(full, fontSize, bold, maxW);
   const text = String(name ?? "");
   const single = () => {
@@ -607,7 +627,7 @@ export function ellipsizeName(
   const rtl = RTL_LETTER.test(text);
   const cut = (keep: number) => {
     const kept = chars.slice(0, keep).join("").trimEnd();
-    return `${kept}…${ellipsisMark(kept, rtl)} ${value}`;
+    return nameBeside(`${kept}…${ellipsisMark(kept, rtl)}`, value);
   };
   let lo = -1;
   for (let hi = chars.length - 1; lo < hi;) {
@@ -620,7 +640,7 @@ export function ellipsizeName(
   // and a name with nothing left is not shown as "… 12%".
   const end = tidyCutEnd(text, chars.slice(0, lo).join("").length);
   const kept = text.slice(0, end).trimEnd();
-  const tidy = `${kept}…${ellipsisMark(kept, rtl)} ${value}`;
+  const tidy = nameBeside(`${kept}…${ellipsisMark(kept, rtl)}`, value);
   return kept && textWidth(tidy, fontSize, bold) <= maxW ? tidy : single();
 }
 
@@ -659,14 +679,30 @@ const GROUP_GAP = /^[\s\u00a0\u202f]\d{3}(?!\d)/;
 /** U+200F RIGHT-TO-LEFT MARK: invisible, strong right-to-left, and so a direction for the neutral before it. */
 const RLM = "\u{200f}";
 
+/** U+200E LEFT-TO-RIGHT MARK: what stands after it keeps its own order. */
+const LRM = "\u{200e}";
+
+/**
+ * "Name value": every label that is a name and its number is joined here. After an Arabic name the number is read as part of it, and
+ * its percent sign ended up on the other side of the name; a mark between the two keeps the number whole and after the name. Not before
+ * another Arabic word (a category's name, a unit): the mark would turn the order of the two.
+ */
+export const nameBeside = (name: string, value: string): string =>
+  `${name}${endsInRtl(name) && !RTL_LETTER.test(value) ? LRM : ""} ${value}`;
+
 /** A letter of a right-to-left script — the scripts a chart label actually arrives in. */
 const RTL_LETTER =
   /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}]/u;
 
 /** Whether the last LETTER of `text` is right-to-left: digits and marks round it do not count (UAX #9, rule N1). */
 function endsInRtl(text: string): boolean {
-  const letters = text.match(/\p{L}/gu);
-  return letters != null && RTL_LETTER.test(letters[letters.length - 1]);
+  // From the end, for this is asked of every label and a text may be thousands of letters long.
+  for (let i = text.length - 1; i >= 0; i--) {
+    const pair = i > 0 && /[\ud800-\udbff][\udc00-\udfff]/.test(text.slice(i - 1, i + 1));
+    const letter = text.slice(pair ? --i : i, pair ? i + 2 : i + 1);
+    if (/\p{L}/u.test(letter)) return RTL_LETTER.test(letter);
+  }
+  return false;
 }
 
 /**
@@ -719,6 +755,10 @@ function ellipsizeLines(s: string, fontSize: number, bold: boolean, maxW: number
  */
 export const BOLD_INK = 1.2;
 
+/** What a long text without a line break adds up to, for the next size or place it is measured for: a chart asks six times and more. */
+const LONG_TEXTS = new Map<string, { wide: number; narrowUnits: number }>();
+const MAX_LONG_TEXTS = 4096;
+
 /**
  * Approximate rendered text width in points (average glyph ≈ 0.54 em for UI sans, 0.58 bold). Coerces with
  * `String()`: the type says `string` but the value may come from a pasted file. A `NaN` here (a number's `.length`)
@@ -728,6 +768,8 @@ export const BOLD_INK = 1.2;
 export function textWidth(text: string, fontSize: number, bold = false): number {
   const s = String(text ?? "");
   const narrow = bold ? 0.58 : 0.54;
+  const known = s.length > 64 ? LONG_TEXTS.get(s) : undefined;
+  if (known) return (known.wide + known.narrowUnits * narrow) * fontSize;
   // The loop below, for text it can only answer one way, bit for bit.
   if (s.length > 16 && ONE_UNIT_TEXT.test(s)) return s.length * narrow * fontSize;
   /**
@@ -755,12 +797,18 @@ export function textWidth(text: string, fontSize: number, bold = false): number 
     const cp = pair ? s.codePointAt(i)! : c;
     if (pair) i++;
     // A combining mark is drawn on its base and adds nothing — see `zeroWidth`.
-    if (zeroWidth(cp)) continue;
-    if (fullWidth(cp)) wide++;
+    const advance = advanceOf(cp);
+    if (advance === NO_ADVANCE) continue;
+    if (advance === WIDE) wide++;
     else narrowUnits += pair ? 2 : 1;
   }
   const last = (wide + narrowUnits * narrow) * fontSize;
-  return widest === -Infinity ? last : Math.max(widest, last);
+  if (widest !== -Infinity) return Math.max(widest, last);
+  if (s.length > 64) {
+    if (LONG_TEXTS.size >= MAX_LONG_TEXTS) LONG_TEXTS.clear();
+    LONG_TEXTS.set(s, { wide, narrowUnits });
+  }
+  return last;
 }
 
 /**

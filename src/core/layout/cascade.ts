@@ -1,5 +1,13 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { contrastInk, ellipsizeName, textWidth, type SceneNode } from "../scene";
+import {
+  contrastInk,
+  ellipsizeName,
+  extraLinesHeight,
+  labelLines,
+  nameBeside,
+  textWidth,
+  type SceneNode,
+} from "../scene";
 import { restName } from "../authored-text";
 import { clipToWidth } from "../elements";
 import { formatNumber, formatPercent, resolveFormat, shareDecimals } from "../format";
@@ -32,7 +40,7 @@ interface CascadeDraw {
 }
 
 /** Spanning group header bands over consecutive same-group stages. */
-function groupHeaderNodes(d: CascadeDraw, groups: string[], titleH: number): SceneNode[] {
+function groupHeaderNodes(d: CascadeDraw, groups: string[], titleH: number, bandH: number): SceneNode[] {
   const { style, fs, plot, slotW, barW } = d;
   const n = groups.length;
   const nodes: SceneNode[] = [];
@@ -43,13 +51,13 @@ function groupHeaderNodes(d: CascadeDraw, groups: string[], titleH: number): Sce
         const x1 = plot.x + slotW * start + (slotW - barW) / 2;
         const x2 = plot.x + slotW * (c - 1) + (slotW + barW) / 2;
         nodes.push(
-          { kind: "rect", x: x1, y: titleH, w: x2 - x1, h: fs * 1.5, fill: style.neutral, name: `group-${start}` },
+          { kind: "rect", x: x1, y: titleH, w: x2 - x1, h: bandH, fill: style.neutral, name: `group-${start}` },
           {
             kind: "text",
             x: x1,
             y: titleH,
             w: x2 - x1,
-            h: fs * 1.5,
+            h: bandH,
             // Centred in its band, so clipped to the band it names.
             text: clipToWidth(groups[start], fs, x2 - x1, true),
             fontSize: fs,
@@ -82,7 +90,8 @@ function shortStageRows(
   const fs = Math.min(d.numberFs, d.nameFs);
   const number = share ? `${value} ${share}` : value;
   const two = h >= fs * 2.8 && d.categoryAxis ? [number, value] : [];
-  const one = h >= fs * 1.3 ? [...(d.categoryAxis ? [`${name} ${number}`, `${name} ${value}`] : [number]), value] : [];
+  const one =
+    h >= fs * 1.3 ? [...(d.categoryAxis ? [nameBeside(name, number), nameBeside(name, value)] : [number]), value] : [];
   const fits = (text: string) => textWidth(text, fs) <= room;
   const under = two.find(fits);
   const alone = under ?? one.find(fits);
@@ -305,7 +314,7 @@ function remainderLabels(
   const numbers = fits(words.numbers) ? words.numbers : words.value;
   const numbersFs = sizeOf(numbers);
   const holds = fits(numbers);
-  const oneLine = `${caption}: ${numbers}`;
+  const oneLine = nameBeside(`${caption}:`, numbers);
   const ink = contrastInk(style.neutral);
   const segY = seg.y;
   const segH = seg.h;
@@ -429,7 +438,8 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
 
   const titleH = titleHeight(cfg, style);
   const hasGroups = groups.some(Boolean);
-  const groupH = hasGroups ? fs * 1.7 : 0;
+  const headerH = fs * 1.5 + extraLinesHeight(maxOf(groups.map((g) => labelLines(g).length)), fs);
+  const groupH = hasGroups ? headerH + fs * 0.2 : 0;
   const plot = fitPlot(cfg, {
     x: 2,
     y: titleH + groupH + (hasGroups ? 4 : 0),
@@ -487,7 +497,7 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
-  if (groupsFit && hasGroups) pushAll(nodes, groupHeaderNodes(draw, groups, titleH));
+  if (groupsFit && hasGroups) pushAll(nodes, groupHeaderNodes(draw, groups, titleH, headerH));
 
   const columnTop: number[] = [];
   const centers: number[] = [];

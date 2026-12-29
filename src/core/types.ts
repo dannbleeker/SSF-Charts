@@ -135,6 +135,8 @@ export interface Decorations {
    * waterfall's gap to its target. Set by `buildChart` (`arrowShortfall`), never by a caller: one in a config is ignored.
    */
   headroom?: number;
+  /** The chart's maximum is pinned, so its plot gives up nothing for an arrow. Set by `buildChart` as `headroom` is; a config's is ignored. */
+  plotKept?: boolean;
   /**
    * Value label inside each segment (hidden automatically when it doesn't fit). On a waterfall it
    * labels every bar (the total bars too, unless `totals` is set to false); on a cascade it is the

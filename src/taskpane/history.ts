@@ -201,6 +201,8 @@ export function resetHistory() {
  * options, not the grid alone) and Ctrl+Y the new one. Call it after the new chart is in `state`.
  */
 export function recordChartSwap(from: HeldChart, to: HeldChart) {
+  // The same chart again (its tile, the same JSON): no step that undoes nothing, and what was undone can still be redone.
+  if (JSON.stringify(from) === JSON.stringify(to)) return;
   typingIn = undefined;
   colourStep = -1;
   pending = undefined;

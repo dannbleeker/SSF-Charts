@@ -1,6 +1,6 @@
 import { offerSentence } from "../core/insert-cost";
 import { $ } from "./dom";
-import { focusedOrLastFocused, keepFocusWhile } from "./focus";
+import { focusInView, focusedOrLastFocused, keepFocusWhile } from "./focus";
 import { t } from "./i18n";
 
 /** The two questions an insert can stop to ask, each answered by a button in the pane's own `#slow-offer` box (never a native dialog). */
@@ -14,7 +14,7 @@ import { t } from "./i18n";
 function enterOffer(first: HTMLElement): HTMLElement | null {
   const opener = focusedOrLastFocused();
   const fromActionBar = !!opener && !!opener.closest(".action-bar");
-  if (fromActionBar) first.focus({ preventScroll: true });
+  if (fromActionBar) focusInView(first);
   return opener;
 }
 

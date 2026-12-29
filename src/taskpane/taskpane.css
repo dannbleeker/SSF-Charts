@@ -11,9 +11,7 @@
  *
  * The orange budget is the rule most easily broken here, because this pane has
  * four tabs and many states where the SSF-Merge pane has one column of steps.
- * Normally the orange is the tick above the heading. When something on the
- * slide is temporarily untrue — a preview showing, a state the user must undo —
- * the orange moves there and the tick goes away. Two oranges in one glance and
+ * The orange is the tick above the heading. Two oranges in one glance and
  * neither means anything.
  *
  * The old palette was warm neutral (#1a1a19 ink on #fbfbf9) with a blue accent.
@@ -105,10 +103,14 @@ body.page-flow {
   flex: 0 0 auto;
 }
 .scroll {
-  flex: 1 1 auto;
+  /* What is left over: it gives way before the question above the buttons does. */
+  flex: 1 1 0;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 10px;
+  /* What is absolute in it (`.sr-only`, `.skip-link`) scrolls with it: placed against the page, it made the page longer than the
+     pane, and a screen reader that went there scrolled the whole pane out of sight. */
+  position: relative;
   /* A control reached with the keyboard stops under the sticky banner, two lines of it in a narrow pane, not behind it. */
   scroll-padding-top: 68px;
 }
@@ -129,11 +131,21 @@ body.page-flow {
   background: var(--navy);
   color: #fff;
 }
+/* A pane at 200% is 350 points high, and what never scrolls took nearly all of it. */
+@media (max-height: 460px), (max-height: 560px) and (max-width: 260px) {
+  .pane-header {
+    padding: 6px 14px;
+  }
+  .pane-header .tagline,
+  .pane-header .build-stamp {
+    display: none;
+  }
+}
 /*
  * The three bars kept, in white on the navy.
  *
  * SSF-Merge has no glyph — it is a wordmark alone — but this pane is a CHART
- * tool and the ascending bars say so at 22px in a way the words cannot. Kept as
+ * tool and the ascending bars say so in a way the words cannot. Kept as
  * a flat white mark rather than the old blue gradient: a gradient is a fourth
  * colour, and the palette has three roles.
  */
@@ -199,9 +211,7 @@ body.page-flow {
 
 /*
  * THE TICK — the system's signature. A short orange bar above a heading,
- * marking where something starts without taking room. One per view: if a state
- * on the slide has taken the orange budget, the tick is hidden rather than
- * competing with it.
+ * marking where something starts without taking room. One per view.
  */
 .tick {
   display: block;
@@ -210,9 +220,6 @@ body.page-flow {
   background: var(--orange);
   border-radius: 1px;
   margin: 0 0 8px;
-}
-.tick[hidden] {
-  display: none;
 }
 
 /* ── top-level mode tabs (segmented control) ─────────── */
@@ -1078,6 +1085,15 @@ textarea {
 .datasheet tr:first-child td:first-child {
   z-index: 3;
 }
+/* At 200% the box is hardly wider than the label column, and a cell beside it showed a fifth of itself: the labels scroll away too. */
+@media (max-width: 260px) {
+  .datasheet td:first-child {
+    left: auto;
+  }
+  .sheet-scroll.wide {
+    scroll-padding-left: 0;
+  }
+}
 .datasheet input {
   display: block;
   width: 100%;
@@ -1097,7 +1113,7 @@ textarea {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.datasheet input:disabled {
+.datasheet input:read-only {
   background: var(--line-2);
 }
 .sheet-controls {
@@ -1223,6 +1239,12 @@ textarea {
   box-sizing: border-box;
   height: 24px;
 }
+#chart-w,
+#chart-h,
+#flow-highlight {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
 /* Wide controls (arrows, scale, format, palette) are full-width rows. */
 .fgroup-body > label {
   display: flex;
@@ -1267,6 +1289,12 @@ textarea {
   border-radius: 99px;
   cursor: pointer;
   color: var(--ink-2);
+}
+/* The colours above would hide that a box or a list is greyed out, as the note over the options says it is. */
+.options input:disabled,
+.options select:disabled {
+  background: var(--line-2);
+  color: var(--muted);
 }
 .options button:hover {
   border-color: var(--accent-line);
@@ -1380,7 +1408,10 @@ input[type="checkbox"] {
  * the bottom, and it exists only for the seconds the question is open.
  */
 .slow-offer {
-  flex: 0 0 auto;
+  /* In a pane too low for the question and what is pinned around it, it scrolls: its last answers were under the edge. */
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   padding: 10px 13px;
   border-top: 1px solid var(--orange);
   background: var(--peach);
@@ -1396,7 +1427,7 @@ input[type="checkbox"] {
   color: var(--ink);
   font-size: 12.5px;
 }
-/* `flex-wrap`: the pinned area cannot scroll, so at 200% text a third button on the one line was cut off. */
+/* `flex-wrap`: at 200% text a third button on the one line was cut off. */
 .slow-offer-row {
   display: flex;
   flex-wrap: wrap;
@@ -1434,6 +1465,15 @@ input[type="checkbox"] {
   background: var(--accent);
   color: #fff;
   cursor: pointer;
+}
+@media (max-height: 460px), (max-height: 560px) and (max-width: 260px) {
+  .action-bar {
+    padding: 5px 13px;
+  }
+  .action-bar .primary {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
 }
 .action-bar .primary:hover {
   background: var(--accent-ink);
@@ -1554,7 +1594,7 @@ input[type="checkbox"] {
   .datasheet input.header {
     background: #1a2c3e;
   }
-  .datasheet input:disabled {
+  .datasheet input:read-only {
     background: #16283a;
   }
   .action-bar .primary,
@@ -1703,6 +1743,10 @@ input[type="checkbox"] {
 
 /* Windows high contrast: the browser drops fills, shadows and the accent, so what told these apart is gone. System colours say it. */
 @media (forced-colors: active) {
+  .mark i {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
   .tabs .tab.active {
     forced-color-adjust: none;
     background: Highlight;

@@ -17,6 +17,7 @@ import {
   type Frame,
   type ValueScale,
   printedSeriesName,
+  notedTotal,
 } from "./frame";
 import {
   anyColumnHasData,
@@ -173,13 +174,12 @@ function columnShape(cfg: ChartConfig, decor: Decorations): ColumnShape {
   const signedTotals = data.categories.map((_, c) => columnSignedTotal(data.series, c));
   const nStacks = stacked ? stackIds.length : 1;
   const stackPos = new Map(stackIds.map((id, i) => [id, i]));
-  const stackTotals =
-    nStacks > 1
-      ? stackIds.map((id) => {
-          const own = data.series.filter((s) => (s.stack ?? 0) === id);
-          return data.categories.map((_, c) => columnPositiveTotal(own, c));
-        })
-      : [];
+  const stackRows = nStacks > 1 ? stackIds.map((id) => data.series.filter((s) => (s.stack ?? 0) === id)) : [];
+  const stackTotals = stackRows.map((own) => data.categories.map((_, c) => columnPositiveTotal(own, c)));
+  // The totals that are printed: a stack's own where a category has several, and none on a 100% chart.
+  const printed =
+    nStacks > 1 ? stackRows.flatMap((own) => data.categories.map((_, c) => columnSignedTotal(own, c))) : signedTotals;
+  const noted = notedTotal(cfg, decor);
   return {
     n: data.categories.length,
     stacked,
@@ -199,11 +199,12 @@ function columnShape(cfg: ChartConfig, decor: Decorations): ColumnShape {
       // fill down to -100% instead of dividing by 0.
       return posTotals[c] > 0 ? posTotals[c] : -negTotals[c];
     }),
-    // The numbers printed: a cluster's sum is none of them, unless its total is asked for.
+    // The numbers printed: a column's sum is none of them, unless its total is asked for.
     fmt: valueLabelFormat(
       [
         ...data.series.flatMap((s) => s.values.filter((v): v is number => v != null)),
-        ...(stacked || decor.totals ? signedTotals : []),
+        ...(decor.totals && !pct ? printed : []),
+        ...(noted == null ? [] : [noted]),
       ],
       cfg.numberFormat,
       drawsLogAxis(cfg),

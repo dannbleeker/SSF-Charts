@@ -137,7 +137,7 @@ function importStyleFromBox(): void {
         );
     } else if (trimmed > 0)
       note(
-        "Style imported — its palette of {n} colours was cut to the first {max}, applied to every chart from this pane.",
+        "Style imported — its palette of {n} colours was cut to the first {max}, and it is applied to every chart from this pane.",
         "ok",
         {
           n: String(trimmed),

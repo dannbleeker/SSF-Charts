@@ -254,6 +254,9 @@ const canvasOf = (background: string): string => {
   return laid === "transparent" ? "#ffffff" : laid;
 };
 
+/** The fill of a plate behind a text: the canvas, and the white slide where there is none, for a plate that paints nothing hides nothing. */
+export const plateFill = (background: unknown): string => flatOver(canvasOf(background as string), "#ffffff");
+
 /**
  * `style.background` as the LAYOUTS read it: one answer for every spelling of "no canvas", resolved once where the
  * style is built (`resolveStyle`). Layouts both mix colours toward it and paint with it, and `toRgb` answers mid grey

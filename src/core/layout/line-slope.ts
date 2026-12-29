@@ -1,12 +1,21 @@
 /** The slope chart: the before/after comparison of a line chart with `decorations.slope`. Split out of `line.ts`. */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
-import { textWidth, type SceneNode } from "../scene";
+import { nameBeside, textWidth, type SceneNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
 import { inkOnCanvas } from "../color";
 import { clipToWidth } from "../elements";
-import { MIN_LABEL_FS, differenceLead, fitPlot, footnoteH, markInFrame, titleHeight, titleNode } from "./frame";
+import {
+  MIN_LABEL_FS,
+  differenceLead,
+  fitPlot,
+  footnoteH,
+  livableScale,
+  markInFrame,
+  titleHeight,
+  titleNode,
+} from "./frame";
 import type { LayoutResult } from "./column";
 import { firstSeriesHasData, ownValueLevels } from "./line-draw";
 import { checkNodeBudget } from "../node-budget";
@@ -23,9 +32,8 @@ export const POINT_WIDTH = 6;
 export function valueRange(cfg: ChartConfig, all: number[]): { lo: number; hi: number } {
   const ownLo = all.length ? minOf(all) : 0;
   const ownHi = all.length ? maxOf(all) : 1;
-  const lo = cfg.scale?.min ?? ownLo;
-  const hi = cfg.scale?.max ?? ownHi;
-  return hi > lo ? { lo, hi } : { lo: ownLo, hi: ownHi };
+  const { min: lo = ownLo, max: hi = ownHi } = livableScale(cfg.scale, [ownLo, ownHi]);
+  return { lo, hi };
 }
 
 /**
@@ -50,7 +58,7 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, decor: Decorations, fm
   const fs = style.fontSize;
   const last = data.categories.length - 1;
   const endLabel = (s: Series, c: number) =>
-    s.values[c] == null ? "" : `${s.name} ${formatNumber(s.values[c]!, fmt)}`;
+    s.values[c] == null ? "" : nameBeside(s.name, formatNumber(s.values[c]!, fmt));
   const gutterL = Math.min(
     cfg.width * 0.34,
     Math.max(fs, maxOf(data.series.map((s) => textWidth(endLabel(s, 0), fs)))) + 10,

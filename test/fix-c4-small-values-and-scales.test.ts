@@ -404,15 +404,15 @@ describe("a sideways waterfall's outside label gets the room its row has (r1-8)"
     expect(l.x + l.w).toBeLessThanOrEqual(960);
   });
 
-  it("shrinks a label to the room the bar leaves before it clips it", () => {
+  it("puts a label the room on the right does not hold whole on the left of its bar", () => {
     // Pinned so the delta bars end ~40pt short of the chart's edge: the number is
-    // wider than that at 10pt, and a smaller whole number beats "+1,234…" — which
-    // reads as 1,234.
+    // wider than that at 10pt, and the row is empty on the other side.
     const cfg = bridge([1000000000, 1234567, 12345678, -80000, null], 480, { min: 0, max: 1100000000 });
     for (const c of [1, 2]) {
       const l = label(cfg, c);
       expect(l.text).toBe(c === 1 ? "+1,234,567" : "+12,345,678");
-      expect(l.fs).toBeLessThan(10);
+      expect(l.fs).toBe(10);
+      expect(l.x).toBeGreaterThanOrEqual(0);
       expect(l.x + l.w).toBeLessThanOrEqual(480);
     }
   });
@@ -425,23 +425,21 @@ describe("a sideways waterfall's outside label gets the room its row has (r1-8)"
     expect(l.fs).toBe(10);
   });
 
-  it("leaves a bar that ends at the frame's edge with the box and font it had", () => {
-    // The row holds less than 4em there; there is no wider box to give, so a label
-    // that fits the 40pt box keeps it and the 10pt font exactly as it always had.
+  it("leaves the number of a bar that ends at the frame's edge the font it had", () => {
+    // The row holds less than the 40pt box there, and more than the number.
     const cfg = bridge([1000000000, 5, 12345678, -80000, null], 480, { min: 0, max: 1013000000 });
     const l = label(cfg, 1);
     expect(l.text).toBe("+5");
-    expect(l.w).toBe(40);
+    expect(l.w).toBeGreaterThanOrEqual(textWidth(l.text, 10));
     expect(l.fs).toBe(10);
   });
 
-  it("leaves out, rather than cuts, a number the edge's row cannot hold whole", () => {
+  it("prints a number whole at the frame's edge", () => {
     // "+1,234,567" is wider than the 40pt box at the frame's edge. It used to be cut
-    // there ("+1,2…", a different, plausible number); a figure is never cut now, so
-    // the label is not drawn and nothing else about the row moves.
+    // there ("+1,2…", a different, plausible number), then left out; the row has room for it left of the bar.
     const cfg = bridge([1000000000, 1234567, 12345678, -80000, null], 480, { min: 0, max: 1013000000 });
     const shown = named<TextNode>(buildChart(cfg).nodes, "text", "label-1");
-    expect(shown.map((t) => t.text)).toEqual([]);
+    expect(shown.map((t) => t.text)).toEqual(["+1,234,567"]);
   });
 });
 

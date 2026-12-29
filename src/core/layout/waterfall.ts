@@ -4,6 +4,7 @@ import { tightBox } from "../collide";
 import { clipToWidth } from "../elements";
 import { authoredDecimals, resolveFormat, segmentLabel, tickStepFloor } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
+import { besideBar } from "../beside-bar";
 import { seriesColor } from "../style";
 import {
   MIN_LABEL_FS,
@@ -160,22 +161,28 @@ export function waterfallExtent(cfg: ChartConfig): { min: number; max: number } 
 }
 
 /**
- * The font and box of a sideways value label that does not fit inside its bar and is drawn to the RIGHT of it, given
- * the room the row has from there to the chart's edge. The box is as wide as the label needs and no wider than the row
- * has, and where even that is short the label SHRINKS to the room (down to the 5pt floor) before it is clipped,
- * because a truncated number reads as a different, plausible one. `fs * 4` stays the floor of the box.
- *
- * A bar that ends at the frame's edge leaves the row less than that: the label keeps the box and font it had, and the
- * chart's frame clip (`clipTextToFrame`) decides what is left, since a number is never cut (see `ellipsize`).
+ * The font and box of a sideways value label that does not fit inside its bar and is drawn beside it (`besideBar`). Never cut: a
+ * truncated number reads as a different, plausible one. Where the row has no room at all the label keeps its size to the right of the
+ * bar, and the chart's frame clip (`clipTextToFrame`) decides what is left of it.
  */
-function sideLabelFit(label: string, labelFs: number, fs: number, roomRight: number): { fs: number; w: number } {
-  if (roomRight <= fs * 4) return { fs: labelFs, w: fs * 4 };
+function sideLabelFit(
+  d: WaterfallDraw,
+  c: number,
+  r: Rect,
+  [label, bold]: [string, boolean],
+  labelFs: number,
+): { x: number; fs: number; w: number; left: boolean } {
   // Whole points: the caller clips to `w - 2`, and `(width + 2) - 2` is not always `width` in floating point, so a box
   // sized to the exact width could cut a character.
-  const need = (f: number) => Math.ceil(textWidth(label, f)) + 2;
-  let f = labelFs;
-  while (f > MIN_LABEL_FS && need(f) > roomRight) f = Math.max(MIN_LABEL_FS, f - 0.5);
-  return { fs: f, w: Math.max(fs * 4, Math.min(need(f), roomRight)) };
+  const need = (f: number) => Math.ceil(textWidth(label, f, bold)) + 2;
+  const floor = d.fs * 4;
+  const lane = { lines: linesThrough(d, c).map((q) => d.frame.x + q), from: d.frame.x, to: d.cfg.width };
+  const spot = besideBar([r.x, r.x + r.w], lane, labelFs, need);
+  if (!spot) return { x: r.x + r.w + 2, fs: labelFs, w: floor, left: false };
+  const w = need(spot.fontSize);
+  // On the right the box is the usual one where the row has it: the text starts at its left end either way.
+  const roomy = !spot.before && spot.at + floor <= d.cfg.width;
+  return { x: spot.at, fs: spot.fontSize, w: roomy ? Math.max(floor, w) : w, left: spot.before };
 }
 
 /**
@@ -208,6 +215,9 @@ interface WaterfallDraw {
    * segment labels off) and by `segmentLabels` where it is not.
    */
   showLabel: (isTotal: boolean, c: number) => boolean;
+  bars: Bar[];
+  /** The bars that break down another, each with the one it is of. */
+  detailOf: Map<number, number>;
   nodes: SceneNode[];
 }
 
@@ -252,6 +262,12 @@ function waterfallLabelFs(
 
 type Rect = { x: number; y: number; w: number; h: number };
 
+/** The lines that run through a column's own place, along the value axis: the zero line, and the rule over a group of details. */
+function linesThrough(d: WaterfallDraw, c: number): number[] {
+  const parent = d.detailOf.get(c);
+  return [d.qOf(0), ...(parent != null ? [d.qOf(d.bars[parent].level)] : [])];
+}
+
 /**
  * A step that crosses zero has the baseline through the middle of its bar, where its number is centred, and the line
  * strikes it. The number moves into the larger side of the bar where it fits there, and stays put where neither does.
@@ -272,7 +288,7 @@ function offZeroLine(d: WaterfallDraw, r: Rect, label: string, labelFs: number):
  * fits, otherwise beside it (sideways) or above it (upright).
  */
 function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rect, fill: string): SceneNode | null {
-  const { cfg, style, H, stacked, centers, slotLen, fs } = d;
+  const { cfg, style, H, stacked, centers, slotLen } = d;
   const label = d.labelFor(b.isTotal, c, seg.value, seg.series);
   if (!label) return null; // an empty `labelContent` list prints nothing
   const wide = (f: number) => textWidth(label, f, b.isTotal);
@@ -284,8 +300,8 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   const r = fits ? offZeroLine(d, r0, label, labelFs) : r0;
   // `labelFs` is 0 when the row is too thin for a legible label, which keeps a zero-size font (rejected by OOXML) out.
   if (!((fits || !stacked || b.isTotal) && labelFs > 0)) return null;
-  // Sideways, a label that cannot sit inside its bar sits to the right of it in the room the row has left.
-  const side = H && !fits ? sideLabelFit(label, labelFs, fs, cfg.width - (r.x + r.w + 2)) : null;
+  // Sideways, a label that cannot sit inside its bar sits beside it in the room the row has left.
+  const side = H && !fits ? sideLabelFit(d, c, r, [label, b.isTotal], labelFs) : null;
   // Upright, the box is centred on the bar and capped at the slot, so adjacent boxes ABUT instead of overlapping.
   const boxW = side ? side.w : H ? r.w + 12 : Math.min(r.w + 12, slotLen);
   // A label that does not fit INSIDE its bar is drawn above it, and above a bar that reaches the top of the plot there
@@ -296,7 +312,7 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   if (!(outsideFs > 0 && (H || textWidth(label, outsideFs, b.isTotal) <= Math.max(1, boxW - 2)))) return null;
   return {
     kind: "text",
-    x: H ? (fits ? r.x - 6 : r.x + r.w + 2) : centers[c] - boxW / 2,
+    x: side ? side.x : H ? r.x - 6 : centers[c] - boxW / 2,
     y: fits || H ? r.y + r.h / 2 - outsideFs * 0.75 : r.y - outsideFs * 1.45,
     w: boxW,
     h: outsideFs * 1.5,
@@ -304,7 +320,7 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
     fontSize: outsideFs,
     color: fits ? contrastInk(fill) : style.text,
     bold: b.isTotal,
-    align: fits ? "center" : H ? "left" : "center",
+    align: side ? (side.left ? "right" : "left") : "center",
     valign: "middle",
     name: `label-${c}${stacked && !b.isTotal ? `-s${seg.series}` : ""}`,
   };
@@ -397,30 +413,29 @@ function levelRules(
 }
 
 /**
- * The rule over a detail group runs through a number that stands over a bar just under it: that number goes to the
- * rule's other side, where the chart has the room.
+ * The zero line, or the rule over a detail group, runs through a number that stands over a bar just under it: that number goes to the
+ * line's other side, where the chart has the room, else under its bar. (Sideways the number is placed clear of both, by `besideBar`.)
  */
-function clearGroupRules(d: WaterfallDraw, detailOf: Map<number, number>): void {
-  if (!detailOf.size) return;
-  const { H, nodes, cfg, style } = d;
-  const rules = new Map(nodes.flatMap((n) => (n.kind === "line" ? [[n.name ?? "", n] as const] : [])));
+function clearLinesOver(d: WaterfallDraw): void {
+  const { nodes, cfg, style, frame } = d;
   const bars = new Map(nodes.flatMap((n) => (n.kind === "rect" ? [[n.name ?? "", n] as const] : [])));
+  const top = titleInkBottom(cfg, style);
   for (const label of nodes) {
     const at = label.kind === "text" ? /^label-(\d+)$/.exec(label.name ?? "") : null;
     if (label.kind !== "text" || !at) continue;
     const c = Number(at[1]);
-    const parent = detailOf.get(c);
-    const rule = rules.get(`connector-${parent}`);
     const bar = bars.get(`bar-${c}`);
-    if (!rule || !bar) continue;
-    // A number inside its bar has the bar behind it, over the rule.
-    if (H ? label.x < bar.x + bar.w : label.y + label.h / 2 > bar.y) continue;
+    // A number inside its bar has the bar behind it, over the line.
+    if (!bar || label.y + label.h / 2 > bar.y) continue;
+    const ys = linesThrough(d, c).map((q) => frame.y + frame.h - q);
+    for (const y of ys.sort((p, q) => q - p)) {
+      const ink = tightBox(label);
+      if (y > ink.y && y < ink.y + ink.h && y - 1.5 - ink.h >= top) label.y += y - 1.5 - ink.y - ink.h;
+    }
     const ink = tightBox(label);
-    if (H) {
-      const x = rule.x1 + 2;
-      if (rule.x1 > ink.x && rule.x1 < ink.x + ink.w && x + ink.w <= cfg.width) label.x += x - ink.x;
-    } else if (rule.y1 > ink.y && rule.y1 < ink.y + ink.h && rule.y1 - 1.5 - ink.h >= titleInkBottom(cfg, style))
-      label.y += rule.y1 - 1.5 - ink.y - ink.h;
+    const under = bar.y + bar.h + 1.5;
+    const strikes = (at: number) => ys.some((y) => y > at && y < at + ink.h);
+    if (strikes(ink.y) && !strikes(under) && under + ink.h <= frame.y + frame.h) label.y += under - ink.y;
   }
 }
 
@@ -464,13 +479,13 @@ function legendNodes(cfg: ChartConfig, style: ChartStyle, frame: Frame, names: s
     : [];
 }
 
+/** The numbers of the bars: the changes, and the totals worked out from them. */
+export const waterfallNumbers = (cfg: ChartConfig, bars = waterfallChain(cfg)): number[] =>
+  bars.flatMap((b) => b.segs.map((s) => s.value));
+
 /** How the bars' numbers are written, and the gaps to their targets. */
-export function waterfallFormat(cfg: ChartConfig, bars = waterfallChain(cfg)): NumberFormat {
-  return resolveFormat(
-    bars.flatMap((b) => b.segs.map((s) => s.value)),
-    cfg.numberFormat,
-  );
-}
+export const waterfallFormat = (cfg: ChartConfig, bars = waterfallChain(cfg)): NumberFormat =>
+  resolveFormat(waterfallNumbers(cfg, bars), cfg.numberFormat);
 
 export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
@@ -555,11 +570,13 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
         },
         percentDecimals: authoredDecimals(cfg.numberFormat),
       }),
+    bars,
+    detailOf: detailParents(cfg),
     nodes,
   };
   draw.labelFs = waterfallLabelFs(draw, bars);
 
-  const chain = { detailOf: detailParents(cfg), spacerSet: new Set(cfg.waterfall?.spacerIndices ?? []), n };
+  const chain = { detailOf: draw.detailOf, spacerSet: new Set(cfg.waterfall?.spacerIndices ?? []), n };
   const columnTop: number[] = [];
   const drawStart = nodes.length;
   bars.forEach((b, c) => {
@@ -570,7 +587,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     if (openingBar >= 0 && c >= openingBar) pushAll(nodes, levelRules(draw, b, c, chain));
   });
 
-  clearGroupRules(draw, chain.detailOf);
+  if (!H) clearLinesOver(draw);
   if (!H) placeBreakMarker(nodes, drawStart, frame, scale, style, cfg.width);
   nodes.push(H ? sidewaysBaselineNode(frame, y0, style) : baselineNode(frame, y0, style));
 

@@ -3,7 +3,7 @@ import { buildChart } from "../src/core/chart";
 import { placeLabels } from "../src/core/labels";
 import { withNodesHeld } from "../src/core/node-budget";
 import { sampleConfig } from "../src/core/samples";
-import type { TextNode } from "../src/core/scene";
+import { nameBeside, type TextNode } from "../src/core/scene";
 import { spreadAlongAxis } from "../src/core/spread";
 import type { ChartConfig } from "../src/core/types";
 
@@ -34,6 +34,56 @@ describe("work at the size caps is bounded", () => {
       callouts: Array.from({ length: 256 }, (_, i) => ({ category: i * 16, text: `Note ${i}` })),
     };
     expect(seconds(() => buildChart(cfg))).toBeLessThan(9);
+  }, 120000);
+
+  /** Every label asks whether its name ends in Arabic, and the question read the whole of the name: 12 s for a chart that took one. */
+  it("100,000 labels with names at the length cap", () => {
+    const [latin, arabic] = ["Omsætning ".repeat(200), "المبيعات ".repeat(220)];
+    expect(
+      seconds(() => {
+        for (let i = 0; i < 50_000; i++) if (nameBeside(latin, "5") === nameBeside(arabic, "5")) throw new Error();
+      }),
+    ).toBeLessThan(2);
+  }, 120000);
+
+  /** A label cost what its name is long, not what it has room for: 7 s a chart in every script but plain Latin. */
+  it.each(["Omsætning ", "Salg – nord ", "المبيعات ", "١٢٣ ", "销售收入", "😀", "🇩🇰", "a\u0301", "a\n"])(
+    "2,400 labels with names of 2,000 characters: %s",
+    (word) => {
+      const name = (i: number) => `${i}${word.repeat(1000)}`.slice(0, 1999);
+      const [cats, series] = [60, 40].map((n) => Array.from({ length: n }, (_, i) => i));
+      const cfg: ChartConfig = {
+        kind: "line",
+        width: 480,
+        height: 300,
+        data: {
+          categories: cats.map(name),
+          series: series.map((j) => ({ name: name(j), values: cats.map((i) => (i * 37 + j * 91) % 101) })),
+        },
+        decorations: { segmentLabels: true, labelContent: ["value", "percent", "series", "category"] },
+      };
+      expect(seconds(() => buildChart(cfg))).toBeLessThan(4);
+    },
+    120000,
+  );
+
+  /** A text was capped in length and not in lines, and each pass that places labels reads every line: 20 s and more for one chart. */
+  it("256 callouts and bands of a thousand lines each, and 256 value lines", () => {
+    const text = "a\n".repeat(1000);
+    const every = Array.from({ length: 256 }, (_, i) => i);
+    const cfg: ChartConfig = {
+      ...sampleConfig("clustered"),
+      data: {
+        categories: every.slice(0, 24).map(String),
+        series: [1, 2, 3].map((s) => ({ name: `S${s}`, values: every.slice(0, 24).map((i) => (i * 37 * s) % 101) })),
+      },
+      decorations: {
+        callouts: every.map((i) => ({ category: i % 24, text })),
+        bands: every.map((i) => ({ axis: "x" as const, from: i % 24, to: (i + 1) % 24, label: text })),
+        valueLines: every.map((value) => ({ mode: "value" as const, value })),
+      },
+    };
+    expect(seconds(() => buildChart(cfg))).toBeLessThan(5);
   }, 120000);
 
   it("256 series with every label, line and callout on", () => {

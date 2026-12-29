@@ -62,6 +62,22 @@ describe("a chart-type pick or template apply is one undoable step, not a one-wa
     undo(); // the typed value itself
     expect(cell(1, 1).value).toBe(original);
   });
+  it("the same type picked again is no step: Ctrl+Z still goes back to the chart before", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const before = activeKind();
+    await pickKind("pie");
+    await pickKind("pie");
+    undo();
+    expect(activeKind()).toBe(before);
+    // Nor does it take away what Ctrl+Y still holds.
+    await pickKind("pie");
+    typeCell(1, 1, "777");
+    undo();
+    await pickKind("pie");
+    redo();
+    expect(cell(1, 1).value).toBe("777");
+  });
   it("Ctrl+Z after applying a template brings the typed data back", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

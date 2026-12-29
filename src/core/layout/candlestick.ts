@@ -5,6 +5,13 @@ import { chromeNodes, computeFrame, valueScale, type Frame } from "./frame";
 import type { LayoutResult } from "./column";
 import { maxOf, minOf } from "../agg";
 
+/** The four prices of each category, by the names of their rows. */
+export function candleRows({ series }: ChartConfig["data"]): (number | null)[][] {
+  return [/^open$/i, /^high$/i, /^low$/i, /^close$/i].map(
+    (re) => series.find((s) => re.test(s.name.trim()))?.values ?? [],
+  );
+}
+
 /**
  * Candlestick / OHLC chart. Datasheet rows named Open / High / Low / Close
  * give each period's prices; categories are the periods. A thin high–low wick
@@ -16,11 +23,7 @@ import { maxOf, minOf } from "../agg";
 export function layoutCandlestick(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
   const n = data.categories.length;
-  const find = (re: RegExp) => data.series.find((s) => re.test(s.name.trim()))?.values ?? [];
-  const open = find(/^open$/i);
-  const high = find(/^high$/i);
-  const low = find(/^low$/i);
-  const close = find(/^close$/i);
+  const [open, high, low, close] = candleRows(data);
 
   const all = [...open, ...high, ...low, ...close].filter((v): v is number => v != null);
   const dataMin = minOf(all.length ? all : [0]);

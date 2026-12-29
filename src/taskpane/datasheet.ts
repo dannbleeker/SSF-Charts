@@ -262,7 +262,7 @@ function cellName(cells: string[][], ri: number, ci: number): string {
   const rowName = cells[ri]?.[0]?.trim();
   const colName = cells[0]?.[ci]?.trim();
   return ri === 0 && ci === 0
-    ? "Corner cell, not editable"
+    ? "Corner cell: paste a whole table with its headings here"
     : ri === 0
       ? `Column ${ci} heading`
       : ci === 0
@@ -496,7 +496,8 @@ export function mountDatasheet(
         input.dataset.row = String(ri);
         input.dataset.col = String(ci);
         if (ri === 0 || ci === 0) input.classList.add("header");
-        if (ri === 0 && ci === 0) input.disabled = true;
+        // Nothing is typed in the corner, but a whole table with its headings is pasted there: a disabled box would take no focus, and so no paste.
+        if (ri === 0 && ci === 0) input.readOnly = true;
         input.setAttribute("aria-label", cellName(model.cells, ri, ci));
         input.addEventListener("input", () => {
           editCell(model.cells, ri, ci, keptText(readBreaks(input.value), ri, ci), onStructure, tracksPoints());
@@ -568,9 +569,11 @@ export function mountDatasheet(
     const oneCell = !cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci));
     // The browser pastes the clipboard's plain text, and a clipboard of HTML alone has none: that text is put in here.
     const fromHtml = !e.clipboardData?.getData("text/plain") && !!e.clipboardData?.getData("text/html");
-    if (oneCell && !hasStandIn(text) && !fromHtml) return;
+    const atCorner = ri === 0 && ci === 0;
+    if (oneCell && !atCorner && !hasStandIn(text) && !fromHtml) return;
     e.preventDefault();
     if (oneCell) {
+      if (atCorner) return;
       insertShown(e.currentTarget as HTMLInputElement, grid[0][0]);
       // setRangeText fires no change event, which is where a typed cell says it: the sheet has the text now.
       sayAll(onNote, gapNotes(model.cells, grid, ri, ci, isWaterfall()), true);

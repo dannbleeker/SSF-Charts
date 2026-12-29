@@ -281,7 +281,7 @@ beginning, never its end.
 
 | # | test | what it catches |
 | --- | --- | --- |
-| ⭐ | **Probe, then self-test** — the button of that name, under the *Host probe* heading in the Testing section. (This row used to call it "Run the whole round", which is not a label that appears anywhere in the pane; the owner went looking for it and it was not there.) One click: the probe, then the self-test, then what landed on the slides — saved as **one file**. Send that, and nothing else: the file now carries every shape on every slide (names, ids, positions) and the host's own PNG of each slide the round added, so there is no deck to save and no screenshot to take. Replaces tests 0 and 1 below on any build where you do not need them separately. | Everything those two catch, in one click and one upload. The pane also diffs the probe's answers against the fake on screen, so a run that found nothing says so and needs no upload at all. |
+| ⭐ | **Probe, then self-test** — the button of that name, at the top of the Testing section. (This row used to call it "Run the whole round", which is not a label that appears anywhere in the pane; the owner went looking for it and it was not there.) One click: the probe, then the self-test, then what landed on the slides — saved as **one file**. Send that, and nothing else: the file now carries every shape on every slide (names, ids, positions) and the host's own PNG of each slide the round added, so there is no deck to save and no screenshot to take. Replaces tests 0 and 1 below on any build where you do not need them separately. | Everything those two catch, in one click and one upload. The pane also diffs the probe's answers against the fake on screen, so a run that found nothing says so and needs no upload at all. |
 | 0 | **Run host probe.** One click, nothing you made is touched — it works on scratch slides it appends, and tries to delete them again. On the web it does not always succeed (21 blank slides left behind on 2026-08-06, 14 in an earlier round), so the sheet now carries a `scratch-slides-returned` row saying how many came back; delete any leftovers by hand. Send the saved JSON. | Whether the FAKE POWERPOINT every test in this repo runs against is telling the truth. Its faults are things a real host taught us; its happy path is assumptions. `npm run host-diff` lines the two up, and each disagreement is either a fake that lies (so some tests are worth less than they look) or something the host does that we did not know. This used to say "once per host — it does not change between builds". It does change: two questions have now been observed ALTERNATING between two runs of the same build ninety minutes apart, and swapping back on a third (`UNSTABLE_ANSWERS` in `scripts/host-baseline.mjs` carries all four observations). So a repeat sheet is worth having even when nothing shipped, and **the sheet's own JSON is what the repo needs** — a pasted summary cannot replace `test/fixtures/host-answers-web.json`, which is what the CI contract gate diffs the fake against. |
 | 1 | **Run host self-test.** One click, every routine scenario (below), and the Live steps list names each one as it starts. Chasing one failure? Set **Scenario** to it first — it runs that plus the two inserts it needs, in seconds rather than minutes. Read the verdicts, and if the run does not finish, read the last line. | Nearly everything that used to be tests 1, 2, 3 and 7 of this table. The battery now selects shapes itself (`Slide.setSelectedShapes`, PowerPointApi 1.5), stops its own run, and asks the host to render a slide before and after drawing so it can tell a chart that is *there* from a chart that is *visible*. A verdict of **skipped** is not a failure. |
 | 2a | **Demo deck — file path.** Path → **One file insert** → **Insert demo deck**. ~6 s. | The file half must report **38 of 38 complete** — anything less is a regression. |
@@ -312,7 +312,7 @@ survives an insert* and run just that.** It takes about a minute.
 This is an experiment with its answer written down in advance, not another
 round. That scenario has stalled in every routine round on record — always on
 its first batch of shapes, always after 45 seconds — and in the routine order it
-always runs eighth and always straight after the selection ladder. Those are the
+always runs well into the round and always straight after the selection ladder. Those are the
 same fact, so no number of ordinary rounds can say whether the stall is caused
 by the scenario, by what ran before it, or by how late in the round it is.
 Picked alone it runs at about sixty seconds with only the two head-of-round
@@ -900,8 +900,7 @@ returns 200. What follows is what those gates do not look at.
    arrow, which used to be dropped below 1.10. The floor is 1.10 now, every host the add-in
    installs on draws it as native shapes, and the Windows run in item 6 inserted exactly that chart
    with no picture on the slide.
-5. **Screenshots** remain a person's job — the slide canvas does not composite in
-   a headless browser. Unchanged from `STORE-LISTING.md`.
+5. **DONE: the screenshots.** Three, made 2026-09-28 (`STORE-LISTING.md`).
 6. **DONE 2026-09-13 — the Windows test ran, and it passed.** `platform: PC`,
    Office 16.0.20326.20144, **PowerPointApi 1.1 through 1.10 all true**, and the
    pane's default chart — the one carrying a CAGR arrow, which is exactly the
@@ -956,9 +955,8 @@ vocabulary leaks through the `note()` calls or the text catalogue.
     (`/terms.html`) pages (in `public/`, built to the site root), a
     trademark-clean store listing in `docs/STORE-LISTING.md`, and the
     store-facing manifest `<Description>` reworded off the "think-cell" mark.
-  - **[owner]** Create the Partner Center account, produce the listing images
-    (300×300 logo + screenshots), run `office-addin-manifest validate`, then
-    submit. Full checklist in `docs/STORE-LISTING.md`.
+  - **[owner]** Submit. What is done and what is left stands in the checklist in
+    `docs/STORE-LISTING.md`, and only there.
   - ⚠️ **Trademark:** keep everything store-facing (name, description,
     screenshots) free of the "think-cell" mark — internal docs may keep it.
 

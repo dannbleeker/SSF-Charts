@@ -1,6 +1,6 @@
 import { polar, symbolPoints, dashKind } from "../core/geometry";
 import { isNamedColor } from "../core/color";
-import { LINE_PITCH, labelLines, type Scene, type SceneNode } from "../core/scene";
+import { LINE_PITCH, chevronDepth, labelLines, type Scene, type SceneNode } from "../core/scene";
 
 /**
  * Characters XML 1.0 forbids OUTRIGHT: they cannot be escaped, only removed. The C0 controls except tab/LF/CR, UNPAIRED
@@ -180,9 +180,7 @@ function nodeToSvg(n: SceneNode): string {
       return `<ellipse cx="${r(n.cx)}" cy="${r(n.cy)}" rx="${r(n.rx)}" ry="${r(n.ry)}" fill="${paint(n.fill)}"${stroke}${name(n)}/>`;
     }
     case "chevron": {
-      // Fixed notch fraction. The PowerPoint renderers name the native chevron/homePlate preset, whose default point depth
-      // differs: an intentional preview-vs-deck approximation (parity contract in scene.ts).
-      const notch = n.h * 0.28;
+      const notch = chevronDepth(n.w, n.h);
       const left = n.flatLeft
         ? `M ${r(n.x)} ${r(n.y)}`
         : `M ${r(n.x)} ${r(n.y)} L ${r(n.x + notch)} ${r(n.y + n.h / 2)} L ${r(n.x)} ${r(n.y + n.h)}`;

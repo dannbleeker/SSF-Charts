@@ -46,11 +46,20 @@ export function focusIsLost(): boolean {
   return !canTakeFocus(document.activeElement);
 }
 
+/**
+ * Focus `el` and show it: the view stays where it is for a control already in it, and moves no further than it takes for one that is not.
+ * A browser's own scroll may put the control anywhere, and with none the keyboard can stand on one nobody sees.
+ */
+export function focusInView(el: HTMLElement): void {
+  el.focus({ preventScroll: true });
+  el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+}
+
 /** Focus the first element of `list` that can take it; false when none can. */
 export function focusFirstUsable(list: ReadonlyArray<Element | null | undefined>): boolean {
   for (const el of list) {
     if (canTakeFocus(el)) {
-      el.focus({ preventScroll: true });
+      focusInView(el);
       return true;
     }
   }

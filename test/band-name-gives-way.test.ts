@@ -44,7 +44,7 @@ describe("a band's name gives way to the totals and the arrows", () => {
   });
 
   it.each([
-    [240, 160],
+    [280, 180],
     [400, 200],
     [360, 200],
     [300, 200],
@@ -63,6 +63,11 @@ describe("a band's name gives way to the totals and the arrows", () => {
     expect(ink.x0).toBeGreaterThanOrEqual(band.x);
     expect(ink.x1).toBeLessThanOrEqual(band.x + band.w);
     expect(ink.y0).toBeGreaterThanOrEqual(band.y);
+  });
+
+  it("a name with no room between the arrow and the totals is left out", () => {
+    expect(node(cfg(true, 240, 160), "band-label-0")).toBeUndefined();
+    expect(node(cfg(true, 240, 160), "total-3")).toBeDefined();
   });
 
   it("a name that is clear stays at the top left of its band", () => {

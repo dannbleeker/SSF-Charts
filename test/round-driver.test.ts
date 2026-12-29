@@ -1132,7 +1132,12 @@ describe("talking to the browser at all", () => {
     // is reading this in.
     const [cmd, args] = endOrphanCommand("C:/devtools/pw-profile", "win32");
     expect(cmd).toBe("powershell");
-    expect(args.join(" "), "the profile is the whole filter").toContain("C:/devtools/pw-profile");
+    const flag = new RegExp(/-match '([^']+)'/.exec(args.join(" "))![1]);
+    for (const own of ["C:/devtools/pw-profile", "C:\\devtools\\pw-profile", '"C:/devtools/pw-profile"'])
+      expect(`chrome.exe --user-data-dir=${own} --x`, own).toMatch(flag);
+    expect("chrome.exe --user-data-dir=C:/devtools/pw-profile").toMatch(flag);
+    for (const other of ["--user-data-dir=C:/devtools/pw-profile-2", "--open=C:/devtools/pw-profile"])
+      expect(`chrome.exe ${other} --x`, other).not.toMatch(flag);
     expect(args.join(" ")).toContain("Stop-Process");
 
     // The platform is a PARAMETER for `is-main.mjs`'s reason: rounds run on
@@ -1140,7 +1145,7 @@ describe("talking to the browser at all", () => {
     // under it would go green against the case it exists to cover.
     const [posixCmd, posixArgs] = endOrphanCommand("/tmp/pw-profile", "linux");
     expect(posixCmd).toBe("pkill");
-    expect(posixArgs.join(" "), "and the profile is still the filter").toContain("user-data-dir=/tmp/pw-profile");
+    expect(posixArgs.join(" "), "and the profile is still the filter").toMatch(/user-data-dir=.*tmp.*pw-profile/);
   });
 
   it("reports whether the end-the-orphan command ran, not whether it worked", () => {
@@ -1714,6 +1719,8 @@ describe("asking the host whether it is awake", () => {
     // retried; the moment the retry covered more, it began inventing one. A
     // recovery line is read while someone is debugging.
     expect(recoveryFor("crashed", ["crashed"])).toContain("clearing the crash");
+    for (const code of RECOVERABLE_STOPS)
+      if (/-/.test(code)) expect(recoveryFor("not-ready", [code]), "a stop said by its code").not.toContain(code);
     expect(recoveryFor("silent", undefined)).toContain("went quiet");
     expect(recoveryFor("timeout", undefined)).toContain("wedged");
     expect(recoveryFor("not-ready", ["deck-dirty"]), "the round-047 line").toBe(

@@ -1,5 +1,6 @@
 import type { NumberFormat } from "./types";
 import { maxOf } from "./agg";
+import { nameBeside } from "./scene";
 import { finiteNumber } from "./authored-number";
 
 const DEFAULT_FORMAT: NumberFormat = { decimals: "auto" };
@@ -286,6 +287,17 @@ export function shareDecimals(fraction: number, decimals = 0, below = ROUNDS_TO_
   return d;
 }
 
+/**
+ * The decimals a CHANGE needs not to read as none: `decimals`, or as many more (to three) as show a digit of it. Of a percentage, `d` is
+ * the percentage (0.4, not 0.004). A change still zero then (0.1 + 0.2 - 0.3) keeps `decimals`.
+ */
+export function deltaDecimals(d: number, decimals: number | "auto"): number {
+  const own = decimals === "auto" ? 0 : decimals;
+  // A change is not a part of 100, so what `shareDecimals` does near the whole is not for it.
+  const n = shareDecimals(Math.min(Math.abs(d), 50) / 100, own);
+  return Number(d.toFixed(n)) === 0 ? own : n;
+}
+
 /** More gridlines than any axis can show. A ceiling, not a target. */
 const MAX_TICKS = 1000;
 
@@ -407,13 +419,7 @@ export function segmentLabel(
           return ctx.category;
       }
     })
-    .filter(Boolean)
-    .join(p2sep(parts));
-}
-
-/** Parts are joined by a space; a single part has nothing to join. */
-function p2sep(parts: string[]): string {
-  return parts.length > 1 ? " " : "";
+    .reduce<string>((said, part) => (said && part ? nameBeside(said, part) : said || part || ""), "");
 }
 
 const DAY_MS = 86400000;
@@ -535,7 +541,7 @@ export const GANTT_DATE_ROW = /^(?:start|end|milestone|today|holidays?|baseline\
 /**
  * The most characters a data cell's text may have and still be read; a longer one is a gap, as any other text that
  * is no number is. A data cell is a number, a date, a percent or a formula (read to `MAX_FORMULA_LENGTH`, 1,000), and
- * every character of it walks through the datasheet reader. Labels are held to `capText` instead.
+ * every character of it walks through the datasheet reader. Names are held to `nameText` instead.
  */
 export const MAX_DATA_CELL_CHARS = 1024;
 
@@ -889,15 +895,19 @@ export function monthStarts(minDay: number, maxDay: number, stepMonths = 1): num
   return out;
 }
 
+/** What day each category names, or null. Read with the locale of the chart, which says whether `01/03/2024` is in March or in January. */
+export const categoryDays = (categories: readonly string[], locale: string | undefined): (number | null)[] =>
+  categories.map((c) => parseDateToken(c, locale));
+
 /**
  * The days of a list of date categories, or null unless every one is a date AND
  * they strictly increase. The one rule for "this category axis is a time axis":
  * the line layout spaces its x positions by it, and the CAGR arrow reads its
  * period count from it, so the two cannot disagree about what is a date axis.
  */
-export function forwardDays(categories: readonly string[]): number[] | null {
+export function forwardDays(categories: readonly string[], locale: string | undefined): number[] | null {
   if (categories.length < 2) return null;
-  const days = categories.map((c) => parseDateToken(c));
+  const days = categoryDays(categories, locale);
   if (!days.every((d): d is number => d != null)) return null;
   for (let c = 1; c < days.length; c++) if ((days[c] as number) <= (days[c - 1] as number)) return null;
   return days as number[];
@@ -941,7 +951,13 @@ function calendarYears(a: number, b: number): number | null {
  *   year the rate is not annualised by date at all, and the caller counts the categories between the two ends
  *   instead.
  */
-export function yearsBetween(categories: readonly string[], from: number, to: number, byDate: boolean): number | null {
+export function yearsBetween(
+  categories: readonly string[],
+  from: number,
+  to: number,
+  byDate: boolean,
+  locale: string | undefined,
+): number | null {
   if (!(from < to) || from < 0 || to >= categories.length) return null;
   const isYear = (c: string) => /^\d{4}$/.test(String(c ?? "").trim());
   if (categories.every(isYear)) {
@@ -950,7 +966,7 @@ export function yearsBetween(categories: readonly string[], from: number, to: nu
     return plausible && y.every((v, i) => i === 0 || v > y[i - 1]) ? y[to] - y[from] : null;
   }
   if (!byDate) return null;
-  const days = forwardDays(categories);
+  const days = forwardDays(categories, locale);
   return days ? calendarYears(days[from] as number, days[to] as number) : null;
 }
 

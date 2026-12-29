@@ -157,6 +157,20 @@ describe("group headers are not drawn over the bars they name", () => {
   });
 });
 
+describe("a group's name on two lines", () => {
+  const header = (name: string) => {
+    const { nodes } = buildChart({ ...cfg, data: { ...cfg.data, categories: ["All", `Answered | Lost | ${name}`] } });
+    const box = (n: string) => nodes.find((x): x is RectNode => x.kind === "rect" && x.name === n)!;
+    return { band: box("group-1"), stage: box("stage-1") };
+  };
+  it("has a band as high as both, over the bars", () => {
+    const [one, two] = [header("Contacts"), header("Contacts\nsecond line")];
+    expect(one.band.h).toBeCloseTo(15);
+    expect(two.band.h).toBeCloseTo(15 + 10 * 1.2);
+    expect(two.stage.y).toBeGreaterThanOrEqual(two.band.y + two.band.h);
+  });
+});
+
 describe("a stage's number", () => {
   it.each([
     [960, 540],

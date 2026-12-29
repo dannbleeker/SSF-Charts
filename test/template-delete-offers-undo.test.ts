@@ -37,6 +37,15 @@ async function boot() {
 }
 
 describe("Undo after Delete template", () => {
+  it("a second press, as of a double click, leaves the offer and its note", async () => {
+    await boot();
+    const said = note();
+    expect(said).toContain("Undo delete");
+    $("template-delete").click();
+    expect(note()).toBe(said);
+    expect(offered()).toBe(true);
+  });
+
   it("deletes at once, and offers a button and a note that says so", async () => {
     await boot();
     expect(saved()).toEqual(["Margin"]);

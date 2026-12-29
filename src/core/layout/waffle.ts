@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { ellipsizeName, textWidth, type SceneNode } from "../scene";
+import { ellipsizeName, nameBeside, textWidth, type SceneNode } from "../scene";
 import { formatPercent, shareDecimals } from "../format";
 import { inkOnCanvas, noDataFill } from "../color";
 import { MIN_LABEL_FS, firstSeriesValues, footnoteH, titleHeight, titleNode } from "./frame";
@@ -18,7 +18,7 @@ function legendWidth(cfg: ChartConfig, entries: { name: string; pct: string }[],
   const widest =
     entries.length === 1
       ? Math.max(textWidth(entries[0].pct, fs * BIG_PCT, true), textWidth(entries[0].name, fs))
-      : maxOf(entries.map((e) => textWidth(`${e.name} ${e.pct}`.trimEnd(), fs)));
+      : maxOf(entries.map((e) => textWidth(nameBeside(e.name, e.pct).trimEnd(), fs)));
   return Math.min(cfg.width * LEGEND_SHARE, widest + fs * 2.2);
 }
 

@@ -2,6 +2,7 @@ import { DEFAULT_DECOR, PALETTES } from "../core/style";
 import type { Decorations } from "../core/types";
 import { loadThemePalette } from "../render/powerpoint";
 import { localeTag } from "../core/format";
+import { SCALE_KINDS } from "../core/chart";
 import { CHART_KINDS } from "../core/samples";
 import { optionsHost } from "./dom";
 import { syncHostOnlyButtons } from "./host-buttons";
@@ -218,7 +219,7 @@ export const CONTROL_KINDS: Record<PaneControl, readonly string[]> = {
   differenceSeries: ["stacked", "clustered", "area", "combo"],
   valueLines: ["stacked", "clustered", "waterfall", "line", "area", "combo", "boxplot", "violin", "candlestick"],
   segmentOrder: ["stacked", "clustered", "stacked100", "combo", "mekko", "area"],
-  scale: ["stacked", "clustered", "waterfall", "line", "area", "combo", "boxplot", "radar", "violin", "candlestick"],
+  scale: SCALE_KINDS,
   axisBreak: ["stacked", "clustered", "waterfall", "combo"],
   axisTitle: UPRIGHT_KINDS,
   logScale: ["clustered", "line", "combo"],
@@ -502,10 +503,16 @@ function addScaleAndLayout(G: Groups): void {
   addSegmentOrder(G);
 
   // Manual axis scale (think-cell's axis-handle dragging).
-  if (offersControl(state.kind, "scale")) {
+  const { bars, stacked, perSpoke } = (state.kind === "radar" && state.extras.radar) || {};
+  // Each spoke has a scale of its own there, so nothing would read these.
+  if (offersControl(state.kind, "scale") && (bars || stacked || !perSpoke)) {
     const [sc, scMin, scMax] = numberPair(["Axis scale min ", " max "], "auto", ["scaleMin", "scaleMax"]);
     scMin.setAttribute("aria-label", "Axis scale minimum");
     scMax.setAttribute("aria-label", "Axis scale maximum");
+    if (bars) {
+      scMin.disabled = true;
+      scMin.title = t("Radial bars start at zero.");
+    }
     G.axes.body.appendChild(sc);
   }
 

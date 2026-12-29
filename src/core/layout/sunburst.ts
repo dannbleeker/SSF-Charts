@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors } from "../types";
-import { contrastInk, ellipsizeName, polar, textWidth, type SceneNode, type TextNode } from "../scene";
+import { contrastInk, ellipsizeName, nameBeside, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
 import { lerpColor } from "../color";
@@ -451,7 +451,7 @@ export function layoutSunburst(cfg: ChartConfig, style: ChartStyle, decor: Decor
   );
   const grouped = items.some((r) => r.label.includes("|"));
   // A single ring writes the value after the name (`singleRingWedges`).
-  const outer = items.map((r) => (grouped ? labelOf(r.label) : `${r.label} ${formatNumber(r.value, fmt)}`));
+  const outer = items.map((r) => (grouped ? labelOf(r.label) : nameBeside(r.label, formatNumber(r.value, fmt))));
   const ring = ringGeometry(cfg, style, decor, outer, grouped);
 
   const nodes: SceneNode[] = [];

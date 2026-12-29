@@ -1,5 +1,5 @@
 import { buildPaneScene } from "./guarded-build";
-import { carriedRowRoles, pinnedOnTable } from "../core/chart";
+import { carriedRowRoles, scaleUnused, pinnedOnTable } from "../core/chart";
 import { BAND_ROW } from "../core/layout/line-draw";
 import { clipDeckText } from "../core/deck-text";
 import { calendarRepeated } from "../core/layout/heatmap";
@@ -128,7 +128,8 @@ function syncCarriedRowHint(): void {
 }
 
 /**
- * Say when a tile map leaves categories out: one that names no tile (a typo, a country by its name) is not drawn. Quiet under the
+ * Say when a tile map leaves categories out: one that names no tile (a typo, a country by its name) is not drawn. The same for a set
+ * end of the axis the chart is drawn without. Quiet under the
  * preview like `syncCarriedRowHint`. Names come from the sheet, so they are cut short and few. No `cfg` (a preview that could not be
  * drawn, or is paused) clears the line, which would otherwise stay under a preview it does not describe.
  */
@@ -154,7 +155,9 @@ function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
   const repeated = twice.length
     ? t("Listed more than once: {which}. The last value of each is drawn.", { which: namesList(twice, 3) })
     : "";
-  const text = [unmatched, repeated].filter(Boolean).join(" ");
+  const unused =
+    cfg && scaleUnused(cfg) ? t("The axis scale you set is not used: this chart's values cannot be drawn on it.") : "";
+  const text = [unmatched, repeated, unused].filter(Boolean).join(" ");
   if (el.textContent !== text) el.textContent = text;
   el.hidden = !text;
 }

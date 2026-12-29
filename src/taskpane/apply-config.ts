@@ -119,6 +119,8 @@ function holdChart(): HeldChart | null {
 }
 
 onRestoreChart((chart) => {
+  // The same chart read again from its slide: going back to what was typed before that is an edit of it. Another chart coming back is not.
+  const edited = !chart.target || (sameChart(state.editTarget, chart.target) && holdChart()?.json !== chart.json);
   applyConfig(JSON.parse(chart.json) as ChartConfig, chart.target, false, "restoring");
   if (chart.look) {
     const { style, paletteName } = JSON.parse(chart.look) as Pick<typeof state, "style" | "paletteName">;
@@ -135,9 +137,9 @@ onRestoreChart((chart) => {
   if (chart.underDatamarks !== undefined) state.axisUnderDatamarks = chart.underDatamarks;
   state.tablePin = chart.tablePin;
   restoreHeldNudges(chart.nudges);
-  // Drawn with all of that in place. As in `applyConfig`, a chart that comes back with its target is no edit of it: Auto-update pushes nothing.
-  if (chart.target) drawPreview();
-  else renderPreview();
+  // Drawn with all of that in place. As in `applyConfig`, Auto-update pushes nothing where nothing was edited.
+  if (edited) renderPreview();
+  else drawPreview();
 }, holdChart);
 
 /** Miniature preview of a chart kind for the gallery (think-cell's Elements menu). */

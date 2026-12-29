@@ -89,7 +89,8 @@ export function wireBreakCopy(el: HTMLInputElement, asCell = false): void {
     if (quote) text = quoteCell(text);
     e.clipboardData.setData("text/plain", text);
     e.preventDefault();
-    if (cut) {
+    // What may not be typed over may not be cut either; the text is on the clipboard.
+    if (cut && !el.readOnly) {
       el.setRangeText("", el.selectionStart ?? 0, el.selectionEnd ?? 0, "end");
       el.dispatchEvent(new Event("input", { bubbles: true }));
     }

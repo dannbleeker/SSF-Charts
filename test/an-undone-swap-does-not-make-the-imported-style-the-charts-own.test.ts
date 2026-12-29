@@ -44,6 +44,31 @@ it("a chart that comes back by undo or redo still follows the style in force", a
   expect(pane.mergedStyle()).toMatchObject({ palette: ["#0000ff", "#000000"], fontSize: 9 });
 });
 
+it("an edit that comes back over the same chart, read again from its slide, is on its way to it", async () => {
+  installHost([makeSlide("s1")]);
+  await bootPane();
+  const pane = await import("../src/taskpane/pane-state");
+  const { applyConfig } = await import("../src/taskpane/apply-config");
+  const { autoUpdateOnItsWay } = await import("../src/taskpane/preview");
+  const { sampleConfig } = await import("../src/core/samples");
+  ($("auto-update") as HTMLInputElement).checked = true;
+  const target = () => ({ slideId: "s1", shapeId: "chart", left: 0, top: 0 });
+  const onSlide = { ...sampleConfig("stacked"), title: "On the slide" };
+  applyConfig(onSlide, target());
+  pane.state.title = "Typed";
+  applyConfig(onSlide, target());
+  expect(autoUpdateOnItsWay(), "set-up").toBe(false);
+  key("z");
+  expect(pane.state.title).toBe("Typed");
+  await sleep(150);
+  expect(autoUpdateOnItsWay()).toBe(true);
+  // Read again with nothing typed there is no step to undo, and nothing to send.
+  key("y");
+  applyConfig(onSlide, target());
+  await sleep(150);
+  expect(autoUpdateOnItsWay()).toBe(false);
+});
+
 /** With Auto-update on, Ctrl+Z back to a chart of the deck redrew it on its slide, in the imported style, though nobody had edited it. */
 it("a chart of the deck that comes back by undo or redo is not written to its slide", async () => {
   installHost([makeSlide("s1"), makeSlide("s2")]);

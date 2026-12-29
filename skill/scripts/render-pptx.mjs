@@ -94,7 +94,9 @@ const {
   noMarksReason,
   rowsMissing,
   valuesPastCategories,
+  dataFault,
   partsCut,
+  scaleUnused,
   tilemapGrid,
   tilemapUnmatched,
   CHART_KINDS,
@@ -125,7 +127,9 @@ for (const [name, fn] of Object.entries({
   noMarksReason,
   rowsMissing,
   valuesPastCategories,
+  dataFault,
   partsCut,
+  scaleUnused,
   tilemapGrid,
   tilemapUnmatched,
   tooDeep,
@@ -443,18 +447,13 @@ const GANTT_NEEDS = /^(?:start|end|milestone)$/i;
 
 /**
  * What the engine can read of a chart's value cells, counted as it reads them: a cell is blank when it is `null` (on
- * purpose, and not counted) or when it is no number ("35%", "1,234", "€5", an object). A series that is no object, and
- * `values` that is no list, are a blank cell per category. Returns null for a config with no `data` object, which the
- * engine refuses in its own words.
+ * purpose, and not counted) or when it is no number ("35%", "1,234", "€5", an object).
  */
 function valueCells(cfg) {
   const data = cfg?.data;
-  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
-  const categories = Array.isArray(data.categories) ? data.categories.slice(0, 4096) : [];
+  const categories = data.categories.slice(0, 4096);
   const locale = typeof cfg.numberFormat?.locale === "string" ? cfg.numberFormat.locale : undefined;
-  // One series written without its list, or text, is one that cannot be read, and not a chart with none.
-  const loose = data.series != null && !Array.isArray(data.series);
-  const series = loose ? [data.series] : (data.series ?? []).slice(0, 256);
+  const series = data.series.slice(0, 256);
   const seen = {
     read: 0,
     blank: 0,
@@ -475,25 +474,10 @@ function valueCells(cfg) {
   };
   series.forEach((s, si) => {
     const where = `series ${si + 1}`;
-    if (s == null) return;
-    if (loose || typeof s !== "object" || Array.isArray(s)) {
-      const missing = Math.max(1, categories.length);
-      seen.blank += missing;
-      const must = loose ? '"series" must be a list, [{...}]' : "a series must be an object with name and values";
-      seen.first ??= `${quote(s)} (${must}), ${where}`;
-      return;
-    }
     const name = typeof s.name === "string" ? s.name.trim() : "";
     seen.names.push(name);
     const named = (c) => (typeof c === "object" && c !== null ? quote(c) : quote(String(c ?? "")));
     const place = (c) => `${where} (${quote(name)}), category ${c + 1} (${named(categories[c])})`;
-    if (s.values == null) return;
-    if (!Array.isArray(s.values)) {
-      const missing = Math.max(1, categories.length);
-      seen.blank += missing;
-      seen.first ??= `${quote(s.values)} (values must be a list), ${where} (${quote(name)})`;
-      return;
-    }
     const needed = cfg.kind === "gantt" && GANTT_NEEDS.test(name);
     const read = cellReader(cfg.kind, name, locale);
     for (let c = 0; c < categories.length; c++) {
@@ -510,21 +494,35 @@ function valueCells(cfg) {
   return seen;
 }
 
+/** What is wrong with a chart's lists, for a chart the pane could not open either. */
+function faultText(data, fault) {
+  const is = (v) => (v == null ? "is missing" : `is ${quoted(v, 40)}, not a list`);
+  if (fault.part === "categories")
+    return `"categories" ${is(data.categories)} — write it as a list of strings such as ["Q1", "Q2"]`;
+  if (fault.part === "series")
+    return `"series" ${is(data.series)} — "series" must be a list, [{"name": "Sales", "values": [1, 2]}]`;
+  const s = data.series[fault.at];
+  const where = `series ${fault.at + 1}`;
+  if (!s || typeof s !== "object" || Array.isArray(s))
+    return `${quoted(s, 40)} (a series must be an object with name and values), ${where}`;
+  const name = typeof s.name === "string" ? s.name.trim() : "";
+  return `${s.values === undefined ? 'no "values"' : quoted(s.values, 40)} (values must be a list), ${where} (${quoted(name, 40)})`;
+}
+
 /**
  * What to say about a chart's value cells: `note` when some were read as blank, `fatal` when the chart was given values and
  * none could be read (or, for a gantt, none of the rows it draws from), so it would be a framed empty chart.
  */
 function valueProblem(cfg) {
+  const data = cfg?.data;
+  // With no `data` object the engine refuses in its own words.
+  if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+  const fault = dataFault(data);
+  if (fault) return { fatal: faultText(data, fault) };
   const seen = valueCells(cfg);
-  if (!seen) return {};
-  const named = cfg.data.categories;
-  if (named != null && !Array.isArray(named))
-    return {
-      fatal: `"categories" is ${quoted(named, 40)}, not a list — write it as a list of strings such as ["Q1", "Q2"]`,
-    };
   const HOW = `${seen.dates ? 'dates go in as ISO dates ("2026-01-15"; "1/5/2026" can be read two ways), ' : ""}numbers go in as numbers (35, not "35%"; 1234, not "1,234"), and null is the deliberate blank`;
   const cells = (n) => `${n} value cell${n === 1 ? "" : "s"}`;
-  if (cfg.kind === "gantt" && seen.series > 0 && Array.isArray(cfg.data.series)) {
+  if (cfg.kind === "gantt" && seen.series > 0) {
     const { need } = seen;
     if (noMarksReason(cfg) === "needs-task-rows")
       return {
@@ -594,6 +592,8 @@ const NO_MARKS = {
   "needs-xy-rows": "a scatter or bubble chart needs rows named X and Y",
   "needs-price-rows": "a candlestick chart needs rows named Open, High, Low and Close",
   "needs-task-rows": "a gantt needs series named Start and End, or Milestone",
+  "needs-tile-codes":
+    'too few of the categories are codes of one map; check them, or set "map" to "us", "eu", "europe" or "world"',
 };
 /** A row that this kind of chart reads by its name and that is not there: a note, or null. */
 function rowProblem(cfg) {
@@ -614,6 +614,12 @@ function lengthProblem(cfg) {
 function cutProblem(cfg) {
   const cut = partsCut(cfg).map((p) => `the first ${p.drawn} of ${p.given} entries of "${p.part}"`);
   return cut.length ? `only ${cut.join(", ")} are drawn — a chart holds no more` : null;
+}
+/** A set end of the value axis that the chart is drawn without: a note, or null. */
+function scaleProblem(cfg) {
+  return scaleUnused(cfg)
+    ? `"scale" is not used: the chart's values cannot be drawn on ${quoted(cfg.scale, 60)} — set ends that leave room for them, or leave it out`
+    : null;
 }
 /** A tile map's categories that name no tile are left out without a mark: a note naming the first few and how many, or null. */
 function tilemapProblem(cfg) {
@@ -704,7 +710,9 @@ function fitToSlide(cfg, index) {
   const [slideW, slideH] = [Math.round(SLIDE.w / IN), Math.round(SLIDE.h / IN)];
   const by = Math.min(1, slideW / w, slideH / h);
   if (by === 1) return cfg;
-  const at = { ...(w ? { width: Math.round(w * by) } : {}), ...(h ? { height: Math.round(h * by) } : {}) };
+  // At least 1: the engine takes a side of 0 for one that is not set.
+  const side = (v) => Math.max(1, Math.round(v * by));
+  const at = { ...(w ? { width: side(w) } : {}), ...(h ? { height: side(h) } : {}) };
   const unset = isAgenda(cfg) ? { width: slideW, height: slideH } : DEFAULT_SIZE;
   console.error(
     `chart ${index + 1}: note: larger than the slide, which is ${slideW} x ${slideH} pt, so it is drawn at ${at.width ?? unset.width} x ${at.height ?? unset.height}`,
@@ -725,13 +733,11 @@ function sceneFor(cfg, index) {
   if (problem) throw new Error(problem);
   const values = valueProblem(cfg);
   if (values.fatal) throw new Error(values.fatal);
-  for (const said of [values.note, rowProblem(cfg), lengthProblem(cfg), cutProblem(cfg), textProblem(cfg), tilemapProblem(cfg)])
+  for (const said of [values.note, rowProblem(cfg), lengthProblem(cfg), cutProblem(cfg), scaleProblem(cfg), textProblem(cfg), tilemapProblem(cfg)])
     if (said) console.error(`chart ${index + 1}: note: ${said}`);
   const scene = boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
   // A chart with no values (an all-zero pie, a funnel with no stages) draws no mark, only its title and frame: say so, as the pane
   // does ("Nothing was drawn"), rather than write a slide of chrome with no tag that reports success.
-  if (scene.nodes.some((n) => n.name === "tilemap-error"))
-    throw new Error('nothing was drawn — too few of the categories are codes of one map; check them, or set "map" to "us", "eu", "europe" or "world"');
   if (drawsNothing(scene, cfg)) throw new Error(`nothing was drawn — ${NO_MARKS[noMarksReason(cfg)] ?? "the chart has no values to draw"}`);
   return scene;
 }

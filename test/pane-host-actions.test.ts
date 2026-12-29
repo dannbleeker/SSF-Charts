@@ -2872,6 +2872,17 @@ describe("demo-insert one-shot deck insert", () => {
     expect(host.demoRuns).toBeGreaterThanOrEqual(1);
   });
 
+  it("draws nothing on a crowded deck that will not take a file, when asked for both", async () => {
+    host.canInsertFile = false;
+    host.slideCount = 12;
+    ($("demo-path") as HTMLSelectElement).value = "both";
+    $("demo-insert").click();
+    await settle();
+    host.slideCount = 1;
+    expect(host.demoRuns).toBe(0);
+    expect($("host-note").textContent).toContain("Nothing was drawn");
+  });
+
   it("takes both paths on one click, and logs them as two runs", async () => {
     // Every renderer change touches both paths, and they fail in completely
     // different ways — so testing them meant two runs an hour apart with a
@@ -3085,6 +3096,14 @@ describe("demo-insert one-shot deck insert", () => {
     // blank slides as our litter.
     expect(said, "counted the wrong slides as empty").toMatch(/1 of which read back empty/);
     expect(said, "named no way to clear them").toContain("Clean up the last round");
+
+    // Where the button cannot tell the slides are the round's, it stays off, and the note does not send anyone to it.
+    host.slotTagsUnreadable = true;
+    $("demo-round").click();
+    await settle();
+    host.slotTagsUnreadable = false;
+    expect(($("demo-tidy") as HTMLButtonElement).disabled).toBe(true);
+    expect($("host-note").textContent).not.toContain("Clean up the last round");
   });
 
   it("photographs only the slides the round added, never the whole deck", async () => {
@@ -4208,7 +4227,7 @@ describe("the pane's live regions can actually announce", () => {
     // Both preconditions, or the test proves nothing: an already-open strip
     // makes any ordering pass, and a note already on screen means the first
     // announcement of the session has been and gone before the watch started.
-    expect(strip.hasAttribute("hidden"), "the strip was already open").toBe(true);
+    expect(strip.hasAttribute("hidden"), `the strip was already open: ${$("host-note").textContent}`).toBe(true);
     expect($("host-note").textContent, "a message was posted before the watch started").toBe("");
 
     const watch = watchOrder(strip, $("host-note"));
