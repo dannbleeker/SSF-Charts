@@ -247,6 +247,49 @@ describe("a sync of an in-place update the host never answers", () => {
   });
 });
 
+/**
+ * A recolour changes no size, so nothing on the slide said that a stopped one was there: loading the chart (its settings are still the
+ * old ones) and pressing Update compared old with old, wrote nothing and said all was well over a chart in two colours.
+ */
+describe("a recolour that stopped part-way is made whole by the next update, whatever that one changes", () => {
+  const from = oldConfig();
+  const recoloured = (): ChartConfig => {
+    const next = clone(from);
+    next.data.series.forEach((s, i) => (s.color = ["#112233", "#445566", "#778899", "#AABBCC"][i % 4]));
+    return next;
+  };
+  const retitled = { ...clone(from), title: "Another title" };
+
+  for (const [what, then] of [
+    ["the settings on the slide, unchanged", from],
+    ["another title", retitled],
+    ["the recolour again", recoloured()],
+  ] as const) {
+    it(what, async () => {
+      const { slide, target } = await draw(from);
+      faults.writeFates = [{ nth: 2, fate: "lands" }];
+      const stopper = setTimeout(requestStop, 20);
+      const { thrown } = await update(target, recoloured());
+      clearTimeout(stopper);
+      resetStop();
+      expect(mayNotMatchOf(thrown)?.state).toBe("mixed");
+      expect(problems(slide, buildChart(from)), "the write has to have stopped part-way").not.toEqual([]);
+      reloadHost(slide);
+      const loaded = (await listChartsInDeck()).charts[0].target;
+      const group = liveGroups(slide)[0];
+      const { error } = await update(loaded, then);
+      expect(error).toBeUndefined();
+      expect(problems(slide, buildChart(then))).toEqual([]);
+      expect(group.deleted, "written in place, not redrawn").toBeFalsy();
+      // The chart is whole and says so: the next edit writes what it changes and no more.
+      setTracing(true);
+      await update((await listChartsInDeck()).charts[0].target, { ...clone(then), title: "Yet another" });
+      const wrote = traceLog().entries.find((e) => e.message === "updated only the shapes that changed");
+      expect((wrote?.data as { changed: number }).changed).toBeLessThan(3);
+    });
+  }
+});
+
 describe("the fallback redraw fails too", () => {
   const from = oldConfig();
   const to = scaled(from, 0.8);
@@ -348,6 +391,35 @@ describe("the next update heals a chart a stopped one left half written", () => 
     expect(error).toBeUndefined();
     expect(inPlace()).toBe(true);
     expect(sceneIs(slide, from, to)).toBe("b");
+  });
+});
+
+describe("a chart left part-way by an edit that shortens every bar alike", () => {
+  const from = { ...oldConfig(), scale: { max: 150 } };
+  const to = { ...from, scale: { max: 200 } };
+  const more = clone(to);
+  more.data.categories.push("Q5");
+  for (const s of more.data.series) s.values.push(12);
+
+  // The bars are three quarters of the stored scene's, as they are in a chart the person made smaller.
+  it.each([
+    ["the same edit", to],
+    ["the old one back", from],
+    ["a category more", more],
+  ])("%s: drawn at its own size, not at the bars'", async (_name, next) => {
+    for (const nth of [4, 5, 6]) {
+      const { slide, target } = await draw(from);
+      const ids = new Set(slide.created.map((x) => x.id as string));
+      faults.writeFates = [{ nth, fate: "lands", deadAfter: true }];
+      await update(target, to);
+      dropWhatNeverLanded(slide, ids);
+      reloadHost(slide);
+      const again = (await listChartsInDeck()).charts[0];
+      const { error } = await update(again.target, next);
+      expect(error).toBeUndefined();
+      expect(problems(slide, buildChart(next)), `stopped at write ${nth}`).toEqual([]);
+      expect(JSON.parse((await listChartsInDeck()).charts[0].configJson).height).toBe(from.height);
+    }
   });
 });
 

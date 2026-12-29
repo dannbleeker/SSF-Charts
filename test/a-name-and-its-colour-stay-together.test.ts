@@ -92,6 +92,61 @@ describe("a clustered column's name and its colour", () => {
 });
 
 describe("a combo line's numbers on a broken axis", () => {
+  it("stay with their points, on the points' side of the cut", () => {
+    for (const other of [[], [44, 120, 97]]) {
+      const { nodes } = buildChart({
+        kind: "combo",
+        width: 480,
+        height: 300,
+        data: {
+          categories: ["Q1", "Q2", "Q3"],
+          series: [
+            { name: "A", values: [136, 106, 116] },
+            { name: "B", values: [187, 81, 215] },
+            { name: "L", values: [96, 74, 33], type: "line" },
+            ...(other.length ? [{ name: "M", values: other, type: "line" as const }] : []),
+          ],
+        },
+        decorations: { segmentLabels: true },
+        axisBreak: { from: 40, to: 80 },
+      });
+      const middle = (n: SceneNode) => (n as TextNode).y + (n as TextNode).h / 2;
+      const marks = nodes.filter((n) => /^combo-marker-/.test(n.name ?? ""));
+      for (const t of nodes.filter((n) => /^combo-label-/.test(n.name ?? "")) as TextNode[]) {
+        const column = marks.filter((m) => m.name!.split("-")[3] === t.name!.split("-")[3]);
+        const own = column.find((m) => m.name === t.name!.replace("label", "marker"))!;
+        const { y, h } = tightBox(t);
+        const away = (m: SceneNode) => Math.max(y - middle(m), middle(m) - y - h, 0);
+        expect(away(own), `${t.text} from its point`).toBeLessThan(t.fontSize * 2);
+        for (const m of column) expect(away(m), `${t.text} by ${m.name}`).toBeGreaterThanOrEqual(away(own));
+      }
+    }
+  });
+
+  it("are drawn, across the cut from their point too, where that is the only free place", () => {
+    const line = (width: number, A: number[], L: number[], from: number, to: number, totals: boolean) =>
+      buildChart({
+        kind: "combo",
+        width,
+        height: 300,
+        data: {
+          categories: A.map((_, i) => `C${i}`),
+          series: [
+            { name: "A", values: A },
+            { name: "L", type: "line", values: L },
+          ],
+        },
+        decorations: { totals },
+        axisBreak: { from, to },
+      }).nodes;
+    const numbers = (nodes: SceneNode[]) => nodes.filter((n) => /^combo-label-/.test(n.name ?? "")) as TextNode[];
+    expect(numbers(line(320, [52, 228], [50, 105], 58, 153, true)).map((n) => n.text)).toEqual(["50", "105"]);
+    const nodes = line(480, [110, 63, 209, 38, 65, 194], [177, 163, 166, 241, 33, 249], 39, 111, false);
+    const cut = nodes.find((n) => n.name === "axis-break") as RectNode;
+    const { y, h } = tightBox(numbers(nodes).find((n) => n.text === "33")!);
+    for (const at of [cut.y, cut.y + cut.h]) expect(y + h * 0.25 < at && y + h * 0.75 > at).toBe(false);
+  });
+
   it("stand clear of the lines of the cut", () => {
     const { nodes } = buildChart({
       kind: "combo",

@@ -167,10 +167,10 @@ export const EN = {
     "That chart is no longer on the slide, but loose chart shapes are. If you ungrouped it, its settings went with the group, and grouping the shapes again does not bring them back: delete its shapes before you insert it again.",
   "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.":
     "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.",
-  "PowerPoint would not look up one of the chart's shapes, so the update did not finish. Try again.":
-    "PowerPoint would not look up one of the chart's shapes, so the update did not finish. Try again.",
-  "PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again.":
-    "PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again.",
+  "PowerPoint would not look up one of the chart's shapes, so the update did not finish.":
+    "PowerPoint would not look up one of the chart's shapes, so the update did not finish.",
+  "PowerPoint would not confirm that chart is still on the slide, so it was left as it is.":
+    "PowerPoint would not confirm that chart is still on the slide, so it was left as it is.",
   "Chart loaded — edits will update it in place.": "Chart loaded — edits will update it in place.",
   "Chart loaded from a shared link.": "Chart loaded from a shared link.",
   "Chart config loaded.": "Chart config loaded.",
@@ -245,6 +245,8 @@ export const EN = {
   "Stopped — nothing was changed: the chart on the slide is as it was.":
     "Stopped — nothing was changed: the chart on the slide is as it was.",
   "Press {control} again (or Undo).": "Press {control} again (or Undo).",
+  "Select it on the slide and press Edit it, then Update chart.":
+    "Select it on the slide and press Edit it, then Update chart.",
   "Select it on the slide and press Edit it, then Update chart (or Undo).":
     "Select it on the slide and press Edit it, then Update chart (or Undo).",
   "A chart you had selected could not be found again when its turn came, so nothing was changed. Select what you want and press the button again.":

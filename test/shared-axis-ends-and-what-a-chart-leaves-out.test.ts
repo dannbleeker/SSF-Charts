@@ -47,6 +47,7 @@ describe("the ends of a scale several charts share", () => {
         { multiples: true, decorations: { valueAxis: true } },
       ),
     );
+    expect(nodes.filter((n) => /^p\d+-title$/.test(n.name ?? ""))).toHaveLength(2);
     const texts = nodes.flatMap((n) => (n.kind === "text" ? [n.text] : []));
     expect(texts).toContain("150");
     expect(texts.some((t) => /^[-−]50$/.test(t))).toBe(true);

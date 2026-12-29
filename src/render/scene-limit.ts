@@ -18,8 +18,10 @@
  * scene that comes back.
  */
 import { buildChart } from "../core/chart";
+import { sceneFingerprint } from "../core/scene-diff";
 import { say } from "./said";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
+import { plainParts } from "../core/config-parts";
 import { estimateNodeCount } from "../core/node-estimate";
 import { NodeBudgetExceeded, withNodeBudget } from "../core/node-budget";
 import type { ChartConfig, ChartKind } from "../core/types";
@@ -94,7 +96,7 @@ export const PREBUILD_SLACK: Record<ChartKind, number> = {
  * `PREBUILD_SLACK`. A module-level default, so there is no start-up step to forget.
  */
 export const PREBUILD_ESTIMATE: NodeEstimator = (config) =>
-  estimateNodeCount(config) /
+  estimateNodeCount(plainParts(config)) /
   (Object.prototype.hasOwnProperty.call(PREBUILD_SLACK, config?.kind) ? PREBUILD_SLACK[config.kind] : 1);
 
 /** An estimator that answers 0 and so refuses nothing; for tests. */
@@ -125,6 +127,18 @@ export function assertBuildable(config: ChartConfig, estimate: NodeEstimator): v
  */
 export function isBuildable(config: ChartConfig, estimate: NodeEstimator = estimator): boolean {
   return estimate(config) <= MAX_PART_IDS;
+}
+
+/**
+ * The fingerprint of what a stored config draws (`CHART_SCENE_TAG`), or undefined when it does not say. Whoever writes a config on a chart
+ * after the fact writes this with it: a chart that has it says itself where its frame is (`withTrueAnchor`).
+ */
+export function fingerprintOfConfig(tagData: string): string | undefined {
+  try {
+    return sceneFingerprint(buildStoredScene(JSON.parse(tagData) as ChartConfig));
+  } catch {
+    return undefined;
+  }
 }
 
 /**

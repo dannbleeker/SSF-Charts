@@ -84,7 +84,14 @@ const OUTER_LABEL_SHARE = 0.3;
  * The ring's centre and radii for this frame. Reserves what the OUTER labels actually occupy: they sit at radius
  * r + fs*0.7 in a box fs*1.4 tall and as wide as their text.
  */
-function ringGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, items: Item[], grouped: boolean): Ring {
+function ringGeometry(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  /** The texts beside the ring, as they are written there. */
+  outer: string[],
+  grouped: boolean,
+): Ring {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   const footH = footnoteH(cfg, style, decor);
@@ -92,7 +99,7 @@ function ringGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, i
   const box = fitPlot(cfg, { x: 0, y: titleH, w: cfg.width, h: cfg.height - titleH - footH });
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;
-  const outerLabels = decor.segmentLabels ? items.map((r0) => labelOf(r0.label)) : [];
+  const outerLabels = decor.segmentLabels ? outer : [];
   // Bounded, so one long name does not squeeze the ring to a dot: `placeLabel` cuts it to the room it has.
   const labelW = Math.min(
     Math.max(cfg.width * OUTER_LABEL_SHARE, fs * 6),
@@ -184,7 +191,7 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
     }
   }
   const lfScale = lf / (fs * LABEL_SCALE);
-  const shown = numbers ? ellipsizeName(text, numbers, lf, false, room) : clipToWidth(text, lf, room);
+  const shown = numbers ? ellipsizeName(text, numbers, lf, false, room, "value") : clipToWidth(text, lf, room);
   if (!outside && !shown) return null;
   const w = textWidth(shown, lf) + 4;
   const node: TextNode = {
@@ -350,6 +357,17 @@ const INK_RATIO = 1.01;
 const SNUG = 0.95;
 
 /**
+ * The one of two neighbours that goes: past the floor shrinking cannot separate them, so ONE goes, the smaller font (the narrower
+ * wedge, the smaller share). Dropping both loses a label the survivor's room could have carried.
+ */
+function smallerOfTwoTooClose(prev: OutsideLabel, cur: OutsideLabel): OutsideLabel | undefined {
+  const gap = cur.cy - prev.cy;
+  if (((prev.node.fontSize + cur.node.fontSize) / 2) * INK_RATIO <= gap || (gap / INK_RATIO) * SNUG >= MIN_LABEL_FS)
+    return undefined;
+  return prev.node.fontSize <= cur.node.fontSize ? prev : cur;
+}
+
+/**
  * Fit every outside label to the vertical gap it actually has, shrinking the nodes in place; returns the ones that had
  * to go. Each is already bounded by its own wedge's arc, which is blind to the neighbour (a wide wedge beside a narrow
  * one earns a tall label and still sits close to it). The gap between two neighbours carries HALF of each label's ink,
@@ -360,26 +378,29 @@ function fitOutsideLabels(outside: OutsideLabel[], fs: number): Set<TextNode> {
   const dropped = new Set<TextNode>();
   for (const side of [true, false]) {
     const mine = outside.filter((l) => l.rightHalf === side).sort((a, b) => a.cy - b.cy);
-    for (let i = 1; i < mine.length; i++) {
-      const prev = mine[i - 1];
-      const cur = mine[i];
+    const kept: OutsideLabel[] = [];
+    for (const cur of mine) {
+      // A label that goes leaves the one before it as the neighbour.
+      while (kept.length && smallerOfTwoTooClose(kept[kept.length - 1], cur) === kept[kept.length - 1])
+        dropped.add(kept.pop()!.node);
+      const prev = kept[kept.length - 1];
+      if (prev && smallerOfTwoTooClose(prev, cur)) {
+        dropped.add(cur.node);
+        continue;
+      }
+      kept.push(cur);
+      if (!prev) continue;
       const gap = cur.cy - prev.cy;
       const need = (prev.node.fontSize + cur.node.fontSize) / 2;
       if (need * INK_RATIO <= gap) continue;
       const fit = (gap / INK_RATIO) * SNUG;
-      // Past the floor shrinking cannot separate them, so ONE goes, the smaller font (the narrower wedge, the smaller
-      // share): dropping both loses a label the survivor's room could have carried.
-      if (fit < MIN_LABEL_FS) {
-        dropped.add((prev.node.fontSize <= cur.node.fontSize ? prev : cur).node);
-        continue;
-      }
       for (const l of [prev, cur]) {
         if (l.node.fontSize <= fit) continue;
         // Re-clip at the new size: a smaller font fits more characters into the same room.
         const scale = fit / (fs * LABEL_SCALE);
         l.node.fontSize = fit;
         l.node.text = l.numbers
-          ? ellipsizeName(l.text, l.numbers, fit, false, l.room)
+          ? ellipsizeName(l.text, l.numbers, fit, false, l.room, "value")
           : clipToWidth(l.text, fit, l.room);
         l.node.w = textWidth(l.node.text, fit) + 4;
         // Re-anchored from the ring point, not nudged from the old box: a
@@ -429,7 +450,9 @@ export function layoutSunburst(cfg: ChartConfig, style: ChartStyle, decor: Decor
     cfg.numberFormat,
   );
   const grouped = items.some((r) => r.label.includes("|"));
-  const ring = ringGeometry(cfg, style, decor, items, grouped);
+  // A single ring writes the value after the name (`singleRingWedges`).
+  const outer = items.map((r) => (grouped ? labelOf(r.label) : `${r.label} ${formatNumber(r.value, fmt)}`));
+  const ring = ringGeometry(cfg, style, decor, outer, grouped);
 
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);

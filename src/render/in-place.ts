@@ -27,11 +27,13 @@ import {
   type SeenOnTheSlide,
   type WriteStarted,
 } from "./shape-evidence";
+import { spotOf, withSpotFirst } from "./begun-frame";
 import { boundedSync } from "./host-deadline";
 import { syncsOf } from "./host-run";
 import { groupMembersInOrder } from "./group-members";
 import { cornerAfterEdit, frameOrigin } from "./frame-origin";
 import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG, configTagValue, isGroupShape } from "./chart-tags";
+import { begunTag, fingerprintIn, isBegun } from "./scene-tags";
 import { nodeNameOf } from "./part-evidence";
 import { shapeIsPicture } from "./parts-list-kept";
 import { applyAltText, applyNodeInPlace } from "./shape-draw";
@@ -185,15 +187,24 @@ async function writeInPlace(
   const tagData = it.opts?.tagData ?? "";
   let landed: EditTarget = it.target;
   const tagsRideLast = !cornerMayMove && plan.changed.length > 0;
+  const drawn = sceneFingerprint(it.scene);
   const queueTags = () => {
     old.tags.add(CHART_TAG, tagData);
-    old.tags.add(CHART_SCENE_TAG, sceneFingerprint(it.scene));
+    old.tags.add(CHART_SCENE_TAG, w.marksCorner ? begunTag(drawn, w.spot) : drawn);
+    const o = it.target.origin;
+    if (o?.unwritten) old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([o.left, o.top, o.anchorLeft, o.anchorTop]));
     applyAltText(old, opts);
   };
   // Small first, then what the last sync measured decides (`batch-pace.ts`), never over `IN_PLACE_WRITES_PER_SYNC`. A write is a
   // fact of its slide: its own key, apart from the draws', whose shapes cost more to add than these cost to change.
   const paceKey = it.target.slideId ? `write:${it.target.slideId}` : undefined;
   let chunk = startBatchSize(paceKey, IN_PLACE_WRITES_PER_SYNC);
+  // Marked with the first shapes, unless they and the tags are one sync: a write that ends part-way may leave nobody who knows of it, and
+  // the next update then rewrites every shape (`planInPlaceWrite`).
+  if (w.was.scene && !(tagsRideLast && chunk >= plan.changed.length)) {
+    old.tags.add(CHART_SCENE_TAG, begunTag(w.was.scene, w.spot));
+    markFrame(w, old);
+  }
   for (let i = 0; i < plan.changed.length;) {
     const upTo = Math.min(i + chunk, plan.changed.length);
     for (let k = i; k < upTo; k++)
@@ -217,16 +228,29 @@ async function writeInPlace(
     await timedSync(context, "writing the chart's tags after an in-place update", run.ms);
   }
   if (!cornerMayMove) return landed;
-  const moved = cornerAfterEdit(it.target, old, dx, dy);
+  const moved = cornerAfterEdit(it.target, old, dx, dy, w.healing);
   if (moved === "unreadable") return "unreadable";
-  if (moved) {
+  if (moved || w.marksCorner) {
     // Only when the corner really moved: its own sync, after the config and fingerprint, for the reason they are after the shapes.
-    old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([dx, dy, moved.left, moved.top]));
+    if (moved) old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([dx, dy, moved.left, moved.top]));
+    if (w.marksCorner) old.tags.add(CHART_SCENE_TAG, drawn);
     run.syncs++;
     await timedSync(context, "writing the chart's origin tag after an in-place update", run.ms);
-    landed = moved;
+    if (moved) landed = moved;
   }
   return landed;
+}
+
+/**
+ * The frame a write draws at, on record with its mark where it is not the one there: a chart that is resized after a write stopped on it
+ * has nothing else to go by (`withStandingFrame`).
+ */
+function markFrame(w: WriteStarted, old: PowerPoint.Shape): void {
+  const o = w.it.target.origin;
+  const [left, top] = [loadedValue(() => old.left), loadedValue(() => old.top)];
+  if (!o || !w.cornerMayMove || left === undefined || top === undefined) return;
+  if (w.healing || Math.abs(left - o.anchorLeft) > 0.01 || Math.abs(top - o.anchorTop) > 0.01)
+    old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([w.dx, w.dy, left, top]));
 }
 
 /** `tryInPlaceUpdate`'s way of declining: traces why and answers false. */
@@ -280,7 +304,7 @@ function checkStoredScene(
   sceneTag: string | undefined,
   parts: PowerPoint.Shape[],
   no: Decline,
-): { prev: Scene; scene: string } | false {
+): { prev: Scene; scene: string; begun: boolean } | false {
   // States the CONDITION, not a story about how it arose: a refusal cannot know why the tag is missing.
   if (!sceneTag) return no("the chart carries no scene fingerprint to compare against");
   let prev: Scene;
@@ -296,8 +320,9 @@ function checkStoredScene(
       parts: parts.length + 1,
       nodes: prev.nodes.length,
     });
-  if (sceneFingerprint(prev) !== sceneTag) return no("the stored config no longer renders to the scene that was drawn");
-  return { prev, scene: sceneTag };
+  const scene = fingerprintIn(sceneTag);
+  if (sceneFingerprint(prev) !== scene) return no("the stored config no longer renders to the scene that was drawn");
+  return { prev, scene, begun: isBegun(sceneTag) };
 }
 
 /**
@@ -305,12 +330,14 @@ function checkStoredScene(
  * part deleted by hand. It is redrawn, and the redraw has to keep the person's size (`keepResizedSize`). Shapes are paired by name,
  * as their number may differ, and the bars' own factor is not enough: an engine that draws the bars on another axis makes them all
  * taller by one factor too. A person's resize stretches the texts' boxes with them, so every text has to say it as well.
+ * A chart a write left part-way (`begun`) has two scenes' sizes, so only the corner a deleted part held open is read off it.
  */
 function measureUnvouched(
   config: string,
   origin: EditTarget["origin"],
   shapes: PowerPoint.Shape[],
   seen: SeenOnTheSlide,
+  begun: boolean,
 ): void {
   let prev: Scene;
   try {
@@ -330,7 +357,7 @@ function measureUnvouched(
     const s = n.name ? named.get(n.name) : undefined;
     return s ? { name: n.name, width: loadedValue(() => s.width), height: loadedValue(() => s.height) } : {};
   });
-  const scale = liveScaleOfScene(prev, live, true) ?? undefined;
+  const scale = begun ? undefined : (liveScaleOfScene(prev, live, true) ?? undefined);
   // The corner of what is still in the group: a title deleted by hand no longer holds it open.
   const there = { ...prev, nodes: prev.nodes.filter((n) => !n.name || drawnFor.has(n.name)) };
   const [was, is] = [sceneInkOffset(prev), sceneInkOffset(there)];
@@ -397,7 +424,7 @@ function planInPlaceWrite(
   old: PowerPoint.Shape,
   anchor: PowerPoint.Shape | undefined,
   parts: PowerPoint.Shape[],
-  prev: Scene,
+  { prev, begun }: { prev: Scene; begun: boolean },
   seen: SeenOnTheSlide,
   no: Decline,
 ): InPlacePlan | false {
@@ -418,9 +445,11 @@ function planInPlaceWrite(
   seen.host = hostEvidence(prev, anchor ? old : undefined, shapes);
   // The group's own box, only for a host whose members said nothing about size (`groupScaleIfMembersSilent`). The tagged shape is
   // the group exactly when `anchor` came out of it.
-  const byGroup = groupScaleIfMembersSilent(prev, anchor ? old : undefined, liveShapes);
-  seen.scale = liveScaleOfScene(prev, liveShapes) ?? byGroup ?? undefined;
-  const planned = planSceneUpdate(prev, it.scene, canRotate());
+  // Begun and never finished: the sizes are partly those of another scene and say nothing of the person, and which shapes the edit
+  // changes is not known from the scenes, so all of them are written.
+  const byGroup = begun ? null : groupScaleIfMembersSilent(prev, anchor ? old : undefined, liveShapes);
+  seen.scale = begun ? undefined : (liveScaleOfScene(prev, liveShapes) ?? byGroup ?? undefined);
+  const planned = (begun ? fullWritePlan : planSceneUpdate)(prev, it.scene, canRotate());
   if (!planned) return no("the two scenes are not node-compatible");
   let plan: SceneUpdatePlan = planned;
   // No share limit: any node-compatible change is written in place. Measured on the real host: 34 of 40 shapes in seven syncs of at
@@ -442,8 +471,8 @@ function planInPlaceWrite(
   const read = checkShapesAgainstScene(prev, liveShapes, { sizes: writesGeometry });
   // A CHART AN EARLIER UPDATE LEFT HALF WRITTEN is not a chart somebody resized: it is rewritten whole, in place (`halfWrittenPlan`).
   const healed = halfWrittenPlan(prev, it.scene, liveShapes, { plan, read });
-  if (healed) {
-    plan = healed;
+  if (healed) plan = healed;
+  if (healed || (begun && read.off?.what !== "name")) {
     trace(
       "draw",
       "the chart's shapes are part-way between two scenes, as a stopped update leaves them — rewriting every shape",
@@ -464,7 +493,7 @@ function planInPlaceWrite(
       "the chart was resized since it was drawn — its members did not say how big they are, so the group's own box did, and writing its changed shapes at the stored config's size would mix two scales",
       { scale: { x: byGroup.x, y: byGroup.y } },
     );
-  return { shapes, plan, healed: !!healed, read };
+  return { shapes, plan, healed: !!healed || begun, read };
 }
 
 /** What the write step needs of the call it belongs to. */
@@ -493,7 +522,8 @@ async function writeInPlaceAndReport(
   config: string,
 ): Promise<EditTarget | false> {
   const { context, it, old, opts, seen, no, run, syncMs, syncsAtStart, startedAt } = call;
-  const { shapes, plan, healed, read } = planned;
+  const { shapes, healed, read } = planned;
+  const plan = withSpotFirst(planned.plan, it.scene);
   const { prev, scene: sceneTag } = stored;
   const { dx, dy } = frameOrigin(opts);
   // Whether this edit can have moved the corner the origin tag is measured from.
@@ -504,6 +534,9 @@ async function writeInPlaceAndReport(
     (anchor
       ? plan.parts.some((p) => p.includes("box"))
       : plan.changed.some((n, k) => n === 0 && plan.parts[k].includes("box")));
+  // The corner of the tagged shape in each scene: of all of them for a group, of node 0 otherwise.
+  const corner = (s: Scene) => sceneInkOffset(anchor ? s : { ...s, nodes: s.nodes.slice(0, 1) });
+  const [from, to] = [corner(prev), corner(it.scene)];
   // FROM HERE THE CHART MAY BE PART-WAY BETWEEN TWO SCENES, whatever this function then answers. Set before the first write is queued:
   // a batch the host runs and never answers has still run. `half-write.ts` reads the shapes and says which scene they are at.
   const writing: WriteStarted = {
@@ -516,6 +549,8 @@ async function writeInPlaceAndReport(
     was: { config, scene: sceneTag },
     healing: !!healed,
     cornerMayMove,
+    spot: plan.parts[0]?.includes("box") ? spotOf(it.scene, plan.changed[0]) : undefined,
+    marksCorner: cornerMayMove && (!!healed || from?.x !== to?.x || from?.y !== to?.y),
   };
   seen.writing = writing;
   let landed: EditTarget;
@@ -651,17 +686,19 @@ export async function tryInPlaceUpdate(
   if (it.opts.pictureBase64) return no("this update draws a picture, which is not in the scene the differ compares");
   if (!tags.config) return no("the chart carries no stored config to diff against");
   const found = findShapesForNodes(entry, no);
+  // No size is read as the person's off a chart that a write left part-way: its shapes have two scenes' sizes.
+  const begun = isBegun(tags.scene ?? "");
   if (!found) {
-    measureWhole({ config: tags.config, scene: tags.scene }, old, seen);
+    if (!begun) measureWhole({ config: tags.config, scene: tags.scene }, old, seen);
     return false;
   }
   const { anchor, parts } = found;
   const stored = checkStoredScene(tags.config, tags.scene, parts, no);
   if (!stored) {
-    if (anchor) measureUnvouched(tags.config, it.target.origin, [anchor, ...parts], seen);
+    if (anchor) measureUnvouched(tags.config, it.target.origin, [anchor, ...parts], seen, begun);
     return false;
   }
-  const planned = planInPlaceWrite(it, old, anchor, parts, stored.prev, seen, no);
+  const planned = planInPlaceWrite(it, old, anchor, parts, stored, seen, no);
   if (!planned) return false;
   return await writeInPlaceAndReport(
     { context, it, old, opts, seen, no, run, syncMs, syncsAtStart, startedAt },

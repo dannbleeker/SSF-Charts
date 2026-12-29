@@ -213,7 +213,8 @@ describe("stepped area", () => {
     // A stepped area has a flat top across the interval, so the slab-fill needs
     // no tessellation at all — the segment collapses to a single slab.
     const stepped = slabs(buildChart({ ...base, decorations: { segmentLabels: false, stepped: "before" } }));
-    expect(stepped.length).toBe(1);
+    // The first value, which no interval holds, stands in front of it.
+    expect(stepped.length).toBe(2);
   });
 });
 
@@ -622,7 +623,10 @@ describe("a sideways area chart steps when it is told to", () => {
   });
 
   it("carries the RIGHT value for `before`, so the two are not the same staircase", () => {
-    expect(slabWidths(cfg("before"))[0]).not.toBe(slabWidths(cfg("after"))[0]);
+    // Its own value before the interval, the next one's through it.
+    const [own, through] = slabWidths(cfg("before"));
+    expect(own).toBe(slabWidths(cfg("after"))[0]);
+    expect(through).not.toBe(own);
   });
 });
 

@@ -1,3 +1,4 @@
+import { plainParts } from "../config-parts";
 import type { ChartConfig } from "../types";
 
 /**
@@ -199,11 +200,12 @@ export function detectLayout(codes: string[]): "us" | "eu" | "europe" | null {
 }
 
 /**
- * The grid a tile map draws: the pinned `map`, unless it matches NONE of the codes and the codes name a layout of
- * their own. A pin none of the data agrees with is a stale one (the pane has no control for `map`, and its sample pins
+ * The grid a tile map draws: the pinned `map`, unless it matches fewer than HALF of the codes and the codes name a layout of
+ * their own. A pin most of the data disagrees with is a stale one (the pane has no control for `map`, and its sample pins
  * "europe"), so the data decides, through `detectLayout`, which needs 90% of the codes to agree.
  *
- * A pin that matches SOME of the codes stays: that is a chart with a few typos in it, and the author's `map` is the
+ * "None" was the wrong line: DE, MD, ME, MT and AL are states and countries both, so the fifty states kept a map of Europe, with
+ * Delaware's number on Germany. A pin that matches more stays: that is a chart with a few typos in it, and the author's `map` is the
  * better guess. Nor does a code set that names no layout move a pin (detection never answers "world"): a pin that
  * matches nothing keeps its grid of grey tiles.
  *
@@ -213,14 +215,16 @@ export function resolveTileLayout(pinned: string | undefined, codes: string[]): 
   const named = (key: string | null | undefined): TileLayout | undefined =>
     key && Object.prototype.hasOwnProperty.call(TILE_LAYOUTS, key) ? TILE_LAYOUTS[key] : undefined;
   const pinnedLayout = named(pinned);
-  if (pinnedLayout && codes.some((c) => tileCode(c) in pinnedLayout)) return pinnedLayout;
-  return named(detectLayout(codes)) ?? pinnedLayout;
+  // A blank category is none: columns left empty in the sheet have no say in whose map this is.
+  const given = codes.filter((c) => c.trim());
+  if (pinnedLayout && given.filter((c) => tileCode(c) in pinnedLayout).length * 2 >= given.length) return pinnedLayout;
+  return named(detectLayout(given)) ?? pinnedLayout;
 }
 
 /** The name of the grid a tile map draws ("us", "eu", "europe", "world"), which can differ from its `map`; undefined for none. */
 export function tilemapGrid(cfg: ChartConfig): string | undefined {
   const cats: unknown = cfg.data?.categories;
-  const layout = Array.isArray(cats) ? resolveTileLayout(cfg.map, cats.map(String)) : undefined;
+  const layout = Array.isArray(cats) ? resolveTileLayout(plainParts(cfg).map, cats.map(String)) : undefined;
   return Object.keys(TILE_LAYOUTS).find((name) => TILE_LAYOUTS[name] === layout);
 }
 
@@ -234,7 +238,7 @@ export function tilemapUnmatched(cfg: ChartConfig): string[] {
   const cats: unknown = cfg.kind === "tilemap" ? cfg.data?.categories : null;
   if (!Array.isArray(cats)) return [];
   const names = cats.map(String);
-  const layout = resolveTileLayout(cfg.map, names);
+  const layout = resolveTileLayout(plainParts(cfg).map, names);
   return layout ? names.filter((c) => c.trim() && !(tileCode(c) in layout)) : [];
 }
 

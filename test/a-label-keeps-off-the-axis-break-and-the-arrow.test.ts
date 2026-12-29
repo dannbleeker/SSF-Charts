@@ -194,3 +194,23 @@ it("draws no text node for a title of characters that print nothing", () => {
     expect(nodes.some((n) => n.name === "title")).toBe(false);
   }
 });
+
+it("a segment that is wholly inside the cut prints no number there", () => {
+  const cfg = {
+    kind: "stacked",
+    width: 900,
+    height: 500,
+    data: {
+      categories: ["North", "South", "West"],
+      series: [
+        { name: "A", values: [2000, 140, 80] },
+        { name: "B", values: [50, 0, 30] },
+        { name: "C", values: [40, 1600, 40] },
+      ],
+    },
+    decorations: { segmentLabels: true, totals: true },
+  } as ChartConfig;
+  const numbers = (c: ChartConfig) => buildChart(c).nodes.flatMap((n) => (n.name === "label-2-1" ? [n] : []));
+  expect(numbers(cfg)).toHaveLength(1);
+  expect(numbers({ ...cfg, axisBreak: { from: 130, to: 1800 } })).toEqual([]);
+});

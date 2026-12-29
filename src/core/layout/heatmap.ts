@@ -766,25 +766,33 @@ function monthNodes(
   // Dense calendars have more months than room: print every k-th, the smallest k at which each printed name's ink clears the next.
   const monthFs = fs * 0.85;
   // Over several years the first name printed in each carries its year.
-  const years = monthLabels.length > 0 && monthLabels[0].year !== monthLabels[monthLabels.length - 1].year;
-  const textAt = (i: number, k: number) => {
+  const textAt = (i: number, k: number, from: number) => {
     const { month, year } = monthLabels[i];
-    return years && year !== monthLabels[i - k]?.year ? `${month} ${year}` : month;
+    const years = monthLabels[from].year !== monthLabels[monthLabels.length - 1].year;
+    return years && (i === from || year !== monthLabels[i - k].year) ? `${month} ${year}` : month;
   };
   const monthGap = fs * 0.3;
-  const monthsClear = (k: number): boolean => {
-    for (let i = k; i < monthLabels.length; i += k) {
+  const monthsClear = (k: number, from: number): boolean => {
+    for (let i = from + k; i < monthLabels.length; i += k) {
       const a = monthLabels[i - k];
-      if ((a.w - monthLabels[i].w) * cell + textWidth(textAt(i - k, k), monthFs) + monthGap > 0) return false;
+      if ((a.w - monthLabels[i].w) * cell + textWidth(textAt(i - k, k, from), monthFs) + monthGap > 0) return false;
     }
     return true;
   };
-  let monthStep = 1;
-  while (monthStep < monthLabels.length && !monthsClear(monthStep)) monthStep++;
-  for (let i = 0; i < monthLabels.length; i += monthStep) {
+  const stepFrom = (from: number): number => {
+    let k = 1;
+    while (k < monthLabels.length && !monthsClear(k, from)) k++;
+    return k;
+  };
+  // A calendar that begins with the last days of a month has a first name with a column or two to stand in: it gives way where that
+  // lets more of the others be printed. A month with more of its days here keeps its name.
+  const short = monthLabels.length > 1 && monthLabels[1].w - monthLabels[0].w <= 2;
+  const first = short && stepFrom(1) < stepFrom(0) ? 1 : 0;
+  const monthStep = stepFrom(first);
+  for (let i = first; i < monthLabels.length; i += monthStep) {
     const { w, month } = monthLabels[i];
     // At the right edge the name goes without its year, or not at all: "J…" names no month.
-    const text = [textAt(i, monthStep), month].find((s) => gridX + w * cell + textWidth(s, monthFs) <= right);
+    const text = [textAt(i, monthStep, first), month].find((s) => gridX + w * cell + textWidth(s, monthFs) <= right);
     if (!text) continue;
     nodes.push({
       kind: "text",

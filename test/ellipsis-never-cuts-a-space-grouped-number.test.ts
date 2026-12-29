@@ -40,7 +40,10 @@ describe.each([
   });
 
   it("ellipsizeName", () => {
-    const bad = sweep((room) => ellipsizeName(`Omsætning ${figure} kr`, "45%", 10, false, room), label + " 45%")
+    const bad = sweep(
+      (room) => ellipsizeName(`Omsætning ${figure} kr`, "45%", 10, false, room, "value"),
+      label + " 45%",
+    )
       .filter((r) => /…/.test(r.text) && !allowed(kept(r.text)))
       .map((r) => `${r.room.toFixed(2)}: ${JSON.stringify(r.text)}`);
     expect(bad).toEqual([]);

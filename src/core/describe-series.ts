@@ -1,4 +1,5 @@
 import type { ChartConfig, Series } from "./types";
+import { labelText } from "./authored-text";
 import { drawsCalendar } from "./layout/heatmap";
 import { boxplotRowsAreObservations } from "./layout/boxplot";
 import { splitBandRows } from "./layout/line-draw";
@@ -24,8 +25,7 @@ export function drawnSeries(cfg: ChartConfig): Series[] {
         (c) => c >= 0 && c < (cfg.data?.categories?.length ?? 0) && (first[c] ?? 0) > 0,
       );
       const radius =
-        all.find((s) => /^radius$/i.test(String(s.name ?? "").trim())) ??
-        (cfg.pie?.variableRadius ? all[1] : undefined);
+        all.find((s) => /^radius$/i.test(labelText(s.name).trim())) ?? (cfg.pie?.variableRadius ? all[1] : undefined);
       return radius && !breakout ? [...new Set([all[0], radius])].filter(Boolean) : all.slice(0, 1);
     }
     // A Gantt's rows are its tasks' dates and links, not series.
@@ -88,8 +88,7 @@ export function drawnCategoryIndices(cfg: ChartConfig): number[] {
   const all = cats.map((_, i) => i);
   if (cfg.kind === "gantt") {
     // A row with no Start, End or Milestone is a section or lane header, not a task; with no bar data at all keep every row.
-    const rowOf = (re: RegExp) =>
-      asList(cfg.data?.series).find((s) => re.test(String(s.name ?? "").trim()))?.values ?? [];
+    const rowOf = (re: RegExp) => asList(cfg.data?.series).find((s) => re.test(labelText(s.name).trim()))?.values ?? [];
     const [st, en, ms] = [/^start$/i, /^end$/i, /^milestone$/i].map(rowOf);
     const tasks = all.filter((i) => st[i] != null || en[i] != null || ms[i] != null);
     return tasks.length ? tasks : all;
@@ -97,7 +96,7 @@ export function drawnCategoryIndices(cfg: ChartConfig): number[] {
   if (cfg.kind === "tilemap") return tileCategories(cfg) ?? all;
   if (cfg.kind === "scatter" || cfg.kind === "bubble") {
     const [xs, ys] = [/^x$/i, /^y$/i].map(
-      (re) => asList(cfg.data?.series).find((s) => re.test(String(s.name ?? "").trim()))?.values,
+      (re) => asList(cfg.data?.series).find((s) => re.test(labelText(s.name).trim()))?.values,
     );
     return xs && ys ? all.filter((i) => xs[i] != null && ys[i] != null) : all;
   }

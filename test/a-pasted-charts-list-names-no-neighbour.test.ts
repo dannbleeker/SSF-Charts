@@ -19,7 +19,7 @@ const live = (s: FakeShape) => !s.deleted;
 const unmark = (shapes: FakeShape[], names: string[]) =>
   shapes.forEach((s) => names.forEach((n) => s.tagStore.delete(n)));
 
-async function run(kind: string, neighbour: string, nonce: boolean, state: "pasted" | "own") {
+async function run(kind: string, neighbour: string, nonce: boolean, state: "pasted" | "own", begun = false) {
   const slides = [makeSlide("s1")];
   installHost(slides, [], slides[0]);
   await bootPane();
@@ -44,6 +44,8 @@ async function run(kind: string, neighbour: string, nonce: boolean, state: "past
     anchor.tagStore.set("POWERCHART_PARTS", JSON.stringify(old.slice(0, parts(mine).length).map((s) => s.id)));
   else unmark(parts(mine), ["POWERCHART_OWNER"]);
   if (!nonce) unmark(mine, ["POWERCHART_DRAW", "POWERCHART_OWNER"]);
+  // An update that stopped part-way has left its mark behind the fingerprint.
+  if (begun) anchor.tagStore.set("POWERCHART_SCENE", `${anchor.tagStore.get("POWERCHART_SCENE")}~`);
   const chart = (await R.listChartsInDeck()).charts.find((c) => c.target.shapeId === anchor.id)!;
   const next = { ...JSON.parse(chart.configJson), title: "New", kind: kind === "clustered" ? "stacked" : "clustered" };
   await U.updateChartOnSlide(next, chart.target, { width: 480, height: 300 });
@@ -63,6 +65,10 @@ describe("shapes that hold the ids of a pasted chart's list", () => {
         const r = await run(kind, neighbour, nonce, "pasted");
         expect(r.oldLeft).toBe(r.old);
       });
+  it("nor beside a chart whose last update stopped part-way", async () => {
+    const r = await run("clustered", "stacked", false, "pasted", true);
+    expect(r.oldLeft).toBe(r.old);
+  });
   for (const nonce of [true, false])
     it(`CONTROL: a chart whose parts have no owner, ${nonce ? "with" : "without"} a nonce, leaves nothing behind`, async () => {
       expect((await run("clustered", "", nonce, "own")).left).toBe(0);

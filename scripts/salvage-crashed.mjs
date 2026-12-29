@@ -40,7 +40,7 @@
  * builds. That is about a tenth of `rounds/` again, already measured, already
  * paid for in host time, sitting unread.
  *
- * `src/taskpane/app.ts` now banks the log BEFORE that scan, so this should stop
+ * `src/taskpane/harness-ui.ts` now banks the log BEFORE that scan, so this should stop
  * finding new work. It exists for the records written before that landed, and as
  * the belt to that braces.
  *
@@ -63,7 +63,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync, unlinkSync, mkdirSync } from "fs";
 import { posix, win32 } from "path";
 import { isMain } from "./is-main.mjs";
-import { oneLine, readArgs } from "./cli-args.mjs";
+import { oneLine, readArgs, readInput } from "./cli-args.mjs";
 import { archive } from "./round.mjs";
 import { soundRound } from "./round-file.mjs";
 
@@ -312,7 +312,7 @@ if (isMain(import.meta.url, process.argv[1])) {
     process.exit(2);
   }
   if (!dry && !existsSync(into)) mkdirSync(into, { recursive: true });
-  const expected = expectedByBuild();
+  const expected = readInput("rounds", (dir) => expectedByBuild(dir));
   /**
    * WHAT HAS ALREADY BEEN SALVAGED, so running this twice is not a way to
    * double the archive.
@@ -333,7 +333,7 @@ if (isMain(import.meta.url, process.argv[1])) {
    * mis-typed `--into` away from deleting the real archive.
    */
   const already = alreadySalvaged(into);
-  const files = readdirSync("crashes")
+  const files = readInput("crashes", (dir) => readdirSync(dir))
     .filter((f) => f.endsWith("-crashed-run.json"))
     .sort();
   let filed = 0;

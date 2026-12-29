@@ -659,7 +659,8 @@ describe("r2-8 — layOutValueLines, directly", () => {
   async function layout(loaded: Lines, wantMean: boolean, text: string, anchor?: number) {
     await deckWithPane();
     const { layOutValueLines } = await import("../src/taskpane/app");
-    return layOutValueLines(loaded, wantMean, text, anchor);
+    const { lines, anchor: at } = layOutValueLines(loaded, wantMean, text, anchor);
+    return { lines, anchor: at };
   }
 
   it("lays a chart the pane built out mean-first, with no anchor", async () => {

@@ -6,11 +6,12 @@ import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { niceTicks, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { maxOf, minOf } from "../agg";
+import { stackExtent } from "./totals";
 import { layoutWaterfall, waterfallExtent } from "./waterfall";
 import { layoutMekko } from "./mekko";
 import { layoutLine } from "./line";
 import { layoutColumns, type LayoutResult } from "./column";
-import { decadeUnder, drawsLogAxis, logFloor, printedSeriesName } from "./frame";
+import { CHART_WIDTH, decadeUnder, drawsLogAxis, logFloor, printedSeriesName } from "./frame";
 import { lineNumberFormat, secondaryStripRoom } from "./combo-axis";
 
 /** What a combo is made of, worked out from its config alone. */
@@ -118,26 +119,18 @@ function comboColumnConfig(
   const lineMin = independent ? 0 : p.lineMin;
   const lineMax = independent ? 0 : p.lineMax;
   const numbers = (ss: Series[]) => ss.flatMap((s) => s.values.filter((v): v is number => v != null));
-  const stackMax =
+  // Only stacked columns read `stack`; the area and the waterfall under a line are one pile.
+  const piled = columnsKind === "stacked" ? cols : cols.map((s) => ({ ...s, stack: 0 }));
+  const { min: colMin, max: stackMax } =
     columnsKind === "clustered"
-      ? maxOf(numbers(cols), 0)
-      : maxOf(
-          cfg.data.categories.map((_, c) => cols.reduce((a, s) => a + Math.max(0, s.values[c] ?? 0), 0)),
-          0,
-        );
-  // A shared-axis line can also dip BELOW the column base (a negative overlay over all-positive bars), and the column
-  // scale floors at its own data only. So the shared floor drops to the line, but only when it reaches lower than the
-  // columns would.
-  const colMin =
-    columnsKind === "clustered"
-      ? minOf(numbers(cols), 0)
-      : minOf(
-          cfg.data.categories.map((_, c) => cols.reduce((a, s) => a + Math.min(0, s.values[c] ?? 0), 0)),
-          0,
-        );
+      ? { min: minOf(numbers(cols), 0), max: maxOf(numbers(cols), 0) }
+      : stackExtent(piled, cfg.data.categories.length);
   // NO FLOOR OF 1 on any of the shared/secondary ranges below: `stackMax` and `lineMax` are seeded at 0 and
   // `niceTicks(0, 0)` answers [0, 1], so an all-zero combo has its guard, while a `1` on top would force every combo
   // whose data is below 1 onto a 0..1 axis, so the unit would set the picture.
+  // A shared-axis line can also dip BELOW the column base (a negative overlay over all-positive bars), and the column
+  // scale floors at its own data only. So the shared floor drops to the line, but only when it reaches lower than the
+  // columns would.
   const sharedFloor =
     lineMin < colMin
       ? niceTicks(lineMin, Math.max(stackMax, lineMax), 5, tickStepFloor(cfg.numberFormat))[0]
@@ -273,5 +266,6 @@ export function comboBaseLayout(
         ),
       )
     : 0;
-  return stripRoom > 0 && !cfg.horizontal ? baseAt({ ...colCfg, width: cfg.width - stripRoom }) : result;
+  const narrower = { ...colCfg, width: cfg.width - stripRoom, [CHART_WIDTH]: cfg.width };
+  return stripRoom > 0 && !cfg.horizontal ? baseAt(narrower) : result;
 }

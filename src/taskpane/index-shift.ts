@@ -1,8 +1,9 @@
 import { finiteNumber } from "../core/authored-number";
 import { isRecord } from "../core/config-parts";
-import { carriedRowRoles } from "../core/chart";
+import { asksForPanels, carriedRowRoles } from "../core/chart";
 import type { ChartKind } from "../core/types";
-import { pointColumns } from "./sheet-model";
+import { nameAxes, type Axis } from "./nudge-names";
+import { pointColumns, seriesNamesOf } from "./sheet-model";
 import { EXPLODE_SEPARATORS, state, type AppState } from "./pane-state";
 
 /**
@@ -64,74 +65,6 @@ function shiftArrow(d: AppState["decorations"], key: "cagr" | "difference", fiel
   if (from === null || to === null) delete d[key];
   else d[key] = { ...v, from, to } as never;
 }
-
-type Axis = "series" | "category";
-
-/**
- * One shape of the node names a label nudge can be keyed on (`labelOffsets`). `re` captures alternating literals and
- * numbers (literal, number, literal, ..., literal), and `axes` says what each number counts along (null: a counter of
- * something else, which a grid edit does not move). `kinds` limits the rule to the kinds whose layouts emit the name
- * with this meaning: the same name is a series in one kind and a group or a category in another.
- */
-interface NodeName {
-  re: RegExp;
-  axes: (Axis | null)[];
-  kinds?: ChartKind[];
-}
-
-/**
- * The names are the engine's (the `name:` of each text node in `core/layout`). A key of any other shape is left as it
- * is. The first rule that matches the key and admits the chart's kind decides.
- */
-const NODE_NAMES: NodeName[] = [
-  // Scatter and bubble legend a group (a value of the "Group" row), a boxplot a "| group" suffix of the series
-  // names: neither is a row of the grid.
-  { re: /^(legend(?:-chip)?-)(\d+)()$/, axes: [null], kinds: ["scatter", "bubble", "boxplot"] },
-  // A waffle legends its categories.
-  { re: /^(legend-(?:chip|label)-)(\d+)()$/, axes: ["category"], kinds: ["waffle"] },
-  { re: /^((?:label|seg|marker|stem)-)(\d+)(-)(\d+)()$/, axes: ["series", "category"] },
-  // A stacked waterfall's segment label: category, then the series the segment is of.
-  { re: /^(label-)(\d+)(-s)(\d+)()$/, axes: ["category", "series"], kinds: ["waterfall"] },
-  // `li` counts the lines of a combo, not the series.
-  { re: /^(combo-label-)(\d+)(-)(\d+)()$/, axes: [null, "category"] },
-  {
-    re: /^((?:label|category|median-label|variance-label|stage-value|target-gap-label)-)(\d+)()$/,
-    axes: ["category"],
-  },
-  // `sN` is the position of the stack, not a series.
-  { re: /^(total-)(\d+)(-s\d+|)$/, axes: ["category"] },
-  { re: /^(stage-label-)(\d+)(-)(\d+)()$/, axes: ["category", null] },
-  // Counted along the datasheet's rows and columns, in the kinds that emit them. A heatmap's rows are the series.
-  { re: /^(bar-label-)(\d+)()$/, axes: ["category"], kinds: ["gantt"] },
-  { re: /^((?:col|col-total)-)(\d+)()$/, axes: ["category"], kinds: ["heatmap"] },
-  { re: /^((?:row|row-total)-)(\d+)()$/, axes: ["series"], kinds: ["heatmap"] },
-  { re: /^(cell-label-)(\d+)(-)(\d+)()$/, axes: ["series", "category"], kinds: ["heatmap"] },
-  // A cascade's group label is numbered by the stage the group starts at.
-  { re: /^((?:drop-label|drop-value|group-label)-)(\d+)()$/, axes: ["category"], kinds: ["cascade"] },
-  { re: /^(tile-)(\d+)(-(?:label|value))$/, axes: ["category"], kinds: ["treemap"] },
-  { re: /^(conversion-)(\d+)()$/, axes: ["category"], kinds: ["funnel"] },
-  { re: /^(breakout-label-)(\d+)()$/, axes: ["category"] },
-  { re: /^(period-)(\d+)()$/, axes: ["category"], kinds: ["line"] },
-  { re: /^(bump-label-[lr]-)(\d+)()$/, axes: ["series"], kinds: ["line"] },
-  // Counted by something that is neither a row nor a column (a group, a name's rank in the gutter, a combo's line, a
-  // flank header, a tick, a size-legend step): an edit to the grid renumbers none of them.
-  { re: /^(group-label-)(\d+)()$/, axes: [null], kinds: ["treemap", "sunburst"] },
-  { re: /^((?:series-label|combo-series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/, axes: [null] },
-  { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["series"] },
-];
-
-/** The axis each number of a nudge key counts along for a chart of `kind`, or null when the key is not one of the engine's shapes. */
-function nameAxes(kind: ChartKind, key: string): { m: RegExpExecArray; axes: (Axis | null)[] } | null {
-  for (const { re, axes, kinds } of NODE_NAMES) {
-    if (kinds && !kinds.includes(kind)) continue;
-    const m = re.exec(key);
-    if (m) return { m, axes };
-  }
-  return null;
-}
-
-/** Which axis each number of a nudge key follows for a chart of `kind`; null when the key is not a shape the engine emits. */
-export const nudgeAxes = (kind: ChartKind, key: string): (Axis | null)[] | null => nameAxes(kind, key)?.axes ?? null;
 
 /**
  * Where a scatter's point label lands after a column edit, or null when it cannot be told. The label number counts
@@ -211,6 +144,8 @@ function followPoints(s: AppState, from: boolean[], to: boolean[]): void {
 function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   const offsets = s.extras.labelOffsets;
   if (!isObj(offsets)) return;
+  // Every panel of small multiples draws one series, numbered 0: a row that comes or goes renumbers no label.
+  if (axis === "series" && asksForPanels(s.kind, s.extras.multiples)) return;
   const next: Record<string, unknown> = Object.create(null);
   // The live sheet is the one before the edit only when undo or redo moves the fields; the grid says it itself otherwise.
   let points: boolean[] | undefined = e.points;
@@ -235,6 +170,45 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
     if (name !== null) next[name] = value;
   }
   s.extras.labelOffsets = next as never;
+}
+
+/** The nudges of a list's texts (`callout-text-N`, `band-label-N`, `value-line-label-N`), by their place in the list. */
+export function listedNudges(s: AppState, prefix: string): Map<number, unknown> {
+  const offsets = isObj(s.extras.labelOffsets) ? s.extras.labelOffsets : {};
+  const listed = Object.entries(offsets).filter(([key]) => key.startsWith(prefix));
+  return new Map(listed.map(([key, value]) => [Number(key.slice(prefix.length)), value]));
+}
+
+/** Put the nudges `was` of a list's texts where its entries stand now: `to` answers the new place of an old one, or -1 for one that is gone. */
+export function placeListedNudges(
+  s: AppState,
+  prefix: string,
+  was: Map<number, unknown>,
+  to: (place: number) => number,
+): void {
+  const offsets = s.extras.labelOffsets;
+  if (!isObj(offsets)) return;
+  const next: Record<string, unknown> = Object.create(null);
+  for (const [key, value] of Object.entries(offsets)) {
+    if (!key.startsWith(prefix)) next[key] = value;
+  }
+  for (const [place, value] of was) if (to(place) >= 0) next[prefix + to(place)] = value;
+  s.extras.labelOffsets = next as never;
+}
+
+/** The same after the list lost some entries: `kept` holds the old places of those left. */
+const renumberListed = (s: AppState, prefix: string, kept: number[]): void =>
+  placeListedNudges(s, prefix, listedNudges(s, prefix), (place) => kept.indexOf(place));
+
+/**
+ * Whether the panels of small multiples number their callouts each on its own: with two series or more, a callout that names one of them
+ * is on that series' panel only (`panelDecorations`). One nudge is then for the callouts at that place in every panel.
+ */
+function panelsNumberTheirCallouts(s: AppState): boolean {
+  if (!asksForPanels(s.kind, s.extras.multiples)) return false;
+  const roles = carriedRowRoles(s.kind, seriesNamesOf(s.sheet));
+  const named = (s.decorations.callouts ?? []).some((c) => isObj(c) && roles[c.series ?? -1] === null);
+  return named && roles.filter((role) => role === null).length > 1;
 }
 
 /** The column a waterfall carries the mark of: an opening total with a value in it (`stateFromConfig`). */
@@ -265,19 +239,26 @@ function shiftCategoryFields(s: AppState, e: Edit) {
   shiftArrow(d, "cagr", "category", e);
   shiftArrow(d, "difference", "category", e);
   if (Array.isArray(d.callouts)) {
-    d.callouts = d.callouts.flatMap((c) => {
-      if (!isObj(c)) return [c];
-      const category = move(c.category, e);
-      return category === null ? [] : [{ ...c, category }];
+    const kept: number[] = [];
+    d.callouts = d.callouts.flatMap((c, i) => {
+      const category = isObj(c) ? move(c.category, e) : undefined;
+      if (category === null) return [];
+      kept.push(i);
+      return [isObj(c) ? { ...c, category: category as number } : c];
     });
+    if (!panelsNumberTheirCallouts(s)) renumberListed(s, "callout-text-", kept);
   }
   // Scatter and bubble bands are in value units, not category indices.
   if (Array.isArray(d.bands) && s.kind !== "scatter" && s.kind !== "bubble") {
-    d.bands = d.bands.flatMap((b) => {
-      if (!isObj(b) || b.axis !== "x") return [b];
-      const r = moveRange(b.from, b.to, e);
-      return r ? [{ ...b, from: r[0], to: r[1] }] : [];
+    const kept: number[] = [];
+    d.bands = d.bands.flatMap((b, i) => {
+      const along = isObj(b) && b.axis === "x";
+      const r = along ? moveRange(b.from, b.to, e) : null;
+      if (along && !r) return [];
+      kept.push(i);
+      return [r ? { ...b, from: r[0], to: r[1] } : b];
     });
+    renumberListed(s, "band-label-", kept);
   }
   if (typeof d.forecastFrom === "number" && Number.isInteger(d.forecastFrom)) {
     // The first forecast category being deleted hands the boundary to the next one.

@@ -435,7 +435,8 @@ function sayNoChart(target: EditTarget, answer: UpdateAnswer): void {
     return;
   }
   if (answer.unconfirmed) {
-    note("PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again.", "err");
+    const left = t("PowerPoint would not confirm that chart is still on the slide, so it was left as it is.");
+    note([left, t("Try again.")].join(" "), "err");
     return;
   }
   dropTarget(target);

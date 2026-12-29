@@ -18,16 +18,15 @@ function addToError(err: unknown, sentence: string): void {
   }
 }
 
-const REFUSED_LOOKUP =
-  "PowerPoint would not look up one of the chart's shapes, so the update did not finish. Try again.";
+const REFUSED_LOOKUP = "PowerPoint would not look up one of the chart's shapes, so the update did not finish.";
 
 /** The host's refusal of a lookup of a shape by its id (`slide.shapes.getItem(id)`), as its message begins. */
 const ID_REFUSAL = /^\s*InvalidParam passed to GetItem/i;
 
-/** The sentence for a failure that was the host's refusal of an id lookup, or undefined for any other failure. */
-export function refusedLookupSentence(err: unknown): string | undefined {
+/** The sentence for a failure that was the host's refusal of an id lookup, then `again` (what to do), or undefined for any other failure. */
+export function refusedLookupSentence(err: unknown, again: string): string | undefined {
   const message = err && typeof err === "object" ? (err as { message?: unknown }).message : undefined;
-  return typeof message === "string" && ID_REFUSAL.test(message) ? t(REFUSED_LOOKUP) : undefined;
+  return typeof message === "string" && ID_REFUSAL.test(message) ? `${t(REFUSED_LOOKUP)} ${again}` : undefined;
 }
 
 /**
@@ -35,12 +34,12 @@ export function refusedLookupSentence(err: unknown): string | undefined {
  * words, which stay after it for whoever reports the failure. The sentence is the one the other refused reads use ("PowerPoint
  * would not ...", then what to do); anything the sweep appended to the message after the host's words stays after them.
  */
-export function explainRefusedLookup(err: unknown): void {
+export function explainRefusedLookup(err: unknown, again: string): void {
   if (!err || typeof err !== "object") return;
   const e = err as { message?: unknown };
   try {
     const message = String(e.message ?? "");
-    if (ID_REFUSAL.test(message)) e.message = `${t(REFUSED_LOOKUP)} | ${message}`;
+    if (ID_REFUSAL.test(message)) e.message = `${t(REFUSED_LOOKUP)} ${again} | ${message}`;
   } catch {
     /* a frozen error: the host's words stand alone */
   }

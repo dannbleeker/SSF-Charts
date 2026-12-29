@@ -4,7 +4,8 @@ import { buildChart } from "../src/core/chart";
 import { CHART_KINDS, sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
 import { dataToSheet } from "../src/taskpane/sheet-model";
-import { nudgeAxes, shiftIndexFields } from "../src/taskpane/index-shift";
+import { shiftIndexFields } from "../src/taskpane/index-shift";
+import { nudgeAxes } from "../src/taskpane/nudge-names";
 import { state } from "../src/taskpane/pane-state";
 
 // A label nudge is keyed on the node's name, and the same name shape counts different things in different
@@ -25,6 +26,25 @@ const decorated = (kind: ChartConfig["kind"]): ChartConfig => {
   cfg.decorations = { ...cfg.decorations, segmentLabels: true, totals: true, seriesLabels: true };
   return cfg;
 };
+/** The decorations that write numbered texts of their own. */
+const DECORATED: Record<string, ChartConfig["decorations"]> = {
+  slope: { slope: true },
+  sparkline: { sparkline: true },
+  "callouts and lines": {
+    callouts: [
+      { category: 0, text: "one" },
+      { category: 1, text: "two" },
+    ],
+    valueLines: [{ value: 5, label: "goal" }],
+    bands: [{ axis: "y", from: 1, to: 3, label: "band" }],
+    segmentLabels: true,
+    totals: true,
+    seriesLabels: true,
+    valueAxis: true,
+  },
+  arrows: { cagr: { from: 0, to: 1 }, difference: { from: 0, to: 1 }, variance: { actual: 0, reference: 1 } },
+} as never;
+
 const withCategoryFirst = (cfg: ChartConfig): ChartConfig => {
   const out = clone(cfg);
   out.data.categories.unshift("Zed");
@@ -160,6 +180,48 @@ describe("a label nudge follows the node it was set on when a category or series
     expect(r.bad).toEqual([]);
     expect(r.checked.filter((n) => n.startsWith("breakout-label-")).length).toBeGreaterThan(0);
   });
+  it("a slope chart's names follow their series", () => {
+    const slope = { ...decorated("line"), decorations: { slope: true } } as ChartConfig;
+    const names = [...textNodes(slope).keys()].filter((n) => /^slope-(left|right)-\d+$/.test(n));
+    expect(names.length).toBeGreaterThan(1);
+    const r = followed(slope, withSeriesFirst(slope), "slope", "series-insert");
+    expect(r.bad).toEqual([]);
+    expect(r.checked).toEqual(expect.arrayContaining(names));
+  });
+  it("a callout's nudge follows it when the one before it goes with its column", () => {
+    state.kind = "stacked";
+    state.decorations.callouts = [0, 1, 2].map((category) => ({ category, text: `c${category}` }));
+    state.extras.labelOffsets = { "callout-text-0": 0, "callout-text-1": 1, "callout-text-2": 2, title: 3 } as never;
+    shiftIndexFields({ kind: "category-remove", index: 0 });
+    expect(state.decorations.callouts.map((c) => c.text)).toEqual(["c1", "c2"]);
+    expect({ ...(state.extras.labelOffsets as object) }).toEqual({
+      "callout-text-0": 1,
+      "callout-text-1": 2,
+      title: 3,
+    });
+    delete state.decorations.callouts;
+  });
+  it("so does a band's", () => {
+    state.kind = "stacked";
+    state.decorations.bands = [
+      { axis: "x", from: 0, to: 0, label: "a" },
+      { axis: "y", from: 1, to: 2, label: "b" },
+    ];
+    state.extras.labelOffsets = { "band-label-0": 0, "band-label-1": 1 } as never;
+    shiftIndexFields({ kind: "category-remove", index: 0 });
+    expect({ ...(state.extras.labelOffsets as object) }).toEqual({ "band-label-0": 1 });
+    delete state.decorations.bands;
+  });
+  it("small multiples number every panel's series 0, so a row that comes or goes moves no nudge", () => {
+    state.extras.multiples = {};
+    for (const kind of ["stacked", "line", "radar"] as const) {
+      expect(nudged(kind, "label-0-1", "series-insert")).toEqual(["label-0-1"]);
+      expect(nudged(kind, "label-0-1", "category-insert")).toEqual(["label-0-2"]);
+    }
+    // A heatmap draws none.
+    expect(nudged("heatmap", "row-1", "series-insert")).toEqual(["row-2"]);
+    delete state.extras.multiples;
+  });
   it("heatmap, gantt and cascade names follow their axis", () => {
     expect(nudged("heatmap", "col-1", "category-insert")).toEqual(["col-2"]);
     expect(nudged("heatmap", "col-total-1", "category-insert")).toEqual(["col-total-2"]);
@@ -186,9 +248,18 @@ describe("a label nudge follows the node it was set on when a category or series
     ...CHART_KINDS.map((k) => [k.kind, decorated(k.kind)] as [string, ChartConfig]),
     ["bump", { ...decorated("line"), decorations: { ...decorated("line").decorations, bump: true } }],
     ["pie-breakout", { ...decorated("pie"), pie: { breakout: [1, 2] } } as ChartConfig],
+    ...CHART_KINDS.flatMap((k) =>
+      Object.entries(DECORATED).map(
+        ([what, decorations]) => [`${k.kind}, ${what}`, { ...decorated(k.kind), decorations }] as [string, ChartConfig],
+      ),
+    ),
+    ...CHART_KINDS.map(
+      (k) => [`${k.kind}, multiples`, { ...decorated(k.kind), multiples: {} }] as [string, ChartConfig],
+    ),
   ];
   it.each(variants)("%s: every numbered text name is a shape the shift knows", (label, cfg) => {
-    const unknown = [...textNodes(cfg).keys()].filter((n) => /\d/.test(n) && !nudgeAxes(cfg.kind, n));
+    const names = [...textNodes(cfg).keys()].map((n) => n.replace(/^p\d+-/, ""));
+    const unknown = names.filter((n) => /\d/.test(n) && !nudgeAxes(cfg.kind, n));
     expect(unknown, label).toEqual([]);
   });
 

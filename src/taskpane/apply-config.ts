@@ -52,7 +52,6 @@ export function applyConfig(
   if (state.editTarget && !sameChart(editTarget, state.editTarget) && autoUpdateOnItsWay()) pushNow();
   const from = history === "swap" ? holdChart() : null;
   const cfg = withSafeStyle(config, editTarget !== null);
-  const clipped = chartClipNotes(cfg.data);
   Object.assign(state, stateFromConfig(cfg), { editTarget });
   // Another chart: no cell of the last one is waiting for its point (an undo of a swap puts them back below).
   forgetParkedNudges();
@@ -90,6 +89,12 @@ export function applyConfig(
     drawPreview();
   } else renderPreview();
   renderActionState();
+  return noteClipped(cfg);
+}
+
+/** Say what of a config's data the chart or the sheet leaves out; false when nothing is. */
+export function noteClipped(cfg: ChartConfig): boolean {
+  const clipped = chartClipNotes(cfg.data);
   if (clipped.length === 1) note(clipped[0][0], "none", clipped[0][1]);
   if (clipped.length > 1) note(clipped.map(([key, params]) => t(key, params)).join(" "));
   return clipped.length > 0;

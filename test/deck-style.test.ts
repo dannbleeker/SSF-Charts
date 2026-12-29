@@ -83,7 +83,11 @@ describe("what a deck is allowed to say", () => {
       negative: "#e34948",
       extra: "ignored",
     };
-    expect(normalizeDeckStyle(raw)).toEqual({ palette: ["#2a78d6", "#1baf7a"], negative: "#e34948" });
+    expect(normalizeDeckStyle(raw)).toEqual({
+      palette: ["#2a78d6", "#1baf7a"],
+      fontSize: 11,
+      negative: "#e34948",
+    });
   });
 
   it("refuses a font size no chart could use", () => {

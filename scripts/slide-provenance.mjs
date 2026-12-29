@@ -24,7 +24,7 @@
  */
 import { readdirSync, readFileSync } from "fs";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { readArgs, readInput } from "./cli-args.mjs";
 import { soundRound } from "./round-file.mjs";
 
 /**
@@ -103,7 +103,7 @@ export function survey(dir = "rounds", list = readdirSync, read = readFileSync) 
 // failure `is-main.mjs` was written about, committed again on first use.
 if (isMain(import.meta.url, process.argv[1])) {
   readArgs(process.argv.slice(2), { usage: "usage: node scripts/slide-provenance.mjs", max: 0 });
-  const { rounds, events, draws, failures } = survey();
+  const { rounds, events, draws, failures } = readInput("rounds", (dir) => survey(dir));
   console.log(`${rounds} archived round(s)\n`);
   console.log("  WHERE THIS ADD-IN DRAWS (batch issued)");
   console.log(`    on a slide it added that round   ${String(draws.added).padStart(6)}`);

@@ -1,4 +1,11 @@
-import { clampDim, DEFAULT_SIZE, pinnedOnTable } from "../core/chart";
+import {
+  authoredDecimalsCount,
+  carriedRowRoles,
+  clampDim,
+  DEFAULT_SIZE,
+  pinnedOnTable,
+  withReadCells,
+} from "../core/chart";
 import { withReadIndices } from "../core/authored-indices";
 import { finiteNumber } from "../core/authored-number";
 import { fewFields } from "../core/config-parts";
@@ -11,7 +18,7 @@ import { formatNumber } from "../core/format";
 import { isTotalToken, openingTotal, waterfallChain } from "../core/layout/waterfall";
 import { t } from "./i18n";
 import { repairStoredStyle } from "./style-check";
-import { contiguousStacks, dataToSheet, fractionalDays, restoreFractionalDays, type SheetModel } from "./sheet-model";
+import { dataToSheet, sheetSaysStacks, fractionalDays, restoreFractionalDays, type SheetModel } from "./sheet-model";
 import { formulaReader } from "./sheet-formula";
 import { clipChartData } from "./sheet-budget";
 import { sheetData } from "./sheet-data-memo";
@@ -63,12 +70,13 @@ export interface AppState {
   /** Per-series color overrides, by ROW INDEX (see seriesMeta). */
   seriesColors: (string | undefined)[];
   /**
-   * Series fields the datasheet can't carry (combo `type`, hatch `pattern`, per-point `colors`, `scenario`),
+   * Series fields the datasheet can't carry (combo `type`, hatch `pattern`, per-point `colors`, `scenario`, and a `stack` where
+   * `sheetSaysStacks` is false),
    * re-attached by `currentConfig`. Indexed by ROW, not series name: the datasheet preserves the row index, and a
    * name key loses its entry when a series is renamed or two series share a name.
    */
   seriesMeta: (
-    | (Pick<Series, "type" | "pattern" | "colors" | "scenario"> & {
+    | (Pick<Series, "type" | "pattern" | "colors" | "scenario" | "stack"> & {
         /**
          * The fractional epoch days of a Gantt date row, by CATEGORY (null where the day is whole): the grid shows
          * each as its ISO day and reads it back floored. Spliced with the columns, like `colors`. See `fractionalDays`.
@@ -77,7 +85,7 @@ export interface AppState {
         /** A waterfall's opening-total mark, parked here when the sheet was transposed, for the next transpose to give back. See `transposeSideChannels`. */
         opening?: boolean;
         /**
-         * What a transpose parked here: the series-level colour, type, pattern and scenario of the series that are now
+         * What a transpose parked here: the series-level colour, type, pattern, scenario and stack of the series that are now
          * categories, by CATEGORY. Spliced with the columns, like `colors`. See `transposeSideChannels`.
          */
         carry?: ({
@@ -85,6 +93,7 @@ export interface AppState {
           type?: Series["type"];
           pattern?: Series["pattern"];
           scenario?: Series["scenario"];
+          stack?: number;
         } | null)[];
       })
     | undefined
@@ -181,10 +190,12 @@ export const state: AppState = {
 /** The fields of each series the sheet cannot carry, in the sheet's series order. */
 function seriesMetaOf(data: ChartData): AppState["seriesMeta"] {
   const days = fractionalDays(data);
+  const kept = !sheetSaysStacks(data);
   return data.series.map((s, i) => {
     const colors = Array.isArray(s.colors) ? s.colors : undefined;
-    return s.type || s.pattern || colors || s.scenario || days[i]
-      ? { type: s.type, pattern: s.pattern, colors, scenario: s.scenario, days: days[i] }
+    const stack = kept ? (s.stack ?? 0) : undefined;
+    return s.type || s.pattern || colors || s.scenario || days[i] || kept
+      ? { type: s.type, pattern: s.pattern, colors, scenario: s.scenario, stack, days: days[i] }
       : undefined;
   });
 }
@@ -200,15 +211,38 @@ function plainText(v: unknown): string {
   return typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
 }
 
+function localeOf({ numberFormat }: ChartConfig): string | undefined {
+  return typeof numberFormat?.locale === "string" ? numberFormat.locale : undefined;
+}
+
+/**
+ * The data with its stacks as a sheet can give them: numbered from 0, which is what a row added later has, and a row that is no column
+ * (a target, an error, a line) in the stack of the one above it, or it would seem to open another. The chart drawn is the same.
+ */
+function withStacksOfASheet(data: ChartData, kind: ChartKind): ChartData {
+  if (data.series.every((s) => s.stack == null)) return data;
+  const names = data.series.map((s) => (typeof s.name === "string" ? s.name : ""));
+  const roles = carriedRowRoles(kind, names);
+  // Only a combo draws a series as a line; on another kind the mark says nothing and the series is a column.
+  const overlay = (s: Series) => kind === "combo" && (s.type === "line" || s.type === "marker");
+  // With no line marked, the last series of a combo is it.
+  const line = kind === "combo" && !data.series.some(overlay) ? data.series.length - 1 : -1;
+  const stacks: number[] = [];
+  data.series.forEach((s, i) => {
+    const rider = s.stack == null && (roles[i] !== null || overlay(s) || i === line);
+    stacks.push((rider ? stacks[i - 1] : s.stack) ?? 0);
+  });
+  const numbered = [...new Set(stacks)].sort((a, b) => a - b);
+  return { ...data, series: data.series.map((s, i) => ({ ...s, stack: numbered.indexOf(stacks[i]) })) };
+}
+
 export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"> {
   const cfg = withReadIndices(given);
-  // ONE ordering for the sheet and for the two positional side-channels below: `dataToSheet` regroups a
-  // non-contiguous stack, and `seriesColors`/`seriesMeta` derived from the original order would be out of step with
-  // the rows shown.
   // Cut first to what a chart holds (`clipChartData`: 256 series, 4096 categories), the same first series and
   // categories `dataToSheet` keeps. NOT to what the grid mounts: the pane keeps the whole sheet and the grid shows a
   // window of it (sheet-budget.ts), so Update and the export write the chart's data back whole.
-  const data = contiguousStacks(clipChartData(cfg.data));
+  const read = withReadCells(clipChartData(cfg.data), cfg.kind, localeOf(cfg));
+  const data = withStacksOfASheet(read, cfg.kind ?? "stacked");
   const sheet = dataToSheet(data);
   let opening = false;
   let waterfall = cfg.waterfall;
@@ -264,9 +298,9 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
     // A partial break ({from: 100}) must not print "undefined"/"null" into the box.
     breakFrom: finiteText(cfg.axisBreak?.from),
     breakTo: finiteText(cfg.axisBreak?.to),
-    decimals: cfg.numberFormat?.decimals != null ? String(cfg.numberFormat.decimals) : "auto",
+    decimals: String(authoredDecimalsCount(cfg.numberFormat?.decimals) ?? "auto"),
     suffix: plainText(cfg.numberFormat?.suffix),
-    locale: typeof cfg.numberFormat?.locale === "string" ? cfg.numberFormat.locale : "en-US",
+    locale: localeOf(cfg) ?? "en-US",
     grouping: cfg.numberFormat?.grouping !== false,
     labelContent: labelContentList(cfg.decorations?.labelContent).join(","),
     paletteName: paletteNameFor(cfg.style?.palette),
@@ -314,6 +348,9 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
  */
 export type StyleFile = DeckStyle;
 
+/** What the palette box says of a chart in colours of its own (`state.style.palette`). */
+export const OWN_PALETTE = "Custom";
+
 /** The browser-storage key for the corporate style file (the pre-rename key is read through as a fallback). */
 export const STYLE_KEY = "ssf-charts-style";
 
@@ -352,6 +389,12 @@ export function styleInForce(): StyleFile {
   return resolveStyleFile(styleSources.deck, styleSources.file, styleSources.prefer).style;
 }
 
+/** The palette the box in the pane stands on, or undefined where it leaves the colours to the chart and the style in force. */
+export function pickedPalette(): string[] | undefined {
+  if (state.paletteName === "Theme") return styleSources.theme ?? undefined;
+  return ["Default", OWN_PALETTE].includes(state.paletteName) ? undefined : namedPalette(state.paletteName);
+}
+
 /** Style-file defaults + the palette preset chosen in the pane. */
 export function mergedStyle(): ChartConfig["style"] {
   // The loaded chart's own style beats the corporate defaults; an explicit
@@ -360,8 +403,8 @@ export function mergedStyle(): ChartConfig["style"] {
     ...styleInForce(),
     ...state.style,
   } as NonNullable<ChartConfig["style"]>;
-  if (state.paletteName === "Theme" && styleSources.theme) style.palette = styleSources.theme;
-  else if (state.paletteName !== "Default") style.palette = namedPalette(state.paletteName);
+  const picked = pickedPalette();
+  if (picked) style.palette = picked;
   return Object.keys(style).length ? style : undefined;
 }
 
@@ -370,7 +413,7 @@ export function mergedStyle(): ChartConfig["style"] {
  * template or an imported style file (user JSON): `PALETTES["constructor"]` is a function, so a `??` fallback would
  * not fire.
  */
-export function namedPalette(name: string): string[] {
+function namedPalette(name: string): string[] {
   return Object.prototype.hasOwnProperty.call(PALETTES, name)
     ? PALETTES[name as keyof typeof PALETTES]
     : PALETTES.Default;
@@ -427,14 +470,11 @@ export function valueLinesOf(d: Partial<Decorations>): ValueLine[] {
   return objectList<ValueLine>(d.valueLines ?? (d.valueLine ? [d.valueLine] : []));
 }
 
-/**
- * The preset name for a palette, or "Default" when it matches none — including
- * a chart's own custom palette, which `state.style` carries instead.
- */
+/** The preset name for a palette: "Default" for none, `OWN_PALETTE` for one that is no preset. */
 function paletteNameFor(palette?: string[]): string {
   const list = asArray<string>(palette);
   if (!list.length) return "Default";
-  return Object.entries(PALETTES).find(([, p]) => p.join() === list.join())?.[0] ?? "Default";
+  return Object.entries(PALETTES).find(([, p]) => p.join() === list.join())?.[0] ?? OWN_PALETTE;
 }
 
 /**
@@ -471,6 +511,8 @@ export function currentConfig(): ChartConfig {
       if (m.pattern) s.pattern = m.pattern;
       if (m.colors) s.colors = m.colors;
       if (m.scenario) s.scenario = m.scenario;
+      // Blank rows in the sheet are the person's own word on the stacks, and stand over what the chart came with.
+      if (m.stack !== undefined && s.stack === undefined) s.stack = m.stack;
     }
   });
   restoreFractionalDays(data, state.sheet, state.seriesMeta);

@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildChart } from "../src/core/chart";
-import { tilemapUnmatched } from "../src/core/layout/tilemap-layouts";
+import { tilemapGrid, tilemapUnmatched } from "../src/core/layout/tilemap-layouts";
 import type { ChartConfig } from "../src/core/types";
 
 /**
@@ -136,4 +136,15 @@ describe.each(SCRIPTS)("%s", (_name, script, out) => {
     expect(r.status).toBe(0);
     expect(r.stderr).not.toContain("match no tile");
   });
+});
+
+it("columns left empty have no say in whose map it is", () => {
+  const states = ["AK", "TX", "CA", "NY", "FL", "DE"];
+  const blanks = ["", " ", "", "", "", "", ""];
+  for (const pin of ["europe", undefined] as const) {
+    const cfg = map([...states, ...blanks], { map: pin });
+    expect(tilemapGrid(cfg)).toBe("us");
+    expect(tilemapUnmatched(cfg)).toEqual([]);
+  }
+  expect(tilemapGrid(map(["", ""]))).toBe("europe");
 });

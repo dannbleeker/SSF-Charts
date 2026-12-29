@@ -91,10 +91,10 @@ describe("a refusal that does reach the note as the host's words", () => {
   it("has the sentence put in front of them, and anything the sweep added stays after", async () => {
     const { explainRefusedLookup } = await import("../src/taskpane/failed-draw");
     const err = new Error("InvalidParam passed to GetItem(id) | code=5010 | at=resolving the chart");
-    explainRefusedLookup(err);
+    explainRefusedLookup(err, "Try again.");
     expect(err.message.startsWith(`${SENTENCE} | InvalidParam passed to GetItem(id)`)).toBe(true);
     const other = new Error("PowerPoint did not respond");
-    explainRefusedLookup(other);
+    explainRefusedLookup(other, "Try again.");
     expect(other.message, "an error that is not an id refusal is left as it was").toBe("PowerPoint did not respond");
   });
 });

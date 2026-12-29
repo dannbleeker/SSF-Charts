@@ -94,7 +94,7 @@ describe("the picture fallback of an Update on a host that ignores deletes", () 
     // The old chart stays, and the note says nothing was changed and to try again.
     expect(r.oldStays, "precondition: the old chart is on the slide").toBe(true);
     expect(r.swapped, "the slide was replaced over a whole chart").toBe(false);
-    expect(r.text).toMatch(/Nothing was changed: the chart on the slide is as it was\. Try again\./);
+    expect(r.text).toMatch(/Nothing was changed: the chart on the slide is as it was\. Select it on the slide/);
     expect(r.text).not.toMatch(/Rebuilt that slide/);
     expect(r.text).not.toMatch(/could not be removed/);
     expect(r.text).not.toMatch(/redrawn from scratch/);
@@ -110,8 +110,8 @@ describe("the picture fallback of an Update on a host that ignores deletes", () 
       faults.refuseShapeDelete = false;
       const picture = /Drawn as a picture/.test(r.text);
       // CHANGED (no swap, no picture over an untouched chart): where the old chart is whole after the failure the pane says nothing was
-      // changed and to try again, which is what it owes the user for the old chart; the half-drawn shapes are still said (below).
-      const keptOld = /[Tt]he chart on the slide is as it was\. Try again\./.test(r.text);
+      // changed and how to come back to it, which is what it owes the user for the old chart; the half-drawn shapes are still said (below).
+      const keptOld = /[Tt]he chart on the slide is as it was\. Select it on the slide/.test(r.text);
       if ((picture || keptOld) && r.loose) fellBack++;
       if (keptOld) kept++;
       const owes = r.oldStays ? (keptOld ? /[Tt]he chart on the slide is as it was/ : SAYS) : null; // the old chart is still there

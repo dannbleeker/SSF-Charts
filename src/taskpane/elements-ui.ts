@@ -6,6 +6,7 @@
  * this corner is unit-testable on its own. The inserts, the table's too, are in
  * `element-inserts.ts`; the table is not here because it builds from the shared datasheet, unlike these four.
  */
+import { labelText } from "../core/authored-text";
 import { mergedStyle } from "./pane-state";
 import {
   buildHarveyBall,
@@ -64,8 +65,9 @@ function boundFlowHighlight(): void {
 
 /** How many of the drawn steps have their name cut short: `scene` is the flow as built from `steps`. */
 export function flowNamesCut(scene: Scene, steps: string[]): number {
-  return scene.nodes.filter((n) => n.kind === "text" && n.text !== steps[Number(n.name?.slice("step-label-".length))])
-    .length;
+  return scene.nodes.filter(
+    (n) => n.kind === "text" && n.text !== labelText(steps[Number(n.name?.slice("step-label-".length))]),
+  ).length;
 }
 
 /** How many of the steps are past the cap (they are left out of the drawing). */

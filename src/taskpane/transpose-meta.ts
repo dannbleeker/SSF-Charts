@@ -13,7 +13,7 @@ import type { AppState } from "./pane-state";
  *    r - 1). The rows are the SHEET's: a "100%=" or "X extent" row and a blank stack
  *    separator take a category of the swapped sheet and are no series, so a series
  *    index is not a row number (`rows` says which rows are series, before and after).
- *  - A series' own colour, type, pattern and scenario describe a whole ROW, which
+ *  - A series' own colour, type, pattern, scenario and stack describe a whole ROW, which
  *    after the swap is a whole COLUMN, and a column has nowhere to keep them. They
  *    are parked on every new series as `carry`, indexed by the new category, and
  *    given back when the sheet is transposed again. `carry` is spliced with the
@@ -60,7 +60,7 @@ export function transposeSideChannels(
   let any = false;
   for (let i = 0; i < nSeries; i++) {
     const m = metas[i];
-    const level = { color: colors[i], type: m?.type, pattern: m?.pattern, scenario: m?.scenario };
+    const level = { color: colors[i], type: m?.type, pattern: m?.pattern, scenario: m?.scenario, stack: m?.stack };
     if (!Object.values(level).some((v) => v !== undefined)) continue;
     parked[(oldRows[i] ?? i + 1) - 1] = level;
     any = true;
@@ -87,6 +87,7 @@ export function transposeSideChannels(
       type: level?.type,
       pattern: level?.pattern,
       scenario: level?.scenario,
+      stack: level?.stack,
       colors: some(cellColors) ? cellColors : undefined,
       days: some(cellDays) ? cellDays : undefined,
       carry: any ? parked.map((l) => (l ? { ...l } : null)) : undefined,

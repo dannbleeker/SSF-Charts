@@ -4,6 +4,7 @@ import type { Scene } from "../core/scene";
 import {
   insertAgendaSlides,
   insertSceneIntoSlide,
+  readInsertSelection,
   slideSize,
   takePictureRefused,
   takeUnnamedInsertLeft,
@@ -20,6 +21,7 @@ import { maxOf } from "../core/agg";
 import { MAX_PART_IDS } from "../render/chart-tags";
 import { isDrawable } from "../render/scene-limit";
 import { startOnSlide } from "../core/placement";
+import { deselectShapes } from "./selection-banner";
 import { placeOnCurrentSlide } from "./slide-placement";
 import { appendToNote, note } from "./status";
 
@@ -189,6 +191,8 @@ export function wireElementInserts(guard: Guard): void {
         // One that would hang off the slide goes up or left: to the margin, or past it where only that keeps it on the slide.
         const top = startOnSlide(at.top, built.height, slide.height);
         const left = startOnSlide(at.left, built.width, slide.width);
+        // As the chart inserts do (`planInsert`): the host deletes or refuses over a shape that is still selected.
+        if (!(await readInsertSelection()).empty) await deselectShapes();
         const inserted = await insertSceneIntoSlide(
           built,
           { left, top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },

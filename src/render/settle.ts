@@ -8,12 +8,20 @@ import { loadedValue } from "./office-proxy-read";
 import { NOT_COMPLETE_NAME } from "../core/reconcile";
 import { supports } from "./host-support";
 import { ppRun } from "./host-run";
-import { CHART_DRAW_TAG, CHART_ORIGIN_TAG, CHART_TAG, GROUP_NAME, isPlaceholderShape } from "./chart-tags";
+import {
+  CHART_DRAW_TAG,
+  CHART_ORIGIN_TAG,
+  CHART_SCENE_TAG,
+  CHART_TAG,
+  GROUP_NAME,
+  isPlaceholderShape,
+} from "./chart-tags";
 import { newDrawNonce } from "./owner-tags";
 import { boundedSync, isTimeout } from "./host-deadline";
 import type { Scene } from "../core/scene";
 import { sceneDrawnExtent, sceneInkOffset } from "../core/scene-diff";
 import { proveSlide, type SlideProof } from "./slide-proof";
+import { fingerprintOfConfig } from "./scene-limit";
 
 /**
  * Whether the lone shape named `PowerChart` can be a chart that lost its config, and not somebody else's shape. A name is not proof;
@@ -74,11 +82,11 @@ export async function retagSlideChart(
       if (named.length !== 1) return false;
       const target = named[0] as PowerPoint.Shape;
       if (!(await mayBeRetagged(context, target))) return false;
-      // Only the config tag. The origin is deliberately not written, and takes no parameter, so it cannot be: a repair reads a settled
-      // deck and cannot know where a chart was drawn, and its default origin (60, 90) is not where a generated deck centres its charts
-      // (measured: 14 charts rewritten to `[60, 90, 239.988, 120]`, which would have teleported them ~180pt on their first edit). Left
-      // absent, an update falls back to the shape's own position.
-      target.tags.add(CHART_TAG, tagData);
+      // No origin. It is deliberately not written, and takes no parameter, so it cannot be: a repair reads a settled deck and cannot know
+      // where a chart was drawn, and its default origin (60, 90) is not where a generated deck centres its charts (measured: 14 charts
+      // rewritten to `[60, 90, 239.988, 120]`, which would have teleported them ~180pt on their first edit). Left absent, an update
+      // reads it off the shape's own position and the fingerprint (`withTrueAnchor`).
+      queueSettings(target, tagData);
       try {
         await boundedSync(context, "saving the chart's settings", READBACK_TIMEOUT_MS);
       } catch {
@@ -347,9 +355,26 @@ export type SettleRun = {
   loadsLeft: number;
   /** The draw nonce the config write in flight carries (`queueConfigTag`): meaningful only once that write has landed. */
   nonce?: string;
+  /** The fingerprint of what each config draws. */
+  drawn: Map<string, string | undefined>;
   /** A write of this chart's config was sent and its sync timed out: the host never answered, so it may have landed. */
   unanswered?: boolean;
 };
+
+/** Queue the fingerprint of the scene a config draws, which goes with the config wherever a chart is made editable afterwards. */
+function queueFingerprint(shape: PowerPoint.Shape, drawn: string | undefined): void {
+  if (!drawn) return;
+  try {
+    shape.tags.add(CHART_SCENE_TAG, drawn);
+  } catch {
+    // The config is queued and stands alone.
+  }
+}
+
+function queueSettings(shape: PowerPoint.Shape, tagData: string): void {
+  shape.tags.add(CHART_TAG, tagData);
+  queueFingerprint(shape, fingerprintOfConfig(tagData));
+}
 
 /**
  * Queue a settled chart's config tag and, in the SAME sync (no round trip), a fresh draw nonce on the same shape. A chart the
@@ -361,19 +386,22 @@ function queueConfigTag(shape: PowerPoint.Shape, tagData: string, run: SettleRun
   run.nonce = undefined;
   shape.tags.add(CHART_TAG, tagData);
   const nonce = newDrawNonce();
-  if (!nonce) return;
   try {
-    shape.tags.add(CHART_DRAW_TAG, nonce);
+    if (nonce) shape.tags.add(CHART_DRAW_TAG, nonce);
     run.nonce = nonce;
   } catch {
     // The config is queued and stands alone.
   }
+  // Built once a chart: the write by id is often refused and queued again off the read.
+  if (!run.drawn.has(tagData)) run.drawn.set(tagData, fingerprintOfConfig(tagData));
+  queueFingerprint(shape, run.drawn.get(tagData));
 }
 
 function newSettleRun(pending: { tagData: string }[]): SettleRun {
   const wanted = pending.reduce((sum, p) => sum + p.tagData.length, 0);
   return {
     values: new Map(),
+    drawn: new Map(),
     charsLeft: RUN_VALUE_BASE + 2 * wanted,
     loadsLeft: MAX_VALUE_LOADS + VALUE_LOADS_PER_CHART * pending.length,
   };
@@ -662,7 +690,7 @@ async function settleByCollectionRead(
         trace("group", "the chart found by name is not shown to be ours, so no config is written onto it", { slideId });
         return (await ownLoose()) || "blind";
       }
-      // Only the config tag, for the reason `retagSlideChart` spells out: a wrong origin teleports the chart on its first edit.
+      // No origin, for the reason `retagSlideChart` spells out: a wrong origin teleports the chart on its first edit.
       writing = true;
       queueConfigTag(target, tagData, run);
       // See the by-id write's label: these two must not share a name.
@@ -801,7 +829,7 @@ export async function rescueGroupAndTag(
       group.name = GROUP_NAME;
       const canTag = supports("1.3") && !!tagData;
       if (canTag) {
-        group.tags.add(CHART_TAG, tagData);
+        queueSettings(group, tagData);
         // load left/top to write the CHART_ORIGIN_TAG below.
         group.load("id,left,top");
       }

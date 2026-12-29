@@ -42,24 +42,30 @@ import { CHART_SETTINGS_GONE, markStopSaid, note } from "./status";
 const STOPPED_SWAP_NOTE =
   "Stopped before the original was removed — both slides are kept; delete the one you don't want.";
 
+/** What to do about `target` after an update that did not land: once the pane shows another chart, Update chart is that one's. */
+const tryAgain = (target: EditTarget): string =>
+  paneStillHolds(target) ? t("Try again.") : t("Select it on the slide and press Edit it, then Update chart.");
+
 /**
  * What follows "the chart on the slide is as it was" when the old chart is still there: a refused lookup says what the
  * host would not do; a host that stopped answering is told what helps, last (it may have lost changes it had
  * acknowledged, and a refresh mends the page).
  */
-function keptTail(stall: unknown): { refused?: string } {
-  const refused = refusedLookupSentence(stall);
+function keptTail(stall: unknown, target: EditTarget): { refused?: string } {
+  const refused = refusedLookupSentence(stall, tryAgain(target));
   if (!refused && !isTimeout(stall)) return {};
-  return { refused: [refused ?? t("Try again."), isTimeout(stall) ? hostStalledHelp() : ""].filter(Boolean).join(" ") };
+  return {
+    refused: [refused ?? tryAgain(target), isTimeout(stall) ? hostStalledHelp() : ""].filter(Boolean).join(" "),
+  };
 }
 
 /** The old chart is as it was and so is its target: the note says so, what a failed draw may have left, and to try again. */
-function sayKept(swept: string[], refused?: string): void {
+function sayKept(began: EditTarget, swept: string[], refused?: string): void {
   // With something left beside the chart, "nothing was changed" would deny it.
   const kept = swept.length
     ? t("The chart on the slide is as it was.")
     : t("Nothing was changed: the chart on the slide is as it was.");
-  const said = `${kept} ${refused ?? t("Try again.")}`;
+  const said = `${kept} ${refused ?? tryAgain(began)}`;
   noteOf(insertOutcomeSentence(swept, said));
 }
 
@@ -181,7 +187,7 @@ async function updateChartResilient(
     return {
       next: null,
       kept: true,
-      ...keptTail(stall),
+      ...keptTail(stall, target),
       ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}),
     };
   if (gate !== "swap" && gate !== "no") return { next: gate };
@@ -291,6 +297,8 @@ export async function updateChartOnSlide(
   began: EditTarget,
   sizeAtStart: { width: number; height: number },
 ): Promise<void> {
+  // A push made because the pane goes to another chart starts before it has gone (`pushNow`): what is said here is said after that.
+  await Promise.resolve();
   paneLeft = !paneStillHolds(began);
   const scene = buildPaneScene(cfg);
   // No marks to draw (all-zero or empty values): the redraw would delete the chart and leave the slide empty (a picture of
@@ -319,10 +327,14 @@ export async function updateChartOnSlide(
     tagData: JSON.stringify(cfg),
     pictureBase64: png,
   }).catch((err: unknown) => {
-    explainRefusedLookup(err);
+    explainRefusedLookup(err, tryAgain(began));
     throw err;
   });
   paneLeft = !paneStillHolds(began);
+  // What the failed redraw's sweep could not clear.
+  const swept = remains ?? [];
+  // Said once for every outcome, before the first of them returns: each may post a note that a later clean push must not take away.
+  leftShapes = !!(swept.length || maybeRebuilt || stopped || duplicated || shapesLeftSentences(next ?? {}).length);
   // The shape under the target is there and holds no settings: not found, not gone, nothing was done to it. The slide
   // is the place to look, because inserting again beside a chart that is still there makes a second one.
   if (settingsGone) {
@@ -332,18 +344,19 @@ export async function updateChartOnSlide(
   // The host could not say whether the chart is still on the slide and nothing was done: the target stays, and "no
   // longer on the slide" is not said, because inserting again would make a second one.
   if (unconfirmed) {
-    noteOf(t("PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again."));
+    noteOf(
+      t("PowerPoint would not confirm that chart is still on the slide, so it was left as it is.") +
+        " " +
+        tryAgain(began),
+    );
     return;
   }
   if (maybeRebuilt) {
     noteOf(t(MAYBE_REBUILT));
     return;
   }
-  // What the failed redraw's sweep could not clear goes with it.
-  const swept = remains ?? [];
-  leftShapes = !!(swept.length || stopped || duplicated || shapesLeftSentences(next ?? {}).length);
   if (stopped || duplicated) return sayOriginalKept(began, !!stopped);
-  if (kept) return sayKept(swept, refused);
+  if (kept) return sayKept(began, swept, refused);
   if (swapped) {
     // The chart is on a new slide, so the old target is dead. The swap replaces the slide: speaker notes, transition
     // and animations are lost, and Office.js cannot read notes, so the add-in cannot ask first and tells the user after.

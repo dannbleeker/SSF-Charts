@@ -35,6 +35,26 @@ describe("series names in the right margin", () => {
     },
   );
 
+  it("keep their first line on the canvas beside the top of a chart without a title", () => {
+    const { nodes } = buildChart({
+      kind: "stacked",
+      width: 480,
+      height: 300,
+      style: { fontSize: 18 },
+      data: {
+        categories: ["a", "b"],
+        series: [
+          { name: "Products", values: [80, 100] },
+          { name: "Net revenue after returns", values: [0, 0] },
+        ],
+      },
+      decorations: { seriesLabels: true, valueAxis: true, totals: false },
+    } as ChartConfig);
+    const name = nodes.find((n) => n.kind === "text" && n.text.includes("\n")) as TextNode;
+    expect(name.text).toContain("Net");
+    expect(name.y).toBeGreaterThanOrEqual(0);
+  });
+
   it("stay on one line where they fit, and where there is no space to break at", () => {
     expect(names("stacked", ["Online", "Own retail"], 480, 300).every((n) => !n.text.includes("\n"))).toBe(true);
     expect(names("stacked", ["Supercalifragilisticexpialidocious", "B"]).every((n) => !n.text.includes("\n"))).toBe(

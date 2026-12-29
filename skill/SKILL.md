@@ -98,7 +98,7 @@ written and the run exits 1. Use fewer categories or fewer series.
 section-divider before each chapter, pass an array with a different `highlight`
 per slide. An agenda takes the same `style` as a chart (`text`, `mutedText`, `gridline`, `background`, `palette`) and is drawn on its `background`; for a dark slide give `text` and `mutedText` too, or the ink stays near-black. It holds at most 16 chapters: the
 scripts print a note and leave the rest out, and a slide whose `highlight` is not a whole number from `-1` to the last chapter
-drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing), so a divider deck has slides for the first 16 chapters only.
+drawn (chapter 17 or later, `1.5`) is refused (it would highlight nothing), so a divider deck has slides for the first 16 chapters only.
 
 3. **QA visually.** Render the SVGs and inspect them (or convert the pptx to
    images) before delivering: check label overlaps, totals, axis sanity. Fix
@@ -132,7 +132,7 @@ drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing
 | Share with a long tail ("top 3 + the rest in detail") | `pie` + `pie.breakout: [indices]` (bar-of-pie) |
 | Same chart repeated per series ("one panel per region") | stacked, clustered, line, area, waterfall or radar + `multiples: {}` (shared scale) |
 | Before/after comparison of a few series | `line` + `decorations.slope: true` (slope chart: end rails, labels both ends) |
-| Trend over time | `line` (date categories space proportionally) or `stacked100`-style share via `area` |
+| Trend over time | `line` (date categories space proportionally); `area` for a stacked total over time, `stacked100` for shares |
 | Rates that hold then jump (policy rate, tiers) | `line`/`area` + `decorations.stepped: "after"` (staircase) |
 | P&L / net value over time that can go negative | `area` (negatives dip below the zero baseline) |
 | One entity's path through an X/Y space over time | `scatter`/`bubble` + `decorations.trajectory: true` (Gapminder trail) |

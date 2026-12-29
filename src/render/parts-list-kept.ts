@@ -19,6 +19,7 @@
  * `MAX_PART_IDS` is not believed: either way the answer is "unknown", said by the pane with no number.
  */
 import { priorConfigOf } from "./prior-config";
+import { plainParts } from "../core/config-parts";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { estimateOfficeShapes } from "../core/scene";
 import { trace } from "../core/trace";
@@ -248,7 +249,7 @@ export function unlistedOldShapes(chart: {
     return loadedValue(() => chart.config?.isNullObject) === true ? undefined : LEFT_BEHIND_UNKNOWN;
   }
   try {
-    const config = JSON.parse(stored) as ChartConfig;
+    const config = plainParts(JSON.parse(stored) as ChartConfig);
     // Tighter than the build's own bound: this number is a courtesy, and a tag can ask it for a million nodes.
     if (!(estimateNodeCount(config) <= LEFT_BEHIND_ESTIMATE_LIMIT)) return LEFT_BEHIND_UNKNOWN;
     // The estimate prices a sparse grid by its filled cells, but the build pads every series to the category count.

@@ -20,13 +20,16 @@ describe("options controls show what the chart has", () => {
     expect(s.value).toBe("category");
   });
 
-  it("Segment order names a stored value that is not one of its four options", async () => {
+  it.each([
+    ["Reverse", "reverse"],
+    ["backwards", "sheet"],
+  ])("Segment order shows the order in force for a stored %j", async (segmentOrder, shown) => {
     installHost([makeSlide("s1")]);
     await bootPane();
-    await importConfig({ ...(sampleConfig("stacked") as any), segmentOrder: "Reverse" });
+    await importConfig({ ...(sampleConfig("stacked") as any), segmentOrder });
     const s = selByText("Segment order");
     expect(s.selectedIndex).toBeGreaterThanOrEqual(0);
-    expect(s.value).toBe("Reverse");
+    expect(s.value).toBe(shown);
   });
 
   it("Axis break boxes never print 'undefined' or 'null' for a partial break", async () => {

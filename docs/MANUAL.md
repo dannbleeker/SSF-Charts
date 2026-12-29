@@ -51,7 +51,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    number of fields, at least two, on `;` or on `,` (a field in double quotes keeps
    its commas) — fills the cells as a table. One line is one value (`1,234` stays
    `1,234`), and so do a column of numbers (also with a unit or currency beside
-   them: `3,5 kg`, `DKK 1.234,50`, `1,234 units`), a column of `Last, First` names and
+   them: `3,5 kg`, `4,5 m²`, `DKK 1.234,50`, `1,234 units`), a column of `Last, First` names and
    lines of uneven length. A tab-separated paste is never reinterpreted.
    A clipboard that holds HTML and no plain text (some web pages, Teams and Outlook) is read from its first table; one with
    no table in it pastes nothing and says so (*Nothing was pasted — the clipboard holds no text and no table the sheet can read …*).
@@ -258,14 +258,14 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Area | stacked trends | |
 | Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale (`butterfly.split` stacks more of them on each side); a negative value is a bar of its size on its own side, labelled with its sign |
 | Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p (the note goes where no point, line or name is, if there is such a spot; a point's name keeps off the trend and the partition lines in the same way, and never stands over a quadrant's name), or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic; its R² stands in the first corner of the plot the curve and the points leave free); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark or point's name covers (the top corner it has, the zone's other top corner, then its bottom corners) |
-| Bubble | scatter + size | add a `Size` row (the smallest sizes are drawn as a dot that can still be seen); a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend, the colour ramp or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is), and left out where its numbers could only stand on a quadrant's name; a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
+| Bubble | scatter + size | add a `Size` row (the smallest sizes are drawn as a dot that can still be seen); a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend, the colour ramp or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is), and left out where its circles are too small for their numbers or these could only stand on a quadrant's name; a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
-| Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
+| Combo | columns + line | mark a series with type "line" (with none marked, the last series is the line); secondary axis optional; columns can be stacked, clustered, or 100% |
 | Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); an outside label is never printed over a slice (beside an exploded slice it hangs out to the exploded edge, and a name that still cannot be put clear is left out); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up; a blank cell has no point, and the outline goes straight past it |
 | Heatmap | value matrices | series = rows, categories = columns, one global colour scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
-| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected when at least 90 % of the codes are on one, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). Of a region listed twice the last number counts, and the pane says which. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
+| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected when at least 90 % of the codes are on one, World needs `map: "world"` (and a `map` that matches fewer than half of the codes gives way to the layout they name). Of a region listed twice the last number counts, and the pane says which. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes; a bar too low for text has its name and number over it |
 | Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
@@ -324,14 +324,15 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   the same edits. A nudge and a fill-between pair count the series the chart draws, so an `Error`, `Target` or
   `Band` row above the data rows (not a series, see the table below) does not move them; a callout, an arrow or a
   variance pair count every row of the sheet. In small multiples each panel draws one series,
-  so `label-0-2` is the third label of every panel. The category in a nudge's name is its place as drawn, so a sort or a Pareto ranking renumbers it:
-  look the nudged labels over after switching one on or off. **⇄ Transpose** does
+  so `label-0-2` is the third label of every panel. The category in a nudge's name is its place as drawn, so a sort or a Pareto ranking renumbers it,
+  and an `otherBucket` does the same to the series, by which of them it folds:
+  look the nudged labels over after switching one on or off, after adding or removing a row under an `otherBucket`, and after changing a value that ranks them otherwise. **⇄ Transpose** does
   not carry them: they stay as typed, so after a transpose each one names the label or column at the same position, which is
   now a different thing. A label nudge or a callout left behind then sits on another label (when the new chart has that
   position): look the labels over after a transpose, and move the nudge back or clear the setting (a callout in the JSON).
   What the grid cannot hold does survive a transpose: per-point colours and a
   Gantt bar's half days swap with their cells, and a series' own colour, combo
-  type, pattern and scenario are parked and come back when you transpose again,
+  type, pattern, scenario and remembered stack are parked and come back when you transpose again,
   so there and back leaves the chart as it was (only while the pane holds the chart: not after an export or a re-open).
 - **Formulas** (a chart keeps their values and not their text, so a chart opened again from a slide shows numbers): cells starting with `=` evaluate A1-style references,
   `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
@@ -369,6 +370,9 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   with a few hundred large ranges.
 - **Blank rows split stacks**: in a stacked chart, series separated by a
   blank row form side-by-side sub-stacks (clustered-stacked). On such a chart the mean line, the CAGR and difference arrows, error bars and a callout without a series all speak of the tallest sub-stack of each category (the one the axis is scaled to), and a callout naming a series points at that series' own sub-stack. On a clustered chart the mean line and the two arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
+  A chart from JSON whose series are listed another way (by product, with the
+  stack by region) opens in its own order with no blank rows, and the pane remembers which series stack together; a blank row you put between two series
+  takes over from that. A 100% chart is one column per category whatever the blank rows say.
   Only a row that is blank all the way across is a separator. A series that has
   no name and no values in range is written as a row whose name cell is `""`
   (two double quotes), which reads back as that unnamed, empty series and keeps
@@ -716,7 +720,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   bottom-left.
 - **Explode slices** (pie/doughnut, not a semi-circle gauge, whose arc stays whole): the slices' numbers, counted from 1, separated by commas, semicolons or spaces (`1, 3`).
 - **Stepped line/area** (`decorations.stepped`: `"before"`, `"after"` or `"center"`): draws a
-  staircase instead of sloped segments — good for rates that hold then jump.
+  staircase instead of sloped segments — good for rates that hold then jump. In an
+  area the last value (`"before"`: the first) is held for half a category, so every value has its place.
 - **Area with negatives**: area charts stack positives above the zero
   line and negatives below it, so P&L-style series that go negative dip
   under the baseline instead of being clamped to zero.
@@ -901,7 +906,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   rest go in; the `style` of each is repaired and cut to 64 palette colours before it is stored on the slide.
   A `style` inside the chart a link (or the JSON box, or a saved template) carries is read like a style stored in your
   browser (see Export style / Import style): repaired, with no note, and cut to 64 palette colours.
-- **Small multiples** (`multiples: {columns?}`, JSON): splits a multi-series
+- **Small multiples** (`multiples: {columns?}`, or `true`, JSON): splits a multi-series
   chart into a grid of single-series panels titled by series name, on one
   shared value scale and one automatic decimals count (stacked,
   clustered, line, area, waterfall and radar, not 100%; a table of sparklines is the exception — each
@@ -932,6 +937,9 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   in a cell and in every other setting that takes a number. Any other string (hex, `Infinity`,
   `1,5`, empty) is no number: a blank cell, or a setting that was not given. A `color` or `colors` entry that is no readable colour is dropped
   and the kind draws its palette colour.
+- **Options that are a word or a switch** (JSON): capitals and spaces around them do not matter (`"Tukey"`), and `"true"` and
+  `"false"` written as text are yes and no. The words in a list (`labelContent`, `scatter.markers`) are read the same way. Any other text is an option that was not given. A `kind` is the exception: it is spelled
+  exactly.
 - **Per-series `color` and per-cell `colors`** (JSON) are drawn by some kinds and
   not by others, because a kind only honours them where a mark maps to a cell
   or a series:
@@ -942,7 +950,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   | `series.colors` (per cell, first series where there is one mark per category) | stacked, clustered, 100% stacked, line, combo, pie, doughnut, cascade, funnel, waffle, Mekko, butterfly, boxplot (ungrouped), violin, tilemap (tile fill), radar (only as `radar.bars` with one series), treemap and sunburst (flat, not grouped with `Group \| Item`) | area, the radar polygon, waterfall, scatter, bubble, Gantt, heatmap, candlestick |
 
   A broken-out pie slice keeps the colour its category has in the plain pie.
-- **Palette** presets, per-series colour pickers, and **Use deck theme** —
+- **Palette** presets (the box says "Custom" for a chart in colours of its own; pick another entry to replace them), per-series colour pickers, and **Use deck theme** —
   reads the presentation's Accent 1–6 theme colours (PowerPointApi 1.10). There
   is one picker per series in the datasheet, named for it, on the kinds that
   colour by series (the "Drawn by" row of the table above), none for an Error, Target or Band row, which is no series; the list follows rows
@@ -1538,7 +1546,7 @@ the note says that nothing was changed.
 If all three fail you get PowerPoint's own message, followed by what the failure left. Usually that is *Nothing was changed: the chart on the slide is as it was.*, because the old chart goes only once the new one is whole. If the pane could not clear the shapes it had drawn beside the old chart, it says only *The chart on the slide is as it was.* and adds *The partly drawn chart remains on the slide (n of its shapes could not be removed)* or *Up to n shapes from the failed draw may remain on the slide ...*. **Explode to native shapes** has no ladder (it was asked for shapes): one refused redraw ends it the same way.
 A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *They were not rescaled and are unchanged.*, with the names where only some of the charts in the note were left as they were), adds the same leftovers sentences, and names a chart that may no longer match its data when it was only rescaled part-way, by a failure or by a Stop.
 
-When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update chart again (or Undo).* (Same scale names the chart and says *Press Same scale again*). If you have gone on to another chart in the pane by then, the note starts with *About the chart you edited before* and says *Select it on the slide and press Edit it, then Update chart (or Undo).* It stays until that chart is updated. A chart left like that is repaired in place by the next Update or Same scale.
+When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update chart again (or Undo).* (Same scale names the chart and says *Press Same scale again*). If you have gone on to another chart in the pane by then, the note starts with *About the chart you edited before* and says *Select it on the slide and press Edit it, then Update chart (or Undo).* An automatic update of another chart leaves that note standing. A chart left like that is repaired in place by its next Update or Same scale, whatever that one changes: the pane marks the chart before it writes to it, and takes the mark away when all is written. It stays where it is on the slide, or where you have dragged it since.
 
 ### Stopping a long operation
 
@@ -1588,8 +1596,8 @@ Sideload `manifest-excel.xml` in Excel, select a range, and **Generate**
 turns it into SSF Charts JSON to paste into the pane's Automation box — the
 practical substitute for live data links. Its **Chart type** list holds ten of
 the types (stacked, clustered, 100%, waterfall, Mekko, line, area, combo, pie and
-Gantt); for another one, pick any here and change the type in the PowerPoint pane
-after the import.
+Gantt); for another one, pick any here and change the word after `"kind"` in the
+JSON before you press Import. Picking a type in the PowerPoint pane instead would replace your data with that type's sample.
 
 It reads the range the way pasting it into the datasheet would, not the raw
 numbers Excel stores:
@@ -1690,7 +1698,9 @@ numbers Excel stores:
 - **Smallest text** — a label is never drawn smaller than 5pt (a label inside a pie's slice, never under 8pt where it can hang outside the pie instead: see "A pie's inside labels" above). A label that
   would have to shrink below that to fit is left out (a footnote is clipped
   with `…` instead). A chart whose own font size is set below 6pt is
-  taken at its word and keeps its labels.
+  taken at its word and keeps its labels, but the text a kind draws below that size can be left out: the numbers of a value axis or a
+  radar's rings, the names in a sunburst, the date strip and range labels of a Gantt, the rates of a funnel, the numbers of a heatmap's
+  or tile map's colour key and of a bubble chart's size key.
 - **Number length** — a cell, or a number in the JSON box's settings, written as text is read
   up to **400 characters** (more than any double needs); a longer one is no number, so the
   cell is blank and the setting is as if left out.

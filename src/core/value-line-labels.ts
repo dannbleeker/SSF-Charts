@@ -152,7 +152,9 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
         ? totalUnderLine(totals, label, line, (b, own) => {
             const at = tightBox(own);
             const other = (o: Box) => overlaps(b, o) && !(o.x === at.x && o.y === at.y);
-            return struck(b) || standing.some(b, other);
+            // Off the lines of a cut axis too, which is where `clearNumbersOfCut` may just have taken it from.
+            const onCut = !!cut && b.y + b.h * 0.85 > cut.from && b.y + b.h * 0.15 < cut.to;
+            return onCut || struck(b) || standing.some(b, other);
           })
         : undefined;
     // One that comes back stands in the row of the totals, and is not to read as one line with them ("600 Ø 592").
@@ -181,8 +183,8 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     const places = (crossed && !mayCover && !onText(ink) ? [] : starts).sort((p, q) => p - q).slice(0, most);
     const clear = (hit: (b: Box) => boolean) =>
       places.find((s) => s >= ink.x && s + ink.w <= row.x + row.w && !hit({ ...ink, x: s }));
-    // On its own line, or back at it, it may cover a column, never another text.
-    const x = clear(taken) ?? (mayCover || crossed ? clear(onText) : undefined);
+    // On its own line, back at it or in a text's place with no better one, it may cover a column, never another text.
+    const x = clear(taken) ?? (mayCover || crossed || onText(ink) ? clear(onText) : undefined);
     if (x === undefined && wasAt !== undefined) {
       label.y = wasAt;
       settle();

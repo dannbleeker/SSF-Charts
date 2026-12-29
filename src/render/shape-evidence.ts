@@ -13,6 +13,7 @@ import {
 } from "../core/scene-diff";
 import { errorText } from "./office-error-text";
 import { loadedValue } from "./office-proxy-read";
+import type { Spot } from "./scene-tags";
 
 /**
  * What `tryInPlaceUpdate` learned about the chart on the slide on its way to saying no, handed to the caller that owns the redraw.
@@ -53,6 +54,13 @@ export interface WriteStarted {
   unseenWritten?: boolean;
   /** The corner the origin tag is measured from may have moved. */
   cornerMayMove: boolean;
+  /**
+   * The new scene puts the corner somewhere else, or the one on record is not to be believed (`healing`): the mark of a write under way
+   * stays until the origin tag is written, or a write that stops between the two leaves a chart that reads its own edit as a drag.
+   */
+  marksCorner: boolean;
+  /** The shape the mark of this write names, written with it (`withSpotFirst`). Undefined when no box is written. */
+  spot: Spot | undefined;
   /** What stopped the write: the error of the sync that failed, when it threw. */
   failure?: unknown;
 }

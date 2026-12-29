@@ -58,6 +58,30 @@ describe("calendar month labels", () => {
   it("do not overprint at 8 years of daily data", () => {
     expect(overprints(months(buildChart(cal(2920))))).toBe(0);
   });
+  it("names every month of a year that begins with three days of December", () => {
+    const start = Date.UTC(2025, 11, 29);
+    const days = Array.from({ length: 364 }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10));
+    const m = months(
+      buildChart({
+        kind: "heatmap",
+        width: 480,
+        height: 300,
+        heatmap: { calendar: true },
+        data: { categories: days, series: [{ name: "v", values: days.map((_, i) => i % 7) }] },
+      }),
+    );
+    expect(m.map((n) => n.text).join(" ")).toBe("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec");
+    expect(overprints(m)).toBe(0);
+  });
+  it("names a whole first month, and the years", () => {
+    const start = Date.UTC(2025, 11, 1);
+    const days = Array.from({ length: 365 }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10));
+    const data = { categories: days, series: [{ name: "v", values: days.map((_, i) => i % 7) }] };
+    const at = (width: number) =>
+      months(buildChart({ kind: "heatmap", width, height: 300, heatmap: { calendar: true }, data })).map((n) => n.text);
+    expect(at(480)[0]).toBe("Dec 2025");
+    expect(at(480).some((t: string) => t.endsWith("2026"))).toBe(true);
+  });
   it("a Jan-Dec calendar labels its first column Jan, not the Dec its Monday falls in", () => {
     const m = months(buildChart(cal(365)));
     expect(m[0].text).toBe("Jan");

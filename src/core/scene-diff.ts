@@ -529,7 +529,7 @@ function drawnFrame(n: SceneNode): [number, number, number, number] | null {
  * the host TURNS has a corner here although it has no frame in `drawnFrame`, because the deck builder frames it
  * unturned and `boundsOf` in `ooxml.ts` reads only that frame.
  */
-function nodeCorner(n: SceneNode): [number, number] | null {
+export function nodeCorner(n: SceneNode): [number, number] | null {
   switch (n.kind) {
     case "rect":
     case "chevron":

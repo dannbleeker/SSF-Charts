@@ -59,7 +59,7 @@ numbers.
     34  scatter: four inconsistencies
     35  charts made by the skill carry no scene fingerprint
     36  legacy charts and copies that nothing can tell apart
-    37  a half-written recolour that is then reverted
+    37  a Stop during a stalled in-place write waits for its timeout
     38  behaviour not yet seen on a real host
     40  a crowded slide is slow to draw on
     41  the live harness: measurements nobody has finished
@@ -136,8 +136,7 @@ Each shape carries the engine's name since round 129, so what is left is to stam
 - A copy pasted to the same place on another slide is not told apart.
 - `withTrueAnchor` does not mend a deck chart of one shape. It moves by its ink offset on the first edit. A test pins it, so a change shows.
 
-**37. A half-written recolour or retitle.** If the edit is reverted in the pane before the next Update, nothing tells the pane which shapes
-kept the half-written colour or text. Also, a Stop during a stalled in-place write waits for its timeout.
+**37. A Stop during a stalled in-place write** waits for its timeout. The half-written recolour that stood here was fixed in round 140.
 
 **38. Not seen on a real host.**
 

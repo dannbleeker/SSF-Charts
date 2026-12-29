@@ -10,6 +10,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
       | "tilemap" | "cascade" | "funnel" | "waffle" | "treemap"
       | "sunburst" | "violin" | "candlestick",   // required, spelled exactly (lower case); the scripts refuse
                                           // any other word or a missing kind, naming the nearest one ("agenda" is a slide)
+                                          // other word options and true/false are read in any capitals, also as text; an unknown
+                                          // word is an option not given
   width?: 480, height?: 300,          // frame size in pt; a slide is 960 x 540, and render-pptx fits a larger chart to it
                                       // (render-svg draws it as it is, clamped to 7199)
   title?: string,
@@ -35,7 +37,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // gantt/heatmap/candlestick)
       pattern?: "diagonal"|"crosshatch"|"dots"|"horizontal",
                                       // hatch over the fill (SVG/preview; solid in PPT output)
-      type?: "column" | "line" | "marker",  // combo: "column" (default) stays a column; "line" draws it over the columns as a line, "marker" as
+      type?: "column" | "line" | "marker",  // combo: "column" (default) stays a column (with no "line" or "marker" series, the last one is the line); "line" draws it over the columns as a line, "marker" as
                                       // bare unconnected points ("marker") — a per-category
                                       // benchmark/target/consensus, where a line would imply the
                                       // values interpolate. A marker series shares the overlay
@@ -143,7 +145,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // a bubble's "area proportional to Size" still holds.
               trendDegree?: number },  // Trend row fit: 1 linear (default) … 4 quartic; a polynomial
                                       // above 1 draws as a sampled curve, clamped to points−2 and distinct x−2 (then the straight fit), R² stated
-  multiples?: { columns?: number },   // small multiples: one single-series panel per series,
+  multiples?: { columns?: number },   // `true` for the defaults; small multiples: one single-series panel per series,
                                       // shared value scale (stacked/clustered/line/area/waterfall/radar)
   boxplot?: { whiskers?: "tukey"|"minmax", quartileMethod?: "exclusive"|"inclusive",
               showMean?: boolean, iqrMultiplier?: number,
@@ -268,7 +270,7 @@ sum, so a value given there is the opening level, drawn as a total column.
 Multiple series → stacked waterfall (contributions stack per column); a legend row on top names the series (the total bars have no entry) unless `decorations.seriesLabels` is false.
 
 **Clustered-stacked**: give series `stack: 0`, `stack: 1`, … — same index
-stacks together; different indices sit side by side per category. The axis,
+stacks together, in any order of the series; different indices sit side by side per category (a `stacked100` chart stays one column). The axis,
 the mean line, CAGR and difference arrows, error bars and an un-named callout
 all speak of the tallest stack.
 
@@ -293,7 +295,8 @@ percentage (`68` → 68 cells + a big "68%" beside the grid).
 **Stepped line/area** (`decorations.stepped`): draw values as a staircase
 instead of sloped segments — `"after"` holds each value then jumps at the
 next category (HV), `"before"` jumps immediately (VH), `"center"` steps at
-the midpoint (HVH). Works for `line` and `area`; area fills follow the steps.
+the midpoint (HVH). Works for `line` and `area`; area fills follow the steps,
+and the end value that no interval holds is drawn for half a category.
 
 **Area with negative values**: `area` charts stack positives above the zero
 baseline and negatives below it, so a series that goes negative (e.g. net
@@ -367,7 +370,7 @@ clustered-stacked chart is folded by itself. Small multiples ignore it.
 **Calendar heatmap** (`heatmap.calendar`): a single daily series with date
 categories (strings that read as dates — `2026-01-15`, `15.01.2026`, `Jan 2026`)
 is laid out as a weekday (row) × week (column) grid with month labels — the
-GitHub-contributions view. Give each day one value: of a day listed twice the last is drawn. A bare day number is NOT a date here, `data.dates`
+GitHub-contributions view. Give each day one value: of a day listed twice the last value is drawn. A bare day number is NOT a date here, `data.dates`
 or not (that flag belongs to Gantt rows; the heatmap never reads it), so it
 falls back to the plain matrix layout — as does any set with a category that
 is not a date, or whose dates are more than 4096 weeks (78 years) apart (a
@@ -523,9 +526,9 @@ ISO-2 for eu/europe, `EL` reads as GR and `UK` as GB, which has a tile on `europ
 `us`, `eu` and `europe` are auto-detected from the codes when at least 90% of
 them match one layout, or pinned with `map:`. **`world` is never
 auto-detected** (its macro codes collide with ISO-2): always set
-`map: "world"`. A pin that matches none of the codes gives way to the layout the
+`map: "world"`. A pin that matches fewer than half of the codes gives way to the layout the
 codes name (US postal codes under `map: "europe"` draw the US grid); a pin that
-matches some of them stays. A set that matches no layout draws no tiles, only
+matches more of them stays. A set that matches no layout draws no tiles, only
 the hint "Too few codes are on one map …" (the scripts refuse such a chart). A category that names no tile of
 the grid drawn (including every one, under a `map` that matches none) is left out, and
 the render scripts say so on stderr, naming the first three and how many.

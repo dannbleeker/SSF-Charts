@@ -1,3 +1,4 @@
+import { finiteNumber } from "../core/authored-number";
 import { MAX_AUTHORED_FONT, MIN_AUTHORED_FONT } from "../core/authored-style";
 import { isReadableColor } from "../core/color";
 import { clipDeckText } from "../core/deck-text";
@@ -109,8 +110,9 @@ export function checkStyleFields(raw: Record<string, unknown>): StyleCheck {
     }
   }
   if ("fontSize" in raw) {
-    const size = raw.fontSize;
-    if (!(typeof size === "number" && Number.isFinite(size) && size >= MIN_FONT && size <= MAX_FONT)) drop("fontSize");
+    const size = finiteNumber(raw.fontSize);
+    if (size !== undefined && size >= MIN_FONT && size <= MAX_FONT) style.fontSize = size;
+    else drop("fontSize");
   }
   if ("fontFamily" in raw) {
     const family = raw.fontFamily;
@@ -141,9 +143,8 @@ export function repairStoredStyle(raw: Record<string, unknown>, maxPalette = MAX
     else delete style.palette;
   }
   if ("fontSize" in style) {
-    const size = style.fontSize;
-    if (typeof size === "number" && Number.isFinite(size) && size > 0)
-      style.fontSize = Math.min(MAX_AUTHORED_FONT, Math.max(MIN_AUTHORED_FONT, size));
+    const size = finiteNumber(style.fontSize);
+    if (size !== undefined && size > 0) style.fontSize = Math.min(MAX_AUTHORED_FONT, Math.max(MIN_AUTHORED_FONT, size));
     else delete style.fontSize;
   }
   if ("fontFamily" in style) {

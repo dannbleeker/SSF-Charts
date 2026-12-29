@@ -99,26 +99,12 @@ function isoDay(v: number): string | null {
 }
 
 /**
- * Reorder series so every stack group is contiguous, keeping the chart the same.
- *
- * The grid says which series stack together only by putting them next to each other, split by a blank row, so
- * `stack: [0, 1, 0]` cannot be written (it would come back as [0, 1, 2]). Grouping by first appearance draws the same
- * chart. `undefined` counts as group 0, as in `sheetToData`.
- *
- * Idempotent, and returns the SAME object when nothing needs moving.
+ * Whether the sheet can say which of these series stack together: only by putting them next to each other, split by a blank row, the
+ * stacks numbered from the top, so not `[0, 1, 0]` nor `[1, 0]`. Such a chart is shown with no blank rows, and the pane keeps the
+ * stacks beside the sheet (`seriesMeta`). `undefined` counts as stack 0, as in `sheetToData`.
  */
-export function contiguousStacks(data: ChartData): ChartData {
-  if (!data.series.some((s) => s.stack != null)) return data;
-  const groups = new Map<number, ChartData["series"]>();
-  for (const s of data.series) {
-    const key = s.stack ?? 0;
-    const bucket = groups.get(key);
-    if (bucket) bucket.push(s);
-    else groups.set(key, [s]);
-  }
-  const series = [...groups.values()].flat();
-  return series.every((s, i) => s === data.series[i]) ? data : { ...data, series };
-}
+export const sheetSaysStacks = ({ series }: ChartData): boolean =>
+  series.every((s, i) => i === 0 || (series[i - 1].stack ?? 0) <= (s.stack ?? 0));
 
 /**
  * A label cell, ALWAYS as a string. A config arriving as JSON may omit a series name (`{ "values": [1, 2, 3] }`) or
@@ -130,7 +116,8 @@ const cellText = (v: unknown): string =>
 
 export function dataToSheet(input: ChartData): SheetModel {
   // Cut to what a chart holds (sheet-budget.ts), not to what the grid mounts: the grid shows a window of the sheet.
-  const data = contiguousStacks(clipChartData(input));
+  const data = clipChartData(input);
+  const split = sheetSaysStacks(data);
   const cells: string[][] = [["", ...data.categories.map(cellText)]];
   const numRow = (name: string, values: (number | null)[]) => [
     name,
@@ -143,7 +130,7 @@ export function dataToSheet(input: ChartData): SheetModel {
     // Blank separator row between stack groups. Compared as `?? 0`, not raw: a series with no `stack` is group 0, so
     // `[{name:"Plan"}, {name:"Actual", stack:1}]` needs a separator.
     const stack = s.stack ?? 0;
-    if (prevStack != null && stack !== prevStack) {
+    if (split && prevStack != null && stack !== prevStack) {
       cells.push(Array.from({ length: data.categories.length + 1 }, () => ""));
     }
     prevStack = stack;
@@ -323,15 +310,11 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, re
   const series: ChartData["series"] = [];
   // Blank rows split stacks (think-cell's clustered-stacked convention).
   let stack = 0;
-  let usedStacks = false;
   rows.forEach((r) => {
     // `?? ""`: a SheetModel crosses a module boundary, so a missing cell is read as empty.
     const blank = r.every((c) => (c ?? "").trim() === "");
     if (blank) {
-      if (series.length) {
-        stack++;
-        usedStacks = true;
-      }
+      if (series.length) stack++;
       return;
     }
     const name = (r[0] ?? "").trim();
@@ -345,7 +328,8 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, re
       series.push({ name: seriesNameOfCell(name), values: parseRow(r, waterfallTotals, report), stack });
     }
   });
-  if (!usedStacks) for (const s of series) delete s.stack;
+  // A blank row with no series under it splits nothing.
+  if (!series[series.length - 1]?.stack) for (const s of series) delete s.stack;
   return { categories, series, hundredPercent, xExtent, dates: sawDate || undefined };
 }
 

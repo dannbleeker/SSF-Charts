@@ -10,8 +10,10 @@ import { spellNumber } from "./cell-number";
 import { dropLogFoot, numberPair, respellNumberBoxes } from "./number-boxes";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { sheetData } from "./sheet-data-memo";
-import { state, styleSources, valueLinesOf, type AppState } from "./pane-state";
+import { seriesNamesOf } from "./sheet-model";
+import { OWN_PALETTE, state, styleSources, valueLinesOf, type AppState } from "./pane-state";
 import { renderPreview, syncSeriesSwatches } from "./preview";
+import { listedNudges, placeListedNudges } from "./index-shift";
 import { layOutValueLines, valueListHint, valueSeparator } from "./value-lines";
 
 /**
@@ -443,12 +445,14 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
     .join(valueSeparator(state.locale));
   const valueLineLayout = () =>
     layOutValueLines(existing, vlMean.checked, vlValues.value, loadedDiff?.fromValueLine, state.locale);
+  const nudged = listedNudges(state, "value-line-label-");
   const emitVl = () => {
-    const { lines, anchor } = valueLineLayout();
+    const { lines, anchor, places } = valueLineLayout();
     d.valueLines = lines.length ? lines : undefined;
     d.valueLine = undefined;
     // The arrow's anchor is an INDEX into the list just rebuilt.
     if (d.difference) d.difference = { ...d.difference, fromValueLine: anchor };
+    if (nudged.size) placeListedNudges(state, "value-line-label-", nudged, (place) => places[place] ?? -1);
     renderPreview();
   };
   vlMean.addEventListener("change", emitVl);
@@ -688,11 +692,22 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   fn.append("Footnote / source ", fnInput);
   G.colours.body.appendChild(fn);
 
-  // Palette preset + per-series color overrides.
+  addPalette(G);
+
+  // The per-series swatches are filled by `syncSeriesSwatches` wherever the sheet or the palette changes.
+  const colors = document.createElement("div");
+  colors.className = "wide series-colors";
+  G.colours.body.appendChild(colors);
+}
+
+/** The palette preset, and the button that reads the deck's own colours as one. */
+function addPalette(G: Groups): void {
   const pal = document.createElement("label");
   pal.className = "wide";
   const palSel = document.createElement("select");
-  const palNames = [...Object.keys(PALETTES), ...(styleSources.theme ? ["Theme"] : [])];
+  // The chart's own colours are an entry of their own while it has them, or picking "Default" would be no change to the box.
+  const own = state.paletteName === OWN_PALETTE ? [OWN_PALETTE] : [];
+  const palNames = [...own, ...Object.keys(PALETTES), ...(styleSources.theme ? ["Theme"] : [])];
   for (const name of palNames) {
     const opt = document.createElement("option");
     opt.value = name;
@@ -702,8 +717,11 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   palSel.value = state.paletteName;
   palSel.addEventListener("change", () => {
     state.paletteName = palSel.value;
-    // An explicit pick ("Default" included) replaces a custom palette the loaded chart brought.
-    delete state.style?.palette;
+    // An explicit pick ("Default" included) replaces a custom palette the loaded chart brought, and its entry goes with it.
+    if (palSel.value !== OWN_PALETTE) {
+      delete state.style?.palette;
+      [...palSel.options].find((o) => o.value === OWN_PALETTE)?.remove();
+    }
     renderPreview();
   });
   // Read the deck's theme accent colors (PowerPointApi 1.10) as a palette.
@@ -719,6 +737,11 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
       return;
     }
     styleSources.theme = loaded;
+    // The panel was built anew while PowerPoint answered (another chart, another type): "Theme" is offered there, and not picked for it.
+    if (!themeBtn.isConnected) {
+      renderOptions();
+      return;
+    }
     if (![...palSel.options].some((o) => o.value === "Theme")) {
       const opt = document.createElement("option");
       opt.value = "Theme";
@@ -735,11 +758,6 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   palSel.setAttribute("aria-label", "Palette");
   pal.append("Palette ", palSel, " ", themeBtn);
   if (offersControl(state.kind, "palette")) G.colours.body.appendChild(pal);
-
-  // The per-series swatches are filled by `syncSeriesSwatches` wherever the sheet or the palette changes.
-  const colors = document.createElement("div");
-  colors.className = "wide series-colors";
-  G.colours.body.appendChild(colors);
 }
 
 const CONTROLS = "input, select, textarea, button";
@@ -816,8 +834,8 @@ export function renderOptions() {
   restoreFocus();
 }
 
-/** The series the sheet holds now: its rows under the header. */
-const seriesNow = (): number => Math.max(0, state.sheet.cells.length - 1);
+/** The series the sheet holds now. */
+const seriesNow = (): number => seriesNamesOf(state.sheet).length;
 const categoriesNow = (): number => Math.max(0, (state.sheet.cells[0]?.length ?? 0) - 1);
 
 /** A box's maximum from the sheet as it is now. */

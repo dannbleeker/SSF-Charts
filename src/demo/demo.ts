@@ -51,6 +51,8 @@ const extras: ChartConfig[] = [
   {
     ...sampleConfig("stacked"),
     title: "Segment order: descending + pinned axis max 150",
+    // The sample's own rows already stand largest first.
+    data: { ...sampleConfig("stacked").data, series: [...sampleConfig("stacked").data.series].reverse() },
     segmentOrder: "descending",
     scale: { max: 150 },
     decorations: { totals: true, valueAxis: true, gridlines: true },
@@ -107,7 +109,7 @@ const extras: ChartConfig[] = [
         },
         {
           name: "End",
-          values: [null, "2026-01-23", "2026-01-30", null, "2026-02-20"].map((d) => (d ? dstr(d) : null)),
+          values: [null, "2026-01-16", "2026-01-23", null, "2026-02-20"].map((d) => (d ? dstr(d) : null)),
         },
         { name: "After", values: [null, null, 2, null, 3] },
         { name: "Today", values: [dstr("2026-02-02"), null, null, null, null] },

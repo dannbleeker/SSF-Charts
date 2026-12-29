@@ -1183,18 +1183,19 @@ function stepBeside(
   return true;
 }
 
+/** A line at a value, right across the numbers in its way: a value line, or a dotted level of the difference arrow. */
+export const isLevelLine = (n: SceneNode): n is LineNode =>
+  n.kind === "line" && /^(value-line-\d+|diff-level(-to)?)$/.test(n.name ?? "") && n.y1 === n.y2;
+
 /**
  * A column total that a value line (the mean, a target) or a difference arrow's dotted level crosses is read through the line.
  * It moves up to stand just over the line when that place is clear of other text and on the canvas, and stays where it is when
- * there is none. It never lands on a line, arrowhead or box it does not already touch where it stands. A value's own number (in
+ * there is none. It never lands on a line, arrowhead or box its digits do not already touch where it stands. A value's own number (in
  * a segment, at a waterfall's bar, at a line's point) steps over or under the line, whichever is nearer; one inside its bar
  * stays inside it. The grand total is no such text: it gives way after this (`liftGrandTotal`, `clearGrandTotal`).
  */
 export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
-  const lines = nodes.filter(
-    (n): n is LineNode =>
-      n.kind === "line" && /^(value-line-\d+|diff-level(-to)?)$/.test(n.name ?? "") && n.y1 === n.y2,
-  );
+  const lines = nodes.filter(isLevelLine);
   if (!lines.length) return;
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && n.name !== "grand-total");
   const boxes = texts.map(tightBox);
@@ -1206,6 +1207,7 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
         {
           box: { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) },
           hits: (b: Box) => segmentHitsBox(n.x1, n.y1, n.x2, n.y2, b),
+          level: isLevelLine(n) ? n.y1 : undefined,
         },
       ];
     if (n.kind === "arrowhead")
@@ -1213,11 +1215,16 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
         {
           box: { x: n.x - n.size, y: n.y - n.size, w: 2 * n.size, h: 2 * n.size },
           hits: (b: Box) => overlaps(b, { x: n.x - n.size, y: n.y - n.size, w: 2 * n.size, h: 2 * n.size }),
+          level: undefined,
         },
       ];
     if (n.kind === "rect")
       return [
-        { box: { x: n.x, y: n.y, w: n.w, h: n.h }, hits: (b: Box) => overlaps(b, { x: n.x, y: n.y, w: n.w, h: n.h }) },
+        {
+          box: { x: n.x, y: n.y, w: n.w, h: n.h },
+          hits: (b: Box) => overlaps(b, { x: n.x, y: n.y, w: n.w, h: n.h }),
+          level: undefined,
+        },
       ];
     return [];
   });
@@ -1242,7 +1249,20 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
       const under = line.y1 + gap - box.y;
       return own ? [over, under].sort((p, q) => Math.abs(p) - Math.abs(q)) : [over];
     });
-    const dy = steps.find((step) => {
+    // What the digits themselves cover. The air over and under them may touch the zero line, which is no leave to put them on it.
+    const inkAt = (step: number) => ({ ...box, y: box.y + step + t.fontSize * 0.265, h: box.h - t.fontSize * 0.53 });
+    // Two lines at one height are one stroke.
+    const struck = (step: number) => {
+      const found = new Set<(typeof shapes)[number] | number>();
+      const ink = inkAt(step);
+      shapeHash.some(ink, (x) => {
+        if (x.hits(ink)) found.add(x.level ?? x);
+        return false;
+      });
+      return found;
+    };
+    const was = struck(0);
+    const open = steps.filter((step) => {
       const moved = { ...box, y: box.y + step };
       if (seg ? moved.y < seg.y || moved.y + moved.h > seg.y + seg.h : moved.y < 0) return false;
       // Clear air of 0.6 em either side, so it never reads as one line with the text beside it ("Ø 92 74").
@@ -1251,6 +1271,9 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
       const padded = { x: moved.x - 2, y: moved.y - 2, w: moved.w + 4, h: moved.h + 4 };
       return !shapeHash.some(padded, (x) => x.hits(padded) && !x.hits(box));
     });
+    // Nothing new on the digits, or else fewer strokes than they stand under now.
+    const gained = (step: number) => [...struck(step)].filter((x) => !was.has(x)).length;
+    const dy = open.find((step) => !gained(step)) ?? open.find((step) => struck(step).size < was.size);
     if (dy === undefined) continue;
     t.y += dy;
     const at = { ...box, y: box.y + dy };

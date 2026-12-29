@@ -184,3 +184,18 @@ it("the key's half ring keeps its half: 15 and 7.5, not 8", () => {
   const key = nodes.flatMap((n) => (n.kind === "text" && n.name?.startsWith("size-legend-label") ? [+n.text] : []));
   expect(key).toEqual([15, 7.5]);
 });
+
+it("the size key is left out where its circles are too small for their numbers", () => {
+  for (const [width, height, unit] of [
+    [300, 200, 1e6],
+    [240, 160, 1e4],
+    [480, 300, 1],
+  ]) {
+    const cfg = sampleConfig("bubble");
+    const size = cfg.data.series.find((s) => s.name === "Size")!;
+    size.values = size.values.map((v) => (v == null ? v : v * unit));
+    const names = buildChart({ ...cfg, width, height }).nodes.map((n) => n.name ?? "");
+    const has = (re: RegExp) => names.some((n) => re.test(n));
+    expect(has(/^size-legend-\d/)).toBe(has(/^size-legend-label/));
+  }
+});

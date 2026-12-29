@@ -57,6 +57,43 @@ describe("the parts of a stacked area that name a series", () => {
     }
   });
 
+  it.each(["after", "before", "center"] as const)("draws every value of a stepped area, %s", (stepped) => {
+    for (const horizontal of [false, true]) {
+      const { nodes } = buildChart(
+        config([9, 5, 1], [2, 2, 9], { horizontal, decorations: { seriesLabels: true, stepped } }),
+      );
+      const slabs = nodes.filter((n) => n.kind === "rect" && /^area-0-/.test(n.name ?? "")) as {
+        w: number;
+        h: number;
+      }[];
+      const long = slabs.map((r) => (horizontal ? r.w : r.h));
+      // The first value and the last, nine to one, each with a width of its own.
+      expect(long[0] / long[long.length - 1]).toBeCloseTo(9, 5);
+      for (const r of slabs) expect(Math.min(r.w, r.h)).toBeGreaterThan(10);
+      if (horizontal) continue;
+      ["Alpha", "Beta"].forEach((name, si) => {
+        const said = nodes.find((n) => n.kind === "text" && n.text === name) as { y: number; h: number };
+        const band = slabAt(nodes, si, true);
+        expect(said.y + said.h / 2).toBeGreaterThan(band.y - 1);
+        expect(said.y + said.h / 2).toBeLessThan(band.y + band.h + 1);
+      });
+    }
+  });
+
+  it("draws an area of one category, each series at its value", () => {
+    for (const more of [{}, { horizontal: true }, { decorations: { stepped: "after" } }]) {
+      const cfg = { ...config([40], [30], more) };
+      cfg.data.categories = ["Q1"];
+      const rects = buildChart(cfg).nodes.filter((n) => n.kind === "rect" && /^area-/.test(n.name ?? "")) as {
+        w: number;
+        h: number;
+      }[];
+      expect(rects).toHaveLength(2);
+      const [one, two] = rects.map((r) => ("horizontal" in more ? r.w : r.h));
+      expect(one / two).toBeCloseTo(4 / 3, 5);
+    }
+  });
+
   it("draws a difference arrow to the series' own band where two tie", () => {
     const { nodes } = buildChart(
       config([9, 8, 5], [1, 2, 5], {

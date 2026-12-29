@@ -1337,14 +1337,14 @@ function sizeLegendNodes(
   const refs = [refMax, refMax / 2];
   // From the two rings, not from the sizes: half of 15 is 7.5, which whole sizes would print as "8".
   const sizeFmt = resolveAxisFormat(refs, chartWideFormat(cfg.numberFormat));
-  // A size legend needs room for its widest number, and a small ring carries a number far wider than itself. Dropped
-  // whole rather than shrunk, since rings whose values cannot be read explain nothing. Half the plot is the bound:
-  // the key sits at the plot's right edge, and a label past the midpoint is into the chart.
-  const widestRef = maxOf(refs.map((v) => textWidth(formatNumber(v, sizeFmt), fs * 0.8)));
-  let sizeLegendFits = widestRef <= plot.w * 0.5;
+  // Each number is fitted to its own circle, since a centred number wider than that spills onto the neighbouring ring's. Where even
+  // the largest ring cannot carry its number the key is dropped whole: rings whose values cannot be read explain nothing, and an
+  // empty circle is how a negative bubble is drawn.
+  const numberFs = (v: number, r: number) => bandFontSize(fs * 0.8, r * 2, textWidth(formatNumber(v, sizeFmt), 1));
   // The numbers hang `fs * 1.35` above the tallest ring. The key moves down by any shortfall rather than being
   // dropped, since it already overlays the top of the plot by design; zero where the numbers already fit.
   const refMaxR = Math.max(2.5, Math.sqrt(refMax / maxSize) * maxR);
+  if (!(numberFs(refMax, refMaxR) > 0)) return none;
   // Clear of the title always, and of the group legend only where the two meet: the legend fills its row from the
   // left and the key sits at the right, so clearing the legend's whole band moved keys that were well placed.
   const keyLeft = plot.x + plot.w - 4 - 4 * refMaxR;
@@ -1353,9 +1353,8 @@ function sizeLegendNodes(
   const clearTo = clearOf(keyLeft);
   const legendShift = Math.max(0, clearTo + refMaxR + fs * 1.35 - fs * 0.36 - (plot.y + maxR * 1.1));
   // The shift has a ceiling too: the key belongs inside the plot, so where the shifted circles do not fit between its
-  // top and bottom the key is dropped, as the width bound above drops it.
-  if (maxR * 1.1 + legendShift + refMaxR > plot.h) sizeLegendFits = false;
-  if (!sizeLegendFits) return none;
+  // top and bottom the key is dropped too.
+  if (maxR * 1.1 + legendShift + refMaxR > plot.h) return none;
   const top = Math.sqrt(refMax / maxSize) * maxR;
   const shiftLeft = Math.max(0, clearOf(plot.x) + refMaxR + fs * 1.35 - fs * 0.36 - (plot.y + maxR * 1.1));
   const rings = (right: boolean, bottom: boolean) =>
@@ -1405,10 +1404,8 @@ function sizeLegendNodes(
       strokeWidth: 1,
       name: `size-legend-${i}`,
     });
-    // The number is fitted to its own circle (the box is the circle's diameter) and dropped below the floor, since a
-    // centred number wider than its box spills onto the neighbouring ring's number. What is lost is the smallest
-    // ring's number; the ring still shows the size.
-    const keyFs = bandFontSize(fs * 0.8, r * 2, textWidth(labelOf(v), 1));
+    // The smaller ring can lose its number; the ring still shows the size.
+    const keyFs = numberFs(v, r);
     if (keyFs > 0)
       nodes.push({
         kind: "text",

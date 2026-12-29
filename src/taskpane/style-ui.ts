@@ -5,7 +5,7 @@ import { $ } from "./dom";
 import { keepFocusWhile } from "./focus";
 import { noteAboutBox, putInJsonBox, readJsonBox } from "./json-box";
 import { syncHostOnlyButtons } from "./host-buttons";
-import { namedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleFile } from "./pane-state";
+import { mergedStyle, pickedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleFile } from "./pane-state";
 import { drawPreview, renderPreview } from "./preview";
 import { appendToNote, note } from "./status";
 import { t } from "./i18n";
@@ -28,10 +28,7 @@ function syncRemoveButton(): void {
 
 /** A chart open with a style of its own, or given a palette in the pane, keeps those fields (`mergedStyle`), so a change of style shows nothing of them on it: said, or the note reads as untrue. `status` is the note's own. */
 function sayAnOpenChartKeepsItsOwn(status: "ok" | "err" = "ok"): void {
-  const has: readonly string[] = [
-    ...Object.keys(state.style ?? {}),
-    ...(state.paletteName !== "Default" && !(state.paletteName === "Theme" && !styleSources.theme) ? ["palette"] : []),
-  ];
+  const has: readonly string[] = [...Object.keys(state.style ?? {}), ...(pickedPalette() ? ["palette"] : [])];
   const own = STYLE_KEYS.filter((k) => has.includes(k));
   if (own.length > 0)
     appendToNote(t("The chart that is open keeps its own {fields}.", { fields: own.join(", ") }), status);
@@ -187,9 +184,7 @@ export function wireStyleButtons(): void {
   $("style-export").addEventListener("click", () => {
     // What the pane is DRAWING with, which is not always the browser's copy: the file must describe what the user sees, since they
     // are about to send it on.
-    const current: StyleFile = { ...styleInForce() };
-    if (state.paletteName === "Theme" && styleSources.theme) current.palette = styleSources.theme;
-    else if (state.paletteName !== "Default") current.palette = namedPalette(state.paletteName);
+    const current = (mergedStyle() ?? {}) as StyleFile;
     // One note: the success sentence, and that it replaced the person's own text if it did.
     if (putInJsonBox(JSON.stringify(current, null, 2))) {
       note("Style exported — share the JSON as your corporate style file. It replaced what was in the JSON box.", "ok");
@@ -206,94 +201,97 @@ export function wireStyleButtons(): void {
 
   $("style-import").addEventListener("click", importStyleFromBox);
 
-  /**
-   * Put the style in force into the DECK, where it travels with the file. Writes the resolved style the pane is drawing with, not the
-   * browser's copy. Below PowerPointApi 1.7 the write cannot happen, and the note says whether it was that or a refused save, since
-   * only the second is worth retrying.
-   */
-  $("style-to-deck").addEventListener("click", async () => {
-    const style = styleInForce();
-    // Nothing in force is nothing to save: a `null` write would delete every part of the deck's style. The resolved style is the
-    // deck's whenever the pane knows one, so it is empty only when the pane's read failed or has not answered (it is fired and
-    // forgotten, and has hung on the web host).
-    if (isEmptyStyle(style)) {
-      note("Nothing to save — no style is in force in this pane. Import one first.", "err");
-      return;
-    }
-    // What the deck holds is less than a browser style can carry (palette, fonts, negative and neutral: `normalizeDeckStyle`); a
-    // style with none of those would replace the deck's own with an empty one.
-    const held = normalizeDeckStyle(style);
-    const dropped = Object.keys(style).filter((k) => !(k in held));
-    if (isEmptyStyle(held)) {
-      note(
-        "Nothing to save — a deck style holds a palette, fonts and the negative and neutral colours, and the style in force has none of them.",
-        "err",
-      );
-      return;
-    }
-    const saved = await writeDeckStyleWithReason(held);
-    if (saved.unsupported) {
-      note("This host cannot store a deck style (needs PowerPoint API 1.7).", "err");
-      return;
-    }
-    if (!saved.saved) {
-      note(
-        saved.unanswered
-          ? "PowerPoint did not confirm that the style was saved into this deck. Save it again to be sure."
-          : "Could not save the style into this deck. Try again.",
-        "err",
-      );
-      await believeTheDeck();
-      return;
-    }
-    // The pane then draws with what was saved: it kept the whole style in force, so a reload (where the deck wins) would change the
-    // person's charts without a word.
-    styleSources.deck = held;
-    styleSources.prefer = "deck";
-    // Drawn, not rendered: saving is not an edit of the open chart, and `renderPreview` would arm Auto-update to push it. A deck holds
-    // a shorter palette than an import does: the colours past its limit are not saved, and the charts now use what was.
-    const cutFrom = style.palette?.length ?? 0;
-    const cutTo = held.palette?.length ?? 0;
-    if (dropped.length || cutFrom > cutTo) drawPreview();
-    if (dropped.length)
-      note(
-        "Style saved into this deck — it travels with the file. A deck style cannot hold {keys}, so they are left out.",
-        "ok",
-        {
-          keys: dropped.join(", "),
-        },
-      );
-    else note("Style saved into this deck — it travels with the file.", "ok");
-    if (cutFrom > cutTo)
-      appendToNote(
-        t("Its palette of {n} colours was cut to the first {max}, which is what a deck style holds.", {
-          n: String(cutFrom),
-          max: String(cutTo),
-        }),
-        "ok",
-      );
-  });
-
   syncHostOnlyButtons();
+}
 
-  /** Go back to whatever the deck says, after an import switched to the browser's copy. */
-  $("style-from-deck").addEventListener("click", async () => {
-    const { style, unreadable, unsupported } = await readDeckStyleWithReason();
-    // A host below API 1.7 cannot say what the deck carries, so "carries no style" would be a claim it never checked.
-    if (unsupported) {
-      note("This host cannot read a deck style (needs PowerPoint API 1.7).", "err");
-      return;
-    }
-    // A READ THAT FAILED IS NOT AN ABSENCE: the read hung for 90 s on the real host, and "carries no style" on a timeout would
-    // switch the person to the browser's style on a false claim.
-    if (unreadable) {
-      note("Could not read this deck's style — leaving yours in place. Try again.", "err");
-      return;
-    }
-    styleSources.deck = style;
-    styleSources.prefer = "deck";
-    renderPreview();
-    note(styleSources.deck ? "Using this deck's own style." : "This deck carries no style — using yours.", "ok");
-    sayAnOpenChartKeepsItsOwn();
-  });
+/** The style in force and the browser's own at the press: one imported while the button waits for its turn is the later wish. */
+export const stylesAtPress = () => ({ style: styleInForce(), file: styleSources.file });
+
+/**
+ * Put `style`, the one in force at the press, into the DECK, where it travels with the file. Writes the resolved style the pane is drawing with, not the
+ * browser's copy. Below PowerPointApi 1.7 the write cannot happen, and the note says whether it was that or a refused save, since
+ * only the second is worth retrying.
+ */
+export async function saveStyleToDeck({ style, file }: ReturnType<typeof stylesAtPress>): Promise<void> {
+  // Nothing in force is nothing to save: a `null` write would delete every part of the deck's style. The resolved style is the
+  // deck's whenever the pane knows one, so it is empty only when the pane's read failed or has not answered (it is fired and
+  // forgotten, and has hung on the web host).
+  if (isEmptyStyle(style)) {
+    note("Nothing to save — no style is in force in this pane. Import one first.", "err");
+    return;
+  }
+  // What the deck holds is less than a browser style can carry (palette, fonts, negative and neutral: `normalizeDeckStyle`); a
+  // style with none of those would replace the deck's own with an empty one.
+  const held = normalizeDeckStyle(style);
+  const dropped = Object.keys(style).filter((k) => !(k in held));
+  if (isEmptyStyle(held)) {
+    note(
+      "Nothing to save — a deck style holds a palette, fonts and the negative and neutral colours, and the style in force has none of them.",
+      "err",
+    );
+    return;
+  }
+  const saved = await writeDeckStyleWithReason(held);
+  if (saved.unsupported) {
+    note("This host cannot store a deck style (needs PowerPoint API 1.7).", "err");
+    return;
+  }
+  if (!saved.saved) {
+    note(
+      saved.unanswered
+        ? "PowerPoint did not confirm that the style was saved into this deck. Save it again to be sure."
+        : "Could not save the style into this deck. Try again.",
+      "err",
+    );
+    await believeTheDeck();
+    return;
+  }
+  // The pane then draws with what was saved: it kept the whole style in force, so a reload (where the deck wins) would change the
+  // person's charts without a word.
+  styleSources.deck = held;
+  if (styleSources.file === file) styleSources.prefer = "deck";
+  // Drawn, not rendered: saving is not an edit of the open chart, and `renderPreview` would arm Auto-update to push it. A deck holds
+  // a shorter palette than an import does: the colours past its limit are not saved, and the charts now use what was.
+  const cutFrom = style.palette?.length ?? 0;
+  const cutTo = held.palette?.length ?? 0;
+  if (dropped.length || cutFrom > cutTo) drawPreview();
+  if (dropped.length)
+    note(
+      "Style saved into this deck — it travels with the file. A deck style cannot hold {keys}, so they are left out.",
+      "ok",
+      {
+        keys: dropped.join(", "),
+      },
+    );
+  else note("Style saved into this deck — it travels with the file.", "ok");
+  if (cutFrom > cutTo)
+    appendToNote(
+      t("Its palette of {n} colours was cut to the first {max}, which is what a deck style holds.", {
+        n: String(cutFrom),
+        max: String(cutTo),
+      }),
+      "ok",
+    );
+}
+
+/** Go back to whatever the deck says, after an import switched to the browser's copy. */
+export async function takeStyleFromDeck({ file }: ReturnType<typeof stylesAtPress>): Promise<void> {
+  const { style, unreadable, unsupported } = await readDeckStyleWithReason();
+  // A host below API 1.7 cannot say what the deck carries, so "carries no style" would be a claim it never checked.
+  if (unsupported) {
+    note("This host cannot read a deck style (needs PowerPoint API 1.7).", "err");
+    return;
+  }
+  // A READ THAT FAILED IS NOT AN ABSENCE: the read hung for 90 s on the real host, and "carries no style" on a timeout would
+  // switch the person to the browser's style on a false claim.
+  if (unreadable) {
+    note("Could not read this deck's style — leaving yours in place. Try again.", "err");
+    return;
+  }
+  styleSources.deck = style;
+  if (styleSources.file !== file) return;
+  styleSources.prefer = "deck";
+  renderPreview();
+  note(styleSources.deck ? "Using this deck's own style." : "This deck carries no style — using yours.", "ok");
+  sayAnOpenChartKeepsItsOwn();
 }

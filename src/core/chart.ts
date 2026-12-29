@@ -21,6 +21,7 @@ import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent, waterfallFormat } from "./layout/waterfall";
 import { comboExtent } from "./layout/combo-base";
+import { drawnStack, stackExtent } from "./layout/totals";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
 import { clearNumbersOfCut } from "./axis-break-text";
@@ -192,12 +193,44 @@ export { MAX_CATEGORIES, MAX_SERIES };
  */
 const textField = (v: unknown): unknown => (isNoText(v) ? undefined : v == null ? v : labelText(v));
 
-const SCENARIOS: ReadonlySet<unknown> = new Set<Series["scenario"]>(["AC", "PY", "PL", "BU", "FC"]);
-
-/** The hatches a series can have; the name is written into every mark of the series. */
-const PATTERNS: ReadonlySet<unknown> = new Set<Series["pattern"]>(["diagonal", "crosshatch", "dots", "horizontal"]);
-
 const NO_DATA = "chart config has no `data` object (needs at least `{ categories: [], series: [] }`)";
+
+/** A series' cells as they are drawn, one per category, and whether one of them is a date a Gantt row spells. */
+function seriesCells(s: Series, n: number, kind: ChartKind, locale?: string) {
+  const raw: unknown[] = Array.isArray(s.values) ? s.values : [];
+  const read = cellReader(kind, labelText(s.name), locale);
+  let dated = false;
+  const values = Array.from({ length: n }, (_, c) => {
+    const { value, date } = read(raw[c]);
+    if (date && value !== null) dated = true;
+    return value;
+  });
+  return { values, dated };
+}
+
+const rowCells = (row: (number | null)[] | undefined, n: number): (number | null)[] | undefined =>
+  Array.isArray(row) ? Array.from({ length: n }, (_, c) => finiteNumber(row[c]) ?? null) : undefined;
+
+/**
+ * The data with every cell as the engine reads it, for the pane's sheet: a typed cell takes more spellings of a number than a config's
+ * does (`"1,234"`, `"35%"`), and a chart opened there would come to hold numbers it does not draw.
+ */
+export function withReadCells(data: ChartData, kind: ChartKind, locale?: string): ChartData {
+  const n = data.categories.length;
+  let dates = data.dates;
+  const series = data.series.map((s) => {
+    const { values, dated } = seriesCells(s, n, kind, locale);
+    if (dated) dates ??= true;
+    return { ...s, values };
+  });
+  return {
+    ...data,
+    series,
+    hundredPercent: rowCells(data.hundredPercent, n),
+    xExtent: rowCells(data.xExtent, n),
+    dates,
+  };
+}
 
 /** Coerce a data block to trustworthy arrays: every series padded to the category count, non-finite cells nulled, per-category arrays aligned. */
 function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartData {
@@ -216,20 +249,13 @@ function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartD
     // A null entry has no name and would die in every `s.name.trim()`; a series that is not an object is not a series.
     .filter((s) => isRecord(s))
     .map((s) => {
-      const rawValues = Array.isArray(s.values) ? s.values : [];
-      const read = cellReader(kind, labelText(s.name), locale);
-      const values = Array.from({ length: n }, (_, c) => {
-        const { value, date } = read(rawValues[c]);
-        if (date && value !== null) sawDate = true;
-        return value;
-      });
+      const { values, dated } = seriesCells(s, n, kind, locale);
+      if (dated) sawDate = true;
       // Always a string, even with no name at all: `Series.name` is a string and callers act on it unguarded
       // (`s.name.trim()`). An empty name is dropped by the one consumer that lists names, as an absent one is.
       const named = { ...fewFields(s), name: labelText(s.name) };
       // A colour is a string a renderer can read, or it is no colour; dropped, the kind draws its palette colour.
       if (named.color != null && !isReadableColor(named.color)) delete named.color;
-      if (named.pattern != null && !PATTERNS.has(named.pattern)) delete named.pattern;
-      if (named.scenario != null && !SCENARIOS.has(named.scenario)) delete named.scenario;
       if (Array.isArray(named.colors)) {
         const pick = (c: number) => (isReadableColor(named.colors![c]) ? named.colors![c] : null);
         return { ...named, values, colors: Array.from({ length: n }, (_, c) => pick(c)) };
@@ -241,14 +267,12 @@ function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartD
     });
   // `Array.isArray`, not truthiness: a falsy non-array (`xExtent: NaN`) would be handed straight back and die on
   // `.some`. Every cell is read as the series' cells are, so a NaN or infinite extent cannot reach the mekko.
-  const pad = (arr: (number | null)[] | undefined): (number | null)[] | undefined =>
-    Array.isArray(arr) ? Array.from({ length: n }, (_, c) => finiteNumber(arr[c]) ?? null) : undefined;
   return {
     ...data,
     categories,
     series,
-    hundredPercent: pad(data.hundredPercent),
-    xExtent: pad(data.xExtent),
+    hundredPercent: rowCells(data.hundredPercent, n),
+    xExtent: rowCells(data.xExtent, n),
     // An author's `dates` is kept; otherwise it is set only when a Gantt row parsed as a calendar (see `sawDate`).
     dates: data.dates ?? (sawDate || undefined),
   };
@@ -256,27 +280,13 @@ function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartD
 
 /**
  * Decoration keys whose value is a list of objects the layout iterates with named fields and no guard, so a value of
- * the wrong shape (`valueLines: "mean"`) crashes rather than mis-renders. `labelContent` is deliberately not here: a
- * bare string answers `.includes` plausibly rather than fatally, and `cleanLabelContent` puts it in its one meaning.
+ * the wrong shape (`valueLines: "mean"`) crashes rather than mis-renders. `labelContent` is
+ * a list of words, read by `option-words.ts`.
  */
 const OBJECT_LIST_DECORATIONS = ["valueLines", "callouts", "bands"] as const;
 
-const LABEL_PARTS = new Set<string>(["value", "percent", "series", "category"]);
-
-/**
- * `decorations.labelContent` as one list of the distinct known parts, first seen first. Every segment label formats
- * the whole list, so it is cut to the four parts there are. A bare string that is one part is that part as a list of
- * one (the layouts gate "percent alone" on an array). An empty list, any other value and a list already as short as it
- * can be come back as they are, the same array.
- */
-function cleanLabelContent(v: unknown): unknown {
-  if (typeof v === "string") return LABEL_PARTS.has(v) ? [v] : v;
-  if (!Array.isArray(v)) return v;
-  const seen = new Set<string>();
-  for (const p of v) if (typeof p === "string" && LABEL_PARTS.has(p)) seen.add(p);
-  const kept = [...seen];
-  return kept.length === v.length && kept.every((p, i) => p === v[i]) ? v : kept;
-}
+/** `decorations.labelContent`, already read as a list of its words, with each word once: every segment label formats the whole list. */
+const cleanLabelContent = (v: Decorations["labelContent"]) => (v && new Set(v).size < v.length ? [...new Set(v)] : v);
 
 /**
  * Keep only the entries of those lists that the layout can read: an array of non-null objects, or nothing. Dropping
@@ -294,9 +304,8 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
     if (Array.isArray(fb) && fb.length === 2 && pair?.length === 2) out.fillBetween = pair;
     else delete out.fillBetween;
   }
-  const content: unknown = decor.labelContent;
-  const cleanContent = cleanLabelContent(content);
-  if (cleanContent !== content) {
+  const cleanContent = cleanLabelContent(decor.labelContent);
+  if (cleanContent !== decor.labelContent) {
     out = { ...(out ?? decor), labelContent: cleanContent };
   }
   for (const key of OBJECT_LIST_DECORATIONS) {
@@ -478,8 +487,9 @@ function singleValues<T extends object>(all: T, mayBeObjects: object = {}): T {
  * as written. Not `authoredNumber`, which would drop `"auto"`, the documented value; a count that is no number at all
  * prints whole numbers (`safeDecimals` answers 0), and a repair is not the place to change that.
  */
-function authoredDecimalsCount(v: unknown): unknown {
-  return finiteNumber(v) ?? v;
+export function authoredDecimalsCount(v: unknown): unknown {
+  const auto = typeof v === "string" && v.length < 20 && v.trim().toLowerCase() === "auto";
+  return auto ? "auto" : (finiteNumber(v) ?? v);
 }
 
 /**
@@ -510,9 +520,6 @@ function cleanFields<T>(obj: T, keys: readonly string[], repair: (v: unknown) =>
   }
   return (out as T | undefined) ?? obj;
 }
-
-/** `scatter.spread` is an axis, "x" or "y"; the layout calls `.toUpperCase()` on it. */
-const authoredAxis = (v: unknown): "x" | "y" | undefined => (v === "x" || v === "y" ? v : undefined);
 
 /**
  * Whether Same scale pinned this table of sparklines (`autoMax` marks it), which nobody chose. With one series there is
@@ -560,7 +567,7 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
   // (see `authoredNumber`), so a non-numeric string such as "auto" is dropped here and the default applies.
   const authored = cleanNumbers(cfg, ["gapWidth", "overlap"]);
   const otherBucket = cleanNumbers(cfg.otherBucket, ["max"]);
-  const scatter = cleanFields(cleanNumbers(cfg.scatter, ["spreadLimit", "trendDegree"]), ["spread"], authoredAxis);
+  const scatter = cleanNumbers(cfg.scatter, ["spreadLimit", "trendDegree"]);
   const butterfly = cleanNumbers(cfg.butterfly, ["split"]);
   const boxplot = cleanNumbers(cfg.boxplot, ["iqrMultiplier"]);
   const multiples = cleanNumbers(cfg.multiples, ["columns"]);
@@ -752,7 +759,7 @@ const OTHER_KINDS: ChartKind[] = ["stacked", "clustered", "stacked100"];
  * (max − 1) largest by absolute total and sum the rest into "Other", so the
  * result has at most `max` series. A series that is called "Other" already goes into it, and the bucket is that series with more
  * in it: its colour, and the arrow or callout that names it. No-op when already within budget. The stacks of a clustered-stacked
- * chart are folded one by one, or one stack's tail would be counted in another.
+ * chart are folded one by one, or one stack's tail would be counted in another; on a kind that draws no stacks the marks say nothing.
  */
 function collapseOther(cfg: ChartConfig): ChartConfig {
   const ob = cfg.otherBucket;
@@ -762,8 +769,9 @@ function collapseOther(cfg: ChartConfig): ChartConfig {
   const totals = series.map((s) => s.values.reduce((a: number, v) => a + Math.abs(v ?? 0), 0));
   const keep = new Set(series.keys());
   const buckets: { from: Series[]; own: number }[] = [];
-  for (const stack of new Set(series.map((s) => s.stack ?? 0))) {
-    const at = series.flatMap((s, i) => ((s.stack ?? 0) === stack ? [i] : []));
+  const stackOf = (s: Series) => drawnStack(cfg.kind, s);
+  for (const stack of new Set(series.map(stackOf))) {
+    const at = series.flatMap((s, i) => (stackOf(s) === stack ? [i] : []));
     if (at.length <= max) continue;
     const rank = at.filter((i) => !isRest(series[i].name, cfg.labels)).sort((a, b) => totals[b] - totals[a]);
     const top = new Set(rank.slice(0, max - 1));
@@ -988,6 +996,10 @@ function extractErrorRows(cfg: ChartConfig): {
 /** Kinds whose multi-series data splits cleanly into per-series panels. */
 const MULTIPLES_KINDS: ChartKind[] = ["stacked", "clustered", "line", "area", "waterfall", "radar"];
 
+/** Whether the config asks for small multiples: with two data series or more, each is then drawn in a panel of its own, as series 0. */
+export const asksForPanels = (kind: ChartKind, multiples: unknown): boolean =>
+  !!multiples && MULTIPLES_KINDS.includes(kind);
+
 /** Shift a scene's nodes by (dx, dy) and prefix their names. */
 function translateNodes(nodes: SceneNode[], dx: number, dy: number, prefix: string): SceneNode[] {
   return nodes.map((node) => {
@@ -1074,7 +1086,7 @@ function onceEach(cfg: ChartConfig, rows: ChartConfig["data"]["series"]): ChartC
 /** The grid of a chart that is drawn as small multiples; null when the config doesn't call for it or it has no room. */
 function panelGrid(rawCfg: ChartConfig): PanelGrid | null {
   const multiples = rawCfg.multiples;
-  if (!multiples || !MULTIPLES_KINDS.includes(rawCfg.kind)) return null;
+  if (!multiples || !asksForPanels(rawCfg.kind, multiples)) return null;
   // Categories are sorted once, ranked across the full data, so every panel shares one x-axis (each panel sorting
   // itself would rank by its own single series).
   const cfg = sortCategories(rawCfg);
@@ -1818,23 +1830,8 @@ function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {
   const vals = data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
   if (!vals.length) return null;
   switch (kind) {
-    case "stacked": {
-      // Each stack of a clustered-stacked chart on its own: the axis reaches the tallest of them, not their sum.
-      const stacks = new Map<number, ChartConfig["data"]["series"]>();
-      for (const s of data.series) stacks.set(s.stack ?? 0, [...(stacks.get(s.stack ?? 0) ?? []), s]);
-      const sums = (part: (v: number) => number) =>
-        [...stacks.values()].flatMap((list) => cats.map((c) => list.reduce((a, s) => a + part(s.values[c] ?? 0), 0)));
-      return {
-        min: minOf(
-          sums((v) => Math.min(0, v)),
-          0,
-        ),
-        max: maxOf(
-          sums((v) => Math.max(0, v)),
-          0,
-        ),
-      };
-    }
+    case "stacked":
+      return stackExtent(data.series, cats.length);
     case "clustered":
     case "line":
       return { min: minOf(vals, 0), max: maxOf(vals, 0) };

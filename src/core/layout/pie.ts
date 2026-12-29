@@ -15,6 +15,7 @@ import { formatNumber, resolveFormat } from "../format";
 import { lineMeetsBox } from "./line-labels";
 import { MIN_LABEL_FS, READABLE_FS, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
+import { anyColumnHasData } from "./totals";
 import { seriesColor } from "../style";
 import { isRest, restName } from "../authored-text";
 import { layoutGauge } from "./pie-gauge";
@@ -783,7 +784,8 @@ function drawSlices(ctx: SliceCtx, doughnut: boolean, base: number): SceneNode[]
     clearConnectors(nodes, ctx.ringLabels, cfg.height);
   }
   if (doughnut) {
-    const hole = holeLabelNode(style, frame, model);
+    const hole =
+      anyColumnHasData(cfg.data.series.slice(0, 1), cfg.data.categories.length) && holeLabelNode(style, frame, model);
     if (hole) nodes.push(hole);
   }
   // A copy: where nothing is left out the answer is `nodes` itself, which the next drawing starts again from.

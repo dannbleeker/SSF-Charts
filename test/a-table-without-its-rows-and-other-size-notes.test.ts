@@ -86,6 +86,10 @@ describe("the notes on a config's size", () => {
     expect(keys[0]).toContain("The sheet shows the first");
     expect(keys[1]).toContain("past the last category");
   });
+  it("a series with no name is called by its number", () => {
+    const nameless = { categories: ["a"], series: [{ name: "", values: [1, 2] }] };
+    expect(chartClipNotes(nameless)[0][1]).toMatchObject({ name: '"Series 1"' });
+  });
   it("every long series counts", () => {
     const [[key, params]] = chartClipNotes(data(3, 3, [0, 2]));
     expect(key).toContain("{more} more series");

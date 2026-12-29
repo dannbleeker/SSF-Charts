@@ -6,6 +6,7 @@
  * This module is the pure half: the part's XML, and which style wins when the deck
  * and the browser disagree. The host calls are in `src/render/deck-style.ts`.
  */
+import { finiteNumber } from "./authored-number";
 
 /**
  * The namespace the part is filed under: a schema URI (what `getByNamespace`
@@ -57,7 +58,7 @@ export function normalizeDeckStyle(raw: unknown): DeckStyle {
   if (palette.length) out.palette = palette;
   const family = textOr(r.fontFamily);
   if (family) out.fontFamily = family;
-  const size = typeof r.fontSize === "number" && Number.isFinite(r.fontSize) ? r.fontSize : undefined;
+  const size = finiteNumber(r.fontSize);
   if (size != null && size >= MIN_FONT && size <= MAX_FONT) out.fontSize = size;
   const negative = textOr(r.negative);
   if (negative) out.negative = negative;

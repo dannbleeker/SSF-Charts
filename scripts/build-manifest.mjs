@@ -14,7 +14,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { readArgs, readInput } from "./cli-args.mjs";
 
 const DEV_ORIGIN = "https://localhost:3000";
 const PAGES_ORIGIN = (process.env.PAGES_ORIGIN ?? "https://ssf-chart.struktureretsundfornuft.dk").replace(/\/$/, "");
@@ -72,10 +72,12 @@ function build(check) {
   let stale = false;
 
   for (const [dev, prod] of PAIRS) {
-    const src = readFileSync(dev, "utf8");
-    if (!src.includes(DEV_ORIGIN)) {
-      throw new Error(`${dev} has no ${DEV_ORIGIN} origin to rewrite — did the dev manifest change shape?`);
-    }
+    const src = readInput(dev, (path) => {
+      const xml = readFileSync(path, "utf8");
+      if (!xml.includes(DEV_ORIGIN))
+        throw new Error(`it has no ${DEV_ORIGIN} origin to rewrite — did the dev manifest change shape?`);
+      return xml;
+    });
     const out = src.replaceAll(DEV_ORIGIN, PAGES_ORIGIN);
     if (out.includes(DEV_ORIGIN)) throw new Error(`${dev}: dev origin survived the swap`);
     if (check) {
@@ -101,13 +103,13 @@ function build(check) {
   // — so it can never drift from what ships in anything but the one parameter, and
   // so it points at the deployed origin the driver already refuses to disagree with.
   {
-    const src = readFileSync(HARNESS_FROM, "utf8");
-    const out = harnessManifest(src);
-    if (out === src) {
-      throw new Error(
-        `${HARNESS_FROM}: no taskpane.html URL took the harness parameter — did the manifest change shape?`,
-      );
-    }
+    const out = readInput(HARNESS_FROM, (path) => {
+      const src = readFileSync(path, "utf8");
+      const xml = harnessManifest(src);
+      if (xml === src)
+        throw new Error("no taskpane.html URL took the harness parameter — did the manifest change shape?");
+      return xml;
+    });
     if (check) {
       let current = null;
       try {

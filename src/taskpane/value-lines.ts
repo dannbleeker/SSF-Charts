@@ -20,7 +20,8 @@ import type { ValueLine } from "./pane-state";
  * `anchor` always come out right whatever the box said a moment ago: the line can be typed out and back in without losing the arrow.
  *
  * `anchor` is the index the chart LOADED with, into `loaded`. It comes back `undefined` while the line it names is not in the list,
- * rather than as an index that now names another line.
+ * rather than as an index that now names another line. `places` says the same of every loaded line, with -1 for one that is gone: the
+ * nudges of their labels are numbered by place too.
  */
 export function layOutValueLines(
   loaded: ValueLine[],
@@ -28,7 +29,7 @@ export function layOutValueLines(
   valuesText: string,
   anchor: number | undefined,
   locale = "en-US",
-): { lines: ValueLine[]; anchor: number | undefined } {
+): { lines: ValueLine[]; anchor: number | undefined; places: number[] } {
   const values: number[] = [];
   // In the chart's locale (`splitValueList`, `typedNumber`): where the decimal is a comma, "1,5" is ONE line and entries are
   // separated by a semicolon. A dot-decimal locale keeps the comma list.
@@ -58,8 +59,9 @@ export function layOutValueLines(
     at.push(line ? lines.push(line) - 1 : -1);
   }
   while (next < values.length) lines.push({ mode: "value", value: values[next++] });
-  const landed = Number.isInteger(anchor) ? (at[slotOf[anchor as number]] ?? -1) : -1;
-  return { lines, anchor: landed >= 0 ? landed : undefined };
+  const places = slotOf.map((slot) => at[slot] ?? -1);
+  const landed = Number.isInteger(anchor) ? (places[anchor as number] ?? -1) : -1;
+  return { lines, anchor: landed >= 0 ? landed : undefined, places };
 }
 
 /** What a Value-line box puts between entries, and in its hint: a semicolon where the locale's decimal is a comma. */

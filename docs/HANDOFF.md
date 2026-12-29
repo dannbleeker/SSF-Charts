@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 134 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807, #808, #809, #810, #811, #812 and #813; this page came on #731). Four backlog items (`claude/hunt-backlog`, #814) and rounds 135 (`claude/hunt-135`, #815), 136 (`claude/hunt-136`, #816), 137 (`claude/hunt-137`, #817), 138 (`claude/hunt-138`, #818) and 139 (`claude/hunt-139`) come next. #816 must not go live without round 137, which mends a fault in it. Round 135 is a bug hunt and security review. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 139, four backlog items and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807, #808, #809, #810, #811, #812, #813, #814, #815, #816, #817, #818 and #819; this page came on #731). Rounds 140 (`claude/hunt-140`, #820), 141 (`claude/hunt-141`, #821), 142 (`claude/hunt-142`, #822), 143 (`claude/hunt-143`, #823), 144 (`claude/hunt-144`, #824), 145 (`claude/hunt-145`, #825), 146 (`claude/hunt-146`, #826) and 147 (`claude/hunt-147`, #827) come next and go in together: each mends a fault in the one before. Each is a bug hunt and security review. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -95,12 +95,20 @@ Rounds 53 to 134 and the refactor are on `main` (pull requests #729, #730, #733,
 - **Round 132:** 9 bugs, 1 small security item and 12 nits, merged in #811. The most serious: Explode and Same scale that waited for another action changed the charts selected afterwards, and two quick saves of a deck style could lose it.
 - **Round 133:** 4 bugs, no security item and 16 nits, merged in #812. The most serious: Update of a deleted chart could tell the person to delete the shapes of an ungrouped KPI tile or table.
 - **Round 134:** 6 bugs, 1 small security item and 7 nits, merged in #813. The most serious: a Gantt task that is planned and not started lost its plan.
-- **Round 135:** 6 bugs, no security item and 8 nits, on `claude/hunt-135`. The most visible: a median of 2.5 was printed as 3.
-- **Round 136:** 10 bugs, no security item and 7 nits, on `claude/hunt-136`. The most visible: a chart whose title was deleted by hand moved down at the next update.
-- **Round 137:** 11 bugs, no security item and 6 nits, on `claude/hunt-137`. The most visible: an untitled pie chart moved at every update (from round 136).
-- **Round 138:** 9 bugs, no security item and 10 nits, on `claude/hunt-138`. The worst: Update of a pie or doughnut stalled PowerPoint for the web. The most visible: the names beside clustered columns said nothing of which column was which.
-- **Round 139:** 7 bugs, no security item and 9 nits, on `claude/hunt-139`. The most serious: with Auto-update on, the warning that a chart may no longer match its data went away when another chart was drawn.
-- **Four items from the backlog** the hunt had left (whole numbers, the Pareto's axis, long series names, combos in Same scale), on `claude/hunt-backlog`.
+- **Round 135:** 6 bugs, no security item and 8 nits, merged in #815. The most visible: a median of 2.5 was printed as 3.
+- **Round 136:** 10 bugs, no security item and 7 nits, merged in #816. The most visible: a chart whose title was deleted by hand moved down at the next update.
+- **Round 137:** 11 bugs, no security item and 6 nits, merged in #817. The most visible: an untitled pie chart moved at every update (from round 136).
+- **Round 138:** 9 bugs, no security item and 10 nits, merged in #818. The worst: Update of a pie or doughnut stalled PowerPoint for the web. The most visible: the names beside clustered columns said nothing of which column was which.
+- **Round 139:** 7 bugs, no security item and 9 nits, merged in #819. The most serious: with Auto-update on, the warning that a chart may no longer match its data went away when another chart was drawn.
+- **Round 140:** 10 bugs, no security item and 8 nits, on `claude/hunt-140`. The most serious: a recolour that stopped half-way left a chart in two colours, which the next Update called done.
+- **Round 141:** 9 bugs, no security item and 9 nits, on `claude/hunt-141`. The most serious: after an update that stopped half-way, the next one could draw the chart smaller and call it done.
+- **Round 142:** 9 bugs, no security item and 6 nits, on `claude/hunt-142`. The most serious: after an update that stopped half-way, the next one moved the chart, up to 80 points.
+- **Round 143:** 8 bugs, 1 security item and 3 nits, on `claude/hunt-143`. The most serious: a chart from JSON with its stacks listed alternately changed when it was opened, and its callouts and arrows went to another series.
+- **Round 144:** 8 bugs, no security item and 5 nits, on `claude/hunt-144`. The most serious: a chart whose place on the slide was not on record was torn apart by its next edit.
+- **Round 145:** 10 bugs, 1 security item and 6 nits, on `claude/hunt-145`. The most serious: a chart PowerPoint refused the settings of at first moved, by up to 290 points, at its next edit.
+- **Round 146:** 5 bugs, no security item and 6 nits, on `claude/hunt-146`. The most serious: pasted numbers with a space in them and a unit (1 234,5 kg) were split in two columns, over the data to the right.
+- **Round 147:** 10 bugs, no security item and 7 nits, on `claude/hunt-147`. The most serious: a chart whose update stopped part-way moved by up to 69 points at its next update when it was drawn as a picture or had one shape made larger by hand.
+- **Four items from the backlog** the hunt had left (whole numbers, the Pareto's axis, long series names, combos in Same scale), merged in #814.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

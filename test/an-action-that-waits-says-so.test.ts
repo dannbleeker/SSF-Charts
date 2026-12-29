@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { sampleConfig } from "../src/core/samples";
 import { installHost, makeSlide } from "./helpers/office-host";
-import { $, bootPane } from "./helpers/pane-boot";
+import { $, bootPane, exportCfg } from "./helpers/pane-boot";
 
 /** A button pressed while another action runs waits for its turn: what it reads, what it says and what it locks. */
 
@@ -65,6 +66,61 @@ describe("an action that waits for the one before it", () => {
     await Promise.all([first, second]);
     expect(said()).toMatch(/^Done\. The action before it: Failed: .*the slide is locked/);
     expect($("host-note").className).toContain("status-err");
+  });
+});
+
+describe("the buttons that read or write the deck's style", () => {
+  it.each(["style-to-deck", "style-from-deck"])("%s waits for the action before it, and says so", async (id) => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    ($("insert") as HTMLButtonElement).click();
+    $(id).click();
+    expect(said()).toBe("Waiting for the action before this one to finish.");
+  });
+
+  it("the deck gets the style that was in force at the press", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { inWriteTurn } = await import("../src/taskpane/write-turn");
+    const { styleSources } = await import("../src/taskpane/pane-state");
+    let end!: () => void;
+    const ahead = inWriteTurn(() => new Promise<void>((resolve) => (end = resolve)));
+    await settle();
+    const take = (palette: string[]) => {
+      ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ palette });
+      $("style-import").click();
+    };
+    take(["#111111"]);
+    $("style-to-deck").click();
+    take(["#222222"]);
+    end();
+    await ahead;
+    await inWriteTurn(async () => {});
+    expect(styleSources.deck?.palette).toEqual(["#111111"]);
+    expect(exportCfg().style.palette).toEqual(["#222222"]);
+  });
+
+  it("the deck's theme is not picked for a chart that was opened meanwhile", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { state, styleSources } = await import("../src/taskpane/pane-state");
+    const slide = { themeColorScheme: { getThemeColor: () => ({ value: "#2a78d6" }) } };
+    const context = {
+      presentation: { getSelectedSlides: () => ({ getItemAt: () => slide }) },
+      sync: async () => {},
+    };
+    vi.spyOn(PowerPoint, "run").mockImplementationOnce((async (cb: (c: unknown) => unknown) => cb(context)) as never);
+    $("style-deck-theme").click();
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify(sampleConfig("line"));
+    $("json-import").click();
+    for (let i = 0; i < 200 && !styleSources.theme; i++) await new Promise((r) => setTimeout(r, 5));
+    await settle();
+    expect(styleSources.theme).toBeTruthy();
+    expect(state.paletteName).not.toBe("Theme");
+    const offered = [...document.querySelectorAll<HTMLOptionElement>('[aria-label="Palette"] option')].map(
+      (o) => o.value,
+    );
+    expect(offered).toContain("Theme");
   });
 });
 

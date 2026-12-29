@@ -38,6 +38,7 @@
  * A baseline entry matches on `path` + `id` + `xPath` — never on the
  * description, which is long, and whose wording is the validator's to change.
  */
+import { existsSync } from "fs";
 import { validateFile } from "@xarsh/ooxml-validator";
 import { isMain } from "./is-main.mjs";
 import { oneLine, readArgs } from "./cli-args.mjs";
@@ -83,6 +84,9 @@ async function main(argv) {
   for (const file of files) {
     let found;
     try {
+      // The validator says "Unsupported extension" of both, and names neither the file nor the reason.
+      if (!existsSync(file)) throw new Error("there is no such file");
+      if (!/\.(pptx|potx|pptm)$/i.test(file)) throw new Error("its name does not end in .pptx");
       found = await unexpectedFindings(file);
     } catch (err) {
       // A file the validator cannot even open is the worst outcome, not an
