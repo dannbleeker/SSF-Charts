@@ -317,7 +317,7 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
     }
     // Ten points right of the last category, held inside the frame: a sparkline has no margin, so its last category sits at
     // the edge. The caption flips to the arrow's other side where its right has no room.
-    const x = Math.min(a.categoryX[last] + a.categoryWidth[last] / 2 + 10, cfg.width - 5);
+    const x = Math.min(markEnd(a, last) + 10, cfg.width - 5);
     // A kind with no value axis (100% stacked, mekko: every column shares the plot-ceiling top and `valueToY` is not published)
     // puts both ends of the arrow on one y, so the zero-length geometry is left out and the caption, which reads the columns'
     // own totals, stands alone beside the later column.
@@ -326,7 +326,7 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
       kind: "line",
       // Held inside the frame like `x`: with the arrow clamped back to the edge, the level of a column to its RIGHT would start
       // past the chart and run backwards.
-      x1: Math.min(a.categoryX[col] + a.categoryWidth[col] / 2 + 2, x + 4),
+      x1: Math.min(markEnd(a, col) + 2, x + 4),
       y1: y,
       x2: x + 4,
       y2: y,
@@ -574,6 +574,15 @@ function categoryEdge(a: LayoutAnchors, c: number, side: -1 | 1): number | undef
   return x[c - side] === undefined ? undefined : 2 * x[c] - towards(c - side);
 }
 
+/** How far category `c` reaches from its one end to the other (`categoryEdge`); no limit where it is alone. */
+export function categorySpan(a: LayoutAnchors, c: number): number {
+  const [lo, hi] = [categoryEdge(a, c, -1), categoryEdge(a, c, 1)];
+  return lo === undefined || hi === undefined ? Infinity : Math.abs(hi - lo);
+}
+
+/** The far side of the mark at category `c`: a column's edge, or a point's. */
+const markEnd = (a: LayoutAnchors, c: number): number => a.categoryX[c] + (a.pointWidth ?? a.categoryWidth[c]) / 2;
+
 /**
  * Shaded background bands highlighting an axis region — drawn BEHIND the
  * data (the caller prepends these to the scene). axis "y" spans a value
@@ -612,6 +621,8 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       if (from == null || to == null) return;
       const c1 = Math.min(from, to);
       const c2 = Math.max(from, to);
+      // Mekko columns of nothing have no width to shade, only the gaps beside them.
+      if (a.categoryWidth.slice(c1, c2 + 1).every((w) => w <= 0)) return;
       // Clipped to the plot, as the value-range branch is.
       const lo = H ? a.plot.y : a.plot.x;
       const hi = lo + (H ? a.plot.h : a.plot.w);

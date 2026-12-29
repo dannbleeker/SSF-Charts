@@ -1029,8 +1029,8 @@ Marimekko columns.
   (*Deleted template “…”*); pressed with none of your own selected, it says why nothing happened
   instead of staying silent. **Delete** acts at once, and the note offers **Undo delete**, a button under the picker that
   puts the template back (selected, *Restored template “…”*) until your next action: any other click, pick or edit takes the offer away.
-  Applying a starter puts the dropdown back on its placeholder, so the same starter can be applied
-  again after you have changed the chart; a saved template stays selected until you pick a chart
+  Picking a starter with the mouse puts the dropdown back on its placeholder, so the same starter can be applied
+  again after you have changed the chart (one reached with the arrow keys shows until you leave the box); a saved template stays selected until you pick a chart
   type, because **Delete** acts on the selection.
 
 ## Small charts and big fonts

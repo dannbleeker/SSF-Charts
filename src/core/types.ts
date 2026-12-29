@@ -622,8 +622,10 @@ export interface ChartConfig {
 export interface LayoutAnchors {
   /** Center x of each category slot. */
   categoryX: number[];
-  /** Width of the column at each category. */
+  /** Width of the column at each category; where the marks are points, the room each has (a slot, or a name's height). */
   categoryWidth: number[];
+  /** Where the marks are points: how wide one is. What stands BESIDE a mark is measured from this, not from its room. */
+  pointWidth?: number;
   /** y of the visual top of each column (min y across its segments). */
   columnTop: number[];
   /** Column total values (signed sum, or cumulative value for waterfall totals). */

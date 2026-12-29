@@ -68,7 +68,7 @@ import {
 import { settleGrowthCaption } from "./growth-arrow";
 import { clearNumbersOfWhiskers } from "./whisker-numbers";
 import { barsByCategory, clearTargetGap, clearTargetTicks, targetGapNodes } from "./target-gap";
-import { arrowShortfall, bandNodes, cagrArrowNodes, calloutNodes, decorationNodes } from "./decor";
+import { arrowShortfall, bandNodes, cagrArrowNodes, calloutNodes, categorySpan, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
 import { inkOverZones } from "./zone-ink";
 import { settleValueLineLabels } from "./value-line-labels";
@@ -1533,9 +1533,10 @@ function targetTickNodes(
     // A log axis has no place for zero or less: a tick on its foot would read as the lowest decade.
     if (t == null || (log && t <= 0)) return;
     const mid = a.categoryX[c];
+    // Never as long as its category, or the ticks of points and of touching bars run into one line.
     // A line's first and last point stand nearer the edge than the tick is long: shorten it, evenly, to stay on the canvas.
     const room = Math.min(mid, (H ? cfg.height : cfg.width) - mid) - TARGET_TICK_WIDTH / 2;
-    const half = Math.max(0, Math.min(a.categoryWidth[c] * 0.62, 26, room));
+    const half = Math.max(0, Math.min(a.categoryWidth[c] * 0.62, categorySpan(a, c) * 0.45, 26, room));
     const v = valueToPos(t);
     // Across the bar at the target value: horizontal on a column chart, vertical on a bar.
     const tick = H

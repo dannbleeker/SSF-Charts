@@ -489,10 +489,16 @@ async function claimAppendedSlide(before: string[], after: string[]): Promise<st
  */
 export async function insertAgendaSlides(scenes: Scene[]): Promise<number[]> {
   // The ids of the slides THIS run's adds created — and only those are ever taken back.
-  const made: MadeSlides = { ids: [], unattributed: 0 };
+  const made: MadeSlides = { ids: [], unattributed: 0, listed: [], slides: [], held: [] };
   try {
     return await drawAgendaSlides(scenes, made);
-  } catch (err) {
+  } catch (e) {
+    const err = (e as { ownSlideVanished?: boolean } | null)?.ownSlideVanished
+      ? Object.assign(new Error(say("A slide of the agenda was deleted while it was being inserted.")), {
+          cause: e,
+          ownSlideVanished: true,
+        })
+      : e;
     await takeBackAgendaSlides(err, made);
     throw err;
   }
@@ -502,9 +508,16 @@ export async function insertAgendaSlides(scenes: Scene[]): Promise<number[]> {
 interface MadeSlides {
   ids: string[];
   unattributed: number;
-  /** What each new slide held before anything was drawn on it (the placeholders it came with), read in the sync that confirms it. */
-  held?: Map<string, number>;
+  /** The deck as listed once they were in it: where each of `ids` is followed from. */
+  listed: string[];
+  /** The slides themselves, each followed by its name through the draws (`followSlide`); empty until they are confirmed. */
+  slides: SlideThunk[];
+  /** What each of `slides` held before anything was drawn on it (the placeholders it came with), read in the sync that confirms it. */
+  held: (number | undefined)[];
 }
+
+/** The new slides' ids as the deck lists them now: the host may have renamed one since it was added. */
+const agendaIds = (made: MadeSlides): string[] => made.ids.map((id, i) => made.slides[i]?.slideName?.() ?? id);
 
 /**
  * Add ALL the agenda slides in one `addSlides`, and record which new slides are this run's.
@@ -513,7 +526,8 @@ interface MadeSlides {
  * landed are this run's; any other number (a co-author's slide appeared between the two listings, or the host dropped adds under a
  * co-author's) names nothing: those slides are counted `unattributed`, are neither drawn on nor taken back, and the error says so.
  * The thunks `addSlides` hands back are positions, and a position can resolve to a co-author's slide (one appended between its count
- * and its add), so a draw starts only after each thunk's id is shown to be one of the new ids. An add whose sync was refused or timed
+ * and its add, or added ahead of the agenda while it is drawn). So the draws go through the NEW IDS, each followed by name as a chart's
+ * slide is, and start only after each is shown to be where the listing has it. An add whose sync was refused or timed
  * out may have landed anyway: the deck is listed again either way, and what appeared is named in the error and left in place.
  */
 async function addAgendaSlides(
@@ -521,15 +535,15 @@ async function addAgendaSlides(
   count: number,
   layout: { layoutId: string; slideMasterId: string } | undefined,
   made: MadeSlides,
-): Promise<SlideThunk[]> {
+): Promise<void> {
   const pre = await listDeckTwice();
-  let thunks: SlideThunk[] | undefined;
+  let landed: number | undefined;
   const progress = { committed: false };
   try {
-    thunks = await addSlides(context, count, layout, progress);
+    landed = (await addSlides(context, count, layout, progress)).length;
   } finally {
     const post = await listDeckTwice();
-    await attributeAgendaAdd(made, { pre, post, expected: thunks?.length ?? count, committed: progress.committed });
+    await attributeAgendaAdd(made, { pre, post, expected: landed ?? count, committed: progress.committed });
   }
   if (made.unattributed) {
     throw new Error(
@@ -538,9 +552,7 @@ async function addAgendaSlides(
       ),
     );
   }
-  made.held = new Map();
-  await confirmAgendaThunks(context, thunks, made.ids, made.held);
-  return thunks;
+  await confirmAgendaSlides(context, made);
 }
 
 /**
@@ -563,6 +575,7 @@ async function attributeAgendaAdd(
   }
   const known = new Set(pre);
   const fresh = post.filter((id) => !known.has(id));
+  made.listed = post;
   if (fresh.length !== expected) made.unattributed += fresh.length;
   else if (committed || (await allBlank(fresh))) pushAll(made.ids, fresh);
   else made.unattributed += fresh.length;
@@ -579,13 +592,10 @@ async function allBlank(ids: string[]): Promise<boolean> {
   return ids.every((id) => counts.get(id) === 0);
 }
 
-/** Throw unless every thunk resolves to one of this add's new slides: a position can be a co-author's slide. */
-async function confirmAgendaThunks(
-  context: PowerPoint.RequestContext,
-  thunks: SlideThunk[],
-  ids: string[],
-  held: Map<string, number>,
-): Promise<void> {
+/** Follow each new slide by its id, and throw unless each is where the listing had it: a position can be a co-author's slide. */
+async function confirmAgendaSlides(context: PowerPoint.RequestContext, made: MadeSlides): Promise<void> {
+  const { ids, listed } = made;
+  const thunks = ids.map((id) => followSlide(context, id, listed.indexOf(id), listed));
   // The shape count rides the same sync: what the slide holds BEFORE the draw is what `incompleteAgendaSlides` must not count as drawn.
   const slides = thunks.map((thunk) => {
     const slide = thunk();
@@ -593,30 +603,28 @@ async function confirmAgendaThunks(
     return { slide, held: slide.shapes.getCount() };
   });
   await boundedSync(context, "checking the agenda's slides", READBACK_TIMEOUT_MS);
-  const own = new Set(ids);
-  if (slides.some(({ slide }) => !own.has(String(loadedValue(() => slide.id))))) {
+  if (slides.some(({ slide }, i) => loadedValue(() => slide.id) !== ids[i])) {
     throw new Error(
       say(
         "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.",
       ),
     );
   }
-  for (const { slide, held: count } of slides) {
-    const n = loadedValue(() => count.value);
-    if (typeof n === "number") held.set(String(loadedValue(() => slide.id)), n);
-  }
+  made.slides = thunks;
+  made.held = slides.map(({ held }) => loadedValue(() => held.value));
 }
 
 async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<number[]> {
   const drawn: number[] = [];
   await ppRun(async (context) => {
     const layout = await blankLayoutTarget(context);
-    const thunks = await addAgendaSlides(context, scenes.length, layout, made);
+    await addAgendaSlides(context, scenes.length, layout, made);
+    const thunks = made.slides;
     // Batched like every other render, at the one `SHAPES_PER_SYNC`: a slide's
     // worth of shapes in one sync is what the host refuses, off-screen or not.
     for (let i = 0; i < scenes.length; i++) {
-      // `addSlides` hands back a thunk only for an add that LANDED, because PowerPoint on the web
-      // drops `slides.add()` under load; a missing thunk is the host's refusal, said as such
+      // Only an add that LANDED has a slide here, because PowerPoint on the web
+      // drops `slides.add()` under load; a missing one is the host's refusal, said as such
       // rather than as "getSlide is not a function" from inside the draw.
       if (!thunks[i]) {
         throw new Error(
@@ -636,7 +644,7 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<numb
     }
   });
   // Ungrouped and untagged, so nothing else checks that a batch the host answered also landed.
-  return incompleteAgendaSlides(made.ids, drawn, made.held);
+  return incompleteAgendaSlides(agendaIds(made), drawn, made.held);
 }
 
 /**
@@ -650,9 +658,14 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<numb
  * would double the slides.
  */
 async function takeBackAgendaSlides(err: unknown, made: MadeSlides): Promise<void> {
-  const stuck: string[] = [];
+  let stuck: string[] = [];
   // Highest first, so taking one out cannot move the position of another still to go.
-  for (const id of [...made.ids].reverse()) if (!(await deleteSlideById(id))) stuck.push(id);
+  for (const id of agendaIds(made).reverse()) if (!(await deleteSlideById(id))) stuck.push(id);
+  // A listing without one of them is what ended the draws: that one is not in the deck, and no slide to look for.
+  if (stuck.length && (err as { ownSlideVanished?: boolean } | null)?.ownSlideVanished) {
+    const listed = await slideIds().catch(() => undefined);
+    if (listed) stuck = stuck.filter((id) => listed.includes(id));
+  }
   trace("insert", "took back the slides a refused agenda insert had added", {
     added: made.ids.length,
     stuck: stuck.length,

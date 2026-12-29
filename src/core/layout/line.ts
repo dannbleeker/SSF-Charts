@@ -51,7 +51,7 @@ import {
 } from "./line-draw";
 import { separateNeighbourLabels, separatePointLabels, separateSidewaysLabels } from "./line-labels";
 import { checkNodeBudget } from "../node-budget";
-import { arrowBandH, layoutSlope, periodHeaderNodes, placeEndLabels, valueRange } from "./line-slope";
+import { POINT_WIDTH, arrowBandH, layoutSlope, periodHeaderNodes, placeEndLabels, valueRange } from "./line-slope";
 
 // Re-exported for tests.
 export { splineSegments };
@@ -281,6 +281,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     anchors: {
       categoryX: slots.centers,
       categoryWidth: data.categories.map(() => slots.colWidth || 10),
+      pointWidth: POINT_WIDTH,
       columnTop: columnTop.map((y) => (y === Infinity ? y0 : y)),
       ...valueAnchors(shape),
       seriesLevels,
@@ -494,6 +495,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
     anchors: {
       categoryX: xs,
       categoryWidth: data.categories.map(() => plot.w / Math.max(1, n)),
+      pointWidth: POINT_WIDTH,
       columnTop: highestPoints(data, toY, plot.y),
       columnValue: data.categories.map((_, c) => data.series[0]?.values[c] ?? 0),
       columnHasData: firstSeriesHasData(data),
@@ -662,6 +664,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
       ranks: true,
       categoryX: xs,
       categoryWidth: data.categories.map(() => fs * 2),
+      pointWidth: POINT_WIDTH,
       columnTop: highestPoints(data, toY, plot.y),
       columnValue: data.categories.map((_, c) => data.series[0]?.values[c] ?? 0),
       columnHasData: firstSeriesHasData(data),
@@ -770,6 +773,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
     anchors: {
       categoryX: centers,
       categoryWidth: data.categories.map(() => slotH * 0.6),
+      pointWidth: POINT_WIDTH,
       columnTop,
       ...valueAnchors(shape),
       baselineY: x0,

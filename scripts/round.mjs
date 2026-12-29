@@ -729,10 +729,8 @@ export function needsSideload({ pane, canOpenPane, commandPresent, sightings = 0
  * reporting `aria-expanded=true` over a menu that was plainly shut in a
  * screenshot. The accessibility tree lied; the pixels did not.
  *
- * `manifest-prod.xml`, never `manifest.xml`: the latter points at
- * `https://localhost`, so it would sideload a pane that readiness then refuses
- * for disagreeing with the deployed site — a worse outcome than no pane, because
- * it looks like it worked.
+ * Which manifest it hands over, and why neither of the other two, is said at
+ * `MANIFEST_PATH`.
  *
  * NO NATIVE FILE DIALOG EVER OPENS. Playwright intercepts the chooser, so
  * `upload` hands the path over directly. That is the only reason this is
@@ -1690,7 +1688,7 @@ const AUTH_TAB = /login\.live\.com|login\.microsoftonline\.com|login\.windows\.n
  * account of what happened.
  *
  * The signal is that some OTHER tab is still a document. Deliberately loose about
- * which — the driver's own recovery looks for `Presentation63` by name, and
+ * which — the driver's own recovery looks for the deck by its name, and
  * hard-coding one deck's name into a diagnostic is how it would go quietly wrong
  * for the next deck.
  */

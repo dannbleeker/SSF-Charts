@@ -275,7 +275,7 @@ export function wireTemplates(): void {
     const cfg = source === "builtin" ? BUILTIN_TEMPLATES.find((t) => t.name === name)?.config : stored[name];
     // `listed`, not `cfg`: a stored entry that holds a falsy value is still the person's, and a pick of it says why it will not open.
     if (cfg || listed) openTemplate(cfg as ChartConfig);
-    // applyConfig cleared the picker. A starter picked from the open list stays cleared (a browser fires no `change` for the entry already selected, so it
+    // applyConfig cleared the picker. A starter picked with the mouse stays cleared (a browser fires no `change` for the entry already selected, so it
     // could not be applied twice); a saved template is re-selected, because Delete acts on the selection.
     picker.value = (source === "builtin" && !byKey) || !(cfg || listed) ? "" : value;
   });

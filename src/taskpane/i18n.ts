@@ -906,6 +906,8 @@ export const EN = {
   "PowerPoint did not respond while {what} ({seconds}s)": "PowerPoint did not respond while {what} ({seconds}s)",
   "PowerPoint's slide list changed while the agenda slides were being added (another editor?), so they could not be told apart from the slides that appeared; none was drawn on.":
     "PowerPoint's slide list changed while the agenda slides were being added (another editor?), so they could not be told apart from the slides that appeared; none was drawn on.",
+  "A slide of the agenda was deleted while it was being inserted.":
+    "A slide of the agenda was deleted while it was being inserted.",
   "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.":
     "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.",
   "PowerPoint added {added} of {n} agenda slides — the host dropped the rest and every retry.":
