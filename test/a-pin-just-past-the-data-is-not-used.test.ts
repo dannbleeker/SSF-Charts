@@ -41,6 +41,63 @@ const CASES: [string, Partial<ChartConfig>, number][] = [
   ],
 ];
 
+/** Kinds whose axis follows their data: each was judged by a range with zero in it, or by none, so a value line stood where the pin would have put it. */
+const AWAY = [120, 150, 180];
+const FOLLOWS: [string, Partial<ChartConfig>][] = [
+  [
+    "candlestick",
+    {
+      kind: "candlestick",
+      data: rows(["Open", AWAY], ["High", [130, 160, 190]], ["Low", [110, 140, 170]], ["Close", AWAY]),
+    },
+  ],
+  ["violin", { kind: "violin", data: rows(["1", AWAY], ["2", [130, 155, 190]], ["3", [125, 140, 185]]) }],
+  ["boxplot", { kind: "boxplot", data: rows(["1", AWAY], ["2", [130, 155, 190]], ["3", [125, 140, 185]]) }],
+  ["sparkline", { kind: "line", data: rows(["S", AWAY]), decorations: { sparkline: true } }],
+  [
+    "slope",
+    {
+      kind: "line",
+      data: { categories: ["a", "b"], series: [{ name: "S", values: [120, 180] }] },
+      decorations: { slope: true },
+    },
+  ],
+];
+describe.each(FOLLOWS)("%s", (_, over) => {
+  const at = (value: number, scale?: ChartConfig["scale"], cagr?: { from: number; to: number }) =>
+    buildChart({ ...base, ...over, scale, decorations: { ...over.decorations, ...line(value), cagr } } as ChartConfig)
+      .nodes;
+  it.each([50, 250, 500])("a value line at %i is drawn as without the pin", (value) => {
+    for (const scale of [{ max: 100 }, { min: 200 }, { min: 1000 }]) {
+      expect(at(value, scale)).toEqual(at(value));
+      expect(at(value, scale, { from: 0, to: 1 })).toEqual(at(value, undefined, { from: 0, to: 1 }));
+    }
+  });
+  it("the axis reaches a value line at zero", () => {
+    const y = (value: number) => {
+      const n = at(value).find((node) => node.name?.startsWith("value-line") && node.kind === "line");
+      return n?.kind === "line" ? n.y1 : NaN;
+    };
+    const top = (value: number) =>
+      Math.min(...at(value).flatMap((n) => (n.kind === "line" && !n.name?.startsWith("value-line") ? [n.y1] : [])));
+    expect(at(0)).not.toEqual(at(150));
+    // Zero and a hair over zero stand on one height.
+    expect(y(0)).toBeCloseTo(y(0.001), 0);
+    expect(top(0)).toBeCloseTo(top(0.001), 0);
+  });
+});
+
+it("a minimum between the data and a value line leaves no small multiple empty", () => {
+  const cfg = {
+    ...base,
+    kind: "clustered",
+    data: rows(S, ["T", [5, 5, 5]]),
+    multiples: { columns: 2 },
+    decorations: line(500),
+  } as ChartConfig;
+  expect(buildChart({ ...cfg, scale: { min: 200 } }).nodes).toEqual(buildChart(cfg).nodes);
+});
+
 it("a Pareto keeps its own axis too", () => {
   const cfg: ChartConfig = {
     kind: "combo",

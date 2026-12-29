@@ -25,7 +25,7 @@ import { drawnStack, stackExtent } from "./layout/totals";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
 import { clearNumbersOfCut } from "./axis-break-text";
-import { drawsBump, drawsSparkline, layoutLine, sparkGutters, withSparkGutters } from "./layout/line";
+import { drawsBump, drawsSlope, drawsSparkline, layoutLine, sparkGutters, withSparkGutters } from "./layout/line";
 import { BAND_HIGH, BAND_LOW, BAND_ROW, splitBandRows } from "./layout/line-draw";
 import { butterflyDraws, layoutButterfly } from "./layout/butterfly";
 import { layoutScatter, spreadCap } from "./layout/scatter";
@@ -52,7 +52,7 @@ import { layoutWaffle } from "./layout/waffle";
 import { layoutTreemap } from "./layout/treemap";
 import { layoutSunburst } from "./layout/sunburst";
 import { layoutViolin } from "./layout/violin";
-import { layoutCandlestick } from "./layout/candlestick";
+import { candleRows, layoutCandlestick } from "./layout/candlestick";
 import {
   drawsLogAxis,
   MIN_LABEL_FS,
@@ -1173,9 +1173,9 @@ function panelConfigs(grid: PanelGrid): ChartConfig[] {
  * Per-panel extent that also covers the carried Error whiskers (base ± delta) and Target rows: `valueExtent` alone
  * treats an error row as a standalone series.
  */
-function panelExtent(panel: ChartConfig): ValueExtent | null {
+function panelExtent(panel: ChartConfig, range = drawnExtent): ValueExtent | null {
   const { cfg: baseCfg, errors, targets } = extractErrorRows(panel);
-  const base = valueExtent(baseCfg);
+  const base = extentOf(baseCfg, range);
   if (!base) return null;
   let { min, max, logMin } = base;
   const vals = baseCfg.data.series[0]?.values ?? [];
@@ -1230,7 +1230,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   // The panels with a logarithmic axis share its foot too, a decade each of them would take from its own lowest value.
   let logPanels: { min: number; max?: number } | undefined;
   if (!cfg.decorations?.sparkline && !(scale?.min != null && scale.max != null && scale.max > scale.min)) {
-    const exts = panels.map(panelExtent);
+    const exts = panels.map((p) => panelExtent(p));
     // The fallback range (a radar has no `valueExtent`) is the data's own, not 0..max floored at 1, which would clamp
     // a multiples radar of fractions onto a 0..1 web. `|| 1` guards an all-zero range (a pinned 0..0 would divide by
     // zero in every panel's `toR`). The min is the data minimum, so a negative value is not clamped onto the centre.
@@ -1239,10 +1239,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     const global = shared
       ? { logMin: shared.logMin, ...niceEnds(shared.low ?? shared.min, shared.max, tickStepFloor(cfg.numberFormat)) }
       : { logMin: undefined, min: minOf(allVals, 0), max: maxOf(allVals, 0) || 1 };
-    scale = livableScale(scale, [
-      shared?.logMin ?? shared?.low ?? shared?.min ?? global.min,
-      shared?.max ?? global.max,
-    ]);
+    scale = usablePin(scale, unionExtent(panels.map((p) => panelExtent(p, pinRange))) ?? global);
     const max = scale.max ?? global.max;
     if (global.logMin !== undefined && scale.min == null) logPanels = { min: global.logMin, max };
     scale = { min: scale.min ?? global.min, max };
@@ -1439,7 +1436,7 @@ function withLivableScale(
   const columns = cfg.kind === "combo" ? comboColumnsChart(cfg) : cfg;
   if (!SCALE_KINDS.includes(columns.kind)) return { ...cfg, scale: undefined };
   // Lines with an axis of their own leave the pinned one to the columns.
-  const ext = drawnExtent(cfg, errors, targets) ?? drawnExtent(columns, errors, targets);
+  const ext = pinRange(cfg, errors, targets) ?? pinRange(columns, errors, targets);
   if (!ext) return cfg;
   return usablePin(cfg.scale, ext) === cfg.scale ? cfg : { ...cfg, scale: undefined };
 }
@@ -1481,7 +1478,9 @@ function scaleForValueLines(cfg: ChartConfig, decor: Decorations, a: LayoutAncho
     .filter((v) => Number.isFinite(v) && !(log && v <= 0));
   if (!toY || !at.length) return undefined;
   const upper = (v: number) => toY(v) < a.plot.y + a.plot.h / 2;
-  const past = (v: number, inward: number) => v !== 0 && toY(v) === toY(v + inward * Math.abs(v) * 1e-6);
+  // A step the axis would show: a share of what the data reach, since a share of a line at zero is no step.
+  const reach = log ? 0 : maxOf(cfg.data.series.flatMap((s) => s.values.map((v) => Math.abs(v ?? 0))));
+  const past = (v: number, inward: number) => toY(v) === toY(v + inward * Math.max(Math.abs(v), reach) * 1e-6);
   const [lo, hi] = [minOf(at), maxOf(at)];
   const over = cfg.scale?.max == null && upper(hi) && past(hi, -1);
   const under = cfg.scale?.min == null && !upper(lo) && past(lo, 1);
@@ -1958,7 +1957,12 @@ type ValueExtent = { min: number; max: number; logMin?: number; low?: number };
  * first and folded back in as the whiskers and ticks they become. Same Scale writes this back as a hard `scale`, which
  * suppresses the auto-widen, so anything under-reported renders off the shape.
  */
-export function valueExtent(cfg: ChartConfig): ValueExtent | null {
+export const valueExtent = (cfg: ChartConfig): ValueExtent | null => extentOf(cfg, drawnExtent);
+
+/** The range a pinned end of this chart is judged by (see `pinRange`), as `buildChart` does. */
+export const pinExtent = (cfg: ChartConfig): ValueExtent | null => extentOf(cfg, pinRange);
+
+function extentOf(cfg: ChartConfig, range: typeof drawnExtent): ValueExtent | null {
   // The same normalisation `buildChart` runs before it lays anything out, in the same order: anything skipped is
   // measured on data the chart does not draw. That includes `collapseOther` (the synthesized "Other" series is the sum
   // of the tail, taller than any series `dataExtent` sees) and `normalizeConfig` (it guarantees `Series.name` is a
@@ -1972,11 +1976,11 @@ export function valueExtent(cfg: ChartConfig): ValueExtent | null {
   const grid = panelGrid(clean);
   if (grid) {
     if (grid.cfg.decorations?.sparkline) return null;
-    const exts = panelConfigs(grid).map(panelExtent);
+    const exts = panelConfigs(grid).map((p) => panelExtent(p, range));
     return unionExtent(exts);
   }
   const extracted = extractErrorRows(sortCategories(applyPareto(applyGanttLanes(clean))));
-  return drawnExtent(collapseOther(extracted.cfg), extracted.errors, extracted.targets);
+  return range(collapseOther(extracted.cfg), extracted.errors, extracted.targets);
 }
 
 /** The chart with the band rows it draws: the one pair of a line's ribbon, and none on an area. */
@@ -2004,6 +2008,28 @@ function drawnExtent(
   // Nothing finite to report (every end overflowed or is not a number): no extent.
   if (!base || !(Number.isFinite(base.min) || Number.isFinite(base.max))) return null;
   return widenForAnatomy(base, clean, errors, targets);
+}
+
+/**
+ * The range a pinned end is judged by: the data the axis is laid out from, without the value lines, which it only grows to hold.
+ * The kinds whose axis follows their data answer here and not in `drawnExtent`, as Same Scale leaves them out or gives them its own.
+ */
+function pinRange(...[cfg, errors, targets]: Parameters<typeof drawnExtent>): ValueExtent | null {
+  const { kind, data } = cfg;
+  const rows =
+    kind === "candlestick"
+      ? candleRows(data)
+      : kind === "violin"
+        ? data.series.map((s) => s.values)
+        : drawsSparkline(cfg) || drawsSlope(cfg)
+          ? splitBandRows(data).data.series.map((s) => s.values)
+          : null;
+  if (rows) {
+    const values = rows.flatMap((r) => r.filter((v): v is number => v != null));
+    return values.length ? { min: minOf(values), low: minOf(values), max: maxOf(values) } : null;
+  }
+  const decorations = { ...cfg.decorations, valueLines: undefined, valueLine: undefined };
+  return drawnExtent({ ...cfg, decorations }, errors, targets);
 }
 
 /**

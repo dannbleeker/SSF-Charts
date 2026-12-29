@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 166. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 167. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,12 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 167, Same scale** takes no end from a chart that is drawn without it. It wrote such a leftover to every chart, which could empty them. Test: `test/same-scale-keeps-a-set-minimum.test.ts`.
+- **Round 167, a sideways waterfall** prints the number of a thin bar at the right edge, on its left. It was left out. Test: `test/a-sideways-waterfall-prints-every-number.test.ts`.
+- **Round 167, dates such as 01/03/2025 as categories** are read in the chart's number locale by the calendar heatmap, the spacing of a line and the growth rate, as a Gantt already did. Test: `test/category-dates-are-read-in-the-charts-locale.test.ts`.
+- **Round 167, a value line on a candlestick, violin, sparkline or slope chart** stands at its value also where an axis end is set that the data cannot live in. Test: `test/a-pin-just-past-the-data-is-not-used.test.ts`.
+- **Round 167, a value line at 0** on a chart whose axis does not start there is held by the axis. It stood at the foot, which was another value. Test: `test/a-pin-just-past-the-data-is-not-used.test.ts`.
+- **Round 167, security: a text holds 40 lines.** A crafted chart with hundreds of texts of a thousand lines each held the pane for 20 seconds and more. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
 - **Round 166, an axis end set just past the data** is not used, and nothing on the chart is placed as if it were. The columns could be missing, or the targets, value lines and growth arrow stood by a scale that was not drawn. Test: `test/a-pin-just-past-the-data-is-not-used.test.ts`.
 - **Round 166, a set scale on a 100% chart or a Marimekko**, which have their own axis, changes nothing. It moved the title and the growth arrow. Test: `test/a-scale-no-axis-reads-changes-nothing.test.ts`.
 - **Round 166, a growth arrow** on a chart with a set maximum clears the number of a tall column between its ends. Test: `test/a-growth-arrow-passes-over-the-unit.test.ts`.

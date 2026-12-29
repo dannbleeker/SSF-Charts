@@ -169,6 +169,10 @@ function lineFrame(
 export const drawsSparkline = ({ kind, decorations }: Pick<ChartConfig, "kind" | "decorations">): boolean =>
   (kind === "line" || kind === "area") && !!decorations?.sparkline;
 
+/** Is this line chart drawn as a slope chart? A sparkline comes first. */
+export const drawsSlope = ({ kind, decorations, data }: ChartConfig): boolean =>
+  kind === "line" && !!decorations?.slope && !decorations.sparkline && data.categories.length >= 2;
+
 /** Is this line chart drawn as a bump chart: its values as ranks, on an axis of their own? A sparkline or a slope comes first. */
 export const drawsBump = ({ kind, decorations, data }: ChartConfig): boolean =>
   kind === "line" && !!decorations?.bump && !decorations.sparkline && !decorations.slope && data.categories.length >= 2;
@@ -178,13 +182,7 @@ const withoutBandRows = (cfg: ChartConfig): ChartConfig => ({ ...cfg, data: spli
 
 /** The sparkline, slope or bump chart these options make of a line chart; null for an ordinary one. None of them has a ribbon. */
 function lineVariant(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult | null {
-  const draw = decor.sparkline
-    ? layoutSparkline
-    : cfg.kind === "line" && decor.slope && cfg.data.categories.length >= 2
-      ? layoutSlope
-      : drawsBump(cfg)
-        ? layoutBump
-        : null;
+  const draw = decor.sparkline ? layoutSparkline : drawsSlope(cfg) ? layoutSlope : drawsBump(cfg) ? layoutBump : null;
   if (!draw) return null;
   const drawn = draw(withoutBandRows(cfg), style, decor);
   // The levels are asked for by the config's own series index, which counts the band rows.

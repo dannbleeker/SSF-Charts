@@ -1,5 +1,5 @@
 import { isPareto } from "../core/authored-indices";
-import { usablePin, valueExtent } from "../core/chart";
+import { pinExtent, usablePin, valueExtent } from "../core/chart";
 import { plainParts } from "../core/config-parts";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
@@ -182,11 +182,13 @@ const tidy = (n: number) => Number(n.toPrecision(12));
  * The ends the user SET, as the chart is drawn with them. One this feature wrote (`autoMin` names it and it still equals `min`)
  * is not one the user set: it follows the data again. Nor is one the chart's data cannot live in, which `buildChart` drops.
  */
-function ownEnds({ cfg, extent }: Parsed): { min?: number; max?: number } {
+function ownEnds({ cfg }: Parsed): { min?: number; max?: number } {
   const stored = cfg.scale as StoredScale | undefined;
   const own = (v: unknown, auto?: number) =>
     typeof v === "number" && Number.isFinite(v) && v !== auto ? tidy(v) : undefined;
-  return usablePin({ min: own(stored?.min, stored?.autoMin), max: own(stored?.max, stored?.autoMax) }, extent);
+  const set = { min: own(stored?.min, stored?.autoMin), max: own(stored?.max, stored?.autoMax) };
+  const range = set.min === undefined && set.max === undefined ? null : pinExtent(cfg);
+  return range ? usablePin(set, range) : set;
 }
 
 /**
