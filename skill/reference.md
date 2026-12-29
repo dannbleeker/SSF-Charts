@@ -91,7 +91,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // tilemap, cascade, funnel and waffle draw none, and say nothing
                                       // `series` (cagr / difference / callouts / variance) indexes
                                       // data.series as written, Error / Target rows counted. A blank
-                                      // end draws no arrow, and the mean skips blank categories.
+                                      // end draws no arrow, and the mean skips blank categories
+                                      // (a waterfall's running level carries across a blank).
     bands?: [{ axis:"x"|"y", from, to, color?, label? }], // shaded background region
                                       // (y = value range; x = category indices;
                                       //  scatter/bubble: both axes in value units).
@@ -162,7 +163,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   heatmap?: { color?, negativeColor?, mode?: "sequential"|"diverging"|"auto",
               totals?: "row"|"column"|"both",    // marginal sum strips
               calendar?: boolean,     // weekday × week grid for a daily date series
-              sizeEncode?: boolean,   // cell area encodes |value| (corrplot style); colour = signed value
+              sizeEncode?: boolean,   // cell area encodes |value| (corrplot style); colour = signed value.
+                                      // A calendar takes no notice of totals, sizeEncode and cluster
               cluster?: boolean,      // reorder rows by similarity + draw a dendrogram (3 to 64 rows, at least 2 columns)
               symbols?: "sign" },     // mark each cell +/− for readers who cannot use the colour. A
                                       // diverging scale says "which way" in hue alone, and greyscale

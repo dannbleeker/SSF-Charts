@@ -25,7 +25,7 @@ import { drawnStack, stackExtent } from "./layout/totals";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
 import { clearNumbersOfCut } from "./axis-break-text";
-import { drawsBump, layoutLine, sparkGutters, withSparkGutters } from "./layout/line";
+import { drawsBump, drawsSparkline, layoutLine, sparkGutters, withSparkGutters } from "./layout/line";
 import { BAND_HIGH, BAND_LOW, BAND_ROW, splitBandRows } from "./layout/line-draw";
 import { butterflyDraws, layoutButterfly } from "./layout/butterfly";
 import { layoutScatter, spreadCap } from "./layout/scatter";
@@ -97,7 +97,7 @@ import {
   MAX_LOCALE_CHARS,
   isWhole,
 } from "./format";
-import type { SceneNode } from "./scene";
+import type { LineNode, RectNode, SceneNode } from "./scene";
 import { clipTextToFrame, drawSwatches, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
 import { keepInCanvas } from "./multiples-fit";
@@ -526,7 +526,8 @@ function cleanFields<T>(obj: T, keys: readonly string[], repair: (v: unknown) =>
  * no table and the chart takes part in Same scale as any other. Asked of a config nothing has checked yet.
  */
 export function pinnedOnTable({ kind, multiples, decorations, scale, data }: ChartConfig): boolean {
-  if (!(multiples && decorations?.sparkline && scale?.max) || !MULTIPLES_KINDS.includes(kind)) return false;
+  if (!(multiples && drawsSparkline({ kind, decorations }) && scale?.max) || !MULTIPLES_KINDS.includes(kind))
+    return false;
   if ((scale as { autoMax?: number }).autoMax !== scale.max) return false;
   const rows: unknown[] = Array.isArray(data?.series) ? data.series : [];
   const names = rows
@@ -592,6 +593,9 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
   // format is copied for every number drawn, so a huge list in its place is costly.
   const numberFormat = cleanFields(knownNumberFormat(cfg.numberFormat), ["decimals"], authoredDecimalsCount);
   const locale = typeof numberFormat?.locale === "string" ? numberFormat.locale : undefined;
+  let decorations = cfg.decorations && cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS));
+  // Dropped here like `horizontal`, so that the shared scale of small multiples and the layouts agree on what is a sparkline.
+  if (decorations?.sparkline && !drawsSparkline(cfg)) decorations = { ...decorations, sparkline: undefined };
 
   return capTexts({
     ...authored,
@@ -612,7 +616,7 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
     // The bars of a Pareto are columns; on another kind it would turn the chart into a combo of its first series.
     ...(cfg.pareto && !isPareto(cfg) ? { pareto: undefined } : {}),
     data: normalizeData(cfg.data, cfg.kind, locale),
-    decorations: cfg.decorations && cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS)),
+    decorations,
     labelOffsets: cfg.labelOffsets && cleanOffsets(cfg.labelOffsets),
   });
 }
@@ -1593,26 +1597,47 @@ function removeNodes(nodes: SceneNode[], drop: ReadonlySet<SceneNode>): void {
   if (drop.size) for (let i = nodes.length - 1; i >= 0; i--) if (drop.has(nodes[i])) nodes.splice(i, 1);
 }
 
-/** Manual label nudges, config-driven. */
+/** What is drawn for a label and goes where it goes, by the label's name: the plates and the box under a text, a callout's tail, a slice's leader. */
+const COMPANIONS: [RegExp, string][] = [
+  [/^callout-text-/, "callout-box-"],
+  [/^callout-text-/, "callout-tail-"],
+  [/^value-line-label-/, "value-line-plate-"],
+  [/^band-label-/, "band-plate-"],
+  [/^tick-/, "tick-plate-"],
+  [/^label-/, "leader-"],
+];
+
+/** Manual label nudges, config-driven. A line keeps the end at the mark: only the end nearest the text moves with it. */
 function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig["labelOffsets"]>): void {
+  const byName = new Map<string, (RectNode | LineNode)[]>();
+  for (const n of nodes) {
+    if (!n.name || (n.kind !== "rect" && n.kind !== "line")) continue;
+    const same = byName.get(n.name);
+    if (same) same.push(n);
+    else byName.set(n.name, [n]);
+  }
   for (const n of nodes) {
     const off = n.name && offsets[n.name];
     if (off && n.kind === "text") {
-      n.x += off.dx;
-      n.y += off.dy;
-      // A callout's sentence takes its box and the start of its tail along: the bubble moves as one, the tail's tip stays on the mark.
-      const bubble = /^callout-text-(\d+)$/.exec(n.name ?? "");
-      if (bubble) {
-        for (const m of nodes) {
-          if (m.kind === "rect" && m.name === "callout-box-" + bubble[1]) {
-            m.x += off.dx;
-            m.y += off.dy;
-          } else if (m.kind === "line" && m.name === "callout-tail-" + bubble[1]) {
-            m.x1 += off.dx;
-            m.y1 += off.dy;
-          }
+      const away = (x: number, y: number) =>
+        Math.hypot(Math.max(n.x - x, 0, x - n.x - n.w), Math.max(n.y - y, 0, y - n.y - n.h));
+      const own = COMPANIONS.flatMap(([label, other]) =>
+        label.test(n.name!) ? (byName.get(n.name!.replace(label, other)) ?? []) : [],
+      );
+      for (const m of own) {
+        if (m.kind === "rect") {
+          m.x += off.dx;
+          m.y += off.dy;
+        } else if (away(m.x1, m.y1) <= away(m.x2, m.y2)) {
+          m.x1 += off.dx;
+          m.y1 += off.dy;
+        } else {
+          m.x2 += off.dx;
+          m.y2 += off.dy;
         }
       }
+      n.x += off.dx;
+      n.y += off.dy;
     }
   }
 }

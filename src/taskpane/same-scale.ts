@@ -4,6 +4,7 @@ import { plainParts } from "../core/config-parts";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
 import { niceEnds } from "../core/format";
+import { drawsSparkline } from "../core/layout/line";
 import { PRESSED_CHART_LOST, type PressedSelection } from "./pressed-selection";
 import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
@@ -150,7 +151,7 @@ const keepsOwnScale = (cfg: ChartConfig): boolean =>
   isPareto(cfg) ||
   (cfg.kind === "line" && !!cfg.decorations?.bump) ||
   ["combo", "radar", "violin", "candlestick"].includes(cfg.kind) ||
-  !!(cfg.multiples && cfg.decorations?.sparkline);
+  !!(cfg.multiples && drawsSparkline(cfg));
 
 function ownScaleSentence(n: number): string {
   return n

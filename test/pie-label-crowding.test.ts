@@ -367,3 +367,26 @@ describe("the names beside a breakout bar fit the room beside it", () => {
     expect(labels.map((l) => l.fontSize)).toEqual([10, 10, 10, 10]);
   });
 });
+
+/** Two names 5 to 8 pt apart were printed that small where they stood, while a smaller chart, which could not hold them there, slid them along. */
+describe("a larger pie prints no smaller names", () => {
+  const share = (kind: "pie" | "doughnut", height: number) =>
+    Math.min(
+      ...buildChart({
+        kind,
+        width: 480,
+        height,
+        title: "Sales by market",
+        data: {
+          categories: ["Denmark", "Norway", "Sweden", "Finland", "Iceland", "Germany", "Other EU"],
+          series: [{ name: "S", values: [420, 310, 260, 90, 40, 800, 60] }],
+        },
+      })
+        .nodes.filter((n) => n.kind === "text" && /^label-/.test(n.name ?? ""))
+        .map((n) => (n as { fontSize: number }).fontSize),
+    );
+  it.each(["pie", "doughnut"] as const)("%s", (kind) => {
+    for (const height of [240, 270, 300, 330, 360, 405])
+      expect(share(kind, height), `at ${height}`).toBeGreaterThanOrEqual(8);
+  });
+});

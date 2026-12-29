@@ -165,6 +165,10 @@ function lineFrame(
   return short > 0 ? computeFrame(cfg, style, decor, names, scaleOf, short).frame : frame;
 }
 
+/** Is this chart a sparkline, or a table of them? The option stays with a chart whose kind changes, and no other kind takes notice of it. */
+export const drawsSparkline = ({ kind, decorations }: Pick<ChartConfig, "kind" | "decorations">): boolean =>
+  (kind === "line" || kind === "area") && !!decorations?.sparkline;
+
 /** Is this line chart drawn as a bump chart: its values as ranks, on an axis of their own? A sparkline or a slope comes first. */
 export const drawsBump = ({ kind, decorations, data }: ChartConfig): boolean =>
   kind === "line" && !!decorations?.bump && !decorations.sparkline && !decorations.slope && data.categories.length >= 2;

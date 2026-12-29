@@ -1826,7 +1826,8 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // A band over the quadrants' tints and under their names and lines, which it hid.
   const tint = (n: SceneNode) => n.kind === "rect";
   pushAll(nodes, quadrants.filter(tint));
-  if (decor.bands) pushAll(nodes, bandNodes(decor, xAxis, yAxis, plot, style, fs));
+  const bands = decor.bands ? bandNodes(decor, xAxis, yAxis, plot, style, fs) : [];
+  pushAll(nodes, bands);
   pushAll(
     nodes,
     quadrants.filter((n) => !tint(n)),
@@ -1845,9 +1846,10 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const marks = markNodes(cfg, style, pts, enc, bubbles, place);
   // Before the size legend and the point labels, which keep off the names where they stand.
   settleQuadrantNames(quadrants, marks.boxes);
+  const names = [...quadrants, ...bands].filter((n) => n.kind === "text");
   const keyObstacles: KeyObstacles = {
     circles: pts.map((p, i) => ({ cx: place.px(p, i), cy: place.py(p, i), r: bubbles.radius(p) })),
-    ...nodeObstacles([...trend, ...colorLegend, ...groupLegend.nodes, ...quadrants.filter((n) => n.kind === "text")]),
+    ...nodeObstacles([...trend, ...colorLegend, ...groupLegend.nodes, ...names]),
   };
   const labelsAround = (key: SizeKey, offNames = false) =>
     pointLabelNodes(

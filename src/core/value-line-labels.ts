@@ -157,8 +157,8 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
             return onCut || struck(b) || standing.some(b, other);
           })
         : undefined;
-    // One that comes back stands in the row of the totals, and is not to read as one line with them ("600 Ø 592").
-    const beside = wasAt === undefined ? 0 : label.fontSize * 0.6;
+    // Room to tell it from the number beside it: "Ø 113" and "90" are not to read "Ø 11390", nor "600" and "Ø 592" as one line.
+    const beside = label.fontSize * 0.6;
     const onText = (b: Box) => {
       const air = { ...b, x: b.x - beside, w: b.w + 2 * beside };
       return standing.some(air, (o) => overlaps(air, o)) || (!!total && overlaps(b, total.air));
