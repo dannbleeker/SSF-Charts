@@ -140,7 +140,9 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
       places.find((y) => {
         const at = { ...ink, y };
         if (strikes(at) || !clearOfLevels(at, air) || y < top || y + ink.h > bottom) return false;
-        if (!point.reads(at, loosely)) return false;
+        // A nudge off the line that grazes it leaves a number where it was read before.
+        const nudge = Math.abs(y - ink.y) <= ink.h;
+        if (!nudge && !point.reads(at, loosely)) return false;
         if (own && y + ink.h > lines[0] && y < lines[1]) return false;
         if (own && (y < own.box.y || y + ink.h > own.box.y + own.box.h)) return false;
         return !beside.some((b) => b.n !== own?.n && hits(b, y));
