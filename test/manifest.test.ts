@@ -60,7 +60,9 @@ describe("the add-in manifests", () => {
     expect(new Set(versions).size, versions.join(", ")).toBe(1);
     const said = MANIFESTS.map((name) =>
       read(name)
-        .replace(/<!--[^]*?-->/g, "")
+        .split("<!--")
+        .map((part, i) => (i ? part.slice(part.indexOf("-->") + 3) : part))
+        .join("")
         .replace(/<Version>.*<\/Version>/, "")
         .replace(/\s+/g, " "),
     ).join("\n");
