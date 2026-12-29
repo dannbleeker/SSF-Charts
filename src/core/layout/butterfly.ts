@@ -289,6 +289,8 @@ function flankBars(
   series: FlankSeries[],
   dir: -1 | 1,
   edge: number,
+  /** Where the flank ends, which a label past a short bar may reach. */
+  end: number,
 ): SceneNode[] {
   const fs = style.fontSize;
   const { c, cy, barH, rowFs } = row;
@@ -315,14 +317,16 @@ function flankBars(
       const inside = len >= textWidth(label, fs) + 4 && barH >= fs * 1.25;
       // Stacked segments only label when the value fits inside; single
       // flanks fall back to an outside label (classic behaviour).
+      const tip = dir < 0 ? x - 2 : x + len + 2;
+      const room = Math.max(fs * 3.4, Math.abs(end - tip));
       if (label && (inside || single) && rowFs > 0) {
         nodes.push({
           kind: "text",
-          x: inside ? x : dir < 0 ? x - fs * 3.4 - 2 : x + len + 2,
+          x: inside ? x : dir < 0 ? tip - room : tip,
           y: cy - rowFs * 0.75,
-          w: inside ? len : fs * 3.4,
+          w: inside ? len : room,
           h: rowFs * 1.5,
-          text: authoredContent && !inside ? clipToWidth(label, rowFs, fs * 3.4) : label,
+          text: authoredContent && !inside ? clipToWidth(label, rowFs, room) : label,
           fontSize: rowFs,
           color: inside ? contrastInk(fill) : style.text,
           align: inside ? "center" : dir < 0 ? "right" : "left",
@@ -457,8 +461,8 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
       rowTotal: stackSum(left, c) + stackSum(right, c),
       percentDecimals: authoredDecimals(cfg.numberFormat),
     };
-    pushAll(nodes, flankBars(style, decor, fmt, qOf, row, left, -1, leftEdge));
-    pushAll(nodes, flankBars(style, decor, fmt, qOf, row, right, 1, rightEdge));
+    pushAll(nodes, flankBars(style, decor, fmt, qOf, row, left, -1, leftEdge, plot.x));
+    pushAll(nodes, flankBars(style, decor, fmt, qOf, row, right, 1, rightEdge, plot.x + plot.w));
   }
 
   // Center axis lines flanking the gutter.

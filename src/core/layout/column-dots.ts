@@ -10,9 +10,9 @@ import { bandFontSize, labelBesidePoint, pointLabelText, type Frame, printedSeri
 const DOT_R = 4;
 
 /**
- * How far past the END of category `c`'s marks the labels of a sideways RANGE reach: both its dots share one row, and
- * so does the total, which begins after the widest label. A dot or a lollipop is on a row of its own, and upright the
- * total is over the mark. 0 for those, or where no labels are printed. Where every dot hangs left of the baseline the
+ * How far past the END of category `c`'s marks the labels of sideways dots reach: the total stands in the middle of the
+ * rows, where a range has both its dots and an odd cluster its middle one, so it begins after the widest label. Upright
+ * the total is over the mark. 0 for bars, or where no labels are printed. Where every dot hangs left of the baseline the
  * total stands at the baseline, so only what a label spills over it counts: `along` gives a value's distance from the
  * baseline in points (negative to the left).
  */
@@ -24,7 +24,7 @@ export function dotLabelReach(
   c: number,
   along?: (v: number) => number,
 ): number {
-  if (!decor.segmentLabels || decor.barStyle !== "range") return 0;
+  if (!decor.segmentLabels || !decor.barStyle || decor.barStyle === "bar") return 0;
   let w = 0;
   let spill = -Infinity;
   let negative = true;
@@ -83,6 +83,8 @@ function dotLineEnd(
   const second = series[1].values[c];
   if (first == null) return null;
   if (si === 1) return frame.x + qOf(first);
+  // A third dot stands on the connector, or outside it: the end past the dot, where its label is.
+  if (si > 1) return second == null || second === 0 ? null : frame.x + Math.max(qOf(first), qOf(second));
   return si === 0 && second != null && second !== 0 ? frame.x + qOf(second) : null;
 }
 
@@ -134,6 +136,7 @@ function dotLabel(
       barStyle === "range" &&
       beside.align === "left" &&
       lineEnd > ptX &&
+      si < 2 &&
       x0 + (ink * size) / fs > lineEnd + dotR + 2 - LINE_CLEAR
     ) {
       const w = Math.max(textWidth(label, fs) + 4, beside.w);
@@ -199,7 +202,8 @@ function cellInks(nodes: SceneNode[], from: number): Map<number, CellInk[]> {
   const byCategory = new Map<number, CellInk[]>();
   for (let at = from; at < nodes.length; at++) {
     const n = nodes[at];
-    const m = n.name ? /^(seg|stem|label)-(\d+)-(\d+)$/.exec(n.name) : null;
+    // The line between a range's two dots belongs to neither.
+    const m = n.name ? /^(seg|stem|label)-(\d+)-(\d+)$/.exec(n.name.replace(/^range-/, "stem-9999-")) : null;
     if (!m) continue;
     const kind = m[1] as CellInk["kind"];
     let ink: Ink | null = null;
@@ -251,12 +255,18 @@ function elsewhere(t: TextNode, dot: Ink): TextNode[] {
 /**
  * A dot's label stands beside it, and in a cluster of close values that is where the next series' dot, stem or label
  * stands. Such a label goes to its free side, over its dot, or under it, whichever is clear (and inside the plot), at
- * its size or a fifth smaller; where none is, it is dropped, as a range's label is (`dotLabel`). A dot or a lollipop
- * only: a range has that rule of its own. Run once the categories are drawn, over the nodes from `from` on, so a
+ * its size or a fifth smaller; where none is, it is dropped. A label that only reaches past the plot, where the names of
+ * the series stand, moves where it can. Sideways a range has a rule of its own (`dotLabel`). Run once the categories are drawn, over the nodes from `from` on, so a
  * label sees the marks of both its neighbours.
  */
-export function separateDotLabels(nodes: SceneNode[], from: number, frame: Frame, barStyle: string | undefined): void {
-  if (barStyle !== "dot" && barStyle !== "lollipop") return;
+export function separateDotLabels(
+  nodes: SceneNode[],
+  from: number,
+  frame: Frame,
+  barStyle: string | undefined,
+  sideways: boolean,
+): void {
+  if (!barStyle || barStyle === "bar" || (sideways && barStyle === "range")) return;
   const byCategory = cellInks(nodes, from);
   const inPlot = (i: Ink) =>
     i.x0 >= frame.x - 1 && i.x1 <= frame.x + frame.w + 1 && i.y0 >= frame.y && i.y1 <= frame.y + frame.h;
@@ -279,13 +289,14 @@ export function separateDotLabels(nodes: SceneNode[], from: number, frame: Frame
               meets(box, o),
           );
       };
-      if (!blocked(label, true)) continue;
+      const met = blocked(label, true);
+      if (!met && (sideways || mine.x1 <= frame.x + frame.w + 1)) continue;
       // At its own size, then a fifth smaller.
       const to = [1, 0.8]
         .flatMap((k) => elsewhere({ ...label, fontSize: label.fontSize * k }, dot))
         .find((t, i) => inPlot(inkOf(t)) && !blocked(t, i % ELSEWHERE === 0));
       if (!to) {
-        dropped.add(mine.at);
+        if (met) dropped.add(mine.at);
         continue;
       }
       nodes[mine.at] = to;

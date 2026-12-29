@@ -1949,7 +1949,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
 
   if (cfg.labelOffsets) applyLabelOffsets(nodes, cfg.labelOffsets);
   // Last of the labels to move: a callout's tail stops at the label over its anchor, wherever that ended up.
-  if (tidy) trimCalloutTails(nodes);
+  if (tidy) removeNodes(nodes, trimCalloutTails(nodes));
   // Where every text ended up, in an ink that reads there.
   if (tidy) inkOverZones(nodes, style);
   // Last gate before the scene leaves the engine (`finiteNodes`): a NaN coordinate would make a file PowerPoint may refuse to open.

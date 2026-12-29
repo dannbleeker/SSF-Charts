@@ -329,7 +329,8 @@ function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): v
  */
 export function unplaceableComboLabels(nodes: SceneNode[], priority: "columns" | "line" = "columns"): Set<SceneNode> {
   // `!!n.text`, never `n.text.trim()`: `text` is a number in a config someone pasted.
-  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  // A band's name settles last and finds its own place, so no number goes for it.
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && !/^band-label-/.test(n.name ?? ""));
   const totals = texts.filter((t) => /^total-/.test(t.name ?? ""));
   const points = texts.filter((t) => /^combo-label-/.test(t.name ?? ""));
   const drop = new Set<SceneNode>();
@@ -549,10 +550,12 @@ const TAIL_END_GAP = 1.5;
  * The tail runs to the top of its column, and on a stack, a cluster, a combo or a waterfall with totals the total stands over
  * that very point. `clearCallouts` lets the last `TAIL_TIP` of a tail touch such a label so the bubble can stay beside its
  * column, and the labels settle after the tail is made, so the tail is shortened here, last, to where it meets the label: it
- * still points at the column. A label the tail crosses further from the anchor is not this one's business.
+ * still points at the column. Returns the tails that are left with no length. A label the tail crosses further from the anchor is not this one's business.
  */
-export function trimCalloutTails(nodes: SceneNode[]): void {
+export function trimCalloutTails(nodes: SceneNode[]): ReadonlySet<SceneNode> {
   let texts: { b: Box; lifted: number }[] | undefined;
+  // A bubble that stands on the label over its anchor leaves no way in front of it, and says what it points at without a tail.
+  const without = new Set<SceneNode>();
   for (const tail of nodes) {
     if (tail.kind !== "line" || !/^callout-tail-\d+$/.test(tail.name ?? "")) continue;
     texts ??= nodes
@@ -572,13 +575,14 @@ export function trimCalloutTails(nodes: SceneNode[]): void {
       };
       if (x2 < near.x || x2 > near.x + near.w || y2 < near.y || y2 > near.y + near.h) continue;
       const t = segmentEntry(x1, y1, x2, y2, b);
-      // A tail that starts inside the label has nothing in front of it to stop at.
-      if (t !== null && t > 0) end = Math.min(end, t - TAIL_END_GAP / len);
+      if (t !== null) end = Math.min(end, t - TAIL_END_GAP / len);
     }
+    if (end <= 0) without.add(tail);
     if (end >= 1 || end <= 0) continue;
     tail.x2 = x1 + (x2 - x1) * end;
     tail.y2 = y1 + (y2 - y1) * end;
   }
+  return without;
 }
 
 /** The most obstacles whose edges are tried as places for a bubble, nearest first; the rest still count as in the way. */

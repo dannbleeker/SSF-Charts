@@ -14,6 +14,11 @@ export interface Box {
   h: number;
 }
 
+/** Something a label keeps clear of. `round`: only the circle in the box is there, so its corners are free. */
+export interface Obstacle extends Box {
+  round?: boolean;
+}
+
 export interface LabelRequest {
   /** Anchor point the label belongs to. */
   cx: number;
@@ -33,13 +38,24 @@ export interface PlacedLabel {
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
+/** Whether a label's box meets an obstacle. */
+function meets(box: Box, o: Obstacle): boolean {
+  if (!overlaps(box, o) || !o.round) return overlaps(box, o);
+  const [cx, cy] = [o.x + o.w / 2, o.y + o.h / 2];
+  const [x, y] = [Math.max(box.x, Math.min(cx, box.x + box.w)), Math.max(box.y, Math.min(cy, box.y + box.h))];
+  return Math.hypot(x - cx, y - cy) < o.w / 2;
+}
+
 /** The most box-against-box tests one placement may spend: 4096 points on one spot took 8 s. The labels not reached are hidden. */
 const MAX_PLACE_TESTS = 15_000_000;
 
 /** The gap of the last four candidates: a label's box is a line and a half tall, so its ink stands clear of a mark with less. */
 const SNUG = 0.5;
 
-/** Candidate offsets: E, W, N, S, NE, NW, SE, SW of the anchor, and with `snug` E, W, N, S again closer in. */
+/**
+ * Candidate offsets: E, W, N, S, NE, NW, SE, SW of the anchor, with `snug` E, W, N, S again closer in, and last flush with the
+ * anchor on each side of the mark, half a label to one way or the other: beside a neighbour that takes the middle.
+ */
 function candidates(req: LabelRequest, pad: number, snug: boolean): Box[] {
   const { cx, cy, r, w, h } = req;
   const d = r + pad;
@@ -58,7 +74,10 @@ function candidates(req: LabelRequest, pad: number, snug: boolean): Box[] {
     { x: cx - w / 2, y: cy - s - h, w, h },
     { x: cx - w / 2, y: cy + s, w, h },
   ];
-  return snug ? all : all.slice(0, 8);
+  const flush = [cy - d - h, cy + d]
+    .flatMap((y) => [cx - w, cx].map((x) => ({ x, y, w, h })))
+    .concat([cx + d, cx - d - w].flatMap((x) => [cy - h, cy].map((y) => ({ x, y, w, h }))));
+  return [...(snug ? all : all.slice(0, 8)), ...flush];
 }
 
 /**
@@ -70,17 +89,17 @@ function candidates(req: LabelRequest, pad: number, snug: boolean): Box[] {
 export function placeLabels(
   requests: LabelRequest[],
   bounds: Box,
-  obstacles: Box[] = [],
+  obstacles: Obstacle[] = [],
   pad = 2,
   snug = false,
 ): PlacedLabel[] {
   const placed: PlacedLabel[] = [];
   // Spatial hash over the taken boxes so a dense scatter's candidate test stays
   // near-linear instead of scanning every placed label/marker (the old
-  // `taken.some(...)` was 8·n² across all points). The exact `overlaps` test
+  // `taken.some(...)` was 8·n² across all points). The exact `meets` test
   // still decides, so placement is byte-identical to the full scan.
   const cell = gridCellRobust([...obstacles, ...requests.map((r) => ({ w: r.w, h: r.h }))]);
-  const taken = new BoxHash<Box>(cell);
+  const taken = new BoxHash<Obstacle>(cell);
   for (const o of obstacles) taken.insert(o, o);
   let left = MAX_PLACE_TESTS;
   requests.forEach((req, index) => {
@@ -96,7 +115,7 @@ export function placeLabels(
       ) {
         continue;
       }
-      if (taken.some(box, (t) => (left--, overlaps(box, t)))) continue;
+      if (taken.some(box, (t) => (left--, meets(box, t)))) continue;
       placed.push({ index, box, slot });
       taken.insert(box, box);
       return;

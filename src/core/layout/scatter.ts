@@ -25,7 +25,7 @@ import {
   trendStats,
   varies,
 } from "../format";
-import { placeLabels, type Box, type LabelRequest, type PlacedLabel } from "../labels";
+import { placeLabels, type Box, type LabelRequest, type Obstacle, type PlacedLabel } from "../labels";
 import {
   keyOverlap,
   nodeObstacles,
@@ -1535,10 +1535,10 @@ function markNodes(
   enc: PointEncoding,
   bubbles: BubbleScale,
   place: ReturnType<typeof markerPlacement>,
-): { nodes: SceneNode[]; boxes: Box[] } {
+): { nodes: SceneNode[]; boxes: Obstacle[] } {
   const { colorScale, markerFor } = enc;
   const nodes: SceneNode[] = [];
-  const boxes: Box[] = [];
+  const boxes: Obstacle[] = [];
   const paintOrder = pts.map((_, i) => i).sort((a, b) => bubbles.radius(pts[b]) - bubbles.radius(pts[a]));
   for (const i of paintOrder) {
     const p = pts[i];
@@ -1555,7 +1555,8 @@ function markNodes(
       markerNode(markerFor(p.group), place.px(p, i), place.py(p, i), r, markFill, markStroke, markWidth, `point-${i}`),
     );
     const mr = drawnRadius(p, enc, bubbles);
-    boxes.push({ x: place.px(p, i) - mr, y: place.py(p, i) - mr, w: mr * 2, h: mr * 2 });
+    const round = markerFor(p.group) === "circle";
+    boxes.push({ x: place.px(p, i) - mr, y: place.py(p, i) - mr, w: mr * 2, h: mr * 2, round });
   }
   return { nodes, boxes };
 }
@@ -1631,7 +1632,7 @@ function pointLabelNodes(
   bubbles: BubbleScale,
   place: ReturnType<typeof markerPlacement>,
   { plot, mRight }: ScatterFrame,
-  markerBoxes: readonly Box[],
+  markerBoxes: readonly Obstacle[],
   nodes: readonly SceneNode[],
   offNames: boolean,
 ): TextNode[] {

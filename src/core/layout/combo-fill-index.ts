@@ -71,7 +71,10 @@ export class FillIndex {
  */
 export function inkOverFill(label: TextNode, fills: FillIndex, background: string): void {
   const b = tightBox(label);
-  const under = [0.5, 0, 1].map((at) => fills.fillAt(b.x + b.w * at, b.y + b.h / 2));
+  // Near its top and foot as well: a number across a column's top edge is half on the column.
+  const under = [0.5, 0.15, 0.85].flatMap((down) =>
+    [0.5, 0, 1].map((at) => fills.fillAt(b.x + b.w * at, b.y + b.h * down)),
+  );
   const color = label.color as string;
   if (!under.some((fill) => fill && contrastRatio(color, fill) < 3)) return;
   const grounds = under.map((fill) => fill ?? background);

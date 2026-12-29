@@ -4,11 +4,11 @@
  * from a zero line. Split out of `column.ts`.
  */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import type { SceneNode } from "../scene";
+import { textWidth, type SceneNode } from "../scene";
 import { authoredDecimals, deltaDecimals, formatNumber, formatPercent } from "../format";
 import { maxOf, settle } from "../agg";
 import { checkNodeBudget } from "../node-budget";
-import type { Frame } from "./frame";
+import { MIN_LABEL_FS, type Frame } from "./frame";
 
 /** The favourable colour: green, where `goodIsUp` says up is good. */
 const VARIANCE_GOOD = "#0ca30c";
@@ -29,6 +29,39 @@ function varianceDeltas(cfg: ChartConfig, variance: NonNullable<Decorations["var
     const change = settle(a - r, r);
     return mode === "percent" ? (r !== 0 ? (change / Math.abs(r)) * 100 : null) : change;
   });
+}
+
+/**
+ * The signed number of one deviation. The SIGN IS THIS LABEL'S OWN, so the chart's `forceSign` is switched off for the
+ * number, or the two would meet as "++20"; a zero delta keeps its "+0". A percentage is written with the chart's locale and its
+ * authored decimals (whole percent by default), as every other percent label in the engine is.
+ */
+function deltaText(
+  d: number,
+  mode: "absolute" | "percent",
+  authored: number | undefined,
+  fmt: NumberFormat,
+  cfg: ChartConfig,
+): string {
+  const number =
+    mode === "percent"
+      ? formatPercent(d / 100, authored ?? deltaDecimals(d, 0), false, cfg.numberFormat?.locale)
+      : formatNumber(d, { ...fmt, decimals: authored ?? deltaDecimals(d, fmt.decimals), forceSign: false });
+  return (d >= 0 ? "+" : "") + number;
+}
+
+/** The air between two deviations side by side, in font sizes. */
+const DELTA_AIR = 0.4;
+
+/** The one size every deviation is printed at: `fs`, or what keeps neighbours on the same side of the line apart, or 0. */
+function deltaFontSize(deltas: (number | null)[], texts: string[], fs: number, pitch: number): number {
+  let size = fs;
+  for (let c = 1; c < deltas.length; c++) {
+    const [p, q] = [deltas[c - 1], deltas[c]];
+    if (p == null || q == null || p >= 0 !== q >= 0) continue;
+    size = Math.min(size, pitch / ((textWidth(texts[c - 1], 1, true) + textWidth(texts[c], 1, true)) / 2 + DELTA_AIR));
+  }
+  return size >= Math.min(fs, MIN_LABEL_FS) ? size : 0;
 }
 
 /**
@@ -69,6 +102,8 @@ export function varianceNodes(
     name: "variance-zero",
   });
   const authored = authoredDecimals(cfg.numberFormat);
+  const texts = deltas.map((d) => (d == null ? "" : deltaText(d, mode, authored, fmt, cfg)));
+  const labelFs = deltaFontSize(deltas, texts, fs * 0.85, slotLen);
   deltas.forEach((d, c) => {
     checkNodeBudget(held + nodes.length, nodes);
     if (d == null) return;
@@ -87,33 +122,15 @@ export function varianceNodes(
       fill: color,
       name: `variance-bar-${c}`,
     });
-    // The SIGN IS THIS LABEL'S OWN, so the chart's `forceSign` is switched off
-    // for the number: `fmt` carries it, `formatNumber` adds a "+" of its own to
-    // a positive value, and the two met as "++20" (and "++20€m" with a suffix).
-    // A signed delta is exactly where an author turns `forceSign` on. It also
-    // keeps the "+0" a zero delta has always printed, which `forceSign` alone
-    // would have turned into "0".
-    //
-    // Percent mode goes through `formatPercent` with the chart's locale and
-    // its authored decimals (whole percent by default), as every other percent
-    // label in the engine does. It was built by hand as `${Math.round(d)}%`, so a
-    // German chart printed "+5%" beside its own CAGR's "+7,8 % p.a." and a
-    // small unfavourable delta printed "0%" under a red bar whatever the
-    // decimals said. Its sign stays this label's own, as above.
-    const sign = d >= 0 ? "+" : "";
-    const text =
-      sign +
-      (mode === "percent"
-        ? formatPercent(d / 100, authored ?? deltaDecimals(d, 0), false, cfg.numberFormat?.locale)
-        : formatNumber(d, { ...fmt, decimals: authored ?? deltaDecimals(d, fmt.decimals), forceSign: false }));
+    if (!labelFs) return;
     nodes.push({
       kind: "text",
       x: centers[c] - slotLen / 2,
       y: up ? barY - fs * 1.05 : barY + barLen + 1,
       w: slotLen,
       h: fs * 1.05,
-      text,
-      fontSize: fs * 0.85,
+      text: texts[c],
+      fontSize: labelFs,
       bold: true,
       color,
       align: "center",
