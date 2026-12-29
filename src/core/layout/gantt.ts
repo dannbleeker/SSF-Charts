@@ -1,4 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
+import { finiteNumber } from "../authored-number";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import {
@@ -482,7 +483,9 @@ function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plo
   const { dates, t0, t1 } = span;
   const wdCfg = cfg.gantt?.workdays;
   // Only the numbers that name a weekday: with none of them (`["Mon"]`, `[0]`) no day would count, and every bar was a hairline.
-  const named = Array.isArray(wdCfg) ? wdCfg.map((n) => Math.round(n)).filter((n) => n >= 1 && n <= 7) : [];
+  const named = Array.isArray(wdCfg)
+    ? wdCfg.map((n) => Math.round(finiteNumber(n) ?? NaN)).filter((n) => n >= 1 && n <= 7)
+    : [];
   const workSet = new Set(wdCfg === true ? [1, 2, 3, 4, 5] : named);
   // ~55 years. A mistyped date must not allocate a giant array.
   const SPAN_CAP = 20000;

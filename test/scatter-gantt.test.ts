@@ -259,7 +259,7 @@ describe("gantt working-day timeline (gantt.workdays)", () => {
   });
 
   it("a working week written in words, or with no weekday number in it, is no working week", () => {
-    for (const workdays of [["Mon", "Tue"], [0], [0, 8]] as unknown as number[][])
+    for (const workdays of [["Mon", "Tue"], [0], [0, 8], [{ toString: null, valueOf: null }]] as unknown as number[][])
       expect(widthRatio(twoBars({ workdays })), JSON.stringify(workdays)).toBeCloseTo(7 / 4, 3);
     expect(widthRatio(twoBars({ workdays: [1, 2, 3, 4, 5, 9] }))).toBeCloseTo(5 / 4, 3);
   });
