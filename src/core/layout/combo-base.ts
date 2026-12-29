@@ -11,8 +11,8 @@ import { layoutWaterfall, waterfallExtent } from "./waterfall";
 import { layoutMekko } from "./mekko";
 import { layoutLine } from "./line";
 import { layoutColumns, type LayoutResult } from "./column";
-import { CHART_WIDTH, decadeUnder, drawsLogAxis, logFloor, printedSeriesName } from "./frame";
-import { lineNumberFormat, secondaryStripRoom } from "./combo-axis";
+import { CHART_WIDTH, STRIP_ABOVE, decadeUnder, drawsLogAxis, logFloor, printedSeriesName } from "./frame";
+import { SECONDARY_ROW, lineNumberFormat, secondaryStripRoom } from "./combo-axis";
 
 /** What a combo is made of, worked out from its config alone. */
 export interface ComboPlan {
@@ -248,6 +248,11 @@ export function comboBaseLayout(
           ? layoutLine(c, style, decorWithLines)
           : layoutColumns(c, style, decorWithLines);
   const result = baseAt(colCfg);
+  if (plan.secondary && cfg.horizontal) {
+    // Sideways the secondary axis stands over the plot, where the legend and the title's foot are: a row of its own, while the bars keep most of the height.
+    const row = style.fontSize * SECONDARY_ROW;
+    return row <= result.anchors.plot.h / 4 ? baseAt({ ...colCfg, [STRIP_ABOVE]: row } as ChartConfig) : result;
+  }
   // An upright secondary axis whose numbers the strip beside the plot cannot hold takes its own gutter from the plot
   // (`secondaryStripRoom`): the base is laid out again, narrower, and the strip stands in what that frees.
   const stripRoom = plan.secondary
@@ -267,5 +272,5 @@ export function comboBaseLayout(
       )
     : 0;
   const narrower = { ...colCfg, width: cfg.width - stripRoom, [CHART_WIDTH]: cfg.width };
-  return stripRoom > 0 && !cfg.horizontal ? baseAt(narrower) : result;
+  return stripRoom > 0 ? baseAt(narrower) : result;
 }

@@ -11,6 +11,7 @@
  * `POWERCHART_CONFIG` tag on it (re-editable), both injected into the zip afterwards (`ooxml.ts`).
  */
 import { lazy } from "./lazy";
+import { loadZipWriter } from "./zip-text";
 import { arrowheadBox, annularSectorPoints, dashKind, symbolPreset } from "../core/geometry";
 import type { Scene } from "../core/scene";
 import { sceneFingerprint } from "../core/scene-diff";
@@ -111,6 +112,7 @@ export async function buildDeckBase64(
     });
   }
 
+  await loadZipWriter();
   const base64 = (await pres.write({ outputType: "base64" })) as string;
   // Declare the exact size the layout was built for: pptxgenjs writes its own rounded EMU (13.333in is 305 EMU short of
   // 13 1/3).

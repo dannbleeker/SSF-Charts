@@ -82,6 +82,9 @@ export function secondaryStripRoom(
   return Math.min(right + ink + 4 - canvasW, canvasW * 0.4);
 }
 
+/** The height of the sideways strip's row, in font sizes. */
+export const SECONDARY_ROW = 1.5;
+
 /**
  * The box and the size of the SECONDARY value axis's tick labels, given the size its ticks' spacing allows
  * (`gapScale`, as `tickGapScale` answers it). Where `secondaryStripRoom` could not give a gutter (it is capped) this
@@ -118,8 +121,8 @@ function secondaryStrip(
 /**
  * The secondary value axis of a combo: its own scale over the line series, and the strip of tick numbers that labels
  * it. Returns the value→coordinate map the lines are drawn with and the strip's text nodes; `obstacles` is what the
- * base chart has drawn already, which the strip yields to. No gutter is reserved for it (`secondaryStripRoom` makes
- * one only where numbers would be cut), so a tick keeps its gridline and loses its number rather than land on
+ * base chart has drawn already, which the strip yields to. Upright no gutter is reserved for it (`secondaryStripRoom` makes
+ * one only where numbers would be cut), and a small sideways chart has no row for it, so a tick keeps its gridline and loses its number rather than land on
  * something drawn first.
  */
 export function secondaryAxis(
@@ -163,7 +166,7 @@ export function secondaryAxis(
   const texts2 = ticks2.map((t) => formatNumber(t, fmt2));
   const { boxW, scale: tickScale2, inks } = secondaryStrip(texts2, fs, gapScale2, H, plot.x + plot.w, cfg.width);
   /**
-   * THE STRIP YIELDS TO WHATEVER IS ALREADY THERE. No gutter is reserved for it, so sideways it can be pinned onto the
+   * THE STRIP YIELDS TO WHATEVER IS ALREADY THERE. A small chart has no gutter or row for it, so sideways it can be pinned onto the
    * title and upright it can land on the category names, the primary axis, the legend or the series names. The strip
    * is the add-on, placed after the base chart, so it gives way: a tick that cannot be labelled keeps its gridline
    * and loses its number. Tested against `obstacles` as it stands now (the base chart plus the title); what is drawn
@@ -194,7 +197,7 @@ export function secondaryAxis(
     const tx = H
       ? q - fs * 1.7 * tickScale2 + stripShift
       : Math.max(0, Math.min(plot.x + plot.w + 2, cfg.width - boxW));
-    const ty = H ? Math.max(0, plot.y - fs * 1.5 * tickScale2) : q - fs * 0.7 * tickScale2;
+    const ty = H ? Math.max(0, plot.y - fs * SECONDARY_ROW * tickScale2) : q - fs * 0.7 * tickScale2;
     if (landsOnSomething(tx, ty, boxW, fs * 1.4 * tickScale2)) continue;
     nodes.push({
       kind: "text",

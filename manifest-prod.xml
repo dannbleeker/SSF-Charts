@@ -21,7 +21,7 @@
     v0.6.1 — the release whose entire content is a change to this file's
     requirement set, and therefore exactly the release that must reach people.
   -->
-  <Version>1.0.1.0</Version>
+  <Version>1.0.2.0</Version>
   <ProviderName>SSF Charts (open source)</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="SSF Charts" />

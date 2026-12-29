@@ -1284,12 +1284,19 @@ export function endLabelNode(
   };
 }
 
+/** On the config of bars whose lines have an axis of their own: the height of its row of numbers, between the legend and the plot. */
+export const STRIP_ABOVE = Symbol("the row of the secondary axis above the plot");
+
 /**
  * Plot rectangle for horizontal (bar) orientation: category labels on the
  * left, value axis at the bottom, totals to the right of the bar ends,
  * series legend row at the top.
  */
-export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decorations): Frame {
+export function computeFrameHorizontal(
+  cfg: ChartConfig & { [STRIP_ABOVE]?: number },
+  style: ChartStyle,
+  decor: Decorations,
+): Frame {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   const catW = decor.categoryAxis
@@ -1302,7 +1309,7 @@ export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, deco
   const legendRows = legendLabels.length
     ? legendRowCount(legendLabels, fs, sidewaysLegendX(cfg, style, catW), cfg.width - 4)
     : 0;
-  const legendH = legendRows > 0 ? legendRows * (fs * 1.6) + 4 : fs * 0.6;
+  const legendH = (legendRows > 0 ? legendRows * (fs * 1.6) + 4 : fs * 0.6) + (cfg[STRIP_ABOVE] ?? 0);
   const valueAxisH = horizontalValueAxisHeight(cfg, style, decor);
   const totalsW = printsTotals(cfg, decor) ? fs * 4 : fs * 0.8;
   return fitPlot(cfg, {
