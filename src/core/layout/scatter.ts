@@ -1075,9 +1075,10 @@ function colorLegendNodes(
   // locale, grouping), not a `suffix` or `forceSign` that belongs to the value axis.
   const cFmt = resolveFormat([colorScale.min, colorScale.max], chartWideFormat(cfg.numberFormat));
   const steps = 24;
-  const barW = COLOR_BAR_W;
-  const cell = barW / steps;
   const bx = frame.plot.x;
+  // No wider than the room from where it starts.
+  const barW = Math.max(steps, Math.min(COLOR_BAR_W, cfg.width - bx));
+  const cell = barW / steps;
   // The min/max labels hang BELOW the gradient bar, and end over the plot's top edge or its marginal bars.
   const by = Math.max(fs * 0.15, frame.legendTop - fs * 1.75);
   for (let i = 0; i < steps; i++) {

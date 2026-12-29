@@ -442,7 +442,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   vlValues.type = "text";
   vlValues.placeholder = valueListHint(state.locale);
   vlValues.dataset.valueList = "";
-  vlValues.style.width = "80px";
+  fitPlaceholder(vlValues);
   vlValues.value = existing
     .filter((v): v is { mode: "value"; value: number } => v.mode === "value")
     .map((v) => spellNumber(v.value, state.locale))
@@ -531,8 +531,7 @@ function addScaleAndLayout(G: Groups): void {
     const exInput = document.createElement("input");
     exInput.type = "text";
     exInput.placeholder = "e.g. 1, 3";
-    // In the pane's own font size, so the placeholder is not clipped at any zoom.
-    exInput.style.width = "calc(10ch + 14px)";
+    fitPlaceholder(exInput);
     exInput.value = state.pieExplode;
     exInput.addEventListener("input", () => {
       state.pieExplode = exInput.value;
@@ -545,6 +544,12 @@ function addScaleAndLayout(G: Groups): void {
   addAxisTitle(G);
 }
 
+function fitPlaceholder(box: HTMLInputElement): void {
+  // In the pane's own font size, so the placeholder is not clipped at any zoom; a narrow pane shrinks the box.
+  box.style.width = `calc(${box.placeholder.length + 1}ch + 14px)`;
+  box.style.maxWidth = "100%";
+}
+
 /** Axis title, with the log-scale box beside it where the kind reads it. */
 function addAxisTitle(G: Groups): void {
   if (!offersControl(state.kind, "axisTitle")) return;
@@ -552,8 +557,8 @@ function addAxisTitle(G: Groups): void {
   ax.className = "wide";
   const axTitle = document.createElement("input");
   axTitle.type = "text";
-  axTitle.style.width = "56px";
   axTitle.placeholder = "e.g. €m";
+  fitPlaceholder(axTitle);
   axTitle.value = showBreaks(state.axisTitle);
   wireBreakBox(axTitle);
   axTitle.addEventListener("input", () => {
@@ -651,8 +656,8 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   nfDec.value = state.decimals;
   const nfSuffix = document.createElement("input");
   nfSuffix.type = "text";
-  nfSuffix.style.width = "48px";
   nfSuffix.placeholder = "e.g. €m";
+  fitPlaceholder(nfSuffix);
   nfSuffix.value = showBreaks(state.suffix);
   const emitNf = () => {
     state.decimals = nfDec.value;
@@ -695,7 +700,7 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   const fnInput = document.createElement("input");
   fnInput.type = "text";
   fnInput.placeholder = "e.g. Source: Statistics Denmark, 2024";
-  fnInput.style.width = "180px";
+  fitPlaceholder(fnInput);
   fnInput.value = showBreaks(state.footnote);
   wireBreakBox(nfSuffix, fnInput);
   fnInput.addEventListener("input", () => {
