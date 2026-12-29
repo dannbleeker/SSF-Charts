@@ -371,4 +371,8 @@ describe("the arguments of a function are told apart by commas", () => {
     "%s, a colon or a comma forgotten, is a gap and no number",
     (formula) => expect(evalFormula(row, formula)).toBeNull(),
   );
+  it.each(["=SUM(,B3)", "=SUM(B3,,C3)", "=AVERAGE(B3,C3,)", "=MIN(B3, )"])(
+    "%s, an argument left empty, is a gap",
+    (formula) => expect(evalFormula(row, formula)).toBeNull(),
+  );
 });

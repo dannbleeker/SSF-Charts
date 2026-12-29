@@ -338,7 +338,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   so there and back leaves the chart as it was (only while the pane holds the chart: not after an export or a re-open).
 - **Formulas** (a chart keeps their values and not their text, so a chart opened again from a slide shows numbers): cells starting with `=` evaluate A1-style references,
   `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
-  than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`; `AVERAGE` is read as `AVG`); arguments are told apart by commas (not `;`) and the decimal sign is a point (`=B2*1.05`, not `1,05`). A formula that gives no number (unreadable, a division by zero, a text cell in it) is a gap in the chart, and a paste or a typed cell that holds one says so. Absolute
+  than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`; `AVERAGE` is read as `AVG`); arguments are told apart by commas (not `;`), none left empty, and the decimal sign is a point (`=B2*1.05`, not `1,05`). A formula that gives no number (unreadable, a division by zero, a text cell in it) is a gap in the chart, and a paste or a typed cell that holds one says so. Absolute
   references (`$B$2`, `B$2`, `$B2`) read the cell they name — an index row such
   as `=C2/$B$2*100` works — and **⇄ Transpose** keeps each `$` on the row or
   column it was written on. A
