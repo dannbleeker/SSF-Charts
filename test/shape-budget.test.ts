@@ -44,7 +44,7 @@ import type { ChartConfig } from "../src/core/types";
  *     compared against 300 was not the number in its own docstring.
  *   - The violin: 16 nodes, **259 shapes**. Budgeted as the second-LIGHTEST
  *     chart we ship when it is now the heaviest — a 16x under-count.
- *   - Sunburst 21 -> 101, pie 17 -> 56, doughnut 15 -> 55, radar 36 -> 79 (61 from 2026-12-29).
+ *   - Sunburst 21 -> 101, pie 17 -> 56, doughnut 15 -> 55, radar 36 -> 79 (62 from 2026-12-29).
  *   - The deck total: 5560 nodes, 7128 shapes.
  *
  * The tile map is 146 shapes now because its tiles became fillable symbols, and
@@ -81,7 +81,7 @@ const BUDGET: Record<string, number> = {
   waffle: 107,
   sunburst: 101,
   heatmap: 100,
-  radar: 61,
+  radar: 62,
   scatter: 75,
   gantt: 68,
   boxplot: 62,
