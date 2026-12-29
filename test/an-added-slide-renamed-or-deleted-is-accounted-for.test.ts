@@ -30,7 +30,6 @@ function crowded(id: string) {
 afterEach(() => {
   faults.refuseShapeAddsTimes = 0;
   faults.failSyncOn = 0;
-  faults.listsEmptyInTheContextThatChangedTheSlide = false;
 });
 
 /** Insert on a slide of its own, with `onSending` called at each "sending to PowerPoint" note, and the note it ends with. */
@@ -87,20 +86,6 @@ describe("the slide added for a chart", () => {
     expect(said).toContain("anything drawn is on the slide you had selected");
     expect(said).not.toContain("check the deck");
   }, 60000);
-});
-
-describe("a slide renamed while its chart is drawn", () => {
-  it("has its late group made there", async () => {
-    faults.listsEmptyInTheContextThatChangedTheSlide = true;
-    const s1 = makeSlide("s1");
-    installHost([makeSlide("s0"), s1]);
-    const cfg = sampleConfig("heatmap");
-    const at = await insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), slideId: "s1" }, (phase) => {
-      if (phase === "group") (s1 as { id: string }).id = "s1-renamed";
-    });
-    expect(at?.slideId).toBe("s1-renamed");
-    expect(s1.created.filter((x) => x.type === "group" && !x.deleted)).toHaveLength(1);
-  }, 40000);
 });
 
 it("a picture that went on the selected slide in the end is not said to be refused", async () => {

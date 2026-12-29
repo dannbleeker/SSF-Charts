@@ -12,6 +12,7 @@ import { faults, installHost, makeSlide, trips, type FakeSlide } from "./helpers
  */
 afterEach(() => {
   faults.failSyncOn = 0;
+  faults.listsEmptyInTheContextThatChangedTheSlide = false;
 });
 
 const live = (s: FakeSlide) => s.created.filter((x) => !x.deleted).length;
@@ -105,6 +106,21 @@ it("follows a slide the host lists under a new name, and the chart can be update
   expect(at?.slideId).toBe("s1-renamed");
   const next = { ...cfg, title: "Next" };
   expect(await updateChartInSlide(buildChart(next), at!, { tagData: JSON.stringify(next) })).not.toBeNull();
+}, 40000);
+
+it("groups the chart late on a slide renamed when its shapes were drawn", async () => {
+  const { s1, at } = await drawWhile(
+    (d) => void ((d[1] as { id: string }).id = "s1-renamed"),
+    "group",
+    1,
+    {},
+    () => {
+      slidesKeepTheIdTheyWereReadWith();
+      faults.listsEmptyInTheContextThatChangedTheSlide = true;
+    },
+  );
+  expect(at?.slideId).toBe("s1-renamed");
+  expect(s1.created.filter((x) => x.type === "group" && !x.deleted)).toHaveLength(1);
 }, 40000);
 
 for (const phase of ["commit", "group"])
