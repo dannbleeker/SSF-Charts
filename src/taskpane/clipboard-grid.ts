@@ -28,14 +28,18 @@ export const MAX_SHEET_COLS = MAX_CATEGORIES + 1;
  * into the sheet as 0, because the sheet trims its cells.
  */
 const COMMA_STYLE_ZERO = /^[ \u{a0}]{0,3}-[ \u{a0}]{3,20}$/u;
-/** The same with fewer blanks, which says it only in a block whose numbers are padded on both sides too: " 1,200 ". */
+/**
+ * The same with fewer blanks, which says it only in a block whose numbers wear the style too. It pads a positive number on both sides
+ * (" 1,200 "), a negative one in parentheses ahead of it (" (500)"), and one with a minus behind it ("-500 ").
+ */
 const PADDED_DASH = /^[ \u{a0}]{1,3}-[ \u{a0}]{1,2}$/u;
-const PADDED_NUMBER = /^[ \u{a0}]{1,20}[^ \u{a0}](?:.{0,40}[^ \u{a0}])?[ \u{a0}]{1,20}$/u;
+const STYLED_NUMBER =
+  /^(?:[ \u{a0}]{1,20}[^ \u{a0}](?:.{0,40}[^ \u{a0}])?[ \u{a0}]{1,20}|[ \u{a0}]{1,20}\(.{1,40}\)|-.{0,40}\p{Nd}[ \u{a0}]{1,20})$/u;
 
 /** The grid with those dashes as 0. `padded` is false for a CSV, where people put a blank on both sides of what they type. */
 function withZeros(grid: string[][], padded: boolean): string[][] {
-  const isPadded = (c: string) => PADDED_NUMBER.test(c) && Number.isFinite(rawCellValue(c.trim()).n);
-  const styled = padded && grid.some((r) => r.some(isPadded));
+  const isStyled = (c: string) => STYLED_NUMBER.test(c) && readsAsOne(c.trim());
+  const styled = padded && grid.some((r) => r.some(isStyled));
   const isZero = (c: string) => COMMA_STYLE_ZERO.test(c) || (styled && PADDED_DASH.test(c));
   return grid.map((r) => r.map((c) => (isZero(c) ? "0" : c)));
 }
