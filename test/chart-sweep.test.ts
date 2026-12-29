@@ -108,6 +108,33 @@ describe("the sweep's checks", () => {
   });
 });
 
+describe("lost-on-grow", () => {
+  // The number is there at the asked size and gone at 1.25x, over a bar `barW` wide.
+  const lost = (horizontal: boolean, barW: number): string[] =>
+    check(
+      { ...column, horizontal, style: { fontSize: 14 } },
+      {
+        textWidth,
+        buildChart: (c: { width: number }) => ({
+          width: c.width,
+          height: 500,
+          nodes: c.width > 700 ? [rect("seg-0-0", 100, 100, barW, 20)] : [text("label-0-0", "32%", 120, 190)],
+        }),
+      },
+    )
+      .filter((f: { check: string }) => f.check === "lost-on-grow")
+      .map((f: { signature: string }) => f.signature);
+
+  it("is reported when the bigger bar had room for the number", () => {
+    expect(lost(true, 80)).toHaveLength(1);
+    expect(lost(false, 10)).toHaveLength(1);
+  });
+
+  it("is let go where a sideways bar is narrower than its number at full size", () => {
+    expect(lost(true, 10)).toEqual([]);
+  });
+});
+
 describe("the sweep's configs", () => {
   it("are the same for the same seed", () => {
     expect(configFor(7, engine)).toEqual(configFor(7, engine));

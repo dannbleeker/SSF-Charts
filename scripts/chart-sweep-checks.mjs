@@ -347,10 +347,19 @@ const labels = (scene) => scene.nodes.filter((n) => isText(n) && !CHROME.test(n.
  */
 function lostOnGrow(cfg, scene, engine) {
   if (cfg.multiples) return [];
-  const big = labels(engine.buildChart({ ...cfg, width: cfg.width * 1.25, height: cfg.height * 1.25 }));
+  const grown = engine.buildChart({ ...cfg, width: cfg.width * 1.25, height: cfg.height * 1.25 });
+  const big = labels(grown);
+  // By design, as the manual says: a sideways bar's number that is wider than its bar at full size is left out. The
+  // bigger chart has the room in the row to set it at full size, where the smaller one had shrunk it to fit.
+  const widerThanBar = (n) => {
+    const bar = grown.nodes.find((b) => b.name === n.name.replace(/^label-/, "seg-"));
+    return cfg.horizontal && !!bar && engine.textWidth(n.text, cfg.style?.fontSize ?? 12) > bar.w;
+  };
   const names = new Set(big.map((n) => n.name));
   const words = big.map((n) => String(n.text)).join("\n");
-  const gone = labels(scene).filter((n) => !names.has(n.name) && !words.includes(String(n.text).replace(/…$/, "")));
+  const gone = labels(scene)
+    .filter((n) => !names.has(n.name) && !words.includes(String(n.text).replace(/…$/, "")))
+    .filter((n) => !(/^label-/.test(n.name ?? "") && widerThanBar(n)));
   return [...new Set(gone.map((n) => family(n.name)))].map((f) => {
     const lost = gone.filter((n) => family(n.name) === f).map((n) => `${n.name} "${n.text}"`);
     return finding("lost-on-grow", `${cfg.kind} ${f}`, `${lost} drawn at ${cfg.width}x${cfg.height}, not at 1.25x`);
