@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 152. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 153. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,10 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 153, a band over categories** (`decorations.bands`, axis "x") is as wide as its categories on every chart. It was measured from the mark, so on a mekko it ran half over both neighbours with its name on the wrong one, and two bands side by side on a line chart overlapped. Test: `test/a-category-band-is-as-wide-as-its-category.test.ts`.
+- **Round 153, undo with the Palette box or "Use deck theme" in focus** keeps the focus there. Test: `test/pane-undo-keeps-options-focus.test.ts`.
+- **Round 153, a chart PowerPoint is asked to group a second time** is found when PowerPoint renamed its slide in between. Test: `test/a-slide-moved-mid-draw-keeps-its-chart.test.ts`.
+- **Round 153, the template box** goes through the starters with the arrow keys; every press began at the first one again. Test: `test/template-picker-reapply.test.ts`.
 - **Round 152, a radar in PowerPoint** is its outlines only. A stacked radar and a peer range also got the edges of their fills, which PowerPoint cannot fill: lines from ring to ring that the preview does not have, and enough shapes for a larger one to go in as a picture. Test: `test/a-fill-alone-is-no-shape-in-powerpoint.test.ts`.
 - **Round 152, a stacked radar's ring numbers** stand over the bands on a small plate; the bands tinted them. Test: `test/radar.test.ts`.
 - **Round 152, "Sept"** is read as September in dates, as "Sep" is. Test: `test/date-words-are-read-without-the-engine.test.ts`.
