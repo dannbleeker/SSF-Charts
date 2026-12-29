@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { textWidth, type SceneNode, type TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
@@ -28,6 +28,8 @@ it("a range chart draws a measured zero as a dot with its number", () => {
   const { nodes } = buildChart({
     kind: "clustered",
     horizontal: true,
+    width: 480,
+    height: 300,
     data: {
       categories: ["DACH", "Benelux"],
       series: [

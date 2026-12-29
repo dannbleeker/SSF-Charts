@@ -69,10 +69,12 @@ const categoryMeasured = (a: LayoutAnchors, c: number) => a.columnHasData?.[c] ?
 /**
  * Does the end of a LEVEL arrow at category `c` stand on a measurement? Asked of the series itself when the layout publishes a
  * level for the series the arrow names (`si` indexes `cfg.data.series`), else of the category. A series with no place on this
- * chart's scale (NaN, see `levelOf`) cannot be pointed at either.
+ * chart's scale (NaN, see `levelOf`) cannot be pointed at either. On a line an end with no place on the axis (a zero on
+ * a logarithmic one) has no point; a bar stands at the axis' foot.
  */
 function levelEndMeasured(cfg: ChartConfig, a: LayoutAnchors, c: number, si: number | undefined): boolean {
   const level = levelOf(a, c, si);
+  if (cfg.kind === "line" && !hasPlaceOnAxis(cfg, level ?? a.columnValue[c])) return false;
   if (level === undefined) return categoryMeasured(a, c);
   return Number.isFinite(cfg.data.series[si!]?.values[c]) && !Number.isNaN(level);
 }
@@ -361,12 +363,8 @@ function differenceArrowNodes(
     diffPair != null &&
     (spansValueLine || levelEndMeasured(cfg, a, diffPair.from, diffSi)) &&
     levelEndMeasured(cfg, a, diffPair.to, diffSi);
-  // On a line, an end the axis has no place for has no point either (a zero on a logarithmic axis): a bar stands at the foot.
-  const diffPlaced = (col: number) =>
-    cfg.kind !== "line" || hasPlaceOnAxis(cfg, (diffByLevel ? levelOf(a, col, diffSi) : a.columnValue[col]) ?? NaN);
-  const diffDrawable = diffPair != null && (spansValueLine || diffPlaced(diffPair.from)) && diffPlaced(diffPair.to);
   const apart = diffPair != null && (anchorsDiffer(a, diffPair.from, diffPair.to) || spansValueLine);
-  if (decor.difference && diffPair && diffMeasured && diffDrawable && apart) {
+  if (decor.difference && diffPair && diffMeasured && apart) {
     const { from, to, last } = diffPair;
     // The pixel anchor and the number the arrow prints must describe the same mark, so both come from `columnValue` wherever
     // the layout publishes a value→y map. `columnTop` is the drawn top and can differ: a multi-series LINE chart publishes the

@@ -521,7 +521,8 @@ function readWordDate(t: string): number | undefined {
   const century = (yy: number) => (yy < 50 ? 2000 + yy : 1900 + yy);
   let year = 2001;
   if (g.y != null) year = g.y.length === 4 ? Number(g.y) : century(Number(g.y));
-  // `Mar 49`: a number that is no day of the month is the year, as V8 reads it, and the day is the 1st.
+  // With a time beside it, `Mar 49 14:00`, a number that is no day of the month is the year and the day is the 1st.
+  // (Alone, `Mar 49` is refused further on, as a day March does not have.)
   else if (day > 31 || (day === 0 && g.d?.length === 2)) {
     year = century(day);
     day = 1;
@@ -803,10 +804,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
     // is a year-month label). The numbers of one or two digits that stand alone: every run of digits, the long ones
     // left out.
     (/[A-Za-z]/.test(t)
-      ? // (A number that is no day of a month is a year, `Mar 49`, and is asked nothing.)
-        ((m) => (m.length === 1 && Number(m[0]) <= 31 && m[0] !== "00" ? m[0] : undefined))(
-          (t.match(/\d+/g) ?? []).filter((run) => run.length <= 2),
-        )
+      ? ((m) => (m.length === 1 ? m[0] : undefined))((t.match(/\d+/g) ?? []).filter((run) => run.length <= 2))
       : undefined);
   if (asked != null && new Date(ms).getUTCDate() !== Number(asked)) return null;
   // Floor, not round: a time of day at or after 12:00 would round UP to the next calendar day.

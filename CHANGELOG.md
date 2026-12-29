@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 172. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 173. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,13 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 173, doughnuts, gauges, sunbursts and radar bars on a slide** end each slice at its angle. In PowerPoint a corner of the next slice stood on it. Charts already on slides change at their next update. Test: `test/a-ring-slice-stays-inside-its-angles.test.ts`.
+- **Round 173, a confidence band and the shading between two lines** follow the lines: on a logarithmic axis, and on stepped, smooth or bridged lines. An area sparkline no longer hides an earlier series' line. Test: `test/a-ribbon-runs-where-its-lines-run.test.ts`.
+- **Round 173, dot, lollipop and range charts** keep the series names apart, draw a measured 0 on a range chart, and keep a number off a number further along. A sideways waterfall sizes its "Gap" labels to the rows. Test: `test/dots-and-ranges-keep-their-marks-apart.test.ts`.
+- **Round 173, a butterfly's single series facing a stack** keeps room for its numbers, and a tile map of one value shows that value by its colour. Test: `test/a-lone-flank-and-a-one-value-map-say-their-numbers.test.ts`.
+- **Round 173, nudged labels** of a Gantt chart's owner and remark, and of a combo's stacked waterfall, follow a row or column edit. Test: `test/gantt-gutter-nudges-and-a-month-with-a-year.test.ts`.
+- **Round 173, a narrow pane or 200% zoom** keeps the datasheet readable, and tick boxes and group names no longer wrap badly. Undo by keyboard ends the "Undo delete" offer.
+- **Round 173, on a scatter without a background and with light text** the low end of the colour scale is dark, and a logarithmic line draws no difference arrow to a point it does not have. Test: `test/a-ribbon-runs-where-its-lines-run.test.ts`.
 - **Round 172, a label of a name and a number** is cut in the name. On a slope, a line or a butterfly the number went. Test: `test/a-label-keeps-its-number.test.ts`.
 - **Round 172, a table of sparklines and a butterfly of thin bars** print every number. The first row's or the longest bar's was left out. Test: `test/a-label-keeps-its-number.test.ts`.
 - **Round 172, the series names beside a stack** whose last column has blanks stand in the order of the stack. Test: `test/a-label-keeps-its-number.test.ts`.

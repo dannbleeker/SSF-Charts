@@ -281,7 +281,8 @@ function ribbonNodes(
     for (let k = 0; k < steps; k++) {
       const at = centers[c] + (k + 0.5) * w;
       const [hi, lo] = [high(at), low(at)];
-      if (hi != null && lo != null) out.push(slabNode(sideways, centers[c] + k * w, w, hi, lo, fill, `${name}-${c}-${k}`));
+      if (hi != null && lo != null)
+        out.push(slabNode(sideways, centers[c] + k * w, w, hi, lo, fill, `${name}-${c}-${k}`));
     }
   }
   return out;
@@ -589,8 +590,7 @@ function seriesStrokes(
   samples: number,
 ): Stroke[] {
   // Smooth curves are ignored when stepped is set (the shapes are mutually exclusive).
-  if (decor.smooth && !decor.stepped)
-    return splineSegments(pts, samples).map((s) => ({ ...s, suffix: `-s${s.k}` }));
+  if (decor.smooth && !decor.stepped) return splineSegments(pts, samples).map((s) => ({ ...s, suffix: `-s${s.k}` }));
   const out: Stroke[] = [];
   let prev: Pt | null = null;
   pts.forEach((pt) => {
@@ -657,19 +657,19 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
   const smooth = !!decor.smooth && !decor.stepped;
   const strokes = seriesStrokes(pts, decor, sideways, smoothSteps(n * cfg.data.series.length));
   // A curve goes under every marker; straight pieces are drawn with the point they end in.
-  const push = (k: Stroke) => {
+  const push = ({ x1, y1, x2, y2, c, suffix }: Stroke) => {
     checkNodeBudget(nodes.length, nodes);
     nodes.push({
       kind: "line",
-      x1: k.x1,
-      y1: k.y1,
-      x2: k.x2,
-      y2: k.y2,
+      x1,
+      y1,
+      x2,
+      y2,
       stroke: color,
       strokeWidth: 2,
       // A forecast drawn like measured data would read as fact.
-      ...(fc != null && k.c >= fc ? { dash: [4, 3] } : {}),
-      name: `line-${si}-${k.c}${k.suffix}`,
+      ...(fc != null && c >= fc ? { dash: [4, 3] } : {}),
+      name: `line-${si}-${c}${suffix}`,
     });
   };
   if (smooth) strokes.forEach(push);
