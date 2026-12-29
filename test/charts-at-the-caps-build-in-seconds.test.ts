@@ -1,3 +1,4 @@
+import { BoxHash, type GridBox } from "../src/core/grid";
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { placeLabels } from "../src/core/labels";
@@ -12,10 +13,12 @@ import type { ChartConfig } from "../src/core/types";
  * over 4096 categories took 17 s, labels or a spread over 4096 points on one spot 8 s each, with the pane frozen. The limits here
  * leave room for a busy machine; each case took several times its limit before.
  */
+/** A GitHub runner under coverage has been several times slower than the machines these limits were measured on. */
+const SLOWNESS = process.env.CI ? 3 : 1;
 const seconds = (run: () => void) => {
   const start = performance.now();
   run();
-  return (performance.now() - start) / 1000;
+  return (performance.now() - start) / 1000 / SLOWNESS;
 };
 
 describe("work at the size caps is bounded", () => {
@@ -190,23 +193,40 @@ describe("work at the size caps is bounded", () => {
     120000,
   );
 
-  /** Long labels once made the cells of the dots' index so large that each held most of the chart. */
-  it("range dots, a thousand categories of them, with long labels", () => {
-    const cfg = sampleConfig("clustered");
-    cfg.data = {
-      categories: Array.from({ length: 1000 }, (_, i) => `Category number ${i}`),
-      series: Array.from({ length: 18 }, (_, s) => ({
-        name: `Series ${s}`,
-        values: Array.from({ length: 1000 }, (_, i) => ((i * 7 + s * 13) % 97) + s),
-      })),
-    };
-    cfg.decorations = {
-      barStyle: "range",
-      segmentLabels: true,
-      labelContent: ["value", "percent", "series", "category"],
-    };
-    expect(seconds(() => buildChart(cfg))).toBeLessThan(10);
-  }, 120000);
+  /**
+   * Long labels once made the cells of the dots' index so large that each held most of the chart, and later a label that
+   * was dropped stayed in the index, so every later label was asked of it. Counted, not timed: a slow runner failed it.
+   */
+  it.each(["dot", "lollipop", "range"] as const)(
+    "%s marks, hundreds of categories of them, with long labels",
+    (barStyle) => {
+      const n = 500;
+      const cfg = sampleConfig("clustered");
+      cfg.data = {
+        categories: Array.from({ length: n }, (_, i) => `Category number ${i}`),
+        series: Array.from({ length: 18 }, (_, s) => ({
+          name: `Series ${s}`,
+          values: Array.from({ length: n }, (_, i) => ((i * 7 + s * 13) % 97) + s),
+        })),
+      };
+      cfg.decorations = { barStyle, segmentLabels: true, labelContent: ["value", "percent", "series", "category"] };
+      const real = BoxHash.prototype.some;
+      let asked = 0;
+      BoxHash.prototype.some = function <T>(this: BoxHash<T>, box: GridBox, test: (item: T) => boolean) {
+        return real.call(this, box, (item) => {
+          asked++;
+          return test(item as T);
+        });
+      };
+      try {
+        buildChart(cfg);
+      } finally {
+        BoxHash.prototype.some = real;
+      }
+      expect(asked).toBeLessThan(1_000_000);
+    },
+    120000,
+  );
 
   it("the panels of small multiples count together", () => {
     // Twelve columns, the last the tallest: the grand total steps aside for its total, unless the panels before it hold too much.

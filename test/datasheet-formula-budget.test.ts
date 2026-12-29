@@ -19,18 +19,20 @@ describe("the formula evaluator's work budget", () => {
     expect(evaluateFormula(cells, long.slice(1))).toBeNull();
   });
 
-  it("stops answering formulas once one sheet pass has read a million cells", () => {
+  it("stops answering formulas once one sheet pass has spent its read budget", () => {
     const cells = bigSheet();
     // 30 whole-sheet ranges = about 480,000 reads per formula: the first fits, the third does not.
     const bomb = "SUM(" + "B2:AO401,".repeat(30) + "1)";
     expect(bomb.length).toBeLessThan(1000);
     const read = formulaReader(cells);
-    const t0 = performance.now();
     const answers = Array.from({ length: 200 }, () => read(bomb));
-    const ms = performance.now() - t0;
+    // Counted, not timed (a slow runner failed a limit of seconds): the budget ends the pass after a few formulas, and
+    // nothing after that is worked out.
+    const first = answers.indexOf(null);
     expect(answers[0], "the first formula is within budget").not.toBeNull();
-    expect(answers[answers.length - 1], "the budget is spent").toBeNull();
-    expect(ms).toBeLessThan(3000);
+    expect(first).toBeGreaterThan(0);
+    expect(first, "the budget did not stop the pass early").toBeLessThan(100);
+    expect(answers.slice(first).every((a) => a === null)).toBe(true);
   });
 
   it("answers an ordinary sheet in full: a row total per category and a running total", () => {

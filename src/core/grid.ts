@@ -53,6 +53,17 @@ class Cells<T> {
     });
   }
 
+  /** Take `item` out again, from the cells `box` filed it in, so that no later question is asked of it. */
+  remove(box: GridBox, item: T): void {
+    this.forEachCell(box, (key) => {
+      const bucket = this.buckets.get(key);
+      const i = bucket ? bucket.indexOf(item) : -1;
+      if (i < 0) return;
+      bucket![i] = bucket![bucket!.length - 1];
+      bucket!.pop();
+    });
+  }
+
   some(b: GridBox, test: (item: T) => boolean): boolean {
     let hit = false;
     this.forEachCell(b, (key) => {
@@ -89,6 +100,12 @@ export class BoxHash<T> {
   insert(b: GridBox, item: T): void {
     this.fine.insert(b, item);
     this.coarse?.insert(b, item);
+  }
+
+  /** Take out an item filed with the box `b`. */
+  remove(b: GridBox, item: T): void {
+    this.fine.remove(b, item);
+    this.coarse?.remove(b, item);
   }
 
   /**
