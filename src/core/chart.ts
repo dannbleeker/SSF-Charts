@@ -1757,6 +1757,11 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, headroom: topRoom, legendAlso: undefined };
 
   let drawn = drawBody(cfg, style, decor, errors, targets);
+  // An arrow or a caption that is not drawn (a blank end, a sideways chart) needs no room either: the drawn chart says so, for every kind.
+  if (decor.difference && !drawn.nodes.some((n) => n.name?.startsWith("diff-"))) {
+    decor = { ...decor, difference: undefined };
+    drawn = drawBody(cfg, style, decor, errors, targets);
+  }
   const wider = drawn.skipDecor ? undefined : scaleForValueLines(cfg, decor, drawn.result.anchors);
   if (wider) {
     cfg = { ...cfg, scale: wider };

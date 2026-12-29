@@ -6,6 +6,7 @@ import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "
 import { contrastRatio, flatOver, zoneFill } from "./color";
 import { arrowEnds, underArrow } from "./growth-arrow";
 import { inkBox } from "./band-labels";
+import type { Box } from "./collide";
 import { drawsLogAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
@@ -268,21 +269,20 @@ function differenceText(cfg: ChartConfig, a: LayoutAnchors, from: number, to: nu
 /**
  * Where the difference arrow stands: ten points right of the mark at `last`, held inside the frame (a sparkline has no margin). A
  * point has its number, or its line's name, written beside it: there the arrow stands past what is level with it, or left of the
- * point where the right has no room before the next one.
+ * point where the right has no room before the next one. `written`: the texts of the chart, left to right.
+ * Undefined on a sparkline too small for either: it is drawn without the arrow, like the other chrome that cannot be paid for.
  */
 function differenceArrowX(
   cfg: ChartConfig,
   a: LayoutAnchors,
   last: number,
   [top, foot]: [number, number],
-  drawn: readonly SceneNode[],
-): number {
+  written: readonly Box[],
+  labelW: number,
+): number | undefined {
   const x = Math.min(markEnd(a, last) + 10, cfg.width - 5);
   const reach = 4;
-  const level = drawn
-    .flatMap((n) => (n.kind === "text" && n.text.trim() ? [inkBox(n)] : []))
-    .filter((b) => b.y < foot + 1 && b.y + b.h > top - 1)
-    .sort((p, q) => p.x - q.x);
+  const level = written.filter((b) => b.y < foot + 1 && b.y + b.h > top - 1);
   const hits = (at: number) => level.some((b) => b.x < at + reach && b.x + b.w > at - reach);
   if (a.pointWidth === undefined || !hits(x)) return x;
   let right = x;
@@ -291,7 +291,19 @@ function differenceArrowX(
   const end = next === undefined ? cfg.width - 5 : next - a.pointWidth;
   if (right <= end) return right;
   const left = a.categoryX[last] - a.pointWidth / 2 - 10;
-  return left > a.plot.x && !hits(left) ? left : x;
+  // Its caption then stands left of it too, clear of the name before the line.
+  if (left - 3 - labelW > a.plot.x && !hits(left)) return left;
+  return cfg.decorations?.sparkline ? undefined : x;
+}
+
+/** Where the dashed level of the mark at `col` starts: just right of it, past the number or name written beside a point. */
+function levelStart(a: LayoutAnchors, col: number, y: number, written: readonly Box[]): number {
+  const at = markEnd(a, col) + 2;
+  if (a.pointWidth === undefined) return at;
+  const beside = written.find(
+    (b) => b.x > a.categoryX[col] && b.x < at + 4 && b.x + b.w > at && b.y < y && b.y + b.h > y,
+  );
+  return beside ? beside.x + beside.w + 1 : at;
 }
 
 /** The difference arrow: a dashed level line and a vertical arrow between two ends. */
@@ -351,8 +363,14 @@ function differenceArrowNodes(
         yFrom = a.valueToY(vFrom);
       }
     }
+    const label = differenceText(cfg, a, vFrom, vTo, decor.difference.percent ?? true);
+    const labelW = textWidth(label, fs, true) * BOLD_INK + 2;
+    const written = drawn
+      .flatMap((n) => (n.kind === "text" && n.text.trim() ? [inkBox(n)] : []))
+      .sort((p, q) => p.x - q.x);
     // The caption flips to the arrow's other side where its right has no room.
-    const x = differenceArrowX(cfg, a, last, [Math.min(yFrom, yTo), Math.max(yFrom, yTo)], drawn);
+    const x = differenceArrowX(cfg, a, last, [Math.min(yFrom, yTo), Math.max(yFrom, yTo)], written, labelW);
+    if (x === undefined) return nodes;
     // A kind with no value axis (100% stacked, mekko: every column shares the plot-ceiling top and `valueToY` is not published)
     // puts both ends of the arrow on one y, so the zero-length geometry is left out and the caption, which reads the columns'
     // own totals, stands alone beside the later column.
@@ -361,7 +379,7 @@ function differenceArrowNodes(
       kind: "line",
       // Held inside the frame like `x`: with the arrow clamped back to the edge, the level of a column to its RIGHT would start
       // past the chart and run backwards.
-      x1: Math.min(markEnd(a, col) + 2, x + 4),
+      x1: Math.min(levelStart(a, col, y, written), x + 4),
       y1: y,
       x2: x + 4,
       y2: y,
@@ -397,10 +415,8 @@ function differenceArrowNodes(
           name: "diff-head",
         });
     }
-    const label = differenceText(cfg, a, vFrom, vTo, decor.difference.percent ?? true);
     // The label reads to the RIGHT of the arrow, in a margin only the cartesian frame reserves; a line chart's last category sits
     // against the plot edge, so the caption flips to the arrow's other side where the right has no room.
-    const labelW = textWidth(label, fs, true) * BOLD_INK + 2;
     const flip = x + 3 + labelW > cfg.width;
     // With no arrow the caption is the later column's own: over it, not beside it where the next column stands.
     const alone = !measurable;

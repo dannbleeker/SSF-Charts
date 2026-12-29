@@ -609,8 +609,8 @@ export const EN = {
     "Couldn't rasterise the chart — inserted native shapes instead.",
   "That chart is {shapes} shapes — too many for PowerPoint on the web to draw onto this slide. It can go on a slide of its own as editable shapes, or stay on this one as a picture.":
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw onto this slide. It can go on a slide of its own as editable shapes, or stay on this one as a picture.",
-  "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it here: select it and press Edit it. Turning it into native shapes needs the desktop app.":
-    "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it here: select it and press Edit it. Turning it into native shapes needs the desktop app.",
+  "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it in this pane. Turning it into native shapes needs the desktop app.":
+    "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it in this pane. Turning it into native shapes needs the desktop app.",
   "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, and it could not be turned into a picture either. Drawing it as shapes; if PowerPoint stops responding, that is why.":
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, and it could not be turned into a picture either. Drawing it as shapes; if PowerPoint stops responding, that is why.",
   // Insert batch.
@@ -1079,9 +1079,9 @@ export function pluralKey(count: number, one: StringKey, many: StringKey): Strin
   return count === 1 ? one : many;
 }
 
-/** `t` for a sentence about a count: the singular key when `count` is 1, the plural one otherwise (see `pluralKey`). */
+/** `t` for a sentence about a count: the singular key when `count` is 1, the plural one otherwise (see `pluralKey`), whose `{n}` is the count. */
 export function tn(count: number, one: StringKey, many: StringKey, params?: Record<string, string | number>): string {
-  return t(pluralKey(count, one, many), params);
+  return t(pluralKey(count, one, many), { n: count, ...params });
 }
 
 /** A text the render layer wrote (`scanGap`, an error's message) with its own sentences in the pane's language. */

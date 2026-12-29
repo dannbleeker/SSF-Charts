@@ -333,7 +333,11 @@ export interface SparkGutters {
 }
 
 /** What one sparkline needs of both, and the text of each. */
-export function sparkGutters(cfg: ChartConfig, style: ChartStyle): SparkGutters & { label: string; endText: string } {
+export function sparkGutters(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations },
+): SparkGutters & { label: string; endText: string } {
   const { series } = withoutBandRows(cfg).data;
   const fs = style.fontSize;
   const single = series.length === 1;
@@ -347,7 +351,7 @@ export function sparkGutters(cfg: ChartConfig, style: ChartStyle): SparkGutters 
     label,
     endText,
     labelW,
-    endW: endW + differenceLead(cfg, { ...DEFAULT_DECOR, ...cfg.decorations }, style, labelW + endW + 4),
+    endW: endW + differenceLead(cfg, decor, style, labelW + endW + 4),
   };
 }
 
@@ -411,7 +415,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
   const span = hi - lo || 1;
 
   // Leading label (title/series name) and trailing last value reserve gutters.
-  const own = sparkGutters(cfg, style);
+  const own = sparkGutters(cfg, style, decor);
   const { label, endText } = own;
   const { labelW, endW } = sharedGutters ?? own;
   const padY = Math.max(2, cfg.height * 0.16);

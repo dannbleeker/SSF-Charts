@@ -160,7 +160,6 @@ function timeShown(serial: number, format: unknown): string {
     .replace("T", " ");
 }
 
-// Defined in core/chart.ts; re-exported here.
 export { MAX_DATA_CELL_CHARS };
 
 /**

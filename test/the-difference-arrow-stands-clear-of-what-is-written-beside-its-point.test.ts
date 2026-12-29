@@ -4,6 +4,7 @@
  */
 import { expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
+import { CHART_KINDS, sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
 import { inkOf } from "./helpers/label-ink";
 
@@ -52,3 +53,50 @@ for (const [what, cfg] of Object.entries(cases))
         expect(struck, t.text).toBe(false);
       }
   });
+
+it("the dashed level of a last point starts past the number written beside it", () => {
+  const cfg = chart([revenue], { sparkline: true, difference: { from: 4, to: 0 } }, { width: 240, height: 80 });
+  const { nodes } = buildChart(cfg);
+  const level = nodes.find((n) => n.name === "diff-level");
+  const end = nodes.find((n) => n.name === "spark-end-0");
+  if (level?.kind !== "line" || end?.kind !== "text") throw new Error("no level or no end value");
+  expect(level.x1).toBeGreaterThanOrEqual(inkOf(end).x1);
+});
+
+it("a sparkline with no room beside its last value is drawn without the arrow, and one with room has it", () => {
+  const one = [{ name: "Alpha", values: [10, 14, 13, 22] }];
+  const drawn = (width: number) =>
+    buildChart(chart(one, { sparkline: true }, { width, height: 36 })).nodes.some((n) => n.name === "diff-line");
+  expect([drawn(95), drawn(240)]).toEqual([false, true]);
+});
+
+it("the caption stays off a small sparkline's name", () => {
+  const one = [{ name: "Alpha", values: [10, 14, 13, 22] }];
+  for (let width = 80; width <= 130; width += 5) {
+    const { nodes } = buildChart(chart(one, { sparkline: true }, { width, height: 36 }));
+    const name = nodes.find((n) => n.name === "spark-label");
+    const caption = nodes.find((n) => n.name === "diff-label");
+    if (name?.kind !== "text" || caption?.kind !== "text") continue;
+    expect(inkOf(caption).x0, `${width} wide`).toBeGreaterThanOrEqual(inkOf(name).x1);
+  }
+});
+
+/** Where a chart's marks stand, without the difference decoration's own nodes. */
+const marks = (cfg: ChartConfig) =>
+  JSON.stringify(buildChart(cfg).nodes.filter((n) => !n.name?.startsWith("diff-") && n.kind !== "text"));
+
+for (const { kind } of CHART_KINDS)
+  for (const look of kind === "line" ? ["", "sparkline", "slope", "bump"] : [""])
+    it(`${look || kind}: a difference arrow that is not drawn takes no room`, () => {
+      const base = sampleConfig(kind);
+      const series = base.data.series.map((s, i) => ({
+        ...s,
+        values: i && kind === "line" ? s.values : [null, ...s.values.slice(1)],
+      }));
+      const decorations = { ...base.decorations, ...(look ? { [look]: true } : {}), difference: undefined };
+      const cfg: ChartConfig = { ...base, data: { ...base.data, series }, decorations };
+      const difference = { from: 0, to: base.data.categories.length - 1 };
+      const asked: ChartConfig = { ...cfg, decorations: { ...decorations, difference } };
+      if (buildChart(asked).nodes.some((n) => n.name?.startsWith("diff-"))) return;
+      expect(marks(asked)).toBe(marks(cfg));
+    });

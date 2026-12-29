@@ -4476,7 +4476,7 @@ describe("Explode respects the same budget the insert path enforces", () => {
      * can draw them. That is a better offer than the one being made, and the
      * user was not being given it.
      */
-    expect(said, `did not tell the user what they CAN still do: ${said}`).toMatch(/press Edit it/);
+    expect(said, `did not tell the user what they CAN still do: ${said}`).toMatch(/edit it in this pane/);
   });
 
   it("refuses to explode a chart the budget would have made a picture", async () => {

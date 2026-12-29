@@ -832,7 +832,7 @@ Marimekko columns.
   word-sized trend lines with min/max/last dots; pair with small multiples
   (`columns: 1`) for a KPI dashboard table, one row per series. Each row scales
   to its own values, so rows of unlike units read side by side; pin `scale` to
-  put them all on one.
+  put them all on one. One too small for a difference arrow beside its last value is drawn without the arrow.
 - **Radial bar chart** (`radar.bars`): a circular bar chart / Nightingale rose —
   each category is an equal-angle wedge whose radius encodes its value; multiple
   series stack outward. A ring's number stands beside 12 o'clock, on the side no bar covers; where bars cover both sides it has a plate.
