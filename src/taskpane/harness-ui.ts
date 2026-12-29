@@ -60,6 +60,7 @@ import {
   errorText,
   insertDemoDeck,
   insertSlidesFromPptx,
+  isStopped,
   isStopRequested,
   listChartsInDeck,
   namedShape,
@@ -486,6 +487,8 @@ async function insertDemoDeckAsFile(items: { scene: Scene; title: string; config
     setProgress("busy");
     added = await insertSlidesFromPptx(built.base64, items.length);
   } catch (err) {
+    // A Stop kept the file back: it is no failure to look for another way round.
+    if (isStopped(err)) throw err;
     // A throw is not proof that nothing landed — the same lesson the
     // shape path learned the hard way. Measure before deciding.
     console.warn("SSF Charts: one-shot deck insert failed", err);
@@ -1608,12 +1611,11 @@ async function insertResultsSlides(
   return "";
 }
 
-/** The slides `ids` removed one at a time until a Stop: how many are gone, and how many were asked about. */
-async function removeSlides(ids: readonly string[]): Promise<{ gone: number; tried: number }> {
-  let gone = 0;
-  let tried = 0;
-  for (; tried < ids.length && !isStopRequested(); tried++) if (await deleteSlideById(ids[tried])) gone++;
-  return { gone, tried };
+/** The slides `ids` removed one at a time until a Stop. Returns those not known to be gone. */
+async function removeSlides(ids: readonly string[]): Promise<string[]> {
+  const left: string[] = [];
+  for (const id of ids) if (isStopRequested() || !(await deleteSlideById(id))) left.push(id);
+  return left;
 }
 
 /**
@@ -2046,11 +2048,12 @@ export function wireHarness(paneGuard: Guard): void {
       revealSteps();
       const ids = tidyable;
       note(`Removing the ${ids.length} slide(s) the last round added…`, "busy");
-      const { gone, tried } = await removeSlides(ids);
-      if (tried < ids.length) {
-        // The slides not asked about yet stay on the list, for the next press.
-        tidyable = ids.slice(tried);
-        return note(`Removed ${gone} of ${ids.length}. Press again for the other ${ids.length - tried}.`, "err");
+      const left = await removeSlides(ids);
+      const gone = ids.length - left.length;
+      if (left.length && isStopRequested()) {
+        // A Stop also cuts short the wait for a slide to go, so every slide not known to be gone stays for the next press.
+        tidyable = left;
+        return note(`Removed ${gone} of ${ids.length}. Press again for the other ${left.length}.`, "err");
       }
       // Emptied whatever happened: a second press would re-ask about slides
       // the host has already refused once, and the honest state after a

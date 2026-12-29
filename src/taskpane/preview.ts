@@ -187,6 +187,24 @@ function dropTablePin(): void {
   refreshNumberBoxes(was);
 }
 
+/** The previews beside the chart's own that are drawn in the pane's style (the elements, the agenda), and the style they were last drawn in. */
+const styledPreviews: (() => void)[] = [];
+let styleDrawn: string | undefined;
+
+/** `paint` draws a preview in the pane's style: draw it now, and again whenever that style has changed. */
+export function paintInPaneStyle(paint: () => void): void {
+  styledPreviews.push(paint);
+  paint();
+}
+
+/** Whatever changes the pane's style draws the chart's preview, so this is asked there and not of each thing that changes it. */
+function repaintStyledPreviews(): void {
+  const style = JSON.stringify(mergedStyle());
+  if (style === styleDrawn) return;
+  styleDrawn = style;
+  for (const paint of styledPreviews) paint();
+}
+
 /**
  * Draw the preview from the pane's state and nothing else. `renderPreviewNow` adds the auto-update arm; the split is for a caller
  * that has just learned the state from the slide and must not push it straight back.
@@ -217,6 +235,7 @@ export function drawPreview() {
         : t("Could not render: {error}", { error: err instanceof Error ? err.message : String(err) });
     preview.appendChild(p);
   }
+  repaintStyledPreviews();
 }
 
 function renderPreviewNow() {

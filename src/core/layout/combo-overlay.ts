@@ -11,6 +11,7 @@ import {
   titleInkBottom,
   aboveMarkFontSize,
   labelBesidePoint,
+  pointLabelNumber,
   pointLabelText,
   bandFontSize,
   drawsLogAxis,
@@ -76,6 +77,8 @@ export interface ComboOverlay {
   rowFs: number[][];
   /** The text of line `li`'s label at category `c` — see `comboPointText`. */
   pointText: (li: number, c: number, v: number) => string;
+  /** The number that text ends with after a name (`TextNode.number`). */
+  pointNumber: (li: number, v: number) => string | undefined;
   /** Upright line names, collected for one shared spread down the gutter. */
   gutterExtras: GutterName[];
   /**
@@ -101,12 +104,18 @@ function comboPointText(
   decor: Decorations,
   lines: Series[],
   lineFmts: NumberFormat[],
-): ComboOverlay["pointText"] {
-  return (li, c, v) => {
-    let fmt = lineFmts[li];
+): Pick<ComboOverlay, "pointText" | "pointNumber"> {
+  const fmtOf = (li: number, v: number) => {
+    const fmt = lineFmts[li];
     // A Pareto's line is a running share: 99.6% is not "100%" two columns before the last.
-    if (cfg.pareto) fmt = { ...fmt, decimals: shareDecimals(v / 100, fmt.decimals === "auto" ? 0 : fmt.decimals) };
-    return pointLabelText(decor, v, printedSeriesName(lines[li]), cfg.data.categories[c], fmt) || formatNumber(v, fmt);
+    if (!cfg.pareto) return fmt;
+    return { ...fmt, decimals: shareDecimals(v / 100, fmt.decimals === "auto" ? 0 : fmt.decimals) };
+  };
+  return {
+    pointText: (li, c, v) =>
+      pointLabelText(decor, v, printedSeriesName(lines[li]), cfg.data.categories[c], fmtOf(li, v)) ||
+      formatNumber(v, fmtOf(li, v)),
+    pointNumber: (li, v) => pointLabelNumber(decor, v, fmtOf(li, v)),
   };
 }
 
@@ -237,7 +246,7 @@ export function comboOverlay(
     toYs: comboLineScales(plan.lines, plan.independent, H, anchors.plot, lineToY),
     lineFmts,
     labelOnAll: !!decor.segmentLabels || plan.independent,
-    pointText: comboPointText(cfg, decor, plan.lines, lineFmts),
+    ...comboPointText(cfg, decor, plan.lines, lineFmts),
     gutterExtras: [],
     spareExtras: [],
     homeless: [],
@@ -304,6 +313,7 @@ function comboPointLabel(
   // maximum, which IS the plot's right edge (a Pareto's line always ends at 100).
   const plotRight = anchors.plot.x + anchors.plot.w;
   const comboText = ov.pointText(li, c, v);
+  const number = ov.pointNumber(li, v);
   // 60pt is a number's box; a label that carries a name is as wide as the name needs. A plain number keeps the 60pt cap.
   const labelCap = comboText === formatNumber(v, lineFmts[li]) ? 60 : Math.max(60, textWidth(comboText, rowFs[li][c]));
   const comboLabelW = Math.max(0, Math.min(labelCap, plotRight - (pt.x + r + 2)));
@@ -339,6 +349,7 @@ function comboPointLabel(
         w: beside.w,
         h: rowFs[li][c] * 1.4,
         text: comboText,
+        number,
         fontSize: rowFs[li][c],
         color: plan.independent ? color : style.text,
         align: beside.align,
@@ -354,6 +365,7 @@ function comboPointLabel(
         w: 60,
         h: uprightPointFs * 1.4,
         text: comboText,
+        number,
         fontSize: uprightPointFs,
         color: plan.independent ? color : style.text,
         align: "center",

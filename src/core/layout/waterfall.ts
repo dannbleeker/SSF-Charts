@@ -1,9 +1,8 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { contrastInk, textWidth, type SceneNode } from "../scene";
+import { contrastInk, cutLabel, textWidth, type SceneNode } from "../scene";
 import { tightBox } from "../collide";
-import { clipToWidth } from "../elements";
-import { authoredDecimals, resolveFormat, segmentLabel, tickStepFloor } from "../format";
-import { maxOf, minOf, pushAll, settle } from "../agg";
+import { authoredDecimals, resolveFormat, labelNumber, segmentLabel, tickStepFloor } from "../format";
+import { maxOf, minOf, pushAll, settle, settledSum } from "../agg";
 import { besideBar } from "../beside-bar";
 import { seriesColor } from "../style";
 import {
@@ -221,7 +220,8 @@ interface WaterfallDraw {
   /** The size every value label is drawn at, or 0 where the row is too thin for one. */
   labelFs: number;
   /** The text a segment is labelled with — shared so the fit sees it too. */
-  labelFor: (isTotal: boolean, c: number, value: number, series?: number) => string;
+  /** The label of one segment, and the number it ends with after a name (`TextNode.number`). */
+  labelFor: (isTotal: boolean, c: number, value: number, series?: number) => { text: string; number?: string };
   /**
    * Whether a bar carries its value label: deltas by `decorations.segmentLabels`; the total bars by
    * `decorations.totals` (the opening bar counts as one) where it is set (`false` hides them, `true` shows them even with
@@ -264,7 +264,7 @@ function waterfallLabelFs(
   // A total is drawn bold, so it is measured bold.
   const labels = bars.flatMap((b, c) =>
     d.showLabel(b.isTotal, c)
-      ? b.segs.map((seg) => ({ l: labelFor(b.isTotal, c, seg.value, seg.series), bold: b.isTotal }))
+      ? b.segs.map((seg) => ({ l: labelFor(b.isTotal, c, seg.value, seg.series).text, bold: b.isTotal }))
       : [],
   );
   let f = fs;
@@ -301,8 +301,8 @@ function offZeroLine(d: WaterfallDraw, r: Rect, label: string, labelFs: number):
  * fits, otherwise beside it (sideways) or above it (upright).
  */
 function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rect, fill: string): SceneNode | null {
-  const { cfg, style, H, stacked, centers, slotLen } = d;
-  const label = d.labelFor(b.isTotal, c, seg.value, seg.series);
+  const { style, H, stacked, centers, slotLen } = d;
+  const { text: label, number } = d.labelFor(b.isTotal, c, seg.value, seg.series);
   if (!label) return null; // an empty `labelContent` list prints nothing
   const wide = (f: number) => textWidth(label, f, b.isTotal);
   // A segment of a stacked bar has nowhere but its own place for its number, so that one is made smaller to fit the bar.
@@ -329,7 +329,8 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
     y: fits || H ? r.y + r.h / 2 - outsideFs * 0.75 : r.y - outsideFs * 1.45,
     w: boxW,
     h: outsideFs * 1.5,
-    text: clipToWidth(label, outsideFs, Math.max(1, boxW - 2), b.isTotal),
+    text: cutLabel(label, number, outsideFs, b.isTotal, Math.max(1, boxW - 2)),
+    number,
     fontSize: outsideFs,
     color: fits ? contrastInk(fill) : style.text,
     bold: b.isTotal,
@@ -549,7 +550,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
   // The opening column rises from the zero baseline, so it reads as a LEVEL and takes an unsigned label, but only it:
   // gating on `from === 0` would misread a mid-chain delta whose incoming running total is zero.
   const openingBar = bars.findIndex((b) => b.segs.length > 0);
-  const openingValue = openingBar < 0 ? 0 : bars[openingBar].segs.reduce((sum, seg) => sum + seg.value, 0);
+  const openingValue = openingBar < 0 ? 0 : settledSum(bars[openingBar].segs.map((seg) => seg.value));
   const draw: WaterfallDraw = {
     cfg,
     style,
@@ -568,8 +569,9 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
       isTotal || c === openingBar ? (cfg.decorations?.totals ?? decor.segmentLabels) : decor.segmentLabels,
     // `decorations.labelContent`: value (the default), percent (of the opening bar), series, category.
     // Each keeps its own sign where the bridge opens on a loss, so they add up: -100%, a gain of 20%, a total of -80%.
-    labelFor: (isTotal, c, value, series = 0) =>
-      segmentLabel(decor.labelContent ?? ["value"], {
+    labelFor: (isTotal, c, value, series = 0) => {
+      const parts = decor.labelContent ?? ["value"];
+      const cell = {
         value,
         fraction: openingValue ? value / Math.abs(openingValue) : null,
         // A total of a stacked waterfall is no one series'.
@@ -583,7 +585,9 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
           forceSign: !isTotal && c !== openingBar && (cfg.numberFormat?.forceSign ?? true),
         },
         percentDecimals: authoredDecimals(cfg.numberFormat),
-      }),
+      };
+      return { text: segmentLabel(parts, cell), number: labelNumber(parts, cell) || undefined };
+    },
     bars,
     detailOf: detailParents(cfg),
     nodes,

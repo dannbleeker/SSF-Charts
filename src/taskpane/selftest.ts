@@ -5452,6 +5452,8 @@ export async function runSelfTest(
           detail: stallDetail(errorText(err), late, after),
           ms: Date.now() - t0,
         };
+      } else if (isStopped(err)) {
+        result = { name, ok: false, skipped: true, detail: "the run was stopped", ms: Date.now() - t0 };
       } else {
         result = { name, ok: false, detail: `threw: ${errorText(err)}`, ms: Date.now() - t0 };
       }

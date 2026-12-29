@@ -90,6 +90,25 @@ async function slidesGained(before: number, expected: number, known: string[] | 
 }
 
 /**
+ * Queue the slides of a file for the deck. The host takes them in one call, so this is the last place a Stop can keep them out:
+ * every file goes through here.
+ */
+function queueSlidesFromFile(
+  context: PowerPoint.RequestContext,
+  base64: string,
+  opts: { formatting: string; targetSlideId?: string },
+): void {
+  const presentation = context.presentation as unknown as {
+    insertSlidesFromBase64?(b64: string, o: { formatting?: string; targetSlideId?: string }): void;
+  };
+  if (typeof presentation.insertSlidesFromBase64 !== "function") {
+    throw new Error("this host has no insertSlidesFromBase64");
+  }
+  throwIfStopped();
+  presentation.insertSlidesFromBase64(base64, opts);
+}
+
+/**
  * Insert a whole .pptx and return how many slides the deck actually gained, or NaN when that cannot be told (`slidesGained`).
  *
  * The count is measured, not assumed: a settled `getCount()` before and after, in their own contexts, as a host that silently
@@ -107,12 +126,6 @@ export async function insertSlidesFromPptx(
   let known: string[] | undefined;
   await withTimeoutOrVerify(
     ppRun(async (context) => {
-      const presentation = context.presentation as unknown as {
-        insertSlidesFromBase64(b64: string, opts?: { formatting?: string; targetSlideId?: string }): void;
-      };
-      if (typeof presentation.insertSlidesFromBase64 !== "function") {
-        throw new Error("this host has no insertSlidesFromBase64");
-      }
       // APPEND. Measured: without a target the host inserts at the FRONT of the deck, which breaks anything that reasons about
       // "the slides this run added" by position.
       let targetSlideId: string | undefined;
@@ -127,9 +140,7 @@ export async function insertSlidesFromPptx(
       } catch {
         /* empty deck, or a host that will not name the slide — front it is */
       }
-      // The insert is one call: the last place a Stop can keep the slides out.
-      throwIfStopped();
-      presentation.insertSlidesFromBase64(base64, targetSlideId ? { formatting, targetSlideId } : { formatting });
+      queueSlidesFromFile(context, base64, targetSlideId ? { formatting, targetSlideId } : { formatting });
       await context.sync();
     }),
     DECK_INSERT_TIMEOUT_MS(expectedSlides),
@@ -171,16 +182,10 @@ export async function replaceSlideWithDeck(slideId: string, base64: string, targ
     // check below decides.
     await withTimeoutOrVerify(
       ppRun(async (context) => {
-        const presentation = context.presentation as unknown as {
-          insertSlidesFromBase64(b64: string, opts?: { formatting?: string; targetSlideId?: string }): void;
-        };
         // Queued before the insert, so it answers with the deck as it was.
         const { slides } = context.presentation;
         slides.load("items/id");
-        presentation.insertSlidesFromBase64(base64, {
-          formatting: "KeepSourceFormatting",
-          targetSlideId: slideId,
-        });
+        queueSlidesFromFile(context, base64, { formatting: "KeepSourceFormatting", targetSlideId: slideId });
         await context.sync();
         known = idsOf(slides);
       }),
@@ -188,6 +193,7 @@ export async function replaceSlideWithDeck(slideId: string, base64: string, targ
       "replacing a slide from a generated deck",
     );
   } catch {
+    // A Stop too: nothing was handed over, and the caller asks about it before it tries anything else.
     return "failed";
   }
   // SETTLED, for the same reason `insertSlidesFromPptx` is: this host reports slides late. A wrong "failed" here comes BEFORE the

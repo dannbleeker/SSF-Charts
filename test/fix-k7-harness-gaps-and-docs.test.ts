@@ -407,7 +407,7 @@ describe("await-deploy names the run by the commit it built (r3-79)", () => {
 
   // The whole wait, driven through a fake `gh` that answers `run list` from a
   // script of what GitHub would say poll by poll, and `run view` from `logs`.
-  const drive = async (script: Row[][], sha: string, minutes = 30) => {
+  const drive = async (script: (Row[] | Error)[], sha: string, minutes = 30) => {
     let polls = 0;
     let clock = 0;
     const said: string[] = [];
@@ -416,8 +416,11 @@ describe("await-deploy names the run by the commit it built (r3-79)", () => {
       sha,
       minutes,
       gh: (args: string[]) => {
-        if (args[0] === "run" && args[1] === "list")
-          return JSON.stringify(script[Math.min(polls++, script.length - 1)]);
+        if (args[0] === "run" && args[1] === "list") {
+          const answer = script[Math.min(polls++, script.length - 1)];
+          if (answer instanceof Error) throw answer;
+          return JSON.stringify(answer);
+        }
         if (args[0] === "run" && args[1] === "view") return logs[Number(args[2])] ?? "";
         throw new Error(`unexpected gh ${args.join(" ")}`);
       },
@@ -431,6 +434,13 @@ describe("await-deploy names the run by the commit it built (r3-79)", () => {
     });
     return { code, said: said.join("\n"), warned: warned.join("\n") };
   };
+
+  it("goes on waiting when one question gets no answer", async () => {
+    const lost = new Error("connection reset");
+    const { code, warned } = await drive([lost, [ciB], lost, [p1, ciB]], B);
+    expect(code).toBe(0);
+    expect(warned).toContain("asking again: connection reset");
+  });
 
   it("exits 0 only when the most recent deploy built the commit", async () => {
     const running = row({ databaseId: 21, status: "in_progress", conclusion: null });

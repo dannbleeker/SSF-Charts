@@ -153,7 +153,16 @@ export async function awaitDeploy({
 }) {
   const short = sha.slice(0, 7);
   const deadline = now() + minutes * 60_000;
-  const rowsNow = () => JSON.parse(gh(["run", "list", "--limit", "50", "--json", FIELDS]));
+  // One question GitHub did not answer says nothing about the build: the runs last seen stand until the next poll.
+  let rows = [];
+  const rowsNow = () => {
+    try {
+      rows = JSON.parse(gh(["run", "list", "--limit", "50", "--json", FIELDS]));
+    } catch (err) {
+      warn(`  could not read the runs, asking again: ${String(err?.message ?? err).split("\n")[0]}`);
+    }
+    return rows;
+  };
 
   say(`  waiting for ${short} to go live`);
   let ci = null;

@@ -367,6 +367,8 @@ interface GanttGeometry extends Gutters {
   /** The font of the three row texts, and of the in-bar label and the remark. 0 = no room for one. */
   rowFs: number;
   smallRowFs: number;
+  /** Where the columns right of the timeline start: past the half of a milestone that hangs over its end. */
+  textX: number;
   barH: number;
 }
 
@@ -411,7 +413,7 @@ function ganttGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, 
     w: Math.max(0, cfg.width - catW - colsW - ownerW - remarkW - 6 - msR),
     h: plotH,
   });
-  return { ...gutters, titleH, plot, headBand, headFs, slotH, rowFs, smallRowFs, barH };
+  return { ...gutters, titleH, plot, headBand, headFs, slotH, rowFs, smallRowFs, barH, textX: plot.x + plot.w + msR };
 }
 
 /** The timeline's extent, its calendar granularity and the ticks that follow from it. */
@@ -725,7 +727,7 @@ function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
 /** The task name, then the responsible and remark columns right of the timeline. */
 function taskLabelNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const { rows, geo, style } = env;
-  const { plot, rowFs, smallRowFs, catW, ownerW, remarkW } = geo;
+  const { textX, rowFs, smallRowFs, catW, ownerW, remarkW } = geo;
   const nodes: SceneNode[] = [];
   if (rowFs > 0) {
     // Clipped to its box: `catW` is capped and scaled down, so a long task name is routinely wider than the gutter
@@ -749,7 +751,7 @@ function taskLabelNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   if (rows.hasOwners && rows.owners[c] && rowFs > 0) {
     nodes.push({
       kind: "text",
-      x: plot.x + plot.w + 6,
+      x: textX + 6,
       y: cy - rowFs * 0.75,
       w: ownerW - 6,
       h: rowFs * 1.5,
@@ -765,7 +767,7 @@ function taskLabelNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   if (rows.hasRemarks && rows.remarks[c] && smallRowFs > 0) {
     nodes.push({
       kind: "text",
-      x: plot.x + plot.w + ownerW + 4,
+      x: textX + ownerW + 4,
       y: cy - rowFs * 0.7,
       w: remarkW - 4,
       h: rowFs * 1.4,

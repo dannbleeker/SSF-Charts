@@ -20,7 +20,11 @@ describe("the skill's reference", () => {
       const key = control === "axisTitle" ? "valueAxisTitle" : control;
       const at = lines.findIndex((l) => l.trim().startsWith(key + "?:"));
       // The pane's own controls, the number format's fields and what is said for several options at once elsewhere.
-      if (at < 0 || ["categoryAxis", "seriesLabels", "valueAxis", "gridlines", "horizontal", "grouping", "suffix"].includes(key)) return [];
+      if (
+        at < 0 ||
+        ["categoryAxis", "seriesLabels", "valueAxis", "gridlines", "horizontal", "grouping", "suffix"].includes(key)
+      )
+        return [];
       const end = lines.findIndex((l, i) => i > at && /^\s*[a-zA-Z]+\?:/.test(l));
       const said = lines.slice(at, end).join(" ");
       const reads = CONTROL_KINDS[control];

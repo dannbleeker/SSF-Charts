@@ -9,7 +9,7 @@ import type {
   Series,
 } from "./types";
 import type { Scene } from "./scene";
-import { maxOf, minOf, pushAll, settle } from "./agg";
+import { maxOf, minOf, pushAll, settle, settledSum } from "./agg";
 import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimate";
 import { DEFAULT_DECOR, resolveStyle, seriesColor } from "./style";
 import { isReadableColor, plateFill } from "./color";
@@ -55,6 +55,7 @@ import { layoutViolin } from "./layout/violin";
 import { candleRows, layoutCandlestick } from "./layout/candlestick";
 import {
   drawsLogAxis,
+  hasPlaceOnAxis,
   MIN_LABEL_FS,
   footnoteNode,
   footnoteRowH,
@@ -788,7 +789,7 @@ function collapseOther(cfg: ChartConfig): ChartConfig {
   const sum = (from: Series[]) =>
     cfg.data.categories.map((_, c) => {
       const cells = from.map((s) => s.values[c]).filter((v): v is number => v != null);
-      return cells.length ? cells.reduce((a, v) => a + v, 0) : null;
+      return cells.length ? settledSum(cells) : null;
     });
   const rest = buckets.map(({ from, own }): Series => {
     const { stack } = from[0];
@@ -1545,6 +1546,7 @@ function errorBarNodes(
     // A blank category has no value to be uncertain about: its whisker would stand on the baseline.
     if ((plus == null && minus == null) || a.columnHasData?.[c] === false) return;
     const base = a.columnValue[c];
+    if (!hasPlaceOnAxis(cfg, base)) return;
     // `categoryX` is the category's centre on the cross axis (x on a column chart, y on a bar). On a cluster the
     // whisker belongs to the bar whose value it stands at, not to the gap beside it.
     const mid = a.columnTopX?.[c] ?? a.categoryX[c];
@@ -1590,7 +1592,6 @@ function targetTickNodes(
   const drawn = cfg.kind === "waterfall" ? barsByCategory(nodes) : null;
   // As the bars' numbers are written, and asked once: it reads them all.
   const barFormat = drawn && waterfallFormat(cfg);
-  const log = drawsLogAxis(cfg);
   const names =
     drawn && !H ? nodes.flatMap((n) => (n.kind === "text" && /^category-/.test(n.name ?? "") ? [n.y] : [])) : [];
   const canvas = H
@@ -1607,8 +1608,7 @@ function targetTickNodes(
   cfg.data.categories.forEach((_, c) => {
     checkNodeBudget(nodes.length + hatches.length, nodes);
     const t = targets[c];
-    // A log axis has no place for zero or less: a tick on its foot would read as the lowest decade.
-    if (t == null || (log && t <= 0)) return;
+    if (t == null || !hasPlaceOnAxis(cfg, t)) return;
     const mid = a.categoryX[c];
     // Never as long as its category, or the ticks of points and of touching bars run into one line.
     // A line's first and last point stand nearer the edge than the tick is long: shorten it, evenly, to stay on the canvas.

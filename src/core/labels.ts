@@ -46,8 +46,11 @@ function meets(box: Box, o: Obstacle, lenient: boolean): boolean {
   return Math.hypot(x - cx, y - cy) < o.w / 2;
 }
 
-/** The most box-against-box tests one placement may spend: 4096 points on one spot took 8 s. The labels not reached are hidden. */
-const MAX_PLACE_TESTS = 15_000_000;
+/**
+ * The most box-against-box tests the placements that share one of these may spend together: 4096 points on one spot took 8 s. The
+ * labels not reached are hidden. A chart that places its labels in several passes hands all of them the same one.
+ */
+export const placeBudget = (tests = 15_000_000): { left: number } => ({ left: tests });
 
 /** The gap of the last four candidates: a label's box is a line and a half tall, so its ink stands clear of a mark with less. */
 const SNUG = 0.5;
@@ -88,7 +91,7 @@ function candidates(req: LabelRequest, pad: number, snug: boolean, flush: boolea
  * are boxes that must stay clear (e.g. all markers). Returns only the labels
  * that found a spot — the rest are hidden, as think-cell does when a chart
  * gets too dense. `snug` also tries places closer to the mark, to keep a label off what it should not cover, and
- * `flush` the places half beside it and in the free corners round a round mark, for one that has no other.
+ * `flush` the places half beside it and in the free corners round a round mark, for one that has no other clear of the obstacles.
  */
 export function placeLabels(
   requests: LabelRequest[],
@@ -97,6 +100,7 @@ export function placeLabels(
   pad = 2,
   snug = false,
   flush = false,
+  tests = placeBudget(),
 ): PlacedLabel[] {
   const placed: PlacedLabel[] = [];
   // Spatial hash over the taken boxes so a dense scatter's candidate test stays
@@ -106,9 +110,8 @@ export function placeLabels(
   const cell = gridCellRobust([...obstacles, ...requests.map((r) => ({ w: r.w, h: r.h }))]);
   const taken = new BoxHash<Obstacle>(cell);
   for (const o of obstacles) taken.insert(o, o);
-  let left = MAX_PLACE_TESTS;
   requests.forEach((req, index) => {
-    if (left < 0) return;
+    if (tests.left < 0) return;
     const options = candidates(req, pad, snug, flush);
     for (let slot = 0; slot < options.length; slot++) {
       const { box, lenient } = options[slot];
@@ -120,7 +123,7 @@ export function placeLabels(
       ) {
         continue;
       }
-      if (taken.some(box, (t) => (left--, meets(box, t, lenient)))) continue;
+      if (taken.some(box, (t) => (tests.left--, meets(box, t, lenient)))) continue;
       placed.push({ index, box, slot });
       taken.insert(box, box);
       return;

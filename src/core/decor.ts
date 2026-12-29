@@ -1,4 +1,4 @@
-import { maxOf, pushAll, settle } from "./agg";
+import { pushAll, settle, settledSum } from "./agg";
 import { categoryAt } from "./authored-number";
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { BOLD_INK, contrastInk, textWidth, type SceneNode } from "./scene";
@@ -7,7 +7,7 @@ import { contrastRatio, flatOver, zoneFill } from "./color";
 import { arrowEnds, underArrow } from "./growth-arrow";
 import { inkBox } from "./band-labels";
 import type { Box } from "./collide";
-import { drawsLogAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
+import { hasPlaceOnAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
  * The mean of what was MEASURED, not of what was left after coercion: every layout builds `columnValue` with `?? 0`, so a
@@ -21,8 +21,7 @@ import { drawsLogAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBott
 function meanOfMeasured(a: LayoutAnchors): number | null {
   const measured = a.columnValue.filter((_, i) => a.columnHasData?.[i] ?? true);
   // Null where nothing was measured (a combo of lines alone has no columns to average): no line, not one at zero.
-  const sum = measured.reduce((s, v) => s + v, 0);
-  return measured.length ? settle(sum, maxOf(measured.map(Math.abs))) / measured.length : null;
+  return measured.length ? settledSum(measured) / measured.length : null;
 }
 
 /**
@@ -382,7 +381,7 @@ function differenceArrowNodes(
       // The same basis the value line is drawn on (`meanOfMeasured`). With no mean line drawn (nothing measured) the arrow stays
       // on its column.
       const level = vl.mode === "mean" ? meanOfMeasured(a) : vl.value;
-      if (level != null && inPlot(a, a.valueToY(level))) {
+      if (level != null && hasPlaceOnAxis(cfg, level) && inPlot(a, a.valueToY(level))) {
         vFrom = level;
         yFrom = a.valueToY(vFrom);
       }
@@ -475,10 +474,8 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
   const fs = style.fontSize;
   // The mean of what was MEASURED (`meanOfMeasured`); with nothing measured there is none to draw.
   const mean = meanOfMeasured(a);
-  const log = drawsLogAxis(cfg);
-  const valueLines = (decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : [])).filter(
-    // A log axis has no place for zero or less: a line on its foot would read as the lowest decade.
-    (vl) => (vl.mode === "mean" ? mean != null : !(log && vl.value <= 0)),
+  const valueLines = (decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : [])).filter((vl) =>
+    vl.mode === "mean" ? mean != null && hasPlaceOnAxis(cfg, mean) : hasPlaceOnAxis(cfg, vl.value),
   );
   if (valueLines.length && a.valueToY) {
     const values = valueLines.map((vl) => (vl.mode === "mean" ? mean! : vl.value));

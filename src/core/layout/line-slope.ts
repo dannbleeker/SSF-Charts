@@ -1,6 +1,6 @@
 /** The slope chart: the before/after comparison of a line chart with `decorations.slope`. Split out of `line.ts`. */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
-import { nameBeside, textWidth, type SceneNode } from "../scene";
+import { ellipsizeName, textWidth, type SceneNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
@@ -45,7 +45,8 @@ export const arrowBandH = (cfg: ChartConfig, style: ChartStyle, decor: Decoratio
 
 /** The two end-label gutters of a slope chart and the one size their labels are drawn at. */
 interface SlopeLabels {
-  endLabel: (s: Series, c: number) => string;
+  /** The label of series `s` at period `c`, cut in its name to `room` where one is given. */
+  endLabel: (s: Series, c: number, room?: number) => string;
   gutterL: number;
   gutterR: number;
   /** What the right-hand labels stand clear of: a difference arrow that ends at the last period. */
@@ -57,8 +58,9 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, decor: Decorations, fm
   const { data } = cfg;
   const fs = style.fontSize;
   const last = data.categories.length - 1;
-  const endLabel = (s: Series, c: number) =>
-    s.values[c] == null ? "" : nameBeside(s.name, formatNumber(s.values[c]!, fmt));
+  let endFs = fs;
+  const endLabel = (s: Series, c: number, room = Infinity) =>
+    s.values[c] == null ? "" : ellipsizeName(s.name, formatNumber(s.values[c]!, fmt), endFs, false, room, "value");
   const gutterL = Math.min(
     cfg.width * 0.34,
     Math.max(fs, maxOf(data.series.map((s) => textWidth(endLabel(s, 0), fs)))) + 10,
@@ -78,7 +80,6 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, decor: Decorations, fm
     data.series.every(
       (s) => textWidth(endLabel(s, 0), f) <= gutterL - 6 && textWidth(endLabel(s, last), f) <= gutterR - 6,
     );
-  let endFs = fs;
   while (endFs > MIN_LABEL_FS && !endFits(endFs)) endFs = Math.max(MIN_LABEL_FS, endFs - 0.5);
   return { endLabel, gutterL, gutterR, lead: differenceLead(cfg, decor, style, gutterL + gutterR), endFs };
 }
@@ -299,7 +300,7 @@ function slopeSeriesNodes(
         y: leftYs[si]! - fs * 0.75,
         w: gutterL - 6,
         h: fs * 1.5,
-        text: clipToWidth(endLabel(s, 0), endFs, gutterL - 6),
+        text: endLabel(s, 0, gutterL - 6),
         fontSize: endFs,
         color: nameInk,
         align: "right",
@@ -314,7 +315,7 @@ function slopeSeriesNodes(
         y: rightYs[si]! - fs * 0.75,
         w: gutterR - 6,
         h: fs * 1.5,
-        text: clipToWidth(endLabel(s, last), endFs, gutterR - 6),
+        text: endLabel(s, last, gutterR - 6),
         fontSize: endFs,
         color: nameInk,
         align: "left",

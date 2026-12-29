@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
-import { chartOnItsOwnSlideAsFile, insertSlidesFromPptx } from "../src/render/pptx-insert";
+import { chartOnItsOwnSlideAsFile, insertSlidesFromPptx, replaceSlideWithDeck } from "../src/render/pptx-insert";
 import { insertSceneIntoSlide, updateChartsInSlides } from "../src/render/powerpoint";
 import { isStopped, requestStop, resetStop } from "../src/render/run-stop";
 import { liveShapes } from "./helpers/group-resize";
@@ -74,6 +74,19 @@ describe("a Stop pressed before the one write", () => {
     requestStop();
     expect(await outcome(insertSlidesFromPptx("AAAA", 1))).toBe("stopped");
     expect(await outcome(chartOnItsOwnSlideAsFile(buildChart(cfg), cfg))).toBe("stopped");
+    expect(files).toEqual([]);
+  });
+
+  it("hands over no file to take a slide's place", async () => {
+    const { files, ctx } = deck();
+    const { sync } = ctx;
+    // Pressed while the slides are counted, which is after the last question the caller asks.
+    ctx.sync = async (v?: unknown) => {
+      const r = await sync(v);
+      requestStop();
+      return r;
+    };
+    expect(await replaceSlideWithDeck("s1", "AAAA", { shapeId: "a1" })).toBe("failed");
     expect(files).toEqual([]);
   });
 
