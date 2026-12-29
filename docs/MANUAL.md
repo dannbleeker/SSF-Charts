@@ -660,7 +660,7 @@ Marimekko columns.
   shows the decimals you typed, up to three (more where a very small one needs them to show a digit), unless you set the
   decimals. The mean is
   of one number per category that has data: a stacked column's or area's total, the tallest bar of a cluster, the first
-  line's value, a combo's columns (its lines do not count, and a combo with none has no mean line), a waterfall's running level, a candlestick's close, a violin's or box plot's median (with groups, the highest of the category's): an empty cell is left out of it, not averaged
+  line's value, a combo's columns (its lines do not count, and a combo with none has no mean line), a waterfall's running level (not of a spacer or an "of which" column), a candlestick's close, a violin's or box plot's median (with groups, the highest of the category's): an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
   against.

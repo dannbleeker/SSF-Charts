@@ -616,7 +616,8 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     checkNodeBudget(nodes.length, nodes);
     let topQ = drawBar(draw, b, c);
     // A slot with no bar stands at the level its bridge carries (see `levelRules`), and before the bridge starts at zero.
-    if (!b.segs.length) topQ = openingBar >= 0 && c > openingBar && !chain.detailOf.has(c) ? qOf(b.level) : zeroQ;
+    // An empty "of which" column has no bridge of its own and still sits at the level the chain stands at.
+    if (!b.segs.length) topQ = openingBar >= 0 && c > openingBar ? qOf(b.level) : zeroQ;
     columnTop.push(H ? frame.x + topQ : frame.y + frame.h - topQ);
     // Before the first bar there is no level to carry on.
     if (openingBar >= 0 && c >= openingBar) pushAll(nodes, levelRules(draw, b, c, chain));
@@ -633,6 +634,9 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
       categoryWidth: data.categories.map(() => colThick),
       columnTop,
       columnValue: bars.map((b) => (b.isTotal ? b.value : b.level)),
+      // A spacer is a gap and a detail column a part of another: neither is a number of its own for a mean.
+      columnHasData: bars.map((_, c) => !chain.spacerSet.has(c)),
+      partOfAnother: bars.map((_, c) => chain.detailOf.has(c)),
       baselineY: y0,
       legendFoot,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },
