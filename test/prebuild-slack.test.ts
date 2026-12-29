@@ -82,7 +82,8 @@ describe("the radar and the summary-row boxplot, swept at the sizes where the bo
   // 4096 x 256 (8 to 30 times over on a few dozen cells, where nothing is near the bound), the summary-row boxplot
   // 1.02 times at 4096 categories and 2.6 to 3.1 below. A radar of 4096 x 8 draws 77,843 nodes, estimates 63,295
   // once scaled and is built; 4096 x 18 draws 159,783 and is refused.
-  const radar = sampleConfig("radar");
+  // With the axis it was measured on: the one these values would get has a ring more.
+  const radar = { ...sampleConfig("radar"), scale: { min: 0, max: 5 } };
   const grid = (C: number, S: number) => resized(radar, C, S);
   it("radar: the scaled estimate stays under what is drawn, and a grid that fits is not refused", () => {
     for (const [C, S] of [
