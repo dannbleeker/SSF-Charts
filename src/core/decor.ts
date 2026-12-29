@@ -174,11 +174,15 @@ function cagrGeometry(
   // measured positive start that falls to a measured zero: there the arrow really does reach the baseline.
   const hasArrow = rate != null || (vFrom > 0 && vTo === 0);
   const tops = a.columnTop.map((y, c) => ({ x: a.categoryX[c], y: y - fs * 0.4 }));
+  const [start, tip] = [
+    { x: x1, y: fromEnd.y },
+    { x: x2, y: toEnd.y },
+  ];
   const placeOver = (over: readonly SceneNode[], ceiling: number) =>
     arrowEnds(
-      underArrow(over, tops, x1, x2, fs, ARROW + 1),
-      { x: x1, y: fromEnd.y },
-      { x: x2, y: toEnd.y },
+      underArrow(over, tops, start, tip, fs, ARROW + 1),
+      start,
+      tip,
       a.categoryWidth[from] / 2,
       wantLift,
       Math.max(overTitle + fs * 1.7, ceiling),

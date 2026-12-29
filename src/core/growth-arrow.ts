@@ -15,18 +15,19 @@ export interface Point {
 }
 
 /**
- * What a growth arrow from `x1` to `x2` has to pass over: `tops`, and both top corners of every mark and number, with their air.
- * The number the arrow points at gets `head`, the reach of the arrowhead to either side of the line; the one it starts over gets
- * as much right under the start, so a steep fall has room to clear the number's end.
+ * What a growth arrow between two anchors has to pass over: `tops`, and both top corners of every mark and number, with their air.
+ * The number the arrow points at gets `head`, the reach of the arrowhead to either side of the line; the one a falling arrow
+ * starts over gets as much right under the start, so a steep fall has room to clear the number's end (a rising one would be flattened by it).
  */
 export function underArrow(
   drawn: readonly SceneNode[],
   tops: readonly Point[],
-  x1: number,
-  x2: number,
+  from: Point,
+  to: Point,
   fs: number,
   head: number,
 ): Point[] {
+  const [x1, x2] = [from.x, to.x];
   const [lo, hi] = x1 < x2 ? [x1, x2] : [x2, x1];
   const out = tops.filter((p) => p.x >= lo && p.x <= hi);
   const add = (p: Point, q: Point, air: number) => {
@@ -38,8 +39,12 @@ export function underArrow(
   for (const n of drawn) {
     if (n.kind === "text" && n.text && NUMBER.test(n.name ?? "")) {
       const b = tightBox(n);
-      add(b, { x: b.x + b.w, y: b.y }, b.x <= x2 && b.x + b.w >= x2 ? head : fs * 0.1);
-      if (b.x <= x1 && b.x + b.w >= x1) out.push({ x: x1, y: b.y - head });
+      add(b, { x: b.x + b.w, y: b.y }, fs * 0.1);
+      // Its corners as well, where the head reaches them.
+      if (b.x <= x2 && b.x + b.w >= x2)
+        for (const x of [b.x, x2, b.x + b.w])
+          if (x >= lo && x <= hi && Math.abs(x - x2) <= head) out.push({ x, y: b.y - head });
+      if (from.y <= to.y && b.x <= x1 && b.x + b.w >= x1) out.push({ x: x1, y: b.y - head });
     } else if (isDataMark(n)) add(n, { x: n.x + n.w, y: n.y }, fs * 0.4);
     else if (n.kind === "line" && STROKE.test(n.name ?? "")) add({ x: n.x1, y: n.y1 }, { x: n.x2, y: n.y2 }, fs * 0.4);
     else if (n.kind === "polygon" && /^violin-/.test(n.name ?? ""))
