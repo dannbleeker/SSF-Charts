@@ -23,10 +23,22 @@ export const MAX_SHEET_ROWS = MAX_SERIES + 1;
 export const MAX_SHEET_COLS = MAX_CATEGORIES + 1;
 
 /**
- * Zero in Excel's comma style, " -   ": the format keeps the places of two digits and a parenthesis behind the dash, and those blanks
- * tell it from a dash somebody typed. Written into the sheet as 0, because the sheet trims its cells.
+ * Zero in Excel's comma styles, " -   ": the format keeps the room of its decimals and of a parenthesis or a currency behind the dash,
+ * three blanks for two decimals, one for none, seven beside a "kr." column. Those blanks tell it from a dash somebody typed. Written
+ * into the sheet as 0, because the sheet trims its cells.
  */
-const COMMA_STYLE_ZERO = /^[ \u{a0}]{0,3}-[ \u{a0}]{3}$/u;
+const COMMA_STYLE_ZERO = /^[ \u{a0}]{0,3}-[ \u{a0}]{3,20}$/u;
+/** The same with fewer blanks, which says it only in a block whose numbers are padded on both sides too: " 1,200 ". */
+const PADDED_DASH = /^[ \u{a0}]{1,3}-[ \u{a0}]{1,2}$/u;
+const PADDED_NUMBER = /^[ \u{a0}]{1,20}[^ \u{a0}](?:.{0,40}[^ \u{a0}])?[ \u{a0}]{1,20}$/u;
+
+/** The grid with those dashes as 0. `padded` is false for a CSV, where people put a blank on both sides of what they type. */
+function withZeros(grid: string[][], padded: boolean): string[][] {
+  const isPadded = (c: string) => PADDED_NUMBER.test(c) && Number.isFinite(rawCellValue(c.trim()).n);
+  const styled = padded && grid.some((r) => r.some(isPadded));
+  const isZero = (c: string) => COMMA_STYLE_ZERO.test(c) || (styled && PADDED_DASH.test(c));
+  return grid.map((r) => r.map((c) => (isZero(c) ? "0" : c)));
+}
 
 /** What a reader had to leave out: set when the text ran past the sheet's rows or columns. */
 interface Cut {
@@ -36,12 +48,12 @@ interface Cut {
 /** `parseClipboardGrid`, and whether the text ran past what a sheet holds (the grid then ends at the limit). */
 export function parseClipboardBlock(text: string): { grid: string[][]; cut: boolean } {
   const tabCut: Cut = { hit: false };
-  const tabbed = parseDelimited(text, "\t", tabCut).map((r) => r.map((c) => (COMMA_STYLE_ZERO.test(c) ? "0" : c)));
+  const tabbed = parseDelimited(text, "\t", tabCut);
   // Tab-separated is the clipboard's own format and is never second-guessed.
-  if (tabbed.some((r) => r.length > 1)) return { grid: tabbed, cut: tabCut.hit };
+  if (tabbed.some((r) => r.length > 1)) return { grid: withZeros(tabbed, true), cut: tabCut.hit };
   const csvCut: Cut = { hit: false };
   const csv = csvBlock(text, tabbed, csvCut);
-  return csv ? { grid: csv, cut: csvCut.hit } : { grid: tabbed, cut: tabCut.hit };
+  return csv ? { grid: withZeros(csv, false), cut: csvCut.hit } : { grid: withZeros(tabbed, true), cut: tabCut.hit };
 }
 
 /**

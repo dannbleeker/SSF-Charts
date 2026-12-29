@@ -20,6 +20,33 @@ describe("a zero in an accounting format", () => {
     expect(valuesOf("\tJan\tFeb\tMar\r\nNet\t 1,200.00 \t -   \t 900.00 \r\n")).toEqual([[1200, 0, 900]]);
   });
 
+  it("is a zero with the blanks of any number of decimals or of a currency behind it, as Excel wrote them", () => {
+    for (const dash of [" - ", " -  ", " -   ", " -     ", " -       "])
+      expect(valuesOf(`\tJan\tFeb\tMar\r\nNet\t 1,200 \t${dash}\t 900 \r\n`), JSON.stringify(dash)).toEqual([
+        [1200, 0, 900],
+      ]);
+  });
+
+  it("is a gap where a dash was typed between blanks", () => {
+    expect(valuesOf("\tJan\tFeb\tMar\r\nNet\t1200\t - \t900\r\n")).toEqual([[1200, null, 900]]);
+    expect(valuesOf(",Jan,Feb,Mar\r\nNet, 12 , - , 9 \r\n")).toEqual([[12, null, 9]]);
+  });
+
+  it("is a zero in a CSV file's text too", () => {
+    for (const d of [",", ";"])
+      expect(
+        valuesOf(
+          [
+            ["", "Jan", "Feb", "Mar"],
+            ["Net", " 5.00 ", " -   ", " 9.00 "],
+          ]
+            .map((r) => r.join(d))
+            .join("\r\n"),
+        ),
+        d,
+      ).toEqual([[5, 0, 9]]);
+  });
+
   it("is a gap where the dash says nothing of a number", () => {
     for (const cell of ["-", "–", "--", "$ - $", "kg -", "- $ 5 -"]) expect(rawCellValue(cell).n, cell).toBeNaN();
     expect(valuesOf("\tJan\tFeb\r\nNet\t-\t3\r\n")).toEqual([[null, 3]]);
@@ -27,7 +54,7 @@ describe("a zero in an accounting format", () => {
 
   it("costs nothing on a long text", () => {
     const at = performance.now();
-    for (const unit of ["$ ", "- ", "\u00a0", "A"]) {
+    for (const unit of ["$ ", "- ", " - \t", " 1 \t", "\u00a0", "A"]) {
       parseClipboardBlock(unit.repeat(100_000));
       rawCellValue(unit.repeat(100_000));
     }

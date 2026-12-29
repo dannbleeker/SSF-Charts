@@ -159,8 +159,8 @@ export const POISONED_BUILDS = new Set(["b5c534a", "3eaab20", "2934204", "6421ba
 /**
  * Host deaths a person has read, one entry per CRASH RECORD.
  *
- * SHIPS EMPTY, AND THAT IS NOT AN OVERSIGHT. The mechanism is the owner's to
- * use; writing the first entry is his signature and nobody else's.
+ * EMPTY MEANS NONE IS STANDING, NOT AN OVERSIGHT. The mechanism is the owner's
+ * to use; writing an entry is his signature and nobody else's.
  *
  * WHY IT EXISTS. A scenario absent from `FATAL_SCENARIO_RATE` has a ceiling of
  * 0, and at p=0 the allowance is 0 for every denominator — so its first host
@@ -604,10 +604,8 @@ if (isMain(import.meta.url, process.argv[1])) {
     //
     // So a first-ever death makes this gate red until a person changes
     // something, while the table's own docstring says "Do not add a name here to
-    // quiet a gate". Both instructions are right on their own and together they
-    // leave no green path. Said out loud here rather than resolved, because what
-    // a first death should DO — stop the night once, or stop it until
-    // acknowledged — is a decision about the instrument, not a bug in it.
+    // quiet a gate". The way out is a receipt in `DEATHS_ACKNOWLEDGED`: the
+    // night stops until a person has read the death and signed for that one.
     const unsignable = receipts.standing.filter((b) => b.allowed === 0);
     if (unsignable.length)
       console.error(
@@ -1263,7 +1261,7 @@ if (isMain(import.meta.url, process.argv[1])) {
     console.log("  A ratio whose bottom half moved is not the same evidence. Read why before comparing it.");
   }
   // A THIRD QUESTION, and the cheapest of the three to answer wrongly. The two
-  // above ask about scenarios — thirteen named outcomes a person already reads.
+  // above ask about scenarios — named outcomes a person already reads.
   // This asks about the TRACE, which is 95K characters nobody can count by eye,
   // and its whole job is to say which parts of it are worth the reading.
   //

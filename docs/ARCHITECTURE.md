@@ -71,8 +71,8 @@ cannot drift apart.
   placement, simplified.
 - **Decorations from anchors**: CAGR/difference arrows and value lines only need
   `columnTop/columnValue/categoryX`, so every upright chart type with a value
-  axis gets them for free. A sideways chart and the kinds without one
-  (`DECORLESS_KINDS` in `chart.ts`) skip that stage.
+  axis gets them for free. A sideways chart and the kinds in
+  `DECORLESS_KINDS` (`chart.ts`) skip that stage.
 
 ## Office.js constraints that shaped the design
 

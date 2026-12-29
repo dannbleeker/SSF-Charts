@@ -168,8 +168,8 @@ export const KNOWN_DIVERGENCES = {
     "every diagonal in every line, scatter, radar and violin chart is drawn wrong and this entry is the first thing to " +
     "revisit.",
   "shape-proxy-survives-one-sync":
-    "The fake's happy path hands back a shape proxy that is still usable one sync later. This host throws. It is the same " +
-    "5010 refusal every other id route meets, and it is why `renderShapesChunked` re-reads rather than holding proxies " +
+    "The fake's happy path hands back a shape proxy that is still usable one sync later. This host threw in 18 of 25 rounds and " +
+    "kept it in 7 (`UNSTABLE_ANSWERS`). When it throws it is the same 5010 refusal every other id route meets, and it is why `renderShapesChunked` re-reads rather than holding proxies " +
     "across a sync. Declared rather than modelled: teaching the fake to poison a proxy would change what every other " +
     "test in this repo is standing on, for a path the product already avoids.",
   "shapes-by-index-vs-items":
@@ -193,7 +193,7 @@ export const KNOWN_DIVERGENCES = {
   // ---------------------------------------------------------------------------
   "tags-on-fresh-shape":
     "The fake's happy path writes a tag on a shape it has just made. THIS HOST WILL NOT: `threw`, 25 of 25 rounds to " +
-    "2026-08-28, with no second face anywhere in that window. It is the sharpest of the nine — unanimous, and about the " +
+    "2026-08-28, with no second face anywhere in that window. It is the sharpest of these — unanimous, and about the " +
     "mechanism the whole product identifies charts by. It does not contradict `tag-the-creation-proxy-a-sync-later` " +
     "(`yes`, 25 of 25): a tag lands on that proxy A SYNC LATER and not in the batch that made the shape, which is " +
     "precisely the order `settleAndTagChart` already uses. So the product is on the right side of this and the fake is " +
@@ -791,9 +791,9 @@ export const UNSTABLE_ANSWERS = {
     "than one round in three) that a sheet catching it looks like good news about the host. It is not: the modal answer " +
     "is that the index route answers where the list does not, which is what `shapes-by-index` in `src/render/` is for.",
   "shape-proxy-survives-one-sync":
-    "office-js#2903, and A COIN rather than the flat refusal this project has described: `threw` 18 of 25, `yes` 7. " +
-    "Moved here from `KNOWN_DIVERGENCES` on 2026-08-29, where it had read as a settled refusal — the fixture happened to " +
-    "carry `threw`, and nothing compared it against the archive. Seven rounds in twenty-five say a proxy DOES survive a " +
+    "office-js#2903, and A COIN rather than a flat refusal: `threw` 18 of 25, `yes` 7. " +
+    "Here since 2026-08-29, beside its entry in `KNOWN_DIVERGENCES`, which had read as a settled refusal: the fixture " +
+    "happened to carry `threw`, and nothing compared it against the archive. Seven rounds in twenty-five say a proxy DOES survive a " +
     "sync here. Neither face may be built on, and the pessimistic one is what the draw path already assumes.",
   // `group-of-existing-shape-readable` was considered here and deliberately left
   // out: `threw` 20 of 25 and `no-group-id` 5, but BOTH faces are refusals and
@@ -1056,7 +1056,7 @@ const WHAT_IT_MEANS = {
   "shape-add-fresh-slide-proxy":
     "Whether this host will take a shape at all on a slide added moments ago, asked through a slide proxy resolved in the same sync as the add. ANSWERED: PowerPoint on the web (build a609c9c) said YES. A new slide takes shapes perfectly well — it is never the slide's newness that fails.",
   "shape-add-held-slide-proxy":
-    "The same add through a slide proxy resolved one sync earlier — what Office.js has by then rewritten to `slides.getItem(id)`. ANSWERED: THREW, GeneralException, while the fresh and positional forms of the same add both worked. So it is the HOLDING that fails, not the id and not the slide. The fake models this unconditionally now (`expiringSlideHandle`), which is why the baseline beside it reads `threw` — the one question here whose expected answer is a refusal.",
+    "The same add through a slide proxy resolved one sync earlier — what Office.js has by then rewritten to `slides.getItem(id)`. ANSWERED: THREW, GeneralException, while the fresh and positional forms of the same add both worked. So it is the HOLDING that fails, not the id and not the slide. The fake models this unconditionally now (`expiringSlideHandle`), which is why the baseline beside it reads `threw`.",
   "shape-add-positional-slide-proxy":
     "The third way to name the same slide. ANSWERED: YES — so by-index is not the fix for anything; by-id was never the problem. Kept as the control that makes the pair above readable.",
   "shape-proxy-survives-one-sync":
@@ -1080,7 +1080,7 @@ const WHAT_IT_MEANS = {
   "getitemat-past-end":
     "Nothing in this repo currently depends on the answer — it is here to find out before something does.",
   "untrack-available":
-    "The fake does not implement `untrack`, so every `untrack()` call in `src/render/` is a no-op under test and the proxy-release path is entirely unexercised. A real host saying 'yes' does not fix that; it means the path is real and still untested.",
+    "The fake's shapes and tags implement `untrack`, and `test/office-render.test.ts` counts the calls. A real host that says 'yes' takes that path; one that says 'no' keeps every proxy until the run ends.",
 };
 
 /**

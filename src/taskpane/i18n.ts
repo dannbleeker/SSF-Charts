@@ -754,7 +754,7 @@ export const EN = {
   "1 column": "1 column",
   "{n} columns": "{n} columns",
   // Singular and plural pairs: `tn(count, one, many, params)` picks by the count, so a note never says "1 charts" or "(s)".
-  // The one note the datasheet raises on its own. A translator should keep the
+  // These two are the note about European numbers. A translator should keep the
   // two worked examples: they are what let a user check the reading at a glance
   // rather than take it on trust, and the digits carry that in any language.
   "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote 1 cell; edit it if it is wrong.":

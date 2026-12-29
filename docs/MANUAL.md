@@ -64,7 +64,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    thousand, a quarter, kilometres and knots), or an ISO code in capitals such
    as `DKK 1.234,50` and `1,234 USD`) on either
    side of the number is ignored, a percent sign in front (`%50`, as Turkish Excel writes it) counts as one behind, `−20` with a true minus sign, `–20` with an en dash and `‒20` with a figure dash are minus 20, a dash beside a currency (` $ -   `) or
-   with three blanks behind it (` -   `) is the zero Excel's accounting and comma styles print, while a dash alone stays a gap, and a
+   in a column padded with blanks (` -   ` between ` 1,200.00 ` and ` 900.00 `) is the zero Excel's accounting and comma styles print, while a dash alone stays a gap, and a
    space, no-break space or apostrophe can group thousands (`1 234`,
    `1'234.50`). Indian grouping (`12,34,567.89`) and native digits of any
    script (Arabic-Indic `٢٥` and `٣٫٥`, Bengali `১২`, Devanagari `१२`, Burmese `၁၂`, and
@@ -571,7 +571,9 @@ a 100% column) is not in the panel, and a group none of whose controls apply is 
 shown. The same fields in JSON are accepted and kept, and are ignored by those
 kinds. Controls that need the right data to show a difference stay: the number
 formats on a violin or candlestick (they print numbers once the value axis is on), a
-grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a clustered combo's log scale.
+grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a clustered combo's log scale. So do Value axis, Datamark axis and
+Gridlines on the four charts only the JSON box can ask for that draw no value axis: a line drawn as a slope, a bump or a sparkline, and a combo on
+Marimekko columns.
 
 - **Toggles**: Segment labels (a column or bar segment too small for its label
   hides it; a line's point labels are never hidden for size: they keep their size and
@@ -588,7 +590,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   independent of the per-column totals), Category labels, Value axis, Gridlines,
   **Connector lines** (joins stacked-segment boundaries between columns),
   **100% = note**, **Datamark axis (ticks only)** — Tufte-style tick dashes
-  with no axis line, under the plot on a sideways chart and under both halves of a butterfly. A Marimekko draws no value axis (nor does a combo on Marimekko columns, or a line drawn as a slope, bump or sparkline), so Value axis, Datamark axis and
+  with no axis line, under the plot on a sideways chart and under both halves of a butterfly. A Marimekko draws no value axis, so Value axis, Datamark axis and
   Gridlines are not offered for a Marimekko.
   **Category labels** switches off the category names of every kind that
   prints them on an axis, gutter or perimeter: the column kinds, line, area,

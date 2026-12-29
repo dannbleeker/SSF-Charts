@@ -165,9 +165,7 @@ export function readiness({
   /**
    * Which round of this session this is — see `sessionPosition`.
    *
-   * Not a refusal. A deep round still produces a real sheet; it just answers
-   * fewer questions than it claims to, and the reader deserves to be told which
-   * kind of round they are about to read. Defaults to 1 so an absent argument
+   * What a deep one means is `allowDeepSession`, below. Defaults to 1 so an absent argument
    * cannot invent a warning.
    */
   sessionIndex = 1,
@@ -2330,8 +2328,7 @@ export async function attempt(argv, deps, sh, healed = false) {
     await sleep(8000);
     return attempt(argv, deps, sh, true);
   }
-  // BEFORE the verdict, so it is read whether or not the round goes ahead. A
-  // deep round is not refused — it is labelled.
+  // BEFORE the verdict, so it is read whether or not the round goes ahead.
   for (const w of warn ?? []) console.log(`\n  DEEP IN A SESSION — ${w}`);
   if (!ok) {
     console.error("\n  NOT READY — a round now would not prove anything:");
@@ -3885,17 +3882,15 @@ export function readSession(path = SESSION_PATH, read = readFileSync) {
 export const SESSION_DEPTH_WARN_AT = 5;
 
 /**
- * A warning, never a refusal, for a round deep in a session.
+ * What is said of a round deep in a session. `readiness` refuses one with this text, unless `--deep` asks for it all the same.
  *
  * A skip is not a slow scenario: it is `the host stopped answering during this
  * scenario, so nothing was checked`. A round with three of them measured eleven
  * things instead of fourteen, and the three it lost are the heaviest — which is
  * also where all three archived crashes happened.
  *
- * NOT a refusal, deliberately. A deep round still produces a real sheet and
- * refusing one would throw away work someone asked for; what it cannot do is
- * quietly pass for a complete round. So this says which kind of round is about
- * to be read, and leaves the choice where it belongs.
+ * A deep round still produces a real sheet; what it cannot do is quietly pass
+ * for a complete one. So this says which kind of round is about to be read.
  */
 export function sessionDepthWarning(sessionIndex) {
   const n = Number(sessionIndex);
