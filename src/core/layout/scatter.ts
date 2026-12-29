@@ -1673,6 +1673,8 @@ function pointLabelNodes(
   const textBoxes = (names: RegExp): Box[] =>
     nodes.filter((n): n is TextNode => n.kind === "text" && names.test(n.name ?? "") && !!n.text).map(tightBox);
   const tickBoxes = textBoxes(offNames ? /^[xy]-axis$/ : /^([xy]-axis$|quadrant-label-)/);
+  // While a quadrant's name can still make way, a name goes in its place sooner than half beside its mark.
+  const settled = offNames || !nodes.some((n) => n.kind === "text" && /^quadrant-label-/.test(n.name ?? ""));
   const hard = offNames ? [...markerBoxes, ...textBoxes(/^quadrant-label-/)] : markerBoxes;
   // The lines across the plot are the same soft kind: a label crossing one is a place to leave if there is another. The trend's and
   // the trajectory's are the first to be given up: the points lie along them, so there is not always another.
@@ -1694,6 +1696,7 @@ function pointLabelNodes(
           taken,
           2,
           soft.length > 0,
+          soft.length > 0 && settled,
         ).map((p) => ({ ...p, index: from[p.index] }));
       let found = pass(left);
       if (soft.length && found.length < left.length) {

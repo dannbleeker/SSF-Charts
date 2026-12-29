@@ -202,6 +202,35 @@ function drawSteps(
   return steps;
 }
 
+/** The scene as its one picture; empty where the host refused it, and the nodes are drawn instead, in this same context. */
+async function drawAsPicture(
+  context: PowerPoint.RequestContext,
+  getSlide: SlideThunk,
+  scene: Scene,
+  opts: InsertOptions,
+  onBatch?: (sending: number, total: number) => void,
+  sink?: PowerPoint.Shape[],
+): Promise<PowerPoint.Shape[]> {
+  // One unit of work, so a progress bar does not sit at zero and then jump.
+  onBatch?.(1, 1);
+  const picStartedAt = Date.now();
+  await getSlide.prove?.();
+  // As before each batch of shapes: nothing is queued after a Stop.
+  throwIfStopped();
+  const picture = await renderPictureShape(context, getSlide, scene, opts, sink);
+  if (picture.length) {
+    trace("draw", "drew the chart as one picture", {
+      ms: Date.now() - picStartedAt,
+      nodes: scene.nodes.length,
+      shapes: estimateOfficeShapes(scene),
+    });
+    if (sink) pushAll(sink, picture);
+    return picture;
+  }
+  trace("draw", "the picture was refused — drawing the nodes instead", { ms: Date.now() - picStartedAt });
+  return [];
+}
+
 /**
  * Render a scene onto a slide, committing in small batches. This forfeits all-or-nothing (a failure strands a partial chart), which
  * buys the chart arriving at all; the `sink` holds what landed even on failure, so a caller can clean up. `opts.pictureBase64`
@@ -220,26 +249,8 @@ export async function renderShapesChunked(
   sink?: PowerPoint.Shape[],
 ): Promise<PowerPoint.Shape[]> {
   assertDrawable(scene);
-  if (wantsPicture(opts, scene)) {
-    // One unit of work, so a progress bar does not sit at zero and then jump.
-    onBatch?.(1, 1);
-    const picStartedAt = Date.now();
-    await getSlide.prove?.();
-    // As before each batch of shapes: nothing is queued after a Stop.
-    throwIfStopped();
-    const picture = await renderPictureShape(context, getSlide, scene, opts, sink);
-    if (picture.length) {
-      trace("draw", "drew the chart as one picture", {
-        ms: Date.now() - picStartedAt,
-        nodes: scene.nodes.length,
-        shapes: estimateOfficeShapes(scene),
-      });
-      if (sink) pushAll(sink, picture);
-      return picture;
-    }
-    trace("draw", "the picture was refused — drawing the nodes instead", { ms: Date.now() - picStartedAt });
-    // Refused: fall through and draw the nodes instead, in this same context.
-  }
+  const picture = wantsPicture(opts, scene) ? await drawAsPicture(context, getSlide, scene, opts, onBatch, sink) : [];
+  if (picture.length) return picture;
   // Handed a picture and drawing shapes: the pane must not say a picture went in (`wantsPicture` said why, in the console).
   if (opts.pictureBase64) notePictureRefused(true);
   const { dx: left, dy: top } = frameOrigin(opts);

@@ -227,7 +227,8 @@ describe("a scatter's point labels over its axis numbers", () => {
   it("dodges a tick before overwriting it", () => {
     // Without the dodging pass the drop is far more expensive: these two frames
     // kept 2 of 10 and 5 of 11 tick numbers. Placing what can avoid a tick
-    // first, and only then placing the rest, is what buys them back.
+    // first, and only then placing the rest, is what buys them back. The smaller has room for a third point's name since
+    // round 172, and that name stands on one tick number.
     expect(
       textsOf(plain("scatter", 200, 150, 18), /^[xy]-axis$/).length,
       "200x150 lost most of its axis",
@@ -235,7 +236,7 @@ describe("a scatter's point labels over its axis numbers", () => {
     expect(
       textsOf(plain("scatter", 120, 90, 10), /^[xy]-axis$/).length,
       "120x90 lost most of its axis",
-    ).toBeGreaterThanOrEqual(10);
+    ).toBeGreaterThanOrEqual(9);
   });
 
   it("leaves a comfortable chart's axis untouched", () => {

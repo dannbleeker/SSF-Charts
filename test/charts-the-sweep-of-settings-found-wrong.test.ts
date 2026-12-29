@@ -379,7 +379,7 @@ describe("a bubble's name", () => {
     const at = { cx: 51.2, cy: 55.2, r: 0, w: 4, h: 4 };
     const bounds = { x: 53.2, y: 53.2, w: 4, h: 4 };
     const mark = { x: 36, y: 36, w: 20, h: 20 };
-    expect(placeLabels([at], bounds, [mark], 2, true)).toHaveLength(0);
-    expect(placeLabels([at], bounds, [{ ...mark, round: true }], 2, true)).toHaveLength(1);
+    expect(placeLabels([at], bounds, [mark], 2, true, true)).toHaveLength(0);
+    expect(placeLabels([at], bounds, [{ ...mark, round: true }], 2, true, true)).toHaveLength(1);
   });
 });

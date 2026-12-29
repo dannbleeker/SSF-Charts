@@ -543,6 +543,8 @@ const tailStartY = (boxY: number, boxH: number, anchorY: number) =>
 /** How far from its anchor a label may start and still be the one that sits over it, and the air left between a tail's end and that label. */
 const TAIL_ANCHOR_REACH = 6;
 const TAIL_END_GAP = 1.5;
+/** A stretch of tail shorter than this points at nothing. */
+const MIN_TAIL = 6;
 
 /**
  * A callout's tail ends just short of the label that sits over its anchor.
@@ -577,12 +579,28 @@ export function trimCalloutTails(nodes: SceneNode[]): ReadonlySet<SceneNode> {
       const t = segmentEntry(x1, y1, x2, y2, b);
       if (t !== null) end = Math.min(end, t - TAIL_END_GAP / len);
     }
-    if (end <= 0) without.add(tail);
+    if (end <= 0) {
+      // Past the label there may be a way left: the bubble names a lower part of its column than the one whose number that is.
+      const past = tailPast(tail, texts);
+      if (past < 1) Object.assign(tail, { x1: x1 + (x2 - x1) * past, y1: y1 + (y2 - y1) * past });
+      else without.add(tail);
+    }
     if (end >= 1 || end <= 0) continue;
     tail.x2 = x1 + (x2 - x1) * end;
     tail.y2 = y1 + (y2 - y1) * end;
   }
   return without;
+}
+
+/** Where a tail comes out from under the labels at its start, as a part of its length; 1 where hardly any of it is left there. */
+function tailPast({ x1, y1, x2, y2 }: LineNode, texts: readonly { b: Box }[]): number {
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  let past = 0;
+  for (const { b } of texts) {
+    const back = segmentEntry(x2, y2, x1, y1, b);
+    if (back !== null) past = Math.max(past, 1 - back + TAIL_END_GAP / len);
+  }
+  return (1 - past) * len < MIN_TAIL ? 1 : past;
 }
 
 /** The most obstacles whose edges are tried as places for a bubble, nearest first; the rest still count as in the way. */
