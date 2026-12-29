@@ -517,7 +517,7 @@ function readWordDate(t: string): number | undefined {
   if (!g) return undefined;
   const month = monthOf(g.mon ?? "");
   if (month == null) return undefined;
-  let day = g.d == null ? 1 : Number(g.d);
+  const day = g.d == null ? 1 : Number(g.d);
   const century = (yy: number) => (yy < 50 ? 2000 + yy : 1900 + yy);
   let year = 2001;
   if (g.y != null) year = g.y.length === 4 ? Number(g.y) : century(Number(g.y));
