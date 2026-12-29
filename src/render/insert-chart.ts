@@ -110,11 +110,12 @@ async function insertSceneIntoSlideInner(
     // The deck ANSWERED, every id in the answer was readable, and the id is not among them: the slide is not in the deck. Not the same
     // as `index === -1`, which an unanswered listing or one with unreadable ids leaves too.
     let notInTheDeck = false;
-    let ids: readonly (string | undefined)[] = [];
+    let followed: SlideThunk | undefined;
     if (opts.slideId) {
       // A slide the add reported is waited for: the deck's listing lags the add.
       const listed = await listUntilHeld(context, opts.slideId);
-      ({ index, notInTheDeck, ids } = listed);
+      ({ index, notInTheDeck } = listed);
+      if (index >= 0) followed = followSlide(context, opts.slideId, index, listed.ids);
       trace("insert", "resolved the target slide to an index", { slideId: opts.slideId, index });
       if (notInTheDeck) {
         trace("insert", "the slide named for this chart is not in the deck — drawing on the selected slide", {
@@ -130,13 +131,9 @@ async function insertSceneIntoSlideInner(
     // is refused at the first sync that uses it, inside `renderShapesChunked`, where nothing falls back to the selected slide as
     // `InsertOptions.slideId` promises. So when the deck has just said the slide is absent, no id is passed. A listing that did not
     // answer still gets the id: the slide may well be there, and the draw's own error is the honest outcome if it is not.
-    const slide =
-      index >= 0
-        ? context.presentation.slides.getItemAt(index)
-        : getTargetSlide(context, notInTheDeck ? undefined : opts.slideId);
+    const slide = followed?.() ?? getTargetSlide(context, notInTheDeck ? undefined : opts.slideId);
     slide.load("id");
-    const getSlide: SlideThunk =
-      opts.slideId && index >= 0 ? followSlide(context, opts.slideId, index, ids) : () => slide;
+    const getSlide: SlideThunk = followed ?? (() => slide);
     onPhase?.("queue", `${scene.nodes.length} nodes`);
     // Committed in batches: the whole scene in one sync is what a live canvas will not take (see renderShapesChunked).
     let created: Awaited<ReturnType<typeof renderShapesChunked>>;
