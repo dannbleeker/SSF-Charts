@@ -182,13 +182,12 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       // verdict that the next chart must not inherit.
       const unnamed = inserted ? "tagged" : takeUnnamedUntaggedInsert();
       const left = inserted ?? takeUnnamedInsertLeft();
-      tally(out, i + 1, { inserted, unnamed, left });
+      tally(out, i + 1, { inserted, unnamed, left, at });
       // Apart from the counters above, and not in their else-if chain: a chart can be unlisted AND have left a picture behind.
       const rest = insertRestOf(left);
       if (Object.keys(rest).length) (out.left ??= []).push(rest);
       if (wentElsewhere || added.mayHaveAdded) out.unfoundSlide = (out.unfoundSlide ?? 0) + 1;
       else if (!slideId) out.crowded++;
-      if (at.moved === "cascade") out.covering = (out.covering ?? 0) + 1;
       // A warn WITH a png is the rescue succeeding, not failing. A picture the host refused was drawn as shapes: fallen back, not rescued.
       const pictureRefused = takePictureRefused();
       if (pictureRefused || (pic.warn && !pic.png)) out.degraded++;
@@ -237,9 +236,11 @@ function tally(
     inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>;
     unnamed: "tagged" | "untagged" | "unknown";
     left: Partial<UpdateLeft>;
+    at: Placed;
   },
 ): void {
   const { inserted, unnamed } = c;
+  if (c.at.moved === "cascade") out.covering = (out.covering ?? 0) + 1;
   const lost = insertLost(inserted, unnamed);
   const loose = looseAsCounted({ ...c.left, ...(lost ? { lost } : {}) });
   if (lost === "no-config") {
@@ -257,6 +258,39 @@ function tally(
   else if (inserted?.partsUnlisted) out.unlisted = (out.unlisted ?? 0) + 1;
   else if (inserted?.partsUnlistedUnknown) out.unlistedUnknown = (out.unlistedUnknown ?? 0) + 1;
   if (loose.n) out.loose = (out.loose ?? 0) + 1;
+}
+
+/** The clauses about charts that went on the current slide: why, and whether over what is there. */
+function currentSlideClauses(r: BatchOutcome): string[] {
+  const said: string[] = [];
+  if (r.crowded)
+    said.push(
+      tn(
+        r.crowded,
+        "1 chart went on the current slide because PowerPoint would not add a slide for it.",
+        "{n} charts went on the current slide because PowerPoint would not add a slide for them.",
+        { n: r.crowded },
+      ),
+    );
+  if (r.unfoundSlide)
+    said.push(
+      tn(
+        r.unfoundSlide,
+        "1 chart went on the current slide because no slide of its own was found in the deck. If an empty slide was added for it, delete it.",
+        "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.",
+        { n: r.unfoundSlide },
+      ),
+    );
+  if (r.covering)
+    said.push(
+      tn(
+        r.covering,
+        "1 chart was placed over what is there, as the slide has no free room. Drag it where you want it.",
+        "{n} charts were placed over what is there, as the slide has no free room. Drag them where you want them.",
+        { n: r.covering },
+      ),
+    );
+  return said;
 }
 
 /** The clauses about what PowerPoint would not save or group for charts that did go in. */
@@ -306,35 +340,8 @@ function wentInButClauses(r: BatchOutcome): string[] {
  * charts are named (one line in a narrow pane; the trace carries every one). Every count says its own number through `tn`.
  */
 export function batchClauses(r: BatchOutcome, total: number): { base: string; setback: string } {
-  const setbacks: string[] = [];
+  const setbacks = currentSlideClauses(r);
   if (!total) setbacks.push(t("The JSON box holds an empty list."));
-  if (r.crowded)
-    setbacks.push(
-      tn(
-        r.crowded,
-        "1 chart went on the current slide because PowerPoint would not add a slide for it.",
-        "{n} charts went on the current slide because PowerPoint would not add a slide for them.",
-        { n: r.crowded },
-      ),
-    );
-  if (r.unfoundSlide)
-    setbacks.push(
-      tn(
-        r.unfoundSlide,
-        "1 chart went on the current slide because no slide of its own was found in the deck. If an empty slide was added for it, delete it.",
-        "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.",
-        { n: r.unfoundSlide },
-      ),
-    );
-  if (r.covering)
-    setbacks.push(
-      tn(
-        r.covering,
-        "1 chart was placed over what is there, as the slide has no free room. Drag it where you want it.",
-        "{n} charts were placed over what is there, as the slide has no free room. Drag them where you want them.",
-        { n: r.covering },
-      ),
-    );
   if (r.clipped)
     setbacks.push(
       tn(

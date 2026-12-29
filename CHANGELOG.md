@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 164. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 165. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,12 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 165, a radar with a scale its numbers lie outside** (a minimum of 50 left in the box over values up to 30) is drawn on its own scale, as the other charts are. It put every value on the outer ring. Test: `test/a-scale-the-data-cannot-live-in-is-not-used.test.ts`.
+- **Round 165, a growth arrow** also clears the unit of the axis where the maximum is set, and where a wide unit stands over both its ends. Test: `test/a-growth-arrow-passes-over-the-unit.test.ts`.
+- **Round 165, a chart that goes on the selected slide** because its own is not in the deck says so when it had to go over what is there. Test: `test/a-chart-that-went-to-another-slide-is-said.test.ts`.
+- **Round 165, Ctrl+Z** after the same chart type, template or JSON was chosen twice goes back at the first press, and Ctrl+Y is kept. Test: `test/chart-swap-is-undoable.test.ts`.
+- **Round 165, security: a label costs what it has room for**, not what its name is long. A crafted chart of 2,000-character names in Arabic, or with one dash, held the pane for up to 30 seconds. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`, `test/a-long-name-is-cut-as-a-short-one.test.ts`.
+- **Round 165, in Windows high contrast** the mark in the pane's header is drawn. Test: `test/status-note-scrolls-and-forced-colors.test.ts`.
 - **Round 164, "100% = N" under a pie or a 100% chart** and the value labels over it have the same decimals: a pie of 4.4, 5.6 and 4.1 stood over "100% = 14", and is now 4, 6 and 4 over it. Small multiples of waterfalls share the decimals of their totals too. Test: `test/a-noted-total-and-a-worked-out-one-share-the-decimals.test.ts`.
 - **Round 164, "Working…"** no longer comes back when nothing runs, after Edit selected chart was pressed beside an Auto-update that was still writing. Test: `test/a-run-keeps-the-strip-and-a-narrow-pane-its-sheet.test.ts`.
 - **Round 164, a chart whose own new slide is not in the deck** goes beside what stands on the selected slide, not over it. Test: `test/a-chart-that-went-to-another-slide-is-said.test.ts`.
