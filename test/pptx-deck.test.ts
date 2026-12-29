@@ -588,17 +588,11 @@ describe("a text box wider than 100 inches", () => {
    * integer, and PowerPoint repairs the file.
    */
   it("writes every extent and offset as a whole number of EMU", async () => {
-    const cfg = sampleConfig("radar");
-    const name = "Revenue from continuing operations excluding one-off items ".repeat(23);
-    const long: ChartConfig = {
-      ...cfg,
-      data: { ...cfg.data, series: cfg.data.series.map((s, i) => (i === 0 ? { ...s, name } : s)) },
-    };
-    const scene = buildChart(long);
-    expect(
-      scene.nodes.some((n) => n.kind === "text" && n.w >= 7200),
-      "set-up: a text node should be at least 7200pt wide",
-    ).toBe(true);
+    const scene = buildChart(sampleConfig("radar"));
+    // At 7,200 pt and over, pptxgenjs takes a size for EMU already.
+    const wide = scene.nodes.find((n) => n.kind === "text");
+    if (wide?.kind !== "text") throw new Error("no text");
+    wide.w = 7235.37;
     const built = await buildDeckBase64([{ scene, title: "Chart" }]);
     const zip = await JSZip.loadAsync(built.base64, { base64: true });
     const xml = await zip.file("ppt/slides/slide1.xml")!.async("string");
