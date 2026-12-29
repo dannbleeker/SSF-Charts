@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { installHost, makeSlide } from "./helpers/office-host";
 import { bootPane } from "./helpers/pane-boot";
 
-const cells = () => [...document.querySelectorAll<HTMLInputElement>("#datasheet input:not(:disabled)")];
+const cells = () => [...document.querySelectorAll<HTMLInputElement>("#datasheet input:not([readonly])")];
 const cell = (r: number, c: number) =>
   document.querySelector<HTMLInputElement>(`#datasheet input[data-row="${r}"][data-col="${c}"]`)!;
 const names = () => cells().flatMap((x) => (x.dataset.col === "0" ? [x.value] : []));

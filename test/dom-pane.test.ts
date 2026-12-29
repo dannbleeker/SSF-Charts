@@ -29,11 +29,11 @@ const clickButton = (host: HTMLElement, label: string) =>
   [...host.querySelectorAll<HTMLButtonElement>(".sheet-controls button")].find((b) => b.textContent === label)!.click();
 
 describe("mountDatasheet", () => {
-  it("renders a grid with headers and a disabled corner", () => {
+  it("renders a grid with headers and a corner that takes no typing", () => {
     const host = document.createElement("div");
     mountDatasheet(host, sheet(), () => {});
     expect(inputs(host)).toHaveLength(9);
-    expect(cell(host, 0, 0).disabled).toBe(true);
+    expect(cell(host, 0, 0).readOnly).toBe(true);
     expect(cell(host, 0, 1).classList.contains("header")).toBe(true);
     expect(cell(host, 1, 1).classList.contains("header")).toBe(false);
   });
