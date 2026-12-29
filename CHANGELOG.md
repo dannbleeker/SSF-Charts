@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 161. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 162. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,13 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 162, a note about a cell during an Insert** no longer takes Stop, the progress bar and the seconds away when it ends: the strip goes back to what the run said last. Test: `test/a-run-keeps-the-strip-and-a-narrow-pane-its-sheet.test.ts`.
+- **Round 162, a screen reader that went to the text under the datasheet** scrolled the whole pane out of sight. It stays in place. Test: the same file.
+- **Round 162, a wide datasheet in a pane at 200%** shows a whole cell: its label column scrolls away with the rest there. A low pane has a smaller header and smaller buttons. Test: the same file.
+- **Round 162, a horizontal chart** gives the unit of its axis a line of its own, as an upright one does. It stood on the first category's name, and a unit of two lines was left out. Test: `test/a-sideways-chart-gives-its-unit-a-line-of-its-own.test.ts`.
+- **Round 162, a process flow** is laid out for the notch PowerPoint draws, and the preview draws the same one. A long highlighted name lost its first letters on the slide. Test: `test/a-chevron-is-as-deep-in-the-deck-as-in-the-preview.test.ts`.
+- **Round 162, the difference arrow over a small change** on a line chart stands clear of the last value with its head too. Test: `test/the-difference-arrow-stands-clear-of-what-is-written-beside-its-point.test.ts`.
+- **Round 162, numbers a chart does not draw** (a butterfly's third row, a Marimekko's negative cell) no longer decide how many decimals the others have. Test: `test/a-number-that-is-not-drawn-does-not-round-the-others.test.ts`.
 - **Round 161, an arrow over a small change** gives it in as many decimals as it needs ("-0.4%") and no longer says "0%". Test: `test/an-arrow-does-not-call-a-small-change-none.test.ts`.
 - **Round 161, the unit of a horizontal chart with a second axis** stands on the legend's row and no longer among the numbers of that axis. Test: `test/a-sideways-second-axis-has-a-row-of-its-own.test.ts`.
 - **Round 161, Ctrl+Z back to an edit** made before the same chart was read again reaches the slide when Auto-update is on. Test: `test/an-undone-swap-does-not-make-the-imported-style-the-charts-own.test.ts`.
