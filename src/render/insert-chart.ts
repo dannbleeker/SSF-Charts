@@ -29,8 +29,8 @@ import { groupAndTagAll } from "./group-tag";
 import { insertedGroupOnTheSlide } from "./new-chart-proof";
 import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
-import { isStopped } from "./run-stop";
-import { askUntil, followSlide, listUntilHeld, noteChartWentToTheSelectedSlide } from "./own-slide";
+import { isStopped, throwIfStopped } from "./run-stop";
+import { followSlide, listAfterAdd, listDeckTwice, listUntilHeld, noteChartWentToTheSelectedSlide } from "./own-slide";
 import { unwinding } from "./view-settle";
 import { afterSettle } from "./update-answer";
 import { deleteShapesById } from "./shape-sweep";
@@ -353,14 +353,6 @@ export async function addSlideForChartOutcome(): Promise<SlideForChart> {
     // BEFORE the add, deliberately: a deck we cannot list is one whose new slide we could not name afterwards, and adding one anyway
     // would leave a blank slide behind. Retried once: this read is on the critical path, and one failed sync is a bad moment, not a
     // refusal.
-    const listOnce = async (): Promise<string[] | undefined> => {
-      // CAUGHT: `slideIds` throws on a failed sync, so `a ?? b` would never reach its second call.
-      try {
-        return await slideIds();
-      } catch {
-        return undefined;
-      }
-    };
     // The id is read from a fresh context by DIFFING the deck, not off the positional thunk inside the add's own `ppRun`: that
     // returns the add-time id, which is not durable until the slide settles (measured: `4123571152#123571113` against
     // `256#2587447327`, and passing it to `insertSceneIntoSlide` failed on the first batch with GeneralException at
@@ -369,7 +361,7 @@ export async function addSlideForChartOutcome(): Promise<SlideForChart> {
     // `getItem` accepts. It refuses rather than guesses: a deck that will not list before the add (nothing is added then), one that
     // will not list after a second ask, and a diff whose newest slides cannot be proved new. A diff that is not exactly one slide
     // goes to `claimAppendedSlide`.
-    const before = (await listOnce()) ?? (await listOnce());
+    const before = await listDeckTwice();
     if (!before) return gave(null);
     const known = new Set(before);
     added = await ppRun(async (context) => {
@@ -383,9 +375,7 @@ export async function addSlideForChartOutcome(): Promise<SlideForChart> {
     // earlier). At 4:3 the add reported landed=1 and the listing put the slide at index 7 of 8, yet `getItemAt(7)` threw
     // GeneralException and the next scenario saw a deck of 7: either the slide did not persist or the host will not hand it over yet,
     // and nothing here can tell which. A null return is handled: `insert-new-chart.ts` falls back to the slide the user was on.
-    // Asked twice, like the listing before the add: a single failed sync is a bad moment, and treating it as a refusal would leave
-    // a slide the add already put in the deck.
-    const after = (await listOnce()) ?? (await listOnce());
+    const after = await listAfterAdd(before, 1);
     if (!after) {
       trace("host", "a slide was added for a chart but the deck would not list afterwards", {
         before: before.length,
@@ -538,14 +528,16 @@ async function addAgendaSlides(
 ): Promise<void> {
   const pre = await listDeckTwice();
   let landed: number | undefined;
-  const progress = { committed: false };
+  const progress: { committed: boolean; issued?: number } = { committed: false };
   try {
     landed = (await addSlides(context, count, layout, progress)).length;
   } finally {
-    const post = await listDeckWith(pre, landed ?? 0);
-    await attributeAgendaAdd(made, { pre, post, expected: landed ?? count, committed: progress.committed });
+    const post = await listAfterAdd(pre, landed ?? (progress.committed ? count : 0));
+    await attributeAgendaAdd(made, { pre, post, count, landed, ...progress });
   }
   if (made.unattributed) {
+    // A person who stopped the run is told so, with how many slides may stay.
+    throwIfStopped();
     throw new Error(
       say(
         "PowerPoint's slide list changed while the agenda slides were being added (another editor?), so they could not be told apart from the slides that appeared; none was drawn on.",
@@ -566,31 +558,32 @@ async function addAgendaSlides(
  */
 async function attributeAgendaAdd(
   made: MadeSlides,
-  seen: { pre: string[] | undefined; post: string[] | undefined; expected: number; committed: boolean },
+  seen: {
+    pre: string[] | undefined;
+    post: string[] | undefined;
+    count: number;
+    landed: number | undefined;
+    committed: boolean;
+    issued?: number;
+  },
 ): Promise<void> {
-  const { pre, post, expected, committed } = seen;
+  const { pre, post, count, landed, committed, issued = count } = seen;
+  const expected = landed ?? count;
   if (!pre || !post) {
-    made.unattributed += expected;
+    made.unattributed += committed ? issued : expected;
     return;
   }
   const known = new Set(pre);
   const fresh = post.filter((id) => !known.has(id));
   made.listed = post;
-  // How many an add that answered made is known, whatever the listing shows; of a refused one only the listing tells.
-  if (fresh.length !== expected) made.unattributed += committed ? expected : fresh.length;
-  else if (committed || (await allBlank(fresh))) pushAll(made.ids, fresh);
-  else made.unattributed += fresh.length;
-}
-
-/** The deck's slide ids, asked again once when the first read fails: one refused sync is a bad moment, and a missing listing leaves the add unattributed. */
-async function listDeckTwice(): Promise<string[] | undefined> {
-  return (await slideIds().catch(() => undefined)) ?? (await slideIds().catch(() => undefined));
-}
-
-/** The listing after an add that `landed` so many slides: it can lag them, so it is waited for as a chart's own new slide is. */
-function listDeckWith(pre: string[] | undefined, landed: number): Promise<string[] | undefined> {
-  const known = new Set(pre);
-  return askUntil(listDeckTwice, (ids) => !pre || !ids || ids.filter((id) => !known.has(id)).length >= landed);
+  // `landed` is what could be handed out, and can be short of what the deck got: as many new slides as asked for, all blank, are the add's.
+  if (
+    (committed && fresh.length === expected) ||
+    ((fresh.length === expected || fresh.length === count) && (await allBlank(fresh)))
+  )
+    pushAll(made.ids, fresh);
+  // An add that answered made no more than were issued, whatever the listing shows; of a refused one only the listing tells.
+  else made.unattributed += committed ? Math.min(issued, Math.max(expected, fresh.length)) : fresh.length;
 }
 
 /** True when every slide reads back with no shapes; a slide the host would not read is not shown to be blank. */

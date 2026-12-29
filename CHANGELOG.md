@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 155. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 156. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,11 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 156, a chart on a slide of its own** goes there also where PowerPoint lists the new slide late. It went on the selected slide and left an empty one. Test: `test/every-add-waits-for-the-listing-and-owns-up-to-its-slides.test.ts`.
+- **Round 156, a Stop while an agenda is being added** takes its slides back out. It blamed another editor and left them. An agenda that PowerPoint counts short is drawn, or says how many slides may be left. Test: `test/every-add-waits-for-the-listing-and-owns-up-to-its-slides.test.ts`.
+- **Round 156, a difference arrow that is not drawn** (a blank end) takes no room from the chart. Its caption and dashed level stand clear of the name and value of a sparkline, and one too small for that is drawn without the arrow. Test: `test/the-difference-arrow-stands-clear-of-what-is-written-beside-its-point.test.ts`.
+- **Round 156, Same scale** says how many charts hold the maximum. It printed `{n}`. Test: `test/i18n-fills-each-placeholder-once.test.ts`.
+- **Round 156, the store text and the manual** say that the pane asks before a very dense chart goes in as a picture on the web. Test: `test/certification-notes.test.ts`.
 - **Round 155, a difference arrow on a sparkline, a small slope or a bump chart** stands clear of the last value and the names. It went through them. Test: `test/the-difference-arrow-stands-clear-of-what-is-written-beside-its-point.test.ts`.
 - **Round 155, an agenda** waits for PowerPoint's slide list to show its new slides, and says how many it added when it never does. It could say 0 were added when all were in the deck. Test: `test/agenda-keeps-its-slides-when-the-deck-changes.test.ts`.
 - **Round 155, a chart inserted on a slide of its own, or as a picture,** says to select it and press **Edit it** to change it. The note promised the pane would load its data on its own. Test: `test/pane-host-actions.test.ts`.

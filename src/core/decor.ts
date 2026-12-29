@@ -296,6 +296,10 @@ function differenceArrowX(
   return cfg.decorations?.sparkline ? undefined : x;
 }
 
+/** The ink of every text of a scene, left to right. */
+const writtenBoxes = (drawn: readonly SceneNode[]): Box[] =>
+  drawn.flatMap((n) => (n.kind === "text" && n.text.trim() ? [inkBox(n)] : [])).sort((p, q) => p.x - q.x);
+
 /** Where the dashed level of the mark at `col` starts: just right of it, past the number or name written beside a point. */
 function levelStart(a: LayoutAnchors, col: number, y: number, written: readonly Box[]): number {
   const at = markEnd(a, col) + 2;
@@ -334,12 +338,8 @@ function differenceArrowNodes(
     diffPair != null &&
     (spansValueLine || levelEndMeasured(cfg, a, diffPair.from, diffSi)) &&
     levelEndMeasured(cfg, a, diffPair.to, diffSi);
-  if (
-    decor.difference &&
-    diffPair &&
-    diffMeasured &&
-    (anchorsDiffer(a, diffPair.from, diffPair.to) || spansValueLine)
-  ) {
+  const apart = diffPair != null && (anchorsDiffer(a, diffPair.from, diffPair.to) || spansValueLine);
+  if (decor.difference && diffPair && diffMeasured && apart) {
     const { from, to, last } = diffPair;
     // The pixel anchor and the number the arrow prints must describe the same mark, so both come from `columnValue` wherever
     // the layout publishes a value→y map. `columnTop` is the drawn top and can differ: a multi-series LINE chart publishes the
@@ -365,9 +365,7 @@ function differenceArrowNodes(
     }
     const label = differenceText(cfg, a, vFrom, vTo, decor.difference.percent ?? true);
     const labelW = textWidth(label, fs, true) * BOLD_INK + 2;
-    const written = drawn
-      .flatMap((n) => (n.kind === "text" && n.text.trim() ? [inkBox(n)] : []))
-      .sort((p, q) => p.x - q.x);
+    const written = writtenBoxes(drawn);
     // The caption flips to the arrow's other side where its right has no room.
     const x = differenceArrowX(cfg, a, last, [Math.min(yFrom, yTo), Math.max(yFrom, yTo)], written, labelW);
     if (x === undefined) return nodes;

@@ -235,7 +235,7 @@ export async function addSlides(
   context: PowerPoint.RequestContext,
   count: number,
   layout: { layoutId: string; slideMasterId: string } | undefined,
-  progress?: { committed: boolean },
+  progress?: { committed: boolean; issued?: number },
 ): Promise<SlideThunk[]> {
   if (count <= 0) return [];
   const slides = context.presentation.slides;
@@ -256,6 +256,8 @@ export async function addSlides(
   }
   // A caller whose later step threw can tell "the adds were refused" from "they landed".
   if (progress) progress.committed = true;
+  // How many adds the host answered, which is not how many slides can be handed out: a retry of an add that was only counted late lands twice.
+  if (progress) progress.issued = count;
 
   let landed = await slideCount();
   let have = landed - start;
@@ -269,6 +271,7 @@ export async function addSlides(
       for (let i = 0; i < toAdd; i++) retrySlides.add(options ? { ...options } : undefined);
       await boundedSync(retryContext, "adding slides", READBACK_TIMEOUT_MS);
     });
+    if (progress) progress.issued = (progress.issued ?? count) + toAdd;
     landed = await slideCount();
     have = landed - start;
     deficit = count - have;
