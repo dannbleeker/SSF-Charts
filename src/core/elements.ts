@@ -171,7 +171,8 @@ export function buildProcessFlow(
       { kind: "chevron", x, y: 0, w: stepW, h: height, fill, flatLeft: i === 0, name: `step-${i}` },
       {
         kind: "text",
-        x: x + depth,
+        // The first has no notch to keep clear of: its name stands in the middle.
+        x: x + (i ? depth : depth / 2),
         y: 0,
         w: labelW,
         h: height,
