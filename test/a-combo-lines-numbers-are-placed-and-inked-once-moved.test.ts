@@ -97,4 +97,24 @@ describe("a combo line's numbers", () => {
     );
     expect(on).toEqual([]);
   });
+
+  it("are not moved to where they straddle a column's top", () => {
+    const { nodes } = buildChart({
+      kind: "combo",
+      width: 620,
+      height: 420,
+      decorations: { segmentLabels: true },
+      data: {
+        categories: ["Jan", "Feb", "Mar", "Apr", "May"],
+        series: [
+          { name: "Sales", values: [40, 48, 45, 60, 66] },
+          { name: "Plan", type: "line", values: [52, 55, 58, 63, 70] },
+          { name: "Last year", type: "line", values: [50, 54, 57, 61, 69] },
+        ],
+      },
+    });
+    const number = texts(nodes, /^combo-label-1-3$/).map(tightBox)[0];
+    const column = nodes.find((n) => n.kind === "rect" && n.name === "seg-0-3") as { y: number };
+    expect(number.y < column.y && number.y + number.h > column.y + 1).toBe(false);
+  });
 });

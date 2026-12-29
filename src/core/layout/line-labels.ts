@@ -146,6 +146,7 @@ export function separatePointLabels(
   fs: number,
   plotBottom: number,
   fixedAt?: (b: Box) => boolean,
+  avoid?: (b: Box) => boolean,
 ): void {
   if (marks.size > MAX_LABELS) return;
   const byCategory = new Map<string, TextNode[]>();
@@ -179,17 +180,15 @@ export function separatePointLabels(
       const blocked = (b: Box) => struckByMark(b) || !!fixedAt?.(b);
       if (placed.some((o) => overlap(box, o)) || struckByMark(box)) {
         const home = { y: label.y, valign: label.valign };
-        const found = firstClearSpot(
-          label,
-          box,
-          markY,
-          home,
-          fs,
-          plotBottom,
-          placed,
-          blocked,
-          ys.filter((y) => y > markY + 0.5),
-        );
+        const under = ys.filter((y) => y > markY + 0.5);
+        const spot = (no: (b: Box) => boolean) =>
+          firstClearSpot(label, box, markY, home, fs, plotBottom, placed, no, under);
+        // Clear of what is better not stood on where some spot is, and where none is, clear of the rest.
+        let found = avoid && spot((b) => blocked(b) || avoid(b));
+        if (!found) {
+          Object.assign(label, home);
+          found = spot(blocked);
+        }
         if (found) {
           box = found;
           movedPointLabels.add(label);
@@ -236,6 +235,7 @@ export function separateNeighbourLabels(
   plotBottom: number,
   below: boolean,
   fixedAt?: (b: Box) => boolean,
+  avoid?: (b: Box) => boolean,
 ): void {
   const labels = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && marks.has(n.name ?? ""));
   if (labels.length > MAX_NEIGHBOURS) return;
@@ -313,7 +313,10 @@ export function separateNeighbourLabels(
       );
       // A spot only a number still to come hangs over is better than touching one that is down: that one steps aside
       // in its turn.
-      const spot = clear.find((b) => !struck(b)) ?? (crowded ? (clear[0] ?? open[0]) : undefined);
+      const spot =
+        clear.find((b) => !struck(b) && !avoid?.(b)) ??
+        clear.find((b) => !struck(b)) ??
+        (crowded ? (clear[0] ?? open[0]) : undefined);
       if (spot) {
         label.x += spot.x - home.x;
         label.y += spot.y - home.y;
