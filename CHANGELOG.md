@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 151. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 152. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,11 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 152, a radar in PowerPoint** is its outlines only. A stacked radar and a peer range also got the edges of their fills, which PowerPoint cannot fill: lines from ring to ring that the preview does not have, and enough shapes for a larger one to go in as a picture. Test: `test/a-fill-alone-is-no-shape-in-powerpoint.test.ts`.
+- **Round 152, a stacked radar's ring numbers** stand over the bands on a small plate; the bands tinted them. Test: `test/radar.test.ts`.
+- **Round 152, "Sept"** is read as September in dates, as "Sep" is. Test: `test/date-words-are-read-without-the-engine.test.ts`.
+- **Round 152, the Excel companion** no longer takes a quantity for a date when its number format has a `\"` before a quoted word. Test: `test/excel-dates.test.ts`.
+- **Round 152, a slide PowerPoint renamed and then stopped answering for** is found again, so the shapes of the failed draw and the empty slide are taken away. Test: `test/an-added-slide-renamed-or-deleted-is-accounted-for.test.ts`.
 - **Round 151, a chart on a slide of its own that fails or is stopped.** The added slide is taken back or named even when PowerPoint renamed it meanwhile, and if it was deleted the note says that what was drawn is on the slide you had selected. A chart that goes on your slide in the end is no longer said to have had its picture refused. Test: `test/an-added-slide-renamed-or-deleted-is-accounted-for.test.ts`.
 - **Round 151, a stacked radar** goes all the way round; the sector between the last spoke and the first was missing. Test: `test/radar.test.ts`.
 - **Round 151, a pie's breakout labels** lose the end of a long name and keep the percentage; they lost the percentage. Test: `test/pie-breakout-fit.test.ts`.
