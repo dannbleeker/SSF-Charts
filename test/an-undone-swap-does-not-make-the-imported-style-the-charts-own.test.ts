@@ -54,19 +54,19 @@ it("an edit that comes back over the same chart, read again from its slide, is o
   ($("auto-update") as HTMLInputElement).checked = true;
   const target = () => ({ slideId: "s1", shapeId: "chart", left: 0, top: 0 });
   const onSlide = { ...sampleConfig("stacked"), title: "On the slide" };
-  for (const [typed, pushed] of [
-    ["Typed", true],
-    ["On the slide", false],
-  ] as const) {
-    applyConfig(onSlide, target());
-    pane.state.title = typed;
-    applyConfig(onSlide, target());
-    expect(autoUpdateOnItsWay(), "set-up").toBe(false);
-    key("z");
-    expect(pane.state.title).toBe(typed);
-    await sleep(150);
-    expect(autoUpdateOnItsWay(), typed).toBe(pushed);
-  }
+  applyConfig(onSlide, target());
+  pane.state.title = "Typed";
+  applyConfig(onSlide, target());
+  expect(autoUpdateOnItsWay(), "set-up").toBe(false);
+  key("z");
+  expect(pane.state.title).toBe("Typed");
+  await sleep(150);
+  expect(autoUpdateOnItsWay()).toBe(true);
+  // Read again with nothing typed there is no step to undo, and nothing to send.
+  key("y");
+  applyConfig(onSlide, target());
+  await sleep(150);
+  expect(autoUpdateOnItsWay()).toBe(false);
 });
 
 /** With Auto-update on, Ctrl+Z back to a chart of the deck redrew it on its slide, in the imported style, though nobody had edited it. */

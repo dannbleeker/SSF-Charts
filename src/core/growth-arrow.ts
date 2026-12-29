@@ -68,7 +68,8 @@ export function arrowEnds(
   const [high, low] = from.y <= to.y ? [from, to] : [to, from];
   const own = points.reduce((need, p) => (Math.abs(p.x - high.x) < 0.5 ? Math.max(need, high.y - p.y) : need), 0);
   // Twice the air over its own column where there is room for it: the arrowhead stands there.
-  const base = Math.max(own, Math.min(Math.max(want, own + want / 4), high.y - ceiling));
+  const full = Math.max(want, own + want / 4);
+  const base = Math.max(own, Math.min(full, high.y - ceiling));
   const top = { x: high.x, y: high.y - base };
   const end = { x: low.x, y: low.y - base };
   /** Brings the lower end up until the line misses every point within `reach` of the higher one. */
@@ -81,7 +82,7 @@ export function arrowEnds(
   };
   tilt(half);
   // Tilted like that it points better from its full height.
-  const wish = end.y < low.y - base - 1 ? want - base : 0;
+  const wish = end.y < low.y - base - 1 ? full - base : 0;
   const slope = (end.y - top.y) / (end.x - top.x);
   const rise = points.reduce((need, p) => Math.max(need, top.y + slope * (p.x - top.x) - p.y), 0);
   const lift = Math.min(rise, Math.max(0, top.y - ceiling));
