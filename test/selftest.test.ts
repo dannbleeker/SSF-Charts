@@ -502,7 +502,7 @@ describe("the host self-test battery", () => {
       { name: "gamma", ok: false, skipped: true, blind: true, detail: "the deck scan could not see", ms: 1 },
     ];
     const text = describeSelfTest(results);
-    expect(text).toContain("1 skipped (host cannot run them)");
+    expect(text).toContain("1 skipped (each line says why)");
     // `blind` covers two host failures now — a scan that could not see, and a
     // scenario the host stopped answering — so the line no longer names one of
     // them for both. The 2026-08-08 `1fd6aa3` round said "the deck scan went
