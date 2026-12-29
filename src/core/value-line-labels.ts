@@ -152,7 +152,9 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
         ? totalUnderLine(totals, label, line, (b, own) => {
             const at = tightBox(own);
             const other = (o: Box) => overlaps(b, o) && !(o.x === at.x && o.y === at.y);
-            return struck(b) || standing.some(b, other);
+            // Off the lines of a cut axis too, which is where `clearNumbersOfCut` may just have taken it from.
+            const onCut = !!cut && b.y + b.h * 0.85 > cut.from && b.y + b.h * 0.15 < cut.to;
+            return onCut || struck(b) || standing.some(b, other);
           })
         : undefined;
     // One that comes back stands in the row of the totals, and is not to read as one line with them ("600 Ø 592").

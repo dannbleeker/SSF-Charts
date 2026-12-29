@@ -784,6 +784,13 @@ export function widestLine(text: string, fontSize: number, bold: boolean): numbe
   return maxOf(labelLines(text).map((l) => textWidth(l, fontSize, bold)));
 }
 
+/**
+ * The width of the whole chart, on the settings of a layout that is given less of it (`comboBase` keeps a gutter for the second axis).
+ * A symbol, so no chart's JSON can set it.
+ */
+export const CHART_WIDTH = Symbol("the width of the whole chart");
+const titleRoom = (cfg: ChartConfig & { [CHART_WIDTH]?: number }): number => cfg[CHART_WIDTH] ?? cfg.width;
+
 /** The size the title is actually drawn at, once it has been fitted to the width. */
 export function titleFontSize(cfg: ChartConfig, style: ChartStyle): number {
   const text = String(cfg.title ?? "");
@@ -792,7 +799,7 @@ export function titleFontSize(cfg: ChartConfig, style: ChartStyle): number {
   // in `titleNode` so `titleInkBottom` and `printsOnTitle` agree with what is drawn.
   const lines = lineCount(text);
   let tf = Math.min(style.fontSize * 1.2, cfg.height / (1.21 + (lines - 1) * LINE_PITCH));
-  while (tf > 6 && widestLine(text, tf, true) > cfg.width) tf -= 0.5;
+  while (tf > 6 && widestLine(text, tf, true) > titleRoom(cfg)) tf -= 0.5;
   return tf;
 }
 
@@ -835,9 +842,9 @@ export function titleNode(cfg: ChartConfig, style: ChartStyle): SceneNode | null
     kind: "text",
     x: 0,
     y: 0,
-    w: cfg.width,
+    w: titleRoom(cfg),
     h: fs * 1.6 + extraLinesHeight(lineCount(text), tf),
-    text: clipToWidth(text, tf, cfg.width, true),
+    text: clipToWidth(text, tf, titleRoom(cfg), true),
     fontSize: tf,
     bold: true,
     color: style.text,

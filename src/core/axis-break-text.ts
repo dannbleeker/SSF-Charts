@@ -1,5 +1,5 @@
 import { maxOf } from "./agg";
-import { overlaps, tightBox, type Box } from "./collide";
+import { isLevelLine, overlaps, tightBox, type Box } from "./collide";
 import { BREAK_SKEW } from "./layout/frame";
 import type { RectNode, SceneNode, TextNode } from "./scene";
 
@@ -62,8 +62,9 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
   const lines = [band.y, band.y + band.h];
   const strikes = (b: Box) => lines.some((y) => b.y < y + BREAK_SKEW && b.y + b.h > y - BREAK_SKEW);
   // Close to the cut its lines are what kept a number under a value line (`clearTotalsOfLevelLines`), so both are answered here.
-  const levels = nodes.flatMap((n) => (n.kind === "line" && /^value-line-\d+$/.test(n.name ?? "") ? [n.y1] : []));
-  const levelIn = (b: Box) => levels.find((y) => y > b.y - 1 && y < b.y + b.h + 1);
+  const levels = nodes.filter(isLevelLine);
+  const levelsBy = (b: Box) => levels.filter((l) => l.x1 < b.x + b.w && l.x2 > b.x).map((l) => l.y1);
+  const levelIn = (b: Box) => levelsBy(b).find((y) => y > b.y - 1 && y < b.y + b.h + 1);
   const numbers = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && NUMBERS.test(n.name ?? ""));
   const atCut = (b: Box) => b.y < lines[1] + 2 * b.h && b.y + b.h > lines[0] - 2 * b.h;
   const struck = numbers.filter((t) => {
@@ -79,9 +80,15 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
   for (const t of struck) {
     const ink = inkOf(t);
     const beside = near.filter(({ n, box }) => n !== t && box.x < ink.x + ink.w && box.x + box.w > ink.x);
+    // A total is no bar's own number, though the cut may leave it standing on one.
+    const total = /^total-/.test(t.name ?? "");
     const own = beside.find(
       ({ n, box }) =>
-        n.kind === "rect" && /^(?:seg|bar)-/.test(n.name ?? "") && ink.y >= box.y && ink.y + ink.h <= box.y + box.h,
+        !total &&
+        n.kind === "rect" &&
+        /^(?:seg|bar)-/.test(n.name ?? "") &&
+        ink.y >= box.y &&
+        ink.y + ink.h <= box.y + box.h,
     );
     const point = staysWithItsPoint(t, nodes, lines);
     const places = [
@@ -89,17 +96,19 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
       lines[1] + BREAK_SKEW + 0.5,
       (lines[0] + lines[1] - ink.h) / 2,
       ...point.beside,
-      ...levels.flatMap((y) => [y - ink.h - 1.5, y + 1.5]),
+      ...levelsBy(ink).flatMap((y) => [y - ink.h - 1.5, y + 1.5]),
     ]
       // `near` holds what stands within reach of the cut.
       .filter((y) => y + ink.h > lines[0] - reach && y < lines[1] + reach)
       .sort((a, b) => Math.abs(a - ink.y) - Math.abs(b - ink.y));
     // A line's number that so much as touches another text is left out later (`unplaceableComboLabels`).
     const whole = /^combo-/.test(t.name ?? "") && tightBox(t);
-    const hits = ({ n, box }: { n: SceneNode; box: Box }, y: number) =>
-      n.kind === "text" && whole
-        ? overlaps({ ...whole, y: whole.y + y - ink.y }, tightBox(n))
-        : overlaps({ ...ink, y }, box);
+    const hits = ({ n, box }: { n: SceneNode; box: Box }, y: number) => {
+      if (n.kind === "text" && whole) return overlaps({ ...whole, y: whole.y + y - ink.y }, tightBox(n));
+      // The band of the cut hides the bar behind it, and a total may stand on it.
+      const hidden = total && n.kind === "rect" && y >= lines[0] && y + ink.h <= lines[1];
+      return !hidden && overlaps({ ...ink, y }, box);
+    };
     const freeAt = (loosely: boolean) =>
       places.find((y) => {
         const at = { ...ink, y };

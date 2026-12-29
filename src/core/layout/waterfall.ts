@@ -222,7 +222,7 @@ function barRect(d: WaterfallDraw, catPos: number, v0: number, v1: number) {
 }
 
 /**
- * One size for every value label, bounded by the box each is drawn in. Upright the labels sit in a box centred on the
+ * One size for every value label that is shown, bounded by the box each is drawn in. Upright the labels sit in a box centred on the
  * bar, `colThick + 12` wide and capped at the slot so neighbours ABUT, and each label is clipped to it, so the bound is
  * that BOX, not the slot: a fit and a clamp that disagree are resolved by the clamp, which is what the reader sees.
  * (Widening the box instead would leave the part past the bar in the contrast ink, white on a white slide.)
@@ -232,7 +232,7 @@ function barRect(d: WaterfallDraw, catPos: number, v0: number, v1: number) {
  * worse than a missing one.
  */
 function waterfallLabelFs(
-  d: Pick<WaterfallDraw, "H" | "fs" | "slotLen" | "colThick" | "labelFor">,
+  d: Pick<WaterfallDraw, "H" | "fs" | "slotLen" | "colThick" | "labelFor" | "showLabel">,
   bars: Bar[],
 ): number {
   const { H, fs, slotLen, colThick, labelFor } = d;
@@ -240,7 +240,9 @@ function waterfallLabelFs(
   const labelRoom = Math.max(1, Math.min(colThick + 12, slotLen) - 2);
   // A total is drawn bold, so it is measured bold.
   const labels = bars.flatMap((b, c) =>
-    b.segs.map((seg) => ({ l: labelFor(b.isTotal, c, seg.value, seg.series), bold: b.isTotal })),
+    d.showLabel(b.isTotal, c)
+      ? b.segs.map((seg) => ({ l: labelFor(b.isTotal, c, seg.value, seg.series), bold: b.isTotal }))
+      : [],
   );
   let f = fs;
   while (f > MIN_LABEL_FS && labels.some((x) => textWidth(x.l, f, x.bold) > labelRoom))

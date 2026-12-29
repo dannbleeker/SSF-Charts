@@ -17,7 +17,7 @@ import {
 } from "../format";
 import { seriesColor } from "../style";
 import type { LayoutResult } from "./column";
-import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS } from "./frame";
+import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS, onCanvas } from "./frame";
 import { contrastRatio, lerpColor, zoneFill } from "../color";
 import { maxOf, minOf, pushAll } from "../agg";
 
@@ -1023,6 +1023,7 @@ function todayNodes(
   toX: (v: number) => number,
   plot: PlotBox,
   style: ChartStyle,
+  canvasW: number,
 ): SceneNode[] {
   if (today == null || today < span.t0 || today > span.t1) return [];
   const fs = style.fontSize;
@@ -1041,7 +1042,7 @@ function todayNodes(
     },
     {
       kind: "text",
-      x: x - 24,
+      x: onCanvas(x, textWidth("Today", fs * 0.85) / 2, canvasW) - 24,
       y: plot.y + plot.h + 1,
       w: 48,
       h: fs * 1.3,
@@ -1087,7 +1088,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     if (header) pushAll(nodes, sectionBandNodes(env, c, plot.y + slotH * (c + 0.5)));
   });
   // The today line and the dependency lines go behind the bars (over them they strike the dates); arrowheads are drawn last, on top of a milestone.
-  pushAll(nodes, todayNodes(rows.today, span, scale.toX, plot, style));
+  pushAll(nodes, todayNodes(rows.today, span, scale.toX, plot, style, cfg.width));
   const dependencies = dependencyNodes(env, predOf);
   for (const n of dependencies) if (n.kind === "line") nodes.push(n);
 

@@ -76,9 +76,9 @@ function furthest(a: FakeSlide, b: FakeSlide): number {
   return Math.max(...is.map((s, i) => Math.max(Math.abs(s.left - want[i].left), Math.abs(s.top - want[i].top))));
 }
 
-async function update(target: EditTarget, to: ChartConfig): Promise<unknown> {
+async function update(target: EditTarget, to: ChartConfig, pictureBase64?: string): Promise<unknown> {
   let said: unknown;
-  const item = { scene: buildChart(to), target, opts: { tagData: JSON.stringify(to) } };
+  const item = { scene: buildChart(to), target, opts: { tagData: JSON.stringify(to), pictureBase64 } };
   await updateChartsInSlides([item], (_i, e) => (said = e)).catch((e: unknown) => (said = e));
   return said;
 }
@@ -95,7 +95,8 @@ async function stopped(slide: FakeSlide, to: ChartConfig, nth: number): Promise<
   installHost([slide], [], slide, () => true);
 }
 
-const next = async (cfg: ChartConfig) => update((await listChartsInDeck()).charts[0].target, cfg);
+const next = async (cfg: ChartConfig, picture?: string) =>
+  update((await listChartsInDeck()).charts[0].target, cfg, picture);
 
 describe("a chart an update left part-way stays where it is", () => {
   for (const { kind, loose, edit } of CASES)
@@ -207,6 +208,67 @@ describe("a chart an update left part-way stays where it is", () => {
         expect(await next(to)).toBeUndefined();
         const [is, want] = [cornerOf(slide), cornerOf(await drawn(to, false))];
         expect(Math.max(...is.map((v, i) => Math.abs(v - want[i]))), kind).toBeLessThan(2);
+      }
+    },
+    60_000,
+  );
+
+  const third: Edit = (v) => v.map((x, i) => (i === 1 ? (x ?? 0) * 3 + 7 : (x ?? 0) * 0.6));
+  const STRETCHED = (["clustered", "waterfall", "mekko", "funnel"] as const).flatMap((kind) =>
+    [1, 3, 4].flatMap((nth) => (["width", "height"] as const).map((side) => [kind, nth, side] as const)),
+  );
+  it.each(STRETCHED)(
+    "%s, stopped at write %i, the shape it had written given another %s since: where it was",
+    async (kind, nth, side) => {
+      const { from, to } = configs(kind, larger);
+      to.style = { ...to.style, fontSize: 12 };
+      for (const then of [from, to, configs(kind, third).to]) {
+        const slide = await drawn(from, false);
+        await stopped(slide, to, nth);
+        const [k] = /~(\d+)/.exec(slide.created.flatMap((s) => [...s.tagStore.values()]).join(" "))!.slice(1);
+        const shape = (liveGroups(slide)[0].grouped as FakeShape[])[Number(k)];
+        // By its far edge, or by its near one.
+        if (nth === 3) shape[side === "width" ? "left" : "top"] -= then === to ? shape[side] * 0.3 : 0;
+        shape[side] *= 1.3;
+        expect(await next(then)).toBeUndefined();
+        const [is, want] = [cornerOf(slide), cornerOf(await drawn(then, false))];
+        expect(Math.max(...is.map((v, i) => Math.abs(v - want[i])))).toBeLessThan(2);
+      }
+    },
+    60_000,
+  );
+
+  it.each([1, 2, 4])(
+    "loose, stopped at write %i, made larger and moved since: near where it was put",
+    async (nth) => {
+      const { from, to } = configs("clustered", triple);
+      const slide = await drawn(from, true);
+      await stopped(slide, to, nth);
+      const [left, top] = cornerOf(slide);
+      for (const x of liveShapes(slide)) {
+        x.left = left + 300 + (x.left - left) * 1.25;
+        x.top = top + 100 + (x.top - top) * 1.25;
+        x.width *= 1.25;
+        x.height *= 1.25;
+      }
+      expect(await next(to)).toBeUndefined();
+      const [is, want] = [cornerOf(slide), cornerOf(await drawn(to, true))];
+      expect(Math.abs(is[0] - want[0] - 300)).toBeLessThan(75);
+      expect(Math.abs(is[1] - want[1] - 100)).toBeLessThan(75);
+    },
+    60_000,
+  );
+
+  it.each(["clustered", "waterfall", "stacked"] as const)(
+    "%s, drawn as a picture next: the picture stands in the chart's frame",
+    async (kind) => {
+      for (const nth of [1, 2, 3, 4]) {
+        const { from, to } = configs(kind, triple);
+        const slide = await drawn(from, false);
+        await stopped(slide, to, nth);
+        expect(await next(from, "iVBORw0KGgo=")).toBeUndefined();
+        const picture = slide.created.filter((s) => !s.deleted).slice(-1)[0];
+        expect([Math.round(picture.left), Math.round(picture.top)], `write ${nth}`).toEqual([60, 90]);
       }
     },
     60_000,

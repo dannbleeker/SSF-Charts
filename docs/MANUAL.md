@@ -1596,8 +1596,8 @@ Sideload `manifest-excel.xml` in Excel, select a range, and **Generate**
 turns it into SSF Charts JSON to paste into the pane's Automation box — the
 practical substitute for live data links. Its **Chart type** list holds ten of
 the types (stacked, clustered, 100%, waterfall, Mekko, line, area, combo, pie and
-Gantt); for another one, pick any here and change the type in the PowerPoint pane
-after the import.
+Gantt); for another one, pick any here and change the word after `"kind"` in the
+JSON before you press Import. Picking a type in the PowerPoint pane instead would replace your data with that type's sample.
 
 It reads the range the way pasting it into the datasheet would, not the raw
 numbers Excel stores:

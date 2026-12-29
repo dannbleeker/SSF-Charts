@@ -6,13 +6,13 @@
  */
 import { type Scene } from "../core/scene";
 import { trace } from "../core/trace";
-import { hostAnswered, isLive, loadedValue, queueNullCheck } from "./office-proxy-read";
+import { hostAnswered, isLive, loadedValue, queueNullCheck, tagValue } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import type { EditTarget, InsertOptions } from "./render-types";
 import { boundedSync } from "./host-deadline";
 import { slideIdsListed } from "./slide-listed";
 import { CHART_DRAW_TAG, CHART_TAG, isPlaceholderShape } from "./chart-tags";
-import { readSceneTags, SCENE_FIRST_BATCH, sceneKeyOf } from "./scene-tags";
+import { isBegun, readSceneTags, SCENE_FIRST_BATCH, sceneKeyOf } from "./scene-tags";
 import { queueGroupMembers, queuePartReads } from "./group-members";
 import { withStandingFrame } from "./begun-frame";
 import { withTrueAnchor } from "./frame-origin";
@@ -461,6 +461,36 @@ async function settleListedParts<
 }
 
 /**
+ * The members of a group that is to become a picture and that a write left part-way: where its frame stands is read off them
+ * (`withStandingFrame`). Asked once its mark is known, which only a chart drawn as shapes has: `.group` of a picture is refused.
+ */
+async function membersOfBegunGroups<
+  E extends {
+    it: UpdateItem;
+    old: PowerPoint.Shape;
+    parts: PowerPoint.Shape[];
+    reacquired: boolean;
+    groupMembers?: PowerPoint.ShapeScopedCollection;
+    wasScene: PowerPoint.Tag | undefined;
+  },
+>(context: PowerPoint.RequestContext, charts: E[]): Promise<Map<E, PowerPoint.ShapeScopedCollection>> {
+  const members = new Map<E, PowerPoint.ShapeScopedCollection>();
+  for (const e of charts) {
+    if (!e.it.opts?.pictureBase64 || e.groupMembers || e.parts.length || e.reacquired) continue;
+    const queued = e.wasScene && isBegun(tagValue(e.wasScene)) ? queueGroupMembers(e.old) : undefined;
+    if (queued) members.set(e, queued);
+  }
+  if (!members.size) return members;
+  try {
+    await boundedSync(context, "reading the shapes of a chart left part-way");
+  } catch (err) {
+    trace("update", "the shapes of a chart left part-way were not read", { error: errorText(err) });
+    return new Map();
+  }
+  return members;
+}
+
+/**
  * Steps 1 of an update: find each chart's slide and old shapes, and keep the
  * ones the host confirms are still there. Empty when none are.
  */
@@ -579,6 +609,7 @@ export async function resolveChartsToUpdate(
   // Not the chart gone either: the shape is there and holds no settings, so the chart is not found, and the caller says that.
   for (const e of noSettings) noConfig.add(e.k);
   await readSceneTags(survivors, () => boundedSync(context, "reading the charts' scene fingerprints"));
+  const begunGroups = await membersOfBegunGroups(context, survivors);
   const alive = survivors.map((e) => {
     // The live position, falling back to the caller's snapshot when the host answered for the shape but not for where it is: the
     // snapshot is stale for a dragged chart (it costs that chart its drag delta), but losing the whole redraw over an unread number is
@@ -588,7 +619,8 @@ export async function resolveChartsToUpdate(
     // The one place the stored anchor is believed or mended, so every reader of `it.target.origin` below sees the same one (see
     // `withTrueAnchor`, and `withStandingFrame` for a chart a write left part-way).
     const at = { left, top };
-    return { ...e, it: withStandingFrame(withTrueAnchor(e.it, e.old, e.wasConfig, e.wasScene, at), e, at), at };
+    const chart = { ...e, groupMembers: e.groupMembers ?? begunGroups.get(e) };
+    return { ...e, it: withStandingFrame(withTrueAnchor(e.it, e.old, e.wasConfig, e.wasScene, at), chart, at), at };
   });
   return alive;
 }

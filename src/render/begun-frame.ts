@@ -70,29 +70,34 @@ function hasSize(box: Box, spot: Spot, by: { sx: number; sy: number }): boolean 
 }
 
 /**
- * The marked shape is not of the size it was given. What the other rects say of it, each held against the stored scene and the one now
- * being written, since the stopped write may have reached it: the frame they stand in when they kept their size, which leaves the one
- * shape changed by hand; or undefined, which leaves the group resized.
+ * The marked shape is not of the size it was given. What the others say of it, each held against the stored scene and the one now being
+ * written, since the stopped write may have reached it: that they were resized with it; or the frame that rects of their own size stand
+ * in, which leaves the one shape changed by hand. Such a rect may stand where the stopped write put it, which no scene here says, so its
+ * word is taken where the marked shape bears it out (`keepsAnEdge`). Undefined when they say neither: the write may have given them sizes that
+ * no scene known here has, and that is no word for either. A text's box is the host's, and a side too short to show the factor says
+ * nothing.
  */
 function frameOfTheOthers(
   shapeOf: (k: number) => PowerPoint.Shape | undefined,
   scenes: Scene[],
   k: number,
   by: { sx: number; sy: number },
-): Corner | "unclear" | undefined {
-  let found: Corner | "unclear" | undefined;
+  keepsAnEdge: (frame: Corner) => boolean,
+): Corner | "resized" | undefined {
+  let found: Corner | undefined;
   for (let i = 0; i < scenes[0].nodes.length; i++) {
-    const shape = i !== k && scenes[0].nodes[i].kind === "rect" && shapeOf(i);
+    const { kind } = scenes[0].nodes[i];
+    const shape = i !== k && kind !== "text" && shapeOf(i);
     const box = shape && boxOf(shape);
     if (!box) continue;
-    const spots = scenes.flatMap((s) => (s.nodes[i]?.kind === "rect" ? (spotOf(s, i) ?? []) : []));
-    if (spots.some((p) => hasSize(box, p, by))) return undefined;
+    const spots = scenes.flatMap((s) => (s.nodes[i]?.kind === kind ? (spotOf(s, i) ?? []) : []));
     const own = spots.filter((p) => hasSize(box, p, { sx: 1, sy: 1 }));
-    if (!own.length) continue;
+    if (!own.length && spots.some((p) => hasSize(box, p, by))) return "resized";
+    if (!own.length || kind !== "rect") continue;
     // One that moved and kept its size says nothing of which of the two places it has.
     const same = own.every((p) => Math.abs(p.x - own[0].x) + Math.abs(p.y - own[0].y) <= SAME_SIDE);
-    if (same) found = typeof found === "object" ? found : { left: box.left - own[0].x, top: box.top - own[0].y };
-    else found ??= "unclear";
+    const frame = { left: box.left - own[0].x, top: box.top - own[0].y };
+    if (same && keepsAnEdge(frame)) found ??= frame;
   }
   return found;
 }
@@ -140,9 +145,15 @@ function resizedFrame(
   const factor = (live: number, drawn: number) => (Math.abs(live - drawn) <= SAME_SIDE || !drawn ? 1 : live / drawn);
   const by = { sx: factor(box.width, spot.w), sy: factor(box.height, spot.h) };
   if (by.sx !== 1 || by.sy !== 1) {
-    const others = frameOfTheOthers(shapeOf, scenes, k, by);
-    if (others) return others === "unclear" ? undefined : others;
-    if (!grouped || !(by.sx > 0 && by.sy > 0)) return undefined;
+    // Changed by one side or corner, a shape keeps the edges across from it.
+    const near = (a: number, b: number) => Math.abs(a - b) <= SAME_SIDE;
+    const keepsAnEdge = ({ left, top }: Corner) =>
+      (near(left + spot.x, box.left) || near(left + spot.x + spot.w, box.left + box.width)) &&
+      (near(top + spot.y, box.top) || near(top + spot.y + spot.h, box.top + box.height));
+    const others = frameOfTheOthers(shapeOf, scenes, k, by, keepsAnEdge);
+    if (typeof others === "object") return others;
+    // Not a group resized for certain: a shape made larger by its far edge or corner keeps the corner it was given.
+    if (!grouped || !others) return { left: box.left - spot.x, top: box.top - spot.y };
   }
   return { left: at.left + (box.left - at.left) / by.sx - spot.x, top: at.top + (box.top - at.top) / by.sy - spot.y };
 }

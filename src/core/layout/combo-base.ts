@@ -11,7 +11,7 @@ import { layoutWaterfall, waterfallExtent } from "./waterfall";
 import { layoutMekko } from "./mekko";
 import { layoutLine } from "./line";
 import { layoutColumns, type LayoutResult } from "./column";
-import { decadeUnder, drawsLogAxis, logFloor, printedSeriesName } from "./frame";
+import { CHART_WIDTH, decadeUnder, drawsLogAxis, logFloor, printedSeriesName } from "./frame";
 import { lineNumberFormat, secondaryStripRoom } from "./combo-axis";
 
 /** What a combo is made of, worked out from its config alone. */
@@ -266,5 +266,6 @@ export function comboBaseLayout(
         ),
       )
     : 0;
-  return stripRoom > 0 && !cfg.horizontal ? baseAt({ ...colCfg, width: cfg.width - stripRoom }) : result;
+  const narrower = { ...colCfg, width: cfg.width - stripRoom, [CHART_WIDTH]: cfg.width };
+  return stripRoom > 0 && !cfg.horizontal ? baseAt(narrower) : result;
 }
