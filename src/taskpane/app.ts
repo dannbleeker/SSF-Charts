@@ -456,6 +456,10 @@ if (location.hash.startsWith(CONFIG_HASH) && location.hash.length > CONFIG_HASH.
     saysOfLink(() => note("That link could not be read. It may have been cut short when it was copied.", "err"));
   }
 }
+// A browser loads nothing when only the part after # changes, so a link pasted into a tab that already shows the pane did nothing.
+window.addEventListener("hashchange", () => {
+  if (location.hash.startsWith(CONFIG_HASH)) location.reload();
+});
 const requestedTab = deepLink.get("tab");
 if (requestedTab) {
   // Match on the dataset value rather than interpolating the parameter into a selector: `?tab=chart"]` would make

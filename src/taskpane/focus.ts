@@ -55,7 +55,15 @@ export function focusInView(el: HTMLElement): void {
   el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 }
 
-/** Focus the first element of `list` that can take it; false when none can. */
+/**
+ * Give focus back to the first of `list` that can take it, and leave the view where it is: the person did not ask to go anywhere, and
+ * may have scrolled off to read while the control was locked.
+ */
+export function giveFocusBack(list: ReadonlyArray<Element | null | undefined>): void {
+  list.find(canTakeFocus)?.focus({ preventScroll: true });
+}
+
+/** Focus the first element of `list` that can take it, and show it; false when none can. */
 export function focusFirstUsable(list: ReadonlyArray<Element | null | undefined>): boolean {
   for (const el of list) {
     if (canTakeFocus(el)) {

@@ -674,7 +674,7 @@ Marimekko columns.
   the one before, and it runs from one whole step to another, also where a minimum or maximum typed into **Axis scale** lies between two. It has no zero, so a value of zero or less has no height on it: a line has a gap there, and a target or value line is not drawn. A chart with
   nothing over zero keeps an ordinary axis (a combo chart goes by its columns).
 - **Axis scale** min/max pinning (an end set alone that no value fits in, a minimum at or over the highest value or a maximum at or under
-  the foot of the axis, is not used, nor a minimum equal to the maximum, and a line under the preview says so) and **Axis break** (compresses an
+  the foot of the axis, is not used, nor a minimum equal to the maximum, nor zero or less on a log scale, and a line under the preview says so) and **Axis break** (compresses an
   out-of-scale range, clearly marked; a column's total and a bar's number stand clear of the break's
   lines, and a label a bar has no height for beside the break is left out). The numbers typed into these two and into
   the Value line box (a comma list, `50, 100`) are read in the *Labels* locale:

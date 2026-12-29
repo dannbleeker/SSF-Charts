@@ -1222,7 +1222,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   let scale = cfg.scale;
   // The panels with a logarithmic axis share its foot too, a decade each of them would take from its own lowest value.
   let logPanels: { min: number; max?: number } | undefined;
-  if (!cfg.decorations?.sparkline && !(scale?.min != null && scale.max != null && scale.max > scale.min)) {
+  if (!cfg.decorations?.sparkline) {
     const exts = panels.map((p) => panelExtent(p));
     // The fallback range (a radar has no `valueExtent`) is the data's own, not 0..max floored at 1, which would clamp
     // a multiples radar of fractions onto a 0..1 web. `|| 1` guards an all-zero range (a pinned 0..0 would divide by
@@ -1398,9 +1398,19 @@ const BANDLESS_KINDS: ReadonlySet<ChartKind> = new Set<ChartKind>(["treemap", "s
 /** The Error / Error+ / Error− rows' per-category deltas, as `extractErrorRows` leaves them. */
 type ErrorDeltas = { plus: (number | null)[]; minus: (number | null)[] };
 
-/** The pinned scale as a chart of this extent uses it, or an empty one where its data cannot live in it. Same Scale asks it too. */
-export const usablePin = (scale: ChartConfig["scale"], ext: ValueExtent): NonNullable<ChartConfig["scale"]> =>
-  livableScale(scale, [ext.logMin ?? ext.low ?? ext.min, ext.max]);
+/**
+ * The pinned scale as a chart of this extent uses it: without an end of zero or less on a logarithmic axis, which has no place
+ * for it, and empty where the chart's data cannot live in it. Same Scale asks it too.
+ */
+export function usablePin(scale: ChartConfig["scale"], ext: ValueExtent): NonNullable<ChartConfig["scale"]> {
+  const off = (v: number | undefined) => ext.logMin !== undefined && v != null && v <= 0;
+  const pin =
+    off(scale?.min) || off(scale?.max)
+      ? authoredScale({ min: positive(scale?.min), max: positive(scale?.max) })
+      : scale;
+  return livableScale(pin, [ext.logMin ?? ext.low ?? ext.min, ext.max]);
+}
+const positive = (v: number | undefined) => (v != null && v > 0 ? v : undefined);
 
 /** The two set ends of an axis, in order and without one that is no number: a NaN or inverted bound would blank the whole value axis. */
 export function authoredScale(scale: ChartConfig["scale"]): ChartConfig["scale"] {
@@ -1439,7 +1449,8 @@ function withLivableScale(
   if (!SCALE_KINDS.includes(columns.kind)) return { ...cfg, scale: undefined };
   const ext = pinnedAxisRange(cfg, errors, targets);
   if (!ext) return cfg;
-  return usablePin(cfg.scale, ext) === cfg.scale ? cfg : { ...cfg, scale: undefined };
+  const scale = usablePin(cfg.scale, ext);
+  return scale === cfg.scale ? cfg : { ...cfg, scale };
 }
 
 /**
@@ -1856,7 +1867,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
 
   let drawn = drawBody(cfg, style, decor, errors, targets);
   // An arrow or a caption that is not drawn (a blank end, a sideways chart) needs no room either: the drawn chart says so, for every kind.
-  if (mayGiveRoom && decor.difference && !drawn.nodes.some((n) => n.name?.startsWith("diff-"))) {
+  const mayBeLeftOut = decor.difference && !DECORLESS_KINDS.has(cfg.kind);
+  if (mayGiveRoom && mayBeLeftOut && !drawn.nodes.some((n) => n.name?.startsWith("diff-"))) {
     decor = { ...decor, difference: undefined };
     drawn = drawBody(cfg, style, decor, errors, targets);
   }
@@ -1998,11 +2010,13 @@ function pinnedAxisRange(...[cfg, errors, targets]: Parameters<typeof drawnExten
 export function scaleUnused(cfg: ChartConfig): boolean {
   const scale = authoredScale(cfg.scale);
   if (scale?.min == null && scale?.max == null) return false;
+  // The rows of a table of sparklines each judge the scale for themselves.
+  const grid = panelGrid(normalizeConfig(cfg));
+  if (grid?.cfg.decorations?.sparkline) return panelConfigs(grid).every((p) => scaleUnused({ ...p, scale }));
   const ext = pinExtent(cfg);
   if (!ext) return false;
-  // A logarithmic axis has no place for zero or less.
-  if (ext.logMin !== undefined && !((scale.min ?? 0) > 0) && !((scale.max ?? 0) > 0)) return true;
-  return usablePin(scale, ext) !== scale;
+  const used = usablePin(scale, ext);
+  return used.min == null && used.max == null;
 }
 
 function extentOf(cfg: ChartConfig, range: typeof drawnExtent): ValueExtent | null {

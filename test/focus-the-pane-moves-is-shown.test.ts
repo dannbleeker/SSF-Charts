@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { focusFirstUsable, focusInView } from "../src/taskpane/focus";
+import { focusFirstUsable, focusInView, giveFocusBack } from "../src/taskpane/focus";
 
 /** Focus went to the title box under the chart types, or to a question's button below its box's edge, and the view stayed: nobody saw it. */
 afterEach(() => {
@@ -20,5 +20,14 @@ describe("a control the pane gives focus to", () => {
     give(el);
     expect(document.activeElement).toBe(el);
     expect(shown).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+  });
+
+  it("back, after a run: leaves the view where the person has scrolled it", () => {
+    const shown = vi.fn();
+    Element.prototype.scrollIntoView = shown;
+    document.body.innerHTML = '<button id="a" disabled></button><button id="b"></button>';
+    giveFocusBack([document.getElementById("a"), document.getElementById("b")]);
+    expect(document.activeElement!.id).toBe("b");
+    expect(shown).not.toHaveBeenCalled();
   });
 });
