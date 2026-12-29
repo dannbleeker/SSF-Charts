@@ -304,7 +304,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   Up to four data columns share the width as before.
 - **Navigation**: Enter/↓, ↑, and ←/→ at the text edges move between cells,
   Excel-style. Shift+Enter goes up; Ctrl, Alt or Meta with a key, and Shift with an arrow, stay in the cell (caret and selection). **+ Row / + Column** insert at the cursor; **− Row / −
-  Column** delete at the cursor; **⇄ Transpose** swaps rows and columns.
+  Column** delete at the cursor: the cell you last clicked, typed in or moved to with Enter or an arrow (Tab only passes through, on the way to the buttons); **⇄ Transpose** swaps rows and columns.
   A transpose that would make more series than a chart holds (256) or more categories
   than it holds (4,096) is refused: the sheet stays as it is and a note says so.
   The CAGR and difference arrow boxes follow the sheet as well: with an arrow unticked, its

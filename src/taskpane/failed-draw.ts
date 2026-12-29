@@ -247,6 +247,16 @@ export async function ownSlideAfterFailure(
   return { fate, said: ownSlideSentence(fate) };
 }
 
+/** A slide was asked for and PowerPoint named none: it may be in the deck, and nothing here can take it back. */
+export const mayHaveAddedSentence = (): string =>
+  t("An empty slide may have been added for the chart — delete it if it is in the deck.");
+
+/** Put on `err` what became of the slide added for its chart: a named one is accounted for, an unnamed one is told by `unnamed`. */
+export async function accountForAddedSlide(err: unknown, slideId?: string, unnamed?: string): Promise<void> {
+  const said = slideId ? (await ownSlideAfterFailure(slideId)).said : unnamed;
+  if (said) sayOwnSlide(err, said);
+}
+
 /** The Insert drew on the slide the user had selected because the slide added for the chart never showed up in the deck, or was deleted while the chart was drawn. */
 export function wentToTheSelectedSlideSentence(): string {
   return t(
@@ -573,6 +583,13 @@ export function insertRestOf(x: Partial<UpdateLeft> | undefined): Partial<Update
   for (const k of INSERT_SAYS_ITSELF) delete rest[k];
   return rest as Partial<UpdateLeft>;
 }
+
+/** What became of the settings of a chart an Insert drew: from its target, or from what the renderer noted when it got no id. */
+export const insertLost = (
+  inserted: EditTarget | null,
+  unnamed: "tagged" | "untagged" | "unknown",
+): EditTarget["lost"] =>
+  inserted?.lost ?? (unnamed === "untagged" ? "no-config" : unnamed === "unknown" ? "unknown-shape" : undefined);
 
 /**
  * What an Insert says beyond its own result of the picture it was handed and the shapes it left: shapes drawn where a picture was

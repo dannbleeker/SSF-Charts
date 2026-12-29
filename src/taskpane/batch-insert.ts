@@ -20,11 +20,14 @@ import {
   takeUnnamedInsertLeft,
   takeUnnamedUntaggedInsert,
 } from "../render/powerpoint";
-import { chartPicture } from "./chart-picture";
+import { chartPicture, rescueStands } from "./chart-picture";
 import { shapeRefusal, withSafeStyle } from "./config-check";
 import {
+  accountForAddedSlide,
+  insertLost,
   insertRestOf,
   looseAsCounted,
+  mayHaveAddedSentence,
   ownSlideAfterFailure,
   sayOnStop,
   sayOwnSlide,
@@ -51,7 +54,7 @@ interface BatchOutcome {
   clipped?: number;
   /** Charts that could not be inserted: where they stood in the list, their title, and why. */
   skipped: { n: number; title: string; why: string }[];
-  /** Skipped charts whose slide had already been added when they failed. */
+  /** Skipped charts whose slide had been added, or may have been, when they failed. */
   stranded: number;
   rescued: number;
   degraded: number;
@@ -124,7 +127,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       out.skipped.push({ n: i + 1, title: typeof c?.title === "string" ? c.title : "", why });
       continue;
     }
-    let slideAdded = false;
+    /** The slide asked for: named, or not named while the deck may hold an empty one (`mayHaveAdded`). */
+    let added: Awaited<ReturnType<typeof addSlideForChartOutcome>> | undefined;
     /** The slide added for this chart while nothing is drawn on it; cleared once the chart is in, so a drawn chart's slide is never taken back. */
     let ownSlideId: string | undefined;
     try {
@@ -150,9 +154,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
         continue;
       }
       let pic = await chartPicture(cfg, scene);
-      const added = await addSlideForChartOutcome();
+      added = await addSlideForChartOutcome();
       const slideId = added.slideId ?? undefined;
-      slideAdded = !!slideId;
       ownSlideId = slideId;
       if (!slideId) {
         at = (await placeOnCurrentSlide(requested)).at;
@@ -182,16 +185,17 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       // Apart from the counters above, and not in their else-if chain: a chart can be unlisted AND have left a picture behind.
       const rest = insertRestOf(left);
       if (Object.keys(rest).length) (out.left ??= []).push(rest);
-      if (wentElsewhere || (!slideId && added.mayHaveAdded)) out.unfoundSlide = (out.unfoundSlide ?? 0) + 1;
+      if (wentElsewhere || added.mayHaveAdded) out.unfoundSlide = (out.unfoundSlide ?? 0) + 1;
       else if (!slideId) out.crowded++;
       // A warn WITH a png is the rescue succeeding, not failing. A picture the host refused was drawn as shapes: fallen back, not rescued.
-      if (takePictureRefused() || (pic.warn && !pic.png)) out.degraded++;
-      else if (pic.warn) out.rescued++;
+      const pictureRefused = takePictureRefused();
+      if (pictureRefused || (pic.warn && !pic.png)) out.degraded++;
+      else if (rescueStands(pic, { lost: insertLost(inserted, unnamed) })) out.rescued++;
     } catch (err) {
       if (isStopped(err)) {
         // As the single insert does: the slide added for the chart is taken back when it is proved ours and empty (a fresh count
         // of 0), and the Stop says what became of it. A slide holding any shape, a drawn chart included, is left.
-        if (ownSlideId) sayOwnSlide(err, (await ownSlideAfterFailure(ownSlideId)).said);
+        await accountForAddedSlide(err, ownSlideId, added?.mayHaveAdded ? mayHaveAddedSentence() : undefined);
         for (const sentence of stopLead(out, configs.length)) sayOnStop(err, sentence);
         throw err;
       }
@@ -199,9 +203,10 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       const own = ownSlideId ? await ownSlideAfterFailure(ownSlideId) : undefined;
       if (own?.fate === "elsewhere") sayOwnSlide(err, own.said);
       const why = errorLine(err);
-      trace("pane", "a batch chart was skipped", { chart: i + 1, why: errorText(err), slideAdded });
+      trace("pane", "a batch chart was skipped", { chart: i + 1, why: errorText(err), slideAdded: !!added?.slideId });
       out.skipped.push({ n: i + 1, title: typeof c?.title === "string" ? c.title : "", why });
-      if (slideAdded && own?.fate !== "removed" && own?.fate !== "elsewhere") out.stranded++;
+      if (added?.mayHaveAdded || (added?.slideId && own?.fate !== "removed" && own?.fate !== "elsewhere"))
+        out.stranded++;
     }
   }
   return out;
@@ -233,8 +238,7 @@ function tally(
   },
 ): void {
   const { inserted, unnamed } = c;
-  const lost =
-    inserted?.lost ?? (unnamed === "untagged" ? "no-config" : unnamed === "unknown" ? "unknown-shape" : undefined);
+  const lost = insertLost(inserted, unnamed);
   const loose = looseAsCounted({ ...c.left, ...(lost ? { lost } : {}) });
   if (lost === "no-config") {
     out.uneditable++;
@@ -346,8 +350,8 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
     setbacks.push(
       tn(
         r.stranded,
-        "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.",
-        "{n} slides added for skipped charts may be empty or half-drawn — delete them if so.",
+        "1 skipped chart may have left an empty or half-drawn slide in the deck — delete it if so.",
+        "{n} skipped charts may have left empty or half-drawn slides in the deck — delete them if so.",
         { n: r.stranded },
       ),
     );

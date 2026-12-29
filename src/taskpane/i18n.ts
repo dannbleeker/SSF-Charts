@@ -592,6 +592,10 @@ export const EN = {
   "Could not add the slide{took} — inserting here as a picture.":
     "Could not add the slide{took} — inserting here as a picture.",
   "Could not add a slide — inserting here instead.": "Could not add a slide — inserting here instead.",
+  "PowerPoint added {n} slides for the chart instead of one — delete the ones you do not need.":
+    "PowerPoint added {n} slides for the chart instead of one — delete the ones you do not need.",
+  "An empty slide may have been added for the chart — delete it if it is in the deck.":
+    "An empty slide may have been added for the chart — delete it if it is in the deck.",
   "Could not tell whether a slide was added — inserting here instead, and an empty slide may have been left in the deck.":
     "Could not tell whether a slide was added — inserting here instead, and an empty slide may have been left in the deck.",
   "Could not render the picture you chose.": "Could not render the picture you chose.",
@@ -609,8 +613,10 @@ export const EN = {
     "Couldn't rasterise the chart — inserted native shapes instead.",
   "That chart is {shapes} shapes — too many for PowerPoint on the web to draw onto this slide. It can go on a slide of its own as editable shapes, or stay on this one as a picture.":
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw onto this slide. It can go on a slide of its own as editable shapes, or stay on this one as a picture.",
-  "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it in this pane. Turning it into native shapes needs the desktop app.":
-    "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it in this pane. Turning it into native shapes needs the desktop app.",
+  "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture.":
+    "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture.",
+  "You can still edit it in this pane. Turning it into native shapes needs the desktop app.":
+    "You can still edit it in this pane. Turning it into native shapes needs the desktop app.",
   "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, and it could not be turned into a picture either. Drawing it as shapes; if PowerPoint stops responding, that is why.":
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, and it could not be turned into a picture either. Drawing it as shapes; if PowerPoint stops responding, that is why.",
   // Insert batch.
@@ -660,10 +666,10 @@ export const EN = {
     "1 more was never reached — the deck is not on one scale.",
   "{missed} more were never reached — the deck is not on one scale.":
     "{missed} more were never reached — the deck is not on one scale.",
-  "Same scale reached {n} of {total} charts — the other one is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.":
-    "Same scale reached {n} of {total} charts — the other one is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.",
-  "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.":
-    "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
+  "Same scale reached {n} of {total} charts — 1 is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.":
+    "Same scale reached {n} of {total} charts — 1 is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.",
+  "Same scale reached {n} of {total} charts — {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.":
+    "Same scale reached {n} of {total} charts — {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
   "Skipped 1 chart it could not read — {which}.": "Skipped 1 chart it could not read — {which}.",
   "Skipped {n} charts it could not read — {which}.": "Skipped {n} charts it could not read — {which}.",
   "1 chart keeps its own scale: a Pareto, bump, radar, violin or candlestick chart, a combo whose lines have their own axis, or a table of sparklines, takes no part in Same scale.":
@@ -699,8 +705,8 @@ export const EN = {
     "Exploded to native shapes — the edit you made while it ran is being applied by Auto-update.",
   "This PowerPoint cannot draw {what} — that needs a newer Office (PowerPointApi 1.10) — so the chart stays a picture. Exploding it here would leave them out.":
     "This PowerPoint cannot draw {what} — that needs a newer Office (PowerPointApi 1.10) — so the chart stays a picture. Exploding it here would leave them out.",
-  "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it on the desktop app to explode it, or make the chart simpler.":
-    "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it on the desktop app to explode it, or make the chart simpler.",
+  "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it in the desktop app to explode it, or make the chart simpler.":
+    "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it in the desktop app to explode it, or make the chart simpler.",
   // Templates, style and the preview.
   "Replaced template “{name}”.": "Replaced template “{name}”.",
   "Saved template “{name}”.": "Saved template “{name}”.",
@@ -825,10 +831,10 @@ export const EN = {
     "1 chart went on the current slide because no slide of its own was found in the deck. If an empty slide was added for it, delete it.",
   "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.":
     "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.",
-  "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.":
-    "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.",
-  "{n} slides added for skipped charts may be empty or half-drawn — delete them if so.":
-    "{n} slides added for skipped charts may be empty or half-drawn — delete them if so.",
+  "1 skipped chart may have left an empty or half-drawn slide in the deck — delete it if so.":
+    "1 skipped chart may have left an empty or half-drawn slide in the deck — delete it if so.",
+  "{n} skipped charts may have left empty or half-drawn slides in the deck — delete them if so.":
+    "{n} skipped charts may have left empty or half-drawn slides in the deck — delete them if so.",
   "Inserted {n} of 1 chart.": "Inserted {n} of 1 chart.",
   "1 chart was cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of its data was left out.":
     "1 chart was cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of its data was left out.",
@@ -935,8 +941,8 @@ export const EN = {
     "Could not read the selected chart's settings: PowerPoint did not answer for 1 selected shape. Try again.",
   "Could not read the selected chart's settings: PowerPoint did not answer for {n} selected shapes. Try again.":
     "Could not read the selected chart's settings: PowerPoint did not answer for {n} selected shapes. Try again.",
-  "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Fix the shape's tags and try again.":
-    "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Fix the shape's tags and try again.",
+  "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Delete the chart and insert it again.":
+    "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Delete the chart and insert it again.",
   "{n} charts are selected, and this works on one. Select one chart and try again.":
     "{n} charts are selected, and this works on one. Select one chart and try again.",
   "PowerPoint did not keep {missing} of the chart's shapes": "PowerPoint did not keep {missing} of the chart's shapes",

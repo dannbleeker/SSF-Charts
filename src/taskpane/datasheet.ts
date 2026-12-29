@@ -1,3 +1,4 @@
+import { watchChosenCell } from "./chosen-cell";
 import { isImeKey } from "./ime-key";
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { hasStandIn, readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
@@ -465,11 +466,12 @@ export function mountDatasheet(
 ): { setSheet(next: SheetModel, sameChart?: boolean): void } {
   let model = sheet;
   /**
-   * Last focused cell, so row/column operations act at the cursor. Null when no mounted cell holds it (a new chart was
+   * The cell the person is in (`watchChosenCell`), so row/column operations act there. Null when no mounted cell holds it (a new chart was
    * opened in a window, or the grid was rebuilt smaller): "− Row" / "− Column" then say so rather than delete a row the
    * grid never showed.
    */
   let cursor: { row: number; col: number } | null = { row: 1, col: 1 };
+  const chosen = watchChosenCell(host, (cell) => (cursor = cell));
   /** The rows and columns of `model` the grid mounts: all of them unless the sheet is past the cell budget (a window). */
   let shown = { rows: 0, cols: 0 };
 
@@ -509,9 +511,7 @@ export function mountDatasheet(
           () => onChange(model, { row: ri, col: ci }),
           onNote,
         );
-        input.addEventListener("focus", () => {
-          cursor = { row: ri, col: ci };
-        });
+        input.addEventListener("focus", () => chosen.onFocus({ row: ri, col: ci }));
         input.addEventListener("keydown", (e) => handleNav(host, shown, e, ri, ci, input));
         input.addEventListener("paste", (e) => handlePaste(e, ri, ci));
         td.appendChild(input);

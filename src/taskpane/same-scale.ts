@@ -21,7 +21,7 @@ import {
   type InsertOptions,
   type UpdatedTargets,
 } from "../render/powerpoint";
-import { chartPicture } from "./chart-picture";
+import { chartPicture, rescueStands } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
 import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
 import { adoptKeptSize, drawnSize, dropTarget, followTarget, holdTarget } from "./edit-target";
@@ -592,8 +592,8 @@ function sayMissed(facts: RunFacts, missed: number): void {
     [
       tn(
         missed,
-        "Same scale reached {n} of {total} charts — the other one is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.",
-        "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
+        "Same scale reached {n} of {total} charts — 1 is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.",
+        "Same scale reached {n} of {total} charts — {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
         { n: applied.length, total, missed },
       ),
       ...reachedSentences(facts, "missed"),
@@ -616,7 +616,7 @@ function saySameScaleApplied(
   // auto-picture rescue), and counting it as a fallback would steer the user away from "Explode to native shapes",
   // the control that turns a picture back.
   // A chart whose picture the host refused was drawn as shapes: not rescued (its own sentence is in `leftOver`).
-  const rescued = pictures.filter((p, i) => p.warn && p.png && !applied.perItem[i]?.pictureRefused).length;
+  const rescued = pictures.filter((p, i) => rescueStands(p, applied.perItem[i] ?? {})).length;
   const degraded = pictures.filter((p) => p.warn && !p.png).length;
   /** One note, not three: the base says "Same scale applied" once and the clauses qualify it. See `sameScaleNote`. */
   const said = sameScaleNote({

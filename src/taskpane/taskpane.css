@@ -1286,10 +1286,13 @@ input[type="checkbox"] {
 }
 
 /* ── preview ────────────────────────────────────────── */
+/* White paper in every theme, high contrast included, so its own text is dark in every theme too. */
 .preview {
+  forced-color-adjust: none;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   background: #fff;
+  --muted: #6b7280;
   padding: 8px;
   overflow: auto;
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.04);
@@ -1552,9 +1555,6 @@ input[type="checkbox"] {
     background: #16283a;
   }
   .thumb-pic {
-    background: #fff;
-  }
-  .preview {
     background: #fff;
   }
   .action-bar .primary,

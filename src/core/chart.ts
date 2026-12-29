@@ -72,7 +72,7 @@ import { arrowShortfall, bandNodes, cagrArrowNodes, calloutNodes, categorySpan, 
 import { settleBandLabels } from "./band-labels";
 import { inkOverZones } from "./zone-ink";
 import { settleValueLineLabels } from "./value-line-labels";
-import { settleDifferenceCaption } from "./diff-caption";
+import { differenceHitsText, settleDifferenceCaption } from "./diff-caption";
 import {
   clearCallouts,
   clearComboLines,
@@ -1714,6 +1714,9 @@ function drawBody(
   if (tidy && cfg.axisBreak && !skipDecor) clearNumbersOfCut(nodes, titleInkBottom(cfg, style), cfg.height);
   // The difference caption takes a place the data, the text and its own arrow leave clear.
   if (tidy) settleDifferenceCaption(nodes, cfg.width, cfg.height);
+  // A sparkline too small for the arrow and its caption is drawn without them, like the other chrome that cannot be paid for.
+  if (cfg.decorations?.sparkline && differenceHitsText(nodes))
+    removeNodes(nodes, new Set(nodes.filter((n) => n.name?.startsWith("diff-"))));
   return { result, nodes, skipDecor, tidy, grandStuck, arrowAt: bands.length + result.nodes.length };
 }
 
@@ -1757,8 +1760,10 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, headroom: topRoom, legendAlso: undefined };
 
   let drawn = drawBody(cfg, style, decor, errors, targets);
+  // What a decoration that is not drawn gives back: not on a pinned scale, whose charts are compared by height (Same Scale, panels).
+  const mayGiveRoom = collapsed.scale?.max == null;
   // An arrow or a caption that is not drawn (a blank end, a sideways chart) needs no room either: the drawn chart says so, for every kind.
-  if (decor.difference && !drawn.nodes.some((n) => n.name?.startsWith("diff-"))) {
+  if (mayGiveRoom && decor.difference && !drawn.nodes.some((n) => n.name?.startsWith("diff-"))) {
     decor = { ...decor, difference: undefined };
     drawn = drawBody(cfg, style, decor, errors, targets);
   }
@@ -1778,11 +1783,10 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     drawn = drawBody(cfg, style, decor, errors, targets);
   }
   // The growth arrow goes over what is drawn between its ends, which only the drawn chart can say the height of: where it lacks
-  // room the chart is drawn once more with it (and once more without the arrow's row where there is no arrow). Not on a pinned
-  // scale, whose charts are compared by height (Same Scale, panels).
+  // room the chart is drawn once more with it (and once more without the arrow's row where there is no arrow).
   if (decor.cagr && !drawn.skipDecor) {
     const arrowRoom = arrowShortfall(cfg, style, decor, drawn.result.anchors, drawn.nodes);
-    if (arrowRoom !== 0 && collapsed.scale?.max == null) {
+    if (arrowRoom !== 0 && mayGiveRoom) {
       decor = arrowRoom ? { ...decor, headroom: topRoom + arrowRoom } : { ...decor, cagr: undefined };
       drawn = drawBody(cfg, style, decor, errors, targets);
     }

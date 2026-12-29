@@ -270,7 +270,6 @@ function differenceText(cfg: ChartConfig, a: LayoutAnchors, from: number, to: nu
  * Where the difference arrow stands: ten points right of the mark at `last`, held inside the frame (a sparkline has no margin). A
  * point has its number, or its line's name, written beside it: there the arrow stands past what is level with it, or left of the
  * point where the right has no room before the next one. `written`: the texts of the chart, left to right.
- * Undefined on a sparkline too small for either: it is drawn without the arrow, like the other chrome that cannot be paid for.
  */
 function differenceArrowX(
   cfg: ChartConfig,
@@ -279,7 +278,7 @@ function differenceArrowX(
   [top, foot]: [number, number],
   written: readonly Box[],
   labelW: number,
-): number | undefined {
+): number {
   const x = Math.min(markEnd(a, last) + 10, cfg.width - 5);
   const reach = 4;
   const level = written.filter((b) => b.y < foot + 1 && b.y + b.h > top - 1);
@@ -292,8 +291,7 @@ function differenceArrowX(
   if (right <= end) return right;
   const left = a.categoryX[last] - a.pointWidth / 2 - 10;
   // Its caption then stands left of it too, clear of the name before the line.
-  if (left - 3 - labelW > a.plot.x && !hits(left)) return left;
-  return cfg.decorations?.sparkline ? undefined : x;
+  return left - 3 - labelW > a.plot.x && !hits(left) ? left : x;
 }
 
 /** The ink of every text of a scene, left to right. */
@@ -368,7 +366,6 @@ function differenceArrowNodes(
     const written = writtenBoxes(drawn);
     // The caption flips to the arrow's other side where its right has no room.
     const x = differenceArrowX(cfg, a, last, [Math.min(yFrom, yTo), Math.max(yFrom, yTo)], written, labelW);
-    if (x === undefined) return nodes;
     // A kind with no value axis (100% stacked, mekko: every column shares the plot-ceiling top and `valueToY` is not published)
     // puts both ends of the arrow on one y, so the zero-length geometry is left out and the caption, which reads the columns'
     // own totals, stands alone beside the later column.

@@ -82,12 +82,23 @@ export async function pictureForUndrawableMarks(scene: Scene): Promise<{ png?: s
       };
 }
 
+/** `editNote`: what can still be done with a chart that went in as a picture. True of one whose settings are on it, so it is said only of those (`rescueStands`). */
+export interface ChartPicture {
+  png?: string;
+  warn?: string;
+  editNote?: string;
+}
+
+/** Whether a chart went in as a picture in the shapes' stead AND can be edited or exploded later: the host took the picture and kept the settings. */
+export const rescueStands = (pic: ChartPicture, landed: { lost?: unknown; pictureRefused?: unknown }): boolean =>
+  !!pic.warn && !!pic.png && !landed.lost && !landed.pictureRefused;
+
 /**
  * The picture payload for one insert, plus the reason there isn't one. `warn` is returned, not noted here: every insert path posts
  * `phaseNote` first, which would overwrite an earlier note. The caller notes it AFTER the insert, where it survives and counts as
  * that action's settlement, so `guard` leaves it standing instead of closing with "Done."
  */
-export async function chartPicture(cfg: ChartConfig, scene: Scene): Promise<{ png?: string; warn?: string }> {
+export async function chartPicture(cfg: ChartConfig, scene: Scene): Promise<ChartPicture> {
   // MARKS THIS HOST CANNOT DRAW, asked before density because the chart would be WRONG, not slow. Below PowerPointApi 1.10 a wedge
   // and an arrowhead draw nothing (a pie inserts as labels round empty space). Deliberately not `wantsAutoPicture`: that gates on
   // `web`, and the web reports 1.10 and never gets here, while desktop, Mac and volume-licensed builds never have it. The message
@@ -115,9 +126,10 @@ export async function chartPicture(cfg: ChartConfig, scene: Scene): Promise<{ pn
         png,
         // A picture still loads in this pane (it carries the config tag); only turning it into shapes needs the desktop app.
         warn: t(
-          "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it in this pane. Turning it into native shapes needs the desktop app.",
+          "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture.",
           { shapes },
         ),
+        editNote: t("You can still edit it in this pane. Turning it into native shapes needs the desktop app."),
       };
     // The rescue failed: draw the shapes anyway, but say so, because this is the case the budget exists to intercept.
     return {

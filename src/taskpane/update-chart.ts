@@ -308,7 +308,7 @@ export async function updateChartOnSlide(
     noteOf(nothing);
     return;
   }
-  const { png, warn } = await chartPicture(cfg, scene);
+  const { png, warn, editNote } = await chartPicture(cfg, scene);
   // Adopt the target the update hands back: every shape was replaced, so the one just used is dead, and a second
   // update would resolve a shape id that no longer exists.
   const {
@@ -392,7 +392,10 @@ export async function updateChartOnSlide(
       picture && !png && !next.pictureRefused && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
     ].filter((s): s is string => !!s);
     // A refused picture did not go in, so the rasterizer's "went in as a picture" is not said over the shapes.
-    const said = insertOutcomeSentence(setbacks, warn && !next.pictureRefused ? t(warn) : "");
+    const said = insertOutcomeSentence(
+      setbacks,
+      warn && !next.pictureRefused ? [warn, editNote].filter(Boolean).join(" ") : "",
+    );
     sayOutcome(said);
     return;
   }

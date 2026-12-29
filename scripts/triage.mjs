@@ -878,6 +878,7 @@ function reportPredictions(logs, load = readFileSync) {
  * about the same code.
  */
 export function scenarioHistory(logs) {
+  const buildHash = (log) => String(log.build ?? "").split(" ")[0];
   const hist = new Map();
   for (const log of logs) {
     const st = log?.selftest;
@@ -886,18 +887,20 @@ export function scenarioHistory(logs) {
       const s = st[key];
       if (!s?.name) continue;
       if (!hist.has(s.name)) hist.set(s.name, []);
-      hist.get(s.name).push(s.skipped ? "skip" : s.ok ? "pass" : "FAIL");
+      hist.get(s.name).push({ said: s.skipped ? "skip" : s.ok ? "pass" : "FAIL", build: buildHash(log) });
     }
   }
-  return [...hist.entries()].map(([name, verdicts]) => {
-    const measured = verdicts.filter((v) => v !== "skip");
+  return [...hist.entries()].map(([name, rounds]) => {
+    const verdicts = rounds.map((r) => r.said);
+    const measured = rounds.filter((r) => r.said !== "skip");
+    const failedOn = new Set(measured.filter((r) => r.said === "FAIL").map((r) => r.build));
     return {
       name,
       verdicts,
       skips: verdicts.length - measured.length,
-      // Disagreement about the same code, which is the thing worth flagging.
-      // Computed over MEASURED rounds only, so a skip can never manufacture one.
-      flips: new Set(measured).size > 1,
+      // Disagreement about the same code, which is the thing worth flagging: both verdicts on ONE build. A pass on a later build
+      // may be the fix. Computed over MEASURED rounds only, so a skip can never manufacture one.
+      flips: measured.some((r) => r.said === "pass" && failedOn.has(r.build)),
     };
   });
 }
@@ -1677,7 +1680,7 @@ function reportBatchSpanVsGroup(logs) {
       `    single-batch chart handed addGroup the raw created proxies, which this host refuses\n` +
       `    with 5010, and the failed group took the tag with it (target.tags undefined, 155 of\n` +
       `    155). Every groupable chart asks for the refresh since 2026-08-16. That removed the\n` +
-      `    doomed attempt but did NOT make those charts group — rounds 066 and 067 both show\n` +
+      `    doomed attempt but did not by itself make those charts group: rounds 066 and 067 show\n` +
       `    5 of 5 declining with 'not grouping'. Their re-read comes back non-empty but\n` +
       `    matching none of our ids, and the settle retry only fires on empty or partial.\n` +
       `    A rasterise beforehand looked like the cause and is not: 22% vs 27% once the arms\n` +
@@ -2548,7 +2551,7 @@ function reportScenarioCost(pooled) {
  * `replaced the scratch slide` fires about 78 times a round and nothing has ever
  * counted it. Each one is a slide ADD on a host where that takes 0.2-4.0s, and
  * the retry after it usually succeeds — so the sheet shows a `no-scratch-slide`
- * answer roughly once in ten rounds while the run pays for it eighty times a
+ * answer roughly once in ten rounds while the run pays for it dozens of times a
  * round. A cost that only appears in the raw trace is a cost nobody is deciding
  * about.
  *
@@ -2593,7 +2596,7 @@ function reportScratchChurn(pooled) {
   console.log(`    per round: min ${c.min}, median ${c.median}, max ${c.max} — every one of them a slide ADD`);
   for (const [k, n] of c.why) console.log(`      ${String(n).padStart(5)}  ${k}`);
   console.log("    The retry after a replacement usually succeeds, so the SHEET shows this about once in ten");
-  console.log("    rounds while the run pays for it eighty times a round. `silent` is the same unanswered-proxy");
+  console.log("    rounds while the run pays the median above every round. `silent` is the same unanswered-proxy");
   console.log("    state the update path recovers from WITHOUT adding a slide — see the re-read claim.");
 }
 
@@ -3242,7 +3245,9 @@ function reportUpdateCost(logs) {
     console.log(`    ROUND SELF-AGREEMENT: ${where} ${med}% spread across its own later charts`);
     console.log(`      Comparisons made INSIDE one round carry at least this much noise. Between rounds the`);
     console.log(`      same measurement varies ~47% rested and 164% across the archive, so a within-round`);
-    console.log(`      difference understates real variance by roughly 6-21x. Only large effects survive it.`);
+    console.log(
+      `      difference understates real variance by about ${(47 / Math.max(med, 1)).toFixed(0)}-${(164 / Math.max(med, 1)).toFixed(0)}x. Only large effects survive it.`,
+    );
   }
   // WHERE THE TIME WENT — see `poolSyncBreakdown`. Archived on every timed
   // update since `syncMs` landed, and never once printed until now.
@@ -3346,7 +3351,7 @@ function reportDrawCostCurve(logs) {
     console.log(
       "    A run slows ITSELF down " +
         (last.median / first.median).toFixed(1) +
-        "x by piling onto one slide. `shapesDrawnOn` is exported to avoid exactly this.",
+        "x from the first row to the last by piling onto one slide. `shapesDrawnOn` is exported to avoid exactly this.",
     );
   console.log(
     "    An empty round-trip is " + EMPTY_ROUNDTRIP_MS + "ms, so batching is not a lever here — drawing is the cost.",
@@ -3603,9 +3608,9 @@ function reportFreshVsEstablished(logs) {
         `    settled retry those charts DO group — rounds 064 and 065, both, on the same two\n` +
         `    charts. The all-time percentage above is pooled over 39 rounds that predate the\n` +
         `    retry and cannot be read as the current rate. The recent window was what to quote\n` +
-        `    UNTIL its population emptied — the in-place update took the redraws, and a chart\n` +
-        `    that is not redrawn never lands on a fresh slide, so the window now rates a\n` +
-        `    handful of samples from one unrepresentative path. Quote the per-round sequence.\n` +
+        `    while many charts are redrawn: the in-place update took most redraws, and a chart\n` +
+        `    that is not redrawn never lands on a fresh slide, so the window can rate few\n` +
+        `    samples from one path. Quote the per-round sequence.\n` +
         `    What such a chart still loses is the TAG, refused through the GROUP handle: the\n` +
         `    group hangs off a slide handle Office has rewritten to slides.getItem(id), and a\n` +
         `    freshly added slide's id does not round-trip on this host.\n` +
@@ -3638,7 +3643,7 @@ function reportGroupVsTag(logs) {
   // where to work, and that was missed for eleven rounds while it sat here.
   if (g.grouped && g.ungrouped && g.ungroupedLost / g.ungrouped > 2 * (g.groupedLost / g.grouped || 0.001))
     console.log(
-      `    A chart that groups usually keeps its config; one that cannot usually loses it.\n` +
+      `    A chart that cannot group loses its config more than twice as often as one that can.\n` +
         `    READ THE SPLIT ABOVE BEFORE QUOTING THIS. Until round 064 a freshly-added slide's\n` +
         `    chart COULD NOT GROUP, so it could never appear in the grouped column — this ratio\n` +
         `    was measured on a population that excluded the hard case by construction. Round 064\n` +

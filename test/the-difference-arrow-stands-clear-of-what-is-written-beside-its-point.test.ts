@@ -2,13 +2,13 @@
  * Where the difference arrow stands was read off the point alone, and what the layout writes beside that point was decided elsewhere:
  * the arrow of a sparkline, a small slope or a bump chart went through the last value or the line's name.
  */
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { CHART_KINDS, sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
 import { inkOf } from "./helpers/label-ink";
 
-const YEARS = ["2021", "2022", "2023", "2024", "2025"];
+const YEARS = ["2021", "2022", "2023", "2024", "2025", "2026"];
 const revenue = { name: "Revenue", values: [40, 55, 48, 70, 86] };
 const cost = { name: "Operating cost", values: [30, 35, 38, 44, 50] };
 const ends = (s: typeof revenue) => ({ ...s, values: [s.values[0], s.values[4]] });
@@ -100,3 +100,67 @@ for (const { kind } of CHART_KINDS)
       if (buildChart(asked).nodes.some((n) => n.name?.startsWith("diff-"))) return;
       expect(marks(asked)).toBe(marks(cfg));
     });
+
+describe("on a scale the charts are compared by", () => {
+  /** The height of one column, by its name in the chart. */
+  const height = (cfg: ChartConfig, name: string) => {
+    const bar = buildChart(cfg).nodes.find((n) => n.name === name);
+    if (bar?.kind !== "rect") throw new Error(`no column ${name}`);
+    return bar.h;
+  };
+  const difference = { difference: { from: 0, to: 2 } };
+  it("equal values stay equally high where one chart's arrow is not drawn", () => {
+    const pinned = (values: (number | null)[]): ChartConfig => ({
+      ...chart([{ name: "S", values } as never], difference, { kind: "clustered", width: 300 }),
+      scale: { min: 0, max: 200 },
+    });
+    expect(height(pinned([null, 120, 140]), "seg-0-2")).toBeCloseTo(height(pinned([100, 120, 140]), "seg-0-2"), 6);
+  });
+
+  it("and in every panel of small multiples", () => {
+    const series = [
+      { name: "Core", values: [100, 120, 140] },
+      { name: "New", values: [null, 60, 100] },
+    ];
+    const panels = chart(series as never, difference, { kind: "clustered", width: 600, multiples: {} });
+    expect(height(panels, "p1-seg-0-2")).toBeCloseTo(height(panels, "p0-seg-0-0"), 6);
+  });
+});
+
+it("in a small table of sparklines neither the arrow nor its caption stands on a value or a name", () => {
+  const rows = [
+    { name: "A", values: [10, 14, 12, 18, 16, 22] },
+    { name: "B", values: [20, 17, 18, 15, 16, 12] },
+    { name: "C", values: [5, 9, 7, 8, 6, 7] },
+  ];
+  const struck: string[] = [];
+  let arrows = 0;
+  for (const [width, height] of [
+    [120, 70],
+    [160, 70],
+    [200, 70],
+    [200, 90],
+    [300, 150],
+  ]) {
+    const cfg = chart(
+      rows,
+      { sparkline: true, difference: { from: 0, to: 5 } },
+      { width, height, multiples: { columns: 1 } },
+    );
+    const { nodes } = buildChart(cfg);
+    const texts = nodes.filter((n) => n.kind === "text" && !!n.text);
+    for (const n of texts)
+      if (/diff-label$/.test(n.name ?? "") && n.kind === "text") {
+        arrows++;
+        const c = inkOf(n);
+        for (const o of texts) {
+          if (o === n || o.kind !== "text") continue;
+          const b = inkOf(o);
+          if (c.x0 < b.x1 && b.x0 < c.x1 && c.y0 < b.y1 && b.y0 < c.y1)
+            struck.push(`${width}x${height} ${n.text} on ${o.text}`);
+        }
+      }
+  }
+  expect(arrows).toBeGreaterThan(0);
+  expect(struck).toEqual([]);
+});
