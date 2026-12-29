@@ -808,10 +808,10 @@ if (isMain(import.meta.url, process.argv[1])) {
     if (age !== null)
       console.log(
         age < 200
-          ? `    Pane was FRESH at the start (${age}s old). Fresh-pane rounds average 0.4 post-retry failures.`
-          : `    PANE WAS REUSED — ${age}s old at the start. Reused-pane rounds average 4.6 post-retry
+          ? `    Pane was FRESH at the start (${age}s old). In rounds 110-123 a fresh pane averaged 0.4 post-retry failures.`
+          : `    PANE WAS REUSED — ${age}s old at the start. In rounds 110-123 a reused pane averaged
 ` +
-              `    failures against 0.4, and leave 60+ deck shapes against 16. Read the counters below as a
+              `    4.6 post-retry failures against 0.4, and left 60+ deck shapes against 16. Read the counters below as a
 ` +
               `    degraded sample; reload the pane between rounds to avoid it.`,
       );
@@ -1092,7 +1092,7 @@ if (isMain(import.meta.url, process.argv[1])) {
 ` +
           `    THE CAUSE IS THE PANE, not the position: a second round INHERITS the first round's
 ` +
-          `    pane, and pane age separates post-retry 0.4 from 4.6. ${pos.secondFresh} of ${pos.pairs} pairs had a
+          `    pane, and pane age separated post-retry 0.4 from 4.6 in rounds 110-123. ${pos.secondFresh} of ${pos.pairs} pairs had a
 ` +
           `    fresh second round — and NOT because the driver freshens one. It does not: reloading the
 ` +

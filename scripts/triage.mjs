@@ -2103,17 +2103,15 @@ function reportOccupancyCost(logs) {
   }
   console.log("    The host's own count, taken by the scenario before the run — NOT `onSlide`, which");
   console.log("    counts what this run drew and reads the same slide as 10 and as 42.");
-  console.log("    THE CLEAN COMPARISON is `slide held 3`, where first and alone are equally sampled:");
-  console.log("    the first chart of an 8-chart run costs ~44.1s and THE SAME CHART ALONE in its own");
-  console.log("    run costs ~17.6s, n=26 each, at one chart size, one changed count, and the SAME");
-  console.log("    occupancy. Later charts sit at ~20.2s. What this DOES settle is that occupancy");
-  console.log("    is not the difference — it is identical across the two rows.");
+  console.log("    THE CLEAN COMPARISON is two rows of one size, one changed count and ONE occupancy:");
+  console.log("    `first`, the first chart of a longer run, against `alone`, the same chart in its own.");
+  console.log("    What that DOES settle is that occupancy is not the difference between the two.");
   console.log("    It does NOT establish that position is the cause: `alone` is a different");
   console.log("    SCENARIO, later in the round on a warmer deck, so it differs from `first` in");
   console.log("    more than run length. It narrows the candidates; it does not pick one.");
-  console.log("    OCCUPANCY IS STILL NOT ESTABLISHED as a cause: the 1-shape and 17-shape cells are");
-  console.log("    n=2 and do not move monotonically. Settling that needs a deck built to vary");
-  console.log("    occupancy, which this one is not — every round builds the same slides.");
+  console.log("    OCCUPANCY IS STILL NOT ESTABLISHED as a cause: mind the n of the rows at other");
+  console.log("    occupancies. Settling that needs a deck built to vary occupancy, which this one is");
+  console.log("    not — every round builds the same slides.");
   console.log("    `alone` is `one chart alone on a warm deck`, chart 1/1. It is NOT a first chart:");
   console.log("    pooling it with one would hide the very effect these two rows measure.");
 }
@@ -2199,7 +2197,7 @@ function reportTagRoutes(logs) {
     const n = r.ok + r.failed;
     const rate = r.ok ? `${Math.round((100 * r.ok) / n)}% written` : n ? "0% written" : "";
     console.log(
-      `    ${r.route.padEnd(12)} ${String(r.ok).padStart(5)} written · ${String(r.failed).padStart(4)} failed  ${rate}`,
+      `    ${(r.route === "undefined" ? "not recorded" : r.route).padEnd(12)} ${String(r.ok).padStart(5)} written · ${String(r.failed).padStart(4)} failed  ${rate}`,
     );
   }
   if (t.routes.every((r) => !r.ok))
@@ -2415,9 +2413,8 @@ function reportStalls(pooled) {
     console.log(
       `    ${r.pct.toFixed(2).padStart(5)}%  ${String(r.stalls).padStart(3)}/${String(r.draws).padEnd(5)} ${r.name.slice(0, 44)}`,
     );
-  console.log("    The two that stall INSERT onto an occupied slide; the two that never stall UPDATE a chart");
-  console.log("    already there. Selection is the obvious story and it is one of at least three — this");
-  console.log("    archive has confounded position with load four times. Rates here, not a cause.");
+  console.log("    Rates here, not a cause: what a scenario selects is the obvious story and one of at least");
+  console.log("    three, and this archive has confounded position with load four times.");
 }
 
 /**
@@ -3206,6 +3203,9 @@ export function aloneVerdict(c) {
   return head + " (n=" + aloneN + ")";
 }
 
+/** A number with its sign, "+12" or "-12". */
+const signed = (n) => (n < 0 ? "" : "+") + n;
+
 /** What an in-place update costs, and whether the first one in a run is worse. */
 function reportUpdateCost(logs) {
   const u = poolUpdateCost(logs);
@@ -3270,28 +3270,26 @@ function reportUpdateCost(logs) {
     const a = Math.round(u.firstExcess);
     const b = Math.round(u.restExcess);
     console.log(
-      "    above the fit: first chart +" +
-        a +
+      "    above the fit: first chart " +
+        signed(a) +
         "ms (n=" +
         u.firstExcessN +
-        "), later charts +" +
-        b +
+        "), later charts " +
+        signed(b) +
         "ms (n=" +
         u.restExcessN +
         ")",
     );
     if (u.sameSlideN)
       console.log(
-        "    on the FIRST CHART'S OWN SLIDE, later charts are +" +
-          Math.round(u.sameSlideExcess) +
+        "    on the FIRST CHART'S OWN SLIDE, later charts are " +
+          signed(Math.round(u.sameSlideExcess)) +
           "ms (n=" +
           u.sameSlideN +
           ") — this line has claimed POSITION is the cause and then LOAD is the cause." +
           "\n      Neither is established. There is no reliable occupancy measure in a round:" +
           "\n      `onSlide` counts what THIS RUN drew, so the same slide reads 10 and 42 in" +
-          "\n      different rounds, and 18 of 50 first charts have no reading at all." +
-          "\n      What IS observed: the lone arm cost 15235ms on slide 262 and 35033/39570ms on" +
-          "\n      slide 257. The slides differ and the cost differs 2.3x. WHY they differ is open.",
+          "\n      different rounds, and some first charts have no reading at all.",
       );
     else if (u.sameSlideUnscorable) {
       // The control EXISTS and cannot be scored against a fit. Show it raw,
@@ -3695,7 +3693,7 @@ function reportTagFaults(logs) {
         // round of a build is worse than the first in 15 of the 17 pairs that
         // moved at all. Mood is symmetric; this is not. Calling a directional
         // effect noise is how it stayed invisible through nineteen pairs.
-        `    NOT symmetric: see PAIR POSITION below — the second run is usually the worse one,\n` +
+        `    NOT symmetric: see PAIR POSITION in \`rounds-gate\` — the second run is usually the worse one,\n` +
         `    so a floor measured this way includes an effect as well as noise.`,
     );
   else

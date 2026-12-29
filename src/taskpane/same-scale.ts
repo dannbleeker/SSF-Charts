@@ -243,10 +243,9 @@ export function rescaleCharts(
     const rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"]; scene: Scene }[] = [];
     const failed: Parsed[] = [];
     for (const c of live) {
-      // Written by us (not a minimum some chart set): remembered, so the next run can tell.
+      // A bound that is not the chart's own set one was written by us: remembered, so the next run can tell and it follows the data.
       const foot = isLog(c) ? logMin : keepMin ? min : undefined;
-      const wrote = foot !== undefined && !live.some((l) => (isLog(c) ? setFoot(l) : setMin(l)) === foot);
-      // The maximum is marked on every chart whose own was not the one that was kept: written by us, so it follows the data.
+      const wrote = foot !== undefined && (isLog(c) ? setFoot(c) : setMin(c)) !== foot;
       const wroteMax = setMax(c) !== max;
       c.cfg.scale = {
         min: foot,

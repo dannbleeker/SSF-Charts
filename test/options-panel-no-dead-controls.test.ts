@@ -356,3 +356,22 @@ describe("a control the pane hides would have done nothing", () => {
     expect(alive, "controls hidden although they change the chart").toEqual([]);
   }, 60_000);
 });
+
+it("the Value axis box prints numbers on every kind that has it, and not only an empty gutter", async () => {
+  await bootPane();
+  const { CONTROL_KINDS } = await import("../src/taskpane/options-panel");
+  for (const kind of CONTROL_KINDS.datamarkAxis) {
+    const marked = buildChart(withDecor(sampleConfig(kind as any), { valueAxis: "datamarks" })).nodes;
+    expect(
+      marked.some((n) => n.name === "datamark"),
+      `dashes on a ${kind}`,
+    ).toBe(true);
+  }
+  for (const kind of CONTROL_KINDS.valueAxis) {
+    const nodes = buildChart(withDecor(sampleConfig(kind as any), { valueAxis: true })).nodes;
+    expect(
+      nodes.some((n) => n.kind === "text" && /^(?:value-axis$|tick-)/.test(n.name ?? "")),
+      kind,
+    ).toBe(true);
+  }
+});

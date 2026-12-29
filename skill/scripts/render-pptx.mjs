@@ -695,7 +695,7 @@ function agendaScene(cfg) {
   });
 }
 
-/** A chart or agenda larger than the slide, at the size that fits it in the same proportions: centred, it would hang over both edges. */
+/** A chart or agenda larger than the slide, at the size that fits it, each side it states by the same share: centred, it would hang over both edges. */
 function fitToSlide(cfg, index) {
   const size = (v) => Math.max(0, finiteNumber(v) ?? 0);
   const [w, h] = [size(cfg?.width), size(cfg?.height)];

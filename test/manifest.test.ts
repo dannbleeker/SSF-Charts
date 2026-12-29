@@ -5,6 +5,8 @@ import { fileURLToPath } from "url";
 // weekly published-install sweep and this test cannot drift apart.
 import { checkManifest, urlsIn } from "../scripts/manifest-rules.mjs";
 // @ts-expect-error — as above.
+import { MANIFEST_PATH } from "../scripts/round.mjs";
+// @ts-expect-error — as above.
 import { judgePublished, reportBody } from "../scripts/check-published-install.mjs";
 
 /**
@@ -360,13 +362,10 @@ describe("hiding the test harness from a published add-in", () => {
     // "Does at least one manifest carry it" was the first thing written here and
     // it is the weaker question: it passes while `round.mjs` points at
     // `manifest-prod.xml`, which is precisely the arrangement that kills the
-    // loop. So the driver's own choice is read out of its source instead.
+    // loop. So the driver's own choice is asked instead.
     // `manifest-harness.xml` is deliberately not in `MANIFESTS` — it is
     // GENERATED, and `test/build-manifest-harness.test.ts` owns its properties.
-    const driverSrc = read("scripts/round.mjs");
-    const sideloads = /MANIFEST_PATH = [^\n]*?\?\?\s*"([^"]+)"/.exec(driverSrc)?.[1];
-    expect(sideloads, "`round.mjs` no longer names the manifest it sideloads in a readable way").toBeDefined();
-    const driverManifest = (sideloads ?? "").split("/").pop() ?? "";
+    const driverManifest = MANIFEST_PATH.split("/").pop() ?? "";
     expect(
       driverManifest,
       "TESTING_UI_NEEDS_OPT_IN is true and `round.mjs` sideloads a manifest that is not the harness one — " +

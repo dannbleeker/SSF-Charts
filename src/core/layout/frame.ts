@@ -698,6 +698,22 @@ function categoryStripHeight(cfg: ChartConfig, decor: Decorations, style: ChartS
   return categoryAxisHeight(decor, style, decor.categoryAxis ? categoryLines(cfg) : 1);
 }
 
+/** How far a datamark's dash reaches out of the plot. */
+export const DATAMARK_LENGTH = 4;
+
+/**
+ * What a value axis marks, upright and sideways. "datamarks": Tufte-style tick dashes + labels, no axis line, no gridlines; tickMode
+ * "data" places them at the two ends of the scale instead of nice round values (the range frame).
+ */
+export function valueAxisTicks(
+  decor: Decorations,
+  scale?: Pick<ValueScale, "min" | "max" | "ticks">,
+): { marks: boolean; ticks: number[] } {
+  const marks = decor.valueAxis === "datamarks";
+  if (!scale) return { marks, ticks: [] };
+  return { marks, ticks: marks && decor.tickMode === "data" ? [...new Set([scale.min, scale.max])] : scale.ticks };
+}
+
 /**
  * Height of the value-axis strip under a SIDEWAYS plot, or the gap that replaces it.
  *
@@ -707,7 +723,9 @@ function categoryStripHeight(cfg: ChartConfig, decor: Decorations, style: ChartS
  */
 export function horizontalValueAxisHeight(cfg: ChartConfig, style: ChartStyle, decor: Decorations): number {
   const lines = lineCount(`0${cfg.numberFormat?.suffix ?? ""}`);
-  return decor.valueAxis ? style.fontSize * 1.6 + extraLinesHeight(lines, style.fontSize * 0.9) : 4;
+  if (!decor.valueAxis) return 4;
+  const dash = valueAxisTicks(decor).marks ? DATAMARK_LENGTH : 0;
+  return dash + style.fontSize * 1.6 + extraLinesHeight(lines, style.fontSize * 0.9);
 }
 
 /**
@@ -773,7 +791,8 @@ const unitRise = (cfg: ChartConfig, style: ChartStyle) =>
  * not on it. Nothing where that would leave less than half the chart for the plot.
  */
 function unitRoom(cfg: ChartConfig, style: ChartStyle, decor: Decorations, above: number, plotH: number): number {
-  if (!cfg.valueAxisTitle || !decor.valueAxis) return 0;
+  // A mekko has no value axis, and the totals its title has to clear are always there.
+  if (!cfg.valueAxisTitle || !(decor.valueAxis || cfg.kind === "mekko")) return 0;
   const want = Math.max(0, style.fontSize * unitLead(cfg) + unitRise(cfg, style) - above);
   return plotH - want >= cfg.height / 2 ? want : 0;
 }
@@ -1031,9 +1050,6 @@ const VALUE_AXIS_W = 34;
  * shrinks the whole axis together when that is too tight (1 when the ticks clear each other). A label can hold a
  * line break through the number format's prefix or suffix, and then wants the pitch of its lines (`fs * 1.4` for
  * one).
- *
- * "datamarks": Tufte-style tick dashes + labels, no axis line, no gridlines; tickMode "data" places them at the
- * two ends of the scale instead of nice round values (the range frame).
  */
 function valueTickStrip(
   cfg: ChartConfig,
@@ -1043,8 +1059,7 @@ function valueTickStrip(
   scale: ValueScale,
 ): { marks: boolean; ticks: number[]; texts: string[]; tickScale: number } {
   const fs = style.fontSize;
-  const marks = decor.valueAxis === "datamarks";
-  const ticks = marks && decor.tickMode === "data" ? [...new Set([scale.min, scale.max])] : scale.ticks;
+  const { marks, ticks } = valueAxisTicks(decor, scale);
   // Tick labels are read against each other, so their precision comes from the tick step, not the tick
   // magnitude (see axisTickLabel).
   const axisLabel = axisTickLabel(ticks, scale.percent, cfg.numberFormat);
@@ -1468,7 +1483,7 @@ export function chromeNodes(
       if (marks) {
         nodes.push({
           kind: "line",
-          x1: frame.x - 4,
+          x1: frame.x - DATAMARK_LENGTH,
           y1: y,
           x2: frame.x,
           y2: y,

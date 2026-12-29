@@ -124,7 +124,7 @@ type Groups = Record<"labels" | "axes" | "analysis" | "layout" | "colours", OptG
 const EVERY_KIND: readonly string[] = CHART_KINDS.map((k) => k.kind);
 const allExcept = (...skip: string[]): readonly string[] => EVERY_KIND.filter((k) => !skip.includes(k));
 
-/** The kinds with a value axis the Axes toggles act on. */
+/** The kinds with a value scale. */
 const VALUE_AXIS_KINDS: readonly string[] = [
   "stacked",
   "clustered",
@@ -141,6 +141,9 @@ const VALUE_AXIS_KINDS: readonly string[] = [
 ];
 /** The kinds with real category anchors on an upright value scale: arrows and the axis title work there. */
 const UPRIGHT_KINDS: readonly string[] = VALUE_AXIS_KINDS.filter((k) => k !== "butterfly");
+
+/** The kinds that draw that scale; a Marimekko prints none. */
+const AXIS_TOGGLE_KINDS: readonly string[] = VALUE_AXIS_KINDS.filter((k) => k !== "mekko");
 
 /** The controls the panel offers only where the engine reads them. See `CONTROL_KINDS`. */
 export type PaneControl =
@@ -201,9 +204,9 @@ export const CONTROL_KINDS: Record<PaneControl, readonly string[]> = {
   totals: ["stacked", "clustered", "waterfall", "combo"],
   grandTotal: ["stacked", "clustered", "combo"],
   categoryAxis: allExcept("scatter", "bubble", "gantt", "pie", "doughnut", "tilemap", "waffle", "treemap", "sunburst"),
-  valueAxis: VALUE_AXIS_KINDS,
-  datamarkAxis: VALUE_AXIS_KINDS,
-  gridlines: VALUE_AXIS_KINDS.filter((k) => k !== "mekko"),
+  valueAxis: AXIS_TOGGLE_KINDS,
+  datamarkAxis: AXIS_TOGGLE_KINDS,
+  gridlines: AXIS_TOGGLE_KINDS,
   connectors: ["stacked", "stacked100", "combo"],
   hundredPercentNote: ["stacked100", "pie", "doughnut"],
   horizontal: ["stacked", "clustered", "stacked100", "waterfall", "mekko", "line", "area", "combo", "boxplot"],

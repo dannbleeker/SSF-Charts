@@ -278,3 +278,33 @@ it("a number by two level lines at one height does not step onto the zero line",
   const zero = nodes.find((n): n is LineNode => n.kind === "line" && n.name === "baseline")!;
   expect(zero.y1 > ink.y0 && zero.y1 < ink.y1).toBe(false);
 });
+
+describe("a number of a bar under the cut of an axis break", () => {
+  const cut = (
+    kind: ChartConfig["kind"],
+    values: number[],
+    width: number,
+    from: number,
+    to: number,
+    difference?: object,
+  ) =>
+    buildChart({
+      kind,
+      width,
+      height: 300,
+      data: { categories: values.map((_, i) => `C${i}`), series: [{ name: "S", values }] },
+      decorations: { totals: true, segmentLabels: true, valueLines: [{ mode: "mean" }], difference },
+      axisBreak: { from, to },
+    } as ChartConfig).nodes;
+  const under = (nodes: ReturnType<typeof cut>, name: string) => {
+    const band = nodes.find((n) => n.name === "axis-break") as RectNode;
+    const ink = inkOf(nodes.find((n) => n.name === name) as TextNode);
+    return ink.y0 > band.y;
+  };
+  it("stays under it, though a dotted level runs close over it", () => {
+    expect(under(cut("stacked", [24, 1023, 51, 8], 480, 60, 450, { from: 2, to: 3 }), "total-3")).toBe(true);
+  });
+  it("stays with the bar of a waterfall", () => {
+    expect(under(cut("waterfall", [24, 1023, -990, 8, 30], 480, 45, 400), "label-0")).toBe(true);
+  });
+});

@@ -94,7 +94,7 @@ export function applyConfig(
 
 /** Say what of a config's data the chart or the sheet leaves out; false when nothing is. */
 export function noteClipped(cfg: ChartConfig): boolean {
-  const clipped = chartClipNotes(cfg.data);
+  const clipped = chartClipNotes(cfg.data, state.sheet.cells);
   if (clipped.length === 1) note(clipped[0][0], "none", clipped[0][1]);
   if (clipped.length > 1) note(clipped.map(([key, params]) => t(key, params)).join(" "));
   return clipped.length > 0;

@@ -10,6 +10,7 @@ import { MAX_DATA_CELL_CHARS, GANTT_DATE_ROW } from "../core/format";
 import { maxOf } from "../core/agg";
 import { isTotalToken } from "../core/layout/waterfall";
 import { clipChartData } from "./sheet-budget";
+import { HUNDRED_ROW, XEXTENT_ROW, isBlankRow, isSeriesRow, isSpecialRow, seriesIndexOfRow } from "./sheet-rows";
 import { rawCellValue } from "./cell-number";
 import { formulaReader, isFormulaText } from "./sheet-formula";
 import { shiftFormulas, transposeFormula } from "./sheet-formula-shift";
@@ -75,13 +76,6 @@ const seriesNameOfCell = (cell: string | undefined): string => {
   const name = (cell ?? "").trim();
   return name === EMPTY_NAME ? "" : name;
 };
-
-/** think-cell's special datasheet rows, matched by row name. */
-// The "=" is REQUIRED: a series called "100%" is a series, not the denominator row. dataToSheet always writes "100%=".
-const HUNDRED_ROW = /^100\s*%\s*=$/i;
-// "extent" is REQUIRED: scatter/bubble use a series literally named "X", which must not become the Mekko-only xExtent
-// field. dataToSheet only ever writes "X extent".
-const XEXTENT_ROW = /^x\s*extent$/i;
 
 /**
  * An epoch-day value as "YYYY-MM-DD", or null when it is not a calendar day.
@@ -241,7 +235,7 @@ export function countTextCells(
   grid.forEach((line, dr) => {
     const r = row + dr;
     const name = (cells[r]?.[0] ?? "").trim();
-    if (r < 1 || HUNDRED_ROW.test(name) || XEXTENT_ROW.test(name)) return;
+    if (r < 1 || isSpecialRow(name)) return;
     for (let dc = 0; dc < line.length; dc++) {
       const c = col + dc;
       const raw = c < 1 ? "" : (cells[r]?.[c] ?? "").trim();
@@ -311,9 +305,7 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, re
   // Blank rows split stacks (think-cell's clustered-stacked convention).
   let stack = 0;
   rows.forEach((r) => {
-    // `?? ""`: a SheetModel crosses a module boundary, so a missing cell is read as empty.
-    const blank = r.every((c) => (c ?? "").trim() === "");
-    if (blank) {
+    if (isBlankRow(r)) {
       if (series.length) stack++;
       return;
     }
@@ -338,15 +330,7 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, re
  * are skipped exactly as `sheetToData` skips them; fix-p3-datasheet.test.ts checks it.
  */
 export function seriesNamesOf(sheet: SheetModel): string[] {
-  const [, ...rows] = sheet.cells;
-  const names: string[] = [];
-  rows.forEach((r) => {
-    if (r.every((c) => (c ?? "").trim() === "")) return;
-    const name = (r[0] ?? "").trim();
-    if (HUNDRED_ROW.test(name) || XEXTENT_ROW.test(name)) return;
-    names.push(seriesNameOfCell(name));
-  });
-  return names;
+  return sheet.cells.filter((_, r) => isSeriesRow(sheet.cells, r)).map((r) => seriesNameOfCell(r[0]));
 }
 
 /** Swap rows and columns (think-cell's Transpose): series become categories. */
@@ -397,28 +381,6 @@ export function pointColumns(cells: string[][]): boolean[] | undefined {
   const xs = row(/^x$/i);
   const ys = row(/^y$/i);
   return data.categories.map((_, c) => xs[c] != null && ys[c] != null);
-}
-
-/** How many SERIES rows precede sheet row `row`, i.e. the series index a row edit there lands on (blank separators and the "100%=" / "X extent" rows are not series). */
-export function seriesIndexOfRow(cells: string[][], row: number): number {
-  let n = 0;
-  for (let r = 1; r < Math.min(row, cells.length); r++) {
-    const cs = cells[r] ?? [];
-    if (cs.every((c) => (c ?? "").trim() === "")) continue;
-    const name = (cs[0] ?? "").trim();
-    if (HUNDRED_ROW.test(name) || XEXTENT_ROW.test(name)) continue;
-    n++;
-  }
-  return n;
-}
-
-/** Whether sheet row `row` is itself a series row (see seriesIndexOfRow). */
-function isSeriesRow(cells: string[][], row: number): boolean {
-  const cs = cells[row];
-  if (!cs || row < 1) return false;
-  if (cs.every((c) => (c ?? "").trim() === "")) return false;
-  const name = (cs[0] ?? "").trim();
-  return !HUNDRED_ROW.test(name) && !XEXTENT_ROW.test(name);
 }
 
 /** Which sheet rows are series rows right now, by sheet row. */

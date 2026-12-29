@@ -48,3 +48,11 @@ describe("Same scale tells its own minimum from one the user set", () => {
     expect((currentConfig().scale as { autoMin?: number }).autoMin).toBeUndefined();
   });
 });
+
+it("a minimum another chart set is not taken for the user's own on the charts it was given to", () => {
+  const [a, b] = scalesAfter([chart([60, 70], { min: -20 }), chart([80, 90])]);
+  expect([a, b].map((s) => s?.min)).toEqual([-20, -20]);
+  const cleared = { ...stored(a), min: undefined };
+  const next = scalesAfter([chart([60, 70], cleared), chart([80, 90], stored(b))]);
+  expect(next.map((s) => s?.min)).toEqual([undefined, undefined]);
+});

@@ -8,6 +8,7 @@ import { clipToWidth } from "../elements";
 import { axisTickLabel } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import {
+  DATAMARK_LENGTH,
   MIN_LABEL_FS,
   bandFontSize,
   categoryRooms,
@@ -19,6 +20,7 @@ import {
   printsOnTitle,
   sidewaysLegendX,
   titleHeight,
+  valueAxisTicks,
   type Frame,
   type ValueScale,
 } from "./frame";
@@ -27,6 +29,84 @@ import { legendEntriesFor, legendRow } from "./column-legend";
 /** The height of the ink of a strip of axis labels: that of its tallest. */
 const stripHeight = (labels: string[], fs: number): number =>
   fs * 1.21 + extraLinesHeight(Math.max(1, maxOf(labels.map(lineCount))), fs);
+
+/** The value axis under a sideways plot: its numbers, with the dashes of a datamark axis over them. */
+function sidewaysValueAxis(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  frame: Frame,
+  scale: ValueScale,
+  qOf: (v: number) => number,
+): SceneNode[] {
+  const nodes: SceneNode[] = [];
+  const fs = style.fontSize;
+  const { marks, ticks } = valueAxisTicks(decor, scale);
+  if (marks)
+    for (const t of ticks) {
+      const x = frame.x + qOf(t);
+      nodes.push({
+        kind: "line",
+        x1: x,
+        y1: frame.y + frame.h,
+        x2: x,
+        y2: frame.y + frame.h + DATAMARK_LENGTH,
+        stroke: style.axis,
+        strokeWidth: 1,
+        name: "datamark",
+      });
+    }
+  // Same labeller as the vertical chrome: a bar chart's value axis is the same tick strip rotated (see
+  // axisTickLabel). Rotating it rotates its crowding too: the labels run into each other when the font outgrows the
+  // tick spacing measured as width. So the size is bound by the gap, shrunk together so the axis reads at one size,
+  // then clipped; at any font whose labels already fit between two ticks this is `fs * 0.9` and nothing moves.
+  const axisLabel = axisTickLabel(ticks, scale.percent, cfg.numberFormat);
+  const tickGap = ticks.length > 1 ? minOf(ticks.slice(1).map((t, i) => Math.abs(qOf(t) - qOf(ticks[i])))) : frame.w;
+  const room = Math.max(1, tickGap - 2);
+  /**
+   * Where each label is DRAWN at a size: centred on its tick, the first and the last kept on the canvas. The last
+   * tick sits close to the plot's right edge, and the first at the foot of a gutter that can be 2pt wide, so a
+   * centred label of four characters or more would hang off the chart and be cut by the frame clip. Moved by the
+   * overflow (`onCanvas`), and fitted where it is moved TO: the nudge closes the gap the fit below had opened.
+   */
+  const inks = (f: number) => ticks.map((t) => textWidth(axisLabel(t), f));
+  const centresAt = (f: number) => {
+    const w = inks(f);
+    return ticks.map((t, i) => onCanvas(frame.x + qOf(t), w[i] / 2, cfg.width));
+  };
+  const stripClears = (f: number) => labelsClear(centresAt(f), inks(f), 2);
+  const tickFs = (() => {
+    let f = fs * 0.9;
+    while (f > MIN_LABEL_FS && (ticks.some((t) => textWidth(axisLabel(t), f) > room) || !stripClears(f))) f -= 0.5;
+    return f;
+  })();
+  const centres = centresAt(tickFs);
+  // The loop floors rather than shrinking to nothing, so a gap this tight leaves labels that still overlap, and a
+  // label too small to read is not worth the collision. Dropped whole, gridlines kept, as on the other axes.
+  const tickFits = ticks.every((t) => textWidth(axisLabel(t), tickFs) <= room) && stripClears(tickFs);
+  // …and only where the strip is not inside the TITLE: sideways it hangs off the foot of the plot, and `fitPlot`
+  // grows a squeezed plot up from that foot.
+  // Nor past the foot of a chart too low for it, where the next panel's name stands.
+  const foot = frame.y + frame.h + (marks ? DATAMARK_LENGTH : 0) + 2;
+  const stripClear = !printsOnTitle(cfg, style, foot) && foot + stripHeight(ticks.map(axisLabel), tickFs) <= cfg.height;
+  for (const [ti, t] of tickFits && stripClear ? ticks.entries() : []) {
+    nodes.push({
+      kind: "text",
+      x: centres[ti] - 24,
+      y: foot,
+      w: 48,
+      // Top-anchored in the strip `horizontalValueAxisHeight` reserved, so a label with a line break grows DOWN.
+      h: fs * 1.4 + extraLinesHeight(lineCount(axisLabel(t)), tickFs),
+      text: clipToWidth(axisLabel(t), tickFs, room),
+      fontSize: tickFs,
+      color: style.mutedText,
+      align: "center",
+      valign: "top",
+      name: "value-axis",
+    });
+  }
+  return nodes;
+}
 
 /** Chrome for horizontal (bar) orientation: title, legend, left category labels, bottom axis. */
 export function horizontalChrome(
@@ -62,62 +142,7 @@ export function horizontalChrome(
       });
     }
   }
-  if (decor.valueAxis) {
-    // Same labeller as the vertical chrome: a bar chart's value axis is the same tick strip rotated (see
-    // axisTickLabel). Rotating it rotates its crowding too: the labels run into each other when the font outgrows the
-    // tick spacing measured as width. So the size is bound by the gap, shrunk together so the axis reads at one size,
-    // then clipped; at any font whose labels already fit between two ticks this is `fs * 0.9` and nothing moves.
-    const axisLabel = axisTickLabel(scale.ticks, scale.percent, cfg.numberFormat);
-    const tickGap =
-      scale.ticks.length > 1
-        ? minOf(scale.ticks.slice(1).map((t, i) => Math.abs(qOf(t) - qOf(scale.ticks[i]))))
-        : frame.w;
-    const room = Math.max(1, tickGap - 2);
-    /**
-     * Where each label is DRAWN at a size: centred on its tick, the first and the last kept on the canvas. The last
-     * tick sits close to the plot's right edge, and the first at the foot of a gutter that can be 2pt wide, so a
-     * centred label of four characters or more would hang off the chart and be cut by the frame clip. Moved by the
-     * overflow (`onCanvas`), and fitted where it is moved TO: the nudge closes the gap the fit below had opened.
-     */
-    const inks = (f: number) => scale.ticks.map((t) => textWidth(axisLabel(t), f));
-    const centresAt = (f: number) => {
-      const w = inks(f);
-      return scale.ticks.map((t, i) => onCanvas(frame.x + qOf(t), w[i] / 2, cfg.width));
-    };
-    const stripClears = (f: number) => labelsClear(centresAt(f), inks(f), 2);
-    const tickFs = (() => {
-      let f = fs * 0.9;
-      while (f > MIN_LABEL_FS && (scale.ticks.some((t) => textWidth(axisLabel(t), f) > room) || !stripClears(f)))
-        f -= 0.5;
-      return f;
-    })();
-    const centres = centresAt(tickFs);
-    // The loop floors rather than shrinking to nothing, so a gap this tight leaves labels that still overlap, and a
-    // label too small to read is not worth the collision. Dropped whole, gridlines kept, as on the other axes.
-    const tickFits = scale.ticks.every((t) => textWidth(axisLabel(t), tickFs) <= room) && stripClears(tickFs);
-    // …and only where the strip is not inside the TITLE: sideways it hangs off the foot of the plot, and `fitPlot`
-    // grows a squeezed plot up from that foot.
-    // Nor past the foot of a chart too low for it, where the next panel's name stands.
-    const foot = frame.y + frame.h + 2;
-    const stripClear =
-      !printsOnTitle(cfg, style, foot) && foot + stripHeight(scale.ticks.map(axisLabel), tickFs) <= cfg.height;
-    for (const [ti, t] of tickFits && stripClear ? scale.ticks.entries() : []) {
-      nodes.push({
-        kind: "text",
-        x: centres[ti] - 24,
-        y: frame.y + frame.h + 2,
-        w: 48,
-        // Top-anchored in the strip `horizontalValueAxisHeight` reserved, so a label with a line break grows DOWN.
-        h: fs * 1.4 + extraLinesHeight(lineCount(axisLabel(t)), tickFs),
-        text: clipToWidth(axisLabel(t), tickFs, room),
-        fontSize: tickFs,
-        color: style.mutedText,
-        align: "center",
-        valign: "top",
-        name: "value-axis",
-      });
-    }
-  }
+  if (decor.valueAxis) pushAll(nodes, sidewaysValueAxis(cfg, style, decor, frame, scale, qOf));
   if (decor.categoryAxis) {
     /**
      * One size for the whole axis, bounded by BOTH the row it names and the gutter it sits in. Height first, then

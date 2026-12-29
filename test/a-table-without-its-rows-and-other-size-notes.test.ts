@@ -9,7 +9,10 @@ import type { ChartConfig, ChartData } from "../src/core/types";
 import { cellText } from "../src/excel/cell-text";
 import { shapeRefusal } from "../src/taskpane/config-check";
 import { noMarksSentence, nothingDrawnSentence } from "../src/taskpane/no-marks";
+import { dataToSheet } from "../src/taskpane/sheet-model";
 import { chartClipNotes } from "../src/taskpane/sheet-budget";
+
+const clipNotes = (data: ChartData) => chartClipNotes(data, dataToSheet(data).cells);
 
 const chart = (kind: string, names: string[], more: object = {}): ChartConfig =>
   ({
@@ -81,17 +84,17 @@ describe("the notes on a config's size", () => {
       })),
     }) as ChartData;
   it("a window and a long series are both said", () => {
-    const keys = chartClipNotes(data(30, 3000, [1])).map(([key]) => key);
+    const keys = clipNotes(data(30, 3000, [1])).map(([key]) => key);
     expect(keys).toHaveLength(2);
     expect(keys[0]).toContain("The sheet shows the first");
     expect(keys[1]).toContain("past the last category");
   });
   it("a series with no name is called by its number", () => {
     const nameless = { categories: ["a"], series: [{ name: "", values: [1, 2] }] };
-    expect(chartClipNotes(nameless)[0][1]).toMatchObject({ name: '"Series 1"' });
+    expect(clipNotes(nameless)[0][1]).toMatchObject({ name: '"Series 1"' });
   });
   it("every long series counts", () => {
-    const [[key, params]] = chartClipNotes(data(3, 3, [0, 2]));
+    const [[key, params]] = clipNotes(data(3, 3, [0, 2]));
     expect(key).toContain("{more} more series");
     expect(params).toMatchObject({ name: '"S0"', more: 1 });
   });

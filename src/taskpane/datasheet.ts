@@ -357,7 +357,7 @@ function sayWindow(
   onNote: (message: string, params?: Record<string, string | number>) => void,
 ): void {
   const win = sheetWindow(cells);
-  if (win) onNote(...windowNote(win));
+  if (win) onNote(...windowNote(win, cells));
 }
 
 /** Where focus is inside the grid, as something that survives the grid being rebuilt: the cell it is on, or which of the buttons under the table. */

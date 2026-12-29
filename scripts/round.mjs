@@ -52,6 +52,7 @@ import {
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { isMain } from "./is-main.mjs";
+import { HARNESS_MANIFEST } from "./this-clone.mjs";
 import { oneLine, parseArgs, readArgs } from "./cli-args.mjs";
 import { collectCrashEvidence } from "./crash-forensics.mjs";
 
@@ -593,17 +594,7 @@ export function cliEntry(execPath = process.execPath, exists = existsSync) {
   return exists(guess) ? guess : null;
 }
 
-/**
- * `playwright-cli`, and a way to know it was never reached.
- *
- * A tool that cannot be invoked and a pane that is closed produce the same empty
- * string, and folding the first into the second sends the reader to fix a
- * browser that is fine. On this driver's first live run it reported "could not
- * read the pane's build stamp — is the add-in open?" while the pane sat open on
- * screen showing the stamp. So `unreachable` is tracked across the session and
- * reported as its own precondition, ahead of everything it would otherwise
- * poison.
- */
+/** The folder the browser sessions belong to, made when a fresh clone has none. */
 export function ensureSessionDir(dir) {
   try {
     mkdirSync(dir, { recursive: true });
@@ -669,7 +660,7 @@ export function isOverflow(err) {
  * safe: the harness manifest is byte-identical to prod once the parameter is
  * stripped back out, and the prod manifests never carry it.
  */
-export const MANIFEST_PATH = process.env.PW_MANIFEST ?? "C:/devtools/SSF-Charts/manifest-harness.xml";
+export const MANIFEST_PATH = HARNESS_MANIFEST;
 
 /**
  * Has this process already tried to put the add-in back? One attempt, ever.
@@ -932,9 +923,7 @@ export async function sideloadAddIn(sh, sleep, manifest = MANIFEST_PATH) {
  * better-worded refusals for a browser that is not answering.
  */
 export function frontedDeck(sh) {
-  const line = sh("tab-list")
-    .split("\n")
-    .find((l) => l.includes("(current)"));
+  const line = currentTab(sh("tab-list"));
   if (!line) return null;
   const m = /\[([^\]]+\.pptx)\]/i.exec(line);
   return m ? m[1] : null;
@@ -1091,6 +1080,17 @@ export function roundConfigArg(exists = existsSync) {
   return exists(p) ? [`--config=${p}`] : [];
 }
 
+/**
+ * `playwright-cli`, and a way to know it was never reached.
+ *
+ * A tool that cannot be invoked and a pane that is closed produce the same empty
+ * string, and folding the first into the second sends the reader to fix a
+ * browser that is fine. On this driver's first live run it reported "could not
+ * read the pane's build stamp — is the add-in open?" while the pane sat open on
+ * screen showing the stamp. So `unreachable` is tracked across the session and
+ * reported as its own precondition, ahead of everything it would otherwise
+ * poison.
+ */
 export function cli(run, dir, entry = cliEntry(), ensure = ensureSessionDir) {
   const state = { unreachable: false };
   // MAKE THE SESSION DIRECTORY BEFORE ANYTHING IS SPAWNED INTO IT.
@@ -2759,6 +2759,15 @@ export function tabUrl(line) {
   return all.length ? all[all.length - 1][1] : null;
 }
 
+/** Whether a `tab-list` line is the tab in front: its mark stands before the title, which may say "(current)" itself. */
+const isCurrentTab = (line) => /^\s*-\s*\d+:\s*\(current\)/.test(line);
+
+/** The line of the tab in front, or undefined. */
+export const currentTab = (list) =>
+  String(list ?? "")
+    .split("\n")
+    .find(isCurrentTab);
+
 /** The host of a tab's address, or "" when the line carries none. */
 function tabUrlHost(line) {
   try {
@@ -2852,7 +2861,7 @@ export function closeStaleAuthPopups(sh, { hostAnswered } = {}) {
   if (!hostAnswered) return [];
   const indices = [];
   for (const line of String(sh("tab-list") ?? "").split("\n")) {
-    if (/\(current\)/.test(line)) continue;
+    if (isCurrentTab(line)) continue;
     if (!AUTH_POPUP_HOSTNAME.test(tabUrlHost(line))) continue;
     const n = /^\s*-\s*(\d+):/.exec(line)?.[1];
     if (n !== undefined) indices.push(Number(n));
@@ -3593,10 +3602,7 @@ export async function recover(sh, sleep, profile = PROFILE_DIR) {
     // no prompt. A real PROMPT is left completely alone and the round refuses
     // with a reason that names it, instead of "is the add-in open?" seven times.
     {
-      const current = String(sh("tab-list") ?? "")
-        .split("\n")
-        .find((l) => /(current)/.test(l));
-      const url = /((https?:[^)]+))/.exec(String(current ?? ""))?.[1];
+      const url = tabUrl(currentTab(sh("tab-list")));
       const kind = url ? authPageKind(url, sh("snapshot")) : "not-auth";
       if (kind === "error") {
         console.log("  the tab is on a sign-in ERROR page, not a prompt — navigating back to the deck");

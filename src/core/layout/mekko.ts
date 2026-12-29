@@ -102,6 +102,14 @@ interface MekkoColumn {
   colLen: number;
 }
 
+/** What a mekko draws of the decorations: always its totals, and no value axis, so no room is kept for one either. */
+const drawnDecor = (decor: Decorations): Decorations => ({
+  ...decor,
+  totals: true,
+  valueAxis: false,
+  gridlines: false,
+});
+
 /**
  * The frame the mekko is drawn in, and the x its legend was reserved for. The legend is drawn at the x the
  * RESERVATION was computed for, not at the widened frame: `computeFrameHorizontal` counts legend rows by walking the
@@ -118,9 +126,9 @@ function mekkoFrame(
 ): { frame: Frame; legendX: number } {
   const { data } = cfg;
   const fs = style.fontSize;
-  const decorFull = { ...decor, totals: true };
+  const decorFull = drawnDecor(decor);
   let frame = H
-    ? computeFrameHorizontal(cfg, style, { ...decorFull, totals: true })
+    ? computeFrameHorizontal(cfg, style, decorFull)
     : computeFrame(cfg, style, decorFull, decor.seriesLabels ? data.series.map(printedSeriesName) : []).frame;
   // The x the legend reservation was computed for, captured before the gutter
   // widening below moves `frame.x`.
@@ -372,7 +380,7 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     cfg.numberFormat,
   );
 
-  const decorFull = { ...decor, totals: true };
+  const decorFull = drawnDecor(decor);
   const { frame: fitted, legendX } = mekkoFrame(cfg, style, decor, H, units);
   let frame = fitted;
   const grand = extents.reduce((a, b) => a + b, 0) || 1;
@@ -417,10 +425,7 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   }
 
   // Chrome: title only via chromeNodes, custom category labels per orientation.
-  pushAll(
-    nodes,
-    chromeNodes(cfg, style, { ...decorFull, categoryAxis: false, valueAxis: false, gridlines: false }, frame, centers),
-  );
+  pushAll(nodes, chromeNodes(cfg, style, { ...decorFull, categoryAxis: false }, frame, centers));
   if (decor.categoryAxis) pushAll(nodes, categoryNameNodes(env, units, extents, grand, centers, widths, gap));
   if (H) {
     nodes.push({

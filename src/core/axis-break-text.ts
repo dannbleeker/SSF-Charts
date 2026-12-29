@@ -1,4 +1,4 @@
-import { maxOf } from "./agg";
+import { maxOf, minOf } from "./agg";
 import { isLevelLine, overlaps, tightBox, type Box } from "./collide";
 import { BREAK_SKEW } from "./layout/frame";
 import type { RectNode, SceneNode, TextNode } from "./scene";
@@ -12,18 +12,33 @@ const inkOf = (t: TextNode): Box => {
   return { ...box, y: box.y + box.h * 0.18, h: box.h * 0.68 };
 };
 
+type Anchor = { reads: (at: Box, loosely: boolean) => boolean; beside: number[] };
+
+/** Whether the box `at` is on the far side of the cut from what it names, which stands from `top` to `bottom` wholly on one side. */
+const acrossCut = (at: Box, top: number, bottom: number, lines: number[]): boolean =>
+  (top > lines[1] && at.y + at.h <= lines[0]) || (bottom < lines[0] && at.y >= lines[1]);
+
 /**
- * Whether the number of a combo line's point, moved to the box `at`, still reads as that point's: on the point's side of the cut, close
- * to its marker, and no closer to another line's in the same column; `loosely` only the last is asked, for a number that is cut through
- * or left out where it stands. Any other number says yes. `beside` is right over and right under the marker.
+ * Whether a number moved to the box `at` still reads as its own: a bar's stands on the bar's side of the cut, and a combo line's beside
+ * its point (`staysWithItsPoint`). `loosely` that side is not asked, for a number that is cut through or left out where it stands.
+ * `beside` is where it stands closest.
  */
-function staysWithItsPoint(
-  t: TextNode,
-  nodes: readonly SceneNode[],
-  lines: number[],
-): { reads: (at: Box, loosely: boolean) => boolean; beside: number[] } {
+function staysWithItsMark(t: TextNode, nodes: readonly SceneNode[], lines: number[]): Anchor {
   const [, li, c] = /^combo-label-(\d+)-(\d+)$/.exec(t.name ?? "") ?? [];
-  if (!li) return { reads: () => true, beside: [] };
+  if (li) return staysWithItsPoint(t, li, c, nodes, lines);
+  // `label-1-0` names `seg-1-0`, and a total names every bar of its column.
+  const of = (t.name ?? "").replace(/^\D+/, "-");
+  const bars = nodes.filter(
+    (n): n is RectNode => n.kind === "rect" && /^(?:seg|bar)-/.test(n.name ?? "") && n.name!.endsWith(of) && n.h > 0,
+  );
+  if (!bars.length) return { reads: () => true, beside: [] };
+  const top = minOf(bars.map((n) => n.y));
+  const bottom = maxOf(bars.map((n) => n.y + n.h));
+  return { reads: (at, loosely) => loosely || !acrossCut(at, top, bottom, lines), beside: [] };
+}
+
+/** For the number of a combo line's point: on its side of the cut, close to its marker, and no closer to another line's in the column. */
+function staysWithItsPoint(t: TextNode, li: string, c: string, nodes: readonly SceneNode[], lines: number[]): Anchor {
   const marks = nodes.filter((n) => n.kind === "rect" && /^combo-marker-\d+-/.test(n.name ?? "")) as RectNode[];
   const middle = (m: RectNode) => m.y + m.h / 2;
   const own = marks.find((m) => m.name === `combo-marker-${li}-${c}`);
@@ -34,8 +49,10 @@ function staysWithItsPoint(
   const h = inkOf(t).h;
   const reads = (at: Box, loosely: boolean) => {
     const gap = away(at, y);
-    const across = y < lines[0] ? at.y > lines[0] : y > lines[1] && at.y + at.h < lines[1];
-    return (loosely || (!across && gap <= t.fontSize * 1.5)) && others.every((m) => away(at, middle(m)) >= gap);
+    return (
+      (loosely || (!acrossCut(at, y, y, lines) && gap <= t.fontSize * 1.5)) &&
+      others.every((m) => away(at, middle(m)) >= gap)
+    );
   };
   return { reads, beside: [own.y - h - 1.5, own.y + own.h + 1.5] };
 }
@@ -54,7 +71,7 @@ function boxOf(n: SceneNode): Box | undefined {
  * The last word on a broken axis. The layout keeps its columns' numbers off the lines of the cut, and then a whisker, a target or a
  * neighbour moves some of them, and a combo's lines bring their own, none of which knows of the cut. A number that ended on one of its lines, or on a value line by it, goes to the nearest
  * free place over the cut or a value line, under one of them, or in the middle of the cut; one written on its bar stays on that bar, and so out of the
- * middle, and a line's number stays with its point while it can. With no such place it stays.
+ * middle, and each stays on its mark's side of the cut, a line's number by its point, while it can. With no such place it stays.
  */
 export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bottom: number): void {
   const band = nodes.find((n) => n.name === "axis-break");
@@ -64,12 +81,12 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
   // Close to the cut its lines are what kept a number under a value line (`clearTotalsOfLevelLines`), so both are answered here.
   const levels = nodes.filter(isLevelLine);
   const levelsBy = (b: Box) => levels.filter((l) => l.x1 < b.x + b.w && l.x2 > b.x).map((l) => l.y1);
-  const levelIn = (b: Box) => levelsBy(b).find((y) => y > b.y - 1 && y < b.y + b.h + 1);
+  const clearOfLevels = (b: Box, air = 1) => levelsBy(b).every((y) => y <= b.y - air || y >= b.y + b.h + air);
   const numbers = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && NUMBERS.test(n.name ?? ""));
   const atCut = (b: Box) => b.y < lines[1] + 2 * b.h && b.y + b.h > lines[0] - 2 * b.h;
   const struck = numbers.filter((t) => {
     const ink = inkOf(t);
-    return strikes(ink) || (levelIn(ink) !== undefined && atCut(ink));
+    return strikes(ink) || (!clearOfLevels(ink) && atCut(ink));
   });
   if (!struck.length) return;
   const reach = 3 * maxOf(struck.map((t) => inkOf(t).h)) + BREAK_SKEW;
@@ -90,7 +107,7 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
         ink.y >= box.y &&
         ink.y + ink.h <= box.y + box.h,
     );
-    const point = staysWithItsPoint(t, nodes, lines);
+    const point = staysWithItsMark(t, nodes, lines);
     const places = [
       lines[0] - BREAK_SKEW - ink.h - 0.5,
       lines[1] + BREAK_SKEW + 0.5,
@@ -109,19 +126,22 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
       const hidden = total && n.kind === "rect" && y >= lines[0] && y + ink.h <= lines[1];
       return !hidden && overlaps({ ...ink, y }, box);
     };
-    const freeAt = (loosely: boolean) =>
+    const freeAt = (loosely: boolean, air = 1) =>
       places.find((y) => {
         const at = { ...ink, y };
-        if (strikes(at) || levelIn(at) !== undefined || y < top || y + ink.h > bottom) return false;
+        if (strikes(at) || !clearOfLevels(at, air) || y < top || y + ink.h > bottom) return false;
         if (!point.reads(at, loosely)) return false;
         if (own && y + ink.h > lines[0] && y < lines[1]) return false;
         if (own && (y < own.box.y || y + ink.h > own.box.y + own.box.h)) return false;
         return !beside.some((b) => b.n !== own?.n && hits(b, y));
       });
-    // Where it stands a line of the cut may only graze it, which is better than far from its point.
-    const readable = lines.every((y) => y < ink.y + ink.h * 0.2 || y > ink.y + ink.h * 0.8);
+    // Where it stands a line of the cut may only graze it, which is better than far from its mark.
+    // The lines of the cut climb from the left to the right, by `BREAK_SKEW` about their middle.
+    const climb = BREAK_SKEW * (1 - (2 * (ink.x + ink.w / 2 - band.x)) / band.w);
+    const cutHere = lines.map((y) => y + climb);
+    const readable = clearOfLevels(ink, 0) && cutHere.every((y) => y < ink.y + ink.h * 0.2 || y > ink.y + ink.h * 0.8);
     const stays = readable && !beside.some((b) => b.n.kind === "text" && hits(b, ink.y));
-    const free = freeAt(false) ?? (stays ? undefined : freeAt(true));
+    const free = freeAt(false) ?? (stays ? undefined : (freeAt(false, 0) ?? freeAt(true)));
     if (free != null) t.y += free - ink.y;
   }
 }
