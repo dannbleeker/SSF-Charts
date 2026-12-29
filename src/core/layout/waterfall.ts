@@ -513,7 +513,6 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
       undefined,
       tickStepFloor(cfg.numberFormat),
     );
-  const fs = style.fontSize;
   const { frame, legendNames, legendFoot } = waterfallFrame(cfg, style, decor, scaleOf);
   const scale = scaleOf(frame);
 
@@ -550,7 +549,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     centers,
     slotLen,
     colThick,
-    fs,
+    fs: style.fontSize,
     qOf,
     labelFs: 0,
     // The opening column is a base column like a total, and is read as one.
