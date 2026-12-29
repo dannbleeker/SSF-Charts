@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 162. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 163. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,11 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 163, a stacked column or a pie of small numbers** prints 4.4, 3.4 and 2.4 and no longer 4, 3 and 2: a total sets the decimals of a chart only where it is printed. Test: `test/a-number-that-is-not-drawn-does-not-round-the-others.test.ts`.
+- **Round 163, the unit of a chart that hides its axis's numbers** has a line of its own too. It stood behind the first column, and a unit of two lines was left out. It also stands clear of the first column's total and of a line's first number. Test: `test/a-chart-gives-its-unit-a-line-of-its-own.test.ts`.
+- **Round 163, a note about a cell during an Update, an Explode or a Same Scale** no longer takes Stop away when it ends (round 162 had it for an Insert only). Test: `test/a-run-keeps-the-strip-and-a-narrow-pane-its-sheet.test.ts`.
+- **Round 163, the question before a slow insert** scrolls in a low pane, where its last answers were out of reach. Test: the same file.
+- **Round 163, an Arabic name and its percentage** in one label: the number stays whole, after the name. Test: `test/an-arabic-name-keeps-its-number-whole.test.ts`.
 - **Round 162, a note about a cell during an Insert** no longer takes Stop, the progress bar and the seconds away when it ends: the strip goes back to what the run said last. Test: `test/a-run-keeps-the-strip-and-a-narrow-pane-its-sheet.test.ts`.
 - **Round 162, a screen reader that went to the text under the datasheet** scrolled the whole pane out of sight. It stays in place. Test: the same file.
 - **Round 162, a wide datasheet in a pane at 200%** shows a whole cell: its label column scrolls away with the rest there. A low pane has a smaller header and smaller buttons. Test: the same file.
