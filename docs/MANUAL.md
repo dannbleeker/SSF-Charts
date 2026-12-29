@@ -1507,9 +1507,11 @@ where a waffle is 103, a sunburst 101 and a violin 84. PowerPoint on the web
 will not draw the larger ones reliably — it is the one host with no
 resource limits of its own, so an add-in that asks too much takes the whole tab
 down rather than being throttled. On the web only, and only past 105 shapes,
-SSF Charts inserts such a chart as a picture and says so. (A waffle, a sunburst
+**Insert into slide** asks before it puts such a chart on the slide you are on: **Put it on its own slide**, as
+editable shapes, or **Insert as picture**, here. Everywhere else (a batch, **Update chart**, a PowerPoint that takes no
+slides from an add-in) it goes in as a picture and the pane says so. (A waffle, a sunburst
 and a violin at the default size stay native; a tile map and an area chart do
-not. A larger frame means more shapes, so the same kind can cross the line.) It still carries its
+not. A larger frame means more shapes, so the same kind can cross the line.) The picture still carries its
 configuration, so **Edit selected chart** works as usual and **Explode to native
 shapes** turns it back into shapes on a host that can take them. Ticking
 **Insert as picture** yourself always wins; this never overrides your choice.

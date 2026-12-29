@@ -782,7 +782,7 @@ if (isMain(import.meta.url, process.argv[1])) {
 ` +
               `    4.6 post-retry failures against 0.4, and left 60+ deck shapes against 16. Read the counters below as a
 ` +
-              `    degraded sample; reload the pane between rounds to avoid it.`,
+              `    degraded sample; run the next round with --fresh to avoid it.`,
       );
     if (ratio !== null && ratio >= 1.5)
       console.log(

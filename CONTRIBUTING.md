@@ -22,7 +22,7 @@ Three artifacts must always match the feature set, and CI enforces all of them:
 
 1. **The Claude Agent Skill** (`skill/`) — `test/skill-docs.test.ts` fails if a
    chart kind, datasheet row, or decoration key is missing from the docs. The
-   zip is rebuilt by CI from these sources on every push.
+   zip is rebuilt by CI from these sources on every push to `main` that passes its tests.
 2. **The showcase deck** (`examples/showcase.pptx`) — extend
    `scripts/build-showcase.mjs` for new features, run `npm run showcase`, and
    commit the regenerated json+pptx. `test/showcase.test.ts` checks coverage

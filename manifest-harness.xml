@@ -47,7 +47,7 @@
     copy; `test/web-density-census.test.ts` re-derives the numbers so they
     cannot go stale quietly.
   -->
-  <Description DefaultValue="Consulting-grade charts — waterfall/bridge, Mekko/Marimekko, stacked columns, CAGR and difference arrows — drawn as native, fully editable PowerPoint shapes; the densest layouts arrive as a re-editable picture on the web." />
+  <Description DefaultValue="Consulting-grade charts — waterfall/bridge, Mekko/Marimekko, stacked columns, CAGR and difference arrows — drawn as native, fully editable PowerPoint shapes; on the web the densest layouts get a slide of their own or a re-editable picture." />
   <IconUrl DefaultValue="https://ssf-chart.struktureretsundfornuft.dk/assets/icon-32.png" />
   <HighResolutionIconUrl DefaultValue="https://ssf-chart.struktureretsundfornuft.dk/assets/icon-64.png" />
   <SupportUrl DefaultValue="https://github.com/dannbleeker/SSF-Charts" />

@@ -27,7 +27,6 @@
  * Reads only. Nothing here clicks, navigates or reloads: it runs BEFORE
  * recovery, on a tab that is about to be thrown away.
  */
- */
 import { firstChars } from "./inert.mjs";
 /**
  * Drop the URL a console line was logged from, and any query string.
