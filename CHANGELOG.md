@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 170. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 171. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,14 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 171, line labels, the growth arrow and value lines** keep out of the way of numbers on every chart: a line's label is not cut at the edge of an upright chart, an arrow does not end in the grand total, and a value line does not strike through the numbers of a combo or a box plot. Test: `test/a-number-in-the-way-gives-way-on-every-chart.test.ts`.
+- **Round 171, Stop** also holds back a chart that goes in as one picture or as a slide of its own: nothing is added after it. Test: `test/a-stop-before-the-one-write-writes-nothing.test.ts`.
+- **Round 171, a chart link** pasted into a tab that shows the pane no longer loads the pane again, which lost what was not saved. Test: `test/pane-stored-style-and-share-link-are-checked.test.ts`.
+- **Round 171, the number of a radar's outer ring** keeps clear of the name over it. Test: `test/overlap-budget.test.ts`.
+- **Round 171, a sideways chart** gives a line's label a box as wide as its text, and draws no number below the picture. Test: `test/a-number-in-the-way-gives-way-on-every-chart.test.ts`.
+- **Round 171, a waterfall gap's label** is clear of the level a difference arrow is measured from. Test: `test/a-number-beside-its-bar-is-clear-of-its-row.test.ts`.
+- **Round 171, a Harvey ball** can be seen in the dark style. Test: `test/elements-gantt2.test.ts`.
+- **Round 171, the radar in the gallery** no longer comes with a set axis, which stayed behind when the numbers were changed. Test: `test/a-number-in-the-way-gives-way-on-every-chart.test.ts`.
 - **Round 170, a waterfall with targets** always prints the size of a gap where its column has room for one: numbers of the bar the gap covers took the place. None of them lands on the series names over the chart, on a value line, or, by a broken axis, on another number. Test: `test/a-number-beside-its-bar-is-clear-of-its-row.test.ts`.
 - **Round 170, zero or less as an end of a logarithmic axis** is no end anywhere. A line, a target or a value line under the columns was drawn at the foot, and small multiples lost their common axis. Test: `test/a-set-scale-that-is-not-used-is-said.test.ts`.
 - **Round 170, a table of sparklines** says so when no row uses the set axis end. Test: `test/a-set-scale-that-is-not-used-is-said.test.ts`.

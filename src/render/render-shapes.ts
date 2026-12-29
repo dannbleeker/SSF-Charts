@@ -225,6 +225,8 @@ export async function renderShapesChunked(
     onBatch?.(1, 1);
     const picStartedAt = Date.now();
     await getSlide.prove?.();
+    // As before each batch of shapes: nothing is queued after a Stop.
+    throwIfStopped();
     const picture = await renderPictureShape(context, getSlide, scene, opts, sink);
     if (picture.length) {
       trace("draw", "drew the chart as one picture", {

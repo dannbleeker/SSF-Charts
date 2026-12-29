@@ -488,6 +488,23 @@ function clearRingNumbers(nodes: SceneNode[], cx: number): void {
   }
 }
 
+/** The outer ring's number stands under a spoke's name that reaches into it, and is left out where the next ring's number is there. */
+function ringNumbersOffTheNames(nodes: SceneNode[]): SceneNode[] {
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  const names = texts.filter((n) => /^category-/.test(n.name ?? "")).map(tightBox);
+  const numbers = texts.filter((n) => /^tick-/.test(n.name ?? ""));
+  const overlap = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  const out = new Set<SceneNode>();
+  for (const n of numbers) {
+    const over = names.filter((b) => overlap(b, tightBox(n)));
+    if (!over.length) continue;
+    n.y += maxOf(over.map((b) => b.y + b.h - tightBox(n).y));
+    const box = tightBox(n);
+    if (numbers.some((o) => o !== n && overlap(box, tightBox(o)))) out.add(n);
+  }
+  return out.size ? nodes.filter((n) => !out.has(n)) : nodes;
+}
+
 /** The rings' numbers go over the series, which would tint or hide them, and on a plate where a strong fill is under them (as the radial bars' do). */
 function ringNumbersOverTheFills(nodes: SceneNode[], style: ChartStyle): void {
   const numbers: TextNode[] = [];
@@ -569,7 +586,7 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     return ((Math.max(lo, v) - lo) / (hi - lo)) * r;
   };
 
-  const nodes: SceneNode[] = [];
+  let nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
   // Pushed one by one: a spread of a cells-sized array overflows the call stack on a large grid.
@@ -584,6 +601,7 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     for (const n of seriesPolygonNodes(cfg, style, decor, web, toRc, drawIdx, nodes.length)) nodes.push(n);
   }
   clearRingNumbers(nodes, cx);
+  nodes = ringNumbersOffTheNames(nodes);
   ringNumbersOverTheFills(nodes, style);
   pushAll(nodes, radarLegendNodes(cfg, style, web));
 

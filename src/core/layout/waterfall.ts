@@ -67,8 +67,8 @@ export function detailParents(cfg: ChartConfig): Map<number, number> {
 /**
  * One column's parts, from the level the column starts at, stacked as a stacked column stacks them: the positive
  * parts up from `start`, the negative parts down from it. The level the column leaves is the same either way.
+ * `peak` is the highest the bridge has been, which is the size of what its level is a sum of.
  */
-/** `peak`: the highest the bridge has been, which is the size of what its level is a sum of. */
 function stackColumn(
   cfg: ChartConfig,
   c: number,

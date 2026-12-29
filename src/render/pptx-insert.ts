@@ -12,7 +12,7 @@ import { deleteSlideById, idsOf, masterCount, settledSlideCount, slideCount, sli
 import { withTimeoutOrVerify } from "./host-deadline";
 import { ppRun } from "./host-run";
 import { slideHoldsOnlyChart, type SwapTarget } from "./slide-shapes";
-import { isStopRequested } from "./run-stop";
+import { isStopped, isStopRequested, throwIfStopped } from "./run-stop";
 
 /**
  * How long to leave the host alone after a structural change to the deck.
@@ -55,7 +55,7 @@ const DECK_INSERT_TIMEOUT_MS = (slides: number): number =>
  * A function of its own so the self-test can drive THE SHIPPED CODE: the button that calls it cannot be pressed there.
  *
  * Swallows its own errors on purpose: every failure here is a fallback, and the caller's floor is the picture. The reason still
- * reaches the console.
+ * reaches the console. A Stop is no failure and is thrown on: nothing may be drawn in the slide's place.
  */
 export async function chartOnItsOwnSlideAsFile(scene: Scene, cfg: ChartConfig): Promise<number> {
   try {
@@ -65,6 +65,7 @@ export async function chartOnItsOwnSlideAsFile(scene: Scene, cfg: ChartConfig): 
     );
     return await insertSlidesFromPptx(built.base64, 1);
   } catch (err) {
+    if (isStopped(err)) throw err;
     console.warn("SSF Charts: the generated slide failed — falling back to a picture", err);
     return 0;
   }
@@ -126,6 +127,8 @@ export async function insertSlidesFromPptx(
       } catch {
         /* empty deck, or a host that will not name the slide — front it is */
       }
+      // The insert is one call: the last place a Stop can keep the slides out.
+      throwIfStopped();
       presentation.insertSlidesFromBase64(base64, targetSlideId ? { formatting, targetSlideId } : { formatting });
       await context.sync();
     }),
