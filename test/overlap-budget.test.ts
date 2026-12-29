@@ -395,9 +395,7 @@ const BUDGET: Record<string, number> = {
   // 138, from 58, on 2026-12-28: the violin and candlestick samples have a value axis, so the sweep reaches 40 small charts of each
   // where the axis has its topmost number under the unit. The other kinds with an axis had 19 or 20 each all along.
   "value-axis / value-axis-title": 138,
-  // 69, from 67, on 2026-12-29: two combos on frames too small for the title's own row. A total there used to be lifted clear of
-  // it by a line's number standing under it; the number now steps aside from its neighbours.
-  "value-axis-title / total#": 69,
+  "value-axis-title / total#": 67,
   "total# / value-axis-title": 23, // 43 before the mekko kept its title clear of the totals without a value axis too
   "value-axis-title / label#": 27,
   "value-axis-title / median-label#": 4,

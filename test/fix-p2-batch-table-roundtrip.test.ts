@@ -432,7 +432,7 @@ describe("r2-41 — a labelContent the engine draws survives opening and re-savi
   it("lets the user's own pick replace a carried empty list, and 'Default' mean the default", async () => {
     await deckWithPane();
     importConfig(withLabels([]));
-    const select = [...document.querySelectorAll<HTMLLabelElement>("#options label")]
+    const select = [...document.querySelectorAll<HTMLLabelElement>("#options label, #options div.wide")]
       .find((l) => l.textContent?.includes("Label content"))!
       .querySelector("select")!;
     select.value = "value";
@@ -505,7 +505,9 @@ describe("r2-8 — the difference arrow and value-line controls keep what they h
   });
 
   const analysisLabel = (needle: string): HTMLLabelElement =>
-    [...document.querySelectorAll<HTMLLabelElement>("#options label")].find((l) => l.textContent?.includes(needle))!;
+    [...document.querySelectorAll<HTMLLabelElement>("#options label, #options div.wide")].find((l) =>
+      l.textContent?.includes(needle),
+    )!;
 
   /** Press a difference spinner without changing what it holds. */
   const resendDifferenceSpinner = (index: number): void => {

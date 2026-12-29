@@ -440,11 +440,11 @@ describe("the Excel pane can be read by a screen reader (r3-26)", () => {
 
 describe("rebuilding a panel does not take the person's place with it (r3-66)", () => {
   const datamarkBox = () =>
-    [...document.querySelectorAll<HTMLLabelElement>("#options label")]
+    [...document.querySelectorAll<HTMLLabelElement>("#options label, #options div.wide")]
       .find((l) => (l.textContent ?? "").startsWith("Datamark axis"))!
       .querySelector("input")!;
   const valueAxisBox = () =>
-    [...document.querySelectorAll<HTMLLabelElement>("#options label")]
+    [...document.querySelectorAll<HTMLLabelElement>("#options label, #options div.wide")]
       .find((l) => l.textContent === "Value axis")!
       .querySelector("input")!;
   const tick = (box: HTMLInputElement, on: boolean) => {

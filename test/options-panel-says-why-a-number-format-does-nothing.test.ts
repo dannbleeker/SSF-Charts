@@ -101,7 +101,7 @@ describe("number-format controls on a sunburst", () => {
     await bootPane();
     for (const kind of ["clustered", "pie", "treemap", "radar", "line"]) {
       await load(sampleConfig(kind as never));
-      const label = [...document.querySelectorAll<HTMLLabelElement>("#options label")].find((l) =>
+      const label = [...document.querySelectorAll<HTMLLabelElement>("#options label, #options div.wide")].find((l) =>
         /Thousands separator/.test(l.textContent ?? ""),
       );
       const box = label?.querySelector<HTMLInputElement>("input[type=checkbox]");

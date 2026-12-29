@@ -873,7 +873,7 @@ describe("r1-29: Ctrl+Z / Ctrl+Y in a text box elsewhere in the pane undoes that
 
 describe("r1-55: 'Datamark axis' and 'Value axis' are two boxes over one field, and say the same thing", () => {
   const boxFor = (label: string) =>
-    [...document.querySelectorAll<HTMLLabelElement>("#options label")]
+    [...document.querySelectorAll<HTMLLabelElement>("#options label, #options div.wide")]
       .filter((l) => l.textContent?.trim() === label)
       .map((l) => l.querySelector<HTMLInputElement>("input[type=checkbox]"))[0]!;
   const DATAMARK = "Datamark axis (ticks only)";
