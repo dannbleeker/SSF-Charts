@@ -169,20 +169,29 @@ function cagrGeometry(
   // The axis title of a pinned scale stands over the arrow's row (`unitLeads`), where there was room for that.
   const unit = decor.plotKept ? drawn.find((n) => n.name === "value-axis-title") : undefined;
   const unitFoot = unit?.kind === "text" ? unit.y + unit.h : Infinity;
-  const under = unitFoot + fs <= Math.min(fromEnd.y, toEnd.y);
   // The ARROW needs a rate as well: a caption that says "CAGR n/a" stays (it tells the reader why), but an arrow over it claims
   // growth the caption denies, and on a mekko of zeros its anchors are placeholders. The one n/a that keeps its arrow is a
   // measured positive start that falls to a measured zero: there the arrow really does reach the baseline.
   const hasArrow = rate != null || (vFrom > 0 && vTo === 0);
   const tops = a.columnTop.map((y, c) => ({ x: a.categoryX[c], y: y - fs * 0.4 }));
-  const placed = arrowEnds(
-    underArrow(under ? drawn.filter((n) => n !== unit) : drawn, tops, x1, x2, fs, ARROW + 1),
-    { x: x1, y: fromEnd.y },
-    { x: x2, y: toEnd.y },
-    a.categoryWidth[from] / 2,
-    wantLift,
-    Math.max(overTitle + fs * 1.7, under ? unitFoot + fs * 0.2 : 0),
-  );
+  const placeOver = (over: readonly SceneNode[], ceiling: number) =>
+    arrowEnds(
+      underArrow(over, tops, x1, x2, fs, ARROW + 1),
+      { x: x1, y: fromEnd.y },
+      { x: x2, y: toEnd.y },
+      a.categoryWidth[from] / 2,
+      wantLift,
+      Math.max(overTitle + fs * 1.7, ceiling),
+    );
+  // Under that title only where everything between the ends is cleared there too: a tall column between them may leave no room.
+  const under =
+    unitFoot + fs <= Math.min(fromEnd.y, toEnd.y)
+      ? placeOver(
+          drawn.filter((n) => n !== unit),
+          unitFoot + fs * 0.2,
+        )
+      : undefined;
+  const placed = under?.clear ? under : placeOver(drawn, 0);
   // Both ends stay inside the chart with the arrowhead's reach. Where they cannot, a small-multiples panel a few points tall,
   // neither the arrow nor its caption is drawn, like every other piece of chrome that cannot be paid for.
   const [y1, y2] = placed.ends.map((p) => p.y);

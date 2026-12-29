@@ -79,6 +79,14 @@ it("a chart that finds its own slide gone says that it was placed over what is t
     (deck.slides[0].shapes as any).addGeometricShape("Rectangle", { left, top, width: 84, height: 52 });
   }
   await bootPane();
+  // Wider than the slide, so it was scaled to the slide of its own, and is said to have been on this one too.
+  ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({
+    ...sampleConfig("clustered"),
+    width: 1400,
+    height: 500,
+  });
+  $("json-import").click();
+  await sleep(50);
   $("insert").click();
   for (let i = 0; i < 100 && $("slow-offer").hidden; i++) await sleep(50);
   deck.loses = true;
@@ -86,7 +94,7 @@ it("a chart that finds its own slide gone says that it was placed over what is t
   for (let i = 0; i < 200 && !/not in the deck/.test($("host-note").textContent ?? ""); i++) await sleep(50);
   deck.loses = false;
   expect($("host-note").textContent).toContain("the chart went on the slide you had selected");
-  expect($("host-note").textContent).toContain("placed over what is there");
+  expect($("host-note").textContent).toContain("Scaled to stay on the slide, and placed over what is there");
   // And so does a batch.
   deck.loses = true;
   const full = await insertChartBatch([sampleConfig("clustered")]);

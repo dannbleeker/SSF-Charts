@@ -216,14 +216,17 @@ export function endCrashLog(saved = false): void {
 
 /**
  * The run's file has now reached the user (the explicit save button): stop offering it. Marks the LIVE slot as well
- * as the KEPT one, because a blocked auto-download leaves a finished run in LIVE. Never a run that is still recording: the
- * file holds only its first half.
+ * as the KEPT one, because a blocked auto-download leaves a finished run in LIVE.
  */
 export function markCrashLogSaved(): void {
   const s = store();
   if (!s) return;
   const stamp = new Date().toISOString();
-  for (const key of live ? [KEPT_KEY] : [LIVE_KEY, KEPT_KEY]) {
+  if (live) {
+    live.savedAt = stamp;
+    flush();
+  }
+  for (const key of [LIVE_KEY, KEPT_KEY]) {
     const rec = read(key);
     if (!rec || rec.savedAt) continue;
     rec.savedAt = stamp;

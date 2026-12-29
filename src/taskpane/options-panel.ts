@@ -2,6 +2,7 @@ import { DEFAULT_DECOR, PALETTES } from "../core/style";
 import type { Decorations } from "../core/types";
 import { loadThemePalette } from "../render/powerpoint";
 import { localeTag } from "../core/format";
+import { SCALE_KINDS } from "../core/chart";
 import { CHART_KINDS } from "../core/samples";
 import { optionsHost } from "./dom";
 import { syncHostOnlyButtons } from "./host-buttons";
@@ -218,7 +219,7 @@ export const CONTROL_KINDS: Record<PaneControl, readonly string[]> = {
   differenceSeries: ["stacked", "clustered", "area", "combo"],
   valueLines: ["stacked", "clustered", "waterfall", "line", "area", "combo", "boxplot", "violin", "candlestick"],
   segmentOrder: ["stacked", "clustered", "stacked100", "combo", "mekko", "area"],
-  scale: ["stacked", "clustered", "waterfall", "line", "area", "combo", "boxplot", "radar", "violin", "candlestick"],
+  scale: SCALE_KINDS,
   axisBreak: ["stacked", "clustered", "waterfall", "combo"],
   axisTitle: UPRIGHT_KINDS,
   logScale: ["clustered", "line", "combo"],

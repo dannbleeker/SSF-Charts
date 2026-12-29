@@ -1411,8 +1411,22 @@ const BANDLESS_KINDS: ReadonlySet<ChartKind> = new Set<ChartKind>(["treemap", "s
 /** The Error / Error+ / Error− rows' per-category deltas, as `extractErrorRows` leaves them. */
 type ErrorDeltas = { plus: (number | null)[]; minus: (number | null)[] };
 
+/** The kinds whose value axis `scale` pins. A 100% chart, a Marimekko and the kinds with no such axis have their own. */
+export const SCALE_KINDS: ChartKind[] = [
+  "stacked",
+  "clustered",
+  "waterfall",
+  "line",
+  "area",
+  "combo",
+  "boxplot",
+  "radar",
+  "violin",
+  "candlestick",
+];
+
 /**
- * The chart without a pinned scale its data cannot live in (see `livableScale`), left in the box when other data was pasted.
+ * The chart without a pinned scale it has no use for: one no axis of its kind reads, or one its data cannot live in (see `livableScale`), left in the box when other data was pasted.
  * Taken out before anything reads it: the whiskers, the target ticks, the value lines and the room for an arrow each ask the pin.
  */
 function withLivableScale(
@@ -1421,10 +1435,10 @@ function withLivableScale(
   targets: (number | null)[] | null,
 ): ChartConfig {
   if (cfg.scale?.min == null && cfg.scale?.max == null) return cfg;
+  const columns = cfg.kind === "combo" ? comboColumnsChart(cfg) : cfg;
+  if (!SCALE_KINDS.includes(columns.kind)) return { ...cfg, scale: undefined };
   // Lines with an axis of their own leave the pinned one to the columns.
-  const ext =
-    drawnExtent(cfg, errors, targets) ??
-    (cfg.kind === "combo" ? drawnExtent(comboColumnsChart(cfg), errors, targets) : null);
+  const ext = drawnExtent(cfg, errors, targets) ?? drawnExtent(columns, errors, targets);
   if (!ext) return cfg;
   const scale = livableScale(cfg.scale, [ext.logMin ?? ext.low ?? ext.min, ext.max]);
   return scale === cfg.scale ? cfg : { ...cfg, scale: undefined };

@@ -241,7 +241,8 @@ async function drawNewChart(run: NewChartRun): Promise<Drawn> {
   // Rendered before the offer, not again here (a second rasterise of the same scene produces the same bytes).
   const { png, warn, editNote } = plan.pic;
   // Kept in the plan: the note says how the place was found that the chart was drawn at.
-  const placeOnSelected = async () => (plan.at = await placeBuiltOnCurrentSlide(plan.cfg));
+  const placeOnSelected = async () =>
+    (plan.at = { ...(await placeBuiltOnCurrentSlide(plan.cfg)), shrunk: plan.at.shrunk });
   const inserted = await insertSceneIntoSlide(
     plan.scene,
     {

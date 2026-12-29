@@ -53,6 +53,39 @@ describe.each(KINDS)("the growth arrow of a falling %s", (kind) => {
         });
 });
 
+/** The unit's foot became the ceiling of the whole arrow, over a tall column between its ends too: the arrow struck that one's number. */
+describe("an arrow whose tallest column stands between its ends, on a maximum of that column", () => {
+  const categories = ["2020", "2021", "2022", "2023", "2024"];
+  const data = { categories, series: [{ name: "North", values: [20, 45, 80, 50, 60] }] };
+  for (const kind of ["stacked", "clustered", "line", "combo"] as const)
+    for (const unit of ["DKK m", "DKK m\nfixed"])
+      it(`${kind}, ${JSON.stringify(unit)}`, () => {
+        const struck: string[] = [];
+        for (const width of [250, 360, 480, 700])
+          for (let height = 180; height <= 420; height += 8) {
+            const { nodes } = buildChart({
+              kind,
+              width,
+              height,
+              title: "Revenue",
+              valueAxisTitle: unit,
+              scale: { max: 80 },
+              data,
+              decorations: { cagr: { from: 0, to: 4 }, totals: true },
+            });
+            const arrow = nodes.find((x) => x.name === "cagr-line");
+            if (arrow?.kind !== "line") continue;
+            for (const n of nodes) {
+              if (n.kind !== "text" || n.text !== "80") continue;
+              const ink = inkOf(n);
+              const box = { x: ink.x0, y: ink.y0, w: ink.x1 - ink.x0, h: ink.y1 - ink.y0 };
+              if (segmentHitsBox(arrow.x1, arrow.y1, arrow.x2, arrow.y2, box)) struck.push(`${width} x ${height}`);
+            }
+          }
+        expect(struck).toEqual([]);
+      });
+});
+
 /** A wide unit stands over both ends of an arrow between neighbours, and the arrow asked once for the room it needs. */
 describe("an arrow between two neighbours, under a wide unit", () => {
   const VALUES = { rising: [10, 14, 19, 27, 40], falling: [40, 27, 19, 14, 10], flat: [20, 21, 20, 21, 22] };

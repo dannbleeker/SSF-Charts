@@ -106,6 +106,7 @@ import {
   runHostProbes,
   sheetNeedsAttention,
 } from "../render/host-probe";
+import { writeInFlight } from "./write-turn";
 import {
   beginCrashLog,
   clearCrashLog,
@@ -1937,6 +1938,11 @@ export function wireHarness(d: HarnessDeps): void {
   $("demo-log").addEventListener("click", () => {
     if (!lastRunLog) {
       note("No run to save yet — insert the demo deck first.", "err");
+      return;
+    }
+    // Half a run would count as saved, and the other half would not be offered back after a crash.
+    if (writeInFlight()) {
+      note("The run is still going. Save its log when it has finished.", "err");
       return;
     }
     if (!downloadJson("ssf-charts-run-log.json", lastRunLog)) {

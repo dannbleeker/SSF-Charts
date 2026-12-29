@@ -190,10 +190,12 @@ async function runInsert(asNew: boolean, pressed: PressedChart) {
    * An update that waited for its turn and found no chart to update is over, not a new insert. A clicked Update waits
    * behind an auto-update's write, which can end by clearing the
    * target with the chart still on the slide, and falling through to the new-chart branch would put a second copy
-   * next to it. Nothing is said here: the write ahead ended with a note of its own that says why.
+   * next to it. The write ahead ended with a note of its own that says why, and the guard
+   * says that one again after this one.
    */
   if (!asNew && pressed.updating && !began) {
     trace("pane", "queued update dropped: the write before it left no chart to update");
+    note("Nothing was updated.", "err");
     return;
   }
   if (!asNew && began) {

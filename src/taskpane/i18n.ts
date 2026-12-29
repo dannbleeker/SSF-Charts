@@ -849,6 +849,7 @@ export const EN = {
   "Explode did not finish: the picture is no longer on the slide, and PowerPoint would not say what the slide holds. Press Undo (Ctrl+Z) to bring the picture back if the slide looks wrong, then check it.":
     "Explode did not finish: the picture is no longer on the slide, and PowerPoint would not say what the slide holds. Press Undo (Ctrl+Z) to bring the picture back if the slide looks wrong, then check it.",
   "Nothing was changed.": "Nothing was changed.",
+  "Nothing was updated.": "Nothing was updated.",
   "{n} of {total} charts went in.": "{n} of {total} charts went in.",
   "Nothing was drawn — a Gantt chart needs rows named Start and End, or Milestone.":
     "Nothing was drawn — a Gantt chart needs rows named Start and End, or Milestone.",

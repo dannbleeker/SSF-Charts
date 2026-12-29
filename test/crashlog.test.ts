@@ -378,15 +378,6 @@ describe("the crash-surviving run log", () => {
     expect(recoverCrashLog()?.label).toBe("first");
   });
 
-  it("still offers a run that crashed after a part of it was saved", () => {
-    beginCrashLog({ ...meta, label: "both halves" });
-    recordCrashStep("   1.0s  file  step");
-    flushCrashLog();
-    markCrashLogSaved();
-    _resetCrashLogForTest();
-    expect(recoverCrashLog()?.label).toBe("both halves");
-  });
-
   it("does not clear the run that is recording right now", () => {
     // `clearCrashLog` runs from the download button, which a user can press
     // while a NEW run is already going. Clearing the live slot then would

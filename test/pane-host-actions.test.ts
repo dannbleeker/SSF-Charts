@@ -4219,7 +4219,7 @@ describe("the pane's live regions can actually announce", () => {
     // Both preconditions, or the test proves nothing: an already-open strip
     // makes any ordering pass, and a note already on screen means the first
     // announcement of the session has been and gone before the watch started.
-    expect(strip.hasAttribute("hidden"), "the strip was already open").toBe(true);
+    expect(strip.hasAttribute("hidden"), `the strip was already open: ${$("host-note").textContent}`).toBe(true);
     expect($("host-note").textContent, "a message was posted before the watch started").toBe("");
 
     const watch = watchOrder(strip, $("host-note"));

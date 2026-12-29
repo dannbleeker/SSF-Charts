@@ -49,7 +49,7 @@ export function underArrow(
 }
 
 /**
- * Where the two ends of the growth arrow stand, and how much room over the plot it is `short` of.
+ * Where the two ends of the growth arrow stand, how much room over the plot it is `short` of, and whether it is `clear` of all it passes.
  *
  * One rule: the arrow passes over everything drawn between its ends, its own two columns and their numbers included. The higher
  * end stands `want` over its anchor, or as close as the `ceiling` and its own number let it. A straight line down from there
@@ -64,7 +64,7 @@ export function arrowEnds(
   half: number,
   want: number,
   ceiling: number,
-): { ends: [Point, Point]; short: number } {
+): { ends: [Point, Point]; short: number; clear: boolean } {
   const [high, low] = from.y <= to.y ? [from, to] : [to, from];
   const own = points.reduce((need, p) => (Math.abs(p.x - high.x) < 0.5 ? Math.max(need, high.y - p.y) : need), 0);
   // Twice the air over its own column where there is room for it: the arrowhead stands there.
@@ -88,7 +88,13 @@ export function arrowEnds(
   top.y -= lift;
   end.y -= lift;
   tilt(Infinity);
-  return { ends: high === from ? [top, end] : [end, top], short: Math.max(wish, rise - lift, ceiling - top.y, 0) };
+  const at = (x: number) => top.y + ((end.y - top.y) * (x - top.x)) / (end.x - top.x);
+  const clear = top.y >= ceiling - 0.5 && points.every((p) => at(p.x) <= p.y + 0.5);
+  return {
+    ends: high === from ? [top, end] : [end, top],
+    short: Math.max(wish, rise - lift, ceiling - top.y, 0),
+    clear,
+  };
 }
 
 /**
