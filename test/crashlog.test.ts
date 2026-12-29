@@ -358,10 +358,33 @@ describe("the crash-surviving run log", () => {
     recordCrashStep("   1.0s  selftest  something");
     flushCrashLog();
     _resetCrashLogForTest();
-    expect(recoverCrashLog()).not.toBeNull();
+    const saved = recoverCrashLog();
+    expect(saved).not.toBeNull();
 
-    clearCrashLog();
+    clearCrashLog(saved!);
     expect(recoverCrashLog(), "the banner would come back on every open").toBeNull();
+  });
+
+  it("offers the older of two crashed runs once the newer is saved", () => {
+    for (const label of ["first", "second"]) {
+      beginCrashLog({ ...meta, label });
+      recordCrashStep(`   1.0s  ${label}  step`);
+      flushCrashLog();
+      _resetCrashLogForTest();
+    }
+    const second = recoverCrashLog()!;
+    expect(second.label).toBe("second");
+    clearCrashLog(second);
+    expect(recoverCrashLog()?.label).toBe("first");
+  });
+
+  it("still offers a run that crashed after a part of it was saved", () => {
+    beginCrashLog({ ...meta, label: "both halves" });
+    recordCrashStep("   1.0s  file  step");
+    flushCrashLog();
+    markCrashLogSaved();
+    _resetCrashLogForTest();
+    expect(recoverCrashLog()?.label).toBe("both halves");
   });
 
   it("does not clear the run that is recording right now", () => {
@@ -373,11 +396,12 @@ describe("the crash-surviving run log", () => {
     recordCrashStep("   1.0s  old  step");
     flushCrashLog();
     _resetCrashLogForTest();
+    const earlier = recoverCrashLog()!;
     beginCrashLog({ ...meta, label: "running now" });
     recordCrashStep("   0.1s  new  step");
     flushCrashLog();
 
-    clearCrashLog();
+    clearCrashLog(earlier);
     // The live run is untouched: reading it back from a fresh context still
     // finds it, because it was never marked finished.
     _resetCrashLogForTest();

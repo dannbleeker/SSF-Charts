@@ -1517,6 +1517,16 @@ async function runFileHalf(
   return { finished: false, traceFrom };
 }
 
+/** The end of a demo run on a crowded deck that would not take the slides as a file. */
+function nothingDrawn(slides: number): void {
+  endCrashLog();
+  note(
+    `Nothing was drawn: this deck already holds ${slides} slides, and the demo deck could not be inserted as a file. ` +
+      "Try again in a new, empty deck.",
+    "err",
+  );
+}
+
 /** Self-check, to the console: what the HOST did, per chart, and what the deck as a whole came to. */
 function logSelfCheck(
   items: ReturnType<typeof demoItems>,
@@ -1724,15 +1734,7 @@ function wireDemoInsert(guard: HarnessDeps["guard"], revealSteps: () => void): v
         traceFrom = file.traceFrom;
       }
       // The deck did not go in as a file, and the shape half is what this deck was refused.
-      if (refusedShapeHalf) {
-        endCrashLog();
-        note(
-          `Nothing was drawn: this deck already holds ${refusedShapeHalf.slides} slides, and the deck could not be inserted as a file. ` +
-            "Try again in a new, empty deck.",
-          "err",
-        );
-        return;
-      }
+      if (refusedShapeHalf) return nothingDrawn(refusedShapeHalf.slides);
       // NO budget exemption for the harness's own slides any more. It existed
       // because a large deck's contents page ran past the limit, and it is
       // what let a 79-shape text slide through as the SECOND thing a run

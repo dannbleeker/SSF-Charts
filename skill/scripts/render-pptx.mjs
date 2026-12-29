@@ -704,7 +704,9 @@ function fitToSlide(cfg, index) {
   const [slideW, slideH] = [Math.round(SLIDE.w / IN), Math.round(SLIDE.h / IN)];
   const by = Math.min(1, slideW / w, slideH / h);
   if (by === 1) return cfg;
-  const at = { ...(w ? { width: Math.round(w * by) } : {}), ...(h ? { height: Math.round(h * by) } : {}) };
+  // At least 1: the engine takes a side of 0 for one that is not set.
+  const side = (v) => Math.max(1, Math.round(v * by));
+  const at = { ...(w ? { width: side(w) } : {}), ...(h ? { height: side(h) } : {}) };
   const unset = isAgenda(cfg) ? { width: slideW, height: slideH } : DEFAULT_SIZE;
   console.error(
     `chart ${index + 1}: note: larger than the slide, which is ${slideW} x ${slideH} pt, so it is drawn at ${at.width ?? unset.width} x ${at.height ?? unset.height}`,

@@ -47,7 +47,7 @@ describe("work at the size caps is bounded", () => {
   }, 120000);
 
   /** A label cost what its name is long, not what it has room for: 7 s a chart in every script but plain Latin. */
-  it.each(["Omsætning ", "Salg – nord ", "المبيعات ", "Выручка ", "销售收入", "😀"])(
+  it.each(["Omsætning ", "Salg – nord ", "المبيعات ", "١٢٣ ", "销售收入", "😀", "🇩🇰", "a\u0301", "a\n"])(
     "2,400 labels with names of 2,000 characters: %s",
     (word) => {
       const name = (i: number) => `${i}${word.repeat(1000)}`.slice(0, 1999);

@@ -2872,6 +2872,17 @@ describe("demo-insert one-shot deck insert", () => {
     expect(host.demoRuns).toBeGreaterThanOrEqual(1);
   });
 
+  it("draws nothing on a crowded deck that will not take a file, when asked for both", async () => {
+    host.canInsertFile = false;
+    host.slideCount = 12;
+    ($("demo-path") as HTMLSelectElement).value = "both";
+    $("demo-insert").click();
+    await settle();
+    host.slideCount = 1;
+    expect(host.demoRuns).toBe(0);
+    expect($("host-note").textContent).toContain("Nothing was drawn");
+  });
+
   it("takes both paths on one click, and logs them as two runs", async () => {
     // Every renderer change touches both paths, and they fail in completely
     // different ways — so testing them meant two runs an hour apart with a

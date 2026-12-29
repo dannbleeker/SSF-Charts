@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ellipsize, ellipsizeName, textWidth } from "../src/core/scene";
 
 /**
- * A cut reads only the part of a long text that has a say in it. The answer is the one the whole text gives: the longest start that fits
+ * What stands far behind the cut of a long text has no say in it. The answer is the one the whole text gives: the longest start that fits
  * with its ellipsis, and what follows far behind changes nothing.
  */
 const WORDS = ["Omsætning nord ", "Salg – nord ", "المبيعات ", "销售收入", "👨‍👩‍👧 1.234 ", "a\u0301", "12 345 678 "];
