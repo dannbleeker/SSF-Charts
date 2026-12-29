@@ -153,14 +153,15 @@ function wireTypedDecimal(
   ri: number,
   ci: number,
   cells: () => string[][],
+  waterfall: () => boolean,
   changed: () => void,
-  said: (message: string, params: { n: number }, untilEdit?: boolean) => void,
+  said: (message: string, params?: Record<string, string | number>, untilEdit?: boolean) => void,
 ): void {
   input.addEventListener("change", () => {
     const out = typedDecimal(readBreaks(input.value), ri, ci);
     if (out === null) {
-      // A formula that gives no number is a gap in the chart: said on leaving the cell, not on each keystroke.
-      if (countNoNumberFormulas(cells(), ri, ci, 1, 1)) said(...noNumberNote(1), true);
+      // Said on leaving the cell, not on each keystroke.
+      for (const note of gapNotes(cells(), [[""]], ri, ci, waterfall())) said(...note, true);
       return;
     }
     cells()[ri][ci] = out;
@@ -168,6 +169,19 @@ function wireTypedDecimal(
     changed();
     said(...europeanNote(1));
   });
+}
+
+/** What the cells of `grid`, landed at (`ri`, `ci`), leave as gaps in the chart: asked of a typed cell, a pasted one and a pasted block alike. */
+function gapNotes(cells: string[][], grid: string[][], ri: number, ci: number, waterfall: boolean): SheetNote[] {
+  const notes: SheetNote[] = [];
+  // A formula that gives no number is a gap, and a pasted block can hold many: said once.
+  const wide = grid.reduce((w, r) => Math.max(w, r.length), 0);
+  const noNumber = countNoNumberFormulas(cells, ri, ci, grid.length, wide);
+  if (noNumber) notes.push(noNumberNote(noNumber));
+  // So is a value cell that holds text: said as the Excel page says it (`sheet-model.ts`), after the other notes.
+  const textCells = countTextCells(cells, grid, ri, ci, waterfall);
+  if (textCells) notes.push([pluralKey(textCells, TEXT_CELLS_ONE, TEXT_CELLS_MANY), { n: textCells }]);
+  return notes;
 }
 
 /**
@@ -491,6 +505,7 @@ export function mountDatasheet(
           ri,
           ci,
           () => model.cells,
+          isWaterfall,
           () => onChange(model, { row: ri, col: ci }),
           onNote,
         );
@@ -557,7 +572,7 @@ export function mountDatasheet(
     if (oneCell) {
       insertShown(e.currentTarget as HTMLInputElement, grid[0][0]);
       // setRangeText fires no change event, which is where a typed cell says it: the sheet has the text now.
-      if (countNoNumberFormulas(model.cells, ri, ci, 1, 1)) onNote(...noNumberNote(1), true);
+      sayAll(onNote, gapNotes(model.cells, grid, ri, ci, isWaterfall()), true);
       return;
     }
     // A block can blank a series row, fill a separator or append rows, and the owner's per-series colours and types
@@ -581,17 +596,11 @@ export function mountDatasheet(
     if (cut) notes.push(budget ? blockNote(grid, !!sheetWindow(model.cells)) : cutNote(grid));
     // Said, not just done: rewriting the user's cells in an inferred convention is a judgement about their data and has to be visible.
     if (converted) notes.push(europeanNote(converted));
-    // A formula that gives no number is a gap in the chart, and a pasted block can hold many: said once, after the paste.
-    const wide = grid.reduce((w, r) => Math.max(w, r.length), 0);
-    const noNumber = countNoNumberFormulas(model.cells, ri, ci, grid.length, wide);
-    if (noNumber) notes.push(noNumberNote(noNumber));
-    // A value cell that holds text becomes a gap: said as the Excel page says it (`sheet-model.ts`), once, after the other notes.
-    const textCells = countTextCells(model.cells, grid, ri, ci, isWaterfall());
-    if (textCells) notes.push([pluralKey(textCells, TEXT_CELLS_ONE, TEXT_CELLS_MANY), { n: textCells }]);
+    const gaps = gapNotes(model.cells, grid, ri, ci, isWaterfall());
+    notes.push(...gaps);
     // The formula and text-cells notes speak of the sheet as it is now, so they end at the next edit or undo, alone or
     // together; joined with a cut or a rewrite (about the paste) the whole note stays, so "the rest was left out" does not go early.
-    const aboutNow = (noNumber > 0 ? 1 : 0) + (textCells > 0 ? 1 : 0);
-    sayAll(onNote, notes, aboutNow > 0 && notes.length === aboutNow);
+    sayAll(onNote, notes, gaps.length > 0 && notes.length === gaps.length);
   }
 
   /** A button changed the grid's size: drawn, handed on and said. */

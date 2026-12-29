@@ -79,7 +79,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    you had before typing. `1,234` is still read as 1234, and a formula (`=SUM(1,5)`) or a label (row 1, column A) is never
    rewritten. If you meant `1,2` as one thousand two hundred, the note is your cue to retype it. A cell that is not a number stays a
    gap, and is never taken for a date unless it is spelled like one (see
-   *Dates* below); a paste says how many of its value cells held text ("2 data cells hold no number ... and were read as empty"), as the Excel page does for a selection, and counts no blank, label, formula or date. A line break inside a pasted cell (Alt+Enter in Excel) shows as `↵` in
+   *Dates* below); a paste, or a cell you leave, says how many value cells held text ("2 data cells hold no number ... and were read as empty"), as the Excel page does for a selection, and counts no blank, label, formula or date. A line break inside a pasted cell (Alt+Enter in Excel) shows as `↵` in
    the grid and stays a line break in the label; delete the `↵` to remove it.
    Copying or cutting a grid cell with such a break, a tab or a double quote puts it on the clipboard as one quoted cell (Excel's own
    way), which pastes back as one cell with its break, in the grid or in a text box; the title, axis-title, suffix
@@ -1613,11 +1613,12 @@ numbers Excel stores:
 
 - **Labels** (the first row and first column) come through as Excel shows
   them — `Jan-26`, `10%`, `2024`. A date header whose shown text the pane would
-  read as a different day than the cell holds, or not at all — `05-01-2026` in a
+  read as a different day than the cell holds, or a date in numbers it would not read at all — `05-01-2026` in a
   day-first workbook, which could be 5 January or 1 May and so reads as empty —
   comes through as its ISO date instead (`2026-01-05`, or `2026-01-05 10:30`
   where the header shows the hour), and the other dates of that row or column in
-  the same format do too, so one axis has one spelling.
+  the same format do too, so one axis has one spelling. A month in words of another language
+  (`5. marts 2026`) stays as shown, a name and not a date.
 - **Percent-formatted cells** arrive as percentage points: a cell showing
   `3.5%` is `3.5`, not `0.035`, so a `%` number-format suffix labels it `3.5%`.
 - **Cells shown in thousands or millions** (a number format such as `#,##0,` or `0.0,,"M"`) arrive as the full number the cell
