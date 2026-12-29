@@ -126,7 +126,8 @@ describe("work at the size caps is bounded", () => {
           bands: every.map((i) => ({ axis: i % 2 ? "x" : "y", from: i / 3, to: i / 3 + 1, label: `band${i}` })),
         },
       });
-    expect(seconds(() => build())).toBeLessThan(4);
+    // Took 14 s under coverage before round 79; 2.4 s on the runner when this was written, 5.7 s on a slow one.
+    expect(seconds(() => build())).toBeLessThan(9);
   }, 240000);
 
   it("the panels of small multiples count together", () => {
