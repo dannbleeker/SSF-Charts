@@ -158,12 +158,14 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
           })
         : undefined;
     // Room to tell it from the number beside it: "Ø 113" and "90" are not to read "Ø 11390", nor "600" and "Ø 592" as one line.
-    const beside = label.fontSize * 0.6;
+    // Where that finds no place, a number that has not left its line stands as close as `AIR`.
+    let beside = label.fontSize * 0.6;
     const onText = (b: Box) => {
       const air = { ...b, x: b.x - beside, w: b.w + 2 * beside };
       return standing.some(air, (o) => overlaps(air, o)) || (!!total && overlaps(b, total.air));
     };
-    if (!onLine && !crossed && !total && !struck(ink) && !onText(ink)) {
+    const standsWell = () => !onLine && !crossed && !total && !struck(ink) && !onText(ink);
+    if (standsWell()) {
       settle();
       continue;
     }
@@ -176,6 +178,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     };
     covering.some(paint(row), (m) => end(m.box));
     standing.some(row, (b) => end(b, Math.max(AIR, beside + 0.01)));
+    if (wasAt === undefined) standing.some(row, (b) => end(b));
     if (total) starts.push(total.air.x + total.air.w);
     const taken = (b: Box) => struck(b) || onText(b);
     const mayCover = onLine || wasAt !== undefined;
@@ -184,7 +187,16 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     const clear = (hit: (b: Box) => boolean) =>
       places.find((s) => s >= ink.x && s + ink.w <= row.x + row.w && !hit({ ...ink, x: s }));
     // On its own line, back at it or in a text's place with no better one, it may cover a column, never another text.
-    const x = clear(taken) ?? (mayCover || crossed || onText(ink) ? clear(onText) : undefined);
+    let x = clear(taken);
+    if (x === undefined && wasAt === undefined) {
+      beside = 0;
+      if (standsWell()) {
+        settle();
+        continue;
+      }
+      x = clear(taken);
+    }
+    x ??= mayCover || crossed || onText(ink) ? clear(onText) : undefined;
     if (x === undefined && wasAt !== undefined) {
       label.y = wasAt;
       settle();
