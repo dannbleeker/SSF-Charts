@@ -347,7 +347,7 @@ function flankBars(
           text: inside ? label : cutLabel(label, number, size, false, room),
           number,
           fontSize: size,
-          color: inside ? contrastInk(fill) : style.text,
+          color: inside ? contrastInk(fill, style.background) : style.text,
           align: inside ? "center" : dir < 0 ? "right" : "left",
           valign: "middle",
           name: `label-${si}-${c}`,

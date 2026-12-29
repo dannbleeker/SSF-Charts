@@ -1286,7 +1286,7 @@ textarea {
 }
 /* Wide controls (arrows, scale, format, palette) are full-width rows. */
 .fgroup-body > label,
-.fgroup-body > div.wide {
+.fgroup-body > div.wide:not(.tickrow, .series-colors) {
   display: flex;
   align-items: center;
   gap: 6px;

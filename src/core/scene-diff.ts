@@ -17,8 +17,9 @@ import { minOf } from "./agg";
  * width, height, rotation, fill, line, name; plus string, font and alignment for text), so an in-place applier can
  * mirror them line for line. A line's and an arrowhead's "baked" geometry is only a box and a turn (`segmentShape`,
  * `arrowheadFrame`; rotation needs PowerPointApi 1.10); what a property write cannot do is change WHICH shape it is
- * (see `segmentChangeInPlace`). Everything else (a wedge's fan of triangles (rectangles for a ring), a polygon's outline) is geometry baked
- * at creation, with nothing to write to.
+ * (see `segmentChangeInPlace`). Everything else is geometry baked
+ * at creation, such as a polygon's outline or a wedge's fan of triangles (of rectangles for a ring), with nothing to
+ * write to.
  */
 const UPDATABLE = new Set<SceneNode["kind"]>(["rect", "text", "line", "arrowhead"]);
 

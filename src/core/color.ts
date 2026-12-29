@@ -375,5 +375,5 @@ const NAME_CONTRAST = 2;
  * (`NAME_CONTRAST`), else `fallback`, the chart's own text colour. A palette is picked for marks, not text.
  */
 export function inkOnCanvas(color: string, background: string, fallback: string): string {
-  return contrastRatio(color, background) >= NAME_CONTRAST ? color : fallback;
+  return contrastRatio(flatOver(color, background), background) >= NAME_CONTRAST ? color : fallback;
 }

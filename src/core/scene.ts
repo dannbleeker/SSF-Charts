@@ -181,7 +181,7 @@ export type SceneNode =
 // Circle/wedge math lives in ./geometry; re-exported so layouts keep importing `polar` from here.
 export { polar } from "./geometry";
 import { wedgeFanSteps, type SymbolShape } from "./geometry";
-import { toRgb } from "./color";
+import { alphaOf, flatOver, toRgb } from "./color";
 export type { SymbolShape };
 
 /**
@@ -839,13 +839,25 @@ export function textWidth(text: string, fontSize: number, bold = false): number 
  * where dark ink gives 6.99) that APCA rates better. Moving the cut to the WCAG point re-inks most default hues on
  * every chart that labels inside its segments, so which metric governs is the owner's call.
  */
-export function contrastInk(fill: string): string {
-  const [r, g, b] = toRgb(fill).map((c) => {
+export function contrastInk(fill: string, canvas: string): string {
+  // A see-through fill is judged as it is seen: mixed with the canvas under it.
+  const [r, g, b] = toRgb(flatOver(fill, canvas)).map((c) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
   });
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   return lum > 0.35 ? "#0b0b0b" : "#ffffff";
+}
+
+/**
+ * A see-through colour is mixed with the canvas where a mark is drawn in overlapping pieces (a PowerPoint slice is a fan
+ * of shapes, an area a row of slabs): each overlap would show as a darker stripe.
+ */
+export function flattenPieces(nodes: SceneNode[], canvas: string): void {
+  for (const n of nodes) {
+    const pieces = n.kind === "wedge" || (n.kind === "rect" && /^area-\d+-\d+-\d+$/.test(n.name ?? ""));
+    if (pieces && n.fill && alphaOf(n.fill) > 0 && alphaOf(n.fill) < 1) n.fill = flatOver(n.fill, canvas);
+  }
 }
 
 /**

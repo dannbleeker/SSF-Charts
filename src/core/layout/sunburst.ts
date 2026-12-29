@@ -273,7 +273,7 @@ function groupedWedges(ctx: RingCtx, items: Item[], total: number, palette: stri
         rr: (rInner + rMid) / 2,
         midAngle: angle + span / 2,
         text: g.name,
-        color: contrastInk(gColor),
+        color: contrastInk(gColor, style.background),
         name: `group-label-${gi}`,
         outside: false,
         spanDeg: span,

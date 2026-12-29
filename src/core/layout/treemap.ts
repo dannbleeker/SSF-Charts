@@ -209,7 +209,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
       name,
     });
     if (!decor.segmentLabels) return;
-    const ink = contrastInk(fill);
+    const ink = contrastInk(fill, style.background);
     pushAll(nodes, tileText(r, `${label}`, formatNumber(value, fmt), ink, fs, r.h, r.y, name));
   };
 

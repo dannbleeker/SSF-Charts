@@ -635,8 +635,7 @@ export interface LayoutAnchors {
   /**
    * Whether each category had ANY measured cell, which `columnValue` cannot say
    * because layouts build it with `?? 0`; a mean must skip a blank, not average in a zero.
-   * Absent means "every category counts" (a waterfall's running level carries across
-   * an empty step). Every layout that builds `columnValue` with `?? 0` has to answer,
+   * Absent means "every category counts". Every layout that builds `columnValue` with `?? 0` has to answer,
    * since `valueLines` and the difference and CAGR arrows read it on every kind with a value map.
    */
   columnHasData?: boolean[];

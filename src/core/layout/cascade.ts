@@ -63,7 +63,7 @@ function groupHeaderNodes(d: CascadeDraw, groups: string[], titleH: number, band
             text: clipToWidth(groups[start], size, x2 - x1, true),
             fontSize: size,
             bold: true,
-            color: contrastInk(style.neutral),
+            color: contrastInk(style.neutral, style.background),
             align: "center",
             valign: "middle",
             name: `group-label-${start}`,
@@ -180,7 +180,7 @@ function stageNodes(
 ) {
   const { style, fs, plot, barW, fmt, numberFs, nameFs } = d;
   const fill = seriesColor(style, c, d.cfg.data.series[0]?.colors?.[c]);
-  const ink = contrastInk(fill);
+  const ink = contrastInk(fill, style.background);
   const nodes: SceneNode[] = [{ kind: "rect", x, y: plot.y, w: barW, h, fill, name: `stage-${c}` }];
   if (d.overH && h < oneLineH(nameFs, numberFs))
     return [...nodes, ...stageNameOver(d, c, x, stage, counted ? formatNumber(v, fmt) : "")];
@@ -320,7 +320,7 @@ function remainderLabels(
   const numbersFs = sizeOf(numbers);
   const holds = fits(numbers);
   const oneLine = nameBeside(`${caption}:`, numbers);
-  const ink = contrastInk(style.neutral);
+  const ink = contrastInk(style.neutral, style.background);
   const segY = seg.y;
   const segH = seg.h;
   // Labels adapt to the segment, never the other way around, and none is drawn inside the TITLE's band: `fitPlot` grows

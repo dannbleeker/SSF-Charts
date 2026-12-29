@@ -13,10 +13,12 @@ import type { ChartConfig } from "../src/core/types";
  * over 4096 categories took 17 s, labels or a spread over 4096 points on one spot 8 s each, with the pane frozen. The limits here
  * leave room for a busy machine; each case took several times its limit before.
  */
+/** A GitHub runner under coverage has been several times slower than the machines these limits were measured on. */
+const SLOWNESS = process.env.CI ? 3 : 1;
 const seconds = (run: () => void) => {
   const start = performance.now();
   run();
-  return (performance.now() - start) / 1000;
+  return (performance.now() - start) / 1000 / SLOWNESS;
 };
 
 describe("work at the size caps is bounded", () => {

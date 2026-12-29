@@ -154,7 +154,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
           text: inside ? clipToWidth(label, labelFs, w, true) : label,
           fontSize: labelFs,
           bold: true,
-          color: inside ? contrastInk(fill) : style.text,
+          color: inside ? contrastInk(fill, style.background) : style.text,
           align: inside ? "center" : "left",
           valign: "middle",
           name: `stage-value-${c}`,

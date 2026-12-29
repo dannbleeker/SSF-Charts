@@ -93,7 +93,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // `series` (cagr / difference / callouts / variance) indexes
                                       // data.series as written, Error / Target rows counted. A blank
                                       // end draws no arrow, and the mean skips blank categories
-                                      // (a waterfall's running level carries across a blank).
+                                      // (on a waterfall also an empty step, a spacer and, for
+                                      // the mean, an "of which" column).
     bands?: [{ axis:"x"|"y", from, to, color?, label? }], // shaded background region
                                       // (y = value range; x = category indices;
                                       //  scatter/bubble: both axes in value units).

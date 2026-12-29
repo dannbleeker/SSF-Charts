@@ -16,7 +16,7 @@ import { hasPlaceOnAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBo
  * one mean.
  *
  * `columnHasData` is optional and absent means every category counts, the right default for a layout whose `columnValue` has
- * no blank to coerce (a waterfall's running level carries across an empty step). See LayoutAnchors.
+ * no blank to coerce. A waterfall answers it: its level carries across an empty step, which was still not measured.
  */
 function meanOfMeasured(a: LayoutAnchors): number | null {
   const measured = a.columnValue.filter((_, i) => (a.columnHasData?.[i] ?? true) && !a.partOfAnother?.[i]);
@@ -762,5 +762,5 @@ function clampPair(
  */
 export function bandInk(style: ChartStyle, fill: string): string {
   for (const c of [style.mutedText, style.text]) if (contrastRatio(c, fill) >= 3) return c;
-  return contrastInk(fill);
+  return contrastInk(fill, style.background);
 }

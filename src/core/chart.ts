@@ -8,11 +8,11 @@ import type {
   NumberFormat,
   Series,
 } from "./types";
-import type { Scene } from "./scene";
+import { flattenPieces, type Scene } from "./scene";
 import { maxOf, minOf, pushAll, settle, settledSum } from "./agg";
 import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimate";
 import { DEFAULT_DECOR, resolveStyle, seriesColor } from "./style";
-import { isReadableColor, plateFill, alphaOf, flatOver } from "./color";
+import { isReadableColor, plateFill } from "./color";
 import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
 import { authoredDetailGroups, authoredIndices, bandAxis, isPareto, drawnValueLine } from "./authored-indices";
 import { authoredStyle } from "./authored-style";
@@ -1953,7 +1953,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // Last of the labels to move: a callout's tail stops at the label over its anchor, wherever that ended up.
   if (tidy) removeNodes(nodes, trimCalloutTails(nodes));
   // Where every text ended up, in an ink that reads there.
-  if (tidy) inkLineNumbers(nodes, style.background);
+  inkLineNumbers(nodes, style.background);
   if (tidy) inkOverZones(nodes, style);
   flattenPieces(nodes, style.background);
   // Last gate before the scene leaves the engine (`finiteNodes`): a NaN coordinate would make a file PowerPoint may refuse to open.
@@ -1964,17 +1964,6 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     ...a11y,
   };
 }
-/**
- * A see-through colour is mixed with the canvas where a mark is drawn in overlapping pieces (a PowerPoint slice is a fan of shapes,
- * an area a row of slabs): each overlap would show as a darker stripe.
- */
-function flattenPieces(nodes: SceneNode[], canvas: string): void {
-  for (const n of nodes) {
-    const pieces = n.kind === "wedge" || (n.kind === "rect" && /^area-\d+-\d+-\d+$/.test(n.name ?? ""));
-    if (pieces && n.fill && alphaOf(n.fill) > 0 && alphaOf(n.fill) < 1) n.fill = flatOver(n.fill, canvas);
-  }
-}
-
 /** The data's own range, ignoring the anatomy drawn on top of it. */
 function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {
   const { data, kind } = cfg;

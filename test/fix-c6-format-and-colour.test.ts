@@ -107,8 +107,8 @@ describe("a hex colour with a stray non-hex character is unreadable, not a prefi
     // #aabbcc is light, so the invented colour chose DARK ink, and the preview
     // and the deck fill that segment black: near-black text on black. An
     // unreadable paint gets white ink, which stays visible on black.
-    expect(contrastInk("#abc;")).toBe(contrastInk("#xyz"));
-    expect(contrastInk("#abc;")).toBe("#ffffff");
+    expect(contrastInk("#abc;", "#ffffff")).toBe(contrastInk("#xyz", "#ffffff"));
+    expect(contrastInk("#abc;", "#ffffff")).toBe("#ffffff");
   });
 });
 
@@ -180,7 +180,7 @@ describe("a canvas that paints nothing, or cannot be read, lays out as the light
     expect(toRgb("TRANSPARENT")).toEqual([255, 255, 255]);
     expect(toHex6("transparent")).toBe(white);
     // Ink for a label that sits on a fill that is not there goes against the slide.
-    expect(contrastInk("transparent")).toBe("#0b0b0b");
+    expect(contrastInk("transparent", "#ffffff")).toBe("#0b0b0b");
   });
 
   it.each([...CLEAR, ...UNREADABLE])("%j draws the light canvas's no-data grey and zone tint", (bg) => {

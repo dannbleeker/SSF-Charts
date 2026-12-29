@@ -783,9 +783,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // A month outside 1..12 is not a date: `Date.UTC` normalises rather than refuses (`2026-13-01` is 2027).
   const month = iso ? Number(iso[2]) : null;
   if (month != null && (month < 1 || month > 12)) return null;
-  // A time written as four digits after a short year (`31-Feb-26 1430`): the date before it must be one.
-  const clocked = /^(\d{1,2}[-/ ][A-Za-z]+\.?[-/ ]\d\d)\s+(?:[01]\d|2[0-3])[0-5]\d$/.exec(t);
-  if (clocked && Number.isNaN(readWordDate(clocked[1]))) return null;
+  if (namesNoSuchDay(t)) return null;
   const ms = iso
     ? // `setUTCFullYear`, not `Date.UTC`, which reads a year of 0 to 99 as 1900 to 1999 (`0001-01-01`).
       new Date(0).setUTCFullYear(Number(iso[1]), Number(iso[2]) - 1, iso[3] ? Number(iso[3]) : 1)
@@ -805,7 +803,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   const untimed = moved ? weekless : weekless.replace(/\b(?:[01]?\d|2[0-3]):\d\d(?::[\d.]+)?/g, "");
   // A time written with a point ends the text.
   const dated = untimed.replace(/\s(?:[01]?\d|2[0-3])\.[0-5]\d$/, "");
-  const yearFirstDay = /^(\d{4})(?:[-/.]|\s+)(\d{1,2})(?:[-/.]|\s+)(\d{1,2})(?!\d)/.exec(dated);
+  const yearFirstDay = /^(\d{4})(?:\s*[-/.]\s*|\s+)(\d{1,2})(?:\s*[-/.]\s*|\s+)(\d{1,2})(?!\d)/.exec(dated);
   if (yearFirstDay && calendarDay(Number(yearFirstDay[1]), Number(yearFirstDay[2]), Number(yearFirstDay[3])) == null)
     return null;
   // Only a token that NAMES its month in words can have its single one-or-two-digit number read as a day (`2025-12`
@@ -815,6 +813,24 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   if (lone.length === 1 && new Date(ms).getUTCDate() !== Number(lone[0])) return null;
   // Floor, not round: a time of day at or after 12:00 would round UP to the next calendar day.
   return Math.floor(ms / DAY_MS);
+}
+
+/** A day, a month word and a year, in the two orders, whatever stands between them. */
+const DAY_MONTH_YEAR = /(?:^|\D)(\d{1,2})[-/. ,]*([a-z]{3,9})\.?[-/. ,]*(\d{4}|\d\d)(?!\d)/i;
+const MONTH_DAY_YEAR = /([a-z]{3,9})\.?[-/. ,]*(\d{1,2})[-/. ,]+(\d{4}|\d\d)(?!\d)/i;
+
+/**
+ * Does a cell that names a month in words name a day that month does not have (`31-Feb-26`, `Sat,31 Apr 2026 1430`)?
+ * Asked once, of the three parts alone, so that a weekday, a time or a zone beside them cannot hide the day from it.
+ */
+function namesNoSuchDay(t: string): boolean {
+  const dmy = DAY_MONTH_YEAR.exec(t);
+  const mdy = dmy && monthOf(dmy[2]) != null ? null : MONTH_DAY_YEAR.exec(t);
+  const [day, word, year] = mdy ? [mdy[2], mdy[1], mdy[3]] : dmy ? [dmy[1], dmy[2], dmy[3]] : [];
+  const month = word == null ? undefined : monthOf(word);
+  if (month == null) return false;
+  const full = year!.length === 4 ? Number(year) : Number(year) + (Number(year) < 50 ? 2000 : 1900);
+  return calendarDay(full, month + 1, Number(day)) == null;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

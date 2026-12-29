@@ -100,8 +100,10 @@ function sharedTop(cfg: ChartConfig, stackMax: number, lineMax: number): number 
 
 /** The highest value of the columns and the lines together, raised where a line's own label has to stand over it. */
 function topWithLabel(cfg: ChartConfig, stackMax: number, lineMax: number): number {
-  if (cfg.horizontal || cfg.decorations?.segmentLabels === false || !(lineMax > 0) || lineMax < stackMax)
-    return Math.max(stackMax, lineMax);
+  // A logarithmic axis ends on a power of ten: headroom reckoned in points of value would add an empty decade, and the
+  // line chart adds none either.
+  const none = cfg.horizontal || cfg.decorations?.segmentLabels === false || drawsLogAxis(cfg);
+  if (none || !(lineMax > 0) || lineMax < stackMax) return Math.max(stackMax, lineMax);
   const band = (cfg.style?.fontSize ?? 10) * 1.8;
   const share = Math.min(0.5, band / (cfg.height * 0.6));
   return lineMax / (1 - share);

@@ -321,7 +321,7 @@ function tileNodes(
   } else {
     nodes.push({ kind: "rect", x, y, w: tile, h: tile, fill: tileFill, name: `tile-${code}` });
   }
-  const ink = contrastInk(tileFill);
+  const ink = contrastInk(tileFill, style.background);
   // A tile's code is bounded by the TILE: a grid squeezed onto a sliver gives tiles of a point or two, so the code is
   // dropped rather than drawn below a readable size.
   const glyphCodeFs = glyph ? bandFontSize(fs * 0.85, tile, 1 / 0.3) : 0;

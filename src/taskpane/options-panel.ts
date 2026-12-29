@@ -250,7 +250,7 @@ function sidewaysDeadReason(kind: string, horizontal: boolean): string | undefin
     : undefined;
 }
 
-/** Mark a control, or the label round several, as one a sideways chart ignores (see `syncSidewaysControls`). */
+/** Mark a control, or the row round several, as one a sideways chart ignores (see `syncSidewaysControls`). */
 function sidewaysDead<T extends HTMLElement>(el: T): T {
   el.dataset.sidewaysDead = "";
   return el;

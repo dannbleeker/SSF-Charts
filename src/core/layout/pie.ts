@@ -374,7 +374,7 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
     text: shown,
     fontSize: lf,
     // Inside, the ink must contrast with its own slice; outside, the label sits on the canvas.
-    color: inside ? contrastInk(fill) : style.text,
+    color: inside ? contrastInk(fill, style.background) : style.text,
     align: inside ? "center" : rightHalf ? "left" : "right",
     valign: "middle",
     name: other ? "label-other" : `label-${c}`,

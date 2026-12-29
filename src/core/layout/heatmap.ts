@@ -36,13 +36,14 @@ function signMark(
   v: number | null | undefined,
   box: { x: number; y: number; w: number; h: number },
   fill: string,
+  canvas: string,
   name: string,
 ): SceneNode | null {
   if (v == null || v === 0) return null;
   const gs = Math.min(box.w, box.h) * 0.3;
   // Below this the mark is a smudge, not a sign.
   if (!(gs > 0.4)) return null;
-  const ink = contrastInk(fill);
+  const ink = contrastInk(fill, canvas);
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;
   return v > 0
@@ -310,7 +311,7 @@ function cellNodes(
             h: cellH,
             text: label,
             fontSize: fs,
-            color: contrastInk(fill),
+            color: contrastInk(fill, style.background),
             align: "center",
             valign: "middle",
             name: `cell-label-${ri}-${c}`,
@@ -319,7 +320,7 @@ function cellNodes(
       }
       // Sign marks, for the reader who cannot use the colour, only where no value label is drawn: the label already prints the minus.
       if (wantSign && !labelled) {
-        const mark = signMark(v, box, fill, `cell-sign-${ri}-${c}`);
+        const mark = signMark(v, box, fill, style.background, `cell-sign-${ri}-${c}`);
         if (mark) nodes.push(mark);
       }
     });
@@ -858,7 +859,7 @@ function calendarLayout(
     nodes.push({ kind: "rect", ...box, fill, name: `cell-${i}` });
     // A calendar never draws value labels, so colour is its only sign carrier and it needs the marks most.
     if (wantSign) {
-      const mark = signMark(v, box, fill, `cell-sign-${i}`);
+      const mark = signMark(v, box, fill, style.background, `cell-sign-${i}`);
       if (mark) nodes.push(mark);
     }
   });
