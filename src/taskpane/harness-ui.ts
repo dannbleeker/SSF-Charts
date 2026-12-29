@@ -1608,6 +1608,14 @@ async function insertResultsSlides(
   return "";
 }
 
+/** The slides `ids` removed one at a time until a Stop: how many are gone, and how many were asked about. */
+async function removeSlides(ids: readonly string[]): Promise<{ gone: number; tried: number }> {
+  let gone = 0;
+  let tried = 0;
+  for (; tried < ids.length && !isStopRequested(); tried++) if (await deleteSlideById(ids[tried])) gone++;
+  return { gone, tried };
+}
+
 /**
  * The demo-deck button — the long half, 393 lines of the same 970.
  *
@@ -2038,14 +2046,11 @@ export function wireHarness(paneGuard: Guard): void {
       revealSteps();
       const ids = tidyable;
       note(`Removing the ${ids.length} slide(s) the last round added…`, "busy");
-      let gone = 0;
-      let tried = 0;
-      for (; tried < ids.length && !isStopRequested(); tried++) if (await deleteSlideById(ids[tried])) gone++;
+      const { gone, tried } = await removeSlides(ids);
       if (tried < ids.length) {
         // The slides not asked about yet stay on the list, for the next press.
         tidyable = ids.slice(tried);
-        note(`Removed ${gone} of ${ids.length}. Press again for the other ${ids.length - tried}.`, "err");
-        return;
+        return note(`Removed ${gone} of ${ids.length}. Press again for the other ${ids.length - tried}.`, "err");
       }
       // Emptied whatever happened: a second press would re-ask about slides
       // the host has already refused once, and the honest state after a
