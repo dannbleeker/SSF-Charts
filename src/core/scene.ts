@@ -17,8 +17,8 @@
  *    `if (n.dash)` (`[]` is truthy).
  *  - TEXT alpha (a text.color carrying one): SVG and pptx honour it; Office.js `font.color` is a hex string with
  *    nowhere to put an alpha, so the live add-in draws such a label OPAQUE. A host limit, not a choice.
- *  - Chevron point depth and arrowhead proportions: SVG draws its own geometry, the PowerPoint renderers name a native
- *    preset whose default proportions differ slightly. Matching it exactly is not verifiable without a PowerPoint
+ *  - Arrowhead proportions: SVG draws its own geometry, the PowerPoint renderers name a native preset whose default
+ *    proportions differ slightly. Matching it exactly is not verifiable without a PowerPoint
  *    rasteriser.
  * ────────────────────────────────────────────────────────────────────────────
  */
@@ -122,8 +122,7 @@ export interface WedgeNode {
 }
 
 /**
- * Process-flow chevron / pentagon-arrow (PowerPoint's chevron & homePlate). SVG draws the notch at a fixed fraction
- * of the height; the native preset's point depth differs slightly (see the parity contract).
+ * Process-flow chevron / pentagon-arrow (PowerPoint's chevron & homePlate), its notch and its point `chevronDepth` deep.
  */
 export interface ChevronNode {
   kind: "chevron";
@@ -136,6 +135,9 @@ export interface ChevronNode {
   flatLeft?: boolean;
   name?: string;
 }
+
+/** How deep the notch and the point of PowerPoint's chevron and homePlate are as they come: the preset's adjustment is half the shorter side. */
+export const chevronDepth = (w: number, h: number): number => Math.min(w, h) / 2;
 
 /**
  * Filled marker symbol centred on (cx, cy), inscribed in a `2*size` square. Shape is an encoding channel that

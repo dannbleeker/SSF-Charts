@@ -39,11 +39,23 @@ const cases: Record<string, ChartConfig> = {
   "a slope": chart([ends(revenue), ends(cost)], { slope: true }),
   "a small bump chart": chart([revenue, cost], { bump: true }, small),
   "a bump chart": chart([revenue, cost], { bump: true }),
+  "a small fall, less than the head is long": chart(
+    [{ name: "Revenue", values: [11000, 11500, 12000, 12500, 12450] }],
+    { segmentLabels: true, difference: { from: 3, to: 4 } },
+    { width: 480, height: 300 },
+  ),
 };
 for (const [what, cfg] of Object.entries(cases))
   it(`${what}: the arrow goes through nothing that is written`, () => {
     const { nodes } = buildChart(cfg);
-    const arrows = nodes.flatMap((n) => (n.kind === "line" && n.name?.endsWith("diff-line") ? [n] : []));
+    // The shaft, and the head as the line it covers.
+    const arrows = nodes.flatMap((n) =>
+      n.kind === "line" && n.name?.endsWith("diff-line")
+        ? [n]
+        : n.kind === "arrowhead" && n.name?.endsWith("diff-head")
+          ? [{ x1: n.x, y1: n.y, y2: n.y - Math.sign(n.angle) * 1.8 * n.size }]
+          : [],
+    );
     expect(arrows.length).toBeGreaterThan(0);
     for (const a of arrows)
       for (const t of nodes) {

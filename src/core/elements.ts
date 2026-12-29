@@ -2,7 +2,7 @@
  * think-cell's non-chart elements: harvey balls, checkboxes, process flows,
  * and a simple table — all as scenes for the same renderers as charts.
  */
-import type { Scene, SceneNode } from "./scene";
+import { chevronDepth, type Scene, type SceneNode } from "./scene";
 import {
   contrastInk,
   ellipsize,
@@ -130,6 +130,9 @@ export function buildCheckbox(state: CheckState, size = 20): Scene {
  */
 export const PROCESS_FLOW_MAX_STEPS = 12;
 
+/** The slanted gap between two steps, in points along the row. */
+const FLOW_GAP = 2;
+
 /** Process flow: a row of chevrons with the active step highlighted. `background` is the slide's colour where it is known. */
 export function buildProcessFlow(
   steps: string[],
@@ -145,26 +148,30 @@ export function buildProcessFlow(
   // Public API: a non-array `steps` gives an empty flow, not a crash.
   const list: string[] = Array.isArray(steps) ? steps.slice(0, PROCESS_FLOW_MAX_STEPS).map(labelText) : [];
   const n = Math.max(1, list.length);
-  const overlap = height * 0.28; // chevron notch overlaps the previous step
-  const stepW = (width + overlap * (n - 1)) / n;
-  const labelW = stepW - overlap * 1.6; // the flat part of the chevron
+  // Each step stands with its notch around the point of the one before. Steps narrower than they are high have a point of half their width.
+  const wide = (width + (height / 2 - FLOW_GAP) * (n - 1)) / n;
+  const stepW = wide >= height ? wide : (2 * Math.max(0, width - FLOW_GAP * (n - 1))) / (n + 1);
+  const depth = chevronDepth(stepW, height);
+  const pitch = stepW - depth + FLOW_GAP;
+  /** The line height of a label, and what the notch and the slanted sides leave it at that height. */
+  const tall = (s: string, f: number) => f * 1.25 + extraLinesHeight(lineCount(s), f);
+  const roomFor = (s: string, f: number) => stepW - depth * (1 + Math.min(1, tall(s, f) / height)) - 1;
   // Shrink the labels to fit their own chevron.
   let fontSize = Math.min(11, height * 0.3);
   const overflows = (f: number) =>
-    list.some(
-      (s, i) => textWidth(s, f, i === highlight) > labelW || f * 1.25 + extraLinesHeight(lineCount(s), f) > height,
-    );
+    list.some((s, i) => textWidth(s, f, i === highlight) > roomFor(s, f) || tall(s, f) > height);
   while (fontSize > 6 && overflows(fontSize)) fontSize -= 0.5;
   const nodes: SceneNode[] = [];
   list.forEach((label, i) => {
-    const x = i * (stepW - overlap);
+    const x = i * pitch;
+    const labelW = Math.max(0, roomFor(label, fontSize));
     const active = i === highlight;
     const fill = active ? PALETTE[0] : rest;
     nodes.push(
       { kind: "chevron", x, y: 0, w: stepW, h: height, fill, flatLeft: i === 0, name: `step-${i}` },
       {
         kind: "text",
-        x: x + overlap * 0.8,
+        x: x + depth,
         y: 0,
         w: labelW,
         h: height,

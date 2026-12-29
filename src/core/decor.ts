@@ -312,6 +312,9 @@ function levelStart(a: LayoutAnchors, col: number, y: number, written: readonly 
   return beside ? beside.x + beside.w + 1 : at;
 }
 
+/** The size of the difference arrow's head: twice this from tip to back. */
+const DIFF_HEAD = 5;
+
 /** The difference arrow: a dashed level line and a vertical arrow between two ends. */
 function differenceArrowNodes(
   cfg: ChartConfig,
@@ -369,7 +372,9 @@ function differenceArrowNodes(
     const labelW = textWidth(label, fs, true) * BOLD_INK + 2;
     const written = writtenBoxes(drawn);
     // The caption flips to the arrow's other side where its right has no room.
-    const x = differenceArrowX(cfg, a, last, [Math.min(yFrom, yTo), Math.max(yFrom, yTo)], written, labelW);
+    // From top to foot with its head, which is longer than a small change.
+    const tail = yTo + (yTo < yFrom ? 2 : -2) * DIFF_HEAD;
+    const x = differenceArrowX(cfg, a, last, [Math.min(yFrom, yTo, tail), Math.max(yFrom, yTo, tail)], written, labelW);
     // A kind with no value axis (100% stacked, mekko: every column shares the plot-ceiling top and `valueToY` is not published)
     // puts both ends of the arrow on one y, so the zero-length geometry is left out and the caption, which reads the columns'
     // own totals, stands alone beside the later column.
@@ -409,7 +414,7 @@ function differenceArrowNodes(
           x,
           y: yTo,
           angle: yTo < yFrom ? -90 : 90,
-          size: 5,
+          size: DIFF_HEAD,
           fill: style.text,
           name: "diff-head",
         });

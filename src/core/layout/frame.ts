@@ -1309,14 +1309,17 @@ export function computeFrameHorizontal(
   const legendRows = legendLabels.length
     ? legendRowCount(legendLabels, fs, sidewaysLegendX(cfg, style, catW), cfg.width - 4)
     : 0;
-  const legendH = (legendRows > 0 ? legendRows * (fs * 1.6) + 4 : fs * 0.6) + (cfg[STRIP_ABOVE] ?? 0);
+  const legendH = legendRows > 0 ? legendRows * (fs * 1.6) + 4 : fs * 0.6;
+  const strip = cfg[STRIP_ABOVE] ?? 0;
   const valueAxisH = horizontalValueAxisHeight(cfg, style, decor);
+  const plotH = cfg.height - titleH - legendH - strip - valueAxisH - footnoteH(cfg, style, decor);
+  const unitH = unitRoom(cfg, style, decor, legendH, plotH);
   const totalsW = printsTotals(cfg, decor) ? fs * 4 : fs * 0.8;
   return fitPlot(cfg, {
     x: catW,
-    y: titleH + legendH,
+    y: titleH + unitH + legendH + strip,
     w: cfg.width - catW - totalsW - 2,
-    h: cfg.height - titleH - legendH - valueAxisH - footnoteH(cfg, style, decor),
+    h: plotH - unitH,
   });
 }
 
