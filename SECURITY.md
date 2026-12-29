@@ -4,7 +4,7 @@
 
 Only the hosted add-in is supported: the build served from
 `https://ssf-chart.struktureretsundfornuft.dk`, which is what PowerPoint and Excel load.
-It is always the newest build of `main`. Older copies of the skill zip or the manifests
+It is the last build of `main` that passed its checks. Older copies of the skill zip or the manifests
 are not patched; update to the current ones.
 
 ## Reporting a problem

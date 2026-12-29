@@ -1173,7 +1173,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 
 ## Automation (JSON)
 
-**Export current** copies the chart's `ChartConfig` JSON; **Import** loads
+**Export current** writes the chart's `ChartConfig` JSON into the box; **Import** loads
 one; **Insert batch** inserts an array of configs at once, each on a new slide
 of its own and fitted to it (a chart wider than the slide is scaled down, as a
 single Insert would). A config that cannot be drawn is skipped, and the note

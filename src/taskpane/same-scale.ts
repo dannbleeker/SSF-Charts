@@ -281,8 +281,10 @@ export function rescaleCharts(
 /** Says which chart's own maximum decided the axis (so the data did not), and how to let it follow the data. */
 function heldMaxSentence(max: number, names: string[]): string {
   if (!names.length) return "";
-  return t(
+  return tn(
+    names.length,
     "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.",
+    "The maximum {max} comes from the Axis scale max set on {n} charts, {which}, so the axis does not follow the data — clear those boxes to let it.",
     { max, which: namesList(names, 3) },
   );
 }

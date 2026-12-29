@@ -718,15 +718,16 @@ function addPalette(G: Groups): void {
     palSel.appendChild(opt);
   }
   palSel.value = state.paletteName;
-  palSel.addEventListener("change", () => {
-    state.paletteName = palSel.value;
+  const pick = (name: string) => {
+    state.paletteName = palSel.value = name;
     // An explicit pick ("Default" included) replaces a custom palette the loaded chart brought, and its entry goes with it.
-    if (palSel.value !== OWN_PALETTE) {
+    if (name !== OWN_PALETTE) {
       delete state.style?.palette;
       [...palSel.options].find((o) => o.value === OWN_PALETTE)?.remove();
     }
     renderPreview();
-  });
+  };
+  palSel.addEventListener("change", () => pick(palSel.value));
   // Read the deck's theme accent colors (PowerPointApi 1.10) as a palette.
   const themeBtn = document.createElement("button");
   themeBtn.type = "button";
@@ -751,12 +752,10 @@ function addPalette(G: Groups): void {
       opt.textContent = "Theme";
       palSel.appendChild(opt);
     }
-    state.paletteName = "Theme";
-    palSel.value = "Theme";
     // The panel is NOT rebuilt (it would shut the Colours group and destroy the pressed button with its focus), so a
     // "Theme unavailable" from an earlier try is reset by hand.
     themeBtn.textContent = t("Use deck theme");
-    renderPreview();
+    pick("Theme");
   });
   palSel.setAttribute("aria-label", "Palette");
   pal.append("Palette ", palSel, " ", themeBtn);

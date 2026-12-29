@@ -313,7 +313,7 @@ outside PowerPoint the **Download SVG** button replaces slide insertion.
    - **PowerPoint on the web**: Home ▸ Add-ins ▸ More add-ins ▸ My Add-ins ▸ Upload My Add-in.
    - **Windows/Mac desktop**: see the
      [Office add-in sideloading docs](https://learn.microsoft.com/office/dev/add-ins/testing/test-debug-office-add-ins).
-3. Open the **SSF Charts** button on the Home tab, pick a chart, paste data,
+3. Press **Insert chart** in the **SSF Charts** group on the Home tab, pick a chart, paste data,
    and hit **Insert into slide**.
 
 Requires PowerPoint with **PowerPointApi 1.10+** — Microsoft 365 on Windows from

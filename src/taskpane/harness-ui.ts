@@ -1884,7 +1884,6 @@ function wireDemoInsert(guard: HarnessDeps["guard"], revealSteps: () => void): v
 export function wireHarness(d: HarnessDeps): void {
   wired = d;
   const { guard, keepDisabled } = d;
-  // Testing aid: one demo slide per chart kind + feature/element highlights.
   // Turning the fast path OFF on the web is a decision worth flagging. At
   // volume the shape-by-shape path there does not merely stall: the full
   // 37-item deck took the whole web client down five seconds in on
@@ -1900,17 +1899,15 @@ export function wireHarness(d: HarnessDeps): void {
       );
     }
   });
-  // Enabled by a run, not by the host: with nothing to save it would only
-  // ever produce an empty file.
+  // The live transcript — see `wireStepsPanel`.
+  const { revealSteps } = wireStepsPanel();
+
   // ON by default for now. Nothing in this project has been diagnosed from
   // anything but an after-the-fact artifact, and the runs that matter happen
   // on a host nobody can attach a debugger to. When the add-in stops being
   // validated against real hosts, uncheck it in taskpane.html and drop the
   // `checked` — the module, its call sites and this toggle all keep working,
   // so a future investigation is one click away rather than a re-implementation.
-  // The live transcript — see `wireStepsPanel`.
-  const { revealSteps } = wireStepsPanel();
-
   const traceToggle = $("demo-trace") as HTMLInputElement | null;
   if (traceToggle?.checked) {
     setTracing(true);
@@ -1923,6 +1920,8 @@ export function wireHarness(d: HarnessDeps): void {
       note("Verbose trace on — it rides along in the run log.", "ok");
     } else note("Verbose trace off.", "ok");
   });
+  // Enabled by a run, not by the host: with nothing to save it would only
+  // ever produce an empty file.
   $("demo-log").addEventListener("click", () => {
     if (!lastRunLog) {
       note("No run to save yet — insert the demo deck first.", "err");
@@ -2093,7 +2092,7 @@ export function wireHarness(d: HarnessDeps): void {
       note("Crashed run saved.", "ok");
     });
   }
-  // The five paths the demo deck never touches. Its own button rather than a
+  // The paths the demo deck never touches. Its own button rather than a
   // mode of the demo run: it edits and deletes as well as inserting, and a
   // user reaching for "insert a demo deck" should not get that by accident.
   // Fill the picker from the battery's own list, so it cannot offer a

@@ -413,6 +413,8 @@ export const EN = {
   "Same scale applied to {n} charts (max {max}).": "Same scale applied to {n} charts (max {max}).",
   "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.":
     "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.",
+  "The maximum {max} comes from the Axis scale max set on {n} charts, {which}, so the axis does not follow the data — clear those boxes to let it.":
+    "The maximum {max} comes from the Axis scale max set on {n} charts, {which}, so the axis does not follow the data — clear those boxes to let it.",
   "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores it.":
     "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores it.",
   "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.":
@@ -581,8 +583,8 @@ export const EN = {
   "At least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.":
     "At least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
   "Adding a slide…": "Adding a slide…",
-  "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.":
-    "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.",
+  "Added on a slide of its own, as editable shapes. Select it and press Edit it to change it.":
+    "Added on a slide of its own, as editable shapes. Select it and press Edit it to change it.",
   "PowerPoint would not say whether the slide was added. Look at the end of the deck before you insert the chart again.":
     "PowerPoint would not say whether the slide was added. Look at the end of the deck before you insert the chart again.",
   "PowerPoint would not say whether the rebuilt slide was added. This slide was left as it is; look for a new one right after it before you try again.":
@@ -607,8 +609,8 @@ export const EN = {
     "Couldn't rasterise the chart — inserted native shapes instead.",
   "That chart is {shapes} shapes — too many for PowerPoint on the web to draw onto this slide. It can go on a slide of its own as editable shapes, or stay on this one as a picture.":
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw onto this slide. It can go on a slide of its own as editable shapes, or stay on this one as a picture.",
-  "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it here: select it and this pane reloads its data. Turning it into native shapes needs the desktop app.":
-    "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it here: select it and this pane reloads its data. Turning it into native shapes needs the desktop app.",
+  "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it here: select it and press Edit it. Turning it into native shapes needs the desktop app.":
+    "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it here: select it and press Edit it. Turning it into native shapes needs the desktop app.",
   "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, and it could not be turned into a picture either. Drawing it as shapes; if PowerPoint stops responding, that is why.":
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, and it could not be turned into a picture either. Drawing it as shapes; if PowerPoint stops responding, that is why.",
   // Insert batch.

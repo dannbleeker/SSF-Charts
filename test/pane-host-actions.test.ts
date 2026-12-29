@@ -4476,7 +4476,7 @@ describe("Explode respects the same budget the insert path enforces", () => {
      * can draw them. That is a better offer than the one being made, and the
      * user was not being given it.
      */
-    expect(said, `did not tell the user what they CAN still do: ${said}`).toMatch(/edit it here|reloads its data/i);
+    expect(said, `did not tell the user what they CAN still do: ${said}`).toMatch(/press Edit it/);
   });
 
   it("refuses to explode a chart the budget would have made a picture", async () => {
@@ -4783,7 +4783,7 @@ describe("the questions one Insert can put", () => {
       await settle();
       await settle();
       expect($("host-note").textContent).toBe(
-        "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data. The chart has the data from when you pressed Insert, not the edits made since.",
+        "Added on a slide of its own, as editable shapes. Select it and press Edit it to change it. The chart has the data from when you pressed Insert, not the edits made since.",
       );
     } finally {
       raster.restore();

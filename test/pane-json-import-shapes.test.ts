@@ -65,3 +65,12 @@ describe("JSON import of a chart whose text fields are not text", () => {
     expect(out.data.series[0].name).toBe("");
   });
 });
+
+it("a list of one chart is that chart, and is not told to insert all of them", async () => {
+  installHost([makeSlide("s1")]);
+  await bootPane();
+  await importConfig([sampleConfig("line")]);
+  expect($("host-note").textContent).toBe("Chart config loaded.");
+  await importConfig([sampleConfig("line"), base]);
+  expect($("host-note").textContent).toContain("Loaded chart 1 of 2");
+});

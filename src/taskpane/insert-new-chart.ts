@@ -139,7 +139,7 @@ async function askAboutForcedPicture(run: NewChartRun): Promise<boolean> {
       releaseTarget(began);
       note(
         [
-          t("Added on a slide of its own, as editable shapes. Select it and this pane reloads its data."),
+          t("Added on a slide of its own, as editable shapes. Select it and press Edit it to change it."),
           staleClause(run),
         ]
           .filter(Boolean)

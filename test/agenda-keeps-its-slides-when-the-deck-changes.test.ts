@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The slides an agenda added were drawn on by their PLACE in the deck. A slide added or deleted ahead of them during the draws sent
- * the rest of the chapters one slide on: the last ones onto the user's own slide, or two onto one.
+ * the rest of the chapters onto the wrong slides: the user's own, or two onto one.
  */
 import { expect, it } from "vitest";
 import { buildAgendaScene } from "../src/core/agenda";

@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 154. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 155. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,7 +19,8 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
-- **Round 154, an agenda** keeps to the slides it added when the deck changes while it is drawn. A slide added, moved or deleted ahead of them sent the remaining chapters one slide on, the last onto the user's own. Test: `test/agenda-keeps-its-slides-when-the-deck-changes.test.ts`.
+- **Round 155, a chart inserted on a slide of its own, or as a picture,** says to select it and press **Edit it** to change it. The note promised the pane would load its data on its own. Test: `test/pane-host-actions.test.ts`.
+- **Round 154, an agenda** keeps to the slides it added when the deck changes while it is drawn. A slide added, moved or deleted ahead of them sent the remaining chapters onto the wrong slides, some of them the user's own. Test: `test/agenda-keeps-its-slides-when-the-deck-changes.test.ts`.
 - **Round 154, a difference arrow on a line or area** stands at the point it measures to, and its dashed level starts at the other. On a line of 24 months it stood on the month after. `Target` ticks of neighbouring points no longer run into one line. Test: `test/what-stands-beside-a-mark-stands-at-its-mark.test.ts`.
 - **Round 153, a band over categories** (`decorations.bands`, axis "x") is as wide as its categories on every chart. It was measured from the mark, so on a mekko it ran half over both neighbours with its name on the wrong one, and two bands side by side on a line chart overlapped. Test: `test/a-category-band-is-as-wide-as-its-category.test.ts`.
 - **Round 153, undo with the Palette box or "Use deck theme" in focus** keeps the focus there. Test: `test/pane-undo-keeps-options-focus.test.ts`.

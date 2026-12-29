@@ -2466,7 +2466,7 @@ function reportRoundAnatomy(pooled) {
   const pct = (v) => (a.span ? Math.round((100 * v) / a.span) : 0);
   console.log(`\n  WHAT A ROUND IS MADE OF — medians over ${a.n} round(s), ${Math.round(a.span / 1000)}s end to end`);
   console.log(
-    `    battery  ${String(Math.round(a.battery / 1000)).padStart(4)}s  ${String(pct(a.battery)).padStart(2)}%   the scenarios, priced one by one above`,
+    `    battery  ${String(Math.round(a.battery / 1000)).padStart(4)}s  ${String(pct(a.battery)).padStart(2)}%   the scenarios, the dearest priced below`,
   );
   console.log(
     `    probe    ${String(Math.round(a.probe / 1000)).padStart(4)}s  ${String(pct(a.probe)).padStart(2)}%   the question sheet`,
@@ -2531,7 +2531,7 @@ function reportScenarioCost(pooled) {
   if (!rows.length) return;
   const total = rows.reduce((a, r) => a + r.median, 0);
   console.log(
-    `\n  WHERE THE BATTERY'S TIME GOES — median of ${Math.round(total / 1000)}s across ${rows.length} scenario(s)`,
+    `\n  WHERE THE BATTERY'S TIME GOES — ${Math.round(total / 1000)}s, the medians of ${rows.length} scenario(s) added up`,
   );
   for (const r of rows.slice(0, 6))
     console.log(

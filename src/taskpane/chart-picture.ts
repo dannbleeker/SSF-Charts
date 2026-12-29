@@ -115,7 +115,7 @@ export async function chartPicture(cfg: ChartConfig, scene: Scene): Promise<{ pn
         png,
         // A picture still loads in this pane (it carries the config tag); only turning it into shapes needs the desktop app.
         warn: t(
-          "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it here: select it and this pane reloads its data. Turning it into native shapes needs the desktop app.",
+          "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it here: select it and press Edit it. Turning it into native shapes needs the desktop app.",
           { shapes },
         ),
       };
