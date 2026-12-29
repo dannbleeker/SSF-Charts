@@ -248,27 +248,17 @@ export function tilemapUnmatched(cfg: ChartConfig): string[] {
  * The categories that have a tile of their own on the grid, by index: of each region the last with a value (the tile
  * shows its mini bars: a value in any series), or the last. Undefined with no grid.
  */
-export function tileCategories(cfg: ChartConfig): number[] | undefined {
+export function tileCategories(cfg: ChartConfig, bars = cfg.tilemap?.glyph === "bars"): number[] | undefined {
   const cats: unknown = cfg.data?.categories;
   if (!Array.isArray(cats)) return undefined;
   const codes = asCodes(cats).map(tileCode);
   const layout = resolveTileLayout(cfg.map, cats);
   if (!layout) return undefined;
-  const rows = (cfg.data.series ?? []).slice(0, cfg.tilemap?.glyph === "bars" ? undefined : 1);
+  const rows = (cfg.data.series ?? []).slice(0, bars ? undefined : 1);
   const has = (i: number) => rows.some((s) => s?.values?.[i] != null);
   const shown = new Map<string, number>();
   codes.forEach((code, i) => {
     if (code in layout && (has(i) || !has(shown.get(code) ?? i))) shown.set(code, i);
   });
   return [...shown.values()].sort((a, b) => a - b);
-}
-
-/** The regions a tile map is given more than once: a tile has room for one value, so the others are not drawn. */
-export function tilemapRepeated(cfg: ChartConfig): string[] {
-  const drawn = cfg.kind === "tilemap" ? tileCategories(cfg) : undefined;
-  if (!drawn) return [];
-  const times = new Map<string, number>();
-  const codes = cfg.data.categories.map((c) => tileCode(String(c)));
-  for (const code of codes) times.set(code, (times.get(code) ?? 0) + 1);
-  return drawn.map((i) => codes[i]).filter((code) => times.get(code)! > 1);
 }
