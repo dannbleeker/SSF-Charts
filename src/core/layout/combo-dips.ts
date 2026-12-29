@@ -5,7 +5,7 @@
 import { type LineNode, type RectNode, type SceneNode, type TextNode } from "../scene";
 import { type Box, tightBox } from "../collide";
 import { BoxHash, gridCellRobust } from "../grid";
-import { lineMeetsBox, MAX_LABELS } from "./line-labels";
+import { besidePoint, lineMeetsBox, MAX_LABELS } from "./line-labels";
 import { FillIndex, inkOverFill } from "./combo-fill-index";
 
 const meets = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -19,8 +19,8 @@ const spanOf = (l: LineNode): Box => ({
 });
 
 /**
- * At a dip both arms of the line run through a wide number over the point. It goes under the point, as on a line chart, where
- * it stands clear of the other numbers, marks and lines there, on a column or off it but not across a column's edge.
+ * At a dip both arms of the line run through a wide number over the point, and on a steep climb one of them does. It goes under
+ * the point, or beside it (`besidePoint`), as on a line chart, where it stands clear of the other numbers, marks and lines there, on a column or off it but not across a column's edge.
  */
 export function settleDipNumbers(nodes: readonly SceneNode[], background: string, plotBottom: number): void {
   const byName = new Map<string, SceneNode>();
@@ -47,20 +47,23 @@ export function settleDipNumbers(nodes: readonly SceneNode[], background: string
       .filter((l): l is LineNode => l?.kind === "line");
     if (!mark || !arms.length) continue;
     const pointY = mark.y + mark.h / 2;
-    if (arms.some((l) => Math.max(l.y1, l.y2) > pointY + 0.01)) continue;
     const ink = entry.box;
     const core = { x: ink.x + 1, y: ink.y, w: ink.w - 2, h: ink.h * 0.8 };
     if (!arms.some((l) => lineMeetsBox(l, core))) continue;
-    const box = { ...ink, y: pointY + label.fontSize * 0.3 };
-    if (box.y + box.h > plotBottom) continue;
-    const taken = index.some(box, ({ box: b, node: n }) => {
-      if (n === label || n === mark) return false;
-      if (n.kind === "line") return lineMeetsBox(n, box);
-      if (!meets(b, box)) return false;
-      if (n.kind !== "rect" || n.name!.startsWith("combo-")) return true;
-      return b.x > box.x || b.x + b.w < box.x + box.w || b.y > box.y || b.y + b.h < box.y + box.h;
-    });
-    if (taken) continue;
+    const under = pointY + label.fontSize * 0.3;
+    const taken = (box: Box) =>
+      index.some(box, ({ box: b, node: n }) => {
+        if (n === label || n === mark) return false;
+        if (n.kind === "line") return lineMeetsBox(n, box);
+        if (!meets(b, box)) return false;
+        if (n.kind !== "rect" || n.name!.startsWith("combo-")) return true;
+        return b.x > box.x || b.x + b.w < box.x + box.w || b.y > box.y || b.y + b.h < box.y + box.h;
+      });
+    const box = [{ ...ink, y: under }, ...besidePoint(ink, under)].find(
+      (b) => b.x >= 0 && b.y + b.h <= plotBottom && !taken(b),
+    );
+    if (!box) continue;
+    label.x += box.x - ink.x;
     label.y += box.y - ink.y;
     entry.box = box;
     index.insert(box, entry);

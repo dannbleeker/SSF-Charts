@@ -1957,7 +1957,7 @@ async function sweepResizeChart(
   });
   return (
     ` (note, not part of the verdict: the sweep did not take this scenario's chart off the slide — ` +
-    `${heldBefore.length} shapes before, ${heldAfter.length} after; this host refuses a by-id delete of a shape drawn seconds earlier in most sweeps)`
+    `${heldBefore.length} shape(s) before, ${heldAfter.length} after; this host refuses a by-id delete of a shape drawn seconds earlier in most sweeps)`
   );
 }
 
@@ -2327,7 +2327,7 @@ const explodePicture: Scenario = async (prefix) => {
       // and a picture landing next to undeleted leftovers both show up here,
       // and the names are what a reader needs to tell them apart.
       detail:
-        `the collapse added ${delta.added.length} shapes (${delta.added.map((s) => s.name).join(", ") || "none"}) — ` +
+        `the collapse added ${delta.added.length} shape(s) (${delta.added.map((s) => s.name).join(", ") || "none"}) — ` +
         `a picture is one; the slide went from ${delta.was} to ${delta.now}`,
     };
   // …and when the host will not say, the scenario still runs: the config
@@ -3234,7 +3234,7 @@ const bigChartOnItsOwnSlide: Scenario = async (prefix) => {
       : // A count nobody took is not printed as one: this line said "undefined
         // shapes" on 121 archived passes.
         `${batches} batches onto a slide added moments before, ` +
-        `${typeof landed === "number" ? `${landed} shapes` : "shape count unreadable"}, slide swept; control also drew`,
+        `${typeof landed === "number" ? `${landed} shape(s)` : "shape count unreadable"}, slide swept; control also drew`,
   };
 };
 
@@ -3722,7 +3722,7 @@ const rotatedShapePlacement: Scenario = async (prefix) => {
   const shown = await showSlide(host.target.slideId);
   const slide = await slideSize();
   const title = `${prefix} rotation`;
-  // Slot 3 is shared with the rasterise arm, which is harmless here: this
+  // Another scenario draws in slot 3 as well, which is harmless here: this
   // scenario reads its shapes BY NAME, and `line-` is a name no other chart in
   // this battery emits.
   //
@@ -4593,7 +4593,7 @@ const selectionSurvivesInsert: Scenario = async (prefix) => {
   } catch (err) {
     // Named, rather than left to the runner's generic "the host got in the way".
     //
-    // QUALIFIED 2026-12-22 (docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers"). The reading below, that
+    // QUALIFIED 2026-12-22 (docs/WHAT-WE-KNOW.md, "A call straight after a view or selection move gets no answer"). The reading below, that
     // this draw stalls because a selection is STANDING, is no longer the only one the evidence allows: a call made straight
     // after `setSelectedSlides` alone, with no shape selected at all, never answers either, and this draw is made straight
     // after `selectShape`. The control arm also draws after a slide move and has not stalled in 516 draws, so that
@@ -4969,7 +4969,7 @@ const degradesOverTime: Scenario = async (prefix) => {
     // "we did not check" and "we checked and it is bad".
     ...(verdict.suspect === "unknown" ? { skipped: true } : {}),
     detail:
-      `${verdict.headline} — ${rounds}×${perRound} shapes per arm, ` +
+      `${verdict.headline} — ${rounds}×${perRound} shape(s) per arm, ` +
       `deck was ${deckBefore} slide(s) at the start. ${curves}`,
   };
 };
@@ -4983,13 +4983,13 @@ const degradesOverTime: Scenario = async (prefix) => {
  * where an unproven scenario sits in this list decides how much of the run its
  * failure costs.
  *
- * The two added most recently — selection and stop — therefore run at the end.
+ * New scenarios therefore go in at the end of the routine ones.
  * The heaviest and least proven, `chartIsVisible`, ran dead last for the same
  * reason (it was 6th, and a crash there cost the verdicts of three scenarios
  * that had worked on a real host that morning). Last was not far enough: it
  * killed the tab in four consecutive rounds without ever returning a verdict,
- * and a battery that never returns never writes its report. It is `pickedOnly`
- * now — see its entry. New code must not be able to take the evidence for old
+ * and a battery that never returns never writes its report. It was `pickedOnly`
+ * for a while, and its entry says how it came back. New code must not be able to take the evidence for old
  * code with it, and "last" only buys that up to the point where the crash costs
  * the report itself.
  *
@@ -5080,9 +5080,9 @@ const SCENARIOS: {
   // its crash dialog followed 65-80s later
   // (`crashes/2026-12-15T*`). Nothing in the run had touched `setSelectedShapes`
   // by then, so the ladder's position argument still holds; its second rung is
-  // simply no longer the first place a slide move can fail. Sitting immediately
-  // before `editViaSelection` gives exactly that, because `editViaSelection` is
-  // the only other caller.
+  // simply no longer the first place a slide move can fail. Sitting before
+  // `selectionSurvivesInsert` and `editViaSelection` gives exactly that: they are
+  // the only other callers.
   //
   // Position 3 was considered and is worse than either. The ladder can wedge the
   // host, so putting it early means six scenarios run against a wedged host
@@ -5114,7 +5114,7 @@ const SCENARIOS: {
    */
   { name: "a big chart on a slide of its own", run: bigChartOnItsOwnSlide },
   { name: "stop a run mid-draw", run: stopMidDraw },
-  // Picked only because it is 0 for 4 and takes the tab with it every time.
+  // Routine again; it was picked only while it was 0 for 4 and took the tab with it every time.
   //
   // Four real-host rounds, four different builds (a5b032d, 618b8d8, cedbc6c,
   // cacf58a), and every one of them ends inside this scenario: at 602s, 631s,
@@ -5175,21 +5175,18 @@ const SCENARIOS: {
   // that is what comes back here.
   { name: "the chart is actually visible", run: chartIsVisible },
   // Immediately after it, and deliberately: `chartIsVisible` is the only other
-  // draw in the battery that follows a rasterise, and this is its control. Last
-  // in the routine list because it is the newest, which is the rule the comment
-  // at the head of this array states.
+  // draw in the battery that follows a rasterise, and this is its control.
   { name: "does a rasterise poison the next draw", run: rasteriseThenDraw },
-  // LAST of the routine list, and only because its shapes share a slot with the
-  // arm above. It reads its own segments by name, so an overlap costs it
+  // Late in the list, as its shapes share a slot with another scenario's. It reads its own segments by name, so an overlap costs it
   // nothing — but running after everything else means it cannot cost anyone
   // ELSE a readback either.
   { name: "a chart of rotated shapes", run: rotatedShapePlacement },
   /**
-   * LAST of the routine list, and a NEW NAME so it opens its own series
+   * A NEW NAME so it opens its own series
    * without disturbing a round of history — `scenarioRegressions` compares by
    * name.
    *
-   * Last for the ordinary reason, that it is the newest. But it is also the
+   * It is also the
    * cheapest thing in the battery: ONE host call that hands over a file,
    * against the eleven-batch draw its sibling makes. Putting it at the end
    * costs the scenarios in front of it nothing.
@@ -5275,7 +5272,7 @@ export async function runSelfTest(
    * The battery returns ONE array, after the last scenario, and the round
    * writes its file from that — so a tab that dies mid-battery has always taken
    * every finished verdict with it. That is not a hypothetical: it is why
-   * `chartIsVisible` is `pickedOnly`, why the scenario order in `SCENARIOS` is
+   * `chartIsVisible` was `pickedOnly` for a while, why the scenario order in `SCENARIOS` is
    * load-bearing, and why this file already carries the sentence "a battery
    * that never returns never writes its report".
    *

@@ -149,7 +149,6 @@ const STARTERS: Partial<Record<ChartKind, () => Sample>> = {
         { name: "Target", values: [4, 4, 4, 3, 5, 4] },
       ],
     },
-    scale: { min: 0, max: 5 },
   }),
   heatmap: () => ({
     title: "Sales by region and quarter",

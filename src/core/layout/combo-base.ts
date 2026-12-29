@@ -184,6 +184,12 @@ export function comboPlan(cfg: ChartConfig): ComboPlan {
   return { lines, cols, ...axes, colCfg: comboColumnConfig(cfg, cols, axes) };
 }
 
+/** The columns of a combo, as the chart they are. */
+export function comboColumnsChart(cfg: ChartConfig): ChartConfig {
+  const { cols, columnsKind } = comboPlan(cfg);
+  return { ...cfg, kind: columnsKind, data: { ...cfg.data, series: cols } };
+}
+
 /**
  * The range of a combo whose lines share the columns' axis, or null where they have one of their own. `columnsExtent` answers for
  * the columns alone, drawn as the chart they are.
@@ -192,9 +198,9 @@ export function comboExtent(
   cfg: ChartConfig,
   columnsExtent: (columns: ChartConfig) => { min: number; max: number } | null,
 ): { min: number; max: number } | null {
-  const { cols, columnsKind, secondary, independent, lineMin, lineMax } = comboPlan(cfg);
+  const { secondary, independent, lineMin, lineMax } = comboPlan(cfg);
   if (secondary || independent) return null;
-  const columns = columnsExtent({ ...cfg, kind: columnsKind, data: { ...cfg.data, series: cols } });
+  const columns = columnsExtent(comboColumnsChart(cfg));
   const { min, max } = columns ?? { min: 0, max: 0 };
   return { min: Math.min(min, lineMin), max: topWithLabel(cfg, max, lineMax) };
 }

@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { maxOf, minOf, pushAll } from "../agg";
+import { maxOf, minOf, pushAll, settle } from "../agg";
 import { textWidth, type SceneNode } from "../scene";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
 import { DEFAULT_DECOR, seriesColor } from "../style";
@@ -73,7 +73,9 @@ const lineLevels = (cfg: ChartConfig, area: boolean): number[][] => {
  * which exists wherever ANY series has a cell; a line's is the first series' own, which exists only where that one does.
  */
 const valueAnchors = ({ data, area, stackedPos, stackedNeg }: ReturnType<typeof lineShape>) => ({
-  columnValue: data.categories.map((_, c) => (area ? stackedPos[c] + stackedNeg[c] : (data.series[0]?.values[c] ?? 0))),
+  columnValue: data.categories.map((_, c) =>
+    area ? settle(stackedPos[c] + stackedNeg[c], stackedPos[c]) : (data.series[0]?.values[c] ?? 0),
+  ),
   columnHasData: area ? data.categories.map((_, c) => columnHasData(data.series, c)) : firstSeriesHasData(data),
 });
 
@@ -87,8 +89,8 @@ const valueAnchors = ({ data, area, stackedPos, stackedNeg }: ReturnType<typeof 
  * DAYS, not the spelling (a year-less "Jan 24" parses as a day), so a newest-first list or a duplicate date falls back
  * to even spacing and keeps the author's order.
  */
-function dateSpacing(categories: string[]): number[] | null {
-  const days = forwardDays(categories);
+function dateSpacing({ data, numberFormat }: ChartConfig): number[] | null {
+  const days = forwardDays(data.categories, numberFormat?.locale);
   if (!days) return null;
   const d0 = days[0] as number;
   const d1 = days[days.length - 1] as number;
@@ -131,13 +133,17 @@ function uprightPointLabel(
     const fs = underTitle ? aboveMarkFontSize(style.fontSize, pt.y, titleInk, 1.5) : style.fontSize;
     if (!fs) return null;
     marks?.set(`label-${si}-${c}`, pt.y);
+    // Centred on its point, and as far inward as the canvas asks: cut at the edge it would lose its end, which is the number.
+    const ink = textWidth(text, fs, !!cellColor) + 4;
+    const w = Math.max(60, ink);
+    const half = Math.min(ink, cfg.width) / 2;
     return {
       kind: "text",
-      x: pt.x - 30,
+      x: Math.min(Math.max(pt.x, half), cfg.width - half) - w / 2,
       // Never above the canvas: the label sits `fs * 1.65` over its point. Clamped rather than dropped, like a column
       // total, because it is the only place that point's value appears.
       y: Math.max(0, pt.y - fs * 1.65),
-      w: 60,
+      w,
       h: fs * 1.4,
       text,
       fontSize: fs,
@@ -169,6 +175,10 @@ function lineFrame(
 export const drawsSparkline = ({ kind, decorations }: Pick<ChartConfig, "kind" | "decorations">): boolean =>
   (kind === "line" || kind === "area") && !!decorations?.sparkline;
 
+/** Is this line chart drawn as a slope chart? A sparkline comes first. */
+export const drawsSlope = ({ kind, decorations, data }: ChartConfig): boolean =>
+  kind === "line" && !!decorations?.slope && !decorations.sparkline && data.categories.length >= 2;
+
 /** Is this line chart drawn as a bump chart: its values as ranks, on an axis of their own? A sparkline or a slope comes first. */
 export const drawsBump = ({ kind, decorations, data }: ChartConfig): boolean =>
   kind === "line" && !!decorations?.bump && !decorations.sparkline && !decorations.slope && data.categories.length >= 2;
@@ -178,13 +188,7 @@ const withoutBandRows = (cfg: ChartConfig): ChartConfig => ({ ...cfg, data: spli
 
 /** The sparkline, slope or bump chart these options make of a line chart; null for an ordinary one. None of them has a ribbon. */
 function lineVariant(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult | null {
-  const draw = decor.sparkline
-    ? layoutSparkline
-    : cfg.kind === "line" && decor.slope && cfg.data.categories.length >= 2
-      ? layoutSlope
-      : drawsBump(cfg)
-        ? layoutBump
-        : null;
+  const draw = decor.sparkline ? layoutSparkline : drawsSlope(cfg) ? layoutSlope : drawsBump(cfg) ? layoutBump : null;
   if (!draw) return null;
   const drawn = draw(withoutBandRows(cfg), style, decor);
   // The levels are asked for by the config's own series index, which counts the band rows.
@@ -208,7 +212,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
   const slots = categorySlots(frame, n, 0);
   // Date categories ("2024-03", "Jan 2025", …) space x proportionally to time —
   // while they run forward; see `dateSpacing`.
-  const dateAt = area ? null : dateSpacing(data.categories);
+  const dateAt = area ? null : dateSpacing(cfg);
   if (dateAt) {
     const inset = slots.slotWidth / 2;
     for (let c = 0; c < n; c++) slots.centers[c] = frame.x + inset + dateAt[c] * (frame.w - inset * 2);
@@ -715,7 +719,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const slotH = frame.h / Math.max(1, n);
   const centers = data.categories.map((_, c) => frame.y + slotH * (c + 0.5));
   // Date categories space proportionally to time, as upright, while they run forward (see `dateSpacing`).
-  const dateAt = area ? null : dateSpacing(data.categories);
+  const dateAt = area ? null : dateSpacing(cfg);
   if (dateAt) {
     const inset = slotH / 2;
     for (let c = 0; c < n; c++) centers[c] = frame.y + inset + dateAt[c] * (frame.h - inset * 2);

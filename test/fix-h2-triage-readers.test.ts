@@ -641,3 +641,31 @@ describe("mutation-triage counts a mutant no test ran (r2-61)", () => {
     }
   });
 });
+
+describe("a record with odd values in its lists", () => {
+  const run = (log: unknown) => {
+    const dir = mkdtempSync(join(tmpdir(), "triage-odd-"));
+    try {
+      const path = join(dir, "round.json");
+      writeFileSync(path, JSON.stringify(log));
+      return spawnSync(process.execPath, ["scripts/triage.mjs", path], { encoding: "utf8" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  it("costs those values, not the report", () => {
+    const round = run({ build: "abc1234", selftest: [null], trace: { entries: [null] } });
+    expect(round.stderr).not.toMatch(/TypeError/);
+    const crash = run({
+      kind: "ssf-charts-crash-log",
+      build: "b",
+      host: "h",
+      label: "l",
+      startedAt: "t",
+      steps: ["one"],
+      findings: [null, { key: "a scenario" }],
+    });
+    expect(crash.stderr).not.toMatch(/TypeError/);
+    expect(crash.stdout).toContain("a scenario: nothing recorded");
+  });
+});

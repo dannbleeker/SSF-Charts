@@ -42,7 +42,7 @@ import { t, tn } from "./i18n";
 import { noMarksSentence } from "./no-marks";
 import { planInsert, planOnOwnSlide, replanIfMoved, slideShowing } from "./insert-plan";
 import { currentConfig } from "./pane-state";
-import type { Placed } from "./slide-placement";
+import { placeBuiltOnCurrentSlide, type Placed } from "./slide-placement";
 import { dismissOffer, offerNativeInsteadOfPicture, offerOwnSlide } from "./slow-insert-offers";
 import { note, whileUserDecides } from "./status";
 
@@ -240,13 +240,16 @@ async function drawNewChart(run: NewChartRun): Promise<Drawn> {
   const place = ownSlideId ? { left: 60, top: 90 } : { left: plan.at.left, top: plan.at.top };
   // Rendered before the offer, not again here (a second rasterise of the same scene produces the same bytes).
   const { png, warn, editNote } = plan.pic;
+  // Kept in the plan: the note says how the place was found that the chart was drawn at.
+  const placeOnSelected = async () =>
+    (plan.at = { ...(await placeBuiltOnCurrentSlide(plan.cfg)), shrunk: plan.at.shrunk });
   const inserted = await insertSceneIntoSlide(
     plan.scene,
     {
       tagData: JSON.stringify(plan.cfg),
       ...place,
       pictureBase64: png,
-      ...(ownSlideId ? { slideId: ownSlideId } : {}),
+      ...(ownSlideId ? { slideId: ownSlideId, placeOnSelected } : {}),
     },
     phaseNote,
   );

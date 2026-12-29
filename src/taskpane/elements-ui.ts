@@ -22,7 +22,7 @@ import type { Scene } from "../core/scene";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export function harveyScene(): Scene {
-  return buildHarveyBall(Number(($("harvey-pct") as HTMLInputElement).value) / 100, 24);
+  return buildHarveyBall(Number(($("harvey-pct") as HTMLInputElement).value) / 100, 24, mergedStyle());
 }
 
 export function checkScene(): Scene {

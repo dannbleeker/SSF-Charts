@@ -658,6 +658,27 @@ describe("r2-17 — never two writes to one chart at once", () => {
     await idle("the clicked update to finish");
   });
 
+  it("does not say Done of an Update that waited and found its chart gone", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", deck.ids[0]);
+    await loadSelected("A");
+    await tickAutoUpdate();
+    hold.updateAnswer = () => null;
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    typeTitle("first");
+    await until("the auto-update to start writing", () => hold.updates.length === 1, 4000);
+    for (const s of liveShapes(deck.slides[0])) s.deleted = true;
+    $("insert").click();
+    await sleep(50);
+    hold.updateGate = null;
+    slow.open();
+    await idle("the clicked update to finish");
+    expect(noteText()).toMatch(/^Nothing was updated\. The action before it: .*no longer on the slide/);
+    expect(hold.inserts).toHaveLength(0);
+  });
+
   it("holds an auto-update off while Same Scale rewrites the chart being edited", async () => {
     const deck = await deckWith(
       [

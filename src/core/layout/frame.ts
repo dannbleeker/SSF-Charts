@@ -176,9 +176,9 @@ export function labelBesidePoint(
 ): { x: number; w: number; align: "left" | "right" } {
   const ink = textWidth(text, fs);
   const right = canvasW - (ptX + gap);
-  const onRight = minW ?? ink + 4;
-  if (ink <= right || ptX - gap <= right) return { x: ptX + gap, w: onRight, align: "left" };
-  const w = Math.max(onRight, ink + 4);
+  // As wide as its text, or the passes that keep numbers apart take it for shorter than it is.
+  const w = Math.max(minW ?? 0, ink + 4);
+  if (ink <= right || ptX - gap <= right) return { x: ptX + gap, w, align: "left" };
   return { x: ptX - gap - w, w, align: "right" };
 }
 
@@ -303,9 +303,12 @@ export function valueScale(
    * edge, not off the canvas. Shared by the log and linear branches.
    */
   const clip = (y: number) => Math.max(frame.y, Math.min(frame.y + frame.h, y));
+  const autoLo = zeroFloor ? Math.min(0, dataMin) : dataMin;
+  const autoHi = zeroFloor ? Math.max(0, dataMax) : dataMax;
   // Logarithmic axis: decade ticks; requires positive data (falls back otherwise).
   if (logScale && dataMax > 0) {
     const minPos = Math.max(dataMin > 0 ? dataMin : dataMax / 1000, 1e-12);
+    override = livableScale(override, [decadeUnder(minPos), dataMax]);
     const manualMin = !!(override?.min && override.min > 0);
     let lo10 = Math.floor(Math.log10(manualMin ? (override?.min as number) : minPos));
     // A floor AT the smallest value would make that bar 0pt high. When the minimum is an exact power of ten the
@@ -331,22 +334,14 @@ export function valueScale(
       clip(frame.y + frame.h - ((Math.log10(Math.max(v, min)) - Math.log10(min)) / span) * frame.h);
     return { min, max, ticks, toY };
   }
-  const autoLo = zeroFloor ? Math.min(0, dataMin) : dataMin;
-  const autoHi = zeroFloor ? Math.max(0, dataMax) : dataMax;
-  const lo = override?.min ?? autoLo;
-  const hi = override?.max ?? autoHi;
+  override = livableScale(override, [autoLo, autoHi]);
+  const lo = override.min ?? autoLo;
+  const hi = override.max ?? autoHi;
   let ticks = niceTicks(lo, hi, 5, minStep).filter(
     (t) => (override?.min == null || t >= override.min - 1e-9) && (override?.max == null || t <= override.max + 1e-9),
   );
-  let min = override?.min ?? ticks[0];
-  let max = override?.max ?? ticks[ticks.length - 1];
-  // A manual scale the data cannot live in (scale.min at or above the auto max, or {min:0,max:0}) would make the
-  // `max - min || 1` fallback below map one data unit to one point. Fall back to the data's own range.
-  if (!(max > min)) {
-    ticks = niceTicks(autoLo, autoHi, 5, minStep);
-    min = ticks[0];
-    max = ticks[ticks.length - 1];
-  }
+  const min = override.min ?? ticks[0];
+  const max = override.max ?? ticks[ticks.length - 1];
   // Clipped to the plot: a manual scale narrower than the data must draw a value past its end at the plot edge,
   // as every charting tool does. Unclipped, `toY` extrapolates beyond the OOXML coordinate limit and PowerPoint
   // offers to repair the deck. Values inside the scale are untouched.
@@ -375,6 +370,16 @@ export function valueScale(
     breakBand = { yLow: toY(from), yHigh: toY(to) };
   }
   return { min, max, ticks, toY, breakBand };
+}
+
+/**
+ * The pinned scale, or nothing where the data cannot live in it: a minimum at or over the top of `auto` (the range of the data
+ * itself, in order), a maximum at or under its floor, or no span. The one answer for every axis, and `buildChart` asks it before
+ * anything reads the pin. Two pinned ends are taken as they are, as a chart brought to the scale of others has both.
+ */
+export function livableScale(scale: ChartConfig["scale"], auto: number[]): NonNullable<ChartConfig["scale"]> {
+  const { min = auto[0], max = auto[auto.length - 1] } = scale ?? {};
+  return scale && max > min ? scale : {};
 }
 
 /** How far the break's two lines rise and fall from its band's edges. */
@@ -782,10 +787,20 @@ export function titleHeight(cfg: ChartConfig, style: ChartStyle): number {
 const UNIT_LEAD = 2.1;
 
 /**
- * UNIT_LEAD for this chart. An upright mekko's columns all reach the plot's top, so its totals stand in the band over the plot, where
- * a column chart has axis headroom; the title goes one more line up, clear of them.
+ * UNIT_LEAD for this chart. The total of an upright column that reaches the plot's top stands over the plot, as does the number of such a
+ * point of a line, and the axis title goes one more line up, clear of it.
  */
-const unitLead = (cfg: ChartConfig) => UNIT_LEAD + (cfg.kind === "mekko" && !cfg.horizontal ? 0.8 : 0);
+const unitLead = (cfg: ChartConfig, decor: Decorations) =>
+  UNIT_LEAD + (!cfg.horizontal && (printsTotals(cfg, decor) || (cfg.kind === "line" && decor.segmentLabels)) ? 0.8 : 0);
+
+/**
+ * The places the axis title may take, the best first. A growth arrow passes over it, but the plot of a pinned scale gives up no height
+ * for that (it would be another height on each chart of a set), so there the title stands over the arrow's row where that has room.
+ */
+const unitLeads = (cfg: ChartConfig, decor: Decorations): number[] => {
+  const lead = unitLead(cfg, decor);
+  return decor.plotKept && decor.cagr && !cfg.horizontal ? [lead + (decor.difference ? 3.8 : 2.6), lead] : [lead];
+};
 
 /** How much taller the axis title's box is than one of a single line: it stands on its bottom line, and the earlier lines rise over that. */
 const unitRise = (cfg: ChartConfig, style: ChartStyle) =>
@@ -796,10 +811,10 @@ const unitRise = (cfg: ChartConfig, style: ChartStyle) =>
  * not on it. Nothing where that would leave less than half the chart for the plot.
  */
 function unitRoom(cfg: ChartConfig, style: ChartStyle, decor: Decorations, above: number, plotH: number): number {
-  // A mekko has no value axis, and the totals its title has to clear are always there.
-  if (!cfg.valueAxisTitle || !(decor.valueAxis || cfg.kind === "mekko")) return 0;
-  const want = Math.max(0, style.fontSize * unitLead(cfg) + unitRise(cfg, style) - above);
-  return plotH - want >= cfg.height / 2 ? want : 0;
+  // As `chromeNodes` draws it: with the axis's numbers beside it or without them.
+  if (!cfg.valueAxisTitle) return 0;
+  const wants = unitLeads(cfg, decor).map((l) => Math.max(0, style.fontSize * l + unitRise(cfg, style) - above));
+  return wants.find((want) => plotH - want >= cfg.height / 2) ?? 0;
 }
 
 /** The widest of `text`'s lines at `fontSize` - the width a multi-line label needs. */
@@ -913,7 +928,7 @@ export function footnoteNode(cfg: ChartConfig, style: ChartStyle, text: string):
  * uniform per-category denominator for 100% charts (null when categories
  * have different denominators — the note would be a lie then).
  */
-export function hundredPercentTotal(cfg: ChartConfig): number | null {
+function hundredPercentTotal(cfg: ChartConfig): number | null {
   const { data, kind } = cfg;
   if (kind === "pie" || kind === "doughnut") {
     const total = data.categories.reduce((a, _, c) => a + Math.max(0, data.series[0]?.values[c] ?? 0), 0);
@@ -930,6 +945,22 @@ export function hundredPercentTotal(cfg: ChartConfig): number | null {
   return null;
 }
 
+/** The sum the "100% = N" note prints, or null where none is written. */
+export const notedTotal = (cfg: ChartConfig, decor: Decorations): number | null =>
+  decor.hundredPercentNote ? hundredPercentTotal(cfg) : null;
+
+/**
+ * The format of that sum. It counts among the numbers the layout formats, and here they count with it: the note and the
+ * labels it stands under print one number of decimals. Where every label is a percentage, the note is alone.
+ */
+export function notedTotalFormat(cfg: ChartConfig, decor: Decorations, total: number): NumberFormat {
+  // A pie draws its first series, and of that what is above zero.
+  const [rows, least] = cfg.kind === "stacked100" ? [cfg.data.series, -Infinity] : [cfg.data.series.slice(0, 1), 0];
+  const beside = cfg.kind === "doughnut" || decor.labelContent?.includes("value");
+  const values = beside ? rows.flatMap((s) => s.values.filter((v): v is number => v != null && v > least)) : [];
+  return resolveFormat([...values, total], cfg.numberFormat);
+}
+
 /** The height of a footnote's row. Lines past the first are reserved at the largest size the note is drawn at. */
 export const footnoteRowH = (text: string | undefined, style: ChartStyle): number =>
   style.fontSize * 1.3 + extraLinesHeight(lineCount(text), style.fontSize * 0.85);
@@ -941,7 +972,7 @@ export function footnoteH(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   // `hundredPercentNote` only draws a note for a pie, a doughnut or a 100% chart with one denominator
   // (`hundredPercentTotal` is null otherwise), so the reservation asks the same question, not the flag: a row
   // reserved for a note never written shrinks the plot and pushes the totals band off the chart.
-  const note = decor.hundredPercentNote && hundredPercentTotal(cfg) != null;
+  const note = notedTotal(cfg, decor) != null;
   return cfg.footnote || note || cfg.scatter?.spread ? footnoteRowH(cfg.footnote, style) : 0;
 }
 
@@ -1309,14 +1340,17 @@ export function computeFrameHorizontal(
   const legendRows = legendLabels.length
     ? legendRowCount(legendLabels, fs, sidewaysLegendX(cfg, style, catW), cfg.width - 4)
     : 0;
-  const legendH = (legendRows > 0 ? legendRows * (fs * 1.6) + 4 : fs * 0.6) + (cfg[STRIP_ABOVE] ?? 0);
+  const legendH = legendRows > 0 ? legendRows * (fs * 1.6) + 4 : fs * 0.6;
+  const strip = cfg[STRIP_ABOVE] ?? 0;
   const valueAxisH = horizontalValueAxisHeight(cfg, style, decor);
+  const plotH = cfg.height - titleH - legendH - strip - valueAxisH - footnoteH(cfg, style, decor);
+  const unitH = unitRoom(cfg, style, decor, legendH, plotH);
   const totalsW = printsTotals(cfg, decor) ? fs * 4 : fs * 0.8;
   return fitPlot(cfg, {
     x: catW,
-    y: titleH + legendH,
+    y: titleH + unitH + legendH + strip,
     w: cfg.width - catW - totalsW - 2,
-    h: cfg.height - titleH - legendH - valueAxisH - footnoteH(cfg, style, decor),
+    h: plotH - unitH,
   });
 }
 
@@ -1547,10 +1581,13 @@ export function chromeNodes(
      * The thresholds are not sensitive: charts that clear the title and charts that overlap it are several points
      * apart in ink, so any value between them decides every chart the same way.
      */
-    const over = frame.y - fs * unitLead(cfg);
+    // The unit stands on the legend's row, over the one a second axis has between that and the plot.
+    const foot = frame.y - ((cfg as { [STRIP_ABOVE]?: number })[STRIP_ABOVE] ?? 0);
+    const places = unitLeads(cfg, decor).map((lead) => foot - fs * lead);
     // A plot too low to give the line up keeps the unit close to it, off the title.
     const rise = unitRise(cfg, style);
-    const bandTop = over - rise >= titleHeight(cfg, style) - 0.01 ? over : Math.max(0, frame.y - fs * 1.5);
+    const bandTop =
+      places.find((over) => over - rise >= titleHeight(cfg, style) - 0.01) ?? Math.max(0, foot - fs * 1.5);
     // The ink of the box as it will ACTUALLY be drawn (the clamped `y`, not the raw one): deciding on the
     // unclamped position drops the unit from short charts that have no title to collide with.
     const unitInkTop = bandTop + fs * 1.4 - unitFs * 1.05 - rise;

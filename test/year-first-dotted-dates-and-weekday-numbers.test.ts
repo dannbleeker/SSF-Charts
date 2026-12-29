@@ -18,11 +18,11 @@ describe("year first with dots", () => {
     expect(parseDateToken("2026.01")).toBeNull();
   });
   it("a time axis of such categories is a time axis", () => {
-    expect(forwardDays(["2026.01.15", "2026.02.15"])).toEqual([
+    expect(forwardDays(["2026.01.15", "2026.02.15"], undefined)).toEqual([
       parseDateToken("2026-01-15"),
       parseDateToken("2026-02-15"),
     ]);
-    expect(forwardDays(["2026. 01. 15.", "2026. 02. 15."])).not.toBeNull();
+    expect(forwardDays(["2026. 01. 15.", "2026. 02. 15."], undefined)).not.toBeNull();
   });
 });
 

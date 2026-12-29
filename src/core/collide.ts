@@ -329,7 +329,8 @@ function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): v
  */
 export function unplaceableComboLabels(nodes: SceneNode[], priority: "columns" | "line" = "columns"): Set<SceneNode> {
   // `!!n.text`, never `n.text.trim()`: `text` is a number in a config someone pasted.
-  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  // A band's name settles last and finds its own place, so no number goes for it.
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && !/^band-label-/.test(n.name ?? ""));
   const totals = texts.filter((t) => /^total-/.test(t.name ?? ""));
   const points = texts.filter((t) => /^combo-label-/.test(t.name ?? ""));
   const drop = new Set<SceneNode>();
@@ -397,6 +398,7 @@ export const SPACE = 0.4;
  * and nudging up leaves the canvas. The grand total is one number for the whole chart and reads from anywhere along that row.
  * So after the pass above, one still covering text moves left to the nearest place that covers none. A grand total on nothing, and
  * with a space's width to the number beside it, is untouched. True when there is no such place (columns of one height fill the row).
+ * The growth arrow, which is drawn last, counts too: a set axis maximum may leave it no way over the number.
  */
 export function clearGrandTotal(nodes: SceneNode[]): boolean {
   const grand = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "grand-total");
@@ -405,13 +407,27 @@ export function clearGrandTotal(nodes: SceneNode[]): boolean {
   const others = nodes
     .filter((n): n is TextNode => n.kind === "text" && !!n.text && n !== grand)
     .map((n) => spacedBox(n, grand));
+  const arrow = nodes.filter((n): n is LineNode => n.kind === "line" && n.name === "cagr-line");
+  for (const n of nodes)
+    if (n.kind === "arrowhead" && n.name === "cagr-head")
+      others.push({ x: n.x - 2 * n.size, y: n.y - 2 * n.size, w: 4 * n.size, h: 4 * n.size });
   const own = tightBox(grand);
-  const hit = others.filter((o) => overlaps(own, o));
-  if (!hit.length) return false;
+  const taken = (at: Box) =>
+    others.some((o) => overlaps(at, o)) || arrow.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, at));
+  if (!taken(own)) return false;
+  // Just under the arrow first: past the arrow's far end it would stand beside the arrow's own caption.
+  const marks = arrow.length ? nodes.filter(isDataMark) : [];
+  for (let d = 2; arrow.length && d <= 3 * grand.fontSize; d += 2) {
+    const at = { ...own, y: own.y + d };
+    if (taken(at) || marks.some((m) => overlaps(at, m))) continue;
+    grand.y += d;
+    return false;
+  }
   // Flush against the left edge of each label in the way, and of each label past it.
   const shifts = others.map((o) => own.x + own.w - o.x).filter((d) => d > 0 && own.x - d >= 0);
+  if (arrow.length) for (let d = 4; own.x - d >= 0; d += 4) shifts.push(d);
   shifts.sort((a, b) => a - b);
-  const clear = shifts.find((d) => !others.some((o) => overlaps({ ...own, x: own.x - d }, o)));
+  const clear = shifts.find((d) => !taken({ ...own, x: own.x - d }));
   if (clear !== undefined) grand.x -= clear;
   return clear === undefined;
 }
@@ -466,9 +482,11 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
   // Another callout is an obstacle by its BOX, which is opaque and wider than its sentence.
   const boxes = new Map<string, Box>();
   for (const n of nodes) if (n.kind === "rect" && n.name?.startsWith("callout-box-")) boxes.set(n.name, n);
+  // Every other text stands still here, and is measured once: once for each callout, some thousand long texts took a minute.
+  const still = new Map(texts.filter((t) => !t.name?.startsWith("callout-text-")).map((t) => [t, tightBox(t)]));
   const obstacle = (t: TextNode): Box => {
     const box = boxes.get((t.name ?? "").replace("callout-text-", "callout-box-"));
-    return box ? { x: box.x, y: box.y, w: box.w, h: box.h } : tightBox(t);
+    return box ? { x: box.x, y: box.y, w: box.w, h: box.h } : (still.get(t) ?? tightBox(t));
   };
   // The CAGR and difference arrows: both ends are opaque-bubble obstacles like a label, the line between is kept off where there is room.
   const arrows = arrowObstacles(nodes);
@@ -525,6 +543,8 @@ const tailStartY = (boxY: number, boxH: number, anchorY: number) =>
 /** How far from its anchor a label may start and still be the one that sits over it, and the air left between a tail's end and that label. */
 const TAIL_ANCHOR_REACH = 6;
 const TAIL_END_GAP = 1.5;
+/** A stretch of tail shorter than this points at nothing. */
+const MIN_TAIL = 6;
 
 /**
  * A callout's tail ends just short of the label that sits over its anchor.
@@ -532,10 +552,12 @@ const TAIL_END_GAP = 1.5;
  * The tail runs to the top of its column, and on a stack, a cluster, a combo or a waterfall with totals the total stands over
  * that very point. `clearCallouts` lets the last `TAIL_TIP` of a tail touch such a label so the bubble can stay beside its
  * column, and the labels settle after the tail is made, so the tail is shortened here, last, to where it meets the label: it
- * still points at the column. A label the tail crosses further from the anchor is not this one's business.
+ * still points at the column. Returns the tails that are left with no length. A label the tail crosses further from the anchor is not this one's business.
  */
-export function trimCalloutTails(nodes: SceneNode[]): void {
+export function trimCalloutTails(nodes: SceneNode[]): ReadonlySet<SceneNode> {
   let texts: { b: Box; lifted: number }[] | undefined;
+  // A bubble that stands on the label over its anchor leaves no way in front of it, and says what it points at without a tail.
+  const without = new Set<SceneNode>();
   for (const tail of nodes) {
     if (tail.kind !== "line" || !/^callout-tail-\d+$/.test(tail.name ?? "")) continue;
     texts ??= nodes
@@ -555,13 +577,30 @@ export function trimCalloutTails(nodes: SceneNode[]): void {
       };
       if (x2 < near.x || x2 > near.x + near.w || y2 < near.y || y2 > near.y + near.h) continue;
       const t = segmentEntry(x1, y1, x2, y2, b);
-      // A tail that starts inside the label has nothing in front of it to stop at.
-      if (t !== null && t > 0) end = Math.min(end, t - TAIL_END_GAP / len);
+      if (t !== null) end = Math.min(end, t - TAIL_END_GAP / len);
+    }
+    if (end <= 0) {
+      // Past the label there may be a way left: the bubble names a lower part of its column than the one whose number that is.
+      const past = tailPast(tail, texts);
+      if (past < 1) Object.assign(tail, { x1: x1 + (x2 - x1) * past, y1: y1 + (y2 - y1) * past });
+      else without.add(tail);
     }
     if (end >= 1 || end <= 0) continue;
     tail.x2 = x1 + (x2 - x1) * end;
     tail.y2 = y1 + (y2 - y1) * end;
   }
+  return without;
+}
+
+/** Where a tail comes out from under the labels at its start, as a part of its length; 1 where hardly any of it is left there. */
+function tailPast({ x1, y1, x2, y2 }: LineNode, texts: readonly { b: Box }[]): number {
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  let past = 0;
+  for (const { b } of texts) {
+    const back = segmentEntry(x2, y2, x1, y1, b);
+    if (back !== null) past = Math.max(past, 1 - back + TAIL_END_GAP / len);
+  }
+  return (1 - past) * len < MIN_TAIL ? 1 : past;
 }
 
 /** The most obstacles whose edges are tried as places for a bubble, nearest first; the rest still count as in the way. */
@@ -825,7 +864,7 @@ export function clearWhiskers(
   nodes: SceneNode[],
   labelOwner: "first" | "last" | null,
   horizontal: boolean,
-  canvasW: number,
+  canvas: { width: number; height: number },
   top: number,
 ): void {
   const { whiskers, ticks } = whiskerParts(nodes);
@@ -838,7 +877,7 @@ export function clearWhiskers(
     })
     .map((e) => ({ ...e, owner: e.owner || !!ticks.get(e.c)?.some((p) => overlaps(tightBox(e.node), p)) }));
   if (!struck.length) return;
-  placeStruck(struck, whiskers, ticks, horizontal, canvasW, top, new TextIndex(nodes, [...whiskers.values()].flat()));
+  placeStruck(struck, whiskers, ticks, horizontal, canvas, top, new TextIndex(nodes, [...whiskers.values()].flat()));
 }
 
 /**
@@ -850,7 +889,7 @@ function placeStruck(
   whiskers: Map<string, Box[]>,
   ticks: Map<string, Box[]>,
   horizontal: boolean,
-  canvasW: number,
+  canvas: { width: number; height: number },
   top: number,
   texts: TextIndex,
 ): void {
@@ -878,7 +917,7 @@ function placeStruck(
         const free = (y: number) => y >= top && y >= 0 && !texts.hitsAnother({ ...box, y }, node);
         // Right above the cap, else beside the whisker. Never higher: past another line's label the number would read as
         // that line's. With neither spot free it goes above the cap all the same.
-        if (!free(lifted) && stepBeside(node, box, level, horizontal, canvasW, false, texts)) {
+        if (!free(lifted) && stepBeside(node, box, level, horizontal, canvas, false, texts)) {
           texts.moved(node);
           continue;
         }
@@ -891,14 +930,14 @@ function placeStruck(
       if (owner && horizontal) {
         // Beyond the upper cap, along the value axis, else beside the whisker, by the same rule; left alone off the canvas.
         const to = reach.x + reach.w + AIR_GAP + 2;
-        const fits = to + box.w <= canvasW;
+        const fits = to + box.w <= canvas.width;
         if (fits && !texts.hitsAnother({ ...box, x: to }, node)) node.x += to - box.x;
-        else if (!stepBeside(node, box, level, horizontal, canvasW, false, texts) && fits) node.x += to - box.x;
+        else if (!stepBeside(node, box, level, horizontal, canvas, false, texts) && fits) node.x += to - box.x;
         texts.moved(node);
         continue;
       }
       // A label that only the whisker strikes stands beside the whisker, not out past the tick's far end.
-      stepBeside(node, box, bars.length ? unionOf(bars) : level, horizontal, canvasW, owner, texts);
+      stepBeside(node, box, bars.length ? unionOf(bars) : level, horizontal, canvas, owner, texts);
       texts.moved(node);
     }
   }
@@ -1162,7 +1201,7 @@ function stepBeside(
   box: Box,
   reach: Box,
   horizontal: boolean,
-  canvasW: number,
+  canvas: { width: number; height: number },
   owner: boolean,
   texts: TextIndex,
 ): boolean {
@@ -1172,7 +1211,7 @@ function stepBeside(
       ? [reach.y - gap - box.h, reach.y + reach.h + gap].map((y) => ({ x: box.x, y, w: box.w, h: box.h }))
       : [reach.x + reach.w + gap, reach.x - gap - box.w].map((x) => ({ x, y: box.y, w: box.w, h: box.h })),
   );
-  const onCanvas = cands.filter((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= canvasW);
+  const onCanvas = cands.filter((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= canvas.width && b.y + b.h <= canvas.height);
   const clear = onCanvas.filter((b) => !texts.hitsAnother(b, n));
   const apart = clear.filter((b) => !texts.crowded(b, n));
   const free = [...apart, ...clear].find((b) => !texts.struck(b)) ?? apart[0] ?? clear[0];
@@ -1186,6 +1225,9 @@ function stepBeside(
 /** A line at a value, right across the numbers in its way: a value line, or a dotted level of the difference arrow. */
 export const isLevelLine = (n: SceneNode): n is LineNode =>
   n.kind === "line" && /^(value-line-\d+|diff-level(-to)?)$/.test(n.name ?? "") && n.y1 === n.y2;
+
+/** The number of one value, by the name of its node, which every layout gives with the place it stands for. */
+export const VALUE_NUMBER = /^(?:total|label|target-gap-label|combo-label|median-label)-\d/;
 
 /**
  * A column total that a value line (the mean, a target) or a difference arrow's dotted level crosses is read through the line.
@@ -1236,10 +1278,12 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
     ),
   );
   for (const t of texts) {
-    const own = /^label-(\d.*)$/.exec(t.name ?? "")?.[1];
-    if (!own && !/^total-\d+$/.test(t.name ?? "")) continue;
+    if (!VALUE_NUMBER.test(t.name ?? "")) continue;
+    const own = !t.name!.startsWith("total-");
+    if (!own && !/^total-\d+$/.test(t.name!)) continue;
     const box = tightBox(t);
-    const bar = own ? bars.get(own) : undefined;
+    // Of the numbers only these stand in a bar.
+    const bar = t.name!.startsWith("label-") ? bars.get(t.name!.slice(6)) : undefined;
     const seg = bar && box.y >= bar.y && box.y + box.h <= bar.y + bar.h ? bar : undefined;
     const line = lines.find((l) => l.y1 > box.y && l.y1 < box.y + box.h && l.x1 < box.x + box.w && l.x2 > box.x);
     if (!line) continue;

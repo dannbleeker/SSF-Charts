@@ -203,7 +203,7 @@ describe("when the pane offers a slide of its own", () => {
     );
     expect(src, "a failed add does not tell the user").toMatch(/Could not add a slide/);
     // And the slideId is only passed when one really exists.
-    expect(src).toMatch(/ownSlideId \? \{ slideId: ownSlideId \} : \{\}/);
+    expect(src).toMatch(/ownSlideId\s*\? \{ slideId: ownSlideId\b[^}]*\}\s*: \{\}/);
   });
 
   it("recomputes placement for the empty slide", () => {

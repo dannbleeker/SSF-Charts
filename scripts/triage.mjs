@@ -30,7 +30,7 @@ import { readFileSync, readdirSync } from "fs";
 import { checkClaims } from "./claims.mjs";
 import { join } from "path";
 import { readDeck, faultsIn } from "./verify-deck.mjs";
-import { tally } from "./round-file.mjs";
+import { soundRound, tally } from "./round-file.mjs";
 import { isMain } from "./is-main.mjs";
 import { oneLine, parseOneLine, readArgs } from "./cli-args.mjs";
 /**
@@ -258,7 +258,7 @@ export function describeFinding(value) {
     const asked = value.answers.filter((a) => a && typeof a.answer === "string").length;
     return `answer sheet, ${asked} of ${value.answers.length} question(s) answered`;
   }
-  return typeof value === "string" ? value : JSON.stringify(value);
+  return typeof value === "string" ? value : (JSON.stringify(value) ?? "nothing recorded");
 }
 
 /**
@@ -2073,7 +2073,7 @@ function reportCrashes(dir = "crashes", list = readdirSync, read = readFileSync)
   const crashes = [];
   for (const f of files) {
     try {
-      const s = parseOneLine(read(`${dir}/${f}`, "utf8"));
+      const s = soundRound(parseOneLine(read(`${dir}/${f}`, "utf8")));
       crashes.push({ name: f.slice(0, 19), steps: s.steps ?? [], build: String(s.build ?? "").slice(0, 7) });
     } catch {
       /* a truncated crash file is not worth taking the report down for */
@@ -3615,7 +3615,7 @@ function reportFreshVsEstablished(logs) {
         `    settled retry those charts DO group — rounds 064 and 065, both, on the same two\n` +
         `    charts. The all-time percentage above is pooled over 39 rounds that predate the\n` +
         `    retry and cannot be read as the current rate. The recent window was what to quote\n` +
-        `    while many charts are redrawn: the in-place update took most redraws, and a chart\n` +
+        `    while many charts were redrawn. The in-place update now takes most redraws, and a chart\n` +
         `    that is not redrawn never lands on a fresh slide, so the window can rate few\n` +
         `    samples from one path. Quote the per-round sequence.\n` +
         `    What such a chart still loses is the TAG, refused through the GROUP handle: the\n` +
@@ -4150,7 +4150,7 @@ if (invokedDirectly) {
   }
   let log;
   try {
-    log = parseOneLine(readFileSync(logPath, "utf8"));
+    log = soundRound(parseOneLine(readFileSync(logPath, "utf8")));
   } catch (err) {
     console.error(`could not read the run: ${oneLine(err.message)}`);
     process.exit(2);
@@ -4161,7 +4161,7 @@ if (invokedDirectly) {
   const pooled = logPaths
     .map((p) => {
       try {
-        const parsed = parseOneLine(readFileSync(p, "utf8"));
+        const parsed = soundRound(parseOneLine(readFileSync(p, "utf8")));
         // WHICH ROUND THIS IS, from the filename, because nothing inside the
         // file says. `dormantInstruments` counts silence in rounds and cannot do
         // it from a build stamp shared by a whole pair. Attached here rather
@@ -4178,13 +4178,20 @@ if (invokedDirectly) {
   // file exists — so requiring a .pptx would refuse the one artifact a crash
   // leaves behind.
   const crash = crashLogIn(log);
+  const deckOnly = ["--json", "--all"].filter((f) => flags[f]);
+  if (!deckPath && deckOnly.length) {
+    console.error(`${deckOnly.join(" and ")} needs the deck's .pptx beside the run log`);
+    process.exit(2);
+  }
   if (crash && !deckPath) {
-    const ran = crash.finishedAt ? "finished" : "NEVER REPORTED FINISHING";
+    // Two kinds of run leave this record: one that never ended, and one that ended and whose file was never saved.
+    const ended = !!crash.finishedAt;
+    const findings = crash.findings ?? [];
     console.log(
-      `\n  CRASHED RUN "${crash.label}" — ${ran}` +
+      `\n  ${ended ? "UNSAVED" : "CRASHED"} RUN "${crash.label}" — ${ended ? "finished, its file never saved" : "NEVER REPORTED FINISHING"}` +
         `\n  build ${crash.build} · ${crash.host}` +
         `\n  started ${crash.startedAt}${crash.dropped ? ` · ${crash.dropped} earlier step(s) dropped` : ""}` +
-        `\n  ${crash.steps.length} step(s), OLDEST FIRST — the last line is where it stopped\n`,
+        `\n  ${crash.steps.length} step(s), OLDEST FIRST${ended ? "" : " — the last line is where it stopped"}\n`,
     );
     for (const line of crash.steps) console.log(`    ${line}`);
     // What the run CONCLUDED, as opposed to what it narrated.
@@ -4194,14 +4201,15 @@ if (invokedDirectly) {
     // these runs do not end. They are recorded as they land now, so a crash log
     // carries them — and this is the reader that has to show them, or they are
     // back to being invisible in a different place.
-    if (crash.findings?.length) console.log(`\n  ${crash.findings.length} finding(s) banked before it stopped:\n`);
-    for (const { key, value } of crash.findings ?? []) {
+    if (findings.length) console.log(`\n  ${findings.length} finding(s)${ended ? "" : " banked before it stopped"}:\n`);
+    for (const { key, value } of findings) {
       console.log(`    ${key}: ${describeFinding(value)}`);
     }
     const known = crash.steps.map((l) => knownBug(String(l))).filter(Boolean);
     if (known.length) console.log(`\n  known host bug: ${[...new Set(known)].join("\n  known host bug: ")}`);
     console.log("");
-    process.exit(crash.finishedAt ? 0 : 1);
+    const failed = findings.some(({ value }) => describeFinding(value).startsWith("FAILED"));
+    process.exit(ended && !failed ? 0 : 1);
   }
   // A round with no .pptx is the NORMAL case now, and this used to refuse it.
   //

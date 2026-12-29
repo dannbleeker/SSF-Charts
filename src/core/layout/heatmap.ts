@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { formatNumber, isoWeekday, parseDateToken, resolveFormat } from "../format";
+import { formatNumber, isoWeekday, categoryDays, resolveFormat } from "../format";
 import { divergingScale, lerpColor, noDataFill, sequentialScale, zoneFill } from "../color";
 import { maxOf, minOf, pushAll } from "../agg";
 import {
@@ -564,7 +564,7 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const opts = cfg.heatmap ?? {};
 
   // Calendar layout: a single daily series with date categories becomes a weekday × week grid.
-  const calDays = data.categories.map((c) => parseDateToken(c));
+  const calDays = daysOf(cfg);
   const calendar = drawsCalendar(cfg);
   const drawn = calendar ? new Set(calendarCells(calDays as number[], data.series[0].values)) : null;
   const daily = drawn && { ...data.series[0], values: data.series[0].values.map((v, i) => (drawn.has(i) ? v : null)) };
@@ -703,6 +703,8 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
  */
 const MAX_CALENDAR_WEEKS = 4096;
 
+const daysOf = (cfg: ChartConfig) => categoryDays(cfg.data.categories, cfg.numberFormat?.locale);
+
 /**
  * Do these categories lay out as ONE calendar: every one a date, and no more than `MAX_CALENDAR_WEEKS` apart?
  * Otherwise `layoutHeatmap` draws the ordinary grid, one column per category.
@@ -714,7 +716,7 @@ function fitsCalendar(days: (number | null)[]): boolean {
 
 /** Is this heatmap drawn as the calendar, which reads its first series only? `layoutHeatmap` and the description share the answer. */
 export function drawsCalendar(cfg: ChartConfig): boolean {
-  const days = cfg.data.categories.map((c) => parseDateToken(c));
+  const days = daysOf(cfg);
   return !!cfg.heatmap?.calendar && cfg.data.series.length >= 1 && fitsCalendar(days);
 }
 
@@ -727,11 +729,18 @@ function calendarCells(days: number[], values: (number | null)[]): number[] {
   return [...shown.values()];
 }
 
+/** The categories that have a square of their own on a calendar, by index; undefined where the chart is no calendar. */
+export function calendarCategories(cfg: ChartConfig): number[] | undefined {
+  if (cfg.kind !== "heatmap" || !cfg.heatmap?.calendar || !drawsCalendar(cfg)) return undefined;
+  const days = daysOf(cfg) as number[];
+  return calendarCells(days, cfg.data.series[0].values).sort((a, b) => a - b);
+}
+
 /** The days a calendar is given more than once, as written. */
 export function calendarRepeated(cfg: ChartConfig): string[] {
-  if (cfg.kind !== "heatmap" || !cfg.heatmap?.calendar || !drawsCalendar(cfg)) return [];
-  const days = cfg.data.categories.map((c) => parseDateToken(c)!);
-  const cells = calendarCells(days, cfg.data.series[0].values);
+  const cells = calendarCategories(cfg);
+  if (!cells) return [];
+  const days = daysOf(cfg) as number[];
   if (cells.length === days.length) return [];
   const times = new Map<number, number>();
   for (const d of days) times.set(d, (times.get(d) ?? 0) + 1);

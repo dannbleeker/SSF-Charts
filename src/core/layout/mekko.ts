@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { contrastInk, ellipsizeName, textWidth, type SceneNode } from "../scene";
+import { contrastInk, ellipsizeName, nameBeside, textWidth, type SceneNode } from "../scene";
 import { authoredDecimals, formatNumber, formatPercent, resolveFormat, segmentLabel, shareDecimals } from "../format";
 import { seriesColor } from "../style";
 import {
@@ -301,7 +301,7 @@ function categoryNameNodes(
       ? ""
       : `(${formatPercent(extents[c] / grand, shareDecimals(extents[c] / grand), false, cfg.numberFormat?.locale)})`,
   );
-  const catLabels = data.categories.map((cat, c) => (shares[c] ? `${cat} ${shares[c]}` : cat));
+  const catLabels = data.categories.map((cat, c) => (shares[c] ? nameBeside(cat, shares[c]) : cat));
   // A category label sits under its own COLUMN and is as wide as it needs, so one wider than its column would overflow
   // into its neighbour and off the left edge. Shrunk together until the widest fits its column (labels that differ in
   // size read as a hierarchy that is not there), then clipped; `catFs` stays at `fs` whenever they fit.
@@ -375,8 +375,13 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const measured = data.categories.map((_, c) => columnHasData(data.series, c));
   const extents = units ? data.categories.map((_, c) => Math.max(0, data.xExtent?.[c] ?? 0)) : totals;
   const maxTotal = Math.max(1e-9, maxOf(totals));
+  // A negative cell is not drawn, nor a column without a width, so they do not round the others either.
+  const drawnAt = (c: number) => extents[c] > 0;
   const fmt = resolveFormat(
-    [...data.series.flatMap((s) => s.values.filter((v): v is number => v != null)), ...totals],
+    [
+      ...data.series.flatMap((s) => s.values.filter((v, c): v is number => v != null && v >= 0 && drawnAt(c))),
+      ...totals.filter((_, c) => drawnAt(c)),
+    ],
     cfg.numberFormat,
   );
 

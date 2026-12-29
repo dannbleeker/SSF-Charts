@@ -1,8 +1,8 @@
-import { pushAll } from "./agg";
+import { maxOf, pushAll, settle } from "./agg";
 import { categoryAt } from "./authored-number";
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { BOLD_INK, contrastInk, textWidth, type SceneNode } from "./scene";
-import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
+import { cagr, deltaDecimals, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
 import { contrastRatio, flatOver, zoneFill } from "./color";
 import { arrowEnds, underArrow } from "./growth-arrow";
 import { inkBox } from "./band-labels";
@@ -21,7 +21,8 @@ import { drawsLogAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBott
 function meanOfMeasured(a: LayoutAnchors): number | null {
   const measured = a.columnValue.filter((_, i) => a.columnHasData?.[i] ?? true);
   // Null where nothing was measured (a combo of lines alone has no columns to average): no line, not one at zero.
-  return measured.length ? measured.reduce((s, v) => s + v, 0) / measured.length : null;
+  const sum = measured.reduce((s, v) => s + v, 0);
+  return measured.length ? settle(sum, maxOf(measured.map(Math.abs))) / measured.length : null;
 }
 
 /**
@@ -143,7 +144,7 @@ function cagrGeometry(
   // elapsed time on a line chart that spaces its dates by time); elsewhere n is how many steps lie between them.
   const periods =
     (decor.cagr.periods != null && decor.cagr.periods > 0 ? decor.cagr.periods : null) ??
-    yearsBetween(cfg.data.categories, cagrPair.first, cagrPair.last, cfg.kind === "line") ??
+    yearsBetween(cfg.data.categories, cagrPair.first, cagrPair.last, cfg.kind === "line", cfg.numberFormat?.locale) ??
     cagrPair.last - cagrPair.first;
   const rate = a.ranks ? null : cagr(vFrom, vTo, periods);
   // Where each end is anchored, and whether it stands on a measurement (`cagrEnd`).
@@ -156,26 +157,46 @@ function cagrGeometry(
     (printsTotals(cfg, decor) ? fs * 1.5 : 0) +
     (decor.difference ? fs * 1.2 : 0) +
     (cfg.kind === "line" && decor.segmentLabels ? fs * LINE_LABEL_LIFT : 0);
-  const capText = rate == null ? "CAGR n/a" : `${formatPercent(rate, 1, true, cfg.numberFormat?.locale)} p.a.`;
+  const capText =
+    rate == null
+      ? "CAGR n/a"
+      : `${formatPercent(rate, deltaDecimals(rate * 100, 1), true, cfg.numberFormat?.locale)} p.a.`;
   const tNode = titleNode(cfg, style) as { fontSize: number; text: string } | null;
   const [x1, x2] = [a.categoryX[from], a.categoryX[to]];
   // The caption stands over the arrow, and under the title unless it is right of the title's ink.
   const capLeft = (x1 + x2) / 2 - Math.max(90, textWidth(capText, fs, true)) / 2;
   const underTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? titleInkBottom(cfg, style) : 0;
   const overTitle = Math.max(underTitle, a.namesFoot ?? 0);
+  // The axis title of a pinned scale stands over the arrow's row (`unitLeads`), where there was room for that.
+  const unit = decor.plotKept ? drawn.find((n) => n.name === "value-axis-title") : undefined;
+  const unitFoot = unit?.kind === "text" ? unit.y + unit.h : Infinity;
   // The ARROW needs a rate as well: a caption that says "CAGR n/a" stays (it tells the reader why), but an arrow over it claims
   // growth the caption denies, and on a mekko of zeros its anchors are placeholders. The one n/a that keeps its arrow is a
   // measured positive start that falls to a measured zero: there the arrow really does reach the baseline.
   const hasArrow = rate != null || (vFrom > 0 && vTo === 0);
   const tops = a.columnTop.map((y, c) => ({ x: a.categoryX[c], y: y - fs * 0.4 }));
-  const placed = arrowEnds(
-    underArrow(drawn, tops, x1, x2, fs, ARROW + 1),
+  const [start, tip] = [
     { x: x1, y: fromEnd.y },
     { x: x2, y: toEnd.y },
-    a.categoryWidth[from] / 2,
-    wantLift,
-    overTitle + fs * 1.7,
-  );
+  ];
+  const placeOver = (over: readonly SceneNode[], ceiling: number) =>
+    arrowEnds(
+      underArrow(over, tops, start, tip, fs, ARROW + 1),
+      start,
+      tip,
+      a.categoryWidth[from] / 2,
+      wantLift,
+      Math.max(overTitle + fs * 1.7, ceiling),
+    );
+  // Under that title only where everything between the ends is cleared there too: a tall column between them may leave no room.
+  const under =
+    unitFoot + fs <= Math.min(fromEnd.y, toEnd.y)
+      ? placeOver(
+          drawn.filter((n) => n !== unit),
+          unitFoot + fs * 0.2,
+        )
+      : undefined;
+  const placed = under?.clear ? under : placeOver(drawn, 0);
   // Both ends stay inside the chart with the arrowhead's reach. Where they cannot, a small-multiples panel a few points tall,
   // neither the arrow nor its caption is drawn, like every other piece of chrome that cannot be paid for.
   const [y1, y2] = placed.ends.map((p) => p.y);
@@ -256,14 +277,16 @@ export function cagrArrowNodes(...of: Parameters<typeof cagrGeometry>): SceneNod
 function differenceText(cfg: ChartConfig, a: LayoutAnchors, from: number, to: number, percent: boolean): string {
   // Resolved against the two ends it measures, not handed the raw `numberFormat`: `formatNumber`'s auto ladder stops at two
   // decimals under 1, so an arrow between columns labelled 0.0040 and 0.0060 would caption itself "+0.01".
-  const fmt = finerFormat([from, to], to - from, cfg.numberFormat);
+  const change = settle(to - from, from);
+  const fmt = finerFormat([from, to], change, cfg.numberFormat);
   // Ranks are named and not subtracted: from 1st to 3rd is a fall, whichever sign the step has.
   if (a.ranks) return `${formatNumber(from, fmt)} → ${formatNumber(to, fmt)}`;
   // A PERCENTAGE NEEDS A POSITIVE BASE: `to / from - 1` inverts its sign when `from` is negative (-100 -> -200, a loss
   // doubled, would read "+100%" under an arrow pointing down), and growth from a negative base is no meaningful ratio (`cagr()`
   // returns null there too). So it falls back to the ABSOLUTE difference, true on every base.
-  if (percent && from > 0) return formatPercent(to / from - 1, 0, true, cfg.numberFormat?.locale);
-  return formatNumber(to - from, { ...fmt, forceSign: true });
+  const growth = change / from;
+  if (percent && from > 0) return formatPercent(growth, deltaDecimals(growth * 100, 0), true, cfg.numberFormat?.locale);
+  return formatNumber(change, { ...fmt, forceSign: true });
 }
 
 /**
@@ -307,6 +330,9 @@ function levelStart(a: LayoutAnchors, col: number, y: number, written: readonly 
   );
   return beside ? beside.x + beside.w + 1 : at;
 }
+
+/** The size of the difference arrow's head: twice this from tip to back. */
+const DIFF_HEAD = 5;
 
 /** The difference arrow: a dashed level line and a vertical arrow between two ends. */
 function differenceArrowNodes(
@@ -365,7 +391,9 @@ function differenceArrowNodes(
     const labelW = textWidth(label, fs, true) * BOLD_INK + 2;
     const written = writtenBoxes(drawn);
     // The caption flips to the arrow's other side where its right has no room.
-    const x = differenceArrowX(cfg, a, last, [Math.min(yFrom, yTo), Math.max(yFrom, yTo)], written, labelW);
+    // From top to foot with its head, which is longer than a small change.
+    const tail = yTo + (yTo < yFrom ? 2 : -2) * DIFF_HEAD;
+    const x = differenceArrowX(cfg, a, last, [Math.min(yFrom, yTo, tail), Math.max(yFrom, yTo, tail)], written, labelW);
     // A kind with no value axis (100% stacked, mekko: every column shares the plot-ceiling top and `valueToY` is not published)
     // puts both ends of the arrow on one y, so the zero-length geometry is left out and the caption, which reads the columns'
     // own totals, stands alone beside the later column.
@@ -405,7 +433,7 @@ function differenceArrowNodes(
           x,
           y: yTo,
           angle: yTo < yFrom ? -90 : 90,
-          size: 5,
+          size: DIFF_HEAD,
           fill: style.text,
           name: "diff-head",
         });

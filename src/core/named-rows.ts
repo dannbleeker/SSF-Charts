@@ -1,4 +1,5 @@
 import { labelText } from "./authored-text";
+import { resolveTileLayout } from "./layout/tilemap-layouts";
 import { drawsNoMarks, type Scene } from "./scene";
 import type { ChartConfig, ChartKind } from "./types";
 
@@ -33,10 +34,11 @@ function ganttRowsMissing(cfg: ChartConfig): boolean {
   );
 }
 
-export type NoMarksReason = "needs-xy-rows" | "needs-price-rows" | "needs-task-rows";
+export type NoMarksReason = "needs-xy-rows" | "needs-price-rows" | "needs-task-rows" | "needs-tile-codes";
 
-/** Why a chart draws no mark, where the names of its rows say: no X and Y, neither a High with a Low nor an Open with a Close, or no Start and End. */
+/** Why a chart draws no mark, where the names of its rows say: no X and Y, neither a High with a Low nor an Open with a Close, or no Start and End. A tile map: too few of its categories are codes of one map. */
 export function noMarksReason(cfg: ChartConfig): NoMarksReason | null {
+  if (cfg.kind === "tilemap") return resolveTileLayout(cfg.map, cfg.data.categories) ? null : "needs-tile-codes";
   if (cfg.kind === "gantt") return ganttRowsMissing(cfg) ? "needs-task-rows" : null;
   const missing = rowsMissing(cfg);
   const lacks = (...rows: string[]) => rows.some((r) => missing.includes(r));

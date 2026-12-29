@@ -398,7 +398,7 @@ const BUDGET: Record<string, number> = {
   "value-axis-title / total#": 67,
   "total# / value-axis-title": 23, // 43 before the mekko kept its title clear of the totals without a value axis too
   "value-axis-title / label#": 27,
-  "value-axis-title / median-label#": 6,
+  "value-axis-title / median-label#": 4,
   // The tail.
   "label# / label#": 2,
   "title / total#": 8,

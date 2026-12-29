@@ -63,7 +63,6 @@ const sharedArea = (a: ReturnType<typeof ink>, b: ReturnType<typeof ink>) => {
  */
 const BUDGET: Record<string, number> = {
   // The dumbbell's two end labels at one category.
-  "label## / label##": 1,
 };
 
 function measure(): { total: number; byShape: Map<string, number>; charts: Map<string, number> } {

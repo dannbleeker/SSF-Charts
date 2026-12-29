@@ -43,6 +43,7 @@ import {
   ScratchSlideUnavailable,
   withProbeContext,
   type ProbeContext,
+  isStopRequested,
 } from "./powerpoint";
 import { trace, traceElapsed } from "../core/trace";
 import { SYMBOL_PRESET } from "../core/geometry";
@@ -3802,15 +3803,12 @@ class ProbeRun {
   /**
    * The scratch slide's own history, for `ScratchState`.
    *
-   * `generation` counts the slides this run has taken; `used` says whether a
+   * `scratchGeneration` counts the slides this run has taken; `scratchUsed` says whether a
    * question has already been recorded against the current one. Both are
    * bookkeeping over things the run does anyway — nothing here calls the host.
    *
    * `takeScratch` is the ONE place either moves, and every assignment to
-   * `scratchId` goes through it. Four sites take a slide (the first one, the
-   * recovery at the top of the loop, the replacement after a never-asked, and
-   * the replacement for a partner question) and a fifth drops it; a stamp that
-   * silently missed one of them would report `reused-slide` for a slide that
+   * `scratchId` goes through it. A stamp that silently missed one of them would report `reused-slide` for a slide that
    * was in fact brand new, which is the answer this question turns on.
    */
   scratchGeneration = 0;
@@ -4040,6 +4038,7 @@ class ProbeRun {
       this.abandoned = `${this.mute} questions in a row got no answer out of the host`;
       trace("probe", "giving up on the host", { after: this.answers.length, why: this.abandoned });
     }
+    if (!this.abandoned && isStopRequested()) this.abandoned = "Stop was pressed";
     if (this.abandoned) {
       this.record(
         {
@@ -4360,6 +4359,7 @@ class ProbeRun {
       for (const entry of lost) {
         const probe = PROBE_BY_ID.get(entry.id);
         if (!probe) continue;
+        if (isStopRequested()) break;
         if (this.mute >= PROBE_MUTE_LIMIT) {
           trace("probe", "stopping the second pass — the host is not answering", { at: entry.id });
           break;
@@ -5236,18 +5236,6 @@ export function summariseHostSheet(sheet: HostAnswerSheet): {
    * three collection questions is this.
    */
   whileDegraded: string[];
-  /**
-   * Answers the host gave FEWER times than it was asked.
-   *
-   * `unstable` catches a question that disagreed with itself, which needs two
-   * real samples. This catches the other half: a question answered once and
-   * refused the rest, where there is no disagreement to find because there is
-   * only one answer. Round 26 carried `group-reports-its-children threw (1/2)`
-   * and `shape-add-fresh-getitem-slide threw (1/2)` — a `threw` is what a
-   * misclassified SETUP failure looks like, and one attempt is exactly how many
-   * it takes for that to become the row's answer.
-   */
-  thin: string[];
 } {
   const answers = Object.fromEntries(sheet.answers.map((a) => [a.id, a.answer]));
   const neverPut = sheet.answers.filter((a) => NOT_ASKED.has(a.answer)).map((a) => a.id);
@@ -5265,8 +5253,7 @@ export function summariseHostSheet(sheet: HostAnswerSheet): {
   const disagreed = sheet.answers.filter((a) => a.stable === false);
   const unstable = disagreed.filter((a) => !dissentIsDegradation(a.samples)).map((a) => a.id);
   const whileDegraded = disagreed.filter((a) => dissentIsDegradation(a.samples)).map((a) => a.id);
-  const thin = sheet.answers.filter((a) => a.support && a.support.asked === 1).map((a) => a.id);
-  return { asked: sheet.answers.length - neverPut.length, neverPut, known, fresh, unstable, whileDegraded, thin };
+  return { asked: sheet.answers.length - neverPut.length, neverPut, known, fresh, unstable, whileDegraded };
 }
 
 /** Whether a probe run is worth sending on — anything unexplained in it. */

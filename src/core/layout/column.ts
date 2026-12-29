@@ -11,12 +11,14 @@ import {
   computeFrameHorizontal,
   logFloor,
   nameGutter,
+  bandFontSize,
   pointLabelText,
   roomForEnds,
   valueScale,
   type Frame,
   type ValueScale,
   printedSeriesName,
+  notedTotal,
 } from "./frame";
 import {
   anyColumnHasData,
@@ -173,13 +175,12 @@ function columnShape(cfg: ChartConfig, decor: Decorations): ColumnShape {
   const signedTotals = data.categories.map((_, c) => columnSignedTotal(data.series, c));
   const nStacks = stacked ? stackIds.length : 1;
   const stackPos = new Map(stackIds.map((id, i) => [id, i]));
-  const stackTotals =
-    nStacks > 1
-      ? stackIds.map((id) => {
-          const own = data.series.filter((s) => (s.stack ?? 0) === id);
-          return data.categories.map((_, c) => columnPositiveTotal(own, c));
-        })
-      : [];
+  const stackRows = nStacks > 1 ? stackIds.map((id) => data.series.filter((s) => (s.stack ?? 0) === id)) : [];
+  const stackTotals = stackRows.map((own) => data.categories.map((_, c) => columnPositiveTotal(own, c)));
+  // The totals that are printed: a stack's own where a category has several, and none on a 100% chart.
+  const printed =
+    nStacks > 1 ? stackRows.flatMap((own) => data.categories.map((_, c) => columnSignedTotal(own, c))) : signedTotals;
+  const noted = notedTotal(cfg, decor);
   return {
     n: data.categories.length,
     stacked,
@@ -199,11 +200,12 @@ function columnShape(cfg: ChartConfig, decor: Decorations): ColumnShape {
       // fill down to -100% instead of dividing by 0.
       return posTotals[c] > 0 ? posTotals[c] : -negTotals[c];
     }),
-    // The numbers printed: a cluster's sum is none of them, unless its total is asked for.
+    // The numbers printed: a column's sum is none of them, unless its total is asked for.
     fmt: valueLabelFormat(
       [
         ...data.series.flatMap((s) => s.values.filter((v): v is number => v != null)),
-        ...(stacked || decor.totals ? signedTotals : []),
+        ...(decor.totals && !pct ? printed : []),
+        ...(noted == null ? [] : [noted]),
       ],
       cfg.numberFormat,
       drawsLogAxis(cfg),
@@ -476,18 +478,21 @@ function segmentLabelNode(
   // `textWidth <= across + 2` lets its ink stand proud of the mark on each side, and in a cluster the neighbour's
   // label does the same from the other side. A label that no longer fits is dropped rather than drawn over its
   // neighbour.
+  // Sideways every row is as thin as the next, so the size follows the bar: held at `style.fontSize`, one series more
+  // took every number off the chart.
+  const size = H ? bandFontSize(fs, across, LABEL_FIT) : fs;
   const fits = H
-    ? along >= textWidth(label, fs) + 2 && across >= fs * LABEL_FIT
+    ? size > 0 && along >= textWidth(label, size) + 2
     : along >= fs * LABEL_FIT && textWidth(label, fs) <= across;
   if (!fits) return null;
   return {
     kind: "text",
     x: r.x - 4,
-    y: H ? r.y + across / 2 - fs * 0.75 : r.y + r.h / 2 - fs * 0.75,
+    y: (H ? r.y + across / 2 : r.y + r.h / 2) - size * 0.75,
     w: H ? r.w + 8 : across + 8,
-    h: fs * 1.5,
+    h: size * 1.5,
     text: label,
-    fontSize: fs,
+    fontSize: size,
     // Against the painted fill, not the original series colour: a hollow
     // PL/BU bar shows the canvas, and a PY/FC tint is far lighter than `fill`.
     color: contrastInk(paint === "none" ? style.background : paint),
@@ -759,7 +764,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   };
   const drawStart = nodes.length;
   for (let c = 0; c < n; c++) drawColumn(draw, c);
-  separateDotLabels(nodes, drawStart, frame, stacked ? "bar" : decor.barStyle);
+  separateDotLabels(nodes, drawStart, frame, stacked ? "bar" : decor.barStyle, H);
 
   // Grand total (think-cell 14): one label at the top-right showing the sum of every category total. A FIXED
   // anchor in the de-collision pass, so a tall right-hand column's own (movable) total nudges around it. Vertical

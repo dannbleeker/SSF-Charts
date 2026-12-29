@@ -135,6 +135,8 @@ export interface Decorations {
    * waterfall's gap to its target. Set by `buildChart` (`arrowShortfall`), never by a caller: one in a config is ignored.
    */
   headroom?: number;
+  /** The chart's maximum is pinned, so its plot gives up nothing for an arrow. Set by `buildChart` as `headroom` is; a config's is ignored. */
+  plotKept?: boolean;
   /**
    * Value label inside each segment (hidden automatically when it doesn't fit). On a waterfall it
    * labels every bar (the total bars too, unless `totals` is set to false); on a cascade it is the
@@ -638,6 +640,8 @@ export interface LayoutAnchors {
    * since `valueLines` and the difference and CAGR arrows read it on every kind with a value map.
    */
   columnHasData?: boolean[];
+  /** The foot of the series names in rows over the plot (a stacked bridge): a number moved up stays under it. */
+  legendFoot?: number;
   /** The foot of the period names where they stand OVER the plot (slope, bump): a growth arrow and its caption stay under it. */
   namesFoot?: number;
   /** The values are ranks (a bump chart's): the step between two is no percentage, and has no growth rate. */

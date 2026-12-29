@@ -18,6 +18,7 @@ const files = readdirSync("src/render")
 
 /** Errors that only a trace or a log ever prints, or that the caller catches and puts in its own words. */
 const NOT_FOR_A_PERSON = [
+  /^the slide named for the chart is not in the deck/, // caught by `insertSceneIntoSlide`, which draws on the selected slide
   /^ooxml: /,
   /^no chart's tag could be queued$/,
   /^the chart's (shapes|tags) /,

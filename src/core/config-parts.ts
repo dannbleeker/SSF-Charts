@@ -230,3 +230,15 @@ export function valuesPastCategories(data: ChartData | undefined): { name: strin
     return [{ name: labelText(s.name).trim() || `Series ${i + 1}`, given: values.length }];
   });
 }
+
+/** The part of a chart's `data` that keeps it from being a chart: a list that is none, or the first series that is no object with a list of values. */
+export type DataFault = { part: "categories" | "series" } | { part: "entry"; at: number };
+
+/** The one rule for the pane, which refuses such a chart, and the skill's scripts, which would write one it cannot open. */
+export function dataFault(data: Record<string, unknown>): DataFault | null {
+  const { categories, series } = data;
+  if (!Array.isArray(categories)) return { part: "categories" };
+  if (!Array.isArray(series)) return { part: "series" };
+  const at = series.findIndex((s) => !isRecord(s) || !Array.isArray(s.values));
+  return at < 0 ? null : { part: "entry", at };
+}

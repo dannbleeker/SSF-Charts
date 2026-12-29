@@ -99,7 +99,7 @@
               No chart type matches that search.
             </p>
             <div class="element-row" style="margin-top: 8px">
-              <select id="template-list" aria-label="Saved templates"></select>
+              <select id="template-list" aria-label="Templates"></select>
               <button id="template-save">Save as template</button>
               <button id="template-delete" aria-label="Delete template">Delete</button>
             </div>
@@ -135,11 +135,13 @@
           <details class="rows-help">
             <summary>Paste straight from Excel — special data rows</summary>
             <p class="hint" id="sheet-hint">
-              Rows are recognised by name: <code>e</code> cell = waterfall total, <code>100%=</code> row = 100%-chart
-              denominator, <code>X extent</code> row = Mekko widths,
-              <code>X</code>/<code>Y</code>/<code>Size</code>/<code>Group</code> rows = scatter &amp; bubble,
-              <code>Open</code>/<code>High</code>/<code>Low</code>/<code>Close</code> rows = candlestick,
-              <code>Start</code>/<code>End</code>/<code>Milestone</code> rows = Gantt.
+              A whole table goes in at the top-left corner cell, with its headings. Rows are recognised by name:
+              <code>e</code> cell = waterfall total, <code>100%=</code> row = 100%-chart denominator,
+              <code>X extent</code> row = Mekko widths, <code>X</code>/<code>Y</code>/<code>Size</code>/<code
+                >Group</code
+              >
+              rows = scatter &amp; bubble, <code>Open</code>/<code>High</code>/<code>Low</code>/<code>Close</code> rows
+              = candlestick, <code>Start</code>/<code>End</code>/<code>Milestone</code> rows = Gantt.
             </p>
           </details>
           <button type="button" class="skip-link" id="skip-datasheet">Skip the grid</button>
@@ -452,7 +454,6 @@
                 Run host self-test
               </button>
               <label
-                class="inline"
                 title="Run the whole battery, or one scenario plus the two inserts it needs. Picked-only scenarios are reachable here and nowhere else."
                 >Scenario
                 <select id="demo-scenario">
@@ -504,14 +505,14 @@
               <button
                 id="demo-log"
                 disabled
-                title="Save the last run's report as JSON, with every shape's name in the open deck"
+                title="Save the last run's report as JSON. After a round it also lists every shape's name in the open deck."
               >
                 Download run log
               </button>
               <button
                 id="demo-crashlog"
                 hidden
-                title="A run recorded here never reported finishing — save the steps it managed to write"
+                title="A run recorded here never reported finishing, or was never saved — save the steps it wrote"
               >
                 Download the crashed run
               </button>
@@ -569,9 +570,9 @@
          The host draws shape by shape, and the cost per shape climbs with what
          the slide already holds: the same chart that takes seconds on a blank
          slide takes the better part of a minute on a full one. Nothing used to
-         say so, so a loaded slide made the pane look hung. The offer quotes both
-         waits rather than calling the new slide instant — it is not, and a
-         promise the insert cannot keep costs more than the wait does.
+         say so, so a loaded slide made the pane look hung. The offer names no
+         seconds, which were never proven, and does not call the new slide
+         instant: a promise the insert cannot keep costs more than the wait does.
 
          Inline, above the action bar, rather than a dialog: it interrupts the
          press the user just made, and a modal for a speed hint would be worse
@@ -613,7 +614,7 @@
         >
           ⋯
         </button>
-        <div class="actions-menu" id="actions-menu" role="menu" hidden>
+        <div class="actions-menu" id="actions-menu" role="menu" aria-labelledby="more-actions" hidden>
           <button id="insert-new" role="menuitem" style="display: none">Insert as new</button>
           <button id="load-selection" role="menuitem">Edit selected chart</button>
           <button

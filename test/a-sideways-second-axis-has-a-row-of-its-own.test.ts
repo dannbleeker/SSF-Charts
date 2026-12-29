@@ -32,11 +32,17 @@ const charts: [string, ChartConfig, string[]][] = [
 ];
 
 describe("sideways, the second axis prints every number, clear of the legend and the title", () => {
-  it.each(charts)("%s", (_, cfg, numbers) => {
+  const units = charts.map(([name, cfg, numbers]): (typeof charts)[0] => [
+    `${name}, with a unit`,
+    { ...cfg, valueAxisTitle: "DKK m" },
+    numbers,
+  ]);
+  it.each([...charts, ...units])("%s", (_, cfg, numbers) => {
     const texts = buildChart(cfg).nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
     const axis = texts.filter((n) => n.name === "secondary-axis");
     expect(axis.map((n) => n.text)).toEqual(expect.arrayContaining(numbers));
-    for (const other of texts.filter((n) => /^(legend-|title)/.test(n.name ?? "")))
+    if (cfg.valueAxisTitle) expect(texts.some((n) => n.name === "value-axis-title")).toBe(true);
+    for (const other of texts.filter((n) => /^(legend-|title|value-axis-title)/.test(n.name ?? "")))
       expect(axis[0].y, other.text).toBeGreaterThan(other.y + other.h / 2 + other.fontSize / 2);
   });
 });

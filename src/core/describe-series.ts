@@ -1,6 +1,6 @@
 import type { ChartConfig, Series } from "./types";
 import { labelText } from "./authored-text";
-import { drawsCalendar } from "./layout/heatmap";
+import { calendarCategories, drawsCalendar } from "./layout/heatmap";
 import { boxplotRowsAreObservations } from "./layout/boxplot";
 import { butterflyDraws } from "./layout/butterfly";
 import { splitBandRows } from "./layout/line-draw";
@@ -95,6 +95,7 @@ export function drawnCategoryIndices(cfg: ChartConfig): number[] {
     return tasks.length ? tasks : all;
   }
   if (cfg.kind === "tilemap") return tileCategories(cfg) ?? all;
+  if (cfg.kind === "heatmap") return calendarCategories(cfg) ?? all;
   if (cfg.kind === "scatter" || cfg.kind === "bubble") {
     const [xs, ys] = [/^x$/i, /^y$/i].map(
       (re) => asList(cfg.data?.series).find((s) => re.test(labelText(s.name).trim()))?.values,

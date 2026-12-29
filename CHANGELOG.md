@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 160. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 171. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,75 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 171, line labels, the growth arrow and value lines** keep out of the way of numbers on every chart: a line's label is not cut at the edge of an upright chart, an arrow does not end in the grand total, and a value line does not strike through the numbers of a combo or a box plot. Test: `test/a-number-in-the-way-gives-way-on-every-chart.test.ts`.
+- **Round 171, Stop** also holds back a chart that goes in as one picture or as a slide of its own: nothing is added after it. Test: `test/a-stop-before-the-one-write-writes-nothing.test.ts`.
+- **Round 171, a chart link** pasted into a tab that shows the pane no longer loads the pane again, which lost what was not saved. Test: `test/pane-stored-style-and-share-link-are-checked.test.ts`.
+- **Round 171, the number of a radar's outer ring** keeps clear of the name over it. Test: `test/overlap-budget.test.ts`.
+- **Round 171, a sideways chart** gives a line's label a box as wide as its text, and draws no number below the picture. Test: `test/a-number-in-the-way-gives-way-on-every-chart.test.ts`.
+- **Round 171, a waterfall gap's label** is clear of the level a difference arrow is measured from. Test: `test/a-number-beside-its-bar-is-clear-of-its-row.test.ts`.
+- **Round 171, a Harvey ball** can be seen in the dark style. Test: `test/elements-gantt2.test.ts`.
+- **Round 171, the radar in the gallery** no longer comes with a set axis, which stayed behind when the numbers were changed. Test: `test/a-number-in-the-way-gives-way-on-every-chart.test.ts`.
+- **Round 170, a waterfall with targets** always prints the size of a gap where its column has room for one: numbers of the bar the gap covers took the place. None of them lands on the series names over the chart, on a value line, or, by a broken axis, on another number. Test: `test/a-number-beside-its-bar-is-clear-of-its-row.test.ts`.
+- **Round 170, zero or less as an end of a logarithmic axis** is no end anywhere. A line, a target or a value line under the columns was drawn at the foot, and small multiples lost their common axis. Test: `test/a-set-scale-that-is-not-used-is-said.test.ts`.
+- **Round 170, a table of sparklines** says so when no row uses the set axis end. Test: `test/a-set-scale-that-is-not-used-is-said.test.ts`.
+- **Round 170, the pane** stays where it was scrolled to when a long run ends. Test: `test/focus-the-pane-moves-is-shown.test.ts`.
+- **Round 170, a chart link** pasted into a tab that already shows the pane opens its chart, and Ctrl+Z goes back. Test: `test/pane-stored-style-and-share-link-are-checked.test.ts`.
+- **Round 169, the skill's scripts** refuse a chart the pane would not open: no list of series or categories, or a series without a list of values. They wrote it without that series and reported success. Test: `test/a-chart-the-pane-refuses-is-not-written.test.ts`.
+- **Round 169, a waterfall with targets** keeps the gap's label and the numbers beside it clear of the zero line, upright too, and two numbers of one column clear of each other. Test: `test/a-number-beside-its-bar-is-clear-of-its-row.test.ts`.
+- **Round 169, a number on a plate** can be read on a chart without a background, and takes its plate along when it is moved. Test: `test/a-plate-hides-what-is-under-it.test.ts`.
+- **Round 169, a set axis end that is not used** is said for a Pareto chart, for a minimum equal to the maximum and for zero or less on a logarithmic axis too, and by the skill's scripts. Test: `test/a-set-scale-that-is-not-used-is-said.test.ts`.
+- **Round 169, Insert batch with a tile map of numbers** says that the categories are no codes, where it showed a programming error. Test: `test/a-tile-map-without-a-map-is-nothing-drawn.test.ts`.
+- **Round 169, "Edit it"** shows the title box it moves the keyboard to. Test: `test/focus-the-pane-moves-is-shown.test.ts`.
+- **Round 168, a whole table from Excel** can be pasted with its headings, at the grey corner cell. That cell took no focus, and so no paste, and from any other the table landed shifted. Test: `test/the-corner-cell-takes-a-whole-table.test.ts`.
+- **Round 168, Delete template pressed twice** keeps the note that says Undo delete brings the template back. Test: `test/template-delete-offers-undo.test.ts`.
+- **Round 168, a tile map of names that are no codes** is not put on a slide, and the pane says why. The sentence drawn in its place went in as the chart. Test: `test/a-tile-map-without-a-map-is-nothing-drawn.test.ts`.
+- **Round 168, a waterfall's number beside its bar** stands clear of the zero line, of the rule over a group of details and of the gap to a target. Test: `test/a-number-beside-its-bar-is-clear-of-its-row.test.ts`.
+- **Round 168, value lines past the data at both ends** each stand at their own value. Test: `test/value-lines-past-both-ends-hold-the-axis.test.ts`.
+- **Round 168, a set end of the axis that the chart cannot use** is said under the preview. Test: `test/a-set-scale-that-is-not-used-is-said.test.ts`.
+- **Round 168, security: callouts, bands and value lines full of long texts** no longer hold the pane for up to a minute. Test: `test/callouts-bands-and-lines-together-are-quick.test.ts`.
+- **Round 167, Same scale** takes no end from a chart that is drawn without it. It wrote such a leftover to every chart, which could empty them. Test: `test/same-scale-keeps-a-set-minimum.test.ts`.
+- **Round 167, a sideways waterfall** prints the number of a thin bar at the right edge, on its left. It was left out. Test: `test/a-sideways-waterfall-prints-every-number.test.ts`.
+- **Round 167, dates such as 01/03/2025 as categories** are read in the chart's number locale by the calendar heatmap, the spacing of a line and the growth rate, as a Gantt already did. Test: `test/category-dates-are-read-in-the-charts-locale.test.ts`.
+- **Round 167, a value line on a candlestick, violin, sparkline or slope chart** stands at its value also where an axis end is set that the data cannot live in. Test: `test/a-pin-just-past-the-data-is-not-used.test.ts`.
+- **Round 167, a value line at 0** on a chart whose axis does not start there is held by the axis. It stood at the foot, which was another value. Test: `test/a-pin-just-past-the-data-is-not-used.test.ts`.
+- **Round 167, security: a text holds 40 lines.** A crafted chart with hundreds of texts of a thousand lines each held the pane for 20 seconds and more. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
+- **Round 166, an axis end set just past the data** is not used, and nothing on the chart is placed as if it were. The columns could be missing, or the targets, value lines and growth arrow stood by a scale that was not drawn. Test: `test/a-pin-just-past-the-data-is-not-used.test.ts`.
+- **Round 166, a set scale on a 100% chart or a Marimekko**, which have their own axis, changes nothing. It moved the title and the growth arrow. Test: `test/a-scale-no-axis-reads-changes-nothing.test.ts`.
+- **Round 166, a growth arrow** on a chart with a set maximum clears the number of a tall column between its ends. Test: `test/a-growth-arrow-passes-over-the-unit.test.ts`.
+- **Round 166, an Update that waited and found its chart gone** says "Nothing was updated.", not "Done.". Test: `test/fix-p1-write-races.test.ts`.
+- **Round 166, boxes and lists that cannot be used** for the chosen chart look greyed out, as the note above them says. Test: `test/status-note-scrolls-and-forced-colors.test.ts`.
+- **Round 166, a calendar heatmap's description** counts a day that is listed twice once. Test: `test/a-pin-just-past-the-data-is-not-used.test.ts`.
+- **Round 166, a long name of several lines** in a narrow Marimekko column keeps the start of each line. Test: `test/a-name-has-room-in-a-label.test.ts`.
+- **Round 166, security: a category or series name holds 300 characters**, not 2,000. A crafted chart with long names still held the pane for seconds in some scripts. Test: `test/a-name-has-room-in-a-label.test.ts`, `test/charts-at-the-caps-build-in-seconds.test.ts`.
+- **Round 165, a radar with a scale its numbers lie outside** (a minimum of 50 left in the box over values up to 30) is drawn on its own scale, as the other charts are. It put every value on the outer ring. Test: `test/a-scale-the-data-cannot-live-in-is-not-used.test.ts`.
+- **Round 165, a growth arrow** also clears the unit of the axis where the maximum is set, and where a wide unit stands over both its ends. Test: `test/a-growth-arrow-passes-over-the-unit.test.ts`.
+- **Round 165, a chart that goes on the selected slide** because its own is not in the deck says so when it had to go over what is there. Test: `test/a-chart-that-went-to-another-slide-is-said.test.ts`.
+- **Round 165, Ctrl+Z** after the same chart type, template or JSON was chosen twice goes back at the first press, and Ctrl+Y is kept. Test: `test/chart-swap-is-undoable.test.ts`.
+- **Round 165, security: a label costs what it has room for**, not what its name is long. A crafted chart of 2,000-character names in Arabic, or with one dash, held the pane for up to 30 seconds. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`, `test/a-long-name-is-cut-as-a-short-one.test.ts`.
+- **Round 165, in Windows high contrast** the mark in the pane's header is drawn. Test: `test/status-note-scrolls-and-forced-colors.test.ts`.
+- **Round 164, "100% = N" under a pie or a 100% chart** and the value labels over it have the same decimals: a pie of 4.4, 5.6 and 4.1 stood over "100% = 14", and is now 4, 6 and 4 over it. Small multiples of waterfalls share the decimals of their totals too. Test: `test/a-noted-total-and-a-worked-out-one-share-the-decimals.test.ts`.
+- **Round 164, "Working…"** no longer comes back when nothing runs, after Edit selected chart was pressed beside an Auto-update that was still writing. Test: `test/a-run-keeps-the-strip-and-a-narrow-pane-its-sheet.test.ts`.
+- **Round 164, a chart whose own new slide is not in the deck** goes beside what stands on the selected slide, not over it. Test: `test/a-chart-that-went-to-another-slide-is-said.test.ts`.
+- **Round 164, a growth arrow** passes over the unit of the axis. On a falling series it struck it through. Test: `test/a-growth-arrow-passes-over-the-unit.test.ts`.
+- **Round 164, two Arabic names in one label** are in their order again (round 163 turned them). Test: `test/an-arabic-name-keeps-its-number-whole.test.ts`.
+- **Round 164, security: names at the length limit** no longer slow a chart of many labels down to 12 seconds. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
+- **Round 164, the first step of a process flow** has the room its missing notch leaves, and the arrow in a table cell keeps clear of its number. Test: `test/a-first-step-and-a-marked-cell-have-their-own-room.test.ts`.
+- **Round 163, a stacked column or a pie of small numbers** prints 4.4, 3.4 and 2.4 and no longer 4, 3 and 2: a total sets the decimals of a chart only where it is printed. Test: `test/a-number-that-is-not-drawn-does-not-round-the-others.test.ts`.
+- **Round 163, the unit of a chart that hides its axis's numbers** has a line of its own too. It stood behind the first column, and a unit of two lines was left out. It also stands clear of the first column's total and of a line's first number. Test: `test/a-chart-gives-its-unit-a-line-of-its-own.test.ts`.
+- **Round 163, a note about a cell during an Update, an Explode or a Same Scale** no longer takes Stop away when it ends (round 162 had it for an Insert only). Test: `test/a-run-keeps-the-strip-and-a-narrow-pane-its-sheet.test.ts`.
+- **Round 163, the question before a slow insert** scrolls in a low pane, where its last answers were out of reach. Test: the same file.
+- **Round 163, an Arabic name and its percentage** in one label: the number stays whole, after the name. Test: `test/an-arabic-name-keeps-its-number-whole.test.ts`.
+- **Round 162, a note about a cell during an Insert** no longer takes Stop, the progress bar and the seconds away when it ends: the strip goes back to what the run said last. Test: `test/a-run-keeps-the-strip-and-a-narrow-pane-its-sheet.test.ts`.
+- **Round 162, a screen reader that went to the text under the datasheet** scrolled the whole pane out of sight. It stays in place. Test: the same file.
+- **Round 162, a wide datasheet in a pane at 200%** shows a whole cell: its label column scrolls away with the rest there. A low pane has a smaller header and smaller buttons. Test: the same file.
+- **Round 162, a horizontal chart** gives the unit of its axis a line of its own, as an upright one does. It stood on the first category's name, and a unit of two lines was left out. Test: `test/a-chart-gives-its-unit-a-line-of-its-own.test.ts`.
+- **Round 162, a process flow** is laid out for the notch PowerPoint draws, and the preview draws the same one. A long highlighted name lost its first letters on the slide. Test: `test/a-chevron-is-as-deep-in-the-deck-as-in-the-preview.test.ts`.
+- **Round 162, the difference arrow over a small change** on a line chart stands clear of the last value with its head too. Test: `test/the-difference-arrow-stands-clear-of-what-is-written-beside-its-point.test.ts`.
+- **Round 162, numbers a chart does not draw** (a butterfly's third row, a Marimekko's negative cell) no longer decide how many decimals the others have. Test: `test/a-number-that-is-not-drawn-does-not-round-the-others.test.ts`.
+- **Round 161, an arrow over a small change** gives it in as many decimals as it needs ("-0.4%") and no longer says "0%". Test: `test/an-arrow-does-not-call-a-small-change-none.test.ts`.
+- **Round 161, the unit of a horizontal chart with a second axis** stands on the legend's row and no longer among the numbers of that axis. Test: `test/a-sideways-second-axis-has-a-row-of-its-own.test.ts`.
+- **Round 161, Ctrl+Z back to an edit** made before the same chart was read again reaches the slide when Auto-update is on. Test: `test/an-undone-swap-does-not-make-the-imported-style-the-charts-own.test.ts`.
+- **Round 161, a group's name on two lines** over a cascade has a band as high as both. Test: `test/cascade.test.ts`.
 - **Round 160, a period such as "Jan-Jun 24"** is a label and no longer read as a day in 2001, so a line chart over half years is evenly spaced and names each. Test: `test/a-period-of-months-is-not-a-date.test.ts`.
 - **Round 160, the second axis of horizontal bars** has a row of its own under the legend and prints every number. Test: `test/a-sideways-second-axis-has-a-row-of-its-own.test.ts`.
 - **Round 160, a trend line** is not drawn where every X is the same, and says nothing of R² and p where every Y is, whatever the number. Test: `test/a-trend-over-one-value-says-nothing.test.ts`.

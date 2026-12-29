@@ -3,8 +3,9 @@ import { BoxHash, gridCellRobust } from "./grid";
 import type { SceneNode } from "./scene";
 import { dataMarks, paint } from "./band-labels";
 
-/** The numbers a growth arrow keeps off. Not the names, the axis, or a callout, which finds its own place. */
-const NUMBER = /^((total|label|combo-label|median-label|target-gap-label|value-line-label)-|grand-total$|diff-label$)/;
+/** The text a growth arrow keeps off: the numbers, and the unit over the plot. Not the names, or a callout, which finds its own place. */
+const NUMBER =
+  /^((total|label|combo-label|median-label|target-gap-label|value-line-label)-|grand-total$|diff-label$|value-axis-title$)/;
 /** The strokes data is drawn with, error bars and targets included. */
 const STROKE = /^(line|combo-line|error|target|whisker|cap|wick)-/;
 
@@ -14,18 +15,19 @@ export interface Point {
 }
 
 /**
- * What a growth arrow from `x1` to `x2` has to pass over: `tops`, and both top corners of every mark and number, with their air.
- * The number the arrow points at gets `head`, the reach of the arrowhead to either side of the line; the one it starts over gets
- * as much right under the start, so a steep fall has room to clear the number's end.
+ * What a growth arrow between two anchors has to pass over: `tops`, and both top corners of every mark and number, with their air.
+ * The number the arrow points at gets `head`, the reach of the arrowhead to either side of the line; the one a falling arrow
+ * starts over gets as much right under the start, so a steep fall has room to clear the number's end (a rising one would be flattened by it).
  */
 export function underArrow(
   drawn: readonly SceneNode[],
   tops: readonly Point[],
-  x1: number,
-  x2: number,
+  from: Point,
+  to: Point,
   fs: number,
   head: number,
 ): Point[] {
+  const [x1, x2] = [from.x, to.x];
   const [lo, hi] = x1 < x2 ? [x1, x2] : [x2, x1];
   const out = tops.filter((p) => p.x >= lo && p.x <= hi);
   const add = (p: Point, q: Point, air: number) => {
@@ -37,8 +39,12 @@ export function underArrow(
   for (const n of drawn) {
     if (n.kind === "text" && n.text && NUMBER.test(n.name ?? "")) {
       const b = tightBox(n);
-      add(b, { x: b.x + b.w, y: b.y }, b.x <= x2 && b.x + b.w >= x2 ? head : fs * 0.1);
-      if (b.x <= x1 && b.x + b.w >= x1) out.push({ x: x1, y: b.y - head });
+      add(b, { x: b.x + b.w, y: b.y }, fs * 0.1);
+      // Its corners as well, where the head reaches them.
+      if (b.x <= x2 && b.x + b.w >= x2)
+        for (const x of [b.x, x2, b.x + b.w])
+          if (x >= lo && x <= hi && Math.abs(x - x2) <= head) out.push({ x, y: b.y - head });
+      if (from.y <= to.y && b.x <= x1 && b.x + b.w >= x1) out.push({ x: x1, y: b.y - head });
     } else if (isDataMark(n)) add(n, { x: n.x + n.w, y: n.y }, fs * 0.4);
     else if (n.kind === "line" && STROKE.test(n.name ?? "")) add({ x: n.x1, y: n.y1 }, { x: n.x2, y: n.y2 }, fs * 0.4);
     else if (n.kind === "polygon" && /^violin-/.test(n.name ?? ""))
@@ -48,7 +54,7 @@ export function underArrow(
 }
 
 /**
- * Where the two ends of the growth arrow stand, and how much room over the plot it is `short` of.
+ * Where the two ends of the growth arrow stand, how much room over the plot it is `short` of, and whether it is `clear` of all it passes.
  *
  * One rule: the arrow passes over everything drawn between its ends, its own two columns and their numbers included. The higher
  * end stands `want` over its anchor, or as close as the `ceiling` and its own number let it. A straight line down from there
@@ -63,31 +69,38 @@ export function arrowEnds(
   half: number,
   want: number,
   ceiling: number,
-): { ends: [Point, Point]; short: number } {
+): { ends: [Point, Point]; short: number; clear: boolean } {
   const [high, low] = from.y <= to.y ? [from, to] : [to, from];
   const own = points.reduce((need, p) => (Math.abs(p.x - high.x) < 0.5 ? Math.max(need, high.y - p.y) : need), 0);
   // Twice the air over its own column where there is room for it: the arrowhead stands there.
-  const base = Math.max(own, Math.min(Math.max(want, own + want / 4), high.y - ceiling));
+  const full = Math.max(want, own + want / 4);
+  const base = Math.max(own, Math.min(full, high.y - ceiling));
   const top = { x: high.x, y: high.y - base };
   const end = { x: low.x, y: low.y - base };
   /** Brings the lower end up until the line misses every point within `reach` of the higher one. */
   const tilt = (reach: number) => {
     for (const p of points) {
       const away = Math.abs(p.x - top.x);
-      if (away >= 0.5 && away <= reach + 0.5 && p.y > top.y)
+      if (away >= 0.5 && away <= reach + 0.5 && p.y >= top.y)
         end.y = Math.min(end.y, top.y + ((p.y - top.y) * Math.abs(low.x - high.x)) / away);
     }
   };
   tilt(half);
   // Tilted like that it points better from its full height.
-  const wish = end.y < low.y - base - 1 ? want - base : 0;
+  const wish = end.y < low.y - base - 1 ? full - base : 0;
   const slope = (end.y - top.y) / (end.x - top.x);
   const rise = points.reduce((need, p) => Math.max(need, top.y + slope * (p.x - top.x) - p.y), 0);
   const lift = Math.min(rise, Math.max(0, top.y - ceiling));
   top.y -= lift;
   end.y -= lift;
   tilt(Infinity);
-  return { ends: high === from ? [top, end] : [end, top], short: Math.max(wish, rise - lift, ceiling - top.y, 0) };
+  const at = (x: number) => top.y + ((end.y - top.y) * (x - top.x)) / (end.x - top.x);
+  const clear = top.y >= ceiling - 0.5 && points.every((p) => at(p.x) <= p.y + 0.5);
+  return {
+    ends: high === from ? [top, end] : [end, top],
+    short: Math.max(wish, rise - lift, ceiling - top.y, 0),
+    clear,
+  };
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { LineNode, RectNode, SceneNode, TextNode } from "./scene";
-import { flatOver, layoutBackground } from "./color";
+import { plateFill } from "./color";
 import { BoxHash, gridCellRobust } from "./grid";
 import { bringToFront, dataMarks, inkBox, paint, type Mark } from "./band-labels";
 import { cutOf } from "./layout/frame";
@@ -92,7 +92,7 @@ function plateUnder(label: TextNode, ink: Box, row: Box, background: unknown): R
     y: ink.y,
     w: right - left,
     h: ink.h,
-    fill: flatOver(layoutBackground(background) === "transparent" ? "#ffffff" : (background as string), "#ffffff"),
+    fill: plateFill(background),
     name: label.name!.replace("-label", "-plate"),
   };
 }

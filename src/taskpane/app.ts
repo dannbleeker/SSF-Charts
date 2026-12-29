@@ -13,14 +13,14 @@ import {
   warmCustomXmlSurface,
   type EditTarget,
 } from "../render/powerpoint";
-import { createGuard, keepDisabled, sayFailure } from "./action-guard";
+import { createGuard, sayFailure } from "./action-guard";
 import { renderGallery, applyConfig, noteClipped, wireTypeSearch } from "./apply-config";
 import { setAutoUpdatePush, wireAutoUpdateToggle } from "./auto-update";
 import { batchClauses, insertChartBatch } from "./batch-insert";
 import { leftOnSlideBy, markOfLeftChart, strayScratchSentence } from "./failed-draw";
 import { takeStrayScratchSlides } from "../render/scratch-leftover";
 import { wireBuildStamp } from "./build-stamp";
-import { boundedRaster, isWebHost, wirePicturePreference } from "./chart-picture";
+import { wirePicturePreference } from "./chart-picture";
 import { $, optionsHost } from "./dom";
 import { drawnSize, followPressed, paneStillHolds } from "./edit-target";
 import { wireAgendaInsert, wireElementInserts } from "./element-inserts";
@@ -48,6 +48,7 @@ import {
   note,
   noteLateAnswer,
   noteStamp,
+  runIs,
   onStopRequested,
   standingError,
 } from "./status";
@@ -120,12 +121,14 @@ setAutoUpdatePush(() => {
     const startedAt = Date.now();
     const chart = pressed.held.target;
     let failure: unknown;
+    runIs("automatic", true);
     try {
       await runInsert(false, pressed);
     } catch (err) {
       failure = err;
       sayFailure(err, "auto-update", Date.now() - startedAt);
     } finally {
+      runIs("automatic", false);
       // Not under a guard, so the blank slide an off-screen redraw could not remove is said here (see `takeStrayScratchSlides`).
       const stray = takeStrayScratchSlides();
       if (stray) appendToNote(strayScratchSentence(stray), "err");
@@ -187,10 +190,12 @@ async function runInsert(asNew: boolean, pressed: PressedChart) {
    * An update that waited for its turn and found no chart to update is over, not a new insert. A clicked Update waits
    * behind an auto-update's write, which can end by clearing the
    * target with the chart still on the slide, and falling through to the new-chart branch would put a second copy
-   * next to it. Nothing is said here: the write ahead ended with a note of its own that says why.
+   * next to it. The write ahead ended with a note of its own that says why, and the guard
+   * says that one again after this one.
    */
   if (!asNew && pressed.updating && !began) {
     trace("pane", "queued update dropped: the write before it left no chart to update");
+    note("Nothing was updated.", "err");
     return;
   }
   if (!asNew && began) {
@@ -327,14 +332,12 @@ async function wireInsert() {
      * Caught, not thrown: a pane whose panel would not load is still a working pane, so the note says what happened
      * and `wireInsert` resolves anyway.
      *
-     * Its helpers are PASSED, not imported: that module cannot import this one without closing an ESM cycle, which
-     * `test/import-cycles.test.ts` cannot see through a dynamic import. `guard` and `keepDisabled` are this closure's;
-     * the other two are module scope.
+     * `guard` is passed, for it is this closure's, and that module cannot import this one without closing an ESM cycle.
      */
     if (harnessWanted) {
       try {
         const panel = await lazy(() => import("./harness-ui"), "the testing panel");
-        panel.wireHarness({ guard, keepDisabled, boundedRaster, isWebHost });
+        panel.wireHarness(guard);
         // Only now: the section stays out of the accessibility tree until its buttons have listeners (see
         // `revealTestingSection`).
         revealTestingSection();
@@ -434,25 +437,32 @@ const requestedKind = deepLink.get("kind");
 if (requestedKind && CHART_KINDS.some((k) => k.kind === requestedKind)) {
   applyConfig(sampleConfig(requestedKind as ChartKind), null, true, "baseline");
 }
-// A shared chart link (#c=<base64 config>) reopens the exact chart, applied after ?kind so an explicit link wins. A
-// link damaged on the way (cut short, a full stop or a line break stuck to its end) is read after its trailing
-// non-base64 characters are dropped; one that still cannot be read says so, and an empty "#c=" is no link.
-if (location.hash.startsWith(CONFIG_HASH) && location.hash.length > CONFIG_HASH.length) {
+/**
+ * Open the chart of a shared link (#c=<base64 config>), if the address holds one. A link damaged on the way (cut short, a full stop or
+ * a line break stuck to its end) is read after its trailing non-base64 characters are dropped; one that still cannot be read says so
+ * and leaves the pane its chart, and an empty "#c=" is no link.
+ */
+function openLink(history: "baseline" | "swap", say: (note: () => void) => void): void {
+  if (!location.hash.startsWith(CONFIG_HASH) || location.hash.length <= CONFIG_HASH.length) return;
   try {
     const cfg = JSON.parse(decodeURIComponent(atob(linkPayload(location.hash)))) as ChartConfig;
     // The same shape check as the JSON box and the templates, a config with no kind included: a link that is no chart
     // says so and touches nothing.
-    if (refusedShape(cfg, cfg, true)) saysOfLink(() => refusedShape(cfg, cfg, true));
+    if (refusedShape(cfg, cfg, true)) say(() => refusedShape(cfg, cfg, true));
     else {
       const linked = { ...DEFAULT_SIZE, ...cfg };
-      applyConfig(linked, null, false, "baseline");
-      saysOfLink(() => noteClipped(linked) || note("Chart loaded from a shared link.", "ok"));
+      applyConfig(linked, null, false, history);
+      say(() => noteClipped(linked) || note("Chart loaded from a shared link.", "ok"));
     }
   } catch {
-    // The default chart stays, and the person who followed the link is told it is not the one they were sent.
-    saysOfLink(() => note("That link could not be read. It may have been cut short when it was copied.", "err"));
+    // The person who followed the link is told that the chart is not the one they were sent.
+    say(() => note("That link could not be read. It may have been cut short when it was copied.", "err"));
   }
 }
+// After ?kind, so an explicit link wins.
+openLink("baseline", saysOfLink);
+// A browser loads nothing when only the part after # changes: a link pasted into a tab that already shows the pane. Ctrl+Z goes back.
+window.addEventListener("hashchange", () => openLink("swap", (say) => say()));
 const requestedTab = deepLink.get("tab");
 if (requestedTab) {
   // Match on the dataset value rather than interpolating the parameter into a selector: `?tab=chart"]` would make

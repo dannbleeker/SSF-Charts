@@ -149,5 +149,6 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
 
   // Unreachable today, since the clamp above leaves no non-finite number. It keeps a weakened clamp from emitting a deck
   // PowerPoint refuses to open.
-  return { width, height, nodes: finiteNodes(nodes) };
+  const at = highlight >= 0 && highlight < list.length ? ` ${list[highlight]} is highlighted.` : "";
+  return { width, height, desc: `Agenda: ${list.slice(0, 12).join(", ")}.${at}`, nodes: finiteNodes(nodes) };
 }

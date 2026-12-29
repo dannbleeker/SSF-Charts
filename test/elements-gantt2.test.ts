@@ -13,6 +13,17 @@ function cfg(partial: Partial<ChartConfig>): ChartConfig {
 const byName = (nodes: { name?: string }[], p: string) => nodes.filter((n) => n.name?.startsWith(p));
 
 describe("elements", () => {
+  it("a harvey ball is full in the ink of the text beside it, also on a dark slide", () => {
+    const chartStyle = { text: "#f2f2f2", background: "#14213d" };
+    const table = buildTableScene([["A"], ["[hb:1] done"]], 240, { chartStyle });
+    for (const scene of [buildHarveyBall(1, 24, chartStyle), table]) {
+      const [disc, full] = scene.nodes.filter((n) => n.kind === "ellipse");
+      expect(full).toMatchObject({ fill: "#f2f2f2" });
+      expect(disc).toMatchObject({ fill: "#0b0b0b", stroke: "#f2f2f2" });
+    }
+    expect(buildHarveyBall(1).nodes[0]).toMatchObject({ fill: "#ffffff" });
+  });
+
   it("harvey ball wedge matches the fraction", () => {
     const scene = buildHarveyBall(0.25);
     const wedge = scene.nodes.find((n): n is WedgeNode => n.kind === "wedge")!;

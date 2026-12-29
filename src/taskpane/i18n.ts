@@ -177,8 +177,8 @@ export const EN = {
   "Style exported — share the JSON as your corporate style file.":
     "Style exported — share the JSON as your corporate style file.",
   "Style imported — applied to every chart from this pane.": "Style imported — applied to every chart from this pane.",
-  "Style imported — its palette of {n} colours was cut to the first {max}, applied to every chart from this pane.":
-    "Style imported — its palette of {n} colours was cut to the first {max}, applied to every chart from this pane.",
+  "Style imported — its palette of {n} colours was cut to the first {max}, and it is applied to every chart from this pane.":
+    "Style imported — its palette of {n} colours was cut to the first {max}, and it is applied to every chart from this pane.",
   "Style saved into this deck — it travels with the file.": "Style saved into this deck — it travels with the file.",
   "Nothing to save — no style is in force in this pane. Import one first.":
     "Nothing to save — no style is in force in this pane. Import one first.",
@@ -390,6 +390,7 @@ export const EN = {
   "Imported style removed — charts now use {now}.": "Imported style removed — charts now use {now}.",
   "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.":
     "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.",
+  "Radial bars start at zero.": "Radial bars start at zero.",
   "this deck's own style": "this deck's own style",
   "the default style": "the default style",
   "Not used here: a sunburst with parent names (A | B) prints no values.":
@@ -455,8 +456,8 @@ export const EN = {
     "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, did not answer in time, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.",
   "Rebuilt that slide — PowerPoint would not redraw it in place. The chart is back, but the slide was REPLACED, so any speaker notes, transition or animation on it are gone (undo restores them). Select the chart to keep editing.":
     "Rebuilt that slide — PowerPoint would not redraw it in place. The chart is back, but the slide was REPLACED, so any speaker notes, transition or animation on it are gone (undo restores them). Select the chart to keep editing.",
-  "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores the version that was.":
-    "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores the version that was.",
+  "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) brings the version before it back.":
+    "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) brings the version before it back.",
   "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.":
     "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.",
   "Drawn as a picture — PowerPoint would not redraw the shapes.":
@@ -716,6 +717,8 @@ export const EN = {
   "Could not read this deck's style — leaving yours in place. Try again.":
     "Could not read this deck's style — leaving yours in place. Try again.",
   "Could not render: {error}": "Could not render: {error}",
+  "The axis scale you set is not used: this chart cannot be drawn on it.":
+    "The axis scale you set is not used: this chart cannot be drawn on it.",
   "Listed more than once: {which}. The last value of each is drawn.":
     "Listed more than once: {which}. The last value of each is drawn.",
   "1 category matches no tile of the map and is not drawn: {which}.":
@@ -828,6 +831,10 @@ export const EN = {
     "1 chart went on the current slide because no slide of its own was found in the deck. If an empty slide was added for it, delete it.",
   "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.":
     "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.",
+  "1 chart was placed over what is there, as the slide has no free room. Drag it where you want it.":
+    "1 chart was placed over what is there, as the slide has no free room. Drag it where you want it.",
+  "{n} charts were placed over what is there, as the slide has no free room. Drag them where you want them.":
+    "{n} charts were placed over what is there, as the slide has no free room. Drag them where you want them.",
   "1 skipped chart may have left an empty or half-drawn slide in the deck — delete it if so.":
     "1 skipped chart may have left an empty or half-drawn slide in the deck — delete it if so.",
   "{n} skipped charts may have left empty or half-drawn slides in the deck — delete them if so.":
@@ -844,6 +851,7 @@ export const EN = {
   "Explode did not finish: the picture is no longer on the slide, and PowerPoint would not say what the slide holds. Press Undo (Ctrl+Z) to bring the picture back if the slide looks wrong, then check it.":
     "Explode did not finish: the picture is no longer on the slide, and PowerPoint would not say what the slide holds. Press Undo (Ctrl+Z) to bring the picture back if the slide looks wrong, then check it.",
   "Nothing was changed.": "Nothing was changed.",
+  "Nothing was updated.": "Nothing was updated.",
   "{n} of {total} charts went in.": "{n} of {total} charts went in.",
   "Nothing was drawn — a Gantt chart needs rows named Start and End, or Milestone.":
     "Nothing was drawn — a Gantt chart needs rows named Start and End, or Milestone.",
@@ -859,6 +867,18 @@ export const EN = {
     "Nothing was drawn for 1 chart — a Gantt chart needs rows named Start and End, or Milestone.",
   "Nothing was drawn for {n} charts — a Gantt chart needs rows named Start and End, or Milestone.":
     "Nothing was drawn for {n} charts — a Gantt chart needs rows named Start and End, or Milestone.",
+  "Nothing was drawn — too few of the categories are codes of one map, such as DK, DE and FR.":
+    "Nothing was drawn — too few of the categories are codes of one map, such as DK, DE and FR.",
+  "Nothing to update — too few of the categories are codes of one map, such as DK, DE and FR. The chart on the slide is unchanged.":
+    "Nothing to update — too few of the categories are codes of one map, such as DK, DE and FR. The chart on the slide is unchanged.",
+  "Nothing to explode — too few of the categories are codes of one map, such as DK, DE and FR.":
+    "Nothing to explode — too few of the categories are codes of one map, such as DK, DE and FR.",
+  "Nothing was drawn for 1 chart — too few of the categories are codes of one map, such as DK, DE and FR.":
+    "Nothing was drawn for 1 chart — too few of the categories are codes of one map, such as DK, DE and FR.",
+  "Nothing was drawn for {n} charts — too few of the categories are codes of one map, such as DK, DE and FR.":
+    "Nothing was drawn for {n} charts — too few of the categories are codes of one map, such as DK, DE and FR.",
+  "1 is a tile map with too few codes of one map": "1 is a tile map with too few codes of one map",
+  "{n} are tile maps with too few codes of one map": "{n} are tile maps with too few codes of one map",
   "{n} of 1 chart went in.": "{n} of 1 chart went in.",
   "This chart is too large for a link. Use Export current and share the JSON.":
     "This chart is too large for a link. Use Export current and share the JSON.",
@@ -923,10 +943,10 @@ export const EN = {
     "1 slide was already added to the deck and may still be there: check the deck.",
   "{n} slides were already added to the deck and may still be there: check the deck.":
     "{n} slides were already added to the deck and may still be there: check the deck.",
-  "Up to 1 agenda slide was already added to the deck and could not be told apart from the user's own, so it was left in place.":
-    "Up to 1 agenda slide was already added to the deck and could not be told apart from the user's own, so it was left in place.",
-  "Up to {n} agenda slides were already added to the deck and could not be told apart from the user's own, so they were left in place.":
-    "Up to {n} agenda slides were already added to the deck and could not be told apart from the user's own, so they were left in place.",
+  "Up to 1 agenda slide was already added to the deck and could not be told apart from your own, so it was left in place.":
+    "Up to 1 agenda slide was already added to the deck and could not be told apart from your own, so it was left in place.",
+  "Up to {n} agenda slides were already added to the deck and could not be told apart from your own, so they were left in place.":
+    "Up to {n} agenda slides were already added to the deck and could not be told apart from your own, so they were left in place.",
   "No shape from the failed draw remains on the slide.": "No shape from the failed draw remains on the slide.",
   "The partly drawn chart remains on the slide ({left} of its shapes could not be removed).":
     "The partly drawn chart remains on the slide ({left} of its shapes could not be removed).",

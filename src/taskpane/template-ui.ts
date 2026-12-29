@@ -288,6 +288,8 @@ export function wireTemplates(): void {
 
   $("template-delete").addEventListener("click", () => {
     const value = ($("template-list") as HTMLSelectElement).value;
+    // A second press, as of a double click: the template it was for is gone, and the note says how to get it back.
+    if (offered && !value) return;
     if (!value.startsWith("user:")) {
       // Starters (and the placeholder) can't be deleted. Said, because a press that does nothing reads as a broken button.
       if (value.startsWith("builtin:"))

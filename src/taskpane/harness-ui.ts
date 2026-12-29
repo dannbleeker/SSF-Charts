@@ -21,21 +21,8 @@
  * cycle — and an ESM cycle here hands one side an undefined binding at init, in
  * the bundle, with `tsc` and the whole suite green. `test/import-cycles.test.ts`
  * exists to catch exactly that and would fail on it. What still crosses the
- * boundary is passed in: `guard` and `keepDisabled` from `wireInsert`'s own
- * closure, and `boundedRaster` and `isWebHost` from `app.ts`'s module scope.
- *
- * THREE OF THEM USED TO BE PASSED IN AND ARE NOT ANY MORE. `note`,
- * `setProgress` and `noteHostActivity` were parameters for exactly one reason:
- * they lived in `app.ts`. That is a fact about file layout, not about this
- * panel. They are now in `./status`, which both files import — see that file's
- * header — and this module reads them the way it reads anything else.
- *
- * THE MODULE-LEVEL `wired` SURVIVES, FOR THE TWO THAT ARE REALLY `app.ts`'S.
- * The production insert path calls `boundedRaster` and `isWebHost`, so neither
- * moved here, and the module-level helpers that use them are declarations
- * rather than closures and cannot see `wireHarness`'s parameter. The shims read
- * through `wired` and throw if anything runs before `wireHarness`, so the
- * failure is loud rather than an undefined call.
+ * boundary is `guard`, from `wireInsert`'s own closure. All else the panel
+ * shares with the pane has a module of its own, which both import.
  *
  * AND WHAT THIS UNLOCKED, WHICH WAS THE REASON IT WAS WORTH DOING FIRST — and
  * which was taken the same day. The pane used to ship its own test harness to
@@ -57,6 +44,9 @@
  * static `import … from "./harness-ui"` anywhere in `app.ts` pulls all of it
  * back, silently, and only the built bundle size would say so.
  */
+import { keepDisabled } from "./action-guard";
+import { boundedRaster, isWebHost } from "./chart-picture";
+import { $ } from "./dom";
 import { revokeDownloadUrlLater } from "./object-url";
 import {
   type ReconcileOutcome,
@@ -111,6 +101,8 @@ import {
   clearCrashLog,
   endCrashLog,
   flushCrashLog,
+  isRecording,
+  runEnded,
   markCrashLogSaved,
   recordCrashFinding,
   recordCrashStep,
@@ -152,27 +144,8 @@ type DemoResults = Awaited<ReturnType<typeof insertDemoDeck>>["results"];
 type VerifyResult =
   { kind: "ok"; outcome: ReconcileOutcome } | { kind: "unidentified"; why: string } | { kind: "error"; why: string };
 
-/** The pane's own element lookup, kept identical to `app.ts`'s. */
-const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
-
-/** What the testing panel needs from the pane around it. See the header. */
-export interface HarnessDeps {
-  guard: (fn: () => Promise<void>) => (this: unknown, ev?: Event) => Promise<void>;
-  keepDisabled: (btn: HTMLButtonElement) => void;
-  boundedRaster: (scene: Scene) => Promise<string | undefined>;
-  isWebHost: () => boolean;
-}
-
-let wired: HarnessDeps | undefined;
-
-/** Loud rather than undefined: a helper reached before `wireHarness` is a wiring bug, not a host one. */
-function deps(): HarnessDeps {
-  if (!wired) throw new Error("the testing panel was used before wireHarness() ran");
-  return wired;
-}
-
-const boundedRaster: HarnessDeps["boundedRaster"] = (scene) => deps().boundedRaster(scene);
-const isWebHost: HarnessDeps["isWebHost"] = () => deps().isWebHost();
+/** The pane's `guard`: every button of the testing panel runs under it. See the header. */
+type Guard = (fn: () => Promise<void>) => (this: unknown, ev?: Event) => Promise<void>;
 
 /**
  * A one-line host descriptor for the demo title/results slides, e.g.
@@ -686,7 +659,7 @@ const MAX_SHOTS_ALL = 200;
  * pictures — deliberately not duplicated into the pane, because two copies of
  * one claim is how the two stop agreeing.
  */
-function describeLitter(deck: RunLogFile["deck"]): string {
+function describeLitter(deck: RunLogFile["deck"], removable: number): string {
   if (!deck?.newSlides?.length) return "";
   const added = new Set(deck.newSlides);
   // The larger of the two readings, so a partial listing is not called empty —
@@ -695,10 +668,15 @@ function describeLitter(deck: RunLogFile["deck"]): string {
     (s) => added.has(s.slideId) && Math.max(s.count ?? 0, s.shapes?.length ?? 0) === 0,
   ).length;
   const n = added.size;
+  const them = n === 1 ? "it" : "them";
   return (
     ` It left ${n} slide${n === 1 ? "" : "s"} in this deck${empty ? `, ${empty} of which read back empty` : ""} —` +
-    " the scenarios' own working slides, kept so the deck is evidence." +
-    " Press Clean up the last round when you have finished with them."
+    ` ${n === 1 ? "a working slide" : "working slides"} of the scenarios, kept so the deck is evidence.` +
+    (removable === n
+      ? ` Press Clean up the last round when you have finished with ${them}.`
+      : removable
+        ? ` Clean up the last round removes ${removable} of them; the rest are for you to delete.`
+        : ` Delete ${them} when you have finished with ${them}.`)
   );
 }
 
@@ -1103,7 +1081,7 @@ function pickedScenario(): string | undefined {
  * probe, the battery, the deck scan and the save each fail differently and each
  * has to leave the round readable.
  */
-function wireRoundButton(guard: HarnessDeps["guard"], revealSteps: () => void): void {
+function wireRoundButton(guard: Guard, revealSteps: () => void): void {
   const roundBtn = $("demo-round") as HTMLButtonElement;
   roundBtn.disabled = false;
   roundBtn.addEventListener(
@@ -1405,7 +1383,7 @@ function wireRoundButton(guard: HarnessDeps["guard"], revealSteps: () => void): 
       // that did not answer leaves the list empty, never the whole diff.
       tidyable = (await slotTaggedSlideIds(deck?.newSlides ?? [], runIdsSince(runMark))) ?? [];
       ($("demo-tidy") as HTMLButtonElement).disabled = tidyable.length === 0;
-      const litter = describeLitter(deck);
+      const litter = describeLitter(deck, tidyable.length);
       // SAVE FIRST, then end the record — and end it with what the save
       // actually did. The other order is what lost a real round: the run was
       // marked finished, which made it unrecoverable, and the download was
@@ -1517,6 +1495,16 @@ async function runFileHalf(
   return { finished: false, traceFrom };
 }
 
+/** The end of a demo run on a crowded deck that would not take the slides as a file. */
+function nothingDrawn(slides: number): void {
+  endCrashLog();
+  note(
+    `Nothing was drawn: this deck already holds ${slides} slides, and the demo deck could not be inserted as a file. ` +
+      "Try again in a new, empty deck.",
+    "err",
+  );
+}
+
 /** Self-check, to the console: what the HOST did, per chart, and what the deck as a whole came to. */
 function logSelfCheck(
   items: ReturnType<typeof demoItems>,
@@ -1620,6 +1608,14 @@ async function insertResultsSlides(
   return "";
 }
 
+/** The slides `ids` removed one at a time until a Stop: how many are gone, and how many were asked about. */
+async function removeSlides(ids: readonly string[]): Promise<{ gone: number; tried: number }> {
+  let gone = 0;
+  let tried = 0;
+  for (; tried < ids.length && !isStopRequested(); tried++) if (await deleteSlideById(ids[tried])) gone++;
+  return { gone, tried };
+}
+
 /**
  * The demo-deck button — the long half, 393 lines of the same 970.
  *
@@ -1627,7 +1623,7 @@ async function insertResultsSlides(
  * verification and its own way of coming back short, plus the "both, one after
  * the other" comparison that only means anything when the deck started empty.
  */
-function wireDemoInsert(guard: HarnessDeps["guard"], revealSteps: () => void): void {
+function wireDemoInsert(guard: Guard, revealSteps: () => void): void {
   const demoBtn = $("demo-insert") as HTMLButtonElement;
   demoBtn.disabled = false;
   demoBtn.addEventListener(
@@ -1723,6 +1719,8 @@ function wireDemoInsert(guard: HarnessDeps["guard"], revealSteps: () => void): v
         if (file.finished) return;
         traceFrom = file.traceFrom;
       }
+      // The deck did not go in as a file, and the shape half is what this deck was refused.
+      if (refusedShapeHalf) return nothingDrawn(refusedShapeHalf.slides);
       // NO budget exemption for the harness's own slides any more. It existed
       // because a large deck's contents page ran past the limit, and it is
       // what let a 79-shape text slide through as the SECOND thing a run
@@ -1881,9 +1879,8 @@ function wireDemoInsert(guard: HarnessDeps["guard"], revealSteps: () => void): v
 }
 
 /** Wire the Testing panel. Called from `wireInsert` when the host is PowerPoint. */
-export function wireHarness(d: HarnessDeps): void {
-  wired = d;
-  const { guard, keepDisabled } = d;
+export function wireHarness(paneGuard: Guard): void {
+  const guard: Guard = (work) => paneGuard(() => work().finally(runEnded));
   // Turning the fast path OFF on the web is a decision worth flagging. At
   // volume the shape-by-shape path there does not merely stall: the full
   // 37-item deck took the whole web client down five seconds in on
@@ -1925,6 +1922,11 @@ export function wireHarness(d: HarnessDeps): void {
   $("demo-log").addEventListener("click", () => {
     if (!lastRunLog) {
       note("No run to save yet — insert the demo deck first.", "err");
+      return;
+    }
+    // Half a run would count as saved, and the other half would not be offered back after a crash.
+    if (isRecording()) {
+      note("The run is still going. Save its log when it has finished.", "err");
       return;
     }
     if (!downloadJson("ssf-charts-run-log.json", lastRunLog)) {
@@ -2021,7 +2023,7 @@ export function wireHarness(d: HarnessDeps): void {
    * the demo in would bake in exactly the arrangement the runbook splits up.
    *
    * The probe goes FIRST because it is the cheap one. If the host is already
-   * unwell, seventeen short questions say so in seconds, and they are still
+   * unwell, its short questions say so in seconds, and they are still
    * in the bundle when the long half dies.
    */
   wireRoundButton(guard, revealSteps);
@@ -2044,8 +2046,12 @@ export function wireHarness(d: HarnessDeps): void {
       revealSteps();
       const ids = tidyable;
       note(`Removing the ${ids.length} slide(s) the last round added…`, "busy");
-      let gone = 0;
-      for (const id of ids) if (await deleteSlideById(id)) gone++;
+      const { gone, tried } = await removeSlides(ids);
+      if (tried < ids.length) {
+        // The slides not asked about yet stay on the list, for the next press.
+        tidyable = ids.slice(tried);
+        return note(`Removed ${gone} of ${ids.length}. Press again for the other ${ids.length - tried}.`, "err");
+      }
       // Emptied whatever happened: a second press would re-ask about slides
       // the host has already refused once, and the honest state after a
       // partial sweep is "there is no longer a list I trust".
@@ -2054,7 +2060,7 @@ export function wireHarness(d: HarnessDeps): void {
       note(
         gone === ids.length
           ? `Cleaned up — ${gone} slide(s) removed.`
-          : `Removed ${gone} of ${ids.length}. The host would not take the rest; delete those by hand.`,
+          : `Removed ${gone} of ${ids.length}. The rest are gone already or were refused; look in the deck.`,
         gone === ids.length ? "ok" : "err",
       );
     }),
@@ -2087,7 +2093,7 @@ export function wireHarness(d: HarnessDeps): void {
         note("The browser would not save the file. Copy the Live steps instead.", "err");
         return;
       }
-      clearCrashLog();
+      clearCrashLog(crashed);
       crashBtn.hidden = true;
       note("Crashed run saved.", "ok");
     });

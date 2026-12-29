@@ -169,13 +169,14 @@ describe("pickKeyCorner and keyOverlap", () => {
 describe("what the move may cost", () => {
   it("never names fewer points than with the key in its usual corner, at any size", () => {
     // Before the key looked at the points, the sample drew this many names at these sizes; the first version of the
-    // move cost one at 120x90, 160x120 and 200x150, where the only free corner held a bubble's name.
+    // move cost one at 120x90, 160x120 and 200x150, where the only free corner held a bubble's name. One more each at the
+    // two smallest since a name may stand half beside its bubble.
     const named = (w: number, h: number, fontSize: number) => {
       const base = sampleConfig("bubble");
       const nodes = buildChart({ ...base, width: w, height: h, style: { ...base.style, fontSize } }).nodes;
       return nodes.filter((n) => /^label-\d+$/.test(n.name ?? "")).length;
     };
-    expect([named(120, 90, 10), named(160, 120, 14), named(200, 150, 10), named(200, 150, 18)]).toEqual([3, 3, 7, 3]);
+    expect([named(120, 90, 10), named(160, 120, 14), named(200, 150, 10), named(200, 150, 18)]).toEqual([4, 4, 7, 3]);
   });
 });
 

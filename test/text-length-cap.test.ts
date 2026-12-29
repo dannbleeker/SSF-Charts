@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildChart, normalizeConfig } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
+import { MAX_NAME_CHARS } from "../src/core/authored-text";
 import type { TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 
@@ -38,8 +39,10 @@ describe("text fields are capped", () => {
     expect(n.title).toBe(cap);
     expect(n.footnote).toBe(cap);
     expect(n.valueAxisTitle).toBe(cap);
-    expect(n.data.categories[0]).toBe(cap);
-    expect(n.data.series[0].name).toBe(cap);
+    // The name of a row or a column is printed on every label that carries it, and holds less.
+    const name = "x".repeat(MAX_NAME_CHARS - 1) + "…";
+    expect(n.data.categories[0]).toBe(name);
+    expect(n.data.series[0].name).toBe(name);
     expect(n.decorations!.callouts![0].text).toBe(cap);
     expect(n.decorations!.bands![0].label).toBe(cap);
   });
