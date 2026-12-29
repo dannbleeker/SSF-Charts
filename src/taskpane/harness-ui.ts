@@ -2048,7 +2048,7 @@ export function wireHarness(paneGuard: Guard): void {
       note(
         gone === ids.length
           ? `Cleaned up — ${gone} slide(s) removed.`
-          : `Removed ${gone} of ${ids.length}. The host would not take the rest; delete those by hand.`,
+          : `Removed ${gone} of ${ids.length}. The rest are gone already or were refused; look in the deck.`,
         gone === ids.length ? "ok" : "err",
       );
     }),
