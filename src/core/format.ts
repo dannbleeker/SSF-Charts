@@ -434,7 +434,7 @@ const DATE_WORDS = new Set([
  *   `Jan 2026`  `Jan 5 2026`  `Jan 5, 2026`  `5 Jan 2026`  `5-Jan-2026`  `2026 Jan 5`  `2026-Jan-05`
  *   `Jan 5` and `5 Jan` (no year: 2001, which V8 assumes and the manual says), a two-digit year last
  *   (`Jan 5 26`, `5-Jan-26`: 00-49 is 20xx, 50-99 is 19xx, V8's pivot), each led by a weekday (`Mon, 5 Jan 2026`),
- *   a month with its full name or its three letters and an optional point (`March`, `Mar.`), and followed by a time of
+ *   a month as `monthOf` knows it with an optional point (`March`, `Mar.`), and followed by a time of
  *   day (`14:30`, `2:30 PM`, `14:30:15.250`) and a zone (`UTC`, `GMT`, `Z`, `+0200`, `+02:00`, `UTC+0100`), which is
  *   read and set aside: a category names a day, and the zone never moved it.
  *
@@ -793,7 +793,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** Three-letter month prefix → month index, for the `mmm-yy` form. */
+/** Every spelling of a month that is read → month index. */
 const MONTH_INDEX = new Map([
   ...MONTHS.map((m, i): [string, number] => [m.toLowerCase(), i]),
   ..."january february march april may june july august september october november december"

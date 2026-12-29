@@ -18,8 +18,8 @@ export function isTimeFormat(code: unknown): boolean {
 }
 
 /**
- * A format code with everything that is not pattern taken out: `[$-409]` and `[Red]` sections, quoted literals, and
- * `\m` / `_m` escapes. "" for a non-string or General.
+ * A format code with everything that is not pattern taken out: `[$-409]` and `[Red]` sections, and the printed
+ * texts (`LITERALS`). "" for a non-string or General.
  *
  * The elapsed-time brackets `[h]`, `[m]`, `[s]` are pattern, not sections: each becomes an `h`, so that `[h]:mm` keeps
  * a time part and its `mm` is not read as a month.
