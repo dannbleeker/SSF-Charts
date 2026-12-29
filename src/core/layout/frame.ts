@@ -785,7 +785,7 @@ export function widestLine(text: string, fontSize: number, bold: boolean): numbe
 }
 
 /**
- * The width of the whole chart, on the settings of a layout that is given less of it (`comboBase` keeps a gutter for the second axis).
+ * The width of the whole chart, on the settings of a layout that is given less of it (`comboBaseLayout` keeps a gutter for the second axis).
  * A symbol, so no chart's JSON can set it.
  */
 export const CHART_WIDTH = Symbol("the width of the whole chart");
