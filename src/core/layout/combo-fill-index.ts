@@ -67,17 +67,26 @@ export class FillIndex {
  * A line's value label keeps the chart's ink (or its series colour), unless it stands on a column, bar, area or marker fill
  * that ink cannot be read on (under 3:1: a #0b0b0b label on a violet column was 2.30:1, 1.27:1 on the dark palette). It then
  * takes the one of those fills' own inks (`contrastInk`) that is read best on all it stands on: at an area's end that is the fill
- * and the canvas both.
+ * and the canvas both. Where none can be read on all of it, it is the one for the ground its middle line stands on.
  */
 export function inkOverFill(label: TextNode, fills: FillIndex, background: string): void {
   const b = tightBox(label);
-  const under = [0.5, 0, 1].map((at) => fills.fillAt(b.x + b.w * at, b.y + b.h / 2));
+  // Near its top and foot as well: a number across a column's top edge is half on the column.
+  const under = [0.5, 0.15, 0.85].flatMap((down) =>
+    [0.5, 0, 1].map((at) => fills.fillAt(b.x + b.w * at, b.y + b.h * down)),
+  );
   const color = label.color as string;
   if (!under.some((fill) => fill && contrastRatio(color, fill) < 3)) return;
   const grounds = under.map((fill) => fill ?? background);
-  const worst = (ink: string) => minOf(grounds.map((g) => contrastRatio(ink, g)));
-  label.color = grounds.map(contrastInk).reduce((best, ink) => (worst(ink) > worst(best) ? ink : best));
+  const best = inkFor(grounds);
+  label.color = worstOn(best, grounds) < 3 ? inkFor(grounds.slice(0, 3)) : best;
 }
+
+const worstOn = (ink: string, grounds: string[]) => minOf(grounds.map((g) => contrastRatio(ink, g)));
+
+/** The one of the grounds' own inks that is read best on all of them. */
+const inkFor = (grounds: string[]) =>
+  grounds.map(contrastInk).reduce((a, ink) => (worstOn(ink, grounds) > worstOn(a, grounds) ? ink : a));
 
 function isFill(n: SceneNode): n is Extract<SceneNode, { kind: "rect" }> {
   return n.kind === "rect" && FILL_NAME.test(n.name ?? "") && typeof n.fill === "string";

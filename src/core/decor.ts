@@ -1,4 +1,4 @@
-import { pushAll } from "./agg";
+import { pushAll, settle, settledSum } from "./agg";
 import { categoryAt } from "./authored-number";
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { BOLD_INK, contrastInk, textWidth, type SceneNode } from "./scene";
@@ -7,7 +7,7 @@ import { contrastRatio, flatOver, zoneFill } from "./color";
 import { arrowEnds, underArrow } from "./growth-arrow";
 import { inkBox } from "./band-labels";
 import type { Box } from "./collide";
-import { drawsLogAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
+import { hasPlaceOnAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
  * The mean of what was MEASURED, not of what was left after coercion: every layout builds `columnValue` with `?? 0`, so a
@@ -21,7 +21,7 @@ import { drawsLogAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBott
 function meanOfMeasured(a: LayoutAnchors): number | null {
   const measured = a.columnValue.filter((_, i) => a.columnHasData?.[i] ?? true);
   // Null where nothing was measured (a combo of lines alone has no columns to average): no line, not one at zero.
-  return measured.length ? measured.reduce((s, v) => s + v, 0) / measured.length : null;
+  return measured.length ? settledSum(measured) / measured.length : null;
 }
 
 /**
@@ -276,15 +276,16 @@ export function cagrArrowNodes(...of: Parameters<typeof cagrGeometry>): SceneNod
 function differenceText(cfg: ChartConfig, a: LayoutAnchors, from: number, to: number, percent: boolean): string {
   // Resolved against the two ends it measures, not handed the raw `numberFormat`: `formatNumber`'s auto ladder stops at two
   // decimals under 1, so an arrow between columns labelled 0.0040 and 0.0060 would caption itself "+0.01".
-  const fmt = finerFormat([from, to], to - from, cfg.numberFormat);
+  const change = settle(to - from, from);
+  const fmt = finerFormat([from, to], change, cfg.numberFormat);
   // Ranks are named and not subtracted: from 1st to 3rd is a fall, whichever sign the step has.
   if (a.ranks) return `${formatNumber(from, fmt)} → ${formatNumber(to, fmt)}`;
   // A PERCENTAGE NEEDS A POSITIVE BASE: `to / from - 1` inverts its sign when `from` is negative (-100 -> -200, a loss
   // doubled, would read "+100%" under an arrow pointing down), and growth from a negative base is no meaningful ratio (`cagr()`
   // returns null there too). So it falls back to the ABSOLUTE difference, true on every base.
-  const growth = to / from - 1;
+  const growth = change / from;
   if (percent && from > 0) return formatPercent(growth, deltaDecimals(growth * 100, 0), true, cfg.numberFormat?.locale);
-  return formatNumber(to - from, { ...fmt, forceSign: true });
+  return formatNumber(change, { ...fmt, forceSign: true });
 }
 
 /**
@@ -380,7 +381,7 @@ function differenceArrowNodes(
       // The same basis the value line is drawn on (`meanOfMeasured`). With no mean line drawn (nothing measured) the arrow stays
       // on its column.
       const level = vl.mode === "mean" ? meanOfMeasured(a) : vl.value;
-      if (level != null && inPlot(a, a.valueToY(level))) {
+      if (level != null && hasPlaceOnAxis(cfg, level) && inPlot(a, a.valueToY(level))) {
         vFrom = level;
         yFrom = a.valueToY(vFrom);
       }
@@ -473,10 +474,8 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
   const fs = style.fontSize;
   // The mean of what was MEASURED (`meanOfMeasured`); with nothing measured there is none to draw.
   const mean = meanOfMeasured(a);
-  const log = drawsLogAxis(cfg);
-  const valueLines = (decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : [])).filter(
-    // A log axis has no place for zero or less: a line on its foot would read as the lowest decade.
-    (vl) => (vl.mode === "mean" ? mean != null : !(log && vl.value <= 0)),
+  const valueLines = (decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : [])).filter((vl) =>
+    vl.mode === "mean" ? mean != null && hasPlaceOnAxis(cfg, mean) : hasPlaceOnAxis(cfg, vl.value),
   );
   if (valueLines.length && a.valueToY) {
     const values = valueLines.map((vl) => (vl.mode === "mean" ? mean! : vl.value));

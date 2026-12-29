@@ -960,7 +960,8 @@ textarea {
   flex-wrap: wrap;
 }
 .el-ctl-row .el-grow {
-  flex: 1;
+  /* A row of its own where its neighbour would leave it too little to read. */
+  flex: 1 1 12rem;
   min-width: 0;
 }
 .el-ctl-row input[type="text"],
@@ -1006,6 +1007,9 @@ textarea {
 
 .agenda-preview {
   margin-top: 8px;
+}
+.agenda-preview:empty {
+  display: none;
 }
 .agenda-preview svg {
   max-height: 160px;
@@ -1179,8 +1183,11 @@ textarea {
   font-weight: 600;
   color: var(--ink);
   margin-right: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .fgroup-count {
+  white-space: nowrap;
   font-size: 11px;
   color: var(--accent-ink);
   background: var(--accent-soft);

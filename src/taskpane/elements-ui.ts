@@ -8,6 +8,7 @@
  */
 import { labelText } from "../core/authored-text";
 import { mergedStyle } from "./pane-state";
+import { paintInPaneStyle } from "./preview";
 import {
   buildHarveyBall,
   buildCheckbox,
@@ -22,7 +23,7 @@ import type { Scene } from "../core/scene";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export function harveyScene(): Scene {
-  return buildHarveyBall(Number(($("harvey-pct") as HTMLInputElement).value) / 100, 24);
+  return buildHarveyBall(Number(($("harvey-pct") as HTMLInputElement).value) / 100, 24, mergedStyle());
 }
 
 export function checkScene(): Scene {
@@ -108,9 +109,5 @@ export function wireElementPreviews(): void {
   ]) {
     $(id).addEventListener("input", renderElementPreviews);
   }
-  // A style is imported or loaded on other tabs (see `wireAgendaPreview`).
-  document.querySelectorAll(".tabs .tab").forEach((tab) => {
-    for (const event of ["click", "focus"]) tab.addEventListener(event, renderElementPreviews);
-  });
-  renderElementPreviews();
+  paintInPaneStyle(renderElementPreviews);
 }

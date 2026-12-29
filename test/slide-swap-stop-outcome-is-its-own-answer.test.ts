@@ -35,8 +35,13 @@ const deckBase64 = async () =>
 describe("the slide swap after a Stop", () => {
   it("answers stopped, and keeps the original, when Stop is pressed before the delete", async () => {
     const slide = makeSlide("s1");
-    installHost([slide], [], slide);
-    requestStop();
+    // Pressed as the file is taken: a Stop before that keeps the file back.
+    const deck = (installHost([slide], [], slide) as any).presentation;
+    const take = deck.insertSlidesFromBase64;
+    deck.insertSlidesFromBase64 = (...a: unknown[]) => {
+      requestStop();
+      return take.apply(deck, a);
+    };
     expect(await replaceSlideWithDeck("s1", await deckBase64(), { shapeId: "gone" })).toBe("stopped");
   }, 60000);
 

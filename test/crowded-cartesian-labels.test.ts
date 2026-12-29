@@ -227,7 +227,8 @@ describe("a scatter's point labels over its axis numbers", () => {
   it("dodges a tick before overwriting it", () => {
     // Without the dodging pass the drop is far more expensive: these two frames
     // kept 2 of 10 and 5 of 11 tick numbers. Placing what can avoid a tick
-    // first, and only then placing the rest, is what buys them back.
+    // first, and only then placing the rest, is what buys them back. The smaller has room for a third point's name since
+    // round 172, and that name stands on one tick number.
     expect(
       textsOf(plain("scatter", 200, 150, 18), /^[xy]-axis$/).length,
       "200x150 lost most of its axis",
@@ -235,7 +236,7 @@ describe("a scatter's point labels over its axis numbers", () => {
     expect(
       textsOf(plain("scatter", 120, 90, 10), /^[xy]-axis$/).length,
       "120x90 lost most of its axis",
-    ).toBeGreaterThanOrEqual(10);
+    ).toBeGreaterThanOrEqual(9);
   });
 
   it("leaves a comfortable chart's axis untouched", () => {
@@ -335,6 +336,9 @@ describe("a combo with more series than any category can label", () => {
     //
     // 88 since the sideways line name yields where its own line strikes it: two point labels it displaced are drawn.
     //
+    // 80 since a sideways column's number is set at a size its bar has room for: on two frames of a thumb's size seven
+    // column numbers are printed that were left out, and three of the line's go for them.
+    //
     // Re-based each time rather than loosened to a bound. An exact number is
     // what makes this test worth having, and each commit that moves it says why.
     let drawn = 0;
@@ -342,7 +346,7 @@ describe("a combo with more series than any category can label", () => {
       for (const fontSize of [10, 18])
         for (const horizontal of [false, true])
           drawn += textsOf({ ...plain("combo", w, h, fontSize), horizontal } as ChartConfig, /^combo-label-/).length;
-    expect(drawn, "the everyday combo paid for the ten-series case").toBe(88);
+    expect(drawn, "the everyday combo paid for the ten-series case").toBe(80);
   });
 
   it("keeps every mark, whatever happens to the numbers", () => {

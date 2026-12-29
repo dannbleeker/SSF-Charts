@@ -60,6 +60,7 @@ import {
   errorText,
   insertDemoDeck,
   insertSlidesFromPptx,
+  isStopped,
   isStopRequested,
   listChartsInDeck,
   namedShape,
@@ -486,6 +487,8 @@ async function insertDemoDeckAsFile(items: { scene: Scene; title: string; config
     setProgress("busy");
     added = await insertSlidesFromPptx(built.base64, items.length);
   } catch (err) {
+    // A Stop kept the file back: it is no failure to look for another way round.
+    if (isStopped(err)) throw err;
     // A throw is not proof that nothing landed — the same lesson the
     // shape path learned the hard way. Measure before deciding.
     console.warn("SSF Charts: one-shot deck insert failed", err);
@@ -1608,6 +1611,13 @@ async function insertResultsSlides(
   return "";
 }
 
+/** The slides `ids` removed one at a time until a Stop. Returns those not known to be gone. */
+async function removeSlides(ids: readonly string[]): Promise<string[]> {
+  const left: string[] = [];
+  for (const id of ids) if (isStopRequested() || !(await deleteSlideById(id))) left.push(id);
+  return left;
+}
+
 /**
  * The demo-deck button — the long half, 393 lines of the same 970.
  *
@@ -2038,8 +2048,13 @@ export function wireHarness(paneGuard: Guard): void {
       revealSteps();
       const ids = tidyable;
       note(`Removing the ${ids.length} slide(s) the last round added…`, "busy");
-      let gone = 0;
-      for (const id of ids) if (await deleteSlideById(id)) gone++;
+      const left = await removeSlides(ids);
+      const gone = ids.length - left.length;
+      if (left.length && isStopRequested()) {
+        // A Stop also cuts short the wait for a slide to go, so every slide not known to be gone stays for the next press.
+        tidyable = left;
+        return note(`Removed ${gone} of ${ids.length}. Press again for the other ${left.length}.`, "err");
+      }
       // Emptied whatever happened: a second press would re-ask about slides
       // the host has already refused once, and the honest state after a
       // partial sweep is "there is no longer a list I trust".
@@ -2048,7 +2063,7 @@ export function wireHarness(paneGuard: Guard): void {
       note(
         gone === ids.length
           ? `Cleaned up — ${gone} slide(s) removed.`
-          : `Removed ${gone} of ${ids.length}. The host would not take the rest; delete those by hand.`,
+          : `Removed ${gone} of ${ids.length}. The rest are gone already or were refused; look in the deck.`,
         gone === ids.length ? "ok" : "err",
       );
     }),

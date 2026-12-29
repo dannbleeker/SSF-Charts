@@ -437,25 +437,32 @@ const requestedKind = deepLink.get("kind");
 if (requestedKind && CHART_KINDS.some((k) => k.kind === requestedKind)) {
   applyConfig(sampleConfig(requestedKind as ChartKind), null, true, "baseline");
 }
-// A shared chart link (#c=<base64 config>) reopens the exact chart, applied after ?kind so an explicit link wins. A
-// link damaged on the way (cut short, a full stop or a line break stuck to its end) is read after its trailing
-// non-base64 characters are dropped; one that still cannot be read says so, and an empty "#c=" is no link.
-if (location.hash.startsWith(CONFIG_HASH) && location.hash.length > CONFIG_HASH.length) {
+/**
+ * Open the chart of a shared link (#c=<base64 config>), if the address holds one. A link damaged on the way (cut short, a full stop or
+ * a line break stuck to its end) is read after its trailing non-base64 characters are dropped; one that still cannot be read says so
+ * and leaves the pane its chart, and an empty "#c=" is no link.
+ */
+function openLink(history: "baseline" | "swap", say: (note: () => void) => void): void {
+  if (!location.hash.startsWith(CONFIG_HASH) || location.hash.length <= CONFIG_HASH.length) return;
   try {
     const cfg = JSON.parse(decodeURIComponent(atob(linkPayload(location.hash)))) as ChartConfig;
     // The same shape check as the JSON box and the templates, a config with no kind included: a link that is no chart
     // says so and touches nothing.
-    if (refusedShape(cfg, cfg, true)) saysOfLink(() => refusedShape(cfg, cfg, true));
+    if (refusedShape(cfg, cfg, true)) say(() => refusedShape(cfg, cfg, true));
     else {
       const linked = { ...DEFAULT_SIZE, ...cfg };
-      applyConfig(linked, null, false, "baseline");
-      saysOfLink(() => noteClipped(linked) || note("Chart loaded from a shared link.", "ok"));
+      applyConfig(linked, null, false, history);
+      say(() => noteClipped(linked) || note("Chart loaded from a shared link.", "ok"));
     }
   } catch {
-    // The default chart stays, and the person who followed the link is told it is not the one they were sent.
-    saysOfLink(() => note("That link could not be read. It may have been cut short when it was copied.", "err"));
+    // The person who followed the link is told that the chart is not the one they were sent.
+    say(() => note("That link could not be read. It may have been cut short when it was copied.", "err"));
   }
 }
+// After ?kind, so an explicit link wins.
+openLink("baseline", saysOfLink);
+// A browser loads nothing when only the part after # changes: a link pasted into a tab that already shows the pane. Ctrl+Z goes back.
+window.addEventListener("hashchange", () => openLink("swap", (say) => say()));
 const requestedTab = deepLink.get("tab");
 if (requestedTab) {
   // Match on the dataset value rather than interpolating the parameter into a selector: `?tab=chart"]` would make

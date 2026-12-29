@@ -50,6 +50,7 @@ function groupHeaderNodes(d: CascadeDraw, groups: string[], titleH: number, band
       if (groups[start]) {
         const x1 = plot.x + slotW * start + (slotW - barW) / 2;
         const x2 = plot.x + slotW * (c - 1) + (slotW + barW) / 2;
+        const size = captionSize(groups[start], x2 - x1, fs, true);
         nodes.push(
           { kind: "rect", x: x1, y: titleH, w: x2 - x1, h: bandH, fill: style.neutral, name: `group-${start}` },
           {
@@ -59,8 +60,8 @@ function groupHeaderNodes(d: CascadeDraw, groups: string[], titleH: number, band
             w: x2 - x1,
             h: bandH,
             // Centred in its band, so clipped to the band it names.
-            text: clipToWidth(groups[start], fs, x2 - x1, true),
-            fontSize: fs,
+            text: clipToWidth(groups[start], size, x2 - x1, true),
+            fontSize: size,
             bold: true,
             color: contrastInk(style.neutral),
             align: "center",
@@ -155,10 +156,13 @@ function sizeForAll(texts: string[], room: number, from: number, floor: number, 
 }
 
 /** Stage names are set up to a quarter smaller where that shows all of them whole; else the long ones are cut at full size. */
-function stageNameSize(stages: string[], room: number, fs: number): number {
-  const size = sizeForAll(stages, room, fs, fs * 0.75, false);
-  return stages.every((x) => textWidth(x, size) <= room) ? size : fs;
+function stageNameSize(stages: string[], room: number, fs: number, bold = false): number {
+  const size = sizeForAll(stages, room, fs, fs * 0.75, bold);
+  return stages.every((x) => textWidth(x, size, bold) <= room) ? size : fs;
 }
+
+/** The same rule for one caption of its own: a group's name, or a remainder's. */
+const captionSize = (text: string, room: number, fs: number, bold = false) => stageNameSize([text], room, fs, bold);
 
 /**
  * Stage `c`'s bar at `x`, `h` tall, with its in-bar text: the stage name near the top,
@@ -274,9 +278,10 @@ function captionBelow(
 ): SceneNode {
   const { cfg, style, fs, barW, slotW } = d;
   const boxW = barW + slotW * 0.09;
-  const lf = fs * 0.85;
-  // With `numbers`, the caption is what is cut: the value after it stays.
   const room = Math.min(boxW, cfg.width);
+  // Up to a quarter smaller where that shows it whole, as a stage's name.
+  const lf = captionSize(numbers ? nameBeside(`${text}:`, numbers) : text, room, fs * 0.85);
+  // With `numbers`, the caption is what is cut: the value after it stays.
   const shown = numbers ? ellipsizeName(`${text}:`, numbers, lf, false, room, "value") : clipToWidth(text, lf, room);
   const half = textWidth(shown, lf) / 2;
   const mid = Math.min(Math.max(x + barW / 2, half), Math.max(half, cfg.width - half));
@@ -326,6 +331,7 @@ function remainderLabels(
   if (!clearOfTitle) return []; // nothing: the block is inside the title's band
   if (segH >= fs * 2.9 && !fitsOneLine && holds) {
     // Tall enough for two lines: caption over numbers, inside.
+    const captionFs = captionSize(caption, barW - 4, fs * 0.9);
     return [
       {
         kind: "text",
@@ -333,8 +339,8 @@ function remainderLabels(
         y: segY + segH / 2 - fs * 1.35,
         w: barW - 4,
         h: fs * 1.4,
-        text: clipToWidth(caption, fs * 0.9, barW - 4),
-        fontSize: fs * 0.9,
+        text: clipToWidth(caption, captionFs, barW - 4),
+        fontSize: captionFs,
         color: ink,
         align: "center",
         valign: "middle",

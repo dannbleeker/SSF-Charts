@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { maxOf, minOf, pushAll } from "../agg";
+import { maxOf, minOf, pushAll, settle } from "../agg";
 import { textWidth, type SceneNode } from "../scene";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
 import { DEFAULT_DECOR, seriesColor } from "../style";
@@ -32,6 +32,7 @@ import {
   type ValueScale,
   nameGutter,
   printedSeriesName,
+  pointLabelNumber,
 } from "./frame";
 import { horizontalChrome, namesWithoutMark, seriesLabelNodes, type LayoutResult } from "./column";
 import { columnHasData } from "./totals";
@@ -73,7 +74,9 @@ const lineLevels = (cfg: ChartConfig, area: boolean): number[][] => {
  * which exists wherever ANY series has a cell; a line's is the first series' own, which exists only where that one does.
  */
 const valueAnchors = ({ data, area, stackedPos, stackedNeg }: ReturnType<typeof lineShape>) => ({
-  columnValue: data.categories.map((_, c) => (area ? stackedPos[c] + stackedNeg[c] : (data.series[0]?.values[c] ?? 0))),
+  columnValue: data.categories.map((_, c) =>
+    area ? settle(stackedPos[c] + stackedNeg[c], stackedPos[c]) : (data.series[0]?.values[c] ?? 0),
+  ),
   columnHasData: area ? data.categories.map((_, c) => columnHasData(data.series, c)) : firstSeriesHasData(data),
 });
 
@@ -131,15 +134,20 @@ function uprightPointLabel(
     const fs = underTitle ? aboveMarkFontSize(style.fontSize, pt.y, titleInk, 1.5) : style.fontSize;
     if (!fs) return null;
     marks?.set(`label-${si}-${c}`, pt.y);
+    // Centred on its point, and as far inward as the canvas asks: cut at the edge it would lose its end, which is the number.
+    const ink = textWidth(text, fs, !!cellColor) + 4;
+    const w = Math.max(60, ink);
+    const half = Math.min(ink, cfg.width) / 2;
     return {
       kind: "text",
-      x: pt.x - 30,
+      x: Math.min(Math.max(pt.x, half), cfg.width - half) - w / 2,
       // Never above the canvas: the label sits `fs * 1.65` over its point. Clamped rather than dropped, like a column
       // total, because it is the only place that point's value appears.
       y: Math.max(0, pt.y - fs * 1.65),
-      w: 60,
+      w,
       h: fs * 1.4,
       text,
+      number: pointLabelNumber(decor, v, p.fmt),
       fontSize: fs,
       bold: !!cellColor,
       color: cellColor ?? style.text,
@@ -307,7 +315,13 @@ function highestPoints(data: ChartConfig["data"], toY: (v: number) => number, no
  * the room reserved for it: shrunk first (to three quarters of the font, never below the 5pt floor), then clipped with
  * an ellipsis to the room. A title that already fits is untouched.
  */
-function sparkLabelNode(label: string, labelW: number, plot: { y: number; h: number }, style: ChartStyle): SceneNode {
+function sparkLabelNode(
+  cfg: ChartConfig,
+  label: string,
+  labelW: number,
+  plot: { y: number; h: number },
+  style: ChartStyle,
+): SceneNode {
   const fs = style.fontSize;
   const room = Math.max(1, labelW - 6);
   const labelFloor = Math.max(MIN_LABEL_FS, fs * 0.75);
@@ -316,7 +330,7 @@ function sparkLabelNode(label: string, labelW: number, plot: { y: number; h: num
   return {
     kind: "text",
     x: 0,
-    y: plot.y + plot.h / 2 - fs * 0.75,
+    y: sparkTextY(cfg, plot.y + plot.h / 2, fs),
     w: room,
     h: fs * 1.5,
     text: clipToWidth(label, labelFs, room),
@@ -326,6 +340,12 @@ function sparkLabelNode(label: string, labelW: number, plot: { y: number; h: num
     valign: "middle",
     name: "spark-label",
   };
+}
+
+/** Where a text of a sparkline starts so its middle is at `mid`, or as near as its ink stays on the canvas: a row of a table is hardly taller. */
+function sparkTextY(cfg: ChartConfig, mid: number, fs: number): number {
+  const half = Math.min(fs * 0.6, cfg.height / 2);
+  return Math.min(Math.max(mid, half), cfg.height - half) - fs * 0.75;
 }
 
 /** The room a sparkline keeps for its leading label and for its trailing last value. */
@@ -434,7 +454,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
   const toY = (v: number) => plot.y + (1 - (Math.max(lo, Math.min(hi, v)) - lo) / span) * plot.h;
 
   const nodes: SceneNode[] = [];
-  if (label) nodes.push(sparkLabelNode(label, labelW, plot, style));
+  if (label) nodes.push(sparkLabelNode(cfg, label, labelW, plot, style));
 
   data.series.forEach((s, si) => {
     const color = seriesColor(style, si, s.color);
@@ -485,7 +505,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
       nodes.push({
         kind: "text",
         x: plot.x + plot.w + 4,
-        y: pts[pts.length - 1].y - fs * 0.75,
+        y: sparkTextY(cfg, pts[pts.length - 1].y, fs),
         w: endW,
         h: fs * 1.5,
         text: endText,
@@ -763,6 +783,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
           y: pt.y - fs * 0.75,
           h: fs * 1.5,
           text,
+          number: pointLabelNumber(decor, v, fmt),
           fontSize: fs,
           color: style.text,
           valign: "middle",

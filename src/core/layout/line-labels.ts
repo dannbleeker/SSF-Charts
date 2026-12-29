@@ -102,6 +102,17 @@ function firstClearSpot(
   return null;
 }
 
+/**
+ * The places beside its point for a number its own line runs through both over and under it, as on a steep climb: over the
+ * point or under it, to the left or the right, half a number's width off and then a whole one, so that it still touches its point.
+ */
+export function besidePoint(home: Box, under: number): Box[] {
+  const step = home.w / 2 + MARK_R + AIR;
+  return [0.5, 1].flatMap((k) =>
+    [home.y, under].flatMap((y) => [-k, k].map((side) => ({ ...home, x: home.x + side * step, y }))),
+  );
+}
+
 /** The places a category's labels took, handed out again from the top in the order of the lines: a lower line's
  * number never stands over a higher line's. */
 function inLineOrder(group: TextNode[]): void {
@@ -284,6 +295,7 @@ export function separateNeighbourLabels(
         for (const y of foot > under ? [foot, under] : [under])
           if (y + home.h <= plotBottom) spots.unshift({ ...home, y });
       }
+      if (inDip) for (const b of besidePoint(home, under)) if (b.x >= 0 && b.y + b.h <= plotBottom) spots.push(b);
       const open = spots.filter((b) => b.y >= 0 && !touches(b) && !points.some(b, (d) => overlap(b, d)));
       const clear = open.filter(
         (b) => !homes.some(b, (t) => t !== label && !settled.has(t) && overlap(wide(b), boxes.get(t)!)),
@@ -292,6 +304,7 @@ export function separateNeighbourLabels(
       // in its turn.
       const spot = clear.find((b) => !struck(b)) ?? (crowded ? (clear[0] ?? open[0]) : undefined);
       if (spot) {
+        label.x += spot.x - home.x;
         label.y += spot.y - home.y;
         box = spot;
         movedPointLabels.add(label);
@@ -474,18 +487,8 @@ function stepOffBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): b
   return true;
 }
 
-/**
- * A combo line's mark stands where its value puts it, which can be the middle of a column's own number, and the
- * line's stretch can run through one. That number slides along its segment, to the left of the mark or else to its
- * right, to the first place that is inside the segment and clear of every mark and every line number of its category.
- * Where neither side has room it moves up or down inside its segment to the nearest place clear of the marks, the
- * line's stretches and the line's numbers. A segment with no such place keeps it, except in a sideways waterfall,
- * where a number wider than its bar goes beside it, inside `plot` and in `ink` (`stepBesideBar`), and an upright one,
- * where it goes under or over its bar (`stepOffBar`). Upright, a number that no mark crosses but a line's number
- * stands on moves inside its segment too, where there is room. Upright the line's number hangs above its mark and
- * sideways it stands to the right, so the left is the free side in both.
- */
-export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean, plot: Box, ink: string): void {
+/** What stands in each category of a combo, its columns' segments by name, and the numbers of the columns. */
+function columnRows(nodes: readonly SceneNode[]) {
   const byCategory = new Map<string, ColumnRow>();
   const segments = new Map<string, RectNode>();
   const columnLabels: TextNode[] = [];
@@ -516,6 +519,41 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       else if (/^label-\d+(-s?\d+)?$/.test(name)) columnLabels.push(n);
     }
   }
+  return { byCategory, segments, columnLabels };
+}
+
+/** Sideways, a column's number that a line's number stands on goes along its bar to the nearest place clear of it, the marks and the lines. */
+function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): void {
+  const home = tightBox(label);
+  const space = label.fontSize * SPACE;
+  const taken = [...here.numbers.map(tightBox), ...here.marks];
+  const spot = taken
+    .flatMap((o) => [o.x + o.w + space, o.x - space - home.w])
+    .sort((a, b) => Math.abs(a - home.x) - Math.abs(b - home.x))
+    .map((x) => ({ ...home, x }))
+    .find(
+      (b) =>
+        b.x >= seg.x &&
+        b.x + b.w <= seg.x + seg.w &&
+        !taken.some((o) => overlap(b, o)) &&
+        !here.lines.some((l) => lineMeetsBox(l, b)),
+    );
+  if (spot) label.x += spot.x - home.x;
+}
+
+/**
+ * A combo line's mark stands where its value puts it, which can be the middle of a column's own number, and the
+ * line's stretch can run through one. That number slides along its segment, to the left of the mark or else to its
+ * right, to the first place that is inside the segment and clear of every mark and every line number of its category.
+ * Where neither side has room it moves up or down inside its segment to the nearest place clear of the marks, the
+ * line's stretches and the line's numbers. A segment with no such place keeps it, except in a sideways waterfall,
+ * where a number wider than its bar goes beside it, inside `plot` and in `ink` (`stepBesideBar`), and an upright one,
+ * where it goes under or over its bar (`stepOffBar`). Upright, a number that no mark crosses but a line's number
+ * stands on moves inside its segment too, where there is room. Upright the line's number hangs above its mark and
+ * sideways it stands to the right, so the left is the free side in both.
+ */
+export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean, plot: Box, ink: string): void {
+  const { byCategory, segments, columnLabels } = columnRows(nodes);
   if (!byCategory.size) return;
   for (const label of columnLabels) {
     const key = label.name!.slice(6);
@@ -528,7 +566,11 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       overlap(b, { x: m.x - MARK_GAP, y: m.y - MARK_GAP, w: m.w + 2 * MARK_GAP, h: m.h + 2 * MARK_GAP });
     const struck = here.marks.filter((m) => near(home, m));
     const crossed = struck.length || here.lines.some((l) => lineMeetsBox(l, home));
-    if (!crossed && (sideways || !here.numbers.some((n) => overlap(home, tightBox(n))))) continue;
+    if (!crossed && !here.numbers.some((n) => overlap(home, tightBox(n)))) continue;
+    if (!crossed && sideways) {
+      besideLineNumbers(label, here, seg);
+      continue;
+    }
     // Only a waterfall has air beside its bars: in the other kinds the next segment, or its number, is there.
     if (sideways && here.bars.length && (home.x < seg.x || home.x + home.w > seg.x + seg.w)) {
       stepBesideBar(label, here, plot, ink);

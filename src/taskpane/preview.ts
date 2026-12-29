@@ -156,7 +156,7 @@ function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
     ? t("Listed more than once: {which}. The last value of each is drawn.", { which: namesList(twice, 3) })
     : "";
   const unused =
-    cfg && scaleUnused(cfg) ? t("The axis scale you set is not used: this chart's values cannot be drawn on it.") : "";
+    cfg && scaleUnused(cfg) ? t("The axis scale you set is not used: this chart cannot be drawn on it.") : "";
   const text = [unmatched, repeated, unused].filter(Boolean).join(" ");
   if (el.textContent !== text) el.textContent = text;
   el.hidden = !text;
@@ -185,6 +185,24 @@ function dropTablePin(): void {
   if (table) Object.assign(state, { scaleMin: "", scaleMax: "", scaleAutoMin: undefined, scaleAutoMax: undefined });
   if (table === !!held) return;
   refreshNumberBoxes(was);
+}
+
+/** The previews beside the chart's own that are drawn in the pane's style (the elements, the agenda), and the style they were last drawn in. */
+const styledPreviews: (() => void)[] = [];
+let styleDrawn: string | undefined;
+
+/** `paint` draws a preview in the pane's style: draw it now, and again whenever that style has changed. */
+export function paintInPaneStyle(paint: () => void): void {
+  styledPreviews.push(paint);
+  paint();
+}
+
+/** Whatever changes the pane's style draws the chart's preview, so this is asked there and not of each thing that changes it. */
+function repaintStyledPreviews(): void {
+  const style = JSON.stringify(mergedStyle());
+  if (style === styleDrawn) return;
+  styleDrawn = style;
+  for (const paint of styledPreviews) paint();
 }
 
 /**
@@ -217,6 +235,7 @@ export function drawPreview() {
         : t("Could not render: {error}", { error: err instanceof Error ? err.message : String(err) });
     preview.appendChild(p);
   }
+  repaintStyledPreviews();
 }
 
 function renderPreviewNow() {

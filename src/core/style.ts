@@ -1,5 +1,5 @@
 import type { ChartStyle, Decorations } from "./types";
-import { contrastRatio, layoutBackground, lerpColor, zoneFill } from "./color";
+import { backgroundBehind, contrastRatio, lerpColor, zoneFill } from "./color";
 
 /** Default series palette, a brand-neutral categorical set. Override it with ChartConfig.style.palette. */
 export const PALETTE = [
@@ -38,12 +38,12 @@ export const DEFAULT_STYLE: ChartStyle = {
 };
 
 /**
- * The style a layout is handed: the defaults under the chart's own `style`, with `background` resolved by `layoutBackground`
+ * The style a layout is handed: the defaults under the chart's own `style`, with `background` resolved by `backgroundBehind`
  * so every spelling of "no canvas" reads alike. The canvas paint is not read from this style.
  */
 export function resolveStyle(over?: Partial<ChartStyle>): ChartStyle {
   const style: ChartStyle = { ...DEFAULT_STYLE, ...over };
-  style.background = layoutBackground(style.background);
+  style.background = backgroundBehind(style.background, style.text);
   // The default greys are hard to see on a mid-grey slide, and the gridline on any light one. An ink the chart names itself is kept.
   const to = contrastRatio("#ffffff", style.background) > 5 ? "#ffffff" : "#000000";
   for (const ink of ["neutral", "axis", "mutedText"] as const)

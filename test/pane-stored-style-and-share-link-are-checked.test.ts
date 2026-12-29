@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { bootPane, sleep, exportCfg } from "./helpers/pane-boot";
+import { bootPane, importConfig, sleep, exportCfg } from "./helpers/pane-boot";
 import { installHost, makeSlide } from "./helpers/office-host";
 
 /**
@@ -147,6 +147,27 @@ describe("a shared chart link is held to the shape check of the JSON box", () =>
     expect(document.body.textContent).toMatch(/That link does not hold a chart/);
     expect(document.body.textContent).not.toMatch(/valid JSON/);
     expect(exportCfg().title).not.toBe("FROM A BAD LINK");
+  }, 60000);
+
+  it("opens a link pasted into a tab that already shows the pane, and keeps the chart in it when the link is none", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const mine = { kind: "stacked", title: "MINE", data: { categories: ["A"], series: [{ name: "S", values: [3] }] } };
+    await importConfig(mine);
+    const paste = async (hash: string) => {
+      window.location.hash = hash;
+      await sleep(20);
+      return document.getElementById("host-note")!.textContent;
+    };
+    const link = "#c=" + enc({ ...mine, title: "LINKED" });
+    expect(await paste(link.slice(0, 40))).toMatch(/That link could not be read/);
+    await paste("#c=");
+    expect(await paste("#c=" + enc({ kind: "stacked" }))).toMatch(/does not hold a chart/);
+    expect(exportCfg().title).toBe("MINE");
+    await paste(link);
+    expect(exportCfg().title).toBe("LINKED");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }));
+    expect(exportCfg().title).toBe("MINE");
   }, 60000);
 
   it("still opens a valid link", async () => {

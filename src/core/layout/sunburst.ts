@@ -2,6 +2,7 @@ import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors } from "../typ
 import { contrastInk, ellipsizeName, nameBeside, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
+import { airAcrossMiddle } from "./pie-labels";
 import { lerpColor } from "../color";
 import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS, READABLE_FS } from "./frame";
 import { PALETTE, paletteColor } from "../style";
@@ -107,9 +108,11 @@ function ringGeometry(
   );
   // Only the label's own half-height clears the canvas edge; the rest of the box
   // is centred on the label anchor.
-  const marginY = outerLabels.length ? fs * 1.4 : fs * 0.5;
-  const marginX = outerLabels.length ? labelW + fs * 0.9 : fs * 4;
-  const rWant = Math.min(box.w / 2 - marginX, box.h / 2 - marginY);
+  const beside = Math.min(box.w / 2 - labelW - fs * 0.9, box.h / 2 - fs * 1.4);
+  const alone = Math.min(box.w, box.h) / 2 - fs * 0.5;
+  // Names that would leave no ring to speak of are not drawn, and take no room.
+  const outerLabelsFit = outerLabels.length > 0 && beside >= Math.min(fs * 2, alone * 0.5);
+  const rWant = outerLabelsFit ? beside : alone;
   // Floored at 1pt, and like the tilemap's tile and the radar's web it yields to the frame: a small ring is still a
   // ring, and a label drawn off the chart is not there at all.
   const r = Math.max(1, rWant);
@@ -120,9 +123,8 @@ function ringGeometry(
     r,
     rInner,
     rMid: grouped ? r * 0.6 : rInner,
-    // An OUTSIDE label needs these margins; when `rWant` is under 1 none are left, so the outer labels are dropped
-    // rather than drawn off the frame. Inside labels are bounded by their wedge and unaffected.
-    outerLabelsFit: rWant >= 1,
+    // Inside labels are bounded by their wedge and unaffected.
+    outerLabelsFit,
   };
 }
 
@@ -155,8 +157,8 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
   const { rr, midAngle, text, numbers = "", color, name, outside, spanDeg, band = Infinity } = spec;
   if (!decor.segmentLabels) return null;
   if (outside && !ring.outerLabelsFit) return null;
-  const p = polar(ring.cx, ring.cy, rr, midAngle);
   const rightHalf = norm(midAngle) < 180;
+  const p = polar(ring.cx, ring.cy, rr, midAngle);
   const arc = (2 * Math.PI * rr * Math.min(360, Math.max(0, spanDeg))) / 360;
   const chord = 2 * rr * Math.sin((Math.min(spanDeg, 180) * Math.PI) / 360);
   // An inside label is bounded sideways by its own wedge and vertically by the frame: the room it has is what lies
@@ -463,10 +465,9 @@ export function layoutSunburst(cfg: ChartConfig, style: ChartStyle, decor: Decor
   else singleRingWedges(ctx, items, total, (i) => data.series[0]?.colors?.[i] ?? paletteColor(palette, i), fmt);
 
   const dropped = fitOutsideLabels(ctx.outside, style.fontSize);
-  nameThinSlices(
-    ctx,
-    ctx.outside.filter((l) => !dropped.has(l.node)),
-  );
+  const standing = ctx.outside.filter((l) => !dropped.has(l.node));
+  nameThinSlices(ctx, standing);
+  airAcrossMiddle(standing, cfg.width);
   const out = dropped.size ? nodes.filter((n) => !dropped.has(n as TextNode)) : nodes;
 
   const { cx, cy, r } = ring;

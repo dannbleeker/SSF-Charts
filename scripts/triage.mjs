@@ -4178,6 +4178,11 @@ if (invokedDirectly) {
   // file exists — so requiring a .pptx would refuse the one artifact a crash
   // leaves behind.
   const crash = crashLogIn(log);
+  const deckOnly = ["--json", "--all"].filter((f) => flags[f]);
+  if (!deckPath && deckOnly.length) {
+    console.error(`${deckOnly.join(" and ")} needs the deck's .pptx beside the run log`);
+    process.exit(2);
+  }
   if (crash && !deckPath) {
     // Two kinds of run leave this record: one that never ended, and one that ended and whose file was never saved.
     const ended = !!crash.finishedAt;

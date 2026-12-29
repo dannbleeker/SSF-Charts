@@ -1,9 +1,8 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { contrastInk, textWidth, type SceneNode } from "../scene";
+import { contrastInk, cutLabel, textWidth, type SceneNode } from "../scene";
 import { tightBox } from "../collide";
-import { clipToWidth } from "../elements";
-import { authoredDecimals, resolveFormat, segmentLabel, tickStepFloor } from "../format";
-import { maxOf, minOf, pushAll } from "../agg";
+import { authoredDecimals, resolveFormat, labelNumber, segmentLabel, tickStepFloor } from "../format";
+import { maxOf, minOf, pushAll, settle, settledSum } from "../agg";
 import { besideBar } from "../beside-bar";
 import { seriesColor } from "../style";
 import {
@@ -67,23 +66,31 @@ export function detailParents(cfg: ChartConfig): Map<number, number> {
 /**
  * One column's parts, from the level the column starts at, stacked as a stacked column stacks them: the positive
  * parts up from `start`, the negative parts down from it. The level the column leaves is the same either way.
+ * `peak` is the highest the bridge has been, which is the size of what its level is a sum of.
  */
-function stackColumn(cfg: ChartConfig, c: number, nSeries: number, start: number): { segs: Seg[]; end: number } {
+function stackColumn(
+  cfg: ChartConfig,
+  c: number,
+  nSeries: number,
+  start: number,
+  peak: number,
+): { segs: Seg[]; end: number } {
   const segs: Seg[] = [];
   let up = start;
   let down = start;
+  const add = (level: number, v: number) => settle(level + v, Math.max(peak, Math.abs(level), Math.abs(v)));
   for (let si = 0; si < nSeries; si++) {
     const v = cfg.data.series[si]?.values[c];
     if (v == null || v === 0) continue;
     if (v > 0) {
-      segs.push({ series: si, from: up, to: up + v, value: v });
-      up += v;
+      segs.push({ series: si, from: up, to: add(up, v), value: v });
+      up = add(up, v);
     } else {
-      segs.push({ series: si, from: down, to: down + v, value: v });
-      down += v;
+      segs.push({ series: si, from: down, to: add(down, v), value: v });
+      down = add(down, v);
     }
   }
-  return { segs, end: up + down - start };
+  return { segs, end: add(up + down, -start) };
 }
 
 /**
@@ -117,6 +124,7 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
   const opens = openingTotal(cfg);
   const bars: Bar[] = [];
   let running = 0;
+  let peak = 0;
   for (let c = 0; c < n; c++) {
     if (spacerSet.has(c)) {
       // Blank grouping gap: no bar, running total carries across unchanged.
@@ -132,13 +140,14 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
       // Chain within the group: pick up where the previous detail left off.
       const prev = detailOf.get(c - 1) === parent ? bars[c - 1] : null;
       const from = prev ? prev.level : base;
-      const { segs, end } = stackColumn(cfg, c, nSeries, from);
+      const { segs, end } = stackColumn(cfg, c, nSeries, from, peak);
       bars.push({ segs, isTotal: false, value: end - from, level: end });
       continue;
     }
     if (totalSet.has(c)) {
-      const opening = c === opens ? stackColumn(cfg, c, nSeries, 0).end : 0;
+      const opening = c === opens ? stackColumn(cfg, c, nSeries, 0, 0).end : 0;
       if (opening !== 0) running = opening;
+      peak = Math.max(peak, Math.abs(running));
       bars.push({
         segs: [{ series: 0, from: 0, to: running, value: running }],
         isTotal: true,
@@ -147,9 +156,10 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
       });
       continue;
     }
-    const { segs, end } = stackColumn(cfg, c, nSeries, running);
+    const { segs, end } = stackColumn(cfg, c, nSeries, running, peak);
     bars.push({ segs, isTotal: false, value: end - running, level: end });
     running = end;
+    peak = Math.max(peak, Math.abs(end));
   }
   return bars;
 }
@@ -198,6 +208,8 @@ interface WaterfallDraw {
   /** Several series: each column stacks their contributions. */
   stacked: boolean;
   frame: Frame;
+  /** The foot of the title, or of the series names under it. */
+  top: number;
   /** Centre of each category slot, along the category axis. */
   centers: number[];
   slotLen: number;
@@ -208,7 +220,7 @@ interface WaterfallDraw {
   /** The size every value label is drawn at, or 0 where the row is too thin for one. */
   labelFs: number;
   /** The text a segment is labelled with — shared so the fit sees it too. */
-  labelFor: (isTotal: boolean, c: number, value: number, series?: number) => string;
+  labelFor: (isTotal: boolean, c: number, value: number, series?: number) => { text: string; number?: string };
   /**
    * Whether a bar carries its value label: deltas by `decorations.segmentLabels`; the total bars by
    * `decorations.totals` (the opening bar counts as one) where it is set (`false` hides them, `true` shows them even with
@@ -251,7 +263,7 @@ function waterfallLabelFs(
   // A total is drawn bold, so it is measured bold.
   const labels = bars.flatMap((b, c) =>
     d.showLabel(b.isTotal, c)
-      ? b.segs.map((seg) => ({ l: labelFor(b.isTotal, c, seg.value, seg.series), bold: b.isTotal }))
+      ? b.segs.map((seg) => ({ l: labelFor(b.isTotal, c, seg.value, seg.series).text, bold: b.isTotal }))
       : [],
   );
   let f = fs;
@@ -288,8 +300,8 @@ function offZeroLine(d: WaterfallDraw, r: Rect, label: string, labelFs: number):
  * fits, otherwise beside it (sideways) or above it (upright).
  */
 function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rect, fill: string): SceneNode | null {
-  const { cfg, style, H, stacked, centers, slotLen } = d;
-  const label = d.labelFor(b.isTotal, c, seg.value, seg.series);
+  const { style, H, stacked, centers, slotLen } = d;
+  const { text: label, number } = d.labelFor(b.isTotal, c, seg.value, seg.series);
   if (!label) return null; // an empty `labelContent` list prints nothing
   const wide = (f: number) => textWidth(label, f, b.isTotal);
   // A segment of a stacked bar has nowhere but its own place for its number, so that one is made smaller to fit the bar.
@@ -307,7 +319,7 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   // A label that does not fit INSIDE its bar is drawn above it, and above a bar that reaches the top of the plot there
   // is only the chart's edge: fitted to the band the bar leaves, and dropped where that cannot carry a readable number.
   const sideFs = side?.fs ?? labelFs;
-  const outsideFs = fits || H ? sideFs : aboveMarkFontSize(labelFs, r.y, titleInkBottom(cfg, style), 1.45);
+  const outsideFs = fits || H ? sideFs : aboveMarkFontSize(labelFs, r.y, d.top, 1.45);
   // Left out, not cut, where even the smallest legible size does not fit the box.
   if (!(outsideFs > 0 && (H || textWidth(label, outsideFs, b.isTotal) <= Math.max(1, boxW - 2)))) return null;
   return {
@@ -316,7 +328,8 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
     y: fits || H ? r.y + r.h / 2 - outsideFs * 0.75 : r.y - outsideFs * 1.45,
     w: boxW,
     h: outsideFs * 1.5,
-    text: clipToWidth(label, outsideFs, Math.max(1, boxW - 2), b.isTotal),
+    text: cutLabel(label, number, outsideFs, b.isTotal, Math.max(1, boxW - 2)),
+    number,
     fontSize: outsideFs,
     color: fits ? contrastInk(fill) : style.text,
     bold: b.isTotal,
@@ -417,9 +430,8 @@ function levelRules(
  * line's other side, where the chart has the room, else under its bar. (Sideways the number is placed clear of both, by `besideBar`.)
  */
 function clearLinesOver(d: WaterfallDraw): void {
-  const { nodes, cfg, style, frame } = d;
+  const { nodes, top, frame } = d;
   const bars = new Map(nodes.flatMap((n) => (n.kind === "rect" ? [[n.name ?? "", n] as const] : [])));
-  const top = titleInkBottom(cfg, style);
   for (const label of nodes) {
     const at = label.kind === "text" ? /^label-(\d+)$/.exec(label.name ?? "") : null;
     if (label.kind !== "text" || !at) continue;
@@ -449,7 +461,7 @@ function waterfallFrame(
   style: ChartStyle,
   decor: Decorations,
   scaleOf: (f: Frame) => ValueScale,
-): { frame: Frame; legendNames: string[] } {
+): { frame: Frame; legendNames: string[]; legendFoot?: number } {
   const H = !!cfg.horizontal;
   const fs = style.fontSize;
   const names = decor.seriesLabels ? seriesLegendLabels(cfg) : [];
@@ -459,9 +471,11 @@ function waterfallFrame(
     : computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf).frame;
   if (H) return { frame, legendNames: roomSideways ? names : [] };
   // Upright, the rows are taken off the top of the plot, and only while they leave it most of its height.
-  const band = legendRowCount(names, fs, sidewaysLegendX(cfg, style, frame.x), cfg.width - 4) * fs * 1.6 + 4;
+  const rows = legendRowCount(names, fs, sidewaysLegendX(cfg, style, frame.x), cfg.width - 4) * fs * 1.6;
+  const band = rows + 4;
   if (names.length < 2 || band > frame.h / 3) return { frame, legendNames: [] };
-  return { frame: { ...frame, y: frame.y + band, h: frame.h - band }, legendNames: names };
+  const legendFoot = titleHeight(cfg, style) + 2 + rows;
+  return { frame: { ...frame, y: frame.y + band, h: frame.h - band }, legendNames: names, legendFoot };
 }
 
 /** The legend row of `waterfallFrame`'s names, each keyed with the colour its series' segments are drawn in. */
@@ -482,6 +496,40 @@ function legendNodes(cfg: ChartConfig, style: ChartStyle, frame: Frame, names: s
 /** The numbers of the bars: the changes, and the totals worked out from them. */
 export const waterfallNumbers = (cfg: ChartConfig, bars = waterfallChain(cfg)): number[] =>
   bars.flatMap((b) => b.segs.map((s) => s.value));
+
+/**
+ * What each segment's label says, from `decorations.labelContent`: value (the default), percent (of the opening bar), series, category.
+ * Each keeps its own sign where the bridge opens on a loss, so they add up: -100%, a gain of 20%, a total of -80%.
+ */
+function segmentLabels(
+  cfg: ChartConfig,
+  decor: Decorations,
+  bars: Bar[],
+  openingBar: number,
+  fmt: ReturnType<typeof waterfallFormat>,
+): WaterfallDraw["labelFor"] {
+  const { data } = cfg;
+  const opening = openingBar < 0 ? 0 : settledSum(bars[openingBar].segs.map((seg) => seg.value));
+  const parts = decor.labelContent ?? ["value"];
+  return (isTotal, c, value, series = 0) => {
+    // A total of a stacked waterfall is no one series'.
+    const mine = isTotal && data.series.length > 1 ? undefined : data.series[series];
+    const cell = {
+      value,
+      fraction: opening ? value / Math.abs(opening) : null,
+      series: mine ? printedSeriesName(mine) : "",
+      category: data.categories[c] ?? "",
+      fmt: {
+        ...fmt,
+        // Base columns (the opening column and explicit totals) get unsigned
+        // labels throughout; every other column is a delta and keeps its sign.
+        forceSign: !isTotal && c !== openingBar && (cfg.numberFormat?.forceSign ?? true),
+      },
+      percentDecimals: authoredDecimals(cfg.numberFormat),
+    };
+    return { text: segmentLabel(parts, cell), number: labelNumber(parts, cell) || undefined };
+  };
+}
 
 /** How the bars' numbers are written, and the gaps to their targets. */
 export const waterfallFormat = (cfg: ChartConfig, bars = waterfallChain(cfg)): NumberFormat =>
@@ -510,8 +558,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
       undefined,
       tickStepFloor(cfg.numberFormat),
     );
-  const fs = style.fontSize;
-  const { frame, legendNames } = waterfallFrame(cfg, style, decor, scaleOf);
+  const { frame, legendNames, legendFoot } = waterfallFrame(cfg, style, decor, scaleOf);
   const scale = scaleOf(frame);
 
   // Category slots along x (vertical) or y (horizontal); value axis the other way.
@@ -536,40 +583,23 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
   // The opening column rises from the zero baseline, so it reads as a LEVEL and takes an unsigned label, but only it:
   // gating on `from === 0` would misread a mid-chain delta whose incoming running total is zero.
   const openingBar = bars.findIndex((b) => b.segs.length > 0);
-  const openingValue = openingBar < 0 ? 0 : bars[openingBar].segs.reduce((sum, seg) => sum + seg.value, 0);
   const draw: WaterfallDraw = {
     cfg,
     style,
     H,
     stacked: data.series.length > 1,
     frame,
+    top: legendFoot ?? titleInkBottom(cfg, style),
     centers,
     slotLen,
     colThick,
-    fs,
+    fs: style.fontSize,
     qOf,
     labelFs: 0,
     // The opening column is a base column like a total, and is read as one.
     showLabel: (isTotal, c) =>
       isTotal || c === openingBar ? (cfg.decorations?.totals ?? decor.segmentLabels) : decor.segmentLabels,
-    // `decorations.labelContent`: value (the default), percent (of the opening bar), series, category.
-    // Each keeps its own sign where the bridge opens on a loss, so they add up: -100%, a gain of 20%, a total of -80%.
-    labelFor: (isTotal, c, value, series = 0) =>
-      segmentLabel(decor.labelContent ?? ["value"], {
-        value,
-        fraction: openingValue ? value / Math.abs(openingValue) : null,
-        // A total of a stacked waterfall is no one series'.
-        series:
-          isTotal && data.series.length > 1 ? "" : data.series[series] ? printedSeriesName(data.series[series]) : "",
-        category: data.categories[c] ?? "",
-        fmt: {
-          ...fmt,
-          // Base columns (the opening column and explicit totals) get unsigned
-          // labels throughout; every other column is a delta and keeps its sign.
-          forceSign: !isTotal && c !== openingBar && (cfg.numberFormat?.forceSign ?? true),
-        },
-        percentDecimals: authoredDecimals(cfg.numberFormat),
-      }),
+    labelFor: segmentLabels(cfg, decor, bars, openingBar, fmt),
     bars,
     detailOf: detailParents(cfg),
     nodes,
@@ -599,6 +629,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
       columnTop,
       columnValue: bars.map((b) => (b.isTotal ? b.value : b.level)),
       baselineY: y0,
+      legendFoot,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },
       valueToY: H ? undefined : scale.toY,
       // Published because a `Target` row is extracted whatever the orientation and needs a map to be drawn back.

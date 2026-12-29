@@ -21,6 +21,23 @@
  */
 export const maxOf = (arr: readonly number[], seed = -Infinity): number => arr.reduce((m, v) => Math.max(m, v), seed);
 
+/**
+ * `v`, or zero where it is only what adding up numbers of the size of `scale` leaves behind: 1.1 + 2.2 - 3.3 is 4.4e-16. Taken for a
+ * number of its own, it is printed with twelve decimals and a percentage of it runs to quadrillions. Every sum that can come back to
+ * zero goes through here.
+ */
+export const settle = (v: number, scale: number): number => (Math.abs(v) <= Math.abs(scale) * 1e-14 ? 0 : v);
+
+/** The sum of `values`, zero where they cancel out (see `settle`): the size to judge it by is that of all that went in. */
+export const settledSum = (values: readonly number[]): number =>
+  settle(
+    values.reduce((a, v) => a + v, 0),
+    Math.min(
+      Number.MAX_VALUE,
+      values.reduce((a, v) => a + Math.abs(v), 0),
+    ),
+  );
+
 export const minOf = (arr: readonly number[], seed = Infinity): number => arr.reduce((m, v) => Math.min(m, v), seed);
 
 /**

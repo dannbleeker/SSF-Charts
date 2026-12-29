@@ -11,7 +11,15 @@ import {
   TextNode,
 } from "../scene";
 import { clipToWidth } from "../elements";
-import { niceTicks, axisTickLabel, segmentLabel, formatNumber, parseDateToken, resolveFormat } from "../format";
+import {
+  niceTicks,
+  axisTickLabel,
+  labelNumber,
+  segmentLabel,
+  formatNumber,
+  parseDateToken,
+  resolveFormat,
+} from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { categoryAt } from "../authored-number";
 
@@ -158,6 +166,11 @@ export function pointLabelText(
   return segmentLabel(shareOnly ? ["value"] : parts, { value: v, fraction: null, series: seriesName, category, fmt });
 }
 
+/** The number `pointLabelText` ends with, where names stand before it: see `labelNumber`. */
+export const pointLabelNumber = (decor: Decorations, v: number, fmt: Partial<NumberFormat>): string | undefined =>
+  labelNumber(decor.labelContent ?? ["value"], { value: v, fraction: null, series: "", category: "", fmt }) ||
+  undefined;
+
 /**
  * The box of a point label drawn BESIDE its point along x: to the right of it, or to the LEFT when the right has
  * not the room for the whole label. `gap` is the clearance from the point and `minW` the width the box has on
@@ -176,9 +189,9 @@ export function labelBesidePoint(
 ): { x: number; w: number; align: "left" | "right" } {
   const ink = textWidth(text, fs);
   const right = canvasW - (ptX + gap);
-  const onRight = minW ?? ink + 4;
-  if (ink <= right || ptX - gap <= right) return { x: ptX + gap, w: onRight, align: "left" };
-  const w = Math.max(onRight, ink + 4);
+  // As wide as its text, or the passes that keep numbers apart take it for shorter than it is.
+  const w = Math.max(minW ?? 0, ink + 4);
+  if (ink <= right || ptX - gap <= right) return { x: ptX + gap, w, align: "left" };
   return { x: ptX - gap - w, w, align: "right" };
 }
 
@@ -266,6 +279,9 @@ export function drawsLogAxis(cfg: ChartConfig): boolean {
   if (cfg.kind === "line" && (sparkline || ((slope || bump) && cfg.data.categories.length >= 2))) return false;
   return cfg.data.series.some((s) => s.values.some((v) => v != null && v > 0));
 }
+
+/** Has `v` a place on the value axis? A log axis has none for zero or less: a mark on its foot would read as the lowest decade. */
+export const hasPlaceOnAxis = (cfg: ChartConfig, v: number): boolean => v > 0 || !drawsLogAxis(cfg);
 
 /**
  * A point's value on a logarithmic axis: null, a gap, for zero and less. The scale puts those on the foot, which is right for a

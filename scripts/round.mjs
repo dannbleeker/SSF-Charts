@@ -4218,7 +4218,7 @@ export async function main(argv, deps = {}) {
 
   for (let n = 0; ; n++) {
     if (n) console.log(`\n  attempt ${n + 1} of ${max + 1}`);
-    // THE UNKNOWN FAILURE IS A FAILURE TOO. `attempt` is ~200 lines with one
+    // THE UNKNOWN FAILURE IS A FAILURE TOO. `attempt` is long, with one
     // try/catch in it, and everything it does not anticipate arrived here as an
     // unhandled rejection: the process died with a stack trace, `--retry`
     // covered none of it, and no receipt was written — so a night that had six

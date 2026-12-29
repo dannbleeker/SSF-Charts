@@ -245,6 +245,25 @@ function unifyMovedCrowds(labels: RingLabel[]): void {
 }
 
 /**
+ * The last name of one side of a ring and the first of the other meet at 12 and 6 o'clock, and each side is spaced without a look at
+ * the other: "Benelux 0.5%EMEA 4%" read as one. Two that touch are moved apart by a space, each its half, where the canvas has it.
+ */
+export function airAcrossMiddle(labels: { node: TextNode; rightHalf: boolean }[], width: number): void {
+  const inks = labels.flatMap(({ node, rightHalf }) => {
+    const ink = drawnInk(node, width);
+    return ink ? [{ ...ink, node, rightHalf }] : [];
+  });
+  const right = inks.filter((l) => l.rightHalf);
+  for (const a of inks.filter((l) => !l.rightHalf))
+    for (const b of right) {
+      const short = Math.min(a.node.fontSize, b.node.fontSize) * 0.6 - (b.x0 - a.x1);
+      if (short <= 0 || a.y0 >= b.y1 || b.y0 >= a.y1) continue;
+      a.node.x -= Math.max(0, Math.min(short / 2, a.x0));
+      b.node.x += Math.max(0, Math.min(short / 2, width - b.x1));
+    }
+}
+
+/**
  * Every outside label checked against its neighbours WHERE IT IS DRAWN, and the scene without the ones that had to go.
  *
  * `outsideFs` budgets each label from an anchor on the full radius round the un-moved centre, but an exploded slice
@@ -277,7 +296,9 @@ function clearDrawnRingLabels(nodes: SceneNode[], labels: RingLabel[], width: nu
       return true;
     },
   );
-  unifyMovedCrowds(labels.filter((l) => !gone.has(l)));
+  const standing = labels.filter((l) => !gone.has(l));
+  unifyMovedCrowds(standing);
+  airAcrossMiddle(standing, width);
   // A label the frame clip empties is dropped by it later, so its leader goes now.
   const emptied = labels.filter((l) => !gone.has(l) && !drawnInk(l.node, width));
   if (!gone.size && !emptied.length) return nodes;

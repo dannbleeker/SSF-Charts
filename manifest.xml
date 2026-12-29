@@ -42,7 +42,7 @@
     ("older builds get..."), which the 1.10 floor makes impossible: a build that
     cannot draw the chart cannot install the add-in.
 
-    221 characters, under Microsoft's documented 250 for Description.
+    Under Microsoft's documented 250 characters for Description.
     `docs/STORE-LISTING.md` carries the measurement and the matching listing
     copy; `test/web-density-census.test.ts` re-derives the numbers so they
     cannot go stale quietly.

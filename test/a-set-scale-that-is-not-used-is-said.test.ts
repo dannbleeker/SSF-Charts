@@ -41,6 +41,59 @@ describe("a set end of the axis that the chart does not use", () => {
     expect(buildChart(cfg).nodes).toEqual(buildChart({ ...cfg, scale: undefined }).nodes);
   });
 
+  const values = (...rows: [string, number[]][]) => ({
+    categories: ["a", "b"],
+    series: rows.map(([name, v]) => ({ name, values: v })),
+  });
+  it.each<[string, Partial<ChartConfig>]>([
+    [
+      "a line under the columns",
+      { kind: "combo", combo: { columns: "clustered" }, data: values(["x", [500, 900]], ["Line", [5, 70]]) },
+    ],
+    ["targets under the columns", { kind: "clustered", data: values(["x", [500, 900]], ["Target", [5, 7]]) }],
+    [
+      "a value line under the columns",
+      {
+        kind: "clustered",
+        data: values(["x", [500, 900]]),
+        decorations: { valueLine: { mode: "value", value: 5 } },
+      },
+    ],
+    [
+      "small multiples",
+      {
+        kind: "clustered",
+        multiples: {},
+        data: values(["Big", [5000, 9000]], ["Small", [2, 8]]),
+      } as Partial<ChartConfig>,
+    ],
+  ])("an end of zero or less is no end on a logarithmic axis: %s", (_, more) => {
+    const cfg = { width: 480, height: 300, logScale: true, ...more } as ChartConfig;
+    const drawn = (scale?: ChartConfig["scale"]) => buildChart({ ...cfg, scale }).nodes;
+    for (const min of [0, -1]) {
+      expect(drawn({ min })).toEqual(drawn());
+      expect(scaleUnused({ ...cfg, scale: { min } })).toBe(true);
+      expect(drawn({ min, max: 100000 })).toEqual(drawn({ max: 100000 }));
+      expect(scaleUnused({ ...cfg, scale: { min, max: 100000 } })).toBe(false);
+    }
+  });
+
+  it("a table of sparklines, when no row uses it", () => {
+    const cfg = {
+      kind: "line",
+      width: 480,
+      height: 300,
+      multiples: { columns: 1 },
+      decorations: { sparkline: true },
+      data: values(["A", [2, 8]], ["B", [300, 900]]),
+    } as ChartConfig;
+    expect(scaleUnused({ ...cfg, scale: { min: 1000 } })).toBe(true);
+    expect(scaleUnused({ ...cfg, scale: { min: 100 } })).toBe(false);
+    // A row still to be filled in has no say.
+    const more = { ...cfg, data: values(["A", [2, 8]], ["B", [300, 900]], ["C", [null, null]] as never) };
+    expect(scaleUnused({ ...more, scale: { min: 1000 } })).toBe(true);
+  });
+
   it("the pane says so under the preview, and stops when it is used", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

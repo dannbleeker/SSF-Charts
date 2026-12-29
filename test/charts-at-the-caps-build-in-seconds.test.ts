@@ -154,6 +154,28 @@ describe("work at the size caps is bounded", () => {
     expect(placed, "the first labels still find their places").toBeGreaterThan(1);
   }, 240000);
 
+  it("a scatter of 4,096 points on one spot, however many times it goes over its labels", () => {
+    const at = Array.from({ length: 4096 }, (_, i) => (i === 0 ? 0 : i === 1 ? 10 : 5));
+    const cfg: ChartConfig = {
+      kind: "scatter",
+      width: 7199,
+      height: 7199,
+      data: {
+        categories: at.map((_, i) => `C${i}`),
+        series: [
+          { name: "X", values: at },
+          { name: "Y", values: at },
+        ],
+      },
+      decorations: { segmentLabels: true },
+    };
+    let names = 0;
+    expect(
+      seconds(() => (names = buildChart(cfg).nodes.filter((n) => /^label-/.test(n.name ?? "")).length)),
+    ).toBeLessThan(9);
+    expect(names).toBeGreaterThan(2);
+  }, 240000);
+
   it("a spread of 8,192 points on one spot, which still moves them apart within the cap", () => {
     const items = Array.from({ length: 8192 }, () => ({ m: 100, c: 50, r: 4 }));
     let moved: number[] = [];

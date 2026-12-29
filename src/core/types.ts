@@ -640,6 +640,8 @@ export interface LayoutAnchors {
    * since `valueLines` and the difference and CAGR arrows read it on every kind with a value map.
    */
   columnHasData?: boolean[];
+  /** The foot of the series names in rows over the plot (a stacked bridge): a number moved up stays under it. */
+  legendFoot?: number;
   /** The foot of the period names where they stand OVER the plot (slope, bump): a growth arrow and its caption stay under it. */
   namesFoot?: number;
   /** The values are ranks (a bump chart's): the step between two is no percentage, and has no growth rate. */

@@ -374,12 +374,18 @@ export function niceTicks(min: number, max: number, count = 5, minStep?: number)
   return ticks;
 }
 
+type LabelPart = "value" | "percent" | "series" | "category";
+
+/** `decorations.labelContent` is a LIST, but a hand-written bare `"value"` is what was meant: a list of one. */
+const partList = (parts: LabelPart[] | LabelPart): LabelPart[] =>
+  Array.isArray(parts) ? parts : typeof parts === "string" ? [parts] : [];
+
 /**
  * Segment label text from think-cell's label-content dropdown: any ordered
  * combination of value, percent (of column), series and category names.
  */
 export function segmentLabel(
-  parts: ("value" | "percent" | "series" | "category")[],
+  parts: LabelPart[],
   ctx: {
     value: number;
     fraction: number | null;
@@ -395,10 +401,7 @@ export function segmentLabel(
     percentDecimals?: number;
   },
 ): string {
-  // `decorations.labelContent` is a LIST, but a hand-written bare `"value"` is what was meant: treat it as a list of
-  // one.
-  const list = Array.isArray(parts) ? parts : typeof parts === "string" ? [parts] : [];
-  return list
+  return partList(parts)
     .map((p) => {
       switch (p) {
         case "value":
@@ -420,6 +423,14 @@ export function segmentLabel(
       }
     })
     .reduce<string>((said, part) => (said && part ? nameBeside(said, part) : said || part || ""), "");
+}
+
+/** The numbers a label of these parts ends with, after its names: what a cut keeps (`TextNode.number`). "" where it ends with a name or is all numbers. */
+export function labelNumber(parts: LabelPart[], ctx: Parameters<typeof segmentLabel>[1]): string {
+  const list = partList(parts);
+  let from = list.length;
+  while (from > 0 && (list[from - 1] === "value" || list[from - 1] === "percent")) from--;
+  return from > 0 ? segmentLabel(list.slice(from), ctx) : "";
 }
 
 const DAY_MS = 86400000;

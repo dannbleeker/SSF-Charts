@@ -17,7 +17,7 @@ import {
   type ValueScale,
 } from "./frame";
 import { columnHasData, columnPositiveTotal, columnSignedTotal } from "./totals";
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, settledSum } from "../agg";
 
 /**
  * The value a CLUSTERED category publishes to every decoration that reads one: the extreme in the direction the column
@@ -46,7 +46,7 @@ export function grandTotalNode(
   fmt: NumberFormat,
   style: ChartStyle,
 ): SceneNode {
-  const grand = signedTotals.reduce((a, b) => a + b, 0);
+  const grand = settledSum(signedTotals);
   const gtext = formatNumber(grand, fmt);
   const gw = Math.min(frame.w, textWidth(gtext, fs, true) + 8);
   return {
@@ -203,7 +203,7 @@ export function stackTotalNodes(
       return;
     const subX = centre - colThick / 2 + sp * stackThick;
     const subTopQ = qOf(Math.max(0, ups[sp]));
-    const total = data.series.reduce((a, s) => a + ((s.stack ?? 0) === id ? (s.values[c] ?? 0) : 0), 0);
+    const total = settledSum(data.series.map((s) => ((s.stack ?? 0) === id ? (s.values[c] ?? 0) : 0)));
     // Same band as the per-category total: a sub-column reaches the top of the plot as readily.
     const subFs = aboveMarkFontSize(fs * 0.95, frame.y + frame.h - subTopQ, titleInkBottom(cfg, style), 1.53);
     // As a RATIO of the unshrunk size, so a label that needed no shrinking is byte-identical (`0.95 * 1.53` is 1.4535,

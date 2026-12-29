@@ -1,7 +1,7 @@
 import type { InsertPhase } from "../render/powerpoint";
 import { trace } from "../core/trace";
 import { errorText, isStopped, isStopRequested, resetStop } from "../render/powerpoint";
-import { focusedOrLastFocused, focusFirstUsable, focusIsLost } from "./focus";
+import { focusedOrLastFocused, giveFocusBack, focusIsLost } from "./focus";
 import { hostWorkFinished, hostWorkStarted } from "./selection-watch";
 import { errorLine, t } from "./i18n";
 import {
@@ -201,7 +201,7 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           // fell from another button since (an action waiting its turn) is that action's to give back.
           const last = focusedOrLastFocused();
           if (focusIsLost() && (lock.some((b) => b === last) || document.activeElement?.id === "status-stop"))
-            focusFirstUsable([last, focusedAtStart, insertBtn]);
+            giveFocusBack([last, focusedAtStart, insertBtn]);
           markActionOutcome();
         }
       };

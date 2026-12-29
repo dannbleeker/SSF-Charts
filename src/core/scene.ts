@@ -91,6 +91,8 @@ export interface TextNode {
    * (`tightBox`), and a rect of its own once every text stands (`drawSwatches`). Only on a left-aligned, middle-set text.
    */
   swatch?: Pick<RectNode, "fill" | "stroke" | "strokeWidth" | "pattern" | "name">;
+  /** The number a label of a name and a number ends with. Whatever cuts the text cuts the name (`cutLabel`). Gone once every text stands. */
+  number?: string;
 }
 
 export interface EllipseNode {
@@ -253,7 +255,7 @@ export function clippedText(t: TextNode, width: number): string | null {
     t.align === "right" ? t.x + t.w : t.align === "center" ? 2 * Math.min(centre, width - centre) : width - t.x;
   if (room <= 0) return "";
   // Through the shared walk (see `ellipsize`).
-  return ellipsize(t.text, t.fontSize, !!t.bold, room) || "";
+  return cutLabel(t.text, t.number, t.fontSize, !!t.bold, room) || "";
 }
 
 /**
@@ -279,11 +281,15 @@ export function clipTextToFrame<T extends SceneNode>(nodes: T[], width: number):
   return dropped.size ? nodes.filter((n) => !dropped.has(n)) : nodes;
 }
 
-/** Every swatch as a rect before its text, level with the first line: the renderers know rects. The last step, or the two could part. */
+/**
+ * Every swatch as a rect before its text, level with the first line: the renderers know rects. The last step, or the two could part.
+ * What a text said of itself for the cuts (`number`) goes here too.
+ */
 export function drawSwatches(nodes: SceneNode[]): SceneNode[] {
   return nodes.flatMap((n): SceneNode[] => {
-    if (n.kind !== "text" || !n.swatch) return [n];
-    const { swatch, ...text } = n;
+    if (n.kind !== "text" || !(n.swatch || "number" in n)) return [n];
+    const { swatch, number: _number, ...text } = n;
+    if (!swatch) return [text];
     const size = n.fontSize * 0.7;
     const first = n.y + (n.h - extraLinesHeight(lineCount(n.text), n.fontSize)) / 2;
     return [{ kind: "rect", x: n.x - n.fontSize, y: first - size / 2, w: size, h: size, ...swatch }, text];
@@ -601,6 +607,20 @@ export const cutName = (name: string, keep: number): string => `${name.slice(0, 
 
 /** The right-to-left mark an ellipsis carries after `kept` (see `RLM`), or nothing. */
 const ellipsisMark = (kept: string, rtl: boolean): string => (rtl && endsInRtl(kept) ? RLM : "");
+
+/** A label cut to `maxW`: where it ends with `number` the name before it is cut, and the number stays. */
+export function cutLabel(
+  text: string,
+  number: string | undefined,
+  fontSize: number,
+  bold: boolean,
+  maxW: number,
+): string {
+  // A label that is all number has no name to cut: a total of a stacked waterfall is no one series'.
+  if (!number || text === number || !text.endsWith(number)) return ellipsize(text, fontSize, bold, maxW);
+  const name = text.slice(0, -number.length).trimEnd();
+  return ellipsizeName(name.endsWith(LRM) ? name.slice(0, -1) : name, number, fontSize, bold, maxW, "value");
+}
 
 /**
  * "Name value" cut to `maxW` by shortening the NAME, so the value stays: the generic end-cut took the percentage off a

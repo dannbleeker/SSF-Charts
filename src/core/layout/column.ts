@@ -11,6 +11,8 @@ import {
   computeFrameHorizontal,
   logFloor,
   nameGutter,
+  bandFontSize,
+  pointLabelNumber,
   pointLabelText,
   roomForEnds,
   valueScale,
@@ -477,18 +479,21 @@ function segmentLabelNode(
   // `textWidth <= across + 2` lets its ink stand proud of the mark on each side, and in a cluster the neighbour's
   // label does the same from the other side. A label that no longer fits is dropped rather than drawn over its
   // neighbour.
+  // Sideways every row is as thin as the next, so the size follows the bar: held at `style.fontSize`, one series more
+  // took every number off the chart.
+  const size = H ? bandFontSize(fs, across, LABEL_FIT) : fs;
   const fits = H
-    ? along >= textWidth(label, fs) + 2 && across >= fs * LABEL_FIT
+    ? size > 0 && along >= textWidth(label, size) + 2
     : along >= fs * LABEL_FIT && textWidth(label, fs) <= across;
   if (!fits) return null;
   return {
     kind: "text",
     x: r.x - 4,
-    y: H ? r.y + across / 2 - fs * 0.75 : r.y + r.h / 2 - fs * 0.75,
+    y: (H ? r.y + across / 2 : r.y + r.h / 2) - size * 0.75,
     w: H ? r.w + 8 : across + 8,
-    h: fs * 1.5,
+    h: size * 1.5,
     text: label,
-    fontSize: fs,
+    fontSize: size,
     // Against the painted fill, not the original series colour: a hollow
     // PL/BU bar shows the canvas, and a PY/FC tint is far lighter than `fill`.
     color: contrastInk(paint === "none" ? style.background : paint),
@@ -551,8 +556,10 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
         label: decor.segmentLabels
           ? pointLabelText(decor, raw!, printedSeriesName(s), cfg.data.categories[c], shape.fmt)
           : null,
+        number: pointLabelNumber(decor, raw!, shape.fmt),
         fs: d.fs,
-        pitch: band.dotPitch,
+        // A range's dots share the category's own line, whatever number of series there are.
+        pitch: barStyle === "range" ? d.slotLen : band.dotPitch,
       },
       d.dots,
       style,
@@ -760,7 +767,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   };
   const drawStart = nodes.length;
   for (let c = 0; c < n; c++) drawColumn(draw, c);
-  separateDotLabels(nodes, drawStart, frame, stacked ? "bar" : decor.barStyle);
+  separateDotLabels(nodes, drawStart, frame, stacked ? "bar" : decor.barStyle, H);
 
   // Grand total (think-cell 14): one label at the top-right showing the sum of every category total. A FIXED
   // anchor in the de-collision pass, so a tall right-hand column's own (movable) total nudges around it. Vertical

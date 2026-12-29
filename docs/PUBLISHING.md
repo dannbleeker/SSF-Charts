@@ -94,7 +94,8 @@ domain serves the project site from its **root**, the bundle base is `/`
 ## Phase 2 — Sideload in PowerPoint ([owner], agent assists)
 
 Pick the platform(s); the manifest file is `manifest-prod.xml` from Phase 1
-(attached to the latest release, or in the repo).
+(attached to the latest release, or in the repo). For the standing test run take
+`manifest-harness.xml` instead: the Testing section is hidden in the other one.
 
 - **PowerPoint on the web** (fastest validation): open a deck on
   office.com → Home ▸ Add-ins → **More add-ins** → **My Add-ins → Upload My

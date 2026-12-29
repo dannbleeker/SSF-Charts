@@ -1,9 +1,10 @@
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
-import { contrastInk, textWidth, type SceneNode } from "../scene";
+import { contrastInk, cutLabel, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import {
   authoredDecimals,
   formatNumber,
+  labelNumber,
   niceTicks,
   resolveAxisFormat,
   resolveFormat,
@@ -26,7 +27,7 @@ import {
   titleNode,
   valueAxisTicks,
 } from "./frame";
-import { maxOf, pushAll } from "../agg";
+import { maxOf, pushAll, settle, settledSum } from "../agg";
 
 /**
  * One size for the whole strip, fitted to the distance between its ticks. This kind skips the decoration stage, so
@@ -76,7 +77,7 @@ function flanksOf(cfg: ChartConfig): { left: FlankSeries[]; right: FlankSeries[]
 }
 
 const stackSum = (series: FlankSeries[], c: number) => series.reduce((a, { s }) => a + Math.abs(s.values[c] ?? 0), 0);
-const signedSum = (series: FlankSeries[], c: number) => series.reduce((a, { s }) => a + (s.values[c] ?? 0), 0);
+const signedSum = (series: FlankSeries[], c: number) => settledSum(series.map(({ s }) => s.values[c] ?? 0));
 
 /** The reserved strips of a butterfly, and the plot they leave. */
 interface ButterflyFrame {
@@ -110,12 +111,14 @@ function butterflyFrame(
   left: FlankSeries[],
   right: FlankSeries[],
   stacked: boolean,
+  /** What the numbers past the bars' ends need, where the rows are too thin to hold them inside (`outsideRoom`). */
+  outsideW: number,
 ): ButterflyFrame {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   // Room for outside value labels on each flank. Scaled down below, with the
   // category gutter, when the two together would leave the BARS nothing.
-  const valueW0 = fs * 3.4;
+  const valueW0 = Math.max(fs * 3.4, outsideW);
   const gutterW0 = Math.min(cfg.width * 0.3, Math.max(0, maxOf(cfg.data.categories.map((c) => textWidth(c, fs)))) + 12);
   // The chrome (a value strip on each flank and the category gutter) is priced in font sizes and label widths, so on a
   // small frame it takes the chart. The bars are what a butterfly is read by, so the chrome is scaled to fit inside
@@ -273,26 +276,46 @@ interface RowGeometry {
   cy: number;
   barH: number;
   rowFs: number;
-  /** The category name, and the sum of the row's bars over both flanks (what `percent` is a share of). */
-  category: string;
-  rowTotal: number;
-  percentDecimals: number | undefined;
+}
+
+/** The label of a series' bar at category `c`, and the number it ends with after a name (`TextNode.number`). */
+type BarLabel = (s: Series, c: number, v: number) => { text: string; number?: string };
+
+/** The height of a row's bar, as a share of the row's own. */
+const BAR_SHARE = 2 / 3;
+
+/**
+ * The room past the longest bar for the number of a row too thin to hold it inside: the widest number, at the size the row prints it.
+ * 0 where the rows hold their numbers. A name before the number may be cut, so it is not counted.
+ */
+function outsideRoom(rowH: number, fs: number, decor: Decorations, flanks: FlankSeries[], labelOf: BarLabel): number {
+  const rowFs = bandFontSize(fs, rowH, 1.5);
+  if (!decor.segmentLabels || !rowFs || rowH * BAR_SHARE >= fs * 1.25) return 0;
+  const inks = flanks.flatMap(({ s }) =>
+    s.values.map((v, c) => {
+      if (v == null) return 0;
+      const { text, number = text } = labelOf(s, c, v);
+      return textWidth(number, rowFs);
+    }),
+  );
+  return Math.max(0, maxOf(inks)) + 3;
 }
 
 /** One flank's bars for one row, stacked outward from `edge`, with their value labels. */
 function flankBars(
   style: ChartStyle,
   decor: Decorations,
-  fmt: ReturnType<typeof resolveFormat>,
+  labelOf: BarLabel,
   qOf: (v: number) => number,
   row: RowGeometry,
   series: FlankSeries[],
   dir: -1 | 1,
   edge: number,
+  /** The edge of the canvas on this side, which a label past its bar may reach. */
+  end: number,
 ): SceneNode[] {
   const fs = style.fontSize;
   const { c, cy, barH, rowFs } = row;
-  const authoredContent = decor.labelContent !== undefined;
   const nodes: SceneNode[] = [];
   let offset = 0;
   for (const { s, si } of series) {
@@ -303,27 +326,27 @@ function flankBars(
     const fill = seriesColor(style, si, s.colors?.[c] ?? s.color);
     nodes.push({ kind: "rect", x, y: cy - barH / 2, w: len, h: barH, fill, name: `seg-${si}-${c}` });
     if (decor.segmentLabels) {
-      const label = segmentLabel(decor.labelContent ?? ["value"], {
-        value: v,
-        fraction: row.rowTotal > 0 ? Math.abs(v) / row.rowTotal : null,
-        series: s.name,
-        category: row.category,
-        fmt,
-        percentDecimals: row.percentDecimals,
-      });
+      const { text: label, number } = labelOf(s, c, v);
       const single = series.length === 1;
       const inside = len >= textWidth(label, fs) + 4 && barH >= fs * 1.25;
       // Stacked segments only label when the value fits inside; single
       // flanks fall back to an outside label (classic behaviour).
+      const tip = dir < 0 ? x - 2 : x + len + 2;
+      const room = Math.max(1, Math.abs(end - tip));
+      // Where the frame could not pay for the whole number it is printed smaller, not cut.
+      let size = rowFs;
+      while (!inside && size > MIN_LABEL_FS && textWidth(number ?? label, size) > room)
+        size = Math.max(MIN_LABEL_FS, size - 0.5);
       if (label && (inside || single) && rowFs > 0) {
         nodes.push({
           kind: "text",
-          x: inside ? x : dir < 0 ? x - fs * 3.4 - 2 : x + len + 2,
-          y: cy - rowFs * 0.75,
-          w: inside ? len : fs * 3.4,
-          h: rowFs * 1.5,
-          text: authoredContent && !inside ? clipToWidth(label, rowFs, fs * 3.4) : label,
-          fontSize: rowFs,
+          x: inside ? x : dir < 0 ? tip - room : tip,
+          y: cy - size * 0.75,
+          w: inside ? len : room,
+          h: size * 1.5,
+          text: inside ? label : cutLabel(label, number, size, false, room),
+          number,
+          fontSize: size,
           color: inside ? contrastInk(fill) : style.text,
           align: inside ? "center" : dir < 0 ? "right" : "left",
           valign: "middle",
@@ -396,9 +419,6 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
   const n = data.categories.length;
   const fs = style.fontSize;
   const { left, right, stacked } = flanksOf(cfg);
-  const frame = butterflyFrame(cfg, style, decor, left, right, stacked);
-  const { titleH, gutterW, axisH, legendFits, legendEntries, plot, halfW, leftEdge, rightEdge } = frame;
-
   // Of the rows it draws: a third one (Men, Women, Total) prints nothing here, and its size is not to round the labels of the others.
   const all = [...left, ...right].flatMap(({ s }) => s.values.filter((v): v is number => v != null)).map(Math.abs);
   const sums = data.categories.flatMap((_, c) => [stackSum(left, c), stackSum(right, c)]);
@@ -407,13 +427,34 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
   const ticks = niceTicks(0, Math.max(0, maxOf(sums)), 4, tickStepFloor(cfg.numberFormat));
   const max = ticks[ticks.length - 1];
   const fmt = resolveFormat(all, cfg.numberFormat);
+  const parts = decor.labelContent ?? ["value"];
+  const rowTotals = data.categories.map((_, c) => stackSum(left, c) + stackSum(right, c));
+  const labelOf: BarLabel = (s, c, value) => {
+    const rowTotal = rowTotals[c];
+    const cell = {
+      value,
+      fraction: rowTotal > 0 ? Math.abs(value) / rowTotal : null,
+      series: s.name,
+      category: data.categories[c],
+      fmt,
+      percentDecimals: authoredDecimals(cfg.numberFormat),
+    };
+    return { text: segmentLabel(parts, cell), number: labelNumber(parts, cell) || undefined };
+  };
+  const frameFor = (outsideW: number) => butterflyFrame(cfg, style, decor, left, right, stacked, outsideW);
+  // The rows are as tall whatever stands beside them, so the first frame tells what the second has to keep free. A stack's numbers
+  // are inside it or nowhere.
+  const first = frameFor(0);
+  const outsideW = stacked ? 0 : outsideRoom(first.plot.h / Math.max(1, n), fs, decor, [...left, ...right], labelOf);
+  const frame = outsideW > fs * 3.4 ? frameFor(outsideW) : first;
+  const { titleH, gutterW, axisH, legendFits, legendEntries, plot, halfW, leftEdge, rightEdge } = frame;
   const qOf = (v: number) => (Math.abs(v) / max) * halfW;
 
   const slotH = plot.h / Math.max(1, n);
   // A value label is centred on its row in a box `fs * 1.5` tall, so the font is bound by the row it labels, or the
   // labels overlap each other and the last leaves the plot. Where the font fits its row this is `fs`.
   const rowFs = bandFontSize(fs, slotH, 1.5);
-  const barH = slotH * (2 / 3);
+  const barH = slotH * BAR_SHARE;
 
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
@@ -453,12 +494,9 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
       cy,
       barH,
       rowFs,
-      category: data.categories[c],
-      rowTotal: stackSum(left, c) + stackSum(right, c),
-      percentDecimals: authoredDecimals(cfg.numberFormat),
     };
-    pushAll(nodes, flankBars(style, decor, fmt, qOf, row, left, -1, leftEdge));
-    pushAll(nodes, flankBars(style, decor, fmt, qOf, row, right, 1, rightEdge));
+    pushAll(nodes, flankBars(style, decor, labelOf, qOf, row, left, -1, leftEdge, 0));
+    pushAll(nodes, flankBars(style, decor, labelOf, qOf, row, right, 1, rightEdge, cfg.width));
   }
 
   // Center axis lines flanking the gutter.
@@ -486,7 +524,7 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
       categoryX: data.categories.map((_, c) => plot.y + slotH * (c + 0.5)),
       categoryWidth: data.categories.map(() => barH),
       columnTop,
-      columnValue: data.categories.map((_, c) => signedSum(right, c) - signedSum(left, c)),
+      columnValue: data.categories.map((_, c) => settle(signedSum(right, c) - signedSum(left, c), signedSum(left, c))),
       baselineY: leftEdge,
       plot,
     },
