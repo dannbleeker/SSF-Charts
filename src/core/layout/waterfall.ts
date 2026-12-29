@@ -3,7 +3,7 @@ import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { tightBox } from "../collide";
 import { clipToWidth } from "../elements";
 import { authoredDecimals, resolveFormat, segmentLabel, tickStepFloor } from "../format";
-import { maxOf, minOf, pushAll } from "../agg";
+import { maxOf, minOf, pushAll, settle } from "../agg";
 import { besideBar } from "../beside-bar";
 import { seriesColor } from "../style";
 import {
@@ -68,22 +68,30 @@ export function detailParents(cfg: ChartConfig): Map<number, number> {
  * One column's parts, from the level the column starts at, stacked as a stacked column stacks them: the positive
  * parts up from `start`, the negative parts down from it. The level the column leaves is the same either way.
  */
-function stackColumn(cfg: ChartConfig, c: number, nSeries: number, start: number): { segs: Seg[]; end: number } {
+/** `peak`: the highest the bridge has been, which is the size of what its level is a sum of. */
+function stackColumn(
+  cfg: ChartConfig,
+  c: number,
+  nSeries: number,
+  start: number,
+  peak: number,
+): { segs: Seg[]; end: number } {
   const segs: Seg[] = [];
   let up = start;
   let down = start;
+  const add = (level: number, v: number) => settle(level + v, Math.max(peak, Math.abs(level), Math.abs(v)));
   for (let si = 0; si < nSeries; si++) {
     const v = cfg.data.series[si]?.values[c];
     if (v == null || v === 0) continue;
     if (v > 0) {
-      segs.push({ series: si, from: up, to: up + v, value: v });
-      up += v;
+      segs.push({ series: si, from: up, to: add(up, v), value: v });
+      up = add(up, v);
     } else {
-      segs.push({ series: si, from: down, to: down + v, value: v });
-      down += v;
+      segs.push({ series: si, from: down, to: add(down, v), value: v });
+      down = add(down, v);
     }
   }
-  return { segs, end: up + down - start };
+  return { segs, end: add(up + down, -start) };
 }
 
 /**
@@ -117,6 +125,7 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
   const opens = openingTotal(cfg);
   const bars: Bar[] = [];
   let running = 0;
+  let peak = 0;
   for (let c = 0; c < n; c++) {
     if (spacerSet.has(c)) {
       // Blank grouping gap: no bar, running total carries across unchanged.
@@ -132,13 +141,14 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
       // Chain within the group: pick up where the previous detail left off.
       const prev = detailOf.get(c - 1) === parent ? bars[c - 1] : null;
       const from = prev ? prev.level : base;
-      const { segs, end } = stackColumn(cfg, c, nSeries, from);
+      const { segs, end } = stackColumn(cfg, c, nSeries, from, peak);
       bars.push({ segs, isTotal: false, value: end - from, level: end });
       continue;
     }
     if (totalSet.has(c)) {
-      const opening = c === opens ? stackColumn(cfg, c, nSeries, 0).end : 0;
+      const opening = c === opens ? stackColumn(cfg, c, nSeries, 0, 0).end : 0;
       if (opening !== 0) running = opening;
+      peak = Math.max(peak, Math.abs(running));
       bars.push({
         segs: [{ series: 0, from: 0, to: running, value: running }],
         isTotal: true,
@@ -147,9 +157,10 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
       });
       continue;
     }
-    const { segs, end } = stackColumn(cfg, c, nSeries, running);
+    const { segs, end } = stackColumn(cfg, c, nSeries, running, peak);
     bars.push({ segs, isTotal: false, value: end - running, level: end });
     running = end;
+    peak = Math.max(peak, Math.abs(end));
   }
   return bars;
 }

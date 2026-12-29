@@ -38,7 +38,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // flat treemap/sunburst; radar only as `radar.bars` with ONE series; NOT area/radar polygon/waterfall/scatter/bubble/
                                       // gantt/heatmap/candlestick)
       pattern?: "diagonal"|"crosshatch"|"dots"|"horizontal",
-                                      // hatch over the fill (SVG/preview; solid in PPT output)
+                                      // only stacked, clustered, stacked100, combo: hatch over the fill (SVG/preview; solid in PPT output)
       type?: "column" | "line" | "marker",  // combo: "column" (default) stays a column (with no "line" or "marker" series, the last one is the line); "line" draws it over the columns as a line, "marker" as
                                       // bare unconnected points ("marker") — a per-category
                                       // benchmark/target/consensus, where a line would imply the
@@ -57,12 +57,12 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     dates?: true                      // set when values are days-since-epoch (Gantt)
   },
   decorations?: {
-    segmentLabels?: boolean,          // default true; a column segment too small for its label hides it, a line's point labels do not (they step aside)
+    segmentLabels?: boolean,          // default true; not on area, radar, waffle, violin, candlestick; a column segment too small for its label hides it, a line's point labels do not (they step aside)
     seriesLabels?: boolean,           // default true (right of last column / legend)
-    totals?: boolean,                 // column totals (one per stack on a clustered-stacked chart, sideways too)
-    grandTotal?: boolean,             // sum of all category totals, top-right (stacked/clustered columns)
+    totals?: boolean,                 // only stacked, clustered, waterfall, combo: column totals (one per stack on a clustered-stacked chart, sideways too)
+    grandTotal?: boolean,             // sum of all category totals, top-right (only stacked, clustered, combo)
     variance?: { actual: number, reference: number, mode?: "absolute"|"percent", goodIsUp?: boolean },
-                                      // IBCS variance tier below the columns: signed Δ (or Δ%) of the
+                                      // only stacked, clustered, stacked100, combo: IBCS variance tier below the columns: signed Δ (or Δ%) of the
                                       // actual series vs a reference (plan/PY), green favourable / red not
     categoryAxis?: boolean,           // default true
     valueAxis?: boolean | "datamarks", gridlines?: boolean,  // default false;
@@ -79,13 +79,13 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     fillOpacity?: number,             // radar series fill (default 0.25 for a single series, 0.18 for several;
                                       // a stacked radar defaults to 0.55)
     labelContent?: ("value"|"percent"|"series"|"category")[],  // read by columns, line, combo, mekko, pie, doughnut, scatter, bubble, waterfall, butterfly, funnel; ignored by area, gantt, boxplot, radar, heatmap, tilemap, cascade, waffle, treemap, sunburst, violin, candlestick. A combo's line points read it too ("percent" alone: they keep their value). A scatter/bubble "value" is `(x, y)`, joined by `; ` instead of `, ` when the locale's decimal mark is a comma
-    cagr?: { from: number, to: number, series?: number },        // category indices
-    difference?: { from, to, percent?, series?, fromValueLine? },  // the change in percent; percent: false prints it as a number
+    cagr?: { from: number, to: number, series?: number },        // category indices; only stacked, clustered, stacked100, waterfall, mekko, line, area, combo, boxplot, violin, candlestick
+    difference?: { from, to, percent?, series?, fromValueLine? },  // kinds as `cagr`; the change in percent; percent: false prints it as a number
     valueLines?: ({mode:"mean"} | {mode:"value", value:number})[],  // the mean of one number per category (a combo's: of its columns)
                                       // drawn by stacked, clustered, waterfall, line, area, combo, boxplot,
                                       // violin, candlestick; the other kinds (100% stacked, Marimekko,
                                       // scatter, pie ...) draw none, and say nothing
-    connectors?: boolean,             // lines joining stacked-segment boundaries between columns
+    connectors?: boolean,             // only stacked, stacked100, combo: lines joining stacked-segment boundaries between columns
     callouts?: [{ text, category, series?, dx?, dy? }],  // speech-bubble comments on a value
                                       // butterfly, scatter, bubble, gantt, pie, doughnut, radar, heatmap,
                                       // tilemap, cascade, funnel and waffle draw none, and say nothing
@@ -114,7 +114,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     summaryBars?: boolean,            // gantt: summary bar on section rows (spans children min→max)
     criticalPath?: boolean,           // gantt: red-outline the "After"-dependency chain that ends last + its arrows
     radarBand?: boolean,              // radar: shade the peer min–max envelope, draw last series on top
-    quadrants?: { x, y, labels? }     // scatter: 4 tinted zones + corner labels at one crossing
+    quadrants?: { x, y, labels? }     // scatter, bubble: 4 tinted zones + corner labels at one crossing
     marginals?: "x"|"y"|"both",       // scatter/bubble: distribution histograms in a top/right gutter
                                       // (bins subdivide the axis ticks, so every tick is a bin edge;
                                       //  the plot shrinks; dropped if that would leave too little)
@@ -187,12 +187,12 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
             lineAxes?: "shared"|"independent" },  // "independent": each line its own scale + labels
   // (waterfall? is documented once above, with detailGroups)
   scale?: { min?: number, max?: number },   // stacked, clustered, waterfall, line, area, combo, boxplot, radar, violin and candlestick: pin the value axis; not used where the data cannot be drawn on it, which the scripts note
-  axisBreak?: { from: number, to: number }, // compress an out-of-scale range; ignored when horizontal is true
+  axisBreak?: { from: number, to: number }, // only stacked, clustered, waterfall, combo: compress an out-of-scale range; ignored when horizontal is true
   logScale?: boolean,                       // clustered, line, and combo with columns "clustered"; positive data; ignored when horizontal is true
   gapWidth?: number,                        // stacked, clustered, 100% and combo: Excel gap width 0–500 (% of column width; default 50)
   overlap?: number,                         // clustered: Excel bar overlap −100…100 (default 0 = edge to edge)
-  valueAxisTitle?: string,                  // units label, e.g. "€m"
-  segmentOrder?: "sheet"|"reverse"|"ascending"|"descending",
+  valueAxisTitle?: string,                  // kinds as `cagr`: units label, e.g. "€m"
+  segmentOrder?: "sheet"|"reverse"|"ascending"|"descending", // only stacked, clustered, stacked100, combo, mekko, area
   categorySort?: "ascending"|"descending",  // by column total; a pie/doughnut by its slices, the first series; a mekko by its widths, the positive cells (stacked, clustered, 100%, mekko, pie, doughnut and butterfly only)
   secondaryAxis?: boolean,                  // combo: right-hand axis for line series
   labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges, plate, leader and legend colour follow; the category in a name is its place as drawn, after any sort

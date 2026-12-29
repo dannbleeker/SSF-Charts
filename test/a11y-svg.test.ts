@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildChart, describeChart } from "../src/core/chart";
 import { buildCheckbox, buildHarveyBall, buildKpiTile, buildProcessFlow, buildTableScene } from "../src/core/elements";
+import { buildAgendaScene } from "../src/core/agenda";
 import type { TextNode } from "../src/core/scene";
 import { sceneToSvg } from "../src/render/svg";
 import type { ChartConfig } from "../src/core/types";
@@ -145,6 +146,7 @@ describe("every element scene carries a text alternative", () => {
       ]),
     ],
     ["empty table", buildTableScene([])],
+    ["agenda", buildAgendaScene(["Findings", "Next"], { highlight: 0 })],
   ];
 
   it.each(scenes)("%s is named, so its role=img is not anonymous", (_name, scene) => {

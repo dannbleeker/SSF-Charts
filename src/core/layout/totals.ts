@@ -1,4 +1,4 @@
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, settle } from "../agg";
 import type { ChartKind, Series } from "../types";
 
 /**
@@ -31,8 +31,13 @@ export function stackExtent(series: Series[], nCats: number): { min: number; max
 }
 
 /** Signed sum of category column `c` — positives and negatives net out. */
-export const columnSignedTotal = (series: Series[], c: number): number =>
-  series.reduce((a, s) => a + (s.values[c] ?? 0), 0);
+export const columnSignedTotal = (series: Series[], c: number): number => {
+  const cells = series.map((s) => s.values[c] ?? 0);
+  return settle(
+    cells.reduce((a, v) => a + v, 0),
+    cells.reduce((a, v) => a + Math.abs(v), 0),
+  );
+};
 
 /**
  * Whether category `c` has ANY measured cell — the question the sums above

@@ -1,10 +1,7 @@
 import { maxOf, minOf } from "./agg";
-import { isLevelLine, overlaps, tightBox, type Box } from "./collide";
+import { isLevelLine, overlaps, tightBox, VALUE_NUMBER, type Box } from "./collide";
 import { BREAK_SKEW } from "./layout/frame";
 import type { LineNode, RectNode, SceneNode, TextNode } from "./scene";
-
-/** The numbers that stand at a height of their own, and so can come to stand on the lines of a cut. */
-const NUMBERS = /^(?:total|label|target-gap-label|combo-label)-\d/;
 
 /** The digits of a text, without the air of its line. */
 const inkOf = (t: TextNode): Box => {
@@ -99,7 +96,7 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
   // Nor may one move onto the zero line. One inside a bar that crosses it stands there by the layout's own choice.
   const zero = nodes.find((n): n is LineNode => n.kind === "line" && n.name === "baseline")?.y1 ?? NaN;
   const onZero = (b: Box) => b.y < zero && b.y + b.h > zero;
-  const numbers = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && NUMBERS.test(n.name ?? ""));
+  const numbers = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && VALUE_NUMBER.test(n.name ?? ""));
   const atCut = (b: Box) => b.y < lines[1] + 2 * b.h && b.y + b.h > lines[0] - 2 * b.h;
   const struck = numbers.filter((t) => {
     const ink = inkOf(t);

@@ -26,7 +26,7 @@ import {
   titleNode,
   valueAxisTicks,
 } from "./frame";
-import { maxOf, pushAll } from "../agg";
+import { maxOf, pushAll, settle } from "../agg";
 
 /**
  * One size for the whole strip, fitted to the distance between its ticks. This kind skips the decoration stage, so
@@ -486,7 +486,7 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
       categoryX: data.categories.map((_, c) => plot.y + slotH * (c + 0.5)),
       categoryWidth: data.categories.map(() => barH),
       columnTop,
-      columnValue: data.categories.map((_, c) => signedSum(right, c) - signedSum(left, c)),
+      columnValue: data.categories.map((_, c) => settle(signedSum(right, c) - signedSum(left, c), signedSum(left, c))),
       baselineY: leftEdge,
       plot,
     },

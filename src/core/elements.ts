@@ -49,17 +49,21 @@ function arrowheadTip(cx: number, cy: number, angle: number, size: number): { x:
   return { x: cx + Math.cos(rad) * size * 0.9, y: cy + Math.sin(rad) * size * 0.9 };
 }
 
-/** Harvey ball: fraction filled clockwise from 12 o'clock (0..1). */
-export function buildHarveyBall(fraction: number, size = 24): Scene {
+/** The two colours of a Harvey ball: its full part and ring in the ink of the text beside it, on a disc that ink reads on. */
+const ballInk = (text: string) => ({ full: text, disc: contrastInk(text) });
+
+/** Harvey ball: fraction filled clockwise from 12 o'clock (0..1), in the text colour of the charts beside it (`chartStyle`). */
+export function buildHarveyBall(fraction: number, size = 24, chartStyle?: Partial<ChartStyle>): Scene {
+  const { full, disc } = ballInk(resolveStyle(authoredStyle(chartStyle)).text);
   const f = Math.max(0, Math.min(1, fraction || 0));
   const r = size / 2 - 1.5;
   const cx = size / 2;
   const cy = size / 2;
   const nodes: SceneNode[] = [
-    { kind: "ellipse", cx, cy, rx: r, ry: r, fill: "#ffffff", stroke: S.text, strokeWidth: 1.25, name: "harvey-ring" },
+    { kind: "ellipse", cx, cy, rx: r, ry: r, fill: disc, stroke: full, strokeWidth: 1.25, name: "harvey-ring" },
   ];
   if (f >= 1) {
-    nodes.push({ kind: "ellipse", cx, cy, rx: r - 1.5, ry: r - 1.5, fill: S.text, name: "harvey-fill" });
+    nodes.push({ kind: "ellipse", cx, cy, rx: r - 1.5, ry: r - 1.5, fill: full, name: "harvey-fill" });
   } else if (f > 0) {
     nodes.push({
       kind: "wedge",
@@ -69,7 +73,7 @@ export function buildHarveyBall(fraction: number, size = 24): Scene {
       innerR: 0,
       startAngle: 0,
       endAngle: f * 360,
-      fill: S.text,
+      fill: full,
       name: "harvey-fill",
     });
   }
@@ -445,19 +449,20 @@ function cellEffectNodes(
   let gx = x;
   if (cell.harvey != null) {
     const r = fs * 0.5;
+    const { full, disc } = ballInk(ink.text);
     nodes.push({
       kind: "ellipse",
       cx: gx + r,
       cy,
       rx: r,
       ry: r,
-      fill: "#ffffff",
-      stroke: S.text,
+      fill: disc,
+      stroke: full,
       strokeWidth: 1,
       name: `cell-hb-ring-${ri}-${c}`,
     });
     if (cell.harvey >= 1)
-      nodes.push({ kind: "ellipse", cx: gx + r, cy, rx: r - 1, ry: r - 1, fill: S.text, name: `cell-hb-${ri}-${c}` });
+      nodes.push({ kind: "ellipse", cx: gx + r, cy, rx: r - 1, ry: r - 1, fill: full, name: `cell-hb-${ri}-${c}` });
     else if (cell.harvey > 0)
       nodes.push({
         kind: "wedge",
@@ -467,7 +472,7 @@ function cellEffectNodes(
         innerR: 0,
         startAngle: 0,
         endAngle: cell.harvey * 360,
-        fill: S.text,
+        fill: full,
         name: `cell-hb-${ri}-${c}`,
       });
     gx += r * 2 + 3;

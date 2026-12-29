@@ -9,7 +9,7 @@ import type {
   Series,
 } from "./types";
 import type { Scene } from "./scene";
-import { maxOf, minOf, pushAll } from "./agg";
+import { maxOf, minOf, pushAll, settle } from "./agg";
 import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimate";
 import { DEFAULT_DECOR, resolveStyle, seriesColor } from "./style";
 import { isReadableColor, plateFill } from "./color";
@@ -252,7 +252,10 @@ function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartD
     // A null entry has no name and would die in every `s.name.trim()`; a series that is not an object is not a series.
     .filter((s) => isRecord(s))
     .map((s) => {
-      const { values, dated } = seriesCells(s, n, kind, locale);
+      const { values: cells, dated } = seriesCells(s, n, kind, locale);
+      // A cell may hold a sum of the sheet's own (=A1+A2-A3).
+      const largest = cells.reduce((m: number, v) => Math.max(m, Math.abs(v ?? 0)), 0);
+      const values = cells.map((v) => (v === null ? v : settle(v, largest)));
       if (dated) sawDate = true;
       // Always a string, even with no name at all: `Series.name` is a string and callers act on it unguarded
       // (`s.name.trim()`). An empty name is dropped by the one consumer that lists names, as an absent one is.
@@ -1785,7 +1788,7 @@ function drawBody(
       nodes,
       cfg.kind === "line" ? "first" : cfg.kind === "area" ? "last" : null,
       !!cfg.horizontal,
-      cfg.width,
+      cfg,
       top,
     );
   if (tidy && targets && (cfg.kind === "stacked" || cfg.kind === "clustered"))
@@ -1914,6 +1917,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     const arrow = cagrArrowNodes(cfg, style, decor, drawn.result.anchors, drawn.nodes);
     arrow.forEach((n, i) => drawn.nodes.splice(drawn.arrowAt + i, 0, n));
     removeNodes(drawn.nodes, settleGrowthCaption(drawn.nodes, cfg.width, cfg.height));
+    if (arrow.length && drawn.tidy && clearGrandTotal(drawn.nodes))
+      removeNodes(drawn.nodes, new Set(drawn.nodes.filter((n) => n.name === "grand-total")));
     // The bubbles once more, off the arrow and its caption.
     if (arrow.length && drawn.tidy) clearCallouts(drawn.nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
   }
@@ -2017,7 +2022,11 @@ export function scaleUnused(cfg: ChartConfig): boolean {
   if (scale?.min == null && scale?.max == null) return false;
   // The rows of a table of sparklines each judge the scale for themselves.
   const grid = panelGrid(normalizeConfig(cfg));
-  if (grid?.cfg.decorations?.sparkline) return panelConfigs(grid).every((p) => scaleUnused({ ...p, scale }));
+  if (grid?.cfg.decorations?.sparkline) {
+    // A row without a number draws nothing, and has no say.
+    const drawn = panelConfigs(grid).filter((p) => pinExtent(p));
+    return drawn.length > 0 && drawn.every((p) => scaleUnused({ ...p, scale }));
+  }
   const ext = pinExtent(cfg);
   if (!ext) return false;
   const used = usablePin(scale, ext);

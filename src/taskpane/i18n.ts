@@ -717,8 +717,8 @@ export const EN = {
   "Could not read this deck's style — leaving yours in place. Try again.":
     "Could not read this deck's style — leaving yours in place. Try again.",
   "Could not render: {error}": "Could not render: {error}",
-  "The axis scale you set is not used: this chart's values cannot be drawn on it.":
-    "The axis scale you set is not used: this chart's values cannot be drawn on it.",
+  "The axis scale you set is not used: this chart cannot be drawn on it.":
+    "The axis scale you set is not used: this chart cannot be drawn on it.",
   "Listed more than once: {which}. The last value of each is drawn.":
     "Listed more than once: {which}. The last value of each is drawn.",
   "1 category matches no tile of the map and is not drawn: {which}.":

@@ -24,8 +24,6 @@
  *  - two (waterfall): a second series makes the bridge stacked, which is when it has a legend (series labels).
  *  - tilemap-glyph: two series drawn as a bar glyph in each tile: its series legend.
  *  - sunburst-flat: category names without "|": a single ring, which prints values.
- *  - radar-free: the rich radar without its sample's pinned 0-5 scale (the thousands
- *    separator prints on the axis ticks, which a pinned scale makes small whole numbers).
  *  - combo-clustered: a combo whose columns are clustered (only a clustered base takes a log scale).
  */
 import { describe, expect, it } from "vitest";
@@ -100,7 +98,6 @@ function variantsOf(kind: string): [string, Cfg][] {
     f.data.categories = f.data.categories.map((c: string, i: number) => `${c.split("|").pop()!.trim()} ${i}`);
     out.push(["sunburst-flat", rich(f)]);
   }
-  if (kind === "radar") out.push(["radar-free", rich({ ...base, scale: undefined })]);
   if (kind === "combo")
     out.push(["combo-clustered", rich({ ...base, combo: { ...base.combo, columns: "clustered" } })]);
   return out;

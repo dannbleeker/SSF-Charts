@@ -3166,6 +3166,24 @@ describe("demo-insert one-shot deck insert", () => {
     expect(host.deletedSlides, "deleted a slide that was in the deck before the round").not.toContain("s1");
   });
 
+  it("stops cleaning up at a Stop, and keeps the rest for the next press", async () => {
+    host.deckSlideIds = ["s1"];
+    const dl = captureDownloads();
+    $("demo-round").click();
+    await settle();
+    const added = (await dl.lastJson()).deck.newSlides as string[];
+    dl.restore();
+    $("demo-tidy").click();
+    host.stopRequested = true;
+    await settle();
+    expect(host.deletedSlides.length).toBeLessThan(added.length);
+    expect($("host-note").textContent).toMatch(/Press again for the other \d+\./);
+    host.stopRequested = false;
+    $("demo-tidy").click();
+    await settle();
+    expect(host.deletedSlides).toEqual(added);
+  });
+
   it("does not clean up a slide a co-author added while the round ran", async () => {
     // The id diff between the round's two listings also holds a slide someone else added meanwhile. Only slides that
     // carry the round's slot tag are the round's to delete.

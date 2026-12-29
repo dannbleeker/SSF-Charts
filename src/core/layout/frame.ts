@@ -176,9 +176,9 @@ export function labelBesidePoint(
 ): { x: number; w: number; align: "left" | "right" } {
   const ink = textWidth(text, fs);
   const right = canvasW - (ptX + gap);
-  const onRight = minW ?? ink + 4;
-  if (ink <= right || ptX - gap <= right) return { x: ptX + gap, w: onRight, align: "left" };
-  const w = Math.max(onRight, ink + 4);
+  // As wide as its text, or the passes that keep numbers apart take it for shorter than it is.
+  const w = Math.max(minW ?? 0, ink + 4);
+  if (ink <= right || ptX - gap <= right) return { x: ptX + gap, w, align: "left" };
   return { x: ptX - gap - w, w, align: "right" };
 }
 

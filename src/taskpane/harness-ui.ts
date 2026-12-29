@@ -2039,7 +2039,14 @@ export function wireHarness(paneGuard: Guard): void {
       const ids = tidyable;
       note(`Removing the ${ids.length} slide(s) the last round added…`, "busy");
       let gone = 0;
-      for (const id of ids) if (await deleteSlideById(id)) gone++;
+      let tried = 0;
+      for (; tried < ids.length && !isStopRequested(); tried++) if (await deleteSlideById(ids[tried])) gone++;
+      if (tried < ids.length) {
+        // The slides not asked about yet stay on the list, for the next press.
+        tidyable = ids.slice(tried);
+        note(`Removed ${gone} of ${ids.length}. Press again for the other ${ids.length - tried}.`, "err");
+        return;
+      }
       // Emptied whatever happened: a second press would re-ask about slides
       // the host has already refused once, and the honest state after a
       // partial sweep is "there is no longer a list I trust".

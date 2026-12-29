@@ -1,4 +1,4 @@
-import { pushAll } from "./agg";
+import { maxOf, pushAll, settle } from "./agg";
 import { categoryAt } from "./authored-number";
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { BOLD_INK, contrastInk, textWidth, type SceneNode } from "./scene";
@@ -21,7 +21,8 @@ import { drawsLogAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBott
 function meanOfMeasured(a: LayoutAnchors): number | null {
   const measured = a.columnValue.filter((_, i) => a.columnHasData?.[i] ?? true);
   // Null where nothing was measured (a combo of lines alone has no columns to average): no line, not one at zero.
-  return measured.length ? measured.reduce((s, v) => s + v, 0) / measured.length : null;
+  const sum = measured.reduce((s, v) => s + v, 0);
+  return measured.length ? settle(sum, maxOf(measured.map(Math.abs))) / measured.length : null;
 }
 
 /**
@@ -276,15 +277,16 @@ export function cagrArrowNodes(...of: Parameters<typeof cagrGeometry>): SceneNod
 function differenceText(cfg: ChartConfig, a: LayoutAnchors, from: number, to: number, percent: boolean): string {
   // Resolved against the two ends it measures, not handed the raw `numberFormat`: `formatNumber`'s auto ladder stops at two
   // decimals under 1, so an arrow between columns labelled 0.0040 and 0.0060 would caption itself "+0.01".
-  const fmt = finerFormat([from, to], to - from, cfg.numberFormat);
+  const change = settle(to - from, from);
+  const fmt = finerFormat([from, to], change, cfg.numberFormat);
   // Ranks are named and not subtracted: from 1st to 3rd is a fall, whichever sign the step has.
   if (a.ranks) return `${formatNumber(from, fmt)} → ${formatNumber(to, fmt)}`;
   // A PERCENTAGE NEEDS A POSITIVE BASE: `to / from - 1` inverts its sign when `from` is negative (-100 -> -200, a loss
   // doubled, would read "+100%" under an arrow pointing down), and growth from a negative base is no meaningful ratio (`cagr()`
   // returns null there too). So it falls back to the ABSOLUTE difference, true on every base.
-  const growth = to / from - 1;
+  const growth = change / from;
   if (percent && from > 0) return formatPercent(growth, deltaDecimals(growth * 100, 0), true, cfg.numberFormat?.locale);
-  return formatNumber(to - from, { ...fmt, forceSign: true });
+  return formatNumber(change, { ...fmt, forceSign: true });
 }
 
 /**

@@ -89,6 +89,9 @@ describe("a set end of the axis that the chart does not use", () => {
     } as ChartConfig;
     expect(scaleUnused({ ...cfg, scale: { min: 1000 } })).toBe(true);
     expect(scaleUnused({ ...cfg, scale: { min: 100 } })).toBe(false);
+    // A row still to be filled in has no say.
+    const more = { ...cfg, data: values(["A", [2, 8]], ["B", [300, 900]], ["C", [null, null]] as never) };
+    expect(scaleUnused({ ...more, scale: { min: 1000 } })).toBe(true);
   });
 
   it("the pane says so under the preview, and stops when it is used", async () => {

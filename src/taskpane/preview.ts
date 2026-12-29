@@ -156,7 +156,7 @@ function syncUnmatchedRegionsHint(cfg?: ChartConfig): void {
     ? t("Listed more than once: {which}. The last value of each is drawn.", { which: namesList(twice, 3) })
     : "";
   const unused =
-    cfg && scaleUnused(cfg) ? t("The axis scale you set is not used: this chart's values cannot be drawn on it.") : "";
+    cfg && scaleUnused(cfg) ? t("The axis scale you set is not used: this chart cannot be drawn on it.") : "";
   const text = [unmatched, repeated, unused].filter(Boolean).join(" ");
   if (el.textContent !== text) el.textContent = text;
   el.hidden = !text;

@@ -6,7 +6,7 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import type { SceneNode } from "../scene";
 import { authoredDecimals, deltaDecimals, formatNumber, formatPercent } from "../format";
-import { maxOf } from "../agg";
+import { maxOf, settle } from "../agg";
 import { checkNodeBudget } from "../node-budget";
 import type { Frame } from "./frame";
 
@@ -26,7 +26,8 @@ function varianceDeltas(cfg: ChartConfig, variance: NonNullable<Decorations["var
     const a = av[c];
     const r = rv[c];
     if (a == null || r == null) return null;
-    return mode === "percent" ? (r !== 0 ? ((a - r) / Math.abs(r)) * 100 : null) : a - r;
+    const change = settle(a - r, r);
+    return mode === "percent" ? (r !== 0 ? (change / Math.abs(r)) * 100 : null) : change;
   });
 }
 
