@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
 
@@ -66,4 +66,54 @@ it.each(charts)("%s moves with its text", (_, cfg, text, part) => {
       [12, -20, 0, 0],
     ]).toContainEqual(ends);
   } else throw new Error("unexpected " + was.kind);
+});
+
+/** A legend's name went and its square of colour stayed, with nothing beside it to say whose colour it was. */
+describe("a legend's colour moves with its name", () => {
+  const rows = (names: string[], kind: ChartConfig["kind"], more: Partial<ChartConfig> = {}): ChartConfig => ({
+    kind,
+    ...size,
+    ...more,
+    data: {
+      categories: ["A", "B", "C", "D"],
+      series: names.map((name, i) => ({
+        name,
+        values: name === "Group" ? [1, 1, 2, 2] : [5 + i, 9 - i, 4 + 2 * i, 7],
+      })),
+    },
+  });
+  const legends: [string, ChartConfig][] = [
+    ["waterfall", rows(["Europe", "Asia"], "waterfall")],
+    ["radar", rows(["Europe", "Asia", "Us"], "radar")],
+    [
+      "radar with a peer range",
+      rows(["Europe", "Asia", "Us"], "radar", { radar: { band: true } } as Partial<ChartConfig>),
+    ],
+    ["radial bars", rows(["Europe", "Asia"], "radar", { radar: { bars: true } } as Partial<ChartConfig>)],
+    ["scatter groups", rows(["X", "Y", "Group"], "scatter")],
+    [
+      "scatter groups with markers",
+      rows(["X", "Y", "Group"], "scatter", { scatter: { markers: ["diamond", "triangle"] } } as Partial<ChartConfig>),
+    ],
+    ["split butterfly", rows(["P", "Q", "R", "S"], "butterfly", { butterfly: { split: 2 } } as Partial<ChartConfig>)],
+    ["waffle", rows(["Share"], "waffle")],
+    ["horizontal bars", rows(["Europe", "Asia"], "stacked", { horizontal: true })],
+  ];
+  it.each(legends)("%s", (_, cfg) => {
+    const chips = buildChart(cfg).nodes.filter((n) => /^legend-chip-/.test(n.name ?? ""));
+    expect(chips.length, "set-up").toBeGreaterThan(1);
+    const at = (c: ChartConfig, name: string) => {
+      const n = partOf(c, name) as unknown as Record<string, number>;
+      return { x: n.x ?? n.cx, y: n.y ?? n.cy };
+    };
+    for (const chip of chips.map((c) => c.name!)) {
+      const text = [chip.replace("-chip", ""), chip.replace("-chip", "-label")].find((t) => partOf(cfg, t))!;
+      const now = { ...cfg, labelOffsets: { [text]: { dx: 9, dy: 30 } } };
+      expect(at(now, chip), chip).toEqual({
+        x: expect.closeTo(at(cfg, chip).x + 9, 6),
+        y: expect.closeTo(at(cfg, chip).y + 30, 6),
+      });
+      for (const other of chips.map((c) => c.name!)) if (other !== chip) expect(at(now, other)).toEqual(at(cfg, other));
+    }
+  });
 });

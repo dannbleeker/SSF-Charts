@@ -915,6 +915,8 @@ export const EN = {
     "A slide of the agenda was deleted while it was being inserted.",
   "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.":
     "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.",
+  "PowerPoint did not add the agenda slide — the host dropped it and every retry.":
+    "PowerPoint did not add the agenda slide — the host dropped it and every retry.",
   "PowerPoint added {added} of {n} agenda slides — the host dropped the rest and every retry.":
     "PowerPoint added {added} of {n} agenda slides — the host dropped the rest and every retry.",
   "1 slide was already added to the deck and may still be there: check the deck.":

@@ -129,13 +129,15 @@ onRestoreChart((chart) => {
   if (chart.cells) {
     state.sheet = { cells: JSON.parse(chart.cells) as string[][] };
     setSheet(state.sheet);
-    renderPreview();
   }
   // What the config cannot say: the series fields a Transpose parked (`carry`, `opening`) and the rest of `seriesMeta` as it stood.
   if (chart.meta) state.seriesMeta = JSON.parse(chart.meta) as typeof state.seriesMeta;
   if (chart.underDatamarks !== undefined) state.axisUnderDatamarks = chart.underDatamarks;
   state.tablePin = chart.tablePin;
   restoreHeldNudges(chart.nudges);
+  // Drawn with all of that in place. As in `applyConfig`, a chart that comes back with its target is no edit of it: Auto-update pushes nothing.
+  if (chart.target) drawPreview();
+  else renderPreview();
 }, holdChart);
 
 /** Miniature preview of a chart kind for the gallery (think-cell's Elements menu). */

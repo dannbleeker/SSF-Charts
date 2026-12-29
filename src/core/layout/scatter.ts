@@ -23,6 +23,7 @@ import {
   resolveFormat,
   resolveAxisFormat,
   trendStats,
+  varies,
 } from "../format";
 import { placeLabels, type Box, type LabelRequest, type PlacedLabel } from "../labels";
 import {
@@ -930,7 +931,7 @@ function linearTrendNodes(
   const mx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
   const my = pts.reduce((s, p) => s + p.y, 0) / pts.length;
   const sxx = pts.reduce((s, p) => s + (p.x - mx) ** 2, 0);
-  if (!(sxx > 0)) return out;
+  if (!varies(pts.map((p) => p.x)) || !(sxx > 0)) return out;
   const slope = pts.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0) / sxx;
   const at = (v: number) => my + slope * (v - mx);
   // Clipped to the plot, not clamped: the line spans the padded nice-tick ends, and the decorations that widen the
@@ -1011,6 +1012,7 @@ function polyTrendNodes(
     px = nx;
     py = ny;
   }
+  if (fit.r2 === null) return out;
   const names: Record<number, string> = { 2: "quadratic", 3: "cubic", 4: "quartic" };
   const label = `R² = ${formatNumber(fit.r2, { decimals: 2, locale: cfg.numberFormat?.locale })} · ${names[fit.degree] ?? `deg ${fit.degree}`}`;
   const w = textWidth(label, fs * 0.9) + 4;

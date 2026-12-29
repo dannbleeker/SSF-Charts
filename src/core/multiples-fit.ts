@@ -127,7 +127,7 @@ function boxOf(n: SceneNode): Box | null {
 }
 
 /** A copy of `n` moved by (dx, dy). */
-function shifted(n: SceneNode, dx: number, dy: number): SceneNode {
+export function shifted(n: SceneNode, dx: number, dy: number): SceneNode {
   const c = { ...n } as unknown as Record<string, unknown>;
   for (const k of ["x", "x1", "x2", "cx"]) if (typeof c[k] === "number") c[k] = (c[k] as number) + dx;
   for (const k of ["y", "y1", "y2", "cy"]) if (typeof c[k] === "number") c[k] = (c[k] as number) + dy;

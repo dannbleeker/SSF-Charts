@@ -628,10 +628,12 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<numb
       // rather than as "getSlide is not a function" from inside the draw.
       if (!thunks[i]) {
         throw new Error(
-          say("PowerPoint added {added} of {n} agenda slides — the host dropped the rest and every retry.", {
-            added: thunks.length,
-            n: scenes.length,
-          }),
+          sayCount(
+            scenes.length,
+            "PowerPoint did not add the agenda slide — the host dropped it and every retry.",
+            "PowerPoint added {added} of {n} agenda slides — the host dropped the rest and every retry.",
+            { added: thunks.length },
+          ),
         );
       }
       const shapes = await renderShapesChunked(context, thunks[i], scenes[i], {

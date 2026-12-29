@@ -267,7 +267,7 @@ describe("polyTrend — least-squares polynomial fit", () => {
 
   it("returns a lower R² for an underfit (line through a parabola)", () => {
     const pts = [-2, -1, 0, 1, 2].map((x) => ({ x, y: x * x }));
-    expect(polyTrend(pts, 1)!.r2).toBeLessThan(polyTrend(pts, 2)!.r2);
+    expect(polyTrend(pts, 1)!.r2).toBeLessThan(polyTrend(pts, 2)!.r2!);
     expect(polyTrend(pts, 2)!.r2).toBeCloseTo(1, 6);
   });
 

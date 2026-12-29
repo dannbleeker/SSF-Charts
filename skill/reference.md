@@ -195,7 +195,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   segmentOrder?: "sheet"|"reverse"|"ascending"|"descending",
   categorySort?: "ascending"|"descending",  // by column total; a pie/doughnut by its slices, the first series; a mekko by its widths, the positive cells (stacked, clustered, 100%, mekko, pie, doughnut and butterfly only)
   secondaryAxis?: boolean,                  // combo: right-hand axis for line series
-  labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges, plate and leader follow; the category in a name is its place as drawn, after any sort
+  labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges, plate, leader and legend colour follow; the category in a name is its place as drawn, after any sort
   numberFormat?: { decimals?: number|"auto", // auto: none where every value is whole; else by the largest value: one under 10, none from 10 up, more under 1
                    suffix?: string,   // suffix: 60 characters at most, any other text 2,000; the rest is cut ("…")
                    forceSign?: boolean, locale?: "de-DE"|...,

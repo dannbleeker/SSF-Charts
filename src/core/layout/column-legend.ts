@@ -137,6 +137,7 @@ export function legendRow(
     const wLabel = textWidth(e.label, fs);
     const { x, row } = slots[si];
     const ry = y + row * rowH;
+    const name = e.name ?? `legend-${si}`;
     // A name with a line break is as many pitches tall as it has lines: the walk has already put the rows under it
     // that far down, so the box grows to hold its lines and the chip rides the middle of the block it names.
     const grow = extraLinesHeight(lineCount(e.label), fs);
@@ -151,7 +152,8 @@ export function legendRow(
         stroke: e.stroke,
         strokeWidth: e.strokeWidth,
         pattern: e.pattern,
-        name: `legend-chip-${si}`,
+        // By its text's own number, which is not its place in the row for every kind: the two are moved as one.
+        name: name.replace("legend-", "legend-chip-"),
       },
       {
         kind: "text",
@@ -164,7 +166,7 @@ export function legendRow(
         color: style.text,
         align: "left",
         valign: "middle",
-        name: e.name ?? `legend-${si}`,
+        name,
       },
     );
   });

@@ -97,10 +97,10 @@ import {
   MAX_LOCALE_CHARS,
   isWhole,
 } from "./format";
-import type { LineNode, RectNode, SceneNode } from "./scene";
+import type { SceneNode } from "./scene";
 import { clipTextToFrame, drawSwatches, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
-import { keepInCanvas } from "./multiples-fit";
+import { keepInCanvas, shifted } from "./multiples-fit";
 import { endPassContext } from "./end-pass";
 import { checkNodeBudget, nodesHeldBefore, withEndPass, withNodesHeld } from "./node-budget";
 
@@ -1597,7 +1597,7 @@ function removeNodes(nodes: SceneNode[], drop: ReadonlySet<SceneNode>): void {
   if (drop.size) for (let i = nodes.length - 1; i >= 0; i--) if (drop.has(nodes[i])) nodes.splice(i, 1);
 }
 
-/** What is drawn for a label and goes where it goes, by the label's name: the plates and the box under a text, a callout's tail, a slice's leader. */
+/** What is drawn for a label and goes where it goes, by the label's name: the plates and the box under a text, a callout's tail, a slice's leader, a legend's colour. */
 const COMPANIONS: [RegExp, string][] = [
   [/^callout-text-/, "callout-box-"],
   [/^callout-text-/, "callout-tail-"],
@@ -1605,13 +1605,16 @@ const COMPANIONS: [RegExp, string][] = [
   [/^band-label-/, "band-plate-"],
   [/^tick-/, "tick-plate-"],
   [/^label-/, "leader-"],
+  [/^legend-(?:label-)?/, "legend-chip-"],
+  [/^legend-min$/, "legend-swatch"],
+  [/^legend-nodata-label$/, "legend-nodata"],
 ];
 
-/** Manual label nudges, config-driven. A line keeps the end at the mark: only the end nearest the text moves with it. */
+/** Manual label nudges, config-driven. A tail or leader keeps the end at the mark: only the end nearest the text moves with it. */
 function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig["labelOffsets"]>): void {
-  const byName = new Map<string, (RectNode | LineNode)[]>();
+  const byName = new Map<string, SceneNode[]>();
   for (const n of nodes) {
-    if (!n.name || (n.kind !== "rect" && n.kind !== "line")) continue;
+    if (!n.name || n.kind === "text") continue;
     const same = byName.get(n.name);
     if (same) same.push(n);
     else byName.set(n.name, [n]);
@@ -1625,9 +1628,8 @@ function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig[
         label.test(n.name!) ? (byName.get(n.name!.replace(label, other)) ?? []) : [],
       );
       for (const m of own) {
-        if (m.kind === "rect") {
-          m.x += off.dx;
-          m.y += off.dy;
+        if (m.kind !== "line") {
+          Object.assign(m, shifted(m, off.dx, off.dy));
         } else if (away(m.x1, m.y1) <= away(m.x2, m.y2)) {
           m.x1 += off.dx;
           m.y1 += off.dy;

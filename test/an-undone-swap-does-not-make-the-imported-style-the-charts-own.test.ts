@@ -43,3 +43,28 @@ it("a chart that comes back by undo or redo still follows the style in force", a
   await importStyle({ palette: ["#0000ff", "#000000"], fontSize: 9 });
   expect(pane.mergedStyle()).toMatchObject({ palette: ["#0000ff", "#000000"], fontSize: 9 });
 });
+
+/** With Auto-update on, Ctrl+Z back to a chart of the deck redrew it on its slide, in the imported style, though nobody had edited it. */
+it("a chart of the deck that comes back by undo or redo is not written to its slide", async () => {
+  installHost([makeSlide("s1"), makeSlide("s2")]);
+  await bootPane();
+  const pane = await import("../src/taskpane/pane-state");
+  const { applyConfig } = await import("../src/taskpane/apply-config");
+  const { autoUpdateOnItsWay } = await import("../src/taskpane/preview");
+  const { sampleConfig } = await import("../src/core/samples");
+  ($("auto-update") as HTMLInputElement).checked = true;
+  const target = (slideId: string) => ({ slideId, shapeId: `chart-${slideId}`, left: 0, top: 0 });
+  applyConfig(sampleConfig("stacked"), target("s1"));
+  applyConfig(sampleConfig("pie"), target("s2"));
+  for (const [k, slide, kind] of [
+    ["z", "s1", "stacked"],
+    ["y", "s2", "pie"],
+  ]) {
+    key(k);
+    expect([pane.state.editTarget?.slideId, pane.state.kind], "set-up").toEqual([slide, kind]);
+    expect(autoUpdateOnItsWay()).toBe(false);
+    await sleep(150);
+    expect(autoUpdateOnItsWay()).toBe(false);
+    expect($("preview").querySelectorAll("svg")).toHaveLength(1);
+  }
+});
