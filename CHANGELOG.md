@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 147. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 148. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,11 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 148, the datamark axis on sideways charts and butterflies.** Its dashes are drawn there too; ticking the box changed nothing. Test: `test/sideways-datamark-axis.test.ts`.
+- **Round 148, a Marimekko** keeps no empty strip for a value axis it never draws, and the pane no longer offers it Value axis, Datamark axis and Gridlines. A Marimekko you already have with Value axis on gets wider at its next update. Test: `test/sideways-datamark-axis.test.ts`.
+- **Round 148, Same scale** gives a chart back its own minimum once the chart that set it for all of them has none any more. Test: `test/same-scale-forgets-its-own-minimum.test.ts`.
+- **Round 148, numbers beside an axis break** stay on their bar's side of the cut where there is a free place on it; the number of a short column could stand over the cut, far from its column. Test: `test/total-stands-clear-of-a-value-line.test.ts`.
+- **Round 148, small things.** The notes of a large sheet count series and not the blank rows between stacks, and **+ Row** follows the same count. A table whose only content is a Harvey ball can be inserted.
 - **Round 147, a chart whose update stopped part-way** keeps its place too when it is drawn as a picture next, when one of its shapes was made larger by hand, and, with no group, when it was resized and dragged. It moved by up to 69 points, or went back to where it had been. Test: `test/a-chart-left-part-way-stays-where-it-is.test.ts`.
 - **Round 147, totals beside an axis break.** A column's total no longer stands under a value line or a difference arrow's level in the gap, nor in the bar below it, and a value line's number with no free place covers a column and not another number. Test: `test/total-stands-clear-of-a-value-line.test.ts`.
 - **Round 147, text that was cut or made small with room to spare.** A Gantt's "Today" near the right edge, the title of a combo with a second axis, and a waterfall's numbers beside a large total that is not shown. Test: `test/text-keeps-the-room-it-has.test.ts`.

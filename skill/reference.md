@@ -64,7 +64,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // actual series vs a reference (plan/PY), green favourable / red not
     categoryAxis?: boolean,           // default true
     valueAxis?: boolean | "datamarks", gridlines?: boolean,  // default false;
-                                      // "datamarks" = Tufte ticks-only axis, no line
+                                      // "datamarks" = Tufte ticks-only axis, no line; also sideways and on a butterfly.
+                                      // A mekko draws no value axis: all three settings do nothing there
     tickMode?: "nice" | "data",       // datamarks at round values or at the two ends of the scale
     tightLabelPriority?: "columns" | "line",  // combo: on a frame too small for both rows of
                                       // value labels, which survives. "columns" (default) keeps

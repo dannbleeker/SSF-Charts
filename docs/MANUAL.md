@@ -586,7 +586,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   independent of the per-column totals), Category labels, Value axis, Gridlines,
   **Connector lines** (joins stacked-segment boundaries between columns),
   **100% = note**, **Datamark axis (ticks only)** — Tufte-style tick dashes
-  with no axis line, under the plot on a sideways chart. A Marimekko draws no value axis, so Value axis, Datamark axis and
+  with no axis line, under the plot on a sideways chart and under both halves of a butterfly. A Marimekko draws no value axis, so Value axis, Datamark axis and
   Gridlines are not offered there.
   **Category labels** switches off the category names of every kind that
   prints them on an axis, gutter or perimeter: the column kinds, line, area,
