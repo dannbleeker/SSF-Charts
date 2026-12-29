@@ -53,5 +53,6 @@ describe("a chart opened in the pane", () => {
     const decimals = (v: unknown) =>
       stateFromConfig({ ...sampleConfig("stacked"), numberFormat: { decimals: v as number } }).decimals;
     expect([decimals("Auto"), decimals(" 2 "), decimals(1)]).toEqual(["auto", "2", "1"]);
+    expect(decimals({ toString: 1 }), "an object with no text of its own").toBe("auto");
   });
 });

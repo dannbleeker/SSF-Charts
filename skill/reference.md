@@ -358,7 +358,8 @@ word-sized trend line with no chrome — a thin line, an optional leading label
 sparklines, one row per series (KPI dashboards) — `multiples: {}` lays three
 series side by side and four as a 2x2. Each row scales to its own values, so
 rows of unlike units read side by side; pin `scale` to put them all on one. One
-too small for a difference arrow beside its last value is drawn without it.
+too small for a difference arrow beside its last value is drawn without it, and
+so is one too low for a growth arrow to pass over its line.
 
 **Radar min–max band** (`decorations.radarBand`): shades the per-spoke min–max
 envelope of the peer series (all series except the last) as a band and draws

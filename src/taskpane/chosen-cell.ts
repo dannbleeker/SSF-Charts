@@ -22,6 +22,8 @@ export function watchChosenCell(
     },
     true,
   );
+  // The focus moves between a Tab's keydown and its keyup. One that comes later is not Tab's: a screen reader moves it with no key.
+  page.addEventListener("keyup", (e) => e.key === "Tab" && (tabbing = false), true);
   page.addEventListener(
     "pointerdown",
     () => {

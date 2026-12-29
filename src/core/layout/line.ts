@@ -419,12 +419,13 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
   const { label, endText } = own;
   const { labelW, endW } = sharedGutters ?? own;
   const padY = Math.max(2, cfg.height * 0.16);
+  const top = padY + (decor.headroom ?? 0);
   const plot = {
     x: labelW,
-    y: padY,
+    y: top,
     w: Math.max(10, cfg.width - labelW - endW - 4),
     // The label and the last value reach a little out of the plot, and a footnote stands under them.
-    h: Math.max(4, cfg.height - padY - Math.max(padY, footnoteH(cfg, style, decor) + 4)),
+    h: Math.max(4, cfg.height - top - Math.max(padY, footnoteH(cfg, style, decor) + 4)),
   };
   const xs = data.categories.map((_, c) => plot.x + (n === 1 ? plot.w / 2 : (c / (n - 1)) * plot.w));
   // Clipped to the range, as `valueScale`'s `toY` is: a scale narrower than the data must not let it run off the end.

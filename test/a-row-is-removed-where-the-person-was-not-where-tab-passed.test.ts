@@ -61,6 +61,18 @@ describe("the grid's buttons act on the cell the person chose", () => {
     expect(names()).toEqual(rows.filter((_, i) => i !== 1));
   });
 
+  it("a cell a screen reader moves to, with no key and no click, after a Tab", async () => {
+    await boot();
+    const rows = names();
+    cell(1, 1).focus();
+    down(cell(1, 1), "Tab");
+    cell(1, 2).focus();
+    cell(1, 2).dispatchEvent(new KeyboardEvent("keyup", { key: "Tab", bubbles: true }));
+    cell(3, 1).focus();
+    button("− Row").click();
+    expect(names()).toEqual(rows.filter((_, i) => i !== 2));
+  });
+
   it("CONTROL: the mouse on a button acts on the cell the person is in, also where Tab brought them", async () => {
     await boot();
     const rows = names();

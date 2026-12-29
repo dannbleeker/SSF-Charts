@@ -901,6 +901,8 @@ export function scenarioHistory(logs) {
       // Disagreement about the same code, which is the thing worth flagging: both verdicts on ONE build. A pass on a later build
       // may be the fix. Computed over MEASURED rounds only, so a skip can never manufacture one.
       flips: measured.some((r) => r.said === "pass" && failedOn.has(r.build)),
+      // Both verdicts, whichever builds gave them.
+      both: failedOn.size > 0 && verdicts.includes("pass"),
     };
   });
 }
@@ -911,10 +913,11 @@ function reportStability(logs) {
   const hist = scenarioHistory(logs);
   if (!hist.length) return;
   const flipping = hist.filter((h) => h.flips);
-  const skipped = hist.filter((h) => !h.flips && h.skips);
+  const changed = hist.filter((h) => h.both && !h.flips);
+  const skipped = hist.filter((h) => !h.both && h.skips);
   console.log(`\n  SCENARIO VERDICTS ACROSS ${logs.length} ROUNDS`);
   for (const h of hist) {
-    const mark = h.flips ? "FLIPS" : h.skips ? "skips" : "     ";
+    const mark = h.flips ? "FLIPS" : h.both ? "both " : h.skips ? "skips" : "     ";
     console.log(`    ${mark} ${h.name.padEnd(46)} ${h.verdicts.join(" ")}`);
   }
   if (flipping.length)
@@ -922,6 +925,11 @@ function reportStability(logs) {
       `\n    ${flipping.length} scenario(s) have said BOTH pass and fail about code that did not\n` +
         `    change between them. Do not read a single round's verdict on those as a\n` +
         `    regression or as a fix — they are reporting the host's mood.`,
+    );
+  if (changed.length)
+    console.log(
+      `    ${changed.length} more passed on one build and failed on another: a change in the code, or the\n` +
+        `    host. No build has said both, so the archive cannot tell which.`,
     );
   if (skipped.length)
     console.log(
@@ -1090,9 +1098,9 @@ export function reportUpdateShortfalls(logs) {
 ` +
         `    dropped (${o.unsettledGrowth} shape(s) of growth between them, not pooled above). The second
 ` +
-        `    read is taken: across the archive the deck adjudicates every one of these and backs the
+        `    read is taken: wherever the deck could say which was right it backed the
 ` +
-        `    second 48 times against the first's zero. A fifth of this instrument used to vanish here.`,
+        `    second.`,
     );
   // THE AT-RISK COUNT ABOVE IS OF POOLED READINGS ONLY, and `atRisk` does not
   // depend on the disputed shape count — it is the host's shape TYPE. So a
@@ -1678,13 +1686,12 @@ function reportBatchSpanVsGroup(logs) {
     `    OURS, not the host's. refreshShapes USED to be set from spansBatches(), so only a\n` +
       `    multi-batch chart got the pre-grouping re-read that resolves its shapes by id; a\n` +
       `    single-batch chart handed addGroup the raw created proxies, which this host refuses\n` +
-      `    with 5010, and the failed group took the tag with it (target.tags undefined, 155 of\n` +
-      `    155). Every groupable chart asks for the refresh since 2026-08-16. That removed the\n` +
+      `    with 5010, and the failed group took the tag with it (target.tags undefined). Every groupable chart asks for the refresh since 2026-08-16. That removed the\n` +
       `    doomed attempt but did not by itself make those charts group: rounds 066 and 067 show\n` +
       `    5 of 5 declining with 'not grouping'. Their re-read comes back non-empty but\n` +
       `    matching none of our ids, and the settle retry only fires on empty or partial.\n` +
-      `    A rasterise beforehand looked like the cause and is not: 22% vs 27% once the arms\n` +
-      `    are split by batch count. The scenarios that rasterise just draw small charts.`,
+      `    A rasterise beforehand looked like the cause and is not: the two arms\n` +
+      `    come out alike once they are split by batch count. The scenarios that rasterise just draw small charts.`,
   );
 }
 
@@ -2348,7 +2355,9 @@ function reportOccupancyStalls(pooled) {
   if (!separable) console.log("    NOT SEPARABLE at these counts — printed to accumulate, not to be read as a trend.");
   console.log("    A chart's FIRST batch goes out before its slide is named and carries `onSlide: 0`.");
   console.log("    Counting those as empty slides reverses the answer — 8 of 9 apparent empty-slide stalls");
-  console.log("    are unresolved rows. Same bad proxy this project renamed once and then reused twice.");
+  console.log(
+    "    were unresolved rows when this was found. Same bad proxy this project renamed once and then reused twice.",
+  );
 }
 
 /**
@@ -2548,10 +2557,10 @@ function reportScenarioCost(pooled) {
 /**
  * What the probe run spends on slides it could not keep.
  *
- * `replaced the scratch slide` fires about 78 times a round and nothing has ever
+ * `replaced the scratch slide` fires many times a round and nothing had ever
  * counted it. Each one is a slide ADD on a host where that takes 0.2-4.0s, and
  * the retry after it usually succeeds — so the sheet shows a `no-scratch-slide`
- * answer roughly once in ten rounds while the run pays for it dozens of times a
+ * answer in some rounds while the run pays for it dozens of times in every
  * round. A cost that only appears in the raw trace is a cost nobody is deciding
  * about.
  *
@@ -2595,8 +2604,8 @@ function reportScratchChurn(pooled) {
   );
   console.log(`    per round: min ${c.min}, median ${c.median}, max ${c.max} — every one of them a slide ADD`);
   for (const [k, n] of c.why) console.log(`      ${String(n).padStart(5)}  ${k}`);
-  console.log("    The retry after a replacement usually succeeds, so the SHEET shows this about once in ten");
-  console.log("    rounds while the run pays the median above every round. `silent` is the same unanswered-proxy");
+  console.log("    The SHEET shows this only where the retry after a replacement fails too, so what it shows is less");
+  console.log("    than what the run pays, the median above. `silent` is the same unanswered-proxy");
   console.log("    state the update path recovers from WITHOUT adding a slide — see the re-read claim.");
 }
 
@@ -3173,7 +3182,7 @@ export function occupancySplit(rows, of, changed) {
   const ratio = loMs ? (hiMs / loMs).toFixed(1) + "x" : "?";
   return [
     `by SHAPES THIS RUN HAD ALREADY DRAWN THERE, at ${changed} of ${of}: ${hi} drawn ${hiMs}ms vs ${lo} drawn ` +
-      `${loMs}ms (${ratio}) — which is what "first chart of a run" was standing in for`,
+      `${loMs}ms (${ratio})`,
   ];
 }
 
@@ -3243,11 +3252,9 @@ function reportUpdateCost(logs) {
     const med = v[Math.floor(v.length / 2)];
     const where = sp.length === 1 ? `this round` : `${sp.length} round(s), median`;
     console.log(`    ROUND SELF-AGREEMENT: ${where} ${med}% spread across its own later charts`);
-    console.log(`      Comparisons made INSIDE one round carry at least this much noise. Between rounds the`);
-    console.log(`      same measurement varies ~47% rested and 164% across the archive, so a within-round`);
-    console.log(
-      `      difference understates real variance by about ${(47 / Math.max(med, 1)).toFixed(0)}-${(164 / Math.max(med, 1)).toFixed(0)}x. Only large effects survive it.`,
-    );
+    console.log(`      Comparisons made INSIDE one round carry at least this much noise. Between rounds the same`);
+    console.log(`      measurement has varied by 47% (rested) to 164% (whole archive), and a difference seen inside`);
+    console.log(`      one round has to clear that as well.`);
   }
   // WHERE THE TIME WENT — see `poolSyncBreakdown`. Archived on every timed
   // update since `syncMs` landed, and never once printed until now.

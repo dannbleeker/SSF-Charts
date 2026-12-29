@@ -832,7 +832,7 @@ Marimekko columns.
   word-sized trend lines with min/max/last dots; pair with small multiples
   (`columns: 1`) for a KPI dashboard table, one row per series. Each row scales
   to its own values, so rows of unlike units read side by side; pin `scale` to
-  put them all on one. One too small for a difference arrow beside its last value is drawn without the arrow.
+  put them all on one. One too small for a difference arrow beside its last value is drawn without the arrow, and so is one too low for a growth arrow to pass over its line.
 - **Radial bar chart** (`radar.bars`): a circular bar chart / Nightingale rose —
   each category is an equal-angle wedge whose radius encodes its value; multiple
   series stack outward. A ring's number stands beside 12 o'clock, on the side no bar covers; where bars cover both sides it has a plate.
@@ -1613,12 +1613,12 @@ numbers Excel stores:
 
 - **Labels** (the first row and first column) come through as Excel shows
   them — `Jan-26`, `10%`, `2024`. A date header whose shown text the pane would
-  read as a different day than the cell holds, or a date in numbers it would not read at all — `05-01-2026` in a
+  read as a different day than the cell holds, or a full date in numbers (or a day and month round a slash) it would not read at all — `05-01-2026` in a
   day-first workbook, which could be 5 January or 1 May and so reads as empty —
   comes through as its ISO date instead (`2026-01-05`, or `2026-01-05 10:30`
   where the header shows the hour), and the other dates of that row or column in
   the same format do too, so one axis has one spelling. A month in words of another language
-  (`5. marts 2026`) stays as shown, a name and not a date.
+  (`5. marts 2026`) stays as shown, a name and not a date. A month and a two-digit year get a hyphen (`maj 26` arrives as `maj-26`).
 - **Percent-formatted cells** arrive as percentage points: a cell showing
   `3.5%` is `3.5`, not `0.035`, so a `%` number-format suffix labels it `3.5%`.
 - **Cells shown in thousands or millions** (a number format such as `#,##0,` or `0.0,,"M"`) arrive as the full number the cell
@@ -1737,7 +1737,7 @@ numbers Excel stores:
   window changes that same cell of the chart. **+ Row**, **+ Column** and **⇄ Transpose** need the whole sheet
   in view, so on a chart like this they change nothing and say "This chart has more data than the sheet can
   show; edit its structure in Excel or reduce it first". **− Row** and **− Column** work on the whole sheet,
-  at the cell you last clicked (with no clicked cell in view, as after opening a new chart, they change nothing and say "Click a cell in the row to remove first" or "Click a cell in the column to remove first"; on the header row, the series-name column or a sheet at its smallest they say why nothing was removed),
+  at the cell you are in, the one you last clicked, typed in or moved to with Enter or an arrow (with none in view, as after opening a new chart, they change nothing and say "Click a cell in the row to remove first" or "Click a cell in the column to remove first"; on the header row, the series-name column or a sheet at its smallest they say why nothing was removed),
   and a paste goes in as far as the sheet already reaches (it never grows it, and the note says the sheet can't grow while only part of the chart is shown). Only a config past the
   chart's own limits (256 series, 4,096 categories) from the JSON box, a share link, a slide's tag, a
   template or an **Insert batch** list is cut, to its first series and categories, and a note says "Opened the first N series and M

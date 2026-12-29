@@ -1785,9 +1785,15 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // The growth arrow goes over what is drawn between its ends, which only the drawn chart can say the height of: where it lacks
   // room the chart is drawn once more with it (and once more without the arrow's row where there is no arrow).
   if (decor.cagr && !drawn.skipDecor) {
-    const arrowRoom = arrowShortfall(cfg, style, decor, drawn.result.anchors, drawn.nodes);
+    const lacks = () => arrowShortfall(cfg, style, decor, drawn.result.anchors, drawn.nodes);
+    const arrowRoom = lacks();
     if (arrowRoom !== 0 && mayGiveRoom) {
       decor = arrowRoom ? { ...decor, headroom: topRoom + arrowRoom } : { ...decor, cagr: undefined };
+      drawn = drawBody(cfg, style, decor, errors, targets);
+    }
+    // A sparkline still too low for the arrow to pass over its line is drawn without it, as without a difference arrow.
+    if (decor.sparkline && (lacks() ?? 0) > 1) {
+      decor = { ...decor, headroom: topRoom, cagr: undefined };
       drawn = drawBody(cfg, style, decor, errors, targets);
     }
     const arrow = cagrArrowNodes(cfg, style, decor, drawn.result.anchors, drawn.nodes);
