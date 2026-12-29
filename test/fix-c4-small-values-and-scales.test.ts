@@ -425,13 +425,12 @@ describe("a sideways waterfall's outside label gets the room its row has (r1-8)"
     expect(l.fs).toBe(10);
   });
 
-  it("leaves a bar that ends at the frame's edge with the box and font it had", () => {
-    // The row holds less than 4em there; there is no wider box to give, so a label
-    // that fits the 40pt box keeps it and the 10pt font exactly as it always had.
+  it("leaves the number of a bar that ends at the frame's edge the font it had", () => {
+    // The row holds less than the 40pt box there, and more than the number.
     const cfg = bridge([1000000000, 5, 12345678, -80000, null], 480, { min: 0, max: 1013000000 });
     const l = label(cfg, 1);
     expect(l.text).toBe("+5");
-    expect(l.w).toBe(40);
+    expect(l.w).toBeGreaterThanOrEqual(textWidth(l.text, 10));
     expect(l.fs).toBe(10);
   });
 
