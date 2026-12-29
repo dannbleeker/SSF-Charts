@@ -490,7 +490,7 @@ function legendNodes(cfg: ChartConfig, style: ChartStyle, frame: Frame, names: s
         entries: names.map((label, k) => ({
           label,
           color: seriesColor(style, kept[k], cfg.data.series[kept[k]].color),
-          name: `legend-${k}`,
+          name: `legend-${kept[k]}`,
         })),
       })
     : [];

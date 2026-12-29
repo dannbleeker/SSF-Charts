@@ -17,7 +17,7 @@ describe("a narrow pane", () => {
   });
 
   it("runs a row that starts with a tick box as text, so the box stays beside its first word", () => {
-    expect(css).toMatch(/\.fgroup-body > label\.tickrow\s*\{[^}]*display:\s*block/);
+    expect(css).toMatch(/\.fgroup-body > \.tickrow\s*\{[^}]*display:\s*block/);
     // the CAGR arrow, the difference arrow and the value line
     expect(panel.match(/className = "wide tickrow"/g)).toHaveLength(3);
   });
