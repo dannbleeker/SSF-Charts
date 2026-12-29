@@ -25,7 +25,7 @@ import {
   trendStats,
   varies,
 } from "../format";
-import { placeLabels, type Box, type LabelRequest, type Obstacle, type PlacedLabel } from "../labels";
+import { placeBudget, placeLabels, type Box, type LabelRequest, type Obstacle, type PlacedLabel } from "../labels";
 import {
   keyOverlap,
   nodeObstacles,
@@ -1682,6 +1682,9 @@ function pointLabelNodes(
     nodes.flatMap((n) => (n.kind === "line" && names.test(n.name ?? "") ? alongLine(n, fs) : []));
   const across = strokesOf(/^(quadrant-[xy]|[xy]-line)$/);
   const trend = strokesOf(trailCoversPlot(nodes, fs) ? /^trend(-seg-\d+)?$/ : /^(trend(-seg-\d+)?|trajectory-\d+)$/);
+  // However many passes there are, they cost what one may. The last ones, which dodge nothing, have a part of their own: they put the
+  // labels on the chart that the others found no place for.
+  const [dodging, last] = [placeBudget(7_500_000), placeBudget(7_500_000)];
   /** The labels that dodge each set of soft obstacles in turn, and last the ones that dodge none (`forced` of them). */
   const placeAll = (softs: Box[][]) => {
     const placed: PlacedLabel[] = [];
@@ -1697,6 +1700,7 @@ function pointLabelNodes(
           2,
           soft.length > 0,
           soft.length > 0 && settled,
+          soft.length ? dodging : last,
         ).map((p) => ({ ...p, index: from[p.index] }));
       let found = pass(left);
       if (soft.length && found.length < left.length) {

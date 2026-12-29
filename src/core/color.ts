@@ -185,7 +185,7 @@ export function alphaOf(color: string): number {
 export function flatOver(paint: string, canvas: unknown): string {
   const a = alphaOf(paint);
   if (a >= 1) return paint;
-  const back = toRgb(layoutBackground(canvas) === "transparent" ? "#ffffff" : (canvas as string));
+  const back = toRgb(canvasOf(canvas as string));
   const top = toRgb(paint);
   return rgbToHex(top.map((c, i) => c * a + back[i] * (1 - a)));
 }
@@ -250,9 +250,21 @@ const relLuminance = (hex: string): number => {
  * slide.
  */
 const canvasOf = (background: string): string => {
+  if (background === UNPAINTED_ON_DARK) return "#10151c";
   const laid = layoutBackground(background);
   return laid === "transparent" ? "#ffffff" : laid;
 };
+
+/** `transparent` for a chart with light ink: it paints nothing either, and what is mixed toward it is mixed toward a dark slide. */
+const UNPAINTED_ON_DARK = "rgba(16,21,28,0)";
+
+/** `background` as `layoutBackground` reads it, for a chart written in `text`: where none is painted, the ink tells what slide is behind it. */
+export function backgroundBehind(background: unknown, text: unknown): string {
+  const laid = layoutBackground(background);
+  return laid === "transparent" && isReadableColor(text) && relLuminance(text as string) > 0.5
+    ? UNPAINTED_ON_DARK
+    : laid;
+}
 
 /** The fill of a plate behind a text: the canvas, and the white slide where there is none, for a plate that paints nothing hides nothing. */
 export const plateFill = (background: unknown): string => flatOver(canvasOf(background as string), "#ffffff");

@@ -8,6 +8,7 @@
  */
 import { labelText } from "../core/authored-text";
 import { mergedStyle } from "./pane-state";
+import { paintInPaneStyle } from "./preview";
 import {
   buildHarveyBall,
   buildCheckbox,
@@ -108,9 +109,5 @@ export function wireElementPreviews(): void {
   ]) {
     $(id).addEventListener("input", renderElementPreviews);
   }
-  // A style is imported or loaded on other tabs (see `wireAgendaPreview`).
-  document.querySelectorAll(".tabs .tab").forEach((tab) => {
-    for (const event of ["click", "focus"]) tab.addEventListener(event, renderElementPreviews);
-  });
-  renderElementPreviews();
+  paintInPaneStyle(renderElementPreviews);
 }

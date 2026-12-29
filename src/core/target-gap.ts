@@ -310,6 +310,8 @@ export function clearTargetTicks(
     }
   }
   const cut = cutOf(nodes);
+  const baseline = nodes.find((n) => n.kind === "line" && n.name === "baseline");
+  const zero = baseline?.kind === "line" ? baseline[horizontal ? "x1" : "y1"] : horizontal ? -Infinity : Infinity;
   let around: BoxHash<SceneNode> | undefined;
   const boxOf = (n: SceneNode): Box | undefined =>
     n.kind === "rect" && n.name?.startsWith("seg-")
@@ -358,7 +360,8 @@ export function clearTargetTicks(
         const way: Box = { ...ink, ...middle, [at]: from, [size]: Math.max(v + ink[size], bar[at] - 1) - from };
         return !around!.some(way, (n) => n !== node && n.kind !== "line" && overlaps(way, boxOf(n)!));
       };
-      const past = (horizontal ? [...after, ...before] : [...before, ...after]).find((v) => {
+      // Past the end its value reaches: on the other side of zero it would be read as a number of the other sign.
+      const past = (bar[at] + bar[size] / 2 > zero ? after : before).find((v) => {
         const b = { ...ink, [at]: v };
         if (v < canvas.from || v + ink[size] > canvas.to) return false;
         if (cut && v < cut.to && v + ink[size] > cut.from) return false;

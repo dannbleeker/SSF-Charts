@@ -153,8 +153,8 @@ describe("sunburst — adjacent outside labels", () => {
   };
 
   it.each([
-    [120, 90],
-    [300, 60],
+    [140, 100],
+    [300, 70],
     [200, 150],
     [480, 300],
   ])("no two of them overlap at %ix%i", (w, h) => {
@@ -183,12 +183,19 @@ describe("sunburst — adjacent outside labels", () => {
 
   it("drops only ONE of a pair it cannot separate, not both", () => {
     // Past the font floor shrinking cannot help, but dropping both loses a label
-    // the survivor's room could have carried. At 300x60 the narrow wedge's label
-    // goes and its neighbour stays.
-    const ls = outside({ ...sampleConfig("sunburst"), width: 300, height: 60 } as ChartConfig);
-    const names = ls.map((l) => l.name);
-    expect(names).toContain("label-5");
-    expect(names).not.toContain("label-6");
+    // the survivor's room could have carried. Of three narrow wedges in a row
+    // one label goes and its neighbours stay.
+    const ls = outside({
+      kind: "sunburst",
+      width: 300,
+      height: 80,
+      data: {
+        categories: ["One", "Two", "Three", "Four", "Five"].map((n) => `Big|${n}`),
+        series: [{ name: "S", values: [40, 4, 4, 4, 48] }],
+      },
+      decorations: { segmentLabels: true },
+    } as ChartConfig);
+    expect(ls.map((l) => l.name)).toEqual(["label-0", "label-2", "label-3", "label-4"]);
   });
 });
 

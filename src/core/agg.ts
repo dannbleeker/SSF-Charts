@@ -28,6 +28,16 @@ export const maxOf = (arr: readonly number[], seed = -Infinity): number => arr.r
  */
 export const settle = (v: number, scale: number): number => (Math.abs(v) <= Math.abs(scale) * 1e-14 ? 0 : v);
 
+/** The sum of `values`, zero where they cancel out (see `settle`): the size to judge it by is that of all that went in. */
+export const settledSum = (values: readonly number[]): number =>
+  settle(
+    values.reduce((a, v) => a + v, 0),
+    Math.min(
+      Number.MAX_VALUE,
+      values.reduce((a, v) => a + Math.abs(v), 0),
+    ),
+  );
+
 export const minOf = (arr: readonly number[], seed = Infinity): number => arr.reduce((m, v) => Math.min(m, v), seed);
 
 /**

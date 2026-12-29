@@ -9,6 +9,7 @@ import {
   clearDrawnLabels,
   fitSliceLabel,
   isRightHalf,
+  offMiddle,
   leaderNode,
   neighbourBudget,
   ringAnchors,
@@ -162,10 +163,11 @@ function gaugeSliceLabel(
 ): GaugeLabel | null {
   const fs = style.fontSize;
   const { cx, cy, r } = frame;
-  const p = polar(cx, cy, r + fs * GAUGE_LABEL_OUT, mid);
+  const at = polar(cx, cy, r + fs * GAUGE_LABEL_OUT, mid);
   // Starts from the neighbour budget rather than the chart font; the frame fit below narrows it further.
   if (budget == null) return null;
   const rightHalf = isRightHalf(mid);
+  const p = { x: offMiddle(at.x, cx, rightHalf, fs), y: at.y };
   const room = (rightHalf ? cfg.width - p.x : p.x) - 4;
   const top = titleInkBottom(cfg, style);
   let lf = Math.min(budget, (cfg.height - top) / GAUGE_LABEL_BOX);

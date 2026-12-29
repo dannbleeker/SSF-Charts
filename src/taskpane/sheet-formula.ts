@@ -7,7 +7,7 @@
  * evaluation pass.
  */
 
-import { maxOf, minOf } from "../core/agg";
+import { maxOf, minOf, settle, settledSum } from "../core/agg";
 import { rawCellValue } from "./cell-number";
 
 // --- Formulas ----------------------------------------------------------------
@@ -411,10 +411,10 @@ function fold(name: string, args: (number | null)[]): number {
   if (!args.length) return NaN;
   // SUM counts a blank range cell as 0 (Excel convention); MIN/MAX/AVG ignore
   // it — an all-negative range with a gap must not report a max of 0.
-  if (name === "SUM") return finite(args.reduce((a: number, b) => a + (b ?? 0), 0));
+  if (name === "SUM") return finite(settledSum(args.map((v) => v ?? 0)));
   const nums = args.filter((v): v is number => v != null);
   if (!nums.length) return NaN;
-  if (name === "AVG") return finite(nums.reduce((a, b) => a + b, 0) / nums.length);
+  if (name === "AVG") return finite(settledSum(nums) / nums.length);
   // Folded with the two-argument `Math.min`/`Math.max` (`minOf`/`maxOf`), not spread (a big range makes
   // `Math.min(...nums)` an argument list) and not a hand-written comparison: only those carry a NaN through, while
   // `b < a ? b : a` drops a NaN (a text cell, or a cycle) in any position but the first.
@@ -477,10 +477,13 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
   };
   function expr0(): number {
     let v = term();
+    // What cancels out is zero, as in a spreadsheet, and only here is it known how large the numbers were.
+    let size = Math.abs(v);
     while (s[i] === "+" || s[i] === "-") {
       const op = s[i++];
       const r = term();
-      v = finite(op === "+" ? v + r : v - r);
+      size += Math.abs(r);
+      v = finite(settle(op === "+" ? v + r : v - r, Math.min(size, Number.MAX_VALUE)));
     }
     return v;
   }

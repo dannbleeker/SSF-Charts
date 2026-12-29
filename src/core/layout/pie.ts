@@ -24,6 +24,7 @@ import {
   clearDrawnLabels,
   fitSliceLabel,
   isRightHalf,
+  offMiddle,
   leaderNode,
   ringAnchors,
   sliceLabeller,
@@ -319,12 +320,13 @@ interface DrawnSlice {
  * Where an outside label hangs: on the circle round the slice's centre, `dy` from the height its own slice puts it
  * at. Moved along the circle it stays clear of the ring, which a straight vertical move does not near the poles.
  */
-function outsideLabelAt(s: DrawnSlice, radius: number): { x: number; y: number } {
+function outsideLabelAt(s: DrawnSlice, radius: number, fs: number): { x: number; y: number } {
+  const right = isRightHalf(s.mid);
   const p = polar(s.ecx, s.ecy, radius, s.mid);
-  if (!s.dy) return p;
+  if (!s.dy) return { x: offMiddle(p.x, s.ecx, right, fs), y: p.y };
   const y = Math.min(Math.max(p.y + s.dy, s.ecy - radius), s.ecy + radius);
   const dx = Math.sqrt(Math.max(0, radius * radius - (y - s.ecy) ** 2));
-  return { x: s.ecx + (isRightHalf(s.mid) ? dx : -dx), y };
+  return { x: offMiddle(s.ecx + (right ? dx : -dx), s.ecx, right, fs), y };
 }
 
 /**
@@ -341,7 +343,7 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   const inside = !!place;
   const other = c === "other";
   const label = ctx.sliceText(v, c);
-  const p = place ? { x: s.ecx + place.dx, y: s.ecy + place.dy } : outsideLabelAt(s, s.labelR + outerFs * 0.8);
+  const p = place ? { x: s.ecx + place.dx, y: s.ecy + place.dy } : outsideLabelAt(s, s.labelR + outerFs * 0.8, outerFs);
   const rightHalf = isRightHalf(mid);
   let lf = inside ? ctx.insidePlan.fs : (s.budget ?? outerFs);
   let room = inside ? Infinity : Math.max(style.fontSize, (rightHalf ? cfg.width - p.x : p.x) - 4);

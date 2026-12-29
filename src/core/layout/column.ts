@@ -12,6 +12,7 @@ import {
   logFloor,
   nameGutter,
   bandFontSize,
+  pointLabelNumber,
   pointLabelText,
   roomForEnds,
   valueScale,
@@ -555,8 +556,10 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
         label: decor.segmentLabels
           ? pointLabelText(decor, raw!, printedSeriesName(s), cfg.data.categories[c], shape.fmt)
           : null,
+        number: pointLabelNumber(decor, raw!, shape.fmt),
         fs: d.fs,
-        pitch: band.dotPitch,
+        // A range's dots share the category's own line, whatever number of series there are.
+        pitch: barStyle === "range" ? d.slotLen : band.dotPitch,
       },
       d.dots,
       style,

@@ -16,7 +16,12 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
     slideHoldsOnlyChart: async () => true,
     // what the real swap does when Stop arrives after the new slide landed and before the delete
     replaceSlideWithDeck: async (...a: Parameters<typeof real.replaceSlideWithDeck>) => {
-      real.requestStop();
+      const deck = (globalThis as any).__deck;
+      const take = deck.insertSlidesFromBase64;
+      deck.insertSlidesFromBase64 = (...b: unknown[]) => {
+        real.requestStop();
+        return take.apply(deck, b);
+      };
       return real.replaceSlideWithDeck(...a);
     },
   };
@@ -31,7 +36,7 @@ const cfg: ChartConfig = {
 
 describe("a Stop at the delete of the slide swap says it was the Stop", () => {
   it("does not blame PowerPoint or a co-author for the kept original", async () => {
-    installHost([makeSlide("s1")]);
+    (globalThis as any).__deck = (installHost([makeSlide("s1")]) as any).presentation;
     await bootPane();
     const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
     const { createGuard } = await import("../src/taskpane/action-guard");

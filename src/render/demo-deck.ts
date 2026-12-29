@@ -23,7 +23,7 @@ import {
   waitForLateSync,
   boundedSync,
 } from "./host-deadline";
-import { isStopRequested } from "./run-stop";
+import { isStopped, isStopRequested } from "./run-stop";
 import { hostFrictionCounts } from "./run-state";
 
 /**
@@ -442,9 +442,13 @@ async function runDemoDeck(
       // Stamp only a slide this ITEM added: `before` alone cannot say so (an item whose add was lost stamped the PREVIOUS item's
       // finished slide, which is also past it).
       if (own.slideAdded)
-        await stampLastSlide("NOT COMPLETE", "PowerPoint stopped responding while drawing this chart", before).catch(
-          () => {},
-        );
+        await stampLastSlide(
+          "NOT COMPLETE",
+          isStopped(err)
+            ? "The run was stopped while this chart was drawn"
+            : "PowerPoint stopped responding while drawing this chart",
+          before,
+        ).catch(() => {});
     }
     // Read before anything is awaited below: a wait for a late answer must not
     // be charged to the item as drawing time.

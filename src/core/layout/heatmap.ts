@@ -3,7 +3,7 @@ import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, isoWeekday, categoryDays, resolveFormat } from "../format";
 import { divergingScale, lerpColor, noDataFill, sequentialScale, zoneFill } from "../color";
-import { maxOf, minOf, pushAll } from "../agg";
+import { maxOf, minOf, pushAll, settledSum } from "../agg";
 import {
   bandFontSize,
   CLIP_SLACK,
@@ -51,7 +51,7 @@ function signMark(
       { kind: "rect", x: cx - gs, y: cy - gs / 2, w: gs * 2, h: gs, fill: ink, name };
 }
 
-const sum = (vals: (number | null)[]) => vals.reduce((a: number, v) => a + (v ?? 0), 0);
+const sum = (vals: (number | null)[]) => settledSum(vals.map((v) => v ?? 0));
 /**
  * Whether a margin has anything to total. `sum` counts a blank as zero, which would print "0" for a row or column nobody filled in.
  */

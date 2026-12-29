@@ -8,6 +8,7 @@ import { clipToWidth } from "../elements";
 import { seriesColor } from "../style";
 import { markPaint } from "./column-legend";
 import { clusteredApart, MIN_LABEL_FS, nameChipW, printedSeriesName, titleHeight, type Frame } from "./frame";
+import { segmentOrder } from "./segment-order";
 
 /**
  * Does a series that drew NO mark in the last column still get its name in the right-hand gutter? Yes when it carries
@@ -82,12 +83,16 @@ export function seriesLabelNodes(
     const color = seriesColor(style, si, s.color);
     const chip =
       chips && color !== "transparent" ? { ...markPaint(style, color, s), name: `legend-chip-${si}` } : undefined;
-    return midYs[si] == null ? [] : [{ name: printedSeriesName(s), y: midYs[si], chip }];
+    return midYs[si] == null ? [] : [{ name: printedSeriesName(s), y: midYs[si], chip, si }];
   });
-  const down = [...drawn].sort((a, b) => a.y - b.y);
+  // Names with no mark in the last column share one level, and are read as the stack is: its last part on top.
+  const place: number[] = [];
+  segmentOrder(cfg.segmentOrder, cfg.data.series, cfg.data.categories.length - 1).forEach((si, i) => (place[si] = i));
+  const down = [...drawn].sort((a, b) => a.y - b.y || place[b.si] - place[a.si]);
   // Clustered columns are named in their own order: the heights of the last ones say nothing of whose name stands where.
-  const own: GutterName[] = (clusteredApart(cfg) ? drawn : down).map((e, i) => ({
-    ...e,
+  const own: GutterName[] = (clusteredApart(cfg) ? drawn : down).map(({ name, chip }, i) => ({
+    name,
+    chip,
     y: down[i].y,
     nodeName: `series-label-${i}`,
   }));

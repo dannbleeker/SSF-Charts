@@ -289,6 +289,13 @@ function clearDrawnRingLabels(nodes: SceneNode[], labels: RingLabel[], width: nu
 /** Whether an angle (degrees clockwise from 12 o'clock) points into the right half of the chart. */
 export const isRightHalf = (angle: number): boolean => ((angle % 360) + 360) % 360 < 180;
 
+/**
+ * Where a label at `x` starts, off the line down the middle of a ring: the last label of one side and the first of the other
+ * meet there at 12 and 6 o'clock, and each side is spaced without a look at the other.
+ */
+export const offMiddle = (x: number, cx: number, right: boolean, fs: number): number =>
+  right ? Math.max(x, cx + fs * 0.3) : Math.min(x, cx - fs * 0.3);
+
 /** Where one slice's label hangs: its y, which side of the chart it is on, and its angular span. */
 export interface LabelAnchor {
   y: number;
