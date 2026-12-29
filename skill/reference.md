@@ -186,7 +186,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   combo?: { columns?: "stacked"|"clustered"|"stacked100"|"waterfall"|"mekko"|"area",  // base under the lines
             lineAxes?: "shared"|"independent" },  // "independent": each line its own scale + labels
   // (waterfall? is documented once above, with detailGroups)
-  scale?: { min?: number, max?: number },   // pin the value axis; not used where the data cannot be drawn on it, which the scripts note
+  scale?: { min?: number, max?: number },   // stacked, clustered, waterfall, line, area, combo, boxplot, radar, violin and candlestick: pin the value axis; not used where the data cannot be drawn on it, which the scripts note
   axisBreak?: { from: number, to: number }, // compress an out-of-scale range; ignored when horizontal is true
   logScale?: boolean,                       // clustered, line, and combo with columns "clustered"; positive data; ignored when horizontal is true
   gapWidth?: number,                        // stacked, clustered, 100% and combo: Excel gap width 0–500 (% of column width; default 50)
