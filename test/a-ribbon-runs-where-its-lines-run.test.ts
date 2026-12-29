@@ -70,6 +70,8 @@ it("an area sparkline draws every series' line over every fill", () => {
 it("a scatter's colour ramp is mixed toward the slide its light ink implies", () => {
   const cfg = (background: string): ChartConfig => ({
     kind: "scatter",
+    width: 480,
+    height: 300,
     data: {
       categories: ["A", "B"],
       series: [
@@ -80,13 +82,16 @@ it("a scatter's colour ramp is mixed toward the slide its light ink implies", ()
     },
     style: { background, text: "#f5f5f5" },
   });
-  const low = (c: ChartConfig) => (buildChart(c).nodes.find((n) => n.kind === "ellipse" && n.name !== undefined) as { fill: string }).fill;
+  const low = (c: ChartConfig) =>
+    (buildChart(c).nodes.find((n) => n.kind === "ellipse" && n.name !== undefined) as { fill: string }).fill;
   expect(low(cfg("transparent"))).toBe(low(cfg("#10151c")));
 });
 
 it("a logarithmic line draws no difference arrow to a point it does not have", () => {
   const { nodes } = buildChart({
     kind: "line",
+    width: 420,
+    height: 260,
     logScale: true,
     data: { categories: ["a", "b", "c"], series: [{ name: "S", values: [10, 100, 0] }] },
     decorations: { difference: { from: 0, to: 2 } },

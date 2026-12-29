@@ -36,7 +36,6 @@ const refArrow = (x: number, y: number, size: number, angle: number) => {
   const by = y + (s / 2) * Math.cos(rad);
   return { left: bx - s / 2, top: by - s / 2, size: s, rotation };
 };
-const refPie = (deg: number) => (((deg - 90) % 360) + 360) % 360;
 const refFan = (r: number, span: number) => {
   const stepDeg = Math.max(3, Math.min(12, (2 * Math.sqrt((2 * 0.5) / Math.max(r, 1)) * 180) / Math.PI));
   const steps = Math.max(1, Math.min(60, Math.ceil(span / stepDeg)));

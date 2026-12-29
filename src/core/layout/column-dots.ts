@@ -257,7 +257,7 @@ export function separateDotLabels(
     i.x0 >= frame.x - 1 && i.x1 <= frame.x + frame.w + 1 && i.y0 >= frame.y && i.y1 <= frame.y + frame.h;
   const dropped = new Set<number>();
   const all = [...byCategory.values()].flat();
-  for (const [c, cells] of byCategory) {
+  for (const cells of byCategory.values()) {
     // Read once a category, not once a place tried: a chart of many series tries ten places a label.
     const near = within(all, cells, sideways);
     const dots = new Map(cells.flatMap((o) => (o.kind === "seg" ? [[o.si, o] as const] : [])));

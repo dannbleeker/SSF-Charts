@@ -490,7 +490,16 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
   // Every series' fill before any series' line, or a later fill paints over an earlier line.
   if (area)
     points.forEach((pts, si) =>
-      pushAll(nodes, sparkFill(pts, si, lerpColor(style.background, seriesColor(style, si, data.series[si].color), 0.16), plot.y + plot.h, nodes)),
+      pushAll(
+        nodes,
+        sparkFill(
+          pts,
+          si,
+          lerpColor(style.background, seriesColor(style, si, data.series[si].color), 0.16),
+          plot.y + plot.h,
+          nodes,
+        ),
+      ),
     );
   data.series.forEach((s, si) => {
     const color = seriesColor(style, si, s.color);
