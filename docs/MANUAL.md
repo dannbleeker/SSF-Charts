@@ -394,7 +394,8 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   - **Both numbers could be a month**: `03-01-2026` is 3 January in Europe and
     1 March in the US. It is read day first only when the chart's locale writes
     the day first (`numberFormat.locale` of `da-DK`, `de-DE`, `en-GB` and the
-    like), which settles the dates in a Gantt row of a JSON config. Otherwise it
+    like), which settles the dates in a Gantt row of a JSON config and dates
+    used as categories. Otherwise it
     is refused rather than guessed at, and the cell reads as empty. A month-first
     locale such as `en-US` does not settle it, and neither does the datasheet,
     whose cells carry no locale. Write `2026-01-03` or `03.01.2026` to say which

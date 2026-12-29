@@ -3096,6 +3096,14 @@ describe("demo-insert one-shot deck insert", () => {
     // blank slides as our litter.
     expect(said, "counted the wrong slides as empty").toMatch(/1 of which read back empty/);
     expect(said, "named no way to clear them").toContain("Clean up the last round");
+
+    // Where the button cannot tell the slides are the round's, it stays off, and the note does not send anyone to it.
+    host.slotTagsUnreadable = true;
+    $("demo-round").click();
+    await settle();
+    host.slotTagsUnreadable = false;
+    expect(($("demo-tidy") as HTMLButtonElement).disabled).toBe(true);
+    expect($("host-note").textContent).not.toContain("Clean up the last round");
   });
 
   it("photographs only the slides the round added, never the whole deck", async () => {

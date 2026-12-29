@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_NAME_CHARS, nameText } from "../src/core/authored-text";
+import { capText, MAX_NAME_CHARS, MAX_TEXT_LINES, nameText } from "../src/core/authored-text";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
 
@@ -20,6 +20,13 @@ describe("a long name", () => {
     expect(nameText("Omsætning")).toBe("Omsætning");
     // At 6 pt, the smallest text, on a slide 960 pt wide.
     expect(MAX_NAME_CHARS * 6 * 0.54).toBeGreaterThan(960);
+  });
+
+  it("of more lines than a slide has room for loses the rest", () => {
+    expect(capText("a\n".repeat(500)).split("\n")).toHaveLength(MAX_TEXT_LINES);
+    expect(capText("a\n".repeat(5000)).endsWith("a…")).toBe(true);
+    const kept = Array.from({ length: MAX_TEXT_LINES }, (_, i) => `line ${i}`).join("\n");
+    expect(capText(kept)).toBe(kept);
   });
 
   it("of two lines is cut line by line in a narrow column", () => {

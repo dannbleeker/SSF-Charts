@@ -44,6 +44,14 @@ describe("Same scale and a minimum the user set", () => {
     expect(a?.min).toBeUndefined();
     expect(b?.min).toBeUndefined();
   });
+  it("takes none that its own chart is drawn without, with all data under it", () => {
+    const fresh = scalesAfter([chart([10, 20], undefined, "clustered"), chart([30, 40], undefined, "clustered")]);
+    const stale = scalesAfter([chart([10, 20], { min: 500 }, "clustered"), chart([30, 40], { min: 500 }, "clustered")]);
+    expect(stale).toEqual(fresh);
+    // And a deck it had been written into is healed.
+    const wrote = { min: 500, max: 600, autoMax: 600 } as ChartConfig["scale"];
+    expect(scalesAfter([chart([10, 20], wrote, "clustered"), chart([30, 40], wrote, "clustered")])).toEqual(fresh);
+  });
   it("is the round number under the data for charts that set nothing, as on a chart of its own", () => {
     const [a, b] = scalesAfter([chart([10, 20]), chart([-5, 120])]);
     expect(a?.min).toBe(-50);

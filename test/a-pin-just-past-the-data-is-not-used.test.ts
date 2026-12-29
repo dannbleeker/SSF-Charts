@@ -41,6 +41,17 @@ const CASES: [string, Partial<ChartConfig>, number][] = [
   ],
 ];
 
+it("a Pareto keeps its own axis too", () => {
+  const cfg: ChartConfig = {
+    kind: "combo",
+    pareto: true,
+    width: 480,
+    height: 300,
+    data: { categories: ["a", "b", "c"], series: [{ name: "S", values: [50, 30, 20] }] },
+  };
+  expect(buildChart({ ...cfg, scale: { min: 1000 } }).nodes).toEqual(buildChart(cfg).nodes);
+});
+
 describe("a pinned end just past the data", () => {
   for (const [name, over, top] of CASES) {
     const cfg = { ...base, ...over } as ChartConfig;

@@ -67,6 +67,25 @@ describe("work at the size caps is bounded", () => {
     120000,
   );
 
+  /** A text was capped in length and not in lines, and each pass that places labels reads every line: 20 s and more for one chart. */
+  it("256 callouts and bands of a thousand lines each, and 256 value lines", () => {
+    const text = "a\n".repeat(1000);
+    const every = Array.from({ length: 256 }, (_, i) => i);
+    const cfg: ChartConfig = {
+      ...sampleConfig("clustered"),
+      data: {
+        categories: every.slice(0, 24).map(String),
+        series: [1, 2, 3].map((s) => ({ name: `S${s}`, values: every.slice(0, 24).map((i) => (i * 37 * s) % 101) })),
+      },
+      decorations: {
+        callouts: every.map((i) => ({ category: i % 24, text })),
+        bands: every.map((i) => ({ axis: "x" as const, from: i % 24, to: (i + 1) % 24, label: text })),
+        valueLines: every.map((value) => ({ mode: "value" as const, value })),
+      },
+    };
+    expect(seconds(() => buildChart(cfg))).toBeLessThan(5);
+  }, 120000);
+
   it("256 series with every label, line and callout on", () => {
     const n = 256;
     const every = Array.from({ length: n }, (_, i) => i);
