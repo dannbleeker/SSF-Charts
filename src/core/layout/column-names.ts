@@ -85,9 +85,11 @@ export function seriesLabelNodes(
       chips && color !== "transparent" ? { ...markPaint(style, color, s), name: `legend-chip-${si}` } : undefined;
     return midYs[si] == null ? [] : [{ name: printedSeriesName(s), y: midYs[si], chip, si }];
   });
-  // Names with no mark in the last column share one level, and are read as the stack is: its last part on top.
-  const place: number[] = [];
-  segmentOrder(cfg.segmentOrder, cfg.data.series, cfg.data.categories.length - 1).forEach((si, i) => (place[si] = i));
+  // Names with no mark in the last column share one level, and are read as the stack is: its last part on top. Lines are no
+  // stack, and stay in the order of the sheet.
+  const place: number[] = cfg.data.series.map((_, si) => -si);
+  const stack = cfg.kind === "line" ? [] : cfg.data.series;
+  segmentOrder(cfg.segmentOrder, stack, cfg.data.categories.length - 1).forEach((si, i) => (place[si] = i));
   const down = [...drawn].sort((a, b) => a.y - b.y || place[b.si] - place[a.si]);
   // Clustered columns are named in their own order: the heights of the last ones say nothing of whose name stands where.
   const own: GutterName[] = (clusteredApart(cfg) ? drawn : down).map(({ name, chip }, i) => ({

@@ -616,7 +616,8 @@ export function cutLabel(
   bold: boolean,
   maxW: number,
 ): string {
-  if (!number || !text.endsWith(number)) return ellipsize(text, fontSize, bold, maxW);
+  // A label that is all number has no name to cut: a total of a stacked waterfall is no one series'.
+  if (!number || text === number || !text.endsWith(number)) return ellipsize(text, fontSize, bold, maxW);
   const name = text.slice(0, -number.length).trimEnd();
   return ellipsizeName(name.endsWith(LRM) ? name.slice(0, -1) : name, number, fontSize, bold, maxW, "value");
 }
