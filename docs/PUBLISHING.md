@@ -900,8 +900,7 @@ returns 200. What follows is what those gates do not look at.
    arrow, which used to be dropped below 1.10. The floor is 1.10 now, every host the add-in
    installs on draws it as native shapes, and the Windows run in item 6 inserted exactly that chart
    with no picture on the slide.
-5. **Screenshots** remain a person's job — the slide canvas does not composite in
-   a headless browser. Unchanged from `STORE-LISTING.md`.
+5. **DONE: the screenshots.** Three, made 2026-09-28 (`STORE-LISTING.md`).
 6. **DONE 2026-09-13 — the Windows test ran, and it passed.** `platform: PC`,
    Office 16.0.20326.20144, **PowerPointApi 1.1 through 1.10 all true**, and the
    pane's default chart — the one carrying a CAGR arrow, which is exactly the
@@ -956,9 +955,8 @@ vocabulary leaks through the `note()` calls or the text catalogue.
     (`/terms.html`) pages (in `public/`, built to the site root), a
     trademark-clean store listing in `docs/STORE-LISTING.md`, and the
     store-facing manifest `<Description>` reworded off the "think-cell" mark.
-  - **[owner]** Create the Partner Center account, produce the listing images
-    (300×300 logo + screenshots), run `office-addin-manifest validate`, then
-    submit. Full checklist in `docs/STORE-LISTING.md`.
+  - **[owner]** Submit. What is done and what is left stands in the checklist in
+    `docs/STORE-LISTING.md`, and only there.
   - ⚠️ **Trademark:** keep everything store-facing (name, description,
     screenshots) free of the "think-cell" mark — internal docs may keep it.
 

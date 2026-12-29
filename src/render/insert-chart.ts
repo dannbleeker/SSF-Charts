@@ -691,8 +691,8 @@ async function takeBackAgendaSlides(err: unknown, made: MadeSlides): Promise<voi
       err,
       sayCount(
         made.unattributed,
-        "Up to 1 agenda slide was already added to the deck and could not be told apart from the user's own, so it was left in place.",
-        "Up to {n} agenda slides were already added to the deck and could not be told apart from the user's own, so they were left in place.",
+        "Up to 1 agenda slide was already added to the deck and could not be told apart from your own, so it was left in place.",
+        "Up to {n} agenda slides were already added to the deck and could not be told apart from your own, so they were left in place.",
       ),
     );
 }

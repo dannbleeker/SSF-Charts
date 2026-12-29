@@ -20,7 +20,7 @@
  * Every run also scores each round against the committed sheet (the last table it prints).
  *
  * The rounds are in the repo's `rounds/`: pass a glob. A file that answers none of the
- * probe's questions is refused with exit 2; else the exit is 0: this reports, it does not gate.
+ * probe's questions is left out and named. The exit is 2 when none has any, else 0: this reports, it does not gate.
  *
  * ORDERED BY THE ROUND'S OWN TIMESTAMP, never by the order the shell listed the
  * files. This tool's entire output is directional — "settled" counts from the

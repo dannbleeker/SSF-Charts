@@ -194,7 +194,7 @@ function radarScale(cfg: ChartConfig, r: number, stacked: boolean): RadarScale {
   const tickMax = stacked ? Math.max(0, maxOf(spokeSum)) : maxOf(all, 0);
   const tickMin = stacked ? 0 : minOf(all, 0);
   const minStep = tickStepFloor(cfg.numberFormat);
-  const pin = livableScale(cfg, niceTicks(tickMin, tickMax, 4, minStep));
+  const pin = livableScale(cfg.scale, niceTicks(tickMin, tickMax, 4, minStep));
   const rawTicks = niceTicks(Math.min(0, pin.min ?? tickMin), pin.max ?? tickMax, 4, minStep);
   const min = pin.min ?? rawTicks[0];
   const max = pin.max ?? rawTicks[rawTicks.length - 1];

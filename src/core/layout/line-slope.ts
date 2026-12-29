@@ -32,7 +32,7 @@ export const POINT_WIDTH = 6;
 export function valueRange(cfg: ChartConfig, all: number[]): { lo: number; hi: number } {
   const ownLo = all.length ? minOf(all) : 0;
   const ownHi = all.length ? maxOf(all) : 1;
-  const { min: lo = ownLo, max: hi = ownHi } = livableScale(cfg, [ownLo, ownHi]);
+  const { min: lo = ownLo, max: hi = ownHi } = livableScale(cfg.scale, [ownLo, ownHi]);
   return { lo, hi };
 }
 

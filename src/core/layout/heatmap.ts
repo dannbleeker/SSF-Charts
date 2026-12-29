@@ -727,11 +727,18 @@ function calendarCells(days: number[], values: (number | null)[]): number[] {
   return [...shown.values()];
 }
 
+/** The categories that have a square of their own on a calendar, by index; undefined where the chart is no calendar. */
+export function calendarCategories(cfg: ChartConfig): number[] | undefined {
+  if (cfg.kind !== "heatmap" || !cfg.heatmap?.calendar || !drawsCalendar(cfg)) return undefined;
+  const days = cfg.data.categories.map((c) => parseDateToken(c)!);
+  return calendarCells(days, cfg.data.series[0].values).sort((a, b) => a - b);
+}
+
 /** The days a calendar is given more than once, as written. */
 export function calendarRepeated(cfg: ChartConfig): string[] {
-  if (cfg.kind !== "heatmap" || !cfg.heatmap?.calendar || !drawsCalendar(cfg)) return [];
+  const cells = calendarCategories(cfg);
+  if (!cells) return [];
   const days = cfg.data.categories.map((c) => parseDateToken(c)!);
-  const cells = calendarCells(days, cfg.data.series[0].values);
   if (cells.length === days.length) return [];
   const times = new Map<number, number>();
   for (const d of days) times.set(d, (times.get(d) ?? 0) + 1);

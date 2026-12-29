@@ -928,10 +928,10 @@ export const EN = {
     "1 slide was already added to the deck and may still be there: check the deck.",
   "{n} slides were already added to the deck and may still be there: check the deck.":
     "{n} slides were already added to the deck and may still be there: check the deck.",
-  "Up to 1 agenda slide was already added to the deck and could not be told apart from the user's own, so it was left in place.":
-    "Up to 1 agenda slide was already added to the deck and could not be told apart from the user's own, so it was left in place.",
-  "Up to {n} agenda slides were already added to the deck and could not be told apart from the user's own, so they were left in place.":
-    "Up to {n} agenda slides were already added to the deck and could not be told apart from the user's own, so they were left in place.",
+  "Up to 1 agenda slide was already added to the deck and could not be told apart from your own, so it was left in place.":
+    "Up to 1 agenda slide was already added to the deck and could not be told apart from your own, so it was left in place.",
+  "Up to {n} agenda slides were already added to the deck and could not be told apart from your own, so they were left in place.":
+    "Up to {n} agenda slides were already added to the deck and could not be told apart from your own, so they were left in place.",
   "No shape from the failed draw remains on the slide.": "No shape from the failed draw remains on the slide.",
   "The partly drawn chart remains on the slide ({left} of its shapes could not be removed).":
     "The partly drawn chart remains on the slide ({left} of its shapes could not be removed).",

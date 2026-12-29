@@ -303,9 +303,12 @@ export function valueScale(
    * edge, not off the canvas. Shared by the log and linear branches.
    */
   const clip = (y: number) => Math.max(frame.y, Math.min(frame.y + frame.h, y));
+  const autoLo = zeroFloor ? Math.min(0, dataMin) : dataMin;
+  const autoHi = zeroFloor ? Math.max(0, dataMax) : dataMax;
   // Logarithmic axis: decade ticks; requires positive data (falls back otherwise).
   if (logScale && dataMax > 0) {
     const minPos = Math.max(dataMin > 0 ? dataMin : dataMax / 1000, 1e-12);
+    override = livableScale(override, [decadeUnder(minPos), dataMax]);
     const manualMin = !!(override?.min && override.min > 0);
     let lo10 = Math.floor(Math.log10(manualMin ? (override?.min as number) : minPos));
     // A floor AT the smallest value would make that bar 0pt high. When the minimum is an exact power of ten the
@@ -331,22 +334,14 @@ export function valueScale(
       clip(frame.y + frame.h - ((Math.log10(Math.max(v, min)) - Math.log10(min)) / span) * frame.h);
     return { min, max, ticks, toY };
   }
-  const autoLo = zeroFloor ? Math.min(0, dataMin) : dataMin;
-  const autoHi = zeroFloor ? Math.max(0, dataMax) : dataMax;
-  const lo = override?.min ?? autoLo;
-  const hi = override?.max ?? autoHi;
+  override = livableScale(override, [autoLo, autoHi]);
+  const lo = override.min ?? autoLo;
+  const hi = override.max ?? autoHi;
   let ticks = niceTicks(lo, hi, 5, minStep).filter(
     (t) => (override?.min == null || t >= override.min - 1e-9) && (override?.max == null || t <= override.max + 1e-9),
   );
-  let min = override?.min ?? ticks[0];
-  let max = override?.max ?? ticks[ticks.length - 1];
-  // A manual scale the data cannot live in (scale.min at or above the auto max, or {min:0,max:0}) would make the
-  // `max - min || 1` fallback below map one data unit to one point. Fall back to the data's own range.
-  if (!(max > min)) {
-    ticks = niceTicks(autoLo, autoHi, 5, minStep);
-    min = ticks[0];
-    max = ticks[ticks.length - 1];
-  }
+  const min = override.min ?? ticks[0];
+  const max = override.max ?? ticks[ticks.length - 1];
   // Clipped to the plot: a manual scale narrower than the data must draw a value past its end at the plot edge,
   // as every charting tool does. Unclipped, `toY` extrapolates beyond the OOXML coordinate limit and PowerPoint
   // offers to repair the deck. Values inside the scale are untouched.
@@ -378,12 +373,13 @@ export function valueScale(
 }
 
 /**
- * The pinned scale of a chart that makes its own axis (radar, slope, sparkline), or nothing where the data cannot live in it: a
- * minimum at or over the top of `auto`, a maximum at or under its floor. It falls back to the data's own range, as `valueScale` does.
+ * The pinned scale, or nothing where the data cannot live in it: a minimum at or over the top of `auto` (the range of the data
+ * itself, in order), a maximum at or under its floor, or no span. The one answer for every axis, and `buildChart` asks it before
+ * anything reads the pin. Two pinned ends are taken as they are, as a chart brought to the scale of others has both.
  */
-export function livableScale(cfg: ChartConfig, auto: number[]): NonNullable<ChartConfig["scale"]> {
-  const { min = auto[0], max = auto[auto.length - 1] } = cfg.scale ?? {};
-  return cfg.scale && max > min ? cfg.scale : {};
+export function livableScale(scale: ChartConfig["scale"], auto: number[]): NonNullable<ChartConfig["scale"]> {
+  const { min = auto[0], max = auto[auto.length - 1] } = scale ?? {};
+  return scale && max > min ? scale : {};
 }
 
 /** How far the break's two lines rise and fall from its band's edges. */

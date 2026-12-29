@@ -20,7 +20,7 @@ import { capText, isNoText, isRest, labelText, oneLine, restName } from "./autho
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent, waterfallFormat, waterfallNumbers } from "./layout/waterfall";
-import { comboExtent } from "./layout/combo-base";
+import { comboColumnsChart, comboExtent } from "./layout/combo-base";
 import { drawnStack, stackExtent } from "./layout/totals";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
@@ -65,6 +65,7 @@ import {
   titleNode,
   decadeUnder,
   logFloor,
+  livableScale,
 } from "./layout/frame";
 import { settleGrowthCaption } from "./growth-arrow";
 import { clearNumbersOfWhiskers } from "./whisker-numbers";
@@ -1231,7 +1232,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   let scale = cfg.scale;
   // The panels with a logarithmic axis share its foot too, a decade each of them would take from its own lowest value.
   let logPanels: { min: number; max?: number } | undefined;
-  if (!cfg.decorations?.sparkline && (scale?.min == null || scale?.max == null)) {
+  if (!cfg.decorations?.sparkline && !(scale?.min != null && scale.max != null && scale.max > scale.min)) {
     const exts = panels.map(panelExtent);
     // The fallback range (a radar has no `valueExtent`) is the data's own, not 0..max floored at 1, which would clamp
     // a multiples radar of fractions onto a 0..1 web. `|| 1` guards an all-zero range (a pinned 0..0 would divide by
@@ -1241,9 +1242,13 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     const global = shared
       ? { logMin: shared.logMin, ...niceEnds(shared.low ?? shared.min, shared.max, tickStepFloor(cfg.numberFormat)) }
       : { logMin: undefined, min: minOf(allVals, 0), max: maxOf(allVals, 0) || 1 };
-    const max = scale?.max ?? global.max;
-    if (global.logMin !== undefined && scale?.min == null) logPanels = { min: global.logMin, max };
-    scale = { min: scale?.min ?? global.min, max };
+    scale = livableScale(scale, [
+      shared?.logMin ?? shared?.low ?? shared?.min ?? global.min,
+      shared?.max ?? global.max,
+    ]);
+    const max = scale.max ?? global.max;
+    if (global.logMin !== undefined && scale.min == null) logPanels = { min: global.logMin, max };
+    scale = { min: scale.min ?? global.min, max };
   }
 
   // The canvas passes the whole composition goes through, run on each part as it is placed so the node budget
@@ -1405,6 +1410,25 @@ const BANDLESS_KINDS: ReadonlySet<ChartKind> = new Set<ChartKind>(["treemap", "s
 
 /** The Error / Error+ / Error− rows' per-category deltas, as `extractErrorRows` leaves them. */
 type ErrorDeltas = { plus: (number | null)[]; minus: (number | null)[] };
+
+/**
+ * The chart without a pinned scale its data cannot live in (see `livableScale`), left in the box when other data was pasted.
+ * Taken out before anything reads it: the whiskers, the target ticks, the value lines and the room for an arrow each ask the pin.
+ */
+function withLivableScale(
+  cfg: ChartConfig,
+  errors: ErrorDeltas | null,
+  targets: (number | null)[] | null,
+): ChartConfig {
+  if (cfg.scale?.min == null && cfg.scale?.max == null) return cfg;
+  // Lines with an axis of their own leave the pinned one to the columns.
+  const ext =
+    drawnExtent(cfg, errors, targets) ??
+    (cfg.kind === "combo" ? drawnExtent(comboColumnsChart(cfg), errors, targets) : null);
+  if (!ext) return cfg;
+  const scale = livableScale(cfg.scale, [ext.logMin ?? ext.low ?? ext.min, ext.max]);
+  return scale === cfg.scale ? cfg : { ...cfg, scale: undefined };
+}
 
 /**
  * Widen the auto scale so error bars and target ticks stay inside the plot. `valueExtent` already folds the whiskers
@@ -1768,7 +1792,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   const multiples = buildMultiples(cfg0);
   if (multiples) return { ...multiples, title: cfg0.title };
   const extracted = extractErrorRows(sortCategories(applyPareto(applyGanttLanes(cfg0))));
-  const collapsed = collapseOther(extracted.cfg);
+  const collapsed = withLivableScale(collapseOther(extracted.cfg), extracted.errors, extracted.targets);
   // Described from the config the chart is drawn from, not the one it arrived as: the transforms above reorder the
   // categories, turn a pareto into a combo with a cumulative line, and bucket the tail into "Other", and a reader who
   // cannot check the picture must get the right chart, series count and order.
