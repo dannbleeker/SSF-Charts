@@ -2,7 +2,7 @@ import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors } from "../typ
 import { contrastInk, ellipsizeName, nameBeside, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
-import { offMiddle } from "./pie-labels";
+import { airAcrossMiddle } from "./pie-labels";
 import { lerpColor } from "../color";
 import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS, READABLE_FS } from "./frame";
 import { PALETTE, paletteColor } from "../style";
@@ -158,8 +158,7 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
   if (!decor.segmentLabels) return null;
   if (outside && !ring.outerLabelsFit) return null;
   const rightHalf = norm(midAngle) < 180;
-  const at = polar(ring.cx, ring.cy, rr, midAngle);
-  const p = outside ? { x: offMiddle(at.x, ring.cx, rightHalf, fs), y: at.y } : at;
+  const p = polar(ring.cx, ring.cy, rr, midAngle);
   const arc = (2 * Math.PI * rr * Math.min(360, Math.max(0, spanDeg))) / 360;
   const chord = 2 * rr * Math.sin((Math.min(spanDeg, 180) * Math.PI) / 360);
   // An inside label is bounded sideways by its own wedge and vertically by the frame: the room it has is what lies
@@ -466,10 +465,9 @@ export function layoutSunburst(cfg: ChartConfig, style: ChartStyle, decor: Decor
   else singleRingWedges(ctx, items, total, (i) => data.series[0]?.colors?.[i] ?? paletteColor(palette, i), fmt);
 
   const dropped = fitOutsideLabels(ctx.outside, style.fontSize);
-  nameThinSlices(
-    ctx,
-    ctx.outside.filter((l) => !dropped.has(l.node)),
-  );
+  const standing = ctx.outside.filter((l) => !dropped.has(l.node));
+  nameThinSlices(ctx, standing);
+  airAcrossMiddle(standing, cfg.width);
   const out = dropped.size ? nodes.filter((n) => !dropped.has(n as TextNode)) : nodes;
 
   const { cx, cy, r } = ring;
