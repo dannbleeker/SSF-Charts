@@ -633,7 +633,8 @@ function breakoutBarNodes(ctx: SliceCtx, otherStart: number): SceneNode[] {
   // Each name is fitted against the next one down (`breakoutLabelSizes`).
   const labelX = barX + barW + 5;
   const segs = breakout.map((c) => ({ v: values[c], text: ctx.sliceText(values[c], c) }));
-  const labelFs = breakoutLabelSizes(segs, barY, barH, otherSum, fs, cfg.width - labelX);
+  const room = cfg.width - labelX;
+  const labelFs = breakoutLabelSizes(segs, barY, barH, otherSum, fs, room);
   breakout.forEach((c, j) => {
     const h = (values[c] / otherSum) * barH;
     const fill = seriesColor(style, c, cfg.data.series[0]?.colors?.[c]);
@@ -649,14 +650,13 @@ function breakoutBarNodes(ctx: SliceCtx, otherStart: number): SceneNode[] {
       name: `breakout-seg-${c}`,
     });
     const lf = labelFs[j];
-    const w = cfg.width - barX - barW - 7;
-    const text = decor.segmentLabels && lf != null && fitOutside(ctx, { v: values[c], c }, lf, w);
+    const text = decor.segmentLabels && lf != null && fitOutside(ctx, { v: values[c], c }, lf, room);
     if (lf != null && text) {
       nodes.push({
         kind: "text",
         x: labelX,
         y: y + h / 2 - lf * 0.75,
-        w,
+        w: room,
         h: lf * 1.5,
         text,
         fontSize: lf,

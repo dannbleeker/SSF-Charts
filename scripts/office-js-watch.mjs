@@ -50,7 +50,7 @@ export const WATCHED_APIS = [
   { term: "getSelectedShapes", why: "reading the chart the user clicked" },
   { term: "getImageAsBase64", why: "the only way the add-in can see its own output" },
   { term: "insertSlidesFromBase64", why: "the fast path for a whole generated deck" },
-  { term: "slideMasters", why: "blankLayoutId — every slide the add-in creates" },
+  { term: "slideMasters", why: "`blankLayoutTarget` — every slide the add-in creates" },
   { term: "SlideLayout", why: "same, and reported broken on custom templates" },
   { term: "getItemOrNullObject", why: "how every slide and shape is resolved" },
   { term: "shape.tags", why: "config tags — what makes a chart re-editable" },
@@ -117,7 +117,7 @@ function mentionsPowerPoint(title, body) {
  */
 export const KNOWN_ISSUES = {
   1650: "A slide add whose sync never resolves though the slide lands. Every slide-add in src/render/ (deck-slides.ts, insert-chart.ts) is bounded and verified by re-reading the deck rather than by trusting the promise.",
-  2328: "SlideMaster.shapes throws GeneralException on the web. Asked by the `layouts-readable` probe; blankLayoutId already degrades to the inherited layout.",
+  2328: "SlideMaster.shapes throws GeneralException on the web. Asked by the `layouts-readable` probe; `blankLayoutTarget` already degrades to the inherited layout.",
   2699: "A blank slide that is only blank to the eye. Handled by the demo path's blank re-read.",
   2775: "Adding a text box deletes the SELECTED shape, web only. Guarded by `dropShapeSelection` on the insert path, and asked by the self-test's `a selected shape survives an insert`.",
   2172:
@@ -219,7 +219,7 @@ export const KNOWN_ISSUES = {
     "There is no read of the main view available to an add-in, so this cannot be closed by measuring harder — only by a human " +
     "looking, which is why the battery leaves its slides in the deck. The reporter's case is slide MASTERS and ours is slides, " +
     "so the match is on the mechanism rather than on the repro.",
-  5022: "context.sync() runs indefinitely when shapes are re-read after an image insert. Asked by the `picture-then-shape-read` probe; drawDemoItem does exactly that sequence.",
+  5022: "context.sync() runs indefinitely when shapes are re-read after an image insert. Asked by the `picture-then-shape-read` probe; `addAndRenderItem` does exactly that sequence.",
   5101: "A placeholder keeps type: Placeholder when reused. NO EXPOSURE — this repo never reads a shape's type. Checked, not assumed.",
   5264: "A part of the object model Office.js cannot reach. Recorded as a limitation.",
   5849:

@@ -1,6 +1,5 @@
 /**
- * Eleven things that have never once run against a real PowerPoint, on one
- * click — plus two that only make sense on their own.
+ * What only a real PowerPoint can answer, on one click, plus the scenarios that only make sense on their own (`SCENARIOS`).
  *
  * The demo deck covers inserting onto slides it added BLANK. Nothing covers
  * what happens elsewhere — inserting on top of an earlier run, a slide
@@ -5526,7 +5525,7 @@ export function describeSelfTest(results: ScenarioResult[]): string {
   // not evidence about the product.
   if (host.length)
     parts.push(`${host.length} failed while the host was refusing: ${host.map((f) => f.name).join(", ")}`);
-  if (skipped) parts.push(`${skipped} skipped (host cannot run them)`);
+  if (skipped) parts.push(`${skipped} skipped (each line says why)`);
   // Counted apart, and never folded into the line above. These are not a
   // capability gap: the host got in the way, which is a finding, and the one
   // time it happened it was reported in green.

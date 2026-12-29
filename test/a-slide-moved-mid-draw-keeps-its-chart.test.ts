@@ -123,6 +123,37 @@ it("groups the chart late on a slide renamed when its shapes were drawn", async 
   expect(s1.created.filter((x) => x.type === "group" && !x.deleted)).toHaveLength(1);
 }, 40000);
 
+it("is grouped late on the slide the host renamed after the grouping sync", async () => {
+  for (let nth = 1; nth <= 14; nth++) {
+    let done = trips.syncs;
+    const { s1, at } = await drawWhile(
+      (d) => {
+        const from = trips.syncs + nth;
+        done = trips.syncs;
+        Object.defineProperty(trips, "syncs", {
+          configurable: true,
+          enumerable: true,
+          get: () => done,
+          set: (n: number) => {
+            done = n;
+            if (n >= from) (d[1] as { id: string }).id = "s1-renamed";
+          },
+        });
+      },
+      "group",
+      1,
+      {},
+      () => {
+        slidesKeepTheIdTheyWereReadWith();
+        faults.listsEmptyInTheContextThatChangedTheSlide = true;
+      },
+    );
+    Object.defineProperty(trips, "syncs", { configurable: true, enumerable: true, writable: true, value: done });
+    expect(at?.looseShapes, `renamed at sync ${nth}`).toBeUndefined();
+    expect(s1.created.filter((x) => x.type === "group" && !x.deleted)).toHaveLength(1);
+  }
+}, 40000);
+
 for (const phase of ["commit", "group"])
   it(`takes a listing the host refuses for no answer, and draws the chart (${phase})`, async () => {
     // The sync that asks: the second after a batch is announced, and the first and the third after the drawing.

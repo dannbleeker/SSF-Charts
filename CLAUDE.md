@@ -2722,7 +2722,7 @@ deck`: nothing to group with, no fresh tag target, so the tag goes through a
   OFF `KNOWN_DIVERGENCES` (it is back in `scripts/host-baseline.mjs` now).** The new sheet's row for it is `yes`, which is what
   the fake says, so the gate correctly reports no divergence — but the host gave
   `unreadable` on the same round's other two passes. Nothing is lost, because
-  that entry's content (office-js#5022, and `drawDemoItem` performing exactly
+  that entry's content (office-js#5022, and `addAndRenderItem` performing exactly
   that sequence) moved into `UNSTABLE_ANSWERS`, which is the right table for a
   coin. Do not read the absence of a divergence there as the host having
   settled.

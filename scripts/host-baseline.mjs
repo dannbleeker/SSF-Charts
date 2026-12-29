@@ -174,7 +174,7 @@ export const KNOWN_DIVERGENCES = {
     "test in this repo is standing on, for a path the product already avoids.",
   "shapes-by-index-vs-items":
     "The fake's happy path answers both routes into a shape collection. This host answers `index-unreadable`, " +
-    "`both-answer` or, seldom, `index-beats-items`, depending on the capture — it is already declared in UNSTABLE_ANSWERS as a coin, and two " +
+    "`both-answer`, now and then `no-count`, or, seldom, `index-beats-items`, depending on the capture — it is already declared in UNSTABLE_ANSWERS as a coin, and two " +
     "of the faces are what the 2026-09-01 pair caught (`index-unreadable` in round 350, `index-beats-items` in 351). Either " +
     "way neither face is built on: only the probe walks a shape collection by index.",
   // ---------------------------------------------------------------------------
@@ -223,7 +223,7 @@ export const KNOWN_DIVERGENCES = {
   "picture-then-shape-read":
     "office-js#5022. The fake's happy path reads a shape collection after a picture insert; this host often will not. " +
     "`unreadable` 21 of 25 and `yes` 4 when this was written, `yes` 29 of the 60 rounds to 2026-12-29 — A COIN, and its `UNSTABLE_ANSWERS` entry is the one to read before acting. A " +
-    "coin is not permission: `drawDemoItem` performs exactly this sequence, so a `yes` would read as licence to " +
+    "coin is not permission: `addAndRenderItem` performs exactly this sequence, so a `yes` would read as licence to " +
     "stop guarding it.",
   "shape-add-held-slide-proxy":
     "The fake's happy path refuses a held slide proxy consistently, which is what makes its pair with `-again` a readable test. This " +
@@ -820,7 +820,7 @@ export const UNSTABLE_ANSWERS = {
     "round on 2026-08-12 (`1789749`): `yes` on pass 1 while the host was in slide-trouble, then `unreadable` on passes 2 and 3 " +
     "once the collection was refusing. The committed fixture carries `unreadable`. " +
     'It is in this table because of what the other value would licence: a `yes` reads as "#5022 does not affect this host", ' +
-    "and `drawDemoItem` performs exactly that sequence — insert a picture, then read shapes — so somebody would reasonably " +
+    "and `addAndRenderItem` performs exactly that sequence — insert a picture, then read shapes — so somebody would reasonably " +
     "stop guarding it. One pass in three is not permission. Note the regimes: both readings came from the same round minutes " +
     "apart, so this is the host moving rather than two builds disagreeing.",
   "shape-add-held-slide-proxy-again":
@@ -1071,7 +1071,7 @@ const WHAT_IT_MEANS = {
   "tags-on-fresh-shape":
     "`faults.tagsUndefinedOn` models `.tags` coming back undefined, where reading `.add` throws SYNCHRONOUSLY and escapes the tagging loop — losing the config for every chart after it in the batch, not just the one.",
   "tag-through-refetched-shape":
-    "The production path `finishCharts` actually uses: write POWERCHART_CONFIG through `shapes.getItemOrNullObject(id)`, where the id was read off a shape created a sync earlier. Rounds 29 and 30 both failed `same scale across the deck` with `InvalidParam passed to GetItem(id)` (5010) at `writing the chart's config tag`. `tags-on-fresh-shape` says the fresh shape's `.tags` is usable; this asks whether the id round trip is what the host refuses. `threw` means stop re-fetching; `yes` means the 5010 is about something else.",
+    "The production path `writeChartTags` actually uses: write POWERCHART_CONFIG through `shapes.getItemOrNullObject(id)`, where the id was read off a shape created a sync earlier. Rounds 29 and 30 both failed `same scale across the deck` with `InvalidParam passed to GetItem(id)` (5010) at `writing the chart's config tag`. `tags-on-fresh-shape` says the fresh shape's `.tags` is usable; this asks whether the id round trip is what the host refuses. `threw` means stop re-fetching; `yes` means the 5010 is about something else.",
   "delete-then-lookup":
     "`deleteSlideById` re-checks from a FRESH context because the same-context answer was not trusted. If a host answers honestly here, that second round trip is removable.",
   "group-children-via-getcount":

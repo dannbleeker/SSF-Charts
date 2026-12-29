@@ -182,7 +182,7 @@ export function nextStep({ exitCode, receipt, gateStatus }) {
         : `nothing was archived: ${receipt.reason}${codes} is not something recovery addresses — it needs a person${stale}`,
     };
   }
-  // TWO WAYS FOR THE GATE TO EXIT NON-ZERO, and they are opposite findings. 1 is
+  // THREE WAYS FOR THE GATE TO EXIT NON-ZERO (3, host deaths, is read below), and the first two are opposite findings. 1 is
   // the thing it exists to say: a scenario that was passing has stopped. 2 is
   // the gate reporting that it could not judge at all — an unreadable archive,
   // an empty one — and calling that a regression would send someone hunting a

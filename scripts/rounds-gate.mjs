@@ -1092,7 +1092,7 @@ if (isMain(import.meta.url, process.argv[1])) {
 ` +
           `    pane, and pane age separated post-retry 0.4 from 4.6 in rounds 110-123. ${pos.secondFresh} of ${pos.pairs} pairs had a
 ` +
-          `    fresh second round — and NOT because the driver freshens one. It does not: reloading the
+          `    fresh second round. The cycle freshens it (--fresh on every round after the first); a pair run by hand does not: reloading the
 ` +
           `    pane raises a beforeunload prompt over unsaved work, and accepting it has cost the
 ` +

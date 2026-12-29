@@ -560,6 +560,21 @@ export function decorationNodes(
 }
 
 /**
+ * Where category `c` ends on the side of the one before (-1) or after it (1): midway between the two marks' edges, whatever a layout's
+ * `categoryWidth` measures (a bar, a whole slot, a mekko's column, a violin's spread). The first and last reach as far out as in;
+ * a lone category has no neighbour to end at (undefined).
+ */
+function categoryEdge(a: LayoutAnchors, c: number, side: -1 | 1): number | undefined {
+  const { categoryX: x, categoryWidth: w } = a;
+  const towards = (n: number) => {
+    const out = Math.sign(x[n] - x[c]);
+    return (x[c] + (out * w[c]) / 2 + x[n] - (out * w[n]) / 2) / 2;
+  };
+  if (x[c + side] !== undefined) return towards(c + side);
+  return x[c - side] === undefined ? undefined : 2 * x[c] - towards(c - side);
+}
+
+/**
  * Shaded background bands highlighting an axis region — drawn BEHIND the
  * data (the caller prepends these to the scene). axis "y" spans a value
  * range; axis "x" spans category indices.
@@ -597,14 +612,13 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       if (from == null || to == null) return;
       const c1 = Math.min(from, to);
       const c2 = Math.max(from, to);
-      // `categoryX` is the category's centre on the CROSS axis (x on a column chart, y on a bar). Clipped to the plot, as the
-      // value-range branch is: the 0.75 is half a slot only where `categoryWidth` is a bar two thirds of one, and elsewhere (a
-      // mekko's touching columns, a violin's half-spread, a line's whole slot, `gapWidth: 0`) it overshoots. The plot is the
-      // bound a category can have.
+      // Clipped to the plot, as the value-range branch is.
       const lo = H ? a.plot.y : a.plot.x;
       const hi = lo + (H ? a.plot.h : a.plot.w);
-      const m1 = Math.max(lo, a.categoryX[c1] - a.categoryWidth[c1] * 0.75);
-      const m2 = Math.min(hi, a.categoryX[c2] + a.categoryWidth[c2] * 0.75);
+      const e1 = categoryEdge(a, c1, -1) ?? lo;
+      const e2 = categoryEdge(a, c2, 1) ?? hi;
+      const m1 = Math.max(lo, Math.min(e1, e2));
+      const m2 = Math.min(hi, Math.max(e1, e2));
       r = H ? { x: a.plot.x, y: m1, w: a.plot.w, h: m2 - m1 } : { x: m1, y: a.plot.y, w: m2 - m1, h: a.plot.h };
     }
     if (!r || r.w <= 0 || r.h <= 0) return;

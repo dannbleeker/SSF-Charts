@@ -765,13 +765,12 @@ function addPalette(G: Groups): void {
 
 const CONTROLS = "input, select, textarea, button";
 
-/** What identifies a control across a rebuild: its kind, its data key or aria name, and its label's opening words. */
+/** What identifies a control across a rebuild: its kind, its data key or aria name, or else its label's opening words. */
 function controlSignature(el: Element): string {
   const input = el as HTMLInputElement;
-  const label = (el.closest("label")?.textContent ?? "").trim().slice(0, 30);
-  return [el.tagName, input.type, el.id, el.getAttribute("data-number-key"), el.getAttribute("aria-label"), label].join(
-    "|",
-  );
+  // A label around a choice holds its options too, and those change with the chart: it is asked only where nothing else names the control.
+  const name = el.id || el.getAttribute("aria-label") || (el.closest("label")?.textContent ?? "").trim().slice(0, 30);
+  return [el.tagName, input.type, el.getAttribute("data-number-key"), name].join("|");
 }
 
 /**

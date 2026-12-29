@@ -226,13 +226,14 @@ async function insertSceneIntoSlideInner(
         },
       ]),
     );
+    // Deleted while the chart was grouped, the steps above had nothing to say of it: the chart is drawn again elsewhere. Before the
+    // next look, which finds the slide by its name.
+    await getSlide.prove?.();
     // ANSWERED IS NOT LANDED: a group the slide does not list is loose shapes (`new-chart-proof.ts`).
     const tagged = await insertedGroupOnTheSlide(answered, {
       slideId: slideName(),
       drawnIds: created.flatMap((sh) => loadedValue(() => sh.id) ?? []),
     });
-    // Deleted while the chart was grouped, the steps above had nothing to say of it: the chart is drawn again elsewhere.
-    await getSlide.prove?.();
     onPhase?.("done");
     // Hand back an edit target, so a caller that inserted as a RECOVERY (see updateChartResilient) can keep the chart editable.
     // Null only when there is no id at all; `lost` says whether the chart carries its config, so the caller can tell a re-editable

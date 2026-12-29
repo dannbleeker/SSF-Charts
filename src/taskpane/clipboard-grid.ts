@@ -121,8 +121,9 @@ const readsAsOne = (t: string): boolean => {
     const v = rawCellValue(text);
     return Number.isFinite(v.n) && !v.date;
   };
-  // One comma is a decimal mark, unless a year stands ahead of it ("2023,5" is a row).
-  const european = t.split(",").length === 2 && !/^(?:19|20)\d\d,/.test(t);
+  // Two dots and no comma group a European number ("1.234.567"). One comma is a decimal mark, unless a year stands ahead of it ("2023,5" is a row).
+  const commas = t.split(",").length - 1;
+  const european = commas === 1 ? !/^(?:19|20)\d\d,/.test(t) : commas === 0 && t.split(".").length > 2;
   return reads(t) || (european && reads(fromEuropeanNumber(t)));
 };
 

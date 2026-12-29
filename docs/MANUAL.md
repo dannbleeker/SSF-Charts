@@ -265,7 +265,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Combo | columns + line | mark a series with type "line" (with none marked, the last series is the line); secondary axis optional; columns can be stacked, clustered, or 100% |
 | Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); an outside label is never printed over a slice (beside an exploded slice it hangs out to the exploded edge, and a name that still cannot be put clear is left out); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
-| Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up; a blank cell has no point, and the outline goes straight past it. A stacked radar and radial bars stack the positive values only: a blank or negative cell adds nothing, and the rings start at zero |
+| Radar | multi-dimension profiles | categories = spokes, series = translucent polygons (fills degrade to outline in the live add-in, here and in the stacked and banded forms); keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up; a blank cell has no point, and the outline goes straight past it. A stacked radar and radial bars stack the positive values only: a blank or negative cell adds nothing, and the rings start at zero |
 | Heatmap | value matrices | series = rows, categories = columns, one global colour scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
 | Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected when at least 90 % of the codes are on one, World needs `map: "world"` (and a `map` that matches fewer than half of the codes gives way to the layout they name). Of a region listed twice the last number counts, and the pane says which. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes; a bar too low for text has its name and number over it |
@@ -538,8 +538,8 @@ wrote them, unowned tasks stay together at the end under a header of their
 own ("Other", or an owner of that name, who then comes last), so they never read as the last owner's work or count toward
 that owner's summary bar, and `After` dependencies are renumbered so the
 arrows still join the same tasks. To control the
-grouping yourself, type a section-header row and indent its tasks with `>` —
-that has always worked and this changes nothing about it.
+grouping yourself, leave `lanes` out, type a section-header row and indent its tasks with `>`
+(with `lanes` on, a typed header is an unowned row and goes to the end with the others).
 
 **Resource capacity vs load** is a different chart, not a Gantt option: make a
 stacked column chart with the weeks as categories and one series per task, and
@@ -744,7 +744,8 @@ Marimekko columns.
 - **Gantt summary bars** (`decorations.summaryBars`): a capped summary bar on each
   section-header row spanning its child activities' min start → max end.
 - **Notched boxplots** (`boxplot.notch`): pinch each box at the median confidence
-  interval — non-overlapping notches flag a significant median difference.
+  interval — non-overlapping notches flag a significant median difference. The live add-in draws
+  a notched box as its outline.
 - **Radar band** (`decorations.radarBand`): shade the peer min–max envelope and draw the
   last series on top — a "peer range + us" competitive profile.
 - **Other bucket** (`otherBucket`): collapse a long tail of stack segments

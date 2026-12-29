@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import { ALWAYS_ASKED_IDS, PROBE_IDS } from "../src/render/host-probe";
@@ -28,12 +29,32 @@ const walk = (d: string, out: string[] = []): string[] => {
   return out;
 };
 const SELF = "test/docs-truth-symbols.test.ts";
-const corpus = [...walk("src"), ...walk("scripts"), ...walk("skill"), ...walk("test"), "package.json"]
-  .filter((p) => /\.(ts|tsx|mjs|js|cjs|html|json|css|ps1|md)$/.test(p) && !p.replace(/\\/g, "/").endsWith(SELF))
-  // A doc may not vouch for itself: skill/*.md and docs are prose, not code.
-  .filter((p) => !/\.md$/.test(p) || /(^|[\\/])scripts[\\/]/.test(p))
-  .map(read)
-  .join("\n");
+/**
+ * Every name the CODE has: its identifiers, and the texts that are one name ("a-config-key"). A sentence in a string is prose like a
+ * comment, and one that kept a renamed function's old name vouched for every other mention of it.
+ */
+const names = new Set<string>();
+for (const p of [...walk("src"), ...walk("scripts"), ...walk("skill"), ...walk("test"), "package.json"]) {
+  if (p.replace(/\\/g, "/").endsWith(SELF)) continue;
+  if (/\.(html|json|css|ps1)$/.test(p)) for (const w of read(p).match(/[A-Za-z_$][\w$]*/g) ?? []) names.add(w);
+  if (!/\.(ts|mjs|js|cjs)$/.test(p)) continue;
+  const visit = (n: ts.Node): void => {
+    if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) names.add(n.text);
+    // A text without a blank in it is a name or holds one ("items/id"); a sentence is prose.
+    else if (
+      ts.isStringLiteralLike(n) ||
+      ts.isTemplateHead(n) ||
+      ts.isTemplateMiddleOrTemplateTail(n) ||
+      ts.isRegularExpressionLiteral(n)
+    )
+      for (const w of (/\s/.test(n.text) && !ts.isRegularExpressionLiteral(n) ? "" : n.text).match(
+        /[A-Za-z_$][\w$]*/g,
+      ) ?? [])
+        names.add(w);
+    ts.forEachChild(n, visit);
+  };
+  visit(ts.createSourceFile(p, read(p), ts.ScriptTarget.Latest, false));
+}
 
 const docFiles = [
   "CLAUDE.md",
@@ -61,7 +82,13 @@ const ALLOWED = new Set<string>([
   "normAutofit", // an OOXML element the chart text boxes do not carry (BACKLOG)
   "fixAvailable", // a field of `npm audit` output (BACKLOG)
   "endOfLine", // a prettier option (ROUND-LOOP-JOURNAL)
+  "setSelectedDataAsync", // an Office.js method we do not call (RESEARCH, ROUND-LOOP-JOURNAL)
+  "getItemByCreationId", // an Office.js method that does not exist (ROUND-LOOP-JOURNAL)
   // Names of things that no longer exist, named as history in dated records:
+  "finishCharts", // RESEARCH, ROUND-LOOP-JOURNAL: what `groupAndTagAll` was then
+  "settledByBinding", // ROUND-LOOP-JOURNAL: the counter of a removed route
+  "lastAnswered", // ROUND-LOOP-JOURNAL: a term of `idleMs`
+  "MIN_READABLE", // CLAUDE: a constant that was weighed and never made
   "resolveCharts", // BACKLOG: the old whole-deck resolver, kept as a warning
   "origLost", // ROUND-LOOP-JOURNAL: a diagnostic counter of that round
   "fromRecovered", // ROUND-LOOP-JOURNAL: a removed guard, quoted in its postmortem
@@ -84,23 +111,31 @@ const symbolsIn = (text: string): string[] => {
 describe("every code-looking name in the docs exists in the code", () => {
   for (const file of docFiles) {
     it(file, () => {
-      const missing = symbolsIn(read(file)).filter(
-        (s) =>
-          !isAllowed(s) &&
-          !new RegExp(`(?<![A-Za-z0-9_$])${s.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}(?![A-Za-z0-9_$])`).test(corpus),
-      );
+      const missing = symbolsIn(read(file)).filter((s) => !isAllowed(s) && !names.has(s));
       expect(missing, `${file} names symbols found nowhere in src/, scripts/, skill/ or test/`).toEqual([]);
     });
   }
 });
 
 describe("a comment in src or scripts names only what the code has", () => {
-  const isComment = (line: string) => /^\s*(\/\/|\/?\*)/.test(line);
+  /** The comments of a file and the lines that are a text in quotes: what the probe, the bot and the gates print names code too. */
+  const mentions = (p: string) =>
+    lines(p)
+      .filter((l) => /^\s*(\/\/|\/?\*)/.test(l) || /"[^"]*`\w+(?:\(\))?`[^"]*"/.test(l))
+      .join("\n");
   const lines = (p: string) => read(p).split("\n");
   /** Names that are not ours, or that stand for a kind of name. */
   const FOREIGN = new Set([
     "angleRange", // OOXML
     "mathMultiply", // OOXML
+    "sldIdLst", // OOXML
+    "notesMasterIdLst", // OOXML
+    "STACK_TRACE_ERROR", // a name vitest prints
+    "exportAsBase64Presentation", // Office.js, as the next four
+    "addTable",
+    "getLinkedTextRangeOrNullObject",
+    "mergeCells",
+    "useDestinationTheme",
     "getOnlyItem", // Office.js
     "getItemByCreationId", // the Office.js method that does not exist
     "rIdN", // any relationship id
@@ -109,14 +144,9 @@ describe("a comment in src or scripts names only what the code has", () => {
     "lastAnswered", // a term of `idleMs`
   ]);
   it("so a renamed or deleted function takes its mentions with it", () => {
-    const code = [...walk("src"), ...walk("scripts"), ...walk("skill"), ...walk("test"), "package.json"]
-      .filter((p) => /\.(ts|mjs|js|html|json|css|ps1)$/.test(p) && !p.replace(/\\/g, "/").endsWith(SELF))
-      .flatMap((p) => lines(p).filter((l) => !isComment(l)))
-      .join("\n");
-    const names = new Set(code.match(/[A-Za-z_$][\w$]*/g));
     const missing = [...walk("src"), ...walk("scripts")]
       .filter((p) => /\.(ts|mjs)$/.test(p))
-      .flatMap((p) => symbolsIn(lines(p).filter(isComment).join("\n")).map((s) => [s, p]))
+      .flatMap((p) => symbolsIn(mentions(p)).map((s) => [s, p]))
       .filter(([s]) => !names.has(s) && !FOREIGN.has(s))
       .map(([s, p]) => `${p}: ${s}`);
     expect(missing).toEqual([]);

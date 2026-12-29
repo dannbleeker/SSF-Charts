@@ -179,7 +179,7 @@ export interface Decorations {
    * Category labels below the baseline; on the butterfly the names in the centre gutter, on a radar
    * (and radial bars) the perimeter names, on a cascade the stage names. Kinds whose names are the
    * marks themselves (pie, doughnut, scatter, bubble, Gantt, tile map, waffle, treemap, sunburst)
-   * name them through `labelContent` and ignore it.
+   * ignore it; `labelContent` says which of them can leave the name out.
    */
   categoryAxis: boolean;
   /**
