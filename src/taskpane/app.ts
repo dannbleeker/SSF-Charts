@@ -13,14 +13,14 @@ import {
   warmCustomXmlSurface,
   type EditTarget,
 } from "../render/powerpoint";
-import { createGuard, keepDisabled, sayFailure } from "./action-guard";
+import { createGuard, sayFailure } from "./action-guard";
 import { renderGallery, applyConfig, noteClipped, wireTypeSearch } from "./apply-config";
 import { setAutoUpdatePush, wireAutoUpdateToggle } from "./auto-update";
 import { batchClauses, insertChartBatch } from "./batch-insert";
 import { leftOnSlideBy, markOfLeftChart, strayScratchSentence } from "./failed-draw";
 import { takeStrayScratchSlides } from "../render/scratch-leftover";
 import { wireBuildStamp } from "./build-stamp";
-import { boundedRaster, isWebHost, wirePicturePreference } from "./chart-picture";
+import { wirePicturePreference } from "./chart-picture";
 import { $, optionsHost } from "./dom";
 import { drawnSize, followPressed, paneStillHolds } from "./edit-target";
 import { wireAgendaInsert, wireElementInserts } from "./element-inserts";
