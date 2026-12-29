@@ -198,6 +198,8 @@ interface WaterfallDraw {
   /** Several series: each column stacks their contributions. */
   stacked: boolean;
   frame: Frame;
+  /** The foot of the title, or of the series names under it. */
+  top: number;
   /** Centre of each category slot, along the category axis. */
   centers: number[];
   slotLen: number;
@@ -307,7 +309,7 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   // A label that does not fit INSIDE its bar is drawn above it, and above a bar that reaches the top of the plot there
   // is only the chart's edge: fitted to the band the bar leaves, and dropped where that cannot carry a readable number.
   const sideFs = side?.fs ?? labelFs;
-  const outsideFs = fits || H ? sideFs : aboveMarkFontSize(labelFs, r.y, titleInkBottom(cfg, style), 1.45);
+  const outsideFs = fits || H ? sideFs : aboveMarkFontSize(labelFs, r.y, d.top, 1.45);
   // Left out, not cut, where even the smallest legible size does not fit the box.
   if (!(outsideFs > 0 && (H || textWidth(label, outsideFs, b.isTotal) <= Math.max(1, boxW - 2)))) return null;
   return {
@@ -417,9 +419,8 @@ function levelRules(
  * line's other side, where the chart has the room, else under its bar. (Sideways the number is placed clear of both, by `besideBar`.)
  */
 function clearLinesOver(d: WaterfallDraw): void {
-  const { nodes, cfg, style, frame } = d;
+  const { nodes, top, frame } = d;
   const bars = new Map(nodes.flatMap((n) => (n.kind === "rect" ? [[n.name ?? "", n] as const] : [])));
-  const top = titleInkBottom(cfg, style);
   for (const label of nodes) {
     const at = label.kind === "text" ? /^label-(\d+)$/.exec(label.name ?? "") : null;
     if (label.kind !== "text" || !at) continue;
@@ -449,7 +450,7 @@ function waterfallFrame(
   style: ChartStyle,
   decor: Decorations,
   scaleOf: (f: Frame) => ValueScale,
-): { frame: Frame; legendNames: string[] } {
+): { frame: Frame; legendNames: string[]; legendFoot?: number } {
   const H = !!cfg.horizontal;
   const fs = style.fontSize;
   const names = decor.seriesLabels ? seriesLegendLabels(cfg) : [];
@@ -459,9 +460,11 @@ function waterfallFrame(
     : computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf).frame;
   if (H) return { frame, legendNames: roomSideways ? names : [] };
   // Upright, the rows are taken off the top of the plot, and only while they leave it most of its height.
-  const band = legendRowCount(names, fs, sidewaysLegendX(cfg, style, frame.x), cfg.width - 4) * fs * 1.6 + 4;
+  const rows = legendRowCount(names, fs, sidewaysLegendX(cfg, style, frame.x), cfg.width - 4) * fs * 1.6;
+  const band = rows + 4;
   if (names.length < 2 || band > frame.h / 3) return { frame, legendNames: [] };
-  return { frame: { ...frame, y: frame.y + band, h: frame.h - band }, legendNames: names };
+  const legendFoot = titleHeight(cfg, style) + 2 + rows;
+  return { frame: { ...frame, y: frame.y + band, h: frame.h - band }, legendNames: names, legendFoot };
 }
 
 /** The legend row of `waterfallFrame`'s names, each keyed with the colour its series' segments are drawn in. */
@@ -511,7 +514,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
       tickStepFloor(cfg.numberFormat),
     );
   const fs = style.fontSize;
-  const { frame, legendNames } = waterfallFrame(cfg, style, decor, scaleOf);
+  const { frame, legendNames, legendFoot } = waterfallFrame(cfg, style, decor, scaleOf);
   const scale = scaleOf(frame);
 
   // Category slots along x (vertical) or y (horizontal); value axis the other way.
@@ -543,6 +546,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     H,
     stacked: data.series.length > 1,
     frame,
+    top: legendFoot ?? titleInkBottom(cfg, style),
     centers,
     slotLen,
     colThick,
@@ -599,6 +603,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
       columnTop,
       columnValue: bars.map((b) => (b.isTotal ? b.value : b.level)),
       baselineY: y0,
+      legendFoot,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },
       valueToY: H ? undefined : scale.toY,
       // Published because a `Target` row is extracted whatever the orientation and needs a map to be drawn back.

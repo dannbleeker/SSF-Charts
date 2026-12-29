@@ -1563,6 +1563,10 @@ function errorBarNodes(
   });
 }
 
+/** How high a number that is moved may go: to the foot of the title, or of the series names in rows under it. */
+const numbersTop = (cfg: ChartConfig, style: ChartStyle, a: LayoutAnchors): number =>
+  cfg.horizontal ? titleInkBottom(cfg, style) : (a.legendFoot ?? titleInkBottom(cfg, style));
+
 const TARGET_TICK_WIDTH = 2.25;
 
 /**
@@ -1587,14 +1591,14 @@ function targetTickNodes(
     drawn && !H ? nodes.flatMap((n) => (n.kind === "text" && /^category-/.test(n.name ?? "") ? [n.y] : [])) : [];
   const canvas = H
     ? { from: a.plot?.x ?? 0, to: cfg.width }
-    : { from: titleInkBottom(cfg, style), to: Math.min(cfg.height, minOf(names)) };
+    : { from: numbersTop(cfg, style, a), to: Math.min(cfg.height, minOf(names)) };
   // The gaps' hatches go under the cut of a broken axis, as the bars they lie on do: over it, the axis reads as whole there.
   const cut = drawn ? nodes.findIndex((n) => n.name === "axis-break") : -1;
   const hatches: SceneNode[] = [];
   const inFront: { label: TextNode; plate: RectNode }[] = [];
-  // The zero line, the connectors and the rule over a group of details run across the rows or columns.
+  // The zero line, the connectors, the rule over a group of details and the value lines run across the rows or columns.
   const crossLines = nodes.flatMap((n) =>
-    n.kind === "line" && /^(?:baseline$|connector-)/.test(n.name ?? "") ? [n] : [],
+    n.kind === "line" && /^(?:baseline$|connector-|value-line-)/.test(n.name ?? "") ? [n] : [],
   );
   cfg.data.categories.forEach((_, c) => {
     checkNodeBudget(nodes.length + hatches.length, nodes);
@@ -1774,6 +1778,7 @@ function drawBody(
 
   /** Is the grand total still against another number, with nowhere in its row to go? */
   let grandStuck = false;
+  const top = numbersTop(cfg, style, result.anchors);
   const tidy = nodesHeldBefore() + nodes.length <= MAX_TIDY_NODES;
   if (tidy && (errors || targets) && markPos)
     clearWhiskers(
@@ -1781,7 +1786,7 @@ function drawBody(
       cfg.kind === "line" ? "first" : cfg.kind === "area" ? "last" : null,
       !!cfg.horizontal,
       cfg.width,
-      titleInkBottom(cfg, style),
+      top,
     );
   if (tidy && targets && (cfg.kind === "stacked" || cfg.kind === "clustered"))
     clearTargetTicks(
@@ -1803,18 +1808,18 @@ function drawBody(
 
   // Global de-collision for outside labels (vertical cartesian charts).
   if (tidy && !skipDecor) {
-    grandStuck = liftGrandTotal(nodes, titleInkBottom(cfg, style));
+    grandStuck = liftGrandTotal(nodes, top);
     resolveLabelCollisions(nodes, cfg.height);
     // A total a value line or a difference level crosses stands just over the line instead.
     clearTotalsOfLevelLines(nodes);
     // The one fixed label the passes above cannot move: see `clearGrandTotal`.
-    liftGrandTotal(nodes, titleInkBottom(cfg, style));
+    liftGrandTotal(nodes, top);
     grandStuck = clearGrandTotal(nodes) || grandStuck;
     // And the bubble that no label can dodge: see `clearCallouts`.
     clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
   }
   // After every pass that moves a number, none of which knows of the cut in a broken axis.
-  if (tidy && cfg.axisBreak && !skipDecor) clearNumbersOfCut(nodes, titleInkBottom(cfg, style), cfg.height);
+  if (tidy && cfg.axisBreak && !skipDecor) clearNumbersOfCut(nodes, top, cfg.height);
   // The difference caption takes a place the data, the text and its own arrow leave clear.
   if (tidy) settleDifferenceCaption(nodes, cfg.width, cfg.height);
   // A sparkline too small for the arrow and its caption is drawn without them, like the other chrome that cannot be paid for.

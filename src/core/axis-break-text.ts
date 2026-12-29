@@ -96,6 +96,9 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
   const levels = nodes.filter(isLevelLine);
   const levelsBy = (b: Box) => levels.filter((l) => l.x1 < b.x + b.w && l.x2 > b.x).map((l) => l.y1);
   const clearOfLevels = (b: Box, air = 1) => levelsBy(b).every((y) => y <= b.y - air || y >= b.y + b.h + air);
+  // Nor may one move onto the zero line. One inside a bar that crosses it stands there by the layout's own choice.
+  const zero = nodes.find((n): n is LineNode => n.kind === "line" && n.name === "baseline")?.y1 ?? NaN;
+  const onZero = (b: Box) => b.y < zero && b.y + b.h > zero;
   const numbers = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && NUMBERS.test(n.name ?? ""));
   const atCut = (b: Box) => b.y < lines[1] + 2 * b.h && b.y + b.h > lines[0] - 2 * b.h;
   const struck = numbers.filter((t) => {
@@ -115,7 +118,9 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
     const ofPoint = /^combo-/.test(t.name ?? "");
     // The marker it stands by is no more in its way than its line is.
     const ownMarker = ofPoint ? t.name?.replace("label", "marker") : undefined;
-    const beside = near.flatMap(({ n, box: all }) => {
+    const beside = near.flatMap(({ n, box: was }) => {
+      // A number before this one may have moved.
+      const all = n.kind === "text" ? inkOf(n) : was;
       if (n === t || n.name === ownMarker || all.x >= ink.x + ink.w || all.x + all.w <= ink.x) return [];
       const line = n.kind === "line" && /^combo-line-/.test(n.name ?? "") ? n : undefined;
       const box = line ? !ofPoint && lineBy(line, ink) : all;
@@ -144,7 +149,7 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
     const freeAt = (loosely: boolean, air = 1) =>
       places.find((y) => {
         const at = { ...ink, y };
-        if (strikes(at) || !clearOfLevels(at, air) || y < top || y + ink.h > bottom) return false;
+        if (strikes(at) || onZero(at) || !clearOfLevels(at, air) || y < top || y + ink.h > bottom) return false;
         // A nudge off the line that grazes it leaves a number where it was read before.
         const nudge = Math.abs(y - ink.y) <= ink.h;
         if (!nudge && !point.reads(at, loosely)) return false;
