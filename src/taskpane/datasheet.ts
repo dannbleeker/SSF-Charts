@@ -1,3 +1,4 @@
+import { pushAll } from "../core/agg";
 import { watchChosenCell } from "./chosen-cell";
 import { isImeKey } from "./ime-key";
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
@@ -597,7 +598,7 @@ export function mountDatasheet(
     // Said, not just done: rewriting the user's cells in an inferred convention is a judgement about their data and has to be visible.
     if (converted) notes.push(europeanNote(converted));
     const gaps = gapNotes(model.cells, grid, ri, ci, isWaterfall());
-    notes.push(...gaps);
+    pushAll(notes, gaps);
     // The formula and text-cells notes speak of the sheet as it is now, so they end at the next edit or undo, alone or
     // together; joined with a cut or a rewrite (about the paste) the whole note stays, so "the rest was left out" does not go early.
     sayAll(onNote, notes, gaps.length > 0 && notes.length === gaps.length);
