@@ -589,11 +589,8 @@ export const EN = {
     "PowerPoint would not say whether the slide was added. Look at the end of the deck before you insert the chart again.",
   "PowerPoint would not say whether the rebuilt slide was added. This slide was left as it is; look for a new one right after it before you try again.":
     "PowerPoint would not say whether the rebuilt slide was added. This slide was left as it is; look for a new one right after it before you try again.",
-  "Could not add the slide{took} — inserting here as a picture.":
-    "Could not add the slide{took} — inserting here as a picture.",
+  "Could not add the slide — inserting here as a picture.": "Could not add the slide — inserting here as a picture.",
   "Could not add a slide — inserting here instead.": "Could not add a slide — inserting here instead.",
-  "PowerPoint added {n} slides for the chart instead of one — delete the ones you do not need.":
-    "PowerPoint added {n} slides for the chart instead of one — delete the ones you do not need.",
   "An empty slide may have been added for the chart — delete it if it is in the deck.":
     "An empty slide may have been added for the chart — delete it if it is in the deck.",
   "Could not tell whether a slide was added — inserting here instead, and an empty slide may have been left in the deck.":

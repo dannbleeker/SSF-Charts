@@ -565,6 +565,12 @@ export async function addScratchSlide(
   }
 }
 
+/** The ids of a loaded slide collection, or undefined where one of them cannot be read. */
+export function idsOf(slides: PowerPoint.SlideCollection): string[] | undefined {
+  const ids = loadedItems(slides)?.map((s) => loadedValue(() => s.id));
+  return ids?.every((id): id is string => typeof id === "string" && !!id) ? ids : undefined;
+}
+
 /**
  * Every slide id in the deck, or undefined when the host would not say: undefined and an empty list differ, and `addScratchSlide`
  * diffs two reads, so an unanswered read taken as "empty" would make every existing slide look new.
@@ -574,10 +580,7 @@ export async function slideIds(): Promise<string[] | undefined> {
     const slides = context.presentation.slides;
     slides.load("items/id");
     await boundedSync(context, "listing the deck's slides", READBACK_TIMEOUT_MS);
-    const items = loadedItems(slides);
-    if (!items) return undefined;
-    const ids = items.map((s) => loadedValue(() => s.id));
-    return ids.every((id): id is string => typeof id === "string" && !!id) ? ids : undefined;
+    return idsOf(slides);
   });
 }
 

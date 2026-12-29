@@ -206,7 +206,8 @@ export function cellText(
   if (typeof value === "string" && !how.label && value.length > MAX_DATA_CELL_CHARS) return "";
   // A text cell starting with "=" would be evaluated as a formula by the datasheet reader, so it gets an apostrophe in
   // front: it reads as text (a gap) rather than blank, so a row of such cells is still a series. Labels are never evaluated.
-  if (typeof value === "string" && !how.label && /^\s*=/.test(value)) return "'" + value;
+  // A bare "=" is no formula but the mark a waterfall takes as a total.
+  if (typeof value === "string" && !how.label && /^\s*=\s*\S/.test(value)) return "'" + value;
   return String(value);
 }
 

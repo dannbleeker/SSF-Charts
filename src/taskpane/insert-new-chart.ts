@@ -35,7 +35,6 @@ import {
   insertLost,
   looseAsCounted,
   looseSaid,
-  mayHaveAddedSentence,
   wentToTheSelectedSlideSentence,
   type LooseCount,
 } from "./failed-draw";
@@ -84,8 +83,8 @@ interface NewChartRun {
   /** What the chart will cost to draw, priced once from the first plan: see `askAboutOwnSlide`. */
   pricedShapes: number;
   ownSlideId: string | undefined;
-  /** What a run that then stops or fails says of slides PowerPoint may have added that no id came back for. */
-  leftInDeck?: string;
+  /** A slide was asked for and none was named: the deck may hold an empty one. */
+  mayHaveAdded?: boolean;
   /**
    * What went wrong on the way, collected rather than posted: `note()` is one slot and the insert's first act is a busy
    * note, so a setback posted early would be overwritten. An array because two can stack (the forced-picture and the
@@ -138,7 +137,8 @@ async function askAboutForcedPicture(run: NewChartRun): Promise<boolean> {
     // Sized for the empty slide it goes on, not for the crowded one it was asked about (`planOnOwnSlide`).
     const own = await planOnOwnSlide(base, plan.cfg);
     const landed = await chartOnItsOwnSlideAsFile(own.scene, own.cfg);
-    if (landed === 1) {
+    // More than one is ours and what someone else added meanwhile.
+    if (landed >= 1) {
       releaseTarget(began);
       note(
         [
@@ -162,20 +162,8 @@ async function askAboutForcedPicture(run: NewChartRun): Promise<boolean> {
       );
       return true;
     }
-    // ANY other outcome falls through to the picture, the floor: a count other than 1 means the host took something other
-    // than what was handed over.
-    if (landed > 1)
-      run.leftInDeck = t(
-        "PowerPoint added {n} slides for the chart instead of one — delete the ones you do not need.",
-        {
-          n: landed,
-        },
-      );
-    setbacks.push(
-      t("Could not add the slide{took} — inserting here as a picture.", {
-        took: landed > 1 ? ` (the host took ${landed})` : "",
-      }),
-    );
+    // No slide: the picture is the floor.
+    setbacks.push(t("Could not add the slide — inserting here as a picture."));
   }
   return false;
 }
@@ -215,7 +203,7 @@ async function askAboutOwnSlide(run: NewChartRun): Promise<void> {
       // asked, slowly. Losing the offer is a nuisance; losing the chart is not acceptable.
       const added = await addSlideForChartOutcome();
       run.ownSlideId = added.slideId ?? undefined;
-      if (added.mayHaveAdded) run.leftInDeck = mayHaveAddedSentence();
+      run.mayHaveAdded = added.mayHaveAdded;
       // A slide that may be in the deck, unnamed, is said apart: "could not add" would be false over a deck that has a new blank slide.
       if (!run.ownSlideId)
         setbacks.push(
@@ -342,7 +330,7 @@ export async function insertNewChart(base: ChartConfig, began: EditTarget | null
     drawn = await drawNewChart(run);
   } catch (err) {
     // Every way out after a slide was, or may have been, added says what became of it.
-    await accountForAddedSlide(err, run.ownSlideId, run.leftInDeck);
+    await accountForAddedSlide(err, run.ownSlideId, run.mayHaveAdded);
     throw err;
   }
   sayHowItWent(run, drawn);

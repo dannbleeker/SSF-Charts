@@ -359,3 +359,16 @@ describe("a range far larger than the sheet", () => {
     for (const f of ["MIN", "MAX", "AVG"]) expect(evaluateFormula(sheet(), f + "(A50:B60)"), f).toBeNull();
   });
 });
+
+describe("the arguments of a function are told apart by commas", () => {
+  const row = withRow(["1", "10", "100"]);
+  it("CONTROL: ranges, cells, sums and blanks between commas", () => {
+    expect(evalFormula(row, "=SUM(B3:D3)")).toBe(111);
+    expect(evalFormula(row, "=SUM(B3:C3 , D3, 2*(1+1))")).toBe(115);
+    expect(evalFormula(row, "=MAX( SUM(B3:C3), 5% )")).toBe(11);
+  });
+  it.each(["=SUM(B3D3)", "=AVERAGE(B3D3)", "=SUM(B3(D3))", "=MIN(B3:C3D3)", "=SUM((1)(2))", "=SUM(5%3)"])(
+    "%s, a colon or a comma forgotten, is a gap and no number",
+    (formula) => expect(evalFormula(row, formula)).toBeNull(),
+  );
+});

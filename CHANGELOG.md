@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 157. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 158. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,10 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 158, a chart on a slide of its own** and a chart rebuilt on a new slide are recognised also when someone else adds or deletes a slide at that moment; no second copy is drawn. Test: `test/a-slide-someone-else-adds-or-deletes-does-not-hide-ours.test.ts`.
+- **Round 158, a function with a colon or comma forgotten**, such as `=SUM(B2D2)`, is a gap and no longer a sum of the two ends. Test: `test/formula-blanks.test.ts`.
+- **Round 158, a sparkline's growth arrow** passes over the line, or is left out where there is no room. Test: `test/the-growth-arrow-of-a-sparkline-passes-over-its-line.test.ts`.
+- **Round 158, the grid with a screen reader:** the row and column buttons act on the cell it moved to. Test: `test/a-row-is-removed-where-the-person-was-not-where-tab-passed.test.ts`.
 - **Round 157, the grid from the keyboard:** + Row, − Row, + Column and − Column act on the cell you were in. Tab on the way to the button moved them to the last one. Test: `test/a-row-is-removed-where-the-person-was-not-where-tab-passed.test.ts`.
 - **Round 157, a dense chart that went in as a picture** without its settings is not said to be editable or explodable. Test: `test/a-picture-without-its-settings-is-not-offered-for-editing.test.ts`.
 - **Round 157, equal values stand equally high** in small multiples and after Same scale also where one chart's difference arrow is not drawn. Test: `test/the-difference-arrow-stands-clear-of-what-is-written-beside-its-point.test.ts`.

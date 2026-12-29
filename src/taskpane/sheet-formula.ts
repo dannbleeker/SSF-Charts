@@ -558,7 +558,9 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
             parts.push(expr0());
           }
         }
+        // A comma is what tells two arguments apart: SUM(B2D2), its colon forgotten, is no sum of the two ends.
         if (s[i] === ",") i++;
+        else if (s[i] !== ")") return NaN;
       }
       if (s[i] !== ")") return NaN; // the argument list ran off the end: an unclosed call
       i++;

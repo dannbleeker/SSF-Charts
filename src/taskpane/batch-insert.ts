@@ -27,7 +27,6 @@ import {
   insertLost,
   insertRestOf,
   looseAsCounted,
-  mayHaveAddedSentence,
   ownSlideAfterFailure,
   sayOnStop,
   sayOwnSlide,
@@ -195,7 +194,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       if (isStopped(err)) {
         // As the single insert does: the slide added for the chart is taken back when it is proved ours and empty (a fresh count
         // of 0), and the Stop says what became of it. A slide holding any shape, a drawn chart included, is left.
-        await accountForAddedSlide(err, ownSlideId, added?.mayHaveAdded ? mayHaveAddedSentence() : undefined);
+        await accountForAddedSlide(err, ownSlideId, added?.mayHaveAdded);
         for (const sentence of stopLead(out, configs.length)) sayOnStop(err, sentence);
         throw err;
       }

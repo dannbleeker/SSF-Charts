@@ -247,14 +247,14 @@ export async function ownSlideAfterFailure(
   return { fate, said: ownSlideSentence(fate) };
 }
 
-/** A slide was asked for and PowerPoint named none: it may be in the deck, and nothing here can take it back. */
-export const mayHaveAddedSentence = (): string =>
-  t("An empty slide may have been added for the chart — delete it if it is in the deck.");
-
-/** Put on `err` what became of the slide added for its chart: a named one is accounted for, an unnamed one is told by `unnamed`. */
-export async function accountForAddedSlide(err: unknown, slideId?: string, unnamed?: string): Promise<void> {
-  const said = slideId ? (await ownSlideAfterFailure(slideId)).said : unnamed;
-  if (said) sayOwnSlide(err, said);
+/**
+ * Put on `err` what became of the slide added for its chart. A named one is accounted for; one that may have been added and was never
+ * named can only be told of, as nothing here can take it back.
+ */
+export async function accountForAddedSlide(err: unknown, slideId?: string, mayHaveAdded?: boolean): Promise<void> {
+  if (slideId) sayOwnSlide(err, (await ownSlideAfterFailure(slideId)).said);
+  else if (mayHaveAdded)
+    sayOwnSlide(err, t("An empty slide may have been added for the chart — delete it if it is in the deck."));
 }
 
 /** The Insert drew on the slide the user had selected because the slide added for the chart never showed up in the deck, or was deleted while the chart was drawn. */

@@ -1638,12 +1638,12 @@ numbers Excel stores:
   `=IF(done, date, 0)` no longer turns the chart's other dates into numbers. On the
   1904 system only a negative number is no day.
 - **Text cells** stay text. A text cell that starts with `=` (typed as `'=1+1`) is
-  never evaluated as a formula; it is a gap. A text cell written the European way
+  never evaluated as a formula; it is a gap. A bare `=` (typed as `'=`) is a waterfall's mark for a total, as `e` is. A text cell written the European way
   (`1.234,5`, `12,5`) is read as the number it says, by the same rule a paste uses:
   the text cells of the data block must agree on the convention, and a real number in the
   selection takes no part in that vote.
 - **A data cell that holds no number** (text such as "n/a", "tbd" or "-", an error such as `#N/A` or `#DIV/0!`, or `TRUE`/`FALSE`) is a gap in the chart, and the note under the JSON says how many
-  there were: *1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.* / *3 data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.* Not counted: blank cells, labels, percents, dates, and the marks a waterfall takes as a total (`e`, `Σ`);
+  there were: *1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.* / *3 data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.* Not counted: blank cells, labels, percents, dates, and the marks a waterfall takes as a total (`e`, `=`, `Σ`);
   nor a text cell that starts with `=` (above), which is a gap by design.
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate
