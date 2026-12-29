@@ -141,7 +141,7 @@ body.page-flow {
  * colour, and the palette has three roles.
  */
 /* A pane at 200% is 350 points high, and what never scrolls took nearly all of it. */
-@media (max-height: 460px) {
+@media (max-height: 460px), (max-height: 560px) and (max-width: 260px) {
   .pane-header {
     padding: 6px 14px;
   }
@@ -1456,6 +1456,15 @@ input[type="checkbox"] {
   background: var(--accent);
   color: #fff;
   cursor: pointer;
+}
+@media (max-height: 460px), (max-height: 560px) and (max-width: 260px) {
+  .action-bar {
+    padding: 5px 13px;
+  }
+  .action-bar .primary {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
 }
 .action-bar .primary:hover {
   background: var(--accent-ink);
