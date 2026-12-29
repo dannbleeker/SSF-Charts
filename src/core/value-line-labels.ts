@@ -80,6 +80,23 @@ function offCut(
   return label.y + near[0] - at.y;
 }
 
+/** The plate a number stands on over what its line crosses, or none where the line has no room for it. */
+function plateUnder(label: TextNode, ink: Box, row: Box, background: unknown): RectNode | undefined {
+  // Never past the line's own ends: on a narrow chart the number is wider than the plot, and a plate must not leave the frame.
+  const left = Math.max(ink.x - AIR, row.x);
+  const right = Math.min(ink.x + ink.w + AIR, row.x + row.w);
+  if (right <= left) return undefined;
+  return {
+    kind: "rect",
+    x: left,
+    y: ink.y,
+    w: right - left,
+    h: ink.h,
+    fill: flatOver(layoutBackground(background) === "transparent" ? "#ffffff" : (background as string), "#ffffff"),
+    name: label.name!.replace("-label", "-plate"),
+  };
+}
+
 /**
  * Settles each value line's number. It starts at the left end of its line unless a shape under it (the first column, a
  * waterfall's grey total) would make it unreadable; then it takes the first place along its line, from the left, clear of
@@ -213,22 +230,8 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     }
     settle();
     if (!onLine && !crossed && !struck(ink)) continue;
-    // Never past the line's own ends: on a narrow chart the number is wider than the plot, and a plate must not leave the frame.
-    const left = Math.max(ink.x - AIR, row.x);
-    const right = Math.min(ink.x + ink.w + AIR, row.x + row.w);
-    if (right <= left) continue;
-    plated.push({
-      label,
-      plate: {
-        kind: "rect",
-        x: left,
-        y: ink.y,
-        w: right - left,
-        h: ink.h,
-        fill: flatOver(layoutBackground(background) === "transparent" ? "#ffffff" : (background as string), "#ffffff"),
-        name: label.name!.replace("-label", "-plate"),
-      },
-    });
+    const plate = plateUnder(label, ink, row, background);
+    if (plate) plated.push({ label, plate });
   }
   if (plated.length) bringToFront(nodes, plated);
 }
