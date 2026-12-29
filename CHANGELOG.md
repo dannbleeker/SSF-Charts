@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 171. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 172. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,17 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 172, a label of a name and a number** is cut in the name. On a slope, a line or a butterfly the number went. Test: `test/a-label-keeps-its-number.test.ts`.
+- **Round 172, a table of sparklines and a butterfly of thin bars** print every number. The first row's or the longest bar's was left out. Test: `test/a-label-keeps-its-number.test.ts`.
+- **Round 172, the series names beside a stack** whose last column has blanks stand in the order of the stack. Test: `test/a-label-keeps-its-number.test.ts`.
+- **Round 172, a milestone on a Gantt chart's last day** no longer covers the start of the owner or the remark. Test: `test/a-label-keeps-its-number.test.ts`.
+- **Round 172, a sum that cancels out** is 0, in a cell's formula, a total and a waterfall's percentages. It printed twelve decimals, or a percentage in the quadrillions. Test: `test/a-sum-that-cancels-out-is-zero.test.ts`.
+- **Round 172, Stop** also holds back the slide that takes another one's place. Test: `test/a-stop-before-the-one-write-writes-nothing.test.ts`.
+- **Round 172, the previews of the elements and the agenda** follow a change of style. Test: `test/a-style-change-reaches-every-preview.test.ts`.
+- **Round 172, a chart without a background and with light text** has dark numbers on its pale parts. Test: `test/marks-with-no-place-and-ink-on-an-unpainted-canvas.test.ts`.
+- **Round 172, a mean, an arrow or a whisker at zero or less** is not drawn on a logarithmic axis, where it has no place. Test: `test/marks-with-no-place-and-ink-on-an-unpainted-canvas.test.ts`.
+- **Round 172, a narrow sunburst** is drawn; its outer names took all of its room. Test: `test/sunburst.test.ts`.
+- **Round 172, a random sweep of the chart settings** found numbers that were missing, struck through or on top of each other: on sideways bars, dots, ranges, lines, combos, bubbles and deviations. Test: `test/charts-the-sweep-of-settings-found-wrong.test.ts`.
 - **Round 171, line labels, the growth arrow and value lines** keep out of the way of numbers on every chart: a line's label is not cut at the edge of an upright chart, an arrow does not end in the grand total, and a value line does not strike through the numbers of a combo or a box plot. Test: `test/a-number-in-the-way-gives-way-on-every-chart.test.ts`.
 - **Round 171, Stop** also holds back a chart that goes in as one picture or as a slide of its own: nothing is added after it. Test: `test/a-stop-before-the-one-write-writes-nothing.test.ts`.
 - **Round 171, a chart link** pasted into a tab that shows the pane no longer loads the pane again, which lost what was not saved. Test: `test/pane-stored-style-and-share-link-are-checked.test.ts`.

@@ -220,7 +220,6 @@ interface WaterfallDraw {
   /** The size every value label is drawn at, or 0 where the row is too thin for one. */
   labelFs: number;
   /** The text a segment is labelled with — shared so the fit sees it too. */
-  /** The label of one segment, and the number it ends with after a name (`TextNode.number`). */
   labelFor: (isTotal: boolean, c: number, value: number, series?: number) => { text: string; number?: string };
   /**
    * Whether a bar carries its value label: deltas by `decorations.segmentLabels`; the total bars by
@@ -498,6 +497,40 @@ function legendNodes(cfg: ChartConfig, style: ChartStyle, frame: Frame, names: s
 export const waterfallNumbers = (cfg: ChartConfig, bars = waterfallChain(cfg)): number[] =>
   bars.flatMap((b) => b.segs.map((s) => s.value));
 
+/**
+ * What each segment's label says, from `decorations.labelContent`: value (the default), percent (of the opening bar), series, category.
+ * Each keeps its own sign where the bridge opens on a loss, so they add up: -100%, a gain of 20%, a total of -80%.
+ */
+function segmentLabels(
+  cfg: ChartConfig,
+  decor: Decorations,
+  bars: Bar[],
+  openingBar: number,
+  fmt: ReturnType<typeof waterfallFormat>,
+): WaterfallDraw["labelFor"] {
+  const { data } = cfg;
+  const opening = openingBar < 0 ? 0 : settledSum(bars[openingBar].segs.map((seg) => seg.value));
+  const parts = decor.labelContent ?? ["value"];
+  return (isTotal, c, value, series = 0) => {
+    // A total of a stacked waterfall is no one series'.
+    const mine = isTotal && data.series.length > 1 ? undefined : data.series[series];
+    const cell = {
+      value,
+      fraction: opening ? value / Math.abs(opening) : null,
+      series: mine ? printedSeriesName(mine) : "",
+      category: data.categories[c] ?? "",
+      fmt: {
+        ...fmt,
+        // Base columns (the opening column and explicit totals) get unsigned
+        // labels throughout; every other column is a delta and keeps its sign.
+        forceSign: !isTotal && c !== openingBar && (cfg.numberFormat?.forceSign ?? true),
+      },
+      percentDecimals: authoredDecimals(cfg.numberFormat),
+    };
+    return { text: segmentLabel(parts, cell), number: labelNumber(parts, cell) || undefined };
+  };
+}
+
 /** How the bars' numbers are written, and the gaps to their targets. */
 export const waterfallFormat = (cfg: ChartConfig, bars = waterfallChain(cfg)): NumberFormat =>
   resolveFormat(waterfallNumbers(cfg, bars), cfg.numberFormat);
@@ -550,7 +583,6 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
   // The opening column rises from the zero baseline, so it reads as a LEVEL and takes an unsigned label, but only it:
   // gating on `from === 0` would misread a mid-chain delta whose incoming running total is zero.
   const openingBar = bars.findIndex((b) => b.segs.length > 0);
-  const openingValue = openingBar < 0 ? 0 : settledSum(bars[openingBar].segs.map((seg) => seg.value));
   const draw: WaterfallDraw = {
     cfg,
     style,
@@ -567,27 +599,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     // The opening column is a base column like a total, and is read as one.
     showLabel: (isTotal, c) =>
       isTotal || c === openingBar ? (cfg.decorations?.totals ?? decor.segmentLabels) : decor.segmentLabels,
-    // `decorations.labelContent`: value (the default), percent (of the opening bar), series, category.
-    // Each keeps its own sign where the bridge opens on a loss, so they add up: -100%, a gain of 20%, a total of -80%.
-    labelFor: (isTotal, c, value, series = 0) => {
-      const parts = decor.labelContent ?? ["value"];
-      const cell = {
-        value,
-        fraction: openingValue ? value / Math.abs(openingValue) : null,
-        // A total of a stacked waterfall is no one series'.
-        series:
-          isTotal && data.series.length > 1 ? "" : data.series[series] ? printedSeriesName(data.series[series]) : "",
-        category: data.categories[c] ?? "",
-        fmt: {
-          ...fmt,
-          // Base columns (the opening column and explicit totals) get unsigned
-          // labels throughout; every other column is a delta and keeps its sign.
-          forceSign: !isTotal && c !== openingBar && (cfg.numberFormat?.forceSign ?? true),
-        },
-        percentDecimals: authoredDecimals(cfg.numberFormat),
-      };
-      return { text: segmentLabel(parts, cell), number: labelNumber(parts, cell) || undefined };
-    },
+    labelFor: segmentLabels(cfg, decor, bars, openingBar, fmt),
     bars,
     detailOf: detailParents(cfg),
     nodes,
