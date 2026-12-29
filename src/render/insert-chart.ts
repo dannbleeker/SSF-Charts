@@ -93,12 +93,11 @@ async function settleFailedDraw(
   if ((err as { ownSlideVanished?: boolean } | null)?.ownSlideVanished) return;
   // Asked at the moment it matters; free unless the draw already failed.
   // The batch that failed may have renamed the slide, or it is no longer in the deck: found out before it is asked for by name.
-  const gone =
-    !isTimeout(err) &&
-    (await getSlide.prove?.().then(
-      () => false,
-      () => true,
-    ));
+  // A context that timed out answers nothing more, so the deck is asked in a fresh one then.
+  const gone = await getSlide.prove?.(isTimeout(err) ? slideIds : undefined).then(
+    () => false,
+    () => true,
+  );
   const reading = gone ? "gone" : index >= 0 ? await askWhatTheDeckStillHolds(slideName(), index) : "unreadable";
   // The slide is gone, so this is recoverable. The caller is told by a flag on the error, because retrying inside this `ppRun`
   // would nest a context inside a failed one.

@@ -1,11 +1,12 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
-import { ellipsize, polar, textWidth, type SceneNode } from "../scene";
+import { ellipsize, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, niceTicks, resolveAxisFormat, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { bandFontSize, fitPlot, footnoteH, legendRowCount, titleHeight, titleNode } from "./frame";
 import { legendRow, type LayoutResult, type LegendEntry } from "./column";
 import { columnPositiveTotal } from "./totals";
 import { maxOf, minOf, pushAll } from "../agg";
+import { insidePolygon } from "../band-labels";
 import { checkNodeBudget } from "../node-budget";
 import { segmentHitsBox, tightBox, type Box } from "../collide";
 
@@ -489,6 +490,34 @@ function clearRingNumbers(nodes: SceneNode[], cx: number): void {
   }
 }
 
+/** The rings' numbers go over the series, which would tint or hide them, and on a plate where a strong fill is under them (as the radial bars' do). */
+function ringNumbersOverTheFills(nodes: SceneNode[], style: ChartStyle): void {
+  const numbers: TextNode[] = [];
+  const rest = nodes.filter((n) => {
+    if (n.kind !== "text" || !/^tick-/.test(n.name ?? "")) return true;
+    numbers.push(n);
+    return false;
+  });
+  const strong = rest.flatMap((n) => (n.kind === "polygon" && n.fill && (n.fillOpacity ?? 1) >= 0.5 ? [n.points] : []));
+  nodes.length = 0;
+  pushAll(nodes, rest);
+  for (const n of numbers) {
+    const w = textWidth(n.text, n.fontSize) + 2;
+    const x = n.align === "right" ? n.x + n.w - w + 1 : n.x - 1;
+    if (strong.some((pts) => insidePolygon(pts, x + w / 2, n.y + n.h / 2)))
+      nodes.push({
+        kind: "rect",
+        x,
+        y: n.y,
+        w,
+        h: n.h,
+        fill: style.background,
+        name: n.name!.replace("tick-", "tick-plate-"),
+      });
+    nodes.push(n);
+  }
+}
+
 /**
  * Legend entries: one per series, except in band mode, where the peers collapse
  * into one "Peer range" swatch plus the "us" series. Needed before the web is
@@ -557,6 +586,7 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     for (const n of seriesPolygonNodes(cfg, style, decor, web, toRc, drawIdx, nodes.length)) nodes.push(n);
   }
   clearRingNumbers(nodes, cx);
+  ringNumbersOverTheFills(nodes, style);
   pushAll(nodes, radarLegendNodes(cfg, style, web));
 
   const angle = spokeAngle(n);

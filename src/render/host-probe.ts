@@ -310,7 +310,7 @@ export function regimeFrom(
  * BOTH SPELLINGS ARE VALID ON READ, and that is not tidiness: the older half of
  * the archive carries `powerchart-host-answers`, and `host-baseline.mjs`
  * and `host-diff.mjs` select on it. Renaming the write without widening the read
- * would make every tool reject 257 rounds of evidence, which is the archive this
+ * would make every tool reject half the rounds of evidence, which is the archive this
  * whole project is built on.
  *
  * New sheets are stamped `ssf-charts-host-answers`. Old ones keep working

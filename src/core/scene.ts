@@ -339,10 +339,10 @@ export function drawsNoMarks(scene: Scene): boolean {
 
 /**
  * How many NATIVE shapes one node becomes on the Office.js host. A wedge fans out into `wedgeFanSteps` shapes (+2 stroke
- * edges); a polygon draws one line per edge, closed.
+ * edges); a polygon draws one line per edge, closed, and nothing where it has no stroke: a fill alone is what this host cannot draw.
  */
 export function officeShapesOf(n: SceneNode): number {
-  if (n.kind === "polygon") return n.points.length;
+  if (n.kind === "polygon") return n.stroke ? n.points.length : 0;
   if (n.kind !== "wedge") return 1;
   const span = n.endAngle - n.startAngle;
   return wedgeFanSteps(n.r, span).steps + (n.stroke && span < 359.9 ? 2 : 0);

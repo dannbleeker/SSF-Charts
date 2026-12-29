@@ -67,6 +67,7 @@ export async function listUntilHeld(
  * for why not by its id), and found again by its id in a fresh listing each time `prove` is called. A slide listed under a new name at the
  * same place, in a deck that has as many slides as before, is the one the host renamed: `slideName` says the new name, and so does
  * `listedNameOf` to the caller, who holds the old one. Any other listing without it says the slide is gone, and the draw ends with `ownSlideVanished`.
+ * `prove` asks in the draw's own context unless it is handed another way to ask, which a draw that timed out needs.
  * A listing that is refused, half answered or never answered says nothing about the slide, and is not the caller's step failing.
  */
 export function followSlide(
@@ -77,8 +78,8 @@ export function followSlide(
 ): SlideThunk {
   let id = slideId;
   let at = index;
-  const prove = async () => {
-    const ids = await deckListing(context).catch((err: unknown) => {
+  const prove = async (listing = () => deckListing(context)) => {
+    const ids = await listing().catch((err: unknown) => {
       trace("insert", "the deck would not list its slides between two steps of a draw", { error: errorText(err) });
       return undefined;
     });

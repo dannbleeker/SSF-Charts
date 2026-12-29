@@ -318,3 +318,22 @@ it("a stacked radar's bands go all the way round", () => {
   const outer = band.points.slice(0, n).map(at);
   for (let i = 0; i < n; i++) expect(edges.has(`${outer[i]} ${outer[(i + 1) % n]}`), `spoke ${i}`).toBe(true);
 });
+
+it("a stacked radar's ring numbers are drawn over its bands, on a plate", () => {
+  const cfg: ChartConfig = {
+    kind: "radar",
+    width: 480,
+    height: 320,
+    radar: { stacked: true },
+    data: {
+      categories: ["A", "B", "C", "D", "E"],
+      series: [3, 4].map((v) => ({ name: `S${v}`, values: [v, v, v, v, v] })),
+    },
+  };
+  const { nodes } = buildChart(cfg);
+  const lastBand = Math.max(...nodes.map((n, i) => (/^series-/.test(n.name ?? "") ? i : -1)));
+  const numbers = nodes.flatMap((n, i) => (/^tick-\d/.test(n.name ?? "") ? [i] : []));
+  expect(numbers.length).toBeGreaterThan(1);
+  for (const i of numbers) expect(i).toBeGreaterThan(lastBand);
+  expect(nodes[numbers[0] - 1].name).toMatch(/^tick-plate-/);
+});

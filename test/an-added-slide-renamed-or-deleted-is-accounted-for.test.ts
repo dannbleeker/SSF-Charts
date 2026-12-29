@@ -7,7 +7,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
-import { insertSceneIntoSlide, takePictureRefused } from "../src/render/powerpoint";
+import { insertSceneIntoSlide, takeBackAddedSlide, takePictureRefused } from "../src/render/powerpoint";
+import { _setBatchTimeoutForTest } from "../src/render/host-timing";
 import { faults, installHost, makeShape, makeSlide, trips, type FakeSlide } from "./helpers/office-host";
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
@@ -103,4 +104,25 @@ it("a picture that went on the selected slide in the end is not said to be refus
   );
   expect(at?.slideId).toBe("s0");
   expect(takePictureRefused()).toBe(false);
+}, 40000);
+
+it("is taken back out when the host renamed it and then stopped answering", async () => {
+  const deck = [makeSlide("s0"), makeSlide("s1")];
+  installHost(deck, [], deck[0]);
+  const cfg = sampleConfig("clustered");
+  let commits = 0;
+  try {
+    const drawn = insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), slideId: "s1" }, (phase) => {
+      if (phase !== "commit" || ++commits !== 2) return;
+      (deck[1] as { id: string }).id = "renamed";
+      _setBatchTimeoutForTest(25);
+      faults.stallNextDrawBatch = true;
+    });
+    await expect(drawn).rejects.toThrow("No shape from the failed draw remains");
+    expect(await takeBackAddedSlide("s1")).toBe("removed");
+    expect(deck.map((s) => s.id)).toEqual(["s0"]);
+  } finally {
+    _setBatchTimeoutForTest(45_000);
+    faults.stallNextDrawBatch = false;
+  }
 }, 40000);

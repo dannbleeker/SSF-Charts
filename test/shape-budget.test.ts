@@ -44,7 +44,7 @@ import type { ChartConfig } from "../src/core/types";
  *     compared against 300 was not the number in its own docstring.
  *   - The violin: 16 nodes, **259 shapes**. Budgeted as the second-LIGHTEST
  *     chart we ship when it is now the heaviest — a 16x under-count.
- *   - Sunburst 21 -> 101, pie 17 -> 56, doughnut 15 -> 55, radar 36 -> 79 (86 from 2026-12-29).
+ *   - Sunburst 21 -> 101, pie 17 -> 56, doughnut 15 -> 55, radar 36 -> 79 (61 from 2026-12-29).
  *   - The deck total: 5560 nodes, 7128 shapes.
  *
  * The tile map is 146 shapes now because its tiles became fillable symbols, and
@@ -81,7 +81,7 @@ const BUDGET: Record<string, number> = {
   waffle: 107,
   sunburst: 101,
   heatmap: 100,
-  radar: 86,
+  radar: 61,
   scatter: 75,
   gantt: 68,
   boxplot: 62,
@@ -148,10 +148,10 @@ const BUDGET: Record<string, number> = {
  * 6454, from 6429, on 2026-12-28: the names beside clustered columns have a chip of the series' colour, +2 or +4 on seven charts,
  * and the violin and candlestick samples have a value axis, +5 and +4.
  *
- * 6464, from 6454, on 2026-12-29: a stacked radar's bands are closed between the last spoke and the first, and outlined apart from
- * their fill. "Team capability (stacked radar)" +10.
+ * 6439, from 6454, on 2026-12-29: a stacked radar's bands are a fill and an outline, and PowerPoint is sent the outline only.
+ * "Team capability (stacked radar)" -18, and its ring numbers have a plate, +3.
  */
-const TOTAL_BUDGET = 6464;
+const TOTAL_BUDGET = 6439;
 
 function measure(): { byKind: Map<string, number>; total: number; worst: Map<string, string> } {
   const items = JSON.parse(readFileSync("examples/showcase.json", "utf8")) as ChartConfig[];

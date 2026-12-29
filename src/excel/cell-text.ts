@@ -1,7 +1,14 @@
 /** What one cell of the selection says to the datasheet, and which cells of the selection are in the chart. Pure functions of what Excel returned. */
 import { MAX_DATA_CELL_CHARS, parseDateToken } from "../core/format";
 import { fromEuropeanNumber, looksEuropean } from "../taskpane/cell-number";
-import { excelSerialToISO, formatPattern, isDateFormat, precedesFirstDay, serialMs } from "./serial-dates";
+import {
+  excelSerialToISO,
+  formatPattern,
+  isDateFormat,
+  precedesFirstDay,
+  serialMs,
+  withoutLiterals,
+} from "./serial-dates";
 
 /**
  * Whether a number format shows the value times 100: only an unquoted, unescaped `%` does (`0.0"%"` and `0.0\%` print
@@ -43,7 +50,7 @@ function scalingOf(code: unknown): Scaling | null {
   if (typeof code !== "string" || !formatPattern(code).includes(",") || isDateFormat(code)) return null;
   const known = SCALINGS.get(code);
   if (known !== undefined) return known;
-  const sections = code.replace(/"[^"]*"|[\\_*][^]/g, "").split(";");
+  const sections = withoutLiterals(code).split(";");
   const scaling: Scaling = {
     hasNegative: !!sections[1],
     conditions: sections.map((s) => /\[(<=|>=|<>|<|>|=)\s*(-?\d+(?:\.\d+)?)\]/.exec(s)),

@@ -67,6 +67,8 @@ function addPolygonEdges(
   count: number,
 ): PowerPoint.Shape[] {
   const created: PowerPoint.Shape[] = [];
+  // A fill alone is nothing this host can draw, and its edges are no lines of the chart (`officeShapesOf` counts none).
+  if (!n.stroke) return created;
   const pts = n.points;
   const end = Math.min(pts.length, from + count);
   for (let i = from; i < end; i++) {
@@ -74,7 +76,7 @@ function addPolygonEdges(
     const b = pts[(i + 1) % pts.length];
     created.push(
       addSegment(shapes, dx + a.x, dy + a.y, dx + b.x, dy + b.y, {
-        stroke: n.stroke ?? n.fill ?? "#000000",
+        stroke: n.stroke,
         strokeWidth: n.strokeWidth,
         name: n.name ? `${n.name}-e${i}` : undefined,
       }),

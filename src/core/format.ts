@@ -418,10 +418,8 @@ function p2sep(parts: string[]): string {
 
 const DAY_MS = 86400000;
 
-/** The only words a date token may contain — see `parseDateToken`. */
+/** The only words a date token may contain beside a month's name (`monthOf`) — see `parseDateToken`. */
 const DATE_WORDS = new Set([
-  ..."jan feb mar apr may jun jul aug sep oct nov dec".split(" "),
-  ..."january february march april june july august september october november december".split(" "),
   ..."mon tue tues wed thu thur thurs fri sat sun".split(" "),
   ..."monday tuesday wednesday thursday friday saturday sunday".split(" "),
   // Date-time markers: the ISO separator/zone letters, named zones, and the meridiem.
@@ -486,10 +484,9 @@ const DAY_RANGES = [
 function isDayRangeLabel(t: string): boolean {
   return DAY_RANGES.some((re) => {
     const words = re.exec(t)?.slice(1);
-    return !!words?.length && words.every((w) => w != null && MONTH_INDEX.has(w.slice(0, 3).toLowerCase()));
+    return !!words?.length && words.every((w) => w != null && monthOf(w) != null);
   });
 }
-const FULL_MONTHS = "january february march april may june july august september october november december".split(" ");
 
 function readWordDate(t: string): number | undefined {
   let g: Record<string, string | undefined> | undefined;
@@ -501,10 +498,8 @@ function readWordDate(t: string): number | undefined {
     }
   }
   if (!g) return undefined;
-  const word = (g.mon ?? "").toLowerCase();
-  const month = MONTH_INDEX.get(word.slice(0, 3));
-  // A word of three letters or the whole name, which the gate has let through as a date word, never half of one.
-  if (month == null || (word.length !== 3 && word !== FULL_MONTHS[month])) return undefined;
+  const month = monthOf(g.mon ?? "");
+  if (month == null) return undefined;
   let day = g.d == null ? 1 : Number(g.d);
   const century = (yy: number) => (yy < 50 ? 2000 + yy : 1900 + yy);
   let year = 2001;
@@ -742,7 +737,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // a month, a weekday, or a timezone/meridiem marker.
   if (/[^A-Za-z0-9\t ,./:+\-–]/.test(t)) return null;
   for (const w of t.match(/[A-Za-z]+/g) ?? []) {
-    if (!DATE_WORDS.has(w.toLowerCase())) return null;
+    if (monthOf(w) == null && !DATE_WORDS.has(w.toLowerCase())) return null;
   }
   // "Jan 8-14", "1-7 Jan", "Jan 1, 8, 15" are weeks of a month: a label, and not the years 2014, 2007 and 2008 they
   // read as.
@@ -752,7 +747,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // ambiguous with "January 24" and is left to `Date.parse`. Two-digit years pivot at 30, Excel's own rule.
   const mmmYY = /^([A-Za-z]{3,9})[-/](\d{2})$/.exec(t);
   if (mmmYY) {
-    const m = MONTH_INDEX.get(mmmYY[1].slice(0, 3).toLowerCase());
+    const m = monthOf(mmmYY[1]);
     if (m != null) {
       const yy = Number(mmmYY[2]);
       return Math.floor(Date.UTC(yy < 30 ? 2000 + yy : 1900 + yy, m, 1) / DAY_MS);
@@ -799,7 +794,18 @@ export function parseDateToken(raw: string, locale?: string): number | null {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** Three-letter month prefix → month index, for the `mmm-yy` form. */
-const MONTH_INDEX = new Map(MONTHS.map((m, i) => [m.toLowerCase(), i]));
+const MONTH_INDEX = new Map([
+  ...MONTHS.map((m, i): [string, number] => [m.toLowerCase(), i]),
+  ..."january february march april may june july august september october november december"
+    .split(" ")
+    .map((m, i): [string, number] => [m, i]),
+  // The short name in British and Australian settings.
+  ["sept", 8],
+]);
+/** The month a word names, 0 to 11: its three letters, its whole name or "Sept", never half of one. */
+function monthOf(word: string): number | undefined {
+  return MONTH_INDEX.get(word.toLowerCase());
+}
 
 /** "26" for 2026, and the whole year outside 1900 to 2099: "99" for 1599 or 9999 reads as 1999. */
 export const shortYear = (year: number): string => String(year).slice(year >= 1900 && year < 2100 ? 2 : 0);

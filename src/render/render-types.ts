@@ -274,7 +274,10 @@ export type InsertPhase = "context" | "queue" | "commit" | "group" | "done";
  * preceded by (`followSlide`), and `slideName`, the id the deck lists that slide under now. It is asked for whenever the name is
  * needed: a copy of the id the caller gave goes stale when the host renames the slide.
  */
-export type SlideThunk = (() => PowerPoint.Slide) & { prove?: () => Promise<void>; slideName?: () => string };
+export type SlideThunk = (() => PowerPoint.Slide) & {
+  prove?: (listing?: () => Promise<(string | undefined)[] | undefined>) => Promise<void>;
+  slideName?: () => string;
+};
 
 /**
  * Where a chart's tagged shape ended up: plain values read off the proxy while it was readable, never the
