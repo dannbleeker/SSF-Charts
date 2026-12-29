@@ -11,9 +11,7 @@
  *
  * The orange budget is the rule most easily broken here, because this pane has
  * four tabs and many states where the SSF-Merge pane has one column of steps.
- * Normally the orange is the tick above the heading. When something on the
- * slide is temporarily untrue — a preview showing, a state the user must undo —
- * the orange moves there and the tick goes away. Two oranges in one glance and
+ * The orange is the tick above the heading. Two oranges in one glance and
  * neither means anything.
  *
  * The old palette was warm neutral (#1a1a19 ink on #fbfbf9) with a blue accent.
@@ -213,9 +211,7 @@ body.page-flow {
 
 /*
  * THE TICK — the system's signature. A short orange bar above a heading,
- * marking where something starts without taking room. One per view: if a state
- * on the slide has taken the orange budget, the tick is hidden rather than
- * competing with it.
+ * marking where something starts without taking room. One per view.
  */
 .tick {
   display: block;
@@ -224,9 +220,6 @@ body.page-flow {
   background: var(--orange);
   border-radius: 1px;
   margin: 0 0 8px;
-}
-.tick[hidden] {
-  display: none;
 }
 
 /* ── top-level mode tabs (segmented control) ─────────── */
@@ -1434,7 +1427,7 @@ input[type="checkbox"] {
   color: var(--ink);
   font-size: 12.5px;
 }
-/* `flex-wrap`: the pinned area cannot scroll, so at 200% text a third button on the one line was cut off. */
+/* `flex-wrap`: at 200% text a third button on the one line was cut off. */
 .slow-offer-row {
   display: flex;
   flex-wrap: wrap;

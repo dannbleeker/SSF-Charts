@@ -1,4 +1,4 @@
-# Handoff, 2026-12-27
+# Handoff, 2026-12-29
 
 Where the work on SSF Charts stands, how the live tests are run, and what exists only on the computer they were run on. What the product
 does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open in `BACKLOG.md`; this page only points at them.

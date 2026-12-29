@@ -100,7 +100,7 @@ function read(key: string): CrashLog | null {
 let live: CrashLog | null = null;
 /** Whether a test run is going now. The record of one that threw stays open, for the offer to download it, and that run goes no longer. */
 let running = false;
-/** Asked by "Save log", and by the pane's note about a silent host: only then is there a crashed run to download. */
+/** Asked by "Download run log", and by the pane's note about a silent host: only then is there a crashed run to download. */
 export const isRecording = (): boolean => running;
 /** The action that ran the run is over, however it ended. */
 export const runEnded = (): void => void (running = false);
@@ -283,4 +283,5 @@ export function _resetCrashLogForTest(): void {
   if (timer !== undefined) clearTimeout(timer);
   timer = undefined;
   live = null;
+  running = false;
 }

@@ -36,6 +36,7 @@ export { loadZipWriter } from "./render/zip-text";
 export type { ChartConfig, ChartData, ChartKind, Decorations, Series } from "./core/types";
 export { drawsNoMarks, estimateOfficeShapes } from "./core/scene";
 export { drawsNothing, noMarksReason, rowsMissing } from "./core/named-rows";
-export { partsCut, plainParts, valuesPastCategories } from "./core/config-parts";
+export { dataFault, partsCut, plainParts, valuesPastCategories } from "./core/config-parts";
+export { scaleUnused } from "./core/chart";
 export { tilemapGrid, tilemapUnmatched } from "./core/layout/tilemap-layouts";
 export type { Scene, SceneNode } from "./core/scene";

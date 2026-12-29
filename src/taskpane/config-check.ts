@@ -1,6 +1,6 @@
 import { MAX_CATEGORIES } from "../core/chart";
 import { MAX_COLOUR_CHARS } from "../core/color";
-import { isRecord, plainParts, tooDeep, tooManyParts } from "../core/config-parts";
+import { dataFault, isRecord, plainParts, tooDeep, tooManyParts } from "../core/config-parts";
 import { clipDeckText } from "../core/deck-text";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
@@ -38,8 +38,8 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
   if (tooManyParts(one)) return { text: "That chart has more parts in it than any chart has, so it was not opened." };
   if (tooDeep(one))
     return { text: "That chart has lists or objects nested deeper than any chart has, so it was not opened." };
-  const { categories, series } = one.data;
-  if (!Array.isArray(categories) || !Array.isArray(series))
+  const fault = dataFault(one.data);
+  if (fault && fault.part !== "entry")
     return {
       text: fromLink
         ? 'That link does not hold a chart: "data" must hold a list of "categories" and a list of "series".'
@@ -47,7 +47,7 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
     };
   // Each series is an object whose "values" is a list: one without threw "Cannot read properties of undefined
   // (reading '0')" out of `stateFromConfig`. A name of another type is coerced to text by the pane, so it is not refused.
-  if (!series.every((x) => isRecord(x) && Array.isArray(x.values)))
+  if (fault)
     return {
       text: fromLink
         ? 'That link does not hold a chart: every entry of "series" must be an object with a list of values.'

@@ -1437,8 +1437,7 @@ function withLivableScale(
   if (cfg.scale?.min == null && cfg.scale?.max == null) return cfg;
   const columns = cfg.kind === "combo" ? comboColumnsChart(cfg) : cfg;
   if (!SCALE_KINDS.includes(columns.kind)) return { ...cfg, scale: undefined };
-  // Lines with an axis of their own leave the pinned one to the columns.
-  const ext = pinRange(cfg, errors, targets) ?? pinRange(columns, errors, targets);
+  const ext = pinnedAxisRange(cfg, errors, targets);
   if (!ext) return cfg;
   return usablePin(cfg.scale, ext) === cfg.scale ? cfg : { ...cfg, scale: undefined };
 }
@@ -1980,16 +1979,24 @@ type ValueExtent = { min: number; max: number; logMin?: number; low?: number };
  */
 export const valueExtent = (cfg: ChartConfig): ValueExtent | null => extentOf(cfg, drawnExtent);
 
-/** The range a pinned end of this chart is judged by (see `pinRange`), as `buildChart` does. */
-export const pinExtent = (cfg: ChartConfig): ValueExtent | null => extentOf(cfg, pinRange);
+/** The range a pinned end of this chart is judged by, as `buildChart` does: of the chart it draws, so of the combo a Pareto becomes. */
+export const pinExtent = (cfg: ChartConfig): ValueExtent | null => extentOf(cfg, pinnedAxisRange);
+
+/** `pinRange` of the axis `scale` pins: lines with an axis of their own leave it to the columns. */
+function pinnedAxisRange(...[cfg, errors, targets]: Parameters<typeof drawnExtent>): ValueExtent | null {
+  const own = pinRange(cfg, errors, targets);
+  return own ?? (cfg.kind === "combo" ? pinRange(comboColumnsChart(cfg), errors, targets) : null);
+}
 
 /** Whether the chart is drawn as if no axis end were set: its data cannot live in the ones that are. */
 export function scaleUnused(cfg: ChartConfig): boolean {
   const scale = authoredScale(cfg.scale);
   if (scale?.min == null && scale?.max == null) return false;
-  // Lines with an axis of their own leave the pinned one to the columns.
-  const ext = pinExtent(cfg) ?? (cfg.kind === "combo" ? pinExtent(comboColumnsChart(cfg)) : null);
-  return !!ext && usablePin(scale, ext) !== scale;
+  const ext = pinExtent(cfg);
+  if (!ext) return false;
+  // A logarithmic axis has no place for zero or less.
+  if (ext.logMin !== undefined && !((scale.min ?? 0) > 0) && !((scale.max ?? 0) > 0)) return true;
+  return usablePin(scale, ext) !== scale;
 }
 
 function extentOf(cfg: ChartConfig, range: typeof drawnExtent): ValueExtent | null {

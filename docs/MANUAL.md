@@ -47,7 +47,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    thumbnails are live previews.
 2. **Type or paste your data** into the datasheet — row 1 is categories,
    column A is series names. Pasting a range from Excel (Ctrl+V) works:
-   a whole table with its headings goes in at the grey corner cell.
+   a whole table with its headings goes in at the top-left corner cell.
    Text with no tabs that is really CSV — lines that all split into the same
    number of fields, at least two, on `;` or on `,` (a field in double quotes keeps
    its commas) — fills the cells as a table. One line is one value (`1,234` stays
@@ -299,7 +299,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 ## The datasheet
 
 - **Row 1** = category headers; **column A** = series names; the corner cell
-  is fixed.
+  shows the heading of a pasted table and cannot be typed in.
 - **A wide sheet scrolls inside its own box.** From five data columns on (six with the label column), every column keeps a
   readable width (about 80 px) and the grid scrolls sideways in a box of its own, so the pane itself never does. The row
   labels (column A) and the category row stay in view while you scroll, and the cell you Tab, arrow or paste into scrolls into view.
@@ -674,7 +674,7 @@ Marimekko columns.
   the one before, and it runs from one whole step to another, also where a minimum or maximum typed into **Axis scale** lies between two. It has no zero, so a value of zero or less has no height on it: a line has a gap there, and a target or value line is not drawn. A chart with
   nothing over zero keeps an ordinary axis (a combo chart goes by its columns).
 - **Axis scale** min/max pinning (an end set alone that no value fits in, a minimum at or over the highest value or a maximum at or under
-  the foot of the axis, is not used, and a line under the preview says so) and **Axis break** (compresses an
+  the foot of the axis, is not used, nor a minimum equal to the maximum, and a line under the preview says so) and **Axis break** (compresses an
   out-of-scale range, clearly marked; a column's total and a bar's number stand clear of the break's
   lines, and a label a bar has no height for beside the break is left out). The numbers typed into these two and into
   the Value line box (a comma list, `50, 100`) are read in the *Labels* locale:

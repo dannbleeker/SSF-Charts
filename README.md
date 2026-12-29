@@ -334,7 +334,7 @@ lower floor _enlarges_ rather than narrows what Microsoft certifies, is in
 
 - Row 1 = category names, column A = series names — the same mental model as
   think-cell's internal datasheet. **⇄ Transpose** swaps the two.
-- Paste a range straight from Excel (TSV) into any cell; a whole table with its headings goes in at the grey corner cell. Numbers read the way
+- Paste a range straight from Excel (TSV) into any cell; a whole table with its headings goes in at the top-left corner cell. Numbers read the way
   Excel shows them: `(1,234)` is negative, a currency sign or a space-grouped
   thousand (`1 234`) is fine, and a European block (`1.234,50`) is converted.
 - **Waterfall**: one series of deltas; type `e` (or `=`) in a cell to draw a

@@ -199,6 +199,9 @@ export function detectLayout(codes: string[]): "us" | "eu" | "europe" | null {
   return null;
 }
 
+/** A tile map's categories as the text they are drawn as: a config straight from a file may hold anything. */
+const asCodes = (categories: readonly unknown[]): string[] => categories.map((c) => String(c ?? ""));
+
 /**
  * The grid a tile map draws: the pinned `map`, unless it matches fewer than HALF of the codes and the codes name a layout of
  * their own. A pin most of the data disagrees with is a stale one (the pane has no control for `map`, and its sample pins
@@ -211,12 +214,12 @@ export function detectLayout(codes: string[]): "us" | "eu" | "europe" | null {
  *
  * Own properties only: `map: "constructor"` is no layout and must not reach `Object.prototype`.
  */
-export function resolveTileLayout(pinned: string | undefined, codes: string[]): TileLayout | undefined {
+export function resolveTileLayout(pinned: string | undefined, categories: readonly unknown[]): TileLayout | undefined {
   const named = (key: string | null | undefined): TileLayout | undefined =>
     key && Object.prototype.hasOwnProperty.call(TILE_LAYOUTS, key) ? TILE_LAYOUTS[key] : undefined;
   const pinnedLayout = named(pinned);
   // A blank category is none: columns left empty in the sheet have no say in whose map this is.
-  const given = codes.filter((c) => c.trim());
+  const given = asCodes(categories).filter((c) => c.trim());
   if (pinnedLayout && given.filter((c) => tileCode(c) in pinnedLayout).length * 2 >= given.length) return pinnedLayout;
   return named(detectLayout(given)) ?? pinnedLayout;
 }
@@ -224,7 +227,7 @@ export function resolveTileLayout(pinned: string | undefined, codes: string[]): 
 /** The name of the grid a tile map draws ("us", "eu", "europe", "world"), which can differ from its `map`; undefined for none. */
 export function tilemapGrid(cfg: ChartConfig): string | undefined {
   const cats: unknown = cfg.data?.categories;
-  const layout = Array.isArray(cats) ? resolveTileLayout(plainParts(cfg).map, cats.map(String)) : undefined;
+  const layout = Array.isArray(cats) ? resolveTileLayout(plainParts(cfg).map, cats) : undefined;
   return Object.keys(TILE_LAYOUTS).find((name) => TILE_LAYOUTS[name] === layout);
 }
 
@@ -234,11 +237,10 @@ export function tilemapGrid(cfg: ChartConfig): string | undefined {
  * found at all (the chart says so itself, in place of the tiles).
  */
 export function tilemapUnmatched(cfg: ChartConfig): string[] {
-  // A config straight from a file may hold anything, so the categories are read as the text they are drawn as.
   const cats: unknown = cfg.kind === "tilemap" ? cfg.data?.categories : null;
   if (!Array.isArray(cats)) return [];
-  const names = cats.map(String);
-  const layout = resolveTileLayout(plainParts(cfg).map, names);
+  const names = asCodes(cats);
+  const layout = resolveTileLayout(plainParts(cfg).map, cats);
   return layout ? names.filter((c) => c.trim() && !(tileCode(c) in layout)) : [];
 }
 
@@ -249,8 +251,8 @@ export function tilemapUnmatched(cfg: ChartConfig): string[] {
 export function tileCategories(cfg: ChartConfig): number[] | undefined {
   const cats: unknown = cfg.data?.categories;
   if (!Array.isArray(cats)) return undefined;
-  const codes = cats.map((c) => tileCode(String(c)));
-  const layout = resolveTileLayout(cfg.map, cats.map(String));
+  const codes = asCodes(cats).map(tileCode);
+  const layout = resolveTileLayout(cfg.map, cats);
   if (!layout) return undefined;
   const rows = (cfg.data.series ?? []).slice(0, cfg.tilemap?.glyph === "bars" ? undefined : 1);
   const has = (i: number) => rows.some((s) => s?.values?.[i] != null);
