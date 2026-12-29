@@ -2374,9 +2374,10 @@ function scaleGroupMembers(group: FakeShape, prop: "width" | "height", value: nu
  * "edit a chart on the visible slide", the first self-test scenario to fail on
  * a real host.
  */
-function nullObjectProxy<T extends object>(found: T | undefined, kind: "slide" | "shape" = "slide") {
+function nullObjectProxy<T extends object>(found: T | undefined, kind: "slide" | "shape" | "refused" = "slide") {
   let loaded = false;
-  // A null slide still has its `shapes`, and what is asked of them is a null shape.
+  // A slide that is not in the deck still has its `shapes`, and what is asked of them is a null shape. A slide that is there and
+  // refused (`faults.newSlideResolvesTimes`) has none, and fails at the call.
   const none = { load() {}, items: [], getItemOrNullObject: () => nullObjectProxy(undefined, "shape") };
   const base = found ?? ({ delete() {}, ...(kind === "slide" ? { shapes: none } : {}) } as unknown as T);
   // Read once, off the raw object, before any strictness gate can refuse it —
@@ -3840,6 +3841,7 @@ export function installHost(
           // met, which is why editing a chart in place always worked.
           return nullObjectProxy(
             live && addedSlideIds.has(id) ? (expiringSlideHandle(live) as unknown as FakeSlide) : live,
+            found && !live ? "refused" : "slide",
           );
         },
         // A pre-existing slide's handle is durable; a freshly-added one's is only

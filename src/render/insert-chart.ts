@@ -72,6 +72,58 @@ function configLostOf(tagged: { tagged?: boolean; groupUnconfirmed?: true } | un
   if (!tagged?.tagged) return { lost: "no-config" as const };
   return tagged.groupUnconfirmed ? { lost: "unknown-shape" as const } : {};
 }
+
+/**
+ * What a failed draw owes before its error goes on: whether its slide is gone, which is told by a flag on the error (the caller draws
+ * again on the selected slide), and otherwise its loose shapes taken back.
+ */
+async function settleFailedDraw(
+  err: unknown,
+  draw: {
+    getSlide: SlideThunk;
+    slideName: () => string | undefined;
+    index: number;
+    askedFor: string | undefined;
+    drawn: PowerPoint.Shape[];
+    before: Awaited<ReturnType<typeof slideShapeIds>>;
+  },
+): Promise<void> {
+  const { getSlide, slideName, index, askedFor, drawn, before } = draw;
+  // A listing taken between two batches already said so.
+  if ((err as { ownSlideVanished?: boolean } | null)?.ownSlideVanished) return;
+  // Asked at the moment it matters; free unless the draw already failed.
+  // The batch that failed may have renamed the slide, or it is no longer in the deck: found out before it is asked for by name.
+  const gone =
+    !isTimeout(err) &&
+    (await getSlide.prove?.().then(
+      () => false,
+      () => true,
+    ));
+  const reading = gone ? "gone" : index >= 0 ? await askWhatTheDeckStillHolds(slideName(), index) : "unreadable";
+  // The slide is gone, so this is recoverable. The caller is told by a flag on the error, because retrying inside this `ppRun`
+  // would nest a context inside a failed one.
+  // `reading === "gone"` is the whole guard. A "nothing committed yet" test counted from `onBatch` never held, because `sending` is
+  // reported BEFORE the sync (it read 10 before the first batch failed) and `sink` fills at queue time; the fake failed earlier,
+  // at `getSlide()`, and hid that. None is needed: a double draw is possible only while the slide survives, which "gone" excludes,
+  // and "gone" means the listing lacks the id (`askWhatTheDeckStillHolds`), not that the index ran past the end.
+  trace("insert", "the draw failed — deciding whether it can be re-run", {
+    reading,
+    recoverable: reading === "gone",
+  });
+  if (reading === "gone" && err && typeof err === "object") {
+    (err as { ownSlideVanished?: boolean }).ownSlideVanished = true;
+  }
+  // A fresh insert has nothing before it to keep: what it drew is loose, untagged shapes that
+  // the next Insert would land beside. Taken back unless the user stopped it (a Stop keeps
+  // what was drawn, as the pane says) or the slide itself is gone (nothing left to sweep).
+  if (!isStopped(err) && reading !== "gone") {
+    // `unwinding`: a Stop pressed during the sweep's wait for the view must not abandon the sweep.
+    await unwinding(() => sweepFailedDraw(err, slideName() ?? askedFor, drawn, before));
+    // Silence is not a clean failure: the host may have lost, or may yet apply, what it acknowledged. Said last.
+    if (isTimeout(err)) appendToError(err, say(HOST_STALLED_HELP));
+  }
+}
+
 async function insertSceneIntoSlideInner(
   scene: Scene,
   opts: InsertOptions = {},
@@ -157,39 +209,7 @@ async function insertSceneIntoSlideInner(
         ),
       );
     } catch (err) {
-      // A listing taken between two batches already said so.
-      if ((err as { ownSlideVanished?: boolean } | null)?.ownSlideVanished) throw err;
-      // Asked at the moment it matters; free unless the draw already failed.
-      // The batch that failed may have renamed the slide, or it is no longer in the deck: found out before it is asked for by name.
-      const gone =
-        !isTimeout(err) &&
-        (await getSlide.prove?.().then(
-          () => false,
-          () => true,
-        ));
-      const reading = gone ? "gone" : index >= 0 ? await askWhatTheDeckStillHolds(slideName(), index) : "unreadable";
-      // The slide is gone, so this is recoverable. The caller is told by a flag on the error, because retrying inside this `ppRun`
-      // would nest a context inside a failed one.
-      // `reading === "gone"` is the whole guard. A "nothing committed yet" test counted from `onBatch` never held, because `sending` is
-      // reported BEFORE the sync (it read 10 before the first batch failed) and `sink` fills at queue time; the fake failed earlier,
-      // at `getSlide()`, and hid that. None is needed: a double draw is possible only while the slide survives, which "gone" excludes,
-      // and "gone" means the listing lacks the id (`askWhatTheDeckStillHolds`), not that the index ran past the end.
-      trace("insert", "the draw failed — deciding whether it can be re-run", {
-        reading,
-        recoverable: reading === "gone",
-      });
-      if (reading === "gone" && err && typeof err === "object") {
-        (err as { ownSlideVanished?: boolean }).ownSlideVanished = true;
-      }
-      // A fresh insert has nothing before it to keep: what it drew is loose, untagged shapes that
-      // the next Insert would land beside. Taken back unless the user stopped it (a Stop keeps
-      // what was drawn, as the pane says) or the slide itself is gone (nothing left to sweep).
-      if (!isStopped(err) && reading !== "gone") {
-        // `unwinding`: a Stop pressed during the sweep's wait for the view must not abandon the sweep.
-        await unwinding(() => sweepFailedDraw(err, slideName() ?? opts.slideId, drawn, before));
-        // Silence is not a clean failure: the host may have lost, or may yet apply, what it acknowledged. Said last.
-        if (isTimeout(err)) appendToError(err, say(HOST_STALLED_HELP));
-      }
+      await settleFailedDraw(err, { getSlide, slideName, index, askedFor: opts.slideId, drawn, before });
       throw err;
     }
     // Shapes are committed by now, so grouping/tagging (which some hosts,

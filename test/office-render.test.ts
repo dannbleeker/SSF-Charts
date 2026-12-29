@@ -8110,11 +8110,10 @@ describe("adding the slide a slow insert is offered", () => {
     try {
       const slideId = await addSlideForChart();
       expect(slideId).toBeTruthy();
-      // The index resolution is the next sync, the listing of the slide the draw
-      // takes before its first shape (`draw-debris.ts`) the one after, and the
-      // first render batch follows them. COMPUTED, not hardcoded — the tests one
+      // The slide's place is the next sync, then the listing of its shapes the draw takes before its
+      // first one (`draw-debris.ts`), then the listing of the deck, then the first render batch. COMPUTED, not hardcoded — the tests one
       // screen up warn that a wrong index here silently stops testing anything.
-      faults.failSyncOn = trips.syncs + 3;
+      faults.failSyncOn = trips.syncs + 4;
       let threw = false;
       await insertSceneIntoSlide(buildChart(cfg), { slideId: slideId!, tagData: JSON.stringify(cfg) }).catch(() => {
         threw = true;
