@@ -435,6 +435,13 @@ describe("await-deploy names the run by the commit it built (r3-79)", () => {
     return { code, said: said.join("\n"), warned: warned.join("\n") };
   };
 
+  it("does not call a wait nothing is wrong with when GitHub never answered", async () => {
+    const { code, warned } = await drive([new Error("spawnSync gh ENOENT")], B, 1);
+    expect(code).toBe(1);
+    expect(warned).toContain("GitHub was never read");
+    expect(warned).not.toContain("Nothing is wrong");
+  });
+
   it("goes on waiting when one question gets no answer", async () => {
     const lost = new Error("connection reset");
     const { code, warned } = await drive([lost, [ciB], lost, [p1, ciB]], B);

@@ -19,7 +19,6 @@ export { formatNumber, formatPercent, parseDateToken, cellReader, cagr } from ".
 // consumes these from the built lib instead of re-deriving them.
 export {
   arrowheadBox,
-  sceneToOoxmlPieAngle,
   annularSectorPoints,
   symbolPoints,
   SYMBOL_PRESET,

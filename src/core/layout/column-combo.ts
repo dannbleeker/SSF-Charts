@@ -7,7 +7,12 @@ import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { comboBaseLayout, comboPlan } from "./combo-base";
 import { secondaryAxis } from "./combo-axis";
 import { comboOverlay, drawComboLine } from "./combo-overlay";
-import { clearSegmentLabelsOfMarks, separatePointLabels, separateSidewaysLabels } from "./line-labels";
+import {
+  clearSegmentLabelsOfMarks,
+  separateNeighbourLabels,
+  separatePointLabels,
+  separateSidewaysLabels,
+} from "./line-labels";
 import { standingTexts } from "../collide";
 import { applyGutterSpread, settleSidewaysNames } from "./combo-names";
 import { settleDipNumbers } from "./combo-dips";
@@ -116,10 +121,15 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
   if (!H) {
     // Upright, the numbers of close lines are kept off one another as a line chart's are: a label hangs
     // `fontSize * 1.65` over its point, and one that cannot be placed clear is drawn where it hung.
+    // Every marker, numbered or not: a number must stay off the point of a line whose own was left out too.
     const marks = new Map<string, number>();
+    for (const n of nodes)
+      if (n.kind === "rect" && n.name?.startsWith("combo-marker-"))
+        marks.set(n.name.replace("marker", "label"), n.y + n.h / 2);
     for (const n of nodes)
       if (n.kind === "text" && n.name?.startsWith("combo-label-")) marks.set(n.name, n.y + n.fontSize * 1.65);
     separatePointLabels(nodes, marks, style.fontSize, anchors.plot.y + anchors.plot.h, standingTexts(nodes));
+    separateNeighbourLabels(nodes, marks, style.fontSize, anchors.plot.y + anchors.plot.h, true);
     settleDipNumbers(nodes, style.background, anchors.plot.y + anchors.plot.h);
   }
   // ONE SPREAD OVER THE WHOLE GUTTER, replacing the column-only one: `layoutColumns` has already spread its own names

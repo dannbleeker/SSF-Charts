@@ -610,6 +610,16 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
   return lead <= plotW / 4 ? lead : arrowOnly <= plotW / 4 ? arrowOnly : 0;
 }
 
+/** The radius of a dot, lollipop or range mark. */
+export const DOT_R = 4;
+
+/**
+ * How far a mark reaches past its value, for the total above or beside it: a dot is drawn AROUND its value, where a bar ends
+ * at it. Only a clustered chart draws dots; a stack has no single point to mark, and draws bars whatever `barStyle` says.
+ */
+export const markReach = (cfg: ChartConfig): number =>
+  cfg.kind === "clustered" && (cfg.decorations?.barStyle ?? "bar") !== "bar" ? DOT_R + 1 : 0;
+
 /**
  * Whether the marks of the last category stand side by side, so that the height of one says nothing of the name level with it:
  * clustered columns, dots and lollipops. The dots of a dumbbell (`range`) share one line, and a name stands level with its own.
@@ -669,6 +679,7 @@ function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyl
       : 0;
   return (
     band +
+    (!cfg.horizontal && printsTotals(cfg, decor) ? markReach(cfg) : 0) +
     captionRow +
     (arrows ? style.fontSize * 1.4 + (decor.difference ? style.fontSize * 1.2 : 0) : 0) +
     (labelled ? style.fontSize * LINE_LABEL_LIFT : 0) +
@@ -1202,7 +1213,8 @@ export function computeFrame(
   const lead = differenceLead(cfg, decor, style);
   const varianceH = varianceBandHeight(cfg, decor, style);
   const plotH = cfg.height - titleH - totalsH - varianceH - categoryAxisH - footnoteH(cfg, style, decor);
-  const unitH = unitRoom(cfg, style, decor, totalsH, plotH);
+  // A total over a dot stands higher than one over a bar (`markReach`), so it takes that much of the room above the plot.
+  const unitH = unitRoom(cfg, style, decor, totalsH - (printsTotals(cfg, decor) ? markReach(cfg) : 0), plotH);
   const place = (axisW: number): Frame =>
     fitPlot(cfg, {
       x: axisW,

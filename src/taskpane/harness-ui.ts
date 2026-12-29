@@ -1576,7 +1576,7 @@ async function insertResultsSlides(
   let resultsLanded = 0;
   for (const [i, scene] of resultsPages.entries()) {
     try {
-      await insertDemoDeck(
+      const page = await insertDemoDeck(
         [
           {
             scene,
@@ -1601,7 +1601,8 @@ async function insertResultsSlides(
           pictureFor: isWebHost() ? () => boundedRaster(scene) : undefined,
         },
       );
-      resultsLanded += 1;
+      // A run stopped before its page answers with no slide and no error.
+      if (page.slidesAdded > 0) resultsLanded += 1;
     } catch (e) {
       console.warn(`SSF Charts: results page ${i + 1} failed to insert`, e);
     }

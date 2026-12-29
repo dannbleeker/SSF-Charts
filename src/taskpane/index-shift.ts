@@ -2,7 +2,9 @@ import { finiteNumber } from "../core/authored-number";
 import { isRecord } from "../core/config-parts";
 import { asksForPanels, carriedRowRoles } from "../core/chart";
 import type { ChartKind } from "../core/types";
+import type { Series } from "../core/types";
 import { nameAxes, type Axis } from "./nudge-names";
+import { splitComboSeries } from "../core/layout/combo-base";
 import { pointColumns, seriesNamesOf } from "./sheet-model";
 import { EXPLODE_SEPARATORS, state, type AppState } from "./pane-state";
 
@@ -326,35 +328,85 @@ export function rolesDiffer(kind: ChartKind, was: string[], names: string[]): bo
 }
 
 /**
- * Move what counts series as the engine does: node names and `fillBetween` count the drawn rows, where the sheet's
- * index (and the decorations the engine remaps itself: callouts, cagr, variance) counts every row. Each row that came
- * or went from the drawn ones, by `was` and `now` over the same rows, is an insert or a remove.
+ * The rows each of a chart's series counts takes, by the sheet's own order: the drawn rows, or for a combo its columns and,
+ * apart from them, its lines (`splitComboSeries`). `types` says which rows are marked as lines, by row. `legend` holds
+ * the rows in the order of the legend's keys.
  */
-function shiftDrawn(s: AppState, was: boolean[], now: boolean[]) {
+function counted(
+  kind: ChartKind,
+  names: string[],
+  types: (Series["type"] | undefined)[],
+): { series: boolean[]; line: boolean[]; legend: number[] } {
+  const places = (list: boolean[]) => list.flatMap((is, i) => (is ? [i] : []));
+  if (kind !== "combo") {
+    const series = drawnRows(kind, names);
+    return { series, line: names.map(() => false), legend: places(series) };
+  }
+  const rows = names.map((_, i) => ({ type: types[i] }));
+  const { cols, lines } = splitComboSeries(rows);
+  const [series, line] = [cols, lines].map((part) => rows.map((r) => part.includes(r)));
+  return { series, line, legend: [...places(series), ...places(line)] };
+}
+
+/** A legend key's nudge stays with its series, wherever the keys now have it; `was` and `now` list the same rows. */
+function shiftLegend(s: AppState, was: number[], now: number[]): void {
+  const offsets = s.extras.labelOffsets;
+  if (!isObj(offsets) || asksForPanels(s.kind, s.extras.multiples)) return;
+  const next: Record<string, unknown> = Object.create(null);
+  for (const [key, value] of Object.entries(offsets)) {
+    const m = nameAxes(s.kind, key)?.axes[0] === "legend" ? /^(\D+)(\d+)$/.exec(key) : null;
+    if (!m) {
+      next[key] = value;
+      continue;
+    }
+    // A key past the series' own keys an extra of the legend: it moves with the count.
+    const place = Number(m[2]);
+    const to = place < was.length ? now.indexOf(was[place]) : place + now.length - was.length;
+    if (to >= 0) next[m[1] + to] = value;
+  }
+  s.extras.labelOffsets = next as never;
+}
+
+/** Each row that came into or left a count, by `was` and `now` over the same rows, is an insert or a remove at its place in it. */
+function eachChange(was: boolean[], now: boolean[], edit: (e: Edit) => void) {
   if (was.length !== now.length) return;
   let at = 0;
   now.forEach((insert, i) => {
-    if (was[i] !== insert) {
-      shiftOffsets(s, { insert, at }, "series");
-      shiftFill(s.decorations, { insert, at });
-    }
+    if (was[i] !== insert) edit({ insert, at });
     if (insert) at++;
   });
+}
+
+/**
+ * Move what counts series as the engine does: node names and `fillBetween` count the drawn rows, where the sheet's
+ * index (and the decorations the engine remaps itself: callouts, cagr, variance) counts every row.
+ */
+function shiftDrawn(s: AppState, was: ReturnType<typeof counted>, now: ReturnType<typeof counted>) {
+  eachChange(was.series, now.series, (e) => {
+    shiftOffsets(s, e, "series");
+    shiftFill(s.decorations, e);
+  });
+  eachChange(was.line, now.line, (e) => shiftOffsets(s, e, "line"));
+  if (was.series.length === now.series.length) shiftLegend(s, was.legend, now.legend);
 }
 
 /** A row that came or went, as the engine counts. It can change another row's role too ("+ Row" beside a lone Target), so the rows are compared with it and without it. */
 function shiftDrawnForRow(s: AppState, e: Edit) {
   if (!e.names || e.at >= e.names.length) {
     shiftOffsets(s, e, "series");
+    shiftOffsets(s, e, "legend");
     shiftFill(s.decorations, e);
     return;
   }
-  const withRow = drawnRows(s.kind, e.names);
-  const without = drawnRows(
-    s.kind,
-    e.names.filter((_, i) => i !== e.at),
-  );
-  without.splice(e.at, 0, false);
+  // `seriesMeta` still holds the rows as they were before the edit, so a new row is not in it yet.
+  const types = s.seriesMeta.map((m) => m?.type);
+  if (e.insert) types.splice(e.at, 0, undefined);
+  const out = <T>(list: T[]) => list.filter((_, i) => i !== e.at);
+  const withRow = counted(s.kind, e.names, types);
+  const without = counted(s.kind, out(e.names), out(types));
+  without.series.splice(e.at, 0, false);
+  without.line.splice(e.at, 0, false);
+  without.legend = without.legend.map((i) => (i < e.at ? i : i + 1));
   if (e.insert) shiftDrawn(s, without, withRow);
   else shiftDrawn(s, withRow, without);
 }
@@ -388,8 +440,9 @@ function shiftSeriesFields(s: AppState, e: Edit) {
 /** A row or column edit the grid reported: carry every index-valued field along with it. */
 export function shiftIndexFields(change: StructureChange): void {
   if (change.kind === "series-roles") {
+    const types = state.seriesMeta.map((m) => m?.type);
     if (change.names && change.was)
-      shiftDrawn(state, drawnRows(state.kind, change.was), drawnRows(state.kind, change.names));
+      shiftDrawn(state, counted(state.kind, change.was, types), counted(state.kind, change.names, types));
     return;
   }
   if (change.kind === "points") {

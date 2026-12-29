@@ -521,7 +521,8 @@ function readWordDate(t: string): number | undefined {
   const century = (yy: number) => (yy < 50 ? 2000 + yy : 1900 + yy);
   let year = 2001;
   if (g.y != null) year = g.y.length === 4 ? Number(g.y) : century(Number(g.y));
-  // `Mar 49`: a number that is no day of the month is the year, as V8 reads it, and the day is the 1st.
+  // With a time beside it, `Mar 49 14:00`, a number that is no day of the month is the year and the day is the 1st.
+  // (Alone, `Mar 49` is refused further on, as a day March does not have.)
   else if (day > 31 || (day === 0 && g.d?.length === 2)) {
     year = century(day);
     day = 1;
@@ -540,6 +541,8 @@ function readWordDate(t: string): number | undefined {
   // `setUTCFullYear`, not `Date.UTC`: a year of 0 to 99 is that year, not 1900 to 1999.
   const at = new Date(0);
   at.setUTCFullYear(year, month, day);
+  // Asked before the time is set: a day its month does not have has rolled into the next one (`30 Feb 2026 10:00`).
+  if (at.getUTCDate() !== day) return NaN;
   at.setUTCHours(hour, minute, second, g.ms == null ? 0 : Number(g.ms.padEnd(3, "0")));
   return at.getTime();
 }
@@ -790,22 +793,24 @@ export function parseDateToken(raw: string, locale?: string): number | null {
       (readWordDate(t) ?? Date.parse(`${t} UTC`));
   if (!Number.isFinite(ms)) return null;
   // A day that does not EXIST in its month is not a date: `Date.UTC` and `Date.parse` normalise (`Feb 29 2023`
-  // becomes 1 March), which on a Gantt row is a task silently starting a month late. Checked only where the token
-  // names a day UNAMBIGUOUSLY: the ISO form, a year-first date, and a month-word form carrying exactly one
-  // one-or-two-digit number. The day-month-year forms never reach here (`calendarDay` checks them). Bare dates only
-  // for the slash and spaced spellings: a time of day changes what the instant is compared against (`24:00` is the
-  // NEXT day's midnight).
-  const yearFirstDay = /^\d{4}(?:\/|\s+)\d{1,2}(?:\/|\s+)(\d{1,2})$/.exec(t);
-  const asked =
-    /^\d{4}-\d{1,2}-(\d{1,2})(?:[T,\s]|$)/.exec(t)?.[1] ??
-    yearFirstDay?.[1] ??
-    // Only a token that NAMES its month in words can have its single one-or-two-digit number read as a day (`2025-12`
-    // is a year-month label). The numbers of one or two digits that stand alone: every run of digits, the long ones
-    // left out.
-    (/[A-Za-z]/.test(t)
-      ? ((m) => (m.length === 1 ? m[0] : undefined))((t.match(/\d+/g) ?? []).filter((run) => run.length <= 2))
-      : undefined);
-  if (asked != null && new Date(ms).getUTCDate() !== Number(asked)) return null;
+  // becomes 1 March), which on a Gantt row is a task silently starting a month late. A year-first date is asked for
+  // its day by its own three numbers, so a time of day beside it changes nothing (`24:00` is the next day's midnight).
+  // A month-word date `readWordDate` asks itself; one only `Date.parse` reads is checked where it carries exactly one
+  // one-or-two-digit number. The day-month-year forms never reach here (`calendarDay` checks them).
+  // A weekday in front of the date ("Sat, 2026-02-28") says nothing about its numbers, and a time of day beside it none
+  // about its day. A time that moves the day (24:00, or one with an offset) is left in, and with it the check on a lone
+  // number.
+  const weekless = t.replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*[.,]?\s+/i, "");
+  const moved = /:\d\d(?::[\d.]+)?\s*(?:[ap]m\s*)?(?:GMT|UTC)?\s*[+-]\d/i.test(t);
+  const dated = moved ? weekless : weekless.replace(/\b(?:[01]?\d|2[0-3]):\d\d(?::[\d.]+)?/g, "");
+  const yearFirstDay = /^(\d{4})(?:-|\/|\s+)(\d{1,2})(?:-|\/|\s+)(\d{1,2})(?!\d)/.exec(dated);
+  if (yearFirstDay && calendarDay(Number(yearFirstDay[1]), Number(yearFirstDay[2]), Number(yearFirstDay[3])) == null)
+    return null;
+  // Only a token that NAMES its month in words can have its single one-or-two-digit number read as a day (`2025-12`
+  // is a year-month label). The numbers of one or two digits that stand alone: every run of digits, the long ones
+  // left out.
+  const lone = /[A-Za-z]/.test(t) && !iso ? (dated.match(/\d+/g) ?? []).filter((run) => run.length <= 2) : [];
+  if (lone.length === 1 && new Date(ms).getUTCDate() !== Number(lone[0])) return null;
   // Floor, not round: a time of day at or after 12:00 would round UP to the next calendar day.
   return Math.floor(ms / DAY_MS);
 }

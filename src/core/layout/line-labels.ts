@@ -156,11 +156,19 @@ export function separatePointLabels(
     if (group) group.push(n);
     else byCategory.set(c, [n]);
   }
-  for (const group of byCategory.values()) {
+  // Every point of the category, one whose number was left out too.
+  const points = new Map<string, number[]>();
+  for (const [name, y] of marks) {
+    const c = name.slice(name.lastIndexOf("-") + 1);
+    const list = points.get(c);
+    if (list) list.push(y);
+    else points.set(c, [y]);
+  }
+  for (const [c, group] of byCategory) {
     if (group.length > MAX_SEPARATED) continue;
     const markOf = (t: TextNode) => marks.get(t.name!) ?? t.y;
     group.sort((a, b) => markOf(a) - markOf(b));
-    const ys = group.map(markOf);
+    const ys = points.get(c)!;
     const placed: Box[] = [];
     for (const label of group) {
       let box = tightBox(label);

@@ -67,6 +67,7 @@ import {
   decadeUnder,
   logFloor,
   livableScale,
+  printedSeriesName,
 } from "./layout/frame";
 import { settleGrowthCaption } from "./growth-arrow";
 import { clearNumbersOfWhiskers } from "./whisker-numbers";
@@ -1157,7 +1158,7 @@ function panelConfigs(grid: PanelGrid): ChartConfig[] {
     // Pareto reorders categories too: left on, each single-series panel would sort itself and the panels would get
     // contradictory category orders, each growing its own cumulative-% line.
     pareto: undefined,
-    title: oneLine(s.name), // one line for every panel, so that their plots are equally high
+    title: oneLine(printedSeriesName(s)), // one line for every panel, so that their plots are equally high
     footnote: undefined,
     width: panelW,
     height: panelH,

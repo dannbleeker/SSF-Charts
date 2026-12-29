@@ -224,8 +224,8 @@ function wireUndoOffer(): void {
     note("Restored template “{name}”.", "none", { name: back.name });
   });
   // Any other action ends the offer. Captured, so a handler that stops the event still counts; a key press alone does not
-  // (Tab to the button is how a keyboard user reaches it), but the click, edit or pick it leads to does.
-  for (const type of ["click", "input", "change"])
+  // (Tab to the button is how a keyboard user reaches it), but the click, edit, pick or paste it leads to does.
+  for (const type of ["click", "input", "change", "paste"])
     document.addEventListener(
       type,
       (e) => {
@@ -237,6 +237,14 @@ function wireUndoOffer(): void {
       },
       true,
     );
+  // The pane's undo and redo by keyboard are edits too, and fire none of the three.
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (offered && (e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) endUndoOffer();
+    },
+    true,
+  );
 }
 
 /** Wire the save / pick / delete buttons and fill the picker. Called once, at boot. */

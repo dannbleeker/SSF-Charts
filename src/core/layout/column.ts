@@ -3,6 +3,7 @@ import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { authoredDecimals, formatNumber, niceTicks, segmentLabel, tickStepFloor, valueLabelFormat } from "../format";
 import { seriesColor } from "../style";
 import {
+  markReach,
   drawsLogAxis,
   baselineNode,
   placeBreakMarker,
@@ -525,7 +526,7 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
    * measured must not vanish like a cell nobody filled in. `raw != null` still carries the blank, and stacked
    * forces "bar", so a stack's zero segment is unaffected.
    */
-  const marksAPoint = barStyle === "dot" || barStyle === "lollipop";
+  const marksAPoint = barStyle !== "bar";
   const r = raw != null && (v !== 0 || marksAPoint) ? placeSegment(d, band, si, position, sp, v) : null;
   // Where THIS series' mark ends, in value units: what a level-anchored decoration (difference arrow, callout)
   // points at. Stacked, the far edge of its own segment, up from the baseline or down from it; clustered, each bar
@@ -616,7 +617,10 @@ function columnTotalNodes(d: ColumnDraw, band: ColumnBand, topQ: number): SceneN
     return (d.sideTotals[c] ?? []).flatMap((st) => sideTotalNode(st, frame, d.qOf, cfg.width, style) ?? []);
   }
   const text = formatNumber(shape.signedTotals[c], shape.fmt);
-  const node = uprightTotalNode(cfg, style, text, c, frame, topQ, { x: centers[c] - slotLen / 2, len: slotLen });
+  const node = uprightTotalNode(cfg, style, text, c, frame, topQ + markReach(cfg), {
+    x: centers[c] - slotLen / 2,
+    len: slotLen,
+  });
   return node ? [node] : [];
 }
 
@@ -676,8 +680,29 @@ function totalsPastLabels(
   return sidewaysTotals(cfg, fmt, stacked, stackIds, fs, centers, slotLen, colThick).map((row, c) =>
     row
       .filter((st) => stacked || !totalRepeatsDotLabel(cfg, decor, fmt, c, st.text))
-      .map((st) => ({ ...st, past: stacked ? 0 : dotLabelReach(cfg, decor, fmt, fs, c, alongOf) })),
+      .map((st) => ({
+        ...st,
+        past: stacked ? 0 : dotLabelReach(cfg, decor, fmt, fs, c, alongOf),
+      })),
   );
+}
+
+/** What a dot's label is placed by. Upright, the series' names stand past the plot and are the edge of its room. */
+function dotContext(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  frame: Frame,
+  qOf: (v: number) => number,
+  baseline: number,
+): DotLabelContext {
+  const sideways = !!cfg.horizontal;
+  let canvasW = cfg.width;
+  if (!sideways && decor.seriesLabels) {
+    const gutter = nameGutter(frame, cfg, style, decor);
+    canvasW = gutter.x + gutter.w + 4;
+  }
+  return { sideways, canvasW, series: cfg.data.series, frame, qOf, baseline, color: style.text };
 }
 
 /**
@@ -753,7 +778,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
     overlapFrac,
     qOf,
     segRect,
-    dots: { sideways: H, canvasW: cfg.width, series: data.series, frame, qOf, baseline: y0, color: style.text },
+    dots: dotContext(cfg, style, decor, frame, qOf, y0),
     sideTotals,
     nodes,
     columnTop: [],

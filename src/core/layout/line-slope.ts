@@ -15,6 +15,7 @@ import {
   markInFrame,
   titleHeight,
   titleNode,
+  printedSeriesName,
 } from "./frame";
 import type { LayoutResult } from "./column";
 import { firstSeriesHasData, ownValueLevels } from "./line-draw";
@@ -60,7 +61,9 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, decor: Decorations, fm
   const last = data.categories.length - 1;
   let endFs = fs;
   const endLabel = (s: Series, c: number, room = Infinity) =>
-    s.values[c] == null ? "" : ellipsizeName(s.name, formatNumber(s.values[c]!, fmt), endFs, false, room, "value");
+    s.values[c] == null
+      ? ""
+      : ellipsizeName(printedSeriesName(s), formatNumber(s.values[c]!, fmt), endFs, false, room, "value");
   const gutterL = Math.min(
     cfg.width * 0.34,
     Math.max(fs, maxOf(data.series.map((s) => textWidth(endLabel(s, 0), fs)))) + 10,

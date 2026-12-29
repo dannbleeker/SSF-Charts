@@ -67,6 +67,7 @@ export const ENGINE_NAME_SHAPES: readonly string[] = (
   "col-total-# col-total-bg-# color-legend-# color-legend-max color-legend-min color-legend-title combo-label-#-# " +
   "combo-line-#-# combo-marker-#-# combo-series-label-# connector-# connector-#-# connector-#-#n conversion-# datamark dendro-h " +
   "dendro-v dep-h-# dep-head-# dep-v-# diff-head diff-label diff-level diff-level-to diff-line dot-#-# drop-# drop-label-# " +
+  "empty-bridge-# " +
   "drop-value-# error-# error-cap-hi-# error-cap-lo-# fill-between-#-# footnote forecast-divider gantt-baseline-# " +
   "gauge-total glyph-#-# glyph-@-# grand-total grid-% gridline gridline-% gridline-y group-# group-label-# " +
   "harvey-fill harvey-ring header-# hole hole-label holiday-% kpi-arrow kpi-box kpi-delta kpi-label kpi-value " +

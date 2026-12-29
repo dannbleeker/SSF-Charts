@@ -1,4 +1,4 @@
-# The answers parseDateToken gave, as epoch days (null = not a date), for every spelling of a month in words that reached Date.parse, pinned on 2026-12-24 under V8 BEFORE those spellings were read by our own code. text<TAB>answer[<TAB>why the engine still answers it]
+# The answers parseDateToken gave, as epoch days (null = not a date), for every spelling of a month in words that reached Date.parse, pinned on 2026-12-24 under V8 BEFORE those spellings were read by our own code. A day its month does not have is null since 2026-12-29: V8 had rolled it into the next month. text<TAB>answer[<TAB>why the engine still answers it]
 Jan 2026	20454
 jan 2026	20454
 JAN 2026	20454
@@ -265,7 +265,7 @@ Jul 15 2049 14:30 UTC	29050
 Aug 29 2024	19964
 Aug 29 2024 14:30 GMT	19964
 Sep 31 2000	null
-Sep 31 2000 14:30Z	11231
+Sep 31 2000 14:30Z	null
 Oct 12 2050	29504
 oct 12 2050	29504
 OCT 12 2050	29504
@@ -308,7 +308,7 @@ jan 12, 1970	11
 JAN 12, 1970	11
 Jan 12, 1970 12:00 AM	11
 Feb 30, 2026	null
-Feb 30, 2026 12:00 PM	20514
+Feb 30, 2026 12:00 PM	null
 Mar 28, 2023	19444
 Mar 28, 2023 11:59 pm	19444
 Apr 1, 2049	28945
@@ -401,7 +401,7 @@ january. 15, 1999	10606
 JANUARY. 15, 1999	10606
 January. 15, 1999 23:30 -0100	10606
 February. 29, 1970	null
-February. 29, 1970 10:00 +02:00	59
+February. 29, 1970 10:00 +02:00	null
 March. 31, 2026	20543
 April. 12, 2023	19459
 april. 12, 2023	19459
@@ -440,7 +440,7 @@ Apr 15. 2026 14:30 UTC	20558	a point after the day
 May 29. 2023	19506	a point after the day
 May 29. 2023 14:30 GMT	19506	a point after the day
 Jun 31. 2049	null
-Jun 31. 2049 14:30Z	29036	a point after the day
+Jun 31. 2049 14:30Z	null	a point after the day
 Jul 12. 2024	19916	a point after the day
 jul 12. 2024	19916	a point after the day
 JUL 12. 2024	19916	a point after the day
@@ -483,7 +483,7 @@ October 29. 2023 11:59 pm	19659	a point after the day
 November 31. 2049	null
 november 31. 2049	null
 NOVEMBER 31. 2049	null
-November 31. 2049 00:00	29189	a point after the day
+November 31. 2049 00:00	null	a point after the day
 December 12. 2024	20069	a point after the day
 December 12. 2024 24:00	20070	a point after the day
 Jan,1,2026	20454
@@ -558,7 +558,7 @@ Mar-29-2050 14:30 GMT	29307
 Apr-31-1999	null
 apr-31-1999	null
 APR-31-1999	null
-Apr-31-1999 14:30Z	10712
+Apr-31-1999 14:30Z	null
 May-12-1970	131
 May-12-1970 14:30 +0200	131
 Jun-30-2026	20634
@@ -583,7 +583,7 @@ january-12-1970	11
 JANUARY-12-1970	11
 January-12-1970 14:30	11
 February-30-2026	null
-February-30-2026 14:30:15	20514
+February-30-2026 14:30:15	null
 March-28-2023	19444
 March-28-2023 14:30:15.250	19444
 April-1-2049	28945
@@ -599,7 +599,7 @@ august-29-2050	29460
 AUGUST-29-2050	29460
 August-29-2050 11:59 pm	29460
 September-31-1999	null
-September-31-1999 00:00	10865
+September-31-1999 00:00	null
 October-12-1970	284
 October-12-1970 24:00	285
 November-30-2026	20787
@@ -613,7 +613,7 @@ jan/15/1999	10606
 JAN/15/1999	10606
 Jan/15/1999 14:30 UTC	10606
 Feb/29/1970	null
-Feb/29/1970 14:30 GMT	59
+Feb/29/1970 14:30 GMT	null
 Mar/31/2026	20543
 Mar/31/2026 14:30Z	20543
 Apr/12/2023	19459
@@ -674,7 +674,7 @@ jan29 2023	19386	month and day without a space
 JAN29 2023	19386	month and day without a space
 Jan29 2023 14:30 GMT	19386	month and day without a space
 Feb31 2049	null
-Feb31 2049 14:30Z	28916	month and day without a space
+Feb31 2049 14:30Z	null	month and day without a space
 Mar12 2024	19794	month and day without a space
 Mar12 2024 14:30 +0200	19794	month and day without a space
 Apr30 2000	11077	month and day without a space
@@ -774,7 +774,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 29 APRIL 2024	19842
 29 April 2024 11:59 pm	19842
 31 June 2000	null
-31 June 2000 00:00	11139
+31 June 2000 00:00	null
 12 July 2050	29412
 12 July 2050 24:00	29413
 30 August 1999	10833
@@ -796,7 +796,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 12 JAN, 1970	11
 12 Jan, 1970 14:30 +0200	11
 30 Feb, 2026	null
-30 Feb, 2026 14:30 -0500	20514
+30 Feb, 2026 14:30 -0500	null
 28 Mar, 2023	19444
 28 Mar, 2023 01:00 +0200	19444
 1 Apr, 2049	28945
@@ -833,7 +833,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 31 April, 1999	null
 31 april, 1999	null
 31 APRIL, 1999	null
-31 April, 1999 00:00	10712
+31 April, 1999 00:00	null
 12 June, 1970	162
 12 June, 1970 24:00	163
 30 July, 2026	20664
@@ -888,7 +888,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 15. JANUARY 1999	10606
 15. January 1999 12:00 PM	10606
 29. February 1970	null
-29. February 1970 11:59 pm	59
+29. February 1970 11:59 pm	null
 31. March 2026	20543
 31. March 2026 00:00	20543
 12. April 2023	19459
@@ -949,7 +949,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 29-JANUARY-2023	19386
 29-January-2023 11:59 pm	19386
 31-February-2049	null
-31-February-2049 00:00	28916
+31-February-2049 00:00	null
 12-March-2024	19794
 12-March-2024 24:00	19795
 30-April-2000	11077
@@ -971,7 +971,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 31-November-2049	null
 31-november-2049	null
 31-NOVEMBER-2049	null
-31-November-2049 14:30:15 UTC+0100	29189
+31-November-2049 14:30:15 UTC+0100	null
 12-December-2024	20069
 12-December-2024 9:05 am UTC	20069
 1/Jan/2026	20454
@@ -1071,7 +1071,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 12 JANUARY. 1970	11
 12 January. 1970 24:00	12
 30 February. 2026	null
-30 February. 2026 14:30 UTC	20514
+30 February. 2026 14:30 UTC	null
 28 March. 2023	19444
 28 March. 2023 14:30 GMT	19444
 1 April. 2049	28945
@@ -1087,7 +1087,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 29 AUGUST. 2050	29460
 29 August. 2050 01:00 +0200	29460
 31 September. 1999	null
-31 September. 1999 14:30:15 UTC+0100	10865
+31 September. 1999 14:30:15 UTC+0100	null
 12 October. 1970	284
 12 October. 1970 9:05 am UTC	284
 30 November. 2026	20787
@@ -1124,7 +1124,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 29.OCT.1970	301	points between day, month and year
 29.Oct.1970 11:59 pm	301	points between day, month and year
 31.Nov.2026	null
-31.Nov.2026 00:00	20788	points between day, month and year
+31.Nov.2026 00:00	null	points between day, month and year
 12.Dec.2023	19703	points between day, month and year
 12.Dec.2023 24:00	19704	points between day, month and year
 30.January.2049	28884	points between day, month and year
@@ -1238,7 +1238,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 2024 Aug 29	19964
 2024 Aug 29 11:59 pm	19964
 2000 Sep 31	null
-2000 Sep 31 00:00	11231
+2000 Sep 31 00:00	null
 2050 Oct 12	29504
 2050 oct 12	29504
 2050 OCT 12	29504
@@ -1260,7 +1260,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 2024 APRIL 29	19842
 2024 April 29 01:00 +0200	19842
 2000 June 31	null
-2000 June 31 14:30:15 UTC+0100	11139
+2000 June 31 14:30:15 UTC+0100	null
 2050 July 12	29412
 2050 July 12 9:05 am UTC	29412
 1999 August 30	10833
@@ -1281,7 +1281,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 1970-JAN-12	11
 1970-Jan-12 14:30	11
 2026-Feb-30	null
-2026-Feb-30 14:30:15	20514
+2026-Feb-30 14:30:15	null
 2023-Mar-28	19444
 2023-Mar-28 14:30:15.250	19444
 2049-Apr-1	28945
@@ -1319,7 +1319,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 1999-April-31	null
 1999-april-31	null
 1999-APRIL-31	null
-1999-April-31 14:30:15 UTC+0100	10712
+1999-April-31 14:30:15 UTC+0100	null
 1970-June-12	162
 1970-June-12 9:05 am UTC	162
 2026-July-30	20664
@@ -1374,7 +1374,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 1999/JANUARY/15	10606
 1999/January/15 14:30 -0500	10606
 1970/February/29	null
-1970/February/29 01:00 +0200	59
+1970/February/29 01:00 +0200	null
 2026/March/31	20543
 2026/March/31 14:30:15 UTC+0100	20543
 2023/April/12	19459
@@ -1531,7 +1531,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 1999 31 Apr	null
 1999 31 apr	null
 1999 31 APR	null
-1999 31 Apr 00:00	10712	the year before the day and the month
+1999 31 Apr 00:00	null	the year before the day and the month
 1970 12 May	131	the year before the day and the month
 1970 12 May 24:00	132	the year before the day and the month
 2026 30 Jun	20634	the year before the day and the month
@@ -1572,7 +1572,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 2050 29 AUGUST	29460	the year before the day and the month
 2050 29 August 14:30:15.250	29460	the year before the day and the month
 1999 31 September	null
-1999 31 September 2:30 PM	10865	the year before the day and the month
+1999 31 September 2:30 PM	null	the year before the day and the month
 1970 12 October	284	the year before the day and the month
 1970 12 October 12:00 AM	284	the year before the day and the month
 2026 30 November	20787	the year before the day and the month
@@ -1586,7 +1586,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 1999, JAN 15	10606
 1999, Jan 15 12:00 PM	10606
 1970, Feb 29	null
-1970, Feb 29 11:59 pm	59
+1970, Feb 29 11:59 pm	null
 2026, Mar 31	20543
 2026, Mar 31 00:00	20543
 2023, Apr 12	19459
@@ -1610,7 +1610,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 1970, OCT 29	301
 1970, Oct 29 01:00 +0200	301
 2026, Nov 31	null
-2026, Nov 31 14:30:15 UTC+0100	20788
+2026, Nov 31 14:30:15 UTC+0100	null
 2023, Dec 12	19703
 2023, Dec 12 9:05 am UTC	19703
 2049, January 30	28884
@@ -1647,7 +1647,7 @@ thursday jan 29 2023	19386
 THURSDAY JAN 29 2023	19386
 Thursday Jan 29 2023 11:59 pm	19386
 Friday Feb 31 2049	null
-Friday Feb 31 2049 00:00	28916
+Friday Feb 31 2049 00:00	null
 Saturday Mar 12 2024	19794
 Saturday Mar 12 2024 24:00	19795
 Sunday Apr 30 2000	11077
@@ -1726,7 +1726,7 @@ Mon, Jul 15, 2049 14:30 -0500	29050
 Tue, Aug 29, 2024	19964
 Tue, Aug 29, 2024 01:00 +0200	19964
 Wed, Sep 31, 2000	null
-Wed, Sep 31, 2000 14:30:15 UTC+0100	11231
+Wed, Sep 31, 2000 14:30:15 UTC+0100	null
 Thu, Oct 12, 2050	29504
 thu, oct 12, 2050	29504
 THU, OCT 12, 2050	29504
@@ -1747,7 +1747,7 @@ wednesday, april 29, 2024	19842
 WEDNESDAY, APRIL 29, 2024	19842
 Wednesday, April 29, 2024 14:30:15.250	19842
 Thursday, June 31, 2000	null
-Thursday, June 31, 2000 2:30 PM	11139
+Thursday, June 31, 2000 2:30 PM	null
 Friday, July 12, 2050	29412
 Friday, July 12, 2050 12:00 AM	29412
 Saturday, August 30, 1999	10833
@@ -1769,7 +1769,7 @@ saturday 12 jan 1970	11
 SATURDAY 12 JAN 1970	11
 Saturday 12 Jan 1970 24:00	12
 Sunday 30 Feb 2026	null
-Sunday 30 Feb 2026 14:30 UTC	20514
+Sunday 30 Feb 2026 14:30 UTC	null
 Tues 28 Mar 2023	19444
 Tues 28 Mar 2023 14:30 GMT	19444
 Thur 1 Apr 2049	28945
@@ -1806,7 +1806,7 @@ Wednesday 29 March 2050 14:30:15.250	29307
 Thursday 31 April 1999	null
 thursday 31 april 1999	null
 THURSDAY 31 APRIL 1999	null
-Thursday 31 April 1999 2:30 PM	10712
+Thursday 31 April 1999 2:30 PM	null
 Friday 12 June 1970	162
 Friday 12 June 1970 12:00 AM	162
 Saturday 30 July 2026	20664
@@ -1861,7 +1861,7 @@ tuesday, 15 january 1999	10606
 TUESDAY, 15 JANUARY 1999	10606
 Tuesday, 15 January 1999 14:30:15	10606
 Wednesday, 29 February 1970	null
-Wednesday, 29 February 1970 14:30:15.250	59
+Wednesday, 29 February 1970 14:30:15.250	null
 Thursday, 31 March 2026	20543
 Thursday, 31 March 2026 2:30 PM	20543
 Friday, 12 April 2023	19459
@@ -1901,7 +1901,7 @@ Mon. 15 Apr 2026 14:30 -0500	20558
 Tue. 29 May 2023	19506
 Tue. 29 May 2023 01:00 +0200	19506
 Wed. 31 Jun 2049	null
-Wed. 31 Jun 2049 14:30:15 UTC+0100	29036
+Wed. 31 Jun 2049 14:30:15 UTC+0100	null
 Thu. 12 Jul 2024	19916
 thu. 12 jul 2024	19916
 THU. 12 JUL 2024	19916
@@ -1922,7 +1922,7 @@ wednesday. 29 january 2023	19386
 WEDNESDAY. 29 JANUARY 2023	19386
 Wednesday. 29 January 2023 14:30:15.250	19386
 Thursday. 31 February 2049	null
-Thursday. 31 February 2049 2:30 PM	28916
+Thursday. 31 February 2049 2:30 PM	null
 Friday. 12 March 2024	19794
 Friday. 12 March 2024 12:00 AM	19794
 Saturday. 30 April 2000	11077
@@ -1944,7 +1944,7 @@ Mon. 29 October 2023 14:30 GMT	19659
 Tue. 31 November 2049	null
 tue. 31 november 2049	null
 TUE. 31 NOVEMBER 2049	null
-Tue. 31 November 2049 14:30Z	29189
+Tue. 31 November 2049 14:30Z	null
 Wed. 12 December 2024	20069
 Wed. 12 December 2024 14:30 +0200	20069
 Thur., 1 Jan 2026	20454
@@ -2019,7 +2019,7 @@ Tue Mar 29 01:00 +0200	11410
 Wed Apr 31	null
 wed apr 31	null
 WED APR 31	null
-Wed Apr 31 14:30:15 UTC+0100	11443
+Wed Apr 31 14:30:15 UTC+0100	null
 Thu May 12	11454
 Thu May 12 9:05 am UTC	11454
 Fri Jun 30	11503
@@ -2044,7 +2044,7 @@ friday january 12	11334
 FRIDAY JANUARY 12	11334
 Friday January 12 12:00 AM	11334
 Saturday February 30	null
-Saturday February 30 12:00 PM	11383
+Saturday February 30 12:00 PM	null
 Sunday March 28	11409
 Sunday March 28 11:59 pm	11409
 Tues April 1	11413
@@ -2060,7 +2060,7 @@ mon august 29	11563
 MON AUGUST 29	11563
 Mon August 29 14:30 GMT	11563
 Tue September 31	null
-Tue September 31 14:30Z	11596
+Tue September 31 14:30Z	null
 Wed October 12	11607
 Wed October 12 14:30 +0200	11607
 Thu November 30	11656
@@ -2074,7 +2074,7 @@ mon 15 jan	11337
 MON 15 JAN	11337
 Mon 15 Jan 14:30 -0500	11337
 Tue 29 Feb	null
-Tue 29 Feb 01:00 +0200	11382
+Tue 29 Feb 01:00 +0200	null
 Wed 31 Mar	11412
 Wed 31 Mar 14:30:15 UTC+0100	11412
 Thu 12 Apr	11424
@@ -2097,7 +2097,7 @@ wednesday 29 oct	11624
 WEDNESDAY 29 OCT	11624
 Wednesday 29 Oct 14:30:15.250	11624
 Thursday 31 Nov	null
-Thursday 31 Nov 2:30 PM	11657
+Thursday 31 Nov 2:30 PM	null
 Friday 12 Dec	11668
 Friday 12 Dec 12:00 AM	11668
 Saturday 30 January	11352
@@ -2213,7 +2213,7 @@ Tuesday Jul 15, 2049 14:30:15	29050
 Wednesday Aug 29, 2024	19964
 Wednesday Aug 29, 2024 14:30:15.250	19964
 Thursday Sep 31, 2000	null
-Thursday Sep 31, 2000 2:30 PM	11231
+Thursday Sep 31, 2000 2:30 PM	null
 Friday Oct 12, 2050	29504
 friday oct 12, 2050	29504
 FRIDAY OCT 12, 2050	29504
@@ -2235,7 +2235,7 @@ mon april 29, 2024	19842
 MON APRIL 29, 2024	19842
 Mon April 29, 2024 14:30 GMT	19842
 Tue June 31, 2000	null
-Tue June 31, 2000 14:30Z	11139
+Tue June 31, 2000 14:30Z	null
 Wed July 12, 2050	29412
 Wed July 12, 2050 14:30 +0200	29412
 Thu August 30, 1999	10833
@@ -2257,7 +2257,7 @@ jan 12	11334
 JAN 12	11334
 Jan 12 9:05 am UTC	11334
 Feb 30	null
-Feb 30 23:30 -0100	11383
+Feb 30 23:30 -0100	null
 Mar 28	11409
 Mar 28 10:00 +02:00	11409
 Apr 1	11413
@@ -2294,7 +2294,7 @@ March 29 14:30 GMT	11410
 April 31	null
 april 31	null
 APRIL 31	null
-April 31 14:30Z	11443
+April 31 14:30Z	null
 June 12	11485
 June 12 14:30 +0200	11485
 July 30	11533
@@ -2349,7 +2349,7 @@ December 29 10:00 +02:00	11685
 15 JANUARY	11337
 15 January 14:30 UTC	11337
 29 February	null
-29 February 14:30 GMT	11382
+29 February 14:30 GMT	null
 31 March	11412
 31 March 14:30Z	11412
 12 April	11424
@@ -2387,7 +2387,7 @@ December 29 10:00 +02:00	11685
 29-May	11471
 29-May 14:30:15.250	11471
 31-Jun	null
-31-Jun 2:30 PM	11504
+31-Jun 2:30 PM	null
 12-Jul	11515
 12-jul	11515
 12-JUL	11515
@@ -2409,7 +2409,7 @@ December 29 10:00 +02:00	11685
 29-JANUARY	11351
 29-January 14:30 GMT	11351
 31-February	null
-31-February 14:30Z	11384
+31-February 14:30Z	null
 12-March	11393
 12-March 14:30 +0200	11393
 30-April	11442
@@ -2559,7 +2559,7 @@ December 14:30:15.250	null
 15. JAN	11337
 15. Jan 14:30:15	11337
 29. Feb	null
-29. Feb 14:30:15.250	11382
+29. Feb 14:30:15.250	null
 31. Mar	11412
 31. Mar 2:30 PM	11412
 12. Apr	11424
@@ -2583,7 +2583,7 @@ December 14:30:15.250	null
 29. OCT	11624
 29. Oct 14:30 GMT	11624
 31. Nov	null
-31. Nov 14:30Z	11657
+31. Nov 14:30Z	null
 12. Dec	11668
 12. Dec 14:30 +0200	11668
 30. January	11352
@@ -2619,8 +2619,8 @@ Jan 29 23	19386
 jan 29 23	19386
 JAN 29 23	19386
 Jan 29 23 14:30:15.250	null
-Feb 31 49	28916
-Feb 31 49 2:30 PM	28916
+Feb 31 49	null
+Feb 31 49 2:30 PM	null
 Mar 12 24	19794
 Mar 12 24 12:00 AM	null
 Apr 30 00	11077
@@ -2698,8 +2698,8 @@ JUL 15, 49	29050
 Jul 15, 49 14:30 UTC	29050
 Aug 29, 24	19964
 Aug 29, 24 14:30 GMT	19964
-Sep 31, 00	11231
-Sep 31, 00 14:30Z	11231
+Sep 31, 00	null
+Sep 31, 00 14:30Z	null
 Oct 12, 50	-7021
 oct 12, 50	-7021
 OCT 12, 50	-7021
@@ -2720,7 +2720,7 @@ April 29, 24	19842
 april 29, 24	19842
 APRIL 29, 24	19842
 April 29, 24 10:00 +02:00	19842
-June 31, 00	11139
+June 31, 00	null
 July 12, 50	-7113
 July 12, 50 14:30	-7113
 August 30, 99	10833
@@ -2741,8 +2741,8 @@ December 15, 49 12:00 PM	29203
 12 jan 70	11
 12 JAN 70	11
 12 Jan 70 12:00 AM	11
-30 Feb 26	20514
-30 Feb 26 12:00 PM	20514
+30 Feb 26	null
+30 Feb 26 12:00 PM	null
 28 Mar 23	19444
 28 Mar 23 11:59 pm	19444
 1 Apr 49	28945
@@ -2777,9 +2777,9 @@ December 15, 49 12:00 PM	29203
 15 February 00 23:30 -0100	11002
 29 March 50	-7218
 29 March 50 10:00 +02:00	-7218
-31 April 99	10712
-31 april 99	10712
-31 APRIL 99	10712
+31 April 99	null
+31 april 99	null
+31 APRIL 99	null
 12 June 70	162
 12 June 70 14:30	162
 30 July 26	20664
@@ -2834,8 +2834,8 @@ December 15, 49 12:00 PM	29203
 15-january-99	10606
 15-JANUARY-99	10606
 15-January-99 23:30 -0100	10606
-29-February-70	59
-29-February-70 10:00 +02:00	59
+29-February-70	null
+29-February-70 10:00 +02:00	null
 31-March-26	20543
 12-April-23	19459
 12-april-23	19459
@@ -2873,8 +2873,8 @@ APR-15-26	20558
 Apr-15-26 14:30 UTC	20558
 May-29-23	19506
 May-29-23 14:30 GMT	19506
-Jun-31-49	29036
-Jun-31-49 14:30Z	29036
+Jun-31-49	null
+Jun-31-49 14:30Z	null
 Jul-12-24	19916
 jul-12-24	19916
 JUL-12-24	19916
@@ -2895,7 +2895,7 @@ January-29-23	19386
 january-29-23	19386
 JANUARY-29-23	19386
 January-29-23 10:00 +02:00	19386
-February-31-49	28916
+February-31-49	null
 March-12-24	19794
 March-12-24 14:30	19794
 April-30-00	11077
@@ -2914,10 +2914,10 @@ September-15-26	20711
 September-15-26 12:00 PM	20711
 October-29-23	19659
 October-29-23 11:59 pm	19659
-November-31-49	29189
-november-31-49	29189
-NOVEMBER-31-49	29189
-November-31-49 00:00	29189
+November-31-49	null
+november-31-49	null
+NOVEMBER-31-49	null
+November-31-49 00:00	null
 December-12-24	20069
 December-12-24 24:00	20070
 Jan 26	11348
@@ -2927,13 +2927,13 @@ Jan 26 00:00	11348
 Feb 23	11376
 Feb 23 24:00	11377
 Mar 49	null
-Mar 49 14:30 UTC	28914
+Mar 49 14:30 UTC	null
 Apr 24	11436
 apr 24	11436
 APR 24	11436
 Apr 24 14:30 GMT	11436
 May 00	null
-May 00 14:30Z	11078
+May 00 14:30Z	null
 Jun 50	null
 Jun 50 14:30 +0200	-7154
 Jul 99	null
@@ -2956,13 +2956,13 @@ January 00	null
 january 00	null
 JANUARY 00	null
 February 50	null
-February 50 14:30	-7274
+February 50 14:30	null
 March 99	null
-March 99 14:30:15	10651
+March 99 14:30:15	null
 April 70	null
 april 70	null
 APRIL 70	null
-April 70 14:30:15.250	90
+April 70 14:30:15.250	null
 June 26	11499
 June 26 2:30 PM	11499
 July 23	11526
@@ -2970,17 +2970,17 @@ July 23 12:00 AM	11526
 August 49	null
 august 49	null
 AUGUST 49	null
-August 49 12:00 PM	29067
+August 49 12:00 PM	null
 September 24	11589
 September 24 11:59 pm	11589
 October 00	null
-October 00 00:00	11231
+October 00 00:00	null
 November 50	null
 november 50	null
 NOVEMBER 50	null
 November 50 24:00	-7000
 December 99	null
-December 99 14:30 UTC	10926
+December 99 14:30 UTC	null
 Jan 06 2024	19728
 jan 06 2024	19728
 JAN 06 2024	19728
@@ -3108,7 +3108,7 @@ December 02 2023 14:30 GMT	19693
 29 JAN 12026	3672907	a year that is not four digits
 29 Jan 12026 14:30 GMT	3672907	a year that is not four digits
 31 Feb 12026	null
-31 Feb 12026 14:30Z	3672940	a year that is not four digits
+31 Feb 12026 14:30Z	null	a year that is not four digits
 12 Mar 12026	3672949	a year that is not four digits
 12 Mar 12026 14:30 +0200	3672949	a year that is not four digits
 30 Apr 12026	3672998	a year that is not four digits
@@ -3208,7 +3208,7 @@ april 29 026	20572	a year that is not four digits
 APRIL 29 026	20572	a year that is not four digits
 April 29 026 11:59 pm	20572	a year that is not four digits
 June 31 026	null
-June 31 026 00:00	20635	a year that is not four digits
+June 31 026 00:00	null	a year that is not four digits
 July 12 026	20646	a year that is not four digits
 July 12 026 24:00	20647	a year that is not four digits
 August 30 026	20695	a year that is not four digits
@@ -3383,7 +3383,7 @@ january 29 2023 2023	19386	a year said twice
 JANUARY 29 2023 2023	19386	a year said twice
 January 29 2023 2023 11:59 pm	19386	a year said twice
 February 31 2049 2049	null
-February 31 2049 2049 00:00	28916	a year said twice
+February 31 2049 2049 00:00	null	a year said twice
 March 12 2024 2024	19794	a year said twice
 March 12 2024 2024 24:00	19795	a year said twice
 April 30 2000 2000	11077	a year said twice
@@ -3505,7 +3505,7 @@ january 12 1970 z	11
 JANUARY 12 1970 Z	11
 January 12 1970 Z 24:00	12	a zone before the time
 February 30 2026 Z	null
-February 30 2026 Z 14:30 UTC	20514	a zone before the time
+February 30 2026 Z 14:30 UTC	null	a zone before the time
 March 28 2023 Z	19444
 March 28 2023 Z 14:30 GMT	19444	a zone before the time
 April 1 2049 Z	28945
@@ -3887,7 +3887,7 @@ Sept. 1999 14:30 UTC	10835
 Sept  2023	19601
 Sept  2023 14:30 GMT	19601
 Sept 31 2000	null
-Sept 31 2000 14:30Z	11231
+Sept 31 2000 14:30Z	null
 Sept 12, 1970	254
 Sept 12, 1970 14:30 +0200	254
 Sept. 30, 2049	29127
@@ -3912,7 +3912,7 @@ Sept/15/1999 23:30 -0100	10849
 29-Sept, 2023	19629
 29-Sept, 2023 11:59 pm	19629
 2000 Sept 31	null
-2000 Sept 31 00:00	11231
+2000 Sept 31 00:00	null
 1970-Sept-12	254
 1970-Sept-12 24:00	255
 2049/Sept/30	29127
@@ -3926,7 +3926,7 @@ Sept/15/1999 23:30 -0100	10849
 Tue Sept 29 2023	19629
 Tue Sept 29 2023 01:00 +0200	19629
 Wed, Sept 31, 2000	null
-Wed, Sept 31, 2000 14:30:15 UTC+0100	11231
+Wed, Sept 31, 2000 14:30:15 UTC+0100	null
 Thu 12 Sept 1970	254
 Thu 12 Sept 1970 9:05 am UTC	254
 Fri, 30 Sept 2049	29127
@@ -3941,7 +3941,7 @@ Tuesday 15 Sept 14:30:15	11580
 Wednesday Sept 2023	19601
 Wednesday Sept 2023 14:30:15.250	19601
 Thursday Sept 31, 2000	null
-Thursday Sept 31, 2000 2:30 PM	11231
+Thursday Sept 31, 2000 2:30 PM	null
 Sept 12	11577
 Sept 12 12:00 AM	11577
 30 Sept	11595
@@ -3956,8 +3956,8 @@ Sept 24:00	null
 15. Sept 14:30 UTC	11580
 Sept 29 23	19629
 Sept 29 23 14:30 GMT	null
-Sept 31, 00	11231
-Sept 31, 00 14:30Z	11231
+Sept 31, 00	null
+Sept 31, 00 14:30Z	null
 12 Sept 70	254
 12 Sept 70 14:30 +0200	254
 30-Sept-49	29127

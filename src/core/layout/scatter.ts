@@ -750,7 +750,7 @@ interface PointEncoding {
   colorScale: ColorScale | null;
 }
 
-function pointEncoding(cfg: ChartConfig, pts: readonly ScatterPoint[]): PointEncoding {
+function pointEncoding(cfg: ChartConfig, style: ChartStyle, pts: readonly ScatterPoint[]): PointEncoding {
   // Shape per group, cycled like the palette; off means every point is a circle.
   const markers = cfg.scatter?.markers?.length ? cfg.scatter.markers : null;
   // Narrowed, not trusted: `markers` is config and MarkerSymbol is erased at runtime, so an unknown name would throw.
@@ -768,7 +768,7 @@ function pointEncoding(cfg: ChartConfig, pts: readonly ScatterPoint[]): PointEnc
             minOf(colorNums),
             maxOf(colorNums),
             (cfg.style?.palette ?? PALETTE)[0],
-            cfg.style?.background,
+            style.background,
             0.45,
           ),
         }
@@ -1824,7 +1824,7 @@ function bubbleClearFrame(
 export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const fs = style.fontSize;
   const { pts, xLines, yLines, wantTrend } = readScatterPoints(cfg);
-  const enc = pointEncoding(cfg, pts);
+  const enc = pointEncoding(cfg, style, pts);
   const frame = bubbleClearFrame(cfg, style, decor, pts, enc);
   const { plot, xAxis, yAxis } = frame;
 

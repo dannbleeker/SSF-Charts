@@ -80,7 +80,7 @@ it("the legend of a grouped box plot stands clear of the top gridline and the wh
     }
 });
 
-it("a tile map too small for its bars has no legend for them", () => {
+it("a tile map too small for its bars is a plain map, with the plain map's key", () => {
   const map = (fontSize: number) =>
     buildChart({
       kind: "tilemap",
@@ -93,7 +93,7 @@ it("a tile map too small for its bars has no legend for them", () => {
   const counts = [10, 18].map((fs) => [named(map(fs), /^glyph-/).length > 0, named(map(fs), /^legend-/).length > 0]);
   expect(counts).toEqual([
     [true, true],
-    [false, false],
+    [false, true],
   ]);
 });
 

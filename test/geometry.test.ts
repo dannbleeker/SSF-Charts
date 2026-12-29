@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   polar,
   arrowheadBox,
-  sceneToOoxmlPieAngle,
   wedgeFanSteps,
   wedgeFanChord,
   annularSectorPoints,
@@ -37,7 +36,6 @@ const refArrow = (x: number, y: number, size: number, angle: number) => {
   const by = y + (s / 2) * Math.cos(rad);
   return { left: bx - s / 2, top: by - s / 2, size: s, rotation };
 };
-const refPie = (deg: number) => (((deg - 90) % 360) + 360) % 360;
 const refFan = (r: number, span: number) => {
   const stepDeg = Math.max(3, Math.min(12, (2 * Math.sqrt((2 * 0.5) / Math.max(r, 1)) * 180) / Math.PI));
   const steps = Math.max(1, Math.min(60, Math.ceil(span / stepDeg)));
@@ -97,22 +95,6 @@ describe("arrowheadBox", () => {
       const rad = (b.rotation * Math.PI) / 180;
       expect(cx + (b.size / 2) * Math.sin(rad)).toBeCloseTo(x, 9);
       expect(cy - (b.size / 2) * Math.cos(rad)).toBeCloseTo(y, 9);
-    }
-  });
-});
-
-describe("sceneToOoxmlPieAngle", () => {
-  it("rotates scene angles -90° into OOXML's 3-o'clock origin (skill-deck values)", () => {
-    expect(sceneToOoxmlPieAngle(0)).toBe(270); // a 75% slice starts here → adj 16200000
-    expect(sceneToOoxmlPieAngle(270)).toBe(180); //                         → adj 10800000
-  });
-
-  it("normalises to [0,360) for negative, large, and fractional inputs", () => {
-    for (const deg of [0, 45, 90, 180, 270, 360, -45, 450, 719.9, 12.5]) {
-      const a = sceneToOoxmlPieAngle(deg);
-      expect(a).toBe(refPie(deg));
-      expect(a).toBeGreaterThanOrEqual(0);
-      expect(a).toBeLessThan(360);
     }
   });
 });

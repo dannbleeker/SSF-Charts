@@ -1,6 +1,10 @@
 import type { ChartKind } from "../core/types";
 
-export type Axis = "series" | "category";
+/**
+ * What a number counts along. `line`: the lines of a combo, which the engine counts apart from its columns (`series`
+ * there). `legend`: a legend's keys, which are the series, and on a combo its columns and then its lines.
+ */
+export type Axis = "series" | "category" | "line" | "legend";
 
 /**
  * One shape of the node names a label nudge can be keyed on (`labelOffsets`). `re` captures alternating literals and
@@ -25,10 +29,13 @@ const NODE_NAMES: NodeName[] = [
   // A waffle legends its categories.
   { re: /^(legend-(?:chip|label)-)(\d+)()$/, axes: ["category"], kinds: ["waffle"] },
   { re: /^((?:label|seg|marker|stem)-)(\d+)(-)(\d+)()$/, axes: ["series", "category"] },
-  // A stacked waterfall's segment label: category, then the series the segment is of.
-  { re: /^(label-)(\d+)(-s)(\d+)()$/, axes: ["category", "series"], kinds: ["waterfall"] },
+  // A stacked waterfall's segment label: category, then the series the segment is of. A combo's columns may be a waterfall.
+  { re: /^(label-)(\d+)(-s)(\d+)()$/, axes: ["category", "series"], kinds: ["waterfall", "combo"] },
+  // A gantt's gutter columns, one text a task.
+  { re: /^((?:owner|remark)-)(\d+)()$/, axes: ["category"], kinds: ["gantt"] },
   // `li` counts the lines of a combo, not the series.
-  { re: /^(combo-label-)(\d+)(-)(\d+)()$/, axes: [null, "category"] },
+  { re: /^(combo-label-)(\d+)(-)(\d+)()$/, axes: ["line", "category"] },
+  { re: /^(combo-series-label-)(\d+)()$/, axes: ["line"] },
   {
     re: /^((?:label|category|median-label|variance-label|stage-value|target-gap-label)-)(\d+)()$/,
     axes: ["category"],
@@ -49,14 +56,14 @@ const NODE_NAMES: NodeName[] = [
   { re: /^(period-)(\d+)()$/, axes: ["category"], kinds: ["line"] },
   { re: /^(slope-(?:left|right)-)(\d+)()$/, axes: ["series"], kinds: ["line"] },
   { re: /^(bump-label-[lr]-)(\d+)()$/, axes: ["series"], kinds: ["line"] },
-  // Counted by something that is neither a row nor a column (a group, a name's rank in the gutter, a combo's line, a
+  // Counted by something that is neither a row nor a column (a group, a name's rank in the gutter, a
   // flank header, a tick, a size-legend step, a place in a list: see `renumberListed`): an edit to the grid renumbers none of them.
   { re: /^(group-label-)(\d+)()$/, axes: [null], kinds: ["treemap", "sunburst"] },
   {
-    re: /^((?:value-line-label|callout-text|band-label|series-label|combo-series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/,
+    re: /^((?:value-line-label|callout-text|band-label|series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/,
     axes: [null],
   },
-  { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["series"] },
+  { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["legend"] },
 ];
 
 /** The axis each number of a nudge key counts along for a chart of `kind`, or null when the key is not one of the engine's shapes. */

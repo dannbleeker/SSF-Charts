@@ -17,7 +17,7 @@ import {
   titleInkBottom,
 } from "./frame";
 import type { LayoutResult } from "./column";
-import { noDataKeyNodes } from "./tilemap";
+import { constantLegendNodes, noDataKeyNodes } from "./tilemap";
 import { seriesColor } from "../style";
 import { checkNodeBudget } from "../node-budget";
 
@@ -376,45 +376,6 @@ function colTotalNodes(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat, g
       style,
     ),
   );
-}
-
-/** The legend of data that is all one value: one swatch and its number, and the "no data" key when a cell is blank. */
-function constantLegendNodes(
-  cfg: ChartConfig,
-  style: ChartStyle,
-  scale: HeatScale,
-  x: number,
-  ly: number,
-  foot: number,
-  blanks: boolean,
-): SceneNode[] {
-  const fs = style.fontSize;
-  const { all, min, colorOf, fmt } = scale;
-  const nodes: SceneNode[] = [];
-  const swatchFs = bandFontSize(fs * 0.9, cfg.height - foot - ly, 1.35);
-  const text = all.length ? formatNumber(min, fmt) : "no data";
-  const fill = all.length ? colorOf(min) : noDataFill(style.background);
-  if (swatchFs > 0)
-    nodes.push(
-      { kind: "rect", x: x, y: ly, w: fs * 1.6, h: fs * 0.9, fill, name: "legend-swatch" },
-      {
-        kind: "text",
-        x: x + fs * 1.9,
-        y: ly - fs * 0.25,
-        w: fs * 8,
-        h: fs * 1.4,
-        text,
-        fontSize: swatchFs,
-        color: style.mutedText,
-        align: "left",
-        valign: "middle",
-        name: "legend-min",
-      },
-    );
-  // With no value at all the caption already says "no data".
-  if (swatchFs > 0 && blanks && all.length)
-    pushAll(nodes, noDataKeyNodes(cfg, style, x, fs * 1.9 + textWidth(text, swatchFs), ly));
-  return nodes;
 }
 
 /**

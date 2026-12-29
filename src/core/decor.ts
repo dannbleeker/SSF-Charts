@@ -69,10 +69,12 @@ const categoryMeasured = (a: LayoutAnchors, c: number) => a.columnHasData?.[c] ?
 /**
  * Does the end of a LEVEL arrow at category `c` stand on a measurement? Asked of the series itself when the layout publishes a
  * level for the series the arrow names (`si` indexes `cfg.data.series`), else of the category. A series with no place on this
- * chart's scale (NaN, see `levelOf`) cannot be pointed at either.
+ * chart's scale (NaN, see `levelOf`) cannot be pointed at either. On a line an end with no place on the axis (a zero on
+ * a logarithmic one) has no point; a bar stands at the axis' foot.
  */
 function levelEndMeasured(cfg: ChartConfig, a: LayoutAnchors, c: number, si: number | undefined): boolean {
   const level = levelOf(a, c, si);
+  if (cfg.kind === "line" && !hasPlaceOnAxis(cfg, level ?? a.columnValue[c])) return false;
   if (level === undefined) return categoryMeasured(a, c);
   return Number.isFinite(cfg.data.series[si!]?.values[c]) && !Number.isNaN(level);
 }

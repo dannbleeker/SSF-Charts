@@ -3,17 +3,17 @@
  * sits beside one. Split out of `column.ts`.
  */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
+import { BoxHash } from "../grid";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
-import { bandFontSize, labelBesidePoint, pointLabelText, type Frame, printedSeriesName } from "./frame";
+import { bandFontSize, DOT_R, labelBesidePoint, pointLabelText, type Frame, printedSeriesName } from "./frame";
 
-/** The radius of a dot, lollipop or range mark. */
-const DOT_R = 4;
+export { DOT_R };
 
 /**
- * How far past the END of category `c`'s marks the labels of sideways dots reach: the total stands in the middle of the
+ * How far past the END of category `c`'s marks the dots of a sideways chart and their labels reach: the total stands in the middle of the
  * rows, where a range has both its dots and an odd cluster its middle one, so it begins after the widest label. Upright
- * the total is over the mark. 0 for bars, or where no labels are printed. Where every dot hangs left of the baseline the
- * total stands at the baseline, so only what a label spills over it counts: `along` gives a value's distance from the
+ * the total is over the mark. 0 for bars; with no labels, the dot's own radius. Where every dot hangs left of the
+ * baseline the total stands at the baseline, so only what a dot or a label spills over it counts: `along` gives a value's distance from the
  * baseline in points (negative to the left).
  */
 export function dotLabelReach(
@@ -24,20 +24,26 @@ export function dotLabelReach(
   c: number,
   along?: (v: number) => number,
 ): number {
-  if (!decor.segmentLabels || !decor.barStyle || decor.barStyle === "bar") return 0;
+  if (!decor.barStyle || decor.barStyle === "bar") return 0;
+  const labelled = !!decor.segmentLabels;
   let w = 0;
   let spill = -Infinity;
   let negative = true;
+  let marks = false;
   for (const s of cfg.data.series) {
     const v = s.values[c];
     if (v == null) continue;
-    const lw = textWidth(pointLabelText(decor, v, printedSeriesName(s), cfg.data.categories[c], fmt), fs);
+    const lw = labelled
+      ? textWidth(pointLabelText(decor, v, printedSeriesName(s), cfg.data.categories[c], fmt), fs)
+      : 0;
+    marks = true;
     w = Math.max(w, lw);
     if (v >= 0) negative = false;
-    else if (along) spill = Math.max(spill, along(v) + DOT_R + 2 + lw);
+    else if (along) spill = Math.max(spill, along(v) + DOT_R + (labelled ? 2 + lw : 1));
   }
-  if (negative && along && w > 0) return Math.max(0, spill);
-  return w > 0 ? w + DOT_R + 2 : 0;
+  if (!marks) return 0;
+  if (negative && along) return Math.max(0, spill);
+  return w > 0 ? w + DOT_R + 2 : DOT_R + 1;
 }
 
 /**
@@ -65,8 +71,8 @@ const LINE_CLEAR = 1.5;
 /**
  * Where the line a SIDEWAYS dot hangs from ends along the value axis (x), or null when it hangs from none: a
  * lollipop's stem runs to `baseline`, and a dumbbell's connector is drawn BY series 1 and reaches series 0, so the
- * label of either end can ask where it runs. A connector needs a first value (a zero is one) and a second series
- * with a dot to draw it from, which a zero is not on a range.
+ * label of either end can ask where it runs. A connector needs a first value and a second series with a dot to
+ * draw it from; a zero is one of each.
  */
 function dotLineEnd(
   barStyle: string,
@@ -84,8 +90,8 @@ function dotLineEnd(
   if (first == null) return null;
   if (si === 1) return frame.x + qOf(first);
   // A third dot stands on the connector, or outside it: the end past the dot, where its label is.
-  if (si > 1) return second == null || second === 0 ? null : frame.x + Math.max(qOf(first), qOf(second));
-  return si === 0 && second != null && second !== 0 ? frame.x + qOf(second) : null;
+  if (si > 1) return second == null ? null : frame.x + Math.max(qOf(first), qOf(second));
+  return si === 0 && second != null ? frame.x + qOf(second) : null;
 }
 
 /**
@@ -168,6 +174,29 @@ const inkOf = (t: TextNode): Ink => {
   return { x0, x1: x0 + w, y0: cy - t.fontSize * 0.6, y1: cy + t.fontSize * 0.6 };
 };
 
+/**
+ * The marks filed by where their ink is (`BoxHash`), so a label is held against what stands where it would stand and
+ * nothing else: a number in a narrow slot reaches past its neighbour, and a chart of many series has thousands of marks
+ * within a label's width along the category axis. A mark that moves is filed again; the place it left still lists it,
+ * which the test of the ink itself answers.
+ *
+ * Ink is filed no further out than `frame`: a name at the length cap in a huge font is wider than any chart, and only
+ * what stands on the plot can meet. Clamped alike when filed and when asked, two boxes that meet still share a cell.
+ */
+function markGrid(marks: CellInk[], frame: Frame) {
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const boxOf = (i: Ink) => {
+    const x = clamp(i.x0, frame.x, frame.x + frame.w);
+    const y = clamp(i.y0, frame.y, frame.y + frame.h);
+    return { x, y, w: clamp(i.x1, x, frame.x + frame.w) - x, h: clamp(i.y1, y, frame.y + frame.h) - y };
+  };
+  // Cells sized by the plot, not by the labels: the widest label would make cells that hold half the chart.
+  const hash = new BoxHash<CellInk>(Math.max(16, frame.w / 48, frame.h / 48));
+  const file = (o: CellInk) => hash.insert(boxOf(o), o);
+  for (const o of marks) file(o);
+  return { file, some: (i: Ink, test: (o: CellInk) => boolean) => hash.some(boxOf(i), test) };
+}
+
 const meets = (a: Ink, b: Ink) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
 /** The dots, stems and labels from `from` on, by category. */
@@ -243,9 +272,8 @@ export function separateDotLabels(
   const inPlot = (i: Ink) =>
     i.x0 >= frame.x - 1 && i.x1 <= frame.x + frame.w + 1 && i.y0 >= frame.y && i.y1 <= frame.y + frame.h;
   const dropped = new Set<number>();
-  for (const [c, cells] of byCategory) {
-    // Read once a category, not once a place tried: a chart of many series tries ten places a label.
-    const near = [-1, 0, 1].flatMap((a) => byCategory.get(c + a) ?? []);
+  const grid = markGrid([...byCategory.values()].flat(), frame);
+  for (const cells of byCategory.values()) {
     const dots = new Map(cells.flatMap((o) => (o.kind === "seg" ? [[o.si, o] as const] : [])));
     for (const mine of cells) {
       const label = nodes[mine.at];
@@ -255,7 +283,8 @@ export function separateDotLabels(
       // other way round, and the ink says so.
       const blocked = (t: TextNode, beside: boolean, lines = true) => {
         const box = inkOf(t);
-        return near.some(
+        return grid.some(
+          box,
           (o) =>
             meets(box, o) &&
             o !== mine &&
@@ -276,6 +305,7 @@ export function separateDotLabels(
       }
       nodes[mine.at] = to;
       Object.assign(mine, inkOf(to));
+      grid.file(mine);
     }
   }
   if (!dropped.size) return;

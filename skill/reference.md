@@ -49,7 +49,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
       stack?: number,                 // clustered-stacked: stack group index
       scenario?: "AC"|"PY"|"PL"|"BU"|"FC"  // IBCS notation (column family): the fill encodes the
                                       // data's nature — AC solid, PY lighter, PL/BU outlined/hollow,
-                                      // FC hatched; the code is appended to the legend/label. Set the
+                                      // FC hatched (hatched in SVG; a tint with an edge in PowerPoint);
+                                      // the code is appended to the legend/label. Set the
                                       // same `color` on each scenario series for the single-hue look.
     }],
     hundredPercent?: (number|null)[], // "100%=" row: denominators for 100% charts
@@ -229,7 +230,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 | `Bracket <label>` | Gantt: interval annotation spanning min→max of the row's values |
 | `Column <label>` | Gantt: numeric table column beside the task labels (right-aligned, own precision; unit goes in the label) |
 | `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation; a chart with no other series draws the rows as ordinary series (the lib's `carriedRowRoles(kind, names)` says what each row becomes: "error", "target", "band" or null) |
-| `Target` | read by stacked/clustered/line/area/waterfall (in any other kind it is an ordinary series): bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); a total or point label the tick would strike stands above it, and a bar's own number moves off it into the longer part of its bar or past the end of a short one; on waterfalls also a hatched gap-to-target segment + label |
+| `Target` | read by stacked/clustered/line/area/waterfall (in any other kind it is an ordinary series): bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); a total or point label the tick would strike stands above it, and a bar's own number moves off it into the longer part of its bar or past the end of a short one; on waterfalls also a gap-to-target segment (hatched in SVG, solid in PowerPoint) + label |
 | `Band low`, `Band high` | line charts only, and both rows are needed: shaded confidence/uncertainty ribbon (the rows never draw as lines; on an area chart, or one row alone, they draw nothing) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes; the mean line, arrows and callouts read the group with the highest median |
 | `Mean` | boxplot mean marker (×) |
@@ -450,7 +451,8 @@ SVG/pptx, outlines in the live add-in (polygons have no freeform fill there).
 datasheet (categories = regions, series = periods), each tile draws a mini bar
 chart of that region's values with a series legend, instead of a single value
 colour. The legend wraps onto more rows when the names are wider than the chart,
-and is left out when the room for it would cost the tiles their bars.
+and is left out when the room for it would cost the tiles their bars. A chart
+too small for the bars is drawn as a plain map of the first series.
 
 **100% charts with negatives**: `stacked100` no longer clamps negatives — a
 negative segment renders below the zero line as its share of the (positive)

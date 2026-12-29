@@ -2,7 +2,7 @@ import { maxOf, minOf } from "./agg";
 import { besideBar, pastLines } from "./beside-bar";
 import { isLevelLine, overlaps, tightBox, type Box } from "./collide";
 import { formatNumber, resolveFormat } from "./format";
-import { MIN_LABEL_FS, cutOf } from "./layout/frame";
+import { MIN_LABEL_FS, bandFontSize, cutOf } from "./layout/frame";
 import { textWidth, type LineNode, type RectNode, type SceneNode, type TextNode } from "./scene";
 import { BoxHash, gridCellRobust } from "./grid";
 import type { ChartConfig, ChartStyle, LayoutAnchors, NumberFormat } from "./types";
@@ -40,17 +40,17 @@ export function targetGapNodes(
   // bar, whichever way round that is.
   const box = H ? { x: lo, y: mid - thick / 2, w: span, h: thick } : { x: mid - thick / 2, y: lo, w: thick, h: span };
   const fs = style.fontSize;
+  const amount = gapAmount(gap, bars, cfg.numberFormat);
+  const pitch = a.categoryX.length > 1 ? a.categoryX[1] - a.categoryX[0] : H ? cfg.height : cfg.width;
+  // Sideways the neighbour is a row away, upright a column: each is what bounds the label.
+  const size = H ? bandFontSize(fs * 0.95, pitch, 1.5) : fs * 0.95;
+  const shrunk = size / (fs * 0.95);
   // Just clear of the bar on the cross axis, centred on the gap along
   // the value axis — the same relationship in both orientations.
   const labelBox = H
-    ? { x: lo - 4, y: mid - thick / 2 - fs * 1.5, w: span + 8, h: fs * 1.4 }
+    ? { x: lo - 4, y: mid - thick / 2 - fs * 1.5 * shrunk, w: span + 8, h: fs * 1.4 * shrunk }
     : { x: mid - thick / 2 - 4, y: lo - fs * 1.5, w: thick + 8, h: fs * 1.4 };
-  const amount = gapAmount(gap, bars, cfg.numberFormat);
-  const drawn = gapLabel(
-    amount,
-    fs * 0.95,
-    H ? Infinity : a.categoryX.length > 1 ? a.categoryX[1] - a.categoryX[0] : cfg.width,
-  );
+  const drawn = size > 0 ? gapLabel(amount, size, H ? Infinity : pitch) : null;
   const hatch: SceneNode = {
     kind: "rect",
     ...box,

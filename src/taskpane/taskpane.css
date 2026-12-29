@@ -828,6 +828,13 @@ textarea {
   /* the label is the click target of its tick box: 24 px high, not the 20 of a line of text */
   min-height: 24px;
 }
+/* A tick box stays beside its words, which wrap: alone on a line above them it read as another row's. */
+.element-row label.check {
+  flex-wrap: nowrap;
+}
+.element-row label.check input {
+  flex: 0 0 auto;
+}
 .element-row input[type="text"] {
   flex: 1;
   min-width: 0;
@@ -1089,12 +1096,29 @@ textarea {
 .datasheet tr:first-child td:first-child {
   z-index: 3;
 }
+/* Below this even a few columns share too little: a number cell was 12 px wide at 175. */
+@media (max-width: 299px) {
+  .sheet-scroll:not(.wide) {
+    overflow-x: auto;
+    /* a focused cell is scrolled clear of the label column that stays put */
+    scroll-padding-left: var(--sheet-first);
+  }
+  .sheet-scroll:not(.wide) .datasheet {
+    min-width: calc(var(--sheet-first) + (var(--cols, 1) - 1) * 56px);
+  }
+  .sheet-scroll:not(.wide) .datasheet tr:first-child td:first-child {
+    width: var(--sheet-first);
+  }
+}
 /* At 200% the box is hardly wider than the label column, and a cell beside it showed a fifth of itself: the labels scroll away too. */
 @media (max-width: 260px) {
   .datasheet td:first-child {
     left: auto;
   }
   .sheet-scroll.wide {
+    scroll-padding-left: 0;
+  }
+  .sheet-scroll:not(.wide) {
     scroll-padding-left: 0;
   }
 }
@@ -1178,13 +1202,21 @@ textarea {
   flex: 0 0 auto;
   color: var(--muted);
 }
+/* A badge with no room beside the name goes under it, before the name breaks; the chevron stays beside both. */
+.fgroup-head {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  min-width: 0;
+}
 .fgroup-name {
   font-size: 12px;
   font-weight: 600;
   color: var(--ink);
   margin-right: auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .fgroup-count {
   white-space: nowrap;
@@ -1259,6 +1291,17 @@ textarea {
   gap: 6px;
   color: var(--ink-2);
   flex-wrap: wrap;
+}
+/* A row that starts with a tick box runs as text does: the box stays beside its first word, never alone above it. */
+.fgroup-body > label.tickrow {
+  display: block;
+  line-height: 26px;
+}
+.fgroup-body > label.tickrow input {
+  vertical-align: middle;
+}
+.fgroup-body > label.tickrow input[type="checkbox"] {
+  margin-right: 6px;
 }
 .options input[type="number"] {
   width: 46px;
