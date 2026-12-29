@@ -18,8 +18,9 @@ export async function loadZipWriter(): Promise<typeof JSZipType> {
     const file = proto.file;
     proto.file = function (this: unknown, ...args: unknown[]) {
       const options = args[2] as { base64?: boolean; binary?: boolean } | undefined;
+      // A copy: JSZip asks `instanceof Uint8Array`, and an encoder of another realm (jsdom) answers with that realm's bytes.
       if (typeof args[1] === "string" && !options?.base64 && !options?.binary)
-        args[1] = new TextEncoder().encode(args[1]);
+        args[1] = new Uint8Array(new TextEncoder().encode(args[1]));
       return file.apply(this, args);
     };
   }

@@ -70,7 +70,7 @@ export const ENGINE_NAME_SHAPES: readonly string[] = (
   "drop-value-# error-# error-cap-hi-# error-cap-lo-# fill-between-#-# footnote forecast-divider gantt-baseline-# " +
   "gauge-total glyph-#-# glyph-@-# grand-total grid-% gridline gridline-% gridline-y group-# group-label-# " +
   "harvey-fill harvey-ring header-# hole hole-label holiday-% kpi-arrow kpi-box kpi-delta kpi-label kpi-value " +
-  "label-# label-#-# label-other leader-# leader-other legend-% legend-band legend-chip-% legend-label-# legend-label-0 " +
+  "label-# label-#-# label-other leader-# leader-other legend-% legend-band legend-chip-% legend-chip-band legend-chip-us legend-label-# legend-label-0 " +
   "legend-less legend-max legend-min legend-more legend-nodata legend-nodata-label legend-step-# legend-swatch " +
   "legend-us legend-zero line-#-# line-#-#a line-#-#b line-#-#c line-#-s# marginal-x-# marginal-y-# marker-#-# mean-# median-# median-label-# " +
   "milestone-# month-# outlier-#-# owner-# period-# point-# progress-# quadrant-# quadrant-label-# quadrant-x " +

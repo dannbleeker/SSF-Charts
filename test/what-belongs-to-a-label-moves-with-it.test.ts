@@ -87,7 +87,7 @@ describe("a legend's colour moves with its name", () => {
     ["radar", rows(["Europe", "Asia", "Us"], "radar")],
     [
       "radar with a peer range",
-      rows(["Europe", "Asia", "Us"], "radar", { radar: { band: true } } as Partial<ChartConfig>),
+      rows(["Europe", "Asia", "Us"], "radar", { decorations: { radarBand: true } } as Partial<ChartConfig>),
     ],
     ["radial bars", rows(["Europe", "Asia"], "radar", { radar: { bars: true } } as Partial<ChartConfig>)],
     ["scatter groups", rows(["X", "Y", "Group"], "scatter")],
