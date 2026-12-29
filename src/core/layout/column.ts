@@ -40,6 +40,7 @@ import {
   totalRepeatsDotLabel,
   type Box,
   type DotLabelContext,
+  DOT_R,
 } from "./column-dots";
 import {
   clusteredTopValue,
@@ -616,7 +617,12 @@ function columnTotalNodes(d: ColumnDraw, band: ColumnBand, topQ: number): SceneN
     return (d.sideTotals[c] ?? []).flatMap((st) => sideTotalNode(st, frame, d.qOf, cfg.width, style) ?? []);
   }
   const text = formatNumber(shape.signedTotals[c], shape.fmt);
-  const node = uprightTotalNode(cfg, style, text, c, frame, topQ, { x: centers[c] - slotLen / 2, len: slotLen });
+  // A dot is drawn AROUND its value, where a bar ends at it.
+  const marksAPoint = !!decor.barStyle && decor.barStyle !== "bar";
+  const node = uprightTotalNode(cfg, style, text, c, frame, topQ + (marksAPoint ? DOT_R + 1 : 0), {
+    x: centers[c] - slotLen / 2,
+    len: slotLen,
+  });
   return node ? [node] : [];
 }
 

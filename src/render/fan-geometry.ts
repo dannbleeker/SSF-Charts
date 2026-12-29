@@ -22,7 +22,7 @@ export function wedgeFanFrame(
   const annular = n.innerR > 0;
   const midR = annular ? (n.innerR + n.r) / 2 : n.r / 2;
   const bandH = annular ? n.r - n.innerR : n.r;
-  const { steps, step } = wedgeFanSteps(n.r, span);
+  const { steps, step } = wedgeFanSteps(n.r, span, n.innerR);
   const mid = n.startAngle + step * (i + 0.5);
   // Width sized at the OUTER rim so adjacent shapes meet there and tile into a
   // solid arc — at midR they were half-width on a solid slice and rendered as
@@ -31,10 +31,7 @@ export function wedgeFanFrame(
   let height = bandH;
   let angle = mid;
   let center = polar(dx + n.cx, dy + n.cy, midR, mid);
-  if (annular && steps === 1) {
-    // One rectangle for the whole slice: half the error at each rim.
-    width = 2 * midR * Math.sin((span * Math.PI) / 360) + 0.5;
-  } else if (annular && (i === 0 || i === steps - 1)) {
+  if (annular && (i === 0 || i === steps - 1)) {
     /**
      * A rectangle's sides are parallel, not radial: one sized for the outer rim and centred on its step stands past
      * the slice at the inner rim. The two end pieces lie with a side ON the slice's edge instead, and all they are

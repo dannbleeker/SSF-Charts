@@ -353,7 +353,7 @@ export function officeShapesOf(n: SceneNode): number {
   if (n.kind === "polygon") return n.stroke ? n.points.length : 0;
   if (n.kind !== "wedge") return 1;
   const span = n.endAngle - n.startAngle;
-  return wedgeFanSteps(n.r, span).steps + (n.stroke && span < 359.9 ? 2 : 0);
+  return wedgeFanSteps(n.r, span, n.innerR).steps + (n.stroke && span < 359.9 ? 2 : 0);
 }
 
 /** How many NATIVE shapes a scene becomes there, NOT the node count. This is the number the web shape budget counts. */

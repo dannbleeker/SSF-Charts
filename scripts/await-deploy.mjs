@@ -42,7 +42,7 @@
  * numbers everyone will trust and a suite nobody has satisfied.
  *
  * Usage:  node scripts/await-deploy.mjs [--timeout-min 30]
- * Exit:   0 live · 1 CI failed · 2 deploy failed or replaced · 3 timed out
+ * Exit:   0 live · 1 CI failed, or GitHub was never read · 2 deploy failed or replaced, or a usage error · 3 timed out
  */
 import { execFileSync } from "child_process";
 import { isMain } from "./is-main.mjs";

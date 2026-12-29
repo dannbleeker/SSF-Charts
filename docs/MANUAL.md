@@ -747,7 +747,8 @@ Marimekko columns.
 - **Smoothed lines** (`decorations.smooth`): draws line charts as smooth curves instead
   of straight segments.
 - **Waterfall spacers** (`waterfall.spacerIndices`): blank grouping gaps that split a
-  long bridge into sections; the running total and connector bridge across.
+  long bridge into sections; the running total and connector bridge across. A step of
+  zero or a blank draws no bar, and the connector runs across it too.
 - **Gantt summary bars** (`decorations.summaryBars`): a capped summary bar on each
   section-header row spanning its child activities' min start → max end.
 - **Notched boxplots** (`boxplot.notch`): pinch each box at the median confidence

@@ -224,8 +224,8 @@ function wireUndoOffer(): void {
     note("Restored template “{name}”.", "none", { name: back.name });
   });
   // Any other action ends the offer. Captured, so a handler that stops the event still counts; a key press alone does not
-  // (Tab to the button is how a keyboard user reaches it), but the click, edit or pick it leads to does.
-  for (const type of ["click", "input", "change"])
+  // (Tab to the button is how a keyboard user reaches it), but the click, edit, pick or paste it leads to does.
+  for (const type of ["click", "input", "change", "paste"])
     document.addEventListener(
       type,
       (e) => {

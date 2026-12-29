@@ -72,14 +72,42 @@ export const ownValueLevels = (data: ChartData): number[][] =>
   data.categories.map((_, c) => data.series.map((s) => s.values[c] ?? NaN));
 
 /**
+ * The same spline for points that do not stand evenly along the category axis, as dates do not, or null where they do.
+ * The uniform one above takes its direction at a point from the two neighbours whatever their distance, and runs
+ * backwards in time beside a long gap. Here the category place goes straight from point to point and the value takes its
+ * slope by the distance.
+ */
+function unevenSpline(run: Pt[], sideways: boolean): ((i: number, t: number) => Pt) | null {
+  const along = run.map((p) => (sideways ? p.y : p.x));
+  const value = run.map((p) => (sideways ? p.x : p.y));
+  if (along.every((a, i) => i < 2 || Math.abs(a - 2 * along[i - 1] + along[i - 2]) < 0.01)) return null;
+  const slope = along.map((_, i) => {
+    const [a, b] = [Math.max(0, i - 1), Math.min(run.length - 1, i + 1)];
+    return along[b] === along[a] ? 0 : (value[b] - value[a]) / (along[b] - along[a]);
+  });
+  return (i, t) => {
+    const h = along[i + 1] - along[i];
+    const [t2, t3] = [t * t, t * t * t];
+    const a = along[i] + h * t;
+    const v =
+      (2 * t3 - 3 * t2 + 1) * value[i] +
+      (t3 - 2 * t2 + t) * h * slope[i] +
+      (3 * t2 - 2 * t3) * value[i + 1] +
+      (t3 - t2) * h * slope[i + 1];
+    return atPlot(sideways, a, v);
+  };
+}
+
+/**
  * A Catmull-Rom spline through a series' points, as line segments. Nulls break the line: the points are split into
  * runs, each sampled `steps` times per segment. The maths is symmetric in x and y, so a horizontal chart reuses it
- * with (value, category) points. `c` is the category index the segment ENDS at (it decides the forecast); `k` numbers
+ * with (value, category) points; `sideways` says which of the two is the category axis. `c` is the category index the segment ENDS at (it decides the forecast); `k` numbers
  * the samples within a segment so every node gets its own name.
  */
 export function splineSegments(
   pts: ({ x: number; y: number; c: number } | null)[],
   steps = 16,
+  sideways = false,
 ): { x1: number; y1: number; x2: number; y2: number; c: number; k: number }[] {
   const runs: { x: number; y: number; c: number }[][] = [];
   let cur: { x: number; y: number; c: number }[] = [];
@@ -104,6 +132,7 @@ export function splineSegments(
       y0: minOf(run.map((p) => p.y)),
       y1: maxOf(run.map((p) => p.y)),
     };
+    const uneven = unevenSpline(run, sideways);
     for (let i = 0; i < run.length - 1; i++) {
       const p0 = run[Math.max(0, i - 1)];
       const p1 = run[i];
@@ -126,8 +155,9 @@ export function splineSegments(
             (-p0.y + p2.y) * t +
             (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
             (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
-        const cx = Math.max(span.x0, Math.min(span.x1, sx));
-        const cy = Math.max(span.y0, Math.min(span.y1, sy));
+        const at = uneven ? uneven(i, t) : { x: sx, y: sy };
+        const cx = Math.max(span.x0, Math.min(span.x1, at.x));
+        const cy = Math.max(span.y0, Math.min(span.y1, at.y));
         out.push({ x1: pp.x, y1: pp.y, x2: cx, y2: cy, c: p2.c, k });
         pp = { x: cx, y: cy };
       }
@@ -231,7 +261,7 @@ export interface RibbonDraw {
 }
 
 /** Where a series' line stands on the value axis at `along` the category axis, or null where it does not run. */
-function lineAt(d: RibbonDraw, values: (number | null)[]): (along: number) => number | null {
+function lineAt(d: RibbonDraw, values: (number | null)[]): { at: (along: number) => number | null; risers: number[] } {
   const pts = values.map((v, c) => {
     const pv = d.plottable(v);
     return pv == null ? null : { ...atPlot(d.sideways, d.centers[c], d.pos(pv)), c };
@@ -241,7 +271,7 @@ function lineAt(d: RibbonDraw, values: (number | null)[]): (along: number) => nu
   );
   // The riser of a staircase has no length along the axis, and so no value to give.
   const runs = strokes.filter((k) => k.a1 !== k.a0).sort((p, q) => p.a0 - q.a0);
-  return (along) => {
+  const at = (along: number) => {
     let lo = 0;
     let hi = runs.length;
     while (lo < hi) {
@@ -253,6 +283,7 @@ function lineAt(d: RibbonDraw, values: (number | null)[]): (along: number) => nu
     if (!k || Math.min(k.a0, k.a1) > along) return null;
     return k.v0 + ((k.v1 - k.v0) * (along - k.a0)) / (k.a1 - k.a0);
   };
+  return { at, risers: strokes.filter((k) => k.a1 === k.a0).map((k) => k.a0) };
 }
 
 /** A filled band between the lines of two value arrays, tiled with thin rects along the CATEGORY axis. */
@@ -265,7 +296,8 @@ function ribbonNodes(
   held: number,
 ): SceneNode[] {
   const { centers, sideways, decor } = d;
-  const [low, high] = [lineAt(d, lows), lineAt(d, highs)];
+  const lines = [lineAt(d, lows), lineAt(d, highs)];
+  const [low, high] = [lines[0].at, lines[1].at];
   const stepped = decor.stepped;
   const out: SceneNode[] = [];
   for (let c = 0; c < centers.length - 1; c++) {
@@ -276,13 +308,25 @@ function ribbonNodes(
     // between its ends, so it takes the span's count.
     const known = ends.every((v) => v != null) && !decor.smooth;
     const rise = known ? Math.max(Math.abs(ends[2]! - ends[0]!), Math.abs(ends[3]! - ends[1]!)) : Infinity;
-    const steps = slabSteps(span, stepped, rise);
-    const w = span / steps;
-    for (let k = 0; k < steps; k++) {
-      const at = centers[c] + (k + 0.5) * w;
-      const [hi, lo] = [high(at), low(at)];
-      if (hi != null && lo != null)
-        out.push(slabNode(sideways, centers[c] + k * w, w, hi, lo, fill, `${name}-${c}-${k}`));
+    // A "center" step bridged over a gap jumps half way between its points, which need not be half way between two
+    // categories: the slabs are cut where the lines jump.
+    const [from, to] = [centers[c], centers[c + 1]];
+    const jumps =
+      stepped === "center" ? lines.flatMap((l) => l.risers).filter((a) => a > from + 0.01 && a < to - 0.01) : [];
+    const cuts = [from, ...jumps.sort((p, q) => p - q), to];
+    let k = 0;
+    for (let i = 1; i < cuts.length; i++) {
+      const piece = cuts[i] - cuts[i - 1];
+      // Both lines jump at one place on an even axis: nothing is left between the two.
+      if (piece < 0.01) continue;
+      const steps = jumps.length ? 1 : slabSteps(span, stepped, rise);
+      const w = piece / steps;
+      for (let j = 0; j < steps; j++, k++) {
+        const at = cuts[i - 1] + (j + 0.5) * w;
+        const [hi, lo] = [high(at), low(at)];
+        if (hi != null && lo != null)
+          out.push(slabNode(sideways, cuts[i - 1] + j * w, w, hi, lo, fill, `${name}-${c}-${k}`));
+      }
     }
   }
   return out;
@@ -590,7 +634,8 @@ function seriesStrokes(
   samples: number,
 ): Stroke[] {
   // Smooth curves are ignored when stepped is set (the shapes are mutually exclusive).
-  if (decor.smooth && !decor.stepped) return splineSegments(pts, samples).map((s) => ({ ...s, suffix: `-s${s.k}` }));
+  if (decor.smooth && !decor.stepped)
+    return splineSegments(pts, samples, sideways).map((s) => ({ ...s, suffix: `-s${s.k}` }));
   const out: Stroke[] = [];
   let prev: Pt | null = null;
   pts.forEach((pt) => {

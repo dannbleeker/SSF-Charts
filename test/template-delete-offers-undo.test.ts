@@ -52,6 +52,15 @@ describe("Undo after Delete template", () => {
     expect(row().hidden).toBe(true);
   });
 
+  it("a paste ends the offer: a pasted block fires no input event", async () => {
+    await boot();
+    $("template-delete").click();
+    await sleep(10);
+    expect($("template-undo-row").hidden).toBe(false);
+    document.dispatchEvent(new Event("paste", { bubbles: true }));
+    expect($("template-undo-row").hidden).toBe(true);
+  });
+
   it("deletes at once, and offers a button and a note that says so", async () => {
     await boot();
     expect(saved()).toEqual(["Margin"]);

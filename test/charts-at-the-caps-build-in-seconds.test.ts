@@ -151,6 +151,22 @@ describe("work at the size caps is bounded", () => {
     expect(visited).toBeLessThan(100 * n);
   });
 
+  /** A dot's label was filed in every square of the page its ink covers, and a long name in a huge font covers millions. */
+  it.each(["dot", "lollipop", "range"] as const)(
+    "names at the length cap beside %s marks in a huge font",
+    (barStyle) => {
+      const cfg = sampleConfig("clustered");
+      cfg.data = {
+        categories: ["a", "b", "c"],
+        series: ["A", "B"].map((s) => ({ name: s.repeat(300), values: [5, 5, 5] })),
+      };
+      cfg.style = { ...cfg.style, fontSize: 2000 };
+      cfg.decorations = { barStyle, segmentLabels: true, labelContent: ["series"] };
+      expect(seconds(() => buildChart(cfg))).toBeLessThan(2);
+    },
+    120000,
+  );
+
   it("the panels of small multiples count together", () => {
     // Twelve columns, the last the tallest: the grand total steps aside for its total, unless the panels before it hold too much.
     const values = [40, 42, 45, 50, 52, 55, 60, 66, 70, 80, 90, 98];

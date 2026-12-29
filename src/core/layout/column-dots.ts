@@ -3,11 +3,12 @@
  * sits beside one. Split out of `column.ts`.
  */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
+import { BoxHash, gridCellRobust } from "../grid";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { bandFontSize, labelBesidePoint, pointLabelText, type Frame, printedSeriesName } from "./frame";
 
 /** The radius of a dot, lollipop or range mark. */
-const DOT_R = 4;
+export const DOT_R = 4;
 
 /**
  * How far past the END of category `c`'s marks the labels of sideways dots reach: the total stands in the middle of the
@@ -168,32 +169,26 @@ const inkOf = (t: TextNode): Ink => {
   return { x0, x1: x0 + w, y0: cy - t.fontSize * 0.6, y1: cy + t.fontSize * 0.6 };
 };
 
-/** The side of a square of `markGrid`, in points: about a short number's width. */
-const SQUARE = 16;
-
 /**
- * The marks filed by the squares of the plot their ink covers, so a label is held against what stands where it would
- * stand and nothing else: a number in a narrow slot reaches past its neighbour, and a chart of many series has
- * thousands of marks within a label's width along the category axis. A mark that moves is filed again; the square it
- * left still lists it, which the test of the ink itself answers.
+ * The marks filed by where their ink is (`BoxHash`), so a label is held against what stands where it would stand and
+ * nothing else: a number in a narrow slot reaches past its neighbour, and a chart of many series has thousands of marks
+ * within a label's width along the category axis. A mark that moves is filed again; the place it left still lists it,
+ * which the test of the ink itself answers.
+ *
+ * Ink is filed no further out than `frame`: a name at the length cap in a huge font is wider than any chart, and only
+ * what stands on the plot can meet. Clamped alike when filed and when asked, two boxes that meet still share a cell.
  */
-function markGrid(marks: Iterable<CellInk>) {
-  const squares = new Map<string, CellInk[]>();
-  const keys = (i: Ink) => {
-    const out: string[] = [];
-    for (let x = Math.floor(i.x0 / SQUARE); x <= Math.floor(i.x1 / SQUARE); x++)
-      for (let y = Math.floor(i.y0 / SQUARE); y <= Math.floor(i.y1 / SQUARE); y++) out.push(`${x} ${y}`);
-    return out;
+function markGrid(marks: CellInk[], frame: Frame) {
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const boxOf = (i: Ink) => {
+    const x = clamp(i.x0, frame.x, frame.x + frame.w);
+    const y = clamp(i.y0, frame.y, frame.y + frame.h);
+    return { x, y, w: clamp(i.x1, x, frame.x + frame.w) - x, h: clamp(i.y1, y, frame.y + frame.h) - y };
   };
-  const file = (o: CellInk) => {
-    for (const k of keys(o)) {
-      const list = squares.get(k);
-      if (list) list.push(o);
-      else squares.set(k, [o]);
-    }
-  };
+  const hash = new BoxHash<CellInk>(gridCellRobust(marks.map(boxOf), 16));
+  const file = (o: CellInk) => hash.insert(boxOf(o), o);
   for (const o of marks) file(o);
-  return { file, some: (box: Ink, test: (o: CellInk) => boolean) => keys(box).some((k) => squares.get(k)?.some(test)) };
+  return { file, some: (i: Ink, test: (o: CellInk) => boolean) => hash.some(boxOf(i), test) };
 }
 
 const meets = (a: Ink, b: Ink) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
@@ -271,7 +266,7 @@ export function separateDotLabels(
   const inPlot = (i: Ink) =>
     i.x0 >= frame.x - 1 && i.x1 <= frame.x + frame.w + 1 && i.y0 >= frame.y && i.y1 <= frame.y + frame.h;
   const dropped = new Set<number>();
-  const grid = markGrid([...byCategory.values()].flat());
+  const grid = markGrid([...byCategory.values()].flat(), frame);
   for (const cells of byCategory.values()) {
     const dots = new Map(cells.flatMap((o) => (o.kind === "seg" ? [[o.si, o] as const] : [])));
     for (const mine of cells) {

@@ -363,7 +363,7 @@ export function sparkGutters(
   const { series } = withoutBandRows(cfg).data;
   const fs = style.fontSize;
   const single = series.length === 1;
-  const label = cfg.title ?? (single ? series[0].name : "");
+  const label = cfg.title ?? (single ? printedSeriesName(series[0]) : "");
   const all = series.flatMap((s) => s.values.filter((v): v is number => v != null));
   const last = single ? series[0].values.filter((v): v is number => v != null).pop() : undefined;
   const endText = last === undefined ? "" : formatNumber(last, resolveFormat(all, cfg.numberFormat));
@@ -560,10 +560,13 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
 function bumpNames(cfg: ChartConfig, style: ChartStyle, decor: Decorations) {
   const { series } = cfg.data;
   const fs = style.fontSize;
-  const nameW = Math.min(cfg.width * 0.34, Math.max(fs * 3, maxOf(series.map((s) => textWidth(s.name, fs)))) + fs);
+  const nameW = Math.min(
+    cfg.width * 0.34,
+    Math.max(fs * 3, maxOf(series.map((s) => textWidth(printedSeriesName(s), fs)))) + fs,
+  );
   const nameRoom = Math.max(1, nameW - fs * 0.5);
   let nameFs = fs;
-  while (nameFs > MIN_LABEL_FS && series.some((s) => textWidth(s.name, nameFs) > nameRoom))
+  while (nameFs > MIN_LABEL_FS && series.some((s) => textWidth(printedSeriesName(s), nameFs) > nameRoom))
     nameFs = Math.max(MIN_LABEL_FS, nameFs - 0.5);
   // The names at the right start past a difference arrow that ends at the last period.
   return { nameW, nameRoom, nameFs, lead: differenceLead(cfg, decor, style, nameW * 2) };
@@ -693,7 +696,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
           y: Math.max(0, Math.min(y - fs * 0.75, cfg.height - fs * 1.5)),
           w: nameRoom,
           h: fs * 1.5,
-          text: clipToWidth(s.name, nameFs, nameRoom),
+          text: clipToWidth(printedSeriesName(s), nameFs, nameRoom),
           fontSize: nameFs,
           bold: true,
           color: nameInk,

@@ -624,7 +624,7 @@ function addWedgeFan(
   const cy = dy + n.cy;
   const span = n.endAngle - n.startAngle;
   // Adaptive fan density (chord sagitta under ~0.5pt), capped — see wedgeFanSteps.
-  const { steps } = wedgeFanSteps(n.r, span);
+  const { steps } = wedgeFanSteps(n.r, span, n.innerR);
   const annular = n.innerR > 0;
   for (let i = from; i < Math.min(steps, from + count); i++) {
     // Where each shape of the fan goes is `wedgeFanFrame`'s, which is also what

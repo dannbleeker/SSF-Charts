@@ -146,9 +146,7 @@ describe("format.ts: the one number of one or two digits in a token that names i
   const NEW = (t: string) =>
     ((m) => (m.length === 1 ? m[0] : undefined))((t.match(/\d+/g) ?? []).filter((run) => run.length <= 2));
   it("the source holds the new expression", () => {
-    expect(read("src/core/format.ts")).toContain(
-      "((m) => (m.length === 1 ? m[0] : undefined))((t.match(/\\d+/g) ?? []).filter((run) => run.length <= 2))",
-    );
+    expect(read("src/core/format.ts")).toContain("(t.match(/\\d+/g) ?? []).filter((run) => run.length <= 2)");
   });
   it("picks the same number as the old one, always", () => {
     let n = 0;

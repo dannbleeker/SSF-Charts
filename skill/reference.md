@@ -49,7 +49,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
       stack?: number,                 // clustered-stacked: stack group index
       scenario?: "AC"|"PY"|"PL"|"BU"|"FC"  // IBCS notation (column family): the fill encodes the
                                       // data's nature — AC solid, PY lighter, PL/BU outlined/hollow,
-                                      // FC hatched; the code is appended to the legend/label. Set the
+                                      // FC hatched (hatched in SVG; a tint with an edge in PowerPoint);
+                                      // the code is appended to the legend/label. Set the
                                       // same `color` on each scenario series for the single-hue look.
     }],
     hundredPercent?: (number|null)[], // "100%=" row: denominators for 100% charts

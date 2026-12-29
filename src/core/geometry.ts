@@ -149,10 +149,15 @@ export function dashKind(dash: unknown): "none" | "dot" | "dash" {
  * Step count for the Office.js wedge fan (it has no freeform paths, so a slice is a fan of rotated shapes). Keeps the
  * chord sagitta under ~0.5pt, clamped to 3-12 degrees per step and at most 60 steps. Returns the step count and the
  * per-step angular width.
+ *
+ * A slice with a hole (`innerR`) is drawn as rectangles, whose sides are parallel: each must fit between the slice's
+ * edges near the hole too, where the slice is narrower by `innerR / r`. So there are at least `r / innerR` of them (two,
+ * one for each edge, on any ring; eight at most).
  */
-export function wedgeFanSteps(r: number, span: number): { steps: number; step: number } {
+export function wedgeFanSteps(r: number, span: number, innerR = 0): { steps: number; step: number } {
   const stepDeg = Math.max(3, Math.min(12, (2 * Math.sqrt((2 * 0.5) / Math.max(r, 1)) * 180) / Math.PI));
-  const steps = Math.max(1, Math.min(60, Math.ceil(span / stepDeg)));
+  const fit = innerR > 0 ? Math.min(8, Math.max(2, Math.ceil(r / innerR))) : 1;
+  const steps = Math.max(fit, Math.min(60, Math.ceil(span / stepDeg)));
   return { steps, step: span / steps };
 }
 

@@ -187,8 +187,8 @@ function comboRowFontSizes(
   const { H, pointFs, toYs, pointText } = ov;
   const blank = lines.map((s) => s.values.map(() => pointFs));
   if (!ov.labelOnAll || pointFs <= 0 || lines.length < 2) return blank;
-  // Sideways they keep their size and are moved apart: `separateSidewaysLabels`.
-  if (H && lines.length <= MAX_SEPARATED && lines.length * nCats <= MAX_LABELS) return blank;
+  // Few enough to be told apart, they keep their size and are moved: `separateSidewaysLabels`, `separatePointLabels`.
+  if (lines.length <= MAX_SEPARATED && lines.length * nCats <= MAX_LABELS) return blank;
   const out = lines.map((s) => s.values.map(() => 0));
   for (let c = 0; c < nCats; c++) {
     // Every series that labels this category, ordered along the axis their

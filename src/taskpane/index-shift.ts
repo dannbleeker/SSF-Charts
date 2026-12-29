@@ -2,7 +2,9 @@ import { finiteNumber } from "../core/authored-number";
 import { isRecord } from "../core/config-parts";
 import { asksForPanels, carriedRowRoles } from "../core/chart";
 import type { ChartKind } from "../core/types";
+import type { Series } from "../core/types";
 import { nameAxes, type Axis } from "./nudge-names";
+import { splitComboSeries } from "../core/layout/combo-base";
 import { pointColumns, seriesNamesOf } from "./sheet-model";
 import { EXPLODE_SEPARATORS, state, type AppState } from "./pane-state";
 
@@ -326,20 +328,40 @@ export function rolesDiffer(kind: ChartKind, was: string[], names: string[]): bo
 }
 
 /**
- * Move what counts series as the engine does: node names and `fillBetween` count the drawn rows, where the sheet's
- * index (and the decorations the engine remaps itself: callouts, cagr, variance) counts every row. Each row that came
- * or went from the drawn ones, by `was` and `now` over the same rows, is an insert or a remove.
+ * The rows each of a chart's series counts takes, by the sheet's own order: the drawn rows, or for a combo its columns and,
+ * apart from them, its lines (`splitComboSeries`). `types` says which rows are marked as lines, by row.
  */
-function shiftDrawn(s: AppState, was: boolean[], now: boolean[]) {
+function counted(
+  kind: ChartKind,
+  names: string[],
+  types: (Series["type"] | undefined)[],
+): { series: boolean[]; line: boolean[] } {
+  if (kind !== "combo") return { series: drawnRows(kind, names), line: names.map(() => false) };
+  const rows = names.map((_, i) => ({ type: types[i] }));
+  const { cols, lines } = splitComboSeries(rows);
+  return { series: rows.map((r) => cols.includes(r)), line: rows.map((r) => lines.includes(r)) };
+}
+
+/** Each row that came into or left a count, by `was` and `now` over the same rows, is an insert or a remove at its place in it. */
+function eachChange(was: boolean[], now: boolean[], edit: (e: Edit) => void) {
   if (was.length !== now.length) return;
   let at = 0;
   now.forEach((insert, i) => {
-    if (was[i] !== insert) {
-      shiftOffsets(s, { insert, at }, "series");
-      shiftFill(s.decorations, { insert, at });
-    }
+    if (was[i] !== insert) edit({ insert, at });
     if (insert) at++;
   });
+}
+
+/**
+ * Move what counts series as the engine does: node names and `fillBetween` count the drawn rows, where the sheet's
+ * index (and the decorations the engine remaps itself: callouts, cagr, variance) counts every row.
+ */
+function shiftDrawn(s: AppState, was: ReturnType<typeof counted>, now: ReturnType<typeof counted>) {
+  eachChange(was.series, now.series, (e) => {
+    shiftOffsets(s, e, "series");
+    shiftFill(s.decorations, e);
+  });
+  eachChange(was.line, now.line, (e) => shiftOffsets(s, e, "line"));
 }
 
 /** A row that came or went, as the engine counts. It can change another row's role too ("+ Row" beside a lone Target), so the rows are compared with it and without it. */
@@ -349,12 +371,14 @@ function shiftDrawnForRow(s: AppState, e: Edit) {
     shiftFill(s.decorations, e);
     return;
   }
-  const withRow = drawnRows(s.kind, e.names);
-  const without = drawnRows(
-    s.kind,
-    e.names.filter((_, i) => i !== e.at),
-  );
-  without.splice(e.at, 0, false);
+  // `seriesMeta` still holds the rows as they were before the edit, so a new row is not in it yet.
+  const types = s.seriesMeta.map((m) => m?.type);
+  if (e.insert) types.splice(e.at, 0, undefined);
+  const out = <T>(list: T[]) => list.filter((_, i) => i !== e.at);
+  const withRow = counted(s.kind, e.names, types);
+  const without = counted(s.kind, out(e.names), out(types));
+  without.series.splice(e.at, 0, false);
+  without.line.splice(e.at, 0, false);
   if (e.insert) shiftDrawn(s, without, withRow);
   else shiftDrawn(s, withRow, without);
 }
@@ -388,8 +412,9 @@ function shiftSeriesFields(s: AppState, e: Edit) {
 /** A row or column edit the grid reported: carry every index-valued field along with it. */
 export function shiftIndexFields(change: StructureChange): void {
   if (change.kind === "series-roles") {
+    const types = state.seriesMeta.map((m) => m?.type);
     if (change.names && change.was)
-      shiftDrawn(state, drawnRows(state.kind, change.was), drawnRows(state.kind, change.names));
+      shiftDrawn(state, counted(state.kind, change.was, types), counted(state.kind, change.names, types));
     return;
   }
   if (change.kind === "points") {

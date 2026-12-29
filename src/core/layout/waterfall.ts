@@ -411,9 +411,12 @@ function levelRules(
 ): SceneNode[] {
   const { centers, colThick } = d;
   const out: SceneNode[] = [];
-  // Spacer slot: bridge the connector across the empty gap so the dashed line reads as continuous.
-  if (b.segs.length === 0 && chain.spacerSet.has(c) && c > 0)
-    out.push(levelRuleNode(d, b.level, centers[c] - colThick / 2, centers[c] + colThick / 2, `spacer-bridge-${c}`));
+  // A slot with no bar (a spacer, a step of zero, a blank): bridge the connector across it, so the dashed line reads as
+  // continuous. A detail column has no line to carry.
+  if (b.segs.length === 0 && !chain.detailOf.has(c) && c > 0) {
+    const bridge = `${chain.spacerSet.has(c) ? "spacer" : "empty"}-bridge-${c}`;
+    out.push(levelRuleNode(d, b.level, centers[c] - colThick / 2, centers[c] + colThick / 2, bridge));
+  }
 
   // Dashed connector from this column's outgoing level to the next bar. A detail column draws none (the chain flows
   // past the group), and its parent's connector reaches over the group to the next chain column, which tells the

@@ -36,10 +36,10 @@ export interface ComboPlan {
 }
 
 /** Drawn over the columns rather than as one: a line, or bare markers. */
-const isOverlay = (s: Series) => s.type === "line" || s.type === "marker";
+const isOverlay = (s: Pick<Series, "type">) => s.type === "line" || s.type === "marker";
 
 /** Which series are lines and which columns: `type: "line"` (or `"marker"`) makes a line; if none is marked, the last series does. */
-function splitComboSeries(all: Series[]): { lines: Series[]; cols: Series[] } {
+export function splitComboSeries<S extends Pick<Series, "type">>(all: S[]): { lines: S[]; cols: S[] } {
   const marked = all.some(isOverlay);
   const nSeries = all.length;
   // Unmarked combo: the last series is the line, the rest are columns. A lone series is a plain column, not both a

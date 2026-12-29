@@ -46,7 +46,7 @@ function optGroup(name: string, iconKey: string): OptGroup {
   const summary = document.createElement("summary");
   summary.innerHTML =
     `<svg class="fgroup-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${FGROUP_ICON[iconKey]}</svg>` +
-    `<span class="fgroup-name">${name}</span><span class="fgroup-count"></span><span class="fgroup-chev"></span>`;
+    `<span class="fgroup-head"><span class="fgroup-name">${name}</span><span class="fgroup-count"></span></span><span class="fgroup-chev"></span>`;
   const body = document.createElement("div");
   body.className = "fgroup-body";
   const togs = document.createElement("div");
@@ -399,7 +399,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
 
   // Difference arrow: totals by default, or a level arrow at a series.
   const diff = document.createElement("label");
-  diff.className = "wide";
+  diff.className = "wide tickrow";
   const diffCb = document.createElement("input");
   diffCb.type = "checkbox";
   diffCb.checked = !!d.difference;
@@ -432,7 +432,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
 
   // Value lines: mean and/or comma-separated fixed values.
   const vl = document.createElement("label");
-  vl.className = "wide";
+  vl.className = "wide tickrow";
   const vlMean = document.createElement("input");
   vlMean.type = "checkbox";
   // Through `valueLinesOf`, not the raw field: a malformed one would throw here and empty the panel.
@@ -885,7 +885,7 @@ function pairControl(
   onChange: (pair: { from: number; to: number } | undefined) => void,
 ): HTMLElement {
   const wrap = document.createElement("label");
-  wrap.className = "wide";
+  wrap.className = "wide tickrow";
   const cb = document.createElement("input");
   cb.type = "checkbox";
   cb.checked = !!current;
