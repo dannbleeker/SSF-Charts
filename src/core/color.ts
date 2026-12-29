@@ -245,7 +245,7 @@ const relLuminance = (hex: string): number => {
 
 /**
  * The colour a chart is laid out AGAINST, from the `style.background` it was given: that colour when it is one, the
- * default white canvas when it is not. A paint that draws nothing (`transparent`, zero alpha) or cannot be read
+ * default white canvas when it is not (a dark one for the stand-in of `backgroundBehind`). A paint that draws nothing (`transparent`, zero alpha) or cannot be read
  * (`none`, a typo) must not reach the luminance test as `toRgb`'s mid grey, which would lay the chart out for a dark
  * slide.
  */
@@ -276,7 +276,8 @@ export const plateFill = (background: unknown): string => flatOver(canvasOf(back
  *
  *  - a colour that draws something → itself, byte for byte;
  *  - a paint that draws nothing (zero alpha in any form, and `none`) → the `transparent` keyword, which `toRgb` reads
- *    as the white slide behind it and `alphaOf` as 0, so a stroke or fill in it stays invisible in every sink;
+ *    as the white slide behind it and `alphaOf` as 0, so a stroke or fill in it stays invisible in every sink
+ *    (`backgroundBehind`, which `resolveStyle` calls, answers a dark stand-in instead where the text is light);
  *  - a paint no sink can read (`off-white`, `""`, junk, a non-string) → `#ffffff`, how the canvas itself is drawn.
  *
  * The CANVAS PAINT is not touched: the pane and the deck read `cfg.style.background` from the config, so a

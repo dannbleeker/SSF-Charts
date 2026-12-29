@@ -591,8 +591,8 @@ function addText(
 /**
  * Approximate a pie wedge with a fan of rotated triangles — Office.js has no
  * adjustable pie geometry or freeform paths. Needs Shape.rotation (1.10);
- * older hosts get no wedge. Doughnut holes are separate ellipse nodes
- * emitted by the layout, so wedges here are always full slices. `from` and
+ * older hosts get no wedge. A slice with a hole (`innerR`: doughnut, gauge,
+ * sunburst ring, radar bar) is a fan of rectangles instead. `from` and
  * `count` are the pieces to draw, as in `addPolygonEdges`.
  */
 function addWedgeFan(

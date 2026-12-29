@@ -232,7 +232,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
   const seriesLevels = lineLevels(cfg, area);
 
   const along = { centers: slots.centers, pos: scale.toY, sideways: false };
-  pushAll(nodes, ribbonsOf(shape, style, decor, along, nodes.length));
+  pushAll(nodes, ribbonsOf(shape, style, decor, { ...along, plottable, decor }, nodes.length));
 
   if (area) {
     const drawing = { ...along, slot: slots.slotWidth, stepped: decor.stepped };
@@ -421,6 +421,32 @@ function sparkDots(
   return [...(single ? ends : []), dot(last, 2.1, color, `spark-last-${si}`)];
 }
 
+/** Light area fill under a sparkline's line (area kind only): per-segment rects to the floor. */
+function sparkFill(
+  pts: { x: number; y: number }[],
+  si: number,
+  fill: string,
+  floor: number,
+  held: SceneNode[],
+): SceneNode[] {
+  const out: SceneNode[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    checkNodeBudget(held.length + out.length, held);
+    const span = pts[i + 1].x - pts[i].x;
+    // Capped at 8: `slabSteps`' 24 is the column/area budget, and a sparkline exists to stay well under the
+    // Office.js shape budget.
+    const steps = Math.min(8, slabSteps(span));
+    const w = span / steps;
+    for (let k = 0; k < steps; k++) {
+      const t = (k + 0.5) / steps;
+      const y = pts[i].y + (pts[i + 1].y - pts[i].y) * t;
+      const h = Math.max(0, floor - y);
+      out.push({ kind: "rect", x: pts[i].x + k * w, y, w: w + 0.5, h, fill, name: `spark-fill-${si}-${i}-${k}` });
+    }
+  }
+  return out;
+}
+
 /**
  * Sparkline: a compact, chrome-less trend line sized to sit inline. No axes, gridlines or category labels: a thin
  * line, an optional leading label (the title / series name) and a trailing value, with dots on the min (red), max
@@ -456,37 +482,19 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
   const nodes: SceneNode[] = [];
   if (label) nodes.push(sparkLabelNode(cfg, label, labelW, plot, style));
 
+  const points = data.series.map((s) =>
+    s.values
+      .map((v, c) => (v == null ? null : { x: xs[c], y: toY(v), v, c }))
+      .filter((p): p is { x: number; y: number; v: number; c: number } => p != null),
+  );
+  // Every series' fill before any series' line, or a later fill paints over an earlier line.
+  if (area)
+    points.forEach((pts, si) =>
+      pushAll(nodes, sparkFill(pts, si, lerpColor(style.background, seriesColor(style, si, data.series[si].color), 0.16), plot.y + plot.h, nodes)),
+    );
   data.series.forEach((s, si) => {
     const color = seriesColor(style, si, s.color);
-    const pts = s.values
-      .map((v, c) => (v == null ? null : { x: xs[c], y: toY(v), v, c }))
-      .filter((p): p is { x: number; y: number; v: number; c: number } => p != null);
-    // Light area fill under the line (area kind only), per-segment rects to the floor.
-    if (area) {
-      const fill = lerpColor(style.background, color, 0.16);
-      const floor = plot.y + plot.h;
-      for (let i = 0; i < pts.length - 1; i++) {
-        checkNodeBudget(nodes.length, nodes);
-        const span = pts[i + 1].x - pts[i].x;
-        // Capped at 8: `slabSteps`' 24 is the column/area budget, and a sparkline exists to stay well under the
-        // Office.js shape budget.
-        const steps = Math.min(8, slabSteps(span));
-        const w = span / steps;
-        for (let k = 0; k < steps; k++) {
-          const t = (k + 0.5) / steps;
-          const y = pts[i].y + (pts[i + 1].y - pts[i].y) * t;
-          nodes.push({
-            kind: "rect",
-            x: pts[i].x + k * w,
-            y,
-            w: w + 0.5,
-            h: Math.max(0, floor - y),
-            fill,
-            name: `spark-fill-${si}-${i}-${k}`,
-          });
-        }
-      }
-    }
+    const pts = points[si];
     for (let i = 0; i < pts.length - 1; i++) {
       checkNodeBudget(nodes.length, nodes);
       nodes.push({
@@ -746,7 +754,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
 
   // The confidence band and the plan-vs-actual ribbon.
   const along = { centers, pos: toX, sideways: true };
-  pushAll(nodes, ribbonsOf(shape, style, decor, along, nodes.length));
+  pushAll(nodes, ribbonsOf(shape, style, decor, { ...along, plottable: (v) => v ?? null, decor }, nodes.length));
 
   if (area) {
     const drawing = { ...along, slot: slotH, stepped: decor.stepped };

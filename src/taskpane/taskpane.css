@@ -828,6 +828,13 @@ textarea {
   /* the label is the click target of its tick box: 24 px high, not the 20 of a line of text */
   min-height: 24px;
 }
+/* A tick box stays beside its words, which wrap: alone on a line above them it read as another row's. */
+.element-row label.check {
+  flex-wrap: nowrap;
+}
+.element-row label.check input {
+  flex: 0 0 auto;
+}
 .element-row input[type="text"] {
   flex: 1;
   min-width: 0;
@@ -1089,6 +1096,18 @@ textarea {
 .datasheet tr:first-child td:first-child {
   z-index: 3;
 }
+/* Below this even a few columns share too little: a number cell was 12 px wide at 175. */
+@media (max-width: 299px) {
+  .sheet-scroll:not(.wide) {
+    overflow-x: auto;
+  }
+  .sheet-scroll:not(.wide) .datasheet {
+    min-width: calc(var(--sheet-first) + (var(--cols, 1) - 1) * 56px);
+  }
+  .sheet-scroll:not(.wide) .datasheet tr:first-child td:first-child {
+    width: var(--sheet-first);
+  }
+}
 /* At 200% the box is hardly wider than the label column, and a cell beside it showed a fifth of itself: the labels scroll away too. */
 @media (max-width: 260px) {
   .datasheet td:first-child {
@@ -1161,6 +1180,8 @@ textarea {
   cursor: pointer;
   display: flex;
   align-items: center;
+  /* A badge with no room beside the name goes under it, before the name breaks. */
+  flex-wrap: wrap;
   gap: 9px;
   padding: 9px 2px;
 }
@@ -1183,8 +1204,7 @@ textarea {
   font-weight: 600;
   color: var(--ink);
   margin-right: auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .fgroup-count {
   white-space: nowrap;
@@ -1239,6 +1259,13 @@ textarea {
   min-width: 0;
   /* the label is the click target of its tick box: 24 px high, not the 20 of a line of text */
   min-height: 24px;
+}
+/* A tick box stays beside its words, which wrap: alone on a line above them it read as another row's. */
+.element-row label.check {
+  flex-wrap: nowrap;
+}
+.element-row label.check input {
+  flex: 0 0 auto;
 }
 /* The size boxes were 52 x 21; a number box is a click target too. */
 #chart-w,

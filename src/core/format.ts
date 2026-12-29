@@ -803,7 +803,10 @@ export function parseDateToken(raw: string, locale?: string): number | null {
     // is a year-month label). The numbers of one or two digits that stand alone: every run of digits, the long ones
     // left out.
     (/[A-Za-z]/.test(t)
-      ? ((m) => (m.length === 1 ? m[0] : undefined))((t.match(/\d+/g) ?? []).filter((run) => run.length <= 2))
+      ? // (A number that is no day of a month is a year, `Mar 49`, and is asked nothing.)
+        ((m) => (m.length === 1 && Number(m[0]) <= 31 && m[0] !== "00" ? m[0] : undefined))(
+          (t.match(/\d+/g) ?? []).filter((run) => run.length <= 2),
+        )
       : undefined);
   if (asked != null && new Date(ms).getUTCDate() !== Number(asked)) return null;
   // Floor, not round: a time of day at or after 12:00 would round UP to the next calendar day.

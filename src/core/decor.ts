@@ -361,8 +361,12 @@ function differenceArrowNodes(
     diffPair != null &&
     (spansValueLine || levelEndMeasured(cfg, a, diffPair.from, diffSi)) &&
     levelEndMeasured(cfg, a, diffPair.to, diffSi);
+  // On a line, an end the axis has no place for has no point either (a zero on a logarithmic axis): a bar stands at the foot.
+  const diffPlaced = (col: number) =>
+    cfg.kind !== "line" || hasPlaceOnAxis(cfg, (diffByLevel ? levelOf(a, col, diffSi) : a.columnValue[col]) ?? NaN);
+  const diffDrawable = diffPair != null && (spansValueLine || diffPlaced(diffPair.from)) && diffPlaced(diffPair.to);
   const apart = diffPair != null && (anchorsDiffer(a, diffPair.from, diffPair.to) || spansValueLine);
-  if (decor.difference && diffPair && diffMeasured && apart) {
+  if (decor.difference && diffPair && diffMeasured && diffDrawable && apart) {
     const { from, to, last } = diffPair;
     // The pixel anchor and the number the arrow prints must describe the same mark, so both come from `columnValue` wherever
     // the layout publishes a value→y map. `columnTop` is the drawn top and can differ: a multi-series LINE chart publishes the

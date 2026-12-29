@@ -4582,9 +4582,8 @@ const selectionSurvivesInsert: Scenario = async (prefix) => {
     // And now draw, with that shape still selected. Text boxes and all — which
     // is exactly #2775's repro, and exactly what the pane did on every insert
     // before `dropShapeSelection`.
-    // Slot 3 — the last of the four. See `sideSlot`: three other charts share
-    // this slide, and drawing full-size on top of them is what left the owner a
-    // heap to look at.
+    // Slot 3 of five (`sideSlot`): the other charts share this slide, and drawing
+    // full-size on top of them is what left the owner a heap to look at.
     await withoutViewSettle(async () => {
       const { left, top, ...box } = sideSlot(3, await slideSize(), boxOf(victim));
       const extra: ChartConfig = { ...cfg(`${prefix} drawn while selected`), ...box };

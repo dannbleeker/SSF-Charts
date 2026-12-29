@@ -146,15 +146,6 @@ export function dashKind(dash: unknown): "none" | "dot" | "dash" {
 }
 
 /**
- * Scene angle (0 = 12 o'clock, clockwise) → OOXML pie preset angle
- * (0 = 3 o'clock, clockwise), normalised to [0, 360). Feeds the PptxgenJS pie
- * shape's `angleRange`.
- */
-export function sceneToOoxmlPieAngle(deg: number): number {
-  return (((deg - 90) % 360) + 360) % 360;
-}
-
-/**
  * Step count for the Office.js wedge fan (it has no freeform paths, so a slice is a fan of rotated shapes). Keeps the
  * chord sagitta under ~0.5pt, clamped to 3-12 degrees per step and at most 60 steps. Returns the step count and the
  * per-step angular width.

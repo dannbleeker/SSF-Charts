@@ -219,36 +219,69 @@ function slabNode(
     : { kind: "rect", x: along, y: lo, w: size + 0.5, h: extent, fill, name };
 }
 
-/**
- * A filled band between two value arrays, tiled with thin rects along the CATEGORY axis. `pos` maps a value to its
- * place along the value axis.
- */
+/** What a ribbon needs to run where the lines run. */
+export interface RibbonDraw {
+  centers: number[];
+  /** A value's place along the value axis. */
+  pos: (v: number) => number;
+  /** Null for a value the axis has no place for. */
+  plottable: (v: number | null | undefined) => number | null;
+  sideways: boolean;
+  decor: Decorations;
+}
+
+/** Where a series' line stands on the value axis at `along` the category axis, or null where it does not run. */
+function lineAt(d: RibbonDraw, values: (number | null)[]): (along: number) => number | null {
+  const pts = values.map((v, c) => {
+    const pv = d.plottable(v);
+    return pv == null ? null : { ...atPlot(d.sideways, d.centers[c], d.pos(pv)), c };
+  });
+  const strokes = seriesStrokes(pts, d.decor, d.sideways, 16).map((k) =>
+    d.sideways ? { a0: k.y1, v0: k.x1, a1: k.y2, v1: k.x2 } : { a0: k.x1, v0: k.y1, a1: k.x2, v1: k.y2 },
+  );
+  // The riser of a staircase has no length along the axis, and so no value to give.
+  const runs = strokes.filter((k) => k.a1 !== k.a0).sort((p, q) => p.a0 - q.a0);
+  return (along) => {
+    let lo = 0;
+    let hi = runs.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (Math.max(runs[mid].a0, runs[mid].a1) < along) lo = mid + 1;
+      else hi = mid;
+    }
+    const k = runs[lo];
+    if (!k || Math.min(k.a0, k.a1) > along) return null;
+    return k.v0 + ((k.v1 - k.v0) * (along - k.a0)) / (k.a1 - k.a0);
+  };
+}
+
+/** A filled band between the lines of two value arrays, tiled with thin rects along the CATEGORY axis. */
 function ribbonNodes(
-  d: { n: number; centers: number[]; pos: (v: number) => number; sideways: boolean },
+  d: RibbonDraw,
   lows: (number | null)[],
   highs: (number | null)[],
   fill: string,
   name: string,
   held: number,
 ): SceneNode[] {
-  const { n, centers, pos, sideways } = d;
+  const { centers, sideways, decor } = d;
+  const [low, high] = [lineAt(d, lows), lineAt(d, highs)];
+  const stepped = decor.stepped;
   const out: SceneNode[] = [];
-  for (let c = 0; c < n - 1; c++) {
+  for (let c = 0; c < centers.length - 1; c++) {
     checkNodeBudget(held + out.length, out);
-    const l0 = lows[c];
-    const l1 = lows[c + 1];
-    const h0 = highs[c];
-    const h1 = highs[c + 1];
-    if (l0 == null || l1 == null || h0 == null || h1 == null) continue;
     const span = centers[c + 1] - centers[c];
-    // Pixels, not values: a value delta says nothing about how far the edge travels.
-    const steps = slabSteps(span, undefined, Math.max(Math.abs(pos(h1) - pos(h0)), Math.abs(pos(l1) - pos(l0))));
+    const ends = [centers[c], centers[c + 1]].flatMap((at) => [low(at), high(at)]);
+    // Pixels, not values: a value delta says nothing about how far the edge travels. A curve can rise and fall
+    // between its ends, so it takes the span's count.
+    const known = ends.every((v) => v != null) && !decor.smooth;
+    const rise = known ? Math.max(Math.abs(ends[2]! - ends[0]!), Math.abs(ends[3]! - ends[1]!)) : Infinity;
+    const steps = slabSteps(span, stepped, rise);
     const w = span / steps;
     for (let k = 0; k < steps; k++) {
-      const t = (k + 0.5) / steps;
-      const hi = pos(h0 + (h1 - h0) * t);
-      const lo = pos(l0 + (l1 - l0) * t);
-      out.push(slabNode(sideways, centers[c] + k * w, w, hi, lo, fill, `${name}-${c}-${k}`));
+      const at = centers[c] + (k + 0.5) * w;
+      const [hi, lo] = [high(at), low(at)];
+      if (hi != null && lo != null) out.push(slabNode(sideways, centers[c] + k * w, w, hi, lo, fill, `${name}-${c}-${k}`));
     }
   }
   return out;
@@ -263,12 +296,11 @@ export function ribbonsOf(
   shape: LineShape,
   style: ChartStyle,
   decor: Decorations,
-  d: { centers: number[]; pos: (v: number) => number; sideways: boolean },
+  ribbon: RibbonDraw,
   held = 0,
 ): SceneNode[] {
-  const { data, bandLow, bandHigh, n, area } = shape;
+  const { data, bandLow, bandHigh, area } = shape;
   if (area) return [];
-  const ribbon = { ...d, n };
   const out: SceneNode[] = [];
   if (bandLow && bandHigh)
     pushAll(
@@ -542,6 +574,39 @@ function joinStrokes(
   return [seg(p, pt, "")];
 }
 
+/** One straight piece of a series' line, ending in category `c`; `suffix` tells the pieces of one category apart. */
+type Stroke = { x1: number; y1: number; x2: number; y2: number; c: number; suffix: string };
+
+/**
+ * The line through a series' points, as it is drawn: a spline, a staircase or straight pieces, broken at a gap unless
+ * gaps are bridged. The one answer to where a series runs between two categories, for the line and for the ribbons
+ * beside it. `samples` is the spline's per segment.
+ */
+function seriesStrokes(
+  pts: ({ x: number; y: number; c: number } | null)[],
+  decor: Decorations,
+  sideways: boolean,
+  samples: number,
+): Stroke[] {
+  // Smooth curves are ignored when stepped is set (the shapes are mutually exclusive).
+  if (decor.smooth && !decor.stepped)
+    return splineSegments(pts, samples).map((s) => ({ ...s, suffix: `-s${s.k}` }));
+  const out: Stroke[] = [];
+  let prev: Pt | null = null;
+  pts.forEach((pt) => {
+    if (!pt) {
+      // Bridge gaps: keep the previous point so the next value connects across the missing categories.
+      if (!decor.bridgeGaps) prev = null;
+      return;
+    }
+    if (prev)
+      for (const { a, b, suffix } of joinStrokes(prev, pt, decor.stepped, sideways))
+        out.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, c: pt.c, suffix });
+    prev = pt;
+  });
+  return out;
+}
+
 /** What `drawLineSeries` needs to know about the chart it draws into. */
 export interface LineSeriesDraw {
   cfg: ChartConfig;
@@ -585,57 +650,37 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
   checkNodeBudget(nodes.length, nodes);
   const fc = decor.forecastFrom;
   const color = seriesColor(style, si, s.color);
-  // Smooth curves are ignored when stepped is set (the shapes are mutually exclusive).
+  const pts = s.values.map((v, c) => {
+    const p = d.pointAt(v, c);
+    return p && { ...p, c };
+  });
   const smooth = !!decor.smooth && !decor.stepped;
-  if (smooth) {
-    const pts = s.values.map((v, c) => {
-      const p = d.pointAt(v, c);
-      return p && { ...p, c };
+  const strokes = seriesStrokes(pts, decor, sideways, smoothSteps(n * cfg.data.series.length));
+  // A curve goes under every marker; straight pieces are drawn with the point they end in.
+  const push = (k: Stroke) => {
+    checkNodeBudget(nodes.length, nodes);
+    nodes.push({
+      kind: "line",
+      x1: k.x1,
+      y1: k.y1,
+      x2: k.x2,
+      y2: k.y2,
+      stroke: color,
+      strokeWidth: 2,
+      // A forecast drawn like measured data would read as fact.
+      ...(fc != null && k.c >= fc ? { dash: [4, 3] } : {}),
+      name: `line-${si}-${k.c}${k.suffix}`,
     });
-    const steps = smoothSteps(n * cfg.data.series.length);
-    for (const seg of splineSegments(pts, steps)) {
-      checkNodeBudget(nodes.length, nodes);
-      nodes.push({
-        kind: "line",
-        x1: seg.x1,
-        y1: seg.y1,
-        x2: seg.x2,
-        y2: seg.y2,
-        stroke: color,
-        strokeWidth: 2,
-        ...(fc != null && seg.c >= fc ? { dash: [4, 3] } : {}),
-        name: `line-${si}-${seg.c}-s${seg.k}`,
-      });
-    }
-  }
-  let prev: Pt | null = null;
+  };
+  if (smooth) strokes.forEach(push);
   for (let c = 0; c < n; c++) {
     checkNodeBudget(nodes.length, nodes);
     const v = s.values[c];
-    const pt = d.pointAt(v, c);
-    if (v == null || pt == null) {
-      // Bridge gaps: keep the previous point so the next value connects across the missing categories.
-      if (!decor.bridgeGaps) prev = null;
-      continue;
-    }
-    // A forecast drawn like measured data would read as fact.
+    const pt = pts[c];
+    if (v == null || pt == null) continue;
     const forecast = fc != null && c >= fc;
     d.onPoint(si, c, pt);
-    if (prev && !smooth) {
-      const dashOpt = forecast ? { dash: [4, 3] } : {};
-      for (const { a, b, suffix } of joinStrokes(prev, pt, decor.stepped, sideways))
-        nodes.push({
-          kind: "line",
-          x1: a.x,
-          y1: a.y,
-          x2: b.x,
-          y2: b.y,
-          stroke: color,
-          strokeWidth: 2,
-          ...dashOpt,
-          name: `line-${si}-${c}${suffix}`,
-        });
-    }
+    if (!smooth) strokes.filter((k) => k.c === c).forEach(push);
     // Marker: a small square with a background ring so crossings stay legible; a per-cell colour makes it larger and
     // recoloured. A forecast marker is hollow: `fill: "none"`, not a background-coloured fill, which would show as a
     // patch on a slide of any other colour.
@@ -656,6 +701,5 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
       });
     const label = decor.segmentLabels ? d.label(s, si, c, v, pt, cellColor) : null;
     if (label) nodes.push(label);
-    prev = pt;
   }
 }

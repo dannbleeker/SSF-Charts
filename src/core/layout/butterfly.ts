@@ -443,9 +443,10 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
   };
   const frameFor = (outsideW: number) => butterflyFrame(cfg, style, decor, left, right, stacked, outsideW);
   // The rows are as tall whatever stands beside them, so the first frame tells what the second has to keep free. A stack's numbers
-  // are inside it or nowhere.
+  // are inside it or nowhere, and a lone series facing a stack still prints past its bars.
   const first = frameFor(0);
-  const outsideW = stacked ? 0 : outsideRoom(first.plot.h / Math.max(1, n), fs, decor, [...left, ...right], labelOf);
+  const lone = [left, right].flatMap((side) => (side.length === 1 ? side : []));
+  const outsideW = outsideRoom(first.plot.h / Math.max(1, n), fs, decor, lone, labelOf);
   const frame = outsideW > fs * 3.4 ? frameFor(outsideW) : first;
   const { titleH, gutterW, axisH, legendFits, legendEntries, plot, halfW, leftEdge, rightEdge } = frame;
   const qOf = (v: number) => (Math.abs(v) / max) * halfW;

@@ -405,6 +405,45 @@ function tileNodes(
   return nodes;
 }
 
+/** The legend of data that is all one value: one swatch and its number, and the "no data" key when a cell is blank. */
+export function constantLegendNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  scale: { all: number[]; min: number; colorOf: (v: number) => string; fmt: NumberFormat },
+  x: number,
+  ly: number,
+  foot: number,
+  blanks: boolean,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const { all, min, colorOf, fmt } = scale;
+  const nodes: SceneNode[] = [];
+  const swatchFs = bandFontSize(fs * 0.9, cfg.height - foot - ly, 1.35);
+  const text = all.length ? formatNumber(min, fmt) : "no data";
+  const fill = all.length ? colorOf(min) : noDataFill(style.background);
+  if (swatchFs > 0)
+    nodes.push(
+      { kind: "rect", x: x, y: ly, w: fs * 1.6, h: fs * 0.9, fill, name: "legend-swatch" },
+      {
+        kind: "text",
+        x: x + fs * 1.9,
+        y: ly - fs * 0.25,
+        w: fs * 8,
+        h: fs * 1.4,
+        text,
+        fontSize: swatchFs,
+        color: style.mutedText,
+        align: "left",
+        valign: "middle",
+        name: "legend-min",
+      },
+    );
+  // With no value at all the caption already says "no data".
+  if (swatchFs > 0 && blanks && all.length)
+    pushAll(nodes, noDataKeyNodes(cfg, style, x, fs * 1.9 + textWidth(text, swatchFs), ly));
+  return nodes;
+}
+
 /**
  * The "no data" key: a swatch and a caption, and BOTH have to fit to the right of the gradient bar. The caption
  * shrinks to the room it has, and where that cannot carry a readable one the PAIR is dropped: a swatch with no
@@ -599,11 +638,14 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   if (!glyph && scale.vals.length && grid.legendClearOfTitle) {
     const nRegions = Object.keys(layout).length;
     if (scale.min !== scale.max) pushAll(nodes, gradientLegendNodes(cfg, style, grid, scale, nRegions));
-    // Constant data has no gradient to draw, but its regions without data are still grey tiles that
-    // want explaining: the key alone, on the line the gradient would have been on (its swatch at the
-    // grid's left edge, which is what a bar of width -fs gives).
-    else if (scale.values.size < nRegions)
-      pushAll(nodes, noDataKeyNodes(cfg, style, grid.x0, -style.fontSize, grid.legendTop + style.fontSize * 0.5));
+    // Constant data has no gradient to draw: a swatch and its number, as the heatmap draws, on the line the gradient
+    // would have been on.
+    else {
+      const { vals: all, min, fill: colorOf, fmt } = scale;
+      const ly = grid.legendTop + style.fontSize * 0.5;
+      const blanks = scale.values.size < nRegions;
+      pushAll(nodes, constantLegendNodes(cfg, style, { all, min, colorOf, fmt }, grid.x0, ly, 0, blanks));
+    }
   }
 
   return {

@@ -527,7 +527,8 @@ async function runDemoDeck(
   // Repair pass, only now because only now has the host stopped moving: every inline check above races a commit that can land
   // minutes after the timeout that gave up on it (see `src/core/reconcile.ts`).
   let reconcile: ReconcileOutcome | undefined;
-  if (runOpts.reconcile) {
+  // A stopped run is not repaired or judged: what it never attempted is not lost, and the read would stop at once.
+  if (runOpts.reconcile && !isStopRequested()) {
     const expected: ExpectedItem[] = items.map((it, i) => ({
       slot: i,
       title: it.title ?? `Item ${i + 1}`,

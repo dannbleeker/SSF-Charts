@@ -25,8 +25,10 @@ const NODE_NAMES: NodeName[] = [
   // A waffle legends its categories.
   { re: /^(legend-(?:chip|label)-)(\d+)()$/, axes: ["category"], kinds: ["waffle"] },
   { re: /^((?:label|seg|marker|stem)-)(\d+)(-)(\d+)()$/, axes: ["series", "category"] },
-  // A stacked waterfall's segment label: category, then the series the segment is of.
-  { re: /^(label-)(\d+)(-s)(\d+)()$/, axes: ["category", "series"], kinds: ["waterfall"] },
+  // A stacked waterfall's segment label: category, then the series the segment is of. A combo's columns may be a waterfall.
+  { re: /^(label-)(\d+)(-s)(\d+)()$/, axes: ["category", "series"], kinds: ["waterfall", "combo"] },
+  // A gantt's gutter columns, one text a task.
+  { re: /^((?:owner|remark)-)(\d+)()$/, axes: ["category"], kinds: ["gantt"] },
   // `li` counts the lines of a combo, not the series.
   { re: /^(combo-label-)(\d+)(-)(\d+)()$/, axes: [null, "category"] },
   {

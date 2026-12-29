@@ -8,7 +8,7 @@ import { polar, segmentShape, wedgeFanChord, wedgeFanSteps } from "../core/geome
 import type { SceneNode, WedgeNode } from "../core/scene";
 import { nodeCorner } from "../core/scene-diff";
 
-/** The unrotated frame of fan shape `i` of a wedge, drawn at (`dx`, `dy`), and the angle it points along. */
+/** The unrotated frame of fan shape `i` of a wedge, drawn at (`dx`, `dy`), and the angle (`mid`) it runs along. */
 export function wedgeFanFrame(
   n: Pick<WedgeNode, "cx" | "cy" | "r" | "innerR" | "startAngle" | "endAngle">,
   i: number,
@@ -22,14 +22,44 @@ export function wedgeFanFrame(
   const annular = n.innerR > 0;
   const midR = annular ? (n.innerR + n.r) / 2 : n.r / 2;
   const bandH = annular ? n.r - n.innerR : n.r;
-  const { step } = wedgeFanSteps(n.r, span);
+  const { steps, step } = wedgeFanSteps(n.r, span);
   const mid = n.startAngle + step * (i + 0.5);
   // Width sized at the OUTER rim so adjacent shapes meet there and tile into a
   // solid arc — at midR they were half-width on a solid slice and rendered as
   // gapped spokes on the web host. See wedgeFanChord.
-  const chord = wedgeFanChord(n.r, step);
-  const center = polar(dx + n.cx, dy + n.cy, midR, mid);
-  return { left: center.x - chord / 2, top: center.y - bandH / 2, width: chord, height: bandH, mid, annular };
+  let width = wedgeFanChord(n.r, step);
+  let height = bandH;
+  let angle = mid;
+  let center = polar(dx + n.cx, dy + n.cy, midR, mid);
+  if (annular && steps === 1) {
+    // One rectangle for the whole slice: half the error at each rim.
+    width = 2 * midR * Math.sin((span * Math.PI) / 360) + 0.5;
+  } else if (annular && (i === 0 || i === steps - 1)) {
+    /**
+     * A rectangle's sides are parallel, not radial: one sized for the outer rim and centred on its step stands past
+     * the slice at the inner rim. The two end pieces lie with a side ON the slice's edge instead, and all they are
+     * too wide by falls inside their own slice.
+     */
+    const rad = (span * Math.PI) / 180;
+    width = Math.min(width, Math.max((n.r * rad) / 2 + 0.5, 2 * n.innerR * Math.sin(Math.min(rad, Math.PI) / 2)));
+    // Its far outer corner stands past the rim, and its near one would fall short: split between them.
+    const bulge = (n.r - Math.sqrt(Math.max(0, n.r * n.r - width * width))) / 2;
+    height = bandH - bulge;
+    angle = i === 0 ? n.startAngle : n.endAngle;
+    const on = polar(dx + n.cx, dy + n.cy, midR - bulge / 2, angle);
+    center = polar(on.x, on.y, width / 2, angle + (i === 0 ? 90 : -90));
+  } else if (annular) {
+    /**
+     * A small hole leaves no room near the rim of the hole for a middle piece either. It starts where it fits; the
+     * end pieces, which reach that far into the slice, cover what is under it.
+     */
+    const off = Math.min(90, step * (Math.min(i, steps - 1 - i) + 0.5));
+    const fits = (width / 2 - 0.5) / Math.sin((off * Math.PI) / 180);
+    const from = Math.min(n.r, Math.max(n.innerR, fits));
+    height = n.r - from;
+    center = polar(dx + n.cx, dy + n.cy, (from + n.r) / 2, mid);
+  }
+  return { left: center.x - width / 2, top: center.y - height / 2, width, height, mid: angle, annular };
 }
 
 /** Where the shape called `name` starts in the scene, when it is node `n` or one of the pieces `shape-draw.ts` draws it of; null when it is neither. */

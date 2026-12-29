@@ -46,6 +46,12 @@ describe("Undo after Delete template", () => {
     expect(offered()).toBe(true);
   });
 
+  it("a keyboard undo ends the offer, as any other edit does", async () => {
+    await boot();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }));
+    expect(row().hidden).toBe(true);
+  });
+
   it("deletes at once, and offers a button and a note that says so", async () => {
     await boot();
     expect(saved()).toEqual(["Margin"]);

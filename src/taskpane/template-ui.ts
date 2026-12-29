@@ -237,6 +237,14 @@ function wireUndoOffer(): void {
       },
       true,
     );
+  // The pane's undo and redo by keyboard are edits too, and fire none of the three.
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (offered && (e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) endUndoOffer();
+    },
+    true,
+  );
 }
 
 /** Wire the save / pick / delete buttons and fill the picker. Called once, at boot. */

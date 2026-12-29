@@ -155,11 +155,16 @@ export async function awaitDeploy({
   const deadline = now() + minutes * 60_000;
   // One question GitHub did not answer says nothing about the build: the runs last seen stand until the next poll.
   let rows = [];
+  // Until GitHub has answered once, a timeout says nothing about the build and everything about `gh`.
+  let answered = false;
+  let refusal = "";
   const rowsNow = () => {
     try {
       rows = JSON.parse(gh(["run", "list", "--limit", "50", "--json", FIELDS]));
+      answered = true;
     } catch (err) {
-      warn(`  could not read the runs, asking again: ${String(err?.message ?? err).split("\n")[0]}`);
+      refusal = String(err?.message ?? err).split("\n")[0];
+      warn(`  could not read the runs, asking again: ${refusal}`);
     }
     return rows;
   };
@@ -184,6 +189,10 @@ export async function awaitDeploy({
     // against 1) while the message called both "did not pass CI" — and the first
     // time it fired, CI was still running: GitHub had taken seventeen minutes to
     // even create the run, against a three-to-four minute norm.
+    if (!ci && !answered) {
+      warn(`  ${short}: GitHub was never read, so nothing is known about CI: ${refusal}`);
+      return 1;
+    }
     if (!ci) {
       say(`  CI: timed out (last seen: ${lastSeen})`.padEnd(60));
       warn(`  ${short}: CI has not finished yet — timed out (last seen: ${lastSeen}).`);

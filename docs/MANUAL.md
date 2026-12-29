@@ -438,7 +438,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
 | `Error`, `Error+`, `Error-` | read by the stacked, clustered, line and area charts (in any other kind, a waterfall included, the row is an ordinary series): error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
-| `Target` | read by the stacked, clustered, line, area and waterfall charts (in any other kind the row is an ordinary series); (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; a bar's own number moves off the tick, into the longer part of its bar or past the end of a short one; on waterfalls also a hatched gap-to-target segment, with "Gap" and its size over or under it, or beside its bar on a horizontal chart (the size alone where there is little room); a bar's number moves out from under the hatching |
+| `Target` | read by the stacked, clustered, line, area and waterfall charts (in any other kind the row is an ordinary series); (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; a bar's own number moves off the tick, into the longer part of its bar or past the end of a short one; on waterfalls also a gap-to-target segment (hatched in the preview, solid in PowerPoint), with "Gap" and its size over or under it, or beside its bar on a horizontal chart (the size alone where there is little room); a bar's number moves out from under the hatching |
 | `Band low`, `Band high` | line charts, when both rows are there: shaded confidence/uncertainty ribbon. On an area chart, or with only one of them, the row is taken out and draws nothing (nor does a second row of the same name), and the pane says so under the preview, as for Error and Target (*The row "Band low" is not drawn: …*) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
@@ -931,7 +931,7 @@ Marimekko columns.
 - **IBCS scenario notation** (`series.scenario`, JSON, column family): encodes
   the data's nature in the fill so actual vs plan vs forecast reads without a
   legend — **AC** solid, **PY** lighter, **PL** / **BU** outlined/hollow, **FC**
-  hatched (solid in the live add-in). The two-letter code is appended to the
+  hatched (solid in the live add-in and in the skill's .pptx). The two-letter code is appended to the
   legend/label; give each scenario series the same `color` for the single-hue
   IBCS look.
 - **IBCS variance tier** (`decorations.variance`, JSON, column family): a strip
@@ -943,7 +943,7 @@ Marimekko columns.
   (default true) colours the sign green (favourable) / red (not); set it false
   for cost-like metrics.
 - Advanced (JSON-only, survive re-editing): callouts (speech bubbles; which charts draw them is in `skill/reference.md`),
-  background bands, per-cell highlight colours, pattern fills, log scale
+  background bands, per-cell highlight colours, pattern fills (solid in PowerPoint), log scale
   presets — see `skill/reference.md` for the full schema.
 
 ## Colours & style

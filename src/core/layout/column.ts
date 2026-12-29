@@ -525,7 +525,7 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
    * measured must not vanish like a cell nobody filled in. `raw != null` still carries the blank, and stacked
    * forces "bar", so a stack's zero segment is unaffected.
    */
-  const marksAPoint = barStyle === "dot" || barStyle === "lollipop";
+  const marksAPoint = barStyle !== "bar";
   const r = raw != null && (v !== 0 || marksAPoint) ? placeSegment(d, band, si, position, sp, v) : null;
   // Where THIS series' mark ends, in value units: what a level-anchored decoration (difference arrow, callout)
   // points at. Stacked, the far edge of its own segment, up from the baseline or down from it; clustered, each bar
@@ -680,6 +680,13 @@ function totalsPastLabels(
   );
 }
 
+/** Where a dot's label must end: upright, the series' names stand past the plot and are the edge of its room. */
+function dotCanvasEnd(cfg: ChartConfig, style: ChartStyle, decor: Decorations, frame: Frame): number {
+  if (cfg.horizontal || !decor.seriesLabels) return cfg.width;
+  const gutter = nameGutter(frame, cfg, style, decor);
+  return gutter.x + gutter.w + 4;
+}
+
 /**
  * Stacked / clustered / 100% column charts — and, following think-cell's
  * "a bar chart is a rotated column chart" model, the same layouts in
@@ -753,7 +760,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
     overlapFrac,
     qOf,
     segRect,
-    dots: { sideways: H, canvasW: cfg.width, series: data.series, frame, qOf, baseline: y0, color: style.text },
+    dots: { sideways: H, canvasW: dotCanvasEnd(cfg, style, decor, frame), series: data.series, frame, qOf, baseline: y0, color: style.text },
     sideTotals,
     nodes,
     columnTop: [],

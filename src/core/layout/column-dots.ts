@@ -3,6 +3,7 @@
  * sits beside one. Split out of `column.ts`.
  */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
+import { maxOf, minOf } from "../agg";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { bandFontSize, labelBesidePoint, pointLabelText, type Frame, printedSeriesName } from "./frame";
 
@@ -65,8 +66,8 @@ const LINE_CLEAR = 1.5;
 /**
  * Where the line a SIDEWAYS dot hangs from ends along the value axis (x), or null when it hangs from none: a
  * lollipop's stem runs to `baseline`, and a dumbbell's connector is drawn BY series 1 and reaches series 0, so the
- * label of either end can ask where it runs. A connector needs a first value (a zero is one) and a second series
- * with a dot to draw it from, which a zero is not on a range.
+ * label of either end can ask where it runs. A connector needs a first value and a second series with a dot to
+ * draw it from; a zero is one of each.
  */
 function dotLineEnd(
   barStyle: string,
@@ -84,8 +85,8 @@ function dotLineEnd(
   if (first == null) return null;
   if (si === 1) return frame.x + qOf(first);
   // A third dot stands on the connector, or outside it: the end past the dot, where its label is.
-  if (si > 1) return second == null || second === 0 ? null : frame.x + Math.max(qOf(first), qOf(second));
-  return si === 0 && second != null && second !== 0 ? frame.x + qOf(second) : null;
+  if (si > 1) return second == null ? null : frame.x + Math.max(qOf(first), qOf(second));
+  return si === 0 && second != null ? frame.x + qOf(second) : null;
 }
 
 /**
@@ -168,6 +169,18 @@ const inkOf = (t: TextNode): Ink => {
   return { x0, x1: x0 + w, y0: cy - t.fontSize * 0.6, y1: cy + t.fontSize * 0.6 };
 };
 
+/**
+ * The marks of `all` that a label of the category `cells` could reach: those within a label's width and a dot's of it
+ * along the category axis. By distance and not by index: in a narrow slot a number reaches past its neighbour.
+ */
+function within(all: CellInk[], cells: CellInk[], sideways: boolean): CellInk[] {
+  const [lo, hi] = sideways ? (["y0", "y1"] as const) : (["x0", "x1"] as const);
+  const reach = maxOf(cells.map((o) => o.x1 - o.x0)) + 4 * DOT_R;
+  const from = minOf(cells.map((o) => o[lo])) - reach;
+  const to = maxOf(cells.map((o) => o[hi])) + reach;
+  return all.filter((o) => o[hi] > from && o[lo] < to);
+}
+
 const meets = (a: Ink, b: Ink) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
 /** The dots, stems and labels from `from` on, by category. */
@@ -243,9 +256,10 @@ export function separateDotLabels(
   const inPlot = (i: Ink) =>
     i.x0 >= frame.x - 1 && i.x1 <= frame.x + frame.w + 1 && i.y0 >= frame.y && i.y1 <= frame.y + frame.h;
   const dropped = new Set<number>();
+  const all = [...byCategory.values()].flat();
   for (const [c, cells] of byCategory) {
     // Read once a category, not once a place tried: a chart of many series tries ten places a label.
-    const near = [-1, 0, 1].flatMap((a) => byCategory.get(c + a) ?? []);
+    const near = within(all, cells, sideways);
     const dots = new Map(cells.flatMap((o) => (o.kind === "seg" ? [[o.si, o] as const] : [])));
     for (const mine of cells) {
       const label = nodes[mine.at];
