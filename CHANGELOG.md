@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 163. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 164. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,13 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 164, "100% = N" under a pie or a 100% chart** has the decimals of the labels over it: a pie of 4.4, 5.6 and 4.1 stood over "100% = 14". Small multiples of waterfalls share the decimals of their totals too. Test: `test/a-noted-total-and-a-worked-out-one-share-the-decimals.test.ts`.
+- **Round 164, "Working…"** no longer comes back when nothing runs, after Edit selected chart was pressed beside an Auto-update that was still writing. Test: `test/a-run-keeps-the-strip-and-a-narrow-pane-its-sheet.test.ts`.
+- **Round 164, a chart whose own new slide is not in the deck** goes beside what stands on the selected slide, not over it. Test: `test/a-chart-that-went-to-another-slide-is-said.test.ts`.
+- **Round 164, a growth arrow** passes over the unit of the axis. On a falling series it struck it through. Test: `test/a-growth-arrow-passes-over-the-unit.test.ts`.
+- **Round 164, two Arabic names in one label** are in their order again (round 163 turned them). Test: `test/an-arabic-name-keeps-its-number-whole.test.ts`.
+- **Round 164, security: names at the length limit** no longer slow a chart of many labels down to 12 seconds. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
+- **Round 164, the first step of a process flow** has the room its missing notch leaves, and the arrow in a table cell keeps clear of its number. Test: `test/a-first-step-and-a-marked-cell-have-their-own-room.test.ts`.
 - **Round 163, a stacked column or a pie of small numbers** prints 4.4, 3.4 and 2.4 and no longer 4, 3 and 2: a total sets the decimals of a chart only where it is printed. Test: `test/a-number-that-is-not-drawn-does-not-round-the-others.test.ts`.
 - **Round 163, the unit of a chart that hides its axis's numbers** has a line of its own too. It stood behind the first column, and a unit of two lines was left out. It also stands clear of the first column's total and of a line's first number. Test: `test/a-chart-gives-its-unit-a-line-of-its-own.test.ts`.
 - **Round 163, a note about a cell during an Update, an Explode or a Same Scale** no longer takes Stop away when it ends (round 162 had it for an Insert only). Test: `test/a-run-keeps-the-strip-and-a-narrow-pane-its-sheet.test.ts`.

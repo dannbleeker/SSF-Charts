@@ -3,7 +3,7 @@ import { buildChart } from "../src/core/chart";
 import { placeLabels } from "../src/core/labels";
 import { withNodesHeld } from "../src/core/node-budget";
 import { sampleConfig } from "../src/core/samples";
-import type { TextNode } from "../src/core/scene";
+import { nameBeside, type TextNode } from "../src/core/scene";
 import { spreadAlongAxis } from "../src/core/spread";
 import type { ChartConfig } from "../src/core/types";
 
@@ -34,6 +34,16 @@ describe("work at the size caps is bounded", () => {
       callouts: Array.from({ length: 256 }, (_, i) => ({ category: i * 16, text: `Note ${i}` })),
     };
     expect(seconds(() => buildChart(cfg))).toBeLessThan(9);
+  }, 120000);
+
+  /** Every label asks whether its name ends in Arabic, and the question read the whole of the name: 12 s for a chart that took one. */
+  it("100,000 labels with names at the length cap", () => {
+    const [latin, arabic] = ["Omsætning ".repeat(200), "المبيعات ".repeat(220)];
+    expect(
+      seconds(() => {
+        for (let i = 0; i < 50_000; i++) if (nameBeside(latin, "5") === nameBeside(arabic, "5")) throw new Error();
+      }),
+    ).toBeLessThan(2);
   }, 120000);
 
   it("256 series with every label, line and callout on", () => {

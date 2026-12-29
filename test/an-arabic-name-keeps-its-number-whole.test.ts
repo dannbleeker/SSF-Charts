@@ -15,6 +15,9 @@ it("puts the mark between a right-to-left name and its number, and nowhere else"
   expect(nameBeside(SALES, "50%")).toBe(`${SALES}${LRM} 50%`);
   expect(nameBeside(`${SALES} (2024)`, "50%")).toBe(`${SALES} (2024)${LRM} 50%`);
   expect(nameBeside("Sales", "50%")).toBe("Sales 50%");
+  // A letter of two code units (Adlam), and a name without any.
+  expect(nameBeside("\u{1e900}\u{1e901} (2)", "50%")).toBe(`\u{1e900}\u{1e901} (2)${LRM} 50%`);
+  expect(nameBeside("2024 😀", "50%")).toBe("2024 😀 50%");
   // Two names, or a number with an Arabic unit, are one run already and read in order; the mark would turn it.
   expect(nameBeside(SALES, "الرياض")).toBe(`${SALES} الرياض`);
   expect(nameBeside(SALES, "50 مليون")).toBe(`${SALES} 50 مليون`);

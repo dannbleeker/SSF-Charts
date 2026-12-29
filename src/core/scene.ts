@@ -678,8 +678,13 @@ const RTL_LETTER =
 
 /** Whether the last LETTER of `text` is right-to-left: digits and marks round it do not count (UAX #9, rule N1). */
 function endsInRtl(text: string): boolean {
-  const letters = text.match(/\p{L}/gu);
-  return letters != null && RTL_LETTER.test(letters[letters.length - 1]);
+  // From the end, for this is asked of every label and a name may be 2,000 letters long.
+  for (let i = text.length - 1; i >= 0; i--) {
+    const pair = i > 0 && /[\ud800-\udbff][\udc00-\udfff]/.test(text.slice(i - 1, i + 1));
+    const letter = text.slice(pair ? --i : i, pair ? i + 2 : i + 1);
+    if (/\p{L}/u.test(letter)) return RTL_LETTER.test(letter);
+  }
+  return false;
 }
 
 /**
