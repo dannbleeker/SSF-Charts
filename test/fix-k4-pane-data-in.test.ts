@@ -61,7 +61,7 @@ const typeInto = (el: HTMLInputElement, value: string) => {
 };
 /** The two text boxes of the options row that starts with `prefix` ("Axis scale min", "Axis break from"). */
 const boxes = (prefix: string): HTMLInputElement[] => {
-  const row = [...document.querySelectorAll<HTMLElement>("#options label")].find((l) =>
+  const row = [...document.querySelectorAll<HTMLElement>("#options label, #options div.wide")].find((l) =>
     (l.textContent ?? "").startsWith(prefix),
   );
   if (!row) throw new Error(`no options row starting "${prefix}"`);

@@ -123,7 +123,7 @@ async function load(cfg: Cfg) {
 
 /** A name for a control that survives the panel being rebuilt. */
 function idOf(el: El): string {
-  const label = el.closest("label");
+  const label = el.closest("div.wide, label:not(div.wide label)");
   const text = (label?.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 28);
   const sib = label ? [...label.querySelectorAll("input,select")] : [el];
   return `${text}#${sib.indexOf(el)}|${el.type}|${el.getAttribute("aria-label") ?? ""}|${el.getAttribute("data-number-key") ?? ""}`;
@@ -186,7 +186,9 @@ function restore(id: string, was: string | boolean) {
 /** Does any mutation of this control change the drawn preview? */
 function bites(id: string, cfg: Cfg): boolean {
   const el = find(id)!;
-  const partner = el.closest("label")?.querySelector<HTMLInputElement>("input[type=checkbox]");
+  const partner = el
+    .closest("div.wide, label:not(div.wide label)")
+    ?.querySelector<HTMLInputElement>("input[type=checkbox]");
   const needsPartner = !!partner && partner !== el;
   const was = el.type === "checkbox" ? (el as HTMLInputElement).checked : el.value;
   const partnerWas = partner?.checked;
@@ -211,7 +213,9 @@ function bites(id: string, cfg: Cfg): boolean {
     if (alive) break;
   }
   if (needsPartner && partnerWas === false) {
-    const p = find(id)!.closest("label")!.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+    const p = find(id)!
+      .closest("div.wide, label:not(div.wide label)")!
+      .querySelector<HTMLInputElement>("input[type=checkbox]")!;
     p.checked = false;
     fire(p, "change");
   }

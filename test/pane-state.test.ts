@@ -660,7 +660,7 @@ describe("task pane — loading a chart config", () => {
       },
       decorations: { cagr: { from: 0, to: 2, series: 0 } },
     });
-    const label = [...document.querySelectorAll<HTMLElement>("#options label")].find((l) =>
+    const label = [...document.querySelectorAll<HTMLElement>("#options label, #options div.wide")].find((l) =>
       l.textContent?.includes("CAGR arrow"),
     )!;
     const to = label.querySelectorAll<HTMLInputElement>("input[type=number]")[1];
@@ -1572,7 +1572,7 @@ describe("decoration toggles describe the chart in front of the user", () => {
   });
 
   const boxFor = (label: string) =>
-    [...document.querySelectorAll<HTMLLabelElement>("#options label")]
+    [...document.querySelectorAll<HTMLLabelElement>("#options label, #options div.wide")]
       .filter((l) => l.textContent?.trim() === label)
       .map((l) => l.querySelector<HTMLInputElement>("input[type=checkbox]"))[0];
 

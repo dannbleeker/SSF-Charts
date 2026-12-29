@@ -8,7 +8,7 @@ import { optionsHost } from "./dom";
 import { syncHostOnlyButtons } from "./host-buttons";
 import { localizeTree, t } from "./i18n";
 import { spellNumber } from "./cell-number";
-import { dropLogFoot, numberPair, respellNumberBoxes } from "./number-boxes";
+import { dropLogFoot, numberPair, ownLabel, respellNumberBoxes } from "./number-boxes";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { sheetData } from "./sheet-data-memo";
 import { seriesNamesOf } from "./sheet-model";
@@ -398,7 +398,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   }
 
   // Difference arrow: totals by default, or a level arrow at a series.
-  const diff = document.createElement("label");
+  const diff = document.createElement("div");
   diff.className = "wide tickrow";
   const diffCb = document.createElement("input");
   diffCb.type = "checkbox";
@@ -425,13 +425,13 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   dFrom.setAttribute("aria-label", "Difference arrow from category");
   dTo.setAttribute("aria-label", "Difference arrow to category");
   dSeries.setAttribute("aria-label", "Difference arrow series");
-  diff.append(diffCb, "Difference arrow from ", dFrom, " to ", dTo);
+  diff.append(ownLabel(diffCb, "Difference arrow"), " ", ownLabel("from ", dFrom), " ", ownLabel("to ", dTo));
   // The series box is read only where a series has a level to measure from.
-  if (offersControl(state.kind, "differenceSeries")) diff.append(" series ", dSeries);
+  if (offersControl(state.kind, "differenceSeries")) diff.append(" ", ownLabel("series ", dSeries));
   if (offersControl(state.kind, "difference")) G.analysis.body.appendChild(sidewaysDead(diff));
 
   // Value lines: mean and/or comma-separated fixed values.
-  const vl = document.createElement("label");
+  const vl = document.createElement("div");
   vl.className = "wide tickrow";
   const vlMean = document.createElement("input");
   vlMean.type = "checkbox";
@@ -463,7 +463,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   vlValues.addEventListener("input", emitVl);
   vlMean.setAttribute("aria-label", "Value line: mean");
   vlValues.setAttribute("aria-label", "Value line at fixed values");
-  vl.append(vlMean, "Value line: mean Ø", " + values ", vlValues);
+  vl.append(ownLabel(vlMean, "Value line: mean Ø"), " ", ownLabel("+ values ", vlValues));
   if (offersControl(state.kind, "valueLines")) G.analysis.body.appendChild(sidewaysDead(vl));
 }
 
@@ -548,7 +548,7 @@ function addScaleAndLayout(G: Groups): void {
 /** Axis title, with the log-scale box beside it where the kind reads it. */
 function addAxisTitle(G: Groups): void {
   if (!offersControl(state.kind, "axisTitle")) return;
-  const ax = document.createElement("label");
+  const ax = document.createElement("div");
   ax.className = "wide";
   const axTitle = document.createElement("input");
   axTitle.type = "text";
@@ -571,8 +571,8 @@ function addAxisTitle(G: Groups): void {
   axLog.setAttribute("aria-label", "Logarithmic scale");
   sidewaysDead(axLog);
   axTitle.setAttribute("aria-label", "Axis title");
-  ax.append("Axis title ", axTitle);
-  const logBox = document.createElement("span");
+  ax.append(ownLabel("Axis title ", axTitle));
+  const logBox = document.createElement("label");
   logBox.style.whiteSpace = "nowrap"; // the box and its words stay on one line
   logBox.append(axLog, " log scale");
   if (offersControl(state.kind, "logScale")) ax.append(" ", logBox);
@@ -635,7 +635,7 @@ function addLabelContent(G: Groups, d: Decor): void {
  */
 function addLabelsAndColours(G: Groups, d: Decor): void {
   // Number format.
-  const nf = document.createElement("label");
+  const nf = document.createElement("div");
   nf.className = "wide";
   const nfDec = document.createElement("select");
   const decOptions = ["auto", "0", "1", "2"];
@@ -669,7 +669,7 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
     respellNumberBoxes(was);
     renderPreview();
   });
-  // Each control its own name (a label round all three would name the first by their joined text).
+  // Each control its own name, the words beside it being short.
   nfDec.dataset.nfControl = "decimals";
   nfSuffix.dataset.nfControl = "suffix";
   nfDec.setAttribute("aria-label", "Labels: decimals");
@@ -677,9 +677,9 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   nfLoc.setAttribute("aria-label", "Label locale");
   // The waffle prints a share, not a number: only the locale of its "%" is read.
   nf.append("Labels:");
-  if (offersControl(state.kind, "decimals")) nf.append(" decimals ", nfDec);
-  if (offersControl(state.kind, "suffix")) nf.append(" suffix ", nfSuffix);
-  nf.append(" locale ", nfLoc);
+  if (offersControl(state.kind, "decimals")) nf.append(" ", ownLabel("decimals ", nfDec));
+  if (offersControl(state.kind, "suffix")) nf.append(" ", ownLabel("suffix ", nfSuffix));
+  nf.append(" ", ownLabel("locale ", nfLoc));
   G.labels.body.appendChild(nf);
   // Why a number-format control is greyed out: written by `syncDataGatedControls`.
   const dead = document.createElement("p");
@@ -887,7 +887,7 @@ function pairControl(
   nCats: number,
   onChange: (pair: { from: number; to: number } | undefined) => void,
 ): HTMLElement {
-  const wrap = document.createElement("label");
+  const wrap = document.createElement("div");
   wrap.className = "wide tickrow";
   const cb = document.createElement("input");
   cb.type = "checkbox";
@@ -903,6 +903,6 @@ function pairControl(
   cb.setAttribute("aria-label", label);
   from.setAttribute("aria-label", `${label} from category`);
   to.setAttribute("aria-label", `${label} to category`);
-  wrap.append(cb, label, " from ", from, " to ", to);
+  wrap.append(ownLabel(cb, label), " ", ownLabel("from ", from), " ", ownLabel("to ", to));
   return wrap;
 }

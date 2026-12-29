@@ -28,14 +28,6 @@ const combo = (i: number): ChartConfig => {
     data: { categories: Array.from({ length: n }, (_, c) => `C${c}`), series },
   };
 };
-/** Totals over clustered columns, and lines on an axis of their own. */
-const busy = (i: number): ChartConfig => ({
-  ...combo(i),
-  secondaryAxis: true,
-  columnMode: "clustered",
-  decorations: { segmentLabels: true, totals: true },
-});
-
 type TextNode = Extract<SceneNode, { kind: "text" }>;
 const texts = (nodes: SceneNode[], re: RegExp) =>
   nodes.filter((n): n is TextNode => n.kind === "text" && re.test(n.name ?? ""));

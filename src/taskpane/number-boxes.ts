@@ -10,7 +10,17 @@ import { respellValueList, valueListHint } from "./value-lines";
  */
 
 /**
- * One label holding two text boxes that each take a number (Axis scale min and max, Axis break from and to), wired to the two
+ * One control with its words in a label of its own, for a row that holds several: a label round all of them would hand a click
+ * on any of its words to the first control.
+ */
+export function ownLabel(...parts: (string | Node)[]): HTMLLabelElement {
+  const label = document.createElement("label");
+  label.append(...parts);
+  return label;
+}
+
+/**
+ * One row holding two text boxes that each take a number (Axis scale min and max, Axis break from and to), wired to the two
  * `state` fields `keys` name, with the label's words before the first box and between them. Each box carries its key
  * (`data-number-key`) so a change of locale can find it.
  */
@@ -18,9 +28,9 @@ export function numberPair(
   [before, between]: [string, string],
   placeholder: string,
   keys: [NumberBoxKey, NumberBoxKey],
-): [HTMLLabelElement, HTMLInputElement, HTMLInputElement] {
-  const label = document.createElement("label");
-  label.className = "wide";
+): [HTMLDivElement, HTMLInputElement, HTMLInputElement] {
+  const row = document.createElement("div");
+  row.className = "wide";
   const boxes = keys.map((key) => {
     const box = document.createElement("input");
     box.type = "text";
@@ -39,8 +49,8 @@ export function numberPair(
     box.addEventListener("input", emit);
     box.addEventListener("change", () => (box.value = boxText(state[keys[i]])));
   });
-  label.append(before, boxes[0], between, boxes[1]);
-  return [label, boxes[0], boxes[1]];
+  row.append(ownLabel(before, boxes[0]), " ", ownLabel(between.trimStart(), boxes[1]));
+  return [row, boxes[0], boxes[1]];
 }
 
 /**
