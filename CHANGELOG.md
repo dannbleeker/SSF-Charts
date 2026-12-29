@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 159. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 160. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,13 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 160, a period such as "Jan-Jun 24"** is a label and no longer read as a day in 2001, so a line chart over half years is evenly spaced and names each. Test: `test/a-period-of-months-is-not-a-date.test.ts`.
+- **Round 160, the second axis of horizontal bars** has a row of its own under the legend and prints every number. Test: `test/a-sideways-second-axis-has-a-row-of-its-own.test.ts`.
+- **Round 160, a trend line** is not drawn where every X is the same, and says nothing of R² and p where every Y is, whatever the number. Test: `test/a-trend-over-one-value-says-nothing.test.ts`.
+- **Round 160, Ctrl+Z back to a chart of the deck** does not write it to its slide when Auto-update is on. Test: `test/an-undone-swap-does-not-make-the-imported-style-the-charts-own.test.ts`.
+- **Round 160, an emoji** in a long part of a generated deck stays whole. Test: `test/an-emoji-is-whole-in-a-long-part-of-a-deck.test.ts`.
+- **Round 160, a legend name moved with `labelOffsets`** takes its colour along. Test: `test/what-belongs-to-a-label-moves-with-it.test.ts`.
+- **Round 160, the manifests** carry version 1.0.2.0: two descriptions and a button's name had changed since 1.0.1.0. Test: `test/manifest.test.ts`.
 - **Round 159, the small slices of a pie or doughnut** have readable names: where two stand close they slide along the side, also when they would just fit at 5 pt. Test: `test/pie-label-crowding.test.ts`.
 - **Round 159, small multiples of columns** share one scale also when the chart was a table of sparklines before. Test: `test/a-sparkline-option-on-another-kind-changes-nothing.test.ts`.
 - **Round 159, a chart that comes back by Ctrl+Z** follows the imported or deck style as before, and *Remove style* works on it. Test: `test/an-undone-swap-does-not-make-the-imported-style-the-charts-own.test.ts`.
