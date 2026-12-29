@@ -46,7 +46,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    matrix & spatial), with a search box to filter by name, also by the other names of a type (bar, bridge, donut) and by what it can draw (Pareto, gauge) (Escape in the box clears it and shows every type again);
    thumbnails are live previews.
 2. **Type or paste your data** into the datasheet — row 1 is categories,
-   column A is series names. Pasting a range from Excel (Ctrl+V) works.
+   column A is series names. Pasting a range from Excel (Ctrl+V) works:
+   a whole table with its headings goes in at the grey corner cell.
    Text with no tabs that is really CSV — lines that all split into the same
    number of fields, at least two, on `;` or on `,` (a field in double quotes keeps
    its commas) — fills the cells as a table. One line is one value (`1,234` stays
@@ -396,9 +397,10 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
     the day first (`numberFormat.locale` of `da-DK`, `de-DE`, `en-GB` and the
     like), which settles the dates in a Gantt row of a JSON config and dates
     used as categories. Otherwise it
-    is refused rather than guessed at, and the cell reads as empty. A month-first
-    locale such as `en-US` does not settle it, and neither does the datasheet,
-    whose cells carry no locale. Write `2026-01-03` or `03.01.2026` to say which
+    is refused rather than guessed at: a data cell reads as empty, and a category
+    is a plain name. A month-first
+    locale such as `en-US` does not settle it, and no locale settles a data cell
+    typed in the datasheet. Write `2026-01-03` or `03.01.2026` to say which
     you meant.
   - **A two-digit year** (`03-01-26`) follows the same rule, except that a
     day-first reading is never "the only one": `15/01/26` could also be 26
@@ -651,7 +653,7 @@ Marimekko columns.
 - **Value line**: at the mean (drawn as "Ø") and/or fixed values. Only the stacked, clustered, waterfall, line,
   area, combo, boxplot, violin and candlestick charts draw one; the 100% stacked, Marimekko, scatter and the other kinds
   draw nothing for it. The value axis grows to hold a
-  fixed value past the data, unless you set that end of the axis yourself (**Axis scale**): then the line stands at the axis' end. Its number stands at
+  fixed value past the data, unless you set that end of the axis yourself (**Axis scale**) to a value the chart can use: then the line stands at the axis' end. Its number stands at
   the left end of the line; where a column is under it there, it takes the first gap between two columns, or the space
   past the last, and with none wide enough it stays on a plate in the chart's background. A line with others close above and below it,
   or one of two close together at the top of the chart, has its number on the line itself, which it breaks. A fixed value
@@ -671,7 +673,8 @@ Marimekko columns.
 - **Log scale** (upright clustered columns, lines, and a combo over clustered columns): each step of the value axis is ten times
   the one before, and it runs from one whole step to another, also where a minimum or maximum typed into **Axis scale** lies between two. It has no zero, so a value of zero or less has no height on it: a line has a gap there, and a target or value line is not drawn. A chart with
   nothing over zero keeps an ordinary axis (a combo chart goes by its columns).
-- **Axis scale** min/max pinning and **Axis break** (compresses an
+- **Axis scale** min/max pinning (an end set alone that no value fits in, a minimum at or over the highest value or a maximum at or under
+  the foot of the axis, is not used, and a line under the preview says so) and **Axis break** (compresses an
   out-of-scale range, clearly marked; a column's total and a bar's number stand clear of the break's
   lines, and a label a bar has no height for beside the break is left out). The numbers typed into these two and into
   the Value line box (a comma list, `50, 100`) are read in the *Labels* locale:
@@ -866,7 +869,7 @@ Marimekko columns.
   waterfall and box plot charts, and combos whose lines share the columns' axis. Pareto, bump, radar, violin and candlestick charts,
   combos whose lines have their own axis, and tables of sparklines, take no part, and the
   note says how many kept their own scale.
-  The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set, so a
+  The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set (an end the chart itself does not use does not count), so a
   score chart pinned at 100 stays at 100 beside a chart whose data reach only 80; when a maximum you set
   is what decided the axis, the note names that chart and says to clear its **Axis scale** max to let the
   axis follow the data. A maximum that Same scale itself wrote is remembered as its own and follows the data
@@ -1308,7 +1311,7 @@ deliberate — the scenarios' working slides are the evidence, and the deck is
 meant to be something you can open and scroll. But there are a lot of them and
 they are mostly blank: one real round added 43 slides of which 36 read back with
 nothing on them. The round now says so when it finishes, and **Clean up the last
-round** removes exactly the slides it added, by id, so nothing of yours is
+round** removes the slides it added that still carry the round's mark, so nothing of yours is
 touched. Nothing is lost by clearing them once the file is saved — the file
 carries the shape list and the pictures.
 
@@ -1500,9 +1503,9 @@ says it saved a file and nothing appears in your downloads, press
 **Download run log** — the run is still in the pane until you reload, and still
 in storage after you do.
 
-**Download run log** saves the last run as JSON: the run's identity token,
+**Download run log** saves the last run as JSON. A demo insert's holds the run's identity token,
 per-item timings, statuses, what the host did to each slide, and the repair
-pass's verdicts, an inventory of the open deck (every slide's shapes by name and place), plus the trace — which opens with a tally of every step and
+pass's verdicts; a round's or a self-test's holds the verdict of each scenario, and a round's an inventory of the open deck (every slide's shapes by name and place). Each has the trace, which opens with a tally of every step and
 every failure reason, so a long run can be read without reading all of it.
 Attach it to a bug report instead of retyping the summary line, and attach the
 deck with it: the token joins the two, and `npm run triage` reads them together

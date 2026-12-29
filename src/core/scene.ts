@@ -328,11 +328,11 @@ export interface Scene {
  * is zero draws only that.
  */
 const CHROME_NAME =
-  /^(title|footnote|legend|size-legend|value-axis|x-axis|y-axis|timeline|gridline|grid-|tick-|baseline|header-|hole-label|col-|row-|section-|series-label-)/;
+  /^(title|footnote|legend|size-legend|value-axis|x-axis|y-axis|timeline|gridline|grid-|tick-|baseline|header-|hole-label|tilemap-error$|col-|row-|section-|series-label-)/;
 
 /**
  * Whether a chart scene draws nothing a reader could read a value from: every node is chrome (title, footnote,
- * legend, axis, grid, baseline or series name). A bar or line chart keeps its category labels, so it is never
+ * legend, axis, grid, baseline, series name, or the sentence in the place of a tile map). A bar or line chart keeps its category labels, so it is never
  * refused. A node with no name counts as a mark.
  */
 export function drawsNoMarks(scene: Scene): boolean {

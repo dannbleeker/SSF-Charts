@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   beginCrashLog,
+  isRecording,
+  runEnded,
   clearCrashLog,
   endCrashLog,
   flushCrashLog,
@@ -100,6 +102,17 @@ describe("the crash-surviving run log", () => {
 
     _resetCrashLogForTest();
     expect(recoverCrashLog(), "a run that finished and saved was offered as a crash").toBeNull();
+  });
+
+  it("a run that threw is over, though its record stays open to be offered", () => {
+    beginCrashLog({ ...meta, label: "demo deck" });
+    expect(isRecording()).toBe(true);
+    runEnded();
+    expect(isRecording()).toBe(false);
+    recordCrashStep("   0.2s  demo  a late answer");
+    flushCrashLog();
+    _resetCrashLogForTest();
+    expect(recoverCrashLog()?.steps.join()).toContain("a late answer");
   });
 
   it("still offers a run that FINISHED but never saved its file", () => {

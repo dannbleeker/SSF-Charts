@@ -717,6 +717,8 @@ export const EN = {
   "Could not read this deck's style — leaving yours in place. Try again.":
     "Could not read this deck's style — leaving yours in place. Try again.",
   "Could not render: {error}": "Could not render: {error}",
+  "The axis scale you set is not used: this chart's values lie outside it.":
+    "The axis scale you set is not used: this chart's values lie outside it.",
   "Listed more than once: {which}. The last value of each is drawn.":
     "Listed more than once: {which}. The last value of each is drawn.",
   "1 category matches no tile of the map and is not drawn: {which}.":
@@ -865,6 +867,18 @@ export const EN = {
     "Nothing was drawn for 1 chart — a Gantt chart needs rows named Start and End, or Milestone.",
   "Nothing was drawn for {n} charts — a Gantt chart needs rows named Start and End, or Milestone.":
     "Nothing was drawn for {n} charts — a Gantt chart needs rows named Start and End, or Milestone.",
+  "Nothing was drawn — too few of the categories are codes of one map, such as DK, DE and FR.":
+    "Nothing was drawn — too few of the categories are codes of one map, such as DK, DE and FR.",
+  "Nothing to update — too few of the categories are codes of one map, such as DK, DE and FR. The chart on the slide is unchanged.":
+    "Nothing to update — too few of the categories are codes of one map, such as DK, DE and FR. The chart on the slide is unchanged.",
+  "Nothing to explode — too few of the categories are codes of one map, such as DK, DE and FR.":
+    "Nothing to explode — too few of the categories are codes of one map, such as DK, DE and FR.",
+  "Nothing was drawn for 1 chart — too few of the categories are codes of one map, such as DK, DE and FR.":
+    "Nothing was drawn for 1 chart — too few of the categories are codes of one map, such as DK, DE and FR.",
+  "Nothing was drawn for {n} charts — too few of the categories are codes of one map, such as DK, DE and FR.":
+    "Nothing was drawn for {n} charts — too few of the categories are codes of one map, such as DK, DE and FR.",
+  "1 is a tile map with too few codes of one map": "1 is a tile map with too few codes of one map",
+  "{n} are tile maps with too few codes of one map": "{n} are tile maps with too few codes of one map",
   "{n} of 1 chart went in.": "{n} of 1 chart went in.",
   "This chart is too large for a link. Use Export current and share the JSON.":
     "This chart is too large for a link. Use Export current and share the JSON.",

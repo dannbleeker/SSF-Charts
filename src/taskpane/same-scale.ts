@@ -1,5 +1,5 @@
 import { isPareto } from "../core/authored-indices";
-import { pinExtent, usablePin, valueExtent } from "../core/chart";
+import { authoredScale, pinExtent, usablePin, valueExtent } from "../core/chart";
 import { plainParts } from "../core/config-parts";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
@@ -184,9 +184,9 @@ const tidy = (n: number) => Number(n.toPrecision(12));
  */
 function ownEnds({ cfg }: Parsed): { min?: number; max?: number } {
   const stored = cfg.scale as StoredScale | undefined;
-  const own = (v: unknown, auto?: number) =>
-    typeof v === "number" && Number.isFinite(v) && v !== auto ? tidy(v) : undefined;
-  const set = { min: own(stored?.min, stored?.autoMin), max: own(stored?.max, stored?.autoMax) };
+  const own = (v?: number, auto?: number) => (v !== undefined && v !== auto ? tidy(v) : undefined);
+  const drawn = authoredScale(stored);
+  const set = { min: own(drawn?.min, stored?.autoMin), max: own(drawn?.max, stored?.autoMax) };
   const range = set.min === undefined && set.max === undefined ? null : pinExtent(cfg);
   return range ? usablePin(set, range) : set;
 }

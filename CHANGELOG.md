@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 167. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 168. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,13 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 168, a whole table from Excel** can be pasted with its headings, at the grey corner cell. That cell took no focus, and so no paste, and from any other the table landed shifted. Test: `test/the-corner-cell-takes-a-whole-table.test.ts`.
+- **Round 168, Delete template pressed twice** keeps the note that says Undo delete brings the template back. Test: `test/template-delete-offers-undo.test.ts`.
+- **Round 168, a tile map of names that are no codes** is not put on a slide, and the pane says why. The sentence drawn in its place went in as the chart. Test: `test/a-tile-map-without-a-map-is-nothing-drawn.test.ts`.
+- **Round 168, a waterfall's number beside its bar** stands clear of the zero line, of the rule over a group of details and of the gap to a target. Test: `test/a-number-beside-its-bar-is-clear-of-its-row.test.ts`.
+- **Round 168, value lines past the data at both ends** each stand at their own value. Test: `test/value-lines-past-both-ends-hold-the-axis.test.ts`.
+- **Round 168, a set end of the axis that the chart cannot use** is said under the preview. Test: `test/a-set-scale-that-is-not-used-is-said.test.ts`.
+- **Round 168, security: callouts, bands and value lines full of long texts** no longer hold the pane for up to a minute. Test: `test/callouts-bands-and-lines-together-are-quick.test.ts`.
 - **Round 167, Same scale** takes no end from a chart that is drawn without it. It wrote such a leftover to every chart, which could empty them. Test: `test/same-scale-keeps-a-set-minimum.test.ts`.
 - **Round 167, a sideways waterfall** prints the number of a thin bar at the right edge, on its left. It was left out. Test: `test/a-sideways-waterfall-prints-every-number.test.ts`.
 - **Round 167, dates such as 01/03/2025 as categories** are read in the chart's number locale by the calendar heatmap, the spacing of a line and the growth rate, as a Gantt already did. Test: `test/category-dates-are-read-in-the-charts-locale.test.ts`.

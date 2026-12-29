@@ -98,8 +98,12 @@ function read(key: string): CrashLog | null {
 
 /** Live state. Held in memory and mirrored to storage on the flush timer. */
 let live: CrashLog | null = null;
-/** Whether a test run is being recorded now. Only then is there a crashed run to download, which the pane's note about a silent host says. */
-export const isRecording = (): boolean => live !== null;
+/** Whether a test run is going now. The record of one that threw stays open, for the offer to download it, and that run goes no longer. */
+let running = false;
+/** Asked by "Save log", and by the pane's note about a silent host: only then is there a crashed run to download. */
+export const isRecording = (): boolean => running;
+/** The action that ran the run is over, however it ended. */
+export const runEnded = (): void => void (running = false);
 setTestRunProbe(isRecording);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -164,6 +168,7 @@ export function beginCrashLog(meta: { build: string; host: string; label: string
     dropped: 0,
     steps: [],
   };
+  running = true;
   flush();
 }
 
@@ -204,6 +209,7 @@ export function recordCrashFinding(key: string, value: unknown): void {
 
 /** Mark the run finished. `saved` defaults to false and is passed deliberately: only a file actually handed over makes the record unrecoverable. */
 export function endCrashLog(saved = false): void {
+  runEnded();
   if (!live) return;
   live.finishedAt = new Date().toISOString();
   if (saved) live.savedAt = live.finishedAt;

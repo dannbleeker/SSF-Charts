@@ -1,4 +1,5 @@
 import { maxOf, minOf } from "./agg";
+import { besideBar, type Lane } from "./beside-bar";
 import { overlaps, tightBox, type Box } from "./collide";
 import { formatNumber, resolveFormat } from "./format";
 import { MIN_LABEL_FS, cutOf } from "./layout/frame";
@@ -122,7 +123,8 @@ export function barsByCategory(nodes: readonly SceneNode[]): Map<number, { bars:
 
 /**
  * The hatched gap lies over the bar where the target is short of it, and over the bar's number with it. The number moves to
- * the part of its bar that is left, or beyond the gap where none is; then the gap's own label takes the first place over or
+ * the part of its bar that is left, or beyond the gap where none is, and where the row or column is full it is given back to stand in
+ * front of the gap on a plate; then the gap's own label takes the first place over or
  * under the gap that is free, on the canvas and not on the bar (sideways: beside its row).
  */
 export function clearTargetGap(
@@ -130,10 +132,11 @@ export function clearTargetGap(
   { bars, numbers }: { bars: RectNode[]; numbers: TextNode[] },
   horizontal: boolean,
   color: string,
-  canvas: { from: number; to: number },
-): void {
+  canvas: Lane,
+): TextNode[] {
   const [gap, label] = gapNodes;
-  if (gap?.kind !== "rect") return;
+  const front: TextNode[] = [];
+  if (gap?.kind !== "rect") return front;
   const [at, size] = horizontal ? (["x", "w"] as const) : (["y", "h"] as const);
   const end = (b: Box) => b[at] + b[size];
   const from = Math.min(gap[at], minOf(bars.map((b) => b[at])));
@@ -148,15 +151,20 @@ export function clearTargetGap(
       const middle = before > after ? bar[at] + before / 2 : end(bar) - after / 2;
       n[at] += middle - ink[size] / 2 - ink[at];
     } else {
-      const past = to + 2 + ink[size] <= canvas.to ? to + 2 : from - 2 - ink[size];
-      if (past < canvas.from) continue;
-      n[at] += past - ink[at];
+      const spot = besideBar([from, to], canvas, n.fontSize, (f) => (ink[size] * f) / n.fontSize);
       n.color = color;
+      if (spot) {
+        n.fontSize = spot.fontSize;
+        n[at] += spot.at - tightBox(n)[at];
+      } else front.push(n);
     }
   }
-  if (label?.kind !== "text") return;
+  if (label?.kind !== "text") return front;
   const ink = tightBox(label);
-  if (horizontal) return besideRow(label, [gap, ...bars, ...numbers.map(tightBox)], canvas);
+  if (horizontal) {
+    besideRow(label, [gap, ...bars, ...numbers.map(tightBox)], canvas);
+    return front;
+  }
   const taken = [...bars, ...numbers.map(tightBox)];
   // The last: over the bar's own number, where that had to leave the bar at the top.
   const places = [ink.y, end(gap) + 2, from - 2 - ink.h, to + 2, minOf(taken.map((b) => b.y)) - 2 - ink.h];
@@ -166,6 +174,7 @@ export function clearTargetGap(
   if (free != null) label.y += free - ink.y;
   // With no place at all the hatched gap says it alone: through the bar's number neither could be read.
   else if (numbers.some((n) => overlaps(ink, tightBox(n)))) label.text = "";
+  return front;
 }
 
 /** What is left of a bar between `from` and `to` beside the places in it that are `taken`, the longest first. */

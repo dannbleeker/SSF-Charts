@@ -186,7 +186,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   combo?: { columns?: "stacked"|"clustered"|"stacked100"|"waterfall"|"mekko"|"area",  // base under the lines
             lineAxes?: "shared"|"independent" },  // "independent": each line its own scale + labels
   // (waterfall? is documented once above, with detailGroups)
-  scale?: { min?: number, max?: number },   // pin the value axis
+  scale?: { min?: number, max?: number },   // pin the value axis; not used where the data lie outside it
   axisBreak?: { from: number, to: number }, // compress an out-of-scale range; ignored when horizontal is true
   logScale?: boolean,                       // clustered, line, and combo with columns "clustered"; positive data; ignored when horizontal is true
   gapWidth?: number,                        // stacked, clustered, 100% and combo: Excel gap width 0–500 (% of column width; default 50)
@@ -537,7 +537,7 @@ auto-detected** (its macro codes collide with ISO-2): always set
 `map: "world"`. A pin that matches fewer than half of the codes gives way to the layout the
 codes name (US postal codes under `map: "europe"` draw the US grid); a pin that
 matches more of them stays. A set that matches no layout draws no tiles, only
-the hint "Too few codes are on one map …" (the scripts refuse such a chart). A category that names no tile of
+the hint "Too few codes are on one map …" (the scripts and the pane refuse to put such a chart on a slide). A category that names no tile of
 the grid drawn (including every one, under a `map` that matches none) is left out, and
 the render scripts say so on stderr, naming the first three and how many.
 

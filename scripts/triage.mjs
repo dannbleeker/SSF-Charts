@@ -30,7 +30,7 @@ import { readFileSync, readdirSync } from "fs";
 import { checkClaims } from "./claims.mjs";
 import { join } from "path";
 import { readDeck, faultsIn } from "./verify-deck.mjs";
-import { tally } from "./round-file.mjs";
+import { soundRound, tally } from "./round-file.mjs";
 import { isMain } from "./is-main.mjs";
 import { oneLine, parseOneLine, readArgs } from "./cli-args.mjs";
 /**
@@ -258,7 +258,7 @@ export function describeFinding(value) {
     const asked = value.answers.filter((a) => a && typeof a.answer === "string").length;
     return `answer sheet, ${asked} of ${value.answers.length} question(s) answered`;
   }
-  return typeof value === "string" ? value : JSON.stringify(value);
+  return typeof value === "string" ? value : (JSON.stringify(value) ?? "nothing recorded");
 }
 
 /**
@@ -2073,7 +2073,7 @@ function reportCrashes(dir = "crashes", list = readdirSync, read = readFileSync)
   const crashes = [];
   for (const f of files) {
     try {
-      const s = parseOneLine(read(`${dir}/${f}`, "utf8"));
+      const s = soundRound(parseOneLine(read(`${dir}/${f}`, "utf8")));
       crashes.push({ name: f.slice(0, 19), steps: s.steps ?? [], build: String(s.build ?? "").slice(0, 7) });
     } catch {
       /* a truncated crash file is not worth taking the report down for */
@@ -4150,7 +4150,7 @@ if (invokedDirectly) {
   }
   let log;
   try {
-    log = parseOneLine(readFileSync(logPath, "utf8"));
+    log = soundRound(parseOneLine(readFileSync(logPath, "utf8")));
   } catch (err) {
     console.error(`could not read the run: ${oneLine(err.message)}`);
     process.exit(2);
@@ -4161,7 +4161,7 @@ if (invokedDirectly) {
   const pooled = logPaths
     .map((p) => {
       try {
-        const parsed = parseOneLine(readFileSync(p, "utf8"));
+        const parsed = soundRound(parseOneLine(readFileSync(p, "utf8")));
         // WHICH ROUND THIS IS, from the filename, because nothing inside the
         // file says. `dormantInstruments` counts silence in rounds and cannot do
         // it from a build stamp shared by a whole pair. Attached here rather

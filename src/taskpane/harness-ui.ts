@@ -47,7 +47,6 @@
 import { keepDisabled } from "./action-guard";
 import { boundedRaster, isWebHost } from "./chart-picture";
 import { $ } from "./dom";
-import { writeInFlight } from "./write-turn";
 import { revokeDownloadUrlLater } from "./object-url";
 import {
   type ReconcileOutcome,
@@ -103,6 +102,7 @@ import {
   endCrashLog,
   flushCrashLog,
   isRecording,
+  runEnded,
   markCrashLogSaved,
   recordCrashFinding,
   recordCrashStep,
@@ -668,14 +668,15 @@ function describeLitter(deck: RunLogFile["deck"], removable: number): string {
     (s) => added.has(s.slideId) && Math.max(s.count ?? 0, s.shapes?.length ?? 0) === 0,
   ).length;
   const n = added.size;
+  const them = n === 1 ? "it" : "them";
   return (
     ` It left ${n} slide${n === 1 ? "" : "s"} in this deck${empty ? `, ${empty} of which read back empty` : ""} —` +
-    " the scenarios' own working slides, kept so the deck is evidence." +
+    ` ${n === 1 ? "a working slide" : "working slides"} of the scenarios, kept so the deck is evidence.` +
     (removable === n
-      ? " Press Clean up the last round when you have finished with them."
+      ? ` Press Clean up the last round when you have finished with ${them}.`
       : removable
         ? ` Clean up the last round removes ${removable} of them; the rest are for you to delete.`
-        : " Delete them when you have finished with them.")
+        : ` Delete ${them} when you have finished with ${them}.`)
   );
 }
 
@@ -1870,7 +1871,8 @@ function wireDemoInsert(guard: Guard, revealSteps: () => void): void {
 }
 
 /** Wire the Testing panel. Called from `wireInsert` when the host is PowerPoint. */
-export function wireHarness(guard: Guard): void {
+export function wireHarness(paneGuard: Guard): void {
+  const guard: Guard = (work) => paneGuard(() => work().finally(runEnded));
   // Turning the fast path OFF on the web is a decision worth flagging. At
   // volume the shape-by-shape path there does not merely stall: the full
   // 37-item deck took the whole web client down five seconds in on
@@ -1915,7 +1917,7 @@ export function wireHarness(guard: Guard): void {
       return;
     }
     // Half a run would count as saved, and the other half would not be offered back after a crash.
-    if (isRecording() && writeInFlight()) {
+    if (isRecording()) {
       note("The run is still going. Save its log when it has finished.", "err");
       return;
     }

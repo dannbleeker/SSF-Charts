@@ -21,7 +21,7 @@ import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent, waterfallFormat, waterfallNumbers } from "./layout/waterfall";
 import { comboColumnsChart, comboExtent } from "./layout/combo-base";
-import { drawnStack, stackExtent } from "./layout/totals";
+import { columnPositiveTotal, drawnStack, stackExtent } from "./layout/totals";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
 import { clearNumbersOfCut } from "./axis-break-text";
@@ -71,7 +71,7 @@ import { settleGrowthCaption } from "./growth-arrow";
 import { clearNumbersOfWhiskers } from "./whisker-numbers";
 import { barsByCategory, clearTargetGap, clearTargetTicks, targetGapNodes } from "./target-gap";
 import { arrowShortfall, bandNodes, cagrArrowNodes, calloutNodes, categorySpan, decorationNodes } from "./decor";
-import { settleBandLabels } from "./band-labels";
+import { bringToFront, settleBandLabels } from "./band-labels";
 import { inkOverZones } from "./zone-ink";
 import { settleValueLineLabels } from "./value-line-labels";
 import { differenceHitsText, settleDifferenceCaption } from "./diff-caption";
@@ -86,6 +86,7 @@ import {
   resolveLabelCollisions,
   unplaceableComboLabels,
   tickLabelsUnderPointLabels,
+  tightBox,
 } from "./collide";
 import {
   formatNumber,
@@ -99,7 +100,7 @@ import {
   MAX_LOCALE_CHARS,
   isWhole,
 } from "./format";
-import type { SceneNode } from "./scene";
+import type { RectNode, SceneNode, TextNode } from "./scene";
 import { clipTextToFrame, drawSwatches, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
 import { keepInCanvas, shifted } from "./multiples-fit";
@@ -554,15 +555,7 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
   // rather than at each reader, so the layouts, the decoration gate and the accessible description agree.
   const horizontal = cfg.horizontal && ROTATABLE_KINDS.has(cfg.kind) ? cfg.horizontal : undefined;
 
-  // Order a reversed manual scale and drop non-finite ends — a NaN or inverted
-  // bound reaches niceTicks and blanks the whole value axis.
-  let scale = pinnedOnTable(cfg) ? undefined : cfg.scale;
-  if (scale) {
-    let min = finiteNumber(scale.min);
-    let max = finiteNumber(scale.max);
-    if (min != null && max != null && min > max) [min, max] = [max, min];
-    scale = { ...(min != null ? { min } : {}), ...(max != null ? { max } : {}) };
-  }
+  const scale = pinnedOnTable(cfg) ? undefined : authoredScale(cfg.scale);
 
   const style = authoredStyle(cfg.style);
 
@@ -1409,6 +1402,15 @@ type ErrorDeltas = { plus: (number | null)[]; minus: (number | null)[] };
 export const usablePin = (scale: ChartConfig["scale"], ext: ValueExtent): NonNullable<ChartConfig["scale"]> =>
   livableScale(scale, [ext.logMin ?? ext.low ?? ext.min, ext.max]);
 
+/** The two set ends of an axis, in order and without one that is no number: a NaN or inverted bound would blank the whole value axis. */
+export function authoredScale(scale: ChartConfig["scale"]): ChartConfig["scale"] {
+  if (!scale) return scale;
+  let min = finiteNumber(scale.min);
+  let max = finiteNumber(scale.max);
+  if (min != null && max != null && min > max) [min, max] = [max, min];
+  return { ...(min != null ? { min } : {}), ...(max != null ? { max } : {}) };
+}
+
 /** The kinds whose value axis `scale` pins. A 100% chart, a Marimekko and the kinds with no such axis have their own. */
 export const SCALE_KINDS: ChartKind[] = [
   "stacked",
@@ -1494,10 +1496,17 @@ function scaleForValueLines(cfg: ChartConfig, decor: Decorations, a: LayoutAncho
     5,
     tickStepFloor(cfg.numberFormat),
   );
+  // An end that moves changes the step the other is rounded to, so the other is held too where a line stands past the data there.
+  const own = pinRange(cfg, null, null) ?? { min: 0, max: 0 };
+  const [bottom, top] = exact ? [own.min, own.max] : [Math.min(0, own.min), Math.max(0, own.max)];
+  const holds = {
+    max: over || (cfg.scale?.max == null && hi > top),
+    min: under || (cfg.scale?.min == null && lo < bottom),
+  };
   return {
     ...cfg.scale,
-    ...(over ? { max: exact ? hi : ticks[ticks.length - 1] } : {}),
-    ...(under ? { min: exact ? lo : ticks[0] } : {}),
+    ...(holds.max ? { max: exact ? hi : ticks[ticks.length - 1] } : {}),
+    ...(holds.min ? { min: exact ? lo : ticks[0] } : {}),
   };
 }
 
@@ -1572,6 +1581,10 @@ function targetTickNodes(
   // The gaps' hatches go under the cut of a broken axis, as the bars they lie on do: over it, the axis reads as whole there.
   const cut = drawn ? nodes.findIndex((n) => n.name === "axis-break") : -1;
   const hatches: SceneNode[] = [];
+  const inFront: { label: TextNode; plate: RectNode }[] = [];
+  const downLines = nodes.flatMap((n) =>
+    n.kind === "line" && /^(?:baseline$|connector-)/.test(n.name ?? "") ? [n] : [],
+  );
   cfg.data.categories.forEach((_, c) => {
     checkNodeBudget(nodes.length + hatches.length, nodes);
     const t = targets[c];
@@ -1590,16 +1603,24 @@ function targetTickNodes(
     nodes.push({ kind: "line", ...tick, stroke: style.text, strokeWidth: TARGET_TICK_WIDTH, name: `target-${c}` });
     if (!drawn || !barFormat) return;
     const gap = targetGapNodes(cfg, style, a, c, t, valueToPos, barFormat);
-    clearTargetGap(gap, drawn.get(c) ?? { bars: [], numbers: [] }, H, style.text, canvas);
+    // Sideways the zero line and the rule over a group of details run down through the rows.
+    const lane = { ...canvas, lines: H ? downLines.flatMap((l) => (l.y1 < mid && l.y2 > mid ? [l.x1] : [])) : [] };
+    for (const label of clearTargetGap(gap, drawn.get(c) ?? { bars: [], numbers: [] }, H, style.text, lane))
+      inFront.push({
+        label,
+        plate: { ...tightBox(label), kind: "rect", fill: style.background, name: `label-plate-${c}` },
+      });
     const [hatch, ...said] = gap;
     if (cut < 0 || !hatch) return pushAll(nodes, gap);
     hatches.push(hatch);
     pushAll(nodes, said);
   });
-  if (!hatches.length) return;
-  const over = nodes.splice(cut);
-  pushAll(nodes, hatches);
-  pushAll(nodes, over);
+  if (hatches.length) {
+    const over = nodes.splice(cut);
+    pushAll(nodes, hatches);
+    pushAll(nodes, over);
+  }
+  if (inFront.length) bringToFront(nodes, inFront);
 }
 
 /** The footnote line's parts: the "100% = N" note, the author's source, the spread disclosure. */
@@ -1962,6 +1983,15 @@ export const valueExtent = (cfg: ChartConfig): ValueExtent | null => extentOf(cf
 /** The range a pinned end of this chart is judged by (see `pinRange`), as `buildChart` does. */
 export const pinExtent = (cfg: ChartConfig): ValueExtent | null => extentOf(cfg, pinRange);
 
+/** Whether the chart is drawn as if no axis end were set: its data cannot live in the ones that are. */
+export function scaleUnused(cfg: ChartConfig): boolean {
+  const scale = authoredScale(cfg.scale);
+  if (scale?.min == null && scale?.max == null) return false;
+  // Lines with an axis of their own leave the pinned one to the columns.
+  const ext = pinExtent(cfg) ?? (cfg.kind === "combo" ? pinExtent(comboColumnsChart(cfg)) : null);
+  return !!ext && usablePin(scale, ext) !== scale;
+}
+
 function extentOf(cfg: ChartConfig, range: typeof drawnExtent): ValueExtent | null {
   // The same normalisation `buildChart` runs before it lays anything out, in the same order: anything skipped is
   // measured on data the chart does not draw. That includes `collapseOther` (the synthesized "Other" series is the sum
@@ -2016,6 +2046,12 @@ function drawnExtent(
  */
 function pinRange(...[cfg, errors, targets]: Parameters<typeof drawnExtent>): ValueExtent | null {
   const { kind, data } = cfg;
+  if (kind === "radar") {
+    if (cfg.radar?.stacked)
+      return { min: 0, max: maxOf(data.categories.map((_, c) => columnPositiveTotal(data.series, c))) };
+    const values = data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
+    return { min: minOf(values, 0), max: maxOf(values, 0) };
+  }
   const rows =
     kind === "candlestick"
       ? candleRows(data)

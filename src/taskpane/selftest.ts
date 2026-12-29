@@ -3722,7 +3722,7 @@ const rotatedShapePlacement: Scenario = async (prefix) => {
   const shown = await showSlide(host.target.slideId);
   const slide = await slideSize();
   const title = `${prefix} rotation`;
-  // Slot 3 is shared with the rasterise arm, which is harmless here: this
+  // Another scenario draws in slot 3 as well, which is harmless here: this
   // scenario reads its shapes BY NAME, and `line-` is a name no other chart in
   // this battery emits.
   //
@@ -4983,13 +4983,13 @@ const degradesOverTime: Scenario = async (prefix) => {
  * where an unproven scenario sits in this list decides how much of the run its
  * failure costs.
  *
- * The two added most recently — selection and stop — therefore run at the end.
+ * New scenarios therefore go in at the end of the routine ones.
  * The heaviest and least proven, `chartIsVisible`, ran dead last for the same
  * reason (it was 6th, and a crash there cost the verdicts of three scenarios
  * that had worked on a real host that morning). Last was not far enough: it
  * killed the tab in four consecutive rounds without ever returning a verdict,
- * and a battery that never returns never writes its report. It is `pickedOnly`
- * now — see its entry. New code must not be able to take the evidence for old
+ * and a battery that never returns never writes its report. It was `pickedOnly`
+ * for a while, and its entry says how it came back. New code must not be able to take the evidence for old
  * code with it, and "last" only buys that up to the point where the crash costs
  * the report itself.
  *
@@ -5114,7 +5114,7 @@ const SCENARIOS: {
    */
   { name: "a big chart on a slide of its own", run: bigChartOnItsOwnSlide },
   { name: "stop a run mid-draw", run: stopMidDraw },
-  // Picked only because it is 0 for 4 and takes the tab with it every time.
+  // Routine again; it was picked only while it was 0 for 4 and took the tab with it every time.
   //
   // Four real-host rounds, four different builds (a5b032d, 618b8d8, cedbc6c,
   // cacf58a), and every one of them ends inside this scenario: at 602s, 631s,
@@ -5175,21 +5175,18 @@ const SCENARIOS: {
   // that is what comes back here.
   { name: "the chart is actually visible", run: chartIsVisible },
   // Immediately after it, and deliberately: `chartIsVisible` is the only other
-  // draw in the battery that follows a rasterise, and this is its control. Last
-  // in the routine list because it is the newest, which is the rule the comment
-  // at the head of this array states.
+  // draw in the battery that follows a rasterise, and this is its control.
   { name: "does a rasterise poison the next draw", run: rasteriseThenDraw },
-  // LAST of the routine list, and only because its shapes share a slot with the
-  // arm above. It reads its own segments by name, so an overlap costs it
+  // Late in the list, as its shapes share a slot with another scenario's. It reads its own segments by name, so an overlap costs it
   // nothing — but running after everything else means it cannot cost anyone
   // ELSE a readback either.
   { name: "a chart of rotated shapes", run: rotatedShapePlacement },
   /**
-   * LAST of the routine list, and a NEW NAME so it opens its own series
+   * A NEW NAME so it opens its own series
    * without disturbing a round of history — `scenarioRegressions` compares by
    * name.
    *
-   * Last for the ordinary reason, that it is the newest. But it is also the
+   * It is also the
    * cheapest thing in the battery: ONE host call that hands over a file,
    * against the eleven-batch draw its sibling makes. Putting it at the end
    * costs the scenarios in front of it nothing.
@@ -5275,7 +5272,7 @@ export async function runSelfTest(
    * The battery returns ONE array, after the last scenario, and the round
    * writes its file from that — so a tab that dies mid-battery has always taken
    * every finished verdict with it. That is not a hypothetical: it is why
-   * `chartIsVisible` is `pickedOnly`, why the scenario order in `SCENARIOS` is
+   * `chartIsVisible` was `pickedOnly` for a while, why the scenario order in `SCENARIOS` is
    * load-bearing, and why this file already carries the sentence "a battery
    * that never returns never writes its report".
    *

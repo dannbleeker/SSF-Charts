@@ -3226,18 +3226,18 @@ export function spawnFailureIsTransient(errorText) {
  * silently re-making them would change what the round measures; the sign-in and
  * unreachable-CLI states never get here because they return before the codes do.
  */
-export const RECOVERABLE_STOPS = new Set([
+const RECOVERY_WORDS = {
   // A spawn that timed out rather than a tool that is missing. See
   // `spawnFailureIsTransient` — the two states used to share one handler and
   // the transient one exited the run.
-  "cli-busy",
-  "browser-gone",
-  "crashed",
-  "host-silent",
-  "slide-refused",
-  "pane-closed",
-  "pane-stale",
-  "deck-dirty",
+  "cli-busy": "a busy browser tool",
+  "browser-gone": "a closed browser",
+  crashed: "a crash dialog",
+  "host-silent": "a silent host",
+  "slide-refused": "a host that would not resolve slide 1",
+  "pane-closed": "a closed pane",
+  "pane-stale": "a stale pane",
+  "deck-dirty": "a dirty deck",
   // THE DECK THE CYCLE NAMED IS NOT OPEN — and `recover` has always known how to
   // fix this. It navigates to OneDrive, clicks the file whose link matches the
   // name, and selects the tab either way; the "Click the file only when no tab
@@ -3256,22 +3256,23 @@ export const RECOVERABLE_STOPS = new Set([
   //
   // Bounded by `--retry` like every other stop, so a `PW_DECK` naming a document
   // that does not exist costs that many navigations and then reports honestly.
-  "deck-missing",
+  "deck-missing": "a deck that was not open",
   // A window too narrow for PowerPoint to render its ribbon commands. Recovery
   // does not need to click anything to clear it — `ensureRibbonRoom` widens the
   // window on the next attempt — and the alternative is `addin-missing`, a stop
   // only a person can clear, fired on a command that was never absent.
-  "ribbon-cramped",
+  "ribbon-cramped": "a window too narrow for the ribbon",
   // A greyed-out ribbon on a `Disconnected` document. Transient by nature — the
   // tab reconnects or a reload clears it — and it used to be reported as
   // `addin-missing`, which recovery is forbidden to retry.
-  "host-disconnected",
+  "host-disconnected": "a disconnected document",
   // A call that never RAN. The reading it would have produced is unknown, not
   // negative, and the next attempt's calls usually run — a transient ENOENT
   // from `spawnSync` cost an evening on 2026-08-22 by being read as an absent
   // pane, an absent deck and finally an absent add-in.
-  "reads-failed",
-]);
+  "reads-failed": "readings that never ran",
+};
+export const RECOVERABLE_STOPS = new Set(Object.keys(RECOVERY_WORDS));
 
 /**
  * What the recovery about to run is actually recovering FROM.
@@ -3287,15 +3288,7 @@ export function recoveryFor(reason, codes) {
   if (reason === "timeout") return "the round wedged and did not finish — reloading and starting again";
   const named = (codes ?? []).filter((c) => RECOVERABLE_STOPS.has(c));
   if (!named.length) return "recovering and starting again";
-  const say = {
-    crashed: "a crash dialog",
-    "host-silent": "a silent host",
-    "slide-refused": "a host that would not resolve slide 1",
-    "pane-closed": "a closed pane",
-    "pane-stale": "a stale pane",
-    "deck-dirty": "a dirty deck",
-  };
-  return `recovering from ${named.map((c) => say[c] ?? c).join(" and ")}, then starting again`;
+  return `recovering from ${named.map((c) => RECOVERY_WORDS[c]).join(" and ")}, then starting again`;
 }
 
 /**

@@ -24,6 +24,7 @@ const CASES: [string, Partial<ChartConfig>, number][] = [
   ["area", { kind: "area", data: rows(S) }, 40],
   ["waterfall", { kind: "waterfall", data: rows(S) }, 75],
   ["combo", { kind: "combo", data: rows(S, ["L", [5, 6, 7]]) }, 40],
+  ["radar", { kind: "radar", data: rows(S) }, 40],
   ["targets", { kind: "clustered", data: rows(S, ["Target", [80, 90, 100]]) }, 100],
   ["error bars", { kind: "clustered", data: rows(S, ["Error", [5, 5, 15]]) }, 55],
   ["a value line", { kind: "clustered", data: rows(S), decorations: line(100) }, 100],

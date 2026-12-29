@@ -68,6 +68,17 @@ const SAID: Record<WhyNothing, Said> = {
       "{n} are Gantt charts without rows named Start and End, or Milestone",
     ],
   },
+  "needs-tile-codes": {
+    drawn: "Nothing was drawn — too few of the categories are codes of one map, such as DK, DE and FR.",
+    update:
+      "Nothing to update — too few of the categories are codes of one map, such as DK, DE and FR. The chart on the slide is unchanged.",
+    explode: "Nothing to explode — too few of the categories are codes of one map, such as DK, DE and FR.",
+    batch: [
+      "Nothing was drawn for 1 chart — too few of the categories are codes of one map, such as DK, DE and FR.",
+      "Nothing was drawn for {n} charts — too few of the categories are codes of one map, such as DK, DE and FR.",
+    ],
+    clause: ["1 is a tile map with too few codes of one map", "{n} are tile maps with too few codes of one map"],
+  },
 };
 
 /**

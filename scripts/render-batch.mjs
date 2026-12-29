@@ -432,6 +432,8 @@ const NO_MARKS = {
   "needs-xy-rows": "a scatter or bubble chart needs rows named X and Y",
   "needs-price-rows": "a candlestick chart needs rows named Open, High, Low and Close",
   "needs-task-rows": "a gantt needs series named Start and End, or Milestone",
+  "needs-tile-codes":
+    'too few of the categories are codes of one map; check them, or set "map" to "us", "eu", "europe" or "world"',
 };
 /** A row that this kind of chart reads by its name and that is not there: a note, or null. */
 function rowProblem(cfg) {
@@ -584,10 +586,6 @@ function sceneFor(cfg, index) {
     if (said) console.error(`chart ${index + 1}: note: ${said}`);
   const scene = boundedChart(cfg, index);
   // Refused as render-pptx.mjs refuses it: a frame with no mark is not a preview of the chart.
-  if (scene.nodes.some((n) => n.name === "tilemap-error"))
-    throw new Error(
-      'nothing was drawn — too few of the categories are codes of one map; check them, or set "map" to "us", "eu", "europe" or "world"',
-    );
   if (drawsNothing(scene, cfg))
     throw new Error(`nothing was drawn — ${NO_MARKS[noMarksReason(cfg)] ?? "the chart has no values to draw"}`);
   return scene;

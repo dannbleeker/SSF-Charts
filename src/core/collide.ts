@@ -466,9 +466,11 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
   // Another callout is an obstacle by its BOX, which is opaque and wider than its sentence.
   const boxes = new Map<string, Box>();
   for (const n of nodes) if (n.kind === "rect" && n.name?.startsWith("callout-box-")) boxes.set(n.name, n);
+  // Every other text stands still here, and is measured once: once for each callout, some thousand long texts took a minute.
+  const still = new Map(texts.filter((t) => !t.name?.startsWith("callout-text-")).map((t) => [t, tightBox(t)]));
   const obstacle = (t: TextNode): Box => {
     const box = boxes.get((t.name ?? "").replace("callout-text-", "callout-box-"));
-    return box ? { x: box.x, y: box.y, w: box.w, h: box.h } : tightBox(t);
+    return box ? { x: box.x, y: box.y, w: box.w, h: box.h } : (still.get(t) ?? tightBox(t));
   };
   // The CAGR and difference arrows: both ends are opaque-bubble obstacles like a label, the line between is kept off where there is room.
   const arrows = arrowObstacles(nodes);

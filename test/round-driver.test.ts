@@ -1719,6 +1719,8 @@ describe("asking the host whether it is awake", () => {
     // retried; the moment the retry covered more, it began inventing one. A
     // recovery line is read while someone is debugging.
     expect(recoveryFor("crashed", ["crashed"])).toContain("clearing the crash");
+    for (const code of RECOVERABLE_STOPS)
+      if (/-/.test(code)) expect(recoveryFor("not-ready", [code]), "a stop said by its code").not.toContain(code);
     expect(recoveryFor("silent", undefined)).toContain("went quiet");
     expect(recoveryFor("timeout", undefined)).toContain("wedged");
     expect(recoveryFor("not-ready", ["deck-dirty"]), "the round-047 line").toBe(
