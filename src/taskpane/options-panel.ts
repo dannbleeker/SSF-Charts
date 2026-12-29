@@ -572,7 +572,10 @@ function addAxisTitle(G: Groups): void {
   sidewaysDead(axLog);
   axTitle.setAttribute("aria-label", "Axis title");
   ax.append("Axis title ", axTitle);
-  if (offersControl(state.kind, "logScale")) ax.append(" ", axLog, " log scale");
+  const logBox = document.createElement("span");
+  logBox.style.whiteSpace = "nowrap"; // the box and its words stay on one line
+  logBox.append(axLog, " log scale");
+  if (offersControl(state.kind, "logScale")) ax.append(" ", logBox);
   G.axes.body.appendChild(ax);
 }
 

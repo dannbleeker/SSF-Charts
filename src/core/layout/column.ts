@@ -3,6 +3,7 @@ import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { authoredDecimals, formatNumber, niceTicks, segmentLabel, tickStepFloor, valueLabelFormat } from "../format";
 import { seriesColor } from "../style";
 import {
+  markReach,
   drawsLogAxis,
   baselineNode,
   placeBreakMarker,
@@ -40,7 +41,6 @@ import {
   totalRepeatsDotLabel,
   type Box,
   type DotLabelContext,
-  DOT_R,
 } from "./column-dots";
 import {
   clusteredTopValue,
@@ -617,9 +617,7 @@ function columnTotalNodes(d: ColumnDraw, band: ColumnBand, topQ: number): SceneN
     return (d.sideTotals[c] ?? []).flatMap((st) => sideTotalNode(st, frame, d.qOf, cfg.width, style) ?? []);
   }
   const text = formatNumber(shape.signedTotals[c], shape.fmt);
-  // A dot is drawn AROUND its value, where a bar ends at it.
-  const marksAPoint = !!decor.barStyle && decor.barStyle !== "bar";
-  const node = uprightTotalNode(cfg, style, text, c, frame, topQ + (marksAPoint ? DOT_R + 1 : 0), {
+  const node = uprightTotalNode(cfg, style, text, c, frame, topQ + markReach(cfg), {
     x: centers[c] - slotLen / 2,
     len: slotLen,
   });
@@ -682,7 +680,10 @@ function totalsPastLabels(
   return sidewaysTotals(cfg, fmt, stacked, stackIds, fs, centers, slotLen, colThick).map((row, c) =>
     row
       .filter((st) => stacked || !totalRepeatsDotLabel(cfg, decor, fmt, c, st.text))
-      .map((st) => ({ ...st, past: stacked ? 0 : dotLabelReach(cfg, decor, fmt, fs, c, alongOf) })),
+      .map((st) => ({
+        ...st,
+        past: stacked ? 0 : dotLabelReach(cfg, decor, fmt, fs, c, alongOf),
+      })),
   );
 }
 

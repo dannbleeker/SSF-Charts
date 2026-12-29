@@ -3,18 +3,17 @@
  * sits beside one. Split out of `column.ts`.
  */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
-import { BoxHash, gridCellRobust } from "../grid";
+import { BoxHash } from "../grid";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
-import { bandFontSize, labelBesidePoint, pointLabelText, type Frame, printedSeriesName } from "./frame";
+import { bandFontSize, DOT_R, labelBesidePoint, pointLabelText, type Frame, printedSeriesName } from "./frame";
 
-/** The radius of a dot, lollipop or range mark. */
-export const DOT_R = 4;
+export { DOT_R };
 
 /**
- * How far past the END of category `c`'s marks the labels of sideways dots reach: the total stands in the middle of the
+ * How far past the END of category `c`'s marks the dots of a sideways chart and their labels reach: the total stands in the middle of the
  * rows, where a range has both its dots and an odd cluster its middle one, so it begins after the widest label. Upright
- * the total is over the mark. 0 for bars, or where no labels are printed. Where every dot hangs left of the baseline the
- * total stands at the baseline, so only what a label spills over it counts: `along` gives a value's distance from the
+ * the total is over the mark. 0 for bars; with no labels, the dot's own radius. Where every dot hangs left of the
+ * baseline the total stands at the baseline, so only what a dot or a label spills over it counts: `along` gives a value's distance from the
  * baseline in points (negative to the left).
  */
 export function dotLabelReach(
@@ -25,20 +24,26 @@ export function dotLabelReach(
   c: number,
   along?: (v: number) => number,
 ): number {
-  if (!decor.segmentLabels || !decor.barStyle || decor.barStyle === "bar") return 0;
+  if (!decor.barStyle || decor.barStyle === "bar") return 0;
+  const labelled = !!decor.segmentLabels;
   let w = 0;
   let spill = -Infinity;
   let negative = true;
+  let marks = false;
   for (const s of cfg.data.series) {
     const v = s.values[c];
     if (v == null) continue;
-    const lw = textWidth(pointLabelText(decor, v, printedSeriesName(s), cfg.data.categories[c], fmt), fs);
+    const lw = labelled
+      ? textWidth(pointLabelText(decor, v, printedSeriesName(s), cfg.data.categories[c], fmt), fs)
+      : 0;
+    marks = true;
     w = Math.max(w, lw);
     if (v >= 0) negative = false;
-    else if (along) spill = Math.max(spill, along(v) + DOT_R + 2 + lw);
+    else if (along) spill = Math.max(spill, along(v) + DOT_R + (labelled ? 2 + lw : 1));
   }
-  if (negative && along && w > 0) return Math.max(0, spill);
-  return w > 0 ? w + DOT_R + 2 : 0;
+  if (!marks) return 0;
+  if (negative && along) return Math.max(0, spill);
+  return w > 0 ? w + DOT_R + 2 : DOT_R + 1;
 }
 
 /**
@@ -185,7 +190,8 @@ function markGrid(marks: CellInk[], frame: Frame) {
     const y = clamp(i.y0, frame.y, frame.y + frame.h);
     return { x, y, w: clamp(i.x1, x, frame.x + frame.w) - x, h: clamp(i.y1, y, frame.y + frame.h) - y };
   };
-  const hash = new BoxHash<CellInk>(gridCellRobust(marks.map(boxOf), 16));
+  // Cells sized by the plot, not by the labels: the widest label would make cells that hold half the chart.
+  const hash = new BoxHash<CellInk>(Math.max(16, frame.w / 48, frame.h / 48));
   const file = (o: CellInk) => hash.insert(boxOf(o), o);
   for (const o of marks) file(o);
   return { file, some: (i: Ink, test: (o: CellInk) => boolean) => hash.some(boxOf(i), test) };

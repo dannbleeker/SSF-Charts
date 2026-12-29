@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 174. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 175. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,8 +19,17 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 175, a combo's nudged legend keys** follow their own series when a row is removed or added. Test: `test/a-combo-nudge-follows-its-own-series.test.ts`.
+- **Round 175, column totals on dot, lollipop and range charts** clear the marks and keep their size; a stacked chart set to dots no longer lifts its totals off its bars. Test: `test/a-total-clears-the-dot-only-where-there-is-one.test.ts`.
+- **Round 175, a small tile map set to mini bars** draws a plain map of the first series; it drew blank tiles. Test: `test/a-glyph-map-too-small-for-bars-is-a-plain-map.test.ts`.
+- **Round 175, dot and range charts with long labels** build two to three times quicker, and a shaded gap between stepped lines quicker too. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
+- **Round 175, a callout on a waterfall step of zero or a blank** points at the level there, not at zero. Test: `test/a-callout-on-an-empty-step-points-at-its-level.test.ts`.
+- **Round 175, close lines on a narrow combo** keep their numbers apart from the next category's. Test: `test/combo-numbers-of-close-lines-stay-apart.test.ts`.
+- **Round 175, a date that does not exist, written with a weekday** ("Sat, 2026-02-31") or a time ("Feb 31 14:00 2026"), is no date. Test: `test/a-date-that-does-not-exist-is-refused-with-a-weekday.test.ts`.
+- **Round 175, small multiples** name each panel with its scenario. Test: `test/a-panel-names-its-scenario.test.ts`.
+- **Round 175, the log scale box** stays beside its words in a narrow pane, and the manual and README say what a forecast column looks like in PowerPoint.
 - **Round 174, ring slices and radar bars on a slide** are filled to their outer edge: a thick ring or a wide slice showed slivers between its pieces, and a thin slice poked out. Test: `test/a-ring-slice-stays-inside-its-angles.test.ts`.
-- **Round 174, dot, lollipop and range charts with huge fonts or thousands of long names** build in seconds; they could run for a minute or run out of memory. A long line chart is no longer searched once a category. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
+- **Round 174, dot, lollipop and range charts with huge fonts or thousands of long names** build in seconds; they could run for a minute or run out of memory. A long line chart builds quicker. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
 - **Round 174, a date that does not exist** ("31 Feb 2026 14:00") is no date; it became 3 March. Test: `test/a-day-that-does-not-exist-is-no-date-with-a-time.test.ts`.
 - **Round 174, a combo's nudged labels** follow a row or column edit to their own series. Test: `test/a-combo-nudge-follows-its-own-series.test.ts`.
 - **Round 174, two combo lines close together** both print their numbers, clear of each other's markers. Test: `test/two-close-combo-lines-both-say-their-numbers.test.ts`.

@@ -614,8 +614,10 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
   const drawStart = nodes.length;
   bars.forEach((b, c) => {
     checkNodeBudget(nodes.length, nodes);
-    const topQ = drawBar(draw, b, c);
-    columnTop.push(b.segs.length ? (H ? frame.x + topQ : frame.y + frame.h - topQ) : y0);
+    let topQ = drawBar(draw, b, c);
+    // A slot with no bar stands at the level its bridge carries (see `levelRules`), and before the bridge starts at zero.
+    if (!b.segs.length) topQ = openingBar >= 0 && c > openingBar && !chain.detailOf.has(c) ? qOf(b.level) : zeroQ;
+    columnTop.push(H ? frame.x + topQ : frame.y + frame.h - topQ);
     // Before the first bar there is no level to carry on.
     if (openingBar >= 0 && c >= openingBar) pushAll(nodes, levelRules(draw, b, c, chain));
   });

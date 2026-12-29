@@ -329,17 +329,42 @@ export function rolesDiffer(kind: ChartKind, was: string[], names: string[]): bo
 
 /**
  * The rows each of a chart's series counts takes, by the sheet's own order: the drawn rows, or for a combo its columns and,
- * apart from them, its lines (`splitComboSeries`). `types` says which rows are marked as lines, by row.
+ * apart from them, its lines (`splitComboSeries`). `types` says which rows are marked as lines, by row. `legend` holds
+ * the rows in the order of the legend's keys.
  */
 function counted(
   kind: ChartKind,
   names: string[],
   types: (Series["type"] | undefined)[],
-): { series: boolean[]; line: boolean[] } {
-  if (kind !== "combo") return { series: drawnRows(kind, names), line: names.map(() => false) };
+): { series: boolean[]; line: boolean[]; legend: number[] } {
+  const places = (list: boolean[]) => list.flatMap((is, i) => (is ? [i] : []));
+  if (kind !== "combo") {
+    const series = drawnRows(kind, names);
+    return { series, line: names.map(() => false), legend: places(series) };
+  }
   const rows = names.map((_, i) => ({ type: types[i] }));
   const { cols, lines } = splitComboSeries(rows);
-  return { series: rows.map((r) => cols.includes(r)), line: rows.map((r) => lines.includes(r)) };
+  const [series, line] = [cols, lines].map((part) => rows.map((r) => part.includes(r)));
+  return { series, line, legend: [...places(series), ...places(line)] };
+}
+
+/** A legend key's nudge stays with its series, wherever the keys now have it; `was` and `now` list the same rows. */
+function shiftLegend(s: AppState, was: number[], now: number[]): void {
+  const offsets = s.extras.labelOffsets;
+  if (!isObj(offsets) || asksForPanels(s.kind, s.extras.multiples)) return;
+  const next: Record<string, unknown> = Object.create(null);
+  for (const [key, value] of Object.entries(offsets)) {
+    const m = nameAxes(s.kind, key)?.axes[0] === "legend" ? /^(\D+)(\d+)$/.exec(key) : null;
+    if (!m) {
+      next[key] = value;
+      continue;
+    }
+    // A key past the series' own keys an extra of the legend: it moves with the count.
+    const place = Number(m[2]);
+    const to = place < was.length ? now.indexOf(was[place]) : place + now.length - was.length;
+    if (to >= 0) next[m[1] + to] = value;
+  }
+  s.extras.labelOffsets = next as never;
 }
 
 /** Each row that came into or left a count, by `was` and `now` over the same rows, is an insert or a remove at its place in it. */
@@ -362,12 +387,14 @@ function shiftDrawn(s: AppState, was: ReturnType<typeof counted>, now: ReturnTyp
     shiftFill(s.decorations, e);
   });
   eachChange(was.line, now.line, (e) => shiftOffsets(s, e, "line"));
+  if (was.series.length === now.series.length) shiftLegend(s, was.legend, now.legend);
 }
 
 /** A row that came or went, as the engine counts. It can change another row's role too ("+ Row" beside a lone Target), so the rows are compared with it and without it. */
 function shiftDrawnForRow(s: AppState, e: Edit) {
   if (!e.names || e.at >= e.names.length) {
     shiftOffsets(s, e, "series");
+    shiftOffsets(s, e, "legend");
     shiftFill(s.decorations, e);
     return;
   }
@@ -379,6 +406,7 @@ function shiftDrawnForRow(s: AppState, e: Edit) {
   const without = counted(s.kind, out(e.names), out(types));
   without.series.splice(e.at, 0, false);
   without.line.splice(e.at, 0, false);
+  without.legend = without.legend.map((i) => (i < e.at ? i : i + 1));
   if (e.insert) shiftDrawn(s, without, withRow);
   else shiftDrawn(s, withRow, without);
 }

@@ -1,7 +1,10 @@
 import type { ChartKind } from "../core/types";
 
-/** What a number counts along. `line`: the lines of a combo, which the engine counts apart from its columns (`series` there). */
-export type Axis = "series" | "category" | "line";
+/**
+ * What a number counts along. `line`: the lines of a combo, which the engine counts apart from its columns (`series`
+ * there). `legend`: a legend's keys, which are the series, and on a combo its columns and then its lines.
+ */
+export type Axis = "series" | "category" | "line" | "legend";
 
 /**
  * One shape of the node names a label nudge can be keyed on (`labelOffsets`). `re` captures alternating literals and
@@ -60,7 +63,7 @@ const NODE_NAMES: NodeName[] = [
     re: /^((?:value-line-label|callout-text|band-label|series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/,
     axes: [null],
   },
-  { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["series"] },
+  { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["legend"] },
 ];
 
 /** The axis each number of a nudge key counts along for a chart of `kind`, or null when the key is not one of the engine's shapes. */

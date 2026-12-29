@@ -440,7 +440,7 @@ Apr 15. 2026 14:30 UTC	20558	a point after the day
 May 29. 2023	19506	a point after the day
 May 29. 2023 14:30 GMT	19506	a point after the day
 Jun 31. 2049	null
-Jun 31. 2049 14:30Z	29036	a point after the day
+Jun 31. 2049 14:30Z	null	a point after the day
 Jul 12. 2024	19916	a point after the day
 jul 12. 2024	19916	a point after the day
 JUL 12. 2024	19916	a point after the day
@@ -483,7 +483,7 @@ October 29. 2023 11:59 pm	19659	a point after the day
 November 31. 2049	null
 november 31. 2049	null
 NOVEMBER 31. 2049	null
-November 31. 2049 00:00	29189	a point after the day
+November 31. 2049 00:00	null	a point after the day
 December 12. 2024	20069	a point after the day
 December 12. 2024 24:00	20070	a point after the day
 Jan,1,2026	20454
@@ -674,7 +674,7 @@ jan29 2023	19386	month and day without a space
 JAN29 2023	19386	month and day without a space
 Jan29 2023 14:30 GMT	19386	month and day without a space
 Feb31 2049	null
-Feb31 2049 14:30Z	28916	month and day without a space
+Feb31 2049 14:30Z	null	month and day without a space
 Mar12 2024	19794	month and day without a space
 Mar12 2024 14:30 +0200	19794	month and day without a space
 Apr30 2000	11077	month and day without a space
@@ -1124,7 +1124,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 29.OCT.1970	301	points between day, month and year
 29.Oct.1970 11:59 pm	301	points between day, month and year
 31.Nov.2026	null
-31.Nov.2026 00:00	20788	points between day, month and year
+31.Nov.2026 00:00	null	points between day, month and year
 12.Dec.2023	19703	points between day, month and year
 12.Dec.2023 24:00	19704	points between day, month and year
 30.January.2049	28884	points between day, month and year
@@ -1531,7 +1531,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 1999 31 Apr	null
 1999 31 apr	null
 1999 31 APR	null
-1999 31 Apr 00:00	10712	the year before the day and the month
+1999 31 Apr 00:00	null	the year before the day and the month
 1970 12 May	131	the year before the day and the month
 1970 12 May 24:00	132	the year before the day and the month
 2026 30 Jun	20634	the year before the day and the month
@@ -1572,7 +1572,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 2050 29 AUGUST	29460	the year before the day and the month
 2050 29 August 14:30:15.250	29460	the year before the day and the month
 1999 31 September	null
-1999 31 September 2:30 PM	10865	the year before the day and the month
+1999 31 September 2:30 PM	null	the year before the day and the month
 1970 12 October	284	the year before the day and the month
 1970 12 October 12:00 AM	284	the year before the day and the month
 2026 30 November	20787	the year before the day and the month
@@ -2927,13 +2927,13 @@ Jan 26 00:00	11348
 Feb 23	11376
 Feb 23 24:00	11377
 Mar 49	null
-Mar 49 14:30 UTC	28914
+Mar 49 14:30 UTC	null
 Apr 24	11436
 apr 24	11436
 APR 24	11436
 Apr 24 14:30 GMT	11436
 May 00	null
-May 00 14:30Z	11078
+May 00 14:30Z	null
 Jun 50	null
 Jun 50 14:30 +0200	-7154
 Jul 99	null
@@ -2956,13 +2956,13 @@ January 00	null
 january 00	null
 JANUARY 00	null
 February 50	null
-February 50 14:30	-7274
+February 50 14:30	null
 March 99	null
-March 99 14:30:15	10651
+March 99 14:30:15	null
 April 70	null
 april 70	null
 APRIL 70	null
-April 70 14:30:15.250	90
+April 70 14:30:15.250	null
 June 26	11499
 June 26 2:30 PM	11499
 July 23	11526
@@ -2970,17 +2970,17 @@ July 23 12:00 AM	11526
 August 49	null
 august 49	null
 AUGUST 49	null
-August 49 12:00 PM	29067
+August 49 12:00 PM	null
 September 24	11589
 September 24 11:59 pm	11589
 October 00	null
-October 00 00:00	11231
+October 00 00:00	null
 November 50	null
 november 50	null
 NOVEMBER 50	null
 November 50 24:00	-7000
 December 99	null
-December 99 14:30 UTC	10926
+December 99 14:30 UTC	null
 Jan 06 2024	19728
 jan 06 2024	19728
 JAN 06 2024	19728
@@ -3108,7 +3108,7 @@ December 02 2023 14:30 GMT	19693
 29 JAN 12026	3672907	a year that is not four digits
 29 Jan 12026 14:30 GMT	3672907	a year that is not four digits
 31 Feb 12026	null
-31 Feb 12026 14:30Z	3672940	a year that is not four digits
+31 Feb 12026 14:30Z	null	a year that is not four digits
 12 Mar 12026	3672949	a year that is not four digits
 12 Mar 12026 14:30 +0200	3672949	a year that is not four digits
 30 Apr 12026	3672998	a year that is not four digits
@@ -3208,7 +3208,7 @@ april 29 026	20572	a year that is not four digits
 APRIL 29 026	20572	a year that is not four digits
 April 29 026 11:59 pm	20572	a year that is not four digits
 June 31 026	null
-June 31 026 00:00	20635	a year that is not four digits
+June 31 026 00:00	null	a year that is not four digits
 July 12 026	20646	a year that is not four digits
 July 12 026 24:00	20647	a year that is not four digits
 August 30 026	20695	a year that is not four digits
@@ -3383,7 +3383,7 @@ january 29 2023 2023	19386	a year said twice
 JANUARY 29 2023 2023	19386	a year said twice
 January 29 2023 2023 11:59 pm	19386	a year said twice
 February 31 2049 2049	null
-February 31 2049 2049 00:00	28916	a year said twice
+February 31 2049 2049 00:00	null	a year said twice
 March 12 2024 2024	19794	a year said twice
 March 12 2024 2024 24:00	19795	a year said twice
 April 30 2000 2000	11077	a year said twice
@@ -3505,7 +3505,7 @@ january 12 1970 z	11
 JANUARY 12 1970 Z	11
 January 12 1970 Z 24:00	12	a zone before the time
 February 30 2026 Z	null
-February 30 2026 Z 14:30 UTC	20514	a zone before the time
+February 30 2026 Z 14:30 UTC	null	a zone before the time
 March 28 2023 Z	19444
 March 28 2023 Z 14:30 GMT	19444	a zone before the time
 April 1 2049 Z	28945

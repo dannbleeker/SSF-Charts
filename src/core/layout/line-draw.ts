@@ -300,6 +300,9 @@ function ribbonNodes(
   const [low, high] = [lines[0].at, lines[1].at];
   const stepped = decor.stepped;
   const out: SceneNode[] = [];
+  // Where either line jumps, in order, and the first jump not yet passed: one walk for all the categories.
+  const risers = stepped === "center" ? lines.flatMap((l) => l.risers).sort((p, q) => p - q) : [];
+  let passed = 0;
   for (let c = 0; c < centers.length - 1; c++) {
     checkNodeBudget(held + out.length, out);
     const span = centers[c + 1] - centers[c];
@@ -311,9 +314,10 @@ function ribbonNodes(
     // A "center" step bridged over a gap jumps half way between its points, which need not be half way between two
     // categories: the slabs are cut where the lines jump.
     const [from, to] = [centers[c], centers[c + 1]];
-    const jumps =
-      stepped === "center" ? lines.flatMap((l) => l.risers).filter((a) => a > from + 0.01 && a < to - 0.01) : [];
-    const cuts = [from, ...jumps.sort((p, q) => p - q), to];
+    const jumps: number[] = [];
+    while (risers[passed] <= from + 0.01) passed++;
+    for (let r = passed; risers[r] < to - 0.01; r++) jumps.push(risers[r]);
+    const cuts = [from, ...jumps, to];
     let k = 0;
     for (let i = 1; i < cuts.length; i++) {
       const piece = cuts[i] - cuts[i - 1];

@@ -107,7 +107,7 @@ export interface EllipseNode {
   name?: string;
 }
 
-/** Pie/doughnut wedge. Angles in degrees, 0 = 12 o'clock, clockwise. PowerPoint approximates with a triangle fan. */
+/** Pie/doughnut wedge. Angles in degrees, 0 = 12 o'clock, clockwise. PowerPoint approximates pies with triangle fans, rings with rectangle fans. */
 export interface WedgeNode {
   kind: "wedge";
   cx: number;

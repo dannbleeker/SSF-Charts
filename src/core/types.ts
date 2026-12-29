@@ -81,7 +81,7 @@ export interface Series {
    *   AC (actual)        → solid fill
    *   PY (previous year) → lighter solid
    *   PL / BU (plan/budget) → outlined / hollow (fill + a coloured border)
-   *   FC (forecast)      → hatched (diagonal pattern; solid in the live add-in)
+   *   FC (forecast)      → hatched (diagonal pattern; a tint with an edge in the live add-in)
    * The two-letter code is appended to the series' legend/label.
    */
   scenario?: "AC" | "PY" | "PL" | "BU" | "FC";

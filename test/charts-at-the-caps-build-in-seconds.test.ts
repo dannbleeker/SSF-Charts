@@ -152,6 +152,28 @@ describe("work at the size caps is bounded", () => {
     expect(visited).toBeLessThan(100 * n);
   });
 
+  it("nor are the steps of a shaded gap", () => {
+    const n = 2048;
+    const cfg = sampleConfig("line");
+    cfg.data = {
+      categories: Array.from({ length: n }, (_, i) => `C${i}`),
+      series: ["A", "B"].map((name, s) => ({ name, values: Array.from({ length: n }, (_, i) => (i % 7) + 9 * s) })),
+    };
+    cfg.decorations = { ...cfg.decorations, fillBetween: [0, 1], stepped: "center" };
+    const real = Array.prototype.filter;
+    let visited = 0;
+    Array.prototype.filter = function (this: unknown[], ...args: Parameters<typeof real>) {
+      visited += this.length;
+      return real.apply(this, args);
+    } as typeof real;
+    try {
+      buildChart(cfg);
+    } finally {
+      Array.prototype.filter = real;
+    }
+    expect(visited).toBeLessThan(200 * n);
+  });
+
   /** A dot's label was filed in every square of the page its ink covers, and a long name in a huge font covers millions. */
   it.each(["dot", "lollipop", "range"] as const)(
     "names at the length cap beside %s marks in a huge font",
@@ -167,6 +189,24 @@ describe("work at the size caps is bounded", () => {
     },
     120000,
   );
+
+  /** Long labels once made the cells of the dots' index so large that each held most of the chart. */
+  it("range dots, a thousand categories of them, with long labels", () => {
+    const cfg = sampleConfig("clustered");
+    cfg.data = {
+      categories: Array.from({ length: 1000 }, (_, i) => `Category number ${i}`),
+      series: Array.from({ length: 18 }, (_, s) => ({
+        name: `Series ${s}`,
+        values: Array.from({ length: 1000 }, (_, i) => ((i * 7 + s * 13) % 97) + s),
+      })),
+    };
+    cfg.decorations = {
+      barStyle: "range",
+      segmentLabels: true,
+      labelContent: ["value", "percent", "series", "category"],
+    };
+    expect(seconds(() => buildChart(cfg))).toBeLessThan(10);
+  }, 120000);
 
   it("the panels of small multiples count together", () => {
     // Twelve columns, the last the tallest: the grand total steps aside for its total, unless the panels before it hold too much.

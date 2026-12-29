@@ -32,8 +32,9 @@ const LEGEND_INK = 2.65;
 const LEGEND_MARGIN = 2;
 
 /**
- * The smallest tile, in font sizes, that still draws its mini-bars. Below it only the code is drawn, and a glyph
- * tile's fill is a faint backdrop, so the grid would show no data. The draw and the legend's row reservation both ask.
+ * The smallest tile, in font sizes, that still draws its mini-bars. A glyph tile's fill is a faint backdrop, so without
+ * them the grid would show no data: a chart too small for the bars is drawn as the plain map of its first series.
+ * The draw and the legend's row reservation both ask.
  */
 const GLYPH_MIN_TILE = 2;
 
@@ -610,8 +611,12 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const scale = tileScale(cfg, style);
   const topts = cfg.tilemap ?? {};
   const hex = topts.shape === "hex";
-  const glyph = topts.glyph === "bars" && data.series.length > 1 ? glyphData(cfg, style) : null;
-  const grid = tileGrid(cfg, style, decor, layout, hex, !!glyph, !!glyph || scale.vals.length > 0);
+  let glyph = topts.glyph === "bars" && data.series.length > 1 ? glyphData(cfg, style) : null;
+  let grid = tileGrid(cfg, style, decor, layout, hex, !!glyph, !!glyph || scale.vals.length > 0);
+  if (glyph && grid.tile < fs * GLYPH_MIN_TILE) {
+    glyph = null;
+    grid = tileGrid(cfg, style, decor, layout, hex, false, scale.vals.length > 0);
+  }
 
   for (const [code, pos] of Object.entries(layout))
     pushAll(nodes, tileNodes(code, pos, style, decor, grid, scale, glyph));

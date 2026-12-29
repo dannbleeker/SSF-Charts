@@ -438,7 +438,7 @@ function nameThinSlices(ctx: RingCtx, standing: OutsideLabel[]): void {
  * Sunburst: a two-ring hierarchical pie. Categories named "Group | Item" put
  * the groups on the inner ring (angular span ∝ group total) and their items on
  * the outer ring (sub-spans within the parent). Without "|" it degrades to a
- * single-ring doughnut. Wedges render everywhere (triangle fans in the add-in).
+ * single-ring doughnut. Wedges render everywhere (rectangle fans for the rings in the add-in).
  */
 export function layoutSunburst(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;

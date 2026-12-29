@@ -451,7 +451,8 @@ SVG/pptx, outlines in the live add-in (polygons have no freeform fill there).
 datasheet (categories = regions, series = periods), each tile draws a mini bar
 chart of that region's values with a series legend, instead of a single value
 colour. The legend wraps onto more rows when the names are wider than the chart,
-and is left out when the room for it would cost the tiles their bars.
+and is left out when the room for it would cost the tiles their bars. A chart
+too small for the bars is drawn as a plain map of the first series.
 
 **100% charts with negatives**: `stacked100` no longer clamps negatives — a
 negative segment renders below the zero line as its share of the (positive)

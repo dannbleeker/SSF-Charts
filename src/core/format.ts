@@ -797,13 +797,19 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // its day by its own three numbers, so a time of day beside it changes nothing (`24:00` is the next day's midnight).
   // A month-word date `readWordDate` asks itself; one only `Date.parse` reads is checked where it carries exactly one
   // one-or-two-digit number. The day-month-year forms never reach here (`calendarDay` checks them).
-  const yearFirstDay = /^(\d{4})(?:-|\/|\s+)(\d{1,2})(?:-|\/|\s+)(\d{1,2})(?!\d)/.exec(t);
+  // A weekday in front of the date ("Sat, 2026-02-28") says nothing about its numbers, and a time of day beside it none
+  // about its day. A time that moves the day (24:00, or one with an offset) is left in, and with it the check on a lone
+  // number.
+  const weekless = t.replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*[.,]?\s+/i, "");
+  const moved = /:\d\d(?::[\d.]+)?\s*(?:[ap]m\s*)?(?:GMT|UTC)?\s*[+-]\d/i.test(t);
+  const dated = moved ? weekless : weekless.replace(/\b(?:[01]?\d|2[0-3]):\d\d(?::[\d.]+)?/g, "");
+  const yearFirstDay = /^(\d{4})(?:-|\/|\s+)(\d{1,2})(?:-|\/|\s+)(\d{1,2})(?!\d)/.exec(dated);
   if (yearFirstDay && calendarDay(Number(yearFirstDay[1]), Number(yearFirstDay[2]), Number(yearFirstDay[3])) == null)
     return null;
   // Only a token that NAMES its month in words can have its single one-or-two-digit number read as a day (`2025-12`
   // is a year-month label). The numbers of one or two digits that stand alone: every run of digits, the long ones
   // left out.
-  const lone = /[A-Za-z]/.test(t) && !iso ? (t.match(/\d+/g) ?? []).filter((run) => run.length <= 2) : [];
+  const lone = /[A-Za-z]/.test(t) && !iso ? (dated.match(/\d+/g) ?? []).filter((run) => run.length <= 2) : [];
   if (lone.length === 1 && new Date(ms).getUTCDate() !== Number(lone[0])) return null;
   // Floor, not round: a time of day at or after 12:00 would round UP to the next calendar day.
   return Math.floor(ms / DAY_MS);

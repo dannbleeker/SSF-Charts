@@ -794,7 +794,8 @@ Marimekko columns.
 - **Tilemap mini-glyphs** (`tilemap.glyph: "bars"`): a mini bar chart per
   region from a multi-series datasheet. The series legend under the grid wraps
   onto more rows when the names do not fit one, and is left out when the room
-  for it would cost the tiles their bars.
+  for it would cost the tiles their bars. A chart too small for the bars is drawn
+  as a plain map of the first series.
 - **100% charts with negatives**: `stacked100` shows negative segments
   below the zero line instead of clamping them away.
 - **Semi-circle gauge** (`doughnut` + `pie.semi`): a half-doughnut scorecard. When
@@ -932,7 +933,7 @@ Marimekko columns.
 - **IBCS scenario notation** (`series.scenario`, JSON, column family): encodes
   the data's nature in the fill so actual vs plan vs forecast reads without a
   legend — **AC** solid, **PY** lighter, **PL** / **BU** outlined/hollow, **FC**
-  hatched (solid in the live add-in and in the skill's .pptx). The two-letter code is appended to the
+  hatched (a tint with an edge in the live add-in and in the skill's .pptx). The two-letter code is appended to the
   legend/label; give each scenario series the same `color` for the single-hue
   IBCS look.
 - **IBCS variance tier** (`decorations.variance`, JSON, column family): a strip
