@@ -38,9 +38,9 @@ export interface PlacedLabel {
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
-/** Whether a label's box meets an obstacle. */
-function meets(box: Box, o: Obstacle): boolean {
-  if (!overlaps(box, o) || !o.round) return overlaps(box, o);
+/** Whether a label's box meets an obstacle; with `snug` the corners round a round one are free. */
+function meets(box: Box, o: Obstacle, snug: boolean): boolean {
+  if (!overlaps(box, o) || !o.round || !snug) return overlaps(box, o);
   const [cx, cy] = [o.x + o.w / 2, o.y + o.h / 2];
   const [x, y] = [Math.max(box.x, Math.min(cx, box.x + box.w)), Math.max(box.y, Math.min(cy, box.y + box.h))];
   return Math.hypot(x - cx, y - cy) < o.w / 2;
@@ -53,7 +53,7 @@ const MAX_PLACE_TESTS = 15_000_000;
 const SNUG = 0.5;
 
 /**
- * Candidate offsets: E, W, N, S, NE, NW, SE, SW of the anchor, with `snug` E, W, N, S again closer in, and last flush with the
+ * Candidate offsets: E, W, N, S, NE, NW, SE, SW of the anchor, with `snug` E, W, N, S again closer in and flush with the
  * anchor on each side of the mark, half a label to one way or the other: beside a neighbour that takes the middle.
  */
 function candidates(req: LabelRequest, pad: number, snug: boolean): Box[] {
@@ -77,7 +77,7 @@ function candidates(req: LabelRequest, pad: number, snug: boolean): Box[] {
   const flush = [cy - d - h, cy + d]
     .flatMap((y) => [cx - w, cx].map((x) => ({ x, y, w, h })))
     .concat([cx + d, cx - d - w].flatMap((x) => [cy - h, cy].map((y) => ({ x, y, w, h }))));
-  return [...(snug ? all : all.slice(0, 8)), ...flush];
+  return snug ? [...all, ...flush] : all.slice(0, 8);
 }
 
 /**
@@ -115,7 +115,7 @@ export function placeLabels(
       ) {
         continue;
       }
-      if (taken.some(box, (t) => (left--, meets(box, t)))) continue;
+      if (taken.some(box, (t) => (left--, meets(box, t, snug)))) continue;
       placed.push({ index, box, slot });
       taken.insert(box, box);
       return;

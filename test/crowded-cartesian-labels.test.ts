@@ -335,6 +335,9 @@ describe("a combo with more series than any category can label", () => {
     //
     // 88 since the sideways line name yields where its own line strikes it: two point labels it displaced are drawn.
     //
+    // 80 since a sideways column's number is set at a size its bar has room for: on two frames of a thumb's size seven
+    // column numbers are printed that were left out, and three of the line's go for them.
+    //
     // Re-based each time rather than loosened to a bound. An exact number is
     // what makes this test worth having, and each commit that moves it says why.
     let drawn = 0;
@@ -342,7 +345,7 @@ describe("a combo with more series than any category can label", () => {
       for (const fontSize of [10, 18])
         for (const horizontal of [false, true])
           drawn += textsOf({ ...plain("combo", w, h, fontSize), horizontal } as ChartConfig, /^combo-label-/).length;
-    expect(drawn, "the everyday combo paid for the ten-series case").toBe(88);
+    expect(drawn, "the everyday combo paid for the ten-series case").toBe(80);
   });
 
   it("keeps every mark, whatever happens to the numbers", () => {

@@ -487,6 +487,41 @@ function stepOffBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): b
   return true;
 }
 
+/** What stands in each category of a combo, its columns' segments by name, and the numbers of the columns. */
+function columnRows(nodes: readonly SceneNode[]) {
+  const byCategory = new Map<string, ColumnRow>();
+  const segments = new Map<string, RectNode>();
+  const columnLabels: TextNode[] = [];
+  const entry = (c: string) => {
+    let e = byCategory.get(c);
+    if (!e) byCategory.set(c, (e = { marks: [], numbers: [], lines: [], bars: [] }));
+    return e;
+  };
+  for (const n of nodes) {
+    const name = n.name ?? "";
+    if (n.kind === "line") {
+      // The stretch named for category c runs from c - 1 to c, so it crosses both columns.
+      const stretch = /^combo-line-\d+-(\d+)$/.exec(name);
+      if (stretch) {
+        entry(stretch[1]).lines.push(n);
+        entry(String(Number(stretch[1]) - 1)).lines.push(n);
+      }
+    } else if (n.kind === "rect") {
+      const mark = /^combo-marker-\d+-(\d+)$/.exec(name);
+      if (mark) entry(mark[1]).marks.push({ x: n.x, y: n.y, w: n.w, h: n.h });
+      else if (/^(seg-\d+-\d+|bar-\d+(-s\d+)?)$/.test(name)) {
+        segments.set(name.slice(4), n);
+        if (name[0] === "b") entry(name.split("-")[1]).bars.push(n);
+      }
+    } else if (n.kind === "text" && n.text) {
+      const number = /^combo-label-\d+-(\d+)$/.exec(name);
+      if (number) entry(number[1]).numbers.push(n);
+      else if (/^label-\d+(-s?\d+)?$/.test(name)) columnLabels.push(n);
+    }
+  }
+  return { byCategory, segments, columnLabels };
+}
+
 /** Sideways, a column's number that a line's number stands on goes along its bar to the nearest place clear of it, the marks and the lines. */
 function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): void {
   const home = tightBox(label);
@@ -518,36 +553,7 @@ function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): void {
  * sideways it stands to the right, so the left is the free side in both.
  */
 export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean, plot: Box, ink: string): void {
-  const byCategory = new Map<string, ColumnRow>();
-  const segments = new Map<string, RectNode>();
-  const columnLabels: TextNode[] = [];
-  const entry = (c: string) => {
-    let e = byCategory.get(c);
-    if (!e) byCategory.set(c, (e = { marks: [], numbers: [], lines: [], bars: [] }));
-    return e;
-  };
-  for (const n of nodes) {
-    const name = n.name ?? "";
-    if (n.kind === "line") {
-      // The stretch named for category c runs from c - 1 to c, so it crosses both columns.
-      const stretch = /^combo-line-\d+-(\d+)$/.exec(name);
-      if (stretch) {
-        entry(stretch[1]).lines.push(n);
-        entry(String(Number(stretch[1]) - 1)).lines.push(n);
-      }
-    } else if (n.kind === "rect") {
-      const mark = /^combo-marker-\d+-(\d+)$/.exec(name);
-      if (mark) entry(mark[1]).marks.push({ x: n.x, y: n.y, w: n.w, h: n.h });
-      else if (/^(seg-\d+-\d+|bar-\d+(-s\d+)?)$/.test(name)) {
-        segments.set(name.slice(4), n);
-        if (name[0] === "b") entry(name.split("-")[1]).bars.push(n);
-      }
-    } else if (n.kind === "text" && n.text) {
-      const number = /^combo-label-\d+-(\d+)$/.exec(name);
-      if (number) entry(number[1]).numbers.push(n);
-      else if (/^label-\d+(-s?\d+)?$/.test(name)) columnLabels.push(n);
-    }
-  }
+  const { byCategory, segments, columnLabels } = columnRows(nodes);
   if (!byCategory.size) return;
   for (const label of columnLabels) {
     const key = label.name!.slice(6);
