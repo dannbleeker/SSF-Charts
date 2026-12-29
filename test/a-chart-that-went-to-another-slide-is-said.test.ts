@@ -5,7 +5,7 @@ import { sampleConfig } from "../src/core/samples";
 import { insertSceneIntoSlide, takeChartWentToTheSelectedSlide } from "../src/render/powerpoint";
 import { batchClauses, insertChartBatch } from "../src/taskpane/batch-insert";
 import { faults, installHost, makeSlide, type FakeSlide } from "./helpers/office-host";
-import { bootPane } from "./helpers/pane-boot";
+import { $, bootPane, sleep } from "./helpers/pane-boot";
 
 const deck: { slides: FakeSlide[]; loses: boolean } = { slides: [], loses: false };
 vi.mock("../src/render/powerpoint", async (importOriginal) => {
@@ -70,3 +70,27 @@ it("a slide that is gone while the chart is drawn is noted too", async () => {
   expect(takeChartWentToTheSelectedSlide()).toBe("s2");
   expect(slides[0].shapes.items.map((s) => [s.box.left, s.box.top])).toEqual([[300, 200]]);
 }, 40000);
+
+it("a chart that finds its own slide gone says that it was placed over what is there", async () => {
+  deck.slides = [makeSlide("s1")];
+  installHost(deck.slides);
+  for (let i = 0; i < 80; i++) {
+    const [left, top] = [40 + (i % 10) * 88, 70 + Math.floor(i / 10) * 56];
+    (deck.slides[0].shapes as any).addGeometricShape("Rectangle", { left, top, width: 84, height: 52 });
+  }
+  await bootPane();
+  $("insert").click();
+  for (let i = 0; i < 100 && $("slow-offer").hidden; i++) await sleep(50);
+  deck.loses = true;
+  $("slow-offer-own").click();
+  for (let i = 0; i < 200 && !/not in the deck/.test($("host-note").textContent ?? ""); i++) await sleep(50);
+  deck.loses = false;
+  expect($("host-note").textContent).toContain("the chart went on the slide you had selected");
+  expect($("host-note").textContent).toContain("placed over what is there");
+  // And so does a batch.
+  deck.loses = true;
+  const full = await insertChartBatch([sampleConfig("clustered")]);
+  deck.loses = false;
+  expect(full.covering).toBe(1);
+  expect(batchClauses(full, 1).setback).toContain("placed over what is there");
+}, 60000);

@@ -502,10 +502,16 @@ function addScaleAndLayout(G: Groups): void {
   addSegmentOrder(G);
 
   // Manual axis scale (think-cell's axis-handle dragging).
-  if (offersControl(state.kind, "scale")) {
+  const { bars, stacked, perSpoke } = (state.kind === "radar" && state.extras.radar) || {};
+  // Each spoke has a scale of its own there, so nothing would read these.
+  if (offersControl(state.kind, "scale") && (bars || stacked || !perSpoke)) {
     const [sc, scMin, scMax] = numberPair(["Axis scale min ", " max "], "auto", ["scaleMin", "scaleMax"]);
     scMin.setAttribute("aria-label", "Axis scale minimum");
     scMax.setAttribute("aria-label", "Axis scale maximum");
+    if (bars) {
+      scMin.disabled = true;
+      scMin.title = t("Radial bars start at zero.");
+    }
     G.axes.body.appendChild(sc);
   }
 

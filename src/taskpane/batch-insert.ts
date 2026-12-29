@@ -55,6 +55,8 @@ interface BatchOutcome {
   skipped: { n: number; title: string; why: string }[];
   /** Skipped charts whose slide had been added, or may have been, when they failed. */
   stranded: number;
+  /** Of the landed charts, the ones on the current slide it had no free room for: drawn over what is there. */
+  covering?: number;
   rescued: number;
   degraded: number;
   /** Of the landed charts, the ones the renderer drew but could not tag (`lost`): on the slide, and no longer SSF charts. Counted in `landed` too. */
@@ -170,7 +172,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
         left: at.left,
         top: at.top,
         pictureBase64: pic.png,
-        ...(slideId ? { slideId, placeOnSelected: () => placeBuiltOnCurrentSlide(cfg) } : {}),
+        ...(slideId ? { slideId, placeOnSelected: async () => (at = await placeBuiltOnCurrentSlide(cfg)) } : {}),
       });
       const wentElsewhere = !!takeChartWentToTheSelectedSlide();
       out.landed++;
@@ -186,6 +188,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       if (Object.keys(rest).length) (out.left ??= []).push(rest);
       if (wentElsewhere || added.mayHaveAdded) out.unfoundSlide = (out.unfoundSlide ?? 0) + 1;
       else if (!slideId) out.crowded++;
+      if (at.moved === "cascade") out.covering = (out.covering ?? 0) + 1;
       // A warn WITH a png is the rescue succeeding, not failing. A picture the host refused was drawn as shapes: fallen back, not rescued.
       const pictureRefused = takePictureRefused();
       if (pictureRefused || (pic.warn && !pic.png)) out.degraded++;
@@ -321,6 +324,15 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
         "1 chart went on the current slide because no slide of its own was found in the deck. If an empty slide was added for it, delete it.",
         "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.",
         { n: r.unfoundSlide },
+      ),
+    );
+  if (r.covering)
+    setbacks.push(
+      tn(
+        r.covering,
+        "1 chart was placed over what is there, as the slide has no free room. Drag it where you want it.",
+        "{n} charts were placed over what is there, as the slide has no free room. Drag them where you want them.",
+        { n: r.covering },
       ),
     );
   if (r.clipped)

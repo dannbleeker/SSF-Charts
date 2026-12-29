@@ -1738,6 +1738,10 @@ input[type="checkbox"] {
 
 /* Windows high contrast: the browser drops fills, shadows and the accent, so what told these apart is gone. System colours say it. */
 @media (forced-colors: active) {
+  .mark i {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
   .tabs .tab.active {
     forced-color-adjust: none;
     background: Highlight;

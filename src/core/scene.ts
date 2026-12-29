@@ -528,18 +528,39 @@ export function extraLinesHeight(lines: number, fontSize: number): number {
   return lines > 1 ? (lines - 1) * fontSize * LINE_PITCH : 0;
 }
 
+/** Past the first character with no room, how much of a text a cut looks at: a number, a joined emoji, the letters round them. */
+const CUT_CONTEXT = 64;
+
+/**
+ * `text`, or of a long one the part that has any say in how it is cut to `maxW`: up to where a line is wider than that, and a little
+ * more. What a label costs then follows the room it has and not the length of the name, which other people's files choose.
+ */
+function cuttable(text: string, fontSize: number, bold: boolean, maxW: number): string {
+  if (text.length <= 2 * CUT_CONTEXT) return text;
+  let w = 0;
+  for (let i = 0; i < text.length; i++) {
+    const cp = text.codePointAt(i)!;
+    if (cp > 0xffff) i++;
+    w = isBreakUnit(cp) ? 0 : w + charWidth(cp, fontSize, bold);
+    // Half a unit over, so that a sum rounded otherwise than `textWidth`'s decides nothing.
+    if (w > maxW + fontSize / 2) return text.slice(0, wholeClusterEnd(text, i + 1 + CUT_CONTEXT));
+  }
+  return text;
+}
+
 /**
  * `text` cut to fit `maxW`, with an ellipsis: the ONE implementation. LINEAR:
  * it keeps a running width and subtracts each dropped code point's own contribution instead of re-measuring the cut
  * text.
  */
 export function ellipsize(text: string, fontSize: number, bold: boolean, maxW: number): string {
-  const s = String(text ?? "");
+  const whole = String(text ?? "");
+  const s = cuttable(whole, fontSize, bold, maxW);
   let w = textWidth(s, fontSize, bold);
   if (w <= maxW) return s;
   // Each LINE is cut to the room: the lines are drawn one under another, so the widest one must fit, and cutting the
   // end of the whole text would not narrow it.
-  if (HAS_BREAK.test(s)) return ellipsizeLines(s, fontSize, bold, maxW);
+  if (HAS_BREAK.test(whole)) return ellipsizeLines(whole, fontSize, bold, maxW);
   // The ellipsis of a right-to-left label carries a mark (see `RLM`) that `textWidth` charges as a Latin letter:
   // reserve it so the result still fits.
   const rtl = RTL_LETTER.test(s);
@@ -599,8 +620,9 @@ export function ellipsizeName(
   alone: "name" | "value",
 ): string {
   const full = (value ? nameBeside(String(name ?? ""), value) : String(name ?? "")).trimEnd();
-  if (!value || textWidth(full, fontSize, bold) <= maxW) return ellipsize(full, fontSize, bold, maxW);
-  const text = String(name ?? "");
+  if (!value || textWidth(cuttable(full, fontSize, bold, maxW), fontSize, bold) <= maxW)
+    return ellipsize(full, fontSize, bold, maxW);
+  const text = cuttable(String(name ?? ""), fontSize, bold, maxW);
   const single = () => {
     if (alone === "name") return ellipsize(text, fontSize, bold, maxW);
     return textWidth(value, fontSize, bold) <= maxW ? value : ellipsize(full, fontSize, bold, maxW);
@@ -737,6 +759,10 @@ function ellipsizeLines(s: string, fontSize: number, bold: boolean, maxW: number
  */
 export const BOLD_INK = 1.2;
 
+/** The widths of long texts at size 1, by weight: a name at the length cap is asked for once per label and candidate size. */
+const longWidths = [new Map<string, number>(), new Map<string, number>()];
+const LONG_WIDTHS = 2000;
+
 /**
  * Approximate rendered text width in points (average glyph ≈ 0.54 em for UI sans, 0.58 bold). Coerces with
  * `String()`: the type says `string` but the value may come from a pasted file. A `NaN` here (a number's `.length`)
@@ -748,6 +774,18 @@ export function textWidth(text: string, fontSize: number, bold = false): number 
   const narrow = bold ? 0.58 : 0.54;
   // The loop below, for text it can only answer one way, bit for bit.
   if (s.length > 16 && ONE_UNIT_TEXT.test(s)) return s.length * narrow * fontSize;
+  if (s.length <= 2 * CUT_CONTEXT) return unitWidth(s, narrow) * fontSize;
+  const known = longWidths[+bold];
+  let w = known.get(s);
+  if (w === undefined) {
+    if (known.size >= LONG_WIDTHS) known.clear();
+    known.set(s, (w = unitWidth(s, narrow)));
+  }
+  return w * fontSize;
+}
+
+/** `textWidth` at size 1, a narrow character counting `narrow`. */
+function unitWidth(s: string, narrow: number): number {
   /**
    * Latin text with no full-width code point takes exactly `length * fontSize * ratio`, so nothing in a shipped chart
    * moves. Summed per code point, so a code point's width does not depend on its neighbours (see `charWidth`).
@@ -762,7 +800,7 @@ export function textWidth(text: string, fontSize: number, bold = false): number 
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
     if (isBreakUnit(c)) {
-      widest = Math.max(widest, (wide + narrowUnits * narrow) * fontSize);
+      widest = Math.max(widest, wide + narrowUnits * narrow);
       wide = 0;
       narrowUnits = 0;
       continue;
@@ -777,7 +815,7 @@ export function textWidth(text: string, fontSize: number, bold = false): number 
     if (fullWidth(cp)) wide++;
     else narrowUnits += pair ? 2 : 1;
   }
-  const last = (wide + narrowUnits * narrow) * fontSize;
+  const last = wide + narrowUnits * narrow;
   return widest === -Infinity ? last : Math.max(widest, last);
 }
 

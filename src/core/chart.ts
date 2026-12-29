@@ -1787,10 +1787,11 @@ export function buildChart(rawCfg: ChartConfig): Scene {
       ? style.fontSize * (collapsed.scale?.max != null ? 2.2 : 0.8)
       : 0;
   let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, headroom: topRoom, legendAlso: undefined };
-
-  let drawn = drawBody(cfg, style, decor, errors, targets);
   // What a decoration that is not drawn gives back: not on a pinned scale, whose charts are compared by height (Same Scale, panels).
   const mayGiveRoom = collapsed.scale?.max == null;
+  decor.plotKept = !mayGiveRoom;
+
+  let drawn = drawBody(cfg, style, decor, errors, targets);
   // An arrow or a caption that is not drawn (a blank end, a sideways chart) needs no room either: the drawn chart says so, for every kind.
   if (mayGiveRoom && decor.difference && !drawn.nodes.some((n) => n.name?.startsWith("diff-"))) {
     decor = { ...decor, difference: undefined };
@@ -1815,10 +1816,15 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // room the chart is drawn once more with it (and once more without the arrow's row where there is no arrow).
   if (decor.cagr && !drawn.skipDecor) {
     const lacks = () => arrowShortfall(cfg, style, decor, drawn.result.anchors, drawn.nodes);
-    const arrowRoom = lacks();
-    if (arrowRoom !== 0 && mayGiveRoom) {
-      decor = arrowRoom ? { ...decor, headroom: topRoom + arrowRoom } : { ...decor, cagr: undefined };
+    let given = 0;
+    // Asked again of the chart with that room: the axis title may stand elsewhere on it, and a wide one is under both ends.
+    for (let pass = 0; pass < 3 && mayGiveRoom; pass++) {
+      const more = lacks();
+      if (more !== null && (given ? more <= 1 || given >= cfg.height / 5 : more === 0)) break;
+      given = Math.min(given + (more ?? 0), cfg.height / 5);
+      decor = more ? { ...decor, headroom: topRoom + given } : { ...decor, cagr: undefined };
       drawn = drawBody(cfg, style, decor, errors, targets);
+      if (!more) break;
     }
     // A sparkline still too low for the arrow to pass over its line is drawn without it, as without a difference arrow.
     if (decor.sparkline && (lacks() ?? 0) > 1) {

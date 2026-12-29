@@ -75,7 +75,7 @@ export function arrowEnds(
   const tilt = (reach: number) => {
     for (const p of points) {
       const away = Math.abs(p.x - top.x);
-      if (away >= 0.5 && away <= reach + 0.5 && p.y > top.y)
+      if (away >= 0.5 && away <= reach + 0.5 && p.y >= top.y)
         end.y = Math.min(end.y, top.y + ((p.y - top.y) * Math.abs(low.x - high.x)) / away);
     }
   };

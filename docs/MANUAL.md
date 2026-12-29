@@ -629,9 +629,10 @@ Marimekko columns.
   measure between, so only the caption is drawn. On a clustered chart the arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
   The caption stands right of the arrow; where the next column, candle or text is there it takes the first clear place: right of the arrow at other heights, then left of it at each height, then past its head or its tail. It stays put where none is clear.
   On a line or area chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption (on a small chart, where the caption would take over a quarter of the plot, only the arrow's own width, and the caption then stands over or under the arrow's end). Beside columns the names come after the arrow. With no arrow drawn the caption stands over the later column, above its total.
-  The CAGR arrow passes over the axis title too. Where a column between the CAGR arrow's two ends stands taller than they do, the plot gives up the room the arrow needs to pass
+  Where a column between the CAGR arrow's two ends stands taller than they do, the plot gives up the room the arrow needs to pass
   over it (at most a fifth of the chart's height). A chart whose axis maximum is set, by you or by Same scale, keeps its plot, so its columns still compare
-  with the others'; the row over the plot that the arrow stands in is kept there even when no arrow can be drawn.
+  with the others'; the row over the plot that the arrow stands in is kept there even when no arrow can be drawn. The arrow passes over the axis title as well;
+  on a chart whose maximum is set the title stands over the arrow's row, or, on a chart too low for that, where it does without an arrow.
   The CAGR arrow's caption takes the nearest free place along the arrow, clear of other text, the columns and the value lines.
   Its "p.a." is per year. When every category is a plain calendar
   year (1800 to 2200, rising: 2018, 2020, 2025) it divides by the difference of
@@ -764,7 +765,7 @@ Marimekko columns.
   for it would leave the bars no plot.
 - **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its
   own maximum so mixed-unit KPIs compare by shape. A spoke with a negative value
-  starts at its lowest value, not at 0.
+  starts at its lowest value, not at 0. **Axis scale** is not offered there.
 - **Missing-data bridge** (`decorations.bridgeGaps`): connect a line (also a bump chart's, not a slope chart's or a sparkline's)
   straight across missing (null) points instead of breaking it; a smooth line breaks.
 - **Floating segments**: a stacked-column series with `color: "transparent"`
@@ -838,7 +839,7 @@ Marimekko columns.
   put them all on one. One too small for a difference arrow beside its last value is drawn without the arrow, and so is one too low for a growth arrow to pass over its line.
 - **Radial bar chart** (`radar.bars`): a circular bar chart / Nightingale rose —
   each category is an equal-angle wedge whose radius encodes its value; multiple
-  series stack outward. A ring's number stands beside 12 o'clock, on the side no bar covers; where bars cover both sides it has a plate.
+  series stack outward. The bars start at zero, so of **Axis scale** only the maximum counts. A ring's number stands beside 12 o'clock, on the side no bar covers; where bars cover both sides it has a plate.
 - **Stacked radar** (`radar.stacked`): series stack cumulatively along each
   spoke as nested filled bands (part-to-whole across dimensions), each closed all the way round.
 - **Variable-radius pie** (`pie.variableRadius`, or a `Radius` datasheet row):

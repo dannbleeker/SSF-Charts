@@ -49,7 +49,9 @@ const OWN: Options<Omit<ChartConfig, "kind">> = {
 /** `decimals` is a number or "auto" and is read by `authoredDecimalsCount`. */
 type Part<K extends PartsWithOptions> = K extends "numberFormat"
   ? Omit<NonNullable<ChartConfig["numberFormat"]>, "decimals">
-  : NonNullable<ChartConfig[K]>;
+  : K extends "decorations"
+    ? Omit<NonNullable<ChartConfig["decorations"]>, "plotKept">
+    : NonNullable<ChartConfig[K]>;
 
 const PARTS: { [K in PartsWithOptions]: Options<Part<K>> } = {
   data: { words: {}, switches: { dates: true } },

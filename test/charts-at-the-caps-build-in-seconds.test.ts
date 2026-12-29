@@ -46,6 +46,27 @@ describe("work at the size caps is bounded", () => {
     ).toBeLessThan(2);
   }, 120000);
 
+  /** A label cost what its name is long, not what it has room for: 7 s a chart in every script but plain Latin. */
+  it.each(["Omsætning ", "Salg – nord ", "المبيعات ", "Выручка ", "销售收入", "😀"])(
+    "2,400 labels with names of 2,000 characters: %s",
+    (word) => {
+      const name = (i: number) => `${i}${word.repeat(1000)}`.slice(0, 1999);
+      const [cats, series] = [60, 40].map((n) => Array.from({ length: n }, (_, i) => i));
+      const cfg: ChartConfig = {
+        kind: "line",
+        width: 480,
+        height: 300,
+        data: {
+          categories: cats.map(name),
+          series: series.map((j) => ({ name: name(j), values: cats.map((i) => (i * 37 + j * 91) % 101) })),
+        },
+        decorations: { segmentLabels: true, labelContent: ["value", "percent", "series", "category"] },
+      };
+      expect(seconds(() => buildChart(cfg))).toBeLessThan(4);
+    },
+    120000,
+  );
+
   it("256 series with every label, line and callout on", () => {
     const n = 256;
     const every = Array.from({ length: n }, (_, i) => i);

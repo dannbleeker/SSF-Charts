@@ -89,6 +89,8 @@ const placed = new WeakMap<InsideSlice, Map<string, InsidePlace | null>>();
  */
 function find(s: InsideSlice, text: string, f: number, rr: number): InsidePlace | null {
   const w = textWidth(text, f);
+  // Wider than the ring: no place in a wedge of it.
+  if (w > 2 * rr) return null;
   const mid = s.a0 + s.span / 2;
   // The home spot, so a chart that needs no help is not moved by a rounding.
   const home = polar(0, 0, rr * 0.62, mid);

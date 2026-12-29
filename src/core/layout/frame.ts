@@ -377,6 +377,15 @@ export function valueScale(
   return { min, max, ticks, toY, breakBand };
 }
 
+/**
+ * The pinned scale of a chart that makes its own axis (radar, slope, sparkline), or nothing where the data cannot live in it: a
+ * minimum at or over the top of `auto`, a maximum at or under its floor. It falls back to the data's own range, as `valueScale` does.
+ */
+export function livableScale(cfg: ChartConfig, auto: number[]): NonNullable<ChartConfig["scale"]> {
+  const { min = auto[0], max = auto[auto.length - 1] } = cfg.scale ?? {};
+  return cfg.scale && max > min ? cfg.scale : {};
+}
+
 /** How far the break's two lines rise and fall from its band's edges. */
 export const BREAK_SKEW = 2.5;
 
@@ -788,6 +797,15 @@ const UNIT_LEAD = 2.1;
 const unitLead = (cfg: ChartConfig, decor: Decorations) =>
   UNIT_LEAD + (!cfg.horizontal && (printsTotals(cfg, decor) || (cfg.kind === "line" && decor.segmentLabels)) ? 0.8 : 0);
 
+/**
+ * The places the axis title may take, the best first. A growth arrow passes over it, but the plot of a pinned scale gives up no height
+ * for that (it would be another height on each chart of a set), so there the title stands over the arrow's row where that has room.
+ */
+const unitLeads = (cfg: ChartConfig, decor: Decorations): number[] => {
+  const lead = unitLead(cfg, decor);
+  return decor.plotKept && decor.cagr && !cfg.horizontal ? [lead + (decor.difference ? 3.8 : 2.6), lead] : [lead];
+};
+
 /** How much taller the axis title's box is than one of a single line: it stands on its bottom line, and the earlier lines rise over that. */
 const unitRise = (cfg: ChartConfig, style: ChartStyle) =>
   extraLinesHeight(lineCount(cfg.valueAxisTitle), style.fontSize * 0.95);
@@ -799,8 +817,8 @@ const unitRise = (cfg: ChartConfig, style: ChartStyle) =>
 function unitRoom(cfg: ChartConfig, style: ChartStyle, decor: Decorations, above: number, plotH: number): number {
   // As `chromeNodes` draws it: with the axis's numbers beside it or without them.
   if (!cfg.valueAxisTitle) return 0;
-  const want = Math.max(0, style.fontSize * unitLead(cfg, decor) + unitRise(cfg, style) - above);
-  return plotH - want >= cfg.height / 2 ? want : 0;
+  const wants = unitLeads(cfg, decor).map((l) => Math.max(0, style.fontSize * l + unitRise(cfg, style) - above));
+  return wants.find((want) => plotH - want >= cfg.height / 2) ?? 0;
 }
 
 /** The widest of `text`'s lines at `fontSize` - the width a multi-line label needs. */
@@ -1569,10 +1587,11 @@ export function chromeNodes(
      */
     // The unit stands on the legend's row, over the one a second axis has between that and the plot.
     const foot = frame.y - ((cfg as { [STRIP_ABOVE]?: number })[STRIP_ABOVE] ?? 0);
-    const over = foot - fs * unitLead(cfg, decor);
+    const places = unitLeads(cfg, decor).map((lead) => foot - fs * lead);
     // A plot too low to give the line up keeps the unit close to it, off the title.
     const rise = unitRise(cfg, style);
-    const bandTop = over - rise >= titleHeight(cfg, style) - 0.01 ? over : Math.max(0, foot - fs * 1.5);
+    const bandTop =
+      places.find((over) => over - rise >= titleHeight(cfg, style) - 0.01) ?? Math.max(0, foot - fs * 1.5);
     // The ink of the box as it will ACTUALLY be drawn (the clamped `y`, not the raw one): deciding on the
     // unclamped position drops the unit from short charts that have no title to collide with.
     const unitInkTop = bandTop + fs * 1.4 - unitFs * 1.05 - rise;

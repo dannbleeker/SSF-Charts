@@ -2,7 +2,7 @@ import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from 
 import { ellipsize, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, niceTicks, resolveAxisFormat, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
-import { bandFontSize, fitPlot, footnoteH, legendRowCount, titleHeight, titleNode } from "./frame";
+import { bandFontSize, fitPlot, footnoteH, legendRowCount, livableScale, titleHeight, titleNode } from "./frame";
 import { legendRow, type LayoutResult, type LegendEntry } from "./column";
 import { columnPositiveTotal } from "./totals";
 import { maxOf, minOf, pushAll } from "../agg";
@@ -193,14 +193,11 @@ function radarScale(cfg: ChartConfig, r: number, stacked: boolean): RadarScale {
   // positive parts (`columnPositiveTotal`), so its floor stays 0.
   const tickMax = stacked ? Math.max(0, maxOf(spokeSum)) : maxOf(all, 0);
   const tickMin = stacked ? 0 : minOf(all, 0);
-  const rawTicks = niceTicks(
-    Math.min(0, cfg.scale?.min ?? tickMin),
-    cfg.scale?.max ?? tickMax,
-    4,
-    tickStepFloor(cfg.numberFormat),
-  );
-  const min = cfg.scale?.min ?? rawTicks[0];
-  const max = cfg.scale?.max ?? rawTicks[rawTicks.length - 1];
+  const minStep = tickStepFloor(cfg.numberFormat);
+  const pin = livableScale(cfg, niceTicks(tickMin, tickMax, 4, minStep));
+  const rawTicks = niceTicks(Math.min(0, pin.min ?? tickMin), pin.max ?? tickMax, 4, minStep);
+  const min = pin.min ?? rawTicks[0];
+  const max = pin.max ?? rawTicks[rawTicks.length - 1];
   // Clamp to the RESOLVED domain, as valueScale does: niceTicks rounds outward from the auto range while min/max may
   // come from cfg.scale, so a pinned scale would leave rings past the outer radius.
   const ticks = rawTicks.filter((t) => t >= min - 1e-9 && t <= max + 1e-9);
@@ -690,8 +687,10 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
 
   // Scale reaches the per-category stack sums (a single series is its own sum).
   const catSum = data.categories.map((_, c) => columnPositiveTotal(data.series, c));
-  const rawTicks = niceTicks(0, cfg.scale?.max ?? Math.max(0, maxOf(catSum)), 4, tickStepFloor(cfg.numberFormat));
-  const max = cfg.scale?.max ?? rawTicks[rawTicks.length - 1];
+  // The bars start at zero, so of a pinned scale only the maximum counts, and only one over zero.
+  const pinned = (cfg.scale?.max ?? 0) > 0 ? cfg.scale?.max : undefined;
+  const rawTicks = niceTicks(0, pinned ?? Math.max(0, maxOf(catSum)), 4, tickStepFloor(cfg.numberFormat));
+  const max = pinned ?? rawTicks[rawTicks.length - 1];
   // Clamp to the resolved domain: a pinned scale.max must not leave rings outside the outer radius.
   const ticks = rawTicks.filter((t) => t <= max + 1e-9);
   if (!ticks.length) ticks.push(max);

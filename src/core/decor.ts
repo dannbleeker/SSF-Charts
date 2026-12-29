@@ -166,18 +166,22 @@ function cagrGeometry(
   const capLeft = (x1 + x2) / 2 - Math.max(90, textWidth(capText, fs, true)) / 2;
   const underTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? titleInkBottom(cfg, style) : 0;
   const overTitle = Math.max(underTitle, a.namesFoot ?? 0);
+  // The axis title of a pinned scale stands over the arrow's row (`unitLeads`), where there was room for that.
+  const unit = decor.plotKept ? drawn.find((n) => n.name === "value-axis-title") : undefined;
+  const unitFoot = unit?.kind === "text" ? unit.y + unit.h : Infinity;
+  const under = unitFoot + fs <= Math.min(fromEnd.y, toEnd.y);
   // The ARROW needs a rate as well: a caption that says "CAGR n/a" stays (it tells the reader why), but an arrow over it claims
   // growth the caption denies, and on a mekko of zeros its anchors are placeholders. The one n/a that keeps its arrow is a
   // measured positive start that falls to a measured zero: there the arrow really does reach the baseline.
   const hasArrow = rate != null || (vFrom > 0 && vTo === 0);
   const tops = a.columnTop.map((y, c) => ({ x: a.categoryX[c], y: y - fs * 0.4 }));
   const placed = arrowEnds(
-    underArrow(drawn, tops, x1, x2, fs, ARROW + 1),
+    underArrow(under ? drawn.filter((n) => n !== unit) : drawn, tops, x1, x2, fs, ARROW + 1),
     { x: x1, y: fromEnd.y },
     { x: x2, y: toEnd.y },
     a.categoryWidth[from] / 2,
     wantLift,
-    overTitle + fs * 1.7,
+    Math.max(overTitle + fs * 1.7, under ? unitFoot + fs * 0.2 : 0),
   );
   // Both ends stay inside the chart with the arrowhead's reach. Where they cannot, a small-multiples panel a few points tall,
   // neither the arrow nor its caption is drawn, like every other piece of chrome that cannot be paid for.

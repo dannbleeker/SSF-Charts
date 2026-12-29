@@ -47,6 +47,10 @@ describe("Windows high contrast", () => {
     expect(forced).toMatch(/\.thumb-cap \{[^}]*color:\s*HighlightText/);
   });
 
+  it("the mark in the header is drawn, not a gap", () => {
+    expect(forced).toMatch(/\.mark i \{[^}]*forced-color-adjust:\s*none;[^}]*background:\s*CanvasText/);
+  });
+
   it("the progress track and fill are not the same colour", () => {
     expect(forced).toMatch(/\.status-bar \{[^}]*background:\s*Canvas;[^}]*outline:\s*1px solid CanvasText/);
     expect(forced).toMatch(/\.status-bar > i \{[^}]*background:\s*Highlight/);

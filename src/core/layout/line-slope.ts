@@ -6,7 +6,16 @@ import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
 import { inkOnCanvas } from "../color";
 import { clipToWidth } from "../elements";
-import { MIN_LABEL_FS, differenceLead, fitPlot, footnoteH, markInFrame, titleHeight, titleNode } from "./frame";
+import {
+  MIN_LABEL_FS,
+  differenceLead,
+  fitPlot,
+  footnoteH,
+  livableScale,
+  markInFrame,
+  titleHeight,
+  titleNode,
+} from "./frame";
 import type { LayoutResult } from "./column";
 import { firstSeriesHasData, ownValueLevels } from "./line-draw";
 import { checkNodeBudget } from "../node-budget";
@@ -23,9 +32,8 @@ export const POINT_WIDTH = 6;
 export function valueRange(cfg: ChartConfig, all: number[]): { lo: number; hi: number } {
   const ownLo = all.length ? minOf(all) : 0;
   const ownHi = all.length ? maxOf(all) : 1;
-  const lo = cfg.scale?.min ?? ownLo;
-  const hi = cfg.scale?.max ?? ownHi;
-  return hi > lo ? { lo, hi } : { lo: ownLo, hi: ownHi };
+  const { min: lo = ownLo, max: hi = ownHi } = livableScale(cfg, [ownLo, ownHi]);
+  return { lo, hi };
 }
 
 /**

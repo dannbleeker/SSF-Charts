@@ -240,13 +240,15 @@ async function drawNewChart(run: NewChartRun): Promise<Drawn> {
   const place = ownSlideId ? { left: 60, top: 90 } : { left: plan.at.left, top: plan.at.top };
   // Rendered before the offer, not again here (a second rasterise of the same scene produces the same bytes).
   const { png, warn, editNote } = plan.pic;
+  // Kept in the plan: the note says how the place was found that the chart was drawn at.
+  const placeOnSelected = async () => (plan.at = await placeBuiltOnCurrentSlide(plan.cfg));
   const inserted = await insertSceneIntoSlide(
     plan.scene,
     {
       tagData: JSON.stringify(plan.cfg),
       ...place,
       pictureBase64: png,
-      ...(ownSlideId ? { slideId: ownSlideId, placeOnSelected: () => placeBuiltOnCurrentSlide(plan.cfg) } : {}),
+      ...(ownSlideId ? { slideId: ownSlideId, placeOnSelected } : {}),
     },
     phaseNote,
   );

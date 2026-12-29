@@ -128,12 +128,15 @@ function main(argv) {
     usage: "usage: node scripts/host-history.mjs <round1.json> <round2.json> …",
     min: 1,
   });
-  const rounds = files.map((f) => readInput(f, readRound)).sort(byRoundTime);
-  // An old round without a sheet is one line in a long list; nothing but those is no input at all.
-  if (!rounds.some((r) => answersAny(r.answers))) {
+  const read = files.map((f) => ({ f, ...readInput(f, readRound) }));
+  // `rounds/*.json` takes in files that are no round, and old rounds have no sheet: named, and not counted as one that answered nothing.
+  const rounds = read.filter((r) => answersAny(r.answers)).sort(byRoundTime);
+  if (!rounds.length) {
     console.error(`no round's answers in ${files.join(", ")}`);
     process.exit(2);
   }
+  const without = read.filter((r) => !rounds.includes(r)).map((r) => r.f);
+  if (without.length) console.log(`\n  no answers, left out: ${without.join(", ")}`);
   console.log(`\n  ${rounds.length} round(s):`);
   for (const r of rounds) console.log(`    ${r.build}`);
 

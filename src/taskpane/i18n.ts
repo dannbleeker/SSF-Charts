@@ -390,6 +390,7 @@ export const EN = {
   "Imported style removed — charts now use {now}.": "Imported style removed — charts now use {now}.",
   "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.":
     "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.",
+  "Radial bars start at zero.": "Radial bars start at zero.",
   "this deck's own style": "this deck's own style",
   "the default style": "the default style",
   "Not used here: a sunburst with parent names (A | B) prints no values.":
@@ -828,6 +829,10 @@ export const EN = {
     "1 chart went on the current slide because no slide of its own was found in the deck. If an empty slide was added for it, delete it.",
   "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.":
     "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.",
+  "1 chart was placed over what is there, as the slide has no free room. Drag it where you want it.":
+    "1 chart was placed over what is there, as the slide has no free room. Drag it where you want it.",
+  "{n} charts were placed over what is there, as the slide has no free room. Drag them where you want them.":
+    "{n} charts were placed over what is there, as the slide has no free room. Drag them where you want them.",
   "1 skipped chart may have left an empty or half-drawn slide in the deck — delete it if so.":
     "1 skipped chart may have left an empty or half-drawn slide in the deck — delete it if so.",
   "{n} skipped charts may have left empty or half-drawn slides in the deck — delete them if so.":
