@@ -126,10 +126,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    **If the slide is already busy, the pane may offer the chart a slide of its
    own.** Adding to a loaded slide is several times slower than adding to an
    empty one — the cost is PowerPoint's, and it grows with what is already
-   there — so when the wait looks long the pane says how long it will take
-   here, what it would take on a new slide, and lets you choose. Both figures
-   are estimates from measured inserts, and neither is called instant: a big
-   chart takes a while wherever it goes.
+   there — so when the wait looks long the pane says how many shapes the slide
+   holds and that a new slide would be quicker, and lets you choose. It names no
+   number of seconds, and does not call the new slide instant: a big chart takes
+   a while wherever it goes.
 
    The chart is drawn a few shapes at a time: the first few, and then as many as
    the slide is seen to take. On a busy slide you see the shapes arrive in
@@ -975,7 +975,7 @@ Marimekko columns.
   The violin lists one picker per violin (the categories), each colouring that violin
   alone, over the first series' `color` that colours them all; the box plot one per
   box, or per group when its rows are grouped (`Min | A`), a group taking the first
-  colour any of its rows names.
+  colour any of its rows names. Radial bars of one series (`radar.bars`) have one picker per bar.
 - **Export style / Import style**: a corporate style file (JSON: palette,
   font size, negative/total colours) applied to every chart you make. Export gives you
   the style the pane is currently drawing with — which is not always your own
