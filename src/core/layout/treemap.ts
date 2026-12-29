@@ -247,6 +247,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
       const gr = grects.get(g.gi);
       if (!gr) return;
       const gColor = paletteColor(palette, g.gi);
+      const seen = flatOver(gColor, style.background);
       // Group header band + border.
       nodes.push({
         kind: "rect",
@@ -254,7 +255,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
         y: gr.y,
         w: Math.max(0, gr.w - 1),
         h: Math.max(0, gr.h - 1),
-        fill: lerpColor(style.background, flatOver(gColor, style.background), 0.14),
+        fill: lerpColor(style.background, seen, 0.14),
         stroke: gColor,
         strokeWidth: 1,
         name: `group-${g.gi}`,
@@ -300,13 +301,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
         // index would hand each tile the rectangle sized for another member.
         const rect = rects.get(r.key);
         if (rect)
-          drawTile(
-            rect,
-            lerpColor(flatOver(gColor, style.background), style.background, 0.15 + 0.12 * (k % 4)),
-            labelOf(r.label),
-            r.value,
-            r.i,
-          );
+          drawTile(rect, lerpColor(seen, style.background, 0.15 + 0.12 * (k % 4)), labelOf(r.label), r.value, r.i);
       });
     });
   }
