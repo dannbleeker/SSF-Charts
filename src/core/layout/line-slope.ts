@@ -1,6 +1,6 @@
 /** The slope chart: the before/after comparison of a line chart with `decorations.slope`. Split out of `line.ts`. */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
-import { textWidth, type SceneNode } from "../scene";
+import { nameBeside, textWidth, type SceneNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
@@ -50,7 +50,7 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, decor: Decorations, fm
   const fs = style.fontSize;
   const last = data.categories.length - 1;
   const endLabel = (s: Series, c: number) =>
-    s.values[c] == null ? "" : `${s.name} ${formatNumber(s.values[c]!, fmt)}`;
+    s.values[c] == null ? "" : nameBeside(s.name, formatNumber(s.values[c]!, fmt));
   const gutterL = Math.min(
     cfg.width * 0.34,
     Math.max(fs, maxOf(data.series.map((s) => textWidth(endLabel(s, 0), fs)))) + 10,

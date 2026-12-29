@@ -598,7 +598,7 @@ export function ellipsizeName(
   maxW: number,
   alone: "name" | "value",
 ): string {
-  const full = `${name} ${value}`.trimEnd();
+  const full = (value ? nameBeside(String(name ?? ""), value) : String(name ?? "")).trimEnd();
   if (!value || textWidth(full, fontSize, bold) <= maxW) return ellipsize(full, fontSize, bold, maxW);
   const text = String(name ?? "");
   const single = () => {
@@ -609,7 +609,7 @@ export function ellipsizeName(
   const rtl = RTL_LETTER.test(text);
   const cut = (keep: number) => {
     const kept = chars.slice(0, keep).join("").trimEnd();
-    return `${kept}…${ellipsisMark(kept, rtl)} ${value}`;
+    return nameBeside(`${kept}…${ellipsisMark(kept, rtl)}`, value);
   };
   let lo = -1;
   for (let hi = chars.length - 1; lo < hi;) {
@@ -622,7 +622,7 @@ export function ellipsizeName(
   // and a name with nothing left is not shown as "… 12%".
   const end = tidyCutEnd(text, chars.slice(0, lo).join("").length);
   const kept = text.slice(0, end).trimEnd();
-  const tidy = `${kept}…${ellipsisMark(kept, rtl)} ${value}`;
+  const tidy = nameBeside(`${kept}…${ellipsisMark(kept, rtl)}`, value);
   return kept && textWidth(tidy, fontSize, bold) <= maxW ? tidy : single();
 }
 
@@ -660,6 +660,15 @@ const GROUP_GAP = /^[\s\u00a0\u202f]\d{3}(?!\d)/;
 
 /** U+200F RIGHT-TO-LEFT MARK: invisible, strong right-to-left, and so a direction for the neutral before it. */
 const RLM = "\u{200f}";
+
+/** U+200E LEFT-TO-RIGHT MARK: what stands after it keeps its own order. */
+const LRM = "\u{200e}";
+
+/**
+ * "Name value": every label that is a name and its number is joined here. After an Arabic name the number is read as part of it, and
+ * its percent sign ended up on the other side of the name; a mark between the two keeps the number whole and after the name.
+ */
+export const nameBeside = (name: string, value: string): string => `${name}${endsInRtl(name) ? LRM : ""} ${value}`;
 
 /** A letter of a right-to-left script — the scripts a chart label actually arrives in. */
 const RTL_LETTER =

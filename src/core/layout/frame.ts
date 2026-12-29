@@ -782,10 +782,11 @@ export function titleHeight(cfg: ChartConfig, style: ChartStyle): number {
 const UNIT_LEAD = 2.1;
 
 /**
- * UNIT_LEAD for this chart. An upright mekko's columns all reach the plot's top, so its totals stand in the band over the plot, where
- * a column chart has axis headroom; the title goes one more line up, clear of them.
+ * UNIT_LEAD for this chart. The total of an upright column that reaches the plot's top stands over the plot, as does the number of such a
+ * point of a line, and the axis title goes one more line up, clear of it.
  */
-const unitLead = (cfg: ChartConfig) => UNIT_LEAD + (cfg.kind === "mekko" && !cfg.horizontal ? 0.8 : 0);
+const unitLead = (cfg: ChartConfig, decor: Decorations) =>
+  UNIT_LEAD + (!cfg.horizontal && (printsTotals(cfg, decor) || (cfg.kind === "line" && decor.segmentLabels)) ? 0.8 : 0);
 
 /** How much taller the axis title's box is than one of a single line: it stands on its bottom line, and the earlier lines rise over that. */
 const unitRise = (cfg: ChartConfig, style: ChartStyle) =>
@@ -796,9 +797,9 @@ const unitRise = (cfg: ChartConfig, style: ChartStyle) =>
  * not on it. Nothing where that would leave less than half the chart for the plot.
  */
 function unitRoom(cfg: ChartConfig, style: ChartStyle, decor: Decorations, above: number, plotH: number): number {
-  // A mekko has no value axis, and the totals its title has to clear are always there.
-  if (!cfg.valueAxisTitle || !(decor.valueAxis || cfg.kind === "mekko")) return 0;
-  const want = Math.max(0, style.fontSize * unitLead(cfg) + unitRise(cfg, style) - above);
+  // As `chromeNodes` draws it: with the axis's numbers beside it or without them.
+  if (!cfg.valueAxisTitle) return 0;
+  const want = Math.max(0, style.fontSize * unitLead(cfg, decor) + unitRise(cfg, style) - above);
   return plotH - want >= cfg.height / 2 ? want : 0;
 }
 
@@ -1552,7 +1553,7 @@ export function chromeNodes(
      */
     // The unit stands on the legend's row, over the one a second axis has between that and the plot.
     const foot = frame.y - ((cfg as { [STRIP_ABOVE]?: number })[STRIP_ABOVE] ?? 0);
-    const over = foot - fs * unitLead(cfg);
+    const over = foot - fs * unitLead(cfg, decor);
     // A plot too low to give the line up keeps the unit close to it, off the title.
     const rise = unitRise(cfg, style);
     const bandTop = over - rise >= titleHeight(cfg, style) - 0.01 ? over : Math.max(0, foot - fs * 1.5);

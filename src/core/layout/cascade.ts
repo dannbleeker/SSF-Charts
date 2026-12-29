@@ -1,5 +1,13 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { contrastInk, ellipsizeName, extraLinesHeight, labelLines, textWidth, type SceneNode } from "../scene";
+import {
+  contrastInk,
+  ellipsizeName,
+  extraLinesHeight,
+  labelLines,
+  nameBeside,
+  textWidth,
+  type SceneNode,
+} from "../scene";
 import { restName } from "../authored-text";
 import { clipToWidth } from "../elements";
 import { formatNumber, formatPercent, resolveFormat, shareDecimals } from "../format";
@@ -82,7 +90,8 @@ function shortStageRows(
   const fs = Math.min(d.numberFs, d.nameFs);
   const number = share ? `${value} ${share}` : value;
   const two = h >= fs * 2.8 && d.categoryAxis ? [number, value] : [];
-  const one = h >= fs * 1.3 ? [...(d.categoryAxis ? [`${name} ${number}`, `${name} ${value}`] : [number]), value] : [];
+  const one =
+    h >= fs * 1.3 ? [...(d.categoryAxis ? [nameBeside(name, number), nameBeside(name, value)] : [number]), value] : [];
   const fits = (text: string) => textWidth(text, fs) <= room;
   const under = two.find(fits);
   const alone = under ?? one.find(fits);
@@ -305,7 +314,7 @@ function remainderLabels(
   const numbers = fits(words.numbers) ? words.numbers : words.value;
   const numbersFs = sizeOf(numbers);
   const holds = fits(numbers);
-  const oneLine = `${caption}: ${numbers}`;
+  const oneLine = nameBeside(`${caption}:`, numbers);
   const ink = contrastInk(style.neutral);
   const segY = seg.y;
   const segH = seg.h;

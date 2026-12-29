@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { contrastInk, ellipsizeName, textWidth, type SceneNode } from "../scene";
+import { contrastInk, ellipsizeName, nameBeside, textWidth, type SceneNode } from "../scene";
 import { authoredDecimals, formatNumber, formatPercent, resolveFormat, segmentLabel, shareDecimals } from "../format";
 import { seriesColor } from "../style";
 import {
@@ -301,7 +301,7 @@ function categoryNameNodes(
       ? ""
       : `(${formatPercent(extents[c] / grand, shareDecimals(extents[c] / grand), false, cfg.numberFormat?.locale)})`,
   );
-  const catLabels = data.categories.map((cat, c) => (shares[c] ? `${cat} ${shares[c]}` : cat));
+  const catLabels = data.categories.map((cat, c) => (shares[c] ? nameBeside(cat, shares[c]) : cat));
   // A category label sits under its own COLUMN and is as wide as it needs, so one wider than its column would overflow
   // into its neighbour and off the left edge. Shrunk together until the widest fits its column (labels that differ in
   // size read as a hierarchy that is not there), then clipped; `catFs` stays at `fs` whenever they fit.

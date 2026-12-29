@@ -1,5 +1,6 @@
 import type { NumberFormat } from "./types";
 import { maxOf } from "./agg";
+import { nameBeside } from "./scene";
 import { finiteNumber } from "./authored-number";
 
 const DEFAULT_FORMAT: NumberFormat = { decimals: "auto" };
@@ -418,13 +419,7 @@ export function segmentLabel(
           return ctx.category;
       }
     })
-    .filter(Boolean)
-    .join(p2sep(parts));
-}
-
-/** Parts are joined by a space; a single part has nothing to join. */
-function p2sep(parts: string[]): string {
-  return parts.length > 1 ? " " : "";
+    .reduce<string>((said, part) => (said && part ? nameBeside(said, part) : said || part || ""), "");
 }
 
 const DAY_MS = 86400000;
