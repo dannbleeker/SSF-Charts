@@ -22,9 +22,7 @@ const statusStop = document.getElementById("status-stop") as HTMLButtonElement |
 /** Show or hide the Stop button for the action in flight. Reset on every call: the button is reused, and a left-over "Stopping…" must not greet the next action. */
 export function showStop(on: boolean) {
   stopping = false;
-  running = on;
-  runSaid = undefined;
-  if (!on) setProgress(null);
+  runIs("clicked", on);
   if (!statusStop) return;
   if (on) {
     statusStop.disabled = false;
@@ -169,12 +167,22 @@ let clearOnEdit = false;
 let stopping = false;
 const STOPPING_NOTE = "Stopping — waiting for PowerPoint to finish the step it is on.";
 
+/** What is in flight: an action somebody pressed, the write of Auto-update, or both, one waiting for the other. */
+const running = new Set<"clicked" | "automatic">();
+/** The last busy note of it: what the strip goes back to when a note about something else ends. */
+let runSaid: Parameters<typeof note> | undefined;
+
+/** A run starts or ends. Its first busy note may be written before it is said to start (`createGuard`), so only an end forgets it. */
+export function runIs(which: "clicked" | "automatic", on: boolean): void {
+  if (on) running.add(which);
+  else running.delete(which);
+  if (running.size) return;
+  runSaid = undefined;
+  setProgress(null);
+}
+
 // A note's premise can stop holding while its words stay on screen. `dropNote` takes away a note whose premise just
 // ended; `noteUntilEdit` posts one that ends at the next edit.
-
-/** An action is in flight, and the last busy note of it: what the strip goes back to when a note about something else ends. */
-let running = false;
-let runSaid: Parameters<typeof note> | undefined;
 
 /** Clear the note if it is showing exactly this (English source) text. */
 export function dropNote(text: string): void {
@@ -203,7 +211,7 @@ export function note(
   params?: Record<string, string | number>,
 ) {
   // The strip holds Stop, the bar and the seconds as well: while a run lasts, a note that ends (a cell's, a template's) leaves the run's own.
-  if (!text && running && runSaid) return note(...runSaid);
+  if (!text && running.size && runSaid) return note(...runSaid);
   if (status === "busy") runSaid = [text, status, params];
   notesWritten++;
   shownText = text;
@@ -213,7 +221,7 @@ export function note(
   clearOnEdit = false;
   actionOutcome = false;
   stopSaid = false;
-  if (status !== "busy" && !running) stopping = false;
+  if (status !== "busy" && !running.size) stopping = false;
   // THE STRIP OPENS FIRST, AND THE ORDER MATTERS: `#host-note` is a live region, and one written while inside a
   // `display: none` strip is not announced (its text counts as initial content). Clearing runs the other way:
   // hide, then blank. Not verified against a screen reader; the DOM order is what is tested.
@@ -223,7 +231,7 @@ export function note(
   hostNote.textContent = stopping && status === "busy" ? t(STOPPING_NOTE) : t(text, params);
   hostNote.className = status === "none" ? "hint" : `hint status-${status}`;
   statusBar?.toggleAttribute("hidden", status !== "busy");
-  if (status !== "busy" && !running) setProgress(null);
+  if (status !== "busy" && !running.size) setProgress(null);
 }
 
 /**

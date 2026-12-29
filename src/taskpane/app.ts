@@ -48,6 +48,7 @@ import {
   note,
   noteLateAnswer,
   noteStamp,
+  runIs,
   onStopRequested,
   standingError,
 } from "./status";
@@ -120,12 +121,14 @@ setAutoUpdatePush(() => {
     const startedAt = Date.now();
     const chart = pressed.held.target;
     let failure: unknown;
+    runIs("automatic", true);
     try {
       await runInsert(false, pressed);
     } catch (err) {
       failure = err;
       sayFailure(err, "auto-update", Date.now() - startedAt);
     } finally {
+      runIs("automatic", false);
       // Not under a guard, so the blank slide an off-screen redraw could not remove is said here (see `takeStrayScratchSlides`).
       const stray = takeStrayScratchSlides();
       if (stray) appendToNote(strayScratchSentence(stray), "err");

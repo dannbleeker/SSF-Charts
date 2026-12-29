@@ -88,13 +88,7 @@ function restColor({ cfg, model, style }: Pick<SliceCtx, "cfg" | "model" | "styl
 type SliceText = (v: number, c: number | "other", name?: string) => string;
 
 /** The slices a pie draws, and the numbers its geometry and labels are judged on. */
-function pieModel(
-  cfg: ChartConfig,
-  values: number[],
-  total: number,
-  fmt: ReturnType<typeof resolveFormat>,
-  doughnut: boolean,
-): PieModel {
+function pieModel(cfg: ChartConfig, values: number[], total: number, doughnut: boolean): PieModel {
   const { data } = cfg;
   const denom = total || 1;
   // Bar-of-pie breakout (pie only): these categories collapse into one "Other" slice, and a category of that name with them.
@@ -117,6 +111,8 @@ function pieModel(
     ...values.map((v, c) => ({ v, c: c as number | "other" })).filter((s) => !breakout.includes(s.c as number)),
     ...(hasBreakout ? [{ v: otherSum, c: "other" as const }] : []),
   ];
+  // The numbers printed: the slices, "Other", and the total only where there is a hole for it.
+  const fmt = resolveFormat([...values, otherSum, ...(doughnut ? [total] : [])], cfg.numberFormat);
   return { values, total, denom, fmt, doughnut, breakout, hasBreakout, otherSum, slices, radius };
 }
 
@@ -892,18 +888,18 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   const { data } = cfg;
   const values = data.categories.map((_, c) => Math.max(0, data.series[0]?.values[c] ?? 0));
   const total = values.reduce((a, b) => a + b, 0);
-  // The total is printed in the hole (or the gauge centre), so it takes part in choosing the shared precision.
-  const fmt = resolveFormat([...values, total], cfg.numberFormat);
   const doughnut = cfg.kind === "doughnut";
   // Semi-circle gauge: a half-doughnut scorecard (180° arc).
-  if (doughnut && cfg.pie?.semi) return layoutGauge(cfg, style, decor, values, total, fmt);
+  // Its total is printed in the centre, so it takes part in choosing the shared precision.
+  if (doughnut && cfg.pie?.semi)
+    return layoutGauge(cfg, style, decor, values, total, resolveFormat([...values, total], cfg.numberFormat));
 
-  const model = pieModel(cfg, values, total, fmt, doughnut);
+  const model = pieModel(cfg, values, total, doughnut);
   const frame = pieFrame(cfg, style, decor, model);
   const { cx, cy, r } = frame;
   const titleN = titleNode(cfg, style);
 
-  const labelText = sliceLabeller(cfg, decor, fmt, model.denom);
+  const labelText = sliceLabeller(cfg, decor, model.fmt, model.denom);
   const nameOf = (c: number | "other") => (c === "other" ? restName(cfg.labels) : data.categories[c as number]);
   const sliceText: SliceText = (v, c, name) => labelText(v, name ?? nameOf(c));
   const readableFs = Math.min(READABLE_FS, style.fontSize);

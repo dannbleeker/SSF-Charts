@@ -667,7 +667,7 @@ Marimekko columns.
   the order can differ from one category to the next; the legend and series names
   stay in datasheet order.
 - **Log scale** (upright clustered columns, lines, and a combo over clustered columns): each step of the value axis is ten times
-  the one before. It has no zero, so a value of zero or less has no height on it: a line has a gap there, and a target or value line is not drawn. A chart with
+  the one before, and it runs from one whole step to another, also where a minimum or maximum typed into **Axis scale** lies between two. It has no zero, so a value of zero or less has no height on it: a line has a gap there, and a target or value line is not drawn. A chart with
   nothing over zero keeps an ordinary axis (a combo chart goes by its columns).
 - **Axis scale** min/max pinning and **Axis break** (compresses an
   out-of-scale range, clearly marked; a column's total and a bar's number stand clear of the break's
@@ -979,8 +979,9 @@ Marimekko columns.
 - **Export style / Import style**: a corporate style file (JSON: palette,
   font size, negative/total colours) applied to every chart you make. Export gives you
   the style the pane is currently drawing with — which is not always your own
-  (see below). A style whose `"palette"` is null or not a list of colours is
-  refused with a message and not stored; leave the key out to say "no palette".
+  (see below). A style whose `"palette"` is null or not a list is
+  refused with a message and not stored; leave the key out to say "no palette". Of a list with a colour that cannot be
+  read, the whole palette is left out and named, and the other fields are kept.
   A file with no usable style field in it (an empty object, or only keys that are not one of the ten style fields) is
   refused and says so, instead of reporting "Style imported" over nothing. The empty object `{}` is what Export writes for
   the default style, so it gets its own sentence: *Nothing to import — {} is the default style, which every chart already uses …*.

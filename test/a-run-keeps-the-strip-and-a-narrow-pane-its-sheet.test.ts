@@ -41,6 +41,51 @@ describe("a note that ends during a run", () => {
   });
 });
 
+describe("a run as the pane starts it", () => {
+  /** `createGuard` writes "Working…" and shows Stop after it, and an Update says nothing more until it ends. */
+  const press = async () => {
+    const { createGuard } = await import("../src/taskpane/action-guard");
+    let end = () => {};
+    const work = new Promise<void>((done) => (end = done));
+    const run = createGuard(at("insert") as HTMLButtonElement)(() => work)();
+    await Promise.resolve();
+    return { end, run };
+  };
+
+  it("has its strip back after a note about a cell, and ends on Done", async () => {
+    const { end, run } = await press();
+    status.noteUntilEdit("Not a number.", "err");
+    status.editMade();
+    expect(strip()).toEqual({ open: true, bar: true, stop: true, says: "Working…" });
+    end();
+    await run;
+    expect(strip()).toMatchObject({ open: true, bar: false, stop: false, says: "Done." });
+  });
+
+  it("says it is stopping when Stop is pressed over that note", async () => {
+    status.onStopRequested(() => {});
+    const { end, run } = await press();
+    status.noteUntilEdit("Not a number.", "err");
+    at("status-stop").click();
+    expect(strip()).toMatchObject({ open: true, stop: true });
+    expect(strip().says).toMatch(/^Stopping/);
+    end();
+    await run;
+  });
+
+  it("the write of Auto-update keeps its strip too, and gives it up when it ends", () => {
+    status.runIs("automatic", true);
+    status.note("Working… {phase}", "busy", { phase: "grouping…" });
+    status.noteUntilEdit("Not a number.", "err");
+    status.editMade();
+    expect(strip()).toMatchObject({ open: true, says: "Working… grouping…" });
+    status.note("Chart inserted.", "ok");
+    status.runIs("automatic", false);
+    status.dropNote("Chart inserted.");
+    expect(strip().open).toBe(false);
+  });
+});
+
 const css = readFileSync("src/taskpane/taskpane.css", "utf8");
 
 /** Text for a screen reader is absolute; placed against the page it made the page longer than the pane, and going to it scrolled the pane away. */
@@ -53,6 +98,12 @@ it("the labels of a wide sheet do not stick in a pane at 200%", () => {
   const narrow = css.split("@media (max-width: 260px)").slice(1);
   expect(narrow.some((rule) => /^[^@]*\.datasheet td:first-child\s*\{\s*left:\s*auto/.test(rule))).toBe(true);
   expect(narrow.some((rule) => /^[^@]*\.sheet-scroll\.wide\s*\{\s*scroll-padding-left:\s*0/.test(rule))).toBe(true);
+});
+
+/** The question over the buttons had its last answers under the edge of a low pane, with nothing to scroll. */
+it("the slow-insert question scrolls where it does not fit, and the middle gives way before it does", () => {
+  expect(css).toMatch(/\n\.slow-offer\s*\{[^}]*flex:\s*0 1 auto;[^}]*overflow-y:\s*auto/);
+  expect(css).toMatch(/\n\.scroll\s*\{[^}]*flex:\s*1 1 0/);
 });
 
 /** At 200% a pane is 350 points high, and the header, the tabs and the buttons left 69 of them. */

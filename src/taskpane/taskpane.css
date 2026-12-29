@@ -105,7 +105,8 @@ body.page-flow {
   flex: 0 0 auto;
 }
 .scroll {
-  flex: 1 1 auto;
+  /* What is left over: it gives way before the question above the buttons does. */
+  flex: 1 1 0;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 10px;
@@ -132,14 +133,6 @@ body.page-flow {
   background: var(--navy);
   color: #fff;
 }
-/*
- * The three bars kept, in white on the navy.
- *
- * SSF-Merge has no glyph — it is a wordmark alone — but this pane is a CHART
- * tool and the ascending bars say so at 22px in a way the words cannot. Kept as
- * a flat white mark rather than the old blue gradient: a gradient is a fourth
- * colour, and the palette has three roles.
- */
 /* A pane at 200% is 350 points high, and what never scrolls took nearly all of it. */
 @media (max-height: 460px), (max-height: 560px) and (max-width: 260px) {
   .pane-header {
@@ -150,6 +143,14 @@ body.page-flow {
     display: none;
   }
 }
+/*
+ * The three bars kept, in white on the navy.
+ *
+ * SSF-Merge has no glyph — it is a wordmark alone — but this pane is a CHART
+ * tool and the ascending bars say so at 22px in a way the words cannot. Kept as
+ * a flat white mark rather than the old blue gradient: a gradient is a fourth
+ * colour, and the palette has three roles.
+ */
 .mark {
   width: 20px;
   height: 20px;
@@ -1402,7 +1403,10 @@ input[type="checkbox"] {
  * the bottom, and it exists only for the seconds the question is open.
  */
 .slow-offer {
-  flex: 0 0 auto;
+  /* In a pane too low for the question and what is pinned around it, it scrolls: its last answers were under the edge. */
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   padding: 10px 13px;
   border-top: 1px solid var(--orange);
   background: var(--peach);
