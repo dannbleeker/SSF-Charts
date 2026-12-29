@@ -48,7 +48,8 @@ describe("decorations on a clustered-stacked chart", () => {
     const l = line(cs({ difference: { from: 0, to: 2 } }), "diff-line");
     expect(l.y1 - l.y2).toBeGreaterThan(20);
     const label = node(cs({ difference: { from: 0, to: 2 } }), "diff-label");
-    expect(label?.kind === "text" && label.text).toBe("+27%");
+    // 80 to 102 is 27.5 %, and a half is rounded up.
+    expect(label?.kind === "text" && label.text).toBe("+28%");
   });
   it("the CAGR arrow rises over the stacks and stays below the title", () => {
     const l = line(cs({ cagr: { from: 0, to: 2 } }), "cagr-line");
