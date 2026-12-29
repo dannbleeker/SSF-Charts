@@ -912,6 +912,7 @@ Marimekko columns.
   rest go in; the `style` of each is repaired and cut to 64 palette colours before it is stored on the slide.
   A `style` inside the chart a link (or the JSON box, or a saved template) carries is read like a style stored in your
   browser (see Export style / Import style): repaired, with no note, and cut to 64 palette colours.
+  A saved template holds the colours and fonts the chart had when you saved it, those of an imported or deck style included.
 - **Small multiples** (`multiples: {columns?}`, or `true`, JSON): splits a multi-series
   chart into a grid of single-series panels titled by series name, on one
   shared value scale and one automatic decimals count (stacked,

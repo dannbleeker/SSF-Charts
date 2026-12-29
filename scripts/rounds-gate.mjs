@@ -13,7 +13,7 @@
  * NOT part of CI, and it cannot be: CI has no rounds. It runs after archiving,
  * against `rounds/`, and its exit code is the point.
  *
- * It is deliberately quiet about everything else. A gate that reports on a round
+ * Its other sections are for reading, and none of them fails the gate. A gate that fails on a round
  * being merely worse is a gate that cries wolf on a host whose mood swings 4-of-5
  * to 1-of-5 with nothing changed — and `docs/BACKLOG.md` records what happens to
  * a gate like that: it gets switched off.
@@ -132,12 +132,12 @@ export function bundleChanged(fromBuild, toBuild, run = execFileSync) {
  * archived `driverRun.recovered`. Forty per cent of the crashes this project has
  * seen left no round file to be counted in.
  *
- * Counted rather than parsed: the reports are prose for a person, and all this
+ * Counted by their dated names (the folder's README is no report) rather than parsed: the reports are prose for a person, and all this
  * needs from them is how many there are.
  */
 export function countCrashReports(dir = "crashes", list = readdirSync) {
   try {
-    return list(dir).filter((f) => f.endsWith(".md")).length;
+    return list(dir).filter((f) => /^\d{4}-.*\.md$/.test(f)).length;
   } catch {
     // No crashes directory is not zero crashes, but it is nothing to report.
     return 0;
@@ -1047,8 +1047,8 @@ if (isMain(import.meta.url, process.argv[1])) {
     }
   }
 
-  // THE PAIR IS NOT TWO SAMPLES OF ONE CONDITION. Printed above everything that
-  // compares rounds, because every such comparison assumes it is.
+  // THE PAIR IS NOT TWO SAMPLES OF ONE CONDITION. Every comparison of
+  // rounds assumes it is.
   const pos = poolPairPosition(rounds);
   if (pos.pairs >= 4) {
     const moved = pos.worse + pos.better;

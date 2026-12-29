@@ -111,6 +111,7 @@ function holdChart(): HeldChart | null {
       meta: JSON.stringify(state.seriesMeta),
       underDatamarks: state.axisUnderDatamarks,
       tablePin: state.tablePin,
+      look: JSON.stringify({ style: state.style, paletteName: state.paletteName }),
     };
   } catch {
     return null;
@@ -119,6 +120,11 @@ function holdChart(): HeldChart | null {
 
 onRestoreChart((chart) => {
   applyConfig(JSON.parse(chart.json) as ChartConfig, chart.target, false, "restoring");
+  if (chart.look) {
+    const { style, paletteName } = JSON.parse(chart.look) as Pick<typeof state, "style" | "paletteName">;
+    Object.assign(state, { style, paletteName });
+    renderOptions();
+  }
   // The config carries the evaluated numbers; the typed grid (formulas, text) is put back over them.
   if (chart.cells) {
     state.sheet = { cells: JSON.parse(chart.cells) as string[][] };

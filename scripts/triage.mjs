@@ -933,8 +933,8 @@ function reportStability(logs) {
     );
   if (skipped.length)
     console.log(
-      `    ${skipped.length} more were SKIPPED in some rounds: never a disagreement, just\n` +
-        `    rounds where the host stopped answering before the question was put.`,
+      `    ${skipped.length} more were SKIPPED in some rounds: not judged there, and no\n` +
+        `    disagreement. The round's own detail says why.`,
     );
 }
 
@@ -1690,8 +1690,8 @@ function reportBatchSpanVsGroup(logs) {
       `    doomed attempt but did not by itself make those charts group: rounds 066 and 067 show\n` +
       `    5 of 5 declining with 'not grouping'. Their re-read comes back non-empty but\n` +
       `    matching none of our ids, and the settle retry only fires on empty or partial.\n` +
-      `    A rasterise beforehand looked like the cause and is not: the two arms\n` +
-      `    come out alike once they are split by batch count. The scenarios that rasterise just draw small charts.`,
+      `    A rasterise beforehand looked like the cause and is not: with and without one the\n` +
+      `    rates come out alike once split by batch count. The scenarios that rasterise just draw small charts.`,
   );
 }
 
