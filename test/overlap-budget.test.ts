@@ -396,7 +396,7 @@ const BUDGET: Record<string, number> = {
   // where the axis has its topmost number under the unit. The other kinds with an axis had 19 or 20 each all along.
   "value-axis / value-axis-title": 138,
   "value-axis-title / total#": 67,
-  "total# / value-axis-title": 43,
+  "total# / value-axis-title": 23, // 43 before the mekko kept its title clear of the totals without a value axis too
   "value-axis-title / label#": 27,
   "value-axis-title / median-label#": 6,
   // The tail.
