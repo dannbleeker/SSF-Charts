@@ -110,6 +110,7 @@ Rounds 53 to 139, four backlog items and the refactor are on `main` (pull reques
 - **Round 147:** 10 bugs, no security item and 7 nits, on `claude/hunt-147`. The most serious: a chart whose update stopped part-way moved by up to 69 points at its next update when it was drawn as a picture or had one shape made larger by hand.
 - **Round 148:** 4 bugs, no security item and 8 nits, on `claude/hunt-148`. The most visible: the Datamark axis box did nothing on a sideways chart or a butterfly.
 - **Round 149:** 5 bugs, no security item and 9 nits, on `claude/hunt-149`. The most serious: a slide added or deleted while a chart was being drawn on a slide of its own sent the rest of the chart to a neighbouring slide.
+- **Round 150:** 7 bugs, no security item and 8 nits, on `claude/hunt-150`. The most serious: a slide of its own deleted while its chart was being grouped was reported as a successful insert.
 - **Four items from the backlog** the hunt had left (whole numbers, the Pareto's axis, long series names, combos in Same scale), merged in #814.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 

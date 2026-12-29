@@ -20,8 +20,8 @@ const acrossCut = (at: Box, top: number, bottom: number, lines: number[]): boole
 
 /**
  * Whether a number moved to the box `at` still reads as its own: a bar's stands on the bar's side of the cut, and a combo line's beside
- * its point (`staysWithItsPoint`). `loosely` a bar's number is not asked for that side, and a point's not for the distance: the ways out of a number that is cut through.
- * A point's number never crosses the cut, where it would stand in another series' bar and read as its value.
+ * its point (`staysWithItsPoint`). `loosely` a bar's number is not asked for that side, nor a point's for the distance: the ways out of a number that is cut through.
+ * Then a point's number may cross the cut too, but not into a bar, whose value it would read as.
  * `beside` is where it stands closest.
  */
 function staysWithItsMark(t: TextNode, nodes: readonly SceneNode[], lines: number[]): Anchor {
@@ -47,13 +47,14 @@ function staysWithItsPoint(t: TextNode, li: string, c: string, nodes: readonly S
   const others = marks.filter((m) => m !== own && m.name?.endsWith(`-${c}`));
   const away = (at: Box, y: number) => Math.max(at.y - y, y - at.y - at.h, 0);
   const y = middle(own);
+  const clearOfBars = (at: Box) => !nodes.some((n) => isBar(n) && n.kind === "rect" && overlaps(at, n));
   const h = inkOf(t).h;
   const reads = (at: Box, loosely: boolean) => {
     const gap = away(at, y);
     return (
-      !acrossCut(at, y, y, lines) &&
-      (loosely || gap <= t.fontSize * 1.5) &&
-      others.every((m) => away(at, middle(m)) >= gap)
+      (loosely
+        ? !acrossCut(at, y, y, lines) || clearOfBars(at)
+        : gap <= t.fontSize * 1.5 && !acrossCut(at, y, y, lines)) && others.every((m) => away(at, middle(m)) >= gap)
     );
   };
   return { reads, beside: [own.y - h - 1.5, own.y + own.h + 1.5] };
