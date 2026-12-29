@@ -5,7 +5,7 @@
  */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import type { SceneNode } from "../scene";
-import { authoredDecimals, formatNumber, formatPercent, shareDecimals } from "../format";
+import { authoredDecimals, deltaDecimals, formatNumber, formatPercent } from "../format";
 import { maxOf } from "../agg";
 import { checkNodeBudget } from "../node-budget";
 import type { Frame } from "./frame";
@@ -28,14 +28,6 @@ function varianceDeltas(cfg: ChartConfig, variance: NonNullable<Decorations["var
     if (a == null || r == null) return null;
     return mode === "percent" ? (r !== 0 ? ((a - r) / Math.abs(r)) * 100 : null) : a - r;
   });
-}
-
-/** `decimals`, or as many more (to three) as a delta needs not to read as zero beside its own bar; a delta still zero then (0.1 + 0.2 - 0.3) keeps `decimals`. */
-function showing(d: number, decimals: number | "auto"): number {
-  const own = decimals === "auto" ? 0 : decimals;
-  // A delta is not a part of 100, so what `shareDecimals` does near the whole is not for it.
-  const n = shareDecimals(Math.min(Math.abs(d), 50) / 100, own);
-  return Number(d.toFixed(n)) === 0 ? own : n;
 }
 
 /**
@@ -111,8 +103,8 @@ export function varianceNodes(
     const text =
       sign +
       (mode === "percent"
-        ? formatPercent(d / 100, authored ?? showing(d, 0), false, cfg.numberFormat?.locale)
-        : formatNumber(d, { ...fmt, decimals: authored ?? showing(d, fmt.decimals), forceSign: false }));
+        ? formatPercent(d / 100, authored ?? deltaDecimals(d, 0), false, cfg.numberFormat?.locale)
+        : formatNumber(d, { ...fmt, decimals: authored ?? deltaDecimals(d, fmt.decimals), forceSign: false }));
     nodes.push({
       kind: "text",
       x: centers[c] - slotLen / 2,

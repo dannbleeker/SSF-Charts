@@ -5080,9 +5080,9 @@ const SCENARIOS: {
   // its crash dialog followed 65-80s later
   // (`crashes/2026-12-15T*`). Nothing in the run had touched `setSelectedShapes`
   // by then, so the ladder's position argument still holds; its second rung is
-  // simply no longer the first place a slide move can fail. Sitting immediately
-  // before `editViaSelection` gives exactly that, because `editViaSelection` is
-  // the only other caller.
+  // simply no longer the first place a slide move can fail. Sitting before
+  // `selectionSurvivesInsert` and `editViaSelection` gives exactly that: they are
+  // the only other callers.
   //
   // Position 3 was considered and is worse than either. The ladder can wedge the
   // host, so putting it early means six scenarios run against a wedged host

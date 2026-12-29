@@ -2,7 +2,7 @@ import { pushAll } from "./agg";
 import { categoryAt } from "./authored-number";
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { BOLD_INK, contrastInk, textWidth, type SceneNode } from "./scene";
-import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
+import { cagr, deltaDecimals, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
 import { contrastRatio, flatOver, zoneFill } from "./color";
 import { arrowEnds, underArrow } from "./growth-arrow";
 import { inkBox } from "./band-labels";
@@ -156,7 +156,10 @@ function cagrGeometry(
     (printsTotals(cfg, decor) ? fs * 1.5 : 0) +
     (decor.difference ? fs * 1.2 : 0) +
     (cfg.kind === "line" && decor.segmentLabels ? fs * LINE_LABEL_LIFT : 0);
-  const capText = rate == null ? "CAGR n/a" : `${formatPercent(rate, 1, true, cfg.numberFormat?.locale)} p.a.`;
+  const capText =
+    rate == null
+      ? "CAGR n/a"
+      : `${formatPercent(rate, deltaDecimals(rate * 100, 1), true, cfg.numberFormat?.locale)} p.a.`;
   const tNode = titleNode(cfg, style) as { fontSize: number; text: string } | null;
   const [x1, x2] = [a.categoryX[from], a.categoryX[to]];
   // The caption stands over the arrow, and under the title unless it is right of the title's ink.
@@ -262,7 +265,8 @@ function differenceText(cfg: ChartConfig, a: LayoutAnchors, from: number, to: nu
   // A PERCENTAGE NEEDS A POSITIVE BASE: `to / from - 1` inverts its sign when `from` is negative (-100 -> -200, a loss
   // doubled, would read "+100%" under an arrow pointing down), and growth from a negative base is no meaningful ratio (`cagr()`
   // returns null there too). So it falls back to the ABSOLUTE difference, true on every base.
-  if (percent && from > 0) return formatPercent(to / from - 1, 0, true, cfg.numberFormat?.locale);
+  const growth = to / from - 1;
+  if (percent && from > 0) return formatPercent(growth, deltaDecimals(growth * 100, 0), true, cfg.numberFormat?.locale);
   return formatNumber(to - from, { ...fmt, forceSign: true });
 }
 

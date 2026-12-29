@@ -169,6 +169,27 @@ describe("a crash report from outside", () => {
     expect(performance.now() - t).toBeLessThan(500);
   });
 
+  it.each([
+    [null, true, 1, "CRASHED RUN"],
+    ["2026-12-29T10:00:00Z", true, 0, "UNSAVED RUN"],
+    ["2026-12-29T10:00:00Z", false, 1, "UNSAVED RUN"],
+  ])(
+    "a run finished at %s with a passing check: %s",
+    (finishedAt, ok, status, title) => {
+      const dir = mkdtempSync(join(tmpdir(), "ssf-crash-"));
+      const file = join(dir, "crash.json");
+      const findings = [{ key: "k", value: { name: "a check", ok } }];
+      const crash = { label: "x", build: "b", host: "h", startedAt: "s", findings, steps: ["one"], finishedAt };
+      writeFileSync(file, JSON.stringify({ kind: "ssf-charts-crash-log", ...crash }));
+      const read = spawnSync(process.execPath, ["scripts/triage.mjs", file], { encoding: "utf8" });
+      rmSync(dir, { recursive: true });
+      expect(read.stdout).toContain(title);
+      expect(/stopped/.test(read.stdout), "says it stopped").toBe(!finishedAt);
+      expect(read.status).toBe(status);
+    },
+    60_000,
+  );
+
   it("prints none of its terminal codes", () => {
     const esc = String.fromCharCode(27);
     const dir = mkdtempSync(join(tmpdir(), "ssf-crash-"));

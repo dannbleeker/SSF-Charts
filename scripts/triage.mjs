@@ -4179,12 +4179,14 @@ if (invokedDirectly) {
   // leaves behind.
   const crash = crashLogIn(log);
   if (crash && !deckPath) {
-    const ran = crash.finishedAt ? "finished" : "NEVER REPORTED FINISHING";
+    // Two kinds of run leave this record: one that never ended, and one that ended and whose file was never saved.
+    const ended = !!crash.finishedAt;
+    const findings = crash.findings ?? [];
     console.log(
-      `\n  CRASHED RUN "${crash.label}" — ${ran}` +
+      `\n  ${ended ? "UNSAVED" : "CRASHED"} RUN "${crash.label}" — ${ended ? "finished, its file never saved" : "NEVER REPORTED FINISHING"}` +
         `\n  build ${crash.build} · ${crash.host}` +
         `\n  started ${crash.startedAt}${crash.dropped ? ` · ${crash.dropped} earlier step(s) dropped` : ""}` +
-        `\n  ${crash.steps.length} step(s), OLDEST FIRST — the last line is where it stopped\n`,
+        `\n  ${crash.steps.length} step(s), OLDEST FIRST${ended ? "" : " — the last line is where it stopped"}\n`,
     );
     for (const line of crash.steps) console.log(`    ${line}`);
     // What the run CONCLUDED, as opposed to what it narrated.
@@ -4194,14 +4196,15 @@ if (invokedDirectly) {
     // these runs do not end. They are recorded as they land now, so a crash log
     // carries them — and this is the reader that has to show them, or they are
     // back to being invisible in a different place.
-    if (crash.findings?.length) console.log(`\n  ${crash.findings.length} finding(s) banked before it stopped:\n`);
-    for (const { key, value } of crash.findings ?? []) {
+    if (findings.length) console.log(`\n  ${findings.length} finding(s)${ended ? "" : " banked before it stopped"}:\n`);
+    for (const { key, value } of findings) {
       console.log(`    ${key}: ${describeFinding(value)}`);
     }
     const known = crash.steps.map((l) => knownBug(String(l))).filter(Boolean);
     if (known.length) console.log(`\n  known host bug: ${[...new Set(known)].join("\n  known host bug: ")}`);
     console.log("");
-    process.exit(crash.finishedAt ? 0 : 1);
+    const failed = findings.some(({ value }) => describeFinding(value).startsWith("FAILED"));
+    process.exit(ended && !failed ? 0 : 1);
   }
   // A round with no .pptx is the NORMAL case now, and this used to refuse it.
   //

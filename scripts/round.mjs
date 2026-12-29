@@ -1853,16 +1853,19 @@ export function paneAnsweredNothing(findOutput) {
  * spawned and returned in 648ms, killing nothing.
  */
 export function endOrphanCommand(profile, platform = process.platform) {
+  // The whole path and either slash: `pw-profile` is not `pw-profile-2`, and Chrome writes the path both ways.
+  const parts = profile.split(/[\\/]/).map((p) => p.replace(/[.*+?^${}()|[\]]/g, "\\$&"));
+  const flag = `user-data-dir="?${parts.join("[\\\\/]")}("| |$)`;
   if (platform === "win32")
     return [
       "powershell",
       [
         "-NoProfile",
         "-Command",
-        `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*${profile}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`,
+        `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -match '${flag.replace(/'/g, "''")}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`,
       ],
     ];
-  return ["pkill", ["-f", `user-data-dir=${profile}`]];
+  return ["pkill", ["-f", flag]];
 }
 
 /**

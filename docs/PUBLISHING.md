@@ -312,7 +312,7 @@ survives an insert* and run just that.** It takes about a minute.
 This is an experiment with its answer written down in advance, not another
 round. That scenario has stalled in every routine round on record — always on
 its first batch of shapes, always after 45 seconds — and in the routine order it
-always runs eighth and always straight after the selection ladder. Those are the
+always runs well into the round and always straight after the selection ladder. Those are the
 same fact, so no number of ordinary rounds can say whether the stall is caused
 by the scenario, by what ran before it, or by how late in the round it is.
 Picked alone it runs at about sixty seconds with only the two head-of-round

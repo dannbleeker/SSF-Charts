@@ -620,7 +620,8 @@ Marimekko columns.
   value line).
   The difference arrow reads in the direction you set: *from* 2 *to* 1 is the
   change from category 2 to category 1 (50 → 100 prints "+100%"), and the head
-  points the way the number went. The arrow itself always stands beside the
+  points the way the number went. The change is in whole percent, with as many more decimals (to three) as a small one needs
+  not to read "0%": 1000 → 1004 prints "+0.4%". The arrow itself always stands beside the
   later of the two categories; when it points back at an earlier one, a dashed
   level line runs from its tip to that column as well. On 100% stacked and
   Marimekko charts, whose columns all reach the same top, there is no height to
@@ -1273,8 +1274,8 @@ Duplicate Slide, is reported and left alone.
 *Which selection call wedges the host* used to be one of them and is now part of
 an ordinary run. It asks the host, one call at a time, which selection call it
 stops answering, and it needs to be the first thing in the run that selects a
-*shape* — so it sits immediately before *edit the chart the user selected*, the
-only other place the add-in does that. If it finds a wedge, that scenario says
+*shape* — so it sits before the two others that do, *a selected shape survives an insert*
+and *edit the chart the user selected*. If it finds a wedge, the last of them says
 so and skips rather than spending another wait to learn less. It reports *ok*
 whatever it finds, because it is a measurement rather than a check.
 

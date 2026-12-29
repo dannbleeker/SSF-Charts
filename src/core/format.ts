@@ -286,6 +286,17 @@ export function shareDecimals(fraction: number, decimals = 0, below = ROUNDS_TO_
   return d;
 }
 
+/**
+ * The decimals a CHANGE needs not to read as none: `decimals`, or as many more (to three) as show a digit of it. Of a percentage, `d` is
+ * the percentage (0.4, not 0.004). A change still zero then (0.1 + 0.2 - 0.3) keeps `decimals`.
+ */
+export function deltaDecimals(d: number, decimals: number | "auto"): number {
+  const own = decimals === "auto" ? 0 : decimals;
+  // A change is not a part of 100, so what `shareDecimals` does near the whole is not for it.
+  const n = shareDecimals(Math.min(Math.abs(d), 50) / 100, own);
+  return Number(d.toFixed(n)) === 0 ? own : n;
+}
+
 /** More gridlines than any axis can show. A ceiling, not a target. */
 const MAX_TICKS = 1000;
 
