@@ -375,8 +375,9 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const measured = data.categories.map((_, c) => columnHasData(data.series, c));
   const extents = units ? data.categories.map((_, c) => Math.max(0, data.xExtent?.[c] ?? 0)) : totals;
   const maxTotal = Math.max(1e-9, maxOf(totals));
+  // A negative cell is not drawn, so it does not round the others either.
   const fmt = resolveFormat(
-    [...data.series.flatMap((s) => s.values.filter((v): v is number => v != null)), ...totals],
+    [...data.series.flatMap((s) => s.values.filter((v): v is number => v != null && v >= 0)), ...totals],
     cfg.numberFormat,
   );
 

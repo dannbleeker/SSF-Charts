@@ -399,7 +399,8 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
   const frame = butterflyFrame(cfg, style, decor, left, right, stacked);
   const { titleH, gutterW, axisH, legendFits, legendEntries, plot, halfW, leftEdge, rightEdge } = frame;
 
-  const all = data.series.flatMap((s) => s.values.filter((v): v is number => v != null)).map((v) => Math.abs(v));
+  // Of the rows it draws: a third one (Men, Women, Total) prints nothing here, and its size is not to round the labels of the others.
+  const all = [...left, ...right].flatMap(({ s }) => s.values.filter((v): v is number => v != null)).map(Math.abs);
   const sums = data.categories.flatMap((_, c) => [stackSum(left, c), stackSum(right, c)]);
   // Floored at 0, not 1: `niceTicks(0, 0)` already guards an all-zero chart, and a floor of 1 would force every chart
   // with data below 1 onto a 0..1 axis.
