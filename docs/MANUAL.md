@@ -802,7 +802,8 @@ Marimekko columns.
   does, instead of "0%"; a share too small even for that ("0.03%", "0.001%") gets
   decimals added until a nonzero digit shows, up to three (a share under 0.0005% still prints "0.000%"). A share just under the whole gets them too, so it does not read "100%" beside another (past 99.9995% it still does). A true zero draws no
   slice and no label. A tiny slice's label is left out when it would collide with a
-  neighbour's.
+  neighbour's. On a pie or doughnut two names that stand too close slide a little along the side first, with a leader to
+  each, also where they would fit but too small to read (under 8pt).
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
@@ -1752,7 +1753,8 @@ numbers Excel stores:
   indices; the rest are ignored. A chart that needs more than that is not a
   chart a slide can carry. They count toward the shapes-per-chart estimate below.
 - **Label nudges** (`labelOffsets`) — the first **10,000** entries are read. A distance that is not a
-  number, or is longer than 10,000 points, is ignored. They add no shapes.
+  number, or is longer than 10,000 points, is ignored. They add no shapes. What belongs to a label moves with it: a callout's box, the plate
+  behind a value line's, a band's or a ring's text, and the label's end of a callout's tail or a slice's leader.
 - **Shapes per chart** — a chart that would need more than **131,072**
   shapes on the slide is refused, before anything is drawn or deleted, with
   the line "This chart is too large to draw". The chart already on the slide

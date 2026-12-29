@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 158. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 159. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,10 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 159, the small slices of a pie or doughnut** have readable names: where two stand close they slide along the side, also when they would just fit at 5 pt. Test: `test/pie-label-crowding.test.ts`.
+- **Round 159, small multiples of columns** share one scale also when the chart was a table of sparklines before. Test: `test/a-sparkline-option-on-another-kind-changes-nothing.test.ts`.
+- **Round 159, a chart that comes back by Ctrl+Z** follows the imported or deck style as before, and *Remove style* works on it. Test: `test/an-undone-swap-does-not-make-the-imported-style-the-charts-own.test.ts`.
+- **Round 159, a label moved with `labelOffsets`** takes its plate and the end of its leader along. Test: `test/what-belongs-to-a-label-moves-with-it.test.ts`.
 - **Round 158, a chart on a slide of its own** and a chart rebuilt on a new slide are recognised also when someone else adds or deletes a slide at that moment; no second copy is drawn. Test: `test/a-slide-someone-else-adds-or-deletes-does-not-hide-ours.test.ts`.
 - **Round 158, a function with a colon or comma forgotten**, such as `=SUM(B2D2)`, is a gap and no longer a sum of the two ends. Test: `test/formula-blanks.test.ts`.
 - **Round 158, a sparkline's growth arrow** passes over the line, or is left out where there is no room. Test: `test/the-growth-arrow-of-a-sparkline-passes-over-its-line.test.ts`.
