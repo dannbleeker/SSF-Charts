@@ -38,7 +38,8 @@ describe("name-value labels keep the value", () => {
     const rows = sweep("مبيعات المنطقة الشمالية", "9%").filter((r) => r.includes("…") && r.endsWith(" 9%"));
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) {
-      expect(r).toMatch(/[\u0600-\u06ff]…\u200f 9%$/);
+      // The second mark keeps the number on the name's right (see `nameBeside`).
+      expect(r).toMatch(/[\u0600-\u06ff]…\u200f\u200e 9%$/);
     }
   });
 
