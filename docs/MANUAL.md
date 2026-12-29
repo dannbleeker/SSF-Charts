@@ -179,7 +179,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    A chart an earlier version laid out another way keeps your size when it has a title, which is what the size is read from.
    If PowerPoint will not report the sizes of the bars and labels themselves, the
    chart's own outline stands in for them: a resize of more than about 5% is still
-   kept, and a smaller one is not noticed. A chart drawn with diagonal lines, pie
+   kept, and a smaller one is not noticed. An edit that draws the chart anew, such as another category, makes a new object:
+   an animation, a link, an alt text of your own and a rotation or flip you gave the chart are not carried over. A chart drawn with diagonal lines, pie
    slices or arrowheads has no outline to go by, because it cannot be worked out
    from the chart alone — stacked columns with arrows, combo and line charts are
    among them. For such a chart an edit that can be written shape by shape (a new

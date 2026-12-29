@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 160. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 161. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,10 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 161, an arrow over a small change** gives it in as many decimals as it needs ("-0.4%") and no longer says "0%". Test: `test/an-arrow-does-not-call-a-small-change-none.test.ts`.
+- **Round 161, the unit of a horizontal chart with a second axis** stands on the legend's row and no longer among the numbers of that axis. Test: `test/a-sideways-second-axis-has-a-row-of-its-own.test.ts`.
+- **Round 161, Ctrl+Z back to an edit** made before the same chart was read again reaches the slide when Auto-update is on. Test: `test/an-undone-swap-does-not-make-the-imported-style-the-charts-own.test.ts`.
+- **Round 161, a group's name on two lines** over a cascade has a band as high as both. Test: `test/cascade.test.ts`.
 - **Round 160, a period such as "Jan-Jun 24"** is a label and no longer read as a day in 2001, so a line chart over half years is evenly spaced and names each. Test: `test/a-period-of-months-is-not-a-date.test.ts`.
 - **Round 160, the second axis of horizontal bars** has a row of its own under the legend and prints every number. Test: `test/a-sideways-second-axis-has-a-row-of-its-own.test.ts`.
 - **Round 160, a trend line** is not drawn where every X is the same, and says nothing of R² and p where every Y is, whatever the number. Test: `test/a-trend-over-one-value-says-nothing.test.ts`.
