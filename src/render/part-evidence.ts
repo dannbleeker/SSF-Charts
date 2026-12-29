@@ -75,7 +75,7 @@ export const ENGINE_NAME_SHAPES: readonly string[] = (
   "legend-us legend-zero line-#-# line-#-#a line-#-#b line-#-#c line-#-s# marginal-x-# marginal-y-# marker-#-# mean-# median-# median-label-# " +
   "milestone-# month-# outlier-#-# owner-# period-# point-# progress-# quadrant-# quadrant-label-# quadrant-x " +
   "quadrant-y range-# remark-# row-# row-total-# row-total-bg-# rule-bottom rule-header rule-top rule-total " +
-  "secondary-axis section-# seg-#-# series-# series-label series-label-# size-legend-# size-legend-label-# slice-# slice-other " +
+  "secondary-axis section-# seg-#-# series-# series-fill-# series-label series-label-# size-legend-# size-legend-label-# slice-# slice-other " +
   "slope-left-# slope-rail-# slope-right-# spacer-bridge-# spark-#-# spark-end-# spark-fill-#-#-# spark-label " +
   "spark-last-# spark-max-# spark-min-# spoke-# stage-# stage-label-#-# stage-value-# stem-#-# step-# step-label-# " +
   "summary-# summary-cap-a-# summary-cap-b-# target-# target-gap-# target-gap-label-# tick-% tick-plate-% tick-%-l tick-%-r " +

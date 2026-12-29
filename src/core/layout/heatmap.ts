@@ -393,9 +393,10 @@ function constantLegendNodes(
   const nodes: SceneNode[] = [];
   const swatchFs = bandFontSize(fs * 0.9, cfg.height - foot - ly, 1.35);
   const text = all.length ? formatNumber(min, fmt) : "no data";
+  const fill = all.length ? colorOf(min) : noDataFill(style.background);
   if (swatchFs > 0)
     nodes.push(
-      { kind: "rect", x: x, y: ly, w: fs * 1.6, h: fs * 0.9, fill: colorOf(min), name: "legend-swatch" },
+      { kind: "rect", x: x, y: ly, w: fs * 1.6, h: fs * 0.9, fill, name: "legend-swatch" },
       {
         kind: "text",
         x: x + fs * 1.9,

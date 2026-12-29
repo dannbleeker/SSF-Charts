@@ -649,14 +649,16 @@ function breakoutBarNodes(ctx: SliceCtx, otherStart: number): SceneNode[] {
       name: `breakout-seg-${c}`,
     });
     const lf = labelFs[j];
-    if (decor.segmentLabels && lf != null) {
+    const w = cfg.width - barX - barW - 7;
+    const text = decor.segmentLabels && lf != null && fitOutside(ctx, { v: values[c], c }, lf, w);
+    if (lf != null && text) {
       nodes.push({
         kind: "text",
         x: labelX,
         y: y + h / 2 - lf * 0.75,
-        w: cfg.width - barX - barW - 7,
+        w,
         h: lf * 1.5,
-        text: segs[j].text,
+        text,
         fontSize: lf,
         color: style.text,
         align: "left",

@@ -394,15 +394,24 @@ function stackedSeriesNodes(
     for (let c = 0; c < n; c++) cum[c] += Math.max(0, s.values[c] ?? 0);
     const outerPts = data.categories.map((_, c) => polar(cx, cy, toR(cum[c]), angle(c)));
     const color = seriesColor(style, si, s.color);
-    nodes.push({
-      kind: "polygon",
-      points: [...outerPts, ...innerPts.slice().reverse()],
-      fill: color,
-      fillOpacity: decor.fillOpacity ?? 0.55,
-      stroke: color,
-      strokeWidth: 1.2,
-      name: `series-${si}`,
-    });
+    const paint = { fill: color, fillOpacity: decor.fillOpacity ?? 0.55 };
+    const outline = { stroke: color, strokeWidth: 1.2, name: `series-${si}` };
+    // The innermost band has the centre inside it and no inner edge.
+    if (si === 0) {
+      nodes.push({ kind: "polygon", points: outerPts, ...paint, ...outline });
+      return;
+    }
+    nodes.push(
+      {
+        kind: "polygon",
+        // Each loop ends where it began, so the sector between the last spoke and the first is in the band too. The step from one
+        // loop to the other is no edge of the band: it is filled across and not stroked.
+        points: [...outerPts, outerPts[0], innerPts[0], ...innerPts.slice().reverse()],
+        ...paint,
+        name: `series-fill-${si}`,
+      },
+      { kind: "polygon", points: outerPts, ...outline },
+    );
   });
   return nodes;
 }

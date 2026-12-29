@@ -794,7 +794,7 @@ Marimekko columns.
   on one side are never drawn onto each other. A gauge with no slice labels, or
   one too short to pay for the band, keeps the old tighter layout. A name is
   shrunk to the room between its arc and the frame's edge, to 8pt at the least; below that the name is
-  cut with an ellipsis and its percentage kept, and the label is dropped only if not even that fits; the centre total wins where they meet. A name that is
+  cut with an ellipsis and its percentage kept (a breakout bar's names too, from 5pt), and the label is dropped only if not even that fits; the centre total wins where they meet. A name that is
   dropped takes its leader line with it.
 - **Small slices** (pie, doughnut, gauge, breakout): a drawn slice whose share is
   positive but under 0.5% is labelled with one decimal ("0.3%"), as the waffle
@@ -836,7 +836,7 @@ Marimekko columns.
   each category is an equal-angle wedge whose radius encodes its value; multiple
   series stack outward. A ring's number stands beside 12 o'clock, on the side no bar covers; where bars cover both sides it has a plate.
 - **Stacked radar** (`radar.stacked`): series stack cumulatively along each
-  spoke as nested filled bands (part-to-whole across dimensions).
+  spoke as nested filled bands (part-to-whole across dimensions), each closed all the way round.
 - **Variable-radius pie** (`pie.variableRadius`, or a `Radius` datasheet row):
   slice angle encodes the first series while radius encodes a second metric.
   The labels hang from the outer edge of the largest slice, with a leader line
@@ -1563,7 +1563,7 @@ run for minutes on the web; Stop is the way out.
 An Insert onto a slide that already holds a crowded chart stops to ask whether to use a slide of its own, and waits for your answer in the box under the
 progress bar for as long as it takes: the strip reads *Waiting for your choice below.* and the silence count stays at zero until you answer. **Stop** closes that question, inserts nothing and says *Stopped*; the question's buttons then do nothing.
 
-If you choose a slide of its own, the pane adds the slide and waits for the deck to list it (every half second, for up to six seconds) before it draws on it. If the slide never shows up, or is deleted before the chart is finished, the chart goes on the slide you had selected and the note says so: *The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.* If the draw onto the added slide fails, the pane takes that slide out again when it is the one it added and it is empty, and says *The slide that was added for the chart was empty and has been removed.*; when the slide could not be taken out it says *An empty slide was added for the chart and is still in the deck — delete it.*
+If you choose a slide of its own, the pane adds the slide and waits for the deck to list it (every half second, for up to six seconds) before it draws on it. If the slide never shows up, or is deleted before the chart is finished, the chart goes on the slide you had selected and the note says so: *The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.* If the draw onto the added slide fails, the pane takes that slide out again when it is the one it added and it is empty, and says *The slide that was added for the chart was empty and has been removed.*; when the slide could not be taken out it says *An empty slide was added for the chart and is still in the deck — delete it.* If the draw fails or you press Stop after the added slide was deleted, it says *The slide added for the chart is not in the deck, so anything drawn is on the slide you had selected. If the added slide is there, it is empty — delete it.*
 
 The chart goes where you are when you answer. If you move to another slide while the question is open, "here" means the slide you are looking at then: the place, the size and the note are worked out for that slide, a picture goes onto it, and a slide of its own is still added at the end of the deck. The question is not asked again for the slide you moved to, even if it is crowded too.
 

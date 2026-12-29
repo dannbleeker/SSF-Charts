@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 150. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 151. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,11 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 151, a chart on a slide of its own that fails or is stopped.** The added slide is taken back or named even when PowerPoint renamed it meanwhile, and if it was deleted the note says that what was drawn is on the slide you had selected. A chart that goes on your slide in the end is no longer said to have had its picture refused. Test: `test/an-added-slide-renamed-or-deleted-is-accounted-for.test.ts`.
+- **Round 151, a stacked radar** goes all the way round; the sector between the last spoke and the first was missing. Test: `test/radar.test.ts`.
+- **Round 151, a pie's breakout labels** lose the end of a long name and keep the percentage; they lost the percentage. Test: `test/pie-breakout-fit.test.ts`.
+- **Round 151, a heatmap with no values** has a grey "no data" key, the colour of its cells; it was blue. Test: `test/heatmap-keys-its-grey-cells.test.ts`.
+- **Round 151, pasted zeros.** Excel's dash is read as 0 beside negative numbers and numbers with a decimal comma too. Test: `test/an-accounting-zero-is-a-zero.test.ts`.
 - **Round 150, a chart on a slide of its own.** If the slide is deleted while the chart is being grouped, or right after a picture is drawn, the chart goes on the slide you are on, as it did earlier in the draw; the note said it was inserted. A chart whose slide PowerPoint renamed meanwhile can be updated, and a list of slides PowerPoint refuses for a moment no longer stops the draw or leaves the chart as loose shapes. Test: `test/a-slide-moved-mid-draw-keeps-its-chart.test.ts`.
 - **Round 150, the numbers of a combo's line** beside an axis break stay by their point; one could stand in a column on the other side and read as its value. Test: `test/a-moved-total-keeps-off-a-combos-line.test.ts`.
 - **Round 150, a tile map with small bars** keeps room for its series key when the first series is empty. Test: `test/tilemap-glyph-colour.test.ts`.
