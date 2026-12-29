@@ -17,6 +17,17 @@ function rule(selector: string, from = 0): string {
 }
 const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
 
+/** The panel's own colours for a box hid that it was greyed out, as the note over the options said it was. */
+it("a box or a list of the options looks greyed out where it is", () => {
+  const greyed = rule(".options input:disabled,\n.options select:disabled");
+  const own = rule('.options input[type="number"]');
+  for (const what of ["color", "background"]) {
+    const value = (from: string) => new RegExp(`\\n\\s*${what}: ([^;]+);`).exec(from)?.[1];
+    expect(value(greyed)).toBeTruthy();
+    expect(value(greyed)).not.toBe(value(own));
+  }
+});
+
 describe("a very long note does not squeeze the working area", () => {
   it("the status line is capped and scrolls", () => {
     const line = rule(".status-line");
