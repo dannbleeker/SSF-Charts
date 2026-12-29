@@ -680,11 +680,22 @@ function totalsPastLabels(
   );
 }
 
-/** Where a dot's label must end: upright, the series' names stand past the plot and are the edge of its room. */
-function dotCanvasEnd(cfg: ChartConfig, style: ChartStyle, decor: Decorations, frame: Frame): number {
-  if (cfg.horizontal || !decor.seriesLabels) return cfg.width;
-  const gutter = nameGutter(frame, cfg, style, decor);
-  return gutter.x + gutter.w + 4;
+/** What a dot's label is placed by. Upright, the series' names stand past the plot and are the edge of its room. */
+function dotContext(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  frame: Frame,
+  qOf: (v: number) => number,
+  baseline: number,
+): DotLabelContext {
+  const sideways = !!cfg.horizontal;
+  let canvasW = cfg.width;
+  if (!sideways && decor.seriesLabels) {
+    const gutter = nameGutter(frame, cfg, style, decor);
+    canvasW = gutter.x + gutter.w + 4;
+  }
+  return { sideways, canvasW, series: cfg.data.series, frame, qOf, baseline, color: style.text };
 }
 
 /**
@@ -760,15 +771,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
     overlapFrac,
     qOf,
     segRect,
-    dots: {
-      sideways: H,
-      canvasW: dotCanvasEnd(cfg, style, decor, frame),
-      series: data.series,
-      frame,
-      qOf,
-      baseline: y0,
-      color: style.text,
-    },
+    dots: dotContext(cfg, style, decor, frame, qOf, y0),
     sideTotals,
     nodes,
     columnTop: [],

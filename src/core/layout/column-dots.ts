@@ -3,7 +3,6 @@
  * sits beside one. Split out of `column.ts`.
  */
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
-import { maxOf, minOf } from "../agg";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { bandFontSize, labelBesidePoint, pointLabelText, type Frame, printedSeriesName } from "./frame";
 
@@ -169,16 +168,32 @@ const inkOf = (t: TextNode): Ink => {
   return { x0, x1: x0 + w, y0: cy - t.fontSize * 0.6, y1: cy + t.fontSize * 0.6 };
 };
 
+/** The side of a square of `markGrid`, in points: about a short number's width. */
+const SQUARE = 16;
+
 /**
- * The marks of `all` that a label of the category `cells` could reach: those within a label's width and a dot's of it
- * along the category axis. By distance and not by index: in a narrow slot a number reaches past its neighbour.
+ * The marks filed by the squares of the plot their ink covers, so a label is held against what stands where it would
+ * stand and nothing else: a number in a narrow slot reaches past its neighbour, and a chart of many series has
+ * thousands of marks within a label's width along the category axis. A mark that moves is filed again; the square it
+ * left still lists it, which the test of the ink itself answers.
  */
-function within(all: CellInk[], cells: CellInk[], sideways: boolean): CellInk[] {
-  const [lo, hi] = sideways ? (["y0", "y1"] as const) : (["x0", "x1"] as const);
-  const reach = maxOf(cells.map((o) => o.x1 - o.x0)) + 4 * DOT_R;
-  const from = minOf(cells.map((o) => o[lo])) - reach;
-  const to = maxOf(cells.map((o) => o[hi])) + reach;
-  return all.filter((o) => o[hi] > from && o[lo] < to);
+function markGrid(marks: Iterable<CellInk>) {
+  const squares = new Map<string, CellInk[]>();
+  const keys = (i: Ink) => {
+    const out: string[] = [];
+    for (let x = Math.floor(i.x0 / SQUARE); x <= Math.floor(i.x1 / SQUARE); x++)
+      for (let y = Math.floor(i.y0 / SQUARE); y <= Math.floor(i.y1 / SQUARE); y++) out.push(`${x} ${y}`);
+    return out;
+  };
+  const file = (o: CellInk) => {
+    for (const k of keys(o)) {
+      const list = squares.get(k);
+      if (list) list.push(o);
+      else squares.set(k, [o]);
+    }
+  };
+  for (const o of marks) file(o);
+  return { file, some: (box: Ink, test: (o: CellInk) => boolean) => keys(box).some((k) => squares.get(k)?.some(test)) };
 }
 
 const meets = (a: Ink, b: Ink) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
@@ -256,10 +271,8 @@ export function separateDotLabels(
   const inPlot = (i: Ink) =>
     i.x0 >= frame.x - 1 && i.x1 <= frame.x + frame.w + 1 && i.y0 >= frame.y && i.y1 <= frame.y + frame.h;
   const dropped = new Set<number>();
-  const all = [...byCategory.values()].flat();
+  const grid = markGrid([...byCategory.values()].flat());
   for (const cells of byCategory.values()) {
-    // Read once a category, not once a place tried: a chart of many series tries ten places a label.
-    const near = within(all, cells, sideways);
     const dots = new Map(cells.flatMap((o) => (o.kind === "seg" ? [[o.si, o] as const] : [])));
     for (const mine of cells) {
       const label = nodes[mine.at];
@@ -269,7 +282,8 @@ export function separateDotLabels(
       // other way round, and the ink says so.
       const blocked = (t: TextNode, beside: boolean, lines = true) => {
         const box = inkOf(t);
-        return near.some(
+        return grid.some(
+          box,
           (o) =>
             meets(box, o) &&
             o !== mine &&
@@ -290,6 +304,7 @@ export function separateDotLabels(
       }
       nodes[mine.at] = to;
       Object.assign(mine, inkOf(to));
+      grid.file(mine);
     }
   }
   if (!dropped.size) return;
