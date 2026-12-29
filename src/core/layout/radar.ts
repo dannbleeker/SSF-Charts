@@ -553,7 +553,7 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
 
   // Per-spoke scales: normalise each spoke to its own maximum so spokes in
   // different KPI units become comparable in shape (numeric ticks dropped).
-  const perSpoke = !!cfg.radar?.perSpoke && !stacked && data.series.length >= 1;
+  const perSpoke = !!cfg.radar?.perSpoke && !cfg.radar.stacked && data.series.length >= 1;
   // Each spoke's OWN scale (a 0-1 rate beside a count): 0 to its maximum, or from its lowest value where that is
   // below 0, as the shared scale is.
   const spokeScale = data.categories.map((_, c) => {

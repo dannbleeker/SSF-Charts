@@ -1246,6 +1246,12 @@ textarea {
   box-sizing: border-box;
   height: 24px;
 }
+#chart-w,
+#chart-h,
+#flow-highlight {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
 /* Wide controls (arrows, scale, format, palette) are full-width rows. */
 .fgroup-body > label {
   display: flex;
@@ -1290,6 +1296,12 @@ textarea {
   border-radius: 99px;
   cursor: pointer;
   color: var(--ink-2);
+}
+/* The colours above would hide that a box or a list is greyed out, as the note over the options says it is. */
+.options input:disabled,
+.options select:disabled {
+  background: var(--line-2);
+  color: var(--muted);
 }
 .options button:hover {
   border-color: var(--accent-line);

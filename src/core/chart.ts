@@ -16,7 +16,7 @@ import { isReadableColor } from "./color";
 import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
 import { authoredDetailGroups, authoredIndices, bandAxis, isPareto, drawnValueLine } from "./authored-indices";
 import { authoredStyle } from "./authored-style";
-import { capText, isNoText, isRest, labelText, oneLine, restName } from "./authored-text";
+import { capText, isNoText, isRest, labelText, nameText, oneLine, restName } from "./authored-text";
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent, waterfallFormat, waterfallNumbers } from "./layout/waterfall";
@@ -146,13 +146,13 @@ export function clampDim(v: number | undefined, fallback: number): number {
 const MAX_SUFFIX_CHARS = 60;
 
 /**
- * Every free-text field of a config held to `MAX_TEXT_CHARS` (category and series names are capped in `labelText`).
+ * Every free-text field of a config held to `MAX_TEXT_CHARS` (category and series names to less, in `nameText`).
  * The same object comes back for each part that needs no change.
  */
 function capTexts(cfg: ChartConfig): ChartConfig {
   const top = cleanFields(cfg, ["title", "footnote", "valueAxisTitle"], textField);
   // A blank word is no word: the engine's own is used.
-  const labels = cleanFields(top.labels, ["other", "cumulative"], (v) => textField(v) || undefined);
+  const labels = cleanFields(top.labels, ["other", "cumulative"], (v) => nameText(textField(v)) || undefined);
   const numberFormat = cleanFields(top.numberFormat, ["suffix"], (v) => capText(textField(v), MAX_SUFFIX_CHARS));
   const decorations = capDecorationText(top.decorations);
   if (labels === top.labels && numberFormat === top.numberFormat && decorations === top.decorations) return top;
@@ -240,7 +240,7 @@ function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartD
   // error for a batch renderer, which needs a sentence saying what was wrong. An empty `{}` is still fine.
   if (!isRecord(raw)) throw new Error(NO_DATA);
   const data = fewFields(raw);
-  const categories = (Array.isArray(data.categories) ? data.categories : []).slice(0, MAX_CATEGORIES).map(labelText);
+  const categories = (Array.isArray(data.categories) ? data.categories : []).slice(0, MAX_CATEGORIES).map(nameText);
   const n = categories.length;
   // Whether a Gantt row arrived as a calendar. The conversion below turns an ISO string into days-since-epoch, which
   // cannot say where it came from, and `layoutGantt` gates everything calendar on `data.dates`. The flag is `|| undefined`
@@ -255,7 +255,7 @@ function normalizeData(raw: ChartData, kind: ChartKind, locale?: string): ChartD
       if (dated) sawDate = true;
       // Always a string, even with no name at all: `Series.name` is a string and callers act on it unguarded
       // (`s.name.trim()`). An empty name is dropped by the one consumer that lists names, as an absent one is.
-      const named = { ...fewFields(s), name: labelText(s.name) };
+      const named = { ...fewFields(s), name: nameText(s.name) };
       // A colour is a string a renderer can read, or it is no colour; dropped, the kind draws its palette colour.
       if (named.color != null && !isReadableColor(named.color)) delete named.color;
       if (Array.isArray(named.colors)) {

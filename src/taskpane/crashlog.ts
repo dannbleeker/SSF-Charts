@@ -216,17 +216,14 @@ export function endCrashLog(saved = false): void {
 
 /**
  * The run's file has now reached the user (the explicit save button): stop offering it. Marks the LIVE slot as well
- * as the KEPT one, because a blocked auto-download leaves a finished run in LIVE.
+ * as the KEPT one, because a blocked auto-download leaves a finished run in LIVE. Never a run that is still recording: the
+ * file holds only its first half.
  */
 export function markCrashLogSaved(): void {
   const s = store();
   if (!s) return;
   const stamp = new Date().toISOString();
-  if (live) {
-    live.savedAt = stamp;
-    flush();
-  }
-  for (const key of [LIVE_KEY, KEPT_KEY]) {
+  for (const key of live ? [KEPT_KEY] : [LIVE_KEY, KEPT_KEY]) {
     const rec = read(key);
     if (!rec || rec.savedAt) continue;
     rec.savedAt = stamp;
@@ -254,14 +251,18 @@ export function recoverCrashLog(): CrashLog | null {
   return crashed.sort((a, b) => (b.seq ?? 0) - (a.seq ?? 0))[0] ?? null;
 }
 
-/** Forget the recovered run, once it has been saved or dismissed. */
-export function clearCrashLog(): void {
+/** Forget the recovered run, once it has been saved. Another in the other slot stays, and is offered at the next start. */
+export function clearCrashLog(saved: CrashLog): void {
   const s = store();
   if (!s) return;
+  const holds = (key: string) => {
+    const r = read(key);
+    return !r || (r.startedAt === saved.startedAt && r.seq === saved.seq);
+  };
   try {
-    s.removeItem(KEPT_KEY);
+    if (holds(KEPT_KEY)) s.removeItem(KEPT_KEY);
     // Never the LIVE slot while a run is recording: that is its evidence.
-    if (!live) s.removeItem(LIVE_KEY);
+    if (!live && holds(LIVE_KEY)) s.removeItem(LIVE_KEY);
   } catch {
     /* nothing to clear it with */
   }

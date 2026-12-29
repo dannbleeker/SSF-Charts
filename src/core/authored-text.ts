@@ -32,6 +32,13 @@ export const labelText = (v: unknown): string => {
   return /[^\s\p{Default_Ignorable_Code_Point}\p{Cc}\u2800]/u.test(text) ? text : "";
 };
 
+/**
+ * The longest name of a category or a series. Lower than any other text's cap: a title is drawn once and a name in every label, and
+ * each reader of a label (its width, its lines, its direction) reads all of it. A line of the smallest text across a slide is shorter.
+ */
+export const MAX_NAME_CHARS = 300;
+export const nameText = (v: unknown): string => capText(labelText(v), MAX_NAME_CHARS);
+
 /** A value that says nothing where a text belongs: an object or a list, and `true` or `false`, which is a switch (`"title": false`). */
 export const isNoText = (v: unknown): boolean => (v !== null && typeof v === "object") || typeof v === "boolean";
 
