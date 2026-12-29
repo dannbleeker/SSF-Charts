@@ -28,6 +28,11 @@ describe("report bodies show outside text as an inert code span", () => {
     expect(body).toContain("| ` a\\|b.ts ` | 1 | 2 | 50 |");
   });
 
+  it("an emoji where the title is cut is not halved", () => {
+    const shown = inertTitle(`${"a".repeat(199)}😀 tail`);
+    expect(shown).toBe(`\` ${"a".repeat(199)}😀 \``);
+  });
+
   it("is the one helper office-js-watch uses", () => {
     expect(inertTitle("a ``b`` c")).toBe("``` a ``b`` c ```");
     expect(readFileSync("scripts/office-js-watch.mjs", "utf8")).toContain('import { inertTitle } from "./inert.mjs"');

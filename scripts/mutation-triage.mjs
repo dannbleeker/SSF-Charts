@@ -39,7 +39,7 @@
 import { readFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
 import { listOf, readArgs, readInput } from "./cli-args.mjs";
-import { inertTitle } from "./inert.mjs";
+import { firstChars, inertTitle } from "./inert.mjs";
 
 /**
  * Survivors already ruled on, keyed `file:line:mutatorName`.
@@ -117,7 +117,7 @@ export function survivorsOf(report) {
         file: path,
         line,
         mutator: m.mutatorName ?? "?",
-        replacement: String(m.replacement ?? "").slice(0, 80),
+        replacement: firstChars(String(m.replacement ?? ""), 80),
         // Kept apart in the list: a line no test RUNS needs a test, where one
         // that ran and survived needs a better assertion. Present only when true.
         ...(m.status === "NoCoverage" ? { uncovered: true } : {}),
