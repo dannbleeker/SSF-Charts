@@ -414,7 +414,7 @@ function levelRules(
 
 /**
  * The zero line, or the rule over a detail group, runs through a number that stands over a bar just under it: that number goes to the
- * line's other side, where the chart has the room. (Sideways the number is placed clear of both, by `besideBar`.)
+ * line's other side, where the chart has the room, else under its bar. (Sideways the number is placed clear of both, by `besideBar`.)
  */
 function clearLinesOver(d: WaterfallDraw): void {
   const { nodes, cfg, style, frame } = d;
@@ -432,6 +432,10 @@ function clearLinesOver(d: WaterfallDraw): void {
       const ink = tightBox(label);
       if (y > ink.y && y < ink.y + ink.h && y - 1.5 - ink.h >= top) label.y += y - 1.5 - ink.y - ink.h;
     }
+    const ink = tightBox(label);
+    const under = bar.y + bar.h + 1.5;
+    const strikes = (at: number) => ys.some((y) => y > at && y < at + ink.h);
+    if (strikes(ink.y) && !strikes(under) && under + ink.h <= frame.y + frame.h) label.y += under - ink.y;
   }
 }
 

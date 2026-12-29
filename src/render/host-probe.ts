@@ -3802,15 +3802,12 @@ class ProbeRun {
   /**
    * The scratch slide's own history, for `ScratchState`.
    *
-   * `generation` counts the slides this run has taken; `used` says whether a
+   * `scratchGeneration` counts the slides this run has taken; `scratchUsed` says whether a
    * question has already been recorded against the current one. Both are
    * bookkeeping over things the run does anyway — nothing here calls the host.
    *
    * `takeScratch` is the ONE place either moves, and every assignment to
-   * `scratchId` goes through it. Four sites take a slide (the first one, the
-   * recovery at the top of the loop, the replacement after a never-asked, and
-   * the replacement for a partner question) and a fifth drops it; a stamp that
-   * silently missed one of them would report `reused-slide` for a slide that
+   * `scratchId` goes through it. A stamp that silently missed one of them would report `reused-slide` for a slide that
    * was in fact brand new, which is the answer this question turns on.
    */
   scratchGeneration = 0;

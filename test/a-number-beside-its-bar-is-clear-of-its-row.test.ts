@@ -28,16 +28,33 @@ const chart = (
     ...more,
   }) as ChartConfig;
 
+const UP = { horizontal: false };
+const stack = (horizontal: boolean) =>
+  chart(480, 300, [], {
+    horizontal,
+    waterfall: { totalIndices: [2] },
+    data: {
+      categories: ["Start", "Volume", "End"],
+      series: [
+        { name: "Units", values: [60, 30, null] },
+        { name: "Price", values: [40, 25, null] },
+        { name: "Target", values: [null, 80, null] },
+      ],
+    },
+  });
+
 /** What is wrong with the numbers of a chart: struck by a line that is drawn over them, or under a gap's hatch. */
 function faults(cfg: ChartConfig): string[] {
   const nodes = buildChart(cfg).nodes;
   const bars = new Map(nodes.flatMap((n) => (n.kind === "rect" ? [[n.name ?? "", n] as const] : [])));
-  const numbers = nodes.filter((n): n is TextNode => n.kind === "text" && /^label-\d+$/.test(n.name ?? "") && !!n.text);
+  const numbers = nodes.filter(
+    (n): n is TextNode => n.kind === "text" && /^(?:target-gap-)?label-\d+(?:-s\d+)?$/.test(n.name ?? "") && !!n.text,
+  );
   const out: string[] = [];
   for (const n of numbers) {
     const ink = tightBox(n);
-    const bar = bars.get(n.name!.replace("label", "bar"))!;
-    const inside = overlaps(ink, bar);
+    const bar = bars.get(n.name!.replace("label", "bar"));
+    const inside = !!bar && overlaps(ink, bar);
     const strikes = (l: SceneNode) =>
       l.kind === "line" &&
       /^(baseline$|connector-)/.test(l.name ?? "") &&
@@ -45,6 +62,7 @@ function faults(cfg: ChartConfig): string[] {
         ? l.x1 > ink.x + 0.1 && l.x1 < ink.x + ink.w - 0.1 && l.y1 < ink.y + ink.h && l.y2 > ink.y
         : l.y1 > ink.y + 0.1 && l.y1 < ink.y + ink.h - 0.1 && l.x1 < ink.x + ink.w && l.x2 > ink.x);
     if (!inside) for (const l of nodes.filter(strikes)) out.push(`${n.text} struck by ${l.name}`);
+    for (const o of numbers) if (o !== n && overlaps(ink, tightBox(o))) out.push(`${n.text} over ${o.text}`);
     const at = nodes.indexOf(n);
     const hidden = (g: SceneNode): g is RectNode =>
       g.kind === "rect" && /^target-gap-\d/.test(g.name ?? "") && nodes.indexOf(g) > at && overlaps(ink, g);
@@ -67,6 +85,11 @@ describe("a number beside its bar", () => {
     ["the zero line, on the left", chart(220, 360, [-26900, 35200, -1700, null])],
     ["the zero line, on the right", chart(320, 360, [816, -836, -9, null])],
     ["the zero line, on a flat chart", chart(320, 150, [-54, 39, 645, null])],
+    ["a gap and the zero line, on a chart that stands", chart(480, 300, [-10, -50, null], UP, [null, -2, null])],
+    ["a gap past zero, on a chart that stands", chart(480, 300, [30, -27, -30, null], UP, [null, 40, null, null])],
+    ["the gap's own label and the zero line", chart(480, 300, [-45, 22, null], {}, [null, -4, null])],
+    ["two numbers under one gap", stack(true)],
+    ["two numbers under one gap, on a chart that stands", stack(false)],
     ["the zero line, on a chart that stands", chart(320, 300, [85, -93, 5, null], { horizontal: false })],
   ])("%s", (_, cfg) => {
     expect(faults(cfg)).toEqual([]);
@@ -86,7 +109,7 @@ describe("a number beside its bar", () => {
       const values = Array.from({ length: 2 + (k % 4) }, () => Math.round((rnd() * 200 - 80) * scale));
       const target = k % 2 ? undefined : [...values.map(() => Math.round(rnd() * 150 * scale)), null];
       const size = [220 + Math.round(rnd() * 480), 150 + Math.round(rnd() * 250)] as const;
-      const cfg = chart(...size, [...values, null], {}, target);
+      const cfg = chart(...size, [...values, null], { horizontal: k % 5 > 1 }, target);
       for (const f of faults(cfg)) bad.push(`${size} ${values} ${target}: ${f}`);
     }
     expect(bad.slice(0, 5), String(bad.length)).toEqual([]);

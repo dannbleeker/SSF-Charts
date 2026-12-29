@@ -30,6 +30,17 @@ describe("a set end of the axis that the chart does not use", () => {
     expect(scaleUnused({ ...cfg, scale: { min: 1e6 } })).toBe(true);
   });
 
+  it.each<[string, Partial<ChartConfig>]>([
+    ["a Pareto, which is drawn as a combo", { kind: "clustered", pareto: true, scale: { min: 100 } }],
+    ["a minimum equal to the maximum", { kind: "clustered", scale: { min: 20, max: 20 } }],
+    ["zero or less on a logarithmic axis", { kind: "clustered", logScale: true, scale: { min: -5 } }],
+  ])("%s", (_, more) => {
+    const data = { categories: ["a", "b", "c"], series: [{ name: "x", values: [10, 40, 30] }] };
+    const cfg = { width: 480, height: 300, data, ...more } as ChartConfig;
+    expect(scaleUnused(cfg)).toBe(true);
+    expect(buildChart(cfg).nodes).toEqual(buildChart({ ...cfg, scale: undefined }).nodes);
+  });
+
   it("the pane says so under the preview, and stops when it is used", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

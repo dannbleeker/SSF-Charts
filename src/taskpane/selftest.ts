@@ -4593,7 +4593,7 @@ const selectionSurvivesInsert: Scenario = async (prefix) => {
   } catch (err) {
     // Named, rather than left to the runner's generic "the host got in the way".
     //
-    // QUALIFIED 2026-12-22 (docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers"). The reading below, that
+    // QUALIFIED 2026-12-22 (docs/WHAT-WE-KNOW.md, "A call straight after a view or selection move gets no answer"). The reading below, that
     // this draw stalls because a selection is STANDING, is no longer the only one the evidence allows: a call made straight
     // after `setSelectedSlides` alone, with no shape selected at all, never answers either, and this draw is made straight
     // after `selectShape`. The control arm also draws after a slide move and has not stalled in 516 draws, so that

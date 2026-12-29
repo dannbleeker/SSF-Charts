@@ -154,7 +154,7 @@ export const rasteriseTimeoutMs = (): number => Math.min(20_000, READBACK_TIMEOU
 /**
  * How long PowerPoint on the web needs after the view or the selection has moved before it will answer the next call.
  *
- * Measured (one machine, one tenant, Chrome 159; docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers"):
+ * Measured (one machine, one tenant, Chrome 159; docs/WHAT-WE-KNOW.md, "A call straight after a view or selection move gets no answer"):
  * `presentation.setSelectedSlides([id])` and its sync answer in 0.3-0.6 s, and a call issued straight after that answer
  * never answers (6 of 7 tries, also when the slide is already selected; `setSelectedShapes` the same, 1 of 1). By gap:
  * 4 s 3 of 3 fine, 1 s 6 of 6 answered (one threw), 750 ms 14 of 14 fine, 500 ms none hung but 2 of 14 reads threw,

@@ -48,7 +48,8 @@ never drawn as a different chart. The error names the chart, the nearest kind (d
 the words written most get the right kind named in that error, and are still refused ("bar chart", "column chart" and "histogram" name `clustered`, "stacked bar" names `stacked` with
 `"horizontal": true`, "pareto" names `clustered` with `"pareto": true`, "pie chart", "donut chart", "scatter plot", "marimekko", "spider" and "candle" name their kinds).
 **Values the engine cannot read are blank cells.** A value is a number, or a string that spells one plainly (`"10"`, `"2.5"`, `"1e2"`);
-`"35%"`, `"1,234"`, `"€5"`, an object, a series that is a string and `values` that is no list are blank, and a blank cell draws nothing.
+`"35%"`, `"1,234"`, `"€5"` and an object are blank, and a blank cell draws nothing. `categories`, `series` and the `values` of every series
+must be lists: a chart where one is not is refused (error slide, exit 1), as the pane could not open it.
 Each script prints a note per chart on stderr (how many value cells were read as blank, the first one quoted with its series and category);
 `null` is a deliberate blank and is not counted. A series with more values than there are categories gets a note too: the values past the last category are not drawn. A chart given values of which none can be read is bad like "nothing was drawn" (error slide, exit 1),
 and so is a gantt with neither a `Start` with an `End` row nor a `Milestone` row, or with no readable date in them. Write numbers, not "35%" or "1,234" (35 and 1234).

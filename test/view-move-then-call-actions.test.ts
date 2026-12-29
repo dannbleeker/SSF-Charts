@@ -10,7 +10,7 @@ import { $, bootPane, sleep } from "./helpers/pane-boot";
  * EVERY ACTION THAT MOVES THE VIEW, ON A HOST THAT DOES NOT ANSWER A CALL MADE STRAIGHT AFTER ONE.
  *
  * PowerPoint for the web answers `setSelectedSlides` and its sync in 0.3-0.6 s, and the NEXT call, whoever makes it, never
- * answers when it comes within about a second (docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers",
+ * answers when it comes within about a second (docs/WHAT-WE-KNOW.md, "A call straight after a view or selection move gets no answer",
  * 2026-12-22). Update and Explode move the view away before they draw and back after; Insert, a batch and a template let go
  * of the selection first; Same Scale draws in place and does not move the view itself, but it is pressed straight after something
  * that did. The published build froze for 45 s on Explode 8 times in 8.

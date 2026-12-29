@@ -23,6 +23,7 @@ describe("a tile map none of whose categories is a code", () => {
   it("draws nothing, for a reason of its own", () => {
     expect(drawsNothing(buildChart(NAMES), NAMES)).toBe(true);
     expect(noMarksReason(NAMES)).toBe("needs-tile-codes");
+    expect(noMarksReason(map([101, null, 151] as unknown as string[]))).toBe("needs-tile-codes");
     const codes = map(["DK", "DE", "FR"]);
     expect(drawsNothing(buildChart(codes), codes)).toBe(false);
     expect(noMarksReason(codes)).toBeNull();

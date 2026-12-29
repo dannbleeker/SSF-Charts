@@ -18,7 +18,7 @@ import { syncViewMove } from "../src/render/view-settle";
 
 /**
  * PowerPoint on the web does not answer a call made straight after the view has moved
- * (docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers"). The wait that stands between the two lives in one
+ * (docs/WHAT-WE-KNOW.md, "A call straight after a view or selection move gets no answer"). The wait that stands between the two lives in one
  * place (`view-settle.ts`, reached through `ppRun`'s patched `context.sync`), and these tests pin each decision it makes against
  * a fake whose `hangWithinMsOfSelectionChange` is the measured failure: a call inside the window never answers.
  *

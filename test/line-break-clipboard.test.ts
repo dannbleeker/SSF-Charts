@@ -58,6 +58,15 @@ describe("copying out of a grid cell hands over the cell's text, not the stand-i
     ]);
     expect(takeOut(cellAt(host, 0, 1), "copy")).toBe("A↵B");
   });
+  it("cut leaves a cell that may not be typed in, and still copies it", () => {
+    const { host } = mount([
+      ['Screen 5"', "A"],
+      ["S", "1"],
+    ]);
+    expect(takeOut(cellAt(host, 0, 0), "cut")).toBe('"Screen 5"""');
+    expect(cellAt(host, 0, 0).value).toBe('Screen 5"');
+  });
+
   it("cut writes the same text and empties the cell in the model", () => {
     const { host, model } = mount([
       ["", "Revenue\n(EURm)"],

@@ -8,7 +8,7 @@ export interface Lane {
 }
 
 /** From `at` onwards (or back, where `step` is -1) the first place of a number `w` long that no line of the lane runs through. */
-function pastLines(at: number, w: number, lines: readonly number[], step: 1 | -1): number {
+export function pastLines(at: number, w: number, lines: readonly number[], step: 1 | -1): number {
   let x = at;
   for (;;) {
     const hit = lines.find((l) => l > x && l < x + w);

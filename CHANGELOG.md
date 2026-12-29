@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 168. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 169. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,12 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 169, the skill's scripts** refuse a chart the pane would not open: no list of series or categories, or a series without a list of values. They wrote it without that series and reported success. Test: `test/a-chart-the-pane-refuses-is-not-written.test.ts`.
+- **Round 169, a waterfall with targets** keeps the gap's label and the numbers beside it clear of the zero line, upright too, and two numbers of one column clear of each other. Test: `test/a-number-beside-its-bar-is-clear-of-its-row.test.ts`.
+- **Round 169, a number on a plate** can be read on a chart without a background, and takes its plate along when it is moved. Test: `test/a-plate-hides-what-is-under-it.test.ts`.
+- **Round 169, a set axis end that is not used** is said for a Pareto chart, for a minimum equal to the maximum and for zero or less on a logarithmic axis too, and by the skill's scripts. Test: `test/a-set-scale-that-is-not-used-is-said.test.ts`.
+- **Round 169, Insert batch with a tile map of numbers** says that the categories are no codes, where it showed a programming error. Test: `test/a-tile-map-without-a-map-is-nothing-drawn.test.ts`.
+- **Round 169, "Edit it"** shows the title box it moves the keyboard to. Test: `test/focus-the-pane-moves-is-shown.test.ts`.
 - **Round 168, a whole table from Excel** can be pasted with its headings, at the grey corner cell. That cell took no focus, and so no paste, and from any other the table landed shifted. Test: `test/the-corner-cell-takes-a-whole-table.test.ts`.
 - **Round 168, Delete template pressed twice** keeps the note that says Undo delete brings the template back. Test: `test/template-delete-offers-undo.test.ts`.
 - **Round 168, a tile map of names that are no codes** is not put on a slide, and the pane says why. The sentence drawn in its place went in as the chart. Test: `test/a-tile-map-without-a-map-is-nothing-drawn.test.ts`.

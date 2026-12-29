@@ -12,7 +12,7 @@ import type { Scene } from "./scene";
 import { maxOf, minOf, pushAll } from "./agg";
 import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimate";
 import { DEFAULT_DECOR, resolveStyle, seriesColor } from "./style";
-import { isReadableColor } from "./color";
+import { isReadableColor, plateFill } from "./color";
 import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
 import { authoredDetailGroups, authoredIndices, bandAxis, isPareto, drawnValueLine } from "./authored-indices";
 import { authoredStyle } from "./authored-style";
@@ -1581,7 +1581,8 @@ function targetTickNodes(
   const cut = drawn ? nodes.findIndex((n) => n.name === "axis-break") : -1;
   const hatches: SceneNode[] = [];
   const inFront: { label: TextNode; plate: RectNode }[] = [];
-  const downLines = nodes.flatMap((n) =>
+  // The zero line, the connectors and the rule over a group of details run across the rows or columns.
+  const crossLines = nodes.flatMap((n) =>
     n.kind === "line" && /^(?:baseline$|connector-)/.test(n.name ?? "") ? [n] : [],
   );
   cfg.data.categories.forEach((_, c) => {
@@ -1602,12 +1603,16 @@ function targetTickNodes(
     nodes.push({ kind: "line", ...tick, stroke: style.text, strokeWidth: TARGET_TICK_WIDTH, name: `target-${c}` });
     if (!drawn || !barFormat) return;
     const gap = targetGapNodes(cfg, style, a, c, t, valueToPos, barFormat);
-    // Sideways the zero line and the rule over a group of details run down through the rows.
-    const lane = { ...canvas, lines: H ? downLines.flatMap((l) => (l.y1 < mid && l.y2 > mid ? [l.x1] : [])) : [] };
-    for (const label of clearTargetGap(gap, drawn.get(c) ?? { bars: [], numbers: [] }, H, style.text, lane))
+    const inColumn = drawn.get(c) ?? { bars: [], numbers: [] };
+    for (const label of clearTargetGap(gap, inColumn, H, style.text, canvas, crossLines))
       inFront.push({
         label,
-        plate: { ...tightBox(label), kind: "rect", fill: style.background, name: `label-plate-${c}` },
+        plate: {
+          ...tightBox(label),
+          kind: "rect",
+          fill: plateFill(style.background),
+          name: label.name!.replace("label-", "label-plate-"),
+        },
       });
     const [hatch, ...said] = gap;
     if (cut < 0 || !hatch) return pushAll(nodes, gap);
@@ -1664,6 +1669,7 @@ const COMPANIONS: [RegExp, string][] = [
   [/^band-label-/, "band-plate-"],
   [/^tick-/, "tick-plate-"],
   [/^label-/, "leader-"],
+  [/^label-/, "label-plate-"],
   [/^legend-(?:label-)?/, "legend-chip-"],
   [/^legend-min$/, "legend-swatch"],
   [/^legend-nodata-label$/, "legend-nodata"],

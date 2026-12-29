@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 /**
  * Both shipped renderers (render-pptx.mjs, and render-batch.mjs which ships as render-svg.mjs): a value the engine cannot
- * read ("35%", "1,234", "€5", an object, a series that is a string, `values` that is no list) is a blank cell, and the
+ * read ("35%", "1,234", "€5", an object) is a blank cell, and the
  * scripts said nothing: three such cells were a framed empty chart with exit 0. The pane and the Excel page count them.
  * Now: a note per chart naming how many and the first; a chart with no readable value at all is bad, as "nothing was
  * drawn" is; a gantt without the rows it draws from, or with no readable date in them, is too. A readable chart is not.

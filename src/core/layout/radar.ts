@@ -1,3 +1,4 @@
+import { plateFill } from "../color";
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { ellipsize, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, niceTicks, resolveAxisFormat, tickStepFloor } from "../format";
@@ -508,7 +509,7 @@ function ringNumbersOverTheFills(nodes: SceneNode[], style: ChartStyle): void {
         y: n.y,
         w,
         h: n.h,
-        fill: style.background,
+        fill: plateFill(style.background),
         name: n.name!.replace("tick-", "tick-plate-"),
       });
     nodes.push(n);
@@ -641,7 +642,15 @@ function radialRingNodes(
       [0, 0.25, 0.5, 0.75, 1].some((u) => [0.1, 0.5, 0.9].some((v) => onBar(x0 + ink * u, y + h * v)));
     const right = !covered(cx + 3) || covered(cx - 3 - ink);
     if (right && covered(cx + 3))
-      labels.push({ kind: "rect", x: cx + 2, y, w: ink, h, fill: style.background, name: `tick-plate-${t}` });
+      labels.push({
+        kind: "rect",
+        x: cx + 2,
+        y,
+        w: ink,
+        h,
+        fill: plateFill(style.background),
+        name: `tick-plate-${t}`,
+      });
     labels.push({
       kind: "text",
       x: right ? cx + 3 : cx - 3 - fs * 3.4,

@@ -920,7 +920,7 @@ export const faults = {
   /**
    * A call issued within N ms after a selection change never answers.
    *
-   * MEASURED on PowerPoint for the web, 2026-12-22 (docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers"):
+   * MEASURED on PowerPoint for the web, 2026-12-22 (docs/WHAT-WE-KNOW.md, "A call straight after a view or selection move gets no answer"):
    * `setSelectedSlides([id])` and its sync answer in 0.3-0.6 s, and the NEXT call, whoever makes it, then does not answer when it
    * comes within about a second (6 of 7 tries; 750 ms was fine 14 of 14). `setSelectedShapes` does it, and so does selecting the
    * slide that is ALREADY selected.
