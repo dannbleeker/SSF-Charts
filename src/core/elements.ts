@@ -155,24 +155,25 @@ export function buildProcessFlow(
   const pitch = stepW - depth + FLOW_GAP;
   /** The line height of a label, and what the notch and the slanted sides leave it at that height. */
   const tall = (s: string, f: number) => f * 1.25 + extraLinesHeight(lineCount(s), f);
-  const roomFor = (s: string, f: number) => stepW - depth * (1 + Math.min(1, tall(s, f) / height)) - 1;
+  /** The first has no notch. */
+  const notch = (i: number) => (i ? depth : 0);
+  const roomFor = (s: string, f: number, i: number) => stepW - notch(i) - depth * Math.min(1, tall(s, f) / height) - 1;
   // Shrink the labels to fit their own chevron.
   let fontSize = Math.min(11, height * 0.3);
   const overflows = (f: number) =>
-    list.some((s, i) => textWidth(s, f, i === highlight) > roomFor(s, f) || tall(s, f) > height);
+    list.some((s, i) => textWidth(s, f, i === highlight) > roomFor(s, f, i) || tall(s, f) > height);
   while (fontSize > 6 && overflows(fontSize)) fontSize -= 0.5;
   const nodes: SceneNode[] = [];
   list.forEach((label, i) => {
     const x = i * pitch;
-    const labelW = Math.max(0, roomFor(label, fontSize));
+    const labelW = Math.max(0, roomFor(label, fontSize, i));
     const active = i === highlight;
     const fill = active ? PALETTE[0] : rest;
     nodes.push(
       { kind: "chevron", x, y: 0, w: stepW, h: height, fill, flatLeft: i === 0, name: `step-${i}` },
       {
         kind: "text",
-        // The first has no notch to keep clear of: its name stands in the middle.
-        x: x + (i ? depth : depth / 2),
+        x: x + notch(i),
         y: 0,
         w: labelW,
         h: height,
@@ -482,9 +483,17 @@ function cellEffectNodes(
   return nodes;
 }
 
-/** Effect glyph width reserved before the cell text. */
-const effectW = (cell: ReturnType<typeof parseCell>, fs: number) =>
-  (cell.harvey != null ? fs + 3 : 0) + (cell.trend ? fs * 0.84 + 3 : 0);
+/** What `textWidth`, which gives every letter one width, is short of on the signs of a number ("+14%"); a point is narrower than that. */
+const signsWider = (text: string, fs: number): number => {
+  const signs = (of: RegExp) => (text.match(of) ?? []).length;
+  return fs * (0.28 * signs(/%/g) + 0.14 * signs(/[+−]/g) - 0.3 * signs(/[.,]/g));
+};
+
+/** The width reserved for a cell's effect glyphs before its text, whose own left edge they stand at. */
+const effectW = (cell: ReturnType<typeof parseCell>, fs: number) => {
+  const glyphs = (cell.harvey != null ? fs + 3 : 0) + (cell.trend ? fs * 0.84 + 3 : 0);
+  return glyphs && Math.max(glyphs, glyphs + signsWider(cell.text, fs));
+};
 
 /** A cell's effect glyphs and its text. Every column but the first is right-aligned, so its glyph is placed at the text's own left edge. */
 function cellContentNodes(

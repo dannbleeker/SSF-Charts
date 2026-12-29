@@ -430,7 +430,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 | `100%=` | per-category denominators for 100% charts. The `=` is part of the name: a series called just `100%` (or `100 %`) is an ordinary series, so a row labelled `100%` pasted from Excel is a series, not the denominator |
 | `X extent` | Mekko-with-units column widths |
 | `X`, `Y`, `Size`, `Group`, `Color` | scatter/bubble coordinates, bubble area, point groups, a value that colours each point on a scale |
-| `Radius` | pie and doughnut: how far out each slice reaches |
+| `Radius` | pie (not a doughnut, nor a pie with a breakout): how far out each slice reaches |
 | `Open`, `High`, `Low`, `Close` | candlestick: the four prices of each category |
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |

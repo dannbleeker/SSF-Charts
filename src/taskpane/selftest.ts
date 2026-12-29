@@ -1957,7 +1957,7 @@ async function sweepResizeChart(
   });
   return (
     ` (note, not part of the verdict: the sweep did not take this scenario's chart off the slide — ` +
-    `${heldBefore.length} shapes before, ${heldAfter.length} after; this host refuses a by-id delete of a shape drawn seconds earlier in most sweeps)`
+    `${heldBefore.length} shape(s) before, ${heldAfter.length} after; this host refuses a by-id delete of a shape drawn seconds earlier in most sweeps)`
   );
 }
 
@@ -2327,7 +2327,7 @@ const explodePicture: Scenario = async (prefix) => {
       // and a picture landing next to undeleted leftovers both show up here,
       // and the names are what a reader needs to tell them apart.
       detail:
-        `the collapse added ${delta.added.length} shapes (${delta.added.map((s) => s.name).join(", ") || "none"}) — ` +
+        `the collapse added ${delta.added.length} shape(s) (${delta.added.map((s) => s.name).join(", ") || "none"}) — ` +
         `a picture is one; the slide went from ${delta.was} to ${delta.now}`,
     };
   // …and when the host will not say, the scenario still runs: the config
@@ -3234,7 +3234,7 @@ const bigChartOnItsOwnSlide: Scenario = async (prefix) => {
       : // A count nobody took is not printed as one: this line said "undefined
         // shapes" on 121 archived passes.
         `${batches} batches onto a slide added moments before, ` +
-        `${typeof landed === "number" ? `${landed} shapes` : "shape count unreadable"}, slide swept; control also drew`,
+        `${typeof landed === "number" ? `${landed} shape(s)` : "shape count unreadable"}, slide swept; control also drew`,
   };
 };
 
@@ -4969,7 +4969,7 @@ const degradesOverTime: Scenario = async (prefix) => {
     // "we did not check" and "we checked and it is bad".
     ...(verdict.suspect === "unknown" ? { skipped: true } : {}),
     detail:
-      `${verdict.headline} — ${rounds}×${perRound} shapes per arm, ` +
+      `${verdict.headline} — ${rounds}×${perRound} shape(s) per arm, ` +
       `deck was ${deckBefore} slide(s) at the start. ${curves}`,
   };
 };

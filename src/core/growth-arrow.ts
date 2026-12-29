@@ -3,8 +3,9 @@ import { BoxHash, gridCellRobust } from "./grid";
 import type { SceneNode } from "./scene";
 import { dataMarks, paint } from "./band-labels";
 
-/** The numbers a growth arrow keeps off. Not the names, the axis, or a callout, which finds its own place. */
-const NUMBER = /^((total|label|combo-label|median-label|target-gap-label|value-line-label)-|grand-total$|diff-label$)/;
+/** The text a growth arrow keeps off: the numbers, and the unit over the plot. Not the names, or a callout, which finds its own place. */
+const NUMBER =
+  /^((total|label|combo-label|median-label|target-gap-label|value-line-label)-|grand-total$|diff-label$|value-axis-title$)/;
 /** The strokes data is drawn with, error bars and targets included. */
 const STROKE = /^(line|combo-line|error|target|whisker|cap|wick)-/;
 

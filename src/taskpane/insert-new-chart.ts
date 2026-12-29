@@ -42,7 +42,7 @@ import { t, tn } from "./i18n";
 import { noMarksSentence } from "./no-marks";
 import { planInsert, planOnOwnSlide, replanIfMoved, slideShowing } from "./insert-plan";
 import { currentConfig } from "./pane-state";
-import type { Placed } from "./slide-placement";
+import { placeBuiltOnCurrentSlide, type Placed } from "./slide-placement";
 import { dismissOffer, offerNativeInsteadOfPicture, offerOwnSlide } from "./slow-insert-offers";
 import { note, whileUserDecides } from "./status";
 
@@ -246,7 +246,7 @@ async function drawNewChart(run: NewChartRun): Promise<Drawn> {
       tagData: JSON.stringify(plan.cfg),
       ...place,
       pictureBase64: png,
-      ...(ownSlideId ? { slideId: ownSlideId } : {}),
+      ...(ownSlideId ? { slideId: ownSlideId, placeOnSelected: () => placeBuiltOnCurrentSlide(plan.cfg) } : {}),
     },
     phaseNote,
   );

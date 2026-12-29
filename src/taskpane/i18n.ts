@@ -177,8 +177,8 @@ export const EN = {
   "Style exported — share the JSON as your corporate style file.":
     "Style exported — share the JSON as your corporate style file.",
   "Style imported — applied to every chart from this pane.": "Style imported — applied to every chart from this pane.",
-  "Style imported — its palette of {n} colours was cut to the first {max}, applied to every chart from this pane.":
-    "Style imported — its palette of {n} colours was cut to the first {max}, applied to every chart from this pane.",
+  "Style imported — its palette of {n} colours was cut to the first {max}, and it is applied to every chart from this pane.":
+    "Style imported — its palette of {n} colours was cut to the first {max}, and it is applied to every chart from this pane.",
   "Style saved into this deck — it travels with the file.": "Style saved into this deck — it travels with the file.",
   "Nothing to save — no style is in force in this pane. Import one first.":
     "Nothing to save — no style is in force in this pane. Import one first.",
@@ -455,8 +455,8 @@ export const EN = {
     "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, did not answer in time, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.",
   "Rebuilt that slide — PowerPoint would not redraw it in place. The chart is back, but the slide was REPLACED, so any speaker notes, transition or animation on it are gone (undo restores them). Select the chart to keep editing.":
     "Rebuilt that slide — PowerPoint would not redraw it in place. The chart is back, but the slide was REPLACED, so any speaker notes, transition or animation on it are gone (undo restores them). Select the chart to keep editing.",
-  "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores the version that was.":
-    "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores the version that was.",
+  "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) brings the version before it back.":
+    "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) brings the version before it back.",
   "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.":
     "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.",
   "Drawn as a picture — PowerPoint would not redraw the shapes.":

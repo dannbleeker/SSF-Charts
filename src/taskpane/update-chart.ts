@@ -280,7 +280,7 @@ function lostChartSentence(next: LeftOfAChart): string {
     ? "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable " +
         "from the pane."
     : "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable " +
-        "from the pane. Undo (Ctrl+Z) restores the version that was.";
+        "from the pane. Undo (Ctrl+Z) brings the version before it back.";
 }
 
 /**

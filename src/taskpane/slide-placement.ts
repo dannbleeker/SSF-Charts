@@ -70,6 +70,13 @@ export async function placeOnCurrentSlide(
 }
 
 /**
+ * The place on the current slide for a chart already built at `size` for a slide of its own that turned out not to be there: its position
+ * only, for it is not built again.
+ */
+export const placeBuiltOnCurrentSlide = async (size: Pick<ChartConfig, "width" | "height">): Promise<Placed> =>
+  (await placeOnCurrentSlide(size, { fill: false, fullSize: true })).at;
+
+/**
  * The empty body placeholder a chart fills, if the slide has one nothing sits on. It must be at least the placement floor on both
  * sides (a Comparison layout's 65pt "key message" box is a heading, not a slot), a content slot beats a text body, and the largest
  * wins, reading order breaking a tie. Nothing big enough means normal placement. A chart already inserted over it makes it taken,

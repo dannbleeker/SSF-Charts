@@ -63,7 +63,9 @@ export async function insertSceneIntoSlide(
       nodes: scene.nodes.length,
     });
     noteChartWentToTheSelectedSlide(opts.slideId);
-    return traceAbout(drawKey(), () => insertSceneIntoSlideInner(scene, { ...opts, slideId: undefined }, onPhase));
+    const { left, top } = (await opts.placeOnSelected?.()) ?? opts;
+    const again = { ...opts, slideId: undefined, left, top };
+    return traceAbout(drawKey(), () => insertSceneIntoSlideInner(scene, again, onPhase));
   }
 }
 
@@ -159,31 +161,31 @@ async function insertSceneIntoSlideInner(
     // (`getItem` refuses it, `items.findIndex` finds it), at the cost of one sync on a path the user asked for. The thunk
     // re-acquires on every call rather than closing over a proxy, which is what `renderShapesChunked` asks of a thunk.
     let index = -1;
-    // The deck ANSWERED, every id in the answer was readable, and the id is not among them: the slide is not in the deck. Not the same
-    // as `index === -1`, which an unanswered listing or one with unreadable ids leaves too.
-    let notInTheDeck = false;
     let followed: SlideThunk | undefined;
     if (opts.slideId) {
       // A slide the add reported is waited for: the deck's listing lags the add.
       const listed = await listUntilHeld(context, opts.slideId);
-      ({ index, notInTheDeck } = listed);
+      index = listed.index;
       if (index >= 0) followed = followSlide(context, opts.slideId, index, listed.ids);
       trace("insert", "resolved the target slide to an index", { slideId: opts.slideId, index });
-      if (notInTheDeck) {
+      // The deck ANSWERED, every id in the answer was readable, and the id is not among them. Not the same as `index === -1`, which
+      // an unanswered listing or one with unreadable ids leaves too. One way out for a slide that is not there, now or later in the
+      // draw: `insertSceneIntoSlide` finds a place on the selected slide.
+      if (listed.notInTheDeck) {
         trace("insert", "the slide named for this chart is not in the deck — drawing on the selected slide", {
           slideId: opts.slideId,
           deckSlides: listed.ids.length,
         });
-        noteChartWentToTheSelectedSlide(opts.slideId);
+        throw Object.assign(new Error("the slide named for the chart is not in the deck"), { ownSlideVanished: true });
       }
     }
     // Both come from the index once it resolves: with `undefined` here the id read would be the SELECTED slide's and go out on the
     // `EditTarget`. The thunk re-acquires on every call; this single handle exists only to carry the id out.
     // An id the listing did not hold is not handed to `getTargetSlide`: on the real host its `getItem` returns a proxy and a dead id
     // is refused at the first sync that uses it, inside `renderShapesChunked`, where nothing falls back to the selected slide as
-    // `InsertOptions.slideId` promises. So when the deck has just said the slide is absent, no id is passed. A listing that did not
+    // `InsertOptions.slideId` promises. So when the deck has just said the slide is absent, the draw ends above. A listing that did not
     // answer still gets the id: the slide may well be there, and the draw's own error is the honest outcome if it is not.
-    const slide = followed?.() ?? getTargetSlide(context, notInTheDeck ? undefined : opts.slideId);
+    const slide = followed?.() ?? getTargetSlide(context, opts.slideId);
     slide.load("id");
     const getSlide: SlideThunk = followed ?? (() => slide);
     // The slide's own name, which a host may change under the draw: the followed one, or what the load above answered.

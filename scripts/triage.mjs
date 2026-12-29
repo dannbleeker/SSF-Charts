@@ -3615,7 +3615,7 @@ function reportFreshVsEstablished(logs) {
         `    settled retry those charts DO group — rounds 064 and 065, both, on the same two\n` +
         `    charts. The all-time percentage above is pooled over 39 rounds that predate the\n` +
         `    retry and cannot be read as the current rate. The recent window was what to quote\n` +
-        `    while many charts are redrawn: the in-place update took most redraws, and a chart\n` +
+        `    while many charts were redrawn. The in-place update now takes most redraws, and a chart\n` +
         `    that is not redrawn never lands on a fresh slide, so the window can rate few\n` +
         `    samples from one path. Quote the per-round sequence.\n` +
         `    What such a chart still loses is the TAG, refused through the GROUP handle: the\n` +

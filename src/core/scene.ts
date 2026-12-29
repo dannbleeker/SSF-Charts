@@ -666,9 +666,11 @@ const LRM = "\u{200e}";
 
 /**
  * "Name value": every label that is a name and its number is joined here. After an Arabic name the number is read as part of it, and
- * its percent sign ended up on the other side of the name; a mark between the two keeps the number whole and after the name.
+ * its percent sign ended up on the other side of the name; a mark between the two keeps the number whole and after the name. Not before
+ * another Arabic word (a category's name, a unit): the mark would turn the order of the two.
  */
-export const nameBeside = (name: string, value: string): string => `${name}${endsInRtl(name) ? LRM : ""} ${value}`;
+export const nameBeside = (name: string, value: string): string =>
+  `${name}${endsInRtl(name) && !RTL_LETTER.test(value) ? LRM : ""} ${value}`;
 
 /** A letter of a right-to-left script — the scripts a chart label actually arrives in. */
 const RTL_LETTER =

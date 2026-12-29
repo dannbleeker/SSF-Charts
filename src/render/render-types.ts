@@ -11,6 +11,11 @@ export interface InsertOptions {
    * not there fails the draw rather than falling back.
    */
   slideId?: string;
+  /**
+   * Where on the SELECTED slide the chart goes when `slideId` turns out not to be in the deck: `left` and `top` were chosen for the
+   * named one. Without it they are used there too.
+   */
+  placeOnSelected?: () => Promise<{ left: number; top: number }>;
   /** Fingerprint of the scene being drawn, written alongside the config tag. Absent means the chart's next update redraws. */
   sceneTag?: string;
   /** Group the shapes after insertion (default true). */

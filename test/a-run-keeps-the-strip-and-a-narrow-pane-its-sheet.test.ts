@@ -84,6 +84,44 @@ describe("a run as the pane starts it", () => {
     status.dropNote("Chart inserted.");
     expect(strip().open).toBe(false);
   });
+
+  /** Edit selected chart only reads, so it runs beside an Auto-update that is still writing. Its "Working…" came back when both were over. */
+  const CLOSED = { open: false, bar: false, stop: false, says: "" };
+  const loaded = () => status.note(status.CHART_LOADED_NOTE, "ok");
+
+  it("beside an Auto-update that outlasts it", async () => {
+    status.runIs("automatic", true);
+    const { end, run } = await press();
+    loaded();
+    end();
+    await run;
+    status.dropChartLoadedNote();
+    expect(strip()).toEqual(CLOSED);
+    status.runIs("automatic", false);
+    expect(strip()).toEqual(CLOSED);
+  });
+
+  it("beside an Auto-update that ends first", async () => {
+    status.runIs("automatic", true);
+    status.note("Rebuilding that slide…", "busy");
+    const { end, run } = await press();
+    status.runIs("automatic", false);
+    status.noteUntilEdit("Not a number.", "err");
+    status.editMade();
+    expect(strip()).toEqual({ open: true, bar: true, stop: true, says: "Working…" });
+    loaded();
+    end();
+    await run;
+    status.dropChartLoadedNote();
+    expect(strip()).toEqual(CLOSED);
+  });
+
+  it("leaves no busy note when nothing runs", () => {
+    status.runIs("automatic", true);
+    status.note("Rebuilding that slide…", "busy");
+    status.runIs("automatic", false);
+    expect(strip()).toEqual(CLOSED);
+  });
 });
 
 const css = readFileSync("src/taskpane/taskpane.css", "utf8");

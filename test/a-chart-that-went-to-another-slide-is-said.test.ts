@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import { insertSceneIntoSlide, takeChartWentToTheSelectedSlide } from "../src/render/powerpoint";
 import { batchClauses, insertChartBatch } from "../src/taskpane/batch-insert";
-import { installHost, makeSlide, type FakeSlide } from "./helpers/office-host";
+import { faults, installHost, makeSlide, type FakeSlide } from "./helpers/office-host";
 import { bootPane } from "./helpers/pane-boot";
 
 const deck: { slides: FakeSlide[]; loses: boolean } = { slides: [], loses: false };
@@ -20,6 +20,10 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
   };
 });
 
+// As a real slide does: the group is listed, not what is in it.
+beforeEach(() => void (faults.groupHidesChildren = true));
+afterEach(() => void (faults.groupHidesChildren = false));
+
 /** The single Insert said it; a batch counted the chart as one on its own slide. */
 it("a batch says that a chart went on the selected slide, as its own was not in the deck", async () => {
   deck.slides = [makeSlide("s1")];
@@ -32,6 +36,13 @@ it("a batch says that a chart went on the selected slide, as its own was not in 
   const said = batchClauses(out, 1);
   expect(said.setback).toContain("went on the current slide");
   expect(said.base).not.toContain("on its own slide");
+  // And beside what stands there: its place was the empty slide's, exactly over a chart put in the same way before it.
+  deck.loses = true;
+  await insertChartBatch([sampleConfig("clustered")]);
+  deck.loses = false;
+  const [first, second] = deck.slides[0].shapes.items.map((s) => [s.box.left, s.box.top]);
+  expect(second).toBeDefined();
+  expect(second).not.toEqual(first);
 }, 40000);
 
 it("a slide that is gone while the chart is drawn is noted too", async () => {
@@ -42,7 +53,13 @@ it("a slide that is gone while the chart is drawn is noted too", async () => {
   let gone = false;
   const at = await insertSceneIntoSlide(
     buildChart(cfg),
-    { tagData: JSON.stringify(cfg), slideId: "s2" },
+    {
+      tagData: JSON.stringify(cfg),
+      slideId: "s2",
+      left: 60,
+      top: 90,
+      placeOnSelected: async () => ({ left: 300, top: 200 }),
+    },
     (phase: string) => {
       if (phase !== "queue" || gone) return;
       gone = true;
@@ -51,4 +68,5 @@ it("a slide that is gone while the chart is drawn is noted too", async () => {
   );
   expect(at?.slideId).toBe("s1");
   expect(takeChartWentToTheSelectedSlide()).toBe("s2");
+  expect(slides[0].shapes.items.map((s) => [s.box.left, s.box.top])).toEqual([[300, 200]]);
 }, 40000);

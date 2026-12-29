@@ -36,7 +36,7 @@ import { errorLine, t, tn } from "./i18n";
 import { note } from "./status";
 import { clipChartData } from "./sheet-budget";
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
-import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
+import { INSERT_ORIGIN, placeBuiltOnCurrentSlide, placeOnCurrentSlide, type Placed } from "./slide-placement";
 import { deselectShapes } from "./selection-banner";
 
 /** Insert batch: one chart per slide for a JSON list, and the sentence that reports how it went. */
@@ -170,7 +170,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
         left: at.left,
         top: at.top,
         pictureBase64: pic.png,
-        ...(slideId ? { slideId } : {}),
+        ...(slideId ? { slideId, placeOnSelected: () => placeBuiltOnCurrentSlide(cfg) } : {}),
       });
       const wentElsewhere = !!takeChartWentToTheSelectedSlide();
       out.landed++;

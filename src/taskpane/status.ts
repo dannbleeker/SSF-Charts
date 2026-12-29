@@ -169,15 +169,21 @@ const STOPPING_NOTE = "Stopping — waiting for PowerPoint to finish the step it
 
 /** What is in flight: an action somebody pressed, the write of Auto-update, or both, one waiting for the other. */
 const running = new Set<"clicked" | "automatic">();
-/** The last busy note of it: what the strip goes back to when a note about something else ends. */
+/** The last busy note since a run ended: what the strip goes back to when a note about something else ends. */
 let runSaid: Parameters<typeof note> | undefined;
 
-/** A run starts or ends. Its first busy note may be written before it is said to start (`createGuard`), so only an end forgets it. */
+/**
+ * A run starts or ends. Its first busy note may be written before it is said to start (`createGuard`), so only an end forgets it: any
+ * run's end, for the words may be those of the run that ended, and `note` has some for the one that goes on. With the last one a busy
+ * note still showing goes too.
+ */
 export function runIs(which: "clicked" | "automatic", on: boolean): void {
   if (on) running.add(which);
   else running.delete(which);
-  if (running.size) return;
+  if (on) return;
   runSaid = undefined;
+  if (running.size) return;
+  if (shownBusy) note("");
   setProgress(null);
 }
 
@@ -211,7 +217,9 @@ export function note(
   params?: Record<string, string | number>,
 ) {
   // The strip holds Stop, the bar and the seconds as well: while a run lasts, a note that ends (a cell's, a template's) leaves the run's own.
+  // One that somebody pressed always has something to say, or Stop would go with the note.
   if (!text && running.size && runSaid) return note(...runSaid);
+  if (!text && running.has("clicked")) return note("Working…", "busy");
   if (status === "busy") runSaid = [text, status, params];
   notesWritten++;
   shownText = text;
