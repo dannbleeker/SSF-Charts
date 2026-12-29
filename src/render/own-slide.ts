@@ -63,18 +63,19 @@ export async function listUntilHeld(
 }
 
 /**
- * The thunk for the slide `on.slideId`, found at `index` of the listing `known`: addressed by its position (see `insertSceneIntoSlide`
+ * The thunk for the slide `slideId`, found at `index` of the listing `known`: addressed by its position (see `insertSceneIntoSlide`
  * for why not by its id), and found again by its id in a fresh listing each time `prove` is called. A slide listed under a new name at the
- * same place, in a deck that has as many slides as before, is the one the host renamed, and `on.slideId` is its name from then on: the
- * one place the name is kept. Any other listing without it says the slide is gone, and the draw ends with `ownSlideVanished`.
+ * same place, in a deck that has as many slides as before, is the one the host renamed: `slideName` says the new name, and so does
+ * `listedNameOf` to the caller, who holds the old one. Any other listing without it says the slide is gone, and the draw ends with `ownSlideVanished`.
  * A listing that is refused, half answered or never answered says nothing about the slide, and is not the caller's step failing.
  */
 export function followSlide(
   context: PowerPoint.RequestContext,
-  on: { slideId?: string },
+  slideId: string,
   index: number,
   known: readonly (string | undefined)[],
 ): SlideThunk {
+  let id = slideId;
   let at = index;
   const prove = async () => {
     const ids = await deckListing(context).catch((err: unknown) => {
@@ -82,14 +83,14 @@ export function followSlide(
       return undefined;
     });
     if (!ids?.length || !ids.every((x) => typeof x === "string" && !!x)) return;
-    const now = ids.indexOf(on.slideId);
+    const now = ids.indexOf(id);
     if (now >= 0) {
-      if (now !== at)
-        trace("insert", "the chart's slide has moved in the deck", { slideId: on.slideId, from: at, to: now });
+      if (now !== at) trace("insert", "the chart's slide has moved in the deck", { slideId: id, from: at, to: now });
       at = now;
     } else if (known.length === ids.length && !known.includes(ids[at])) {
-      trace("insert", "the chart's slide is listed under a new name", { from: on.slideId, to: ids[at], index: at });
-      on.slideId = ids[at];
+      trace("insert", "the chart's slide is listed under a new name", { from: id, to: ids[at], index: at });
+      id = ids[at] as string;
+      renamed = { from: slideId, to: id };
     } else {
       throw Object.assign(new Error("the slide the chart was being drawn on is no longer in the deck"), {
         ownSlideVanished: true,
@@ -97,8 +98,13 @@ export function followSlide(
     }
     known = ids;
   };
-  return Object.assign(() => context.presentation.slides.getItemAt(at), { prove });
+  return Object.assign(() => context.presentation.slides.getItemAt(at), { prove, slideName: () => id });
 }
+
+/** The last slide a draw followed to a new name, for the caller that added it and knows it by the old one. */
+let renamed: { from: string; to: string } | undefined;
+
+const listedNameOf = (slideId: string): string => (renamed?.from === slideId ? renamed.to : slideId);
 
 /** The ids of the deck's slides in order, asked in the caller's own context; undefined for no list, and for an id nobody could read. */
 async function deckListing(context: PowerPoint.RequestContext): Promise<(string | undefined)[] | undefined> {
@@ -116,7 +122,8 @@ export type OwnSlideFate = "removed" | "empty" | "holds-shapes" | "unknown";
  * its delete was confirmed, or a fresh listing no longer holds it. `empty`: proved empty, and a fresh listing still holds it. `holds-shapes`: it holds something,
  * and is left. `unknown`: the deck would not say.
  */
-export async function takeBackAddedSlide(slideId: string): Promise<OwnSlideFate> {
+export async function takeBackAddedSlide(addedSlideId: string): Promise<OwnSlideFate> {
+  const slideId = listedNameOf(addedSlideId);
   try {
     const ids = await slideIds().catch(() => undefined);
     if (!ids || !ids.includes(slideId)) return "unknown";

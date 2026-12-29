@@ -125,13 +125,11 @@ describe("the batch note", () => {
 
   it("says an empty slide may have been left, apart from the charts PowerPoint would not add a slide for", () => {
     const one = batchClauses({ ...base, unfoundSlide: 1 }, 2).setback;
-    expect(one).toMatch(
-      /1 chart went on the current slide because the slide PowerPoint may have added for it could not be found/,
-    );
-    expect(one).toMatch(/an empty slide may have been left in the deck/);
+    expect(one).toMatch(/1 chart went on the current slide because no slide of its own was found in the deck/);
+    expect(one).toMatch(/If an empty slide was added for it, delete it\./);
     expect(one).not.toMatch(/would not add a slide/);
     const two = batchClauses({ ...base, unfoundSlide: 2, crowded: 1 }, 3).setback;
-    expect(two).toMatch(/2 charts went on the current slide because the slides PowerPoint may have added/);
+    expect(two).toMatch(/2 charts went on the current slide because no slides of their own were found/);
     expect(two).toMatch(/1 chart went on the current slide because PowerPoint would not add a slide for it/);
   });
 

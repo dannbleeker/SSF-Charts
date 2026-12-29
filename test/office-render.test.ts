@@ -8193,10 +8193,9 @@ describe("adding the slide a slow insert is offered", () => {
         if (phase === "queue" && !removed) removed = deck.pop();
       }).catch(() => {});
       expect(removed?.id, "the wrong slide was removed, or none was").toBe(slideId);
-      const asked = found();
-      expect(asked, "the deck was not asked").toBeTruthy();
-      expect(asked!.data!.indexInRange, "an out-of-range index was reported as in range").toBe(false);
-      expect(asked!.data!.reading).toBe("gone — the index is past the end of the deck");
+      // The listing taken before the first batch says so already, so no batch has to fail first.
+      expect(found(), "a batch was sent to a slide that is gone").toBeUndefined();
+      expect(seen.some((e) => e.message.includes("drawing on the visible slide instead"))).toBe(true);
     } finally {
       faults.failSyncOn = 0;
       onTrace(undefined);

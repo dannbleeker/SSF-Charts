@@ -188,6 +188,8 @@ export const EN = {
     "This host cannot read a deck style (needs PowerPoint API 1.7).",
   "Using this deck's own style.": "Using this deck's own style.",
   "The chart that is open keeps its own {fields}.": "The chart that is open keeps its own {fields}.",
+  "This deck carries no style — charts use the default style.":
+    "This deck carries no style — charts use the default style.",
   "This deck carries no style — using yours.": "This deck carries no style — using yours.",
   "The selection is not an SSF chart — select an inserted chart group first.":
     "The selection is not an SSF chart — select an inserted chart group first.",
@@ -235,6 +237,8 @@ export const EN = {
   "The action before it: {said}": "The action before it: {said}",
   "A slide was added for the chart and may still be in the deck — check the deck.":
     "A slide was added for the chart and may still be in the deck — check the deck.",
+  "The slide added for the chart is not in the deck, so anything drawn is on the slide you had selected. If the added slide is there, it is empty — delete it.":
+    "The slide added for the chart is not in the deck, so anything drawn is on the slide you had selected. If the added slide is there, it is empty — delete it.",
   "The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.":
     "The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
   "Nothing was changed: the chart on the slide is as it was.":
@@ -815,10 +819,10 @@ export const EN = {
     "1 chart went on the current slide because PowerPoint would not add a slide for it.",
   "{n} charts went on the current slide because PowerPoint would not add a slide for them.":
     "{n} charts went on the current slide because PowerPoint would not add a slide for them.",
-  "1 chart went on the current slide because the slide PowerPoint may have added for it could not be found — an empty slide may have been left in the deck.":
-    "1 chart went on the current slide because the slide PowerPoint may have added for it could not be found — an empty slide may have been left in the deck.",
-  "{n} charts went on the current slide because the slides PowerPoint may have added for them could not be found — empty slides may have been left in the deck.":
-    "{n} charts went on the current slide because the slides PowerPoint may have added for them could not be found — empty slides may have been left in the deck.",
+  "1 chart went on the current slide because no slide of its own was found in the deck. If an empty slide was added for it, delete it.":
+    "1 chart went on the current slide because no slide of its own was found in the deck. If an empty slide was added for it, delete it.",
+  "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.":
+    "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.",
   "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.":
     "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.",
   "{n} slides added for skipped charts may be empty or half-drawn — delete them if so.":

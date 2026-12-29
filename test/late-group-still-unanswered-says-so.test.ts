@@ -61,7 +61,7 @@ describe("a grouping sync still unanswered at the end of the run", () => {
     const slides = [makeSlide("s1")];
     installHost(slides, [], slides[0]);
     const cfg: any = JSON.parse(JSON.stringify(sampleConfig("stacked")));
-    stallSyncOn.add(trips.syncs + 9);
+    stallSyncOn.add(trips.syncs + 16);
     const target: any = await insertSceneIntoSlide(buildChart(cfg), {
       tagData: JSON.stringify(cfg),
       slideId: "s1",

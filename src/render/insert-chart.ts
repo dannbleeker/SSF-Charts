@@ -49,9 +49,6 @@ export async function insertSceneIntoSlide(
   onPhase?: (phase: InsertPhase, detail?: string) => void,
 ): Promise<EditTarget | null> {
   assertDrawable(scene);
-  noteUnnamedInsert("tagged");
-  noteUnnamedInsertLeft({});
-  notePictureRefused(false);
   try {
     return await traceAbout(drawKey(), () => insertSceneIntoSlideInner(scene, opts, onPhase));
   } catch (err) {
@@ -83,6 +80,10 @@ async function insertSceneIntoSlideInner(
   // Stamp what this draw produces, so the chart's next update can diff against the scene actually on the slide. A caller that set
   // its own wins.
   opts = { sceneTag: sceneFingerprint(scene), ...opts };
+  // What the pane reads after an insert is about this draw, and not about one before it that ended on a slide that is gone.
+  noteUnnamedInsert("tagged");
+  noteUnnamedInsertLeft({});
+  notePictureRefused(false);
   onPhase?.("context");
   // Filled inside the run, acted on after it: a chart whose config tag the drawing context could not write is settled and tagged
   // from a fresh context (`settleAndTagChart`).
@@ -115,7 +116,7 @@ async function insertSceneIntoSlideInner(
       // A slide the add reported is waited for: the deck's listing lags the add.
       const listed = await listUntilHeld(context, opts.slideId);
       ({ index, notInTheDeck } = listed);
-      if (index >= 0) followed = followSlide(context, opts, index, listed.ids);
+      if (index >= 0) followed = followSlide(context, opts.slideId, index, listed.ids);
       trace("insert", "resolved the target slide to an index", { slideId: opts.slideId, index });
       if (notInTheDeck) {
         trace("insert", "the slide named for this chart is not in the deck — drawing on the selected slide", {
@@ -135,7 +136,7 @@ async function insertSceneIntoSlideInner(
     slide.load("id");
     const getSlide: SlideThunk = followed ?? (() => slide);
     // The slide's own name, which a host may change under the draw: the followed one, or what the load above answered.
-    const slideName = () => (followed ? opts.slideId : loadedValue(() => slide.id));
+    const slideName = () => followed?.slideName?.() ?? loadedValue(() => slide.id);
     onPhase?.("queue", `${scene.nodes.length} nodes`);
     // Committed in batches: the whole scene in one sync is what a live canvas will not take (see renderShapesChunked).
     let created: Awaited<ReturnType<typeof renderShapesChunked>>;
@@ -159,7 +160,14 @@ async function insertSceneIntoSlideInner(
       // A listing taken between two batches already said so.
       if ((err as { ownSlideVanished?: boolean } | null)?.ownSlideVanished) throw err;
       // Asked at the moment it matters; free unless the draw already failed.
-      const reading = index >= 0 ? await askWhatTheDeckStillHolds(opts.slideId, index) : "unreadable";
+      // The batch that failed may have renamed the slide, or it is no longer in the deck: found out before it is asked for by name.
+      const gone =
+        !isTimeout(err) &&
+        (await getSlide.prove?.().then(
+          () => false,
+          () => true,
+        ));
+      const reading = gone ? "gone" : index >= 0 ? await askWhatTheDeckStillHolds(slideName(), index) : "unreadable";
       // The slide is gone, so this is recoverable. The caller is told by a flag on the error, because retrying inside this `ppRun`
       // would nest a context inside a failed one.
       // `reading === "gone"` is the whole guard. A "nothing committed yet" test counted from `onBatch` never held, because `sending` is

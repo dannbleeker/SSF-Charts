@@ -302,11 +302,10 @@ describe("r1-50 — an earlier slide leaves the deck while the own-slide chart i
     // exists twice and the pane — which never compares the slide it asked for
     // with the one it got — reports plain success.
     expect(visible.created.length, "the chart was redrawn on the visible slide").toBe(0);
-    expect(run.target, "a half-drawn chart came back as a success").toBeUndefined();
-    expect(run.error, "the draw failed and nothing said so").toBeTruthy();
-    const asked = run.heard.lines.find((l) => l.message.startsWith("the draw failed — asking the deck"));
-    expect(asked!.data!.stillListedUnderTheSameId).toBe(true);
-    expect(asked!.data!.reading).not.toMatch(/^gone/);
+    // The draw finds its slide again at its new place, so the chart is whole there.
+    expect(run.error, "the draw did not follow its slide").toBeUndefined();
+    expect(run.target?.slideId).toBe(run.slideId);
+    expect(own.created.filter((x) => x.type === "group" && !x.deleted)).toHaveLength(1);
   });
 
   it("still falls back when the own slide itself is what left", async () => {
@@ -316,8 +315,7 @@ describe("r1-50 — an earlier slide leaves the deck while the own-slide chart i
     expect(run.target, "the vanished own slide was not recovered").toBeTruthy();
     expect(run.target!.slideId).toBe("s2");
     expect(run.deck.find((s) => s.id === "s2")!.created.length).toBeGreaterThan(0);
-    const asked = run.heard.lines.find((l) => l.message.startsWith("the draw failed — asking the deck"));
-    expect(asked!.data!.reading).toBe("gone — the index is past the end of the deck");
+    expect(run.heard.lines.some((l) => l.message.startsWith("the slide added for this chart is gone"))).toBe(true);
   });
 });
 

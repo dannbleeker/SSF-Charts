@@ -15,7 +15,6 @@ import {
   isStopped,
   isStopRequested,
   slideSize,
-  takeBackAddedSlide,
   takeChartWentToTheSelectedSlide,
   takePictureRefused,
   takeUnnamedInsertLeft,
@@ -23,7 +22,14 @@ import {
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { shapeRefusal, withSafeStyle } from "./config-check";
-import { insertRestOf, looseAsCounted, ownSlideSentence, sayOnStop, sayOwnSlide, shapesLeftIn } from "./failed-draw";
+import {
+  insertRestOf,
+  looseAsCounted,
+  ownSlideAfterFailure,
+  sayOnStop,
+  sayOwnSlide,
+  shapesLeftIn,
+} from "./failed-draw";
 import { errorLine, t, tn } from "./i18n";
 import { note } from "./status";
 import { clipChartData } from "./sheet-budget";
@@ -185,16 +191,17 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       if (isStopped(err)) {
         // As the single insert does: the slide added for the chart is taken back when it is proved ours and empty (a fresh count
         // of 0), and the Stop says what became of it. A slide holding any shape, a drawn chart included, is left.
-        if (ownSlideId) sayOwnSlide(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
+        if (ownSlideId) sayOwnSlide(err, (await ownSlideAfterFailure(ownSlideId)).said);
         for (const sentence of stopLead(out, configs.length)) sayOnStop(err, sentence);
         throw err;
       }
+      // Taken back when it is proved ours and empty, as at a Stop above.
+      const own = ownSlideId ? await ownSlideAfterFailure(ownSlideId) : undefined;
+      if (own?.fate === "elsewhere") sayOwnSlide(err, own.said);
       const why = errorLine(err);
       trace("pane", "a batch chart was skipped", { chart: i + 1, why: errorText(err), slideAdded });
       out.skipped.push({ n: i + 1, title: typeof c?.title === "string" ? c.title : "", why });
-      // Taken back when it is proved ours and empty, as at a Stop above.
-      const takenBack = !!ownSlideId && (await takeBackAddedSlide(ownSlideId)) === "removed";
-      if (slideAdded && !takenBack) out.stranded++;
+      if (slideAdded && own?.fate !== "removed" && own?.fate !== "elsewhere") out.stranded++;
     }
   }
   return out;
@@ -308,8 +315,8 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
     setbacks.push(
       tn(
         r.unfoundSlide,
-        "1 chart went on the current slide because the slide PowerPoint may have added for it could not be found — an empty slide may have been left in the deck.",
-        "{n} charts went on the current slide because the slides PowerPoint may have added for them could not be found — empty slides may have been left in the deck.",
+        "1 chart went on the current slide because no slide of its own was found in the deck. If an empty slide was added for it, delete it.",
+        "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.",
         { n: r.unfoundSlide },
       ),
     );

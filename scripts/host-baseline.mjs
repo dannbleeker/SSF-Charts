@@ -56,7 +56,7 @@ export const FAKE_BASELINE = {
   // `yes` here is the fake saying its collection read did NOT poison the
   // creation handle — on the scratch slide, where the shape has no other
   // handles onto it. Production's does, which is the whole question; see
-  // PENDING_QUESTIONS.
+  // this id further down.
   "collection-read-poisons-the-creation-handle": "yes",
   // The healthy fake answers every read, so nothing degrades and it says so.
   "how-many-collection-reads-a-context-survives": "survives-12",
@@ -176,7 +176,7 @@ export const KNOWN_DIVERGENCES = {
     "The fake's happy path answers both routes into a shape collection. This host answers `index-beats-items` or " +
     "`index-unreadable` depending on the capture — it is already declared in UNSTABLE_ANSWERS as a coin, and the two " +
     "faces are what the 2026-09-01 pair caught (`index-unreadable` in round 350, `index-beats-items` in 351). Either " +
-    "way the by-index route is the one the product uses.",
+    "way neither face is built on: only the probe walks a shape collection by index.",
   // ---------------------------------------------------------------------------
   // THE NINE BELOW ARRIVED TOGETHER, ON 2026-08-29, WITH THE FIXTURE SWAP.
   //
@@ -789,7 +789,7 @@ export const UNSTABLE_ANSWERS = {
     "THREE FACES over 25 rounds — `index-unreadable` 15, `both-answer` 9, `no-count` 1. The interesting one is " +
     "`both-answer`, because it says the collection answered BOTH ways in that round, and it is common enough (better " +
     "than one round in three) that a sheet catching it looks like good news about the host. It is not: the modal answer " +
-    "is that the index route answers where the list does not, which is what `shapes-by-index` in `src/render/` is for.",
+    "is that the index route answers where the list does not.",
   "shape-proxy-survives-one-sync":
     "office-js#2903, and A COIN rather than a flat refusal: `threw` 18 of 25, `yes` 7. " +
     "Here since 2026-08-29, beside its entry in `KNOWN_DIVERGENCES`, which had read as a settled refusal: the fixture " +
@@ -809,9 +809,9 @@ export const UNSTABLE_ANSWERS = {
     "`commit-threw` 1. So the rejection is the RARE face now, and the common one is that the binding works.\n" +
     "That does not make bindings a route — `silent` in a third of rounds is its own problem, and one commit-threw is " +
     "still a commit-threw — but it does retire the flat 'cannot be asked on this host' this project has been carrying, " +
-    "including in docs/BACKLOG.md §2. It is the last untried way out of the id refusals and the evidence against it has " +
-    "weakened. Nothing in the repo makes a binding, so there is no caller at risk either way; what changed is whether " +
-    "the idea deserves another look, and it does.",
+    "including in docs/BACKLOG.md §2. The evidence against it as a way out of the id refusals has " +
+    "weakened. It got its second look: `src/render/anchor-binding.ts` makes a binding for a chart's anchor, in a later " +
+    "batch than the draw, and falls back to the shape's id when the host refuses it.",
   "picture-then-shape-read":
     "office-js#5022's question — can a shape collection be read after a picture insert — and a COIN, seen flipping inside one " +
     "round on 2026-08-12 (`1789749`): `yes` on pass 1 while the host was in slide-trouble, then `unreadable` on passes 2 and 3 " +
@@ -1015,7 +1015,7 @@ export const UNSTABLE_ANSWERS = {
  * ids is therefore not available here, and is not a matter of gating on 1.10.
  */
 export const PENDING_QUESTIONS = {
-  // ONE OPEN QUESTION, AND A SHORT LIST IS THE POINT OF THE REGISTER.
+  // ONE QUESTION, AND A SHORT LIST IS THE POINT OF THE REGISTER.
   //
   // Both entries added on 2026-08-30 are gone as of 2026-09-01, retired the way
   // the register asks: the code deployed, rounds 347-351 asked, and the fixture
@@ -1034,7 +1034,7 @@ export const PENDING_QUESTIONS = {
   // that the ARCHIVE has already answered, which is what stopped
   // `named-preset-resolves` sitting here for another fifty rounds.
   "group-members-report-geometry":
-    "Added 2026-10-25 with the group-size detector. `tryInPlaceUpdate` compares a chart's members' names and sizes with the scene before it writes a shape, and skips any field the host does not give; the update's `checked {names, sizes}` count cannot say WHY it counted nothing (a host that withholds the fields, a load that lands as `undefined`, a name the scene has no node for), and a task brief read it as the first on the strength of two retitles and a deck-built chart. Rounds 498-501 already show `sizes: 8` on every geometry-writing update, so the expected answer is `yes`; this asks the plain form on a group nobody touched, in a LATER batch than the one that grouped it, with the raw readings in the detail (`threw PropertyNotLoaded` and `undefined` are different hosts). Its partner is the self-test scenario `an edit after the person resizes a chart`, which reads the same fields off a chart this add-in drew, on a real slide: this question is asked on the scratch slide, which the host answers differently, so a `no` here is not yet a fact about charts.",
+    "ANSWERED `threw` in every archived round that asked it (41 by 2026-12-29), and here only until the committed sheet is refreshed from one of them; then it belongs in `KNOWN_DIVERGENCES`, because the fake says `yes`. Added 2026-10-25 with the group-size detector. `tryInPlaceUpdate` compares a chart's members' names and sizes with the scene before it writes a shape, and skips any field the host does not give; the update's `checked {names, sizes}` count cannot say WHY it counted nothing (a host that withholds the fields, a load that lands as `undefined`, a name the scene has no node for), and a task brief read it as the first on the strength of two retitles and a deck-built chart. Rounds 498-501 already show `sizes: 8` on every geometry-writing update, so the expected answer was `yes`; this asks the plain form on a group nobody touched, in a LATER batch than the one that grouped it, with the raw readings in the detail (`threw PropertyNotLoaded` and `undefined` are different hosts). Its partner is the self-test scenario `an edit after the person resizes a chart`, which reads the same fields off a chart this add-in drew, on a real slide: this question is asked on the scratch slide, which the host answers differently, so a `no` here is not yet a fact about charts.",
 };
 
 /**
@@ -1086,8 +1086,8 @@ const WHAT_IT_MEANS = {
 /**
  * Does this look like an answer sheet, under either name it has had?
  *
- * BOTH SPELLINGS, and the old one is not legacy cruft — 39 of the last 40
- * archived rounds carry `powerchart-host-answers`. Accepting only the new name
+ * BOTH SPELLINGS, and the old one is not legacy cruft: the older half of the
+ * archive carries `powerchart-host-answers`. Accepting only the new name
  * would make this file reject 257 rounds of evidence, which is the archive the
  * whole project reasons from. Duplicated from `host-probe.ts` rather than
  * imported because this is a plain `.mjs` tool with no build step; the two are

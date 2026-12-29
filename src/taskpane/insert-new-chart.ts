@@ -17,7 +17,6 @@ import {
   canInsertSlidesFromBase64,
   chartOnItsOwnSlideAsFile,
   insertSceneIntoSlide,
-  takeBackAddedSlide,
   takeChartWentToTheSelectedSlide,
   takePictureRefused,
   takeUnnamedInsertLeft,
@@ -34,7 +33,7 @@ import {
   insertLeftSentences,
   looseAsCounted,
   looseSaid,
-  ownSlideSentence,
+  ownSlideAfterFailure,
   sayOwnSlide,
   wentToTheSelectedSlideSentence,
   type LooseCount,
@@ -325,7 +324,7 @@ export async function insertNewChart(base: ChartConfig, began: EditTarget | null
 /**
  * The Insert's draw, and what it owes the slide it added for the chart (`ownSlideId`): a draw that fails takes that
  * slide back out when it is proved ours and empty, and the error says what became of it; a chart that went on the
- * selected slide because the added one never showed up in the deck is said so in `setbacks`.
+ * selected slide because the added one never showed up in the deck, or was deleted meanwhile, is said so in `setbacks`.
  */
 async function insertAndAccountForOwnSlide(
   scene: Scene,
@@ -338,7 +337,7 @@ async function insertAndAccountForOwnSlide(
   try {
     inserted = await insertSceneIntoSlide(scene, opts, phaseNote);
   } catch (err) {
-    if (ownSlideId) sayOwnSlide(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
+    if (ownSlideId) sayOwnSlide(err, (await ownSlideAfterFailure(ownSlideId)).said);
     throw err;
   }
   if (ownSlideId && takeChartWentToTheSelectedSlide()) setbacks.push(wentToTheSelectedSlideSentence());

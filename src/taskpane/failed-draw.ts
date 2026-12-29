@@ -1,6 +1,13 @@
 import { appendTo, pushAll } from "../core/agg";
 import { HOST_STALLED_HELP, isTimeout, joinSentences } from "../render/host-deadline";
-import { isStopped, mayNotMatchOf, untouchedOf } from "../render/powerpoint";
+import {
+  isStopped,
+  mayNotMatchOf,
+  takeBackAddedSlide,
+  takeChartWentToTheSelectedSlide,
+  untouchedOf,
+} from "../render/powerpoint";
+import type { OwnSlideFate } from "../render/own-slide";
 import { updateLeftOf, type EditTarget, type UpdateLeft } from "../render/render-types";
 import { t, tn } from "./i18n";
 
@@ -214,12 +221,30 @@ export function ownSlideOf(err: unknown): string[] {
  * What the Insert says of the slide it added for a chart ("put it on a slide of its own") when the draw onto it failed, from what
  * `takeBackAddedSlide` proved: taken out again, left empty, left holding shapes, or not known.
  */
-export function ownSlideSentence(fate: "removed" | "empty" | "holds-shapes" | "unknown"): string {
+function ownSlideSentence(fate: OwnSlideFate): string {
   if (fate === "removed") return t("The slide that was added for the chart was empty and has been removed.");
   if (fate === "empty") return t("An empty slide was added for the chart and is still in the deck — delete it.");
   if (fate === "holds-shapes")
     return t("The slide that was added for the chart is still in the deck and holds some of its shapes — delete it.");
   return t("A slide was added for the chart and may still be in the deck — check the deck.");
+}
+
+/**
+ * What a draw that failed or was stopped owes the slide added for its chart: taken back out when it is proved ours and empty, unless
+ * the chart had gone on to the selected slide, which a throwing exit has to say as much as a landed chart does.
+ */
+export async function ownSlideAfterFailure(
+  ownSlideId: string,
+): Promise<{ fate: OwnSlideFate | "elsewhere"; said: string }> {
+  if (takeChartWentToTheSelectedSlide())
+    return {
+      fate: "elsewhere",
+      said: t(
+        "The slide added for the chart is not in the deck, so anything drawn is on the slide you had selected. If the added slide is there, it is empty — delete it.",
+      ),
+    };
+  const fate = await takeBackAddedSlide(ownSlideId);
+  return { fate, said: ownSlideSentence(fate) };
 }
 
 /** The Insert drew on the slide the user had selected because the slide added for the chart never showed up in the deck, or was deleted while the chart was drawn. */
