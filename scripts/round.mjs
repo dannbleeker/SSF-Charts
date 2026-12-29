@@ -1854,7 +1854,7 @@ export function paneAnsweredNothing(findOutput) {
  */
 export function endOrphanCommand(profile, platform = process.platform) {
   // The whole path and either slash: `pw-profile` is not `pw-profile-2`, and Chrome writes the path both ways.
-  const parts = profile.split(/[\\/]/).map((p) => p.replace(/[.*+?^${}()|[\]]/g, "\\$&"));
+  const parts = profile.split(/[\\/]/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const flag = `user-data-dir="?${parts.join("[\\\\/]")}("| |$)`;
   if (platform === "win32")
     return [
