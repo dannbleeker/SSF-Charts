@@ -102,7 +102,7 @@ async function sameScale(ignoreDelete: boolean) {
   return $("host-note").textContent ?? "";
 }
 
-const UNDO = /Undo \(Ctrl\+Z\) restores/;
+const UNDO = /Undo \(Ctrl\+Z\) (brings|restores)/;
 
 describe("a chart whose settings could not be saved, redrawn over an old one", () => {
   it("Explode: an ignored delete leaves no Undo promise, and the old thing is a picture", async () => {

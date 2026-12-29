@@ -28,7 +28,7 @@ it("says that a step's name is cut short on a narrow slide", async () => {
   Object.assign(hostSlideSize, { cx: 405 * 12700, cy: 720 * 12700 });
   await bootPane();
   const box = $("flow-steps") as HTMLInputElement;
-  box.value = "Quality assurance, Legal review, Procurement, Onboarding, Go live, Handover";
+  box.value = "Legal review, Quality assurance, Procurement, Onboarding, Go live, Handover";
   box.dispatchEvent(new Event("input"));
   $("flow-insert").click();
   const note = document.getElementById("host-note")!;
