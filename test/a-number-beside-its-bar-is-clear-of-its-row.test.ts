@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { overlaps, tightBox } from "../src/core/collide";
-import type { RectNode, SceneNode, TextNode } from "../src/core/scene";
+import type { LineNode, RectNode, SceneNode, TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 
 /**
@@ -196,6 +196,32 @@ describe("a number beside its bar", () => {
   it("prints the change beside a gap that lies over its bar", () => {
     const nodes = buildChart(chart(320, 300, [757000, 123000, null], {}, [null, 31611, null])).nodes;
     expect(nodes.some((n) => n.kind === "text" && n.name === "label-1" && n.text === "+123,000")).toBe(true);
+  });
+
+  it("no line at a value runs through the size of a gap: the difference arrow's levels, a mean", () => {
+    let seed = 5;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const bad: string[] = [];
+    let seen = 0;
+    for (let k = 0; k < 600; k++) {
+      const values = [100, 1, 1, 1].map((v) => (v > 1 ? v : Math.round(rnd() * 40 - 20)));
+      const target = [...values, 0].map(() => 80 + Math.round(rnd() * 30));
+      const decorations = { difference: { from: 0, to: 4 }, ...(k % 2 ? { valueLines: [{ mode: "mean" }] } : {}) };
+      const nodes = buildChart(chart(480, 300, [...values, null], { ...UP, decorations }, target)).nodes;
+      const levels = nodes.filter(
+        (n): n is LineNode => n.kind === "line" && /^(diff-level|value-line)/.test(n.name ?? "") && n.y1 === n.y2,
+      );
+      for (const t of nodes) {
+        if (t.kind !== "text" || !t.name?.startsWith("target-gap-label") || !t.text) continue;
+        const b = tightBox(t);
+        seen++;
+        for (const l of levels)
+          if (l.x1 < b.x + b.w && l.x2 > b.x && l.y1 > b.y + b.h * 0.3 && l.y1 < b.y + b.h * 0.7)
+            bad.push(`${values} ${target}: ${t.text} ${l.name}`);
+      }
+    }
+    expect(seen).toBeGreaterThan(1000);
+    expect(bad.slice(0, 5), String(bad.length)).toEqual([]);
   });
 
   it("holds for charts of many values and sizes", () => {

@@ -83,6 +83,7 @@ import {
   clearGrandTotal,
   liftGrandTotal,
   clearTotalsOfLevelLines,
+  isLevelLine,
   resolveLabelCollisions,
   unplaceableComboLabels,
   tickLabelsUnderPointLabels,
@@ -1599,9 +1600,9 @@ function targetTickNodes(
   const cut = drawn ? nodes.findIndex((n) => n.name === "axis-break") : -1;
   const hatches: SceneNode[] = [];
   const inFront: { label: TextNode; plate: RectNode }[] = [];
-  // The zero line, the connectors, the rule over a group of details and the value lines run across the rows or columns.
+  // The zero line, the connectors, the rule over a group of details and the lines at a value run across the rows or columns.
   const crossLines = nodes.flatMap((n) =>
-    n.kind === "line" && /^(?:baseline$|connector-|value-line-)/.test(n.name ?? "") ? [n] : [],
+    n.kind === "line" && (/^(?:baseline$|connector-)/.test(n.name ?? "") || isLevelLine(n)) ? [n] : [],
   );
   cfg.data.categories.forEach((_, c) => {
     checkNodeBudget(nodes.length + hatches.length, nodes);

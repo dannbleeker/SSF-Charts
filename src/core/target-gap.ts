@@ -1,6 +1,6 @@
 import { maxOf, minOf } from "./agg";
 import { besideBar, pastLines } from "./beside-bar";
-import { overlaps, tightBox, type Box } from "./collide";
+import { isLevelLine, overlaps, tightBox, type Box } from "./collide";
 import { formatNumber, resolveFormat } from "./format";
 import { MIN_LABEL_FS, cutOf } from "./layout/frame";
 import { textWidth, type LineNode, type RectNode, type SceneNode, type TextNode } from "./scene";
@@ -248,12 +248,15 @@ export function clearTargetGap(
   const staying = numbers.filter((n) => !overlaps(tightBox(n), gap));
   const row = (): Box[] => [gap, ...bars, ...staying.map(tightBox)];
   if (label?.kind !== "text") return moveNumbers(numbers, row(), lane);
+  const whole = label.text;
   const were = [...numbers, label].map((n) => ({ n, was: { ...n } }));
   const putBack = () => were.forEach(({ n, was }) => Object.assign(n, was));
   const stuck = moveNumbers(numbers, row(), lane);
   if (placeGapLabel(label, numbers, lane)) return stuck;
   putBack();
-  if (placeGapLabel(label, staying, lane)) return moveNumbers(numbers, [...row(), aired(label, horizontal)], lane);
+  // Cut to its number it would stand where the bar's own is looked for.
+  if (placeGapLabel(label, staying, lane) && (!horizontal || label.text === whole))
+    return moveNumbers(numbers, [...row(), aired(label, horizontal)], lane);
   // With no place at all the hatched gap says it alone: through the bar's number or the zero line it could not be read.
   putBack();
   label.text = "";
@@ -276,7 +279,7 @@ function partsOf(from: number, to: number, taken: { from: number; to: number }[]
 const PAST_STEPS = 17;
 
 /** The lines a number that leaves its bar keeps clear of. */
-const CROSSES = /^(error|value-line)-/;
+const crosses = (n: LineNode) => !!n.name?.startsWith("error-") || isLevelLine(n);
 
 /**
  * A number inside its bar that the Target tick runs through goes to the longer part of the bar beside the tick, where it fits
@@ -313,7 +316,7 @@ export function clearTargetTicks(
       ? n
       : n.kind === "text" && n.text
         ? tightBox(n)
-        : n.kind === "line" && CROSSES.test(n.name ?? "")
+        : n.kind === "line" && crosses(n)
           ? { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) }
           : undefined;
   ticks.forEach((tick, c) => {
