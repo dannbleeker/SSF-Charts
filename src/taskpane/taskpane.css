@@ -109,6 +109,9 @@ body.page-flow {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 10px;
+  /* What is absolute in it (`.sr-only`, `.skip-link`) scrolls with it: placed against the page, it made the page longer than the
+     pane, and a screen reader that went there scrolled the whole pane out of sight. */
+  position: relative;
   /* A control reached with the keyboard stops under the sticky banner, two lines of it in a narrow pane, not behind it. */
   scroll-padding-top: 68px;
 }
@@ -137,6 +140,16 @@ body.page-flow {
  * a flat white mark rather than the old blue gradient: a gradient is a fourth
  * colour, and the palette has three roles.
  */
+/* A pane at 200% is 350 points high, and what never scrolls took nearly all of it. */
+@media (max-height: 460px) {
+  .pane-header {
+    padding: 6px 14px;
+  }
+  .pane-header .tagline,
+  .pane-header .build-stamp {
+    display: none;
+  }
+}
 .mark {
   width: 20px;
   height: 20px;
@@ -1077,6 +1090,15 @@ textarea {
 }
 .datasheet tr:first-child td:first-child {
   z-index: 3;
+}
+/* At 200% the box is hardly wider than the label column, and a cell beside it showed a fifth of itself: the labels scroll away too. */
+@media (max-width: 260px) {
+  .datasheet td:first-child {
+    left: auto;
+  }
+  .sheet-scroll.wide {
+    scroll-padding-left: 0;
+  }
 }
 .datasheet input {
   display: block;

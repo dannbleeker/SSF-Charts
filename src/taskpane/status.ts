@@ -22,6 +22,9 @@ const statusStop = document.getElementById("status-stop") as HTMLButtonElement |
 /** Show or hide the Stop button for the action in flight. Reset on every call: the button is reused, and a left-over "Stopping…" must not greet the next action. */
 export function showStop(on: boolean) {
   stopping = false;
+  running = on;
+  runSaid = undefined;
+  if (!on) setProgress(null);
   if (!statusStop) return;
   if (on) {
     statusStop.disabled = false;
@@ -169,6 +172,10 @@ const STOPPING_NOTE = "Stopping — waiting for PowerPoint to finish the step it
 // A note's premise can stop holding while its words stay on screen. `dropNote` takes away a note whose premise just
 // ended; `noteUntilEdit` posts one that ends at the next edit.
 
+/** An action is in flight, and the last busy note of it: what the strip goes back to when a note about something else ends. */
+let running = false;
+let runSaid: Parameters<typeof note> | undefined;
+
 /** Clear the note if it is showing exactly this (English source) text. */
 export function dropNote(text: string): void {
   if (shownText === text) note("");
@@ -195,6 +202,9 @@ export function note(
   status: "ok" | "err" | "busy" | "none" = "none",
   params?: Record<string, string | number>,
 ) {
+  // The strip holds Stop, the bar and the seconds as well: while a run lasts, a note that ends (a cell's, a template's) leaves the run's own.
+  if (!text && running && runSaid) return note(...runSaid);
+  if (status === "busy") runSaid = [text, status, params];
   notesWritten++;
   shownText = text;
   added = "";
@@ -203,7 +213,7 @@ export function note(
   clearOnEdit = false;
   actionOutcome = false;
   stopSaid = false;
-  if (status !== "busy") stopping = false;
+  if (status !== "busy" && !running) stopping = false;
   // THE STRIP OPENS FIRST, AND THE ORDER MATTERS: `#host-note` is a live region, and one written while inside a
   // `display: none` strip is not announced (its text counts as initial content). Clearing runs the other way:
   // hide, then blank. Not verified against a screen reader; the DOM order is what is tested.
@@ -213,9 +223,7 @@ export function note(
   hostNote.textContent = stopping && status === "busy" ? t(STOPPING_NOTE) : t(text, params);
   hostNote.className = status === "none" ? "hint" : `hint status-${status}`;
   statusBar?.toggleAttribute("hidden", status !== "busy");
-  if (status !== "busy") {
-    setProgress(null);
-  }
+  if (status !== "busy" && !running) setProgress(null);
 }
 
 /**
@@ -341,11 +349,10 @@ export function stopElapsed() {
 export function onStopRequested(handler: () => void): void {
   statusStop?.addEventListener("click", () => {
     handler();
-    // Said in the note too, but only over a busy note: a settled one is a result, and it stays.
-    if (shownBusy) {
-      stopping = true;
-      hostNote.textContent = t(STOPPING_NOTE);
-    }
+    // Said in the note too, over a busy one and one about something typed meanwhile: a settled one is a result, and it stays.
+    stopping = true;
+    if (shownBusy) hostNote.textContent = t(STOPPING_NOTE);
+    else if (clearOnEdit) note("");
     if (statusStop) {
       statusStop.disabled = true;
       statusStop.textContent = t("Stopping…");

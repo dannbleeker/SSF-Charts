@@ -36,8 +36,22 @@ describe("the note after Stop is pressed", () => {
     document.getElementById("status-stop")!.click();
     status.note("Stopped — anything already drawn was kept.", "ok");
     expect(hostNote()).toBe("Stopped — anything already drawn was kept.");
+    status.showStop(false);
+    status.showStop(true);
     status.note("Working…", "busy");
     expect(hostNote(), "the next busy note still said Stopping").toBe("Working…");
+  });
+
+  it("stays when a note about something else comes and goes", () => {
+    status.onStopRequested(() => {});
+    status.showStop(true);
+    status.note("Working… 2 of 5", "busy");
+    status.noteUntilEdit("That is not a number.", "err");
+    document.getElementById("status-stop")!.click();
+    expect(hostNote(), "Stop over a note about a cell").toMatch(/^Stopping/);
+    status.noteUntilEdit("That is not a number.", "err");
+    status.note("Working… 3 of 5", "busy");
+    expect(hostNote()).toMatch(/^Stopping/);
   });
 
   it("leaves a settled note alone when Stop is pressed over it", () => {
