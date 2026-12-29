@@ -53,10 +53,8 @@ describe("tile map codes", () => {
   });
 
   it("reads a config that is not text without throwing", () => {
-    expect(tilemapUnmatched({ ...map(["DE"]), data: { categories: [7, null] as never, series: [] } })).toEqual([
-      "7",
-      "null",
-    ]);
+    // A cell with nothing in it names nothing.
+    expect(tilemapUnmatched({ ...map(["DE"]), data: { categories: [7, null] as never, series: [] } })).toEqual(["7"]);
   });
 });
 
