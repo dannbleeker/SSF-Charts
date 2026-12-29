@@ -142,7 +142,7 @@ async function updateChartResilient(
   next: EditTarget | null;
   swapped?: boolean;
   duplicated?: boolean;
-  /** The deck would not be counted after the rebuilt slide was handed over: it may be there, and the original is. */
+  /** Whether the rebuilt slide went in could not be told (`"unread"`): it may be there, and the original is. */
   maybeRebuilt?: boolean;
   /** The swap kept the original because the user pressed Stop: both slides stay, and the cause is the Stop. */
   stopped?: boolean;

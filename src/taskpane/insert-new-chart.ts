@@ -151,7 +151,7 @@ async function askAboutForcedPicture(run: NewChartRun): Promise<boolean> {
       );
       return true;
     }
-    // Not counted is not refused: a picture here could be a second copy of the chart.
+    // Not told is not refused: a picture here could be a second copy of the chart.
     if (Number.isNaN(landed)) {
       releaseTarget(began);
       note(
