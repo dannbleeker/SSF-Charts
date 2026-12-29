@@ -1547,10 +1547,12 @@ export function chromeNodes(
      * The thresholds are not sensitive: charts that clear the title and charts that overlap it are several points
      * apart in ink, so any value between them decides every chart the same way.
      */
-    const over = frame.y - fs * unitLead(cfg);
+    // The unit stands on the legend's row, over the one a second axis has between that and the plot.
+    const foot = frame.y - ((cfg as { [STRIP_ABOVE]?: number })[STRIP_ABOVE] ?? 0);
+    const over = foot - fs * unitLead(cfg);
     // A plot too low to give the line up keeps the unit close to it, off the title.
     const rise = unitRise(cfg, style);
-    const bandTop = over - rise >= titleHeight(cfg, style) - 0.01 ? over : Math.max(0, frame.y - fs * 1.5);
+    const bandTop = over - rise >= titleHeight(cfg, style) - 0.01 ? over : Math.max(0, foot - fs * 1.5);
     // The ink of the box as it will ACTUALLY be drawn (the clamped `y`, not the raw one): deciding on the
     // unclamped position drops the unit from short charts that have no title to collide with.
     const unitInkTop = bandTop + fs * 1.4 - unitFs * 1.05 - rise;
