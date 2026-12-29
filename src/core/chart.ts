@@ -46,6 +46,7 @@ import {
   spokenSeries,
 } from "./describe-series";
 import { layoutTilemap } from "./layout/tilemap";
+import { inkLineNumbers } from "./layout/combo-fill-index";
 import { layoutCascade } from "./layout/cascade";
 import { layoutFunnel } from "./layout/funnel";
 import { layoutWaffle } from "./layout/waffle";
@@ -1952,6 +1953,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // Last of the labels to move: a callout's tail stops at the label over its anchor, wherever that ended up.
   if (tidy) removeNodes(nodes, trimCalloutTails(nodes));
   // Where every text ended up, in an ink that reads there.
+  if (tidy) inkLineNumbers(nodes, style.background);
   if (tidy) inkOverZones(nodes, style);
   // Last gate before the scene leaves the engine (`finiteNodes`): a NaN coordinate would make a file PowerPoint may refuse to open.
   return {

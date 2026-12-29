@@ -531,10 +531,7 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
       });
     // `pointFs` is 0 when the row is too thin for a legible label, and a zero-size font is rejected by OOXML.
     const label = comboPointLabel(ov, li, c, v, pt, r, neighbourFs);
-    if (label) {
-      inkOverFill(label, fills, style.background);
-      nodes.push(label);
-    }
+    if (label) nodes.push(label);
     prev = pt;
     last = pt;
   }

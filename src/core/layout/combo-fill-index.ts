@@ -82,6 +82,12 @@ export function inkOverFill(label: TextNode, fills: FillIndex, background: strin
   label.color = worstOn(best, grounds) < 3 ? inkFor(grounds.slice(0, 3)) : best;
 }
 
+/** Every line's number inked for where it ended up: several passes move them after they are drawn. */
+export function inkLineNumbers(nodes: readonly SceneNode[], background: string): void {
+  const fills = new FillIndex(nodes);
+  for (const n of nodes) if (n.kind === "text" && n.name?.startsWith("combo-label-")) inkOverFill(n, fills, background);
+}
+
 const worstOn = (ink: string, grounds: string[]) => minOf(grounds.map((g) => contrastRatio(ink, g)));
 
 /** The one of the grounds' own inks that is read best on all of them. */

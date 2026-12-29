@@ -215,7 +215,7 @@ const NEIGHBOUR_AIR = 0.15;
 function strokesOf(nodes: SceneNode[], cell: number): BoxHash<LineNode> {
   const strokes = new BoxHash<LineNode>(cell);
   for (const n of nodes)
-    if (n.kind === "line" && /^line-/.test(n.name ?? ""))
+    if (n.kind === "line" && /^(?:combo-)?line-/.test(n.name ?? ""))
       strokes.insert(
         { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) },
         n,
@@ -235,6 +235,7 @@ export function separateNeighbourLabels(
   fs: number,
   plotBottom: number,
   below: boolean,
+  fixedAt?: (b: Box) => boolean,
 ): void {
   const labels = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && marks.has(n.name ?? ""));
   if (labels.length > MAX_NEIGHBOURS) return;
@@ -304,7 +305,9 @@ export function separateNeighbourLabels(
           if (y + home.h <= plotBottom) spots.unshift({ ...home, y });
       }
       if (inDip) for (const b of besidePoint(home, under)) if (b.x >= 0 && b.y + b.h <= plotBottom) spots.push(b);
-      const open = spots.filter((b) => b.y >= 0 && !touches(b) && !points.some(b, (d) => overlap(b, d)));
+      const open = spots.filter(
+        (b) => b.y >= 0 && !touches(b) && !points.some(b, (d) => overlap(b, d)) && !fixedAt?.(b),
+      );
       const clear = open.filter(
         (b) => !homes.some(b, (t) => t !== label && !settled.has(t) && overlap(wide(b), boxes.get(t)!)),
       );
