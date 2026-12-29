@@ -30,7 +30,7 @@ import { insertedGroupOnTheSlide } from "./new-chart-proof";
 import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
 import { isStopped } from "./run-stop";
-import { followSlide, listUntilHeld, noteChartWentToTheSelectedSlide } from "./own-slide";
+import { askUntil, followSlide, listUntilHeld, noteChartWentToTheSelectedSlide } from "./own-slide";
 import { unwinding } from "./view-settle";
 import { afterSettle } from "./update-answer";
 import { deleteShapesById } from "./shape-sweep";
@@ -542,7 +542,7 @@ async function addAgendaSlides(
   try {
     landed = (await addSlides(context, count, layout, progress)).length;
   } finally {
-    const post = await listDeckTwice();
+    const post = await listDeckWith(pre, landed ?? 0);
     await attributeAgendaAdd(made, { pre, post, expected: landed ?? count, committed: progress.committed });
   }
   if (made.unattributed) {
@@ -576,7 +576,8 @@ async function attributeAgendaAdd(
   const known = new Set(pre);
   const fresh = post.filter((id) => !known.has(id));
   made.listed = post;
-  if (fresh.length !== expected) made.unattributed += fresh.length;
+  // How many an add that answered made is known, whatever the listing shows; of a refused one only the listing tells.
+  if (fresh.length !== expected) made.unattributed += committed ? expected : fresh.length;
   else if (committed || (await allBlank(fresh))) pushAll(made.ids, fresh);
   else made.unattributed += fresh.length;
 }
@@ -584,6 +585,12 @@ async function attributeAgendaAdd(
 /** The deck's slide ids, asked again once when the first read fails: one refused sync is a bad moment, and a missing listing leaves the add unattributed. */
 async function listDeckTwice(): Promise<string[] | undefined> {
   return (await slideIds().catch(() => undefined)) ?? (await slideIds().catch(() => undefined));
+}
+
+/** The listing after an add that `landed` so many slides: it can lag them, so it is waited for as a chart's own new slide is. */
+function listDeckWith(pre: string[] | undefined, landed: number): Promise<string[] | undefined> {
+  const known = new Set(pre);
+  return askUntil(listDeckTwice, (ids) => !pre || !ids || ids.filter((id) => !known.has(id)).length >= landed);
 }
 
 /** True when every slide reads back with no shapes; a slide the host would not read is not shown to be blank. */

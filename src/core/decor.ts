@@ -278,13 +278,13 @@ function differenceArrowX(
   drawn: readonly SceneNode[],
 ): number {
   const x = Math.min(markEnd(a, last) + 10, cfg.width - 5);
-  if (a.pointWidth === undefined) return x;
   const reach = 4;
   const level = drawn
     .flatMap((n) => (n.kind === "text" && n.text.trim() ? [inkBox(n)] : []))
     .filter((b) => b.y < foot + 1 && b.y + b.h > top - 1)
     .sort((p, q) => p.x - q.x);
   const hits = (at: number) => level.some((b) => b.x < at + reach && b.x + b.w > at - reach);
+  if (a.pointWidth === undefined || !hits(x)) return x;
   let right = x;
   for (const b of level) if (b.x < right + reach && b.x + b.w > right - reach) right = b.x + b.w + reach;
   const next = a.categoryX[last + 1];

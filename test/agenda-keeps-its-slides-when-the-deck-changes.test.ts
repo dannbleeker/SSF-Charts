@@ -6,7 +6,7 @@
 import { expect, it } from "vitest";
 import { buildAgendaScene } from "../src/core/agenda";
 import { insertAgendaSlides } from "../src/render/powerpoint";
-import { installHost, makeSlide, trips, type FakeSlide } from "./helpers/office-host";
+import { faults, installHost, makeSlide, trips, type FakeSlide } from "./helpers/office-host";
 
 const CHAPTERS = ["One", "Two", "Three"];
 const live = (s: FakeSlide) => s.created.filter((x) => !x.deleted).length;
@@ -67,3 +67,50 @@ it("says so when a slide of the agenda is deleted while it is drawn, and takes t
   expect(short).not.toContain("may still be there");
   expect(deck.map((s) => s.id)).toEqual(["u0", "u1", "u2"]);
 }, 60000);
+
+/** An agenda whose new slides the deck's listing leaves out for `ms` after the add, `extra` slides of someone else's appended with them. */
+async function agendaListedLate(ms: number, extra = 0) {
+  const deck = [makeSlide("u0"), makeSlide("u1")];
+  const mine = [...deck];
+  installHost(deck, [], deck[0], () => true);
+  let since: number | undefined;
+  Object.defineProperty(faults, "slideListOmits", {
+    configurable: true,
+    get: () => {
+      if (deck.length === mine.length) return [];
+      if (since === undefined) {
+        since = Date.now();
+        for (let i = 0; i < extra; i++) deck.push(makeSlide(`coauthor${i}`));
+      }
+      return Date.now() - since < ms ? deck.filter((s) => !mine.includes(s)).map((s) => s.id) : [];
+    },
+    set: () => {},
+  });
+  try {
+    const scenes = CHAPTERS.map((_, i) => buildAgendaScene(CHAPTERS, { highlight: i }));
+    const said = await insertAgendaSlides(scenes).catch((err: unknown) => String(err));
+    return { said, deck };
+  } finally {
+    Object.defineProperty(faults, "slideListOmits", {
+      value: [],
+      writable: true,
+      configurable: true,
+      enumerable: true,
+    });
+  }
+}
+
+it("waits for the listing to show the slides the add made", async () => {
+  const { said, deck } = await agendaListedLate(700);
+  expect(said).toEqual([]);
+  expect(deck.slice(2).map(live).every(Boolean)).toBe(true);
+});
+
+it("counts the slides the add made, not those a listing happens to show", async () => {
+  const never = await agendaListedLate(Infinity);
+  expect(never.deck).toHaveLength(5);
+  expect(never.said).toContain("Up to 3 agenda slides were already added");
+  const more = await agendaListedLate(0, 1);
+  expect(more.deck).toHaveLength(6);
+  expect(more.said).toContain("Up to 3 agenda slides were already added");
+}, 20000);

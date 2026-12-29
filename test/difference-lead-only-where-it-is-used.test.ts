@@ -38,7 +38,7 @@ const noLead = (cfg: ChartConfig) =>
 describe("the lead the difference arrow takes", () => {
   it("is taken where the arrow is drawn at the last category", () => {
     const cfg = line();
-    expect(plotWidth(cfg)).toBeLessThan(noLead(cfg) - 30);
+    expect(plotWidth(cfg)).toBeLessThan(noLead(cfg) - 1);
   });
   it("is only the arrow's own part on a small chart, and the arrow then meets no series name", () => {
     for (const [w, h] of [
@@ -47,7 +47,8 @@ describe("the lead the difference arrow takes", () => {
     ]) {
       const cfg = line({ width: w, height: h });
       const taken = noLead(cfg) - plotWidth(cfg);
-      expect(taken).toBeGreaterThan(10);
+      // What stands free right of the last point already counts towards it.
+      expect(taken).toBeGreaterThanOrEqual(0);
       expect(taken).toBeLessThan(20);
       const s = buildChart(cfg);
       const head = s.nodes.find((n) => n.name === "diff-head") as { x: number; y: number; size: number };
@@ -117,7 +118,7 @@ describe("the lead of an arrow from a value line", () => {
     } as never);
     const s = buildChart(cfg);
     expect(s.nodes.some((n) => n.name === "diff-line")).toBe(true);
-    expect(plotWidth(cfg)).toBeLessThan(noLead(cfg) - 30);
+    expect(plotWidth(cfg)).toBeLessThan(noLead(cfg) - 1);
     const line1 = s.nodes.find((n) => n.name === "diff-line") as LineNode;
     for (const t of s.nodes.filter((n): n is TextNode => n.kind === "text" && /^series-label-/.test(n.name ?? "")))
       expect(inkOf(t).x0).toBeGreaterThan(line1.x1);

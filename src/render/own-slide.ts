@@ -29,11 +29,20 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 /** True when the deck lists the slide, waiting up to `waitMs` for it; false when it never did, or a Stop ended the wait. */
 export async function slideAppearsInDeck(slideId: string, waitMs = ADDED_SLIDE_WAIT_MS): Promise<boolean> {
+  const held = (ids: string[] | undefined) => !!ids?.includes(slideId);
+  return held(await askUntil(() => slideIds().catch(() => undefined), held, waitMs));
+}
+
+/** The first answer of `ask` that is `enough`, or the last one had when `waitMs` is up or the person pressed Stop. */
+export async function askUntil<T>(
+  ask: () => Promise<T>,
+  enough: (answer: T) => boolean,
+  waitMs = ADDED_SLIDE_WAIT_MS,
+): Promise<T> {
   const until = Date.now() + waitMs;
   for (;;) {
-    const ids = await slideIds().catch(() => undefined);
-    if (ids?.includes(slideId)) return true;
-    if (isStopRequested() || Date.now() + LIST_EVERY_MS > until) return false;
+    const answer = await ask();
+    if (enough(answer) || isStopRequested() || Date.now() + LIST_EVERY_MS > until) return answer;
     await pause(LIST_EVERY_MS);
   }
 }
