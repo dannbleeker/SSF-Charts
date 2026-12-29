@@ -94,7 +94,7 @@ export function applyConfig(
 
 /** Say what of a config's data the chart or the sheet leaves out; false when nothing is. */
 export function noteClipped(cfg: ChartConfig): boolean {
-  const clipped = chartClipNotes(cfg.data);
+  const clipped = chartClipNotes(cfg.data, state.sheet.cells);
   if (clipped.length === 1) note(clipped[0][0], "none", clipped[0][1]);
   if (clipped.length > 1) note(clipped.map(([key, params]) => t(key, params)).join(" "));
   return clipped.length > 0;
@@ -111,6 +111,7 @@ function holdChart(): HeldChart | null {
       meta: JSON.stringify(state.seriesMeta),
       underDatamarks: state.axisUnderDatamarks,
       tablePin: state.tablePin,
+      look: JSON.stringify({ style: state.style, paletteName: state.paletteName }),
     };
   } catch {
     return null;
@@ -119,17 +120,24 @@ function holdChart(): HeldChart | null {
 
 onRestoreChart((chart) => {
   applyConfig(JSON.parse(chart.json) as ChartConfig, chart.target, false, "restoring");
+  if (chart.look) {
+    const { style, paletteName } = JSON.parse(chart.look) as Pick<typeof state, "style" | "paletteName">;
+    Object.assign(state, { style, paletteName });
+    renderOptions();
+  }
   // The config carries the evaluated numbers; the typed grid (formulas, text) is put back over them.
   if (chart.cells) {
     state.sheet = { cells: JSON.parse(chart.cells) as string[][] };
     setSheet(state.sheet);
-    renderPreview();
   }
   // What the config cannot say: the series fields a Transpose parked (`carry`, `opening`) and the rest of `seriesMeta` as it stood.
   if (chart.meta) state.seriesMeta = JSON.parse(chart.meta) as typeof state.seriesMeta;
   if (chart.underDatamarks !== undefined) state.axisUnderDatamarks = chart.underDatamarks;
   state.tablePin = chart.tablePin;
   restoreHeldNudges(chart.nudges);
+  // Drawn with all of that in place. As in `applyConfig`, a chart that comes back with its target is no edit of it: Auto-update pushes nothing.
+  if (chart.target) drawPreview();
+  else renderPreview();
 }, holdChart);
 
 /** Miniature preview of a chart kind for the gallery (think-cell's Elements menu). */

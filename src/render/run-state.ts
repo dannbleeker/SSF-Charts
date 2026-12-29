@@ -49,14 +49,15 @@ export const VISIBLE_SLIDE_KEY = "(visible)";
 /**
  * Which slide a draw's shapes should be counted against.
  *
- * `opts.slideId` when the caller named one. Otherwise the slide's OWN id, if the host has answered it (the first batch of an unnamed
+ * The slide the caller named, under the name it has now (`slideName`). Otherwise the slide's OWN id, if the host has answered it (the first batch of an unnamed
  * draw has none yet). `(visible)` only when neither is available.
  *
  * Read through `loadedValue` because an unloaded property THROWS `PropertyNotLoaded` on access, and a counter must never be able
  * to take a draw down with it. An empty-string id is rejected like a null one: it is not a slide.
  */
 export function slideKeyFor(opts: InsertOptions, getSlide: SlideThunk): string {
-  if (opts.slideId) return opts.slideId;
+  const named = getSlide.slideName?.() ?? opts.slideId;
+  if (named) return named;
   const id = loadedValue(() => (getSlide() as unknown as { id?: string }).id);
   return typeof id === "string" && id ? id : VISIBLE_SLIDE_KEY;
 }

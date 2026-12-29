@@ -56,7 +56,7 @@ export const FAKE_BASELINE = {
   // `yes` here is the fake saying its collection read did NOT poison the
   // creation handle — on the scratch slide, where the shape has no other
   // handles onto it. Production's does, which is the whole question; see
-  // PENDING_QUESTIONS.
+  // this id further down.
   "collection-read-poisons-the-creation-handle": "yes",
   // The healthy fake answers every read, so nothing degrades and it says so.
   "how-many-collection-reads-a-context-survives": "survives-12",
@@ -168,15 +168,15 @@ export const KNOWN_DIVERGENCES = {
     "every diagonal in every line, scatter, radar and violin chart is drawn wrong and this entry is the first thing to " +
     "revisit.",
   "shape-proxy-survives-one-sync":
-    "The fake's happy path hands back a shape proxy that is still usable one sync later. This host throws. It is the same " +
-    "5010 refusal every other id route meets, and it is why `renderShapesChunked` re-reads rather than holding proxies " +
+    "The fake's happy path hands back a shape proxy that is still usable one sync later. This host threw in 18 of 25 rounds and " +
+    "kept it in 7 (`UNSTABLE_ANSWERS`). When it throws it is the same 5010 refusal every other id route meets, and it is why `renderShapesChunked` re-reads rather than holding proxies " +
     "across a sync. Declared rather than modelled: teaching the fake to poison a proxy would change what every other " +
     "test in this repo is standing on, for a path the product already avoids.",
   "shapes-by-index-vs-items":
-    "The fake's happy path answers both routes into a shape collection. This host answers `index-beats-items` or " +
-    "`index-unreadable` depending on the capture — it is already declared in UNSTABLE_ANSWERS as a coin, and the two " +
-    "faces are what the 2026-09-01 pair caught (`index-unreadable` in round 350, `index-beats-items` in 351). Either " +
-    "way the by-index route is the one the product uses.",
+    "The fake's happy path answers both routes into a shape collection. This host answers `index-unreadable`, " +
+    "`both-answer`, now and then `no-count`, or, seldom, `index-beats-items`, depending on the capture — it is already declared in UNSTABLE_ANSWERS as a coin, and two " +
+    "of the faces are what the 2026-09-01 pair caught (`index-unreadable` in round 350, `index-beats-items` in 351). Either " +
+    "way neither face is built on: only the probe walks a shape collection by index.",
   // ---------------------------------------------------------------------------
   // THE NINE BELOW ARRIVED TOGETHER, ON 2026-08-29, WITH THE FIXTURE SWAP.
   //
@@ -193,7 +193,7 @@ export const KNOWN_DIVERGENCES = {
   // ---------------------------------------------------------------------------
   "tags-on-fresh-shape":
     "The fake's happy path writes a tag on a shape it has just made. THIS HOST WILL NOT: `threw`, 25 of 25 rounds to " +
-    "2026-08-28, with no second face anywhere in that window. It is the sharpest of the nine — unanimous, and about the " +
+    "2026-08-28, with no second face anywhere in that window. It is the sharpest of these — unanimous, and about the " +
     "mechanism the whole product identifies charts by. It does not contradict `tag-the-creation-proxy-a-sync-later` " +
     "(`yes`, 25 of 25): a tag lands on that proxy A SYNC LATER and not in the batch that made the shape, which is " +
     "precisely the order `settleAndTagChart` already uses. So the product is on the right side of this and the fake is " +
@@ -221,9 +221,9 @@ export const KNOWN_DIVERGENCES = {
     "77f9ca4 changed how the probe acquires its scratch slide. The sentence above is true of the host AS ASKED SINCE " +
     "THEN, and was false of it before. See BACKLOG, 'ROUND 254 IS OUR OWN COMMIT'.",
   "picture-then-shape-read":
-    "office-js#5022. The fake's happy path reads a shape collection after a picture insert; this host mostly will not. " +
-    "`unreadable` 21 of 25, `yes` 4 — A COIN, and its `UNSTABLE_ANSWERS` entry is the one to read before acting. One " +
-    "pass in five is not permission: `drawDemoItem` performs exactly this sequence, so a `yes` would read as licence to " +
+    "office-js#5022. The fake's happy path reads a shape collection after a picture insert; this host often will not. " +
+    "`unreadable` 21 of 25 and `yes` 4 when this was written, `yes` 29 of the 60 rounds to 2026-12-29 — A COIN, and its `UNSTABLE_ANSWERS` entry is the one to read before acting. A " +
+    "coin is not permission: `addAndRenderItem` performs exactly this sequence, so a `yes` would read as licence to " +
     "stop guarding it.",
   "shape-add-held-slide-proxy":
     "The fake's happy path refuses a held slide proxy consistently, which is what makes its pair with `-again` a readable test. This " +
@@ -245,7 +245,7 @@ export const KNOWN_DIVERGENCES = {
   "shapes-items-count-honest":
     "The fake's happy path answers a shape collection honestly, and `faults.hollowReads` is where the refusal lives. RE-ASKED AND ANSWERED 2026-08-08: `short-0`, items=0, with `getcount-populates-same-sync` answering `yes, value=8` in the same run. Same host, same minute: the count is right and the list is empty. That is the sharpest form this bug has taken, and it is what `slideShapeNames`' corroboration check exists to catch. The earlier WITHDRAWN note (the `items`-undefined answer being about the handle, not the collection) is settled by the partner below.",
   "tags-add-same-key-twice":
-    "WITHDRAWN, awaiting a re-run. The real `other — value=undefined` was one shape proxy held across four syncs, not an opinion about tag keys.",
+    "WITHDRAWN. The real `other — value=undefined` was one shape proxy held across four syncs, not an opinion about tag keys. RE-RUN SINCE: `overwrites`, as the fake says, in 46 of the 60 rounds to 2026-12-29. The entry stays until the committed sheet, which holds `other`, is refreshed.",
   "addgroup-returns-usable":
     "The fake's happy path hands back a group usable in the sync that made it. RE-ASKED 2026-08-08 and still `unreadable`, but read the detail before calling it settled: `members via same-batch`. The strict id route could not supply members — the collection answers empty, see above — so this asked with same-batch proxies, which is the weaker form of the question. What it establishes is that the weak form fails; the strong form has still never been put on this host.",
   "group-reports-its-children":
@@ -743,6 +743,9 @@ export const FATAL_SCENARIO_RATE = {
  *
  * A question in here has been SAMPLED, not answered. Removing an entry needs
  * several runs agreeing, not one.
+ *
+ * A tally in an entry is of the rounds it names, on the day it was written, and is not kept up to date. For how a question is
+ * answered today, run `scripts/host-history.mjs`.
  */
 export const UNSTABLE_ANSWERS = {
   // ---------------------------------------------------------------------------
@@ -788,12 +791,12 @@ export const UNSTABLE_ANSWERS = {
   "shapes-by-index-vs-items":
     "THREE FACES over 25 rounds — `index-unreadable` 15, `both-answer` 9, `no-count` 1. The interesting one is " +
     "`both-answer`, because it says the collection answered BOTH ways in that round, and it is common enough (better " +
-    "than one round in three) that a sheet catching it looks like good news about the host. It is not: the modal answer " +
-    "is that the index route answers where the list does not, which is what `shapes-by-index` in `src/render/` is for.",
+    "than one round in three) that a sheet catching it looks like good news about the host. It is not: the commonest answer " +
+    "in those rounds is that the index route gave no id.",
   "shape-proxy-survives-one-sync":
-    "office-js#2903, and A COIN rather than the flat refusal this project has described: `threw` 18 of 25, `yes` 7. " +
-    "Moved here from `KNOWN_DIVERGENCES` on 2026-08-29, where it had read as a settled refusal — the fixture happened to " +
-    "carry `threw`, and nothing compared it against the archive. Seven rounds in twenty-five say a proxy DOES survive a " +
+    "office-js#2903, and A COIN rather than a flat refusal: `threw` 18 of 25, `yes` 7. " +
+    "Here since 2026-08-29, beside its entry in `KNOWN_DIVERGENCES`, which had read as a settled refusal: the fixture " +
+    "happened to carry `threw`, and nothing compared it against the archive. Seven rounds in twenty-five say a proxy DOES survive a " +
     "sync here. Neither face may be built on, and the pessimistic one is what the draw path already assumes.",
   // `group-of-existing-shape-readable` was considered here and deliberately left
   // out: `threw` 20 of 25 and `no-group-id` 5, but BOTH faces are refusals and
@@ -806,18 +809,18 @@ export const UNSTABLE_ANSWERS = {
     "REOPENED 2026-08-29, AND THIS IS THE ONE TO READ TWICE. The entry that stood in `KNOWN_DIVERGENCES` said the host " +
     "answers `commit-threw` — the batch carrying a binding is REJECTED — and that PowerPointApi 1.8 bindings were " +
     "therefore retired as an idea. Over the 25 rounds to 2026-08-28 the tally is `yes` 15, `silent` 8, `unreadable` 1, " +
-    "`commit-threw` 1. So the rejection is the RARE face now, and the common one is that the binding works.\n" +
+    "`commit-threw` 1. So the rejection was the rare face in those rounds. IT DID NOT LAST: in rounds 494 to 542 the " +
+    "answer is `commit-threw` 46 times and `yes` 3 times.\n" +
     "That does not make bindings a route — `silent` in a third of rounds is its own problem, and one commit-threw is " +
     "still a commit-threw — but it does retire the flat 'cannot be asked on this host' this project has been carrying, " +
-    "including in docs/BACKLOG.md §2. It is the last untried way out of the id refusals and the evidence against it has " +
-    "weakened. Nothing in the repo makes a binding, so there is no caller at risk either way; what changed is whether " +
-    "the idea deserves another look, and it does.",
+    "including in docs/BACKLOG.md §2. It got its second look: `src/render/anchor-binding.ts` makes a binding for a chart's anchor, in a later " +
+    "batch than the draw, and falls back to the shape's id when the host refuses it.",
   "picture-then-shape-read":
     "office-js#5022's question — can a shape collection be read after a picture insert — and a COIN, seen flipping inside one " +
     "round on 2026-08-12 (`1789749`): `yes` on pass 1 while the host was in slide-trouble, then `unreadable` on passes 2 and 3 " +
     "once the collection was refusing. The committed fixture carries `unreadable`. " +
     'It is in this table because of what the other value would licence: a `yes` reads as "#5022 does not affect this host", ' +
-    "and `drawDemoItem` performs exactly that sequence — insert a picture, then read shapes — so somebody would reasonably " +
+    "and `addAndRenderItem` performs exactly that sequence — insert a picture, then read shapes — so somebody would reasonably " +
     "stop guarding it. One pass in three is not permission. Note the regimes: both readings came from the same round minutes " +
     "apart, so this is the host moving rather than two builds disagreeing.",
   "shape-add-held-slide-proxy-again":
@@ -966,8 +969,8 @@ export const UNSTABLE_ANSWERS = {
     "The more dangerous of the two, because `yes` is exactly the answer that makes a positional slide handle look like a way around the " +
     "by-id refusals — and four of the five samples say `yes`. A majority is not a mechanism. Whatever decides these two flips within a " +
     "single run (see the `no-scratch-slide` windows in any probe log), and until that is understood neither answer may be built on. " +
-    "`shapes-items-via-positional-slide` is the reason it would not help anyway: a positional handle reads a shape collection exactly as " +
-    "short-0 as a by-id one does.",
+    "`shapes-items-via-positional-slide` is the reason it would not help anyway: in those rounds a positional handle read a shape collection exactly as " +
+    "short-0 as a by-id one did.",
 };
 
 /**
@@ -981,7 +984,7 @@ export const UNSTABLE_ANSWERS = {
  *
  * Every entry here is a reason to ask the owner for a probe run.
  *
- * EMPTY SINCE 2026-08-29, and it emptied all at once. The fixture had been the
+ * EMPTIED ON 2026-08-29, all at once. The fixture had been the
  * 2026-08-12 capture, which answers 31 questions; every round since ~254
  * answers 39. So all ELEVEN entries had been answered — several of them for
  * more than a hundred rounds — while this table went on calling them unasked
@@ -1015,7 +1018,7 @@ export const UNSTABLE_ANSWERS = {
  * ids is therefore not available here, and is not a matter of gating on 1.10.
  */
 export const PENDING_QUESTIONS = {
-  // ONE OPEN QUESTION, AND A SHORT LIST IS THE POINT OF THE REGISTER.
+  // ONE QUESTION, AND A SHORT LIST IS THE POINT OF THE REGISTER.
   //
   // Both entries added on 2026-08-30 are gone as of 2026-09-01, retired the way
   // the register asks: the code deployed, rounds 347-351 asked, and the fixture
@@ -1034,7 +1037,7 @@ export const PENDING_QUESTIONS = {
   // that the ARCHIVE has already answered, which is what stopped
   // `named-preset-resolves` sitting here for another fifty rounds.
   "group-members-report-geometry":
-    "Added 2026-10-25 with the group-size detector. `tryInPlaceUpdate` compares a chart's members' names and sizes with the scene before it writes a shape, and skips any field the host does not give; the update's `checked {names, sizes}` count cannot say WHY it counted nothing (a host that withholds the fields, a load that lands as `undefined`, a name the scene has no node for), and a task brief read it as the first on the strength of two retitles and a deck-built chart. Rounds 498-501 already show `sizes: 8` on every geometry-writing update, so the expected answer is `yes`; this asks the plain form on a group nobody touched, in a LATER batch than the one that grouped it, with the raw readings in the detail (`threw PropertyNotLoaded` and `undefined` are different hosts). Its partner is the self-test scenario `an edit after the person resizes a chart`, which reads the same fields off a chart this add-in drew, on a real slide: this question is asked on the scratch slide, which the host answers differently, so a `no` here is not yet a fact about charts.",
+    "ANSWERED `threw` in every archived round that asked it (41 by 2026-12-29), and here only until the committed sheet is refreshed from one of them; then it belongs in `KNOWN_DIVERGENCES`, because the fake says `yes`. Added 2026-10-25 with the group-size detector. `tryInPlaceUpdate` compares a chart's members' names and sizes with the scene before it writes a shape, and skips any field the host does not give; the update's `checked {names, sizes}` count cannot say WHY it counted nothing (a host that withholds the fields, a load that lands as `undefined`, a name the scene has no node for), and a task brief read it as the first on the strength of two retitles and a deck-built chart. Rounds 498-501 already show `sizes: 8` on every geometry-writing update, so the expected answer was `yes`; this asks the plain form on a group nobody touched, in a LATER batch than the one that grouped it, with the raw readings in the detail (`threw PropertyNotLoaded` and `undefined` are different hosts). Its partner is the self-test scenario `an edit after the person resizes a chart`, which reads the same fields off a chart this add-in drew, on a real slide: this question is asked on the scratch slide, which the host answers differently, so a `no` here is not yet a fact about charts.",
 };
 
 /**
@@ -1056,7 +1059,7 @@ const WHAT_IT_MEANS = {
   "shape-add-fresh-slide-proxy":
     "Whether this host will take a shape at all on a slide added moments ago, asked through a slide proxy resolved in the same sync as the add. ANSWERED: PowerPoint on the web (build a609c9c) said YES. A new slide takes shapes perfectly well — it is never the slide's newness that fails.",
   "shape-add-held-slide-proxy":
-    "The same add through a slide proxy resolved one sync earlier — what Office.js has by then rewritten to `slides.getItem(id)`. ANSWERED: THREW, GeneralException, while the fresh and positional forms of the same add both worked. So it is the HOLDING that fails, not the id and not the slide. The fake models this unconditionally now (`expiringSlideHandle`), which is why the baseline beside it reads `threw` — the one question here whose expected answer is a refusal.",
+    "The same add through a slide proxy resolved one sync earlier — what Office.js has by then rewritten to `slides.getItem(id)`. ANSWERED: THREW, GeneralException, while the fresh and positional forms of the same add both worked. So it is the HOLDING that fails, not the id and not the slide. The fake models this unconditionally now (`expiringSlideHandle`), which is why the baseline beside it reads `threw`.",
   "shape-add-positional-slide-proxy":
     "The third way to name the same slide. ANSWERED: YES — so by-index is not the fix for anything; by-id was never the problem. Kept as the control that makes the pair above readable.",
   "shape-proxy-survives-one-sync":
@@ -1068,7 +1071,7 @@ const WHAT_IT_MEANS = {
   "tags-on-fresh-shape":
     "`faults.tagsUndefinedOn` models `.tags` coming back undefined, where reading `.add` throws SYNCHRONOUSLY and escapes the tagging loop — losing the config for every chart after it in the batch, not just the one.",
   "tag-through-refetched-shape":
-    "The production path `finishCharts` actually uses: write POWERCHART_CONFIG through `shapes.getItemOrNullObject(id)`, where the id was read off a shape created a sync earlier. Rounds 29 and 30 both failed `same scale across the deck` with `InvalidParam passed to GetItem(id)` (5010) at `writing the chart's config tag`. `tags-on-fresh-shape` says the fresh shape's `.tags` is usable; this asks whether the id round trip is what the host refuses. `threw` means stop re-fetching; `yes` means the 5010 is about something else.",
+    "The production path `writeChartTags` actually uses: write POWERCHART_CONFIG through `shapes.getItemOrNullObject(id)`, where the id was read off a shape created a sync earlier. Rounds 29 and 30 both failed `same scale across the deck` with `InvalidParam passed to GetItem(id)` (5010) at `writing the chart's config tag`. `tags-on-fresh-shape` says the fresh shape's `.tags` is usable; this asks whether the id round trip is what the host refuses. `threw` means stop re-fetching; `yes` means the 5010 is about something else.",
   "delete-then-lookup":
     "`deleteSlideById` re-checks from a FRESH context because the same-context answer was not trusted. If a host answers honestly here, that second round trip is removable.",
   "group-children-via-getcount":
@@ -1080,15 +1083,15 @@ const WHAT_IT_MEANS = {
   "getitemat-past-end":
     "Nothing in this repo currently depends on the answer — it is here to find out before something does.",
   "untrack-available":
-    "The fake does not implement `untrack`, so every `untrack()` call in `src/render/` is a no-op under test and the proxy-release path is entirely unexercised. A real host saying 'yes' does not fix that; it means the path is real and still untested.",
+    "The fake's shapes and tags implement `untrack`, and `test/office-render.test.ts` counts the calls. A real host that says 'yes' takes that path; one that says 'no' keeps every proxy until the run ends.",
 };
 
 /**
  * Does this look like an answer sheet, under either name it has had?
  *
- * BOTH SPELLINGS, and the old one is not legacy cruft — 39 of the last 40
- * archived rounds carry `powerchart-host-answers`. Accepting only the new name
- * would make this file reject 257 rounds of evidence, which is the archive the
+ * BOTH SPELLINGS, and the old one is not legacy cruft: the older half of the
+ * archive carries `powerchart-host-answers`. Accepting only the new name
+ * would make this file reject half the rounds of evidence, which is the archive the
  * whole project reasons from. Duplicated from `host-probe.ts` rather than
  * imported because this is a plain `.mjs` tool with no build step; the two are
  * kept in step by the test that reads a real archived round.

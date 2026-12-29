@@ -25,9 +25,9 @@ import { drawnStack, stackExtent } from "./layout/totals";
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
 import { clearNumbersOfCut } from "./axis-break-text";
-import { drawsBump, layoutLine, sparkGutters, withSparkGutters } from "./layout/line";
+import { drawsBump, drawsSparkline, layoutLine, sparkGutters, withSparkGutters } from "./layout/line";
 import { BAND_HIGH, BAND_LOW, BAND_ROW, splitBandRows } from "./layout/line-draw";
-import { layoutButterfly } from "./layout/butterfly";
+import { butterflyDraws, layoutButterfly } from "./layout/butterfly";
 import { layoutScatter, spreadCap } from "./layout/scatter";
 import { layoutGantt } from "./layout/gantt";
 import { layoutPie } from "./layout/pie";
@@ -68,11 +68,11 @@ import {
 import { settleGrowthCaption } from "./growth-arrow";
 import { clearNumbersOfWhiskers } from "./whisker-numbers";
 import { barsByCategory, clearTargetGap, clearTargetTicks, targetGapNodes } from "./target-gap";
-import { arrowShortfall, bandNodes, cagrArrowNodes, calloutNodes, decorationNodes } from "./decor";
+import { arrowShortfall, bandNodes, cagrArrowNodes, calloutNodes, categorySpan, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
 import { inkOverZones } from "./zone-ink";
 import { settleValueLineLabels } from "./value-line-labels";
-import { settleDifferenceCaption } from "./diff-caption";
+import { differenceHitsText, settleDifferenceCaption } from "./diff-caption";
 import {
   clearCallouts,
   clearComboLines,
@@ -100,7 +100,7 @@ import {
 import type { SceneNode } from "./scene";
 import { clipTextToFrame, drawSwatches, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
-import { keepInCanvas } from "./multiples-fit";
+import { keepInCanvas, shifted } from "./multiples-fit";
 import { endPassContext } from "./end-pass";
 import { checkNodeBudget, nodesHeldBefore, withEndPass, withNodesHeld } from "./node-budget";
 
@@ -526,7 +526,8 @@ function cleanFields<T>(obj: T, keys: readonly string[], repair: (v: unknown) =>
  * no table and the chart takes part in Same scale as any other. Asked of a config nothing has checked yet.
  */
 export function pinnedOnTable({ kind, multiples, decorations, scale, data }: ChartConfig): boolean {
-  if (!(multiples && decorations?.sparkline && scale?.max) || !MULTIPLES_KINDS.includes(kind)) return false;
+  if (!(multiples && drawsSparkline({ kind, decorations }) && scale?.max) || !MULTIPLES_KINDS.includes(kind))
+    return false;
   if ((scale as { autoMax?: number }).autoMax !== scale.max) return false;
   const rows: unknown[] = Array.isArray(data?.series) ? data.series : [];
   const names = rows
@@ -592,6 +593,9 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
   // format is copied for every number drawn, so a huge list in its place is costly.
   const numberFormat = cleanFields(knownNumberFormat(cfg.numberFormat), ["decimals"], authoredDecimalsCount);
   const locale = typeof numberFormat?.locale === "string" ? numberFormat.locale : undefined;
+  let decorations = cfg.decorations && cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS));
+  // Dropped here like `horizontal`, so that the shared scale of small multiples and the layouts agree on what is a sparkline.
+  if (decorations?.sparkline && !drawsSparkline(cfg)) decorations = { ...decorations, sparkline: undefined };
 
   return capTexts({
     ...authored,
@@ -612,7 +616,7 @@ export function normalizeConfig(given: ChartConfig): ChartConfig {
     // The bars of a Pareto are columns; on another kind it would turn the chart into a combo of its first series.
     ...(cfg.pareto && !isPareto(cfg) ? { pareto: undefined } : {}),
     data: normalizeData(cfg.data, cfg.kind, locale),
-    decorations: cfg.decorations && cleanDecorations(singleValues(cfg.decorations, OBJECT_DECORATIONS)),
+    decorations,
     labelOffsets: cfg.labelOffsets && cleanOffsets(cfg.labelOffsets),
   });
 }
@@ -713,8 +717,8 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
   const ranked =
     cfg.kind === "pie" || cfg.kind === "doughnut"
       ? data.series.slice(0, 1)
-      : cfg.kind === "butterfly" && cfg.butterfly?.split == null
-        ? data.series.slice(0, 2)
+      : cfg.kind === "butterfly"
+        ? data.series.slice(0, butterflyDraws(cfg.butterfly, data.series.length))
         : data.series.filter((_, i) => roles[i] == null);
   // A Marimekko's columns are as wide as their positive cells, so those rank them. A butterfly's negative is a bar of its size.
   const size = cfg.kind === "mekko" ? (v: number) => Math.max(0, v) : cfg.kind === "butterfly" ? Math.abs : Number;
@@ -1533,9 +1537,10 @@ function targetTickNodes(
     // A log axis has no place for zero or less: a tick on its foot would read as the lowest decade.
     if (t == null || (log && t <= 0)) return;
     const mid = a.categoryX[c];
+    // Never as long as its category, or the ticks of points and of touching bars run into one line.
     // A line's first and last point stand nearer the edge than the tick is long: shorten it, evenly, to stay on the canvas.
     const room = Math.min(mid, (H ? cfg.height : cfg.width) - mid) - TARGET_TICK_WIDTH / 2;
-    const half = Math.max(0, Math.min(a.categoryWidth[c] * 0.62, 26, room));
+    const half = Math.max(0, Math.min(a.categoryWidth[c] * 0.62, categorySpan(a, c) * 0.45, 26, room));
     const v = valueToPos(t);
     // Across the bar at the target value: horizontal on a column chart, vertical on a bar.
     const tick = H
@@ -1592,26 +1597,49 @@ function removeNodes(nodes: SceneNode[], drop: ReadonlySet<SceneNode>): void {
   if (drop.size) for (let i = nodes.length - 1; i >= 0; i--) if (drop.has(nodes[i])) nodes.splice(i, 1);
 }
 
-/** Manual label nudges, config-driven. */
+/** What is drawn for a label and goes where it goes, by the label's name: the plates and the box under a text, a callout's tail, a slice's leader, a legend's colour. */
+const COMPANIONS: [RegExp, string][] = [
+  [/^callout-text-/, "callout-box-"],
+  [/^callout-text-/, "callout-tail-"],
+  [/^value-line-label-/, "value-line-plate-"],
+  [/^band-label-/, "band-plate-"],
+  [/^tick-/, "tick-plate-"],
+  [/^label-/, "leader-"],
+  [/^legend-(?:label-)?/, "legend-chip-"],
+  [/^legend-min$/, "legend-swatch"],
+  [/^legend-nodata-label$/, "legend-nodata"],
+];
+
+/** Manual label nudges, config-driven. A tail or leader keeps the end at the mark: only the end nearest the text moves with it. */
 function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig["labelOffsets"]>): void {
+  const byName = new Map<string, SceneNode[]>();
+  for (const n of nodes) {
+    if (!n.name || n.kind === "text") continue;
+    const same = byName.get(n.name);
+    if (same) same.push(n);
+    else byName.set(n.name, [n]);
+  }
   for (const n of nodes) {
     const off = n.name && offsets[n.name];
     if (off && n.kind === "text") {
-      n.x += off.dx;
-      n.y += off.dy;
-      // A callout's sentence takes its box and the start of its tail along: the bubble moves as one, the tail's tip stays on the mark.
-      const bubble = /^callout-text-(\d+)$/.exec(n.name ?? "");
-      if (bubble) {
-        for (const m of nodes) {
-          if (m.kind === "rect" && m.name === "callout-box-" + bubble[1]) {
-            m.x += off.dx;
-            m.y += off.dy;
-          } else if (m.kind === "line" && m.name === "callout-tail-" + bubble[1]) {
-            m.x1 += off.dx;
-            m.y1 += off.dy;
-          }
+      const away = (x: number, y: number) =>
+        Math.hypot(Math.max(n.x - x, 0, x - n.x - n.w), Math.max(n.y - y, 0, y - n.y - n.h));
+      const own = COMPANIONS.flatMap(([label, other]) =>
+        label.test(n.name!) ? (byName.get(n.name!.replace(label, other)) ?? []) : [],
+      );
+      for (const m of own) {
+        if (m.kind !== "line") {
+          Object.assign(m, shifted(m, off.dx, off.dy));
+        } else if (away(m.x1, m.y1) <= away(m.x2, m.y2)) {
+          m.x1 += off.dx;
+          m.y1 += off.dy;
+        } else {
+          m.x2 += off.dx;
+          m.y2 += off.dy;
         }
       }
+      n.x += off.dx;
+      n.y += off.dy;
     }
   }
 }
@@ -1654,7 +1682,7 @@ function drawBody(
       : [];
   const nodes = skipDecor
     ? [...bands, ...result.nodes]
-    : [...bands, ...result.nodes, ...decorationNodes(cfg, style, decor, result.anchors)];
+    : [...bands, ...result.nodes, ...decorationNodes(cfg, style, decor, result.anchors, result.nodes)];
 
   // Counted against the node budget with the end passes in view, as the layouts' nodes are.
   withEndPass(
@@ -1713,6 +1741,9 @@ function drawBody(
   if (tidy && cfg.axisBreak && !skipDecor) clearNumbersOfCut(nodes, titleInkBottom(cfg, style), cfg.height);
   // The difference caption takes a place the data, the text and its own arrow leave clear.
   if (tidy) settleDifferenceCaption(nodes, cfg.width, cfg.height);
+  // A sparkline too small for the arrow and its caption is drawn without them, like the other chrome that cannot be paid for.
+  if (cfg.decorations?.sparkline && differenceHitsText(nodes))
+    removeNodes(nodes, new Set(nodes.filter((n) => n.name?.startsWith("diff-"))));
   return { result, nodes, skipDecor, tidy, grandStuck, arrowAt: bands.length + result.nodes.length };
 }
 
@@ -1756,6 +1787,13 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, headroom: topRoom, legendAlso: undefined };
 
   let drawn = drawBody(cfg, style, decor, errors, targets);
+  // What a decoration that is not drawn gives back: not on a pinned scale, whose charts are compared by height (Same Scale, panels).
+  const mayGiveRoom = collapsed.scale?.max == null;
+  // An arrow or a caption that is not drawn (a blank end, a sideways chart) needs no room either: the drawn chart says so, for every kind.
+  if (mayGiveRoom && decor.difference && !drawn.nodes.some((n) => n.name?.startsWith("diff-"))) {
+    decor = { ...decor, difference: undefined };
+    drawn = drawBody(cfg, style, decor, errors, targets);
+  }
   const wider = drawn.skipDecor ? undefined : scaleForValueLines(cfg, decor, drawn.result.anchors);
   if (wider) {
     cfg = { ...cfg, scale: wider };
@@ -1772,12 +1810,17 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     drawn = drawBody(cfg, style, decor, errors, targets);
   }
   // The growth arrow goes over what is drawn between its ends, which only the drawn chart can say the height of: where it lacks
-  // room the chart is drawn once more with it (and once more without the arrow's row where there is no arrow). Not on a pinned
-  // scale, whose charts are compared by height (Same Scale, panels).
+  // room the chart is drawn once more with it (and once more without the arrow's row where there is no arrow).
   if (decor.cagr && !drawn.skipDecor) {
-    const arrowRoom = arrowShortfall(cfg, style, decor, drawn.result.anchors, drawn.nodes);
-    if (arrowRoom !== 0 && collapsed.scale?.max == null) {
+    const lacks = () => arrowShortfall(cfg, style, decor, drawn.result.anchors, drawn.nodes);
+    const arrowRoom = lacks();
+    if (arrowRoom !== 0 && mayGiveRoom) {
       decor = arrowRoom ? { ...decor, headroom: topRoom + arrowRoom } : { ...decor, cagr: undefined };
+      drawn = drawBody(cfg, style, decor, errors, targets);
+    }
+    // A sparkline still too low for the arrow to pass over its line is drawn without it, as without a difference arrow.
+    if (decor.sparkline && (lacks() ?? 0) > 1) {
+      decor = { ...decor, headroom: topRoom, cagr: undefined };
       drawn = drawBody(cfg, style, decor, errors, targets);
     }
     const arrow = cagrArrowNodes(cfg, style, decor, drawn.result.anchors, drawn.nodes);

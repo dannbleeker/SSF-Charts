@@ -83,3 +83,16 @@ describe("the heatmap's key for blank cells", () => {
         if (n.name?.startsWith("legend-nodata")) expect(n.x + n.w).toBeLessThanOrEqual(80);
   });
 });
+
+it("the key of a map with no value at all has the colour of its cells", () => {
+  const { nodes } = buildChart({
+    kind: "heatmap",
+    width: 480,
+    height: 300,
+    data: { categories: ["Q1", "Q2"], series: ["North", "South"].map((name) => ({ name, values: [null, null] })) },
+  });
+  const key = nodes.find((n) => n.name === "legend-swatch");
+  const cells = nodes.filter((n) => n.kind === "rect" && /^cell-/.test(n.name ?? ""));
+  expect(cells).toHaveLength(4);
+  for (const cell of cells) expect(cell.kind === "rect" && cell.fill).toBe(key?.kind === "rect" && key.fill);
+});

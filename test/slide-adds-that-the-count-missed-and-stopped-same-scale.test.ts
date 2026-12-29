@@ -52,7 +52,7 @@ describe("Insert batch when the deck's slide count stays short", () => {
     faults.slideCountCeilingBinds = 8;
     ($("json-io") as HTMLTextAreaElement).value = JSON.stringify([sampleConfig("clustered")]);
     const said = await press("json-insert-batch", 1500);
-    expect(said).toMatch(/slide PowerPoint may have added/);
+    expect(said).toMatch(/If an empty slide was added for it, delete it/);
   }, 90000);
 });
 

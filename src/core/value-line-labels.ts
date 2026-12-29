@@ -80,6 +80,23 @@ function offCut(
   return label.y + near[0] - at.y;
 }
 
+/** The plate a number stands on over what its line crosses, or none where the line has no room for it. */
+function plateUnder(label: TextNode, ink: Box, row: Box, background: unknown): RectNode | undefined {
+  // Never past the line's own ends: on a narrow chart the number is wider than the plot, and a plate must not leave the frame.
+  const left = Math.max(ink.x - AIR, row.x);
+  const right = Math.min(ink.x + ink.w + AIR, row.x + row.w);
+  if (right <= left) return undefined;
+  return {
+    kind: "rect",
+    x: left,
+    y: ink.y,
+    w: right - left,
+    h: ink.h,
+    fill: flatOver(layoutBackground(background) === "transparent" ? "#ffffff" : (background as string), "#ffffff"),
+    name: label.name!.replace("-label", "-plate"),
+  };
+}
+
 /**
  * Settles each value line's number. It starts at the left end of its line unless a shape under it (the first column, a
  * waterfall's grey total) would make it unreadable; then it takes the first place along its line, from the left, clear of
@@ -157,13 +174,15 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
             return onCut || struck(b) || standing.some(b, other);
           })
         : undefined;
-    // One that comes back stands in the row of the totals, and is not to read as one line with them ("600 Ø 592").
-    const beside = wasAt === undefined ? 0 : label.fontSize * 0.6;
+    // Room to tell it from the number beside it: "Ø 113" and "90" are not to read "Ø 11390", nor "600" and "Ø 592" as one line.
+    // Where that finds no place, a number that has not left its line stands as close as `AIR`.
+    let beside = label.fontSize * 0.6;
     const onText = (b: Box) => {
       const air = { ...b, x: b.x - beside, w: b.w + 2 * beside };
       return standing.some(air, (o) => overlaps(air, o)) || (!!total && overlaps(b, total.air));
     };
-    if (!onLine && !crossed && !total && !struck(ink) && !onText(ink)) {
+    const standsWell = () => !onLine && !crossed && !total && !struck(ink) && !onText(ink);
+    if (standsWell()) {
       settle();
       continue;
     }
@@ -176,6 +195,7 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     };
     covering.some(paint(row), (m) => end(m.box));
     standing.some(row, (b) => end(b, Math.max(AIR, beside + 0.01)));
+    if (wasAt === undefined) standing.some(row, (b) => end(b));
     if (total) starts.push(total.air.x + total.air.w);
     const taken = (b: Box) => struck(b) || onText(b);
     const mayCover = onLine || wasAt !== undefined;
@@ -184,7 +204,16 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     const clear = (hit: (b: Box) => boolean) =>
       places.find((s) => s >= ink.x && s + ink.w <= row.x + row.w && !hit({ ...ink, x: s }));
     // On its own line, back at it or in a text's place with no better one, it may cover a column, never another text.
-    const x = clear(taken) ?? (mayCover || crossed || onText(ink) ? clear(onText) : undefined);
+    let x = clear(taken);
+    if (x === undefined && wasAt === undefined) {
+      beside = 0;
+      if (standsWell()) {
+        settle();
+        continue;
+      }
+      x = clear(taken);
+    }
+    x ??= mayCover || crossed || onText(ink) ? clear(onText) : undefined;
     if (x === undefined && wasAt !== undefined) {
       label.y = wasAt;
       settle();
@@ -201,22 +230,8 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     }
     settle();
     if (!onLine && !crossed && !struck(ink)) continue;
-    // Never past the line's own ends: on a narrow chart the number is wider than the plot, and a plate must not leave the frame.
-    const left = Math.max(ink.x - AIR, row.x);
-    const right = Math.min(ink.x + ink.w + AIR, row.x + row.w);
-    if (right <= left) continue;
-    plated.push({
-      label,
-      plate: {
-        kind: "rect",
-        x: left,
-        y: ink.y,
-        w: right - left,
-        h: ink.h,
-        fill: flatOver(layoutBackground(background) === "transparent" ? "#ffffff" : (background as string), "#ffffff"),
-        name: label.name!.replace("-label", "-plate"),
-      },
-    });
+    const plate = plateUnder(label, ink, row, background);
+    if (plate) plated.push({ label, plate });
   }
   if (plated.length) bringToFront(nodes, plated);
 }

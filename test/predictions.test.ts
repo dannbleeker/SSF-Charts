@@ -275,6 +275,12 @@ describe("scenario verdicts across rounds", () => {
     expect(h[0].verdicts).toEqual(["pass", "FAIL", "pass"]);
   });
 
+  it("does not call a pass on another build a flip: that may be the fix", () => {
+    const on = (build: string, a: boolean) => ({ ...round({ a }), build: `${build} · 2026-08-17 09:03Z` });
+    expect(scenarioHistory([on("aaaaaaa", false), on("bbbbbbb", true)])[0]).toMatchObject({ flips: false, both: true });
+    expect(scenarioHistory([on("aaaaaaa", false), on("aaaaaaa", true)])[0].flips).toBe(true);
+  });
+
   it("does NOT call a skip a flip", () => {
     // `the chart is actually visible` reads pass pass pass skip. It has never
     // disagreed with itself; the host stopped answering. Calling that unstable

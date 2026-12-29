@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { excelSerialToISO, isDateFormat } from "../src/excel/serial-dates";
+import { cellText } from "../src/excel/cell-text";
+import { excelSerialToISO, isDateFormat, isTimeFormat } from "../src/excel/serial-dates";
 
 /**
  * A DATE IN EXCEL IS A NUMBER, AND THE BRIDGE WAS STRINGIFYING IT.
@@ -92,4 +93,14 @@ describe("telling an Excel date from a number", () => {
     // 45658.75 is 18:00 on that day. A Gantt row wants the day, not the hour.
     expect(excelSerialToISO(45658.25)).toBe("2025-01-01");
   });
+});
+
+it("a quote a backslash prints does not open a text, so a quantity in inches is no date", () => {
+  for (const code of ['0\\" "wide"', '0\\" "max dia"', '#,##0.0\\" "dim";-#,##0.0\\" "dim"']) {
+    expect(isDateFormat(code), code).toBe(false);
+    expect(cellText(12, code, undefined, { label: false, date1904: false }), code).toBe("12");
+  }
+  expect(isDateFormat('"Day "d\\"')).toBe(true);
+  expect(isDateFormat("[$-409]d-mmm-yy;@")).toBe(true);
+  expect(isTimeFormat("[h]:mm")).toBe(true);
 });

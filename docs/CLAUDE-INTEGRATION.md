@@ -101,7 +101,7 @@ renderer does not use it (a full turn is an ellipse). Validated end-to-end with 
 ## What remains
 
 Option A shipped and is kept current automatically: CI rebuilds the zip on
-every merge (rolling `skill-latest` release) and the lockstep tests keep its
+every merge that passes its tests (rolling `skill-latest` release) and the lockstep tests keep its
 docs in sync with the engine. Options B (remote MCP connector, for org-wide
 distribution without per-user skill uploads) and C (Claude-in-the-pane NL
 authoring) stay on the shelf until there is a concrete need; D (paste JSON

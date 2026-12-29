@@ -81,7 +81,7 @@ describe("a grouping sync that timed out", () => {
     const cfg = stackedConfig();
     const scene = buildChart(cfg);
     const mark = traceLog(0).entries.length;
-    stallSyncOn.add(trips.syncs + 9);
+    stallSyncOn.add(trips.syncs + 16);
     const target: any = await insertSceneIntoSlide(scene, {
       tagData: JSON.stringify(cfg),
       slideId: "s1",
@@ -161,7 +161,7 @@ describe("a grouping sync that timed out", () => {
   });
 
   it("an answered grouping costs no extra round trip", async () => {
-    // Counted before this change: insert 12 syncs, Update 21 (22 when the host lists a group's members), the same each way.
+    // Counted: insert 20 syncs, 8 of them to find the named slide again before a step (`followSlide`), Update 21 (22 when the host lists a group's members), the same each way.
     // The extra listing a traced run takes after its tags is not what is counted.
     setTracing(false);
     const slides = [makeSlide("s1")];
@@ -170,7 +170,7 @@ describe("a grouping sync that timed out", () => {
     const cfg = stackedConfig();
     let start = trips.syncs;
     await insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), slideId: "s1", left: 20, top: 40 });
-    expect(trips.syncs - start).toBe(12);
+    expect(trips.syncs - start).toBe(20);
     const t = (await listChartsInDeck()).charts[0].target;
     const next = { ...cfg, title: "B", width: (cfg.width ?? 480) - 40 };
     start = trips.syncs;

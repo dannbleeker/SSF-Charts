@@ -307,10 +307,10 @@ export function regimeFrom(
 /**
  * The sheet's format marker, written into every archived round.
  *
- * BOTH SPELLINGS ARE VALID ON READ, and that is not tidiness — 39 of the last
- * 40 archived rounds carry `powerchart-host-answers`, and `host-baseline.mjs`
+ * BOTH SPELLINGS ARE VALID ON READ, and that is not tidiness: the older half of
+ * the archive carries `powerchart-host-answers`, and `host-baseline.mjs`
  * and `host-diff.mjs` select on it. Renaming the write without widening the read
- * would make every tool reject 257 rounds of evidence, which is the archive this
+ * would make every tool reject half the rounds of evidence, which is the archive this
  * whole project is built on.
  *
  * New sheets are stamped `ssf-charts-host-answers`. Old ones keep working
@@ -2302,7 +2302,7 @@ const PROBES: Probe[] = [
     // enough times to mean it.
     resample: true,
     question: "Can a fresh shape be tagged through a handle re-fetched by its own id?",
-    // THE PRODUCTION PATH, asked directly. `finishCharts` writes the config tag
+    // THE PRODUCTION PATH, asked directly. `writeChartTags` writes the config tag
     // through `slide.shapes.getItemOrNullObject(id)`, where the id was read off
     // a shape the run created a sync earlier — the rule that only an id crosses
     // a sync, never a handle. Rounds 29 and 30 then failed `same scale across
@@ -2343,7 +2343,7 @@ const PROBES: Probe[] = [
       }
     },
     // `no-id` closes one door and leaves the other one untried. Production does
-    // not give up when the id is unreadable — `finishCharts` falls back to the
+    // not give up when the id is unreadable — `writeChartTags` falls back to the
     // creation proxy — so a round that stops at `no-id` has said nothing about
     // the path the add-in actually takes in that case, which is the case this
     // host produces. Ask the fallback too, in the same breath.
@@ -2917,7 +2917,7 @@ const PROBES: Probe[] = [
     // watch on a sync that never returns. In 401 rounds that arm has never
     // fired — 327 unreadable, 47 yes, 23 threw, 4 no-scratch-slide, 0 silent.
     //
-    // `drawDemoItem` does exactly this shape. A chart too dense to draw becomes
+    // `addAndRenderItem` does exactly this shape. A chart too dense to draw becomes
     // ONE picture, and `needsRefresh` is true whenever `pictureBase64` is set —
     // so the picture is added and the shape collection is re-read a sync later,
     // in the same context. Every unexplained hang this project has recorded is
@@ -3135,7 +3135,7 @@ const PROBES: Probe[] = [
     // reports it happening ONLY on presentations built from a custom template,
     // with `errorLocation: SlideMasterCollection.getItem`. Both are open.
     //
-    // `blankLayoutId` reads exactly this, to give every slide the add-in creates
+    // `blankLayoutTarget` reads exactly this, to give every slide the add-in creates
     // a BLANK layout. It is try/caught, so a host that refuses degrades quietly
     // to the inherited layout — which means the demo deck and every scratch
     // slide land on top of the previous slide's placeholders, "Click to add
@@ -3153,7 +3153,7 @@ const PROBES: Probe[] = [
         if (!items) return { answer: "unreadable", detail: "the host answered the sync but not the collection" };
         const layouts = items.reduce((n, m) => n + (m.layouts?.items?.length ?? 0), 0);
         // A master with no layouts is not the same as no masters, and neither is
-        // the same as a throw. `blankLayoutId` returns undefined for all three
+        // the same as a throw. `blankLayoutTarget` returns undefined for all three
         // and the caller cannot tell them apart; the sheet can.
         return {
           answer: layouts > 0 ? "yes" : "no-layouts",

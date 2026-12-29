@@ -8110,11 +8110,10 @@ describe("adding the slide a slow insert is offered", () => {
     try {
       const slideId = await addSlideForChart();
       expect(slideId).toBeTruthy();
-      // The index resolution is the next sync, the listing of the slide the draw
-      // takes before its first shape (`draw-debris.ts`) the one after, and the
-      // first render batch follows them. COMPUTED, not hardcoded — the tests one
+      // The slide's place is the next sync, then the listing of its shapes the draw takes before its
+      // first one (`draw-debris.ts`), then the listing of the deck, then the first render batch. COMPUTED, not hardcoded — the tests one
       // screen up warn that a wrong index here silently stops testing anything.
-      faults.failSyncOn = trips.syncs + 3;
+      faults.failSyncOn = trips.syncs + 4;
       let threw = false;
       await insertSceneIntoSlide(buildChart(cfg), { slideId: slideId!, tagData: JSON.stringify(cfg) }).catch(() => {
         threw = true;
@@ -8193,10 +8192,9 @@ describe("adding the slide a slow insert is offered", () => {
         if (phase === "queue" && !removed) removed = deck.pop();
       }).catch(() => {});
       expect(removed?.id, "the wrong slide was removed, or none was").toBe(slideId);
-      const asked = found();
-      expect(asked, "the deck was not asked").toBeTruthy();
-      expect(asked!.data!.indexInRange, "an out-of-range index was reported as in range").toBe(false);
-      expect(asked!.data!.reading).toBe("gone — the index is past the end of the deck");
+      // The listing taken before the first batch says so already, so no batch has to fail first.
+      expect(found(), "a batch was sent to a slide that is gone").toBeUndefined();
+      expect(seen.some((e) => e.message.includes("drawing on the visible slide instead"))).toBe(true);
     } finally {
       faults.failSyncOn = 0;
       onTrace(undefined);

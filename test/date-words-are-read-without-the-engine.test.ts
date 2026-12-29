@@ -122,3 +122,11 @@ describe("a month in words is read without Date.parse", () => {
     expect(parseDateToken("Apr 31 2026")).toBeNull();
   });
 });
+
+it("reads Sept, the short name in British and Australian settings, wherever Sep is read", () => {
+  for (const text of ["01-Sept-26", "5 Sept 2026", "Sept 2026", "Sept-26", "Sept 5", "Mon, 7 Sept 2026"])
+    expect(parseDateToken(text), text).toBe(parseDateToken(text.replace("Sept", "Sep")));
+  expect(parseDateToken("Sept 2026")).not.toBeNull();
+  expect(parseDateToken("Septem 2026")).toBeNull();
+  expect(parseDateToken("Sept 8-14")).toBeNull();
+});

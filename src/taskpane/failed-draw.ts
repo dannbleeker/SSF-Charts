@@ -1,6 +1,13 @@
 import { appendTo, pushAll } from "../core/agg";
 import { HOST_STALLED_HELP, isTimeout, joinSentences } from "../render/host-deadline";
-import { isStopped, mayNotMatchOf, untouchedOf } from "../render/powerpoint";
+import {
+  isStopped,
+  mayNotMatchOf,
+  takeBackAddedSlide,
+  takeChartWentToTheSelectedSlide,
+  untouchedOf,
+} from "../render/powerpoint";
+import type { OwnSlideFate } from "../render/own-slide";
 import { updateLeftOf, type EditTarget, type UpdateLeft } from "../render/render-types";
 import { t, tn } from "./i18n";
 
@@ -214,7 +221,7 @@ export function ownSlideOf(err: unknown): string[] {
  * What the Insert says of the slide it added for a chart ("put it on a slide of its own") when the draw onto it failed, from what
  * `takeBackAddedSlide` proved: taken out again, left empty, left holding shapes, or not known.
  */
-export function ownSlideSentence(fate: "removed" | "empty" | "holds-shapes" | "unknown"): string {
+function ownSlideSentence(fate: OwnSlideFate): string {
   if (fate === "removed") return t("The slide that was added for the chart was empty and has been removed.");
   if (fate === "empty") return t("An empty slide was added for the chart and is still in the deck — delete it.");
   if (fate === "holds-shapes")
@@ -222,10 +229,38 @@ export function ownSlideSentence(fate: "removed" | "empty" | "holds-shapes" | "u
   return t("A slide was added for the chart and may still be in the deck — check the deck.");
 }
 
-/** The Insert drew on the slide the user had selected because the slide added for the chart never showed up in the deck. */
+/**
+ * What a draw that failed or was stopped owes the slide added for its chart: taken back out when it is proved ours and empty, unless
+ * the chart had gone on to the selected slide, which a throwing exit has to say as much as a landed chart does.
+ */
+export async function ownSlideAfterFailure(
+  ownSlideId: string,
+): Promise<{ fate: OwnSlideFate | "elsewhere"; said: string }> {
+  if (takeChartWentToTheSelectedSlide())
+    return {
+      fate: "elsewhere",
+      said: t(
+        "The slide added for the chart is not in the deck, so anything drawn is on the slide you had selected. If the added slide is there, it is empty — delete it.",
+      ),
+    };
+  const fate = await takeBackAddedSlide(ownSlideId);
+  return { fate, said: ownSlideSentence(fate) };
+}
+
+/**
+ * Put on `err` what became of the slide added for its chart. A named one is accounted for; one that may have been added and was never
+ * named can only be told of, as nothing here can take it back.
+ */
+export async function accountForAddedSlide(err: unknown, slideId?: string, mayHaveAdded?: boolean): Promise<void> {
+  if (slideId) sayOwnSlide(err, (await ownSlideAfterFailure(slideId)).said);
+  else if (mayHaveAdded)
+    sayOwnSlide(err, t("An empty slide may have been added for the chart — delete it if it is in the deck."));
+}
+
+/** The Insert drew on the slide the user had selected because the slide added for the chart never showed up in the deck, or was deleted while the chart was drawn. */
 export function wentToTheSelectedSlideSentence(): string {
   return t(
-    "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
+    "The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
   );
 }
 
@@ -548,6 +583,13 @@ export function insertRestOf(x: Partial<UpdateLeft> | undefined): Partial<Update
   for (const k of INSERT_SAYS_ITSELF) delete rest[k];
   return rest as Partial<UpdateLeft>;
 }
+
+/** What became of the settings of a chart an Insert drew: from its target, or from what the renderer noted when it got no id. */
+export const insertLost = (
+  inserted: EditTarget | null,
+  unnamed: "tagged" | "untagged" | "unknown",
+): EditTarget["lost"] =>
+  inserted?.lost ?? (unnamed === "untagged" ? "no-config" : unnamed === "unknown" ? "unknown-shape" : undefined);
 
 /**
  * What an Insert says beyond its own result of the picture it was handed and the shapes it left: shapes drawn where a picture was

@@ -1,7 +1,14 @@
 /** What one cell of the selection says to the datasheet, and which cells of the selection are in the chart. Pure functions of what Excel returned. */
 import { MAX_DATA_CELL_CHARS, parseDateToken } from "../core/format";
 import { fromEuropeanNumber, looksEuropean } from "../taskpane/cell-number";
-import { excelSerialToISO, formatPattern, isDateFormat, precedesFirstDay, serialMs } from "./serial-dates";
+import {
+  excelSerialToISO,
+  formatPattern,
+  isDateFormat,
+  precedesFirstDay,
+  serialMs,
+  withoutLiterals,
+} from "./serial-dates";
 
 /**
  * Whether a number format shows the value times 100: only an unquoted, unescaped `%` does (`0.0"%"` and `0.0\%` print
@@ -43,7 +50,7 @@ function scalingOf(code: unknown): Scaling | null {
   if (typeof code !== "string" || !formatPattern(code).includes(",") || isDateFormat(code)) return null;
   const known = SCALINGS.get(code);
   if (known !== undefined) return known;
-  const sections = code.replace(/"[^"]*"|[\\_*][^]/g, "").split(";");
+  const sections = withoutLiterals(code).split(";");
   const scaling: Scaling = {
     hasNegative: !!sections[1],
     conditions: sections.map((s) => /\[(<=|>=|<>|<|>|=)\s*(-?\d+(?:\.\d+)?)\]/.exec(s)),
@@ -153,7 +160,6 @@ function timeShown(serial: number, format: unknown): string {
     .replace("T", " ");
 }
 
-// Defined in core/chart.ts; re-exported here.
 export { MAX_DATA_CELL_CHARS };
 
 /**
@@ -200,7 +206,8 @@ export function cellText(
   if (typeof value === "string" && !how.label && value.length > MAX_DATA_CELL_CHARS) return "";
   // A text cell starting with "=" would be evaluated as a formula by the datasheet reader, so it gets an apostrophe in
   // front: it reads as text (a gap) rather than blank, so a row of such cells is still a series. Labels are never evaluated.
-  if (typeof value === "string" && !how.label && /^\s*=/.test(value)) return "'" + value;
+  // A bare "=" is no formula but the mark a waterfall takes as a total.
+  if (typeof value === "string" && !how.label && /^\s*=\s*\S/.test(value)) return "'" + value;
   return String(value);
 }
 

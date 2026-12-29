@@ -32,6 +32,7 @@ export {
 // chart Claude generates opens in the pane exactly like one the pane drew.
 export { injectGroupsAndTags, injectGroupsAndTagsToBytes } from "./render/ooxml";
 export type { SlideDressing } from "./render/ooxml";
+export { loadZipWriter } from "./render/zip-text";
 export type { ChartConfig, ChartData, ChartKind, Decorations, Series } from "./core/types";
 export { drawsNoMarks, estimateOfficeShapes } from "./core/scene";
 export { drawsNothing, noMarksReason, rowsMissing } from "./core/named-rows";

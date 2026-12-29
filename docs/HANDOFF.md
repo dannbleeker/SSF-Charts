@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 139, four backlog items and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807, #808, #809, #810, #811, #812, #813, #814, #815, #816, #817, #818 and #819; this page came on #731). Rounds 140 (`claude/hunt-140`, #820), 141 (`claude/hunt-141`, #821), 142 (`claude/hunt-142`, #822), 143 (`claude/hunt-143`, #823), 144 (`claude/hunt-144`, #824), 145 (`claude/hunt-145`, #825), 146 (`claude/hunt-146`, #826) and 147 (`claude/hunt-147`, #827) come next and go in together: each mends a fault in the one before. Each is a bug hunt and security review. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 147, four backlog items and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751, #752, #753, #754, #755, #756, #757, #758, #759, #760, #761, #762, #763, #764, #765, #766, #767, #768, #769, #770, #771, #772, #773, #774, #775, #776, #777, #778, #779, #780, #781, #782, #783, #784, #785, #786, #787, #788, #789, #790, #791, #792, #793, #794, #795, #796, #797, #798, #799, #800, #801, #802, #803, #804, #805, #806, #807, #808, #809, #810, #811, #812, #813, #814, #815, #816, #817, #818, #819, #820, #821, #822, #823, #824, #825, #826 and #827; this page came on #731). Rounds 148 (`claude/hunt-148`, #828), 149 (`claude/hunt-149`, #829), 150 (`claude/hunt-150`, #830), 151 (`claude/hunt-151`, #831), 152 (`claude/hunt-152`, #832), 153 (`claude/hunt-153`, #833), 154 (`claude/hunt-154`, #834), 155 (`claude/hunt-155`, #835), 156 (`claude/hunt-156`, #836), 157 (`claude/hunt-157`, #837), 158 (`claude/hunt-158`, #838), 159 (`claude/hunt-159`, #839) and 160 (`claude/hunt-160`, #840) come next and go in together: each mends a fault in the one before. Each is a bug hunt and security review. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -108,12 +108,25 @@ Rounds 53 to 139, four backlog items and the refactor are on `main` (pull reques
 - **Round 145:** 10 bugs, 1 security item and 6 nits, on `claude/hunt-145`. The most serious: a chart PowerPoint refused the settings of at first moved, by up to 290 points, at its next edit.
 - **Round 146:** 5 bugs, no security item and 6 nits, on `claude/hunt-146`. The most serious: pasted numbers with a space in them and a unit (1 234,5 kg) were split in two columns, over the data to the right.
 - **Round 147:** 10 bugs, no security item and 7 nits, on `claude/hunt-147`. The most serious: a chart whose update stopped part-way moved by up to 69 points at its next update when it was drawn as a picture or had one shape made larger by hand.
+- **Round 148:** 4 bugs, no security item and 8 nits, on `claude/hunt-148`. The most visible: the Datamark axis box did nothing on a sideways chart or a butterfly.
+- **Round 149:** 5 bugs, no security item and 9 nits, on `claude/hunt-149`. The most serious: a slide added or deleted while a chart was being drawn on a slide of its own sent the rest of the chart to a neighbouring slide.
+- **Round 150:** 7 bugs, no security item and 8 nits, on `claude/hunt-150`. The most serious: a slide of its own deleted while its chart was being grouped was reported as a successful insert.
+- **Round 151:** 7 bugs, no security item and 8 nits, on `claude/hunt-151`. The most serious: a stacked radar left out the sector between its last spoke and its first. It also corrects the tests that still expected the way of finding a slide from before round 149.
+- **Round 152:** 4 bugs, no security item and 6 nits, on `claude/hunt-152`. The most visible: in PowerPoint a stacked radar and a radar's peer range had lines the preview does not show.
+- **Round 153:** 3 bugs, no security item and 13 nits, on `claude/hunt-153`. It also corrects two slips of round 151 and a test, which make CI fail on #831 and #832.
+- **Round 154:** 2 bugs, no security item and 9 nits, on `claude/hunt-154`.
+- **Round 155:** 3 bugs, no security item and 13 nits, on `claude/hunt-155`.
+- **Round 156:** 7 bugs, no security item and 6 nits, on `claude/hunt-156`.
+- **Round 157:** 4 bugs, no security item and 10 nits, on `claude/hunt-157`.
+- **Round 158:** 4 bugs, no security item and 7 nits, on `claude/hunt-158`.
+- **Round 159:** 4 bugs, no security item and 10 nits, on `claude/hunt-159`.
+- **Round 160:** 6 bugs, no security item and 3 nits, on `claude/hunt-160`. The manifests carry version 1.0.2.0.
 - **Four items from the backlog** the hunt had left (whole numbers, the Pareto's axis, long series names, combos in Same scale), merged in #814.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open
 
-- `BACKLOG.md`, §1: the whole open list, with what was left open after rounds 53 and 54 in items 32 and 36 to 38. Rounds 56 to 64's findings are in the CHANGELOG's Unreleased section.
+- `BACKLOG.md`, §1: the whole open list, with what was left open after rounds 53 and 54 in items 32 and 36 to 38. The findings of rounds 56 on are in the CHANGELOG's Unreleased section.
 - The three questions for the owner were answered on 2026-12-24. Round 55 did two of them (several charts selected, Excel cells in
   thousands); the Excel page's other chart kinds wait until after launch.
 - Not seen on a real host: the read-back after a write that stalls, the sweep of dead bindings, the Update of a Ctrl+D copy of a legacy chart.

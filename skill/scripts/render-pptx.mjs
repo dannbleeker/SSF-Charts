@@ -85,6 +85,7 @@ const {
   dashKind,
   sceneToSvg,
   injectGroupsAndTagsToBytes,
+  loadZipWriter,
   NodeBudgetExceeded,
   withNodeBudget,
   PREBUILD_ESTIMATE,
@@ -116,6 +117,7 @@ for (const [name, fn] of Object.entries({
   dashKind,
   sceneToSvg,
   injectGroupsAndTagsToBytes,
+  loadZipWriter,
   withNodeBudget,
   PREBUILD_ESTIMATE,
   drawsNothing,
@@ -695,7 +697,7 @@ function agendaScene(cfg) {
   });
 }
 
-/** A chart or agenda larger than the slide, at the size that fits it in the same proportions: centred, it would hang over both edges. */
+/** A chart or agenda larger than the slide, at the size that fits it, each side it states by the same share: centred, it would hang over both edges. */
 function fitToSlide(cfg, index) {
   const size = (v) => Math.max(0, finiteNumber(v) ?? 0);
   const [w, h] = [size(cfg?.width), size(cfg?.height)];
@@ -931,6 +933,7 @@ if (refusal) {
 // needed a heap of about 350 MB written and dressed as base64, and 300 of them ran out of
 // memory at 1 GB with a raw V8 dump. As bytes the same 80 charts need about 90 MB and 300
 // need under 300. The deck is the same file either way.
+await loadZipWriter(); // before the write: an emoji could be cut in two in a long part
 const written = await deck.pres.write({ outputType: "uint8array" });
 // The slides pptxgenjs holds (about 0.8 MB a chart of 40 x 12) are in the bytes now, and
 // the dressing below needs none of them: let them go before the deck is read back.

@@ -80,7 +80,7 @@ export function syncSeriesSwatches(): void {
 /**
  * Say when a row of the sheet is not drawn as a series: one called "Error" or "Target" is the engine's error bars or target marks and
  * would vanish without a word. The line sits quiet under the preview, rewritten with every redraw and touched only when the text
- * changes (no live region), so it is read out once. Which rows are taken out is the engine's own decision.
+ * changes. It is no live region: a screen reader meets it on the way through the pane, and is not told of each change. Which rows are taken out is the engine's own decision.
  */
 function syncCarriedRowHint(): void {
   const el = document.getElementById("carried-row-hint");

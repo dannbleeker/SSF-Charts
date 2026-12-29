@@ -72,6 +72,11 @@ function variants(kind: string): [string, Cfg][] {
     one.data.series = one.data.series.slice(0, 1);
     out.push(["bars-one", bars(one)], ["bars-two", bars(more)]);
   }
+  if (kind === "butterfly") {
+    const stacked = clone(more);
+    stacked.data.series.push({ ...clone(base.data.series[1]), name: "Extra 2", color: undefined });
+    out.push(["split", { ...stacked, butterfly: { split: 2 } }]);
+  }
   if (kind === "boxplot") {
     const g = clone(base);
     const rows = g.data.series;
@@ -110,6 +115,24 @@ describe("the colour pickers the pane lists", () => {
     }
     expect(dead, "pickers whose colour is not drawn").toEqual([]);
     expect(moved, "pickers that moved the chart when set to the colour they show").toEqual([]);
+  }, 60_000);
+
+  it("lists one for every series the legend names", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    drawPreview = (await import("../src/taskpane/preview")).drawPreview;
+    const missing: string[] = [];
+    let named = 0;
+    for (const kind of KINDS.filter((k) => !NONE.includes(k) && k !== "violin" && k !== "boxplot"))
+      for (const [name, cfg] of variants(kind)) {
+        await load({ ...cfg, width: 960, height: 540, decorations: { ...cfg.decorations, seriesLabels: true } });
+        const listed = pickers().map(caption);
+        const drawn = [...svg().matchAll(/data-name="(?:legend|series-label)-?(\d+)"/g)].map((m) => +m[1]);
+        named += drawn.length;
+        for (const i of new Set(drawn)) if (!listed[i]) missing.push(`${kind}/${name}/${i}`);
+      }
+    expect(named).toBeGreaterThan(20);
+    expect(missing).toEqual([]);
   }, 60_000);
 
   it("lists none on the kinds that do not colour by series", async () => {

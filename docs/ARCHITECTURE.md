@@ -70,8 +70,9 @@ cannot drift apart.
   are greedily pushed apart (then clamped) so they never overlap — think-cell's
   placement, simplified.
 - **Decorations from anchors**: CAGR/difference arrows and value lines only need
-  `columnTop/columnValue/categoryX`, so every current and future chart type gets
-  them for free.
+  `columnTop/columnValue/categoryX`, so every upright chart type with a value
+  axis gets them for free. A sideways chart and the kinds in
+  `DECORLESS_KINDS` (`chart.ts`) skip that stage.
 
 ## Office.js constraints that shaped the design
 

@@ -13,7 +13,7 @@
  * NOT part of CI, and it cannot be: CI has no rounds. It runs after archiving,
  * against `rounds/`, and its exit code is the point.
  *
- * It is deliberately quiet about everything else. A gate that reports on a round
+ * Its other sections are for reading, and none of them fails the gate. A gate that fails on a round
  * being merely worse is a gate that cries wolf on a host whose mood swings 4-of-5
  * to 1-of-5 with nothing changed — and `docs/BACKLOG.md` records what happens to
  * a gate like that: it gets switched off.
@@ -132,12 +132,12 @@ export function bundleChanged(fromBuild, toBuild, run = execFileSync) {
  * archived `driverRun.recovered`. Forty per cent of the crashes this project has
  * seen left no round file to be counted in.
  *
- * Counted rather than parsed: the reports are prose for a person, and all this
+ * Counted by their dated names (the folder's README is no report) rather than parsed: the reports are prose for a person, and all this
  * needs from them is how many there are.
  */
 export function countCrashReports(dir = "crashes", list = readdirSync) {
   try {
-    return list(dir).filter((f) => f.endsWith(".md")).length;
+    return list(dir).filter((f) => /^\d{4}-.*\.md$/.test(f)).length;
   } catch {
     // No crashes directory is not zero crashes, but it is nothing to report.
     return 0;
@@ -159,8 +159,8 @@ export const POISONED_BUILDS = new Set(["b5c534a", "3eaab20", "2934204", "6421ba
 /**
  * Host deaths a person has read, one entry per CRASH RECORD.
  *
- * SHIPS EMPTY, AND THAT IS NOT AN OVERSIGHT. The mechanism is the owner's to
- * use; writing the first entry is his signature and nobody else's.
+ * EMPTY MEANS NONE IS STANDING, NOT AN OVERSIGHT. The mechanism is the owner's
+ * to use; writing an entry is his signature and nobody else's.
  *
  * WHY IT EXISTS. A scenario absent from `FATAL_SCENARIO_RATE` has a ceiling of
  * 0, and at p=0 the allowance is 0 for every denominator — so its first host
@@ -604,10 +604,8 @@ if (isMain(import.meta.url, process.argv[1])) {
     //
     // So a first-ever death makes this gate red until a person changes
     // something, while the table's own docstring says "Do not add a name here to
-    // quiet a gate". Both instructions are right on their own and together they
-    // leave no green path. Said out loud here rather than resolved, because what
-    // a first death should DO — stop the night once, or stop it until
-    // acknowledged — is a decision about the instrument, not a bug in it.
+    // quiet a gate". The way out is a receipt in `DEATHS_ACKNOWLEDGED`: the
+    // night stops until a person has read the death and signed for that one.
     const unsignable = receipts.standing.filter((b) => b.allowed === 0);
     if (unsignable.length)
       console.error(
@@ -756,35 +754,6 @@ if (isMain(import.meta.url, process.argv[1])) {
       console.log(`    ${d.name} — passed and failed at ${d.unstableIn.join(", ")} on the same build (${d.build})`);
     console.log("  Treat that as a flaky scenario, not a property of the slide size.");
   }
-  // A SCENARIO CAN PASS ON LESS THAN IT USED TO, and none of the three questions
-  // around this one can see it. `scenarioRegressions` compares PASS to PASS;
-  // divergence compares slide sizes; novelty reads the trace. But `same scale
-  // across the deck` scores itself `scaled === charts.length` against a
-  // population it DISCOVERS — `probeCharts` returns whatever the deck scan finds
-  // — so round 088's `6 of 6` and every earlier round's `8 of 8` are both a pass
-  // and the gate said "no scenario regressed" between them.
-  //
-  // Reported, never fatal, for the same reason as the two above: round 088's six
-  // is downstream of a host stall that skipped the scenario seeding the probe
-  // charts, which is weather rather than a fault. It is a reason to read the
-  // round, and a reason not to quote the pass without its denominator.
-  // WHAT THE VERDICT CANNOT SEE. Rounds 092 and 093, one build run twice: 20
-  // charts grouped and none refused, then 15 grouped and 4 refused with three
-  // slides ending on 24 shapes each — and both reported 13/13 with the identical
-  // verdict line. Reported every round, because a number only printed when it
-  // looks bad is a number nobody has a baseline for.
-  //
-  // NEVER A REGRESSION, and the pair above is exactly why: 0 and 4 on the same
-  // build is inside this project's own noise floor (1 vs 5, nothing changed). It
-  // is a reason to read the round, which is all this line claims.
-  // TWO READINGS OF THE SAME FACT, COMPARED. Everything below groups rounds by
-  // profile, so a round filed under the wrong one silently contaminates every
-  // comparison it appears in — and rounds 115 and 116 did exactly that while
-  // `PW_EXPECT_SIZE` reported a match, because the guard read the live host and
-  // the archive recorded the pane. Loud, because a wrongly-filed round is worse
-  // than a missing one: it answers.
-  // THE PAIR IS NOT TWO SAMPLES OF ONE CONDITION. Printed above everything that
-  // compares rounds, because every such comparison assumes it is.
   // HOW LONG THIS ROUND TOOK, printed before anything that reads its counters.
   // A slow round is a degraded round in this archive, and the reader has never
   // been able to see which kind they were looking at.
@@ -808,12 +777,12 @@ if (isMain(import.meta.url, process.argv[1])) {
     if (age !== null)
       console.log(
         age < 200
-          ? `    Pane was FRESH at the start (${age}s old). Fresh-pane rounds average 0.4 post-retry failures.`
-          : `    PANE WAS REUSED — ${age}s old at the start. Reused-pane rounds average 4.6 post-retry
+          ? `    Pane was FRESH at the start (${age}s old). In rounds 110-123 a fresh pane averaged 0.4 post-retry failures.`
+          : `    PANE WAS REUSED — ${age}s old at the start. In rounds 110-123 a reused pane averaged
 ` +
-              `    failures against 0.4, and leave 60+ deck shapes against 16. Read the counters below as a
+              `    4.6 post-retry failures against 0.4, and left 60+ deck shapes against 16. Read the counters below as a
 ` +
-              `    degraded sample; reload the pane between rounds to avoid it.`,
+              `    degraded sample; run the next round with --fresh to avoid it.`,
       );
     if (ratio !== null && ratio >= 1.5)
       console.log(
@@ -822,9 +791,6 @@ if (isMain(import.meta.url, process.argv[1])) {
       );
   }
 
-  // THE PATHS THE CODE TOOK BECAUSE ITS FIRST CHOICE FAILED. Recorded thousands
-  // of times and read by nothing until now — see `poolFallbackRates` for the
-  // thirtyfold win and the 40% drift that both went unnoticed.
   // A FEATURE THAT HAS NEVER RUN. See `poolInPlaceUpdates`.
   const ip = poolInPlaceUpdates(rounds);
   // fell + threw: a host-side refusal is a fallback too, and counting only the
@@ -877,10 +843,6 @@ if (isMain(import.meta.url, process.argv[1])) {
     Read a scenario failure here against that, not against a clean round.`,
     );
 
-  // WHAT IT TOOK TO GET THE ROUNDS AT ALL, pooled. One round's `driverRun` says
-  // whether THAT round was rescued; this says whether rescuing is normal, and
-  // names what from — `pane-stale` after a deploy is a property of how rounds
-  // are run, `host-silent` is host health, and they were one word until now.
   // WHAT THIS ROUND RECORDED THAT NOTHING READS. Twice now a signal has sat in
   // every round file for months before someone noticed it by hand —
   // `poolFallbackRates` and `poolInPlaceUpdates` are both that story. Most of
@@ -986,6 +948,10 @@ if (isMain(import.meta.url, process.argv[1])) {
     console.log("    Refresh test/fixtures/host-answers-web.json from a recent round, then delete the entry.");
   }
 
+  // WHAT IT TOOK TO GET THE ROUNDS AT ALL, pooled. One round's `driverRun` says
+  // whether THAT round was rescued; this says whether rescuing is normal, and
+  // names what from — `pane-stale` after a deploy is a property of how rounds
+  // are run, `host-silent` is host health, and they were one word until now.
   const starts = poolDriverRuns(rounds);
   if (starts.rounds) {
     console.log(`
@@ -1038,6 +1004,9 @@ if (isMain(import.meta.url, process.argv[1])) {
     }
   }
 
+  // THE PATHS THE CODE TOOK BECAUSE ITS FIRST CHOICE FAILED. Recorded thousands
+  // of times and read by nothing until now — see `poolFallbackRates` for the
+  // thirtyfold win and the 40% drift that both went unnoticed.
   const fb = poolFallbackRates(rounds);
   if (fb.length) {
     console.log(`
@@ -1078,6 +1047,8 @@ if (isMain(import.meta.url, process.argv[1])) {
     }
   }
 
+  // THE PAIR IS NOT TWO SAMPLES OF ONE CONDITION. Every comparison of
+  // rounds assumes it is.
   const pos = poolPairPosition(rounds);
   if (pos.pairs >= 4) {
     const moved = pos.worse + pos.better;
@@ -1092,9 +1063,9 @@ if (isMain(import.meta.url, process.argv[1])) {
 ` +
           `    THE CAUSE IS THE PANE, not the position: a second round INHERITS the first round's
 ` +
-          `    pane, and pane age separates post-retry 0.4 from 4.6. ${pos.secondFresh} of ${pos.pairs} pairs had a
+          `    pane, and pane age separated post-retry 0.4 from 4.6 in rounds 110-123. ${pos.secondFresh} of ${pos.pairs} pairs had a
 ` +
-          `    fresh second round — and NOT because the driver freshens one. It does not: reloading the
+          `    fresh second round. The cycle freshens it (--fresh on every round after the first); a pair run by hand does not: reloading the
 ` +
           `    pane raises a beforeunload prompt over unsaved work, and accepting it has cost the
 ` +
@@ -1114,6 +1085,12 @@ if (isMain(import.meta.url, process.argv[1])) {
       );
   }
 
+  // TWO READINGS OF THE SAME FACT, COMPARED. Everything below groups rounds by
+  // profile, so a round filed under the wrong one silently contaminates every
+  // comparison it appears in — and rounds 115 and 116 did exactly that while
+  // `PW_EXPECT_SIZE` reported a match, because the guard read the live host and
+  // the archive recorded the pane. Loud, because a wrongly-filed round is worse
+  // than a missing one: it answers.
   const disagreed = poolProfileDisagreements(rounds);
   if (disagreed.length) {
     console.log(`
@@ -1123,6 +1100,15 @@ if (isMain(import.meta.url, process.argv[1])) {
     console.log("    Every profile comparison below groups by the ARCHIVE's value. Treat these rounds as unfiled.");
   }
 
+  // WHAT THE VERDICT CANNOT SEE. Rounds 092 and 093, one build run twice: 20
+  // charts grouped and none refused, then 15 grouped and 4 refused with three
+  // slides ending on 24 shapes each — and both reported 13/13 with the identical
+  // verdict line. Reported every round, because a number only printed when it
+  // looks bad is a number nobody has a baseline for.
+  //
+  // NEVER A REGRESSION, and the pair above is exactly why: 0 and 4 on the same
+  // build is inside this project's own noise floor (1 vs 5, nothing changed). It
+  // is a reason to read the round, which is all this line claims.
   const grouping = poolGroupingOutcome(rounds);
   if (grouping) {
     const { now, refusedBaseline, rounds: priorRounds, attempts, recent } = grouping;
@@ -1252,6 +1238,18 @@ if (isMain(import.meta.url, process.argv[1])) {
         ].join("\n"),
       );
   }
+  // A SCENARIO CAN PASS ON LESS THAN IT USED TO, and none of the three questions
+  // around this one can see it. `scenarioRegressions` compares PASS to PASS;
+  // divergence compares slide sizes; novelty reads the trace. But `same scale
+  // across the deck` scores itself `scaled === charts.length` against a
+  // population it DISCOVERS — `probeCharts` returns whatever the deck scan finds
+  // — so round 088's `6 of 6` and every earlier round's `8 of 8` are both a pass
+  // and the gate said "no scenario regressed" between them.
+  //
+  // Reported, never fatal, for the same reason as the two above: round 088's six
+  // is downstream of a host stall that skipped the scenario seeding the probe
+  // charts, which is weather rather than a fault. It is a reason to read the
+  // round, and a reason not to quote the pass without its denominator.
   const shrunk = poolScenarioPopulations(rounds);
   if (shrunk.length) {
     console.log(`  ${shrunk.length} scenario(s) PASSED ON A SMALLER POPULATION than they usually run:`);
@@ -1263,7 +1261,7 @@ if (isMain(import.meta.url, process.argv[1])) {
     console.log("  A ratio whose bottom half moved is not the same evidence. Read why before comparing it.");
   }
   // A THIRD QUESTION, and the cheapest of the three to answer wrongly. The two
-  // above ask about scenarios — thirteen named outcomes a person already reads.
+  // above ask about scenarios — named outcomes a person already reads.
   // This asks about the TRACE, which is 95K characters nobody can count by eye,
   // and its whole job is to say which parts of it are worth the reading.
   //

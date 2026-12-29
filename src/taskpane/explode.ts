@@ -279,7 +279,7 @@ async function runExplode(pressed: PaneAtPress, phase: { writing: boolean }) {
     })
   ) {
     note(
-      "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it on the desktop app to explode it, or make the chart simpler.",
+      "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it in the desktop app to explode it, or make the chart simpler.",
       "err",
       { shapes },
     );

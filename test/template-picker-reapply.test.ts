@@ -30,6 +30,17 @@ describe("the template picker", () => {
     expect(exportCfg().kind, "the same starter could not be applied a second time").toBe(applied);
   });
 
+  it("keeps its place while the arrow keys go through the starters, until it is left", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    picker().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    pickStarter();
+    await sleep(100);
+    expect(picker().value).toMatch(/^builtin:/);
+    picker().dispatchEvent(new Event("blur"));
+    expect(picker().value).toBe("");
+  });
+
   it("drops a saved template's name when a chart type is picked from the gallery", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

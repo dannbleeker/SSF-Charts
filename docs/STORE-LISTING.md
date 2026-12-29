@@ -27,9 +27,9 @@ org-wide admin deploy (see `PUBLISHING.md` "Distribution beyond sideloading").
 > automatic column totals, and collision-avoiding labels. Every chart stays
 > re-editable: reopen the pane, change the data, and it updates in place. A few
 > of the densest layouts — tile maps, large area charts — are more shapes than a
-> browser will take, so in PowerPoint on the web those arrive as a picture
-> instead; they stay just as re-editable from the pane, and the desktop apps
-> draw them as shapes like everything else.
+> browser will take on a slide in use, so PowerPoint on the web asks: a slide of
+> their own as shapes, or a picture on this one. Either stays re-editable from the
+> pane, and the desktop apps draw them as shapes like everything else.
 
 **Long description — feature bullets:**
 - 25 chart kinds incl. waterfall bridges, Mekko/Marimekko, stacked/clustered/100%,
@@ -397,9 +397,10 @@ consulting charts, CAGR, editable charts, data visualization
       >    rather than adding a second one.
       > 4. Section **1 · Chart type** holds all 25 kinds. Two of them — **Tile
       >    map** and **Area** — are denser than PowerPoint on the web will draw
-      >    shape by shape, so there they insert as a picture instead and the pane
-      >    says so in words. They stay re-editable via step 3, and they insert as
-      >    native shapes in the desktop apps. That is the behaviour the listing
+      >    shape by shape, so there the pane asks before it inserts: **Put it on its
+      >    own slide** (as shapes) or **Insert as picture** (on this slide). Either
+      >    stays re-editable via step 3, and in the desktop apps they insert as
+      >    native shapes with no question. That is the behaviour the listing
       >    copy describes.
       >
       > Minimum requirement set: PowerPointApi 1.10 — PowerPoint on the web,

@@ -127,3 +127,31 @@ describe("a leader beside a breakout", () => {
       }
   });
 });
+
+it("a breakout label whose name is too long loses the end of the name, never the number", () => {
+  for (const [width, height] of [
+    [360, 240],
+    [320, 240],
+    [240, 180],
+  ]) {
+    const { nodes } = buildChart({
+      kind: "pie",
+      width,
+      height,
+      pie: { breakout: [2, 3, 4] },
+      data: {
+        categories: [
+          "Core",
+          "Cloud",
+          "Professional services and consulting",
+          "Subscription and maintenance revenue",
+          "Licensing, royalties and other income",
+        ],
+        series: [{ name: "Share", values: [40, 30, 15, 10, 5] }],
+      },
+    });
+    const labels = nodes.filter((n) => /^breakout-label-/.test(n.name ?? ""));
+    expect(labels.length, `${width}x${height}`).toBeGreaterThan(0);
+    for (const l of labels) expect(l.kind === "text" && l.text, `${width}x${height}`).toMatch(/\d+%$/);
+  }
+});

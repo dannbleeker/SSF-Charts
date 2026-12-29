@@ -11,7 +11,7 @@
  * and in a Node test. Every step asserts the marker it expects, so a pptxgenjs upgrade that changes the output fails loudly instead
  * of silently producing a deck PowerPoint will not open.
  */
-import { lazy } from "./lazy";
+import { loadZipWriter } from "./zip-text";
 import { altLine, xmlText } from "./svg";
 
 const TAGS_REL_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/tags";
@@ -474,7 +474,7 @@ async function dressedDeck(
   dressing: SlideDressing[],
   slideEmu: { cx: number; cy: number } | undefined,
 ) {
-  const { default: JSZip } = await lazy(() => import("jszip"), "the file reader");
+  const JSZip = await loadZipWriter();
   const zip = typeof deck === "string" ? await JSZip.loadAsync(deck, { base64: true }) : await JSZip.loadAsync(deck);
 
   // One dressing entry per slide, or nothing below can be trusted: they are paired strictly by position, so drift gives every later

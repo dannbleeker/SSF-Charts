@@ -29,8 +29,8 @@ import { groupAndTagAll } from "./group-tag";
 import { insertedGroupOnTheSlide } from "./new-chart-proof";
 import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
-import { isStopped } from "./run-stop";
-import { listUntilHeld, noteChartWentToTheSelectedSlide } from "./own-slide";
+import { isStopped, throwIfStopped } from "./run-stop";
+import { followSlide, listAfterAdd, listDeckTwice, listUntilHeld, noteChartWentToTheSelectedSlide } from "./own-slide";
 import { unwinding } from "./view-settle";
 import { afterSettle } from "./update-answer";
 import { deleteShapesById } from "./shape-sweep";
@@ -49,9 +49,6 @@ export async function insertSceneIntoSlide(
   onPhase?: (phase: InsertPhase, detail?: string) => void,
 ): Promise<EditTarget | null> {
   assertDrawable(scene);
-  noteUnnamedInsert("tagged");
-  noteUnnamedInsertLeft({});
-  notePictureRefused(false);
   try {
     return await traceAbout(drawKey(), () => insertSceneIntoSlideInner(scene, opts, onPhase));
   } catch (err) {
@@ -75,6 +72,57 @@ function configLostOf(tagged: { tagged?: boolean; groupUnconfirmed?: true } | un
   if (!tagged?.tagged) return { lost: "no-config" as const };
   return tagged.groupUnconfirmed ? { lost: "unknown-shape" as const } : {};
 }
+
+/**
+ * What a failed draw owes before its error goes on: whether its slide is gone, which is told by a flag on the error (the caller draws
+ * again on the selected slide), and otherwise its loose shapes taken back.
+ */
+async function settleFailedDraw(
+  err: unknown,
+  draw: {
+    getSlide: SlideThunk;
+    slideName: () => string | undefined;
+    index: number;
+    askedFor: string | undefined;
+    drawn: PowerPoint.Shape[];
+    before: Awaited<ReturnType<typeof slideShapeIds>>;
+  },
+): Promise<void> {
+  const { getSlide, slideName, index, askedFor, drawn, before } = draw;
+  // A listing taken between two batches already said so.
+  if ((err as { ownSlideVanished?: boolean } | null)?.ownSlideVanished) return;
+  // Asked at the moment it matters; free unless the draw already failed.
+  // The batch that failed may have renamed the slide, or it is no longer in the deck: found out before it is asked for by name.
+  // A context that timed out answers nothing more, so the deck is asked in a fresh one then.
+  const gone = await getSlide.prove?.(isTimeout(err) ? slideIds : undefined).then(
+    () => false,
+    () => true,
+  );
+  const reading = gone ? "gone" : index >= 0 ? await askWhatTheDeckStillHolds(slideName(), index) : "unreadable";
+  // The slide is gone, so this is recoverable. The caller is told by a flag on the error, because retrying inside this `ppRun`
+  // would nest a context inside a failed one.
+  // `reading === "gone"` is the whole guard. A "nothing committed yet" test counted from `onBatch` never held, because `sending` is
+  // reported BEFORE the sync (it read 10 before the first batch failed) and `sink` fills at queue time; the fake failed earlier,
+  // at `getSlide()`, and hid that. None is needed: a double draw is possible only while the slide survives, which "gone" excludes,
+  // and "gone" means the listing lacks the id (`askWhatTheDeckStillHolds`), not that the index ran past the end.
+  trace("insert", "the draw failed — deciding whether it can be re-run", {
+    reading,
+    recoverable: reading === "gone",
+  });
+  if (reading === "gone" && err && typeof err === "object") {
+    (err as { ownSlideVanished?: boolean }).ownSlideVanished = true;
+  }
+  // A fresh insert has nothing before it to keep: what it drew is loose, untagged shapes that
+  // the next Insert would land beside. Taken back unless the user stopped it (a Stop keeps
+  // what was drawn, as the pane says) or the slide itself is gone (nothing left to sweep).
+  if (!isStopped(err) && reading !== "gone") {
+    // `unwinding`: a Stop pressed during the sweep's wait for the view must not abandon the sweep.
+    await unwinding(() => sweepFailedDraw(err, slideName() ?? askedFor, drawn, before));
+    // Silence is not a clean failure: the host may have lost, or may yet apply, what it acknowledged. Said last.
+    if (isTimeout(err)) appendToError(err, say(HOST_STALLED_HELP));
+  }
+}
+
 async function insertSceneIntoSlideInner(
   scene: Scene,
   opts: InsertOptions = {},
@@ -83,6 +131,10 @@ async function insertSceneIntoSlideInner(
   // Stamp what this draw produces, so the chart's next update can diff against the scene actually on the slide. A caller that set
   // its own wins.
   opts = { sceneTag: sceneFingerprint(scene), ...opts };
+  // What the pane reads after an insert is about this draw, and not about one before it that ended on a slide that is gone.
+  noteUnnamedInsert("tagged");
+  noteUnnamedInsertLeft({});
+  notePictureRefused(false);
   onPhase?.("context");
   // Filled inside the run, acted on after it: a chart whose config tag the drawing context could not write is settled and tagged
   // from a fresh context (`settleAndTagChart`).
@@ -110,15 +162,17 @@ async function insertSceneIntoSlideInner(
     // The deck ANSWERED, every id in the answer was readable, and the id is not among them: the slide is not in the deck. Not the same
     // as `index === -1`, which an unanswered listing or one with unreadable ids leaves too.
     let notInTheDeck = false;
+    let followed: SlideThunk | undefined;
     if (opts.slideId) {
       // A slide the add reported is waited for: the deck's listing lags the add.
       const listed = await listUntilHeld(context, opts.slideId);
       ({ index, notInTheDeck } = listed);
+      if (index >= 0) followed = followSlide(context, opts.slideId, index, listed.ids);
       trace("insert", "resolved the target slide to an index", { slideId: opts.slideId, index });
       if (notInTheDeck) {
         trace("insert", "the slide named for this chart is not in the deck — drawing on the selected slide", {
           slideId: opts.slideId,
-          deckSlides: listed.slides,
+          deckSlides: listed.ids.length,
         });
         noteChartWentToTheSelectedSlide(opts.slideId);
       }
@@ -129,12 +183,11 @@ async function insertSceneIntoSlideInner(
     // is refused at the first sync that uses it, inside `renderShapesChunked`, where nothing falls back to the selected slide as
     // `InsertOptions.slideId` promises. So when the deck has just said the slide is absent, no id is passed. A listing that did not
     // answer still gets the id: the slide may well be there, and the draw's own error is the honest outcome if it is not.
-    const slide =
-      index >= 0
-        ? context.presentation.slides.getItemAt(index)
-        : getTargetSlide(context, notInTheDeck ? undefined : opts.slideId);
+    const slide = followed?.() ?? getTargetSlide(context, notInTheDeck ? undefined : opts.slideId);
     slide.load("id");
-    const getSlide: SlideThunk = index >= 0 ? () => context.presentation.slides.getItemAt(index) : () => slide;
+    const getSlide: SlideThunk = followed ?? (() => slide);
+    // The slide's own name, which a host may change under the draw: the followed one, or what the load above answered.
+    const slideName = () => followed?.slideName?.() ?? loadedValue(() => slide.id);
     onPhase?.("queue", `${scene.nodes.length} nodes`);
     // Committed in batches: the whole scene in one sync is what a live canvas will not take (see renderShapesChunked).
     let created: Awaited<ReturnType<typeof renderShapesChunked>>;
@@ -155,30 +208,7 @@ async function insertSceneIntoSlideInner(
         ),
       );
     } catch (err) {
-      // Asked at the moment it matters; free unless the draw already failed.
-      const reading = index >= 0 ? await askWhatTheDeckStillHolds(opts.slideId, index) : "unreadable";
-      // The slide is gone, so this is recoverable. The caller is told by a flag on the error, because retrying inside this `ppRun`
-      // would nest a context inside a failed one.
-      // `reading === "gone"` is the whole guard. A "nothing committed yet" test counted from `onBatch` never held, because `sending` is
-      // reported BEFORE the sync (it read 10 before the first batch failed) and `sink` fills at queue time; the fake failed earlier,
-      // at `getSlide()`, and hid that. None is needed: a double draw is possible only while the slide survives, which "gone" excludes,
-      // and "gone" means the listing lacks the id (`askWhatTheDeckStillHolds`), not that the index ran past the end.
-      trace("insert", "the draw failed — deciding whether it can be re-run", {
-        reading,
-        recoverable: reading === "gone",
-      });
-      if (reading === "gone" && err && typeof err === "object") {
-        (err as { ownSlideVanished?: boolean }).ownSlideVanished = true;
-      }
-      // A fresh insert has nothing before it to keep: what it drew is loose, untagged shapes that
-      // the next Insert would land beside. Taken back unless the user stopped it (a Stop keeps
-      // what was drawn, as the pane says) or the slide itself is gone (nothing left to sweep).
-      if (!isStopped(err) && reading !== "gone") {
-        // `unwinding`: a Stop pressed during the sweep's wait for the view must not abandon the sweep.
-        await unwinding(() => sweepFailedDraw(err, loadedValue(() => slide.id) ?? opts.slideId, drawn, before));
-        // Silence is not a clean failure: the host may have lost, or may yet apply, what it acknowledged. Said last.
-        if (isTimeout(err)) appendToError(err, say(HOST_STALLED_HELP));
-      }
+      await settleFailedDraw(err, { getSlide, slideName, index, askedFor: opts.slideId, drawn, before });
       throw err;
     }
     // Shapes are committed by now, so grouping/tagging (which some hosts,
@@ -196,9 +226,12 @@ async function insertSceneIntoSlideInner(
         },
       ]),
     );
+    // Deleted while the chart was grouped, the steps above had nothing to say of it: the chart is drawn again elsewhere. Before the
+    // next look, which finds the slide by its name.
+    await getSlide.prove?.();
     // ANSWERED IS NOT LANDED: a group the slide does not list is loose shapes (`new-chart-proof.ts`).
     const tagged = await insertedGroupOnTheSlide(answered, {
-      slideId: loadedValue(() => slide.id),
+      slideId: slideName(),
       drawnIds: created.flatMap((sh) => loadedValue(() => sh.id) ?? []),
     });
     onPhase?.("done");
@@ -206,8 +239,8 @@ async function insertSceneIntoSlideInner(
     // Null only when there is no id at all; `lost` says whether the chart carries its config, so the caller can tell a re-editable
     // chart from one without.
     const t = tagged?.target;
-    // The slide's own id, which the load at the top asked for; a host that did not answer leaves nothing to re-open.
-    const slideId = loadedValue(() => slide.id);
+    // A host that did not answer leaves nothing to re-open.
+    const slideId = slideName();
     if (!t || typeof slideId !== "string") {
       // Said, so a silent skip is distinguishable from a settle that ran and failed: a chart that reaches here is never pushed to
       // `untagged`, because the push needs BOTH `t.id` and `slideId` (a settle re-opens the slide to find the shape). No `t` is a chart
@@ -320,14 +353,6 @@ export async function addSlideForChartOutcome(): Promise<SlideForChart> {
     // BEFORE the add, deliberately: a deck we cannot list is one whose new slide we could not name afterwards, and adding one anyway
     // would leave a blank slide behind. Retried once: this read is on the critical path, and one failed sync is a bad moment, not a
     // refusal.
-    const listOnce = async (): Promise<string[] | undefined> => {
-      // CAUGHT: `slideIds` throws on a failed sync, so `a ?? b` would never reach its second call.
-      try {
-        return await slideIds();
-      } catch {
-        return undefined;
-      }
-    };
     // The id is read from a fresh context by DIFFING the deck, not off the positional thunk inside the add's own `ppRun`: that
     // returns the add-time id, which is not durable until the slide settles (measured: `4123571152#123571113` against
     // `256#2587447327`, and passing it to `insertSceneIntoSlide` failed on the first batch with GeneralException at
@@ -336,7 +361,7 @@ export async function addSlideForChartOutcome(): Promise<SlideForChart> {
     // `getItem` accepts. It refuses rather than guesses: a deck that will not list before the add (nothing is added then), one that
     // will not list after a second ask, and a diff whose newest slides cannot be proved new. A diff that is not exactly one slide
     // goes to `claimAppendedSlide`.
-    const before = (await listOnce()) ?? (await listOnce());
+    const before = await listDeckTwice();
     if (!before) return gave(null);
     const known = new Set(before);
     added = await ppRun(async (context) => {
@@ -350,9 +375,7 @@ export async function addSlideForChartOutcome(): Promise<SlideForChart> {
     // earlier). At 4:3 the add reported landed=1 and the listing put the slide at index 7 of 8, yet `getItemAt(7)` threw
     // GeneralException and the next scenario saw a deck of 7: either the slide did not persist or the host will not hand it over yet,
     // and nothing here can tell which. A null return is handled: `insert-new-chart.ts` falls back to the slide the user was on.
-    // Asked twice, like the listing before the add: a single failed sync is a bad moment, and treating it as a refusal would leave
-    // a slide the add already put in the deck.
-    const after = (await listOnce()) ?? (await listOnce());
+    const after = await listAfterAdd(before, 1);
     if (!after) {
       trace("host", "a slide was added for a chart but the deck would not list afterwards", {
         before: before.length,
@@ -456,10 +479,16 @@ async function claimAppendedSlide(before: string[], after: string[]): Promise<st
  */
 export async function insertAgendaSlides(scenes: Scene[]): Promise<number[]> {
   // The ids of the slides THIS run's adds created — and only those are ever taken back.
-  const made: MadeSlides = { ids: [], unattributed: 0 };
+  const made: MadeSlides = { ids: [], unattributed: 0, listed: [], slides: [], held: [] };
   try {
     return await drawAgendaSlides(scenes, made);
-  } catch (err) {
+  } catch (e) {
+    const err = (e as { ownSlideVanished?: boolean } | null)?.ownSlideVanished
+      ? Object.assign(new Error(say("A slide of the agenda was deleted while it was being inserted.")), {
+          cause: e,
+          ownSlideVanished: true,
+        })
+      : e;
     await takeBackAgendaSlides(err, made);
     throw err;
   }
@@ -469,9 +498,16 @@ export async function insertAgendaSlides(scenes: Scene[]): Promise<number[]> {
 interface MadeSlides {
   ids: string[];
   unattributed: number;
-  /** What each new slide held before anything was drawn on it (the placeholders it came with), read in the sync that confirms it. */
-  held?: Map<string, number>;
+  /** The deck as listed once they were in it: where each of `ids` is followed from. */
+  listed: string[];
+  /** The slides themselves, each followed by its name through the draws (`followSlide`); empty until they are confirmed. */
+  slides: SlideThunk[];
+  /** What each of `slides` held before anything was drawn on it (the placeholders it came with), read in the sync that confirms it. */
+  held: (number | undefined)[];
 }
+
+/** The new slides' ids as the deck lists them now: the host may have renamed one since it was added. */
+const agendaIds = (made: MadeSlides): string[] => made.ids.map((id, i) => made.slides[i]?.slideName?.() ?? id);
 
 /**
  * Add ALL the agenda slides in one `addSlides`, and record which new slides are this run's.
@@ -480,7 +516,8 @@ interface MadeSlides {
  * landed are this run's; any other number (a co-author's slide appeared between the two listings, or the host dropped adds under a
  * co-author's) names nothing: those slides are counted `unattributed`, are neither drawn on nor taken back, and the error says so.
  * The thunks `addSlides` hands back are positions, and a position can resolve to a co-author's slide (one appended between its count
- * and its add), so a draw starts only after each thunk's id is shown to be one of the new ids. An add whose sync was refused or timed
+ * and its add, or added ahead of the agenda while it is drawn). So the draws go through the NEW IDS, each followed by name as a chart's
+ * slide is, and start only after each is shown to be where the listing has it. An add whose sync was refused or timed
  * out may have landed anyway: the deck is listed again either way, and what appeared is named in the error and left in place.
  */
 async function addAgendaSlides(
@@ -488,26 +525,26 @@ async function addAgendaSlides(
   count: number,
   layout: { layoutId: string; slideMasterId: string } | undefined,
   made: MadeSlides,
-): Promise<SlideThunk[]> {
+): Promise<void> {
   const pre = await listDeckTwice();
-  let thunks: SlideThunk[] | undefined;
-  const progress = { committed: false };
+  let landed: number | undefined;
+  const progress: { committed: boolean; issued?: number } = { committed: false };
   try {
-    thunks = await addSlides(context, count, layout, progress);
+    landed = (await addSlides(context, count, layout, progress)).length;
   } finally {
-    const post = await listDeckTwice();
-    await attributeAgendaAdd(made, { pre, post, expected: thunks?.length ?? count, committed: progress.committed });
+    const post = await listAfterAdd(pre, landed ?? (progress.committed ? count : 0));
+    await attributeAgendaAdd(made, { pre, post, count, landed, ...progress });
   }
   if (made.unattributed) {
+    // A person who stopped the run is told so, with how many slides may stay.
+    throwIfStopped();
     throw new Error(
       say(
         "PowerPoint's slide list changed while the agenda slides were being added (another editor?), so they could not be told apart from the slides that appeared; none was drawn on.",
       ),
     );
   }
-  made.held = new Map();
-  await confirmAgendaThunks(context, thunks, made.ids, made.held);
-  return thunks;
+  await confirmAgendaSlides(context, made);
 }
 
 /**
@@ -521,23 +558,32 @@ async function addAgendaSlides(
  */
 async function attributeAgendaAdd(
   made: MadeSlides,
-  seen: { pre: string[] | undefined; post: string[] | undefined; expected: number; committed: boolean },
+  seen: {
+    pre: string[] | undefined;
+    post: string[] | undefined;
+    count: number;
+    landed: number | undefined;
+    committed: boolean;
+    issued?: number;
+  },
 ): Promise<void> {
-  const { pre, post, expected, committed } = seen;
+  const { pre, post, count, landed, committed, issued = count } = seen;
+  const expected = landed ?? count;
   if (!pre || !post) {
-    made.unattributed += expected;
+    made.unattributed += committed ? issued : expected;
     return;
   }
   const known = new Set(pre);
   const fresh = post.filter((id) => !known.has(id));
-  if (fresh.length !== expected) made.unattributed += fresh.length;
-  else if (committed || (await allBlank(fresh))) pushAll(made.ids, fresh);
-  else made.unattributed += fresh.length;
-}
-
-/** The deck's slide ids, asked again once when the first read fails: one refused sync is a bad moment, and a missing listing leaves the add unattributed. */
-async function listDeckTwice(): Promise<string[] | undefined> {
-  return (await slideIds().catch(() => undefined)) ?? (await slideIds().catch(() => undefined));
+  made.listed = post;
+  // `landed` is what could be handed out, and can be short of what the deck got: as many new slides as asked for, all blank, are the add's.
+  if (
+    (committed && fresh.length === expected) ||
+    ((fresh.length === expected || fresh.length === count) && (await allBlank(fresh)))
+  )
+    pushAll(made.ids, fresh);
+  // An add that answered made no more than were issued, whatever the listing shows; of a refused one only the listing tells.
+  else made.unattributed += committed ? Math.min(issued, Math.max(expected, fresh.length)) : fresh.length;
 }
 
 /** True when every slide reads back with no shapes; a slide the host would not read is not shown to be blank. */
@@ -546,13 +592,10 @@ async function allBlank(ids: string[]): Promise<boolean> {
   return ids.every((id) => counts.get(id) === 0);
 }
 
-/** Throw unless every thunk resolves to one of this add's new slides: a position can be a co-author's slide. */
-async function confirmAgendaThunks(
-  context: PowerPoint.RequestContext,
-  thunks: SlideThunk[],
-  ids: string[],
-  held: Map<string, number>,
-): Promise<void> {
+/** Follow each new slide by its id, and throw unless each is where the listing had it: a position can be a co-author's slide. */
+async function confirmAgendaSlides(context: PowerPoint.RequestContext, made: MadeSlides): Promise<void> {
+  const { ids, listed } = made;
+  const thunks = ids.map((id) => followSlide(context, id, listed.indexOf(id), listed));
   // The shape count rides the same sync: what the slide holds BEFORE the draw is what `incompleteAgendaSlides` must not count as drawn.
   const slides = thunks.map((thunk) => {
     const slide = thunk();
@@ -560,37 +603,37 @@ async function confirmAgendaThunks(
     return { slide, held: slide.shapes.getCount() };
   });
   await boundedSync(context, "checking the agenda's slides", READBACK_TIMEOUT_MS);
-  const own = new Set(ids);
-  if (slides.some(({ slide }) => !own.has(String(loadedValue(() => slide.id))))) {
+  if (slides.some(({ slide }, i) => loadedValue(() => slide.id) !== ids[i])) {
     throw new Error(
       say(
         "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.",
       ),
     );
   }
-  for (const { slide, held: count } of slides) {
-    const n = loadedValue(() => count.value);
-    if (typeof n === "number") held.set(String(loadedValue(() => slide.id)), n);
-  }
+  made.slides = thunks;
+  made.held = slides.map(({ held }) => loadedValue(() => held.value));
 }
 
 async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<number[]> {
   const drawn: number[] = [];
   await ppRun(async (context) => {
     const layout = await blankLayoutTarget(context);
-    const thunks = await addAgendaSlides(context, scenes.length, layout, made);
+    await addAgendaSlides(context, scenes.length, layout, made);
+    const thunks = made.slides;
     // Batched like every other render, at the one `SHAPES_PER_SYNC`: a slide's
     // worth of shapes in one sync is what the host refuses, off-screen or not.
     for (let i = 0; i < scenes.length; i++) {
-      // `addSlides` hands back a thunk only for an add that LANDED, because PowerPoint on the web
-      // drops `slides.add()` under load; a missing thunk is the host's refusal, said as such
+      // Only an add that LANDED has a slide here, because PowerPoint on the web
+      // drops `slides.add()` under load; a missing one is the host's refusal, said as such
       // rather than as "getSlide is not a function" from inside the draw.
       if (!thunks[i]) {
         throw new Error(
-          say("PowerPoint added {added} of {n} agenda slides — the host dropped the rest and every retry.", {
-            added: thunks.length,
-            n: scenes.length,
-          }),
+          sayCount(
+            scenes.length,
+            "PowerPoint did not add the agenda slide — the host dropped it and every retry.",
+            "PowerPoint added {added} of {n} agenda slides — the host dropped the rest and every retry.",
+            { added: thunks.length },
+          ),
         );
       }
       const shapes = await renderShapesChunked(context, thunks[i], scenes[i], {
@@ -603,7 +646,7 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<numb
     }
   });
   // Ungrouped and untagged, so nothing else checks that a batch the host answered also landed.
-  return incompleteAgendaSlides(made.ids, drawn, made.held);
+  return incompleteAgendaSlides(agendaIds(made), drawn, made.held);
 }
 
 /**
@@ -617,9 +660,14 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<numb
  * would double the slides.
  */
 async function takeBackAgendaSlides(err: unknown, made: MadeSlides): Promise<void> {
-  const stuck: string[] = [];
+  let stuck: string[] = [];
   // Highest first, so taking one out cannot move the position of another still to go.
-  for (const id of [...made.ids].reverse()) if (!(await deleteSlideById(id))) stuck.push(id);
+  for (const id of agendaIds(made).reverse()) if (!(await deleteSlideById(id))) stuck.push(id);
+  // A listing without one of them is what ended the draws: that one is not in the deck, and no slide to look for.
+  if (stuck.length && (err as { ownSlideVanished?: boolean } | null)?.ownSlideVanished) {
+    const listed = await slideIds().catch(() => undefined);
+    if (listed) stuck = stuck.filter((id) => listed.includes(id));
+  }
   trace("insert", "took back the slides a refused agenda insert had added", {
     added: made.ids.length,
     stuck: stuck.length,

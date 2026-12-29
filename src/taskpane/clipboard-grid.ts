@@ -22,6 +22,28 @@ export function parseClipboardGrid(text: string): string[][] {
 export const MAX_SHEET_ROWS = MAX_SERIES + 1;
 export const MAX_SHEET_COLS = MAX_CATEGORIES + 1;
 
+/**
+ * Zero in Excel's comma styles, " -   ": the format keeps the room of its decimals and of a parenthesis or a currency behind the dash,
+ * three blanks for two decimals, one for none, seven beside a "kr." column. Those blanks tell it from a dash somebody typed. Written
+ * into the sheet as 0, because the sheet trims its cells.
+ */
+const COMMA_STYLE_ZERO = /^[ \u{a0}]{0,3}-[ \u{a0}]{3,20}$/u;
+/**
+ * The same with fewer blanks, which says it only in a block whose numbers wear the style too. It pads a positive number on both sides
+ * (" 1,200 "), a negative one in parentheses ahead of it (" (500)"), and one with a minus behind it ("-500 ").
+ */
+const PADDED_DASH = /^[ \u{a0}]{1,3}-[ \u{a0}]{1,2}$/u;
+const STYLED_NUMBER =
+  /^(?:[ \u{a0}]{1,20}[^ \u{a0}](?:.{0,40}[^ \u{a0}])?[ \u{a0}]{1,20}|[ \u{a0}]{1,20}\(.{1,40}\)|-.{0,40}\p{Nd}[ \u{a0}]{1,20})$/u;
+
+/** The grid with those dashes as 0. `padded` is false for a CSV, where people put a blank on both sides of what they type. */
+function withZeros(grid: string[][], padded: boolean): string[][] {
+  const isStyled = (c: string) => STYLED_NUMBER.test(c) && readsAsOne(c.trim());
+  const styled = padded && grid.some((r) => r.some(isStyled));
+  const isZero = (c: string) => COMMA_STYLE_ZERO.test(c) || (styled && PADDED_DASH.test(c));
+  return grid.map((r) => r.map((c) => (isZero(c) ? "0" : c)));
+}
+
 /** What a reader had to leave out: set when the text ran past the sheet's rows or columns. */
 interface Cut {
   hit: boolean;
@@ -32,10 +54,10 @@ export function parseClipboardBlock(text: string): { grid: string[][]; cut: bool
   const tabCut: Cut = { hit: false };
   const tabbed = parseDelimited(text, "\t", tabCut);
   // Tab-separated is the clipboard's own format and is never second-guessed.
-  if (tabbed.some((r) => r.length > 1)) return { grid: tabbed, cut: tabCut.hit };
+  if (tabbed.some((r) => r.length > 1)) return { grid: withZeros(tabbed, true), cut: tabCut.hit };
   const csvCut: Cut = { hit: false };
   const csv = csvBlock(text, tabbed, csvCut);
-  return csv ? { grid: csv, cut: csvCut.hit } : { grid: tabbed, cut: tabCut.hit };
+  return csv ? { grid: withZeros(csv, false), cut: csvCut.hit } : { grid: withZeros(tabbed, true), cut: tabCut.hit };
 }
 
 /**
@@ -99,8 +121,9 @@ const readsAsOne = (t: string): boolean => {
     const v = rawCellValue(text);
     return Number.isFinite(v.n) && !v.date;
   };
-  // One comma is a decimal mark, unless a year stands ahead of it ("2023,5" is a row).
-  const european = t.split(",").length === 2 && !/^(?:19|20)\d\d,/.test(t);
+  // Two dots and no comma group a European number ("1.234.567"). One comma is a decimal mark, unless a year stands ahead of it ("2023,5" is a row).
+  const commas = t.split(",").length - 1;
+  const european = commas === 1 ? !/^(?:19|20)\d\d,/.test(t) : commas === 0 && t.split(".").length > 2;
   return reads(t) || (european && reads(fromEuropeanNumber(t)));
 };
 

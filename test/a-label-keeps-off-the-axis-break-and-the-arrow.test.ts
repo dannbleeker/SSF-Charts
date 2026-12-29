@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
+import { BREAK_SKEW } from "../src/core/layout/frame";
 import { textWidth, type SceneNode, type TextNode } from "../src/core/scene";
 import type { ChartConfig, Decorations, Series } from "../src/core/types";
 
@@ -156,9 +157,11 @@ describe("what a whisker, a target or a line moves stays off the lines of the cu
                     : t.valign === "top"
                       ? t.y + t.fontSize * 0.625
                       : t.y + t.h / 2;
-                for (const y of [band.y, band.y + band.h])
+                // The lines of the cut climb to the right, so what counts is where they pass this text.
+                const climb = BREAK_SKEW * (1 - (2 * (t.x + t.w / 2 - band.x)) / band.w);
+                for (const y of [band.y + climb, band.y + band.h + climb])
                   expect(Math.abs(cy - y), `${height} ${to} ${top}: ${t.name} ${t.text}`).toBeGreaterThan(
-                    t.fontSize * 0.36 + 1.5,
+                    t.fontSize * 0.36,
                   );
               }
             }

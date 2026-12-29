@@ -292,6 +292,8 @@ export async function takeStyleFromDeck({ file }: ReturnType<typeof stylesAtPres
   if (styleSources.file !== file) return;
   styleSources.prefer = "deck";
   renderPreview();
-  note(styleSources.deck ? "Using this deck's own style." : "This deck carries no style — using yours.", "ok");
+  if (styleSources.deck) note("Using this deck's own style.", "ok");
+  else if (isEmptyStyle(file)) note("This deck carries no style — charts use the default style.", "ok");
+  else note("This deck carries no style — using yours.", "ok");
   sayAnOpenChartKeepsItsOwn();
 }

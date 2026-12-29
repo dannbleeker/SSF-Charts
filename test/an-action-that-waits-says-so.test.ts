@@ -122,6 +122,28 @@ describe("the buttons that read or write the deck's style", () => {
     );
     expect(offered).toContain("Theme");
   });
+
+  it("picks the deck's theme as the Palette box does: the chart's own colours and their entry go", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const { state } = await import("../src/taskpane/pane-state");
+    $<HTMLTextAreaElement>("json-io").value = JSON.stringify({
+      ...sampleConfig("stacked"),
+      style: { palette: ["#111111", "#222222"] },
+    });
+    $("json-import").click();
+    await settle();
+    const box = document.querySelector<HTMLSelectElement>('[aria-label="Palette"]')!;
+    const own = box.value;
+    const slide = { themeColorScheme: { getThemeColor: () => ({ value: "#2a78d6" }) } };
+    const context = { presentation: { getSelectedSlides: () => ({ getItemAt: () => slide }) }, sync: async () => {} };
+    vi.spyOn(PowerPoint, "run").mockImplementationOnce((async (cb: (c: unknown) => unknown) => cb(context)) as never);
+    $("style-deck-theme").click();
+    for (let i = 0; i < 200 && state.paletteName !== "Theme"; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(box.value).toBe("Theme");
+    expect(state.style?.palette).toBeUndefined();
+    expect([...box.options].map((o) => o.value)).not.toContain(own);
+  });
 });
 
 describe("a button's boxes are read when it is pressed", () => {

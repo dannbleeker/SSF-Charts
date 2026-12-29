@@ -256,8 +256,16 @@ export function wireTemplates(): void {
     note(replaced ? "Replaced template “{name}”." : "Saved template “{name}”.", "none", { name });
   });
 
-  $("template-list").addEventListener("change", () => {
-    const picker = $("template-list") as HTMLSelectElement;
+  const picker = $("template-list") as HTMLSelectElement;
+  // On Windows an arrow key on the closed box picks the next entry. A starter then keeps its place until the box is left: cleared at
+  // once, every press began at the first one again.
+  let byKey = false;
+  picker.addEventListener("keydown", () => (byKey = true));
+  picker.addEventListener("pointerdown", () => (byKey = false));
+  picker.addEventListener("blur", () => {
+    if (picker.value.startsWith("builtin:")) picker.value = "";
+  });
+  picker.addEventListener("change", () => {
     const value = picker.value;
     if (!value) return;
     const sep = value.indexOf(":");
@@ -267,9 +275,9 @@ export function wireTemplates(): void {
     const cfg = source === "builtin" ? BUILTIN_TEMPLATES.find((t) => t.name === name)?.config : stored[name];
     // `listed`, not `cfg`: a stored entry that holds a falsy value is still the person's, and a pick of it says why it will not open.
     if (cfg || listed) openTemplate(cfg as ChartConfig);
-    // applyConfig cleared the picker. A starter stays cleared (a browser fires no `change` for the entry already selected, so it
+    // applyConfig cleared the picker. A starter picked with the mouse stays cleared (a browser fires no `change` for the entry already selected, so it
     // could not be applied twice); a saved template is re-selected, because Delete acts on the selection.
-    picker.value = source === "builtin" || !(cfg || listed) ? "" : value;
+    picker.value = (source === "builtin" && !byKey) || !(cfg || listed) ? "" : value;
   });
 
   // Picking a chart type elsewhere leaves a saved template's name showing over a different chart. The gallery is rebuilt on every

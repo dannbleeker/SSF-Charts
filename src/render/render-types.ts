@@ -268,8 +268,16 @@ export type InsertPhase = "context" | "queue" | "commit" | "group" | "done";
  * proxy throws "InvalidParam passed to GetItem(id)" (code 5010). A brand-new `getItemAt(i)` proxy has not
  * been resolved and executes cleanly, so call the thunk again for each sync batch. Pre-existing slides do not
  * hit this.
+ *
+ * A position is a promise about the deck, and the deck changes while a chart is drawn: a slide added, moved or deleted ahead of the
+ * chart's puts another slide there. So a thunk for a slide the caller NAMED carries `prove`, which every sync that draws or groups is
+ * preceded by (`followSlide`), and `slideName`, the id the deck lists that slide under now. It is asked for whenever the name is
+ * needed: a copy of the id the caller gave goes stale when the host renames the slide.
  */
-export type SlideThunk = () => PowerPoint.Slide;
+export type SlideThunk = (() => PowerPoint.Slide) & {
+  prove?: (listing?: () => Promise<(string | undefined)[] | undefined>) => Promise<void>;
+  slideName?: () => string;
+};
 
 /**
  * Where a chart's tagged shape ended up: plain values read off the proxy while it was readable, never the

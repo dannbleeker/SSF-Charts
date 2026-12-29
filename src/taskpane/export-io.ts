@@ -167,7 +167,7 @@ export function wireExportIo(): void {
       // A config cut to what the sheet mounts has said so already (applyConfig), and that is the note to keep.
       const clipped = applyConfig({ ...DEFAULT_SIZE, ...one }, null);
       if (clipped) return;
-      if (Array.isArray(parsed))
+      if (Array.isArray(parsed) && parsed.length > 1)
         note('Loaded chart 1 of {total} — use "Insert batch" for all.', "ok", { total: parsed.length });
       else note("Chart config loaded.", "ok");
     } catch (err) {

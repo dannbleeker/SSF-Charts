@@ -5,6 +5,8 @@ import { BOLD_INK, contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
 import { contrastRatio, flatOver, zoneFill } from "./color";
 import { arrowEnds, underArrow } from "./growth-arrow";
+import { inkBox } from "./band-labels";
+import type { Box } from "./collide";
 import { drawsLogAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
@@ -264,8 +266,56 @@ function differenceText(cfg: ChartConfig, a: LayoutAnchors, from: number, to: nu
   return formatNumber(to - from, { ...fmt, forceSign: true });
 }
 
+/**
+ * Where the difference arrow stands: ten points right of the mark at `last`, held inside the frame (a sparkline has no margin). A
+ * point has its number, or its line's name, written beside it: there the arrow stands past what is level with it, or left of the
+ * point where the right has no room before the next one. `written`: the texts of the chart, left to right.
+ */
+function differenceArrowX(
+  cfg: ChartConfig,
+  a: LayoutAnchors,
+  last: number,
+  [top, foot]: [number, number],
+  written: readonly Box[],
+  labelW: number,
+): number {
+  const x = Math.min(markEnd(a, last) + 10, cfg.width - 5);
+  const reach = 4;
+  const level = written.filter((b) => b.y < foot + 1 && b.y + b.h > top - 1);
+  const hits = (at: number) => level.some((b) => b.x < at + reach && b.x + b.w > at - reach);
+  if (a.pointWidth === undefined || !hits(x)) return x;
+  let right = x;
+  for (const b of level) if (b.x < right + reach && b.x + b.w > right - reach) right = b.x + b.w + reach;
+  const next = a.categoryX[last + 1];
+  const end = next === undefined ? cfg.width - 5 : next - a.pointWidth;
+  if (right <= end) return right;
+  const left = a.categoryX[last] - a.pointWidth / 2 - 10;
+  // Its caption then stands left of it too, clear of the name before the line.
+  return left - 3 - labelW > a.plot.x && !hits(left) ? left : x;
+}
+
+/** The ink of every text of a scene, left to right. */
+const writtenBoxes = (drawn: readonly SceneNode[]): Box[] =>
+  drawn.flatMap((n) => (n.kind === "text" && n.text.trim() ? [inkBox(n)] : [])).sort((p, q) => p.x - q.x);
+
+/** Where the dashed level of the mark at `col` starts: just right of it, past the number or name written beside a point. */
+function levelStart(a: LayoutAnchors, col: number, y: number, written: readonly Box[]): number {
+  const at = markEnd(a, col) + 2;
+  if (a.pointWidth === undefined) return at;
+  const beside = written.find(
+    (b) => b.x > a.categoryX[col] && b.x < at + 4 && b.x + b.w > at && b.y < y && b.y + b.h > y,
+  );
+  return beside ? beside.x + beside.w + 1 : at;
+}
+
 /** The difference arrow: a dashed level line and a vertical arrow between two ends. */
-function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
+function differenceArrowNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  a: LayoutAnchors,
+  drawn: readonly SceneNode[],
+): SceneNode[] {
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
   // Total (column totals) by default; a level difference arrow when `series` names a series: it compares the cumulative stack
@@ -286,12 +336,8 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
     diffPair != null &&
     (spansValueLine || levelEndMeasured(cfg, a, diffPair.from, diffSi)) &&
     levelEndMeasured(cfg, a, diffPair.to, diffSi);
-  if (
-    decor.difference &&
-    diffPair &&
-    diffMeasured &&
-    (anchorsDiffer(a, diffPair.from, diffPair.to) || spansValueLine)
-  ) {
+  const apart = diffPair != null && (anchorsDiffer(a, diffPair.from, diffPair.to) || spansValueLine);
+  if (decor.difference && diffPair && diffMeasured && apart) {
     const { from, to, last } = diffPair;
     // The pixel anchor and the number the arrow prints must describe the same mark, so both come from `columnValue` wherever
     // the layout publishes a value→y map. `columnTop` is the drawn top and can differ: a multi-series LINE chart publishes the
@@ -315,9 +361,11 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
         yFrom = a.valueToY(vFrom);
       }
     }
-    // Ten points right of the last category, held inside the frame: a sparkline has no margin, so its last category sits at
-    // the edge. The caption flips to the arrow's other side where its right has no room.
-    const x = Math.min(a.categoryX[last] + a.categoryWidth[last] / 2 + 10, cfg.width - 5);
+    const label = differenceText(cfg, a, vFrom, vTo, decor.difference.percent ?? true);
+    const labelW = textWidth(label, fs, true) * BOLD_INK + 2;
+    const written = writtenBoxes(drawn);
+    // The caption flips to the arrow's other side where its right has no room.
+    const x = differenceArrowX(cfg, a, last, [Math.min(yFrom, yTo), Math.max(yFrom, yTo)], written, labelW);
     // A kind with no value axis (100% stacked, mekko: every column shares the plot-ceiling top and `valueToY` is not published)
     // puts both ends of the arrow on one y, so the zero-length geometry is left out and the caption, which reads the columns'
     // own totals, stands alone beside the later column.
@@ -326,7 +374,7 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
       kind: "line",
       // Held inside the frame like `x`: with the arrow clamped back to the edge, the level of a column to its RIGHT would start
       // past the chart and run backwards.
-      x1: Math.min(a.categoryX[col] + a.categoryWidth[col] / 2 + 2, x + 4),
+      x1: Math.min(levelStart(a, col, y, written), x + 4),
       y1: y,
       x2: x + 4,
       y2: y,
@@ -362,10 +410,8 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
           name: "diff-head",
         });
     }
-    const label = differenceText(cfg, a, vFrom, vTo, decor.difference.percent ?? true);
     // The label reads to the RIGHT of the arrow, in a margin only the cartesian frame reserves; a line chart's last category sits
     // against the plot edge, so the caption flips to the arrow's other side where the right has no room.
-    const labelW = textWidth(label, fs, true) * BOLD_INK + 2;
     const flip = x + 3 + labelW > cfg.width;
     // With no arrow the caption is the later column's own: over it, not beside it where the next column stands.
     const alone = !measurable;
@@ -552,12 +598,37 @@ export function decorationNodes(
   style: ChartStyle,
   decor: Decorations,
   a: LayoutAnchors,
+  drawn: readonly SceneNode[],
 ): SceneNode[] {
   // Every decoration anchors to the category geometry; a chart that drew no segments (a single-0 pie) has empty anchor arrays,
   // so there is nothing to annotate.
   if (!a.categoryX.length) return [];
-  return [...differenceArrowNodes(cfg, style, decor, a), ...valueLineNodes(cfg, style, decor, a)];
+  return [...differenceArrowNodes(cfg, style, decor, a, drawn), ...valueLineNodes(cfg, style, decor, a)];
 }
+
+/**
+ * Where category `c` ends on the side of the one before (-1) or after it (1): midway between the two marks' edges, whatever a layout's
+ * `categoryWidth` measures (a bar, a whole slot, a mekko's column, a violin's spread). The first and last reach as far out as in;
+ * a lone category has no neighbour to end at (undefined).
+ */
+function categoryEdge(a: LayoutAnchors, c: number, side: -1 | 1): number | undefined {
+  const { categoryX: x, categoryWidth: w } = a;
+  const towards = (n: number) => {
+    const out = Math.sign(x[n] - x[c]);
+    return (x[c] + (out * w[c]) / 2 + x[n] - (out * w[n]) / 2) / 2;
+  };
+  if (x[c + side] !== undefined) return towards(c + side);
+  return x[c - side] === undefined ? undefined : 2 * x[c] - towards(c - side);
+}
+
+/** How far category `c` reaches from its one end to the other (`categoryEdge`); no limit where it is alone. */
+export function categorySpan(a: LayoutAnchors, c: number): number {
+  const [lo, hi] = [categoryEdge(a, c, -1), categoryEdge(a, c, 1)];
+  return lo === undefined || hi === undefined ? Infinity : Math.abs(hi - lo);
+}
+
+/** The far side of the mark at category `c`: a column's edge, or a point's. */
+const markEnd = (a: LayoutAnchors, c: number): number => a.categoryX[c] + (a.pointWidth ?? a.categoryWidth[c]) / 2;
 
 /**
  * Shaded background bands highlighting an axis region — drawn BEHIND the
@@ -597,14 +668,15 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       if (from == null || to == null) return;
       const c1 = Math.min(from, to);
       const c2 = Math.max(from, to);
-      // `categoryX` is the category's centre on the CROSS axis (x on a column chart, y on a bar). Clipped to the plot, as the
-      // value-range branch is: the 0.75 is half a slot only where `categoryWidth` is a bar two thirds of one, and elsewhere (a
-      // mekko's touching columns, a violin's half-spread, a line's whole slot, `gapWidth: 0`) it overshoots. The plot is the
-      // bound a category can have.
+      // Mekko columns of nothing have no width to shade, only the gaps beside them.
+      if (a.categoryWidth.slice(c1, c2 + 1).every((w) => w <= 0)) return;
+      // Clipped to the plot, as the value-range branch is.
       const lo = H ? a.plot.y : a.plot.x;
       const hi = lo + (H ? a.plot.h : a.plot.w);
-      const m1 = Math.max(lo, a.categoryX[c1] - a.categoryWidth[c1] * 0.75);
-      const m2 = Math.min(hi, a.categoryX[c2] + a.categoryWidth[c2] * 0.75);
+      const e1 = categoryEdge(a, c1, -1) ?? lo;
+      const e2 = categoryEdge(a, c2, 1) ?? hi;
+      const m1 = Math.max(lo, Math.min(e1, e2));
+      const m2 = Math.min(hi, Math.max(e1, e2));
       r = H ? { x: a.plot.x, y: m1, w: a.plot.w, h: m2 - m1 } : { x: m1, y: a.plot.y, w: m2 - m1, h: a.plot.h };
     }
     if (!r || r.w <= 0 || r.h <= 0) return;

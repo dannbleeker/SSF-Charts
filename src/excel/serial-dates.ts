@@ -18,8 +18,8 @@ export function isTimeFormat(code: unknown): boolean {
 }
 
 /**
- * A format code with everything that is not pattern taken out: `[$-409]` and `[Red]` sections, quoted literals, and
- * `\m` / `_m` escapes. "" for a non-string or General.
+ * A format code with everything that is not pattern taken out: `[$-409]` and `[Red]` sections, and the printed
+ * texts (`LITERALS`). "" for a non-string or General.
  *
  * The elapsed-time brackets `[h]`, `[m]`, `[s]` are pattern, not sections: each becomes an `h`, so that `[h]:mm` keeps
  * a time part and its `mm` is not read as a month.
@@ -51,33 +51,21 @@ export function _patternsComputedForTest(): number {
   return patternsComputed;
 }
 
-function takeApart(raw: string): string {
-  return withoutBrackets(
-    raw
-      .split(/"[^"]*"/)
-      .join("")
-      .replace(/\[(?:h+|m+|s+)\]/gi, "h"),
-  ).replace(/[\\_].?/g, "");
+/**
+ * What a number format prints as it stands: a quoted text, or the one character after `\`, `_` or `*`. Read from left to right, so
+ * the quote of `0\" "wide"` that a backslash prints does not open a text.
+ */
+const LITERALS = /"[^"]*"|[\\_*][^]?/g;
+
+/** A number format without its printed texts. */
+export function withoutLiterals(code: string): string {
+  return code.replace(LITERALS, "");
 }
 
-/**
- * `text` with every `[...]` block removed, from a `[` to the first `]` after it.
- *
- * Not a regex: unclosed `[` made `/\[[^\]]*\]/` rescan to the end from each one (quadratic). A `[` with no `]` after
- * it means no later `[` has one either, so the rest is kept.
- */
-function withoutBrackets(text: string): string {
-  let out = "";
-  let at = 0;
-  for (;;) {
-    const open = text.indexOf("[", at);
-    if (open < 0) break;
-    const close = text.indexOf("]", open + 1);
-    if (close < 0) break;
-    out += text.slice(at, open);
-    at = close + 1;
-  }
-  return out + text.slice(at);
+function takeApart(raw: string): string {
+  return withoutLiterals(raw).replace(/\[([^\]]*)\]/g, (_, inside: string) =>
+    /^(?:h+|m+|s+)$/i.test(inside) ? "h" : "",
+  );
 }
 
 /**

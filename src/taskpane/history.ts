@@ -35,6 +35,11 @@ export interface HeldChart {
   underDatamarks?: boolean;
   /** `state.tablePin`: the Same scale pin a table of sparklines set aside, which its last row alone gets back. */
   tablePin?: typeof state.tablePin;
+  /**
+   * `state.style` and `state.paletteName` as JSON: the config's `style` is what the chart is DRAWN with, the deck's or the imported style
+   * included, and read back it would pass for the chart's own.
+   */
+  look?: string;
 }
 
 /**
@@ -76,7 +81,8 @@ export function setHistoryByteBudgetForTest(bytes: number = HISTORY_BYTE_BUDGET)
 }
 
 /** What a held chart weighs: its config text and, for a chart on a slide, the cells it was read from. */
-const heldBytes = (h: HeldChart) => h.json.length + (h.cells?.length ?? 0) + (h.meta?.length ?? 0);
+const heldBytes = (h: HeldChart) =>
+  h.json.length + (h.cells?.length ?? 0) + (h.meta?.length ?? 0) + (h.look?.length ?? 0);
 
 /** What one step holds: a chart swap carries the chart on both sides (`whole`) on top of the snapshot, and all of it counts. */
 const entryBytes = (e: Entry) => e.text.length + (e.whole ? heldBytes(e.whole.from) + heldBytes(e.whole.to) : 0);

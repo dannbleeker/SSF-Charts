@@ -22,7 +22,7 @@ Do the phases in order — later phases depend on the hosted URLs.
    + topics).
 4. **[agent] Branch protection** — ✅ done: ruleset "main: require CI green"
    (active) requires the `test` check and blocks force-push and deletion of
-   `main`. Only `test` is required because it is the only check that runs on
+   `main`. Only `test` is required: beside it only the short `manifest` job runs on
    `pull_request` — `build`/`deploy` (Pages) fire after CI on `main` and
    `release` on a tag, so requiring them would deadlock every PR. Repo admins keep an
    `always` bypass, so the owner can never be locked out of his own default
@@ -514,7 +514,7 @@ run log's `slide size` line records the value *and which rung produced it*;
 Four questions come from the **office-js issue tracker** rather than from
 something this project measured: `picture-then-shape-read` (office-js#5022, a
 `context.sync()` that runs indefinitely after an image is inserted — the shape
-`drawDemoItem` takes for a degraded chart), `group-of-existing-shape-readable`
+`addAndRenderItem` takes for a degraded chart), `group-of-existing-shape-readable`
 (#5849, `Shape.group` throwing — how `countGroupChildrenPage` reads every chart
 it checks), `slide-layout-readable` (#3826) and `layouts-readable` (#4906,
 #2328, reported only on decks built from a **custom template**, which is what the
@@ -703,7 +703,8 @@ rendered":
 - **`(Could not read N slide(s) — anything on them counts as lost here.)`** — the
   read-back itself came back short.
 - **`Repaired: removed N slide(s) (X duplicate, Y empty), cleared N false
-  banner(s), re-grouped N chart(s).`** — what the run did to the deck after it
+  banner(s), re-grouped or
+  re-tagged N chart(s).`** — what the run did to the deck after it
   read it back. `⚠ N repair step(s) the host refused.` follows when it refused any.
 - **`Host failed on: …`** — with no read-back, the charts the host failed.
 - **`Drew the last N slide(s) as pictures — <reason>.`** — the web host's fallback;

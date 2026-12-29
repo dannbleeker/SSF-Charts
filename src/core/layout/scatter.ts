@@ -23,6 +23,7 @@ import {
   resolveFormat,
   resolveAxisFormat,
   trendStats,
+  varies,
 } from "../format";
 import { placeLabels, type Box, type LabelRequest, type PlacedLabel } from "../labels";
 import {
@@ -930,7 +931,7 @@ function linearTrendNodes(
   const mx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
   const my = pts.reduce((s, p) => s + p.y, 0) / pts.length;
   const sxx = pts.reduce((s, p) => s + (p.x - mx) ** 2, 0);
-  if (!(sxx > 0)) return out;
+  if (!varies(pts.map((p) => p.x)) || !(sxx > 0)) return out;
   const slope = pts.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0) / sxx;
   const at = (v: number) => my + slope * (v - mx);
   // Clipped to the plot, not clamped: the line spans the padded nice-tick ends, and the decorations that widen the
@@ -1011,6 +1012,7 @@ function polyTrendNodes(
     px = nx;
     py = ny;
   }
+  if (fit.r2 === null) return out;
   const names: Record<number, string> = { 2: "quadratic", 3: "cubic", 4: "quartic" };
   const label = `R² = ${formatNumber(fit.r2, { decimals: 2, locale: cfg.numberFormat?.locale })} · ${names[fit.degree] ?? `deg ${fit.degree}`}`;
   const w = textWidth(label, fs * 0.9) + 4;
@@ -1826,7 +1828,8 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // A band over the quadrants' tints and under their names and lines, which it hid.
   const tint = (n: SceneNode) => n.kind === "rect";
   pushAll(nodes, quadrants.filter(tint));
-  if (decor.bands) pushAll(nodes, bandNodes(decor, xAxis, yAxis, plot, style, fs));
+  const bands = decor.bands ? bandNodes(decor, xAxis, yAxis, plot, style, fs) : [];
+  pushAll(nodes, bands);
   pushAll(
     nodes,
     quadrants.filter((n) => !tint(n)),
@@ -1845,9 +1848,10 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const marks = markNodes(cfg, style, pts, enc, bubbles, place);
   // Before the size legend and the point labels, which keep off the names where they stand.
   settleQuadrantNames(quadrants, marks.boxes);
+  const names = [...quadrants, ...bands].filter((n) => n.kind === "text");
   const keyObstacles: KeyObstacles = {
     circles: pts.map((p, i) => ({ cx: place.px(p, i), cy: place.py(p, i), r: bubbles.radius(p) })),
-    ...nodeObstacles([...trend, ...colorLegend, ...groupLegend.nodes, ...quadrants.filter((n) => n.kind === "text")]),
+    ...nodeObstacles([...trend, ...colorLegend, ...groupLegend.nodes, ...names]),
   };
   const labelsAround = (key: SizeKey, offNames = false) =>
     pointLabelNodes(

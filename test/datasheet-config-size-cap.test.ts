@@ -8,6 +8,8 @@ import { MAX_SERIES } from "../src/core/chart";
 import { $, bootPane, importConfig } from "./helpers/pane-boot";
 import { installHost, makeSlide } from "./helpers/office-host";
 
+const clipNotes = (data: ChartData) => chartClipNotes(data, dataToSheet(data).cells);
+
 /**
  * A config is as hostile as whoever wrote it (Import JSON, a #c= link, a deck's tag, a template): 0.6 MB of
  * 50,000 categories x 2 series mounted 150,003 <input>s in 12-20 s. A chart holds at most what the engine does and
@@ -39,23 +41,23 @@ describe("a config larger than the datasheet mounts", () => {
   it("a config that fits is returned untouched and draws no note", () => {
     const data = big(100, 5);
     expect(clipChartData(data)).toBe(data);
-    expect(chartClipNotes(data)).toEqual([]);
+    expect(clipNotes(data)).toEqual([]);
   });
 
   it("a config past the budget but within the engine is returned whole, with a window note", () => {
     const data = big(2000, 12);
     expect(clipChartData(data)).toBe(data);
-    expect(chartClipNotes(data)[0][0]).toContain("The sheet shows the first {shownSeries} series");
+    expect(clipNotes(data)[0][0]).toContain("The sheet shows the first {shownSeries} series");
   });
 
   it("the note names what was kept, of what there was", () => {
-    const note = chartClipNotes(big(50_000, 2))[0];
+    const note = clipNotes(big(50_000, 2))[0];
     expect(note[0]).toContain("Opened the first {series} series and {categories}");
     expect(note[1]).toMatchObject({ series: 2, categories: "4096 categories", wasSeries: 2, wasCategories: 50_000 });
   });
 
   it("one category kept of many series is '1 category', never '1 categories'", () => {
-    const [key, params] = chartClipNotes(big(1, 300))[0];
+    const [key, params] = clipNotes(big(1, 300))[0];
     const said = t(key, params);
     expect(said).toContain("Opened the first 256 series and 1 category of 300 × 1;");
     expect(said).not.toMatch(/\b1 categories\b/);

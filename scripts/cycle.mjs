@@ -31,6 +31,7 @@ import { readArgs } from "./cli-args.mjs";
 // Its own line: the grouped-import trap is documented in test/triage.test.ts and
 // has been paid for four times.
 import { RECEIPT_PATH } from "./round.mjs";
+import { SESSION_DIR } from "./this-clone.mjs";
 
 /**
  * The night's legs, in order.
@@ -181,7 +182,7 @@ export function nextStep({ exitCode, receipt, gateStatus }) {
         : `nothing was archived: ${receipt.reason}${codes} is not something recovery addresses — it needs a person${stale}`,
     };
   }
-  // TWO WAYS FOR THE GATE TO EXIT NON-ZERO, and they are opposite findings. 1 is
+  // THREE WAYS FOR THE GATE TO EXIT NON-ZERO (3, host deaths, is read below), and the first two are opposite findings. 1 is
   // the thing it exists to say: a scenario that was passing has stopped. 2 is
   // the gate reporting that it could not judge at all — an unreadable archive,
   // an empty one — and calling that a regression would send someone hunting a
@@ -251,7 +252,7 @@ if (isMain(import.meta.url, process.argv[1])) {
     whole: ["--retry"],
     max: 0,
   });
-  const dir = flags["--dir"] ?? ".pw-session";
+  const dir = flags["--dir"] ?? SESSION_DIR;
   const retry = flags["--retry"] ?? "6";
   const plan = cyclePlan({
     wide: process.env.PW_DECK_16_9 ?? undefined,

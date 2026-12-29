@@ -188,6 +188,8 @@ export const EN = {
     "This host cannot read a deck style (needs PowerPoint API 1.7).",
   "Using this deck's own style.": "Using this deck's own style.",
   "The chart that is open keeps its own {fields}.": "The chart that is open keeps its own {fields}.",
+  "This deck carries no style — charts use the default style.":
+    "This deck carries no style — charts use the default style.",
   "This deck carries no style — using yours.": "This deck carries no style — using yours.",
   "The selection is not an SSF chart — select an inserted chart group first.":
     "The selection is not an SSF chart — select an inserted chart group first.",
@@ -235,8 +237,10 @@ export const EN = {
   "The action before it: {said}": "The action before it: {said}",
   "A slide was added for the chart and may still be in the deck — check the deck.":
     "A slide was added for the chart and may still be in the deck — check the deck.",
-  "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.":
-    "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
+  "The slide added for the chart is not in the deck, so anything drawn is on the slide you had selected. If the added slide is there, it is empty — delete it.":
+    "The slide added for the chart is not in the deck, so anything drawn is on the slide you had selected. If the added slide is there, it is empty — delete it.",
+  "The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.":
+    "The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
   "Nothing was changed: the chart on the slide is as it was.":
     "Nothing was changed: the chart on the slide is as it was.",
   "The chart on the slide is as it was.": "The chart on the slide is as it was.",
@@ -314,9 +318,6 @@ export const EN = {
     "Auto-update of the chart you edited before failed: {error}",
   "About the chart you edited before:": "About the chart you edited before:",
   "Couldn't render PNG: {error}": "Couldn't render PNG: {error}",
-  // The one note the datasheet raises on its own. A translator should keep the
-  // two worked examples: they are what let a user check the reading at a glance
-  // rather than take it on trust, and the digits carry that in any language.
   // A paste past what a sheet holds (datasheet.ts handlePaste): the rest was left out.
   "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories}.":
     "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories}.",
@@ -412,6 +413,8 @@ export const EN = {
   "Same scale applied to {n} charts (max {max}).": "Same scale applied to {n} charts (max {max}).",
   "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.":
     "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.",
+  "The maximum {max} comes from the Axis scale max set on {n} charts, {which}, so the axis does not follow the data — clear those boxes to let it.":
+    "The maximum {max} comes from the Axis scale max set on {n} charts, {which}, so the axis does not follow the data — clear those boxes to let it.",
   "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores it.":
     "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores it.",
   "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.":
@@ -420,7 +423,7 @@ export const EN = {
     "1 chart was rescaled, but PowerPoint would not confirm its settings were kept. Click it and press Edit it to check.",
   "{n} charts were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.":
     "{n} charts were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.",
-  // The two clauses that qualify the line above. Catalogued because they are
+  // Clauses that qualify "Same scale applied to {n} charts". Catalogued because they are
   // now composed WITH it: uncatalogued, a localised pane got a sentence that
   // was translated up to the full stop and English after it.
   '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back in the desktop app.':
@@ -580,15 +583,16 @@ export const EN = {
   "At least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.":
     "At least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
   "Adding a slide…": "Adding a slide…",
-  "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.":
-    "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.",
+  "Added on a slide of its own, as editable shapes. Select it and press Edit it to change it.":
+    "Added on a slide of its own, as editable shapes. Select it and press Edit it to change it.",
   "PowerPoint would not say whether the slide was added. Look at the end of the deck before you insert the chart again.":
     "PowerPoint would not say whether the slide was added. Look at the end of the deck before you insert the chart again.",
   "PowerPoint would not say whether the rebuilt slide was added. This slide was left as it is; look for a new one right after it before you try again.":
     "PowerPoint would not say whether the rebuilt slide was added. This slide was left as it is; look for a new one right after it before you try again.",
-  "Could not add the slide{took} — inserting here as a picture.":
-    "Could not add the slide{took} — inserting here as a picture.",
+  "Could not add the slide — inserting here as a picture.": "Could not add the slide — inserting here as a picture.",
   "Could not add a slide — inserting here instead.": "Could not add a slide — inserting here instead.",
+  "An empty slide may have been added for the chart — delete it if it is in the deck.":
+    "An empty slide may have been added for the chart — delete it if it is in the deck.",
   "Could not tell whether a slide was added — inserting here instead, and an empty slide may have been left in the deck.":
     "Could not tell whether a slide was added — inserting here instead, and an empty slide may have been left in the deck.",
   "Could not render the picture you chose.": "Could not render the picture you chose.",
@@ -606,8 +610,10 @@ export const EN = {
     "Couldn't rasterise the chart — inserted native shapes instead.",
   "That chart is {shapes} shapes — too many for PowerPoint on the web to draw onto this slide. It can go on a slide of its own as editable shapes, or stay on this one as a picture.":
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw onto this slide. It can go on a slide of its own as editable shapes, or stay on this one as a picture.",
-  "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it here: select it and this pane reloads its data. Turning it into native shapes needs the desktop app.":
-    "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it here: select it and this pane reloads its data. Turning it into native shapes needs the desktop app.",
+  "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture.":
+    "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture.",
+  "You can still edit it in this pane. Turning it into native shapes needs the desktop app.":
+    "You can still edit it in this pane. Turning it into native shapes needs the desktop app.",
   "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, and it could not be turned into a picture either. Drawing it as shapes; if PowerPoint stops responding, that is why.":
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, and it could not be turned into a picture either. Drawing it as shapes; if PowerPoint stops responding, that is why.",
   // Insert batch.
@@ -657,10 +663,10 @@ export const EN = {
     "1 more was never reached — the deck is not on one scale.",
   "{missed} more were never reached — the deck is not on one scale.":
     "{missed} more were never reached — the deck is not on one scale.",
-  "Same scale reached {n} of {total} charts — the other one is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.":
-    "Same scale reached {n} of {total} charts — the other one is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.",
-  "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.":
-    "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
+  "Same scale reached {n} of {total} charts — 1 is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.":
+    "Same scale reached {n} of {total} charts — 1 is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.",
+  "Same scale reached {n} of {total} charts — {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.":
+    "Same scale reached {n} of {total} charts — {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
   "Skipped 1 chart it could not read — {which}.": "Skipped 1 chart it could not read — {which}.",
   "Skipped {n} charts it could not read — {which}.": "Skipped {n} charts it could not read — {which}.",
   "1 chart keeps its own scale: a Pareto, bump, radar, violin or candlestick chart, a combo whose lines have their own axis, or a table of sparklines, takes no part in Same scale.":
@@ -696,8 +702,8 @@ export const EN = {
     "Exploded to native shapes — the edit you made while it ran is being applied by Auto-update.",
   "This PowerPoint cannot draw {what} — that needs a newer Office (PowerPointApi 1.10) — so the chart stays a picture. Exploding it here would leave them out.":
     "This PowerPoint cannot draw {what} — that needs a newer Office (PowerPointApi 1.10) — so the chart stays a picture. Exploding it here would leave them out.",
-  "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it on the desktop app to explode it, or make the chart simpler.":
-    "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it on the desktop app to explode it, or make the chart simpler.",
+  "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it in the desktop app to explode it, or make the chart simpler.":
+    "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it in the desktop app to explode it, or make the chart simpler.",
   // Templates, style and the preview.
   "Replaced template “{name}”.": "Replaced template “{name}”.",
   "Saved template “{name}”.": "Saved template “{name}”.",
@@ -757,6 +763,9 @@ export const EN = {
   "1 column": "1 column",
   "{n} columns": "{n} columns",
   // Singular and plural pairs: `tn(count, one, many, params)` picks by the count, so a note never says "1 charts" or "(s)".
+  // These two are the note about European numbers. A translator should keep the
+  // two worked examples: they are what let a user check the reading at a glance
+  // rather than take it on trust, and the digits carry that in any language.
   "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote 1 cell; edit it if it is wrong.":
     "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote 1 cell; edit it if it is wrong.",
   "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cells; edit any that are wrong.":
@@ -815,14 +824,14 @@ export const EN = {
     "1 chart went on the current slide because PowerPoint would not add a slide for it.",
   "{n} charts went on the current slide because PowerPoint would not add a slide for them.":
     "{n} charts went on the current slide because PowerPoint would not add a slide for them.",
-  "1 chart went on the current slide because the slide PowerPoint may have added for it could not be found — an empty slide may have been left in the deck.":
-    "1 chart went on the current slide because the slide PowerPoint may have added for it could not be found — an empty slide may have been left in the deck.",
-  "{n} charts went on the current slide because the slides PowerPoint may have added for them could not be found — empty slides may have been left in the deck.":
-    "{n} charts went on the current slide because the slides PowerPoint may have added for them could not be found — empty slides may have been left in the deck.",
-  "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.":
-    "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.",
-  "{n} slides added for skipped charts may be empty or half-drawn — delete them if so.":
-    "{n} slides added for skipped charts may be empty or half-drawn — delete them if so.",
+  "1 chart went on the current slide because no slide of its own was found in the deck. If an empty slide was added for it, delete it.":
+    "1 chart went on the current slide because no slide of its own was found in the deck. If an empty slide was added for it, delete it.",
+  "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.":
+    "{n} charts went on the current slide because no slides of their own were found in the deck. If empty slides were added for them, delete those.",
+  "1 skipped chart may have left an empty or half-drawn slide in the deck — delete it if so.":
+    "1 skipped chart may have left an empty or half-drawn slide in the deck — delete it if so.",
+  "{n} skipped charts may have left empty or half-drawn slides in the deck — delete them if so.":
+    "{n} skipped charts may have left empty or half-drawn slides in the deck — delete them if so.",
   "Inserted {n} of 1 chart.": "Inserted {n} of 1 chart.",
   "1 chart was cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of its data was left out.":
     "1 chart was cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of its data was left out.",
@@ -902,8 +911,12 @@ export const EN = {
   "PowerPoint did not respond while {what} ({seconds}s)": "PowerPoint did not respond while {what} ({seconds}s)",
   "PowerPoint's slide list changed while the agenda slides were being added (another editor?), so they could not be told apart from the slides that appeared; none was drawn on.":
     "PowerPoint's slide list changed while the agenda slides were being added (another editor?), so they could not be told apart from the slides that appeared; none was drawn on.",
+  "A slide of the agenda was deleted while it was being inserted.":
+    "A slide of the agenda was deleted while it was being inserted.",
   "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.":
     "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.",
+  "PowerPoint did not add the agenda slide — the host dropped it and every retry.":
+    "PowerPoint did not add the agenda slide — the host dropped it and every retry.",
   "PowerPoint added {added} of {n} agenda slides — the host dropped the rest and every retry.":
     "PowerPoint added {added} of {n} agenda slides — the host dropped the rest and every retry.",
   "1 slide was already added to the deck and may still be there: check the deck.":
@@ -927,8 +940,8 @@ export const EN = {
     "Could not read the selected chart's settings: PowerPoint did not answer for 1 selected shape. Try again.",
   "Could not read the selected chart's settings: PowerPoint did not answer for {n} selected shapes. Try again.":
     "Could not read the selected chart's settings: PowerPoint did not answer for {n} selected shapes. Try again.",
-  "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Fix the shape's tags and try again.":
-    "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Fix the shape's tags and try again.",
+  "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Delete the chart and insert it again.":
+    "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Delete the chart and insert it again.",
   "{n} charts are selected, and this works on one. Select one chart and try again.":
     "{n} charts are selected, and this works on one. Select one chart and try again.",
   "PowerPoint did not keep {missing} of the chart's shapes": "PowerPoint did not keep {missing} of the chart's shapes",
@@ -1071,9 +1084,9 @@ export function pluralKey(count: number, one: StringKey, many: StringKey): Strin
   return count === 1 ? one : many;
 }
 
-/** `t` for a sentence about a count: the singular key when `count` is 1, the plural one otherwise (see `pluralKey`). */
+/** `t` for a sentence about a count: the singular key when `count` is 1, the plural one otherwise (see `pluralKey`), whose `{n}` is the count. */
 export function tn(count: number, one: StringKey, many: StringKey, params?: Record<string, string | number>): string {
-  return t(pluralKey(count, one, many), params);
+  return t(pluralKey(count, one, many), { n: count, ...params });
 }
 
 /** A text the render layer wrote (`scanGap`, an error's message) with its own sentences in the pane's language. */

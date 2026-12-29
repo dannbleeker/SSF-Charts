@@ -11,6 +11,18 @@ const TIGHT_INK = 1.1;
 /** The air kept between the caption and what it stands beside, in points. */
 const AIR = 2;
 
+/** Whether the difference arrow or its caption, where the passes left them, stand on another text. */
+export function differenceHitsText(nodes: readonly SceneNode[]): boolean {
+  const texts = nodes.flatMap((n) => (n.kind === "text" && n.text && n.name !== "diff-label" ? [tightBox(n)] : []));
+  return nodes.some((n) => {
+    if (n.kind === "text" && n.name === "diff-label") {
+      const own = tightBox(n);
+      return texts.some((t) => overlaps({ ...own, w: own.w * TIGHT_INK }, t));
+    }
+    return n.kind === "line" && n.name === "diff-line" && texts.some((t) => segmentHitsBox(n.x1, n.y1, n.x2, n.y2, t));
+  });
+}
+
 /** The row of the category names under or over a chart of columns, right across it: a caption between two names reads as one of them. */
 function nameRow(texts: { box: Box; node: TextNode }[], width: number): Box | undefined {
   const boxes = texts.filter((t) => /^category-\d+$/.test(t.node.name ?? "")).map((t) => t.box);

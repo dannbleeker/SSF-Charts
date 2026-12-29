@@ -60,6 +60,22 @@ describe("an element whose every text is blank", () => {
     expectRefused(slide, "table");
   }, 30000);
 
+  it("a table whose only cell with anything in it is a Harvey ball is drawn", async () => {
+    const slide = await boot();
+    await importConfig({
+      kind: "clustered",
+      data: { categories: ["[hb:0.5]"], series: [{ name: "", values: [null] }] },
+    } as any);
+    // The marked cell stands in the header row; the row of the unnamed series holds nothing to read.
+    const name = document.querySelector<HTMLInputElement>('#datasheet input[data-row="1"][data-col="0"]')!;
+    name.value = "";
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    $("table-insert").click();
+    await sleep(1500);
+    expect($("host-note").textContent).not.toContain("is empty");
+    expect(live(slide)).toBeGreaterThan(0);
+  }, 30000);
+
   const months = (n: number) => ({
     kind: "clustered",
     data: {

@@ -70,7 +70,7 @@ function didNotAnswer(n: number): string {
 /** What the selected-chart read says when the chart holds more tag text than one read takes. */
 function tooLargeToRead(): string {
   return say(
-    "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Fix the shape's tags and try again.",
+    "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Delete the chart and insert it again.",
     { mb: DECK_SCAN_CONFIG_BUDGET / (1024 * 1024) },
   );
 }

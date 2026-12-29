@@ -27,7 +27,8 @@ describe("difference arrow", () => {
     const head = (sc.nodes as unknown as Geo[]).find((n) => n.name === "diff-head")!;
     const label = sc.nodes.find((n) => (n as { name?: string }).name === "diff-label") as { x: number; w: number };
     expect(label, "the caption is drawn").toBeTruthy();
-    expect(label.x + label.w, "caption ends at or before the arrow").toBeLessThanOrEqual(head.x! + 1);
+    const apart = label.x + label.w <= head.x! + 1 || label.x >= head.x! + 1;
+    expect(apart, "the caption is left of the arrow or right of it").toBe(true);
   });
   it("an arrow that already fits is where it was", () => {
     const parts = arrow(line({ decorations: { difference: { from: 0, to: 2 } } }));

@@ -153,6 +153,16 @@ describe("the notes for certification still describe this product", () => {
       expect(heading, "no 'Chart type' accordion heading in taskpane.html").toBeTruthy();
       expect(draft).toContain(heading as string);
     });
+
+    it("names both answers to the question a dense chart puts on the web, as the manual does", () => {
+      const manual = text("docs/MANUAL.md");
+      for (const id of ["slow-offer-own", "slow-offer-picture"]) {
+        const answer = new RegExp(`<button id="${id}"[^>]*>([^<]+)<`).exec(PANE)?.[1]?.trim();
+        expect(answer, `#${id} is gone from taskpane.html`).toBeTruthy();
+        expect(draft).toContain(answer as string);
+        expect(manual).toContain(`**${answer}**`);
+      }
+    });
   });
 
   /**

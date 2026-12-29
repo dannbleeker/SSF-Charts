@@ -8,6 +8,7 @@ import {
   checkShapesAgainstScene,
   fullWritePlan,
   liveScaleOfScene,
+  titleScaleOfScene,
   planSceneUpdate,
   sceneFingerprint,
   sceneInkOffset,
@@ -329,7 +330,8 @@ function checkStoredScene(
  * THE RESIZE OF A CHART WHOSE SCENE IS NOT VOUCHED FOR: made by the skill (no fingerprint), drawn by an earlier build, or with a
  * part deleted by hand. It is redrawn, and the redraw has to keep the person's size (`keepResizedSize`). Shapes are paired by name,
  * as their number may differ, and the bars' own factor is not enough: an engine that draws the bars on another axis makes them all
- * taller by one factor too. A person's resize stretches the texts' boxes with them, so every text has to say it as well.
+ * taller by one factor too. A person's resize stretches the texts' boxes with them, so every text has to say it as well. Where an earlier build laid the chart out another way no one
+ * factor fits, and the title says it (`titleScaleOfScene`).
  * A chart a write left part-way (`begun`) has two scenes' sizes, so only the corner a deleted part held open is read off it.
  */
 function measureUnvouched(
@@ -357,7 +359,7 @@ function measureUnvouched(
     const s = n.name ? named.get(n.name) : undefined;
     return s ? { name: n.name, width: loadedValue(() => s.width), height: loadedValue(() => s.height) } : {};
   });
-  const scale = begun ? undefined : (liveScaleOfScene(prev, live, true) ?? undefined);
+  const scale = begun ? undefined : (liveScaleOfScene(prev, live, true) ?? titleScaleOfScene(prev, live) ?? undefined);
   // The corner of what is still in the group: a title deleted by hand no longer holds it open.
   const there = { ...prev, nodes: prev.nodes.filter((n) => !n.name || drawnFor.has(n.name)) };
   const [was, is] = [sceneInkOffset(prev), sceneInkOffset(there)];

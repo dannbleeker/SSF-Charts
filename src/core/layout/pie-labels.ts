@@ -19,15 +19,14 @@ const INK_DOWN = 0.57;
 const SNUG = 0.95;
 
 /**
- * The largest size a breakout name can be drawn at in the `room` beside the bar: `fs` where it already fits (the frame
- * clip lets ink through to half a point past the frame, and so does this), otherwise the size at which it just does,
- * continuous like the neighbour fit, and the floor where no size does.
+ * The largest size a breakout name can be drawn at in the `room` beside the bar: `fs` where it already fits , otherwise the size at which it just does, as
+ * `fitSliceLabel` measures it, continuous like the neighbour fit, and the floor where no size does.
  */
 function fitToRoom(text: string, fs: number, room: number): number {
   const w = textWidth(text, fs);
-  if (w <= room + 0.5) return fs;
-  let f = (fs * (room + 0.5)) / w;
-  while (f > MIN_LABEL_FS && textWidth(text, f) > room + 0.5) f *= 0.999;
+  if (w <= room) return fs;
+  let f = (fs * room) / w;
+  while (f > MIN_LABEL_FS && textWidth(text, f) > room) f *= 0.999;
   return Math.max(f, MIN_LABEL_FS);
 }
 

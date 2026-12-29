@@ -224,6 +224,7 @@ export async function renderShapesChunked(
     // One unit of work, so a progress bar does not sit at zero and then jump.
     onBatch?.(1, 1);
     const picStartedAt = Date.now();
+    await getSlide.prove?.();
     const picture = await renderPictureShape(context, getSlide, scene, opts, sink);
     if (picture.length) {
       trace("draw", "drew the chart as one picture", {
@@ -268,6 +269,9 @@ export async function renderShapesChunked(
     // The stop check goes here: committed batches are on the slide and a sync in flight cannot be recalled, so "stop" means "queue
     // nothing further". It throws rather than returns, because callers already sweep a render that did not finish; a return would report
     // a half-drawn chart as rendered, group it and tag it.
+    //
+    // The slide may have moved in the deck since the last batch, and Stop may be pressed while it is asked.
+    await getSlide.prove?.();
     throwIfStopped();
     // Fresh slide proxy per batch: a proxy held across the previous sync may have
     // been rewritten to an unusable getItem(id) — see SlideThunk.

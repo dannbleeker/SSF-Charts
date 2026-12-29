@@ -16,7 +16,9 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // (render-svg draws it as it is, clamped to 7199)
   title?: string,
   horizontal?: boolean,               // rotate columns/waterfall/mekko/boxplot/combo into bars/rows;
-                                      // also line/area → a "profile chart" (categories down, values right)
+                                      // also line/area → a "profile chart" (categories down, values right).
+                                      // A horizontal chart draws no cagr, difference, valueLines, grandTotal,
+                                      // variance or callouts, and no axisBreak or logScale, and says nothing
   data: {
     categories: string[],             // column headers (x categories / activities / points)
     series: [{
@@ -64,7 +66,9 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // actual series vs a reference (plan/PY), green favourable / red not
     categoryAxis?: boolean,           // default true
     valueAxis?: boolean | "datamarks", gridlines?: boolean,  // default false;
-                                      // "datamarks" = Tufte ticks-only axis, no line
+                                      // "datamarks" = Tufte ticks-only axis, no line; also sideways and on a butterfly.
+                                      // A mekko (or a combo on mekko columns) and a line drawn as slope, bump or
+                                      // sparkline have no value axis: these settings do nothing there
     tickMode?: "nice" | "data",       // datamarks at round values or at the two ends of the scale
     tightLabelPriority?: "columns" | "line",  // combo: on a frame too small for both rows of
                                       // value labels, which survives. "columns" (default) keeps
@@ -87,7 +91,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // tilemap, cascade, funnel and waffle draw none, and say nothing
                                       // `series` (cagr / difference / callouts / variance) indexes
                                       // data.series as written, Error / Target rows counted. A blank
-                                      // end draws no arrow, and the mean skips blank categories.
+                                      // end draws no arrow, and the mean skips blank categories
+                                      // (a waterfall's running level carries across a blank).
     bands?: [{ axis:"x"|"y", from, to, color?, label? }], // shaded background region
                                       // (y = value range; x = category indices;
                                       //  scatter/bubble: both axes in value units).
@@ -158,7 +163,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   heatmap?: { color?, negativeColor?, mode?: "sequential"|"diverging"|"auto",
               totals?: "row"|"column"|"both",    // marginal sum strips
               calendar?: boolean,     // weekday × week grid for a daily date series
-              sizeEncode?: boolean,   // cell area encodes |value| (corrplot style); colour = signed value
+              sizeEncode?: boolean,   // cell area encodes |value| (corrplot style); colour = signed value.
+                                      // A calendar takes no notice of totals, sizeEncode and cluster
               cluster?: boolean,      // reorder rows by similarity + draw a dendrogram (3 to 64 rows, at least 2 columns)
               symbols?: "sign" },     // mark each cell +/− for readers who cannot use the colour. A
                                       // diverging scale says "which way" in hue alone, and greyscale
@@ -189,7 +195,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   segmentOrder?: "sheet"|"reverse"|"ascending"|"descending",
   categorySort?: "ascending"|"descending",  // by column total; a pie/doughnut by its slices, the first series; a mekko by its widths, the positive cells (stacked, clustered, 100%, mekko, pie, doughnut and butterfly only)
   secondaryAxis?: boolean,                  // combo: right-hand axis for line series
-  labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges; the category in a name is its place as drawn, after any sort
+  labelOffsets?: { [nodeName]: {dx, dy} },  // manual label nudges, plate, leader and legend colour follow; the category in a name is its place as drawn, after any sort
   numberFormat?: { decimals?: number|"auto", // auto: none where every value is whole; else by the largest value: one under 10, none from 10 up, more under 1
                    suffix?: string,   // suffix: 60 characters at most, any other text 2,000; the rest is cut ("…")
                    forceSign?: boolean, locale?: "de-DE"|...,
@@ -353,7 +359,9 @@ word-sized trend line with no chrome — a thin line, an optional leading label
 (green) and last points. Pair with `multiples: { columns: 1 }` for a table of
 sparklines, one row per series (KPI dashboards) — `multiples: {}` lays three
 series side by side and four as a 2x2. Each row scales to its own values, so
-rows of unlike units read side by side; pin `scale` to put them all on one.
+rows of unlike units read side by side; pin `scale` to put them all on one. One
+too small for a difference arrow beside its last value is drawn without it, and
+so is one too low for a growth arrow to pass over its line.
 
 **Radar min–max band** (`decorations.radarBand`): shades the per-spoke min–max
 envelope of the peer series (all series except the last) as a band and draws
@@ -546,7 +554,8 @@ point, `callouts` to comment on it, and `bands` to mark a reference region.
 
 Default 8-slot categorical palette (CVD-validated): `#2a78d6 #1baf7a #eda100
 #008300 #4a3aa7 #e34948 #e87ba4 #eb6834`. Waterfall decreases use `#e34948`,
-totals `#898781`. Override via `style.palette` or per-series `color`.
+totals `#898781`: `style.negative` and `style.neutral` change those two,
+`style.palette` or a per-series `color` the others.
 
 ## Output
 

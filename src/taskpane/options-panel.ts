@@ -124,7 +124,7 @@ type Groups = Record<"labels" | "axes" | "analysis" | "layout" | "colours", OptG
 const EVERY_KIND: readonly string[] = CHART_KINDS.map((k) => k.kind);
 const allExcept = (...skip: string[]): readonly string[] => EVERY_KIND.filter((k) => !skip.includes(k));
 
-/** The kinds with a value axis the Axes toggles act on. */
+/** The kinds with a value scale. */
 const VALUE_AXIS_KINDS: readonly string[] = [
   "stacked",
   "clustered",
@@ -141,6 +141,9 @@ const VALUE_AXIS_KINDS: readonly string[] = [
 ];
 /** The kinds with real category anchors on an upright value scale: arrows and the axis title work there. */
 const UPRIGHT_KINDS: readonly string[] = VALUE_AXIS_KINDS.filter((k) => k !== "butterfly");
+
+/** The kinds that draw that scale; a Marimekko prints none. */
+const AXIS_TOGGLE_KINDS: readonly string[] = VALUE_AXIS_KINDS.filter((k) => k !== "mekko");
 
 /** The controls the panel offers only where the engine reads them. See `CONTROL_KINDS`. */
 export type PaneControl =
@@ -201,9 +204,9 @@ export const CONTROL_KINDS: Record<PaneControl, readonly string[]> = {
   totals: ["stacked", "clustered", "waterfall", "combo"],
   grandTotal: ["stacked", "clustered", "combo"],
   categoryAxis: allExcept("scatter", "bubble", "gantt", "pie", "doughnut", "tilemap", "waffle", "treemap", "sunburst"),
-  valueAxis: VALUE_AXIS_KINDS,
-  datamarkAxis: VALUE_AXIS_KINDS,
-  gridlines: VALUE_AXIS_KINDS.filter((k) => k !== "mekko"),
+  valueAxis: AXIS_TOGGLE_KINDS,
+  datamarkAxis: AXIS_TOGGLE_KINDS,
+  gridlines: AXIS_TOGGLE_KINDS,
   connectors: ["stacked", "stacked100", "combo"],
   hundredPercentNote: ["stacked100", "pie", "doughnut"],
   horizontal: ["stacked", "clustered", "stacked100", "waterfall", "mekko", "line", "area", "combo", "boxplot"],
@@ -715,15 +718,16 @@ function addPalette(G: Groups): void {
     palSel.appendChild(opt);
   }
   palSel.value = state.paletteName;
-  palSel.addEventListener("change", () => {
-    state.paletteName = palSel.value;
+  const pick = (name: string) => {
+    state.paletteName = palSel.value = name;
     // An explicit pick ("Default" included) replaces a custom palette the loaded chart brought, and its entry goes with it.
-    if (palSel.value !== OWN_PALETTE) {
+    if (name !== OWN_PALETTE) {
       delete state.style?.palette;
       [...palSel.options].find((o) => o.value === OWN_PALETTE)?.remove();
     }
     renderPreview();
-  });
+  };
+  palSel.addEventListener("change", () => pick(palSel.value));
   // Read the deck's theme accent colors (PowerPointApi 1.10) as a palette.
   const themeBtn = document.createElement("button");
   themeBtn.type = "button";
@@ -748,12 +752,10 @@ function addPalette(G: Groups): void {
       opt.textContent = "Theme";
       palSel.appendChild(opt);
     }
-    state.paletteName = "Theme";
-    palSel.value = "Theme";
     // The panel is NOT rebuilt (it would shut the Colours group and destroy the pressed button with its focus), so a
     // "Theme unavailable" from an earlier try is reset by hand.
     themeBtn.textContent = t("Use deck theme");
-    renderPreview();
+    pick("Theme");
   });
   palSel.setAttribute("aria-label", "Palette");
   pal.append("Palette ", palSel, " ", themeBtn);
@@ -762,13 +764,12 @@ function addPalette(G: Groups): void {
 
 const CONTROLS = "input, select, textarea, button";
 
-/** What identifies a control across a rebuild: its kind, its data key or aria name, and its label's opening words. */
+/** What identifies a control across a rebuild: its kind, its data key or aria name, or else its label's opening words. */
 function controlSignature(el: Element): string {
   const input = el as HTMLInputElement;
-  const label = (el.closest("label")?.textContent ?? "").trim().slice(0, 30);
-  return [el.tagName, input.type, el.id, el.getAttribute("data-number-key"), el.getAttribute("aria-label"), label].join(
-    "|",
-  );
+  // A label around a choice holds its options too, and those change with the chart: it is asked only where nothing else names the control.
+  const name = el.id || el.getAttribute("aria-label") || (el.closest("label")?.textContent ?? "").trim().slice(0, 30);
+  return [el.tagName, input.type, el.getAttribute("data-number-key"), name].join("|");
 }
 
 /**

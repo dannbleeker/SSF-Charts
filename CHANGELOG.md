@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 147. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 160. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,63 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 160, a period such as "Jan-Jun 24"** is a label and no longer read as a day in 2001, so a line chart over half years is evenly spaced and names each. Test: `test/a-period-of-months-is-not-a-date.test.ts`.
+- **Round 160, the second axis of horizontal bars** has a row of its own under the legend and prints every number. Test: `test/a-sideways-second-axis-has-a-row-of-its-own.test.ts`.
+- **Round 160, a trend line** is not drawn where every X is the same, and says nothing of R² and p where every Y is, whatever the number. Test: `test/a-trend-over-one-value-says-nothing.test.ts`.
+- **Round 160, Ctrl+Z back to a chart of the deck** does not write it to its slide when Auto-update is on. Test: `test/an-undone-swap-does-not-make-the-imported-style-the-charts-own.test.ts`.
+- **Round 160, an emoji** in a long part of a generated deck stays whole. Test: `test/an-emoji-is-whole-in-a-long-part-of-a-deck.test.ts`.
+- **Round 160, a legend name moved with `labelOffsets`** takes its colour along. Test: `test/what-belongs-to-a-label-moves-with-it.test.ts`.
+- **Round 160, the manifests** carry version 1.0.2.0: two descriptions and a button's name had changed since 1.0.1.0. Test: `test/manifest.test.ts`.
+- **Round 159, the small slices of a pie or doughnut** have readable names: where two stand close they slide along the side, also when they would just fit at 5 pt. Test: `test/pie-label-crowding.test.ts`.
+- **Round 159, small multiples of columns** share one scale also when the chart was a table of sparklines before. Test: `test/a-sparkline-option-on-another-kind-changes-nothing.test.ts`.
+- **Round 159, a chart that comes back by Ctrl+Z** follows the imported or deck style as before, and *Remove style* works on it. Test: `test/an-undone-swap-does-not-make-the-imported-style-the-charts-own.test.ts`.
+- **Round 159, a label moved with `labelOffsets`** takes its plate and the end of its leader along. Test: `test/what-belongs-to-a-label-moves-with-it.test.ts`.
+- **Round 158, a chart on a slide of its own** and a chart rebuilt on a new slide are recognised also when someone else adds or deletes a slide at that moment; no second copy is drawn. Test: `test/a-slide-someone-else-adds-or-deletes-does-not-hide-ours.test.ts`.
+- **Round 158, a function with a colon or comma forgotten**, such as `=SUM(B2D2)`, is a gap and no longer a sum of the two ends. Test: `test/formula-blanks.test.ts`.
+- **Round 158, a sparkline's growth arrow** passes over the line, or is left out where there is no room. Test: `test/the-growth-arrow-of-a-sparkline-passes-over-its-line.test.ts`.
+- **Round 158, the grid with a screen reader:** the row and column buttons act on the cell it moved to. Test: `test/a-row-is-removed-where-the-person-was-not-where-tab-passed.test.ts`.
+- **Round 157, the grid from the keyboard:** + Row, − Row, + Column and − Column act on the cell you were in. Tab on the way to the button moved them to the last one. Test: `test/a-row-is-removed-where-the-person-was-not-where-tab-passed.test.ts`.
+- **Round 157, a dense chart that went in as a picture** without its settings is not said to be editable or explodable. Test: `test/a-picture-without-its-settings-is-not-offered-for-editing.test.ts`.
+- **Round 157, equal values stand equally high** in small multiples and after Same scale also where one chart's difference arrow is not drawn. Test: `test/the-difference-arrow-stands-clear-of-what-is-written-beside-its-point.test.ts`.
+- **Round 157, an insert that is stopped or fails** says that an empty slide may have been added, where PowerPoint would not say. Test: `test/own-slide-is-waited-for-and-taken-back.test.ts`.
+- **Round 156, a chart on a slide of its own** goes there also where PowerPoint lists the new slide late. It went on the selected slide and left an empty one. Test: `test/every-add-waits-for-the-listing-and-owns-up-to-its-slides.test.ts`.
+- **Round 156, a Stop while an agenda is being added** takes its slides back out. It blamed another editor and left them. An agenda that PowerPoint counts short is drawn, or says how many slides may be left. Test: `test/every-add-waits-for-the-listing-and-owns-up-to-its-slides.test.ts`.
+- **Round 156, a difference arrow that is not drawn** (a blank end) takes no room from the chart. Its caption and dashed level stand clear of the name and value of a sparkline, and one too small for that is drawn without the arrow. Test: `test/the-difference-arrow-stands-clear-of-what-is-written-beside-its-point.test.ts`.
+- **Round 156, Same scale** says how many charts hold the maximum. It printed `{n}`. Test: `test/i18n-fills-each-placeholder-once.test.ts`.
+- **Round 156, the store text and the manual** say that the pane asks before a very dense chart goes in as a picture on the web. Test: `test/certification-notes.test.ts`.
+- **Round 155, a difference arrow on a sparkline, a small slope or a bump chart** stands clear of the last value and the names. It went through them. Test: `test/the-difference-arrow-stands-clear-of-what-is-written-beside-its-point.test.ts`.
+- **Round 155, an agenda** waits for PowerPoint's slide list to show its new slides, and says how many it added when it never does. It could say 0 were added when all were in the deck. Test: `test/agenda-keeps-its-slides-when-the-deck-changes.test.ts`.
+- **Round 155, a chart inserted on a slide of its own, or as a picture,** says to select it and press **Edit it** to change it. The note promised the pane would load its data on its own. Test: `test/pane-host-actions.test.ts`.
+- **Round 154, an agenda** keeps to the slides it added when the deck changes while it is drawn. A slide added, moved or deleted ahead of them sent the remaining chapters onto the wrong slides, some of them the user's own. Test: `test/agenda-keeps-its-slides-when-the-deck-changes.test.ts`.
+- **Round 154, a difference arrow on a line or area** stands at the point it measures to, and its dashed level starts at the other. On a line of 24 months it stood on the month after. `Target` ticks of neighbouring points no longer run into one line. Test: `test/what-stands-beside-a-mark-stands-at-its-mark.test.ts`.
+- **Round 153, a band over categories** (`decorations.bands`, axis "x") is as wide as its categories on every chart. It was measured from the mark, so on a mekko it ran half over both neighbours with its name on the wrong one, and two bands side by side on a line chart overlapped. Test: `test/a-category-band-is-as-wide-as-its-category.test.ts`.
+- **Round 153, undo with the Palette box or "Use deck theme" in focus** keeps the focus there. Test: `test/pane-undo-keeps-options-focus.test.ts`.
+- **Round 153, a chart PowerPoint is asked to group a second time** is found when PowerPoint renamed its slide in between. Test: `test/a-slide-moved-mid-draw-keeps-its-chart.test.ts`.
+- **Round 153, the template box** goes through the starters with the arrow keys; every press began at the first one again. Test: `test/template-picker-reapply.test.ts`.
+- **Round 152, a radar in PowerPoint** is its outlines only. A stacked radar and a peer range also got the edges of their fills, which PowerPoint cannot fill: lines from ring to ring that the preview does not have, and enough shapes for a larger one to go in as a picture. Test: `test/a-fill-alone-is-no-shape-in-powerpoint.test.ts`.
+- **Round 152, a stacked radar's ring numbers** stand over the bands on a small plate; the bands tinted them. Test: `test/radar.test.ts`.
+- **Round 152, "Sept"** is read as September in dates, as "Sep" is. Test: `test/date-words-are-read-without-the-engine.test.ts`.
+- **Round 152, the Excel companion** no longer takes a quantity for a date when its number format has a `\"` before a quoted word. Test: `test/excel-dates.test.ts`.
+- **Round 152, a slide PowerPoint renamed and then stopped answering for** is found again, so the shapes of the failed draw and the empty slide are taken away. Test: `test/an-added-slide-renamed-or-deleted-is-accounted-for.test.ts`.
+- **Round 151, a chart on a slide of its own that fails or is stopped.** The added slide is taken back or named even when PowerPoint renamed it meanwhile, and if it was deleted the note says that what was drawn is on the slide you had selected. A chart that goes on your slide in the end is no longer said to have had its picture refused. Test: `test/an-added-slide-renamed-or-deleted-is-accounted-for.test.ts`.
+- **Round 151, a stacked radar** goes all the way round; the sector between the last spoke and the first was missing. Test: `test/radar.test.ts`.
+- **Round 151, a pie's breakout labels** lose the end of a long name and keep the percentage; they lost the percentage. Test: `test/pie-breakout-fit.test.ts`.
+- **Round 151, a heatmap with no values** has a grey "no data" key, the colour of its cells; it was blue. Test: `test/heatmap-keys-its-grey-cells.test.ts`.
+- **Round 151, pasted zeros.** Excel's dash is read as 0 beside negative numbers and numbers with a decimal comma too. Test: `test/an-accounting-zero-is-a-zero.test.ts`.
+- **Round 150, a chart on a slide of its own.** If the slide is deleted while the chart is being grouped, or right after a picture is drawn, the chart goes on the slide you are on, as it did earlier in the draw; the note said it was inserted. A chart whose slide PowerPoint renamed meanwhile can be updated, and a list of slides PowerPoint refuses for a moment no longer stops the draw or leaves the chart as loose shapes. Test: `test/a-slide-moved-mid-draw-keeps-its-chart.test.ts`.
+- **Round 150, the numbers of a combo's line** beside an axis break stay by their point; one could stand in a column on the other side and read as its value. Test: `test/a-moved-total-keeps-off-a-combos-line.test.ts`.
+- **Round 150, a tile map with small bars** keeps room for its series key when the first series is empty. Test: `test/tilemap-glyph-colour.test.ts`.
+- **Round 150, pasted zeros.** The dash of every one of Excel's comma styles is read as 0, whatever its decimals or currency. In a CSV file's text so is one with decimals or a currency. Test: `test/an-accounting-zero-is-a-zero.test.ts`.
+- **Round 149, a slide added, moved or deleted while a chart is drawn.** A chart going on a slide of its own, or a batch of them, finds its slide again before every step. The rest of the chart could land on the neighbouring slide. If its slide is deleted, the chart goes on the slide you are on and the note says so. Test: `test/a-slide-moved-mid-draw-keeps-its-chart.test.ts`.
+- **Round 149, a chart you resized** keeps its size at its next update when an earlier version laid it out another way, if it has a title. Test: `test/a-resize-of-an-earlier-versions-chart-is-kept.test.ts`.
+- **Round 149, pasted zeros.** The dash Excel's accounting and comma styles print for zero is read as 0; it was read as an empty cell. Test: `test/an-accounting-zero-is-a-zero.test.ts`.
+- **Round 149, a stacked butterfly** offers a colour for every series it draws; it offered two. Test: `test/options-panel-colour-pickers.test.ts`.
+- **Round 149, a total moved off an axis break** keeps off the lines and markers of a combo. Test: `test/a-moved-total-keeps-off-a-combos-line.test.ts`.
+- **Round 148, the datamark axis on sideways charts and butterflies.** Its dashes are drawn there too; ticking the box changed nothing. Test: `test/sideways-datamark-axis.test.ts`.
+- **Round 148, a Marimekko** keeps no empty strip for a value axis it never draws, and the pane no longer offers it Value axis, Datamark axis and Gridlines. A Marimekko you already have with Value axis on gets wider at its next update. Test: `test/sideways-datamark-axis.test.ts`.
+- **Round 148, Same scale** gives a chart back its own minimum once the chart that set it for all of them has none any more. Test: `test/same-scale-forgets-its-own-minimum.test.ts`.
+- **Round 148, numbers beside an axis break** stay on their bar's side of the cut where there is a free place on it; the number of a short column could stand over the cut, far from its column. Test: `test/total-stands-clear-of-a-value-line.test.ts`.
+- **Round 148, small things.** The notes of a large sheet count series and not the blank rows between stacks, and **+ Row** follows the same count. A table whose only content is a Harvey ball can be inserted.
 - **Round 147, a chart whose update stopped part-way** keeps its place too when it is drawn as a picture next, when one of its shapes was made larger by hand, and, with no group, when it was resized and dragged. It moved by up to 69 points, or went back to where it had been. Test: `test/a-chart-left-part-way-stays-where-it-is.test.ts`.
 - **Round 147, totals beside an axis break.** A column's total no longer stands under a value line or a difference arrow's level in the gap, nor in the bar below it, and a value line's number with no free place covers a column and not another number. Test: `test/total-stands-clear-of-a-value-line.test.ts`.
 - **Round 147, text that was cut or made small with room to spare.** A Gantt's "Today" near the right edge, the title of a combo with a second axis, and a waterfall's numbers beside a large total that is not shown. Test: `test/text-keeps-the-room-it-has.test.ts`.

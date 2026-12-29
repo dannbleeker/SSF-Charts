@@ -156,8 +156,8 @@ one rather than a coincidence.
 ## Verdicts that oscillate are noise, not regressions
 
 `npm run rounds` prints every scenario's verdict per round and flags the ones that have said both
-pass and fail about code that did not change between them. `explode a degraded picture` reads
-`FAIL pass FAIL FAIL` — read one of those as a regression and you hunt a bug that is not there.
+pass and fail about one build, so about code that did not change between them. `explode a degraded picture` read
+`pass FAIL pass` over the three rounds of build 17a8204 — read one of those as a regression and you hunt a bug that is not there.
 
 **A skip is not a flip.** `the chart is actually visible` reads `pass pass pass skip`: it has never
 disagreed with itself, the host simply stopped answering during the fourth. Sometimes-unmeasured

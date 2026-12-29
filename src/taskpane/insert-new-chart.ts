@@ -17,7 +17,6 @@ import {
   canInsertSlidesFromBase64,
   chartOnItsOwnSlideAsFile,
   insertSceneIntoSlide,
-  takeBackAddedSlide,
   takeChartWentToTheSelectedSlide,
   takePictureRefused,
   takeUnnamedInsertLeft,
@@ -31,11 +30,11 @@ import { phaseNote } from "./action-guard";
 import { chartPicture, isWebHost } from "./chart-picture";
 import { releaseTarget } from "./edit-target";
 import {
+  accountForAddedSlide,
   insertLeftSentences,
+  insertLost,
   looseAsCounted,
   looseSaid,
-  ownSlideSentence,
-  sayOwnSlide,
   wentToTheSelectedSlideSentence,
   type LooseCount,
 } from "./failed-draw";
@@ -84,6 +83,8 @@ interface NewChartRun {
   /** What the chart will cost to draw, priced once from the first plan: see `askAboutOwnSlide`. */
   pricedShapes: number;
   ownSlideId: string | undefined;
+  /** A slide was asked for and none was named: the deck may hold an empty one. */
+  mayHaveAdded?: boolean;
   /**
    * What went wrong on the way, collected rather than posted: `note()` is one slot and the insert's first act is a busy
    * note, so a setback posted early would be overwritten. An array because two can stack (the forced-picture and the
@@ -136,11 +137,12 @@ async function askAboutForcedPicture(run: NewChartRun): Promise<boolean> {
     // Sized for the empty slide it goes on, not for the crowded one it was asked about (`planOnOwnSlide`).
     const own = await planOnOwnSlide(base, plan.cfg);
     const landed = await chartOnItsOwnSlideAsFile(own.scene, own.cfg);
-    if (landed === 1) {
+    // More than one is ours and what someone else added meanwhile.
+    if (landed >= 1) {
       releaseTarget(began);
       note(
         [
-          t("Added on a slide of its own, as editable shapes. Select it and this pane reloads its data."),
+          t("Added on a slide of its own, as editable shapes. Select it and press Edit it to change it."),
           staleClause(run),
         ]
           .filter(Boolean)
@@ -149,7 +151,7 @@ async function askAboutForcedPicture(run: NewChartRun): Promise<boolean> {
       );
       return true;
     }
-    // Not counted is not refused: a picture here could be a second copy of the chart.
+    // Not told is not refused: a picture here could be a second copy of the chart.
     if (Number.isNaN(landed)) {
       releaseTarget(began);
       note(
@@ -160,13 +162,8 @@ async function askAboutForcedPicture(run: NewChartRun): Promise<boolean> {
       );
       return true;
     }
-    // ANY other outcome falls through to the picture, the floor: a count other than 1 means the host took something other
-    // than what was handed over.
-    setbacks.push(
-      t("Could not add the slide{took} — inserting here as a picture.", {
-        took: landed > 1 ? ` (the host took ${landed})` : "",
-      }),
-    );
+    // No slide: the picture is the floor.
+    setbacks.push(t("Could not add the slide — inserting here as a picture."));
   }
   return false;
 }
@@ -206,6 +203,7 @@ async function askAboutOwnSlide(run: NewChartRun): Promise<void> {
       // asked, slowly. Losing the offer is a nuisance; losing the chart is not acceptable.
       const added = await addSlideForChartOutcome();
       run.ownSlideId = added.slideId ?? undefined;
+      run.mayHaveAdded = added.mayHaveAdded;
       // A slide that may be in the deck, unnamed, is said apart: "could not add" would be false over a deck that has a new blank slide.
       if (!run.ownSlideId)
         setbacks.push(
@@ -229,6 +227,8 @@ async function askAboutOwnSlide(run: NewChartRun): Promise<void> {
 interface Drawn {
   inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>;
   warn: string | undefined;
+  /** What can still be done with a rescue's picture, said of a chart that kept its settings. */
+  editNote: string | undefined;
   /** The draw was handed a picture and drew shapes: the rasterizer's warning, which says the picture went in, is dropped. */
   pictureRefused: boolean;
 }
@@ -239,8 +239,8 @@ async function drawNewChart(run: NewChartRun): Promise<Drawn> {
   // Placement is recomputed for an empty slide: `at` was cascaded around the shapes of the crowded one.
   const place = ownSlideId ? { left: 60, top: 90 } : { left: plan.at.left, top: plan.at.top };
   // Rendered before the offer, not again here (a second rasterise of the same scene produces the same bytes).
-  const { png, warn } = plan.pic;
-  const inserted = await insertAndAccountForOwnSlide(
+  const { png, warn, editNote } = plan.pic;
+  const inserted = await insertSceneIntoSlide(
     plan.scene,
     {
       tagData: JSON.stringify(plan.cfg),
@@ -248,14 +248,17 @@ async function drawNewChart(run: NewChartRun): Promise<Drawn> {
       pictureBase64: png,
       ...(ownSlideId ? { slideId: ownSlideId } : {}),
     },
-    ownSlideId,
-    setbacks,
+    phaseNote,
   );
+  // On the selected slide after all: the added one never showed up in the deck, or was deleted meanwhile.
+  if (ownSlideId && takeChartWentToTheSelectedSlide()) setbacks.push(wentToTheSelectedSlideSentence());
   // Insert as new lets go of the chart it copied so the next push cannot overwrite it, but only while the pane still
   // shows that chart (one opened meanwhile must keep its target). A plain Insert began with none, so clears nothing.
   releaseTarget(began);
   const pictureRefused = takePictureRefused();
-  return { inserted, warn: pictureRefused ? undefined : warn, pictureRefused };
+  return pictureRefused
+    ? { inserted, warn: undefined, editNote: undefined, pictureRefused }
+    : { inserted, warn, editNote, pictureRefused };
 }
 
 /** The clause that says the pane's chart has changed since Insert was pressed and the chart is as pressed; empty when it has not, or no question was asked. */
@@ -264,15 +267,17 @@ function staleClause(run: NewChartRun): string {
 }
 
 /** The finishing note: the setbacks first, then what the draw left, then a clause when the pane has moved on. */
-function sayHowItWent(run: NewChartRun, { inserted, warn, pictureRefused }: Drawn): void {
+function sayHowItWent(run: NewChartRun, { inserted, warn, editNote, pictureRefused }: Drawn): void {
   const { plan, setbacks } = run;
   // Chosen here and posted once, so a setback can lead it; `undefined` is an ordinary insert. After the insert, never
   // before: `phaseNote` would overwrite it. A chart with no config tag is on the slide but not an SSF chart.
+  const unnamed = inserted ? "tagged" : takeUnnamedUntaggedInsert();
+  const rescue = editNote && !insertLost(inserted, unnamed) ? `${warn} ${editNote}` : warn;
   const outcome = insertOutcome(
     inserted,
-    warn,
+    rescue,
     plan.at,
-    inserted ? "tagged" : takeUnnamedUntaggedInsert(),
+    unnamed,
     inserted ? {} : takeUnnamedInsertLeft(),
     pictureRefused,
   );
@@ -317,32 +322,18 @@ export async function insertNewChart(base: ChartConfig, began: EditTarget | null
     answered: false,
     questioned: false,
   };
-  if (await askAboutForcedPicture(run)) return;
-  await askAboutOwnSlide(run);
-  sayHowItWent(run, await drawNewChart(run));
-}
-
-/**
- * The Insert's draw, and what it owes the slide it added for the chart (`ownSlideId`): a draw that fails takes that
- * slide back out when it is proved ours and empty, and the error says what became of it; a chart that went on the
- * selected slide because the added one never showed up in the deck is said so in `setbacks`.
- */
-async function insertAndAccountForOwnSlide(
-  scene: Scene,
-  opts: Parameters<typeof insertSceneIntoSlide>[1],
-  ownSlideId: string | undefined,
-  setbacks: string[],
-): ReturnType<typeof insertSceneIntoSlide> {
   takeChartWentToTheSelectedSlide();
-  let inserted;
+  let drawn: Drawn;
   try {
-    inserted = await insertSceneIntoSlide(scene, opts, phaseNote);
+    if (await askAboutForcedPicture(run)) return;
+    await askAboutOwnSlide(run);
+    drawn = await drawNewChart(run);
   } catch (err) {
-    if (ownSlideId) sayOwnSlide(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
+    // Every way out after a slide was, or may have been, added says what became of it.
+    await accountForAddedSlide(err, run.ownSlideId, run.mayHaveAdded);
     throw err;
   }
-  if (ownSlideId && takeChartWentToTheSelectedSlide()) setbacks.push(wentToTheSelectedSlideSentence());
-  return inserted;
+  sayHowItWent(run, drawn);
 }
 
 /**
@@ -441,8 +432,7 @@ function ownInsertOutcome(
   unnamed: UnnamedInsertVerdict,
   left: Partial<UpdateLeft>,
 ): { text: string; status: "ok" | "err" } | undefined {
-  const lost =
-    inserted?.lost ?? (unnamed === "untagged" ? "no-config" : unnamed === "unknown" ? "unknown-shape" : undefined);
+  const lost = insertLost(inserted, unnamed);
   const counted = { ...left, ...(lost ? { lost } : {}) };
   const head = insertHeadline(inserted, lost, looseAsCounted(counted), !!left.looseUngrouped);
   const facts = [head?.text, ...(head?.saysLoose ? [] : looseSaid(counted)), warn].filter(Boolean);

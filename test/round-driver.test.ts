@@ -911,7 +911,7 @@ describe("talking to the browser at all", () => {
     const shWith = (evalAnswer: string) =>
       ((...args: string[]) => {
         if (args[0] === "find") return 'tab "Chart" [ref=r1]';
-        if (args[0] === "tab-list") return "0: https://x/ [Presentation64.pptx] (current)";
+        if (args[0] === "tab-list") return "- 0: (current) [Presentation64.pptx](https://x/)";
         return evalAnswer;
       }) as never as (...a: string[]) => string;
     expect(sweepDeck(shWith("deck:1")), "a deck down to its one slide is clean").toBe(true);
@@ -935,11 +935,11 @@ describe("talking to the browser at all", () => {
       }) as never as (...a: string[]) => string;
 
     expect(
-      sweepDeck(shOn("0: https://x/ [Presentation64.pptx] (current)")),
+      sweepDeck(shOn("- 0: (current) [Presentation64.pptx](https://x/)")),
       "the cycle's own 16:9 default is configured and sweeps",
     ).toBe(true);
     expect(
-      sweepDeck(shOn("0: https://x/ [SomeoneElsesDeck.pptx] (current)")),
+      sweepDeck(shOn("- 0: (current) [SomeoneElsesDeck.pptx](https://x/)")),
       "a document nobody configured is not swept, whatever the sweep would have answered",
     ).toBe(false);
     expect(sweepDeck(shOn("0: https://x/ [Home - OneDrive]")), "no fronted document is a veto, not a guess").toBe(
@@ -954,7 +954,7 @@ describe("talking to the browser at all", () => {
     // median of 7 slides and never above 9, so nothing ordinary comes near 20.
     const sh = ((...args: string[]) => {
       if (args[0] === "find") return 'tab "Chart" [ref=r1]';
-      if (args[0] === "tab-list") return "0: https://x/ [Presentation64.pptx] (current)";
+      if (args[0] === "tab-list") return "- 0: (current) [Presentation64.pptx](https://x/)";
       return "deck-too-big:51";
     }) as never as (...a: string[]) => string;
     expect(sweepDeck(sh), "51 slides is above the ceiling and nothing was deleted").toBe(false);
@@ -2636,7 +2636,7 @@ describe("the steps a crashed round managed to write", () => {
      */
     const fn = ((...args: string[]) => {
       if (args[0] === "find") return OFFERED;
-      if (args[0] === "tab-list") return "0: https://x/ [Presentation70.pptx] (current)";
+      if (args[0] === "tab-list") return "- 0: (current) [Presentation70.pptx](https://x/)";
       return "ok";
     }) as unknown as ((...a: string[]) => string) & { dir?: string; state?: Record<string, unknown> };
     fn.dir = ".pw";
@@ -2962,6 +2962,10 @@ describe("a sign-in popup that outlived its flow", () => {
     // A title that holds a parenthesised address does not hide the real one.
     expect(driver.tabIsAt(`- 2: (current) [x (${home}) y](https://example.com/)`, home)).toBe(false);
     expect(driver.tabUrl(`- 2: [x (${home}) y](https://example.com/a)`)).toBe("https://example.com/a");
+    // The tab in front is the one MARKED so, not one whose title says "current".
+    const list = `- 0: [Budget (current) year](${home}x)\n- 1: (current) [Sign in](https://login.live.com/oauth)`;
+    expect(driver.tabUrl(driver.currentTab(list))).toBe("https://login.live.com/oauth");
+    expect(driver.currentTab("")).toBeUndefined();
     // Origin, not prefix: a host that merely starts with ours is another host.
     expect(driver.tabIsAt("- 0: [x](https://onedrive.live.com.evil.example/)", home)).toBe(false);
     // A home with a path is held to it.

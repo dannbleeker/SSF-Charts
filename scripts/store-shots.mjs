@@ -38,10 +38,10 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
+import { SESSION_DIR as DIR } from "./this-clone.mjs";
 import { readArgs } from "./cli-args.mjs";
 
 const CLI = process.env.PLAYWRIGHT_CLI_JS;
-const DIR = "C:\\devtools\\SSF-Charts\\.pw-session";
 
 /** AppSource's listing image size. */
 export const SHOT_WIDTH = 1366;

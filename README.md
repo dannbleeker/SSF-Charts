@@ -241,7 +241,7 @@ conventions, and every option.
 | Download the preview as SVG or PNG (for email / chat)                            | ✅ (overflow menu; PNG rasterised at 2×)                                                                                                    |
 | Copy a shareable chart link (config in the URL hash)                             | ✅ (reopens the exact chart in the pane, in a browser)                                                                                      |
 | Datasheet undo/redo (Ctrl+Z / Ctrl+Y)                                            | ✅                                                                                                                                          |
-| Very dense charts auto-insert as a picture on the web (still editable)           | ✅ (past 105 shapes; **Explode** turns them back in the desktop app)                                                                        |
+| Very dense charts on the web: a slide of their own or an editable picture        | ✅ (past 105 shapes; **Explode** turns them back in the desktop app)                                                                        |
 | Whole deck inserted as one generated .pptx (grouped + tagged in the file)        | ✅ (the test panel's **One file insert**, on by default; falls back to shape-by-shape when the host can't take it)                          |
 | Generated decks match the destination's slide size (no rescale on insert)        | ✅ (read from the open presentation on every insert)                                                                                        |
 | Second chart placed beside or below the first, whichever leaves it bigger        | ✅ (measured against the deck's real width — beside on 16:9, below on 4:3)                                                                  |
@@ -313,7 +313,7 @@ outside PowerPoint the **Download SVG** button replaces slide insertion.
    - **PowerPoint on the web**: Home ▸ Add-ins ▸ More add-ins ▸ My Add-ins ▸ Upload My Add-in.
    - **Windows/Mac desktop**: see the
      [Office add-in sideloading docs](https://learn.microsoft.com/office/dev/add-ins/testing/test-debug-office-add-ins).
-3. Open the **SSF Charts** button on the Home tab, pick a chart, paste data,
+3. Press **Insert chart** in the **SSF Charts** group on the Home tab, pick a chart, paste data,
    and hit **Insert into slide**.
 
 Requires PowerPoint with **PowerPointApi 1.10+** — Microsoft 365 on Windows from

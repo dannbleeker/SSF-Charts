@@ -4,6 +4,7 @@ import { plainParts } from "../core/config-parts";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
 import { niceEnds } from "../core/format";
+import { drawsSparkline } from "../core/layout/line";
 import { PRESSED_CHART_LOST, type PressedSelection } from "./pressed-selection";
 import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
@@ -21,7 +22,7 @@ import {
   type InsertOptions,
   type UpdatedTargets,
 } from "../render/powerpoint";
-import { chartPicture } from "./chart-picture";
+import { chartPicture, rescueStands } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
 import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
 import { adoptKeptSize, drawnSize, dropTarget, followTarget, holdTarget } from "./edit-target";
@@ -150,7 +151,7 @@ const keepsOwnScale = (cfg: ChartConfig): boolean =>
   isPareto(cfg) ||
   (cfg.kind === "line" && !!cfg.decorations?.bump) ||
   ["combo", "radar", "violin", "candlestick"].includes(cfg.kind) ||
-  !!(cfg.multiples && cfg.decorations?.sparkline);
+  !!(cfg.multiples && drawsSparkline(cfg));
 
 function ownScaleSentence(n: number): string {
   return n
@@ -243,10 +244,9 @@ export function rescaleCharts(
     const rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"]; scene: Scene }[] = [];
     const failed: Parsed[] = [];
     for (const c of live) {
-      // Written by us (not a minimum some chart set): remembered, so the next run can tell.
+      // A bound that is not the chart's own set one was written by us: remembered, so the next run can tell and it follows the data.
       const foot = isLog(c) ? logMin : keepMin ? min : undefined;
-      const wrote = foot !== undefined && !live.some((l) => (isLog(c) ? setFoot(l) : setMin(l)) === foot);
-      // The maximum is marked on every chart whose own was not the one that was kept: written by us, so it follows the data.
+      const wrote = foot !== undefined && (isLog(c) ? setFoot(c) : setMin(c)) !== foot;
       const wroteMax = setMax(c) !== max;
       c.cfg.scale = {
         min: foot,
@@ -282,8 +282,10 @@ export function rescaleCharts(
 /** Says which chart's own maximum decided the axis (so the data did not), and how to let it follow the data. */
 function heldMaxSentence(max: number, names: string[]): string {
   if (!names.length) return "";
-  return t(
+  return tn(
+    names.length,
     "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.",
+    "The maximum {max} comes from the Axis scale max set on {n} charts, {which}, so the axis does not follow the data — clear those boxes to let it.",
     { max, which: namesList(names, 3) },
   );
 }
@@ -591,8 +593,8 @@ function sayMissed(facts: RunFacts, missed: number): void {
     [
       tn(
         missed,
-        "Same scale reached {n} of {total} charts — the other one is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.",
-        "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
+        "Same scale reached {n} of {total} charts — 1 is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.",
+        "Same scale reached {n} of {total} charts — {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
         { n: applied.length, total, missed },
       ),
       ...reachedSentences(facts, "missed"),
@@ -615,7 +617,7 @@ function saySameScaleApplied(
   // auto-picture rescue), and counting it as a fallback would steer the user away from "Explode to native shapes",
   // the control that turns a picture back.
   // A chart whose picture the host refused was drawn as shapes: not rescued (its own sentence is in `leftOver`).
-  const rescued = pictures.filter((p, i) => p.warn && p.png && !applied.perItem[i]?.pictureRefused).length;
+  const rescued = pictures.filter((p, i) => rescueStands(p, applied.perItem[i] ?? {})).length;
   const degraded = pictures.filter((p) => p.warn && !p.png).length;
   /** One note, not three: the base says "Same scale applied" once and the clauses qualify it. See `sameScaleNote`. */
   const said = sameScaleNote({

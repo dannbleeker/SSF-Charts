@@ -537,12 +537,13 @@ export const LINE_LABEL_LIFT = 1.35;
  * How far right of the plot the series names start when the difference arrow stands past the last category: the
  * arrow, its caption beside it, and on a line or area chart the names after both. Beside columns the names come
  * after the arrow alone, less the gap after the last column that already holds part of it. Zero for a chart
- * without that arrow or those names. `gutters`: the width a slope or bump chart keeps for the names at both its ends.
+ * without that arrow or those names. `gutters`: the width a slope or bump chart, or a sparkline, keeps for the names and
+ * numbers at both its ends.
  */
 export function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle, gutters?: number): number {
   const d = decor.difference;
   const names = cfg.data.series.filter((x) => x.name.trim()).map(printedSeriesName);
-  if (!d || !(decor.seriesLabels || gutters) || !names.length || cfg.horizontal) return 0;
+  if (!d || !(gutters || (decor.seriesLabels && names.length)) || cfg.horizontal) return 0;
   const columns = cfg.kind === "stacked" || cfg.kind === "clustered"; // and a combo, whose columns are laid out as one of them
   if (!columns && cfg.kind !== "line" && cfg.kind !== "area") return 0;
   const n = cfg.data.categories.length;
@@ -570,15 +571,19 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
     (d.percent ?? true)
       ? "+000%"
       : "+" + formatNumber(biggest * cfg.data.series.length, resolveFormat([biggest], cfg.numberFormat));
-  // Past the last category's own width, which on a slope or bump chart is the font's and has no gap beside it.
-  const start = gutters ? 10 + fs : 13;
-  const lead = start + textWidth(caption, fs, true) + 2;
+  // As far past the mark as `differenceArrowX` puts it.
+  const start = 13;
   // On a small chart the lead would eat the plot: only the arrow's own part of it (the names then stand right of the arrow and
   // the caption finds its place over or under the arrow's end), and none when even that is over a quarter of the plot.
-  const labelsW = Math.min(cfg.width * 0.3, maxOf(names.map((x) => textWidth(x, fs))) + nameChipW(cfg, style) + 14);
+  const labelsW = Math.min(
+    cfg.width * 0.3,
+    maxOf([0, ...names.map((x) => textWidth(x, fs))]) + nameChipW(cfg, style) + 14,
+  );
   const plotW = cfg.width - (gutters ?? (decor.valueAxis ? VALUE_AXIS_W : 2) + Math.max(labelsW, 28) + 2);
   const gapWidth = Math.max(0, Math.min(500, cfg.gapWidth ?? 50));
-  const beside = columns ? (plotW / n / 2) * (gapWidth / (100 + gapWidth)) : 0;
+  // What the chart leaves right of its last mark already: half a gap beside a column, half a slot beside a point.
+  const beside = gutters ? 0 : (plotW / n / 2) * (columns ? gapWidth / (100 + gapWidth) : 1);
+  const lead = Math.max(0, start + textWidth(caption, fs, true) + 2 - beside);
   const arrowOnly = Math.max(0, start + 2 - beside);
   if (columns) return arrowOnly <= plotW / 4 ? arrowOnly : 0;
   return lead <= plotW / 4 ? lead : arrowOnly <= plotW / 4 ? arrowOnly : 0;
@@ -698,6 +703,22 @@ function categoryStripHeight(cfg: ChartConfig, decor: Decorations, style: ChartS
   return categoryAxisHeight(decor, style, decor.categoryAxis ? categoryLines(cfg) : 1);
 }
 
+/** How far a datamark's dash reaches out of the plot. */
+export const DATAMARK_LENGTH = 4;
+
+/**
+ * What a value axis marks, upright and sideways. "datamarks": Tufte-style tick dashes + labels, no axis line (gridlines are their own setting); tickMode
+ * "data" places them at the two ends of the scale instead of nice round values (the range frame).
+ */
+export function valueAxisTicks(
+  decor: Decorations,
+  scale?: Pick<ValueScale, "min" | "max" | "ticks">,
+): { marks: boolean; ticks: number[] } {
+  const marks = decor.valueAxis === "datamarks";
+  if (!scale) return { marks, ticks: [] };
+  return { marks, ticks: marks && decor.tickMode === "data" ? [...new Set([scale.min, scale.max])] : scale.ticks };
+}
+
 /**
  * Height of the value-axis strip under a SIDEWAYS plot, or the gap that replaces it.
  *
@@ -707,7 +728,9 @@ function categoryStripHeight(cfg: ChartConfig, decor: Decorations, style: ChartS
  */
 export function horizontalValueAxisHeight(cfg: ChartConfig, style: ChartStyle, decor: Decorations): number {
   const lines = lineCount(`0${cfg.numberFormat?.suffix ?? ""}`);
-  return decor.valueAxis ? style.fontSize * 1.6 + extraLinesHeight(lines, style.fontSize * 0.9) : 4;
+  if (!decor.valueAxis) return 4;
+  const dash = valueAxisTicks(decor).marks ? DATAMARK_LENGTH : 0;
+  return dash + style.fontSize * 1.6 + extraLinesHeight(lines, style.fontSize * 0.9);
 }
 
 /**
@@ -773,7 +796,8 @@ const unitRise = (cfg: ChartConfig, style: ChartStyle) =>
  * not on it. Nothing where that would leave less than half the chart for the plot.
  */
 function unitRoom(cfg: ChartConfig, style: ChartStyle, decor: Decorations, above: number, plotH: number): number {
-  if (!cfg.valueAxisTitle || !decor.valueAxis) return 0;
+  // A mekko has no value axis, and the totals its title has to clear are always there.
+  if (!cfg.valueAxisTitle || !(decor.valueAxis || cfg.kind === "mekko")) return 0;
   const want = Math.max(0, style.fontSize * unitLead(cfg) + unitRise(cfg, style) - above);
   return plotH - want >= cfg.height / 2 ? want : 0;
 }
@@ -1031,9 +1055,6 @@ const VALUE_AXIS_W = 34;
  * shrinks the whole axis together when that is too tight (1 when the ticks clear each other). A label can hold a
  * line break through the number format's prefix or suffix, and then wants the pitch of its lines (`fs * 1.4` for
  * one).
- *
- * "datamarks": Tufte-style tick dashes + labels, no axis line, no gridlines; tickMode "data" places them at the
- * two ends of the scale instead of nice round values (the range frame).
  */
 function valueTickStrip(
   cfg: ChartConfig,
@@ -1043,8 +1064,7 @@ function valueTickStrip(
   scale: ValueScale,
 ): { marks: boolean; ticks: number[]; texts: string[]; tickScale: number } {
   const fs = style.fontSize;
-  const marks = decor.valueAxis === "datamarks";
-  const ticks = marks && decor.tickMode === "data" ? [...new Set([scale.min, scale.max])] : scale.ticks;
+  const { marks, ticks } = valueAxisTicks(decor, scale);
   // Tick labels are read against each other, so their precision comes from the tick step, not the tick
   // magnitude (see axisTickLabel).
   const axisLabel = axisTickLabel(ticks, scale.percent, cfg.numberFormat);
@@ -1264,12 +1284,19 @@ export function endLabelNode(
   };
 }
 
+/** On the config of bars whose lines have an axis of their own: the height of its row of numbers, between the legend and the plot. */
+export const STRIP_ABOVE = Symbol("the row of the secondary axis above the plot");
+
 /**
  * Plot rectangle for horizontal (bar) orientation: category labels on the
  * left, value axis at the bottom, totals to the right of the bar ends,
  * series legend row at the top.
  */
-export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decorations): Frame {
+export function computeFrameHorizontal(
+  cfg: ChartConfig & { [STRIP_ABOVE]?: number },
+  style: ChartStyle,
+  decor: Decorations,
+): Frame {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   const catW = decor.categoryAxis
@@ -1282,7 +1309,7 @@ export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, deco
   const legendRows = legendLabels.length
     ? legendRowCount(legendLabels, fs, sidewaysLegendX(cfg, style, catW), cfg.width - 4)
     : 0;
-  const legendH = legendRows > 0 ? legendRows * (fs * 1.6) + 4 : fs * 0.6;
+  const legendH = (legendRows > 0 ? legendRows * (fs * 1.6) + 4 : fs * 0.6) + (cfg[STRIP_ABOVE] ?? 0);
   const valueAxisH = horizontalValueAxisHeight(cfg, style, decor);
   const totalsW = printsTotals(cfg, decor) ? fs * 4 : fs * 0.8;
   return fitPlot(cfg, {
@@ -1468,7 +1495,7 @@ export function chromeNodes(
       if (marks) {
         nodes.push({
           kind: "line",
-          x1: frame.x - 4,
+          x1: frame.x - DATAMARK_LENGTH,
           y1: y,
           x2: frame.x,
           y2: y,

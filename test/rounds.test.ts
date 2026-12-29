@@ -220,7 +220,7 @@ describe("reading an archive with a bad file in it", () => {
      * 4:3-versus-16:9 rate, which is computed from exactly that denominator.
      */
 
-    const dir = ["2026-08-29-a.md", "2026-08-29-b.md", "notes.txt", "README"];
+    const dir = ["2026-08-29-a.md", "2026-08-29-b.md", "notes.txt", "README.md"];
     expect(countCrashReports("crashes", (() => dir) as never)).toBe(2);
     // A missing directory is not a claim of zero crashes, but there is nothing
     // to report from it either — and it must not take the gate down.

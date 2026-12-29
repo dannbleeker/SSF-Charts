@@ -38,14 +38,15 @@ const SLIDE_MARGIN = 18;
 
 /**
  * Whether an element's scene would draw an empty frame: no nodes at all, or text nodes that are all empty (whitespace counts as
- * empty) and nothing else that carries meaning. A symbol or an arrowhead is content in itself (a table cell that is only `[up]`),
+ * empty) and nothing else that carries meaning. A mark in a cell is content in itself (one that is only `[up]` or `[hb:0.5]`),
  * and a scene with no text node at all (a Harvey ball, a checkbox) is a picture, not an empty box of words.
  */
 function drawsNothingToRead(scene: Scene): boolean {
   if (!scene.nodes.length) return true;
   const texts = scene.nodes.filter((n) => n.kind === "text");
   if (!texts.length) return false;
-  if (scene.nodes.some((n) => n.kind === "symbol" || n.kind === "arrowhead")) return false;
+  if (scene.nodes.some((n) => n.kind === "symbol" || n.kind === "arrowhead" || /^cell-hb-/.test(n.name ?? "")))
+    return false;
   return texts.every((n) => !n.text.trim());
 }
 

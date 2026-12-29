@@ -44,7 +44,7 @@ describe("loose shapes of a chart no group holds", () => {
   it("Insert counts them at every stall point of the draw and the grouping", async () => {
     let said = 0;
     const wrong: string[] = [];
-    for (let at = 1; at <= 14; at++) {
+    for (let at = 1; at <= 24; at++) {
       const { slides, R, cfg } = await boot();
       failSyncsOn.add(trips.syncs + at);
       let landed: { looseShapes?: number } | null | undefined;

@@ -160,7 +160,7 @@ before believing any difference.
 is polling.** The CLI serves one command per session; a concurrent call makes the
 poll exit non-zero. That killed a healthy round that went on to pass 10 of 12.
 
-**AND A SECOND RULE — reload the pane between rounds, or know that you did not.**
+**AND A SECOND RULE — start each round with a fresh pane (`--fresh`), or know that you did not.**
 
 **The pane's age when a round STARTS is the best predictor of what that round
 will report.** Rounds 110-123, split on it:

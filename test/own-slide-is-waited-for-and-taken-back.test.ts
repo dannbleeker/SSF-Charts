@@ -90,7 +90,7 @@ describe("a slide added for a chart that the deck's listing does not hold yet", 
     await ownSlide(deck);
     expect(taggedOn(deck[0]), "precondition: the chart went on the selected slide").toBe(1);
     expect($("host-note").textContent).toMatch(
-      /The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected\. If the added slide is there, it is empty — delete it\./,
+      /The slide added for the chart is not in the deck, so the chart went on the slide you had selected\. If the added slide is there, it is empty — delete it\./,
     );
     expect($("host-note").className).toMatch(/status-err/);
   }, 60000);
@@ -118,6 +118,55 @@ describe("a draw that fails on the slide added for the chart", () => {
       /An empty slide was added for the chart and is still in the deck — delete it\./,
     );
     expect($("host-note").textContent).not.toMatch(/has been removed/);
+  }, 60000);
+});
+
+describe("a slide that may have been added, which the listing never named", () => {
+  const MAY = /An empty slide may have been added for the chart — delete it if it is in the deck\./;
+  /** The added slide stays out of every listing from the add on: PowerPoint names none. */
+  const neverNamed = (deck: unknown[]) =>
+    Object.defineProperty(faults, "slideListOmits", {
+      configurable: true,
+      get: () => deck.slice(1).map((s) => (s as { id: string }).id),
+      set() {},
+    });
+
+  it("is said when the draw then fails", async () => {
+    const deck = [crowded("s1")];
+    neverNamed(deck);
+    await ownSlide(deck, () => (faults.refuseShapeAddsTimes = 1000));
+    expect(deck.length, "precondition: a slide was added").toBe(2);
+    expect($("host-note").textContent).toMatch(MAY);
+  }, 60000);
+
+  it("is said when Stop ends the wait for it", async () => {
+    const deck = [crowded("s1")];
+    neverNamed(deck);
+    installHost(deck as never);
+    await bootPane();
+    $("insert").click();
+    expect(await offerOpen()).toBe(true);
+    $("slow-offer-own").click();
+    await sleep(1500);
+    const { requestStop } = await import("../src/render/powerpoint");
+    requestStop();
+    await idle();
+    expect(deck.length, "precondition: a slide was added").toBe(2);
+    expect($("host-note").textContent).toMatch(/Stopped/);
+    expect($("host-note").textContent).toMatch(MAY);
+  }, 60000);
+
+  it("is said by a batch whose chart then fails", async () => {
+    const deck = [makeSlide("s1")];
+    neverNamed(deck);
+    installHost(deck as never);
+    await bootPane();
+    faults.refuseShapeAddsTimes = 1000;
+    const { batchClauses, insertChartBatch } = await import("../src/taskpane/batch-insert");
+    const { sampleConfig } = await import("../src/core/samples");
+    const out = await insertChartBatch([sampleConfig("clustered")]);
+    expect(deck.length, "precondition: a slide was added").toBe(2);
+    expect(batchClauses(out, 1).setback).toMatch(/1 skipped chart may have left an empty or half-drawn slide/);
   }, 60000);
 });
 

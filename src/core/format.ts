@@ -418,10 +418,8 @@ function p2sep(parts: string[]): string {
 
 const DAY_MS = 86400000;
 
-/** The only words a date token may contain — see `parseDateToken`. */
+/** The only words a date token may contain beside a month's name (`monthOf`) — see `parseDateToken`. */
 const DATE_WORDS = new Set([
-  ..."jan feb mar apr may jun jul aug sep oct nov dec".split(" "),
-  ..."january february march april june july august september october november december".split(" "),
   ..."mon tue tues wed thu thur thurs fri sat sun".split(" "),
   ..."monday tuesday wednesday thursday friday saturday sunday".split(" "),
   // Date-time markers: the ISO separator/zone letters, named zones, and the meridiem.
@@ -436,7 +434,7 @@ const DATE_WORDS = new Set([
  *   `Jan 2026`  `Jan 5 2026`  `Jan 5, 2026`  `5 Jan 2026`  `5-Jan-2026`  `2026 Jan 5`  `2026-Jan-05`
  *   `Jan 5` and `5 Jan` (no year: 2001, which V8 assumes and the manual says), a two-digit year last
  *   (`Jan 5 26`, `5-Jan-26`: 00-49 is 20xx, 50-99 is 19xx, V8's pivot), each led by a weekday (`Mon, 5 Jan 2026`),
- *   a month with its full name or its three letters and an optional point (`March`, `Mar.`), and followed by a time of
+ *   a month as `monthOf` knows it with an optional point (`March`, `Mar.`), and followed by a time of
  *   day (`14:30`, `2:30 PM`, `14:30:15.250`) and a zone (`UTC`, `GMT`, `Z`, `+0200`, `+02:00`, `UTC+0100`), which is
  *   read and set aside: a category names a day, and the zone never moved it.
  *
@@ -486,10 +484,9 @@ const DAY_RANGES = [
 function isDayRangeLabel(t: string): boolean {
   return DAY_RANGES.some((re) => {
     const words = re.exec(t)?.slice(1);
-    return !!words?.length && words.every((w) => w != null && MONTH_INDEX.has(w.slice(0, 3).toLowerCase()));
+    return !!words?.length && words.every((w) => w != null && monthOf(w) != null);
   });
 }
-const FULL_MONTHS = "january february march april may june july august september october november december".split(" ");
 
 function readWordDate(t: string): number | undefined {
   let g: Record<string, string | undefined> | undefined;
@@ -501,10 +498,8 @@ function readWordDate(t: string): number | undefined {
     }
   }
   if (!g) return undefined;
-  const word = (g.mon ?? "").toLowerCase();
-  const month = MONTH_INDEX.get(word.slice(0, 3));
-  // A word of three letters or the whole name, which the gate has let through as a date word, never half of one.
-  if (month == null || (word.length !== 3 && word !== FULL_MONTHS[month])) return undefined;
+  const month = monthOf(g.mon ?? "");
+  if (month == null) return undefined;
   let day = g.d == null ? 1 : Number(g.d);
   const century = (yy: number) => (yy < 50 ? 2000 + yy : 1900 + yy);
   let year = 2001;
@@ -741,9 +736,11 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // "Store 5" and "<0.1" all parse). So two shape rules first: digits and date punctuation only, and every word names
   // a month, a weekday, or a timezone/meridiem marker.
   if (/[^A-Za-z0-9\t ,./:+\-–]/.test(t)) return null;
-  for (const w of t.match(/[A-Za-z]+/g) ?? []) {
-    if (!DATE_WORDS.has(w.toLowerCase())) return null;
-  }
+  const words = t.match(/[A-Za-z]+/g) ?? [];
+  if (words.some((w) => monthOf(w) == null && !DATE_WORDS.has(w.toLowerCase()))) return null;
+  // Two months or two weekdays name a period ("Jan-Jun 26", "Sat Sun 2026"), of which `Date.parse` keeps one word and reads the year as a day.
+  if (words.filter((w) => monthOf(w) != null).length > 1) return null;
+  if (words.filter((w) => /^(?:mon|tue|wed|thu|fri|sat|sun)/i.test(w)).length > 1) return null;
   // "Jan 8-14", "1-7 Jan", "Jan 1, 8, 15" are weeks of a month: a label, and not the years 2014, 2007 and 2008 they
   // read as.
   if (isDayRangeLabel(t)) return null;
@@ -752,7 +749,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // ambiguous with "January 24" and is left to `Date.parse`. Two-digit years pivot at 30, Excel's own rule.
   const mmmYY = /^([A-Za-z]{3,9})[-/](\d{2})$/.exec(t);
   if (mmmYY) {
-    const m = MONTH_INDEX.get(mmmYY[1].slice(0, 3).toLowerCase());
+    const m = monthOf(mmmYY[1]);
     if (m != null) {
       const yy = Number(mmmYY[2]);
       return Math.floor(Date.UTC(yy < 30 ? 2000 + yy : 1900 + yy, m, 1) / DAY_MS);
@@ -798,8 +795,19 @@ export function parseDateToken(raw: string, locale?: string): number | null {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** Three-letter month prefix → month index, for the `mmm-yy` form. */
-const MONTH_INDEX = new Map(MONTHS.map((m, i) => [m.toLowerCase(), i]));
+/** Every spelling of a month that is read → month index. */
+const MONTH_INDEX = new Map([
+  ...MONTHS.map((m, i): [string, number] => [m.toLowerCase(), i]),
+  ..."january february march april may june july august september october november december"
+    .split(" ")
+    .map((m, i): [string, number] => [m, i]),
+  // The short name in British and Australian settings.
+  ["sept", 8],
+]);
+/** The month a word names, 0 to 11: its three letters, its whole name or "Sept", never half of one. */
+function monthOf(word: string): number | undefined {
+  return MONTH_INDEX.get(word.toLowerCase());
+}
 
 /** "26" for 2026, and the whole year outside 1900 to 2099: "99" for 1599 or 9999 reads as 1999. */
 export const shortYear = (year: number): string => String(year).slice(year >= 1900 && year < 2100 ? 2 : 0);
@@ -957,13 +965,16 @@ export function cagr(from: number, to: number, periods: number): number | null {
   return Number.isFinite(rate) ? rate : null;
 }
 
+/** Are the numbers not all one? Asked of the values: the mean of equal decimals is often not that value, so their deviations do not sum to 0. */
+export const varies = (values: number[]): boolean => values.some((v) => v !== values[0]);
+
 /**
  * OLS trend statistics: R² and the two-tailed p-value of the slope (Student's t via the regularized incomplete beta
  * function).
  */
 export function trendStats(pts: { x: number; y: number }[]): { r2: number; p: number | null } | null {
   const n = pts.length;
-  if (n < 2) return null;
+  if (!varies(pts.map((p) => p.x)) || !varies(pts.map((p) => p.y))) return null;
   const mx = pts.reduce((s, p) => s + p.x, 0) / n;
   const my = pts.reduce((s, p) => s + p.y, 0) / n;
   const sxx = pts.reduce((s, p) => s + (p.x - mx) ** 2, 0);
@@ -983,18 +994,18 @@ export function trendStats(pts: { x: number; y: number }[]): { r2: number; p: nu
  * Least-squares polynomial fit of degree `degree` (2–4 for scatter's higher-order
  * trend lines). Solves the normal equations of the Vandermonde system in a
  * centered AND unit-scaled variable u = (x − mx) / sx, and returns an evaluator
- * plus the fit's R² and the degree actually used — clamped to points − 2, so at
+ * plus the fit's R² (null where every y is the same: there is nothing to explain) and the degree actually used — clamped to points − 2, so at
  * least one residual degree of freedom remains and the fit never interpolates
  * noise (a degree n−1 fit through n points has a meaningless R² of 1).
  */
 export function polyTrend(
   pts: { x: number; y: number }[],
   degree: number,
-): { at: (x: number) => number; r2: number; degree: number } | null {
+): { at: (x: number) => number; r2: number | null; degree: number } | null {
   const n = pts.length;
   if (n < 2) return null;
-  // A polynomial needs distinct x values, not just points: ten points on three x values
-  // are a singular system. The point count and the distinct-x count both cap the degree.
+  // A polynomial needs distinct x values, not just points: through as many x values as it has
+  // coefficients it goes wherever their means lie. The point count and the distinct-x count both cap the degree.
   const distinctX = new Set(pts.map((p) => p.x)).size;
   const d = Math.max(1, Math.min(Math.floor(degree), n - 2, distinctX - 2));
   const mx = pts.reduce((s, p) => s + p.x, 0) / n;
@@ -1035,7 +1046,7 @@ export function polyTrend(
     ssRes += (p.y - at(p.x)) ** 2;
     ssTot += (p.y - my) ** 2;
   }
-  const r2 = ssTot > 0 ? Math.max(0, 1 - ssRes / ssTot) : 1;
+  const r2 = varies(pts.map((p) => p.y)) && ssTot > 0 ? Math.max(0, 1 - ssRes / ssTot) : null;
   return { at, r2, degree: d };
 }
 

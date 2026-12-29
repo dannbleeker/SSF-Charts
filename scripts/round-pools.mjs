@@ -832,9 +832,9 @@ export function poolGroupVsTag(logs) {
  * Did the chart land on a slide that already had shapes, or on a fresh one?
  *
  * **SUPERSEDED 2026-08-25: that 1% is now 36 of 36.** The measurement below is
- * — see `scripts/claims.mjs`, claim `fresh-slides-group`, re-checked every round.
  * kept because it is why the code exists, not because it describes the host
- * today — see `docs/WHAT-WE-KNOW.md`, checked every round by `scripts/claims.mjs`.
+ * today: see `docs/WHAT-WE-KNOW.md`, and the claim `fresh-slides-group` that
+ * `scripts/claims.mjs` checks every round.
  *
  * THE ROOT, found 2026-08-15, and the cleanest separation this project has:
  *
@@ -1022,7 +1022,8 @@ export const FRESH_PANE_SECONDS = 200;
  * The fallback and repair signals the trace records and nothing reads.
  *
  * 71 of the 87 distinct messages in this archive are never named by triage, the
- * gate or the cycle. Most are narrative and that is fine. These four are not:
+ * gate or the cycle. Most are narrative and that is fine. These are not (the table is
+ * from before the refused in-place update was counted apart):
  * each records a path the code took because its FIRST choice failed, thousands
  * of times, with nobody watching the rate. Banded by round, mean per round:
  *
@@ -1055,20 +1056,7 @@ export const FALLBACK_SIGNALS = {
   "giving up the scratch slide this question wrecked": "scratch slide wrecked",
 };
 
-/**
- * The in-place update has THREE outcomes and this counted two.
- *
- * `tryInPlaceUpdate` declines by rule (`not updating in place`, carrying a
- * `why`) or THROWS (`in-place update refused`, carrying an `error` and no
- * `why`). Only the first was counted, so every host-side refusal was invisible
- * here — including the three `InvalidArgument | errorLocation=Shape.textFrame`
- * in round 145 that turned out to be the last thing standing between this
- * feature and working. They sat in round 144's trace too, uncounted.
- *
- * The reason breakdown exists for the same reason. A total says a feature fell
- * back; only the reasons say whether that was the differ declining work a
- * redraw does better (correct) or the host refusing a write (a defect).
- */
+/** What a refused in-place update is counted under: the error's code and the property the host names. */
 function inPlaceErrorKey(err) {
   const code = err.split(" | ")[0]?.trim() || "threw";
   const where = /"errorLocation":"([^"]+)"/.exec(err)?.[1];
@@ -1096,6 +1084,18 @@ function inPlaceErrorKey(err) {
  * branch that costs a fallback every time. This makes the gate say so — and it
  * is the reason the gate now prints the fallback SEQUENCE as well as its
  * median, because a median cannot see the step this fix produced.
+ *
+ * AN IN-PLACE UPDATE HAS THREE OUTCOMES, and this counted two.
+ * `tryInPlaceUpdate` declines by rule (`not updating in place`, carrying a
+ * `why`) or THROWS (`in-place update refused`, carrying an `error` and no
+ * `why`). Only the first was counted, so every host-side refusal was invisible
+ * here — including the three `InvalidArgument | errorLocation=Shape.textFrame`
+ * in round 145 that turned out to be the last thing standing between this
+ * feature and working. They sat in round 144's trace too, uncounted.
+ *
+ * The reason breakdown exists for the same reason. A total says a feature fell
+ * back; only the reasons say whether that was the differ declining work a
+ * redraw does better (correct) or the host refusing a write (a defect).
  */
 export function poolInPlaceUpdates(logs) {
   let ok = 0,
@@ -2118,6 +2118,8 @@ export function poolUpdateCost(logs) {
     if (changes.length < 2) continue;
     const lo = changes[0];
     const hi = changes[changes.length - 1];
+    // The line is read at zero changes, so it may not be drawn further past its two ends than they are apart.
+    if (lo > hi - lo) continue;
     const loMs = median(here.filter((r) => r.changed === lo).map((r) => r.ms));
     const hiMs = median(here.filter((r) => r.changed === hi).map((r) => r.ms));
     const perShape = (hiMs - loMs) / (hi - lo);

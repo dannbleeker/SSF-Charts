@@ -29,6 +29,9 @@ describe("cellText past the size of any number", () => {
 
   it("keeps the apostrophe on a short text that starts with =", () => {
     expect(cellText("=1+1", undefined, undefined, HOW)).toBe("'=1+1");
+    // The mark a waterfall takes as a total, as `e` is.
+    expect(cellText("=", undefined, undefined, HOW)).toBe("=");
+    expect(cellText(" = ", undefined, undefined, HOW)).toBe(" = ");
   });
 
   it("leaves a long LABEL to capText", () => {

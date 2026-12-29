@@ -17,6 +17,7 @@ import {
   traceWholeOnRetry,
 } from "./group-reread";
 import { hostFriction, slideKeyFor, VISIBLE_SLIDE_KEY } from "./run-state";
+import { slideIds } from "./deck-slides";
 import { syncsOf } from "./host-run";
 import { chooseGroupMembers, positionalGuessNamesOurs } from "./group-members";
 import { supports } from "./host-support";
@@ -288,6 +289,7 @@ async function reReadBeforeGrouping(
         const slides = countBy(pending.map(({ it }) => slideKeyFor(it.opts, it.getSlide)));
         await pauseBeforeReRead(attempt, pending.length, slides);
       }
+      for (const { it } of pending) await it.getSlide.prove?.();
       const collections = pending.map(({ it }) => it.getSlide().shapes);
       const retry: typeof pending = [];
       // `items/id`, named: a bare `load("items")` loads the collection and not its items' properties, and `id` is all this block
@@ -379,6 +381,7 @@ async function groupChartShapes(
   const { items, tagTargets, targetFrom, grouped, freshMembers } = run;
   const took: { index: number; drew: number; took: number; by: string }[] = [];
   try {
+    for (const { it } of groupable) await it.getSlide.prove?.();
     for (const { it, i } of groupable) {
       // Members re-resolved in this batch, off a slide handle taken in this batch, never the proxies the re-read handed back a sync
       // ago: a proxy carries its parent's path, which Office.js has by now rewritten to `slides.getItem(id)`, and a real host refused
@@ -817,7 +820,7 @@ async function groupLateWhereTheDrawingContextCouldNot(
   const charts: LateChart[] = [];
   for (const { it, i } of o.candidates) {
     if (o.wholeMatch.has(i) || o.grouped.has(i) || !o.taggedOk.has(i)) continue;
-    const chart = lateChartOf(it, i, o.nonces.get(i), o.tagTargets[i]);
+    const chart = await lateChartOf(it, i, o.nonces.get(i), o.tagTargets[i]);
     if (chart) charts.push(chart);
   }
   return groupLate(charts, writeGroupTags, (index) => {
@@ -828,18 +831,21 @@ async function groupLateWhereTheDrawingContextCouldNot(
 }
 
 /** A tagged, loose chart as the late stages take it: its nonce, anchor and every shape's id known, on a slide named by id. */
-function lateChartOf(
+async function lateChartOf(
   it: Grouping,
   i: number,
   nonce: string | undefined,
   tagTarget: PowerPoint.Shape | undefined,
-): LateChart | undefined {
+): Promise<LateChart | undefined> {
   if (it.opts.group === false || it.created.length < 2 || !it.opts.tagData) return undefined;
   const anchor = targetRef(tagTarget);
-  const slideId = slideKeyFor(it.opts, it.getSlide);
   const ids = it.created.map((sh) => loadedValue(() => sh.id));
-  if (!nonce || !anchor || slideId === VISIBLE_SLIDE_KEY) return undefined;
+  if (!nonce || !anchor) return undefined;
   if (!ids.every((id): id is string => typeof id === "string" && !!id) || ids[0] !== anchor.id) return undefined;
+  // The late stages find the slide by its name in contexts of their own, and the host may have renamed it since the grouping sync.
+  await it.getSlide.prove?.(slideIds);
+  const slideId = slideKeyFor(it.opts, it.getSlide);
+  if (slideId === VISIBLE_SLIDE_KEY) return undefined;
   return { index: i, slideId, anchorId: anchor.id, nonce, ids: ids as string[], opts: it.opts };
 }
 
@@ -862,7 +868,7 @@ async function adoptUnansweredGroups(
   const charts: LateChart[] = [];
   for (const i of run.groupUnanswered) {
     if (!o.taggedOk.has(i)) continue;
-    const chart = lateChartOf(run.items[i], i, o.nonces.get(i), run.tagTargets[i]);
+    const chart = await lateChartOf(run.items[i], i, o.nonces.get(i), run.tagTargets[i]);
     if (chart) charts.push(chart);
   }
   if (!charts.length) return none;

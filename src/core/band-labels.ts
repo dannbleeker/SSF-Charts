@@ -29,7 +29,7 @@ const paints = (fill: string | undefined): fill is string =>
   !!fill && fill !== "none" && fill !== "transparent" && alphaOf(fill) >= 0.5;
 
 /** Whether the point is inside the polygon (even-odd). */
-function insidePolygon(pts: { x: number; y: number }[], x: number, y: number): boolean {
+export function insidePolygon(pts: { x: number; y: number }[], x: number, y: number): boolean {
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const a = pts[i];

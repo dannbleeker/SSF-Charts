@@ -3925,6 +3925,16 @@ describe("what the first-chart cost was standing in for", () => {
     expect(line, "loaded over clear, so the ratio is above 1").toContain("(2.2x)");
     expect(line, "the label has to say what the number counts").toContain("ALREADY DRAWN");
     expect(line).not.toContain("OCCUPANCY");
+    // The other way round: the numbers, and no conclusion they do not carry.
+    const [even] = occupancySplit(
+      [
+        { of: 24, changed: 18, ms: 12651, drawnThereBefore: 115 },
+        { of: 24, changed: 18, ms: 14833, drawnThereBefore: 0 },
+      ],
+      24,
+      18,
+    );
+    expect(even).toMatch(/\(0\.9x\)$/);
   });
 
   it("prints nothing when there is only one bucket", async () => {

@@ -21,6 +21,8 @@ const NOT_FOR_A_PERSON = [
   /^ooxml: /,
   /^no chart's tag could be queued$/,
   /^the chart's (shapes|tags) /,
+  // The insert draws on the selected slide instead, and says that.
+  /^the slide the chart was being drawn on is no longer in the deck$/,
   /^the host would not resolve the slide$/,
   /^this host has no insertSlidesFromBase64$/,
   /^Stopped\.$/,

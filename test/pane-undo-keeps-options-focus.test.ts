@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
+import { sampleConfig } from "../src/core/samples";
 import { installHost, makeSlide } from "./helpers/office-host";
 import { $, bootPane, optionLabel, sleep } from "./helpers/pane-boot";
 
@@ -50,4 +51,24 @@ describe("undo that rebuilds the options panel", () => {
     expect($("options").contains(now), "focus left the options panel").toBe(true);
     expect(now).toBe(optionLabel("Gridlines").querySelector("input"));
   });
+});
+
+it("undo that takes the chart's own palette away keeps focus on the Palette box and its button", async () => {
+  installHost([makeSlide("s1")]);
+  await bootPane();
+  for (const find of ['#options select[aria-label="Palette"]', "#style-deck-theme"]) {
+    $<HTMLTextAreaElement>("json-io").value = JSON.stringify({
+      ...sampleConfig("stacked"),
+      style: { palette: ["#111111", "#222222", "#333333"] },
+    });
+    $("json-import").click();
+    await sleep(100);
+    const on = document.querySelector<HTMLElement>(find)!;
+    on.focus();
+    expect(document.activeElement).toBe(on);
+    ctrlZ(on);
+    await sleep(50);
+    expect(document.contains(on), "the panel was rebuilt").toBe(false);
+    expect(document.activeElement, find).toBe(document.querySelector(find));
+  }
 });

@@ -11,6 +11,9 @@ import type { LayoutResult } from "./column";
 import { firstSeriesHasData, ownValueLevels } from "./line-draw";
 import { checkNodeBudget } from "../node-budget";
 
+/** How wide a line's marker is, near enough for what stands beside it (they are drawn 5 to 8 wide). */
+export const POINT_WIDTH = 6;
+
 /**
  * The value range a chart with no value axis (sparkline, slope) maps onto its plot: the scale it was handed where it
  * was handed one (a pinned scale, or the shared scale `buildMultiples` gives a panel so panels compare honestly),
@@ -359,6 +362,7 @@ export function layoutSlope(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       namesFoot: titleH + headerH,
       categoryX: geom.xs,
       categoryWidth: data.categories.map(() => fs * 2),
+      pointWidth: POINT_WIDTH,
       columnTop,
       columnValue: data.categories.map((_, c) => data.series[0]?.values[c] ?? 0),
       columnHasData: firstSeriesHasData(data),

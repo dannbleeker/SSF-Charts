@@ -1,4 +1,5 @@
 import { carriedRowRoles } from "../core/chart";
+import { butterflyDraws } from "../core/layout/butterfly";
 import { categoriesOf, seriesNamesOf } from "./sheet-model";
 import { state } from "./pane-state";
 
@@ -7,7 +8,7 @@ import { state } from "./pane-state";
  * "Not drawn by"), so a picker is listed here only for something the kind colours, and writes exactly that item's colour.
  *
  *  - a series each: the column kinds, waterfall, Mekko, line, area, combo, radar
- *    (butterfly: its two sides; tile map: its one ramp, or each series of a glyph map)
+ *    (butterfly: the series on its two sides; tile map: its one ramp, or each series of a glyph map)
  *  - a box each (box plot): its `colors` cells; a grouped box plot a group each,
  *    coloured by the first colour any row of the group names
  *  - a violin each: its `colors` cells, over the first series' colour for all
@@ -49,7 +50,7 @@ function seriesCaptions(): string[] {
 
 /** How many series' colours the kind reads. */
 function seriesRead(n: number): number {
-  if (state.kind === "butterfly") return Math.min(n, 2);
+  if (state.kind === "butterfly") return butterflyDraws(state.extras.butterfly, n);
   if (state.kind === "tilemap") return state.extras.tilemap?.glyph === "bars" ? n : Math.min(n, 1);
   return n;
 }

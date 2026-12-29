@@ -14,10 +14,12 @@
  */
 import { READBACK_TIMEOUT_MS } from "./host-timing";
 import { boundedSync } from "./host-deadline";
+import { errorText } from "./office-error-text";
 import { trace } from "../core/trace";
 import { loadedItems, loadedValue } from "./office-proxy-read";
 import { countSlideShapesOnce, deleteSlideById, slideIds } from "./deck-slides";
-import { isStopRequested } from "./run-stop";
+import { throwIfStopped } from "./run-stop";
+import type { SlideThunk } from "./render-types";
 
 /** How long a slide the add reported is waited for before the draw goes elsewhere, and how often the deck is asked. */
 const ADDED_SLIDE_WAIT_MS = 6000;
@@ -25,13 +27,23 @@ const LIST_EVERY_MS = 500;
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** True when the deck lists the slide, waiting up to `waitMs` for it; false when it never did, or a Stop ended the wait. */
-export async function slideAppearsInDeck(slideId: string, waitMs = ADDED_SLIDE_WAIT_MS): Promise<boolean> {
-  const until = Date.now() + waitMs;
+/** The deck's slide ids, asked again once when the first read fails: one refused sync is a bad moment, not an answer. */
+export async function listDeckTwice(): Promise<string[] | undefined> {
+  return (await slideIds().catch(() => undefined)) ?? (await slideIds().catch(() => undefined));
+}
+
+/**
+ * The deck's slide ids after an add: the listing can lag the slides it added, so it is asked until `added` more than `before` are in it, or
+ * the wait is up. EVERY add an action makes lists the deck through here. A Stop does not end the wait: a slide the listing does not hold
+ * yet cannot be told from someone else's, nor taken back out.
+ */
+export async function listAfterAdd(before: string[] | undefined, added: number): Promise<string[] | undefined> {
+  const known = new Set(before);
+  const until = Date.now() + ADDED_SLIDE_WAIT_MS;
   for (;;) {
-    const ids = await slideIds().catch(() => undefined);
-    if (ids?.includes(slideId)) return true;
-    if (isStopRequested() || Date.now() + LIST_EVERY_MS > until) return false;
+    const ids = await listDeckTwice();
+    if (!before || !ids || ids.filter((id) => !known.has(id)).length >= added) return ids;
+    if (Date.now() + LIST_EVERY_MS > until) return ids;
     await pause(LIST_EVERY_MS);
   }
 }
@@ -45,7 +57,7 @@ export async function listUntilHeld(
   context: PowerPoint.RequestContext,
   slideId: string,
   waitMs = ADDED_SLIDE_WAIT_MS,
-): Promise<{ index: number; notInTheDeck: boolean; slides: number }> {
+): Promise<{ index: number; notInTheDeck: boolean; ids: (string | undefined)[] }> {
   const until = Date.now() + waitMs;
   const all = context.presentation.slides;
   for (;;) {
@@ -54,10 +66,63 @@ export async function listUntilHeld(
     const ids = loadedItems(all)?.map((s) => loadedValue(() => s.id));
     const index = ids?.indexOf(slideId) ?? -1;
     const notInTheDeck = !!ids && index < 0 && ids.every((id) => typeof id === "string" && !!id);
-    if (!notInTheDeck || isStopRequested() || Date.now() + LIST_EVERY_MS > until)
-      return { index, notInTheDeck, slides: ids?.length ?? 0 };
+    if (!notInTheDeck || Date.now() + LIST_EVERY_MS > until) return { index, notInTheDeck, ids: ids ?? [] };
+    throwIfStopped();
     await pause(LIST_EVERY_MS);
   }
+}
+
+/**
+ * The thunk for the slide `slideId`, found at `index` of the listing `known`: addressed by its position (see `insertSceneIntoSlide`
+ * for why not by its id), and found again by its id in a fresh listing each time `prove` is called. A slide listed under a new name at the
+ * same place, in a deck that has as many slides as before, is the one the host renamed: `slideName` says the new name, and so does
+ * `listedNameOf` to the caller, who holds the old one. Any other listing without it says the slide is gone, and the draw ends with `ownSlideVanished`.
+ * `prove` asks in the draw's own context unless it is handed another way to ask, which a draw that timed out needs.
+ * A listing that is refused, half answered or never answered says nothing about the slide, and is not the caller's step failing.
+ */
+export function followSlide(
+  context: PowerPoint.RequestContext,
+  slideId: string,
+  index: number,
+  known: readonly (string | undefined)[],
+): SlideThunk {
+  let id = slideId;
+  let at = index;
+  const prove = async (listing = () => deckListing(context)) => {
+    const ids = await listing().catch((err: unknown) => {
+      trace("insert", "the deck would not list its slides between two steps of a draw", { error: errorText(err) });
+      return undefined;
+    });
+    if (!ids?.length || !ids.every((x) => typeof x === "string" && !!x)) return;
+    const now = ids.indexOf(id);
+    if (now >= 0) {
+      if (now !== at) trace("insert", "the chart's slide has moved in the deck", { slideId: id, from: at, to: now });
+      at = now;
+    } else if (known.length === ids.length && !known.includes(ids[at])) {
+      trace("insert", "the chart's slide is listed under a new name", { from: id, to: ids[at], index: at });
+      id = ids[at] as string;
+      renamed = { from: slideId, to: id };
+    } else {
+      throw Object.assign(new Error("the slide the chart was being drawn on is no longer in the deck"), {
+        ownSlideVanished: true,
+      });
+    }
+    known = ids;
+  };
+  return Object.assign(() => context.presentation.slides.getItemAt(at), { prove, slideName: () => id });
+}
+
+/** The last slide a draw followed to a new name, for the caller that added it and knows it by the old one. */
+let renamed: { from: string; to: string } | undefined;
+
+const listedNameOf = (slideId: string): string => (renamed?.from === slideId ? renamed.to : slideId);
+
+/** The ids of the deck's slides in order, asked in the caller's own context; undefined for no list, and for an id nobody could read. */
+async function deckListing(context: PowerPoint.RequestContext): Promise<(string | undefined)[] | undefined> {
+  const all = context.presentation.slides;
+  all.load("items/id");
+  await boundedSync(context, "checking the slide", READBACK_TIMEOUT_MS);
+  return loadedItems(all)?.map((s) => loadedValue(() => s.id));
 }
 
 /** What became of the slide added for a chart that went elsewhere, or whose draw failed. */
@@ -68,7 +133,8 @@ export type OwnSlideFate = "removed" | "empty" | "holds-shapes" | "unknown";
  * its delete was confirmed, or a fresh listing no longer holds it. `empty`: proved empty, and a fresh listing still holds it. `holds-shapes`: it holds something,
  * and is left. `unknown`: the deck would not say.
  */
-export async function takeBackAddedSlide(slideId: string): Promise<OwnSlideFate> {
+export async function takeBackAddedSlide(addedSlideId: string): Promise<OwnSlideFate> {
+  const slideId = listedNameOf(addedSlideId);
   try {
     const ids = await slideIds().catch(() => undefined);
     if (!ids || !ids.includes(slideId)) return "unknown";

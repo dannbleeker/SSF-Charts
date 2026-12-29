@@ -63,7 +63,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    and `Rm 101` are a unit, a port and a room; a hyphen and a digit straight after such a word, as in `RM-101`, make it a part code and the cell text; not `R`, `K`, `Q`, `KM` or `kn`, which are also a row, a
    thousand, a quarter, kilometres and knots), or an ISO code in capitals such
    as `DKK 1.234,50` and `1,234 USD`) on either
-   side of the number is ignored, a percent sign in front (`%50`, as Turkish Excel writes it) counts as one behind, `−20` with a true minus sign, `–20` with an en dash and `‒20` with a figure dash are minus 20, and a
+   side of the number is ignored, a percent sign in front (`%50`, as Turkish Excel writes it) counts as one behind, `−20` with a true minus sign, `–20` with an en dash and `‒20` with a figure dash are minus 20, a dash beside a currency (` $ -   `) or
+   with the blanks those styles put around their numbers (` -   ` between ` 1,200.00 ` and ` 900.00 `) is the zero Excel's accounting and comma styles print (without decimals, ` - `, only when copied from the sheet and not from a CSV), while a dash alone stays a gap, and a
    space, no-break space or apostrophe can group thousands (`1 234`,
    `1'234.50`). Indian grouping (`12,34,567.89`) and native digits of any
    script (Arabic-Indic `٢٥` and `٣٫٥`, Bengali `১২`, Devanagari `१२`, Burmese `၁၂`, and
@@ -78,7 +79,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    you had before typing. `1,234` is still read as 1234, and a formula (`=SUM(1,5)`) or a label (row 1, column A) is never
    rewritten. If you meant `1,2` as one thousand two hundred, the note is your cue to retype it. A cell that is not a number stays a
    gap, and is never taken for a date unless it is spelled like one (see
-   *Dates* below); a paste says how many of its value cells held text ("2 data cells hold no number ... and were read as empty"), as the Excel page does for a selection, and counts no blank, label, formula or date. A line break inside a pasted cell (Alt+Enter in Excel) shows as `↵` in
+   *Dates* below); a paste, or a cell you leave, says how many value cells held text ("2 data cells hold no number ... and were read as empty"), as the Excel page does for a selection, and counts no blank, label, formula or date. A line break inside a pasted cell (Alt+Enter in Excel) shows as `↵` in
    the grid and stays a line break in the label; delete the `↵` to remove it.
    Copying or cutting a grid cell with such a break, a tab or a double quote puts it on the clipboard as one quoted cell (Excel's own
    way), which pastes back as one cell with its break, in the grid or in a text box; the title, axis-title, suffix
@@ -175,6 +176,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    inside the chart's group you changed (Bring to Front on a single bar or label).
    A chart that stands on the slide as a picture goes back to the size in the pane's
    settings when an update draws a new picture; Explode keeps the size you gave it.
+   A chart an earlier version laid out another way keeps your size when it has a title, which is what the size is read from.
    If PowerPoint will not report the sizes of the bars and labels themselves, the
    chart's own outline stands in for them: a resize of more than about 5% is still
    kept, and a smaller one is not noticed. A chart drawn with diagonal lines, pie
@@ -257,13 +259,13 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
 | Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale (`butterfly.split` stacks more of them on each side); a negative value is a bar of its size on its own side, labelled with its sign |
-| Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p (the note goes where no point, line or name is, if there is such a spot; a point's name keeps off the trend and the partition lines in the same way, and never stands over a quadrant's name), or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic; its R² stands in the first corner of the plot the curve and the points leave free); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark or point's name covers (the top corner it has, the zone's other top corner, then its bottom corners) |
+| Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p (the note goes where no point, line or name is, if there is such a spot; a point's name keeps off the trend and the partition lines in the same way, and never stands over a quadrant's name), or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic, at most two fewer than the points and than the different X values, so three X values get the straight line; its R² stands in the first corner of the plot the curve and the points leave free); quadrants shade a 2×2 matrix, and a quadrant's name takes the first corner of its zone that no mark or point's name covers (the top corner it has, the zone's other top corner, then its bottom corners) |
 | Bubble | scatter + size | add a `Size` row (the smallest sizes are drawn as a dot that can still be seen); a size legend with reference circles appears automatically, top right unless a bubble, the trendline, the group legend, the colour ramp or a quadrant's name is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is), and left out where its circles are too small for their numbers or these could only stand on a quadrant's name; a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
-| Combo | columns + line | mark a series with type "line" (with none marked, the last series is the line); secondary axis optional; columns can be stacked, clustered, or 100% |
+| Combo | columns + line | mark a series with type "line" (with none marked, the last series is the line); secondary axis optional (on the right, or over horizontal bars in a row of its own under the legend); columns can be stacked, clustered, or 100% |
 | Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); an outside label is never printed over a slice (beside an exploded slice it hangs out to the exploded edge, and a name that still cannot be put clear is left out); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
-| Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up; a blank cell has no point, and the outline goes straight past it |
+| Radar | multi-dimension profiles | categories = spokes, series = translucent polygons (fills degrade to outline in the live add-in, here and in the stacked and banded forms); keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up; a blank cell has no point, and the outline goes straight past it. A stacked radar and radial bars stack the positive values only: a blank or negative cell adds nothing, and the rings start at zero |
 | Heatmap | value matrices | series = rows, categories = columns, one global colour scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
 | Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `EL` reads as GR, and `UK` as GB, which has a tile on the Europe layout only); the US, EU and Europe layouts are auto-detected when at least 90 % of the codes are on one, World needs `map: "world"` (and a `map` that matches fewer than half of the codes gives way to the layout they name). Of a region listed twice the last number counts, and the pane says which. A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes; a bar too low for text has its name and number over it |
@@ -302,7 +304,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   Up to four data columns share the width as before.
 - **Navigation**: Enter/↓, ↑, and ←/→ at the text edges move between cells,
   Excel-style. Shift+Enter goes up; Ctrl, Alt or Meta with a key, and Shift with an arrow, stay in the cell (caret and selection). **+ Row / + Column** insert at the cursor; **− Row / −
-  Column** delete at the cursor; **⇄ Transpose** swaps rows and columns.
+  Column** delete at the cursor: the cell you last clicked, typed in or moved to with Enter or an arrow (Tab only passes through, on the way to the buttons); **⇄ Transpose** swaps rows and columns.
   A transpose that would make more series than a chart holds (256) or more categories
   than it holds (4,096) is refused: the sheet stays as it is and a note says so.
   The CAGR and difference arrow boxes follow the sheet as well: with an arrow unticked, its
@@ -336,7 +338,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   so there and back leaves the chart as it was (only while the pane holds the chart: not after an export or a re-open).
 - **Formulas** (a chart keeps their values and not their text, so a chart opened again from a slide shows numbers): cells starting with `=` evaluate A1-style references,
   `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
-  than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`; `AVERAGE` is read as `AVG`); arguments are told apart by commas (not `;`) and the decimal sign is a point (`=B2*1.05`, not `1,05`). A formula that gives no number (unreadable, a division by zero, a text cell in it) is a gap in the chart, and a paste or a typed cell that holds one says so. Absolute
+  than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`; `AVERAGE` is read as `AVG`); arguments are told apart by commas (not `;`), none left empty, and the decimal sign is a point (`=B2*1.05`, not `1,05`). A formula that gives no number (unreadable, a division by zero, a text cell in it) is a gap in the chart, and a paste or a typed cell that holds one says so. Absolute
   references (`$B$2`, `B$2`, `$B2`) read the cell they name — an index row such
   as `=C2/$B$2*100` works — and **⇄ Transpose** keeps each `$` on the row or
   column it was written on. A
@@ -536,8 +538,8 @@ wrote them, unowned tasks stay together at the end under a header of their
 own ("Other", or an owner of that name, who then comes last), so they never read as the last owner's work or count toward
 that owner's summary bar, and `After` dependencies are renumbered so the
 arrows still join the same tasks. To control the
-grouping yourself, type a section-header row and indent its tasks with `>` —
-that has always worked and this changes nothing about it.
+grouping yourself, leave `lanes` out, type a section-header row and indent its tasks with `>`
+(with `lanes` on, a typed header is an unowned row and goes to the end with the others).
 
 **Resource capacity vs load** is a different chart, not a Gantt option: make a
 stacked column chart with the weeks as categories and one series per task, and
@@ -569,7 +571,9 @@ a 100% column) is not in the panel, and a group none of whose controls apply is 
 shown. The same fields in JSON are accepted and kept, and are ignored by those
 kinds. Controls that need the right data to show a difference stay: the number
 formats on a violin or candlestick (they print numbers once the value axis is on), a
-grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a clustered combo's log scale.
+grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a clustered combo's log scale. So do Value axis, Datamark axis and
+Gridlines on the four charts only the JSON box can ask for that draw no value axis: a line drawn as a slope, a bump or a sparkline, and a combo on
+Marimekko columns.
 
 - **Toggles**: Segment labels (a column or bar segment too small for its label
   hides it; a line's point labels are never hidden for size: they keep their size and
@@ -586,7 +590,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   independent of the per-column totals), Category labels, Value axis, Gridlines,
   **Connector lines** (joins stacked-segment boundaries between columns),
   **100% = note**, **Datamark axis (ticks only)** — Tufte-style tick dashes
-  with no axis line.
+  with no axis line, under the plot on a sideways chart and under both halves of a butterfly. A Marimekko draws no value axis, so Value axis, Datamark axis and
+  Gridlines are not offered for a Marimekko.
   **Category labels** switches off the category names of every kind that
   prints them on an axis, gutter or perimeter: the column kinds, line, area,
   waterfall, Marimekko, butterfly, combo, radar (and radial bars), box plot,
@@ -739,7 +744,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
 - **Gantt summary bars** (`decorations.summaryBars`): a capped summary bar on each
   section-header row spanning its child activities' min start → max end.
 - **Notched boxplots** (`boxplot.notch`): pinch each box at the median confidence
-  interval — non-overlapping notches flag a significant median difference.
+  interval — non-overlapping notches flag a significant median difference. The live add-in draws
+  a notched box as its outline.
 - **Radar band** (`decorations.radarBand`): shade the peer min–max envelope and draw the
   last series on top — a "peer range + us" competitive profile.
 - **Other bucket** (`otherBucket`): collapse a long tail of stack segments
@@ -789,14 +795,15 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   on one side are never drawn onto each other. A gauge with no slice labels, or
   one too short to pay for the band, keeps the old tighter layout. A name is
   shrunk to the room between its arc and the frame's edge, to 8pt at the least; below that the name is
-  cut with an ellipsis and its percentage kept, and the label is dropped only if not even that fits; the centre total wins where they meet. A name that is
+  cut with an ellipsis and its percentage kept (a breakout bar's names too, from 5pt), and the label is dropped only if not even that fits; the centre total wins where they meet. A name that is
   dropped takes its leader line with it.
 - **Small slices** (pie, doughnut, gauge, breakout): a drawn slice whose share is
   positive but under 0.5% is labelled with one decimal ("0.3%"), as the waffle
   does, instead of "0%"; a share too small even for that ("0.03%", "0.001%") gets
   decimals added until a nonzero digit shows, up to three (a share under 0.0005% still prints "0.000%"). A share just under the whole gets them too, so it does not read "100%" beside another (past 99.9995% it still does). A true zero draws no
   slice and no label. A tiny slice's label is left out when it would collide with a
-  neighbour's.
+  neighbour's. On a pie or doughnut two names that stand too close slide a little along the side first, with a leader to
+  each, also where they would fit but too small to read (under 8pt).
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
@@ -826,19 +833,20 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   word-sized trend lines with min/max/last dots; pair with small multiples
   (`columns: 1`) for a KPI dashboard table, one row per series. Each row scales
   to its own values, so rows of unlike units read side by side; pin `scale` to
-  put them all on one.
+  put them all on one. One too small for a difference arrow beside its last value is drawn without the arrow, and so is one too low for a growth arrow to pass over its line.
 - **Radial bar chart** (`radar.bars`): a circular bar chart / Nightingale rose —
   each category is an equal-angle wedge whose radius encodes its value; multiple
   series stack outward. A ring's number stands beside 12 o'clock, on the side no bar covers; where bars cover both sides it has a plate.
 - **Stacked radar** (`radar.stacked`): series stack cumulatively along each
-  spoke as nested filled bands (part-to-whole across dimensions).
+  spoke as nested filled bands (part-to-whole across dimensions), each closed all the way round.
 - **Variable-radius pie** (`pie.variableRadius`, or a `Radius` datasheet row):
   slice angle encodes the first series while radius encodes a second metric.
   The labels hang from the outer edge of the largest slice, with a leader line
   back to each slice, so a small slice's name is never printed over a larger one.
 - **Cell-size heatmap** (`heatmap.sizeEncode`): each cell's area encodes the
   value's magnitude (colour still encodes the signed value) — the corrplot view
-  for correlation / signed matrices. A blank cell is a full-size grey square.
+  for correlation / signed matrices. A blank cell is a full-size grey square. A calendar
+  takes no notice of it, nor of `totals` and `cluster`.
 - **Heatmap clustering** (`heatmap.cluster`): reorder rows by average-linkage
   similarity so similar rows sit together, with a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order. Rows that are all alike get no tree.
   Two rows are compared over the columns both have a number in; a blank is not a zero.
@@ -906,6 +914,7 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   rest go in; the `style` of each is repaired and cut to 64 palette colours before it is stored on the slide.
   A `style` inside the chart a link (or the JSON box, or a saved template) carries is read like a style stored in your
   browser (see Export style / Import style): repaired, with no note, and cut to 64 palette colours.
+  A saved template holds the colours and fonts the chart had when you saved it, those of an imported or deck style included.
 - **Small multiples** (`multiples: {columns?}`, or `true`, JSON): splits a multi-series
   chart into a grid of single-series panels titled by series name, on one
   shared value scale and one automatic decimals count (stacked,
@@ -959,7 +968,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   series pickers: scatter, bubble, Gantt, heatmap and candlestick, and the kinds
   that colour by category (pie, doughnut, funnel, cascade, waffle, treemap,
   sunburst: use `colors`). The tile map lists its one ramp colour, or a picker
-  per series in glyph mode, and the butterfly its two sides.
+  per series in glyph mode, and the butterfly its two sides,
+  or every series stacked on them.
   The violin lists one picker per violin (the categories), each colouring that violin
   alone, over the first series' `color` that colours them all; the box plot one per
   box, or per group when its rows are grouped (`Min | A`), a group taking the first
@@ -1022,8 +1032,8 @@ grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a c
   (*Deleted template “…”*); pressed with none of your own selected, it says why nothing happened
   instead of staying silent. **Delete** acts at once, and the note offers **Undo delete**, a button under the picker that
   puts the template back (selected, *Restored template “…”*) until your next action: any other click, pick or edit takes the offer away.
-  Applying a starter puts the dropdown back on its placeholder, so the same starter can be applied
-  again after you have changed the chart; a saved template stays selected until you pick a chart
+  Picking a starter with the mouse puts the dropdown back on its placeholder, so the same starter can be applied
+  again after you have changed the chart (one reached with the arrow keys shows until you leave the box); a saved template stays selected until you pick a chart
   type, because **Delete** acts on the selection.
 
 ## Small charts and big fonts
@@ -1166,7 +1176,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 
 ## Automation (JSON)
 
-**Export current** copies the chart's `ChartConfig` JSON; **Import** loads
+**Export current** writes the chart's `ChartConfig` JSON into the box; **Import** loads
 one; **Insert batch** inserts an array of configs at once, each on a new slide
 of its own and fitted to it (a chart wider than the slide is scaled down, as a
 single Insert would). A config that cannot be drawn is skipped, and the note
@@ -1500,9 +1510,11 @@ where a waffle is 103, a sunburst 101 and a violin 84. PowerPoint on the web
 will not draw the larger ones reliably — it is the one host with no
 resource limits of its own, so an add-in that asks too much takes the whole tab
 down rather than being throttled. On the web only, and only past 105 shapes,
-SSF Charts inserts such a chart as a picture and says so. (A waffle, a sunburst
+**Insert into slide** asks before it puts such a chart on the slide you are on: **Put it on its own slide**, as
+editable shapes, or **Insert as picture**, here. Everywhere else (a batch, **Update chart**, a PowerPoint that takes no
+slides from an add-in) it goes in as a picture and the pane says so. (A waffle, a sunburst
 and a violin at the default size stay native; a tile map and an area chart do
-not. A larger frame means more shapes, so the same kind can cross the line.) It still carries its
+not. A larger frame means more shapes, so the same kind can cross the line.) The picture still carries its
 configuration, so **Edit selected chart** works as usual and **Explode to native
 shapes** turns it back into shapes on a host that can take them. Ticking
 **Insert as picture** yourself always wins; this never overrides your choice.
@@ -1557,7 +1569,7 @@ run for minutes on the web; Stop is the way out.
 An Insert onto a slide that already holds a crowded chart stops to ask whether to use a slide of its own, and waits for your answer in the box under the
 progress bar for as long as it takes: the strip reads *Waiting for your choice below.* and the silence count stays at zero until you answer. **Stop** closes that question, inserts nothing and says *Stopped*; the question's buttons then do nothing.
 
-If you choose a slide of its own, the pane adds the slide and waits for the deck to list it (every half second, for up to six seconds) before it draws on it. If the slide never shows up, the chart goes on the slide you had selected and the note says so: *The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.* If the draw onto the added slide fails, the pane takes that slide out again when it is the one it added and it is empty, and says *The slide that was added for the chart was empty and has been removed.*; when the slide could not be taken out it says *An empty slide was added for the chart and is still in the deck — delete it.*
+If you choose a slide of its own, the pane adds the slide and waits for the deck to list it (every half second, for up to six seconds) before it draws on it. If the slide never shows up, or is deleted before the chart is finished, the chart goes on the slide you had selected and the note says so: *The slide added for the chart is not in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.* If the draw onto the added slide fails, the pane takes that slide out again when it is the one it added and it is empty, and says *The slide that was added for the chart was empty and has been removed.*; when the slide could not be taken out it says *An empty slide was added for the chart and is still in the deck — delete it.* If the draw fails or you press Stop after the added slide was deleted, it says *The slide added for the chart is not in the deck, so anything drawn is on the slide you had selected. If the added slide is there, it is empty — delete it.*
 
 The chart goes where you are when you answer. If you move to another slide while the question is open, "here" means the slide you are looking at then: the place, the size and the note are worked out for that slide, a picture goes onto it, and a slide of its own is still added at the end of the deck. The question is not asked again for the slide you moved to, even if it is crowded too.
 
@@ -1604,11 +1616,12 @@ numbers Excel stores:
 
 - **Labels** (the first row and first column) come through as Excel shows
   them — `Jan-26`, `10%`, `2024`. A date header whose shown text the pane would
-  read as a different day than the cell holds, or not at all — `05-01-2026` in a
+  read as a different day than the cell holds, or a full date in numbers (or a day and month round a slash) it would not read at all — `05-01-2026` in a
   day-first workbook, which could be 5 January or 1 May and so reads as empty —
   comes through as its ISO date instead (`2026-01-05`, or `2026-01-05 10:30`
   where the header shows the hour), and the other dates of that row or column in
-  the same format do too, so one axis has one spelling.
+  the same format do too, so one axis has one spelling. A month in words of another language
+  (`5. marts 2026`) stays as shown, a name and not a date. A month and a two-digit year get a hyphen (`maj 26` arrives as `maj-26`).
 - **Percent-formatted cells** arrive as percentage points: a cell showing
   `3.5%` is `3.5`, not `0.035`, so a `%` number-format suffix labels it `3.5%`.
 - **Cells shown in thousands or millions** (a number format such as `#,##0,` or `0.0,,"M"`) arrive as the full number the cell
@@ -1628,12 +1641,12 @@ numbers Excel stores:
   `=IF(done, date, 0)` no longer turns the chart's other dates into numbers. On the
   1904 system only a negative number is no day.
 - **Text cells** stay text. A text cell that starts with `=` (typed as `'=1+1`) is
-  never evaluated as a formula; it is a gap. A text cell written the European way
+  never evaluated as a formula; it is a gap. A bare `=` (typed as `'=`) is a waterfall's mark for a total, as `e` is. A text cell written the European way
   (`1.234,5`, `12,5`) is read as the number it says, by the same rule a paste uses:
   the text cells of the data block must agree on the convention, and a real number in the
   selection takes no part in that vote.
 - **A data cell that holds no number** (text such as "n/a", "tbd" or "-", an error such as `#N/A` or `#DIV/0!`, or `TRUE`/`FALSE`) is a gap in the chart, and the note under the JSON says how many
-  there were: *1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.* / *3 data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.* Not counted: blank cells, labels, percents, dates, and the marks a waterfall takes as a total (`e`, `Σ`);
+  there were: *1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.* / *3 data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.* Not counted: blank cells, labels, percents, dates, and the marks a waterfall takes as a total (`e`, `=`, `Σ`);
   nor a text cell that starts with `=` (above), which is a gap by design.
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate
@@ -1727,7 +1740,7 @@ numbers Excel stores:
   window changes that same cell of the chart. **+ Row**, **+ Column** and **⇄ Transpose** need the whole sheet
   in view, so on a chart like this they change nothing and say "This chart has more data than the sheet can
   show; edit its structure in Excel or reduce it first". **− Row** and **− Column** work on the whole sheet,
-  at the cell you last clicked (with no clicked cell in view, as after opening a new chart, they change nothing and say "Click a cell in the row to remove first" or "Click a cell in the column to remove first"; on the header row, the series-name column or a sheet at its smallest they say why nothing was removed),
+  at the cell you are in, the one you last clicked, typed in or moved to with Enter or an arrow (with none in view, as after opening a new chart, they change nothing and say "Click a cell in the row to remove first" or "Click a cell in the column to remove first"; on the header row, the series-name column or a sheet at its smallest they say why nothing was removed),
   and a paste goes in as far as the sheet already reaches (it never grows it, and the note says the sheet can't grow while only part of the chart is shown). Only a config past the
   chart's own limits (256 series, 4,096 categories) from the JSON box, a share link, a slide's tag, a
   template or an **Insert batch** list is cut, to its first series and categories, and a note says "Opened the first N series and M
@@ -1740,7 +1753,8 @@ numbers Excel stores:
   indices; the rest are ignored. A chart that needs more than that is not a
   chart a slide can carry. They count toward the shapes-per-chart estimate below.
 - **Label nudges** (`labelOffsets`) — the first **10,000** entries are read. A distance that is not a
-  number, or is longer than 10,000 points, is ignored. They add no shapes.
+  number, or is longer than 10,000 points, is ignored. They add no shapes. What belongs to a label moves with it: a callout's box, the plate
+  behind a value line's, a band's or a ring's text, a legend's colour, and the label's end of a callout's tail or a slice's leader.
 - **Shapes per chart** — a chart that would need more than **131,072**
   shapes on the slide is refused, before anything is drawn or deleted, with
   the line "This chart is too large to draw". The chart already on the slide

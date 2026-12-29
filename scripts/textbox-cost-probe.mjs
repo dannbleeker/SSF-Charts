@@ -39,13 +39,11 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { isMain } from "./is-main.mjs";
+import { SESSION_DIR as DIR } from "./this-clone.mjs";
 import { readArgs } from "./cli-args.mjs";
 
 const CLI = process.env.PLAYWRIGHT_CLI_JS;
-/** The browser is found by the folder it was opened from: this clone's, as in `scripts/pw.sh`. */
-const DIR = process.env.PW_SESSION_DIR ?? fileURLToPath(new URL("../.pw-session", import.meta.url));
 
 /** What one sync is allowed before the trial is recorded as a non-answer. */
 export const TRIAL_BUDGET_MS = 60_000;
@@ -54,7 +52,7 @@ export const TRIAL_BUDGET_MS = 60_000;
 export const BATCH = 10;
 
 /**
- * The three batches, all of size `BATCH`, differing only in composition.
+ * The batches, all of size `BATCH`, differing only in composition.
  *
  * `mixed` is the table's real first batch, reproduced: two rules and eight cell
  * texts. It is here so the experiment cannot be answered "your synthetic case
@@ -132,7 +130,7 @@ export const STYLED_STATEMENTS = [
  * down` measured a per-slide cost curve that turned out to be session age.
  *
  * Alternating puts each kind at the same average position in the session, so
- * drift hits all three equally and cancels in the comparison.
+ * drift hits them all equally and cancels in the comparison.
  */
 export function plan(repeats) {
   const out = [];
@@ -290,7 +288,7 @@ export function summarise(results) {
       code: 1,
       says:
         `REFUTED: \`${HYPOTHESIS.test}\` ${test.medianMs}ms against \`${HYPOTHESIS.control}\` ${control.medianMs}ms is not ` +
-        `the gap the hypothesis needs. ${HYPOTHESIS.about} is not what makes the table's batch fail — look elsewhere.`,
+        `the gap the hypothesis needs. ${HYPOTHESIS.about} is not what made the table's batch fail — look elsewhere.`,
     };
   return { by, verdict };
 }

@@ -3,6 +3,7 @@ import { clipDeckText } from "../core/deck-text";
 import type { ChartData } from "../core/types";
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { tn } from "./i18n";
+import { seriesIndexOfRow, seriesRoomOf } from "./sheet-rows";
 
 /**
  * HOW MANY CELLS THE DATASHEET MOUNTS, AND WHY THAT IS NOT HOW MUCH DATA A CHART HOLDS.
@@ -82,21 +83,21 @@ export function sheetWindow(cells: string[][]): SheetWindow | null {
   );
 }
 
-/** What the person is told about a window: its extent in series and categories (the sheet's rows and columns below the header). */
-function windowParams(w: SheetWindow): Record<string, number | string> {
+/** What the person is told about the window `w` onto `cells`: the series in it and in all, and the categories. */
+function windowParams(w: SheetWindow, cells: string[][]): Record<string, number | string> {
   return {
-    shownSeries: Math.max(0, w.rows - 1),
+    shownSeries: seriesIndexOfRow(cells, w.rows),
     shownCategories: countedCategories(Math.max(0, w.cols - 1)),
-    series: Math.max(0, w.allRows - 1),
+    series: seriesIndexOfRow(cells, w.allRows),
     categories: Math.max(0, w.allCols - 1),
   };
 }
 
 /** The note for a sheet the grid shows only a window of: the chart still holds, draws and writes all of it. */
-export function windowNote(w: SheetWindow): SheetNote {
+export function windowNote(w: SheetWindow, cells: string[][]): SheetNote {
   return [
     "The sheet shows the first {shownSeries} series and {shownCategories} of {series} × {categories}; the chart keeps all of its data, and Update writes all of it.",
-    windowParams(w),
+    windowParams(w, cells),
   ];
 }
 
@@ -104,7 +105,7 @@ export function windowNote(w: SheetWindow): SheetNote {
 export function windowRefusal(cells: string[][]): SheetNote | null {
   const w = sheetWindow(cells);
   if (!w) return null;
-  const p = windowParams(w);
+  const p = windowParams(w, cells);
   return [
     "This chart has more data than the sheet can show ({series} series × {categories}); edit its structure in Excel or reduce it first. Nothing was changed.",
     { series: p.series, categories: countedCategories(Number(p.categories)) },
@@ -132,21 +133,21 @@ function clipNote(was: Extent, kept: Extent): SheetNote {
 }
 
 /** Both at once: a config past the engine's limits, whose first part is itself more than the grid mounts. */
-function clipWindowNote(was: Extent, kept: Extent, w: SheetWindow): SheetNote {
+function clipWindowNote(was: Extent, kept: Extent, w: SheetWindow, cells: string[][]): SheetNote {
   const [, clip] = clipNote(was, kept);
-  const { shownSeries, shownCategories } = windowParams(w);
+  const { shownSeries, shownCategories } = windowParams(w, cells);
   return [
     "Opened the first {series} series and {categories} of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out. The sheet shows the first {shownSeries} series and {shownCategories} of those; the chart keeps all of them, and Update writes all of them.",
     { ...clip, shownSeries, shownCategories },
   ];
 }
 
-/** What of `data` the engine holds (never more than MAX_SERIES x MAX_CATEGORIES), and the sheet rows beyond the series. */
-function dataExtent(data: ChartData): { was: Extent; kept: Extent; extra: number } | null {
+/** What of `data` the engine holds (never more than MAX_SERIES x MAX_CATEGORIES). */
+function dataExtent(data: ChartData): { was: Extent; kept: Extent } | null {
   if (!Array.isArray(data.series) || !Array.isArray(data.categories)) return null;
   const was = { series: data.series.length, categories: data.categories.length };
   const kept = { series: Math.min(was.series, MAX_SERIES), categories: Math.min(was.categories, MAX_CATEGORIES) };
-  return { was, kept, extra: (data.hundredPercent ? 1 : 0) + (data.xExtent ? 1 : 0) };
+  return { was, kept };
 }
 
 /**
@@ -175,16 +176,16 @@ export function clipChartData(data: ChartData): ChartData {
 /**
  * What there is to say of the size of a config the pane opens: it was cut to the engine's limits (the rest is gone, and the note says
  * so) or the grid shows only a window of it (nothing is gone, and the note says that), and series had more values than there are
- * categories. Any two of them can hold of one chart, so each is a note of its own.
+ * categories. Any two of them can hold of one chart, so each is a note of its own. `cells` is the sheet `data` was put in.
  */
-export function chartClipNotes(data: ChartData): SheetNote[] {
+export function chartClipNotes(data: ChartData, cells: string[][]): SheetNote[] {
   const e = dataExtent(data);
   if (!e) return [];
   const notes: SheetNote[] = [];
   const cut = e.kept.series < e.was.series || e.kept.categories < e.was.categories;
-  const w = windowOf(e.kept.series + 1 + e.extra, e.kept.categories + 1);
-  if (cut) notes.push(w ? clipWindowNote(e.was, e.kept, w) : clipNote(e.was, e.kept));
-  else if (w) notes.push(windowNote(w));
+  const w = sheetWindow(cells);
+  if (cut) notes.push(w ? clipWindowNote(e.was, e.kept, w, cells) : clipNote(e.was, e.kept));
+  else if (w) notes.push(windowNote(w, cells));
   const [long, ...more] = valuesPastCategories(data);
   if (long)
     notes.push([
@@ -243,9 +244,9 @@ export function growNote(cells: string[][], axis: "row" | "col"): SheetNote | nu
   if (windowed) return windowed;
   const rows = cells.length;
   const cols = cells.reduce((w, r) => Math.max(w, r.length), 0);
-  // The header row and the name column are cells too: a sheet of 257 rows holds the 256 series a chart does.
-  if (axis === "row" && rows - 1 >= MAX_SERIES)
+  if (axis === "row" && seriesRoomOf(cells) >= MAX_SERIES)
     return ["A chart holds at most {maxSeries} series; nothing was added.", { maxSeries: MAX_SERIES }];
+  // The name column is cells too.
   if (axis === "col" && cols - 1 >= MAX_CATEGORIES)
     return ["A chart holds at most {maxCategories} categories; nothing was added.", { maxCategories: MAX_CATEGORIES }];
   const after = axis === "row" ? (rows + 1) * cols : rows * (cols + 1);

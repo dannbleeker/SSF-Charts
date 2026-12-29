@@ -14,6 +14,7 @@ import { seriesColor } from "../style";
 import { inkOnCanvas } from "../color";
 import { legendRow, type LayoutResult, type LegendEntry } from "./column";
 import {
+  DATAMARK_LENGTH,
   MIN_LABEL_FS,
   MIN_PLOT_SIDE,
   bandFontSize,
@@ -23,6 +24,7 @@ import {
   legendRowCount,
   titleHeight,
   titleNode,
+  valueAxisTicks,
 } from "./frame";
 import { maxOf, pushAll } from "../agg";
 
@@ -57,14 +59,19 @@ function tickStrip(
 /** One series on a flank, with its position in the datasheet (colours and names follow it). */
 type FlankSeries = { s: Series; si: number };
 
+/** How many of a butterfly's `n` series are drawn: all of them stacked by `split`, else the classic two. */
+export const butterflyDraws = (butterfly: ChartConfig["butterfly"], n: number): number =>
+  butterfly?.split != null ? n : Math.min(n, 2);
+
 /** The two flanks' series: classic series 0 / series 1, or `butterfly.split` stacks. */
 function flanksOf(cfg: ChartConfig): { left: FlankSeries[]; right: FlankSeries[]; stacked: boolean } {
   // Flanks: with butterfly.split, the first `split` series stack on the left
   // and the rest on the right; otherwise the classic series 0 / series 1.
-  const withIdx = cfg.data.series.map((s, si) => ({ s, si }));
-  const split = cfg.butterfly?.split;
-  const left = split != null ? withIdx.slice(0, split) : withIdx.slice(0, 1);
-  const right = split != null ? withIdx.slice(split) : withIdx.slice(1, 2);
+  const { series } = cfg.data;
+  const withIdx = series.slice(0, butterflyDraws(cfg.butterfly, series.length)).map((s, si) => ({ s, si }));
+  const split = cfg.butterfly?.split ?? 1;
+  const left = withIdx.slice(0, split);
+  const right = withIdx.slice(split);
   return { left, right, stacked: left.length > 1 || right.length > 1 };
 }
 
@@ -82,6 +89,8 @@ interface ButterflyFrame {
   headerH: number;
   /** Height of the bottom tick strip; 0 when the frame cannot pay for it. */
   axisH: number;
+  /** How far a datamark's dash reaches into that strip: 0 on a plain axis. */
+  dash: number;
   /** The stacked legend is drawn (the frame can pay for all of its rows). */
   legendFits: boolean;
   legendEntries: LegendEntry[];
@@ -152,7 +161,9 @@ function butterflyFrame(
    * would be drawn BELOW the chart. Dropped rather than squeezed. The draw reads THIS value, not `decor.valueAxis`, so
    * the strip reserved and the strip drawn cannot come apart.
    */
-  const axisH = decor.valueAxis && cfg.height - titleH - headerH - 6 - fs * 1.5 >= MIN_PLOT_SIDE ? fs * 1.5 : 0;
+  const dash = valueAxisTicks(decor).marks ? DATAMARK_LENGTH : 0;
+  const strip = dash + fs * 1.5;
+  const axisH = decor.valueAxis && cfg.height - titleH - headerH - 6 - strip >= MIN_PLOT_SIDE ? strip : 0;
   const plot = fitPlot(cfg, {
     x: valueW,
     y: titleH + headerH + 2,
@@ -167,7 +178,7 @@ function butterflyFrame(
   const halfW = Math.max(0, (plot.w - gutterW) / 2);
   const leftEdge = plot.x + halfW; // right edge of the left half
   const rightEdge = leftEdge + gutterW; // left edge of the right half
-  return { titleH, valueW, gutterW, headerH, axisH, legendFits, legendEntries, plot, halfW, leftEdge, rightEdge };
+  return { titleH, valueW, gutterW, headerH, axisH, dash, legendFits, legendEntries, plot, halfW, leftEdge, rightEdge };
 }
 
 /** The series name above each half (classic two-series butterfly). */
@@ -326,7 +337,7 @@ function flankBars(
 }
 
 /**
- * Value tick labels on both flanks, in the reserved bottom strip. Gated by the
+ * Value tick labels, and the dashes of a datamark axis over them, on both flanks, in the reserved bottom strip. Gated by the
  * caller on the reservation, not on the flag, so a frame that could not pay for
  * the strip does not get the labels that live in it.
  */
@@ -337,21 +348,33 @@ function valueTickNodes(
   fmt: ReturnType<typeof resolveFormat>,
   qOf: (v: number) => number,
 ): SceneNode[] {
-  const { plot, leftEdge, rightEdge, valueW, axisH } = frame;
+  const { plot, leftEdge, rightEdge, valueW, axisH, dash } = frame;
   const nodes: SceneNode[] = [];
-  const ty = plot.y + plot.h + 1;
+  const foot = plot.y + plot.h;
+  // 0 sits at the inner edges (the gutter sides); other ticks mirror outward.
+  const placesOf = (tk: number) => (tk === 0 ? [leftEdge, rightEdge] : [leftEdge - qOf(tk), rightEdge + qOf(tk)]);
+  if (dash)
+    for (const tk of ticks)
+      for (const x of placesOf(tk))
+        nodes.push({
+          kind: "line",
+          x1: x,
+          y1: foot,
+          x2: x,
+          y2: foot + dash,
+          stroke: style.axis,
+          strokeWidth: 1,
+          name: "datamark",
+        });
   const strip = tickStrip(ticks, (tk) => formatNumber(tk, fmt), qOf, leftEdge, rightEdge, style.fontSize * 0.85);
   for (const [ti, tk] of strip.shown.entries()) {
-    const q = qOf(tk);
-    // 0 sits at the inner edges (the gutter sides); other ticks mirror outward.
-    const xs = tk === 0 ? [leftEdge, rightEdge] : [leftEdge - q, rightEdge + q];
-    xs.forEach((x, side) => {
+    placesOf(tk).forEach((x, side) => {
       nodes.push({
         kind: "text",
         x: x - valueW / 2,
-        y: ty,
+        y: foot + dash + 1,
         w: valueW,
-        h: axisH,
+        h: axisH - dash,
         text: strip.labels[ti],
         fontSize: strip.fs,
         color: style.mutedText,
@@ -451,7 +474,10 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
     });
   }
 
-  if (axisH > 0) pushAll(nodes, valueTickNodes(style, frame, ticks, resolveAxisFormat(ticks, cfg.numberFormat), qOf));
+  if (axisH > 0) {
+    const shown = valueAxisTicks(decor, { min: 0, max, ticks }).ticks;
+    pushAll(nodes, valueTickNodes(style, frame, shown, resolveAxisFormat(shown, cfg.numberFormat), qOf));
+  }
 
   return {
     nodes,

@@ -878,6 +878,7 @@ function reportPredictions(logs, load = readFileSync) {
  * about the same code.
  */
 export function scenarioHistory(logs) {
+  const buildHash = (log) => String(log.build ?? "").split(" ")[0];
   const hist = new Map();
   for (const log of logs) {
     const st = log?.selftest;
@@ -886,18 +887,22 @@ export function scenarioHistory(logs) {
       const s = st[key];
       if (!s?.name) continue;
       if (!hist.has(s.name)) hist.set(s.name, []);
-      hist.get(s.name).push(s.skipped ? "skip" : s.ok ? "pass" : "FAIL");
+      hist.get(s.name).push({ said: s.skipped ? "skip" : s.ok ? "pass" : "FAIL", build: buildHash(log) });
     }
   }
-  return [...hist.entries()].map(([name, verdicts]) => {
-    const measured = verdicts.filter((v) => v !== "skip");
+  return [...hist.entries()].map(([name, rounds]) => {
+    const verdicts = rounds.map((r) => r.said);
+    const measured = rounds.filter((r) => r.said !== "skip");
+    const failedOn = new Set(measured.filter((r) => r.said === "FAIL").map((r) => r.build));
     return {
       name,
       verdicts,
       skips: verdicts.length - measured.length,
-      // Disagreement about the same code, which is the thing worth flagging.
-      // Computed over MEASURED rounds only, so a skip can never manufacture one.
-      flips: new Set(measured).size > 1,
+      // Disagreement about the same code, which is the thing worth flagging: both verdicts on ONE build. A pass on a later build
+      // may be the fix. Computed over MEASURED rounds only, so a skip can never manufacture one.
+      flips: measured.some((r) => r.said === "pass" && failedOn.has(r.build)),
+      // Both verdicts, whichever builds gave them.
+      both: failedOn.size > 0 && verdicts.includes("pass"),
     };
   });
 }
@@ -908,10 +913,11 @@ function reportStability(logs) {
   const hist = scenarioHistory(logs);
   if (!hist.length) return;
   const flipping = hist.filter((h) => h.flips);
-  const skipped = hist.filter((h) => !h.flips && h.skips);
+  const changed = hist.filter((h) => h.both && !h.flips);
+  const skipped = hist.filter((h) => !h.both && h.skips);
   console.log(`\n  SCENARIO VERDICTS ACROSS ${logs.length} ROUNDS`);
   for (const h of hist) {
-    const mark = h.flips ? "FLIPS" : h.skips ? "skips" : "     ";
+    const mark = h.flips ? "FLIPS" : h.both ? "both " : h.skips ? "skips" : "     ";
     console.log(`    ${mark} ${h.name.padEnd(46)} ${h.verdicts.join(" ")}`);
   }
   if (flipping.length)
@@ -920,10 +926,15 @@ function reportStability(logs) {
         `    change between them. Do not read a single round's verdict on those as a\n` +
         `    regression or as a fix — they are reporting the host's mood.`,
     );
+  if (changed.length)
+    console.log(
+      `    ${changed.length} more passed on one build and failed on another: a change in the code, or the\n` +
+        `    host. No build has said both, so the archive cannot tell which.`,
+    );
   if (skipped.length)
     console.log(
-      `    ${skipped.length} more were SKIPPED in some rounds: never a disagreement, just\n` +
-        `    rounds where the host stopped answering before the question was put.`,
+      `    ${skipped.length} more were SKIPPED in some rounds: not judged there, and no\n` +
+        `    disagreement. The round's own detail says why.`,
     );
 }
 
@@ -1087,9 +1098,9 @@ export function reportUpdateShortfalls(logs) {
 ` +
         `    dropped (${o.unsettledGrowth} shape(s) of growth between them, not pooled above). The second
 ` +
-        `    read is taken: across the archive the deck adjudicates every one of these and backs the
+        `    read is taken: wherever the deck could say which was right it backed the
 ` +
-        `    second 48 times against the first's zero. A fifth of this instrument used to vanish here.`,
+        `    second.`,
     );
   // THE AT-RISK COUNT ABOVE IS OF POOLED READINGS ONLY, and `atRisk` does not
   // depend on the disputed shape count — it is the host's shape TYPE. So a
@@ -1675,13 +1686,12 @@ function reportBatchSpanVsGroup(logs) {
     `    OURS, not the host's. refreshShapes USED to be set from spansBatches(), so only a\n` +
       `    multi-batch chart got the pre-grouping re-read that resolves its shapes by id; a\n` +
       `    single-batch chart handed addGroup the raw created proxies, which this host refuses\n` +
-      `    with 5010, and the failed group took the tag with it (target.tags undefined, 155 of\n` +
-      `    155). Every groupable chart asks for the refresh since 2026-08-16. That removed the\n` +
-      `    doomed attempt but did NOT make those charts group — rounds 066 and 067 both show\n` +
+      `    with 5010, and the failed group took the tag with it (target.tags undefined). Every groupable chart asks for the refresh since 2026-08-16. That removed the\n` +
+      `    doomed attempt but did not by itself make those charts group: rounds 066 and 067 show\n` +
       `    5 of 5 declining with 'not grouping'. Their re-read comes back non-empty but\n` +
       `    matching none of our ids, and the settle retry only fires on empty or partial.\n` +
-      `    A rasterise beforehand looked like the cause and is not: 22% vs 27% once the arms\n` +
-      `    are split by batch count. The scenarios that rasterise just draw small charts.`,
+      `    A rasterise beforehand looked like the cause and is not: with and without one the\n` +
+      `    rates come out alike once split by batch count. The scenarios that rasterise just draw small charts.`,
   );
 }
 
@@ -2103,17 +2113,15 @@ function reportOccupancyCost(logs) {
   }
   console.log("    The host's own count, taken by the scenario before the run — NOT `onSlide`, which");
   console.log("    counts what this run drew and reads the same slide as 10 and as 42.");
-  console.log("    THE CLEAN COMPARISON is `slide held 3`, where first and alone are equally sampled:");
-  console.log("    the first chart of an 8-chart run costs ~44.1s and THE SAME CHART ALONE in its own");
-  console.log("    run costs ~17.6s, n=26 each, at one chart size, one changed count, and the SAME");
-  console.log("    occupancy. Later charts sit at ~20.2s. What this DOES settle is that occupancy");
-  console.log("    is not the difference — it is identical across the two rows.");
+  console.log("    THE CLEAN COMPARISON is two rows of one size, one changed count and ONE occupancy:");
+  console.log("    `first`, the first chart of a longer run, against `alone`, the same chart in its own.");
+  console.log("    What that DOES settle is that occupancy is not the difference between the two.");
   console.log("    It does NOT establish that position is the cause: `alone` is a different");
   console.log("    SCENARIO, later in the round on a warmer deck, so it differs from `first` in");
   console.log("    more than run length. It narrows the candidates; it does not pick one.");
-  console.log("    OCCUPANCY IS STILL NOT ESTABLISHED as a cause: the 1-shape and 17-shape cells are");
-  console.log("    n=2 and do not move monotonically. Settling that needs a deck built to vary");
-  console.log("    occupancy, which this one is not — every round builds the same slides.");
+  console.log("    OCCUPANCY IS STILL NOT ESTABLISHED as a cause: mind the n of the rows at other");
+  console.log("    occupancies. Settling that needs a deck built to vary occupancy, which this one is");
+  console.log("    not — every round builds the same slides.");
   console.log("    `alone` is `one chart alone on a warm deck`, chart 1/1. It is NOT a first chart:");
   console.log("    pooling it with one would hide the very effect these two rows measure.");
 }
@@ -2199,7 +2207,7 @@ function reportTagRoutes(logs) {
     const n = r.ok + r.failed;
     const rate = r.ok ? `${Math.round((100 * r.ok) / n)}% written` : n ? "0% written" : "";
     console.log(
-      `    ${r.route.padEnd(12)} ${String(r.ok).padStart(5)} written · ${String(r.failed).padStart(4)} failed  ${rate}`,
+      `    ${(r.route === "undefined" ? "not recorded" : r.route).padEnd(12)} ${String(r.ok).padStart(5)} written · ${String(r.failed).padStart(4)} failed  ${rate}`,
     );
   }
   if (t.routes.every((r) => !r.ok))
@@ -2347,7 +2355,9 @@ function reportOccupancyStalls(pooled) {
   if (!separable) console.log("    NOT SEPARABLE at these counts — printed to accumulate, not to be read as a trend.");
   console.log("    A chart's FIRST batch goes out before its slide is named and carries `onSlide: 0`.");
   console.log("    Counting those as empty slides reverses the answer — 8 of 9 apparent empty-slide stalls");
-  console.log("    are unresolved rows. Same bad proxy this project renamed once and then reused twice.");
+  console.log(
+    "    were unresolved rows when this was found. Same bad proxy this project renamed once and then reused twice.",
+  );
 }
 
 /**
@@ -2415,9 +2425,8 @@ function reportStalls(pooled) {
     console.log(
       `    ${r.pct.toFixed(2).padStart(5)}%  ${String(r.stalls).padStart(3)}/${String(r.draws).padEnd(5)} ${r.name.slice(0, 44)}`,
     );
-  console.log("    The two that stall INSERT onto an occupied slide; the two that never stall UPDATE a chart");
-  console.log("    already there. Selection is the obvious story and it is one of at least three — this");
-  console.log("    archive has confounded position with load four times. Rates here, not a cause.");
+  console.log("    Rates here, not a cause: what a scenario selects is the obvious story and one of at least");
+  console.log("    three, and this archive has confounded position with load four times.");
 }
 
 /**
@@ -2469,7 +2478,7 @@ function reportRoundAnatomy(pooled) {
   const pct = (v) => (a.span ? Math.round((100 * v) / a.span) : 0);
   console.log(`\n  WHAT A ROUND IS MADE OF — medians over ${a.n} round(s), ${Math.round(a.span / 1000)}s end to end`);
   console.log(
-    `    battery  ${String(Math.round(a.battery / 1000)).padStart(4)}s  ${String(pct(a.battery)).padStart(2)}%   the scenarios, priced one by one above`,
+    `    battery  ${String(Math.round(a.battery / 1000)).padStart(4)}s  ${String(pct(a.battery)).padStart(2)}%   the scenarios, the dearest priced below`,
   );
   console.log(
     `    probe    ${String(Math.round(a.probe / 1000)).padStart(4)}s  ${String(pct(a.probe)).padStart(2)}%   the question sheet`,
@@ -2534,7 +2543,7 @@ function reportScenarioCost(pooled) {
   if (!rows.length) return;
   const total = rows.reduce((a, r) => a + r.median, 0);
   console.log(
-    `\n  WHERE THE BATTERY'S TIME GOES — median of ${Math.round(total / 1000)}s across ${rows.length} scenario(s)`,
+    `\n  WHERE THE BATTERY'S TIME GOES — ${Math.round(total / 1000)}s, the medians of ${rows.length} scenario(s) added up`,
   );
   for (const r of rows.slice(0, 6))
     console.log(
@@ -2548,10 +2557,10 @@ function reportScenarioCost(pooled) {
 /**
  * What the probe run spends on slides it could not keep.
  *
- * `replaced the scratch slide` fires about 78 times a round and nothing has ever
+ * `replaced the scratch slide` fires many times a round and nothing had ever
  * counted it. Each one is a slide ADD on a host where that takes 0.2-4.0s, and
  * the retry after it usually succeeds — so the sheet shows a `no-scratch-slide`
- * answer roughly once in ten rounds while the run pays for it eighty times a
+ * answer in some rounds while the run pays for it dozens of times in every
  * round. A cost that only appears in the raw trace is a cost nobody is deciding
  * about.
  *
@@ -2595,8 +2604,8 @@ function reportScratchChurn(pooled) {
   );
   console.log(`    per round: min ${c.min}, median ${c.median}, max ${c.max} — every one of them a slide ADD`);
   for (const [k, n] of c.why) console.log(`      ${String(n).padStart(5)}  ${k}`);
-  console.log("    The retry after a replacement usually succeeds, so the SHEET shows this about once in ten");
-  console.log("    rounds while the run pays for it eighty times a round. `silent` is the same unanswered-proxy");
+  console.log("    The SHEET shows this only where the retry after a replacement fails too, so what it shows is less");
+  console.log("    than what the run pays, the median above. `silent` is the same unanswered-proxy");
   console.log("    state the update path recovers from WITHOUT adding a slide — see the re-read claim.");
 }
 
@@ -3173,7 +3182,7 @@ export function occupancySplit(rows, of, changed) {
   const ratio = loMs ? (hiMs / loMs).toFixed(1) + "x" : "?";
   return [
     `by SHAPES THIS RUN HAD ALREADY DRAWN THERE, at ${changed} of ${of}: ${hi} drawn ${hiMs}ms vs ${lo} drawn ` +
-      `${loMs}ms (${ratio}) — which is what "first chart of a run" was standing in for`,
+      `${loMs}ms (${ratio})`,
   ];
 }
 
@@ -3205,6 +3214,9 @@ export function aloneVerdict(c) {
   if (aloneN < 2) return head + " (n=1, a lead; one round cannot tell this from weather)";
   return head + " (n=" + aloneN + ")";
 }
+
+/** A number with its sign, "+12" or "-12". */
+const signed = (n) => (n < 0 ? "" : "+") + n;
 
 /** What an in-place update costs, and whether the first one in a run is worse. */
 function reportUpdateCost(logs) {
@@ -3240,9 +3252,9 @@ function reportUpdateCost(logs) {
     const med = v[Math.floor(v.length / 2)];
     const where = sp.length === 1 ? `this round` : `${sp.length} round(s), median`;
     console.log(`    ROUND SELF-AGREEMENT: ${where} ${med}% spread across its own later charts`);
-    console.log(`      Comparisons made INSIDE one round carry at least this much noise. Between rounds the`);
-    console.log(`      same measurement varies ~47% rested and 164% across the archive, so a within-round`);
-    console.log(`      difference understates real variance by roughly 6-21x. Only large effects survive it.`);
+    console.log(`      Comparisons made INSIDE one round carry at least this much noise. Between rounds the same`);
+    console.log(`      measurement has varied by 47% (rested) to 164% (whole archive), and a difference seen inside`);
+    console.log(`      one round has to clear that as well.`);
   }
   // WHERE THE TIME WENT — see `poolSyncBreakdown`. Archived on every timed
   // update since `syncMs` landed, and never once printed until now.
@@ -3270,28 +3282,26 @@ function reportUpdateCost(logs) {
     const a = Math.round(u.firstExcess);
     const b = Math.round(u.restExcess);
     console.log(
-      "    above the fit: first chart +" +
-        a +
+      "    above the fit: first chart " +
+        signed(a) +
         "ms (n=" +
         u.firstExcessN +
-        "), later charts +" +
-        b +
+        "), later charts " +
+        signed(b) +
         "ms (n=" +
         u.restExcessN +
         ")",
     );
     if (u.sameSlideN)
       console.log(
-        "    on the FIRST CHART'S OWN SLIDE, later charts are +" +
-          Math.round(u.sameSlideExcess) +
+        "    on the FIRST CHART'S OWN SLIDE, later charts are " +
+          signed(Math.round(u.sameSlideExcess)) +
           "ms (n=" +
           u.sameSlideN +
           ") — this line has claimed POSITION is the cause and then LOAD is the cause." +
           "\n      Neither is established. There is no reliable occupancy measure in a round:" +
           "\n      `onSlide` counts what THIS RUN drew, so the same slide reads 10 and 42 in" +
-          "\n      different rounds, and 18 of 50 first charts have no reading at all." +
-          "\n      What IS observed: the lone arm cost 15235ms on slide 262 and 35033/39570ms on" +
-          "\n      slide 257. The slides differ and the cost differs 2.3x. WHY they differ is open.",
+          "\n      different rounds, and some first charts have no reading at all.",
       );
     else if (u.sameSlideUnscorable) {
       // The control EXISTS and cannot be scored against a fit. Show it raw,
@@ -3348,7 +3358,7 @@ function reportDrawCostCurve(logs) {
     console.log(
       "    A run slows ITSELF down " +
         (last.median / first.median).toFixed(1) +
-        "x by piling onto one slide. `shapesDrawnOn` is exported to avoid exactly this.",
+        "x from the first row to the last by piling onto one slide. `shapesDrawnOn` is exported to avoid exactly this.",
     );
   console.log(
     "    An empty round-trip is " + EMPTY_ROUNDTRIP_MS + "ms, so batching is not a lever here — drawing is the cost.",
@@ -3605,9 +3615,9 @@ function reportFreshVsEstablished(logs) {
         `    settled retry those charts DO group — rounds 064 and 065, both, on the same two\n` +
         `    charts. The all-time percentage above is pooled over 39 rounds that predate the\n` +
         `    retry and cannot be read as the current rate. The recent window was what to quote\n` +
-        `    UNTIL its population emptied — the in-place update took the redraws, and a chart\n` +
-        `    that is not redrawn never lands on a fresh slide, so the window now rates a\n` +
-        `    handful of samples from one unrepresentative path. Quote the per-round sequence.\n` +
+        `    while many charts are redrawn: the in-place update took most redraws, and a chart\n` +
+        `    that is not redrawn never lands on a fresh slide, so the window can rate few\n` +
+        `    samples from one path. Quote the per-round sequence.\n` +
         `    What such a chart still loses is the TAG, refused through the GROUP handle: the\n` +
         `    group hangs off a slide handle Office has rewritten to slides.getItem(id), and a\n` +
         `    freshly added slide's id does not round-trip on this host.\n` +
@@ -3640,7 +3650,7 @@ function reportGroupVsTag(logs) {
   // where to work, and that was missed for eleven rounds while it sat here.
   if (g.grouped && g.ungrouped && g.ungroupedLost / g.ungrouped > 2 * (g.groupedLost / g.grouped || 0.001))
     console.log(
-      `    A chart that groups usually keeps its config; one that cannot usually loses it.\n` +
+      `    A chart that cannot group loses its config more than twice as often as one that can.\n` +
         `    READ THE SPLIT ABOVE BEFORE QUOTING THIS. Until round 064 a freshly-added slide's\n` +
         `    chart COULD NOT GROUP, so it could never appear in the grouped column — this ratio\n` +
         `    was measured on a population that excluded the hard case by construction. Round 064\n` +
@@ -3695,7 +3705,7 @@ function reportTagFaults(logs) {
         // round of a build is worse than the first in 15 of the 17 pairs that
         // moved at all. Mood is symmetric; this is not. Calling a directional
         // effect noise is how it stayed invisible through nineteen pairs.
-        `    NOT symmetric: see PAIR POSITION below — the second run is usually the worse one,\n` +
+        `    NOT symmetric: see PAIR POSITION in \`rounds-gate\` — the second run is usually the worse one,\n` +
         `    so a floor measured this way includes an effect as well as noise.`,
     );
   else

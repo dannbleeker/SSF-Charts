@@ -2,7 +2,7 @@ import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../type
 import { maxOf, minOf, pushAll } from "../agg";
 import { textWidth, type SceneNode } from "../scene";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
-import { seriesColor } from "../style";
+import { DEFAULT_DECOR, seriesColor } from "../style";
 import { inkOnCanvas, lerpColor } from "../color";
 import { clipToWidth } from "../elements";
 import {
@@ -51,7 +51,7 @@ import {
 } from "./line-draw";
 import { separateNeighbourLabels, separatePointLabels, separateSidewaysLabels } from "./line-labels";
 import { checkNodeBudget } from "../node-budget";
-import { arrowBandH, layoutSlope, periodHeaderNodes, placeEndLabels, valueRange } from "./line-slope";
+import { POINT_WIDTH, arrowBandH, layoutSlope, periodHeaderNodes, placeEndLabels, valueRange } from "./line-slope";
 
 // Re-exported for tests.
 export { splineSegments };
@@ -164,6 +164,10 @@ function lineFrame(
   const short = style.fontSize * 1.65 - scaleOf(frame).toY(shape.dataMax);
   return short > 0 ? computeFrame(cfg, style, decor, names, scaleOf, short).frame : frame;
 }
+
+/** Is this chart a sparkline, or a table of them? The option stays with a chart whose kind changes, and no other kind takes notice of it. */
+export const drawsSparkline = ({ kind, decorations }: Pick<ChartConfig, "kind" | "decorations">): boolean =>
+  (kind === "line" || kind === "area") && !!decorations?.sparkline;
 
 /** Is this line chart drawn as a bump chart: its values as ranks, on an axis of their own? A sparkline or a slope comes first. */
 export const drawsBump = ({ kind, decorations, data }: ChartConfig): boolean =>
@@ -281,6 +285,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     anchors: {
       categoryX: slots.centers,
       categoryWidth: data.categories.map(() => slots.colWidth || 10),
+      pointWidth: POINT_WIDTH,
       columnTop: columnTop.map((y) => (y === Infinity ? y0 : y)),
       ...valueAnchors(shape),
       seriesLevels,
@@ -332,7 +337,11 @@ export interface SparkGutters {
 }
 
 /** What one sparkline needs of both, and the text of each. */
-export function sparkGutters(cfg: ChartConfig, style: ChartStyle): SparkGutters & { label: string; endText: string } {
+export function sparkGutters(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations },
+): SparkGutters & { label: string; endText: string } {
   const { series } = withoutBandRows(cfg).data;
   const fs = style.fontSize;
   const single = series.length === 1;
@@ -340,11 +349,13 @@ export function sparkGutters(cfg: ChartConfig, style: ChartStyle): SparkGutters 
   const all = series.flatMap((s) => s.values.filter((v): v is number => v != null));
   const last = single ? series[0].values.filter((v): v is number => v != null).pop() : undefined;
   const endText = last === undefined ? "" : formatNumber(last, resolveFormat(all, cfg.numberFormat));
+  const labelW = label ? Math.min(cfg.width * 0.38, textWidth(label, fs) + 8) : 0;
+  const endW = endText ? textWidth(endText, fs) + 8 : 0;
   return {
     label,
     endText,
-    labelW: label ? Math.min(cfg.width * 0.38, textWidth(label, fs) + 8) : 0,
-    endW: endText ? textWidth(endText, fs) + 8 : 0,
+    labelW,
+    endW: endW + differenceLead(cfg, decor, style, labelW + endW + 4),
   };
 }
 
@@ -408,16 +419,17 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
   const span = hi - lo || 1;
 
   // Leading label (title/series name) and trailing last value reserve gutters.
-  const own = sparkGutters(cfg, style);
+  const own = sparkGutters(cfg, style, decor);
   const { label, endText } = own;
   const { labelW, endW } = sharedGutters ?? own;
   const padY = Math.max(2, cfg.height * 0.16);
+  const top = padY + (decor.headroom ?? 0);
   const plot = {
     x: labelW,
-    y: padY,
+    y: top,
     w: Math.max(10, cfg.width - labelW - endW - 4),
     // The label and the last value reach a little out of the plot, and a footnote stands under them.
-    h: Math.max(4, cfg.height - padY - Math.max(padY, footnoteH(cfg, style, decor) + 4)),
+    h: Math.max(4, cfg.height - top - Math.max(padY, footnoteH(cfg, style, decor) + 4)),
   };
   const xs = data.categories.map((_, c) => plot.x + (n === 1 ? plot.w / 2 : (c / (n - 1)) * plot.w));
   // Clipped to the range, as `valueScale`'s `toY` is: a scale narrower than the data must not let it run off the end.
@@ -494,6 +506,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
     anchors: {
       categoryX: xs,
       categoryWidth: data.categories.map(() => plot.w / Math.max(1, n)),
+      pointWidth: POINT_WIDTH,
       columnTop: highestPoints(data, toY, plot.y),
       columnValue: data.categories.map((_, c) => data.series[0]?.values[c] ?? 0),
       columnHasData: firstSeriesHasData(data),
@@ -662,6 +675,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
       ranks: true,
       categoryX: xs,
       categoryWidth: data.categories.map(() => fs * 2),
+      pointWidth: POINT_WIDTH,
       columnTop: highestPoints(data, toY, plot.y),
       columnValue: data.categories.map((_, c) => data.series[0]?.values[c] ?? 0),
       columnHasData: firstSeriesHasData(data),
@@ -770,6 +784,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
     anchors: {
       categoryX: centers,
       categoryWidth: data.categories.map(() => slotH * 0.6),
+      pointWidth: POINT_WIDTH,
       columnTop,
       ...valueAnchors(shape),
       baselineY: x0,

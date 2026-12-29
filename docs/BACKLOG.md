@@ -65,7 +65,7 @@ numbers.
     41  the live harness: measurements nobody has finished
     42  a content-security policy for the pages (after launch)
     43  the Office.js address (owner)
-    49  a resize by hand: two cases that are not kept
+    49  a resize by hand: three cases that are not kept
 
 ### For the owner
 
@@ -170,12 +170,15 @@ shape already there makes the next batch slower. The pane offers the chart a sli
 Microsoft's domains would be a second layer. It needs a trial on the real host, because Office.js loads more files itself and is moving
 domain (item 43). Deferred until after launch.
 
-**49. A resize by hand: two cases that are not kept.** Recorded in round 137.
+**49. A resize by hand: three cases that are not kept.** Recorded in rounds 137 and 149.
 
 - A picture chart goes back to its stored size at an Update that draws a new picture. The picture is made in the pane before the slide is
   read, so keeping the size means reading the slide first and drawing the picture again. Explode does keep it. The manual says so.
 - On an untitled chart, deleting the topmost of several tick labels by hand still moves the chart at the next update (7 pt on a line chart,
   62 pt on a box plot): the labels share one name, so the add-in cannot tell which of them is gone.
+- A chart WITHOUT A TITLE that an earlier version laid out another way goes back to its stored size at its next update. The size is read
+  against what today's version draws from the stored settings; a title's box does not depend on the layout, and nothing else says the width.
+  Storing the drawn size with the chart would cover it, but every write in place would have to keep that note true.
 
 ## 2. Rejected or already covered (do not re-propose)
 
@@ -188,6 +191,8 @@ domain (item 43). Deferred until after launch.
 - **A faster path for picture updates.** It would save about 40 ms of 810.
 - **Waiting after a slide is added, before using it.** It made the probe answer 1 question of 25 instead of 19 of 26.
 - **Settling the count `addSlides` checks with.** No shortfall in 128 adds. If one ever appears, this is the first thing to try.
+- **Reading more than 257 pasted rows.** A paste stops at a chart's 256 series and its header, whatever the rows hold. Blank rows between
+  stacks count too, so only a sheet of more than 128 stacks loses series it could have drawn, and the note says that rows were left out.
 - **Retrying a file insert that lands short.** The slides arrive late, so a retry inserts them twice.
 - **Deleting a slide by index when its id cannot be confirmed**, and **deleting shapes by name or as "the last N".** Either can delete the
   user's own content.

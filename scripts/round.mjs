@@ -52,6 +52,7 @@ import {
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import { isMain } from "./is-main.mjs";
+import { HARNESS_MANIFEST, SESSION_DIR } from "./this-clone.mjs";
 import { oneLine, parseArgs, readArgs } from "./cli-args.mjs";
 import { collectCrashEvidence } from "./crash-forensics.mjs";
 
@@ -164,9 +165,7 @@ export function readiness({
   /**
    * Which round of this session this is — see `sessionPosition`.
    *
-   * Not a refusal. A deep round still produces a real sheet; it just answers
-   * fewer questions than it claims to, and the reader deserves to be told which
-   * kind of round they are about to read. Defaults to 1 so an absent argument
+   * What a deep one means is `allowDeepSession`, below. Defaults to 1 so an absent argument
    * cannot invent a warning.
    */
   sessionIndex = 1,
@@ -593,17 +592,7 @@ export function cliEntry(execPath = process.execPath, exists = existsSync) {
   return exists(guess) ? guess : null;
 }
 
-/**
- * `playwright-cli`, and a way to know it was never reached.
- *
- * A tool that cannot be invoked and a pane that is closed produce the same empty
- * string, and folding the first into the second sends the reader to fix a
- * browser that is fine. On this driver's first live run it reported "could not
- * read the pane's build stamp — is the add-in open?" while the pane sat open on
- * screen showing the stamp. So `unreachable` is tracked across the session and
- * reported as its own precondition, ahead of everything it would otherwise
- * poison.
- */
+/** The folder the browser sessions belong to, made when a fresh clone has none. */
 export function ensureSessionDir(dir) {
   try {
     mkdirSync(dir, { recursive: true });
@@ -669,7 +658,7 @@ export function isOverflow(err) {
  * safe: the harness manifest is byte-identical to prod once the parameter is
  * stripped back out, and the prod manifests never carry it.
  */
-export const MANIFEST_PATH = process.env.PW_MANIFEST ?? "C:/devtools/SSF-Charts/manifest-harness.xml";
+export const MANIFEST_PATH = HARNESS_MANIFEST;
 
 /**
  * Has this process already tried to put the add-in back? One attempt, ever.
@@ -740,10 +729,8 @@ export function needsSideload({ pane, canOpenPane, commandPresent, sightings = 0
  * reporting `aria-expanded=true` over a menu that was plainly shut in a
  * screenshot. The accessibility tree lied; the pixels did not.
  *
- * `manifest-prod.xml`, never `manifest.xml`: the latter points at
- * `https://localhost`, so it would sideload a pane that readiness then refuses
- * for disagreeing with the deployed site — a worse outcome than no pane, because
- * it looks like it worked.
+ * Which manifest it hands over, and why neither of the other two, is said at
+ * `MANIFEST_PATH`.
  *
  * NO NATIVE FILE DIALOG EVER OPENS. Playwright intercepts the chooser, so
  * `upload` hands the path over directly. That is the only reason this is
@@ -932,9 +919,7 @@ export async function sideloadAddIn(sh, sleep, manifest = MANIFEST_PATH) {
  * better-worded refusals for a browser that is not answering.
  */
 export function frontedDeck(sh) {
-  const line = sh("tab-list")
-    .split("\n")
-    .find((l) => l.includes("(current)"));
+  const line = currentTab(sh("tab-list"));
   if (!line) return null;
   const m = /\[([^\]]+\.pptx)\]/i.exec(line);
   return m ? m[1] : null;
@@ -1091,6 +1076,17 @@ export function roundConfigArg(exists = existsSync) {
   return exists(p) ? [`--config=${p}`] : [];
 }
 
+/**
+ * `playwright-cli`, and a way to know it was never reached.
+ *
+ * A tool that cannot be invoked and a pane that is closed produce the same empty
+ * string, and folding the first into the second sends the reader to fix a
+ * browser that is fine. On this driver's first live run it reported "could not
+ * read the pane's build stamp — is the add-in open?" while the pane sat open on
+ * screen showing the stamp. So `unreachable` is tracked across the session and
+ * reported as its own precondition, ahead of everything it would otherwise
+ * poison.
+ */
 export function cli(run, dir, entry = cliEntry(), ensure = ensureSessionDir) {
   const state = { unreachable: false };
   // MAKE THE SESSION DIRECTORY BEFORE ANYTHING IS SPAWNED INTO IT.
@@ -1692,7 +1688,7 @@ const AUTH_TAB = /login\.live\.com|login\.microsoftonline\.com|login\.windows\.n
  * account of what happened.
  *
  * The signal is that some OTHER tab is still a document. Deliberately loose about
- * which — the driver's own recovery looks for `Presentation63` by name, and
+ * which — the driver's own recovery looks for the deck by its name, and
  * hard-coding one deck's name into a diagnostic is how it would go quietly wrong
  * for the next deck.
  */
@@ -2330,8 +2326,7 @@ export async function attempt(argv, deps, sh, healed = false) {
     await sleep(8000);
     return attempt(argv, deps, sh, true);
   }
-  // BEFORE the verdict, so it is read whether or not the round goes ahead. A
-  // deep round is not refused — it is labelled.
+  // BEFORE the verdict, so it is read whether or not the round goes ahead.
   for (const w of warn ?? []) console.log(`\n  DEEP IN A SESSION — ${w}`);
   if (!ok) {
     console.error("\n  NOT READY — a round now would not prove anything:");
@@ -2759,6 +2754,15 @@ export function tabUrl(line) {
   return all.length ? all[all.length - 1][1] : null;
 }
 
+/** Whether a `tab-list` line is the tab in front: its mark stands before the title, which may say "(current)" itself. */
+const isCurrentTab = (line) => /^\s*-\s*\d+:\s*\(current\)/.test(line);
+
+/** The line of the tab in front, or undefined. */
+export const currentTab = (list) =>
+  String(list ?? "")
+    .split("\n")
+    .find(isCurrentTab);
+
 /** The host of a tab's address, or "" when the line carries none. */
 function tabUrlHost(line) {
   try {
@@ -2852,7 +2856,7 @@ export function closeStaleAuthPopups(sh, { hostAnswered } = {}) {
   if (!hostAnswered) return [];
   const indices = [];
   for (const line of String(sh("tab-list") ?? "").split("\n")) {
-    if (/\(current\)/.test(line)) continue;
+    if (isCurrentTab(line)) continue;
     if (!AUTH_POPUP_HOSTNAME.test(tabUrlHost(line))) continue;
     const n = /^\s*-\s*(\d+):/.exec(line)?.[1];
     if (n !== undefined) indices.push(Number(n));
@@ -3053,7 +3057,7 @@ async function collectRound(sh, stamp, sleep, driverSize = null, driverRun = nul
     // The download directory belongs to the RUNNING BROWSER SESSION, fixed when
     // it was opened, and does not move because a later invocation passed a
     // different `--dir`. So a browser opened by `node scripts/round.mjs` (dir =
-    // cwd) keeps downloading to `./.playwright-cli/` even when `cycle.mjs` then
+    // cwd, as it was then) keeps downloading to `./.playwright-cli/` even when `cycle.mjs` then
     // spawns legs with `--dir .pw-session` and reads `.pw-session/.playwright-cli/`.
     //
     // That mismatch cost two cycles on 2026-08-27, and its symptom was actively
@@ -3593,10 +3597,7 @@ export async function recover(sh, sleep, profile = PROFILE_DIR) {
     // no prompt. A real PROMPT is left completely alone and the round refuses
     // with a reason that names it, instead of "is the add-in open?" seven times.
     {
-      const current = String(sh("tab-list") ?? "")
-        .split("\n")
-        .find((l) => /(current)/.test(l));
-      const url = /((https?:[^)]+))/.exec(String(current ?? ""))?.[1];
+      const url = tabUrl(currentTab(sh("tab-list")));
       const kind = url ? authPageKind(url, sh("snapshot")) : "not-auth";
       if (kind === "error") {
         console.log("  the tab is on a sign-in ERROR page, not a prompt — navigating back to the deck");
@@ -3879,17 +3880,15 @@ export function readSession(path = SESSION_PATH, read = readFileSync) {
 export const SESSION_DEPTH_WARN_AT = 5;
 
 /**
- * A warning, never a refusal, for a round deep in a session.
+ * What is said of a round deep in a session. `readiness` refuses one with this text, unless `--deep` asks for it all the same.
  *
  * A skip is not a slow scenario: it is `the host stopped answering during this
  * scenario, so nothing was checked`. A round with three of them measured eleven
  * things instead of fourteen, and the three it lost are the heaviest — which is
  * also where all three archived crashes happened.
  *
- * NOT a refusal, deliberately. A deep round still produces a real sheet and
- * refusing one would throw away work someone asked for; what it cannot do is
- * quietly pass for a complete round. So this says which kind of round is about
- * to be read, and leaves the choice where it belongs.
+ * A deep round still produces a real sheet; what it cannot do is quietly pass
+ * for a complete one. So this says which kind of round is about to be read.
  */
 export function sessionDepthWarning(sessionIndex) {
   const n = Number(sessionIndex);
@@ -4178,7 +4177,7 @@ export async function main(argv, deps = {}) {
     return read.help ? 0 : 2;
   }
   const { flags } = read;
-  const sh = cli(run, flags["--dir"] ?? process.cwd());
+  const sh = cli(run, flags["--dir"] ?? SESSION_DIR);
   const max = Number(flags["--retry"] ?? 0);
 
   const write = deps.write ?? writeFileSync;

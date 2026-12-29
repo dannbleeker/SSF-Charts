@@ -558,7 +558,12 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
             parts.push(expr0());
           }
         }
-        if (s[i] === ",") i++;
+        // A comma is what tells two arguments apart: SUM(B2D2), its colon forgotten, is no sum of the two ends. One with nothing
+        // after it is refused like one with nothing before it: Excel counts an empty argument as 0, and we do not guess.
+        if (s[i] === ",") {
+          i++;
+          if (s[i] === ")") return NaN;
+        } else if (s[i] !== ")") return NaN;
       }
       if (s[i] !== ")") return NaN; // the argument list ran off the end: an unclosed call
       i++;

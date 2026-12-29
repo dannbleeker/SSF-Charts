@@ -295,3 +295,45 @@ describe("pinned scale keeps the web closed (regression)", () => {
     expect(offCanvas, `ticks off canvas: ${offCanvas.join(", ")}`).toEqual([]);
   });
 });
+
+it("a stacked radar's bands go all the way round", () => {
+  const n = 6;
+  const { nodes } = buildChart({
+    kind: "radar",
+    width: 360,
+    height: 300,
+    radar: { stacked: true },
+    data: {
+      categories: Array.from({ length: n }, (_, i) => `C${i}`),
+      series: [1, 2].map((v) => ({ name: `S${v}`, values: Array.from({ length: n }, () => v) })),
+    },
+  });
+  const band = nodes.find((x) => x.name === "series-fill-1") ?? nodes.find((x) => x.name === "series-1");
+  if (band?.kind !== "polygon") throw new Error("no band");
+  // The step between its two loops is not an edge, so the band has no stroke of its own.
+  expect(band.stroke).toBeUndefined();
+  // Every step of the outer loop, the one from the last spoke to the first included, is an edge of the band.
+  const at = (p: { x: number; y: number }) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`;
+  const edges = new Set(band.points.map((p, i) => [at(p), at(band.points[(i + 1) % band.points.length])].join(" ")));
+  const outer = band.points.slice(0, n).map(at);
+  for (let i = 0; i < n; i++) expect(edges.has(`${outer[i]} ${outer[(i + 1) % n]}`), `spoke ${i}`).toBe(true);
+});
+
+it("a stacked radar's ring numbers are drawn over its bands, on a plate", () => {
+  const cfg: ChartConfig = {
+    kind: "radar",
+    width: 480,
+    height: 320,
+    radar: { stacked: true },
+    data: {
+      categories: ["A", "B", "C", "D", "E"],
+      series: [3, 4].map((v) => ({ name: `S${v}`, values: [v, v, v, v, v] })),
+    },
+  };
+  const { nodes } = buildChart(cfg);
+  const lastBand = Math.max(...nodes.map((n, i) => (/^series-/.test(n.name ?? "") ? i : -1)));
+  const numbers = nodes.flatMap((n, i) => (/^tick-\d/.test(n.name ?? "") ? [i] : []));
+  expect(numbers.length).toBeGreaterThan(1);
+  for (const i of numbers) expect(i).toBeGreaterThan(lastBand);
+  expect(nodes[numbers[0] - 1].name).toMatch(/^tick-plate-/);
+});

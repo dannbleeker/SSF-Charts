@@ -27,7 +27,7 @@
  * Reads only. Nothing here clicks, navigates or reloads: it runs BEFORE
  * recovery, on a tab that is about to be thrown away.
  */
-
+import { firstChars } from "./inert.mjs";
 /**
  * Drop the URL a console line was logged from, and any query string.
  *
@@ -82,7 +82,7 @@ export function fatalWindow(body, before = 30, after = 3) {
   if (at < 0) return null;
   return entries
     .slice(Math.max(0, at - before), at + after)
-    .map((e) => `${e?.T ?? "?"} | ${scrub(String(e?.M ?? "")).slice(0, 200)}`)
+    .map((e) => `${e?.T ?? "?"} | ${firstChars(scrub(String(e?.M ?? "")), 200)}`)
     .join("\n");
 }
 

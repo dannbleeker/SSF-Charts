@@ -1,4 +1,5 @@
-import { MIN_LABEL_FS } from "./frame";
+import { MIN_LABEL_FS, READABLE_FS } from "./frame";
+import { minOf } from "../agg";
 import { ownGapBudget, type LabelAnchor } from "./pie-labels";
 
 /** Where each outside label is drawn: its size (`null` drops it) and how far it sits from its slice's own height. */
@@ -101,7 +102,7 @@ function runsOf(side: Side, base: number): number[][] {
 }
 
 /**
- * One side of the ring: every crowd that lost a label to the first pass is placed again as ONE group (see
+ * One side of the ring: every crowd that holds one of `dropped` is placed again as ONE group (see
  * `placeOutsideLabels`). Fills `size` and `dy`.
  */
 function placeSide(side: Side, base: number, size: (number | null)[], dy: number[], dropped: Set<number>): void {
@@ -152,6 +153,13 @@ function placeSide(side: Side, base: number, size: (number | null)[], dy: number
   for (const i of crowd) size[i] = null;
 }
 
+/** Whether sizes `a` name as many slices of a side as `b` does, with the smallest name larger. */
+function betterSide(order: number[], a: (number | null)[], b: (number | null)[]): boolean {
+  const drawn = (s: (number | null)[]) => order.flatMap((i) => s[i] ?? []);
+  const [now, was] = [drawn(a), drawn(b)];
+  return now.length >= was.length && minOf(now) > minOf(was) + 1e-9;
+}
+
 /**
  * The outside labels of a ring. The first pass sizes each from the gap to its nearest neighbour (`ownGapBudget`); a
  * label whose gap is under the floor is dropped by it, and so is its neighbour.
@@ -165,7 +173,8 @@ function placeSide(side: Side, base: number, size: (number | null)[], dy: number
  * WHAT MAY MOVE, so that a name never lands beside the wrong wedge: only a crowd (and what it pushes), labels keep
  * their ORDER down the side, nobody is taken further than `MAX_SHIFT_BOXES` label boxes from its own slice, and
  * nothing leaves `lo`..`hi`, the height the ring's own labels already reach. The least-squares spread moves the crowd
- * by the least that clears it, so a side that dropped nothing is the scene it was.
+ * by the least that clears it. A side that dropped nothing is placed again only where a name on it came out under
+ * `READABLE_FS`, and keeps that only where the smallest name grows: a larger chart must not print smaller names.
  *
  * `cap` is the largest size a crowd is drawn at (the names inside the wedges, where there are any). `outside` says
  * which slices hang their label outside the ring; the others are inside their slice and take no part. `fits` says
@@ -201,7 +210,19 @@ export function placeOutsideLabels(
       sizes: trialSizes(Math.min(base, cap)),
       fits,
     };
+    // Labels that fit where they are, but too small to read: slid together where that draws the smallest of them larger.
+    const tiny = order.filter(
+      (i) => size[i] !== null && (size[i] as number) < Math.min(READABLE_FS, side.sizes[0]) - 1e-9,
+    );
+    const slid = { size: size.slice(), dy: dy.slice() };
     placeSide(side, base, size, dy, dropped);
+    if (!tiny.length) continue;
+    placeSide(side, base, slid.size, slid.dy, new Set([...dropped, ...tiny]));
+    if (!betterSide(order, slid.size, size)) continue;
+    for (const i of order) {
+      size[i] = slid.size[i];
+      dy[i] = slid.dy[i];
+    }
   }
   return { size, dy };
 }

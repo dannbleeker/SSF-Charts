@@ -53,6 +53,38 @@ describe("the text-cells note ends with its cells", () => {
   });
 });
 
+describe("a gap is said whichever way the value came in", () => {
+  const leave = (r: number, c: number) => cell(r, c).dispatchEvent(new Event("change", { bubbles: true }));
+  it("typed into a value cell, on leaving it", async () => {
+    await boot();
+    type(1, 1, "5. marts 2026");
+    expect(note()).not.toContain(SAID);
+    leave(1, 1);
+    expect(note()).toContain(SAID);
+    type(1, 1, "5");
+    leave(1, 1);
+    expect(note()).not.toContain(SAID);
+  });
+  it("pasted into one cell by the pane itself", async () => {
+    await boot();
+    paste(1, 1, '"n/a↵x"');
+    expect(note()).toContain(SAID);
+  });
+  it("CONTROL: not for a name, a blank or a number", async () => {
+    await boot();
+    for (const [r, c, v] of [
+      [0, 1, "Start"],
+      [1, 0, "Sales"],
+      [1, 1, ""],
+      [1, 2, "7"],
+    ] as const) {
+      type(r, c, v);
+      leave(r, c);
+      expect(note(), v).not.toContain(SAID);
+    }
+  });
+});
+
 describe("only the cells the paste wrote are counted", () => {
   it("a ragged paste does not count the text that stood in its unwritten corner", async () => {
     await boot();

@@ -298,7 +298,7 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
     // A partial break ({from: 100}) must not print "undefined"/"null" into the box.
     breakFrom: finiteText(cfg.axisBreak?.from),
     breakTo: finiteText(cfg.axisBreak?.to),
-    decimals: String(authoredDecimalsCount(cfg.numberFormat?.decimals) ?? "auto"),
+    decimals: plainText(authoredDecimalsCount(cfg.numberFormat?.decimals)) || "auto",
     suffix: plainText(cfg.numberFormat?.suffix),
     locale: localeOf(cfg) ?? "en-US",
     grouping: cfg.numberFormat?.grouping !== false,

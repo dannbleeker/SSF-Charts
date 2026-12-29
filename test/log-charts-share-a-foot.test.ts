@@ -48,7 +48,8 @@ describe("logarithmic charts on one scale", () => {
       chart([5], { logScale: false }),
     ]);
     expect([a, b, c].map((r) => r.cfg.scale?.min)).toEqual([0.01, 0.01, undefined]);
-    expect((b.cfg.scale as { autoMin?: number }).autoMin).toBeUndefined();
+    // The chart whose foot it is keeps it as its user's; the one beside it was given it, and follows the data again.
+    expect([a, b].map((r) => (r.cfg.scale as { autoMin?: number }).autoMin)).toEqual([undefined, 0.01]);
   });
 
   it("small multiples share it too", () => {

@@ -142,7 +142,7 @@ async function updateChartResilient(
   next: EditTarget | null;
   swapped?: boolean;
   duplicated?: boolean;
-  /** The deck would not be counted after the rebuilt slide was handed over: it may be there, and the original is. */
+  /** Whether the rebuilt slide went in could not be told (`"unread"`): it may be there, and the original is. */
   maybeRebuilt?: boolean;
   /** The swap kept the original because the user pressed Stop: both slides stay, and the cause is the Stop. */
   stopped?: boolean;
@@ -308,7 +308,7 @@ export async function updateChartOnSlide(
     noteOf(nothing);
     return;
   }
-  const { png, warn } = await chartPicture(cfg, scene);
+  const { png, warn, editNote } = await chartPicture(cfg, scene);
   // Adopt the target the update hands back: every shape was replaced, so the one just used is dead, and a second
   // update would resolve a shape id that no longer exists.
   const {
@@ -392,7 +392,10 @@ export async function updateChartOnSlide(
       picture && !png && !next.pictureRefused && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
     ].filter((s): s is string => !!s);
     // A refused picture did not go in, so the rasterizer's "went in as a picture" is not said over the shapes.
-    const said = insertOutcomeSentence(setbacks, warn && !next.pictureRefused ? t(warn) : "");
+    const said = insertOutcomeSentence(
+      setbacks,
+      warn && !next.pictureRefused ? [warn, editNote].filter(Boolean).join(" ") : "",
+    );
     sayOutcome(said);
     return;
   }

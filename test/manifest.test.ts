@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 // @ts-expect-error — plain .mjs tools with no types. The rules live THERE so the
 // weekly published-install sweep and this test cannot drift apart.
 import { checkManifest, urlsIn } from "../scripts/manifest-rules.mjs";
+// @ts-expect-error — as above.
+import { MANIFEST_PATH } from "../scripts/round.mjs";
 // @ts-expect-error — as above.
 import { judgePublished, reportBody } from "../scripts/check-published-install.mjs";
 
@@ -47,10 +50,29 @@ describe("the add-in manifests", () => {
    * to 1.0.1.0 and the Excel pair was left behind, because the two have
    * separate source files and only one was edited.
    *
-   * This catches the second. Nothing can catch the first automatically without
-   * knowing what a release is, so it is written in `manifest.xml` where the
-   * number lives.
+   * The first came back after v0.6.1: two descriptions and a button's name changed
+   * under 1.0.1.0, with the rule standing in `manifest.xml` for anyone to read. So
+   * what each version said is recorded here, and a manifest that says something
+   * else needs a new one.
    */
+  it("carry one version, and a new one whenever what they say changes", () => {
+    const versions = MANIFESTS.map((name) => /<Version>([\d.]+)<\/Version>/.exec(read(name))?.[1]);
+    expect(new Set(versions).size, versions.join(", ")).toBe(1);
+    const said = MANIFESTS.map((name) =>
+      read(name)
+        .split("<!--")
+        .map((part, i) => (i ? part.slice(part.indexOf("-->") + 3) : part))
+        .join("")
+        .replace(/<Version>.*<\/Version>/, "")
+        .replace(/\s+/g, " "),
+    ).join("\n");
+    const now = { version: versions[0], says: createHash("sha256").update(said).digest("hex").slice(0, 16) };
+    expect(now, "the manifests changed: give all five a higher <Version> and record it here").toEqual({
+      version: "1.0.2.0",
+      says: "64c6fb0a18c4695e",
+    });
+  });
+
   /**
    * THE README HAS TO STATE THE FLOOR THE MANIFEST ACTUALLY ASKS FOR.
    *
@@ -360,13 +382,10 @@ describe("hiding the test harness from a published add-in", () => {
     // "Does at least one manifest carry it" was the first thing written here and
     // it is the weaker question: it passes while `round.mjs` points at
     // `manifest-prod.xml`, which is precisely the arrangement that kills the
-    // loop. So the driver's own choice is read out of its source instead.
+    // loop. So the driver's own choice is asked instead.
     // `manifest-harness.xml` is deliberately not in `MANIFESTS` — it is
     // GENERATED, and `test/build-manifest-harness.test.ts` owns its properties.
-    const driverSrc = read("scripts/round.mjs");
-    const sideloads = /MANIFEST_PATH = [^\n]*?\?\?\s*"([^"]+)"/.exec(driverSrc)?.[1];
-    expect(sideloads, "`round.mjs` no longer names the manifest it sideloads in a readable way").toBeDefined();
-    const driverManifest = (sideloads ?? "").split("/").pop() ?? "";
+    const driverManifest = MANIFEST_PATH.split("/").pop() ?? "";
     expect(
       driverManifest,
       "TESTING_UI_NEEDS_OPT_IN is true and `round.mjs` sideloads a manifest that is not the harness one — " +

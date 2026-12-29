@@ -145,6 +145,12 @@ const ANY_DASH = `${MINUS_SIGNS}\\u{2014}-`;
 const PRICE_DASH = new RegExp(String.raw`(\d[.,])[${ANY_DASH}]{1,2}(?!\s?[\d${ANY_DASH}])`, "u");
 const withoutPriceDash = (text: string): string => text.replace(PRICE_DASH, (_, digit: string) => `${digit}0`);
 
+/**
+ * Zero as Excel's accounting format shows it: a dash in the place of the digits, with the currency on either side of it (" $ -   ",
+ * "-   kr."). A dash alone is left a gap: it can as well stand for "not known".
+ */
+const ACCOUNTING_ZERO = new RegExp(String.raw`^(?:${CURRENCY}\s*-|-\s*${CURRENCY})$`, "u");
+
 interface ReadNumber {
   /** -1 for a minus sign or an accounting parenthesis, else 1. */
   sign: 1 | -1;
@@ -159,6 +165,7 @@ export function readNumberText(text: string): ReadNumber | null {
   // No number, date or percent is this long (`MAX_DATA_CELL_CHARS`): not walked, so one cell of 32,767 characters costs nothing.
   const raw = String(text ?? "").trim();
   if (raw.length > MAX_DATA_CELL_CHARS) return null;
+  if (ACCOUNTING_ZERO.test(raw)) return { sign: 1, core: "0", pre: "", post: "" };
   const m = DRESSED_NUMBER.exec(withoutPriceDash(latinNumerals(raw).trim()));
   if (!m) return null;
   const [, pre, spaced, post] = m;
