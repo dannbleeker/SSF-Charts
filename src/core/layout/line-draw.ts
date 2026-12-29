@@ -673,6 +673,8 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
     });
   };
   if (smooth) strokes.forEach(push);
+  // The straight pieces come in category order, so one walk hands each point its own.
+  let next = 0;
   for (let c = 0; c < n; c++) {
     checkNodeBudget(nodes.length, nodes);
     const v = s.values[c];
@@ -680,7 +682,7 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
     if (v == null || pt == null) continue;
     const forecast = fc != null && c >= fc;
     d.onPoint(si, c, pt);
-    if (!smooth) strokes.filter((k) => k.c === c).forEach(push);
+    while (!smooth && strokes[next]?.c === c) push(strokes[next++]);
     // Marker: a small square with a background ring so crossings stay legible; a per-cell colour makes it larger and
     // recoloured. A forecast marker is hollow: `fill: "none"`, not a background-coloured fill, which would show as a
     // patch on a slide of any other colour.

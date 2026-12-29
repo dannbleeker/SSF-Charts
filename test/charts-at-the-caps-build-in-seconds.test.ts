@@ -129,6 +129,28 @@ describe("work at the size caps is bounded", () => {
     expect(seconds(() => build())).toBeLessThan(4);
   }, 240000);
 
+  /** Each point once searched every piece of its line for its own. Counted, not timed: a busy machine cannot fail it. */
+  it("a long line is not searched once a category", () => {
+    const n = 4096;
+    const cfg = sampleConfig("line");
+    cfg.data = {
+      categories: Array.from({ length: n }, (_, i) => `C${i}`),
+      series: [{ name: "A", values: Array.from({ length: n }, (_, i) => i % 7) }],
+    };
+    const real = Array.prototype.filter;
+    let visited = 0;
+    Array.prototype.filter = function (this: unknown[], ...args: Parameters<typeof real>) {
+      visited += this.length;
+      return real.apply(this, args);
+    } as typeof real;
+    try {
+      buildChart(cfg);
+    } finally {
+      Array.prototype.filter = real;
+    }
+    expect(visited).toBeLessThan(100 * n);
+  });
+
   it("the panels of small multiples count together", () => {
     // Twelve columns, the last the tallest: the grand total steps aside for its total, unless the panels before it hold too much.
     const values = [40, 42, 45, 50, 52, 55, 60, 66, 70, 80, 90, 98];
