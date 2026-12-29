@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 145. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 147. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,10 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 147, a chart whose update stopped part-way** keeps its place too when it is drawn as a picture next, when one of its shapes was made larger by hand, and, with no group, when it was resized and dragged. It moved by up to 69 points, or went back to where it had been. Test: `test/a-chart-left-part-way-stays-where-it-is.test.ts`.
+- **Round 147, totals beside an axis break.** A column's total no longer stands under a value line or a difference arrow's level in the gap, nor in the bar below it, and a value line's number with no free place covers a column and not another number. Test: `test/total-stands-clear-of-a-value-line.test.ts`.
+- **Round 147, text that was cut or made small with room to spare.** A Gantt's "Today" near the right edge, the title of a combo with a second axis, and a waterfall's numbers beside a large total that is not shown. Test: `test/text-keeps-the-room-it-has.test.ts`.
+- **Round 147, small things.** A pasted column of `3,5.` or `5,5'` stays one column. The manual says how to give an Excel import a chart type its list lacks: change `"kind"` in the JSON, since a type picked in the pane replaces the data.
 - **Round 146, pasted numbers with a unit.** A column of `1 234,5 kg` or `1,00,000 kg` stays one column. It was split at the comma, and the second half stood over the data to the right. Test: `test/datasheet-paste-csv-units.test.ts`.
 - **Round 146, an axis break** that swallows a whole segment leaves out its number too, which stood alone in the gap. Test: `test/a-label-keeps-off-the-axis-break-and-the-arrow.test.ts`.
 - **Round 146, a chart whose update stopped part-way** keeps its place when it was then resized and dragged, wherever the update stopped. Test: `test/a-chart-left-part-way-stays-where-it-is.test.ts`.

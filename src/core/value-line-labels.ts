@@ -183,8 +183,8 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     const places = (crossed && !mayCover && !onText(ink) ? [] : starts).sort((p, q) => p - q).slice(0, most);
     const clear = (hit: (b: Box) => boolean) =>
       places.find((s) => s >= ink.x && s + ink.w <= row.x + row.w && !hit({ ...ink, x: s }));
-    // On its own line, or back at it, it may cover a column, never another text.
-    const x = clear(taken) ?? (mayCover || crossed ? clear(onText) : undefined);
+    // On its own line, back at it or in a text's place with no better one, it may cover a column, never another text.
+    const x = clear(taken) ?? (mayCover || crossed || onText(ink) ? clear(onText) : undefined);
     if (x === undefined && wasAt !== undefined) {
       label.y = wasAt;
       settle();

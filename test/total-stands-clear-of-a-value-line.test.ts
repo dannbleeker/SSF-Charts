@@ -4,7 +4,7 @@ import { sampleConfig } from "../src/core/samples";
 import type { LineNode, RectNode, TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 import { tightBox } from "../src/core/collide";
-import { inkOf } from "./helpers/label-ink";
+import { inkOf, sharedInk } from "./helpers/label-ink";
 
 /**
  * A column total a value line crossed was read through the line, with or without an Error row lifting it. It stands
@@ -226,6 +226,31 @@ describe("a total in the cut of a broken axis", () => {
       expect(by.map((l) => `${t.text} by ${l.name}`)).toEqual([]);
     }
   });
+});
+
+it("a value line's number with no free place covers a column, and no other number", () => {
+  const { nodes } = buildChart({
+    kind: "stacked",
+    width: 320,
+    height: 300,
+    data: {
+      categories: ["C0", "C1", "C2", "C3", "C4", "C5"],
+      series: [
+        { name: "S0", values: [6.51, 31.85, 67.89, 92.2, 56.07, 21.68] },
+        { name: "S1", values: [90.55, 85.88, 50.54, 52.52, 29.62, 98.12] },
+      ],
+    },
+    axisBreak: { from: 43.51, to: 100.39 },
+    decorations: {
+      segmentLabels: false,
+      totals: true,
+      valueLines: [{ mode: "value", value: 79.774 }],
+      difference: { from: 0, to: 5 },
+    },
+  });
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text");
+  const own = texts.find((t) => t.name === "value-line-label-0")!;
+  expect(texts.filter((t) => t !== own && sharedInk(t, own) > 1).map((t) => t.name)).toEqual([]);
 });
 
 it("a number by two level lines at one height does not step onto the zero line", () => {
