@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 148. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 149. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,6 +19,11 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 149, a slide added, moved or deleted while a chart is drawn.** A chart going on a slide of its own, or a batch of them, finds its slide again before every step. The rest of the chart could land on the neighbouring slide. If its slide is deleted, the chart goes on the slide you are on and the note says so. Test: `test/a-slide-moved-mid-draw-keeps-its-chart.test.ts`.
+- **Round 149, a chart you resized** keeps its size at its next update when an earlier version laid it out another way, if it has a title. Test: `test/a-resize-of-an-earlier-versions-chart-is-kept.test.ts`.
+- **Round 149, pasted zeros.** The dash Excel's accounting and comma styles print for zero is read as 0; it was read as an empty cell. Test: `test/an-accounting-zero-is-a-zero.test.ts`.
+- **Round 149, a stacked butterfly** offers a colour for every series it draws; it offered two. Test: `test/options-panel-colour-pickers.test.ts`.
+- **Round 149, a total moved off an axis break** keeps off the lines and markers of a combo. Test: `test/a-moved-total-keeps-off-a-combos-line.test.ts`.
 - **Round 148, the datamark axis on sideways charts and butterflies.** Its dashes are drawn there too; ticking the box changed nothing. Test: `test/sideways-datamark-axis.test.ts`.
 - **Round 148, a Marimekko** keeps no empty strip for a value axis it never draws, and the pane no longer offers it Value axis, Datamark axis and Gridlines. A Marimekko you already have with Value axis on gets wider at its next update. Test: `test/sideways-datamark-axis.test.ts`.
 - **Round 148, Same scale** gives a chart back its own minimum once the chart that set it for all of them has none any more. Test: `test/same-scale-forgets-its-own-minimum.test.ts`.

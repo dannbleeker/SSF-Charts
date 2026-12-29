@@ -288,6 +288,7 @@ async function reReadBeforeGrouping(
         const slides = countBy(pending.map(({ it }) => slideKeyFor(it.opts, it.getSlide)));
         await pauseBeforeReRead(attempt, pending.length, slides);
       }
+      for (const { it } of pending) await it.getSlide.prove?.();
       const collections = pending.map(({ it }) => it.getSlide().shapes);
       const retry: typeof pending = [];
       // `items/id`, named: a bare `load("items")` loads the collection and not its items' properties, and `id` is all this block
@@ -379,6 +380,7 @@ async function groupChartShapes(
   const { items, tagTargets, targetFrom, grouped, freshMembers } = run;
   const took: { index: number; drew: number; took: number; by: string }[] = [];
   try {
+    for (const { it } of groupable) await it.getSlide.prove?.();
     for (const { it, i } of groupable) {
       // Members re-resolved in this batch, off a slide handle taken in this batch, never the proxies the re-read handed back a sync
       // ago: a proxy carries its parent's path, which Office.js has by now rewritten to `slides.getItem(id)`, and a real host refused

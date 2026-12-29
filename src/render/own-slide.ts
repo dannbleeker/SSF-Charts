@@ -18,6 +18,7 @@ import { trace } from "../core/trace";
 import { loadedItems, loadedValue } from "./office-proxy-read";
 import { countSlideShapesOnce, deleteSlideById, slideIds } from "./deck-slides";
 import { isStopRequested } from "./run-stop";
+import type { SlideThunk } from "./render-types";
 
 /** How long a slide the add reported is waited for before the draw goes elsewhere, and how often the deck is asked. */
 const ADDED_SLIDE_WAIT_MS = 6000;
@@ -45,7 +46,7 @@ export async function listUntilHeld(
   context: PowerPoint.RequestContext,
   slideId: string,
   waitMs = ADDED_SLIDE_WAIT_MS,
-): Promise<{ index: number; notInTheDeck: boolean; slides: number }> {
+): Promise<{ index: number; notInTheDeck: boolean; ids: (string | undefined)[] }> {
   const until = Date.now() + waitMs;
   const all = context.presentation.slides;
   for (;;) {
@@ -55,9 +56,47 @@ export async function listUntilHeld(
     const index = ids?.indexOf(slideId) ?? -1;
     const notInTheDeck = !!ids && index < 0 && ids.every((id) => typeof id === "string" && !!id);
     if (!notInTheDeck || isStopRequested() || Date.now() + LIST_EVERY_MS > until)
-      return { index, notInTheDeck, slides: ids?.length ?? 0 };
+      return { index, notInTheDeck, ids: ids ?? [] };
     await pause(LIST_EVERY_MS);
   }
+}
+
+/**
+ * The thunk for the slide `slideId`, found at `index` of the listing `known`: addressed by its position (see `insertSceneIntoSlide` for why not by its id), and
+ * found again by its id in a fresh listing each time `prove` is called. A slide listed under a new name at the same place, in a deck
+ * that has as many slides as before, is the one the host renamed. Any other listing without it says the slide is gone, and the draw
+ * ends with `ownSlideVanished`.
+ */
+export function followSlide(
+  context: PowerPoint.RequestContext,
+  slideId: string,
+  index: number,
+  known: readonly (string | undefined)[],
+): SlideThunk {
+  let id = slideId;
+  let at = index;
+  const prove = async () => {
+    const all = context.presentation.slides;
+    all.load("items/id");
+    await boundedSync(context, "checking the slide", READBACK_TIMEOUT_MS);
+    const ids = loadedItems(all)?.map((s) => loadedValue(() => s.id));
+    // No answer, or half of one, says nothing about the slide.
+    if (!ids?.length || !ids.every((x) => typeof x === "string" && !!x)) return;
+    const now = ids.indexOf(id);
+    if (now >= 0) {
+      if (now !== at) trace("insert", "the chart's slide has moved in the deck", { slideId: id, from: at, to: now });
+      at = now;
+    } else if (known.length === ids.length && !known.includes(ids[at])) {
+      trace("insert", "the chart's slide is listed under a new name", { from: id, to: ids[at], index: at });
+      id = ids[at] as string;
+    } else {
+      throw Object.assign(new Error("the slide the chart was being drawn on is no longer in the deck"), {
+        ownSlideVanished: true,
+      });
+    }
+    known = ids;
+  };
+  return Object.assign(() => context.presentation.slides.getItemAt(at), { prove });
 }
 
 /** What became of the slide added for a chart that went elsewhere, or whose draw failed. */

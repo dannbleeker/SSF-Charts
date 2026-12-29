@@ -63,7 +63,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    and `Rm 101` are a unit, a port and a room; a hyphen and a digit straight after such a word, as in `RM-101`, make it a part code and the cell text; not `R`, `K`, `Q`, `KM` or `kn`, which are also a row, a
    thousand, a quarter, kilometres and knots), or an ISO code in capitals such
    as `DKK 1.234,50` and `1,234 USD`) on either
-   side of the number is ignored, a percent sign in front (`%50`, as Turkish Excel writes it) counts as one behind, `−20` with a true minus sign, `–20` with an en dash and `‒20` with a figure dash are minus 20, and a
+   side of the number is ignored, a percent sign in front (`%50`, as Turkish Excel writes it) counts as one behind, `−20` with a true minus sign, `–20` with an en dash and `‒20` with a figure dash are minus 20, a dash beside a currency (` $ -   `) or
+   with three blanks behind it (` -   `) is the zero Excel's accounting and comma styles print, while a dash alone stays a gap, and a
    space, no-break space or apostrophe can group thousands (`1 234`,
    `1'234.50`). Indian grouping (`12,34,567.89`) and native digits of any
    script (Arabic-Indic `٢٥` and `٣٫٥`, Bengali `১২`, Devanagari `१२`, Burmese `၁၂`, and
@@ -175,6 +176,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    inside the chart's group you changed (Bring to Front on a single bar or label).
    A chart that stands on the slide as a picture goes back to the size in the pane's
    settings when an update draws a new picture; Explode keeps the size you gave it.
+   A chart an earlier version laid out another way keeps your size when it has a title, which is what the size is read from.
    If PowerPoint will not report the sizes of the bars and labels themselves, the
    chart's own outline stands in for them: a resize of more than about 5% is still
    kept, and a smaller one is not noticed. A chart drawn with diagonal lines, pie

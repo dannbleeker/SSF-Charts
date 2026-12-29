@@ -417,6 +417,47 @@ export function liveScaleOfScene(prev: Scene, live: readonly LiveShape[], withTe
 }
 
 /**
+ * How much a person has stretched a chart AN EARLIER VERSION DREW ANOTHER WAY, or `null` when its title cannot say. Today's layout of
+ * the stored settings is not what was drawn, so its bars and labels fit no one factor. Two sizes do not depend on the layout: a title
+ * is as wide as the chart, and a text's box is as tall as its type. So the title gives both factors, and:
+ *
+ * - every other text has to have the title's height factor;
+ * - the widths of all the other parts together have to be nearer to the title's factor than to 1, or only the title was dragged;
+ * - a factor inside the noise band of `groupScaleOfScene` is 1.
+ */
+export function titleScaleOfScene(prev: Scene, live: readonly LiveShape[]): LiveScale | null {
+  const at = prev.nodes.findIndex((n) => n.kind === "text" && n.name === "title");
+  const title = prev.nodes[at];
+  if (title?.kind !== "text" || !live[at]) return null;
+  const axis = (got: number | undefined, want: number): number | null => {
+    if (!Number.isFinite(got) || !(want > 0)) return null;
+    const factor = (got as number) / want;
+    if (Math.abs(factor - 1) <= GROUP_NOISE_RATIO) return 1;
+    return factor >= MIN_GROUP_SCALE && factor <= MAX_GROUP_SCALE ? factor : null;
+  };
+  const x = axis(live[at].width, title.w);
+  const y = axis(live[at].height, Math.max(MIN_TEXT_SIDE, title.h));
+  if (x === null || y === null || (x === 1 && y === 1)) return null;
+  let samples = 0;
+  let [got, want] = [0, 0];
+  for (let i = 0; i < Math.min(prev.nodes.length, live.length); i++) {
+    const node = prev.nodes[i];
+    const { width, height } = live[i];
+    if (i === at || (node.kind !== "text" && node.kind !== "rect")) continue;
+    if (!Number.isFinite(width) || !Number.isFinite(height)) continue;
+    if (node.kind === "text" && Math.abs((height as number) - Math.max(MIN_TEXT_SIDE, node.h) * y) > SIZE_TOLERANCE)
+      return null;
+    samples++;
+    got += width as number;
+    want += node.w;
+  }
+  if (samples < MIN_SCALE_SAMPLES || !(got > 0 && want > 0)) return null;
+  const others = Math.log(got / want);
+  if (x !== 1 && Math.abs(others - Math.log(x)) >= Math.abs(others)) return null;
+  return { x, y, samples };
+}
+
+/**
  * Whether the sizes on the slide are what a HALF-WRITTEN chart looks like and not a person's resize, with the reason
  * either way. A resize scales EVERY member by one factor per axis (`liveScaleOfScene`), and nothing else a person
  * does to a chart by hand does that. So: the names and order already match (the caller checked), the sizes disagree

@@ -30,7 +30,7 @@ import { insertedGroupOnTheSlide } from "./new-chart-proof";
 import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
 import { isStopped } from "./run-stop";
-import { listUntilHeld, noteChartWentToTheSelectedSlide } from "./own-slide";
+import { followSlide, listUntilHeld, noteChartWentToTheSelectedSlide } from "./own-slide";
 import { unwinding } from "./view-settle";
 import { afterSettle } from "./update-answer";
 import { deleteShapesById } from "./shape-sweep";
@@ -110,15 +110,16 @@ async function insertSceneIntoSlideInner(
     // The deck ANSWERED, every id in the answer was readable, and the id is not among them: the slide is not in the deck. Not the same
     // as `index === -1`, which an unanswered listing or one with unreadable ids leaves too.
     let notInTheDeck = false;
+    let ids: readonly (string | undefined)[] = [];
     if (opts.slideId) {
       // A slide the add reported is waited for: the deck's listing lags the add.
       const listed = await listUntilHeld(context, opts.slideId);
-      ({ index, notInTheDeck } = listed);
+      ({ index, notInTheDeck, ids } = listed);
       trace("insert", "resolved the target slide to an index", { slideId: opts.slideId, index });
       if (notInTheDeck) {
         trace("insert", "the slide named for this chart is not in the deck — drawing on the selected slide", {
           slideId: opts.slideId,
-          deckSlides: listed.slides,
+          deckSlides: listed.ids.length,
         });
         noteChartWentToTheSelectedSlide(opts.slideId);
       }
@@ -134,7 +135,8 @@ async function insertSceneIntoSlideInner(
         ? context.presentation.slides.getItemAt(index)
         : getTargetSlide(context, notInTheDeck ? undefined : opts.slideId);
     slide.load("id");
-    const getSlide: SlideThunk = index >= 0 ? () => context.presentation.slides.getItemAt(index) : () => slide;
+    const getSlide: SlideThunk =
+      opts.slideId && index >= 0 ? followSlide(context, opts.slideId, index, ids) : () => slide;
     onPhase?.("queue", `${scene.nodes.length} nodes`);
     // Committed in batches: the whole scene in one sync is what a live canvas will not take (see renderShapesChunked).
     let created: Awaited<ReturnType<typeof renderShapesChunked>>;
@@ -155,6 +157,8 @@ async function insertSceneIntoSlideInner(
         ),
       );
     } catch (err) {
+      // A listing taken between two batches already said so.
+      if ((err as { ownSlideVanished?: boolean } | null)?.ownSlideVanished) throw err;
       // Asked at the moment it matters; free unless the draw already failed.
       const reading = index >= 0 ? await askWhatTheDeckStillHolds(opts.slideId, index) : "unreadable";
       // The slide is gone, so this is recoverable. The caller is told by a flag on the error, because retrying inside this `ppRun`
