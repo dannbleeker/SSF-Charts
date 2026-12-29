@@ -451,6 +451,23 @@ function zeroWidth(cp: number): boolean {
   );
 }
 
+/** The answers of `advanceOf` for the code points under U+20000, 0 where it has not been asked. */
+const ADVANCE = new Uint8Array(0x20000);
+const [NO_ADVANCE, NARROW, WIDE] = [1, 2, 3];
+
+/**
+ * Whether a code point takes no width, a letter's or a full one. Asked of each once: a label is measured again for every size and place
+ * it is tried at, and an engine that does not compile the two long tests above took 7 s for a chart of long names.
+ */
+function advanceOf(cp: number): number {
+  const known = ADVANCE[cp];
+  if (known) return known;
+  const answer = zeroWidth(cp) ? NO_ADVANCE : fullWidth(cp) ? WIDE : NARROW;
+  // Past the end of the table this writes nothing.
+  ADVANCE[cp] = answer;
+  return answer;
+}
+
 /**
  * One code point's width, the unit `textWidth` sums. An ASTRAL code point outside the full-width set (a flag's
  * regional indicators, a playing card, a mathematical alphanumeric) is charged TWO narrow units, kept deliberately:
@@ -459,8 +476,9 @@ function zeroWidth(cp: number): boolean {
  * asked.
  */
 function charWidth(cp: number, fontSize: number, bold: boolean): number {
-  if (zeroWidth(cp)) return 0;
-  if (fullWidth(cp)) return fontSize;
+  const advance = advanceOf(cp);
+  if (advance === NO_ADVANCE) return 0;
+  if (advance === WIDE) return fontSize;
   return fontSize * (bold ? 0.58 : 0.54) * (cp > 0xffff ? 2 : 1);
 }
 
@@ -737,6 +755,10 @@ function ellipsizeLines(s: string, fontSize: number, bold: boolean, maxW: number
  */
 export const BOLD_INK = 1.2;
 
+/** What a long text without a line break adds up to, for the next size or place it is measured for: a chart asks six times and more. */
+const LONG_TEXTS = new Map<string, { wide: number; narrowUnits: number }>();
+const MAX_LONG_TEXTS = 4096;
+
 /**
  * Approximate rendered text width in points (average glyph ≈ 0.54 em for UI sans, 0.58 bold). Coerces with
  * `String()`: the type says `string` but the value may come from a pasted file. A `NaN` here (a number's `.length`)
@@ -746,6 +768,8 @@ export const BOLD_INK = 1.2;
 export function textWidth(text: string, fontSize: number, bold = false): number {
   const s = String(text ?? "");
   const narrow = bold ? 0.58 : 0.54;
+  const known = s.length > 64 ? LONG_TEXTS.get(s) : undefined;
+  if (known) return (known.wide + known.narrowUnits * narrow) * fontSize;
   // The loop below, for text it can only answer one way, bit for bit.
   if (s.length > 16 && ONE_UNIT_TEXT.test(s)) return s.length * narrow * fontSize;
   /**
@@ -773,12 +797,18 @@ export function textWidth(text: string, fontSize: number, bold = false): number 
     const cp = pair ? s.codePointAt(i)! : c;
     if (pair) i++;
     // A combining mark is drawn on its base and adds nothing — see `zeroWidth`.
-    if (zeroWidth(cp)) continue;
-    if (fullWidth(cp)) wide++;
+    const advance = advanceOf(cp);
+    if (advance === NO_ADVANCE) continue;
+    if (advance === WIDE) wide++;
     else narrowUnits += pair ? 2 : 1;
   }
   const last = (wide + narrowUnits * narrow) * fontSize;
-  return widest === -Infinity ? last : Math.max(widest, last);
+  if (widest !== -Infinity) return Math.max(widest, last);
+  if (s.length > 64) {
+    if (LONG_TEXTS.size >= MAX_LONG_TEXTS) LONG_TEXTS.clear();
+    LONG_TEXTS.set(s, { wide, narrowUnits });
+  }
+  return last;
 }
 
 /**
