@@ -178,7 +178,8 @@ const inkOf = (t: TextNode): Ink => {
  * The marks filed by where their ink is (`BoxHash`), so a label is held against what stands where it would stand and
  * nothing else: a number in a narrow slot reaches past its neighbour, and a chart of many series has thousands of marks
  * within a label's width along the category axis. A mark that moves is filed again; the place it left still lists it,
- * which the test of the ink itself answers.
+ * which the test of the ink itself answers. A label that is dropped is taken out: a dense chart drops nearly all of
+ * them, and every later question would still be asked of each.
  *
  * Ink is filed no further out than `frame`: a name at the length cap in a huge font is wider than any chart, and only
  * what stands on the plot can meet. Clamped alike when filed and when asked, two boxes that meet still share a cell.
@@ -194,7 +195,11 @@ function markGrid(marks: CellInk[], frame: Frame) {
   const hash = new BoxHash<CellInk>(Math.max(16, frame.w / 48, frame.h / 48));
   const file = (o: CellInk) => hash.insert(boxOf(o), o);
   for (const o of marks) file(o);
-  return { file, some: (i: Ink, test: (o: CellInk) => boolean) => hash.some(boxOf(i), test) };
+  return {
+    file,
+    remove: (o: CellInk) => hash.remove(boxOf(o), o),
+    some: (i: Ink, test: (o: CellInk) => boolean) => hash.some(boxOf(i), test),
+  };
 }
 
 const meets = (a: Ink, b: Ink) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
@@ -273,40 +278,53 @@ export function separateDotLabels(
     i.x0 >= frame.x - 1 && i.x1 <= frame.x + frame.w + 1 && i.y0 >= frame.y && i.y1 <= frame.y + frame.h;
   const dropped = new Set<number>();
   const grid = markGrid([...byCategory.values()].flat(), frame);
+  const dotOf = new Map<CellInk, CellInk>();
   for (const cells of byCategory.values()) {
     const dots = new Map(cells.flatMap((o) => (o.kind === "seg" ? [[o.si, o] as const] : [])));
     for (const mine of cells) {
-      const label = nodes[mine.at];
       const dot = dots.get(mine.si);
-      if (mine.kind !== "label" || label.kind !== "text" || !dot) continue;
-      // Upright its own stem is clear of a label beside the dot, and in the way of one over or under it. Sideways it is the
-      // other way round, and the ink says so.
-      const blocked = (t: TextNode, beside: boolean, lines = true) => {
-        const box = inkOf(t);
-        return grid.some(
-          box,
-          (o) =>
-            meets(box, o) &&
-            o !== mine &&
-            !dropped.has(o.at) &&
-            (lines || o.kind !== "stem") &&
-            !(o.si === mine.si && o.c === mine.c && (o.kind === "seg" || (beside && !sideways && o.kind === "stem"))),
-        );
-      };
-      const met = blocked(label, true);
-      if (!met && (sideways || mine.x1 <= frame.x + frame.w + 1)) continue;
-      // At its own size, then a fifth smaller.
-      const to = [1, 0.8]
-        .flatMap((k) => elsewhere({ ...label, fontSize: label.fontSize * k }, dot))
-        .find((t, i) => inPlot(inkOf(t)) && !blocked(t, i % ELSEWHERE === 0));
-      if (!to) {
-        if (met && blocked(label, true, false)) dropped.add(mine.at);
-        continue;
-      }
-      nodes[mine.at] = to;
-      Object.assign(mine, inkOf(to));
-      grid.file(mine);
+      if (mine.kind === "label" && dot) dotOf.set(mine, dot);
     }
+  }
+  /** Stand `mine` where its label is clear, or answer false where it has no place. */
+  const place = (mine: CellInk, dot: CellInk): boolean => {
+    const label = nodes[mine.at] as TextNode;
+    // Upright its own stem is clear of a label beside the dot, and in the way of one over or under it. Sideways it is the
+    // other way round, and the ink says so.
+    const blocked = (t: TextNode, beside: boolean, lines = true) => {
+      const box = inkOf(t);
+      return grid.some(
+        box,
+        (o) =>
+          meets(box, o) &&
+          o !== mine &&
+          (lines || o.kind !== "stem") &&
+          !(o.si === mine.si && o.c === mine.c && (o.kind === "seg" || (beside && !sideways && o.kind === "stem"))),
+      );
+    };
+    const met = blocked(label, true);
+    if (!met && (sideways || mine.x1 <= frame.x + frame.w + 1)) return true;
+    // At its own size, then a fifth smaller.
+    const to = [1, 0.8]
+      .flatMap((k) => elsewhere({ ...label, fontSize: label.fontSize * k }, dot))
+      .find((t, i) => inPlot(inkOf(t)) && !blocked(t, i % ELSEWHERE === 0));
+    if (!to) return !met || !blocked(label, true, false);
+    nodes[mine.at] = to;
+    Object.assign(mine, inkOf(to));
+    grid.file(mine);
+    return true;
+  };
+  for (const [mine, dot] of dotOf) {
+    if (place(mine, dot)) continue;
+    dropped.add(mine.at);
+    grid.remove(mine);
+  }
+  // A label may have found no place only because of one that was still to move, or to be dropped: ask again of the rest.
+  for (const [mine, dot] of dotOf) {
+    if (!dropped.has(mine.at)) continue;
+    grid.file(mine);
+    if (place(mine, dot)) dropped.delete(mine.at);
+    else grid.remove(mine);
   }
   if (!dropped.size) return;
   let k = from;

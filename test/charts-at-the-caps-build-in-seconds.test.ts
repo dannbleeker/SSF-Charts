@@ -1,3 +1,4 @@
+import { BoxHash, type GridBox } from "../src/core/grid";
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { placeLabels } from "../src/core/labels";
@@ -190,23 +191,40 @@ describe("work at the size caps is bounded", () => {
     120000,
   );
 
-  /** Long labels once made the cells of the dots' index so large that each held most of the chart. */
-  it("range dots, a thousand categories of them, with long labels", () => {
-    const cfg = sampleConfig("clustered");
-    cfg.data = {
-      categories: Array.from({ length: 1000 }, (_, i) => `Category number ${i}`),
-      series: Array.from({ length: 18 }, (_, s) => ({
-        name: `Series ${s}`,
-        values: Array.from({ length: 1000 }, (_, i) => ((i * 7 + s * 13) % 97) + s),
-      })),
-    };
-    cfg.decorations = {
-      barStyle: "range",
-      segmentLabels: true,
-      labelContent: ["value", "percent", "series", "category"],
-    };
-    expect(seconds(() => buildChart(cfg))).toBeLessThan(10);
-  }, 120000);
+  /**
+   * Long labels once made the cells of the dots' index so large that each held most of the chart, and later a label that
+   * was dropped stayed in the index, so every later label was asked of it. Counted, not timed: a slow runner failed it.
+   */
+  it.each(["dot", "lollipop", "range"] as const)(
+    "%s marks, hundreds of categories of them, with long labels",
+    (barStyle) => {
+      const n = 500;
+      const cfg = sampleConfig("clustered");
+      cfg.data = {
+        categories: Array.from({ length: n }, (_, i) => `Category number ${i}`),
+        series: Array.from({ length: 18 }, (_, s) => ({
+          name: `Series ${s}`,
+          values: Array.from({ length: n }, (_, i) => ((i * 7 + s * 13) % 97) + s),
+        })),
+      };
+      cfg.decorations = { barStyle, segmentLabels: true, labelContent: ["value", "percent", "series", "category"] };
+      const real = BoxHash.prototype.some;
+      let asked = 0;
+      BoxHash.prototype.some = function <T>(this: BoxHash<T>, box: GridBox, test: (item: T) => boolean) {
+        return real.call(this, box, (item) => {
+          asked++;
+          return test(item as T);
+        });
+      };
+      try {
+        buildChart(cfg);
+      } finally {
+        BoxHash.prototype.some = real;
+      }
+      expect(asked).toBeLessThan(1_000_000);
+    },
+    120000,
+  );
 
   /** The title's size was searched for again, the whole title measured at every half point, wherever a layout asked. */
   it("a long title in a huge font over many columns", () => {

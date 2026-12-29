@@ -20,6 +20,7 @@ reproduced before it was touched and carries a test that fails without it;
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
 - **Round 176, combo line numbers** are inked and placed after they have moved: none is white on white, on another line's number, under another line, or across a column's top. Test: `test/a-combo-lines-numbers-are-placed-and-inked-once-moved.test.ts`.
+- **Round 176, dot, lollipop and range labels** that have free room are drawn again, and charts with thousands of them build in under a second, not three. Tests: `test/a-dot-label-with-room-is-not-dropped.test.ts`, `test/charts-at-the-caps-build-in-seconds.test.ts`.
 - **Round 176, legend keys** keep their nudge when you type into an empty series row. Test: `test/a-legend-nudge-keeps-its-series-past-a-blank-row.test.ts`.
 - **Round 176, the options panel** gives each control its own words: a click on "log scale", "to" or "suffix" no longer acts on another box. Test: `test/a-rows-words-act-on-their-own-control.test.ts`.
 - **Round 176, a waterfall's mean line** leaves out spacers and "of which" columns, and a callout on an empty "of which" column points at its level. Test: `test/a-callout-on-an-empty-step-points-at-its-level.test.ts`.
