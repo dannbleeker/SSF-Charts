@@ -12,6 +12,7 @@ import { localizeTree, t } from "./i18n";
 import { spellNumber } from "./cell-number";
 import { dropLogFoot, numberPair, ownLabel, respellNumberBoxes } from "./number-boxes";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
+import { cellCount, PREVIEW_PAUSE_CELLS } from "./sheet-data-memo";
 import { categoriesOf, seriesNamesOf } from "./sheet-model";
 import { currentConfig, OWN_PALETTE, state, styleSources, valueLinesOf, type AppState } from "./pane-state";
 import { renderPreview, syncSeriesSwatches } from "./preview";
@@ -253,8 +254,13 @@ function sidewaysDeadReason(kind: string, horizontal: boolean): string | undefin
 
 /** A logarithmic axis is never broken, so the break boxes say so while Log scale is ticked on a chart that draws one. */
 function logDeadReason(): string | undefined {
-  // The engine's own answer: a chart with nothing over zero keeps an ordinary axis, which can be broken.
-  return state.logScale && drawsLogAxis(currentConfig()) ? "A logarithmic axis is never broken." : undefined;
+  const columns = state.kind === "clustered" || (state.kind === "combo" && state.extras.combo?.columns === "clustered");
+  if (!state.logScale || state.horizontal || !columns) return undefined;
+  // The engine's own answer: a chart with nothing over zero keeps an ordinary axis, which can be broken. A sheet too large
+  // to preview is not read whole on each key for it.
+  return cellCount(state.sheet) > PREVIEW_PAUSE_CELLS || drawsLogAxis(currentConfig())
+    ? "A logarithmic axis is never broken."
+    : undefined;
 }
 
 /** Mark a control, or the row round several, as one a sideways chart ignores (see `syncSidewaysControls`). */

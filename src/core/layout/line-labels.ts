@@ -594,7 +594,7 @@ function stepOffBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): b
 }
 
 /** What stands in each category of a combo, its columns' segments by name, and the numbers of the columns. */
-function columnRows(nodes: readonly SceneNode[]) {
+function columnRows(nodes: readonly SceneNode[], sideways: boolean) {
   const byCategory = new Map<string, ColumnRow>();
   const segments = new Map<string, RectNode>();
   const columnLabels: TextNode[] = [];
@@ -630,34 +630,28 @@ function columnRows(nodes: readonly SceneNode[]) {
       else if (/^label-\d+(-s?\d+)?$/.test(name)) columnLabels.push(n);
     }
   }
-  cutToVisible(segments);
+  cutToVisible(segments, sideways);
   return { byCategory, segments, columnLabels };
 }
 
 /**
- * With `overlap`, a later bar of the cluster lies over this one, so a number may only stand on the part that shows (as
- * `segmentLabelNode` centres it). Segments that stack start at the same place and are left whole.
+ * With `overlap`, the next bar of the cluster lies over this one, so a number may only stand on the part that shows (as
+ * `segmentLabelNode` centres it). Cut along the category axis only: stacked segments start at the same place there and are
+ * left whole, and bars below zero do not start at the same place along the value axis.
  */
-function cutToVisible(segments: Map<string, Box>): void {
-  // By category, last series first: each one is cut by the nearest later bar that starts inside it.
-  const byCategory = new Map<string, { si: number; key: string; box: Box }[]>();
-  for (const [key, box] of segments) {
-    const at = /^(\d+)-(\d+)$/.exec(key);
-    if (!at) continue;
-    let list = byCategory.get(at[2]);
-    if (!list) byCategory.set(at[2], (list = []));
-    list.push({ si: Number(at[1]), key, box });
-  }
-  for (const list of byCategory.values()) {
-    list.sort((a, b) => b.si - a.si);
-    let next: Box | undefined;
-    for (const { key, box } of list) {
-      let { w, h } = box;
-      if (next && next.x > box.x && next.x < box.x + w) w = next.x - box.x;
-      if (next && next.x === box.x && next.y > box.y && next.y < box.y + h) h = next.y - box.y;
-      segments.set(key, { x: box.x, y: box.y, w, h });
-      next = box;
-    }
+function cutToVisible(segments: Map<string, Box>, sideways: boolean): void {
+  const at = sideways ? "y" : "x";
+  const size = sideways ? "h" : "w";
+  // Latest drawn first, which is what lies on top, whatever Segment order made of the series.
+  const next = new Map<string, Box>();
+  for (const [key, box] of [...segments].reverse()) {
+    const category = /^\d+-(\d+)$/.exec(key)?.[1];
+    if (category === undefined) continue;
+    const over = next.get(category);
+    next.set(category, box);
+    // Bars that only touch share an edge, to within the float error of adding widths.
+    if (over && over[at] > box[at] && over[at] < box[at] + box[size] - 0.01)
+      segments.set(key, { x: box.x, y: box.y, w: box.w, h: box.h, [size]: over[at] - box[at] });
   }
 }
 
@@ -697,7 +691,7 @@ function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): boolean 
  * sideways it stands to the right, so the left is the free side in both.
  */
 export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean, plot: Box, ink: string): void {
-  const { byCategory, segments, columnLabels } = columnRows(nodes);
+  const { byCategory, segments, columnLabels } = columnRows(nodes, sideways);
   if (!byCategory.size) return;
   // The cut in a broken axis hides what stands in it: a number moves within its segment, never into the cut.
   const cut = cutOf(nodes);
