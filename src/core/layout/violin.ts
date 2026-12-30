@@ -3,7 +3,7 @@ import { type SceneNode } from "../scene";
 import { tickStepFloor } from "../format";
 import { maxOf, minOf } from "../agg";
 import { seriesColor } from "../style";
-import { lerpColor } from "../color";
+import { lerpColor, flatOver } from "../color";
 import { thinOutline } from "../geometry";
 import { chromeNodes, computeFrame, valueScale, type Frame } from "./frame";
 import type { LayoutResult } from "./column";
@@ -245,7 +245,7 @@ export function layoutViolin(cfg: ChartConfig, style: ChartStyle, decor: Decorat
        * what keeps the curve smooth where it BENDS.
        */
       points: thinOutline(points, 0.25),
-      fill: lerpColor(style.background, color, 0.32),
+      fill: lerpColor(style.background, flatOver(color, style.background), 0.32),
       stroke: color,
       strokeWidth: 1,
       name: `violin-${c}`,

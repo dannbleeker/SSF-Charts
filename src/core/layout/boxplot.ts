@@ -3,7 +3,7 @@ import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, isWhole, resolveFormat, tickStepFloor } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
-import { lerpColor } from "../color";
+import { lerpColor, flatOver } from "../color";
 import {
   titleInkBottom,
   aboveMarkFontSize,
@@ -380,7 +380,7 @@ function boxBodyNodes(
   const { H, qOf } = plane;
   const { c, p, suffix, fill } = slot;
   const gBoxW = slot.w;
-  const boxFill = lerpColor(style.background, fill, 0.22);
+  const boxFill = lerpColor(style.background, flatOver(fill, style.background), 0.22);
   const qQ1 = qOf(b.q1);
   const qQ3 = qOf(b.q3);
   const qMed = qOf(b.median);

@@ -114,4 +114,10 @@ describe("a row the engine draws as error bars or target marks is said, and offe
     await importConfig(chart("clustered", ["A", "Band low", "Band high"]));
     expect(hint().hidden, "a kind that draws them as series says nothing").toBe(true);
   });
+  it.each(["slope", "bump", "sparkline"])("a %s chart has no ribbon either, and the rows are said", async (look) => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importConfig({ ...chart("line", ["A", "Band low", "Band high"]), decorations: { [look]: true } });
+    expect(hint().textContent).toContain('The row "Band low" is not drawn');
+  });
 });

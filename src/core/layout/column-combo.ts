@@ -82,7 +82,7 @@ function lessOffLogAxis(cfg: ChartConfig): ChartConfig {
  * Combo chart: stacked columns plus line series drawn over them on the same value axis. Series with `type: "line"`
  * become lines; if none is marked, the last series does.
  */
-export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
+export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decorations, again = false): LayoutResult {
   const cfg = lessOffLogAxis(asked);
   const plan = comboPlan(cfg);
   const { lines, cols, secondary, independent } = plan;
@@ -99,6 +99,10 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
   // ORIENTATION: `valueToY` is undefined on every horizontal base.
   const baseMap = H ? anchors.valueToX : anchors.valueToY;
   if (!baseMap && !secondary && !independent) return result;
+  // Where the axis could not be stretched (a set maximum, a waterfall's own top, powers of ten), the plot gives up the
+  // room, as a line chart's does.
+  const short = !again && linesShareScale ? roomShortOverLine(plan.lineMax, style, decor, anchors) : 0;
+  if (short > 0) return layoutCombo(asked, style, { ...decor, headroom: (decor.headroom ?? 0) + short }, true);
 
   /** Value → coordinate along the value axis (x when horizontal, y when not). */
   let lineToY = baseMap ?? ((v: number) => (H ? anchors.plot.x + v : anchors.plot.y + anchors.plot.h - v));
@@ -165,6 +169,14 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
   // label in this engine is drawn, and is left out only if there is none at that size either.
   if (!spreadApplied) for (const shrink of homeless) shrink();
   return result;
+}
+
+/** How far the number over the highest line point would stick out of the canvas: it stands 1.65 em over its point. */
+function roomShortOverLine(lineMax: number, style: ChartStyle, decor: Decorations, anchors: LayoutResult["anchors"]) {
+  if (!decor.segmentLabels || !(lineMax > 0) || !anchors.valueToY) return 0;
+  const point = anchors.valueToY(lineMax);
+  // A point above the plot is off a maximum set too low, which no room over the plot mends.
+  return point < anchors.plot.y - 0.5 ? 0 : style.fontSize * 1.65 - point;
 }
 
 /** Whether a number stands across a column's top, half on the fill and half off it, where one ink cannot serve both well. */

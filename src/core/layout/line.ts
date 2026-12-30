@@ -3,7 +3,7 @@ import { maxOf, minOf, pushAll, settle } from "../agg";
 import { textWidth, type SceneNode } from "../scene";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
 import { DEFAULT_DECOR, seriesColor } from "../style";
-import { inkOnCanvas, lerpColor } from "../color";
+import { inkOnCanvas, lerpColor, flatOver } from "../color";
 import { clipToWidth } from "../elements";
 import {
   MIN_LABEL_FS,
@@ -33,6 +33,7 @@ import {
   nameGutter,
   printedSeriesName,
   pointLabelNumber,
+  bandFontSize,
 } from "./frame";
 import { horizontalChrome, namesWithoutMark, seriesLabelNodes, type LayoutResult } from "./column";
 import { columnHasData } from "./totals";
@@ -495,7 +496,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
         sparkFill(
           pts,
           si,
-          lerpColor(style.background, seriesColor(style, si, data.series[si].color), 0.16),
+          lerpColor(style.background, flatOver(seriesColor(style, si, data.series[si].color), style.background), 0.16),
           plot.y + plot.h,
           nodes,
         ),
@@ -725,6 +726,15 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
   };
 }
 
+/** The size of a sideways line's point numbers: no more than the closest two rows leave, and 0 where that is too little. */
+function sidewaysPointSize(fs: number, centers: readonly number[], slot: number): number {
+  const sorted = [...centers].sort((a, b) => a - b);
+  let pitch = slot;
+  for (let c = 1; c < sorted.length; c++)
+    if (sorted[c] - sorted[c - 1] > 0) pitch = Math.min(pitch, sorted[c] - sorted[c - 1]);
+  return bandFontSize(fs, pitch, 1.4);
+}
+
 /**
  * Horizontal "profile chart": line / area rotated 90°, categories down the left axis and values extending to the
  * right. Kept separate from the vertical path so that stays byte-identical.
@@ -784,6 +794,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
     const divider = forecastDivider({ sideways: true, frame, centers }, decor.forecastFrom, style, n);
     if (divider) nodes.push(divider);
     const pointMarks = new Map<string, number>();
+    const pointFs = sidewaysPointSize(fs, centers, slotH);
     const lines: LineSeriesDraw = {
       cfg,
       style,
@@ -793,18 +804,19 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
       n,
       pointAt: (v, c) => (v == null ? null : { x: toX(v), y: centers[c] }),
       label: (s, si, c, v, pt) => {
+        if (!pointFs) return null;
         // `labelContent` is read here as it is upright.
         const text = pointLabelText(decor, v, printedSeriesName(s), data.categories[c], fmt);
         const name = `label-${si}-${c}`;
         pointMarks.set(name, pt.x);
         return {
           kind: "text",
-          ...labelBesidePoint(pt.x, text, fs, 4, cfg.width, fs * 3),
-          y: pt.y - fs * 0.75,
-          h: fs * 1.5,
+          ...labelBesidePoint(pt.x, text, pointFs, 4, cfg.width, pointFs * 3),
+          y: pt.y - pointFs * 0.75,
+          h: pointFs * 1.5,
           text,
           number: pointLabelNumber(decor, v, fmt),
-          fontSize: fs,
+          fontSize: pointFs,
           color: style.text,
           valign: "middle",
           name,
@@ -815,7 +827,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
       },
     };
     data.series.forEach((s, si) => drawLineSeries(lines, s, si));
-    separateSidewaysLabels(nodes, pointMarks, fs, frame.x, cfg.width);
+    separateSidewaysLabels(nodes, pointMarks, pointFs, frame.x, cfg.width);
   }
 
   return {

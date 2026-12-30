@@ -3,7 +3,7 @@ import { contrastInk, ellipsizeName, nameBeside, polar, textWidth, type SceneNod
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
 import { airAcrossMiddle } from "./pie-labels";
-import { lerpColor } from "../color";
+import { lerpColor, flatOver } from "../color";
 import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS, READABLE_FS } from "./frame";
 import { PALETTE, paletteColor } from "../style";
 import type { LayoutResult } from "./column";
@@ -282,7 +282,7 @@ function groupedWedges(ctx: RingCtx, items: Item[], total: number, palette: stri
     let a2 = angle;
     g.members.forEach((m, mi) => {
       const mspan = (m.value / g.total) * span;
-      const mColor = lerpColor(gColor, style.background, 0.16 + 0.12 * (mi % 4));
+      const mColor = lerpColor(flatOver(gColor, style.background), style.background, 0.16 + 0.12 * (mi % 4));
       const ma0 = norm(a2);
       nodes.push({
         kind: "wedge",

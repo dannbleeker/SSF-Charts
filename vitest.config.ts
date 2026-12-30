@@ -11,6 +11,8 @@ export default defineConfig({
     // See test/setup.ts: a fake host has no lag to settle, so no suite pays the
     // real host's settle delay.
     setupFiles: ["test/setup.ts"],
+    // The script tests run against the built library; a file run alone on a fresh clone has it too.
+    globalSetup: ["test/build-lib-if-missing.ts"],
     // 20s rather than vitest's 5s default, and this REVERSES A RULE this repo
     // wrote down, so here is why.
     //

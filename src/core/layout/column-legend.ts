@@ -5,7 +5,7 @@
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { extraLinesHeight, lineCount, textWidth, type SceneNode } from "../scene";
 import { seriesColor } from "../style";
-import { lerpColor } from "../color";
+import { lerpColor, flatOver } from "../color";
 import { legendSeriesIndexes, legendWrapWalk, printedSeriesName, seriesLegendLabels } from "./frame";
 
 /** How one series' rectangles are painted, once IBCS notation is applied. */
@@ -31,7 +31,7 @@ export function markPaint(
 ): MarkPaint {
   const paint: MarkPaint = { fill, stroke: baseStroke, strokeWidth: baseStrokeWidth, pattern: s.pattern };
   if (s.scenario === "PY") {
-    paint.fill = lerpColor(style.background, fill, 0.5);
+    paint.fill = lerpColor(style.background, flatOver(fill, style.background), 0.5);
   } else if (s.scenario === "PL" || s.scenario === "BU") {
     paint.fill = "none";
     paint.stroke = fill;
@@ -41,7 +41,7 @@ export function markPaint(
     // make FC identical to AC. So the hatch is backed with a fill/border encoding all three renderers can express: a
     // light tint (distinct from PY's heavier 0.5) plus a series-coloured edge (distinct from PL/BU's hollow bar).
     paint.pattern = "diagonal";
-    paint.fill = lerpColor(style.background, fill, 0.75);
+    paint.fill = lerpColor(style.background, flatOver(fill, style.background), 0.75);
     paint.stroke = fill;
     paint.strokeWidth = 1;
   }

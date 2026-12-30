@@ -2,7 +2,7 @@ import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from 
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, isoWeekday, categoryDays, resolveFormat } from "../format";
-import { divergingScale, lerpColor, noDataFill, sequentialScale, zoneFill } from "../color";
+import { divergingScale, lerpColor, noDataFill, sequentialScale, zoneFill, flatOver } from "../color";
 import { maxOf, minOf, pushAll, settledSum } from "../agg";
 import {
   bandFontSize,
@@ -126,7 +126,7 @@ function heatScale(cfg: ChartConfig, style: ChartStyle, scaled: Series[]): HeatS
   const mode = opts.mode && opts.mode !== "auto" ? opts.mode : min < 0 && max > 0 ? "diverging" : "sequential";
   const constant = !all.length || min === max;
   const colorOf = constant
-    ? () => lerpColor(style.background, positive, 0.5)
+    ? () => lerpColor(style.background, flatOver(positive, style.background), 0.5)
     : mode === "diverging"
       ? divergingScale(min, max, positive, negative, style.background)
       : sequentialScale(min, max, positive, style.background);

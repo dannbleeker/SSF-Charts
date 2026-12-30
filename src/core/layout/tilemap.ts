@@ -3,7 +3,7 @@ import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
-import { lerpColor, noDataFill, sequentialScale } from "../color";
+import { lerpColor, noDataFill, sequentialScale, flatOver } from "../color";
 import { DEFAULT_DECOR, resolveStyle, seriesColor } from "../style";
 import { resolveTileLayout, tileCategories, tileCode, type TileLayout } from "./tilemap-layouts";
 import {
@@ -130,7 +130,9 @@ function tileScale(cfg: ChartConfig, style: ChartStyle, bars: boolean): TileScal
   const base = seriesColor(style, 0, data.series[0]?.color);
   // Constant data: a flat mid-tone beats a zero-width ramp.
   const fill =
-    min === max ? () => lerpColor(style.background, base, 0.5) : sequentialScale(min, max, base, style.background);
+    min === max
+      ? () => lerpColor(style.background, flatOver(base, style.background), 0.5)
+      : sequentialScale(min, max, base, style.background);
   return { values, vals, min, max, base, fill, fmt: resolveFormat(vals, cfg.numberFormat), cellColors };
 }
 
@@ -294,7 +296,7 @@ function tileNodes(
   // In glyph mode the tile is a faint backdrop for the bars; otherwise it
   // carries the value color.
   const tileFill = glyph
-    ? lerpColor(style.background, base, 0.1)
+    ? lerpColor(style.background, flatOver(base, style.background), 0.1)
     : scale.cellColors.has(code)
       ? (scale.cellColors.get(code) as string)
       : v == null || !vals.length

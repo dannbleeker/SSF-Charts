@@ -209,7 +209,7 @@ function alphaArg(body: string): number | undefined {
  * "NaN" (`#NaNNaNNaN`), so non-finite reads as 0; guarded here because every producer of a channel can arrive with a
  * NaN.
  */
-const rgbToHex = (rgb: number[]): string =>
+export const rgbToHex = (rgb: number[]): string =>
   "#" +
   rgb
     .map((c) =>
@@ -335,9 +335,11 @@ export function sequentialScale(
   background = "#ffffff",
   from = 0.12,
 ): (v: number) => string {
-  const lo = lerpColor(canvasOf(background), color, from);
+  // A see-through colour is tinted as it is seen: its own letters would give a stronger tint than the colour itself.
+  const full = flatOver(color, background);
+  const lo = lerpColor(canvasOf(background), full, from);
   const span = max - min || 1;
-  return (v) => lerpColor(lo, color, (v - min) / span);
+  return (v) => lerpColor(lo, full, (v - min) / span);
 }
 
 /**
@@ -353,7 +355,8 @@ export function divergingScale(
 ): (v: number) => string {
   const extent = Math.max(Math.abs(min), Math.abs(max)) || 1;
   const canvas = canvasOf(background);
-  return (v) => (v >= 0 ? lerpColor(canvas, positive, v / extent) : lerpColor(canvas, negative, -v / extent));
+  const [up, down] = [flatOver(positive, canvas), flatOver(negative, canvas)];
+  return (v) => (v >= 0 ? lerpColor(canvas, up, v / extent) : lerpColor(canvas, down, -v / extent));
 }
 
 /** WCAG 2.x contrast ratio (1..21) between two colours. */

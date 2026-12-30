@@ -1,7 +1,7 @@
 import { BOLD_INK, type SceneNode, type TextNode } from "./scene";
 import { maxOf, minOf } from "./agg";
 import { BoxHash, gridCellRobust } from "./grid";
-import { overlaps, segmentHitsBox, tightBox, type Box } from "./collide";
+import { overlaps, segmentHitsBox, tightBox, type Box, COLUMN_TOTAL } from "./collide";
 import { dataMarks, paint } from "./band-labels";
 import { BREAK_SKEW } from "./layout/frame";
 
@@ -101,7 +101,7 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
     // No arrow: the caption is the later column's, so it stays in that column's span (its total's box is the span):
     // above the column first, then beside its total, then below.
     const total = texts.find(
-      (t) => /^total-\d+$/.test(t.node.name ?? "") && t.box.x <= own.x + w / 2 && own.x + w / 2 <= t.box.x + t.box.w,
+      (t) => COLUMN_TOTAL.test(t.node.name ?? "") && t.box.x <= own.x + w / 2 && own.x + w / 2 <= t.box.x + t.box.w,
     );
     const [s0, s1] = total ? [total.box.x, total.box.x + total.box.w] : [own.x, own.x + w];
     for (let d = h / 4; d <= own.y; d += h / 4) at.push({ x: own.x, y: own.y - d });
