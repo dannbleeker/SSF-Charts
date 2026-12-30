@@ -2228,8 +2228,8 @@ function widenForAnatomy(
   const lowOk = Number.isFinite(low) ? low : 0;
   const highOk = Number.isFinite(high) ? high : 0;
   const extent: ValueExtent = {
-    min: Math.min(lowOk, ...always, minOf(targetVals), minOf(lineVals)),
-    max: Math.max(highOk, ...always, maxOf(targetVals), maxOf(lineVals)),
+    min: Math.min(lowOk, minOf(always), minOf(targetVals), minOf(lineVals)),
+    max: Math.max(highOk, maxOf(always), maxOf(targetVals), maxOf(lineVals)),
   };
   if (cfg.kind === "boxplot") {
     const low = Math.min(lowOk, minOf(targetVals), minOf(lineVals));
