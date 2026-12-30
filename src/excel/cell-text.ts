@@ -132,8 +132,8 @@ function displayNamesTheDay(shown: string, iso: string, format: unknown): boolea
 }
 
 /**
- * The date formats, among one row's or column's labels, whose shown text the pane would read as another day somewhere.
- * All of that row's or column's dates in such a format become ISO, so one axis has one spelling.
+ * The date formats, among one row's or column's labels, whose shown text the pane would read as another day somewhere,
+ * or is hidden behind hashes in a cell too narrow for it. All of that row's or column's dates in such a format become ISO, so one axis has one spelling.
  */
 export function misreadDateFormats(
   labels: readonly { value: unknown; format: unknown; shown: unknown }[],
@@ -144,7 +144,7 @@ export function misreadDateFormats(
     if (typeof value !== "number" || typeof shown !== "string" || misread.has(format) || !isDateFormat(format))
       continue;
     const iso = excelSerialToISO(value, date1904);
-    if (iso && !/^\s*#+\s*$/.test(shown) && !displayNamesTheDay(dateLabel(shown, format), iso, format))
+    if (iso && (/^\s*#+\s*$/.test(shown) || !displayNamesTheDay(dateLabel(shown, format), iso, format)))
       misread.add(format);
   }
   return misread;

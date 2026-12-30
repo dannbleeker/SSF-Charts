@@ -74,3 +74,13 @@ describe("a row of day-first date headers", () => {
     expect(misreadDateFormats([{ value: 46022, format: "mmm-yy", shown: "Dec-25" }], false).size).toBe(0);
   });
 });
+
+it("spells every date of a format the same way where one is too narrow to show", () => {
+  const cells = [
+    { value: 46023, format: "mmm yy", shown: "Jan 26" },
+    { value: 46054, format: "mmm yy", shown: "###" },
+  ];
+  const misread = misreadDateFormats(cells, false);
+  const spelled = cells.map((c) => cellText(c.value, c.format, c.shown, { label: true, date1904: false, misread }));
+  expect(spelled).toEqual(["2026-01-01", "2026-02-01"]);
+});

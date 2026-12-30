@@ -1,6 +1,6 @@
 /**
- * The last step of a line's or a combo's numbers: one that stands on the zero line moves off it where there is free
- * room beside its own point.
+ * The last moves of numbers, once everything else has its place: a line's or a combo's off the zero line, beside its own
+ * point (`stepNumbersOffLines`), and any mark's out from under a callout's bubble (`liftNumbersFromBubbles`).
  *
  * ONE STEP, AFTER EVERY NUMBER HAS ITS PLACE. The zero line is only better not stood on. Asked inside the passes that
  * place the numbers, a move made for that alone took the only place a later number had, and that number was dropped or
@@ -195,8 +195,8 @@ export function stepNumbersOffLines(nodes: readonly SceneNode[], width: number, 
 const MARK_NUMBER = /^(?:total-\d|combo-label-|label-\d)/;
 
 /**
- * A number over a mark that a callout's bubble covers goes up over the bubble, where that is free. A number that stands
- * IN a column stays in it: over the column it would read as its total.
+ * A number over a mark that a callout's bubble covers goes up over the bubble, or a little higher, where that is free: of
+ * everything drawn, as for any other move. A number that stands IN a column stays in it: over the column it would read as its total.
  *
  * ONCE, after every bubble has its last place (they are cleared again round a growth arrow): a number lifted for a bubble
  * that then moved on was left hanging far above its column.
@@ -205,21 +205,24 @@ export function liftNumbersFromBubbles(nodes: readonly SceneNode[]): void {
   const bubbles = nodes.filter((n): n is RectNode => n.kind === "rect" && /^callout-box-/.test(n.name ?? ""));
   if (!bubbles.length) return;
   const columns = nodes.filter((n): n is RectNode => n.kind === "rect" && COLUMN.test(n.name ?? ""));
-  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
-  const boxes = new Map(texts.map((t) => [t, tightBox(t)]));
-  for (const label of texts) {
-    if (!MARK_NUMBER.test(label.name ?? "")) continue;
-    const own = boxes.get(label)!;
+  const stand = standingOn(nodes);
+  for (const label of nodes) {
+    if (label.kind !== "text" || !label.text || !MARK_NUMBER.test(label.name ?? "")) continue;
+    const own = tightBox(label);
     const ink = { ...own, y: own.y + own.h * 0.2, h: own.h * 0.6 };
     const over = bubbles.filter((b) => overlaps(ink, b));
     if (!over.length) continue;
     const at = { x: own.x + own.w / 2, y: own.y + own.h / 2 };
-    if (columns.some((c) => at.x > c.x && at.x < c.x + c.w && at.y > c.y && at.y < c.y + c.h)) continue;
-    const to = { ...own, y: minOf(over.map((b) => b.y)) - own.h - AIR };
-    if (to.y < 0 || own.y - to.y > label.fontSize * MAX_NUDGE_TRAVEL) continue;
-    const taken = (o: Box) => overlaps(to, o);
-    if (bubbles.some(taken) || columns.some(taken) || texts.some((t) => t !== label && taken(boxes.get(t)!))) continue;
+    const inside = columns.find((c) => at.x > c.x && at.x < c.x + c.w && at.y > c.y && at.y < c.y + c.h);
+    const low = minOf(over.map((b) => b.y)) - own.h - AIR;
+    const to = [0, 0.25, 0.5, 0.75, 1]
+      .map((k) => ({ ...own, y: low - k * label.fontSize }))
+      .find(
+        (b) =>
+          b.y >= (inside?.y ?? 0) && own.y - b.y <= label.fontSize * MAX_NUDGE_TRAVEL && !stand.covers(b, label, own),
+      );
+    if (!to) continue;
     label.y += to.y - own.y;
-    boxes.set(label, to);
+    stand.put(label, to);
   }
 }
