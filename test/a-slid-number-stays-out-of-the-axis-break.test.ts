@@ -5,7 +5,7 @@ import { cutOf } from "../src/core/layout/frame";
 import type { TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 
-/** A waterfall column's number slid along its bar to clear a line could come to stand in the cut of a broken axis. */
+/** A waterfall column's number at the height of a broken axis's cut could end up in it: a slide along its bar leaves it there. */
 const chart = (width: number, height: number, from: number, to: number, series: (number | null)[][], size?: number) =>
   ({
     kind: "combo",
@@ -44,6 +44,21 @@ it.each([
       18,
     ),
   ],
+  [
+    "a number at the cut that goes under its bar",
+    chart(720, 360, 7, 39, [
+      [18, 19, 39, 97, 150],
+      [29, 124, -15, 146, 103],
+    ]),
+  ],
+  [
+    "a number that stays above the cut",
+    chart(800, 200, 9, 56, [
+      [12, 72, 34, 110, 22],
+      [23, 9, 30, 44, 134],
+      [28, 112, 123, 19, 33],
+    ]),
+  ],
 ])("%s", (_name, cfg) => {
   const nodes = buildChart(cfg).nodes;
   const cut = cutOf(nodes)!;
@@ -54,4 +69,23 @@ it.each([
     const b = tightBox(n);
     expect(b.y + b.h * 0.8 > cut.from && b.y + b.h * 0.2 < cut.to, `${n.text} in the cut`).toBe(false);
   }
+});
+
+it("leaves the line its number where the column's starts at the cut", () => {
+  const nodes = buildChart(
+    chart(
+      720,
+      300,
+      57,
+      115,
+      [
+        [75, 30],
+        [34, 111],
+      ],
+      8,
+    ),
+  ).nodes;
+  const names = nodes.map((n) => n.name);
+  expect(names).toContain("combo-label-0-1");
+  expect(names).toContain("label-1");
 });

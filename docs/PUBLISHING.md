@@ -53,8 +53,9 @@ domain serves the project site from its **root**, the bundle base is `/`
    succeeds** on `main` (`workflow_run`, gated on
    `github.event.workflow_run.conclusion == 'success'`), `npm ci` →
    `npm run build:pages` → `upload-pages-artifact` (path `dist`) →
-   `deploy-pages`. It checks out `workflow_run.head_sha` — the commit CI
-   actually tested — rather than wherever `main` points by then. Permissions are
+   `deploy-pages`. It builds the newest commit of
+   `main` whose CI passed, rather than wherever `main` points by then; `publish-skill.yml` does the same for the
+   `skill-latest` zip. Permissions are
    `{}` at workflow level and granted per job: `build` gets `contents: read`,
    and only `deploy` holds `pages: write` / `id-token: write`.
    > CORRECTED 2026-09-20. This said "on push to `main`" with one workflow-wide
@@ -169,6 +170,9 @@ Three deploys reported success "against `dcf21b4`" while the site served
 built HEAD when they built its parent. `gh run rerun` does not help: it
 republished `bbfcf5b` with a fresh timestamp (12:45Z), which reads as a
 successful redeploy and is the most confusing outcome available.
+
+Since 2026-12-30 a deploy builds the newest commit whose CI passed, so the site no longer settles on an older
+one; a commit whose own CI has not passed yet is still not live.
 
 `scripts/await-deploy.mjs` keyed on that column too, until 2026-10-25, and
 printed "is live" for `dcf21b4` while the site served `bbfcf5b`. It now names a

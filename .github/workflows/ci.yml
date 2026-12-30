@@ -15,8 +15,7 @@ on:
   # provoke a `synchronize`.
   workflow_dispatch:
 
-# Read-only by default; publish-skill re-grants itself the contents: write it
-# needs for the rolling release.
+# Read-only: the rolling release is written by publish-skill.yml, once CI has passed.
 permissions:
   contents: read
 
@@ -149,12 +148,9 @@ jobs:
             npx --yes office-addin-manifest@3.0.1 validate "$m"
           done
 
-  # Every merge to main refreshes the rolling "skill-latest" release, giving
-  # the newest skill zip a stable download URL.
-  #
-  # TWO JOBS: the build runs dependency code, so install and build hold only
-  # `contents: read` and no persisted token, and the job that can write
-  # releases checks nothing out and runs no repo code.
+  # The skill zip of each push to main, for `publish-skill.yml` to put on the
+  # rolling "skill-latest" release. Built apart from that upload: this job runs
+  # dependency code, so it holds only `contents: read` and no persisted token.
   release-skill:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
@@ -176,28 +172,3 @@ jobs:
           name: skill-for-release
           path: skill-dist/ssf-charts.zip
           if-no-files-found: error
-
-  publish-skill:
-    needs: release-skill
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      # Puts skill-dist/ssf-charts.zip back where the build job had it.
-      - uses: actions/download-artifact@v6
-        with:
-          name: skill-for-release
-          path: skill-dist
-      # Pinned to a full commit SHA (the v3.0.6 tag; v2 was frozen on Node 20): a mutable
-      # tag on a third-party action can be repointed to hostile code, and this job
-      # runs with contents:write + the release token. Bump deliberately.
-      - uses: softprops/action-gh-release@ceb6a26d4ab1ac6773a072d0c1d6130913baae18 # v3.0.6 (Node 24; v2 is Node 20 and unmaintained)
-        with:
-          tag_name: skill-latest
-          name: SSF Charts Agent Skill (latest)
-          body: >
-            Rolling build of the Claude Agent Skill from the last main that passed its checks.
-            Upload the zip at claude.ai → Customize → Skills; it then also
-            appears inside Claude for PowerPoint.
-          prerelease: true
-          files: skill-dist/ssf-charts.zip

@@ -44,7 +44,8 @@ on:
 # requirement as exactly two lines, `pages: write` and `id-token: write`, and
 # NOT `contents: read`; `build` needs only the `contents: read` its checkout
 # uses, because `actions/upload-pages-artifact` hands the artifact over on the
-# runtime token rather than this one.
+# runtime token rather than this one. `actions: read` is for the pick step's
+# list of CI runs.
 #
 # With `permissions: {}` here, a job added later that forgets its own block
 # gets nothing and fails loudly rather than inheriting the publish token.
@@ -58,14 +59,13 @@ permissions: {}
 # this file, where the action's own timeout cancelled six consecutive deploys
 # GitHub was still working on.
 #
-# WHAT THAT LEAVES OPEN, now that a deploy waits ~4.5 minutes for CI: push A
-# then push B in quick succession and both CI runs pass, and nothing here
-# guarantees A's deploy finishes before B's. The site can end up on A — an
-# older commit, but a TESTED one. The window used to be about a minute and is
-# now about five, so this got likelier rather than newly possible. It is also
-# self-announcing: `round.mjs` refuses to run when HEAD and the deployed stamp
-# disagree, which is exactly this state. Re-run this workflow by hand to
-# settle it.
+# CI RUNS FINISH IN ANY ORDER, so a deploy does not build the commit that
+# triggered it. It builds the NEWEST commit of main whose CI has passed (the
+# pick step below): a run that started late, or a re-run of an old commit's CI,
+# then publishes the newest tested build again and cannot roll the site back.
+# It also makes a pending run that this group cancels harmless, as the run that
+# replaces it picks the newest one itself. Met on 2026-12-30, when seven merges
+# in a row left the live site on the fourth of them.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -129,23 +129,34 @@ jobs:
     # code; it must not be able to publish.
     permissions:
       contents: read
+      actions: read
     steps:
-      # THE COMMIT CI TESTED, NOT WHATEVER main POINTS AT NOW.
+      # THE NEWEST COMMIT CI TESTED, NOT WHATEVER main POINTS AT NOW.
       #
-      # This is the trap in `workflow_run` and it is silent. GitHub's own docs
-      # say that for this event `GITHUB_SHA` is the "Last commit on default
-      # branch" and `GITHUB_REF` is the "Default branch" — so an unpinned
-      # `actions/checkout` builds main's HEAD, not the commit that passed. Push
-      # B while CI for push A is still running and this would publish B, which
-      # nothing has tested: a worse version of the defect this file was changed
-      # to fix, and invisible, because the site would still serve something
-      # plausible.
+      # An unpinned `actions/checkout` builds main's HEAD, which may not have
+      # passed yet, and the triggering run's commit may be older than one that
+      # has. `run_number` rises with each run CI starts, so among the runs that
+      # passed, the highest is the newest commit.
       #
-      # `|| github.ref` is for the manual path, where there is no triggering
-      # run and the dispatch ref is the right answer.
+      # The manual path (`workflow_dispatch` of this file) builds the ref it was
+      # started on: that is the deliberate way to put an older build back.
+      - name: Pick the newest commit of main that passed CI
+        id: newest
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -o pipefail
+          sha=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=50" \
+            --jq '[.workflow_runs[] | select((.event == "push" or .event == "workflow_dispatch") and .head_repository.full_name == env.REPO)] | max_by(.run_number) | .head_sha')
+          test -n "$sha" && test "$sha" != null
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      # Checking a commit out by its id prints `HEAD is now at <sha>`, which
+      # `scripts/await-deploy.mjs` reads to tell which build a run published.
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+          ref: ${{ steps.newest.outputs.sha || github.ref }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:

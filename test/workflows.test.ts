@@ -44,6 +44,25 @@ describe("the Pages deploy workflow", () => {
     expect(ci, "CI has no manual trigger — a missed event would be unrecoverable").toMatch(/workflow_dispatch:/);
   });
 
+  it("publishes the newest commit that passed, not the one whose run started it", () => {
+    // Merges in quick succession finish CI in any order: the site went back to an older build, and two uploads of the
+    // skill zip ran at once and left the release without it.
+    const skill = readFileSync(".github/workflows/publish-skill.yml", "utf8");
+    for (const text of [pages, skill]) {
+      expect(text).toContain("max_by(.run_number)");
+      expect(text).toMatch(/cancel-in-progress:\s*false/);
+    }
+    expect(pages).toContain("ref: ${{ steps.newest.outputs.sha || github.ref }}");
+    expect(pages, "the triggering run's commit may be older than one already live").not.toContain(
+      "workflow_run.head_sha",
+    );
+    expect(skill).toContain("run-id: ${{ steps.newest.outputs.id }}");
+    expect(
+      readFileSync(".github/workflows/ci.yml", "utf8"),
+      "the upload is back in a run that cannot see newer ones",
+    ).not.toContain("action-gh-release");
+  });
+
   it("never cancels a Pages deploy that is already running", () => {
     // `cancel-in-progress: true` would mean a second merge kills the first
     // merge's deployment mid-flight, which is how a green pipeline ends up
@@ -286,9 +305,10 @@ describe("workflow script text", () => {
     ]) {
       const text = readFileSync(`${dir}/${file}`, "utf8");
       const at = text.indexOf(`\n  ${job}:`);
-      const next = text.indexOf("\n  publish", at);
+      // The job that writes follows it, or (ci.yml) lives in a workflow of its own and the builder is the last job.
+      const found = text.indexOf("\n  publish", at);
+      const next = found < 0 ? text.length : found;
       expect(at, `${file} lost job ${job}`).toBeGreaterThan(-1);
-      expect(next, `${file} has no publish job after ${job}`).toBeGreaterThan(at);
       expect(text.slice(at, next), `${job} installs and builds, so it may not write`).not.toMatch(/contents:\s*write/);
     }
   });

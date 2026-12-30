@@ -1,0 +1,69 @@
+name: Publish skill
+
+# Refreshes the rolling "skill-latest" release, which gives the newest skill zip
+# a stable download URL. It was a job in `ci.yml` until 2026-12-30: merges in
+# quick succession then replaced the asset at the same time (one deleted it and
+# failed, and the download was missing for five minutes), and an older build
+# could land on a newer one.
+#
+# Now it waits for CI to finish, uploads one at a time, and takes the zip of the
+# NEWEST push to main that passed, whichever run started it.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+# One upload at a time. A pending run that a later one cancels is not missed:
+# the later one picks the newest build itself.
+concurrency:
+  group: skill-latest
+  cancel-in-progress: false
+
+jobs:
+  # Checks nothing out and runs no repository or dependency code.
+  publish-skill:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      # `run_number` rises with each run CI starts, so among the pushes that
+      # passed, the highest is the newest commit.
+      - name: Pick the newest push to main that passed CI
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -o pipefail
+          id=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=50" \
+            --jq '[.workflow_runs[] | select(.head_repository.full_name == env.REPO)] | max_by(.run_number) | .id')
+          test -n "$id" && test "$id" != null
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      # Puts skill-dist/ssf-charts.zip back where the build job had it.
+      - uses: actions/download-artifact@v6
+        with:
+          name: skill-for-release
+          path: skill-dist
+          run-id: ${{ steps.newest.outputs.id }}
+          github-token: ${{ github.token }}
+      # Pinned to a full commit SHA (the v3.0.6 tag; v2 was frozen on Node 20): a mutable
+      # tag on a third-party action can be repointed to hostile code, and this job
+      # runs with contents:write + the release token. Bump deliberately.
+      - uses: softprops/action-gh-release@ceb6a26d4ab1ac6773a072d0c1d6130913baae18 # v3.0.6 (Node 24; v2 is Node 20 and unmaintained)
+        with:
+          tag_name: skill-latest
+          name: SSF Charts Agent Skill (latest)
+          body: >
+            Rolling build of the Claude Agent Skill from the last main that passed its checks.
+            Upload the zip at claude.ai → Customize → Skills; it then also
+            appears inside Claude for PowerPoint.
+          prerelease: true
+          files: skill-dist/ssf-charts.zip

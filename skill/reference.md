@@ -193,7 +193,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   // (waterfall? is documented once above, with detailGroups)
   scale?: { min?: number, max?: number },   // stacked, clustered, waterfall, line, area, combo, boxplot, radar, violin and candlestick: pin the value axis; not used where the data cannot be drawn on it, which the scripts note; not read by `radar.perSpoke`, a bump chart or a combo over `stacked100` or `mekko` columns, and `radar.bars` reads only `max`
   axisBreak?: { from: number, to: number }, // only stacked, clustered, waterfall, combo: compress an out-of-scale range; ignored when horizontal is true or the axis is logarithmic
-  logScale?: boolean,                       // clustered, line, and combo with columns "clustered" (not a `pareto` unless so); positive data; ignored when horizontal is true
+  logScale?: boolean,                       // clustered, line, and combo with columns "clustered" (a `pareto` only with `combo: {columns: "clustered"}`, or split by `multiples`); positive data; ignored when horizontal is true
   gapWidth?: number,                        // stacked, clustered, 100% and combo: Excel gap width 0–500 (% of column width; default 50)
   overlap?: number,                         // clustered: Excel bar overlap −100…100 (default 0 = edge to edge)
   valueAxisTitle?: string,                  // kinds as `cagr`: units label, e.g. "€m"
@@ -472,7 +472,7 @@ the (first non-line) series descending and overlays a computed "Cumulative %"
 line on a secondary axis — the 80/20 view; a localised name for the line goes in
 `labels: { cumulative }` (the line and its axis read as percent whatever unit the bars
 carry). The bars' axis ends at their total, so the line starts at the top of the first bar (upright, with no negative
-bar or value line above the total, and unless `scale` or `axisBreak` is set, or `logScale` on clustered columns). A `Target` or `Error` row is never the
+bar or value line above the total, and unless `scale` or `axisBreak` is set, or `logScale` with `combo.columns: "clustered"`). A `Target` or `Error` row is never the
 bar, wherever it is typed. Rewrites the chart into a combo. With `multiples` the panels
 are drawn without it: no line, and the categories in the order given.
 

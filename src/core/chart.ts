@@ -839,7 +839,8 @@ export function drawsStackedPareto(cfg: ChartConfig): boolean {
 function applyPareto(cfg: ChartConfig): ChartConfig {
   if (!cfg.pareto) return cfg;
   const bar = paretoBar(cfg);
-  if (!bar) return cfg;
+  // With nothing to sort no Pareto is drawn, and what reads the flag later (the lines' percent format) is not to think one is.
+  if (!bar) return { ...cfg, pareto: undefined };
   const order = cfg.data.categories.map((_, c) => c).sort((a, b) => (bar.values[b] ?? 0) - (bar.values[a] ?? 0));
   const pick = <T>(arr: T[] | undefined) => (arr ? order.map((c) => arr[c]) : undefined);
   // The bar keeps its blanks: coalescing them to 0 would hand `columnHasData` a finite number, and an unfilled

@@ -16,13 +16,13 @@
  * above matched the run on `headSha`, and that column is right for CI and WRONG
  * for Deploy Pages. Since 2026-09-11 `pages.yml` is triggered by `workflow_run`,
  * and for that event GitHub sets a run's `head_sha` to the last commit on main,
- * not to the commit the run was started for; the build job checks out
- * `workflow_run.head_sha` of the CI run instead and so deploys a different
- * commit. On 2026-09-27 a second push landed before the first one's deploy, CI
- * for the second finished first, and the two Deploy Pages runs both carried the
- * second commit's `headSha` while the later one published the first. A tool
- * keyed to that column printed "is live" for the second commit while the site
- * served the first (`docs/PUBLISHING.md`, "AND THE WAIT CAN NEVER END").
+ * not to the commit the run was started for, and the build checks out another:
+ * since 2026-12-30 the newest commit of main whose CI has passed. On 2026-09-27
+ * a second push landed before the first one's deploy, CI for the second
+ * finished first, and the two Deploy Pages runs both carried the second commit's
+ * `headSha` while the later one published the first. A tool keyed to that column
+ * printed "is live" for the second commit while the site served the first
+ * (`docs/PUBLISHING.md`, "AND THE WAIT CAN NEVER END").
  *
  * So the run is identified by the commit it CHECKED OUT, which the build log
  * states (`HEAD is now at <sha>`), and not by any column the run list offers. A

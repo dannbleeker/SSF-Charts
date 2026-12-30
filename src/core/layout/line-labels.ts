@@ -593,6 +593,18 @@ function stepOffBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): b
   return true;
 }
 
+/** `stepOffBar` for a number that stands in an axis break's cut: taken only where it lands out of the cut. */
+function stepOutOfCut(label: TextNode, here: ColumnRow, plot: Box, ink: string, inCut: (b: Box) => boolean): boolean {
+  const { y, color } = label;
+  const numbers = here.numbers.map((n) => n.y);
+  if (!stepOffBar(label, here, plot, ink)) return false;
+  if (!inCut(tightBox(label))) return true;
+  label.y = y;
+  label.color = color;
+  here.numbers.forEach((n, i) => (n.y = numbers[i]));
+  return false;
+}
+
 /** What stands in each category of a combo, its columns' segments by name, and the numbers of the columns. */
 function columnRows(nodes: readonly SceneNode[], sideways: boolean) {
   const byCategory = new Map<string, ColumnRow>();
@@ -779,14 +791,13 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
     const sweep = (apart: boolean): boolean => {
       const pad = apart ? space : air * 0.99;
       return alongSegment(label, home, seg, (b) =>
-        [
-          inCut(b),
-          here.marks.some((m) => near(b, m)),
-          here.lines.some((l) => lineMeetsBox(l, b)),
-          meetsNumber(b, pad),
-        ].every((hit) => !hit),
+        [here.marks.some((m) => near(b, m)), here.lines.some((l) => lineMeetsBox(l, b)), meetsNumber(b, pad)].every(
+          (hit) => !hit,
+        ),
       );
     };
+    // A sideways move leaves a number at its height, so one in the cut goes under or over its bar first, where that clears.
+    if (!sideways && here.bars.length === 1 && inCut(home) && stepOutOfCut(label, here, plot, ink, inCut)) continue;
     if (
       ![true, false].some((apart) => slide(true, apart) || nudge(true, apart) || sweep(apart)) &&
       !(!sideways && here.bars.length === 1 && stepOffBar(label, here, plot, ink)) &&
