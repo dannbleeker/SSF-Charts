@@ -756,8 +756,11 @@ const TAIL_END_GAP = 1.5;
 /** A stretch of tail shorter than this points at nothing. */
 const MIN_TAIL = 6;
 
-/** How far over its anchor a number may still be the anchor's own: a column's may stand a line higher, over a value line (`clearTotalsOfLevelLines`). */
-const liftOf = (n: TextNode): number => (/^(total|label)-/.test(n.name ?? "") ? n.fontSize * 1.5 : 0);
+/**
+ * How far over its anchor a number may still be the anchor's own: a column's may stand a line higher, over a value line
+ * (`clearTotalsOfLevelLines`), and a combo line's hangs over its point (`combo-overlay.ts`).
+ */
+const liftOf = (n: TextNode): number => (/^(total|label|combo-label)-/.test(n.name ?? "") ? n.fontSize * 1.5 : 0);
 
 /**
  * A callout's tail ends just short of the label that sits over its anchor.

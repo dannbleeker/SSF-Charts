@@ -630,7 +630,35 @@ function columnRows(nodes: readonly SceneNode[]) {
       else if (/^label-\d+(-s?\d+)?$/.test(name)) columnLabels.push(n);
     }
   }
+  cutToVisible(segments);
   return { byCategory, segments, columnLabels };
+}
+
+/**
+ * With `overlap`, a later bar of the cluster lies over this one, so a number may only stand on the part that shows (as
+ * `segmentLabelNode` centres it). Segments that stack start at the same place and are left whole.
+ */
+function cutToVisible(segments: Map<string, Box>): void {
+  // By category, last series first: each one is cut by the nearest later bar that starts inside it.
+  const byCategory = new Map<string, { si: number; key: string; box: Box }[]>();
+  for (const [key, box] of segments) {
+    const at = /^(\d+)-(\d+)$/.exec(key);
+    if (!at) continue;
+    let list = byCategory.get(at[2]);
+    if (!list) byCategory.set(at[2], (list = []));
+    list.push({ si: Number(at[1]), key, box });
+  }
+  for (const list of byCategory.values()) {
+    list.sort((a, b) => b.si - a.si);
+    let next: Box | undefined;
+    for (const { key, box } of list) {
+      let { w, h } = box;
+      if (next && next.x > box.x && next.x < box.x + w) w = next.x - box.x;
+      if (next && next.x === box.x && next.y > box.y && next.y < box.y + h) h = next.y - box.y;
+      segments.set(key, { x: box.x, y: box.y, w, h });
+      next = box;
+    }
+  }
 }
 
 /** Sideways, a column's number that a line's number stands on goes along its bar to the nearest place clear of it, the marks and the lines. False where there is none. */

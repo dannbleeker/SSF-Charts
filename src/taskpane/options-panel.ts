@@ -4,6 +4,7 @@ import { loadThemePalette } from "../render/powerpoint";
 import { localeTag } from "../core/format";
 import { SCALE_KINDS } from "../core/chart";
 import { drawsBump } from "../core/layout/line";
+import { drawsLogAxis } from "../core/layout/frame";
 import { CHART_KINDS } from "../core/samples";
 import { optionsHost } from "./dom";
 import { syncHostOnlyButtons } from "./host-buttons";
@@ -12,7 +13,7 @@ import { spellNumber } from "./cell-number";
 import { dropLogFoot, numberPair, ownLabel, respellNumberBoxes } from "./number-boxes";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { categoriesOf, seriesNamesOf } from "./sheet-model";
-import { OWN_PALETTE, state, styleSources, valueLinesOf, type AppState } from "./pane-state";
+import { currentConfig, OWN_PALETTE, state, styleSources, valueLinesOf, type AppState } from "./pane-state";
 import { renderPreview, syncSeriesSwatches } from "./preview";
 import { listedNudges, placeListedNudges } from "./index-shift";
 import { layOutValueLines, valueListHint, valueSeparator } from "./value-lines";
@@ -252,8 +253,8 @@ function sidewaysDeadReason(kind: string, horizontal: boolean): string | undefin
 
 /** A logarithmic axis is never broken, so the break boxes say so while Log scale is ticked on a chart that draws one. */
 function logDeadReason(): string | undefined {
-  const onLog = state.kind === "clustered" || (state.kind === "combo" && state.extras.combo?.columns === "clustered");
-  return state.logScale && !state.horizontal && onLog ? "A logarithmic axis is never broken." : undefined;
+  // The engine's own answer: a chart with nothing over zero keeps an ordinary axis, which can be broken.
+  return state.logScale && drawsLogAxis(currentConfig()) ? "A logarithmic axis is never broken." : undefined;
 }
 
 /** Mark a control, or the row round several, as one a sideways chart ignores (see `syncSidewaysControls`). */
@@ -262,7 +263,10 @@ function sidewaysDead<T extends HTMLElement>(el: T): T {
   return el;
 }
 
-/** Disable or re-enable the controls a sideways chart ignores, and say why: on each, and in one visible line under its group. */
+/**
+ * Disable or re-enable the controls a sideways chart ignores, and say why: on each, and in one visible line under its group.
+ * Axis break also goes dead on a logarithmic axis, with the reason on its hover title.
+ */
 function syncSidewaysControls(): void {
   const reason = sidewaysDeadReason(state.kind, state.horizontal);
   for (const el of optionsHost.querySelectorAll<HTMLElement>("[data-sideways-dead]")) {

@@ -246,8 +246,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    options and, for a chart opened from a slide, which slide chart it edits), Ctrl+Y
    the new one as it stood when you pressed Ctrl+Z, with the title, options and boxes you set on it after the
    replacement (and Ctrl+Z again brings back the earlier chart with what you changed on it meanwhile). **Explode** of a chart
-   the pane did not hold is such a replacement too. One starts a fresh history instead, because there is nothing to go
-   back to: a chart opened from a link when the pane starts.
+   the pane did not hold is such a replacement too. Only one replacement starts a fresh history, because there is nothing
+   to go back to: a chart opened from a link when the pane starts.
 
 ## Chart types
 
@@ -678,12 +678,12 @@ Marimekko columns.
   the order can differ from one category to the next; the legend and series names
   stay in datasheet order.
 - **Log scale** (upright clustered columns, lines, and a combo over clustered columns): each step of the value axis is ten times
-  the one before, and it runs from one whole step to another, also where a minimum or maximum typed into **Axis scale** lies between two. It has no zero, so a value of zero or less has no height on it: a line has a gap there, and a target or value line is not drawn. A chart with
+  the one before, and it runs from one whole step to another, also where a minimum or maximum typed into **Axis scale** lies between two. It has no zero, so a value of zero or less has no height on it: a line has a gap there, a dot, lollipop or range chart draws no point, number or arrow there, and a target or value line is not drawn. A chart with
   nothing over zero keeps an ordinary axis (a combo chart goes by its columns).
 - **Axis scale** min/max pinning (an end set alone that no value fits in, a minimum at or over the highest value or a maximum at or under
   the foot of the axis, is not used, nor a minimum equal to the maximum, nor zero or less on a log scale, and a line under the preview says so when no end is left) and **Axis break** (compresses an
-  out-of-scale range, clearly marked; a logarithmic axis is never broken, and the boxes are greyed while Log
-  scale is ticked; a column's total and a bar's number stand clear of the break's
+  out-of-scale range, clearly marked; a logarithmic axis is never broken, and the boxes are greyed while the axis is
+  logarithmic; a column's total and a bar's number stand clear of the break's
   lines, and a label a bar has no height for beside the break is left out). The numbers typed into these two and into
   the Value line box (a comma list, `50, 100`) are read in the *Labels* locale:
   with a decimal-comma locale (da-DK, de-DE, fr-FR) `3.000` is three thousand
