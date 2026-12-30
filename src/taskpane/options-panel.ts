@@ -10,8 +10,7 @@ import { localizeTree, t } from "./i18n";
 import { spellNumber } from "./cell-number";
 import { dropLogFoot, numberPair, ownLabel, respellNumberBoxes } from "./number-boxes";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
-import { sheetData } from "./sheet-data-memo";
-import { seriesNamesOf } from "./sheet-model";
+import { categoriesOf, seriesNamesOf } from "./sheet-model";
 import { OWN_PALETTE, state, styleSources, valueLinesOf, type AppState } from "./pane-state";
 import { renderPreview, syncSeriesSwatches } from "./preview";
 import { listedNudges, placeListedNudges } from "./index-shift";
@@ -276,7 +275,7 @@ function syncSidewaysControls(): void {
 export function syncDataGatedControls(): void {
   syncSidewaysControls();
   for (const el of optionsHost.querySelectorAll<HTMLInputElement>("input[data-bound]")) setBound(el);
-  const reason = numberFormatDeadReason(state.kind, () => sheetData(state.sheet, false).data.categories);
+  const reason = numberFormatDeadReason(state.kind, () => categoriesOf(state.sheet));
   for (const el of optionsHost.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-nf-control]")) {
     el.disabled = !!reason;
     el.title = reason ? t(reason) : "";

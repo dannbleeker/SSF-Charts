@@ -222,6 +222,21 @@ function strokesOf(nodes: SceneNode[], cell: number): BoxHash<LineNode> {
   return strokes;
 }
 
+/** How many categories closer than a digit is wide still have their numbers stacked: two or three close dates. */
+const MAX_CLOSE = 3;
+
+/** The labels no step aside makes readable: of a long run of categories closer than a digit is wide, or of too many lines. */
+function unreadable(columns: readonly TextNode[][], fs: number): Set<TextNode> {
+  const x = (c: TextNode[]) => c[0].x + c[0].w / 2;
+  const stays = new Set<TextNode>();
+  for (let from = 0, to = 1; from < columns.length; from = to++) {
+    while (to < columns.length && x(columns[to]) - x(columns[to - 1]) < fs * 0.5) to++;
+    for (const c of columns.slice(from, to))
+      if (to - from > MAX_CLOSE || c.length > MAX_SEPARATED) for (const t of c) stays.add(t);
+  }
+  return stays;
+}
+
 /**
  * The numbers along one line, kept off one another where the points stand closer than a number is wide: from the
  * left, one that would touch the number before it goes under its own point, or over its neighbours where there is no
@@ -248,11 +263,7 @@ export function separateNeighbourLabels(
     if (i && centre(t) - centre(labels[i - 1]) <= 0.01) columns[columns.length - 1].push(t);
     else columns.push([t]);
   if (columns.length < 2) return;
-  const near = (a?: TextNode[], b?: TextNode[]) => !!a && !!b && centre(b[0]) - centre(a[0]) < fs * 0.5;
-  const stays = new Set<TextNode>();
-  columns.forEach((c, i) => {
-    if (c.length > MAX_SEPARATED || near(columns[i - 1], c) || near(c, columns[i + 1])) for (const t of c) stays.add(t);
-  });
+  const stays = unreadable(columns, fs);
   const boxes = new Map(labels.map((t) => [t, tightBox(t)] as const));
   const cell = gridCellRobust([...boxes.values()]);
   const homes = new BoxHash<TextNode>(cell);

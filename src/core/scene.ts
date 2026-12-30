@@ -121,6 +121,8 @@ export interface WedgeNode {
   stroke?: string;
   strokeWidth?: number;
   name?: string;
+  /** The rest of the disc is painted round this slice, so a drawing may reach a little past its centre. */
+  backed?: boolean;
 }
 
 /**

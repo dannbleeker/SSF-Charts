@@ -230,7 +230,7 @@ export function rescaleCharts(
     const setFoot = (c: Parsed) => (isLog(c) && setMin(c)! > 0 ? setMin(c) : undefined);
     const logMin = tidy(minOf(live.filter(isLog).map((c) => setFoot(c) ?? c.extent.logMin!)));
     const linear = live.filter((c) => !isLog(c));
-    // A box plot's axis starts near its lowest value, each chart at its own: with one in the set the shared minimum is always written.
+    // A box plot, slope chart or sparkline starts near its lowest value, each at its own: with one in the set the shared minimum is always written.
     const lowest = tidy(minOf(linear.map((c) => setMin(c) ?? c.extent.low ?? c.extent.min)));
     const wasSet = linear.some((c) => setMin(c) === lowest);
     const offZero = linear.some((c) => c.extent.low !== undefined);
@@ -399,8 +399,8 @@ async function chartsToRescale(
     note(PRESSED_CHART_LOST, "err");
     return undefined;
   }
-  if (atPress) return atPress;
-  const picked = scan ? undefined : await listChartsInSelection();
+  if (Array.isArray(atPress)) return atPress;
+  const picked = scan ? undefined : (atPress ?? (await listChartsInSelection()));
   if (scan && !scanIsComplete(scan)) {
     note(deckGapAdvice(scan), "err", { gap: inPaneLanguage(scanGap(scan)) });
     return undefined;
@@ -429,7 +429,8 @@ async function chartsToRescale(
     );
     return undefined;
   }
-  return scan ? scan.charts : picked!.charts;
+  // A selection refused at the press has returned above, so what is left was read here.
+  return scan ? scan.charts : (picked as Awaited<ReturnType<typeof listChartsInSelection>>).charts;
 }
 
 /**

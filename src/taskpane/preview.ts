@@ -1,3 +1,4 @@
+import { cellCount, PREVIEW_PAUSE_CELLS } from "./sheet-data-memo";
 import { buildPaneScene } from "./guarded-build";
 import { carriedRowRoles, scaleUnused, pinnedOnTable } from "../core/chart";
 import { BAND_ROW } from "../core/layout/line-draw";
@@ -261,18 +262,12 @@ function renderPreviewNow() {
  */
 let renderTimer: ReturnType<typeof setTimeout> | undefined;
 
-/**
- * Cells past which an edit no longer redraws the preview by itself: drawing re-derives the whole chart from the sheet
- * (`sheetToData`), and that ran after every keystroke. Update still writes the whole, exact chart: it reads the sheet itself.
- */
-const PREVIEW_PAUSE_CELLS = 100_000;
 /** Worded for both buttons: the pane says "Insert into slide" until a chart is being edited, then "Update chart". */
 const PREVIEW_PAUSED_NOTE = "Preview paused for a chart this large; Insert or Update draws it.";
 
 /** Whether the sheet is too large to redraw on every edit. Counts the header row's width: cheap, and rows are rectangular. */
 function previewPaused(): boolean {
-  const cells = state.sheet.cells;
-  return cells.length * (cells[0]?.length ?? 0) > PREVIEW_PAUSE_CELLS;
+  return cellCount(state.sheet) > PREVIEW_PAUSE_CELLS;
 }
 
 /**

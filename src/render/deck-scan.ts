@@ -163,8 +163,11 @@ export function scanGap(scan: DeckScan): string {
   return parts.join("; ");
 }
 
-/** How many groups-inside-groups the scan follows before it calls the rest unknown. */
-const NESTED_GROUP_DEPTH = 3;
+/**
+ * How many groups-inside-groups the scan follows before it calls the rest unknown. Far past what a person nests, as a
+ * group left unopened reads as one PowerPoint did not answer for; a level costs two syncs only while groups remain.
+ */
+const NESTED_GROUP_DEPTH = 32;
 
 /**
  * The charts hidden inside groups the USER made, and the groups it could not open.
@@ -179,7 +182,8 @@ const NESTED_GROUP_DEPTH = 3;
  * ASKED ONLY OF SHAPES THE HOST CALLS A GROUP: `Shape.group` on anything else is a GeneralException that poisons the
  * sync it was queued in (measured; see `shapeGeometryByName`).
  *
- * A group that will not open is returned as `blind`, counted with the tags nobody could ask about.
+ * A group that will not open is returned as `blind`, counted with the tags nobody could ask about. That includes a host
+ * that refuses the whole read: what was found before it stands, and this never throws.
  */
 export async function chartsInsideUserGroups(
   context: PowerPoint.RequestContext,
@@ -192,72 +196,90 @@ export async function chartsInsideUserGroups(
   let blind = 0;
   let level = groups;
   for (let depth = 0; level.length && depth < NESTED_GROUP_DEPTH; depth++) {
-    const opened = level.map((g) => {
-      let members: PowerPoint.ShapeScopedCollection | undefined;
-      try {
-        members = (g.shape as unknown as { group?: { shapes?: PowerPoint.ShapeScopedCollection } }).group?.shapes;
-        members?.load("items/type");
-      } catch {
-        members = undefined;
-      }
-      return { g, members };
-    });
-    trace("pane", "deck scan — opening groups the user made", { from, to: to - 1, groups: level.length, depth });
-    const opening = `opening groups on slides ${from}-${to - 1}`;
-    await step(opening, () => withTimeout(context.sync(), READBACK_TIMEOUT_MS, opening));
-    const asked: {
-      slide: number;
-      shape: PowerPoint.Shape;
-      key: PowerPoint.Tag;
-      present?: boolean;
-      read?: boolean;
-      config?: string;
-      title?: string;
-    }[] = [];
-    for (const { g, members } of opened) {
-      const items = members && loadedItems(members);
-      if (!items) {
-        blind++;
-        continue;
-      }
-      for (const shape of items) asked.push({ slide: g.slide, shape, key: configKeyOf(shape) });
-    }
-    const reading = `reading chart tags inside groups on slides ${from}-${to - 1}`;
-    await step(reading, () => withTimeout(context.sync(), READBACK_TIMEOUT_MS, reading));
-    // KEY FIRST, as the page's own tags are: a member's text is transferred only if it carries a config and only while
-    // the budget is open. A nested chart whose text was not read is still a chart (counted, unnamed).
-    for (const a of asked) {
-      a.present = configPresent(a.key);
-      untrack(a.key);
-    }
-    const carriers = asked.filter((a) => a.present);
-    const valuing = `reading chart tag values inside groups on slides ${from}-${to - 1}`;
-    if (carriers.length && budget.left > 0)
-      await readChartTagValues(
-        carriers.map((a) => a.shape),
-        () => step(valuing, () => withTimeout(context.sync(), READBACK_TIMEOUT_MS, valuing)),
-        (i, { config }) => {
-          const text = configTagValue(config);
-          carriers[i].read = true;
-          carriers[i].config = text;
-          carriers[i].title = text ? nestedTitle(text, budget) : undefined;
-          return budget.left > 0;
-        },
-        undefined,
-        configValueOf,
-      );
-    level = [];
-    for (const a of asked) {
-      if (a.present === undefined) blind++;
-      // A key and no settings: a chart is there and could not be read, as `chartsOfLookups` counts one on the slide itself.
-      else if (a.present && a.read && !a.config) blind++;
-      else if (a.present) found.push({ slide: a.slide, title: a.title });
-      else if (isGroupShape(a.shape)) level.push({ slide: a.slide, shape: a.shape });
-      untrack(a.shape);
+    try {
+      level = await openGroupLevel(context, level, { from, to, depth }, budget, found, () => blind++);
+    } catch (err) {
+      trace("pane", "a group the user made would not open", { from, groups: level.length, error: errorText(err) });
+      break;
     }
   }
-  // Still groups to open at the depth cap: not known to be empty of charts.
+  // Groups still unopened, refused or at the depth cap: not known to be empty of charts.
   return { found, blind: blind + level.length };
+}
+
+/** One level of `chartsInsideUserGroups`: adds what it finds to `found` and returns the groups to open next. */
+async function openGroupLevel(
+  context: PowerPoint.RequestContext,
+  level: { slide: number; shape: PowerPoint.Shape }[],
+  { from, to, depth }: { from: number; to: number; depth: number },
+  budget: { left: number },
+  found: { slide: number; title?: string }[],
+  countBlind: () => void,
+): Promise<{ slide: number; shape: PowerPoint.Shape }[]> {
+  const opened = level.map((g) => {
+    let members: PowerPoint.ShapeScopedCollection | undefined;
+    try {
+      members = (g.shape as unknown as { group?: { shapes?: PowerPoint.ShapeScopedCollection } }).group?.shapes;
+      members?.load("items/type");
+    } catch {
+      members = undefined;
+    }
+    return { g, members };
+  });
+  trace("pane", "deck scan — opening groups the user made", { from, to: to - 1, groups: level.length, depth });
+  const opening = `opening groups on slides ${from}-${to - 1}`;
+  await step(opening, () => withTimeout(context.sync(), READBACK_TIMEOUT_MS, opening));
+  const asked: {
+    slide: number;
+    shape: PowerPoint.Shape;
+    key: PowerPoint.Tag;
+    present?: boolean;
+    read?: boolean;
+    config?: string;
+    title?: string;
+  }[] = [];
+  for (const { g, members } of opened) {
+    const items = members && loadedItems(members);
+    if (!items) {
+      countBlind();
+      continue;
+    }
+    for (const shape of items) asked.push({ slide: g.slide, shape, key: configKeyOf(shape) });
+  }
+  const reading = `reading chart tags inside groups on slides ${from}-${to - 1}`;
+  await step(reading, () => withTimeout(context.sync(), READBACK_TIMEOUT_MS, reading));
+  // KEY FIRST, as the page's own tags are: a member's text is transferred only if it carries a config and only while
+  // the budget is open. A nested chart whose text was not read is still a chart (counted, unnamed).
+  for (const a of asked) {
+    a.present = configPresent(a.key);
+    untrack(a.key);
+  }
+  const carriers = asked.filter((a) => a.present);
+  const valuing = `reading chart tag values inside groups on slides ${from}-${to - 1}`;
+  if (carriers.length && budget.left > 0)
+    await readChartTagValues(
+      carriers.map((a) => a.shape),
+      () => step(valuing, () => withTimeout(context.sync(), READBACK_TIMEOUT_MS, valuing)),
+      (i, { config }) => {
+        const text = configTagValue(config);
+        carriers[i].read = true;
+        carriers[i].config = text;
+        carriers[i].title = text ? nestedTitle(text, budget) : undefined;
+        return budget.left > 0;
+      },
+      undefined,
+      configValueOf,
+    );
+  const next: { slide: number; shape: PowerPoint.Shape }[] = [];
+  for (const a of asked) {
+    if (a.present === undefined) countBlind();
+    // A key and no settings: a chart is there and could not be read, as `chartsOfLookups` counts one on the slide itself.
+    else if (a.present && a.read && !a.config) countBlind();
+    else if (a.present) found.push({ slide: a.slide, title: a.title });
+    else if (isGroupShape(a.shape)) next.push({ slide: a.slide, shape: a.shape });
+    untrack(a.shape);
+  }
+  return next;
 }
 
 /**
@@ -489,19 +511,9 @@ async function readChartsPage(
       .map((l) => ({ slide: l.slide, shape: l.shape }));
     let nested: { slide: number; title?: string }[] = [];
     if (userGroups.length && supports("1.8")) {
-      try {
-        const inside = await chartsInsideUserGroups(context, userGroups, from, to, budget);
-        nested = inside.found;
-        tagsUnread += inside.blind;
-      } catch (err) {
-        tagsUnread += userGroups.length;
-        trace("pane", "deck scan — a group the user made would not open", {
-          from,
-          to: to - 1,
-          groups: userGroups.length,
-          error: errorText(err),
-        });
-      }
+      const inside = await chartsInsideUserGroups(context, userGroups, from, to, budget);
+      nested = inside.found;
+      tagsUnread += inside.blind;
     }
     // Every value needed is now plain data in `charts`; drop the proxy sweep from memory.
     for (const l of lookups) untrack(l.shape);

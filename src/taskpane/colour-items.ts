@@ -1,6 +1,7 @@
 import { carriedRowRoles } from "../core/chart";
 import { butterflyDraws } from "../core/layout/butterfly";
 import { tilemapDrawsBars } from "../core/layout/tilemap";
+import { cellCount, PREVIEW_PAUSE_CELLS } from "./sheet-data-memo";
 import { categoriesOf, seriesNamesOf } from "./sheet-model";
 import { currentConfig, state } from "./pane-state";
 
@@ -52,7 +53,9 @@ function seriesCaptions(): string[] {
 /** How many series' colours the kind reads. */
 function seriesRead(n: number): number {
   if (state.kind === "butterfly") return butterflyDraws(state.extras.butterfly, n);
-  if (state.kind === "tilemap") return tilemapDrawsBars(currentConfig()) ? n : Math.min(n, 1);
+  // A sheet too large to preview is not read whole on each key just to count pickers: every series gets one.
+  if (state.kind === "tilemap")
+    return cellCount(state.sheet) > PREVIEW_PAUSE_CELLS || tilemapDrawsBars(currentConfig()) ? n : Math.min(n, 1);
   return n;
 }
 

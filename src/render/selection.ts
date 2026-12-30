@@ -8,7 +8,7 @@ import { boundedRun, isTimeout, withTimeout } from "./host-deadline";
 import type { EditTarget } from "./render-types";
 import { canSelectShapes, canWatchSelection, supports } from "./host-support";
 import { deckIdForSelectedSlide, loadChartFromSelection } from "./selection-read";
-import { SeveralChartsSelected } from "./several-charts";
+import { ChartInUserGroup, SeveralChartsSelected } from "./several-charts";
 import { step } from "./host-run";
 import { syncViewMove, unwinding, waitCredit, withoutViewSettle } from "./view-settle";
 import { READBACK_TIMEOUT_MS, SELECTION_TIMEOUT_MS } from "./host-timing";
@@ -94,6 +94,8 @@ export async function awaitSelectedChart(
             several = true;
             return;
           }
+          // A chart inside a group of the person's own is an answer too, and no chart to hand on.
+          if (err instanceof ChartInUserGroup) return;
           // The host was asked and did not answer: recorded, because "you clicked something that is not a chart" and "the host would
           // not tell us what you clicked" are different findings.
           readFailed = true;

@@ -101,7 +101,7 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
   if (!baseMap && !secondary && !independent) return result;
   // Where the axis could not be stretched (a set maximum, a waterfall's own top, powers of ten), the plot gives up the
   // room, as a line chart's does.
-  const short = !again && linesShareScale ? roomShortOverLine(plan.lineMax, style, decor, anchors) : 0;
+  const short = !again && linesShareScale ? roomShortOverLine(plan.lineTop, style, decor, anchors) : 0;
   if (short > 0) return layoutCombo(asked, style, { ...decor, headroom: (decor.headroom ?? 0) + short }, true);
 
   /** Value → coordinate along the value axis (x when horizontal, y when not). */
@@ -172,9 +172,14 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
 }
 
 /** How far the number over the highest line point would stick out of the canvas: it stands 1.65 em over its point. */
-function roomShortOverLine(lineMax: number, style: ChartStyle, decor: Decorations, anchors: LayoutResult["anchors"]) {
-  if (!decor.segmentLabels || !(lineMax > 0) || !anchors.valueToY) return 0;
-  const point = anchors.valueToY(lineMax);
+function roomShortOverLine(
+  lineTop: number | undefined,
+  style: ChartStyle,
+  decor: Decorations,
+  anchors: LayoutResult["anchors"],
+) {
+  if (!decor.segmentLabels || lineTop === undefined || !anchors.valueToY) return 0;
+  const point = anchors.valueToY(lineTop);
   // A point above the plot is off a maximum set too low, which no room over the plot mends.
   return point < anchors.plot.y - 0.5 ? 0 : style.fontSize * 1.65 - point;
 }

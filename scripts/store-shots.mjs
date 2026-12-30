@@ -39,7 +39,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
 import { SESSION_DIR as DIR } from "./this-clone.mjs";
-import { readArgs } from "./cli-args.mjs";
+import { outFolder, readArgs } from "./cli-args.mjs";
 
 const CLI = process.env.PLAYWRIGHT_CLI_JS;
 
@@ -263,7 +263,7 @@ async function main(outDir) {
     console.error("no pane frame found — open the deck and the add-in first. Nothing was captured.");
     process.exit(2);
   }
-  mkdirSync(outDir, { recursive: true });
+  outFolder(outDir, (dir) => mkdirSync(dir, { recursive: true }));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let failed = 0;
   let wrote = 0;

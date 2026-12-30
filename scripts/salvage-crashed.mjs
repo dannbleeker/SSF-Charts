@@ -63,7 +63,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync, unlinkSync, mkdirSync } from "fs";
 import { posix, win32 } from "path";
 import { isMain } from "./is-main.mjs";
-import { oneLine, readArgs, readInput } from "./cli-args.mjs";
+import { oneLine, outFolder, readArgs, readInput } from "./cli-args.mjs";
 import { archive } from "./round.mjs";
 import { soundRound } from "./round-file.mjs";
 
@@ -311,7 +311,7 @@ if (isMain(import.meta.url, process.argv[1])) {
     console.error("  See this script's header, and `rounds/README.md` — the archive is oldest-first.");
     process.exit(2);
   }
-  if (!dry && !existsSync(into)) mkdirSync(into, { recursive: true });
+  if (!dry && !existsSync(into)) outFolder(into, (dir) => mkdirSync(dir, { recursive: true }));
   const expected = readInput("rounds", (dir) => expectedByBuild(dir));
   /**
    * WHAT HAS ALREADY BEEN SALVAGED, so running this twice is not a way to

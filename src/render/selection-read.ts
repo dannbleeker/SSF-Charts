@@ -202,8 +202,8 @@ function chartFromTags(
 
 /**
  * Read the SSF Charts config back from the current selection (the tag written at insert time). Returns null when the
- * selection is not an SSF chart, and throws `SeveralChartsSelected` when it holds more than one: the callers work on ONE
- * chart, and which of several is the person's to say. Requires PowerPointApi 1.5 (getSelectedShapes).
+ * selection is not an SSF chart, throws `SeveralChartsSelected` when it holds more than one (the callers work on ONE
+ * chart, and which of several is the person's to say), and `ChartInUserGroup` when the one sits in a group they made. Requires PowerPointApi 1.5 (getSelectedShapes).
  */
 export async function loadChartFromSelection(
   // The selection budget by default, not the 90s readback one: callers call this bare, and a selection subsystem gone
@@ -320,7 +320,7 @@ export async function readInsertSelection(): Promise<InsertSelection> {
       "reading the selection's bounds",
       async (context): Promise<InsertSelection> => {
         const shapes = context.presentation.getSelectedShapes();
-        shapes.load("items/left,items/top,items/width,items/height");
+        shapes.load("items/left,items/top,items/width,items/height,items/type");
         await context.sync();
         const items = loadedItems(shapes);
         if (!items) return { bounds: null, empty: false };
@@ -331,6 +331,12 @@ export async function readInsertSelection(): Promise<InsertSelection> {
         tag.load("value");
         await context.sync();
         if (configTagValue(tag)) return { bounds: null, empty: false }; // it's a chart — edit, don't cover
+        // Nor a group of the person's own that holds a chart, or would not say whether it does.
+        if (isGroupShape(s) && supports("1.8")) {
+          const left = { left: DECK_SCAN_CONFIG_BUDGET };
+          const inside = await chartsInsideUserGroups(context, [{ slide: 0, shape: s }], 0, 1, left);
+          if (inside.found.length || inside.blind) return { bounds: null, empty: false };
+        }
         return { bounds: { left: s.left, top: s.top, width: s.width, height: s.height }, empty: false };
       },
       SELECTION_TIMEOUT_MS,

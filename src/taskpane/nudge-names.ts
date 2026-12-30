@@ -31,6 +31,9 @@ const NODE_NAMES: NodeName[] = [
   { re: /^((?:label|seg|marker|stem)-)(\d+)(-)(\d+)()$/, axes: ["series", "category"] },
   // A stacked waterfall's segment label: category, then the series the segment is of. A combo's columns may be a waterfall.
   { re: /^(label-)(\d+)(-s)(\d+)()$/, axes: ["category", "series"], kinds: ["waterfall", "combo"] },
+  // A gantt's "Column" figures are numbered by the column's place among those drawn, then by task.
+  { re: /^(col-)(\d+)(-)(\d+)()$/, axes: [null, "category"], kinds: ["gantt"] },
+  { re: /^((?:col-head|bracket-label)-)(\d+)()$/, axes: [null], kinds: ["gantt"] },
   // A gantt's gutter columns, one text a task.
   { re: /^((?:owner|remark)-)(\d+)()$/, axes: ["category"], kinds: ["gantt"] },
   // `li` counts the lines of a combo, not the series.

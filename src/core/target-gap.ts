@@ -165,8 +165,9 @@ function moveNumbers(numbers: readonly TextNode[], row: Box[], lane: GapLane): T
     const bar = bars.find((b) => b.name === n.name?.replace("label", "bar"));
     const [before, after] = bar ? [gap[at] - bar[at], end(bar) - end(gap)] : [0, 0];
     const fits = bar && (horizontal || ink.w <= bar.w) && Math.max(before, after) >= ink[size];
-    if (bar && fits) {
-      const middle = before > after ? bar[at] + before / 2 : end(bar) - after / 2;
+    const middle = !bar ? 0 : before > after ? bar[at] + before / 2 : end(bar) - after / 2;
+    const half = ink[size] / 2;
+    if (bar && fits && pastLines(middle - half, ink[size], lane.linesAt(ink), 1) === middle - half) {
       n[at] += middle - ink[size] / 2 - ink[at];
       continue;
     }
@@ -234,15 +235,21 @@ export function clearTargetGap(
   color: string,
   canvas: Room,
   lines: readonly LineNode[],
+  cut?: Room,
 ): TextNode[] {
   const [gap, label] = gapNodes;
   if (gap?.kind !== "rect") return [];
-  const linesAt = (ink: Box) =>
-    lines.flatMap((l) => {
+  // The cut of a broken axis is no place for a number: a line across every few points of it.
+  const across = cut ? Array.from({ length: Math.ceil((cut.to - cut.from) / 4) }, (_, i) => cut.from + 4 * i) : [];
+  if (cut) across.push(cut.to);
+  const linesAt = (ink: Box) => [
+    ...across,
+    ...lines.flatMap((l) => {
       const [a, b, v] = horizontal ? [l.y1, l.y2, l.x1] : [l.x1, l.x2, l.y1];
       const [lo, len] = horizontal ? [ink.y, ink.h] : [ink.x, ink.w];
       return Math.min(a, b) < lo + len && Math.max(a, b) > lo ? [v] : [];
-    });
+    }),
+  ];
   const lane: GapLane = { gap, bars, horizontal, color, canvas, linesAt };
   // What the place beside the bars is beside of: the numbers that stay as well, and each that is moved there.
   const staying = numbers.filter((n) => !overlaps(tightBox(n), gap));
