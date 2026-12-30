@@ -195,6 +195,8 @@ interface Bracket {
 interface GutterColumn {
   label: string;
   cells: string[];
+  /** The widest figure for each point of font, a section row's being bold. */
+  widest: number;
   w: number;
 }
 
@@ -259,6 +261,11 @@ function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
       };
     })
     .filter((b) => b.ok);
+  // A task that is planned and not started has only its baseline, and is a task.
+  const isHeader = data.categories.map(
+    (_, c) =>
+      starts[c] == null && ends[c] == null && milestones[c] == null && (baseStarts[c] == null || baseEnds[c] == null),
+  );
   // "Column <label>" rows: a numeric gutter column beside the task labels. Each resolves its own format, since the
   // chart-wide one is resolved over epoch-day ticks. suffix/forceSign are deliberately not picked up: units belong in the label.
   const columns = data.series
@@ -271,11 +278,12 @@ function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
         .replace(/^column\s*:?\s*/i, "")
         .trim();
       const cells = s.values.map((v) => (v == null ? "" : formatNumber(v, fmt)));
-      const w = Math.min(
-        cfg.width * 0.12,
-        Math.max(textWidth(label, fs * 0.9), maxOf(cells.map((t) => textWidth(t, fs)))) + 10,
+      const widest = maxOf(
+        isHeader.map((header, c) => textWidth(cells[c] ?? "", 1, header)),
+        0,
       );
-      return { label, cells, w };
+      const w = Math.min(cfg.width * 0.12, Math.max(textWidth(label, fs * 0.9, true), widest * fs) + 10);
+      return { label, cells, widest, w };
     });
 
   const parts = data.categories.map((c) => c.split("|").map((p) => p.trim()));
@@ -299,11 +307,7 @@ function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
     remarks,
     hasOwners: owners.some(Boolean),
     hasRemarks: remarks.some(Boolean),
-    // A task that is planned and not started has only its baseline, and is a task.
-    isHeader: data.categories.map(
-      (_, c) =>
-        starts[c] == null && ends[c] == null && milestones[c] == null && (baseStarts[c] == null || baseEnds[c] == null),
-    ),
+    isHeader,
   };
 }
 
@@ -365,11 +369,8 @@ interface Gutters {
 }
 
 /** The one size a column's figures are drawn at: `fs`, or what puts the widest inside it, section rows being bold. */
-function columnFont(col: GutterColumn, isHeader: readonly boolean[], fs: number): number {
-  const widest = maxOf(
-    isHeader.map((header, c) => textWidth(col.cells[c] ?? "", fs, header)),
-    0,
-  );
+function columnFont(col: GutterColumn, fs: number): number {
+  const widest = col.widest * fs;
   return widest > col.w - 6 ? (fs * (col.w - 6)) / widest : fs;
 }
 
@@ -393,7 +394,7 @@ function ganttGutters(cfg: ChartConfig, rows: GanttRows, fs: number): Gutters {
   let room = Math.max(0, gutterBudget - catW0 - ownerW0 - remarkW0);
   const fitted = rows.columns.filter((c) => {
     // A figure too wide for the capped column at any readable size: it is never cut, so the column goes.
-    if (c.w > room || columnFont(c, rows.isHeader, fs) < MIN_LABEL_FS) return false;
+    if (c.w > room || columnFont(c, fs) < MIN_LABEL_FS) return false;
     room -= c.w;
     return true;
   });
@@ -726,7 +727,7 @@ function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   let colX = geo.catW;
   for (const col of geo.fitted) {
     if (col.cells[c]) {
-      const colFs = columnFont(col, isHeader, rowFs);
+      const colFs = columnFont(col, rowFs);
       nameEnd = Math.min(nameEnd, colX + col.w - 6 - textWidth(col.cells[c], colFs, true));
       break;
     }
@@ -1009,7 +1010,7 @@ function gutterColumnNodes(env: RowEnv): SceneNode[] {
         valign: "middle",
         name: `col-head-${i}`,
       });
-    const colFs = columnFont(col, rows.isHeader, rowFs);
+    const colFs = columnFont(col, rowFs);
     rows.isHeader.forEach((header, c) => {
       // No room for a name is no room for the figure beside it: see the owner column.
       if (!col.cells[c] || rowFs <= 0 || colFs < MIN_LABEL_FS) return;

@@ -53,14 +53,29 @@ function deltaText(
 /** The air between two deviations side by side, in font sizes. */
 const DELTA_AIR = 0.4;
 
-/** The one size every deviation is printed at: `fs`, or what keeps neighbours on the same side of the line apart, or 0. */
-function deltaFontSize(deltas: (number | null)[], texts: string[], fs: number, pitch: number): number {
+/**
+ * The one size every deviation is printed at: `fs`, or what keeps each on the chart and apart from the next on the same
+ * side of the line, however many columns away that stands, or 0.
+ */
+function deltaFontSize(
+  deltas: (number | null)[],
+  texts: string[],
+  fs: number,
+  centers: readonly number[],
+  width: number,
+): number {
   let size = fs;
-  for (let c = 1; c < deltas.length; c++) {
-    const [p, q] = [deltas[c - 1], deltas[c]];
-    if (p == null || q == null || p >= 0 !== q >= 0) continue;
-    size = Math.min(size, pitch / ((textWidth(texts[c - 1], 1, true) + textWidth(texts[c], 1, true)) / 2 + DELTA_AIR));
-  }
+  const last: [number?, number?] = [];
+  deltas.forEach((d, c) => {
+    if (d == null) return;
+    const wide = textWidth(texts[c], 1, true);
+    size = Math.min(size, (2 * Math.min(centers[c], width - centers[c])) / wide);
+    const side = d >= 0 ? 0 : 1;
+    const p = last[side];
+    if (p !== undefined)
+      size = Math.min(size, (centers[c] - centers[p]) / ((textWidth(texts[p], 1, true) + wide) / 2 + DELTA_AIR));
+    last[side] = c;
+  });
   return size >= Math.min(fs, MIN_LABEL_FS) ? size : 0;
 }
 
@@ -103,7 +118,7 @@ export function varianceNodes(
   });
   const authored = authoredDecimals(cfg.numberFormat);
   const texts = deltas.map((d) => (d == null ? "" : deltaText(d, mode, authored, fmt, cfg)));
-  const labelFs = deltaFontSize(deltas, texts, fs * 0.85, slotLen);
+  const labelFs = deltaFontSize(deltas, texts, fs * 0.85, centers, cfg.width);
   deltas.forEach((d, c) => {
     checkNodeBudget(held + nodes.length, nodes);
     if (d == null) return;

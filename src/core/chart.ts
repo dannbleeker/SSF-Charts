@@ -2140,7 +2140,8 @@ function whiskerAnchors(cfg: ChartConfig): number[] | null {
   const { data, kind } = cfg;
   const at = (s: ChartData["series"][number], c: number) => s.values[c] ?? 0;
   const cats = data.categories.map((_, c) => c);
-  switch (kind) {
+  // A sparkline stacks nothing: its whiskers stand on the first series, filled or not.
+  switch (drawsSparkline(cfg) ? "line" : kind) {
     case "clustered":
       return cats.map((c) => clusteredTopValue(data.series.map((s) => at(s, c))));
     case "line":
@@ -2178,7 +2179,7 @@ function whiskerReach(
   let max = -Infinity;
   let above = Infinity;
   // The categories `errorBarNodes` draws none for: a line's whisker is its first series'.
-  const rows = cfg.kind === "line" ? cfg.data.series.slice(0, 1) : cfg.data.series;
+  const rows = cfg.kind === "line" || drawsSparkline(cfg) ? cfg.data.series.slice(0, 1) : cfg.data.series;
   const blank = (c: number) => rows.every((s) => s.values[c] == null);
   anchors.forEach((v, c) => {
     const plus = errors.plus[c];

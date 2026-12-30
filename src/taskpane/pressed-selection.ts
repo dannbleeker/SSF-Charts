@@ -9,17 +9,24 @@ type SelectedCharts = Awaited<ReturnType<typeof listChartsInSelection>>["charts"
 export const PRESSED_CHART_LOST =
   "A chart you had selected could not be found again when its turn came, so nothing was changed. Select what you want and press the button again.";
 
-/** A selection no action can work on: charts inside groups the person made, or more settings than one read takes. */
-export type RefusedSelection = { nested: number; overBudget: number };
+/** What an action says when the selection could not be read at the press. */
+export const PRESSED_SELECTION_UNREAD =
+  "PowerPoint would not say what was selected when you pressed, so nothing was changed. Select what you want and press the button again.";
+
+/**
+ * A selection no action can work on: charts inside groups the person made, or more settings than one read takes.
+ * `charts` counts those that are not in a group.
+ */
+export type RefusedSelection = { charts: number; nested: number; overBudget: number };
 
 /** What was selected when a button was pressed that works on the selection. */
 export interface PressedSelection {
   /**
    * The charts selected then as they are on the slide now, undefined where the selection of this moment is the one to read, and
-   * "lost" when one of them is not to be found any more, or the selection could not be read at the press: what is selected
-   * now is something else, and nobody pressed for that. A selection that was refused then stays refused.
+   * "lost" when one of them is not to be found any more, "unread" when the selection could not be read at the press: what
+   * is selected now is something else, and nobody pressed for that. A selection that was refused then stays refused.
    */
-  charts(): Promise<SelectedCharts | RefusedSelection | "lost" | undefined>;
+  charts(): Promise<SelectedCharts | RefusedSelection | "lost" | "unread" | undefined>;
 }
 
 /**
@@ -32,9 +39,9 @@ export function selectionAtPress(): PressedSelection {
   const read = listChartsInSelection().then(
     ({ charts, nested, overBudget }) =>
       nested || overBudget
-        ? { nested, overBudget }
+        ? { charts: charts.length, nested, overBudget }
         : charts.map((c) => followPressed({ target: c.target as EditTarget | null })),
-    () => "lost" as const,
+    () => "unread" as const,
   );
   return {
     async charts() {

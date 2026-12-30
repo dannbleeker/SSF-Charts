@@ -439,8 +439,9 @@ function sliceNodes(ctx: SliceCtx): number {
   const clear = radius && (cfg.pie?.explode?.length ?? 0) > 0 ? edge * 1.08 : edge;
   let angle = startAngle(model);
   let otherStart = 0;
-  // Only a whole pie has other slices behind every slice's centre: a half one has bare chart there, a pulled one a gap.
-  const backed = !cfg.pie?.semi && !cfg.pie?.explode?.length;
+  // Only a whole pie has other slices behind every slice's centre: one with a pulled slice has a gap there. (A half
+  // ring is the gauge's, which is not drawn here: `semi` says nothing on a pie.)
+  const backed = !slices.some(({ v, c }) => v > 0 && c !== "other" && cfg.pie?.explode?.includes(c));
   slices.forEach(({ v, c }, sliceIndex) => {
     const span = (v / denom) * 360;
     if (span <= 0) return;

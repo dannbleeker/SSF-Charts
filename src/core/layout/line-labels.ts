@@ -276,6 +276,9 @@ export function separateNeighbourLabels(
   }
   const strokes = strokesOf(nodes, cell);
   const settled = new Set<TextNode>();
+  // Each number's box where it now stands, and those moved onto one still to come, on its promise to step aside.
+  const at = new Map(boxes);
+  const gambles: { label: TextNode; home: Box; was: { x: number; y: number } }[] = [];
   for (const label of labels) {
     const home = boxes.get(label)!;
     const wide = (b: Box) => ({ ...b, x: b.x - fs * NEIGHBOUR_AIR, w: b.w + 2 * fs * NEIGHBOUR_AIR });
@@ -329,6 +332,7 @@ export function separateNeighbourLabels(
         clear.find((b) => !struck(b)) ??
         (crowded ? (clear[0] ?? open[0]) : undefined);
       if (spot) {
+        if (!clear.includes(spot)) gambles.push({ label, home, was: { x: label.x, y: label.y } });
         label.x += spot.x - home.x;
         label.y += spot.y - home.y;
         box = spot;
@@ -337,6 +341,30 @@ export function separateNeighbourLabels(
     }
     settled.add(label);
     placed.insert(box, box);
+    at.set(label, box);
+  }
+  takeBack(gambles, at);
+}
+
+const shared = (a: Box, b: Box) =>
+  (Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * (Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/** A number another had no room to step away from goes back where it hung, where that is clear of every other. */
+function takeBack(
+  gambles: readonly { label: TextNode; home: Box; was: { x: number; y: number } }[],
+  at: Map<TextNode, Box>,
+): void {
+  for (const { label, home, was } of gambles) {
+    const now = at.get(label)!;
+    /** How much of `box` lies under the other numbers. */
+    const under = (box: Box) => {
+      let area = 0;
+      for (const [t, b] of at) if (t !== label && overlap(box, b)) area += shared(box, b);
+      return area;
+    };
+    if (under(now) <= under(home)) continue;
+    Object.assign(label, was);
+    at.set(label, home);
   }
 }
 

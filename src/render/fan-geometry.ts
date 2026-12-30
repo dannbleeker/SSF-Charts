@@ -62,7 +62,7 @@ export function wedgeFanFrame(
     /**
      * Triangles that share an edge let the background through near their tips, where the 1pt they overlap by at the
      * rim is down to nothing: a pale spot at the pie's centre. A middle piece of a whole pie reaches a little past the
-     * centre, under the slices there, which makes it lap under its neighbours; it is as wide at the rim as before. The
+     * centre, into the slices there, which makes it lap under its neighbours; it is as wide at the rim as before. The
      * end pieces keep the slice's edges. The reach shrinks with the pie, as a fixed one shows on a small one.
      */
     const lap = Math.min(TIP_LAP, n.r / 50);

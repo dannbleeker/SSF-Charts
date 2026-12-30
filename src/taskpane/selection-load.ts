@@ -29,6 +29,26 @@ export function saySeveralSelected(n: number): void {
   note("{n} charts are selected — select one chart and try again. Nothing was changed.", "err", { n });
 }
 
+/** An action that works on one chart, on a selection with a chart inside a group the person made. */
+const sayChartInUserGroup = (): void =>
+  note("The selected chart sits inside a group you made — ungroup it first, then select the chart.", "err");
+
+/** The note for a selection that was refused at the press, as the read at the action's turn would word it. */
+export function sayRefusedSelection({
+  charts,
+  nested,
+  overBudget,
+}: {
+  charts: number;
+  nested: number;
+  overBudget: number;
+}) {
+  if (charts + nested > 1) saySeveralSelected(charts + nested);
+  else if (nested) sayChartInUserGroup();
+  else if (overBudget)
+    note("The selected charts are too large to read together — select one chart and try again.", "err");
+}
+
 /**
  * The one selected chart, for an action that works on one: null when the selection holds none, and `"several"` when it
  * holds more or a chart inside a group, with the note already written and nothing changed. Which of several charts is meant is not the pane's to guess.
@@ -38,7 +58,7 @@ export async function oneSelectedChart(): Promise<Awaited<ReturnType<typeof load
     return await loadChartFromSelection();
   } catch (err) {
     if (err instanceof ChartInUserGroup) {
-      note("The selected chart sits inside a group you made — ungroup it first, then select the chart.", "err");
+      sayChartInUserGroup();
       return "several";
     }
     if (!(err instanceof SeveralChartsSelected)) throw err;

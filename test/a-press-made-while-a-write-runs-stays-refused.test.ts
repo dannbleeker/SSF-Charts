@@ -12,12 +12,16 @@ describe("a press that waits behind a write", () => {
   ])("stays refused for %s, and reads nothing selected later", async (_, found) => {
     listChartsInSelection.mockResolvedValue(found);
     const { selectionAtPress } = await import("../src/taskpane/pressed-selection");
-    expect(await selectionAtPress().charts()).toEqual({ nested: found.nested, overBudget: found.overBudget });
+    expect(await selectionAtPress().charts()).toEqual({
+      charts: 0,
+      nested: found.nested,
+      overBudget: found.overBudget,
+    });
   });
 
-  it("does not turn to another selection when it could not read its own", async () => {
+  it("does not turn to another selection, nor call a chart lost, when it could not read its own", async () => {
     listChartsInSelection.mockRejectedValue(new Error("no answer"));
     const { selectionAtPress } = await import("../src/taskpane/pressed-selection");
-    expect(await selectionAtPress().charts()).toBe("lost");
+    expect(await selectionAtPress().charts()).toBe("unread");
   });
 });

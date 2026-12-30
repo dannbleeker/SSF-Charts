@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CHART_TAG,
   listChartsInSelection,
+  heldChartInUserGroup,
   loadChartFromSelection,
   readInsertSelection,
 } from "../src/render/powerpoint";
@@ -31,6 +32,7 @@ function select(loose: boolean) {
     picked.push(chart);
   }
   installHost([slide], picked, slide);
+  return member.id;
 }
 
 describe("a selected group the person made around a chart", () => {
@@ -87,4 +89,13 @@ describe("groups of the person's own", () => {
     selectNested(1, false);
     expect((await readInsertSelection()).bounds).toMatchObject({ width: 60 });
   });
+});
+
+it("finds the chart the pane holds inside a group you made, and only that one", async () => {
+  select(true);
+  const { charts } = await listChartsInSelection();
+  const loose = charts[0].target!;
+  await expect(heldChartInUserGroup(loose)).resolves.toBe(false);
+  const slide = select(false);
+  await expect(heldChartInUserGroup({ slideId: "s1", shapeId: slide, left: 0, top: 0 })).resolves.toBe(true);
 });

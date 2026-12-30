@@ -19,6 +19,7 @@ import {
   updateChartInSlide,
   mayNotMatchOf,
   withSlideDeselected,
+  heldChartInUserGroup,
   type EditTarget,
 } from "../render/powerpoint";
 import { isTimeout } from "../render/host-deadline";
@@ -36,7 +37,7 @@ import {
 import { adoptKeptSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
 import { t } from "./i18n";
 import { noMarksSentence } from "./no-marks";
-import { CHART_SETTINGS_GONE, markStopSaid, note } from "./status";
+import { CHART_HELD_IN_GROUP, CHART_SETTINGS_GONE, markStopSaid, note } from "./status";
 
 /** The slide swap kept the original because the user pressed Stop (see `SwapOutcome`). */
 const STOPPED_SWAP_NOTE =
@@ -407,6 +408,11 @@ export async function updateChartOnSlide(
  * later pushes (including auto-update) do not no-op silently; the next one inserts a new chart.
  */
 async function sayChartGone(began: EditTarget): Promise<void> {
+  // Grouped with something of the person's own it is still on the slide: the pane keeps it, and says how to reach it.
+  if (await heldChartInUserGroup(began)) {
+    noteOf(CHART_HELD_IN_GROUP);
+    return;
+  }
   dropTarget(began);
   // Ungrouped in PowerPoint: the group (and the settings on it) went, its shapes did not, and inserting again would draw a second chart.
   noteOf(

@@ -109,16 +109,25 @@ function sidewaysValueAxis(
 }
 
 /**
- * The rows that carry a name: those with room for one, and of a tight cluster on a date-spaced line each that stands
- * `pitch` clear of every row already named, so a cluster is not left with no name at all.
+ * The rows that carry a name: those with room for one, and of a tight cluster on a date-spaced line each whose name
+ * stands clear of every row already named and on the canvas, so a cluster is not left with no name at all. `heights`
+ * is each name's box, a further line making it taller.
  */
-function namedRows(rowFs: readonly number[], centers: readonly number[], pitch: number): boolean[] {
+function namedRows(
+  rowFs: readonly number[],
+  centers: readonly number[],
+  heights: readonly number[],
+  canvasH: number,
+): boolean[] {
   const named = rowFs.map((f) => f > 0);
-  const at = centers.filter((_, i) => named[i]);
+  const at = named.flatMap((done, i) => (done ? [i] : []));
   named.forEach((done, i) => {
-    if (done || !at.every((y) => Math.abs(y - centers[i]) >= pitch)) return;
+    const y = centers[i];
+    const half = heights[i] / 2;
+    if (done || y - half < 0 || y + half > canvasH) return;
+    if (!at.every((j) => Math.abs(centers[j] - y) >= half + heights[j] / 2)) return;
     named[i] = true;
-    at.push(centers[i]);
+    at.push(i);
   });
   return named;
 }
@@ -183,7 +192,8 @@ export function horizontalChrome(
     })();
     // Zero means the rows cannot carry a legible name at any size, so the axis is dropped whole rather than drawn at a
     // size OOXML will not accept.
-    const named = catFs > 0 ? namedRows(rowFs, centers, catFs * 1.5) : [];
+    const heights = cfg.data.categories.map((cat) => catFs * 1.5 + extraLinesHeight(lineCount(cat), catFs));
+    const named = catFs > 0 ? namedRows(rowFs, centers, heights, cfg.height) : [];
     if (catFs > 0)
       cfg.data.categories.forEach((cat, i) => {
         if (!named[i]) return;

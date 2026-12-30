@@ -318,7 +318,6 @@ vi.mock("../src/render/powerpoint", () => {
       reReadsRepaired: 0,
     }),
     canInsertPicture: vi.fn(() => host.canPicture),
-    getSelectionBounds: vi.fn(async () => host.selectionBounds),
     readInsertSelection: vi.fn(async () => ({ bounds: host.selectionBounds, empty: host.selectionEmpty })),
     dropShapeSelection: vi.fn(async () => {
       host.selectionDropped.push(host.calls.insertScene.length);
@@ -514,6 +513,7 @@ vi.mock("../src/render/powerpoint", () => {
     // ... and whether an ungrouped chart's anchor is a picture; the double says it is, as the chart it loads is one.
     anchorIsPicture: vi.fn(async () => true),
     chartPiecesLeft: vi.fn(async () => false),
+    heldChartInUserGroup: vi.fn(async () => false),
     // Explode with nothing selected reads the pane's own chart by its id; the double finds none, so it ends on its "nothing selected" note as before.
     loadChartFromTarget: vi.fn(async () => null),
     slideOccupancy: vi.fn(async () => new Map<string, number>()),
@@ -1854,6 +1854,21 @@ describe("Insert updates in place after loading a chart", () => {
     $("insert").click();
     await settle();
     expect(host.calls.insertScene).toHaveLength(1);
+  });
+
+  it("keeps the chart it holds, and says to ungroup it, when it now sits inside a group you made", async () => {
+    host.loadSelectionResult = {
+      configJson: chartJson([1, 2, 3]),
+      target: { slideId: "s1", shapeId: "shape-9", left: 10, top: 20 },
+    };
+    $("load-selection").click();
+    await settle();
+    const { heldChartInUserGroup } = await import("../src/render/powerpoint");
+    vi.mocked(heldChartInUserGroup).mockResolvedValueOnce(true);
+    $("insert").click();
+    await settle();
+    expect($("host-note").textContent).toMatch(/inside a group you made — ungroup it first/);
+    expect($("insert").textContent).toBe("Update chart");
   });
 
   it("Insert-new always drops a fresh chart even with a chart loaded", async () => {
