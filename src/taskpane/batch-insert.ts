@@ -21,6 +21,7 @@ import {
   takeUnnamedUntaggedInsert,
 } from "../render/powerpoint";
 import { chartPicture, rescueStands } from "./chart-picture";
+import { styleInForce, underStyleInForce } from "./pane-state";
 import { shapeRefusal, withSafeStyle } from "./config-check";
 import {
   accountForAddedSlide,
@@ -83,6 +84,19 @@ interface BatchOutcome {
 }
 
 /**
+ * One entry of the batch as every other way in would hand it on: its style repaired the way a pasted chart's is (see
+ * `withSafeStyle`) and under the style in force, and its data cut as the JSON box, a link and a template cut it
+ * (`applyConfig`). `wasCut` is counted for the note once the chart is in.
+ */
+function asAsked(c: ChartConfig, inForce: ReturnType<typeof styleInForce>) {
+  const requested = underStyleInForce({ ...DEFAULT_SIZE, ...withSafeStyle(c, false) }, inForce);
+  const whole = clipChartData(requested.data);
+  const wasCut = whole !== requested.data;
+  requested.data = whole;
+  return { requested, wasCut };
+}
+
+/**
  * Insert each chart in `configs` on a slide of its own, fitted to it (`placeChart` on an empty slide: the origin is kept and a chart
  * the slide cannot hold is shrunk), and count what became of every one.
  *
@@ -111,6 +125,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
   const slide = await slideSize();
   // As the single insert does (see `runInsert`).
   await deselectShapes();
+  // The style at the press, for every chart of the batch: a deck's or an imported one, as on every other way in.
+  const inForce = styleInForce();
   for (const [i, c] of configs.entries()) {
     if (isStopRequested()) {
       out.stopped = true;
@@ -133,12 +149,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
     /** The slide added for this chart while nothing is drawn on it; cleared once the chart is in, so a drawn chart's slide is never taken back. */
     let ownSlideId: string | undefined;
     try {
-      // Its style is repaired the way a pasted chart's is (see `withSafeStyle`).
-      const requested = { ...DEFAULT_SIZE, ...withSafeStyle(c, false) };
-      // Cut here, as the JSON box, a link and a template cut it (`applyConfig`), and counted for the note once the chart is in.
-      const whole = clipChartData(requested.data);
-      const wasCut = whole !== requested.data;
-      requested.data = whole;
+      const { requested, wasCut } = asAsked(c, inForce);
       const size = {
         width: clampDim(requested.width, DEFAULT_SIZE.width),
         height: clampDim(requested.height, DEFAULT_SIZE.height),

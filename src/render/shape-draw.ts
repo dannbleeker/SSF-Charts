@@ -172,9 +172,8 @@ export const officeFontPt = (v: number): number => (Number.isFinite(v) ? Math.mi
  * A colour Office.js will accept. `setSolidColor` / `lineFormat.color` validate
  * only a 6-digit `#RRGGBB` or a named HTML colour — but the engine's allow-list
  * also passes rgb()/hsl()/3-digit/8-digit forms, which would mis-render or be
- * dropped. Colour NAMES the CSS table knows go through verbatim, since Office
- * knows the same ones; everything else — including a bare word that is not a
- * colour at all — normalises to `#RRGGBB`.
+ * dropped. Every colour, names included, comes out as `#RRGGBB`, and so does
+ * a bare word that is not a colour at all.
  */
 export const officeHex = (color: string): string => {
   // The THIRD colour sink, and the one that runs in a real PowerPoint: a palette of NUMBERS threw `color.trim is not a function` in

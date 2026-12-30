@@ -201,7 +201,7 @@ function lineVariant(cfg: ChartConfig, style: ChartStyle, decor: Decorations): L
   if (!draw) return null;
   const drawn = draw(withoutBandRows(cfg), style, decor);
   // The levels are asked for by the config's own series index, which counts the band rows.
-  if (drawn.anchors.seriesLevels) drawn.anchors.seriesLevels = ownValueLevels(cfg.data);
+  if (drawn.anchors.seriesLevels) drawn.anchors.seriesLevels = ownValueLevels(cfg.data, false);
   return drawn;
 }
 
