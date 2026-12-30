@@ -231,7 +231,13 @@ export function rescaleCharts(
     const logMin = tidy(minOf(live.filter(isLog).map((c) => setFoot(c) ?? c.extent.logMin!)));
     const linear = live.filter((c) => !isLog(c));
     // A box plot, slope chart or sparkline starts near its lowest value, each at its own: with one in the set the shared minimum is always written.
-    const lowest = tidy(minOf(linear.map((c) => setMin(c) ?? c.extent.low ?? c.extent.min)));
+    // A set minimum over zero is no bound for a chart with negative numbers: it draws them all the same.
+    const bound = (c: Parsed) => {
+      const data = c.extent.low ?? c.extent.min;
+      const set = setMin(c);
+      return set === undefined || (set > 0 && data < 0) ? data : set;
+    };
+    const lowest = tidy(minOf(linear.map(bound)));
     const wasSet = linear.some((c) => setMin(c) === lowest);
     const offZero = linear.some((c) => c.extent.low !== undefined);
     // Where the data decide, the ends are the ones an axis of its own would take: past the values, on a labelled line.

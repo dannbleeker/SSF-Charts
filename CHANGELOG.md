@@ -9,12 +9,16 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 191. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 192. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 192, series names** moved out from under a bubble no longer land on other text, and the search has a work limit. Test: `test/a-moved-number-or-name-lands-on-nothing.test.ts`.
+- **Round 192, broken axes** keep a combo column's number out of the cut and a waterfall's off the zero line on both sides of it. Test: the same file.
+- **Round 192, Same Scale** gives both charts one axis on the first press where a set minimum is over a chart's negative numbers. Test: `test/same-scale-keeps-a-set-minimum.test.ts`.
+- **Round 192, the difference arrow's series box** says what it reads on 100% and Marimekko charts.
 - **Round 191, difference arrows** on 100% and Marimekko charts read the named series, not the column totals, and the pane offers the series box there. Test: `test/a-number-in-its-bar-and-a-name-in-sight.test.ts`.
 - **Round 191, waterfall numbers** moved for an axis break keep off the zero line. Test: the same file.
 - **Round 191, series names** move out from under a callout's bubble that cannot move off them. Test: the same file.

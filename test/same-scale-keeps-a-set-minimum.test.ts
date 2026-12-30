@@ -35,6 +35,12 @@ describe("Same scale and a minimum the user set", () => {
     const [a, b] = scalesAfter([chart([60, 80], { min: 50 }), chart([70, 120], { min: 40 })]);
     expect([a?.min, b?.min]).toEqual([40, 40]);
   });
+  it("gives both charts the same axis on the first press where one's set minimum is over its negative numbers", () => {
+    const cfgs = [chart([30, -40, 50], { min: 20 }, "clustered"), chart([300, 800, 500], undefined, "clustered")];
+    const [a, b] = scalesAfter(cfgs);
+    expect(a?.min).toBe(b?.min);
+    expect(a?.min).toBeLessThanOrEqual(-40);
+  });
   it("keeps a negative minimum the data does not reach", () => {
     const [a] = scalesAfter([chart([10, 20], { min: -30 }), chart([5, 8])]);
     expect(a?.min).toBe(-30);

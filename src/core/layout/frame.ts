@@ -523,7 +523,7 @@ export function placeBreakMarker(
       const ys = [p.lo, ...lines.filter((y) => y > p.lo && y < p.hi).sort((a, b) => a - b), p.hi];
       return ys.slice(1).map((hi, i) => ({ lo: ys[i], hi }));
     });
-    const part = parts.reduce((best, p) => (p.hi - p.lo > best.hi - best.lo ? p : best), above);
+    const part = parts.reduce((best, p) => (p.hi - p.lo > best.hi - best.lo ? p : best));
     // Too short a part, or none: the whole segment is inside the cut.
     if (part.hi - part.lo < half * 1.8) dropped.add(t);
     t.y = (part.lo + part.hi) / 2 - t.h / 2;

@@ -645,48 +645,83 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
     }
   }
   const bubbles = [...boxes.values()].map(({ x, y, w, h }) => ({ x, y, w, h }));
-  namesOutOfBubbles(texts, bubbles, canvasH, top);
+  namesOutOfBubbles(texts, bubbles, arrows.ends, canvasH, top);
 }
+
+/** Boxes compared, over all names of a chart, before the rest stay where they are: a crafted chart built for seconds. */
+const MAX_NAME_TESTS = 1_000_000;
+
+/** The middle of a text's box, where its letters are. */
+const lettersOf = (b: Box): Box => ({ ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 });
 
 /**
  * A series name the bubbles cover, where no bubble could move off it, moves to just over or just under one. Under it, the
- * names below in its gutter move down with it, so they stay in the order of their lines. Nothing moves where the names
- * would leave the chart or end up under a bubble.
+ * names below in its gutter move down with it, so they stay in the order of their lines. Nothing moves where a name would
+ * leave the chart, end up under a bubble, or land on other text or an arrow's end that it did not already meet.
  */
-function namesOutOfBubbles(texts: readonly TextNode[], bubbles: readonly Box[], canvasH: number, top: number): void {
+function namesOutOfBubbles(
+  texts: readonly TextNode[],
+  bubbles: readonly Box[],
+  arrowEnds: readonly Box[],
+  canvasH: number,
+  top: number,
+): void {
   const names = texts.filter((t) => NAMES.test(t.name ?? "")).sort((a, b) => a.y - b.y);
-  const hidden = (b: Box) => bubbles.some((o) => overlaps({ ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 }, o));
+  const boxes = names.map(tightBox);
+  if (!boxes.some((b) => bubbles.some((o) => overlaps(lettersOf(b), o)))) return;
+  const others = texts
+    .filter((t) => !NAMES.test(t.name ?? "") && !/^callout-text-/.test(t.name ?? ""))
+    .map((t) => lettersOf(tightBox(t)))
+    .concat(arrowEnds);
+  let budget = MAX_NAME_TESTS;
+  const hidden = (b: Box) => bubbles.some((o) => overlaps(lettersOf(b), o));
+  /** Text or an arrow's end that `to` lands on and `was` did not meet. */
+  const lands = (was: Box, to: Box) => others.find((o) => overlaps(lettersOf(to), o) && !overlaps(lettersOf(was), o));
+  /** `was`, moved down to `y` or as far further as it takes to pass what it would land on there. */
+  const under = (was: Box, y: number): number => {
+    for (let at = y; budget > 0;) {
+      budget -= others.length;
+      const hit = lands(was, { ...was, y: at });
+      if (!hit) return at;
+      at = hit.y + hit.h - was.h * 0.2 + AIR;
+    }
+    return Infinity;
+  };
+  /** Whether a name may not go from `was` to `to`. */
+  const barred = (was: Box, to: Box) => {
+    budget -= bubbles.length + others.length;
+    return budget < 0 || hidden(to) || !!lands(was, to);
+  };
   names.forEach((name, i) => {
-    const own = tightBox(name);
-    if (!hidden(own)) return;
-    const shares = (o: TextNode) => {
-      const box = tightBox(o);
-      return box.x < own.x + own.w && own.x < box.x + box.w;
-    };
-    const over = names.slice(0, i).filter(shares).map(tightBox);
+    const own = boxes[i];
+    if (budget < 0 || !hidden(own)) return;
+    const shares = (box: Box) => box.x < own.x + own.w && own.x < box.x + box.w;
     const ceiling = maxOf(
-      over.map((o) => o.y + o.h),
+      boxes
+        .slice(0, i)
+        .filter(shares)
+        .map((o) => o.y + o.h),
       top,
     );
+    const below = names.map((_, k) => k).filter((k) => k > i && shares(boxes[k]));
     const spots = bubbles
       .flatMap((o) => [o.y - own.h - AIR, o.y + o.h + AIR])
-      .filter((y) => y >= ceiling && !hidden({ ...own, y }))
+      .filter((y) => y >= ceiling)
       .sort((p, q) => Math.abs(p - own.y) - Math.abs(q - own.y));
     for (const spot of spots) {
       // The names below, each as far down as the one over it needs.
       let floor = spot + own.h;
-      const moves = names
-        .slice(i + 1)
-        .filter(shares)
-        .map((n) => {
-          const box = tightBox(n);
-          const y = Math.max(box.y, floor + AIR);
-          floor = y + box.h;
-          return { node: n, box, y };
-        });
-      if (floor > canvasH || moves.some((m) => m.y > m.box.y && hidden({ ...m.box, y: m.y }))) continue;
-      for (const m of moves) m.node.y += m.y - m.box.y;
-      name.y += spot - own.y;
+      const moves = below.map((k) => {
+        const y = floor + AIR > boxes[k].y ? under(boxes[k], floor + AIR) : boxes[k].y;
+        floor = y + boxes[k].h;
+        return { k, y };
+      });
+      if (floor > canvasH || barred(own, { ...own, y: spot })) continue;
+      if (moves.some((m) => m.y > boxes[m.k].y && barred(boxes[m.k], { ...boxes[m.k], y: m.y }))) continue;
+      for (const m of [...moves, { k: i, y: spot }]) {
+        names[m.k].y += m.y - boxes[m.k].y;
+        boxes[m.k] = { ...boxes[m.k], y: m.y };
+      }
       return;
     }
   });

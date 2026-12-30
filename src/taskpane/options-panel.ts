@@ -405,7 +405,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   const dFrom = numInput((d.difference?.from ?? 0) + 1, 1, nCats(), "categories");
   const dTo = numInput((d.difference?.to ?? Math.max(0, nCats() - 1)) + 1, 1, nCats(), "categories");
   const dSeries = numInput((d.difference?.series ?? -1) + 1, 0, seriesNow(), "series");
-  dSeries.title = "0 = column totals, 1+ = level of that series";
+  dSeries.title = "0 = column totals, 1+ = that series (its level in a stack; its own values on 100% and Marimekko)";
   // The two fields of the arrow that no control here sets (`percent`, and the value-line anchor: see `layOutValueLines`)
   // are carried over; `percent` defaults to ON in `core/decor.ts`.
   const loadedDiff = d.difference;

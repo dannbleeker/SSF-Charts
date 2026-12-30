@@ -223,7 +223,8 @@ export interface Decorations {
   /**
    * Difference arrow between two category indices. Without `series` it is a
    * total difference arrow (column totals); with `series` it is a level
-   * difference arrow comparing the cumulative level at that series.
+   * difference arrow comparing the cumulative level at that series (on 100% and
+   * Marimekko charts, which have no value axis, that series' own values).
    */
   difference?: {
     from: number;
