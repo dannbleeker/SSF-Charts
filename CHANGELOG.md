@@ -9,12 +9,15 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 201. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 202. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 202, a waterfall column's number slid clear of a line** no longer lands in the cut of a broken axis (a fault from round 201). Test: `test/a-slid-number-stays-out-of-the-axis-break.test.ts`.
+- **Round 202, a Pareto drawn as small multiples** keeps its Log scale box live, as its panels are logarithmic (a fault from round 201). Test: `test/a-pareto-split-into-panels-keeps-its-log-scale.test.ts`.
+- **Round 202, nits:** the skill reference and manual on a Pareto's log scale, the Gantt progress fill and the style buttons, a code comment, and the `minimatch` advisory in the development tools. Checked by `test/skill-docs.test.ts`.
 - **Round 201, a combo column's number that only a line runs through** slides along its bar, so it is not left struck and the line keeps its number. Test: `test/a-segment-number-only-a-line-crosses-slides-along-its-bar.test.ts`.
 - **Round 201, a Pareto chart** greys Log scale, which it does not draw, instead of Axis break, and keeps its percent axis where the box was ticked. Test: `test/axis-break-is-greyed-on-a-log-scale.test.ts`.
 - **Round 201, nits:** a queued agenda insert keeps the colours of its press, the manual and the Excel note name the right manifest files, and the manual says when the pane names the style in force. Tests: `test/a-queued-agenda-insert-keeps-the-style-of-its-press.test.ts` and `test/excel-nohost.test.ts`.

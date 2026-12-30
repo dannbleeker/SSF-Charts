@@ -2,7 +2,7 @@ import { DEFAULT_DECOR, PALETTES } from "../core/style";
 import type { Decorations } from "../core/types";
 import { loadThemePalette } from "../render/powerpoint";
 import { localeTag } from "../core/format";
-import { SCALE_KINDS } from "../core/chart";
+import { SCALE_KINDS, drawsStackedPareto } from "../core/chart";
 import { drawsBump } from "../core/layout/line";
 import { drawsLogAxis } from "../core/layout/frame";
 import { isPareto } from "../core/authored-number";
@@ -256,7 +256,7 @@ function sidewaysDeadReason(kind: string, horizontal: boolean): string | undefin
 /** A logarithmic axis is never broken, so the break boxes say so while Log scale is ticked on a chart that draws one. */
 function logDeadReason(): string | undefined {
   const columns = state.kind === "clustered" || (state.kind === "combo" && state.extras.combo?.columns === "clustered");
-  if (!state.logScale || state.horizontal || !columns) return undefined;
+  if (!state.logScale || state.horizontal || !columns || paretoDeadReason()) return undefined;
   // The engine's own answer: a chart with nothing over zero keeps an ordinary axis, which can be broken. A sheet too large
   // to preview is not read whole on each key for it.
   return cellCount(state.sheet) > PREVIEW_PAUSE_CELLS || drawsLogAxis(currentConfig())
@@ -266,10 +266,10 @@ function logDeadReason(): string | undefined {
 
 /** A Pareto's bars stack under its line, so the engine draws it no log axis. */
 function paretoDeadReason(): string | undefined {
-  const pareto = isPareto({ kind: state.kind, pareto: state.extras.pareto });
-  return pareto && state.extras.combo?.columns !== "clustered"
-    ? "A Pareto chart's axis is not logarithmic."
-    : undefined;
+  if (!isPareto({ kind: state.kind, pareto: state.extras.pareto })) return undefined;
+  // A sheet too large to preview is not read whole on each key to ask whether it is split into panels.
+  const large = !state.extras.multiples && cellCount(state.sheet) > PREVIEW_PAUSE_CELLS;
+  return large || drawsStackedPareto(currentConfig()) ? "A Pareto chart's axis is not logarithmic." : undefined;
 }
 
 /** Mark a control, or the row round several, as one a sideways chart ignores (see `syncSidewaysControls`). */

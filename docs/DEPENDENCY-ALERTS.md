@@ -9,8 +9,8 @@ This file is the same idea as `KNOWN_ISSUES` in `scripts/office-js-watch.mjs`.
 An entry says what was checked and what was decided, **including "no exposure"**,
 which records that somebody looked. An alert not listed here has not been read.
 
-**Open as of 2026-12-21** (read from `npm audit`; GitHub's alert API answers this
-session's token with 403): **0 findings**, after the vite and Stryker bumps below.
+**Open as of 2026-12-30** (read from `npm audit`; GitHub's alert API answers this
+session's token with 403): **0 findings**, after the `minimatch` bump below.
 `image-size`, `qs`, `fast-uri` and `minimatch` are held by `overrides` in `package.json`;
 the keys there that end in `_why` say for what, and `vendor/image-size-stub/README.md` for `image-size`.
 
@@ -20,6 +20,12 @@ Re-read it with:
 npm audit
 gh api repos/dannbleeker/SSF-Charts/dependabot/alerts --jq '.[] | select(.state=="open") | "\(.security_advisory.severity)\t\(.dependency.package.name)\t\(.dependency.scope)"'
 ```
+
+## Cleared 2026-12-30: `minimatch`
+
+GHSA-p9q2-3w37-w9wr (moderate, CPU exhaustion compiling a pattern, below 11.0.25). Dev-only (eslint and Stryker), and the
+patterns come from this repo's own settings, so no user was exposed. `npm audit fix`, and the Stryker override raised to
+`^11.0.25`.
 
 ## Cleared 2026-08-10
 

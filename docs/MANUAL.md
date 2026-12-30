@@ -677,7 +677,7 @@ Marimekko columns.
   Ascending and descending rank the series by their value in EACH category, so
   the order can differ from one category to the next; the legend and series names
   stay in datasheet order.
-- **Log scale** (upright clustered columns, lines, and a combo over clustered columns): each step of the value axis is ten times
+- **Log scale** (upright clustered columns, lines, and a combo over clustered columns; a Pareto only with clustered columns): each step of the value axis is ten times
   the one before, and it runs from one whole step to another, also where a minimum or maximum typed into **Axis scale** lies between two. It has no zero, so a value of zero or less has no height on it: a line has a gap there, a dot, lollipop or range chart draws no point, number or arrow there, and a target or value line is not drawn. A chart with
   nothing over zero keeps an ordinary axis (a combo chart goes by its columns).
 - **Axis scale** min/max pinning (an end set alone that no value fits in, a minimum at or over the highest value or a maximum at or under
@@ -1033,8 +1033,8 @@ Marimekko columns.
   and every chart they added drifted further; a style saved into the deck
   travels with the file.
   - The **deck's style wins** when it has one, so a colleague opening your deck
-    draws your brand without doing anything. Each style button says which style
-    is in force after it.
+    draws your brand without doing anything. **Import style**, **Remove style**
+    and **Use deck style** say which style charts use after them.
   - **Importing** a style in the pane overrides the deck for the rest of the
     session — it is an explicit act, and the deck should not silently undo it.
     **Use deck style** switches back. On a PowerPoint older than API 1.7, which cannot read a deck style, it says so
