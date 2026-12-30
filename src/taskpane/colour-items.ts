@@ -1,7 +1,8 @@
 import { carriedRowRoles } from "../core/chart";
 import { butterflyDraws } from "../core/layout/butterfly";
+import { tilemapDrawsBars } from "../core/layout/tilemap";
 import { categoriesOf, seriesNamesOf } from "./sheet-model";
-import { state } from "./pane-state";
+import { currentConfig, state } from "./pane-state";
 
 /**
  * WHAT THE COLOUR PICKERS ARE FOR, KIND BY KIND. A kind only honours a series colour where a mark maps to a series (docs/MANUAL.md,
@@ -51,7 +52,7 @@ function seriesCaptions(): string[] {
 /** How many series' colours the kind reads. */
 function seriesRead(n: number): number {
   if (state.kind === "butterfly") return butterflyDraws(state.extras.butterfly, n);
-  if (state.kind === "tilemap") return state.extras.tilemap?.glyph === "bars" ? n : Math.min(n, 1);
+  if (state.kind === "tilemap") return tilemapDrawsBars(currentConfig()) ? n : Math.min(n, 1);
   return n;
 }
 

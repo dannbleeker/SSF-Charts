@@ -4,7 +4,7 @@ import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { lerpColor, noDataFill, sequentialScale } from "../color";
-import { seriesColor } from "../style";
+import { DEFAULT_DECOR, resolveStyle, seriesColor } from "../style";
 import { resolveTileLayout, tileCategories, tileCode, type TileLayout } from "./tilemap-layouts";
 import {
   titleInkBottom,
@@ -112,12 +112,12 @@ interface TileScale {
   cellColors: Map<string, string>;
 }
 
-function tileScale(cfg: ChartConfig, style: ChartStyle): TileScale {
+function tileScale(cfg: ChartConfig, style: ChartStyle, bars: boolean): TileScale {
   const { data } = cfg;
   const values = new Map<string, number>();
   const cellColors = new Map<string, string>();
   // Of a region given twice, the row `tileCategories` names: its number and its colour.
-  for (const c of tileCategories(cfg) ?? []) {
+  for (const c of tileCategories(cfg, bars) ?? []) {
     const code = tileCode(data.categories[c]);
     const v = data.series[0]?.values[c];
     const col = data.series[0]?.colors?.[c];
@@ -147,7 +147,7 @@ function glyphData(cfg: ChartConfig, style: ChartStyle): GlyphData {
   const { data } = cfg;
   const seriesVals = new Map<string, (number | null)[]>();
   // Of a region given twice the row `tileCategories` names, as on the plain map.
-  for (const c of tileCategories(cfg) ?? [])
+  for (const c of tileCategories(cfg, true) ?? [])
     seriesVals.set(
       tileCode(data.categories[c]),
       data.series.map((s) => s.values[c] ?? null),
@@ -562,6 +562,33 @@ function gradientLegendNodes(
 }
 
 /**
+ * Whether the map draws a bar per series in each tile. Asked for, with two series or more, AND with tiles big enough to hold them:
+ * a map too small for bars draws the first series as a plain map, and every reader of which series are drawn has to hear that.
+ */
+export function tilemapDrawsBars(
+  cfg: ChartConfig,
+  style: ChartStyle = resolveStyle(cfg.style),
+  decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations },
+): boolean {
+  if (cfg.tilemap?.glyph !== "bars" || !(cfg.data?.series?.length > 1) || !Array.isArray(cfg.data.categories))
+    return false;
+  const layout = resolveTileLayout(cfg.map, cfg.data.categories);
+  if (!layout) return false;
+  const grid = tileGrid(cfg, style, decor, layout, cfg.tilemap.shape === "hex", true, true);
+  return grid.tile >= style.fontSize * GLYPH_MIN_TILE;
+}
+
+/** The regions a tile map is given more than once: a tile has room for one value, so the others are not drawn. */
+export function tilemapRepeated(cfg: ChartConfig): string[] {
+  const drawn = cfg.kind === "tilemap" ? tileCategories(cfg, tilemapDrawsBars(cfg)) : undefined;
+  if (!drawn) return [];
+  const times = new Map<string, number>();
+  const codes = cfg.data.categories.map((c) => tileCode(String(c)));
+  for (const code of codes) times.set(code, (times.get(code) ?? 0) + 1);
+  return drawn.map((i) => codes[i]).filter((code) => times.get(code)! > 1);
+}
+
+/**
  * Tile-grid cartogram ("map chart"): every region is a uniform square, so
  * geography stays recognizable without area distortion — and it renders as
  * native shapes everywhere (no freeform paths needed). Categories are region
@@ -608,15 +635,11 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     return empty;
   }
 
-  const scale = tileScale(cfg, style);
   const topts = cfg.tilemap ?? {};
   const hex = topts.shape === "hex";
-  let glyph = topts.glyph === "bars" && data.series.length > 1 ? glyphData(cfg, style) : null;
-  let grid = tileGrid(cfg, style, decor, layout, hex, !!glyph, !!glyph || scale.vals.length > 0);
-  if (glyph && grid.tile < fs * GLYPH_MIN_TILE) {
-    glyph = null;
-    grid = tileGrid(cfg, style, decor, layout, hex, false, scale.vals.length > 0);
-  }
+  const glyph = tilemapDrawsBars(cfg, style, decor) ? glyphData(cfg, style) : null;
+  const scale = tileScale(cfg, style, !!glyph);
+  const grid = tileGrid(cfg, style, decor, layout, hex, !!glyph, !!glyph || scale.vals.length > 0);
 
   for (const [code, pos] of Object.entries(layout))
     pushAll(nodes, tileNodes(code, pos, style, decor, grid, scale, glyph));

@@ -734,7 +734,8 @@ describe("r3-38: a sideways combo line labels the point at the plot's right edge
   });
 
   it("a label that fits on the right is exactly where it was: beside the mark, left-aligned", () => {
-    const cfg = combo([12, 30], true);
+    // The line leaves this mark leftwards, so nothing runs through the room on its right.
+    const cfg = combo([12, 6], true);
     const t = named<TextNode>(buildChart(cfg).nodes, "text", "combo-label-0-0")[0];
     expect(t.align).toBe("left");
     expect(t.x).toBeGreaterThan(markerX(cfg, 0));

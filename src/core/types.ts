@@ -640,6 +640,8 @@ export interface LayoutAnchors {
    * since `valueLines` and the difference and CAGR arrows read it on every kind with a value map.
    */
   columnHasData?: boolean[];
+  /** The columns a mean leaves out although they are measured: a waterfall's "of which" columns, parts of another. */
+  partOfAnother?: boolean[];
   /** The foot of the series names in rows over the plot (a stacked bridge): a number moved up stays under it. */
   legendFoot?: number;
   /** The foot of the period names where they stand OVER the plot (slope, bump): a growth arrow and its caption stay under it. */

@@ -35,7 +35,8 @@ const press = (label: string, r: number, c: number) => {
   cell(r, c).dispatchEvent(new Event("focus"));
   [...document.querySelectorAll<HTMLButtonElement>("#datasheet button")].find((b) => b.textContent === label)!.click();
 };
-const cagrLabel = () => [...document.querySelectorAll("label")].find((l) => l.textContent?.includes("CAGR arrow"))!;
+const cagrLabel = () =>
+  [...document.querySelectorAll("#options div.wide")].find((l) => l.textContent?.includes("CAGR arrow"))!;
 const boxes = () => [...cagrLabel().querySelectorAll<HTMLInputElement>("input:not([type=checkbox])")];
 const type = (el: HTMLInputElement, v: string) => {
   el.value = v;

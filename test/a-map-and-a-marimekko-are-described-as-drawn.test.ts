@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
-import { tileCategories, tilemapRepeated } from "../src/core/layout/tilemap-layouts";
+import { tilemapRepeated } from "../src/core/layout/tilemap";
+import { tileCategories } from "../src/core/layout/tilemap-layouts";
 import type { ChartConfig } from "../src/core/types";
 
 const described = (cfg: object) => buildChart({ width: 480, height: 300, ...cfg } as ChartConfig).desc;

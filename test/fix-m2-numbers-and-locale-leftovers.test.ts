@@ -89,7 +89,7 @@ const tick = (box: HTMLInputElement, on: boolean) => {
 };
 /** The checkbox in the options label that starts with `prefix`. */
 const checkbox = (prefix: string): HTMLInputElement => {
-  const row = [...document.querySelectorAll<HTMLElement>("#options label")].find((l) =>
+  const row = [...document.querySelectorAll<HTMLElement>("#options label, #options div.wide")].find((l) =>
     (l.textContent ?? "").startsWith(prefix),
   );
   if (!row) throw new Error(`no options row starting "${prefix}"`);
@@ -97,7 +97,7 @@ const checkbox = (prefix: string): HTMLInputElement => {
 };
 /** The two text boxes of the options row that starts with `prefix` ("Axis scale min"). */
 const boxes = (prefix: string): HTMLInputElement[] => {
-  const row = [...document.querySelectorAll<HTMLElement>("#options label")].find((l) =>
+  const row = [...document.querySelectorAll<HTMLElement>("#options label, #options div.wide")].find((l) =>
     (l.textContent ?? "").startsWith(prefix),
   );
   if (!row) throw new Error(`no options row starting "${prefix}"`);

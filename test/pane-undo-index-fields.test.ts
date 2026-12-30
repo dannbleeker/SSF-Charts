@@ -41,7 +41,8 @@ const ctrl = (k: string) =>
   document.dispatchEvent(new KeyboardEvent("keydown", { key: k, ctrlKey: true, bubbles: true, cancelable: true }));
 const undo = () => ctrl("z");
 const redo = () => ctrl("y");
-const cagrBox = () => [...document.querySelectorAll("label")].find((l) => l.textContent?.includes("CAGR arrow"))!;
+const cagrBox = () =>
+  [...document.querySelectorAll("#options div.wide")].find((l) => l.textContent?.includes("CAGR arrow"))!;
 const tickCagr = () => {
   const cb = cagrBox().querySelector<HTMLInputElement>("input[type=checkbox]")!;
   cb.checked = true;

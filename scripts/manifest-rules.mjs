@@ -12,7 +12,7 @@
  *   validator called that an error — "Manifest Version Too Low: the manifest
  *   has unsupported version number less than 1.0" — the first time CI ran it,
  *   on 2026-08-06, and #289 fixed the file in the repo the same day. No release
- *   has been cut since, so the fix has never reached a single user.
+ *   was cut until v0.3.1, so for those days the fix reached nobody.
  *
  * Both are the same shape: the committed artifact is gated, the PUBLISHED one
  * is not, and the gate going green is what makes the gap invisible.

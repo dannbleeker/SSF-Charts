@@ -17,4 +17,27 @@ describe("a waterfall step with no bar", () => {
     const { columnTop } = layoutWaterfall(cfg(horizontal), DEFAULT_STYLE, DEFAULT_DECOR).anchors;
     expect(columnTop[1]).toBeCloseTo(columnTop[0]);
   });
+
+  it.each([false, true])("is so for an empty detail column too (sideways: %s)", (horizontal) => {
+    const c: ChartConfig = {
+      ...cfg(horizontal),
+      data: { categories: ["Start", "Up", "of which"], series: [{ name: "S", values: [100, 20, null] }] },
+      waterfall: { detailGroups: [{ of: 1, indices: [2] }] },
+    };
+    const { columnTop, columnValue } = layoutWaterfall(c, DEFAULT_STYLE, DEFAULT_DECOR).anchors;
+    // Its parts would rise from the parent's base, which is the level the opening bar tops out at.
+    expect(columnValue[2]).toBe(100);
+    expect(columnTop[2]).toBeCloseTo(columnTop[0]);
+  });
+
+  it("counts neither a spacer nor a detail column in the mean", () => {
+    const c: ChartConfig = {
+      ...cfg(false),
+      data: { categories: ["Start", "gap", "Up", "of which"], series: [{ name: "S", values: [100, null, 20, 5] }] },
+      waterfall: { spacerIndices: [1], detailGroups: [{ of: 2, indices: [3] }] },
+    };
+    const { anchors } = layoutWaterfall(c, DEFAULT_STYLE, DEFAULT_DECOR);
+    expect(anchors.columnHasData).toEqual([true, false, true, true]);
+    expect(anchors.partOfAnother).toEqual([false, false, false, true]);
+  });
 });

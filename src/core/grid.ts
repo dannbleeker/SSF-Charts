@@ -53,7 +53,7 @@ class Cells<T> {
     });
   }
 
-  /** Take `item` out again, from the cells `box` filed it in, so that no later question is asked of it. */
+  /** Take `item` out again, from the cells \`box\` filed it in, so that no later question is asked of it. */
   remove(box: GridBox, item: T): void {
     this.forEachCell(box, (key) => {
       const bucket = this.buckets.get(key);
@@ -102,7 +102,7 @@ export class BoxHash<T> {
     this.coarse?.insert(b, item);
   }
 
-  /** Take out an item filed with the box `b`. */
+  /** Take out an item filed with the box \`b\`. */
   remove(b: GridBox, item: T): void {
     this.fine.remove(b, item);
     this.coarse?.remove(b, item);

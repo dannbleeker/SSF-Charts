@@ -45,8 +45,16 @@ describe("describeChart lists the series a kind draws, not every row", () => {
   });
 
   it("a tile map draws every series only as glyph bars", () => {
-    expect(describeChart(two("tilemap"))).toContain("1 data series: Sales");
-    expect(describeChart(two("tilemap", { tilemap: { glyph: "bars" } }))).toContain("2 data series");
+    const map = (extra: Partial<ChartConfig> = {}) =>
+      two("tilemap", {
+        width: 900,
+        height: 600,
+        map: "us",
+        ...extra,
+        data: { ...two("tilemap").data, categories: ["CA", "TX", "NY"] },
+      });
+    expect(describeChart(map())).toContain("1 data series: Sales");
+    expect(describeChart(map({ tilemap: { glyph: "bars" } }))).toContain("2 data series");
   });
 
   it("a column chart still lists all of them", () => {

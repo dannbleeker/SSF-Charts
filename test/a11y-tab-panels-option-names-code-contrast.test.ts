@@ -66,7 +66,7 @@ describe("option controls", () => {
     expect(named('[data-number-key="scaleMax"]')).toBe("Axis scale maximum");
     expect(named('[data-number-key="breakFrom"]')).toBe("Axis break from value");
     expect(named('[data-number-key="breakTo"]')).toBe("Axis break to value");
-    const labelsRow = [...document.querySelectorAll<HTMLLabelElement>("#options label")].find((l) =>
+    const labelsRow = [...document.querySelectorAll<HTMLLabelElement>("#options label, #options div.wide")].find((l) =>
       l.textContent!.startsWith("Labels:"),
     )!;
     const dec = labelsRow.querySelector("select")!;

@@ -33,7 +33,6 @@ import {
 } from "./combo-names";
 import type { GutterName } from "./column-names";
 import { maxOf, minOf } from "../agg";
-import { FillIndex, inkOverFill } from "./combo-fill-index";
 
 /**
  * The nearest drawn category before / after `c`, or -1. A line skips its gaps (a null value draws no mark and no label), so
@@ -493,7 +492,6 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
   /** Point for a value at a category, in the base chart's orientation. */
   const pointAt = (q: number, c: number) => (H ? { x: q, y: anchors.categoryX[c] } : { x: anchors.categoryX[c], y: q });
 
-  const fills = new FillIndex(nodes);
   let prev: { x: number; y: number } | null = null;
   let last: { x: number; y: number } | null = null;
   for (const [c, v] of s.values.entries()) {
@@ -531,10 +529,7 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
       });
     // `pointFs` is 0 when the row is too thin for a legible label, and a zero-size font is rejected by OOXML.
     const label = comboPointLabel(ov, li, c, v, pt, r, neighbourFs);
-    if (label) {
-      inkOverFill(label, fills, style.background);
-      nodes.push(label);
-    }
+    if (label) nodes.push(label);
     prev = pt;
     last = pt;
   }

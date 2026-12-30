@@ -71,7 +71,9 @@ export function legendEntriesFor(cfg: ChartConfig, style: ChartStyle, decor: Dec
   const own: LegendEntry[] = seriesLegendLabels(cfg).map((label, k) => {
     const si = kept[k];
     const paint = markPaint(style, seriesColor(style, si, cfg.data.series[si].color), cfg.data.series[si]);
-    return { label, color: paint.fill, stroke: paint.stroke, strokeWidth: paint.strokeWidth, pattern: paint.pattern };
+    const look = { color: paint.fill, stroke: paint.stroke, strokeWidth: paint.strokeWidth, pattern: paint.pattern };
+    // Named by the series, not by the place in the row: typing a number into a blank series must not move a nudge to another key.
+    return { label, ...look, name: `legend-${si}` };
   });
   // `seriesLegendLabels` answers EMPTY for a single series, which is right when that is the whole chart and wrong when
   // a combo has taken the others out: one column and one line is a two-series chart, and both want naming.
@@ -87,11 +89,13 @@ export function legendEntriesFor(cfg: ChartConfig, style: ChartStyle, decor: Dec
               stroke: paint.stroke,
               strokeWidth: paint.strokeWidth,
               pattern: paint.pattern,
+              name: `legend-${si}`,
             },
           ];
         })
       : own;
-  return [...base, ...(decor.legendAlso ?? [])].map((e, i) => ({ ...e, name: `legend-${i}` }));
+  const extras = (decor.legendAlso ?? []).map((e, i) => ({ ...e, name: `legend-${cfg.data.series.length + i}` }));
+  return [...base, ...extras];
 }
 
 /**
@@ -123,7 +127,7 @@ export function legendRow(
         stroke: paint.stroke,
         strokeWidth: paint.strokeWidth,
         pattern: paint.pattern,
-        name: `legend-${k}`,
+        name: `legend-${si}`,
       };
     });
   // The shared wrap walk (frame.ts), so the row count here matches what the frame reserved via legendRowCount.

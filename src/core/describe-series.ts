@@ -5,6 +5,7 @@ import { boxplotRowsAreObservations } from "./layout/boxplot";
 import { butterflyDraws } from "./layout/butterfly";
 import { splitBandRows } from "./layout/line-draw";
 import { tileCategories } from "./layout/tilemap-layouts";
+import { tilemapDrawsBars } from "./layout/tilemap";
 import { columnPositiveTotal } from "./layout/totals";
 
 /** `describeChart` is public and may be handed a config nobody has cleaned. */
@@ -40,7 +41,7 @@ export function drawnSeries(cfg: ChartConfig): Series[] {
     case "cascade":
       return all.slice(0, 1);
     case "tilemap":
-      return cfg.tilemap?.glyph === "bars" && all.length > 1 ? all : all.slice(0, 1);
+      return tilemapDrawsBars(cfg) ? all : all.slice(0, 1);
     case "butterfly":
       return all.slice(0, butterflyDraws(cfg.butterfly, all.length));
     case "heatmap":
@@ -94,7 +95,7 @@ export function drawnCategoryIndices(cfg: ChartConfig): number[] {
     const tasks = all.filter((i) => st[i] != null || en[i] != null || ms[i] != null);
     return tasks.length ? tasks : all;
   }
-  if (cfg.kind === "tilemap") return tileCategories(cfg) ?? all;
+  if (cfg.kind === "tilemap") return tileCategories(cfg, tilemapDrawsBars(cfg)) ?? all;
   if (cfg.kind === "heatmap") return calendarCategories(cfg) ?? all;
   if (cfg.kind === "scatter" || cfg.kind === "bubble") {
     const [xs, ys] = [/^x$/i, /^y$/i].map(

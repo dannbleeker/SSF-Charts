@@ -10,8 +10,8 @@
  *   days, while `release.yml` sat correct and un-run.
  * - v0.3.0 (2026-07-31) shipped `<Version>0.1.0</Version>`, which Microsoft's
  *   validator rejects. CI found it on 2026-08-06 and #289 fixed the repo the
- *   same day. No release has been cut since, so the published manifest is still
- *   the rejected one and the fix has reached nobody.
+ *   same day. No release was cut until v0.3.1, and for those days the published
+ *   manifest was still the rejected one.
  *
  * The second is the case a byte-comparison finds and a rules check alone does
  * not: the release was fine when it was cut, and went stale when main moved. So

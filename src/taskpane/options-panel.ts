@@ -8,7 +8,7 @@ import { optionsHost } from "./dom";
 import { syncHostOnlyButtons } from "./host-buttons";
 import { localizeTree, t } from "./i18n";
 import { spellNumber } from "./cell-number";
-import { dropLogFoot, numberPair, respellNumberBoxes } from "./number-boxes";
+import { dropLogFoot, numberPair, ownLabel, respellNumberBoxes } from "./number-boxes";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { sheetData } from "./sheet-data-memo";
 import { seriesNamesOf } from "./sheet-model";
@@ -398,7 +398,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   }
 
   // Difference arrow: totals by default, or a level arrow at a series.
-  const diff = document.createElement("label");
+  const diff = document.createElement("div");
   diff.className = "wide tickrow";
   const diffCb = document.createElement("input");
   diffCb.type = "checkbox";
@@ -425,13 +425,13 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   dFrom.setAttribute("aria-label", "Difference arrow from category");
   dTo.setAttribute("aria-label", "Difference arrow to category");
   dSeries.setAttribute("aria-label", "Difference arrow series");
-  diff.append(diffCb, "Difference arrow from ", dFrom, " to ", dTo);
+  diff.append(ownLabel(diffCb, "Difference arrow"), " ", ownLabel("from ", dFrom), " ", ownLabel("to ", dTo));
   // The series box is read only where a series has a level to measure from.
-  if (offersControl(state.kind, "differenceSeries")) diff.append(" series ", dSeries);
+  if (offersControl(state.kind, "differenceSeries")) diff.append(" ", ownLabel("series ", dSeries));
   if (offersControl(state.kind, "difference")) G.analysis.body.appendChild(sidewaysDead(diff));
 
   // Value lines: mean and/or comma-separated fixed values.
-  const vl = document.createElement("label");
+  const vl = document.createElement("div");
   vl.className = "wide tickrow";
   const vlMean = document.createElement("input");
   vlMean.type = "checkbox";
@@ -442,7 +442,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   vlValues.type = "text";
   vlValues.placeholder = valueListHint(state.locale);
   vlValues.dataset.valueList = "";
-  vlValues.style.width = "80px";
+  fitPlaceholder(vlValues);
   vlValues.value = existing
     .filter((v): v is { mode: "value"; value: number } => v.mode === "value")
     .map((v) => spellNumber(v.value, state.locale))
@@ -463,7 +463,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   vlValues.addEventListener("input", emitVl);
   vlMean.setAttribute("aria-label", "Value line: mean");
   vlValues.setAttribute("aria-label", "Value line at fixed values");
-  vl.append(vlMean, "Value line: mean Ø", " + values ", vlValues);
+  vl.append(ownLabel(vlMean, "Value line: mean Ø"), " ", ownLabel("+ values ", vlValues));
   if (offersControl(state.kind, "valueLines")) G.analysis.body.appendChild(sidewaysDead(vl));
 }
 
@@ -531,8 +531,7 @@ function addScaleAndLayout(G: Groups): void {
     const exInput = document.createElement("input");
     exInput.type = "text";
     exInput.placeholder = "e.g. 1, 3";
-    // In the pane's own font size, so the placeholder is not clipped at any zoom.
-    exInput.style.width = "calc(10ch + 14px)";
+    fitPlaceholder(exInput);
     exInput.value = state.pieExplode;
     exInput.addEventListener("input", () => {
       state.pieExplode = exInput.value;
@@ -545,15 +544,21 @@ function addScaleAndLayout(G: Groups): void {
   addAxisTitle(G);
 }
 
+function fitPlaceholder(box: HTMLInputElement): void {
+  // In the pane's own font size, so the placeholder is not clipped at any zoom; a narrow pane shrinks the box.
+  box.style.width = `calc(${box.placeholder.length + 1}ch + 14px)`;
+  box.style.maxWidth = "100%";
+}
+
 /** Axis title, with the log-scale box beside it where the kind reads it. */
 function addAxisTitle(G: Groups): void {
   if (!offersControl(state.kind, "axisTitle")) return;
-  const ax = document.createElement("label");
+  const ax = document.createElement("div");
   ax.className = "wide";
   const axTitle = document.createElement("input");
   axTitle.type = "text";
-  axTitle.style.width = "56px";
   axTitle.placeholder = "e.g. €m";
+  fitPlaceholder(axTitle);
   axTitle.value = showBreaks(state.axisTitle);
   wireBreakBox(axTitle);
   axTitle.addEventListener("input", () => {
@@ -571,8 +576,8 @@ function addAxisTitle(G: Groups): void {
   axLog.setAttribute("aria-label", "Logarithmic scale");
   sidewaysDead(axLog);
   axTitle.setAttribute("aria-label", "Axis title");
-  ax.append("Axis title ", axTitle);
-  const logBox = document.createElement("span");
+  ax.append(ownLabel("Axis title ", axTitle));
+  const logBox = document.createElement("label");
   logBox.style.whiteSpace = "nowrap"; // the box and its words stay on one line
   logBox.append(axLog, " log scale");
   if (offersControl(state.kind, "logScale")) ax.append(" ", logBox);
@@ -635,7 +640,7 @@ function addLabelContent(G: Groups, d: Decor): void {
  */
 function addLabelsAndColours(G: Groups, d: Decor): void {
   // Number format.
-  const nf = document.createElement("label");
+  const nf = document.createElement("div");
   nf.className = "wide";
   const nfDec = document.createElement("select");
   const decOptions = ["auto", "0", "1", "2"];
@@ -651,8 +656,8 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   nfDec.value = state.decimals;
   const nfSuffix = document.createElement("input");
   nfSuffix.type = "text";
-  nfSuffix.style.width = "48px";
   nfSuffix.placeholder = "e.g. €m";
+  fitPlaceholder(nfSuffix);
   nfSuffix.value = showBreaks(state.suffix);
   const emitNf = () => {
     state.decimals = nfDec.value;
@@ -669,7 +674,7 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
     respellNumberBoxes(was);
     renderPreview();
   });
-  // Each control its own name (a label round all three would name the first by their joined text).
+  // Each control its own name, the words beside it being short.
   nfDec.dataset.nfControl = "decimals";
   nfSuffix.dataset.nfControl = "suffix";
   nfDec.setAttribute("aria-label", "Labels: decimals");
@@ -677,9 +682,9 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   nfLoc.setAttribute("aria-label", "Label locale");
   // The waffle prints a share, not a number: only the locale of its "%" is read.
   nf.append("Labels:");
-  if (offersControl(state.kind, "decimals")) nf.append(" decimals ", nfDec);
-  if (offersControl(state.kind, "suffix")) nf.append(" suffix ", nfSuffix);
-  nf.append(" locale ", nfLoc);
+  if (offersControl(state.kind, "decimals")) nf.append(" ", ownLabel("decimals ", nfDec));
+  if (offersControl(state.kind, "suffix")) nf.append(" ", ownLabel("suffix ", nfSuffix));
+  nf.append(" ", ownLabel("locale ", nfLoc));
   G.labels.body.appendChild(nf);
   // Why a number-format control is greyed out: written by `syncDataGatedControls`.
   const dead = document.createElement("p");
@@ -695,7 +700,7 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   const fnInput = document.createElement("input");
   fnInput.type = "text";
   fnInput.placeholder = "e.g. Source: Statistics Denmark, 2024";
-  fnInput.style.width = "180px";
+  fitPlaceholder(fnInput);
   fnInput.value = showBreaks(state.footnote);
   wireBreakBox(nfSuffix, fnInput);
   fnInput.addEventListener("input", () => {
@@ -887,7 +892,7 @@ function pairControl(
   nCats: number,
   onChange: (pair: { from: number; to: number } | undefined) => void,
 ): HTMLElement {
-  const wrap = document.createElement("label");
+  const wrap = document.createElement("div");
   wrap.className = "wide tickrow";
   const cb = document.createElement("input");
   cb.type = "checkbox";
@@ -903,6 +908,6 @@ function pairControl(
   cb.setAttribute("aria-label", label);
   from.setAttribute("aria-label", `${label} from category`);
   to.setAttribute("aria-label", `${label} to category`);
-  wrap.append(cb, label, " from ", from, " to ", to);
+  wrap.append(ownLabel(cb, label), " ", ownLabel("from ", from), " ", ownLabel("to ", to));
   return wrap;
 }

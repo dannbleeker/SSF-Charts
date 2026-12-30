@@ -3,6 +3,7 @@
  * `column.ts`, which still exports `layoutCombo`; the base, the secondary axis and the overlay live in `combo-base.ts`,
  * `combo-axis.ts` and `combo-overlay.ts`.
  */
+import type { SceneNode } from "../scene";
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { comboBaseLayout, comboPlan } from "./combo-base";
 import { secondaryAxis } from "./combo-axis";
@@ -13,7 +14,7 @@ import {
   separatePointLabels,
   separateSidewaysLabels,
 } from "./line-labels";
-import { standingTexts } from "../collide";
+import { standingTexts, type Box } from "../collide";
 import { applyGutterSpread, settleSidewaysNames } from "./combo-names";
 import { settleDipNumbers } from "./combo-dips";
 import { drawsLogAxis, onLogAxis } from "./frame";
@@ -128,8 +129,17 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
         marks.set(n.name.replace("marker", "label"), n.y + n.h / 2);
     for (const n of nodes)
       if (n.kind === "text" && n.name?.startsWith("combo-label-")) marks.set(n.name, n.y + n.fontSize * 1.65);
-    separatePointLabels(nodes, marks, style.fontSize, anchors.plot.y + anchors.plot.h, standingTexts(nodes));
-    separateNeighbourLabels(nodes, marks, style.fontSize, anchors.plot.y + anchors.plot.h, true);
+    const onEdge = columnTops(nodes);
+    separatePointLabels(nodes, marks, style.fontSize, anchors.plot.y + anchors.plot.h, standingTexts(nodes), onEdge);
+    separateNeighbourLabels(
+      nodes,
+      marks,
+      style.fontSize,
+      anchors.plot.y + anchors.plot.h,
+      true,
+      standingTexts(nodes),
+      onEdge,
+    );
     settleDipNumbers(nodes, style.background, anchors.plot.y + anchors.plot.h);
   }
   // ONE SPREAD OVER THE WHOLE GUTTER, replacing the column-only one: `layoutColumns` has already spread its own names
@@ -153,4 +163,10 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
   // label in this engine is drawn, and is left out only if there is none at that size either.
   if (!spreadApplied) for (const shrink of homeless) shrink();
   return result;
+}
+
+/** Whether a number stands across a column's top, half on the fill and half off it, where one ink cannot serve both well. */
+function columnTops(nodes: readonly SceneNode[]): (b: Box) => boolean {
+  const columns = nodes.flatMap((n) => (n.kind === "rect" && /^seg-/.test(n.name ?? "") ? [n] : []));
+  return (b) => columns.some((c) => b.x < c.x + c.w && b.x + b.w > c.x && b.y + 1 < c.y && b.y + b.h - 1 > c.y);
 }

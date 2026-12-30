@@ -1285,7 +1285,8 @@ textarea {
   border-radius: 4px;
 }
 /* Wide controls (arrows, scale, format, palette) are full-width rows. */
-.fgroup-body > label {
+.fgroup-body > label,
+.fgroup-body > div.wide {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1293,14 +1294,14 @@ textarea {
   flex-wrap: wrap;
 }
 /* A row that starts with a tick box runs as text does: the box stays beside its first word, never alone above it. */
-.fgroup-body > label.tickrow {
+.fgroup-body > .tickrow {
   display: block;
   line-height: 26px;
 }
-.fgroup-body > label.tickrow input {
+.fgroup-body > .tickrow input {
   vertical-align: middle;
 }
-.fgroup-body > label.tickrow input[type="checkbox"] {
+.fgroup-body > .tickrow input[type="checkbox"] {
   margin-right: 6px;
 }
 .options input[type="number"] {

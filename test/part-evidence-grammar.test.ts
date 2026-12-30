@@ -143,6 +143,8 @@ const LEGACY = [
  */
 const VALUE_HOLES = new Set(["tk", "t", "g", "h", "d"]);
 const INDEX_HOLES = new Set([
+  "cfg.data.series.length + i",
+  "kept[k]",
   'bounds === negBounds ? "n" : ""',
   "c",
   "code",

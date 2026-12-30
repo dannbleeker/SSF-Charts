@@ -19,7 +19,7 @@ import { hasPlaceOnAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBo
  * no blank to coerce (a waterfall's running level carries across an empty step). See LayoutAnchors.
  */
 function meanOfMeasured(a: LayoutAnchors): number | null {
-  const measured = a.columnValue.filter((_, i) => a.columnHasData?.[i] ?? true);
+  const measured = a.columnValue.filter((_, i) => (a.columnHasData?.[i] ?? true) && !a.partOfAnother?.[i]);
   // Null where nothing was measured (a combo of lines alone has no columns to average): no line, not one at zero.
   return measured.length ? settledSum(measured) / measured.length : null;
 }

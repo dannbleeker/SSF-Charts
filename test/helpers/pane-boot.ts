@@ -48,7 +48,9 @@ export async function importText(text: string): Promise<void> {
 export const importConfig = (c: unknown) => importText(JSON.stringify(c));
 
 export const optionLabel = (text: string): HTMLLabelElement =>
-  [...document.querySelectorAll<HTMLLabelElement>("#options label")].find((l) => l.textContent!.startsWith(text))!;
+  [...document.querySelectorAll<HTMLLabelElement>("#options label, #options div.wide")].find((l) =>
+    l.textContent!.startsWith(text),
+  )!;
 export const typeInto = async (el: HTMLInputElement, value: string) => {
   el.value = value;
   el.dispatchEvent(new Event("input", { bubbles: true }));

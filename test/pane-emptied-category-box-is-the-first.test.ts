@@ -12,7 +12,7 @@ describe("an emptied category box of a pair", () => {
       await bootPane();
       const { state } = await import("../src/taskpane/pane-state");
       const box = document.querySelector<HTMLInputElement>(`[aria-label="${name}"]`)!;
-      const tick = box.closest("label")!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+      const tick = box.closest("div.wide")!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
       tick.checked = true;
       tick.dispatchEvent(new Event("change"));
       box.value = "";

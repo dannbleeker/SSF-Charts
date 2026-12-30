@@ -224,7 +224,7 @@ describe("V3a: the pane's own boxes refuse them, which is how a person can reach
     el.dispatchEvent(new Event("input", { bubbles: true }));
   };
   const boxes = (prefix: string): HTMLInputElement[] => {
-    const row = [...document.querySelectorAll<HTMLElement>("#options label")].find((l) =>
+    const row = [...document.querySelectorAll<HTMLElement>("#options label, #options div.wide")].find((l) =>
       (l.textContent ?? "").startsWith(prefix),
     );
     if (!row) throw new Error(`no options row starting "${prefix}"`);

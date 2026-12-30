@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 175. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 176. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -19,7 +19,16 @@ reproduced before it was touched and carries a test that fails without it;
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
 - **Same scale takes in combos** whose lines share the columns' axis. Value lines past the data now widen the axis of such a combo too. Test: `test/same-scale-takes-combos-with-one-axis.test.ts`.
+- **Round 176, combo line numbers** are inked and placed after they have moved: none is white on white, on another line's number, under another line, or across a column's top. Test: `test/a-combo-lines-numbers-are-placed-and-inked-once-moved.test.ts`.
 - **Round 176, dot, lollipop and range labels** that have free room are drawn again, and charts with thousands of them build in under a second, not three. Tests: `test/a-dot-label-with-room-is-not-dropped.test.ts`, `test/charts-at-the-caps-build-in-seconds.test.ts`.
+- **Round 176, legend keys** keep their nudge when you type into an empty series row. Test: `test/a-legend-nudge-keeps-its-series-past-a-blank-row.test.ts`.
+- **Round 176, the options panel** gives each control its own words: a click on "log scale", "to" or "suffix" no longer acts on another box. Test: `test/a-rows-words-act-on-their-own-control.test.ts`.
+- **Round 176, a waterfall's mean line** leaves out spacers and "of which" columns, and a callout on an empty "of which" column points at its level. Test: `test/a-callout-on-an-empty-step-points-at-its-level.test.ts`.
+- **Round 176, a tile map too small for mini bars** is described and coloured as the plain map it draws. Test: `test/a-map-too-small-for-bars-is-read-as-a-plain-map.test.ts`.
+- **Round 176, dates** with a long run of spaces no longer stall the chart, and a few more dates that do not exist are refused. Test: `test/a-date-is-read-at-one-bounded-entrance.test.ts`.
+- **Round 176, a very long title in a huge font** builds in seconds. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
+- **Round 176, see-through colours** leave no stripes on pie slices and areas. Test: `test/a-see-through-colour-leaves-no-stripes-in-a-pieced-mark.test.ts`.
+- **Round 176, narrow charts and panes** keep the scatter colour key on the chart and the option boxes as wide as their hints. Test: `test/a-narrow-frame-holds-the-colour-key-and-the-hints.test.ts`.
 - **Round 175, a combo's nudged legend keys** follow their own series when a row is removed or added. Test: `test/a-combo-nudge-follows-its-own-series.test.ts`.
 - **Round 175, column totals on dot, lollipop and range charts** clear the marks and keep their size; a stacked chart set to dots no longer lifts its totals off its bars. Test: `test/a-total-clears-the-dot-only-where-there-is-one.test.ts`.
 - **Round 175, a small tile map set to mini bars** draws a plain map of the first series; it drew blank tiles. Test: `test/a-glyph-map-too-small-for-bars-is-a-plain-map.test.ts`.
