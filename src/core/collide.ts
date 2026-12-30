@@ -138,6 +138,22 @@ function underAPoint(label: string, nodes: readonly SceneNode[]): boolean {
   );
 }
 
+/** The series names of one gutter, which settle from the bottom up and keep that order. */
+const NAMES = /^(?:combo-)?series-label-/;
+
+/**
+ * Starts a name over the one settled before it, the next one down. Climbing past a name that had not settled yet, the
+ * lower one ended above it, and names in a gutter are matched to their lines by their order. Where there is no room
+ * over it, the name stays where it was.
+ */
+function stackAbove(node: TextNode, below: Box): Box {
+  const box = tightBox(node);
+  const up = box.y + box.h - below.y;
+  if (up < AIR || box.x >= below.x + below.w || below.x >= box.x + box.w || box.y - up - AIR < 0) return box;
+  node.y -= up + AIR;
+  return tightBox(node);
+}
+
 export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): void {
   // A band's name settles last (`settleBandLabels`) and finds its own place: nothing here moves for it.
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && !OVER_THE_DATA.test(n.name ?? ""));
@@ -160,10 +176,16 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
   const settled = new BoxHash<Box>(gridCellRobust(boxes), gridCellFor(boxes));
   for (const b of fixed) settled.insert(b, b);
   const offCallouts = withCallouts(nodes, fixed, gridCellRobust(boxes), gridCellFor(boxes));
+  // What the names still to settle need over them: a name never climbs into it, or the top one has nowhere to stand.
+  let overhead = movable.reduce((h, m) => h + (NAMES.test(m.node.name ?? "") ? tightBox(m.node).h : 0), 0);
+  let nameBelow: Box | undefined;
   for (const { node } of movable) {
     const taken = KEEPS_OFF_CALLOUTS.test(node.name ?? "") ? offCallouts : settled;
+    const name = NAMES.test(node.name ?? "");
+    let box = name && nameBelow ? stackAbove(node, nameBelow) : tightBox(node);
+    // From here: a climb that fails goes back above the name under it, not onto it.
     const startY = node.y;
-    let box = tightBox(node);
+    if (name) overhead -= box.h;
     let tries = 0;
     let clear = !taken.some(box, (s) => overlaps(box, s));
     // How far a label anchored to a SINGLE MARK may travel before it stops being that mark's label. The budget below is ten
@@ -175,7 +197,8 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
     // A line's number hung UNDER its point, with another line's point over it, never climbs: up is that point, whose number
     // it would push out. It goes farther down, or stays.
     const hung = POINT_LABEL.test(node.name ?? "") && node.valign === "top" && underAPoint(node.name!, nodes);
-    const cap = hung ? 0 : canFlip(node.name) ? node.fontSize * MAX_ANCHORED_TRAVEL : Infinity;
+    const anchored = canFlip(node.name) ? node.fontSize * MAX_ANCHORED_TRAVEL : Infinity;
+    const cap = hung ? 0 : name ? Math.max(0, box.y - overhead) : anchored;
     while (!clear && tries < 10) {
       if (startY - node.y + node.fontSize * 0.55 > cap) {
         node.y = startY;
@@ -249,6 +272,7 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
       }
       box = tightBox(node);
     }
+    if (name) nameBelow = box;
     settled.insert(box, box);
     offCallouts.insert(box, box);
   }
@@ -359,13 +383,13 @@ function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): v
 
 /**
  * Whether a movable label has stopped moving by the time the losers are placed. A line's point labels settle last, so
- * every rank but their own and the totals' (which the priority decides) is ahead of them: the line's name, sideways at
- * the last point, the difference caption, a value line's label. The line's name is ahead of a total too.
+ * a rank ahead of theirs is settled by then: the line's name, sideways at the last point, and the difference caption. The line's name is ahead of a total too.
  */
-function settledAhead(name: string | undefined, pointsLose: boolean): boolean {
+function settledAhead({ name }: TextNode, pointsLose: boolean): boolean {
   if (!pointsLose) return /^combo-series-label-/.test(name ?? "");
   const rank = movableRank(name);
-  return rank > 0 && rank < MOVABLE.length - 1;
+  // Not the totals, and not a value line's label, which finds its place after the drop (`settleValueLineLabels`).
+  return rank > 1 && rank < MOVABLE.length - 1;
 }
 
 /**
@@ -392,10 +416,7 @@ export function unplaceableComboLabels(nodes: SceneNode[], priority: "columns" |
   // point label capped in travel cannot climb out from under those. Of the movable ones only what settles AHEAD of the loser
   // is in this list (`settledAhead`): dropping a label because of something that has not stopped moving eats the pass's own
   // output.
-  const others = [
-    ...keepers,
-    ...texts.filter((t) => movableRank(t.name) < 0 || settledAhead(t.name, losers === points)),
-  ];
+  const others = [...keepers, ...texts.filter((t) => movableRank(t.name) < 0 || settledAhead(t, losers === points))];
   // Measured once, not once per loser: nothing moves in this loop, and repeated measuring was most of the build on a wide combo.
   const otherBoxes = others.map(tightBox);
   for (const l of losers) {
@@ -579,32 +600,6 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
       line.x1 += spot.dx;
       line.y1 = tailStartY(mine.y + spot.dy, mine.h, line.y2);
     }
-  }
-  liftNumbersFromBubbles(texts, boxes);
-}
-
-/** A column's or a line's number. */
-const MARK_NUMBER = /^(?:total-\d|combo-label-|label-\d)/;
-
-/**
- * A number a bubble still covers once every bubble has found its place goes up over the bubble, where that is free.
- * Numbers give way to a callout only here: moved before the bubble was asked to step aside, they left their marks for
- * bubbles that had room elsewhere.
- */
-function liftNumbersFromBubbles(texts: readonly TextNode[], boxes: ReadonlyMap<string, Box>): void {
-  if (!boxes.size) return;
-  const bubbles = [...boxes.values()];
-  for (const label of texts) {
-    if (!MARK_NUMBER.test(label.name ?? "")) continue;
-    const own = tightBox(label);
-    const ink = { ...own, y: own.y + own.h * 0.2, h: own.h * 0.6 };
-    const over = bubbles.filter((b) => overlaps(ink, b));
-    if (!over.length) continue;
-    const to = { ...own, y: minOf(over.map((b) => b.y)) - own.h - AIR };
-    if (to.y < 0 || own.y - to.y > label.fontSize * MAX_NUDGE_TRAVEL) continue;
-    const taken = (o: Box) => overlaps(to, o);
-    if (bubbles.some(taken) || texts.some((t) => t !== label && taken(tightBox(t)))) continue;
-    label.y += to.y - own.y;
   }
 }
 

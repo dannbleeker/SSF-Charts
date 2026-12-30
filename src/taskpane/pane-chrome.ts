@@ -1,4 +1,4 @@
-import { isImeKey } from "./ime-key";
+import { isImeKey, isModified } from "./ime-key";
 import { clampDim } from "../core/chart";
 import { $ } from "./dom";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
@@ -33,6 +33,7 @@ export function wireTabs() {
   tabs.forEach((tab, i) => {
     tab.addEventListener("click", () => select(tab, false));
     tab.addEventListener("keydown", (e) => {
+      if (isModified(e)) return;
       // Left/Right move between tabs (wrapping); Home/End jump to the ends (the WAI-ARIA tabs model).
       const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
       let next = -1;
@@ -92,13 +93,14 @@ export function wireActionsMenu() {
   // The menu-button pattern: ArrowDown opens it onto the first item and ArrowUp onto the last. The arrow handler below is on the
   // menu, which never sees a key typed on the button.
   btn.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    if (isModified(e) || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
     e.preventDefault();
     if (e.key === "ArrowDown") setOpen(true, false, 0, 1);
     else setOpen(true, false, items.length - 1, -1);
   });
   menu.addEventListener("click", () => setOpen(false, true));
   menu.addEventListener("keydown", (e) => {
+    if (isModified(e)) return;
     const i = items.indexOf(document.activeElement as HTMLButtonElement);
     if (e.key === "ArrowDown") {
       e.preventDefault();

@@ -234,4 +234,13 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     if (plate) plated.push({ label, plate });
   }
   if (plated.length) bringToFront(nodes, plated);
+  dropNumbersUnder(nodes, labels);
+}
+
+/** A combo line's number that a value line's number could not get away from goes: two printed on each other read as neither. */
+function dropNumbersUnder(nodes: SceneNode[], labels: readonly TextNode[]): void {
+  const taken = labels.map(tightBox);
+  const under = (n: SceneNode) =>
+    n.kind === "text" && /^combo-label-/.test(n.name ?? "") && taken.some((b) => overlaps(b, tightBox(n)));
+  for (let i = nodes.length - 1; i >= 0; i--) if (under(nodes[i])) nodes.splice(i, 1);
 }
