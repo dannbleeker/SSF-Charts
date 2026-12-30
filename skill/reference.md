@@ -52,6 +52,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // FC hatched (hatched in SVG; a tint with an edge in PowerPoint);
                                       // the code is appended to the legend/label. Set the
                                       // same `color` on each scenario series for the single-hue look.
+                                      // The dot, lollipop and range bar styles draw solid dots: there
+                                      // only the code after the name tells the scenarios apart.
     }],
     hundredPercent?: (number|null)[], // "100%=" row: denominators for 100% charts
     xExtent?: (number|null)[],        // "X extent" row: Mekko-with-units widths
@@ -396,7 +398,8 @@ two-series butterfly (series 0 vs series 1).
 **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its own
 maximum so spokes carrying different KPI units become comparable in shape; the
 shared numeric ticks give way to unlabelled rings at a quarter, half, three quarters and the full scale
-(a spoke with a negative value starts at its lowest value, not at 0).
+(a spoke with a negative value starts at its lowest value, not at 0). Radar bars
+and a stacked radar ignore `perSpoke` and share one scale.
 
 **Radial bar chart / coxcomb** (`radar.bars`): instead of connecting the spokes
 into a polygon, draw each category as an equal-angle wedge whose radius encodes

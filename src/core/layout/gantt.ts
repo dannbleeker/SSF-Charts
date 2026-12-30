@@ -495,7 +495,7 @@ interface TimelineSpan {
 }
 
 function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
-  const all = [
+  const content = [
     ...rows.starts,
     ...rows.ends,
     ...rows.milestones,
@@ -503,9 +503,10 @@ function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
     ...rows.baseStarts,
     ...rows.baseEnds,
     ...(rows.today != null ? [rows.today] : []),
-    ...rows.holidays,
     ...rows.brackets.flatMap((b) => [b.from, b.to]),
   ].filter((v): v is number => v != null);
+  // Holidays are shading behind the plan: a year of them beside a short plan must not stretch the axis.
+  const all = content.length ? content : rows.holidays.filter((v): v is number => v != null);
   const lo = minOf(all.length ? all : [0]);
   const hi = maxOf(all.length ? all : [1]);
   // Numbers no calendar holds (a timestamp in nanoseconds, say) are drawn as numbers. Past 2^53 a walk from day to day also never ends.

@@ -203,7 +203,7 @@ function rangeToConfig(
   const sheet = transpose ? transposeSheet({ cells }) : { cells };
   const totals = new Set<number>();
   const data = sheetToData(sheet, kind === "waterfall" ? totals : undefined, report);
-  // A config with no categories or no series is not a chart.
+  // A config with no categories, or no series with a number in it, is not a chart.
   if (!data.categories.length || !data.series.some((s) => s.values.some((v) => v != null))) {
     // Cells lie past the window that was read and the part read held no chart: that is a window that ended before the
     // data did (a stray cell far above a table), not "nothing to chart". Only where reading more could produce a

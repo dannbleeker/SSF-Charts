@@ -31,7 +31,7 @@ import { CONFIG_HASH, refusedShape, wireExportIo } from "./export-io";
 import { errorLine, localizePane, tn } from "./i18n";
 import { updateGroupCounts, renderOptions } from "./options-panel";
 import { wireActionsMenu, wireSizeInputs, wireTabs, wireTitleInput } from "./pane-chrome";
-import { currentConfig, sameChart, state, styleSources } from "./pane-state";
+import { currentConfig, sameChart, state, styleInForce, styleSources } from "./pane-state";
 import { drawPreview, renderActionState, renderPreview } from "./preview";
 import { noteAboutBoxUntilEdit, readJsonBox } from "./json-box";
 import { selectionAtPress } from "./pressed-selection";
@@ -210,6 +210,9 @@ async function runInsert(asNew: boolean, pressed: PressedChart) {
   await insertNewChart(base, began);
 }
 
+/** What Insert batch reads as it is pressed: a style imported while it waits for its turn belongs to the next one. */
+const batchAtPress = () => ({ box: readJsonBox(), style: styleInForce() });
+
 /**
  * The charts in the JSON box for Insert batch, as it stood when the button was pressed: an array, or one config. Text that is not JSON gets Import's
  * "Invalid JSON: ..." note and no charts; the parser's bare message reads as an add-in crash.
@@ -279,10 +282,10 @@ async function wireInsert() {
     batchBtn.disabled = false;
     batchBtn.addEventListener(
       "click",
-      guard(async (box) => {
+      guard(async ({ box, style }) => {
         const configs = batchConfigs(box);
         if (!configs) return;
-        const ran = await insertChartBatch(configs);
+        const ran = await insertChartBatch(configs, style);
         // Stopped between charts: `guard` posts the stop, and a count here would read as a verdict on a cut-short batch.
         if (ran.stopped) return;
         /**
@@ -313,7 +316,7 @@ async function wireInsert() {
             : "",
         });
         note(said.text, said.status);
-      }, readJsonBox),
+      }, batchAtPress),
     );
     wireElementInserts(guard);
     wireAgendaInsert(guard);

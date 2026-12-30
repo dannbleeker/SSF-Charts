@@ -568,7 +568,10 @@ describe("a pie label drawn inside its slice", () => {
         const label = nodes.find((n): n is TextNode => n.kind === "text" && n.name === `label-${c}`);
         // A slice too thin for an inside label is labelled outside, with a
         // leader line: a different rule, checked by the frame sweep instead.
-        if (!label || nodes.some((n) => n.name === `leader-${c}`)) continue;
+        // An outside label may have no leader (one at twelve or six o'clock stands right at its slice), so the side
+        // of the rim it stands on says which it is.
+        const beyond = label && Math.hypot(label.x + label.w / 2 - w.cx, label.y + label.h / 2 - w.cy) > w.r;
+        if (!label || beyond || nodes.some((n) => n.name === `leader-${c}`)) continue;
         checked++;
         const ink = textWidth(label.text, label.fontSize, label.bold);
         const mid = label.y + label.h / 2;

@@ -313,6 +313,20 @@ export function tickStepFloor(fmt?: Partial<NumberFormat> | null): number | unde
 }
 
 /**
+ * The ticks an axis takes, counted from whichever end the author set, as `valueScale` counts them. A free end rounded
+ * from the data's own range (from zero) instead lands far past the data: a floor of 900 under values near 1,000 put
+ * the top at 1,400.
+ */
+export function ticksFromSetEnds(
+  set: { min?: number; max?: number } | undefined,
+  min: number,
+  max: number,
+  minStep?: number,
+): number[] {
+  return niceTicks(set?.min ?? min, set?.max ?? max, 5, minStep);
+}
+
+/**
  * The ends of an axis over [min, max] that nobody set: outer ticks, so the highest and lowest values stand between two labels. For
  * a scale several charts share, which is written on each of them; each then chooses its ticks between the ends anew and can take
  * coarser ones (every 50 from 40 to 140), so the ends are the closest pair that is labelled still.

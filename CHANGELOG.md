@@ -9,12 +9,19 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 194. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 195. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 195, a set Axis scale end** no longer sends the other end far past the data when an Error or Target row, a value line, small multiples or a combo's line is added. Test: `test/a-set-axis-end-holds-the-other-near-the-data.test.ts`.
+- **Round 195, Gantt** dates of holidays outside the plan no longer stretch the axis. Test: `test/a-gantt-holiday-a-butterfly-share-and-a-gauge-leader.test.ts`.
+- **Round 195, a butterfly's negative value** shown as a share keeps its minus. Test: the same file.
+- **Round 195, a pie or gauge leader** no longer touches a label at twelve o'clock. Test: the same file.
+- **Round 195, Same Scale** shows negative numbers on the first press where a chart has a set minimum of zero and another takes the axis below it. Test: `test/same-scale-keeps-a-set-minimum.test.ts`.
+- **Round 195, Insert batch** takes the style in force when the button is pressed, not when its turn comes.
+- **Round 195, docs:** what the dot styles do with IBCS notation, and what radar bars and a stacked radar do with per-spoke scales.
 - **Round 194, Insert batch** draws each chart in the imported or deck style, under the chart's own. Test: `test/insert-batch-draws-in-the-style-in-force.test.ts`.
 - **Round 194, dot, lollipop and range charts** have solid legend chips, as their dots are. Test: `test/a-dot-chart-a-hidden-band-row-and-an-unsummable-index.test.ts`.
 - **Round 194, a band row that is not drawn** is no longer read by an arrow or a callout. Test: the same file.
