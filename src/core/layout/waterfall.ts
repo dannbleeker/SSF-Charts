@@ -627,7 +627,10 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
   });
 
   if (!H) clearLinesOver(draw);
-  if (!H) placeBreakMarker(nodes, drawStart, frame, scale, style, cfg.width);
+  if (!H) {
+    const linesAt = (c: number) => linesThrough(draw, c).map((q) => frame.y + frame.h - q);
+    placeBreakMarker(nodes, drawStart, frame, scale, style, cfg.width, linesAt);
+  }
   nodes.push(H ? sidewaysBaselineNode(frame, y0, style) : baselineNode(frame, y0, style));
 
   return {

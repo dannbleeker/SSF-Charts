@@ -40,6 +40,7 @@ describe.each(SCRIPTS)("%s with a kind it does not know", (_name, args) => {
     ["donut", "doughnut"],
     ["Waterfall", "waterfall"],
     ["scater", "scatter"],
+    ["Agenda", "agenda"],
   ])('refuses "%s", suggests "%s", and still draws the chart after it', (kind, near) => {
     const r = spawnSync(process.execPath, args(file([{ kind, title: "Bad", data }, good])), { encoding: "utf8" });
     expect(r.status).toBe(1);

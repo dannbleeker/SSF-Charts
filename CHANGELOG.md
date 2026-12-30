@@ -9,14 +9,18 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 190. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 191. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 191, difference arrows** on 100% and Marimekko charts read the named series, not the column totals, and the pane offers the series box there. Test: `test/a-number-in-its-bar-and-a-name-in-sight.test.ts`.
+- **Round 191, waterfall numbers** moved for an axis break keep off the zero line. Test: the same file.
+- **Round 191, series names** move out from under a callout's bubble that cannot move off them. Test: the same file.
+- **Round 191, the render scripts** suggest "agenda" for a wrongly written kind. Test: `test/skill-scripts-unknown-kind-refused.test.ts`.
 - **Round 190, Update and Explode** that fail no longer take another chart with the same settings for the one they drew. Test: `test/a-twin-chart-is-not-the-new-one.test.ts`.
-- **Round 190, numbers under callouts** are lifted clear more often, over a thin line where nothing else is free. Test: `test/a-number-and-a-name-are-not-left-unread.test.ts`.
+- **Round 190, numbers under callouts** are lifted clear more often, over a line where nothing else is free. Test: `test/a-number-and-a-name-are-not-left-unread.test.ts`.
 - **Round 190, series names** stay apart and in the order of their lines where a callout or the title is in the way. Test: the same file.
 - **Round 190, 100% charts** draw a series' growth arrow level too. Test: the same file.
 - **Round 190, the pane's number boxes** take every minus sign a cell takes. Test: the same file.

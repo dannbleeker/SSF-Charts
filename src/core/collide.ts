@@ -644,6 +644,52 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
       line.y1 = tailStartY(mine.y + spot.dy, mine.h, line.y2);
     }
   }
+  const bubbles = [...boxes.values()].map(({ x, y, w, h }) => ({ x, y, w, h }));
+  namesOutOfBubbles(texts, bubbles, canvasH, top);
+}
+
+/**
+ * A series name the bubbles cover, where no bubble could move off it, moves to just over or just under one. Under it, the
+ * names below in its gutter move down with it, so they stay in the order of their lines. Nothing moves where the names
+ * would leave the chart or end up under a bubble.
+ */
+function namesOutOfBubbles(texts: readonly TextNode[], bubbles: readonly Box[], canvasH: number, top: number): void {
+  const names = texts.filter((t) => NAMES.test(t.name ?? "")).sort((a, b) => a.y - b.y);
+  const hidden = (b: Box) => bubbles.some((o) => overlaps({ ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 }, o));
+  names.forEach((name, i) => {
+    const own = tightBox(name);
+    if (!hidden(own)) return;
+    const shares = (o: TextNode) => {
+      const box = tightBox(o);
+      return box.x < own.x + own.w && own.x < box.x + box.w;
+    };
+    const over = names.slice(0, i).filter(shares).map(tightBox);
+    const ceiling = maxOf(
+      over.map((o) => o.y + o.h),
+      top,
+    );
+    const spots = bubbles
+      .flatMap((o) => [o.y - own.h - AIR, o.y + o.h + AIR])
+      .filter((y) => y >= ceiling && !hidden({ ...own, y }))
+      .sort((p, q) => Math.abs(p - own.y) - Math.abs(q - own.y));
+    for (const spot of spots) {
+      // The names below, each as far down as the one over it needs.
+      let floor = spot + own.h;
+      const moves = names
+        .slice(i + 1)
+        .filter(shares)
+        .map((n) => {
+          const box = tightBox(n);
+          const y = Math.max(box.y, floor + AIR);
+          floor = y + box.h;
+          return { node: n, box, y };
+        });
+      if (floor > canvasH || moves.some((m) => m.y > m.box.y && hidden({ ...m.box, y: m.y }))) continue;
+      for (const m of moves) m.node.y += m.y - m.box.y;
+      name.y += spot - own.y;
+      return;
+    }
+  });
 }
 
 /** The tail leaves the edge of the box that faces its anchor. */

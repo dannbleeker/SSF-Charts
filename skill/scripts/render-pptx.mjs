@@ -432,8 +432,8 @@ function kindProblem(cfg) {
   if (tooLong(cfg)) return "longer than any chart is (over 32 million characters)";
   if (cfg === null || typeof cfg !== "object" || Array.isArray(cfg))
     return `${quoted(cfg, 40)} is not a chart — each entry is an object such as {"kind": "stacked", "data": {...}}`;
-  const known = CHART_KINDS.map((k) => k.kind);
-  const list = `known kinds: ${known.join(", ")}, agenda`;
+  const known = [...CHART_KINDS.map((k) => k.kind), "agenda"];
+  const list = `known kinds: ${known.join(", ")}`;
   const kind = cfg?.kind;
   if (kind === undefined) return `no "kind" — set one of the ${list}`;
   if (typeof kind !== "string") return `"kind" must be text, not ${quoted(kind, 40)} — ${list}`;
