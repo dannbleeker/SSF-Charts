@@ -178,7 +178,7 @@ function timeAlone(value: number, format: unknown): string {
   const run = (unit: RegExp, text = pattern) => unit.exec(text)?.[0].length ?? 0;
   const pad = (n: number, letters: number) => String(n).padStart(Math.min(2, letters) || 2, "0");
   // Seconds are rounded as the cell rounds them, to as many places as the format shows.
-  const places = Math.min(3, /s\.(0+)/.exec(pattern)?.[1].length ?? 0);
+  const places = Math.min(3, /(?:s|\[s+\])\.(0+)/.exec(raw)?.[1].length ?? 0);
   const all = Math.round(value * 86400 * 10 ** places) / 10 ** places;
   const whole = Math.floor(all);
   const fraction = places ? (all - whole).toFixed(places).slice(1) : "";
@@ -217,7 +217,8 @@ function percentLabel(value: number, format: unknown): string {
   // Half rounds away from zero, as in the cell, also where the binary number lands just under it.
   const scaled = Math.round(Math.abs(points) * 10 ** places * (1 + 4 * Number.EPSILON));
   let text = ((Math.sign(points) * scaled) / 10 ** places).toFixed(places);
-  while (text.length && places > fixed && text.endsWith("0") && text.split(".")[1]?.length > fixed)
+  // Not where `toFixed` answers with an exponent, whose zeros are not places.
+  while (!text.includes("e") && places > fixed && text.endsWith("0") && text.split(".")[1]?.length > fixed)
     text = text.slice(0, -1);
   return `${text.replace(/\.$/, "")}%`;
 }

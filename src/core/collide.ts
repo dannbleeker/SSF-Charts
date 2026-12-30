@@ -128,6 +128,16 @@ function withCallouts(nodes: SceneNode[], fixed: Box[], cellW: number, cellH: nu
   return hash;
 }
 
+/** Whether another line's point of the same category stands above the point a combo's number names. */
+function underAPoint(label: string, nodes: readonly SceneNode[]): boolean {
+  const category = label.slice(label.lastIndexOf("-"));
+  const points = nodes.filter((n) => n.kind === "rect" && /^combo-marker-\d+-\d+$/.test(n.name ?? ""));
+  const own = points.find((n) => n.name === label.replace("label", "marker"));
+  return (
+    own?.kind === "rect" && points.some((n) => n.kind === "rect" && n.name!.endsWith(category) && n.y < own.y - 0.5)
+  );
+}
+
 export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): void {
   // A band's name settles last (`settleBandLabels`) and finds its own place: nothing here moves for it.
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && !OVER_THE_DATA.test(n.name ?? ""));
@@ -162,7 +172,10 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
     // label that moved and did not clear collides somewhere its author did not choose. Only the anchored ones (`FLIPPABLE`);
     // a series label names a LINE and reads correctly anywhere along it, and a total names the column beneath it however high
     // it sits.
-    const cap = canFlip(node.name) ? node.fontSize * MAX_ANCHORED_TRAVEL : Infinity;
+    // A line's number hung UNDER its point, with another line's point over it, never climbs: up is that point, whose number
+    // it would push out. It goes farther down, or stays.
+    const hung = POINT_LABEL.test(node.name ?? "") && node.valign === "top" && underAPoint(node.name!, nodes);
+    const cap = hung ? 0 : canFlip(node.name) ? node.fontSize * MAX_ANCHORED_TRAVEL : Infinity;
     while (!clear && tries < 10) {
       if (startY - node.y + node.fontSize * 0.55 > cap) {
         node.y = startY;
@@ -345,6 +358,17 @@ function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): v
 }
 
 /**
+ * Whether a movable label has stopped moving by the time the losers are placed. A line's point labels settle last, so
+ * every rank but their own and the totals' (which the priority decides) is ahead of them: the line's name, sideways at
+ * the last point, the difference caption, a value line's label. The line's name is ahead of a total too.
+ */
+function settledAhead(name: string | undefined, pointsLose: boolean): boolean {
+  if (!pointsLose) return /^combo-series-label-/.test(name ?? "");
+  const rank = movableRank(name);
+  return rank > 0 && rank < MOVABLE.length - 1;
+}
+
+/**
  * A combo chart's column totals and the line's point labels can both want the same band on a short frame, where neither can
  * move: the point label's flip below its point is off the bottom and refused, and shrinking does not help when the column
  * total and the line value coincide (a property of the DATA). So one of them goes, and `decor.tightLabelPriority` says which.
@@ -365,15 +389,12 @@ export function unplaceableComboLabels(nodes: SceneNode[], priority: "columns" |
   // Only "is there anything to drop": a HORIZONTAL combo draws no column totals and still needs a drop pass.
   if (!losers.length) return drop;
   // The keeper family, plus every label that will not move for anyone: the title, the category names, the segment labels. A
-  // point label capped in travel cannot climb out from under those. Movable labels are deliberately not in this list: dropping
-  // a label because of something that has not stopped moving eats the pass's own output.
+  // point label capped in travel cannot climb out from under those. Of the movable ones only what settles AHEAD of the loser
+  // is in this list (`settledAhead`): dropping a label because of something that has not stopped moving eats the pass's own
+  // output.
   const others = [
     ...keepers,
-    ...texts.filter((t) => movableRank(t.name) < 0),
-    // The line's own NAME settles a rank ahead of these labels, so it is fixed by the time they are placed. Sideways it sits at
-    // the line's last point, in the same few points the last point labels want, and one label naming the series is worth more
-    // than one more number.
-    ...texts.filter((t) => /^combo-series-label-/.test(t.name ?? "")),
+    ...texts.filter((t) => movableRank(t.name) < 0 || settledAhead(t.name, losers === points)),
   ];
   // Measured once, not once per loser: nothing moves in this loop, and repeated measuring was most of the build on a wide combo.
   const otherBoxes = others.map(tightBox);
@@ -558,6 +579,32 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
       line.x1 += spot.dx;
       line.y1 = tailStartY(mine.y + spot.dy, mine.h, line.y2);
     }
+  }
+  liftNumbersFromBubbles(texts, boxes);
+}
+
+/** A column's or a line's number. */
+const MARK_NUMBER = /^(?:total-\d|combo-label-|label-\d)/;
+
+/**
+ * A number a bubble still covers once every bubble has found its place goes up over the bubble, where that is free.
+ * Numbers give way to a callout only here: moved before the bubble was asked to step aside, they left their marks for
+ * bubbles that had room elsewhere.
+ */
+function liftNumbersFromBubbles(texts: readonly TextNode[], boxes: ReadonlyMap<string, Box>): void {
+  if (!boxes.size) return;
+  const bubbles = [...boxes.values()];
+  for (const label of texts) {
+    if (!MARK_NUMBER.test(label.name ?? "")) continue;
+    const own = tightBox(label);
+    const ink = { ...own, y: own.y + own.h * 0.2, h: own.h * 0.6 };
+    const over = bubbles.filter((b) => overlaps(ink, b));
+    if (!over.length) continue;
+    const to = { ...own, y: minOf(over.map((b) => b.y)) - own.h - AIR };
+    if (to.y < 0 || own.y - to.y > label.fontSize * MAX_NUDGE_TRAVEL) continue;
+    const taken = (o: Box) => overlaps(to, o);
+    if (bubbles.some(taken) || texts.some((t) => t !== label && taken(tightBox(t)))) continue;
+    label.y += to.y - own.y;
   }
 }
 
