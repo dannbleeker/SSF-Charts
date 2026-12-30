@@ -6,7 +6,7 @@ import type { ChartConfig, ChartStyle, Series } from "../types";
 import { extraLinesHeight, lineCount, maxLineCount, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { seriesColor } from "../style";
-import { markPaint } from "./column-legend";
+import { chipPaint } from "./column-legend";
 import { clusteredApart, MIN_LABEL_FS, nameChipW, printedSeriesName, titleHeight, type Frame } from "./frame";
 import { segmentOrder } from "./segment-order";
 
@@ -82,7 +82,7 @@ export function seriesLabelNodes(
   const drawn = cfg.data.series.flatMap((s, si) => {
     const color = seriesColor(style, si, s.color);
     const chip =
-      chips && color !== "transparent" ? { ...markPaint(style, color, s), name: `legend-chip-${si}` } : undefined;
+      chips && color !== "transparent" ? { ...chipPaint(cfg, style, color, s), name: `legend-chip-${si}` } : undefined;
     return midYs[si] == null ? [] : [{ name: printedSeriesName(s), y: midYs[si], chip, si }];
   });
   // Names with no mark in the last column share one level, and are read as the stack is: its last part on top. Lines are no

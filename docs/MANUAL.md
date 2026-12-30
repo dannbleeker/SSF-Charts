@@ -887,7 +887,8 @@ Marimekko columns.
   columns; box plots, slope charts and sparklines that all lie over zero share one just under the lowest of them) unless it goes below zero, or a chart in the set has an **Axis scale** minimum of
   its own that is the lowest bound: then every chart gets that minimum, so a truncated axis
   you set on purpose survives. When another chart in the set reaches lower than a minimum
-  you set, the shared axis cannot start there and the minimum goes back to automatic.
+  you set, or the chart's own numbers go below zero under a minimum you set over zero, the shared
+  axis cannot start there and the minimum goes back to automatic.
   A minimum that Same scale itself wrote (because another chart went below zero) is remembered as
   its own, not yours: when you run it again after the data no longer needs it, it goes back to
   automatic. Typing a minimum into **Axis scale** makes it yours. Charts with a **Log scale** share a minimum of their

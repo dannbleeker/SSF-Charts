@@ -48,6 +48,23 @@ export function markPaint(
   return paint;
 }
 
+/** Whether this chart's marks are painted in the notation `markPaint` gives: the columns that stack or cluster. */
+function paintsNotation(cfg: ChartConfig): boolean {
+  if (cfg.kind === "combo") return !["waterfall", "mekko", "area"].includes(cfg.combo?.columns ?? "");
+  return cfg.kind === "stacked" || cfg.kind === "clustered" || cfg.kind === "stacked100";
+}
+
+/** A legend chip's paint: the notation where the marks have it, and a solid block where the marks are solid. */
+export function chipPaint(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  fill: string,
+  s: Pick<Series, "scenario" | "pattern">,
+): MarkPaint {
+  if (paintsNotation(cfg)) return markPaint(style, fill, s);
+  return { fill, stroke: undefined, strokeWidth: undefined, pattern: undefined };
+}
+
 /** One legend entry: a coloured chip and a label. */
 export interface LegendEntry {
   label: string;
@@ -70,7 +87,7 @@ export function legendEntriesFor(cfg: ChartConfig, style: ChartStyle, decor: Dec
   const kept = legendSeriesIndexes(cfg);
   const own: LegendEntry[] = seriesLegendLabels(cfg).map((label, k) => {
     const si = kept[k];
-    const paint = markPaint(style, seriesColor(style, si, cfg.data.series[si].color), cfg.data.series[si]);
+    const paint = chipPaint(cfg, style, seriesColor(style, si, cfg.data.series[si].color), cfg.data.series[si]);
     const look = { color: paint.fill, stroke: paint.stroke, strokeWidth: paint.strokeWidth, pattern: paint.pattern };
     // Named by the series, not by the place in the row: typing a number into a blank series must not move a nudge to another key.
     return { label, ...look, name: `legend-${si}` };
@@ -81,7 +98,7 @@ export function legendEntriesFor(cfg: ChartConfig, style: ChartStyle, decor: Dec
     own.length === 0 && (decor.legendAlso?.length ?? 0) > 0
       ? cfg.data.series.flatMap((s, si) => {
           if (!s.values.some((v) => v != null)) return [];
-          const paint = markPaint(style, seriesColor(style, si, s.color), s);
+          const paint = chipPaint(cfg, style, seriesColor(style, si, s.color), s);
           return [
             {
               label: printedSeriesName(s),
@@ -119,8 +136,8 @@ export function legendRow(
     opts.entries ??
     seriesLegendLabels(cfg).map((label, k) => {
       const si = legendSeriesIndexes(cfg)[k];
-      // Key the chip with the paint the segments actually get, not the raw series colour.
-      const paint = markPaint(style, seriesColor(style, si, cfg.data.series[si].color), cfg.data.series[si]);
+      // Key the chip with the paint the marks actually get, not the raw series colour.
+      const paint = chipPaint(cfg, style, seriesColor(style, si, cfg.data.series[si].color), cfg.data.series[si]);
       return {
         label,
         color: paint.fill,
