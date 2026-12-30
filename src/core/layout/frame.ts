@@ -484,6 +484,8 @@ export function placeBreakMarker(
   scale: ValueScale,
   style: ChartStyle,
   canvasW?: number,
+  /** The lines that run through a column (a waterfall's zero line and group rule), as y: a number keeps off them too. */
+  linesAt?: (c: number) => readonly number[],
 ): void {
   const marker = breakMarkerNodes(frame, scale, style, canvasW);
   if (!marker.length || !scale.breakBand) return;
@@ -516,7 +518,12 @@ export function placeBreakMarker(
     if (!bar || bar.kind !== "rect") continue;
     const above = { lo: bar.y, hi: Math.min(cut.from, bar.y + bar.h) };
     const below = { lo: Math.max(cut.to, bar.y), hi: bar.y + bar.h };
-    const part = above.hi - above.lo >= below.hi - below.lo ? above : below;
+    const lines = linesAt?.(Number(rest.split("-")[0])) ?? [];
+    const parts = [above, below].flatMap((p) => {
+      const ys = [p.lo, ...lines.filter((y) => y > p.lo && y < p.hi).sort((a, b) => a - b), p.hi];
+      return ys.slice(1).map((hi, i) => ({ lo: ys[i], hi }));
+    });
+    const part = parts.reduce((best, p) => (p.hi - p.lo > best.hi - best.lo ? p : best), above);
     // Too short a part, or none: the whole segment is inside the cut.
     if (part.hi - part.lo < half * 1.8) dropped.add(t);
     t.y = (part.lo + part.hi) / 2 - t.h / 2;

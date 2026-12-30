@@ -215,7 +215,7 @@ export const CONTROL_KINDS: Record<PaneControl, readonly string[]> = {
   suffix: allExcept("waffle"),
   cagr: UPRIGHT_KINDS,
   difference: UPRIGHT_KINDS,
-  differenceSeries: ["stacked", "clustered", "area", "combo"],
+  differenceSeries: ["stacked", "clustered", "stacked100", "mekko", "area", "combo"],
   valueLines: ["stacked", "clustered", "waterfall", "line", "area", "combo", "boxplot", "violin", "candlestick"],
   segmentOrder: ["stacked", "clustered", "stacked100", "combo", "mekko", "area"],
   scale: SCALE_KINDS,
@@ -425,7 +425,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   dTo.setAttribute("aria-label", "Difference arrow to category");
   dSeries.setAttribute("aria-label", "Difference arrow series");
   diff.append(ownLabel(diffCb, "Difference arrow"), " ", ownLabel("from ", dFrom), " ", ownLabel("to ", dTo));
-  // The series box is read only where a series has a level to measure from.
+  // The series box is read only where a series has a level or numbers of its own to measure from.
   if (offersControl(state.kind, "differenceSeries")) diff.append(" ", ownLabel("series ", dSeries));
   if (offersControl(state.kind, "difference")) G.analysis.body.appendChild(sidewaysDead(diff));
 

@@ -4,7 +4,8 @@
  *
  * ONE STEP, AFTER EVERY NUMBER HAS ITS PLACE. The zero line is only better not stood on. Asked inside the passes that
  * place the numbers, a move made for that alone took the only place a later number had, and that number was dropped or
- * buried. Here a number moves only to a spot that covers nothing, so it costs no other.
+ * buried. So the zero-line step moves a number only to a spot that covers nothing, and it costs no other. The lift from
+ * under a bubble may cross a callout's tail, and a line where the number would else not be read.
  */
 
 import type { LineNode, RectNode, SceneNode, TextNode } from "../scene";
@@ -50,7 +51,7 @@ const COLUMN = /^(?:seg|bar)-/;
 /** What a chart has standing, by where it is. */
 interface Standing {
   marks: Map<string, Box>;
-  /** Whether a box covers anything drawn but `label` itself, or changes the column it lies on. */
+  /** Whether a box covers anything drawn but `label` itself and what `passable` lets by, or changes the column it lies on. */
   covers: (box: Box, label: TextNode, was: Box, passable?: (node: SceneNode) => boolean) => boolean;
   /** A number now stands at `box`, which the next to move keeps off. */
   put: (label: TextNode, box: Box) => void;
@@ -193,7 +194,7 @@ export function stepNumbersOffLines(nodes: readonly SceneNode[], width: number, 
 }
 
 const TAIL = (n: SceneNode) => /^callout-tail-/.test(n.name ?? "");
-/** A tail, or any line but the arrows'. */
+/** A tail, or any line but the arrows' (a combo's series line among them). */
 const THIN = (n: SceneNode) => TAIL(n) || (n.kind === "line" && !/^(?:cagr-|diff-)/.test(n.name ?? ""));
 
 /** A column's total or a waterfall step's value, or a line's number. */
@@ -201,8 +202,9 @@ const MARK_NUMBER = /^(?:total-\d|combo-label-|label-\d)/;
 
 /**
  * A number over a mark that a callout's bubble covers goes up over the bubble, or a little higher, where that is free: of
- * everything drawn but the callouts' tails, which are trimmed for it afterwards. Under an opaque bubble a number is not
- * read at all, so where nothing is free it may cross a thin line; never the growth or difference arrow. A number
+ * everything drawn but the callouts' tails, which are trimmed afterwards only where they end on a number. Under an opaque
+ * bubble a number is not read at all, so where nothing is free it may cross a line; never the growth or difference arrow.
+ * A number
  * that stands IN a column stays in it: over the column it would read as its total.
  *
  * ONCE, after every bubble has its last place (they are cleared again round a growth arrow): a number lifted for a bubble

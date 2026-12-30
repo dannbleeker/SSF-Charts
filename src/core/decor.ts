@@ -60,6 +60,14 @@ function levelOf(a: LayoutAnchors, c: number, si: number | undefined): number | 
 }
 
 /**
+ * The named series' own values, where the chart has no value axis to read its level on (100% stacked, Marimekko): the
+ * difference is then between those, as a growth arrow's rate is.
+ */
+function ownValuesOf(cfg: ChartConfig, a: LayoutAnchors, si: number | undefined): (number | null)[] | undefined {
+  return si != null && !a.valueToY ? cfg.data.series[si]?.values : undefined;
+}
+
+/**
  * Did anything get MEASURED at category `c`? `columnValue` cannot say, since every layout builds it with `?? 0`. An arrow to a
  * blank end is not drawn, rather than printing "-100%" against a zero nobody entered, as a column total is withheld, not
  * printed as "0". Absent `columnHasData` means every category counts.
@@ -73,6 +81,8 @@ const categoryMeasured = (a: LayoutAnchors, c: number) => a.columnHasData?.[c] ?
  * a logarithmic one) has no point; a bar stands at the axis' foot.
  */
 function levelEndMeasured(cfg: ChartConfig, a: LayoutAnchors, c: number, si: number | undefined): boolean {
+  const own = ownValuesOf(cfg, a, si);
+  if (own) return Number.isFinite(own[c]);
   const level = levelOf(a, c, si);
   if (cfg.kind === "line" && !hasPlaceOnAxis(cfg, level ?? a.columnValue[c])) return false;
   if (level === undefined) return categoryMeasured(a, c);
@@ -373,9 +383,10 @@ function differenceArrowNodes(
     // topmost point as `columnTop` and the FIRST series' value as `columnValue`, and a STACKED column with a negative segment
     // puts `columnTop` at the positive total and `columnValue` at the net. Where the two agree this is an identity.
     const anchorY = (c: number) => (a.valueToY ? a.valueToY(a.columnValue[c]) : a.columnTop[c]);
-    let vFrom = diffByLevel ? levelOf(a, from, diffSi)! : a.columnValue[from];
+    const own = ownValuesOf(cfg, a, diffSi);
+    let vFrom = diffByLevel ? levelOf(a, from, diffSi)! : (own?.[from] ?? a.columnValue[from]);
     let yFrom = diffByLevel ? a.valueToY!(vFrom) : anchorY(from);
-    const vTo = diffByLevel ? levelOf(a, to, diffSi)! : a.columnValue[to];
+    const vTo = diffByLevel ? levelOf(a, to, diffSi)! : (own?.[to] ?? a.columnValue[to]);
     const yTo = diffByLevel ? a.valueToY!(vTo) : anchorY(to);
     // Anchor the arrow's start at a value line instead of a column.
     const vlIdx = decor.difference.fromValueLine;
