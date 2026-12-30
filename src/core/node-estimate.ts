@@ -17,8 +17,8 @@ export const MAX_DECORATION_ITEMS = 256;
 /** Nodes one hand-written list entry can draw (at most 3, a callout), padded. */
 const PER_LIST_ENTRY = 12;
 
-/** The most native shapes one wedge fans out into (`wedgeFanSteps` 60, plus two stroke edges). */
-const WEDGE_SHAPES = 62;
+/** The most native shapes one wedge fans out into (`wedgeFanSteps` 60, four underlays, two stroke edges). */
+const WEDGE_SHAPES = 66;
 
 /** A generous node count per drawn cell (category x series) for each kind: marks, labels, markers, gridline stubs, connectors. */
 const PER_CELL: Record<ChartKind, number> = {

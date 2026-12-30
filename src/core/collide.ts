@@ -896,7 +896,21 @@ export function clearWhiskers(
     })
     .map((e) => ({ ...e, owner: e.owner || !!ticks.get(e.c)?.some((p) => overlaps(tightBox(e.node), p)) }));
   if (!struck.length) return;
-  placeStruck(struck, whiskers, ticks, horizontal, canvas, top, new TextIndex(nodes, [...whiskers.values()].flat()));
+  // The zero line is in the way as a whisker is: a number lifted past a short bar's cap stood on it.
+  const zero = nodes.flatMap((n) =>
+    n.kind === "line" && n.name === "baseline"
+      ? [
+          {
+            x: Math.min(n.x1, n.x2) - 0.5,
+            y: Math.min(n.y1, n.y2) - 0.5,
+            w: Math.abs(n.x2 - n.x1) + 1,
+            h: Math.abs(n.y2 - n.y1) + 1,
+          },
+        ]
+      : [],
+  );
+  const texts = new TextIndex(nodes, [...whiskers.values()].flat().concat(zero));
+  placeStruck(struck, whiskers, ticks, horizontal, canvas, top, texts, zero);
 }
 
 /**
@@ -911,6 +925,7 @@ function placeStruck(
   canvas: { width: number; height: number },
   top: number,
   texts: TextIndex,
+  zero: Box[],
 ): void {
   for (const own of [true, false]) {
     for (const { node, c, owner } of struck) {
@@ -935,8 +950,14 @@ function placeStruck(
         ),
       );
       if (owner && !horizontal) {
-        const lifted = reach.y - AIR_GAP - box.h;
-        const free = (y: number) => y >= top && y >= 0 && !texts.hitsAnother({ ...box, y }, node);
+        // Over the zero line too, where past the cap alone would put the number on it.
+        const capped = reach.y - AIR_GAP - box.h;
+        const lifted = minOf([
+          capped,
+          ...zero.filter((z) => overlaps({ ...box, y: capped }, z)).map((z) => z.y - box.h - 1),
+        ]);
+        const free = (y: number) =>
+          y >= top && y >= 0 && !texts.hitsAnother({ ...box, y }, node) && !texts.struck({ ...box, y });
         // Right above the cap, else beside the whisker. Never higher: past another line's label the number would read as
         // that line's. With neither spot free it goes above the cap all the same.
         if (!free(lifted) && stepBeside(node, box, level, horizontal, canvas, false, texts)) {
@@ -951,7 +972,8 @@ function placeStruck(
       }
       if (owner && horizontal) {
         // Beyond the upper cap, along the value axis, else beside the whisker, by the same rule; left alone off the canvas.
-        const to = reach.x + reach.w + AIR_GAP + 2;
+        const past = reach.x + reach.w + AIR_GAP + 2;
+        const to = maxOf([past, ...zero.filter((z) => overlaps({ ...box, x: past }, z)).map((z) => z.x + z.w + 1)]);
         const fits = to + box.w <= canvas.width;
         if (fits && !texts.hitsAnother({ ...box, x: to }, node)) node.x += to - box.x;
         else if (!stepBeside(node, box, level, horizontal, canvas, false, texts) && fits) node.x += to - box.x;

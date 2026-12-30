@@ -10,8 +10,16 @@ import {
   type TextNode,
   type WedgeNode,
 } from "../core/scene";
-import { arrowheadFrame, dashKind, polar, segmentShape, symbolPreset, wedgeFanSteps } from "../core/geometry";
-import { wedgeFanFrame } from "./fan-geometry";
+import {
+  arrowheadFrame,
+  dashKind,
+  polar,
+  segmentShape,
+  symbolPreset,
+  wedgeFanSteps,
+  wedgeUnderlays,
+} from "../core/geometry";
+import { wedgeFanFrame, wedgeUnderlayFrame } from "./fan-geometry";
 import { alphaOf, toHex6 } from "../core/color";
 import type { NodeChange } from "../core/scene-diff";
 import { trace } from "../core/trace";
@@ -626,10 +634,14 @@ function addWedgeFan(
   // Adaptive fan density (chord sagitta under ~0.5pt), capped — see wedgeFanSteps.
   const { steps } = wedgeFanSteps(n.r, span, n.innerR);
   const annular = n.innerR > 0;
-  for (let i = from; i < Math.min(steps, from + count); i++) {
+  // The wide triangles under the fan come first, as pieces 0 to `under - 1`.
+  const under = wedgeUnderlays(n.r, span, n.innerR).length;
+  for (let i = from; i < Math.min(under + steps, from + count); i++) {
     // Where each shape of the fan goes is `wedgeFanFrame`'s, which is also what
     // says where a chart's anchor is when its first node is a wedge.
-    const { mid, left, top, width, height } = wedgeFanFrame(n, i, dx, dy);
+    const fan = i - under;
+    const { mid, left, top, width, height } =
+      fan < 0 ? wedgeUnderlayFrame(n, i, dx, dy) : wedgeFanFrame(n, fan, dx, dy);
     try {
       const shape = shapes.addGeometricShape(
         annular ? PowerPoint.GeometricShapeType.rectangle : PowerPoint.GeometricShapeType.triangle,
@@ -640,7 +652,7 @@ function addWedgeFan(
       // Unrotated the rectangle's height / the triangle's base points south
       // (180° in wedge terms); rotate so it runs along `mid`.
       (shape as unknown as { rotation: number }).rotation = annular ? mid : mid - 180;
-      if (n.name) shape.name = `${n.name}-f${i}`;
+      if (n.name) shape.name = fan < 0 ? `${n.name}-u${i}` : `${n.name}-f${fan}`;
       created.push(shape);
     } catch {
       /* rotation unsupported — skip the fan on this host */
@@ -657,8 +669,9 @@ function addWedgeFan(
     const eLen = n.r - eInner;
     const eMidR = (eInner + n.r) / 2;
     const sw = n.strokeWidth ?? 1;
-    // They come after the fan, as pieces `steps` and `steps + 1`.
-    for (const ang of [n.startAngle, n.endAngle].filter((_, k) => steps + k >= from && steps + k < from + count)) {
+    // They come after the fan, as the two pieces that follow it.
+    const next = under + steps;
+    for (const ang of [n.startAngle, n.endAngle].filter((_, k) => next + k >= from && next + k < from + count)) {
       const c = polar(cx, cy, eMidR, ang);
       try {
         const edge = shapes.addGeometricShape(PowerPoint.GeometricShapeType.rectangle, {

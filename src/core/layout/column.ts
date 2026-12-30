@@ -792,7 +792,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   };
   const drawStart = nodes.length;
   for (let c = 0; c < n; c++) drawColumn(draw, c);
-  separateDotLabels(nodes, drawStart, frame, stacked ? "bar" : decor.barStyle, H, n);
+  separateDotLabels(nodes, drawStart, frame, stacked ? "bar" : decor.barStyle, H, n, H ? frame.x + zeroQ : y0);
 
   // Grand total (think-cell 14): one label at the top-right showing the sum of every category total. A FIXED
   // anchor in the de-collision pass, so a tall right-hand column's own (movable) total nudges around it. Vertical

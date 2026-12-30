@@ -85,7 +85,7 @@ const BUDGET: Record<string, number> = {
   scatter: 75,
   gantt: 68,
   boxplot: 62,
-  pie: 56,
+  pie: 60,
   // 54, from 55, on 2026-10-25: a doughnut's slices are real ring segments now
   // instead of pie wedges with an opaque disc laid over the middle, so the
   // disc ("hole") is gone. The only budget in this table that went DOWN, and it
@@ -149,9 +149,10 @@ const BUDGET: Record<string, number> = {
  * and the violin and candlestick samples have a value axis, +5 and +4.
  *
  * 6439, from 6454, on 2026-12-29: a stacked radar's bands are a fill and an outline, and PowerPoint is sent the outline only.
+ * 6444, from 6439, on 2026-12-30: a solid slice has wide triangles under its fan, so its tip is not frayed.
  * "Team capability (stacked radar)" -18, and its ring numbers have a plate, +3.
  */
-const TOTAL_BUDGET = 6439;
+const TOTAL_BUDGET = 6444;
 
 function measure(): { byKind: Map<string, number>; total: number; worst: Map<string, string> } {
   const items = JSON.parse(readFileSync("examples/showcase.json", "utf8")) as ChartConfig[];

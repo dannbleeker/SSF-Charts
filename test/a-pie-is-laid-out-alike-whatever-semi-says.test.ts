@@ -18,7 +18,6 @@ it("lays a pie out alike whether or not it says semi, and takes a pull of a slic
     };
     const plain = buildChart(cfg).nodes;
     expect(buildChart({ ...cfg, pie: { semi: true } }).nodes, JSON.stringify(cfg)).toEqual(plain);
-    for (const n of buildChart({ ...cfg, pie: { explode: [99] } }).nodes)
-      if (n.kind === "wedge") expect(n.backed).toBe(true);
+    expect(buildChart({ ...cfg, pie: { explode: [99] } }).nodes).toEqual(plain);
   }
 });

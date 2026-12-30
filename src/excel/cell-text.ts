@@ -5,6 +5,7 @@ import {
   excelSerialToISO,
   formatPattern,
   isDateFormat,
+  isTimeFormat,
   precedesFirstDay,
   serialMs,
   withoutLiterals,
@@ -194,6 +195,9 @@ export function cellText(
       : label;
   }
   if (typeof value === "number" && Number.isFinite(value)) {
+    // A time of day alone is no date: a label too narrow to show it reads as the time, not as its share of a day.
+    const time = how.label && !date && value >= 0 && value < 1 && isTimeFormat(format) ? timeShown(value, format) : "";
+    if (time) return time.trim();
     if (date) {
       const iso = excelSerialToISO(value, how.date1904);
       if (iso) return how.label ? iso + timeShown(value, format) : iso;

@@ -162,6 +162,22 @@ export function wedgeFanSteps(r: number, span: number, innerR = 0): { steps: num
 }
 
 /**
+ * The wide triangles the live add-in draws under a solid wedge's fan, each as the degrees it covers from the wedge's
+ * start. The fan's thin triangles all meet in the centre and each lets a little background through there: a pale, frayed
+ * tip. A wide triangle of the same colour, its tip in the centre and both sides a radius long, lies wholly inside the
+ * slice and fills it. Each covers 120 degrees at most and they overlap by 30 or more, so no seam of one shows through.
+ * None under a ring, which has no tip, or under a slice one triangle draws.
+ */
+export function wedgeUnderlays(r: number, span: number, innerR = 0): { from: number; to: number }[] {
+  if (innerR > 0 || wedgeFanSteps(r, span).steps < 2) return [];
+  const apex = Math.min(span, 120);
+  const whole = span >= 359.9;
+  const count = whole ? 4 : 1 + Math.ceil((span - apex) / 80);
+  const step = whole ? 90 : (span - apex) / Math.max(1, count - 1);
+  return Array.from({ length: count }, (_, k) => ({ from: k * step, to: k * step + apex }));
+}
+
+/**
  * Tangential width of ONE fan shape, sized at the OUTER radius, where the arc chord is widest. Sized there (`tan` >=
  * `sin`, plus a hair) adjacent shapes meet at the rim and tile into a solid arc; sized at the mid radius they render
  * as gapped spokes.

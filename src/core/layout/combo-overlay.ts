@@ -497,7 +497,8 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
   for (const [c, v] of s.values.entries()) {
     checkNodeBudget(nodes.length, nodes);
     if (v == null || c >= anchors.categoryX.length) {
-      prev = null;
+      // A gap breaks the line, unless **Bridge gaps** joins its two sides, as on a line chart.
+      if (!decor.bridgeGaps) prev = null;
       continue;
     }
     const pt = pointAt(toY(v), c);

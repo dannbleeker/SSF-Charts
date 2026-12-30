@@ -54,6 +54,8 @@ const hold = vi.hoisted(() => ({
   /** r2-62 — answer every slide count with no value once a scenario's own slide exists. */
   blindAfterAdd: false,
   blind: false,
+  /** Answer the deck scan as one that could not read a slide. */
+  blindScan: false,
 
   /** r2-30 — a host that refuses a child by id and still honours the group. */
   liftRefusalForDeletes: false,
@@ -101,6 +103,10 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
       }
       return (real.insertSceneIntoSlide as AnyFn)(scene, opts, onPhase);
     },
+    listChartsInDeck: async () => {
+      const scan = await real.listChartsInDeck();
+      return hold.blindScan ? { ...scan, unread: 1 } : scan;
+    },
     slideCount: async () => (hold.blind ? undefined : real.slideCount()),
     addSlideForChart: async () => {
       const id = await real.addSlideForChart();
@@ -131,6 +137,7 @@ afterEach(() => {
   hold.draw = "real";
   hold.blindAfterAdd = false;
   hold.blind = false;
+  hold.blindScan = false;
   hold.liftRefusalForDeletes = false;
   hold.deletes = [];
   hold.deck = [];
@@ -441,6 +448,13 @@ describe("the own-slide scenarios and an unread slide count", () => {
     const { r } = await run("stop a run mid-draw", { blind: true, refuseDelete: false });
     expect(readAsAPass(r), `passed on no evidence: ${r.detail}`).toBe(false);
     expect(r.skipped).toBe(true);
+  });
+
+  it("stop a run mid-draw: a deck scan that could not see is a skip, not nothing left claiming to be a chart", async () => {
+    hold.blindScan = true;
+    const { r } = await run("stop a run mid-draw", { blind: false, refuseDelete: false });
+    expect(readAsAPass(r), `passed on a blind scan: ${r.detail}`).toBe(false);
+    expect(r.blind).toBe(true);
   });
 
   it("a big chart on a slide of its own: a delete the deck listing confirmed needs no count to stand", async () => {

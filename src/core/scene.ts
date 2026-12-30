@@ -121,8 +121,6 @@ export interface WedgeNode {
   stroke?: string;
   strokeWidth?: number;
   name?: string;
-  /** The rest of the disc is painted round this slice, so a drawing may reach a little past its centre. */
-  backed?: boolean;
 }
 
 /**
@@ -182,7 +180,7 @@ export type SceneNode =
 
 // Circle/wedge math lives in ./geometry; re-exported so layouts keep importing `polar` from here.
 export { polar } from "./geometry";
-import { wedgeFanSteps, type SymbolShape } from "./geometry";
+import { wedgeFanSteps, wedgeUnderlays, type SymbolShape } from "./geometry";
 import { alphaOf, flatOver, toRgb } from "./color";
 export type { SymbolShape };
 
@@ -348,14 +346,15 @@ export function drawsNoMarks(scene: Scene): boolean {
 }
 
 /**
- * How many NATIVE shapes one node becomes on the Office.js host. A wedge fans out into `wedgeFanSteps` shapes (+2 stroke
- * edges); a polygon draws one line per edge, closed, and nothing where it has no stroke: a fill alone is what this host cannot draw.
+ * How many NATIVE shapes one node becomes on the Office.js host. A wedge fans out into `wedgeFanSteps` shapes over its
+ * `wedgeUnderlays` (+2 stroke edges); a polygon draws one line per edge, closed, and nothing where it has no stroke: a fill alone is what this host cannot draw.
  */
 export function officeShapesOf(n: SceneNode): number {
   if (n.kind === "polygon") return n.stroke ? n.points.length : 0;
   if (n.kind !== "wedge") return 1;
   const span = n.endAngle - n.startAngle;
-  return wedgeFanSteps(n.r, span, n.innerR).steps + (n.stroke && span < 359.9 ? 2 : 0);
+  const fan = wedgeUnderlays(n.r, span, n.innerR).length + wedgeFanSteps(n.r, span, n.innerR).steps;
+  return fan + (n.stroke && span < 359.9 ? 2 : 0);
 }
 
 /** How many NATIVE shapes a scene becomes there, NOT the node count. This is the number the web shape budget counts. */

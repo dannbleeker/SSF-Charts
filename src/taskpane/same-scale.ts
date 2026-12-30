@@ -30,7 +30,7 @@ import { inPaneLanguage, t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-box-values";
 import { sameChart, state } from "./pane-state";
 import { drawPreview } from "./preview";
-import { tagName } from "./selection-load";
+import { tagName, sayTooLargeToRead } from "./selection-load";
 import { markStopSaid, note } from "./status";
 import { maxOf, minOf, pushAll } from "../core/agg";
 
@@ -415,6 +415,10 @@ async function chartsToRescale(
       ),
       "err",
     );
+    return undefined;
+  }
+  if (picked?.overBudget === 1 && !(Array.isArray(picked.charts) ? picked.charts.length : picked.charts)) {
+    sayTooLargeToRead();
     return undefined;
   }
   if (picked?.overBudget) {

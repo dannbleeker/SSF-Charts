@@ -4,16 +4,13 @@
  * Pure, and shared with `shape-draw.ts`, which draws a wedge from `wedgeFanFrame`.
  * `pieceCorner` asks the same functions where a chart's anchor stands in its scene.
  */
-import { polar, segmentShape, wedgeFanChord, wedgeFanSteps } from "../core/geometry";
+import { polar, segmentShape, wedgeFanChord, wedgeFanSteps, wedgeUnderlays } from "../core/geometry";
 import type { SceneNode, WedgeNode } from "../core/scene";
 import { nodeCorner } from "../core/scene-diff";
 
-/** How far behind the centre the tip of a middle piece reaches, in points, on a pie of radius 100 points or more. */
-const TIP_LAP = 2;
-
 /** The unrotated frame of fan shape `i` of a wedge, drawn at (`dx`, `dy`), and the angle (`mid`) it runs along. */
 export function wedgeFanFrame(
-  n: Pick<WedgeNode, "cx" | "cy" | "r" | "innerR" | "startAngle" | "endAngle" | "backed">,
+  n: Pick<WedgeNode, "cx" | "cy" | "r" | "innerR" | "startAngle" | "endAngle">,
   i: number,
   dx = 0,
   dy = 0,
@@ -58,18 +55,24 @@ export function wedgeFanFrame(
     const from = Math.min(n.r, Math.max(n.innerR, fits));
     height = n.r - from;
     center = polar(dx + n.cx, dy + n.cy, (from + n.r) / 2, mid);
-  } else if (n.backed && i > 0 && i < steps - 1) {
-    /**
-     * Triangles that share an edge let the background through near their tips, where the 1pt they overlap by at the
-     * rim is down to nothing: a pale spot at the pie's centre. A middle piece of a whole pie reaches a little past the
-     * centre, into the slices there, which makes it lap under its neighbours; it is as wide at the rim as before. The
-     * end pieces keep the slice's edges. The reach shrinks with the pie, as a fixed one shows on a small one.
-     */
-    const lap = Math.min(TIP_LAP, n.r / 50);
-    height = n.r + lap;
-    center = polar(dx + n.cx, dy + n.cy, (n.r - lap) / 2, mid);
   }
   return { left: center.x - width / 2, top: center.y - height / 2, width, height, mid: angle, annular };
+}
+
+/** The unrotated frame of underlay `k` of a solid wedge (`wedgeUnderlays`), drawn at (`dx`, `dy`), and the angle it runs along. */
+export function wedgeUnderlayFrame(
+  n: Pick<WedgeNode, "cx" | "cy" | "r" | "innerR" | "startAngle" | "endAngle">,
+  k: number,
+  dx = 0,
+  dy = 0,
+): { left: number; top: number; width: number; height: number; mid: number } {
+  const { from, to } = wedgeUnderlays(n.r, n.endAngle - n.startAngle, n.innerR)[k] ?? { from: 0, to: 0 };
+  const half = ((to - from) / 2) * (Math.PI / 180);
+  const mid = n.startAngle + (from + to) / 2;
+  const width = 2 * n.r * Math.sin(half);
+  const height = n.r * Math.cos(half);
+  const center = polar(dx + n.cx, dy + n.cy, height / 2, mid);
+  return { left: center.x - width / 2, top: center.y - height / 2, width, height, mid };
 }
 
 /** Where the shape called `name` starts in the scene, when it is node `n` or one of the pieces `shape-draw.ts` draws it of; null when it is neither. */
@@ -80,9 +83,11 @@ export function pieceCorner(
 ): { x: number; y: number } | null {
   if (!n.name || !name?.startsWith(n.name)) return null;
   const piece = name.slice(n.name.length);
-  const k = Number(/^-[ef](\d+)$/.exec(piece)?.[1] ?? NaN);
+  const [, part, number] = /^-([efu])(\d+)$/.exec(piece) ?? [];
+  const k = Number(number ?? NaN);
   const at = (box: { left: number; top: number }) => ({ x: box.left, y: box.top });
-  if (n.kind === "wedge") return Number.isInteger(k) ? at(wedgeFanFrame(n, k)) : null;
+  if (n.kind === "wedge")
+    return Number.isInteger(k) ? at(part === "u" ? wedgeUnderlayFrame(n, k) : wedgeFanFrame(n, k)) : null;
   if (n.kind === "polygon") {
     const [a, b] = [n.points[k], n.points[(k + 1) % n.points.length]];
     return a && b ? at(segmentShape(a.x, a.y, b.x, b.y, n.strokeWidth, undefined, rotatable)) : null;

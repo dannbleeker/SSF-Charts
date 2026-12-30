@@ -231,7 +231,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 | `Bracket <label>` | Gantt: interval annotation spanning min→max of the row's values. A chart too low for all bracket rows leaves some out, always drawing one |
 | `Column <label>` | Gantt: numeric table column beside the task labels (right-aligned, own precision; unit goes in the label) |
 | `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation; a bump chart takes the rows out and draws no error bars or target marks, its axis counting ranks; a chart with no other series draws the rows as ordinary series (the lib's `carriedRowRoles(kind, names)` says what each row becomes: "error", "target", "band" or null) |
-| `Target` | read by stacked/clustered/line/area/waterfall (in any other kind it is an ordinary series): bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); a total or point label the tick would strike stands above it, and a bar's own number moves off it into the longer part of its bar or past the end of a short one; on waterfalls also a gap-to-target segment (hatched in SVG, grey with an edge in PowerPoint) + label |
+| `Target` | read by stacked/clustered/line/area/waterfall (a bump chart draws no target marks or error bars; in any other kind it is an ordinary series): bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); a total or point label the tick would strike stands above it, and a bar's own number moves off it into the longer part of its bar or past the end of a short one; on waterfalls also a gap-to-target segment (hatched in SVG, grey with an edge in PowerPoint) + label |
 | `Band low`, `Band high` | plain line charts only (no slope, bump or sparkline), and both rows are needed: shaded confidence/uncertainty ribbon (the rows never draw as lines; on an area, slope or bump chart, a sparkline, or one row alone, they draw nothing) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes; the mean line, arrows and callouts read the group with the highest median |
 | `Mean` | boxplot mean marker (×) |
@@ -428,7 +428,7 @@ series is a stacked area instead of columns — trend-of-mix plus a KPI line
 
 **Missing-data bridge** (`decorations.bridgeGaps`): line charts connect
 straight across null categories instead of breaking into separate segments
-(applies to straight and stepped lines and bump charts, not `smooth`, slope charts or sparklines).
+(applies to straight and stepped lines, bump charts and the line series of a combo chart, not `smooth`, slope charts or sparklines).
 
 **Floating segments**: give a stacked-column series `color: "transparent"` and
 it occupies the stack without drawing — the segments above it "float" clear of
