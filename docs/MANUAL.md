@@ -450,7 +450,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 
 `Start`/`End` values (numbers or dates) become bars; `Milestone` circles;
 `After` (or `Dep`, `Dependency`: 1-based row number, not of a section header) draws dependency arrows; `Today` a dashed red
-line; `Holiday` shades dates; `Bracket <label>` spans an annotation.
+line; `Holiday` shades dates; `Bracket <label>` spans an annotation. A chart too low for all its bracket rows leaves some out, so they never take more than a third of its height.
 Category cells support `Activity | Owner | Remark` columns, a leading `>`
 for indenting, and section-header rows (no Start/End). Calendar timelines
 pick weeks (with weekend shading), months, quarters or years automatically.

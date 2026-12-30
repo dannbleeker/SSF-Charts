@@ -172,7 +172,12 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
 }
 
 /** How far the number over the highest line point would stick out of the canvas: it stands 1.65 em over its point. */
-function roomShortOverLine(lineTop: number | undefined, style: ChartStyle, decor: Decorations, anchors: LayoutResult["anchors"]) {
+function roomShortOverLine(
+  lineTop: number | undefined,
+  style: ChartStyle,
+  decor: Decorations,
+  anchors: LayoutResult["anchors"],
+) {
   if (!decor.segmentLabels || lineTop === undefined || !anchors.valueToY) return 0;
   const point = anchors.valueToY(lineTop);
   // A point above the plot is off a maximum set too low, which no room over the plot mends.

@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 178. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 180. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -46,6 +46,15 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 179, a chart inside a group you made** is no longer passed over in the selection: Same scale, Edit and Explode say to ungroup it. Test: `test/a-chart-inside-a-group-you-made-is-not-left-out-of-the-selection.test.ts`.
 - **Round 179, clustered-stacked totals** are fitted to their own column instead of printing through each other. Test: `test/a-clustered-stacks-totals-fit-their-own-columns.test.ts`.
 - **Round 179, gantt** figure columns and bracket labels keep to their own room. Test: `test/a-gantts-figures-and-brackets-keep-to-their-own-room.test.ts`.
+- **Round 180, a chart inside a group you made** is also found when the group is nested deep or will not open, after a press made while the pane was writing, and by Insert, which no longer draws over it. Test: `test/a-chart-inside-a-group-you-made-is-not-left-out-of-the-selection.test.ts`, `test/a-press-made-while-a-write-runs-stays-refused.test.ts`.
+- **Round 180, gantt** bracket names and column headings use the room that is free, and a very low chart leaves bracket rows out instead of crowding the tasks. Test: `test/a-gantts-bracket-names-and-column-headings-use-their-room.test.ts`.
+- **Round 180, Same scale** on slope charts and sparklines takes their value lines, targets and whiskers into the scale, and a logarithmic combo with a line of zero or less keeps its bars. Test: `test/same-scale-holds-a-slope-charts-lines-and-targets.test.ts`.
+- **Round 180, small, exploded and Harvey-ball pies** no longer show the pieces of a slice sticking out past the centre. Test: `test/a-pie-slices-pieces-lap-under-each-other-at-the-tip.test.ts`.
+- **Round 180, a paused very large sheet** is not read on each key by sunburst and tile map options. Test: `test/an-edit-of-a-paused-sheet-reads-none-of-it.test.ts`.
+- **Round 180, combo lines** with no value over zero have room for their numbers. Test: `test/a-combos-line-numbers-have-room-when-no-value-is-over-zero.test.ts`.
+- **Round 180, a target gap** no longer pushes a waterfall number onto the cut of a broken axis. Test: `test/a-target-gap-keeps-numbers-out-of-the-axis-break.test.ts`.
+- **Round 180, a sideways dumbbell** keeps each number in its own row. Test: `test/a-sideways-dumbbells-numbers-stay-in-their-own-row.test.ts`.
+- **Round 180, dates close together** on a line chart: two or three have their numbers stacked, and a sideways chart names one of them. Tests: `test/a-line-numbers-on-close-dates-do-not-print-on-each-other.test.ts`, `test/a-sideways-date-lines-tight-cluster-still-has-a-name.test.ts`.
 - **Round 179, sideways line charts** with two close dates keep their other numbers, and sideways waterfall combos keep a space between numbers. Tests: `test/a-sideways-lines-close-dates-keep-the-other-numbers.test.ts`, `test/a-sideways-waterfall-combos-numbers-keep-a-space.test.ts`.
 - **Round 179, scatter** group legends stay above the plot when there are marginals on the right. Test: `test/a-scatters-group-legend-stays-above-the-plot.test.ts`.
 - **Round 179, dumbbell charts** with a blank last category put a colour chip beside each series name. Test: `test/a-dumbbell-with-a-blank-last-category-still-says-whose-name-is-whose.test.ts`.
