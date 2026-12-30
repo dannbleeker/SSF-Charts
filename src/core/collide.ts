@@ -976,7 +976,9 @@ function placeStruck(
         const to = maxOf([past, ...zero.filter((z) => overlaps({ ...box, x: past }, z)).map((z) => z.x + z.w + 1)]);
         const fits = to + box.w <= canvas.width;
         if (fits && !texts.hitsAnother({ ...box, x: to }, node)) node.x += to - box.x;
-        else if (!stepBeside(node, box, level, horizontal, canvas, false, texts) && fits) node.x += to - box.x;
+        else if (!stepBeside(node, box, level, horizontal, canvas, false, texts) && fits)
+          // Past the numbers already standing there, on its own row; over one only where no place is clear.
+          node.x += (texts.clearRightOf({ ...box, x: to }, node, canvas.width) ?? to) - box.x;
         texts.moved(node);
         continue;
       }
@@ -1137,6 +1139,25 @@ class TextIndex {
   crowded(b: Box, self: TextNode): boolean {
     const air = { ...b, x: b.x - self.fontSize * SPACE, w: b.w + 2 * self.fontSize * SPACE };
     return this.grid.some(air, (e) => e.node !== self && this.now.get(e.node) === e.box && overlaps(air, e.box));
+  }
+
+  /** The first place from `b` rightwards, on its own row, that meets no other label and no whisker, up to `edge`. */
+  clearRightOf(b: Box, self: TextNode, edge: number): number | null {
+    let x = b.x;
+    // Each step clears at least one thing in the way, and a row holds few of them.
+    for (let step = 0; step < 8 && x + b.w <= edge; step++) {
+      const at = { ...b, x };
+      let past = x;
+      const clears = (o: Box) => {
+        if (overlaps(at, o)) past = Math.max(past, o.x + o.w + AIR_GAP + 2);
+        return false;
+      };
+      this.grid.some(at, (e) => e.node !== self && this.now.get(e.node) === e.box && clears(e.box));
+      this.bars.some(at, clears);
+      if (past === x) return x;
+      x = past;
+    }
+    return null;
   }
 
   /** Does `b` meet another label, or any whisker? */

@@ -13,6 +13,7 @@ import {
   separateNeighbourLabels,
   separatePointLabels,
   separateSidewaysLabels,
+  onZeroLine,
 } from "./line-labels";
 import { BoxHash } from "../grid";
 import { standingTexts, type Box } from "../collide";
@@ -120,7 +121,8 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
       if (n.kind === "rect" && n.name?.startsWith("combo-marker-"))
         marks.set(n.name.replace("marker", "label"), n.x + n.w / 2);
     const right = anchors.plot.x + anchors.plot.w;
-    separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, right, standingTexts(nodes));
+    const zero = onZeroLine(overlay.zero, true);
+    separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, right, standingTexts(nodes), zero);
   }
   // The column's own numbers step off the line's marks, so the line's numbers below are placed against where they end up.
   clearSegmentLabelsOfMarks(nodes, H, anchors.plot, style.text);
@@ -134,16 +136,25 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
       if (n.kind === "rect" && n.name?.startsWith("combo-marker-"))
         marks.set(n.name.replace("marker", "label"), n.y + n.h / 2);
     for (const n of nodes)
-      if (n.kind === "text" && n.name?.startsWith("combo-label-")) marks.set(n.name, n.y + n.fontSize * 1.65);
+      // A number hung under its point has its mark already, or none to step around.
+      if (n.kind === "text" && n.name?.startsWith("combo-label-") && !marks.has(n.name))
+        marks.set(n.name, n.y + n.fontSize * 1.65);
     const onEdge = columnTops(nodes);
-    separatePointLabels(nodes, marks, style.fontSize, anchors.plot.y + anchors.plot.h, standingTexts(nodes), onEdge);
+    const standing = standingTexts(nodes);
+    const onZero = onZeroLine(overlay.zero, false);
+    const taken = (b: Box) => standing(b) || onZero(b);
+    separatePointLabels(nodes, marks, style.fontSize, anchors.plot.y + anchors.plot.h, taken, onEdge);
     separateNeighbourLabels(
       nodes,
       marks,
       style.fontSize,
       anchors.plot.y + anchors.plot.h,
       true,
-      standingTexts(nodes),
+      // Asked afresh: the numbers the pass above moved stand elsewhere now.
+      (
+        (now) => (b: Box) =>
+          now(b) || onZero(b)
+      )(standingTexts(nodes)),
       onEdge,
     );
     settleDipNumbers(nodes, style.background, anchors.plot.y + anchors.plot.h);

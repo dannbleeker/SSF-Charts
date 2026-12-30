@@ -161,6 +161,29 @@ function timeShown(serial: number, format: unknown): string {
     .replace("T", " ");
 }
 
+/** A time of day or a duration as a time format without a date shows it, for a cell too narrow to show it itself. */
+function timeAlone(value: number, format: unknown): string {
+  const raw = String(format).toLowerCase();
+  const pattern = formatPattern(format).toLowerCase();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  // Seconds are rounded as the cell rounds them; hundredths only where the format shows them.
+  const unit = /s\.0/.test(pattern) ? 100 : 1;
+  const all = Math.round(value * 86400 * unit) / unit;
+  const whole = Math.floor(all);
+  const fraction = unit > 1 ? (all - whole).toFixed(2).slice(1) : "";
+  const ss = pad(whole % 60) + fraction;
+  const seconds = /s/.test(pattern) ? `:${ss}` : "";
+  // Brackets count on past the day or the hour.
+  if (/\[h+\]/.test(raw)) return `${Math.floor(whole / 3600)}:${pad(Math.floor(whole / 60) % 60)}${seconds}`;
+  if (/\[m+\]/.test(raw)) return `${Math.floor(whole / 60)}${seconds}`;
+  if (/\[s+\]/.test(raw)) return `${whole}${fraction}`;
+  if (!pattern.includes("h")) return pattern.includes("m") ? `${pad(Math.floor(whole / 60) % 60)}:${ss}` : ss;
+  const time = timeShown(value, format).trim();
+  if (!/am\/pm|a\/p/.test(raw)) return time;
+  const hour = Number(time.slice(0, 2));
+  return `${hour % 12 || 12}${time.slice(2)} ${hour < 12 ? "AM" : "PM"}`;
+}
+
 export { MAX_DATA_CELL_CHARS };
 
 /**
@@ -195,16 +218,16 @@ export function cellText(
       : label;
   }
   if (typeof value === "number" && Number.isFinite(value)) {
-    // A time of day alone is no date: a label too narrow to show it reads as the time, not as its share of a day.
-    const time = how.label && !date && value >= 0 && value < 1 && isTimeFormat(format) ? timeShown(value, format) : "";
-    if (time) return time.trim();
+    // A time alone is no date: a label too narrow to show it reads as the time, not as its share of a day.
+    if (how.label && !date && value >= 0 && isTimeFormat(format)) return timeAlone(value, format);
     if (date) {
       const iso = excelSerialToISO(value, how.date1904);
       if (iso) return how.label ? iso + timeShown(value, format) : iso;
       // Before the first day (0 from `=IF(done, date, 0)`, a negative) is a gap, not the number 0.
       return precedesFirstDay(value, how.date1904) ? "" : String(value);
     }
-    if (isPercentFormat(format)) return String(percentPoints(value));
+    // A label keeps the sign the cell shows: without it 0.1 reads as ten of something.
+    if (isPercentFormat(format)) return String(percentPoints(value)) + (how.label ? "%" : "");
   }
   // Too long to be a number, a date or a percent: a gap, never walked. Before the formula test, whose apostrophe lengthens it.
   if (typeof value === "string" && !how.label && value.length > MAX_DATA_CELL_CHARS) return "";

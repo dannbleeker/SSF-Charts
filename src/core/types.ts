@@ -283,7 +283,10 @@ export interface Decorations {
    * because the renderers have no freeform paths. Ignored when `stepped` is set.
    */
   smooth?: boolean;
-  /** Line charts: connect straight across null points instead of breaking the line. Straight, stepped and bump lines, not smooth ones. */
+  /**
+   * Line charts and a combo chart's lines: connect straight across null points instead of breaking the line. Straight,
+   * stepped and bump lines, not smooth ones.
+   */
   bridgeGaps?: boolean;
   /**
    * Line charts: bump-chart mode. Values are ranks (1 = best), drawn on an

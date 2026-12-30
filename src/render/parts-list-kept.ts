@@ -20,6 +20,7 @@
  */
 import { priorConfigOf } from "./prior-config";
 import { plainParts } from "../core/config-parts";
+import { sceneFingerprint } from "../core/scene-diff";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { estimateOfficeShapes } from "../core/scene";
 import { trace } from "../core/trace";
@@ -27,7 +28,7 @@ import { CHART_DRAW_TAG, CHART_PARTS_TAG, configTagValue, drawNonceOf, MAX_PART_
 import { boundedSync, isTimeout } from "./host-deadline";
 import { ppRun } from "./host-run";
 import { supports } from "./host-support";
-import { loadedValue } from "./office-proxy-read";
+import { loadedValue, tagValue } from "./office-proxy-read";
 import type { EditTarget } from "./render-types";
 import { buildStoredScene, SceneTooLargeError } from "./scene-limit";
 import type { ChartConfig } from "../core/types";
@@ -221,7 +222,8 @@ export function unlistedLoose(target: EditTarget): number {
  * How many other shapes the chart a redraw just replaced had, when it was ungrouped and carried no parts list, so that only its
  * anchor could be deleted. `undefined` when nothing was left behind or there is nothing to say; `"unknown"` when shapes were left
  * and the count would cost too much to build or cannot be believed (see the header). It is an estimate from the chart's stored
- * config, not a read: nothing on the slide names those shapes.
+ * config, not a read: nothing on the slide names those shapes. Where the engine no longer draws that config as the
+ * chart on the slide was drawn, the count is not believed.
  *
  * Whether the chart is one shape is asked of the shape, not the config: the web host's density guard inserts a picture and leaves
  * `render` unset, and a `render: "image"` chart whose rasterising failed is native shapes. The anchor's `fill.type` says; when it
@@ -233,6 +235,8 @@ export function unlistedOldShapes(chart: {
   target: EditTarget;
   old: PowerPoint.Shape;
   config: PowerPoint.Tag | undefined;
+  /** The chart's scene tag: what the drawing on the slide was made from, where the host gave it. */
+  drawn?: PowerPoint.Tag;
 }): number | typeof LEFT_BEHIND_UNKNOWN | undefined {
   if (chart.target.partIds?.length) return undefined;
   const kind = String(loadedValue(() => (chart.old as unknown as { type?: string }).type) ?? "").toLowerCase();
@@ -254,7 +258,12 @@ export function unlistedOldShapes(chart: {
     if (!(estimateNodeCount(config) <= LEFT_BEHIND_ESTIMATE_LIMIT)) return LEFT_BEHIND_UNKNOWN;
     // The estimate prices a sparse grid by its filled cells, but the build pads every series to the category count.
     if (paddedGridCells(config) > LEFT_BEHIND_ESTIMATE_LIMIT) return LEFT_BEHIND_UNKNOWN;
-    const others = estimateOfficeShapes(buildStoredScene(config)) - 1;
+    const scene = buildStoredScene(config);
+    // A count made from today's drawing says nothing of an older build's: its pie had no underlays, its chart no zero line.
+    const drawn = chart.drawn && tagValue(chart.drawn);
+    const older = drawn ? drawn !== sceneFingerprint(scene) : scene.nodes.some((n) => n.kind === "wedge");
+    if (older) return LEFT_BEHIND_UNKNOWN;
+    const others = estimateOfficeShapes(scene) - 1;
     if (others > MAX_PART_IDS) return LEFT_BEHIND_UNKNOWN;
     if (!(others > 0)) return undefined;
     // Neither the stored `render` flag (see above) nor a size can decide what the fill did not say, so the count cannot be given.

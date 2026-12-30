@@ -89,6 +89,7 @@ function leftoversOf(c: {
   it: UpdateItem;
   old: ResolvedChart["old"];
   wasConfig: ResolvedChart["wasConfig"];
+  wasScene: ResolvedChart["wasScene"];
   ri: number | undefined;
   tagged: Awaited<ReturnType<typeof groupAndTagAll>>;
   keptOld: number | undefined;
@@ -102,11 +103,13 @@ function leftoversOf(c: {
   /** The chart was handed a picture and drawn as shapes. */
   pictureRefused: boolean;
 }): Partial<EditTarget> {
-  const { it, old, wasConfig, ri, tagged, keptOld, notRemoved } = c;
+  const { it, old, wasConfig, wasScene, ri, tagged, keptOld, notRemoved } = c;
   // An ungrouped chart redrawn with no parts list: only its anchor could be deleted. A delete that was not verified (the
   // listing behind it was short) may not have happened, so no number counted on the assumption that it did: said as "may still be there".
   const estimated =
-    ri === undefined || c.unverified ? undefined : unlistedOldShapes({ target: it.target, old, config: wasConfig });
+    ri === undefined || c.unverified
+      ? undefined
+      : unlistedOldShapes({ target: it.target, old, config: wasConfig, drawn: wasScene });
   // The old group's loose shapes (a subset group) are on no list: the target it was handed carries their count. A never-grouped
   // chart carries a count too, but those shapes are on its list, so `unlistedLoose` gives 0 for it.
   const loose = ri === undefined ? 0 : unlistedLoose(it.target);
@@ -181,7 +184,7 @@ export function updatedTargetsFor(
   } = run;
   // An update replaces every shape, so the caller's target is dead once this returns; handing back the new one is what lets
   // the caller's next update resolve a live id instead of being filtered out as "the user deleted this chart".
-  return alive.map(({ it, at, k, old, wasConfig, another }, i) => {
+  return alive.map(({ it, at, k, old, wasConfig, wasScene, another }, i) => {
     // The config this entry's chart carries, captured here: `i` counts `alive`, not `items`, so reading `items[i]` shifted
     // every later pair by one after a filtered item and wrote chart N's config onto chart N+1's shape. Both triggers are
     // ordinary on the web host (the user deleted a chart before Same Scale; the host declined one shape with 5010).
@@ -204,6 +207,7 @@ export function updatedTargetsFor(
       it,
       old,
       wasConfig,
+      wasScene,
       ri,
       tagged,
       keptOld: keptOld.get(i),

@@ -146,7 +146,7 @@ export interface DotLabelContext {
   frame: Frame;
   /** The value axis' map from a value to its distance along the axis from the frame edge. */
   qOf: (v: number) => number;
-  /** Where the baseline is along x, which a stem runs back to. */
+  /** Where the baseline is along the value axis (x sideways, y upright), which a stem runs back to. */
   baseline: number;
   color: string;
 }
@@ -244,29 +244,36 @@ function cellInks(nodes: SceneNode[], from: number): Map<number, CellInk[]> {
  */
 const MAX_ASKS = 3_000_000;
 
-/** How many places `elsewhere` offers. */
-const ELSEWHERE = 5;
-
 /**
  * Where else a dot's label can stand, in the order tried: its free side (the other side of the dot), over the dot,
- * under it, then a dot's width further over and under.
+ * under it, then a dot's width further over and under. Upright (`zero` given), last, on either side of the dot just
+ * clear of the baseline at `zero`: a dot at or near it has the line through every place level with it, its own side first.
  */
-function elsewhere(t: TextNode, dot: Ink): TextNode[] {
+function elsewhere(t: TextNode, dot: Ink, zero: number | null): TextNode[] {
   const w = textWidth(t.text, t.fontSize) + 4;
   const cx = (dot.x0 + dot.x1) / 2;
   const cy = (dot.y0 + dot.y1) / 2;
   const rise = DOT_R + 2 + t.fontSize * 0.6;
   const over = { ...t, w, align: "center" as const, x: cx - w / 2 };
-  return [
-    t.align === "left"
-      ? { ...t, w, align: "right", x: cx - (DOT_R + 2) - w, y: cy - t.h / 2 }
-      : { ...t, w, align: "left", x: cx + DOT_R + 2, y: cy - t.h / 2 },
+  const left = { ...t, w, align: "right" as const, x: cx - (DOT_R + 2) - w };
+  const right = { ...t, w, align: "left" as const, x: cx + DOT_R + 2 };
+  const [own, other] = t.align === "left" ? [right, left] : [left, right];
+  const places = [
+    { ...other, y: cy - t.h / 2 },
     { ...over, y: cy - rise - t.h / 2 },
     { ...over, y: cy + rise - t.h / 2 },
     // Clear of the dots on either side of a middle one, which stand as high as its own.
     { ...over, y: cy - rise - 2 * DOT_R - t.h / 2 },
     { ...over, y: cy + rise + 2 * DOT_R - t.h / 2 },
   ];
+  // Only a dot close to the line: further off, a number there would read as another's.
+  if (zero != null && Math.abs(cy - zero) < t.fontSize * 2) {
+    // The ink reaches 0.6 of the font size either side of the box's middle, and the line half a point either side of zero.
+    const clear = t.fontSize * 0.6 + 0.6 + t.h / 2;
+    for (const y of [zero - clear, zero + 0.6 + t.fontSize * 0.6 - t.h / 2])
+      places.push({ ...own, y }, { ...other, y });
+  }
+  return places;
 }
 
 /**
@@ -327,8 +334,8 @@ export function separateDotLabels(
     if (!met && (sideways || mine.x1 <= frame.x + frame.w + 1)) return true;
     // At its own size, then a fifth smaller.
     const to = [1, 0.8]
-      .flatMap((k) => elsewhere({ ...label, fontSize: label.fontSize * k }, dot))
-      .find((t, i) => inPlot(inkOf(t)) && !blocked(t, i % ELSEWHERE === 0) && ownRow(t, dot));
+      .flatMap((k) => elsewhere({ ...label, fontSize: label.fontSize * k }, dot, sideways ? null : zero))
+      .find((t) => inPlot(inkOf(t)) && !blocked(t, t.align !== "center") && ownRow(t, dot));
     if (!to) return !met || !blocked(label, true, false);
     nodes[mine.at] = to;
     Object.assign(mine, inkOf(to));

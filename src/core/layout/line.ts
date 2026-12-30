@@ -52,7 +52,15 @@ import {
   splineSegments,
   type LineSeriesDraw,
 } from "./line-draw";
-import { separateNeighbourLabels, separatePointLabels, separateSidewaysLabels } from "./line-labels";
+import {
+  besideOffZero,
+  onZeroLine,
+  separateNeighbourLabels,
+  separatePointLabels,
+  separateSidewaysLabels,
+  underZero,
+} from "./line-labels";
+import { sidewaysBaselineNode } from "./column-chrome";
 import { checkNodeBudget } from "../node-budget";
 import { POINT_WIDTH, arrowBandH, layoutSlope, periodHeaderNodes, placeEndLabels, valueRange } from "./line-slope";
 
@@ -128,6 +136,7 @@ function uprightPointLabel(
   decor: Decorations,
   p: { fmt: NumberFormat; categories: string[] },
   zero: number,
+  bottom: number,
   marks?: Map<string, number>,
 ): LineSeriesDraw["label"] {
   const titleInk = titleInkBottom(cfg, style);
@@ -142,7 +151,7 @@ function uprightPointLabel(
     const ink = textWidth(text, fs, !!cellColor) + 4;
     const w = Math.max(60, ink);
     const half = Math.min(ink, cfg.width) / 2;
-    const under = pt.y > zero && pt.y - fs * 1.2 < zero;
+    const under = underZero(pt.y, fs, zero, bottom);
     return {
       kind: "text",
       x: Math.min(Math.max(pt.x, half), cfg.width - half) - w / 2,
@@ -272,7 +281,15 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
         const pv = plottable(v);
         return pv == null ? null : { x: slots.centers[c], y: scale.toY(pv) };
       },
-      label: uprightPointLabel(cfg, style, decor, { fmt, categories: data.categories }, y0, pointMarks),
+      label: uprightPointLabel(
+        cfg,
+        style,
+        decor,
+        { fmt, categories: data.categories },
+        y0,
+        frame.y + frame.h,
+        pointMarks,
+      ),
       onPoint: (si, c, pt) => {
         columnTop[c] = Math.min(columnTop[c], pt.y);
         // The LAST DRAWN point, which is the last category only when the line reaches it: a line that stopped early
@@ -284,9 +301,10 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     // No number is moved up into the title: its own size was fitted under it, and so is every place it is moved to.
     const ink = titleInkBottom(cfg, style);
     const titleW = cfg.title ? widestLine(String(cfg.title), titleFontSize(cfg, style), true) : 0;
-    const onTitle = (b: Box) => b.y < ink && b.x < titleW;
-    separatePointLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, onTitle);
-    separateNeighbourLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, cfg.kind !== "area", onTitle);
+    const onZero = onZeroLine(y0, false);
+    const taken = (b: Box) => (b.y < ink && b.x < titleW) || onZero(b);
+    separatePointLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, taken);
+    separateNeighbourLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, cfg.kind !== "area", taken);
   }
 
   nodes.push(baselineNode(frame, y0, style));
@@ -763,6 +781,15 @@ function dropNumbersPrintedOver(nodes: SceneNode[], marks: ReadonlyMap<string, n
   nodes.length = held;
 }
 
+/** The y of each category's row on a sideways line chart. Date categories space proportionally to time, as upright,
+ * while they run forward (see `dateSpacing`). */
+function sidewaysRows(cfg: ChartConfig, frame: Frame, n: number, area: boolean): number[] {
+  const slot = frame.h / Math.max(1, n);
+  const dateAt = area ? null : dateSpacing(cfg);
+  if (!dateAt) return cfg.data.categories.map((_, c) => frame.y + slot * (c + 0.5));
+  return dateAt.slice(0, n).map((at) => frame.y + slot / 2 + at * (frame.h - slot));
+}
+
 /**
  * Horizontal "profile chart": line / area rotated 90°, categories down the left axis and values extending to the
  * right. Kept separate from the vertical path so that stays byte-identical.
@@ -789,13 +816,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const toX = (v: number) =>
     frame.x + Math.max(0, Math.min(frame.w, ((v - scale.min) / (scale.max - scale.min || 1)) * frame.w));
   const slotH = frame.h / Math.max(1, n);
-  const centers = data.categories.map((_, c) => frame.y + slotH * (c + 0.5));
-  // Date categories space proportionally to time, as upright, while they run forward (see `dateSpacing`).
-  const dateAt = area ? null : dateSpacing(cfg);
-  if (dateAt) {
-    const inset = slotH / 2;
-    for (let c = 0; c < n; c++) centers[c] = frame.y + inset + dateAt[c] * (frame.h - inset * 2);
-  }
+  const centers = sidewaysRows(cfg, frame, n, area);
   const x0 = toX(0);
 
   // No legend block here: `horizontalChrome` already draws the shared, wrapping one.
@@ -839,7 +860,14 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
         pointMarks.set(name, pt.x);
         return {
           kind: "text",
-          ...labelBesidePoint(pt.x, text, pointFs, 4, cfg.width, pointFs * 3),
+          ...besideOffZero(
+            labelBesidePoint(pt.x, text, pointFs, 4, cfg.width, pointFs * 3),
+            textWidth(text, pointFs),
+            pt.x,
+            4,
+            x0,
+            frame.x,
+          ),
           y: pt.y - pointFs * 0.75,
           h: pointFs * 1.5,
           text,
@@ -855,9 +883,11 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
       },
     };
     data.series.forEach((s, si) => drawLineSeries(lines, s, si));
-    separateSidewaysLabels(nodes, pointMarks, pointFs, frame.x, cfg.width);
+    separateSidewaysLabels(nodes, pointMarks, pointFs, frame.x, cfg.width, undefined, onZeroLine(x0, true));
     dropNumbersPrintedOver(nodes, pointMarks);
   }
+
+  nodes.push(sidewaysBaselineNode(frame, x0, style));
 
   return {
     nodes,

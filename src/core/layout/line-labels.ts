@@ -102,6 +102,41 @@ function firstClearSpot(
   return null;
 }
 
+/** Whether the zero line, level at `zero` upright and standing at x = `zero` sideways, runs through the box of a number. */
+export const onZeroLine =
+  (zero: number, sideways: boolean) =>
+  (b: Box): boolean => {
+    const [from, size] = sideways ? [b.x, b.w] : [b.y, b.h];
+    return from + 1 < zero && from + size - 1 > zero;
+  };
+
+/**
+ * Whether an upright point's number goes under it: the point is just under the zero line at `zero`, which would run
+ * through a number over it, and there is room for one under it above `bottom`.
+ */
+export const underZero = (ptY: number, fs: number, zero: number, bottom: number): boolean =>
+  ptY > zero && ptY - fs * 1.2 < zero && ptY + fs * 1.5 <= bottom;
+
+/**
+ * The place beside its point for a sideways number, off the zero line standing at x = `zero`: as `beside` has it, or
+ * the point's other side where that keeps clear of the line and inside the plot, or past the line.
+ */
+export function besideOffZero(
+  beside: Pick<TextNode, "x" | "w" | "align">,
+  ink: number,
+  ptX: number,
+  pad: number,
+  zero: number,
+  plotLeft: number,
+): Pick<TextNode, "x" | "w" | "align"> {
+  const inkFrom = beside.align === "right" ? beside.x! + beside.w - ink : beside.x;
+  const struck = (x: number) => onZeroLine(zero, true)({ x, w: ink, y: 0, h: 0 });
+  if (!struck(inkFrom)) return beside;
+  const other = beside.align === "right" ? ptX + pad : ptX - pad - ink;
+  const x = !struck(other) && other >= plotLeft ? other : zero + 2;
+  return { x, w: ink + 4, align: "left" };
+}
+
 /**
  * The places beside its point for a number its own line runs through both over and under it, as on a steep climb: over the
  * point or under it, to the left or the right, half a number's width off and then a whole one, so that it still touches its point.
@@ -386,6 +421,7 @@ export function separateSidewaysLabels(
   plotLeft: number,
   canvasW: number,
   fixedAt?: (b: Box) => boolean,
+  zeroAt?: (b: Box) => boolean,
 ): void {
   if (marks.size > MAX_LABELS) return;
   const byCategory = new Map<string, TextNode[]>();
@@ -431,7 +467,8 @@ export function separateSidewaysLabels(
         b.x >= 0 &&
         b.x + b.w <= canvasW &&
         !placed.some((o) => overlap({ ...b, x: b.x - air, w: b.w + air * 2 }, o)) &&
-        !struckByMark(b);
+        !struckByMark(b) &&
+        !zeroAt?.(b);
       let box = home;
       const move = (to: Box) => {
         box = to;
@@ -547,6 +584,8 @@ function columnRows(nodes: readonly SceneNode[]) {
   const byCategory = new Map<string, ColumnRow>();
   const segments = new Map<string, RectNode>();
   const columnLabels: TextNode[] = [];
+  // The last category each line has a mark at, which is where its next stretch starts.
+  const reached = new Map<string, number>();
   const entry = (c: string) => {
     let e = byCategory.get(c);
     if (!e) byCategory.set(c, (e = { marks: [], numbers: [], lines: [], bars: [] }));
@@ -555,16 +594,19 @@ function columnRows(nodes: readonly SceneNode[]) {
   for (const n of nodes) {
     const name = n.name ?? "";
     if (n.kind === "line") {
-      // The stretch named for category c runs from c - 1 to c, so it crosses both columns.
-      const stretch = /^combo-line-\d+-(\d+)$/.exec(name);
+      // The stretch named for category c runs to c from the mark before it (further than c - 1 where a gap is
+      // bridged), so it crosses every column between.
+      const stretch = /^combo-line-(\d+)-(\d+)$/.exec(name);
       if (stretch) {
-        entry(stretch[1]).lines.push(n);
-        entry(String(Number(stretch[1]) - 1)).lines.push(n);
+        const to = Number(stretch[2]);
+        for (let c = Math.min(to - 1, reached.get(stretch[1]) ?? to - 1); c <= to; c++) entry(String(c)).lines.push(n);
       }
     } else if (n.kind === "rect") {
-      const mark = /^combo-marker-\d+-(\d+)$/.exec(name);
-      if (mark) entry(mark[1]).marks.push({ x: n.x, y: n.y, w: n.w, h: n.h });
-      else if (/^(seg-\d+-\d+|bar-\d+(-s\d+)?)$/.test(name)) {
+      const mark = /^combo-marker-(\d+)-(\d+)$/.exec(name);
+      if (mark) {
+        reached.set(mark[1], Number(mark[2]));
+        entry(mark[2]).marks.push({ x: n.x, y: n.y, w: n.w, h: n.h });
+      } else if (/^(seg-\d+-\d+|bar-\d+(-s\d+)?)$/.test(name)) {
         segments.set(name.slice(4), n);
         if (name[0] === "b") entry(name.split("-")[1]).bars.push(n);
       }

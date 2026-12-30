@@ -147,7 +147,9 @@ it("the slow-insert question scrolls where it does not fit, and the middle gives
 /** At 200% a pane is 350 points high, and the header, the tabs and the buttons left 69 of them. */
 it("a low pane gives up the header's two small lines", () => {
   const low = css.split("@media (max-height: 460px)").slice(1);
-  expect(low.some((rule) => /^[^@]*\.tagline,\s*\.pane-header \.build-stamp\s*\{\s*display:\s*none/.test(rule))).toBe(
-    true,
-  );
+  expect(
+    low.some((rule) =>
+      /^[^@]*\.tagline,\s*\.pane-header \.build-stamp:not\(\.stale\)\s*\{\s*display:\s*none/.test(rule),
+    ),
+  ).toBe(true);
 });

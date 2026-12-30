@@ -211,7 +211,7 @@ export function layoutViolin(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   const halfW = slotLen * 0.42;
   const centers = data.categories.map((_, c) => frame.x + slotLen * (c + 0.5));
 
-  const nodes: SceneNode[] = chromeNodes(cfg, style, { ...decor, seriesLabels: false }, frame, centers, scale);
+  const nodes: SceneNode[] = chromeNodes(cfg, style, { ...decor, seriesLabels: false }, frame, centers, scale, false);
   const vmin = scale.min;
   const vmax = scale.max;
 

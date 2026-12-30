@@ -55,9 +55,7 @@ export function sayRefusedSelection({
   const all = charts + nested + overBudget;
   if (all > 1) saySeveralSelected(all);
   else if (nested) sayChartInUserGroup();
-  else if (overBudget === 1) sayTooLargeToRead();
-  else if (overBudget)
-    note("The selected charts are too large to read together — select one chart and try again.", "err");
+  else if (overBudget) sayTooLargeToRead();
 }
 
 /**

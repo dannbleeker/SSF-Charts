@@ -10,6 +10,20 @@ import { FillIndex, inkOverFill } from "./combo-fill-index";
 
 const meets = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+/** For each line's category (`li-c`), the category the stretch leaving it ends at, read off the names in drawing order. */
+function nextStretches(names: Iterable<string>): Map<string, number> {
+  const next = new Map<string, number>();
+  const reached = new Map<string, string>();
+  for (const name of names) {
+    const m = /^combo-(marker|line)-(\d+)-(\d+)$/.exec(name);
+    if (!m) continue;
+    const [, kind, li, c] = m;
+    if (kind === "marker") reached.set(li, c);
+    else if (reached.has(li)) next.set(`${li}-${reached.get(li)}`, Number(c));
+  }
+  return next;
+}
+
 /** The box a straight line runs in. */
 const spanOf = (l: LineNode): Box => ({
   x: Math.min(l.x1, l.x2),
@@ -37,12 +51,15 @@ export function settleDipNumbers(nodes: readonly SceneNode[], background: string
   if (labels.length > MAX_LABELS) return;
   const index = new BoxHash<(typeof things)[number]>(gridCellRobust(things.map((t) => t.box)));
   for (const t of things) index.insert(t.box, t);
+  const after = nextStretches(byName.keys());
   const fills = new FillIndex(nodes);
   for (const entry of labels) {
     const label = entry.node as TextNode;
     const [, li, c] = /^combo-label-(\d+)-(\d+)$/.exec(label.name!)!;
     const mark = byName.get(`combo-marker-${li}-${c}`) as RectNode | undefined;
-    const arms = [Number(c), Number(c) + 1]
+    // The stretch that ends here, and the next one, which ends further on where a gap is bridged.
+    const next = after.get(`${li}-${c}`);
+    const arms = [Number(c), next]
       .map((k) => byName.get(`combo-line-${li}-${k}`))
       .filter((l): l is LineNode => l?.kind === "line");
     if (!mark || !arms.length) continue;

@@ -141,6 +141,7 @@ export function horizontalChrome(
   centers: number[],
   scale: ValueScale,
   qOf: (v: number) => number,
+  zeroLine = true,
 ): SceneNode[] {
   const nodes: SceneNode[] = chromeNodes(
     cfg,
@@ -152,7 +153,7 @@ export function horizontalChrome(
   const fs = style.fontSize;
   if (decor.gridlines) {
     for (const t of scale.ticks) {
-      if (t === 0) continue;
+      if (t === 0 && zeroLine) continue;
       const x = frame.x + qOf(t);
       nodes.push({
         kind: "line",

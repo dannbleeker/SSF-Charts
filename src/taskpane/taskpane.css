@@ -137,7 +137,7 @@ body.page-flow {
     padding: 6px 14px;
   }
   .pane-header .tagline,
-  .pane-header .build-stamp {
+  .pane-header .build-stamp:not(.stale) {
     display: none;
   }
 }

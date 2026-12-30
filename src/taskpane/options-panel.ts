@@ -572,7 +572,6 @@ function addAxisTitle(G: Groups): void {
     dropLogFoot();
     renderPreview();
   });
-  axLog.setAttribute("aria-label", "Logarithmic scale");
   sidewaysDead(axLog);
   axTitle.setAttribute("aria-label", "Axis title");
   ax.append(ownLabel("Axis title ", axTitle));

@@ -658,8 +658,10 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
         centers,
         scale,
         (v) => qOf(v) - frame.x,
+        // Its baseline is the frame's edge, not zero.
+        false,
       )
-    : chromeNodes(cfg, style, { ...decor, seriesLabels: false }, frame, centers, scale);
+    : chromeNodes(cfg, style, { ...decor, seriesLabels: false }, frame, centers, scale, false);
   // What a category's groups are to its decorations: the box that reaches highest, as a clustered category's tallest bar.
   const columnTop = data.categories.map(() => (H ? Infinity : frame.y + frame.h));
   const columnTopX = [...centers];

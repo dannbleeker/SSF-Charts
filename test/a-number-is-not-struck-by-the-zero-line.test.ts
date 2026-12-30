@@ -9,7 +9,7 @@ function struck(cfg: ChartConfig): string[] {
   const base = nodes.find((n) => n.name === "baseline");
   if (base?.kind !== "line") throw new Error("no baseline");
   return nodes.flatMap((n) => {
-    if (n.kind !== "text" || !/^(label|total)-/.test(n.name ?? "")) return [];
+    if (n.kind !== "text" || !/^(label|total|combo-label)-/.test(n.name ?? "")) return [];
     const b = tightBox(n);
     const hit = cfg.horizontal
       ? b.x < base.x1 - 0.5 && b.x + b.w > base.x1 + 0.5
@@ -66,6 +66,25 @@ describe("dots, lollipops and ranges", () => {
     ).toEqual([]);
   });
 
+  it.each(["dot", "lollipop", "range"] as const)("%s: a zero on a chart with nothing below zero", (barStyle) => {
+    for (const series of [
+      [
+        [0, 5, 10, 3],
+        [3, 0, 8, 0],
+      ],
+      [
+        [1, 50, 20],
+        [100, 60, 30],
+      ],
+    ])
+      for (const size of [
+        { width: 480, height: 300 },
+        { width: 320, height: 200 },
+        { width: 160, height: 120 },
+      ])
+        expect(struck(chart(series, barStyle, size))).toEqual([]);
+  });
+
   it.each(["dot", "lollipop", "range"] as const)("%s: sideways too", (barStyle) => {
     const series =
       barStyle === "range"
@@ -116,5 +135,69 @@ describe("lines", () => {
             decorations: { segmentLabels: true },
           }),
         ).toEqual([]);
+  });
+
+  const lines = (series: number[][], more: Partial<ChartConfig> = {}): ChartConfig => ({
+    kind: "line",
+    width: 400,
+    height: 260,
+    data: {
+      categories: series[0].map((_, i) => `C${i}`),
+      series: series.map((values, i) => ({ name: `S${i}`, values })),
+    },
+    decorations: { segmentLabels: true },
+    ...more,
+  });
+  const dip = [-20, -18, -15, -9, -1, -9, -15, -18, -20, -12, -1, -12];
+  const close = [
+    [30, 3, 28, 4],
+    [-30, 2, -20, 3],
+  ];
+
+  it("the passes that move numbers apart keep off it", () => {
+    expect(struck(lines(close))).toEqual([]);
+    expect(struck(lines([dip], { width: 320, height: 220 }))).toEqual([]);
+  });
+
+  it("a combo's line numbers keep off it too", () => {
+    const combo = (cols: number[], line: number[]) =>
+      lines([cols, line], {
+        kind: "combo",
+        width: 480,
+        height: 300,
+        data: {
+          categories: cols.map((_, i) => `C${i}`),
+          series: [
+            { name: "Sales", values: cols },
+            { name: "Change", values: line, type: "line" },
+          ],
+        },
+      });
+    expect(struck(combo([40, 30, 50, 20], [10, -2, -3, -30]))).toEqual([]);
+    expect(struck(combo([40, 30, 50, 20], [10, -1, -40, -30]))).toEqual([]);
+  });
+
+  it("a number with no room under its point stays off the category names", () => {
+    const cfg = lines([[40, -1, 30, -1]], { width: 400, height: 200, scale: { min: -1, max: 50 } });
+    const nodes = buildChart(cfg).nodes;
+    const names = nodes.flatMap((n) => (n.kind === "text" && n.name?.startsWith("category-") ? [tightBox(n)] : []));
+    expect(names.length).toBeGreaterThan(0);
+    for (const n of nodes) {
+      if (n.kind !== "text" || !n.name?.startsWith("label-")) continue;
+      const b = tightBox(n);
+      expect(names.filter((o) => b.y + b.h - 1 > o.y && b.x < o.x + o.w && o.x < b.x + b.w)).toEqual([]);
+    }
+  });
+
+  it.each(["line", "area", "combo"] as const)("a sideways %s chart draws it, clear of the numbers", (kind) => {
+    const cfg = lines(
+      [
+        [20, 1, -1, -20],
+        [15, -2, 2, -10],
+      ],
+      { kind, horizontal: true, width: 480, height: 300 },
+    );
+    expect(buildChart(cfg).nodes.filter((n) => n.name === "baseline")).toHaveLength(1);
+    expect(struck(cfg)).toEqual([]);
   });
 });
