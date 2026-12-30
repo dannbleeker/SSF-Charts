@@ -543,14 +543,14 @@ async function main() {
   });
   const issues = "--from" in flags ? readInput(flags["--from"], readSavedPage) : await fetchIssues();
   const fresh = freshIssues(issues);
+  // Non-zero when there is something to look at, so a workflow can branch on it without parsing the body. Set before the
+  // output is chosen: the format does not decide the verdict.
+  if (fresh.length) process.exitCode = 3;
   if (flags["--json"]) {
     process.stdout.write(JSON.stringify({ checked: issues.length, fresh }, null, 2));
     return;
   }
   process.stdout.write(reportBody(fresh, issues.length));
-  // Non-zero when there is something to look at, so a workflow can branch on it
-  // without parsing the body.
-  if (fresh.length) process.exitCode = 3;
 }
 
 // Only when run directly — the tests import the pure half. The predicate is

@@ -190,7 +190,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   combo?: { columns?: "stacked"|"clustered"|"stacked100"|"waterfall"|"mekko"|"area",  // base under the lines
             lineAxes?: "shared"|"independent" },  // "independent": each line its own scale + labels
   // (waterfall? is documented once above, with detailGroups)
-  scale?: { min?: number, max?: number },   // stacked, clustered, waterfall, line, area, combo, boxplot, radar, violin and candlestick: pin the value axis; not used where the data cannot be drawn on it, which the scripts note
+  scale?: { min?: number, max?: number },   // stacked, clustered, waterfall, line, area, combo, boxplot, radar, violin and candlestick: pin the value axis; not used where the data cannot be drawn on it, which the scripts note; not read by `radar.perSpoke`, a bump chart or a combo over `stacked100` or `mekko` columns, and `radar.bars` reads only `max`
   axisBreak?: { from: number, to: number }, // only stacked, clustered, waterfall, combo: compress an out-of-scale range; ignored when horizontal is true
   logScale?: boolean,                       // clustered, line, and combo with columns "clustered"; positive data; ignored when horizontal is true
   gapWidth?: number,                        // stacked, clustered, 100% and combo: Excel gap width 0–500 (% of column width; default 50)
@@ -521,7 +521,7 @@ single-series panels titled by series name, pinned to one shared value
 scale and one automatic decimals count so panels compare honestly (a table of
 sparklines is the exception: each row scales to itself unless `scale` is pinned). Special rows (Error, Target, Band
 low/high) are carried into every panel; a callout, `cagr` or `difference` with a `series` goes on that series' panel
-only, and `variance` is left out. A radar with `perSpoke` or `decorations.radarBand` is drawn as one chart, since
+only, and `variance` is left out. A radar polygon (not `bars` or `stacked`) with `perSpoke` or `decorations.radarBand` is drawn as one chart, since
 both compare the series. `columns` overrides the grid
 (default: one row up to 3 panels, else a near-square).
 

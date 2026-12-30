@@ -1,3 +1,7 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a plain .mjs tool with no types, deliberately independent
 // of src/ so it cannot inherit anything from the code it watches.
@@ -207,6 +211,22 @@ describe("watching the office-js tracker", () => {
       // site, `fill.setImage` as `setImage`.
       const member = term.split(".").pop()!.toLowerCase();
       expect(source, `${term} is watched but never called here`).toContain(member);
+    }
+  });
+});
+
+describe("the sweep's exit code", () => {
+  it("is the same for --json as for the report: non-zero with something to look at", () => {
+    const dir = mkdtempSync(join(tmpdir(), "watch-"));
+    try {
+      const page = join(dir, "page.json");
+      writeFileSync(page, JSON.stringify([issue(9001, "PowerPoint web", "shapes.addTextBox drops the font")]));
+      const run = (...extra: string[]) =>
+        spawnSync(process.execPath, ["scripts/office-js-watch.mjs", "--from", page, ...extra], { encoding: "utf8" });
+      expect(run().status).toBe(3);
+      expect(run("--json").status).toBe(3);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

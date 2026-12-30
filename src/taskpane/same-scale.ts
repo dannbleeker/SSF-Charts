@@ -192,6 +192,32 @@ function ownEnds({ cfg }: Parsed): { min?: number; max?: number } {
 }
 
 /**
+ * The minimum the charts share. Each starts from its own `bound`, but a set minimum above the shared one gives way, and
+ * the chart's own numbers then count: all of them where no chart set that shared minimum (the chart's own is then written
+ * as ours), and only the negative ones under it where one did. Taken until it stops moving, as each step down can make
+ * another chart's minimum give way.
+ */
+function sharedFloorOf<T>(
+  charts: T[],
+  set: (c: T) => number | undefined,
+  data: (c: T) => number,
+  bound: (c: T) => number,
+): number {
+  let floor = minOf(charts.map(bound));
+  for (;;) {
+    const someSet = charts.some((c) => set(c) === floor);
+    const reach = (c: T) => {
+      const own = set(c);
+      const gives = own !== undefined && own > floor && (!someSet || data(c) < Math.min(0, floor));
+      return gives ? data(c) : bound(c);
+    };
+    const next = minOf(charts.map(reach));
+    if (!(next < floor)) return floor;
+    floor = next;
+  }
+}
+
+/**
  * Pin every chart to the union of their extents and build its scene. Nothing is written here.
  *
  * A chart whose scene cannot be built (a damaged config can throw out of `buildChart`) is left out, named in
@@ -228,7 +254,14 @@ export function rescaleCharts(
     // A logarithmic axis has no zero: such charts share a foot of their own, the lowest any of them needs or was set to.
     const isLog = (c: Parsed) => c.extent.logMin !== undefined;
     const setFoot = (c: Parsed) => (isLog(c) && setMin(c)! > 0 ? setMin(c) : undefined);
-    const logMin = tidy(minOf(live.filter(isLog).map((c) => setFoot(c) ?? c.extent.logMin!)));
+    const logMin = tidy(
+      sharedFloorOf(
+        live.filter(isLog),
+        setFoot,
+        (c) => c.extent.logMin!,
+        (c) => setFoot(c) ?? c.extent.logMin!,
+      ),
+    );
     const linear = live.filter((c) => !isLog(c));
     // A box plot, slope chart or sparkline starts near its lowest value, each at its own: with one in the set the shared minimum is always written.
     // A set minimum over zero is no bound for a chart that has negative numbers: they are part of what it shows.
@@ -237,10 +270,7 @@ export function rescaleCharts(
       const set = setMin(c);
       return set === undefined || (set > 0 && data < 0) ? data : set;
     };
-    const first = minOf(linear.map(bound));
-    // A set minimum of zero cuts nothing off its own chart's negatives once another chart takes the axis below zero.
-    const reach = (c: Parsed) => (setMin(c) === 0 ? Math.min(0, c.extent.low ?? c.extent.min) : bound(c));
-    const lowest = tidy(first < 0 ? minOf(linear.map(reach)) : first);
+    const lowest = tidy(sharedFloorOf(linear, setMin, (c) => c.extent.low ?? c.extent.min, bound));
     const wasSet = linear.some((c) => setMin(c) === lowest);
     const logSet = live.some((c) => setFoot(c) === logMin);
     const offZero = linear.some((c) => c.extent.low !== undefined);
