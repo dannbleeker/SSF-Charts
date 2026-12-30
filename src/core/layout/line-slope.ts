@@ -53,6 +53,8 @@ interface SlopeLabels {
   /** What the right-hand labels stand clear of: a difference arrow that ends at the last period. */
   lead: number;
   endFs: number;
+  /** The period series `s` is labelled with on the right. */
+  rightAt: (s: Series) => number;
 }
 
 function slopeLabels(cfg: ChartConfig, style: ChartStyle, decor: Decorations, fmt: NumberFormat): SlopeLabels {
@@ -60,6 +62,12 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, decor: Decorations, fm
   const fs = style.fontSize;
   const last = data.categories.length - 1;
   let endFs = fs;
+  // A series that reaches neither end is named on the right, at its last value, or it would have no name at all (a
+  // bump chart's rule).
+  const rightAt = (s: Series) =>
+    s.values[last] == null && s.values[0] == null
+      ? s.values.reduce<number>((at, v, c) => (v == null ? at : c), last)
+      : last;
   const endLabel = (s: Series, c: number, room = Infinity) =>
     s.values[c] == null
       ? ""
@@ -70,7 +78,7 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, decor: Decorations, fm
   );
   const gutterR = Math.min(
     cfg.width * 0.34,
-    Math.max(fs, maxOf(data.series.map((s) => textWidth(endLabel(s, last), fs)))) + 10,
+    Math.max(fs, maxOf(data.series.map((s) => textWidth(endLabel(s, rightAt(s)), fs)))) + 10,
   );
   /**
    * The size both gutters' labels are drawn at. Each gutter is sized from its own labels and then CAPPED at a third of
@@ -81,10 +89,11 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, decor: Decorations, fm
    */
   const endFits = (f: number) =>
     data.series.every(
-      (s) => textWidth(endLabel(s, 0), f) <= gutterL - 6 && textWidth(endLabel(s, last), f) <= gutterR - 6,
+      (s) => textWidth(endLabel(s, 0), f) <= gutterL - 6 && textWidth(endLabel(s, rightAt(s)), f) <= gutterR - 6,
     );
   while (endFs > MIN_LABEL_FS && !endFits(endFs)) endFs = Math.max(MIN_LABEL_FS, endFs - 0.5);
-  return { endLabel, gutterL, gutterR, lead: differenceLead(cfg, decor, style, gutterL + gutterR), endFs };
+  const lead = differenceLead(cfg, decor, style, gutterL + gutterR);
+  return { endLabel, gutterL, gutterR, lead, endFs, rightAt };
 }
 
 /** Where a slope chart's plot, period positions and value map are. */
@@ -238,9 +247,8 @@ function slopeSeriesNodes(
   const { data } = cfg;
   const fs = style.fontSize;
   const n = data.categories.length;
-  const last = n - 1;
   const { plot, xs, toY } = g;
-  const { endLabel, gutterL, gutterR, lead, endFs } = labels;
+  const { endLabel, gutterL, gutterR, lead, endFs, rightAt } = labels;
   const leftYs = placeEndLabels(
     data.series.map((s) => (s.values[0] == null ? null : toY(s.values[0]!))),
     plot,
@@ -248,7 +256,7 @@ function slopeSeriesNodes(
     cfg.height,
   );
   const rightYs = placeEndLabels(
-    data.series.map((s) => (s.values[last] == null ? null : toY(s.values[last]!))),
+    data.series.map((s) => (s.values[rightAt(s)] == null ? null : toY(s.values[rightAt(s)]!))),
     plot,
     fs,
     cfg.height,
@@ -318,7 +326,7 @@ function slopeSeriesNodes(
         y: rightYs[si]! - fs * 0.75,
         w: gutterR - 6,
         h: fs * 1.5,
-        text: endLabel(s, last, gutterR - 6),
+        text: endLabel(s, rightAt(s), gutterR - 6),
         fontSize: endFs,
         color: nameInk,
         align: "left",

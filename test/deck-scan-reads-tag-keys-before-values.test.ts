@@ -147,6 +147,27 @@ it("a slide moved to a page already read is found there, and one taken out leave
   expect(new Set(put.inventory!.map((i) => i.slideId)).size).toBe(put.inventory!.length);
 });
 
+it("a slide taken out and another put in while a long deck is read hides no chart from a complete scan", async () => {
+  vi.restoreAllMocks();
+  deckOf(45, 0, SMALL, () => true);
+  const real = PowerPoint.run.bind(PowerPoint);
+  let runs = 0;
+  const slides = liveSlides;
+  vi.spyOn(PowerPoint, "run").mockImplementation(((batch: never) => {
+    // The count stays 45, so only the slides' ids tell that one slide is another.
+    if (++runs === 3) {
+      slides.splice(5, 1);
+      slides.push(slides.splice(30, 1)[0]);
+      slides.push(makeSlide("new"));
+    }
+    return real(batch);
+  }) as never);
+  const scan = await listChartsInDeck();
+  const seen = new Set(scan.charts.map((c) => c.target.slideId));
+  const unseen = slides.filter((s) => s.id !== "new" && !seen.has(s.id));
+  expect(unseen.length === 0 || !scanIsComplete(scan)).toBe(true);
+});
+
 it("a page that fails while the deck is gone over again hides no slide that was read before", async () => {
   vi.restoreAllMocks();
   deckOf(61, 0, SMALL, () => true);

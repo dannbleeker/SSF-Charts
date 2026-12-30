@@ -934,7 +934,8 @@ Marimekko columns.
   chart into a grid of single-series panels titled by series name, on one
   shared value scale and one automatic decimals count (stacked,
   clustered, line, area, waterfall and radar, not 100%; a table of sparklines is the exception — each
-  row scales to itself, unless the JSON sets a `scale`). A callout or an arrow that names a `series` is drawn on that
+  row scales to itself, unless the JSON sets a `scale`). A radar with per-spoke scales or a radar band is drawn as one
+  chart, since both compare the series. A callout or an arrow that names a `series` is drawn on that
   series' panel only; one that names none is on every panel. The variance tier compares two series and is left out.
 - **IBCS scenario notation** (`series.scenario`, JSON, column family): encodes
   the data's nature in the fill so actual vs plan vs forecast reads without a

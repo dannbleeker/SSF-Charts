@@ -108,7 +108,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // counted among the lines drawn (no Error, Target or Band rows)
     stepped?: "before"|"after"|"center",  // line/area: staircase segments (jump at start / end / midpoint)
     smooth?: boolean,                 // line: smooth Catmull-Rom curves (sampled polyline)
-    bridgeGaps?: boolean,             // line: connect straight across null points instead of breaking
+    bridgeGaps?: boolean,             // line, and a combo's lines: connect straight across null points instead of breaking
     slope?: boolean,                  // line: slope-chart mode — end rails + "Name value" labels, no axis
     bump?: boolean,                   // line: bump chart — ranks on an inverted axis, thick lines, end names
     sparkline?: boolean,              // line/area: word-sized trend, no chrome, min/max/last dots (pair with multiples)
@@ -518,7 +518,8 @@ single-series panels titled by series name, pinned to one shared value
 scale and one automatic decimals count so panels compare honestly (a table of
 sparklines is the exception: each row scales to itself unless `scale` is pinned). Special rows (Error, Target, Band
 low/high) are carried into every panel; a callout, `cagr` or `difference` with a `series` goes on that series' panel
-only, and `variance` is left out. `columns` overrides the grid
+only, and `variance` is left out. A radar with `perSpoke` or `decorations.radarBand` is drawn as one chart, since
+both compare the series. `columns` overrides the grid
 (default: one row up to 3 panels, else a near-square).
 
 **Cascade** (decomposition): each stage's bar is a subset of the previous
