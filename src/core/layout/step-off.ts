@@ -7,10 +7,14 @@
  * buried. Here a number moves only to a spot that covers nothing, so it costs no other.
  */
 
-import type { LineNode, SceneNode, TextNode } from "../scene";
+import type { LineNode, RectNode, SceneNode, TextNode } from "../scene";
+import { minOf } from "../agg";
 import { BoxHash, gridCellRobust } from "../grid";
-import { overlaps, tightBox, type Box } from "../collide";
+import { MAX_NUDGE_TRAVEL, overlaps, tightBox, type Box } from "../collide";
 import { MAX_LABELS, lineMeetsBox, onZeroLine } from "./line-labels";
+
+/** The air under a number lifted over a bubble. */
+const AIR = 0.05;
 
 /** Half a marker, with its air. */
 const MARK_R = 3.4;
@@ -118,7 +122,10 @@ function spotsAround(box: Box, mark: Box | undefined, fs: number, sideways: bool
     const past = Number.isNaN(zero) ? [] : [zero + 2, zero - 2 - box.w];
     const xs = [...beside, ...past, ...nudged.map((dx) => box.x + dx)];
     // Level with its point first, then a little above or below it.
-    return [0, -0.5 * fs, 0.5 * fs, -fs, fs].flatMap((dy) => xs.map((x) => ({ ...box, x, y: box.y + dy })));
+    const spots = [0, -0.5 * fs, 0.5 * fs, -fs, fs].flatMap((dy) => xs.map((x) => ({ ...box, x, y: box.y + dy })));
+    // Its point's own side of the zero line first: across it, a positive number reads as a negative one.
+    const across = (b: Box) => Number((b.x + b.w / 2 - zero) * (cx - zero) < 0);
+    return Number.isNaN(zero) ? spots : spots.sort((a, b) => across(a) - across(b));
   }
   return [
     { ...box, y: mark.y + mark.h + 1 },
@@ -181,5 +188,38 @@ export function stepNumbersOffLines(nodes: readonly SceneNode[], width: number, 
     label.x += to.x - box.x;
     label.y += to.y - box.y;
     stand.put(label, to);
+  }
+}
+
+/** A column's total or a waterfall step's value, or a line's number. */
+const MARK_NUMBER = /^(?:total-\d|combo-label-|label-\d)/;
+
+/**
+ * A number over a mark that a callout's bubble covers goes up over the bubble, where that is free. A number that stands
+ * IN a column stays in it: over the column it would read as its total.
+ *
+ * ONCE, after every bubble has its last place (they are cleared again round a growth arrow): a number lifted for a bubble
+ * that then moved on was left hanging far above its column.
+ */
+export function liftNumbersFromBubbles(nodes: readonly SceneNode[]): void {
+  const bubbles = nodes.filter((n): n is RectNode => n.kind === "rect" && /^callout-box-/.test(n.name ?? ""));
+  if (!bubbles.length) return;
+  const columns = nodes.filter((n): n is RectNode => n.kind === "rect" && COLUMN.test(n.name ?? ""));
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  const boxes = new Map(texts.map((t) => [t, tightBox(t)]));
+  for (const label of texts) {
+    if (!MARK_NUMBER.test(label.name ?? "")) continue;
+    const own = boxes.get(label)!;
+    const ink = { ...own, y: own.y + own.h * 0.2, h: own.h * 0.6 };
+    const over = bubbles.filter((b) => overlaps(ink, b));
+    if (!over.length) continue;
+    const at = { x: own.x + own.w / 2, y: own.y + own.h / 2 };
+    if (columns.some((c) => at.x > c.x && at.x < c.x + c.w && at.y > c.y && at.y < c.y + c.h)) continue;
+    const to = { ...own, y: minOf(over.map((b) => b.y)) - own.h - AIR };
+    if (to.y < 0 || own.y - to.y > label.fontSize * MAX_NUDGE_TRAVEL) continue;
+    const taken = (o: Box) => overlaps(to, o);
+    if (bubbles.some(taken) || columns.some(taken) || texts.some((t) => t !== label && taken(boxes.get(t)!))) continue;
+    label.y += to.y - own.y;
+    boxes.set(label, to);
   }
 }

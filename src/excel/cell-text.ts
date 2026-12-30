@@ -169,7 +169,7 @@ const LAST_SERIAL = 2958465;
 /** A time of day or a duration as a time format without a date shows it, for a cell too narrow to show it itself. */
 function timeAlone(value: number, format: unknown): string {
   if (value > LAST_SERIAL) return String(value);
-  const raw = String(format).toLowerCase();
+  const raw = withoutLiterals(String(format)).toLowerCase();
   const half = /am\/pm|a\/p/.exec(String(formatPattern(format)).toLowerCase())?.[0];
   const pattern = formatPattern(format)
     .toLowerCase()
@@ -203,7 +203,8 @@ function timeAlone(value: number, format: unknown): string {
   }
   const hour = Math.floor(whole / 3600) % 24;
   // "a/p" is written as one letter, in the case the format has it.
-  const one = half === "a/p" ? /a\/p/i.exec(String(format))?.[0].split("/")[hour < 12 ? 0 : 1] : undefined;
+  const one =
+    half === "a/p" ? /a\/p/i.exec(withoutLiterals(String(format)))?.[0].split("/")[hour < 12 ? 0 : 1] : undefined;
   const suffix = half ? ` ${one ?? (hour < 12 ? "AM" : "PM")}` : "";
   return `${pad(half ? hour % 12 || 12 : hour, run(/h+/))}${minutes}${seconds}${suffix}`;
 }

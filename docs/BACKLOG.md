@@ -227,6 +227,8 @@ domain (item 43). Deferred until after launch.
 - **A combo's point number clear of a column's top edge.** Where a point stands just under the top of a column, its number crosses the edge. Lifted over
   the edge it would stand where the column's own number does and read as that, so it stays
   by its point.
+- **Two callouts over one column's total** on a small chart can leave the total under a bubble: there is no room over
+  it for the number to go.
 - **A growth arrow on a Pareto chart clear of the cumulative line's numbers.** The arrow can run through "100%". A growth
   rate across categories ranked by size says nothing, so the arrow is not lifted for it.
 - **Pictograms with icon libraries.** Waffle covers the need.

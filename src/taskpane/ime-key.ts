@@ -9,3 +9,8 @@
 export function isImeKey(e: KeyboardEvent): boolean {
   return e.isComposing || e.keyCode === 229;
 }
+
+/** Whether an arrow, Home or End is held with Alt, Ctrl or Meta: the browser's or the host's to answer, not the page's. */
+export function isModified(e: KeyboardEvent): boolean {
+  return e.altKey || e.ctrlKey || e.metaKey;
+}

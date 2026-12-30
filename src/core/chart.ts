@@ -93,7 +93,7 @@ import {
   tickLabelsUnderPointLabels,
   tightBox,
 } from "./collide";
-import { stepNumbersOffLines } from "./layout/step-off";
+import { liftNumbersFromBubbles, stepNumbersOffLines } from "./layout/step-off";
 import {
   formatNumber,
   niceEnds,
@@ -1965,7 +1965,9 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // A scatter or bubble point label is allowed into the strip where the tick numbers live (a point's label is data, a
   // tick number is chrome), so where both still collide after de-collision and the combo drop, the tick number goes.
   if (tidy) removeNodes(nodes, tickLabelsUnderPointLabels(nodes));
-  // Last, when every number has its place: one on the zero line moves off it into free room.
+  // Last, when every number has its place: one under a callout's bubble goes over it, and one on the zero line moves
+  // off it into free room.
+  if (tidy) liftNumbersFromBubbles(nodes);
   if (tidy) stepNumbersOffLines(nodes, cfg.width, cfg.height);
 
   if (cfg.labelOffsets) applyLabelOffsets(nodes, cfg.labelOffsets);

@@ -39,6 +39,10 @@ it("a time header is as wide as the format's letters ask", () => {
   expect(header(5 / 86400, "s")).toBe("5");
   expect(header(1.5, "[h]")).toBe("36");
   expect(header(1.6 + 7.456 / 86400, "[ss].00")).toBe("138247.46");
+  // What the format prints in quotes is text, not part of the time.
+  const minutes = (5 * 60 + 9.456) / 86400;
+  expect(header(minutes, 'mm:ss" secs.00"')).toBe("05:09");
+  expect(header(minutes, 'h:mm "[mm]"')).toBe("0:05");
   expect(header(0.6, "h AM/PM")).toBe("2 PM");
   expect(header(0.6, "h:mm a/p")).toBe("2:24 p");
 });

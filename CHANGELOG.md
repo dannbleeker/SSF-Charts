@@ -9,12 +9,18 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 187. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 188. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 188, numbers under callouts** stay where they belong: a number inside a bar stays in it, and a total is no longer left hanging where a bubble was. Test: `test/a-lifted-number-and-a-name-keep-their-places.test.ts`.
+- **Round 188, a combo's numbers** are no longer dropped to make way for a value line's label that moves afterwards. Test: the same file.
+- **Round 188, a sideways line chart** keeps a number on its point's side of the zero line, where there is room. Test: the same file.
+- **Round 188, series names** of a line chart keep the order of their lines when numbers crowd the right side. Test: the same file.
+- **Round 188, Excel time headers** ignore text a format prints in quotes. Test: `test/a-narrow-time-header-reads-as-the-time.test.ts`.
+- **Round 188, the pane's tabs and menu** leave arrow keys held with Alt, Ctrl or Meta to the browser. Test: `test/a-held-arrow-is-left-to-the-host.test.ts`.
 - **Whole numbers print without a decimal.** A chart of 3, 6 and 8 read "3.0", "6.0" and "8.0"; on automatic decimals it now reads 3, 6 and 8, on the value axis too. Charts you already have change at their next update. Test: `test/whole-numbers-print-no-decimal.test.ts`.
 - **A Pareto's line starts at the top of the first bar.** The bars' axis ends at their total. It ended at the largest bar, and the line began inside that bar, often on its number. Charts you already have change at their next update; an axis you set stays. Test: `test/pareto-line-starts-at-the-first-bar.test.ts`.
 - **Long series names take two lines** in the margin at the right, where they shrank to about 6 pt. Test: `test/long-series-names-take-two-lines.test.ts`.
@@ -89,7 +95,7 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 185, reopening a waterfall** with an empty series row above its data no longer adds that series to the legend. Test: `test/pane-state.test.ts`.
 - **Round 185, smaller ones:** time and percent headers from a narrow Excel column follow the cell's format, and an absurdly large number there no longer stops Generate; a deck scan notices a slide replaced while it runs; a semi-circle gauge no longer offers Explode slices; and some notes and self-test verdicts are more exact. Tests: `test/a-narrow-time-header-reads-as-the-time.test.ts`, `test/deck-scan-reads-tag-keys-before-values.test.ts`, `test/a-gauge-offers-no-explode.test.ts`, `test/old-chart-is-one-shape-by-its-fill.test.ts`, `test/selftest.test.ts`.
 - **Round 187, line and combo numbers** no longer move onto target ticks, error bars, value lines or arrows when they step off the zero line, two numbers that had room are no longer left out, and the difference caption is no longer printed on one. Test: `test/a-number-keeps-clear-of-everything-drawn.test.ts`.
-- **Round 187, callouts:** a column total that a callout bubble would cover, with no other place for the bubble, goes up over it. Test: `test/a-number-keeps-clear-of-everything-drawn.test.ts`.
+- **Round 187, callouts:** a column total that a callout bubble would cover, with no other place for the bubble, goes up over it, where there is room. Test: `test/a-number-keeps-clear-of-everything-drawn.test.ts`.
 - **Round 187, a table made from a waterfall** no longer adds a Target row into its totals. Test: `test/pane-state.test.ts`.
 - **Round 187, smaller ones:** narrow Excel columns show the decimals of elapsed seconds and very large percents in full. Test: `test/a-narrow-time-header-reads-as-the-time.test.ts`.
 - **Round 186, numbers beside the zero line.** A line or combo number moves off the zero line only after every number has its place and only into free room, so the move no longer drops or buries another number. A sideways number is no longer printed on its own point's marker. Test: `test/a-number-steps-off-a-line-only-into-free-room.test.ts`.
