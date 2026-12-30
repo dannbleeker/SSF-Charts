@@ -614,7 +614,7 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
   const budget = { left: MAX_CHART_CALLOUT_TESTS };
   const numbers = texts
     .filter((t) => TAIL_KEEPS_OFF.test(t.name ?? ""))
-    .map(obstacle)
+    .map((t) => ({ ...obstacle(t), lifted: liftOf(t) }))
     .filter((b) => !marks.some((m) => holds(m, b)));
   for (const text of texts) {
     const at = /^callout-text-(\d+)$/.exec(text.name ?? "");
@@ -756,6 +756,9 @@ const TAIL_END_GAP = 1.5;
 /** A stretch of tail shorter than this points at nothing. */
 const MIN_TAIL = 6;
 
+/** How far over its anchor a number may still be the anchor's own: a column's may stand a line higher, over a value line (`clearTotalsOfLevelLines`). */
+const liftOf = (n: TextNode): number => (/^(total|label)-/.test(n.name ?? "") ? n.fontSize * 1.5 : 0);
+
 /**
  * A callout's tail ends just short of the label that sits over its anchor.
  *
@@ -772,8 +775,7 @@ export function trimCalloutTails(nodes: SceneNode[]): ReadonlySet<SceneNode> {
     if (tail.kind !== "line" || !/^callout-tail-\d+$/.test(tail.name ?? "")) continue;
     texts ??= nodes
       .filter((n): n is TextNode => n.kind === "text" && !!n.text && !/^callout-/.test(n.name ?? ""))
-      // A column's number may stand a line higher, over a value line (`clearTotalsOfLevelLines`).
-      .map((n) => ({ b: tightBox(n), lifted: /^(total|label)-/.test(n.name ?? "") ? n.fontSize * 1.5 : 0 }));
+      .map((n) => ({ b: tightBox(n), lifted: liftOf(n) }));
     const { x1, y1, x2, y2 } = tail;
     const len = Math.hypot(x2 - x1, y2 - y1);
     if (!(len > 0)) continue;
@@ -858,7 +860,7 @@ function tailStrikes(
   mine: Box,
   dx: number,
   dy: number,
-  labels: Box[],
+  labels: (Box & { lifted?: number })[],
 ): boolean {
   const x1 = tail.x1 + dx;
   const y1 = tailStartY(mine.y + dy, mine.h, tail.y2);
@@ -867,9 +869,9 @@ function tailStrikes(
   const k = (len - TAIL_TIP) / len;
   // An arrow's start stands right over its column, so a tail to that column cannot avoid it: only labels count.
   // A label standing on the anchor is the one `trimCalloutTails` stops the tail at, so it is not in the way either.
-  const onAnchor = (o: Box) =>
+  const onAnchor = (o: Box & { lifted?: number }) =>
     Math.abs(tail.x2 - Math.max(o.x, Math.min(tail.x2, o.x + o.w))) <= TAIL_ANCHOR_REACH &&
-    Math.abs(tail.y2 - Math.max(o.y, Math.min(tail.y2, o.y + o.h))) <= TAIL_ANCHOR_REACH;
+    Math.abs(tail.y2 - Math.max(o.y, Math.min(tail.y2, o.y + o.h + (o.lifted ?? 0)))) <= TAIL_ANCHOR_REACH;
   return labels.some(
     (o) => !onAnchor(o) && segmentHitsBox(x1, y1, x1 + (tail.x2 - x1) * k, y1 + (tail.y2 - y1) * k, o),
   );

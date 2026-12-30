@@ -496,11 +496,18 @@ function ringNumbersOffTheNames(nodes: SceneNode[]): SceneNode[] {
   const overlap = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   const out = new Set<SceneNode>();
   for (const n of numbers) {
+    // A radial bar's number stands on a plate, which goes where it goes.
+    const plate = nodes.find((p) => p.name === n.name!.replace("tick-", "tick-plate-"));
     const over = names.filter((b) => overlap(b, tightBox(n)));
     if (!over.length) continue;
-    n.y += maxOf(over.map((b) => b.y + b.h - tightBox(n).y));
+    const dy = maxOf(over.map((b) => b.y + b.h - tightBox(n).y));
+    n.y += dy;
+    if (plate?.kind === "rect") plate.y += dy;
     const box = tightBox(n);
-    if (numbers.some((o) => o !== n && overlap(box, tightBox(o)))) out.add(n);
+    if (numbers.some((o) => o !== n && overlap(box, tightBox(o)))) {
+      out.add(n);
+      if (plate) out.add(plate);
+    }
   }
   return out.size ? nodes.filter((n) => !out.has(n)) : nodes;
 }
@@ -794,7 +801,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   pushAll(nodes, radarLegendNodes(cfg, style, web));
 
   return {
-    nodes,
+    nodes: ringNumbersOffTheNames(nodes),
     anchors: {
       categoryX: data.categories.map((_, c) => polar(cx, cy, r, angle(c) + sector / 2).x),
       categoryWidth: data.categories.map(() => (r - innerR) / 2),

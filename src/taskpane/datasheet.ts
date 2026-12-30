@@ -166,7 +166,8 @@ function wireTypedDecimal(
       for (const note of gapNotes(cells(), [[""]], ri, ci, waterfall())) said(...note, true);
       return;
     }
-    cells()[ri][ci] = out;
+    // Chromium also says "change" for a box it removes while being rebuilt: after an undo or a paste the box is stale.
+    if (cells()[ri]?.[ci] !== out) return;
     input.value = showBreaks(out);
     changed();
     said(...europeanNote(1));

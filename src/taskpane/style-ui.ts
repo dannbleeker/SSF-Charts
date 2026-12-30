@@ -233,7 +233,7 @@ export async function saveStyleToDeck({ style, file }: ReturnType<typeof stylesA
   }
   const saved = await writeDeckStyleWithReason(held);
   if (saved.unsupported) {
-    note("This host cannot store a deck style (needs PowerPoint API 1.7).", "err");
+    note("This host cannot store a deck style (needs PowerPointApi 1.7).", "err");
     return;
   }
   if (!saved.saved) {
@@ -279,7 +279,7 @@ export async function takeStyleFromDeck({ file }: ReturnType<typeof stylesAtPres
   const { style, unreadable, unsupported } = await readDeckStyleWithReason();
   // A host below API 1.7 cannot say what the deck carries, so "carries no style" would be a claim it never checked.
   if (unsupported) {
-    note("This host cannot read a deck style (needs PowerPoint API 1.7).", "err");
+    note("This host cannot read a deck style (needs PowerPointApi 1.7).", "err");
     return;
   }
   // A READ THAT FAILED IS NOT AN ABSENCE: the read hung for 90 s on the real host, and "carries no style" on a timeout would

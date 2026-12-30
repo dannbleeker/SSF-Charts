@@ -5,6 +5,8 @@ import { seriesColor } from "../style";
 import {
   markReach,
   drawsLogAxis,
+  hasPlaceOnAxis,
+  onLogAxis,
   baselineNode,
   placeBreakMarker,
   chromeNodes,
@@ -527,7 +529,9 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
    * forces "bar", so a stack's zero segment is unaffected.
    */
   const marksAPoint = barStyle !== "bar";
-  const r = raw != null && (v !== 0 || marksAPoint) ? placeSegment(d, band, si, position, sp, v) : null;
+  // A logarithmic axis has no place for zero or less: a dot on its foot would read as the lowest decade.
+  const drawn = raw != null && (marksAPoint ? hasPlaceOnAxis(cfg, raw) : v !== 0);
+  const r = drawn ? placeSegment(d, band, si, position, sp, v) : null;
   // Where THIS series' mark ends, in value units: what a level-anchored decoration (difference arrow, callout)
   // points at. Stacked, the far edge of its own segment, up from the baseline or down from it; clustered, each bar
   // stands on the baseline, so the bar's own value (`ups`/`downs` only advance in the stacked branch).
@@ -702,7 +706,11 @@ function dotContext(
     const gutter = nameGutter(frame, cfg, style, decor);
     canvasW = gutter.x + gutter.w + 4;
   }
-  return { sideways, canvasW, series: cfg.data.series, frame, qOf, baseline, color: style.text };
+  // A range connector runs to the first series' dot, which a logarithmic axis may not have.
+  const series = drawsLogAxis(cfg)
+    ? cfg.data.series.map((s) => ({ ...s, values: s.values.map(onLogAxis) }))
+    : cfg.data.series;
+  return { sideways, canvasW, series, frame, qOf, baseline, color: style.text };
 }
 
 /**

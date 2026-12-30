@@ -250,6 +250,12 @@ function sidewaysDeadReason(kind: string, horizontal: boolean): string | undefin
     : undefined;
 }
 
+/** A logarithmic axis is never broken, so the break boxes say so while Log scale is ticked on a chart that draws one. */
+function logDeadReason(): string | undefined {
+  const onLog = state.kind === "clustered" || (state.kind === "combo" && state.extras.combo?.columns === "clustered");
+  return state.logScale && !state.horizontal && onLog ? "A logarithmic axis is never broken." : undefined;
+}
+
 /** Mark a control, or the row round several, as one a sideways chart ignores (see `syncSidewaysControls`). */
 function sidewaysDead<T extends HTMLElement>(el: T): T {
   el.dataset.sidewaysDead = "";
@@ -260,11 +266,12 @@ function sidewaysDead<T extends HTMLElement>(el: T): T {
 function syncSidewaysControls(): void {
   const reason = sidewaysDeadReason(state.kind, state.horizontal);
   for (const el of optionsHost.querySelectorAll<HTMLElement>("[data-sideways-dead]")) {
+    const dead = reason ?? (el.dataset.logDead !== undefined ? logDeadReason() : undefined);
     const inner = el.matches("input, select")
       ? [el]
       : Array.from(el.querySelectorAll<HTMLInputElement>("input, select"));
-    for (const box of inner) (box as HTMLInputElement).disabled = !!reason;
-    el.title = reason ? t(reason) : "";
+    for (const box of inner) (box as HTMLInputElement).disabled = !!dead;
+    el.title = dead ? t(dead) : "";
   }
   for (const note of optionsHost.querySelectorAll<HTMLElement>(".sideways-reason")) {
     note.textContent = reason ? t(reason) : "";
@@ -547,6 +554,7 @@ function addScaleAndLayout(G: Groups): void {
     const [ab, abFrom, abTo] = numberPair(["Axis break from ", " to "], "none", ["breakFrom", "breakTo"]);
     abFrom.setAttribute("aria-label", "Axis break from value");
     abTo.setAttribute("aria-label", "Axis break to value");
+    ab.dataset.logDead = "";
     G.axes.body.appendChild(sidewaysDead(ab));
   }
 
@@ -597,6 +605,7 @@ function addAxisTitle(G: Groups): void {
   axLog.addEventListener("change", () => {
     state.logScale = axLog.checked;
     dropLogFoot();
+    syncSidewaysControls();
     renderPreview();
   });
   sidewaysDead(axLog);

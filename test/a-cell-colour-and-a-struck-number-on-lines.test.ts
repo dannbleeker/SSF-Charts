@@ -86,7 +86,8 @@ describe("a cell colour on a point", () => {
       height: 300,
       data: { categories: ["a", "b"], series: [{ name: "S", values: [3, 5], colors: ["#c00000"] }] },
     };
-    expect(named(cfg, "label-0-0")).toMatchObject({ color: "#c00000", bold: true });
+    // Not bold: sideways the wider writing cost numbers their places.
+    expect(named(cfg, "label-0-0")).toMatchObject({ color: "#c00000" });
   });
 });
 

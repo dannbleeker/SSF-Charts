@@ -120,7 +120,7 @@ describe("Save style to deck", () => {
     await bootPane();
     await importStyle({ palette: ["#112233", "#445566"] });
     await settle("style-to-deck");
-    expect(note()).toBe("This host cannot store a deck style (needs PowerPoint API 1.7).");
+    expect(note()).toBe("This host cannot store a deck style (needs PowerPointApi 1.7).");
   });
 
   it("says a palette past what a deck holds was cut, as the import does", async () => {

@@ -92,8 +92,13 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
   // overlay is drawn against the other axis.
   const H = !!cfg.horizontal;
   const linesShareScale = !H && !secondary && !independent;
-  if (anchors.seriesLevels)
-    anchors.seriesLevels = comboSeriesLevels(cfg.data.series, cols, anchors.seriesLevels, linesShareScale);
+  // A base that publishes no levels (a waterfall) still has the lines' own, which a decoration's `series` may name.
+  anchors.seriesLevels = comboSeriesLevels(
+    cfg.data.series,
+    cols,
+    anchors.seriesLevels ?? cfg.data.categories.map(() => []),
+    linesShareScale,
+  );
   if (anchors.seriesX) anchors.seriesX = comboSeriesX(cfg.data.series, cols, anchors.seriesX, anchors.categoryX);
   // No value→q map on the base and no line axis at all: nothing to overlay. Read the map that matches the
   // ORIENTATION: `valueToY` is undefined on every horizontal base.
