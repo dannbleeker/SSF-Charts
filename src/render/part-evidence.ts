@@ -10,7 +10,7 @@
  * of shapes (`ENGINE_NAME_SHAPES`), not "a stem followed by any segments", which would also claim what people call their own
  * shapes (`header-bar`, `title-main`, `body-text`). `#` stands for an index (digits), `%` for a value (anything `String(n)`
  * prints for a finite number: `-1.5`, `1e+22`, `1e-7`) and `@` for a tile-map region code (two to five capital letters). Any
- * shape may be followed by the live adders' suffix (`-f<n>`, `-e<n>`, `-edge`, and the layouts' series suffix `-s<n>`) and
+ * shape may be followed by the live adders' suffix (`-u<n>`, `-f<n>`, `-e<n>`, `-edge`, and the layouts' series suffix `-s<n>`) and
  * preceded by a small-multiples panel prefix (`p<n>-`).
  *
  * The list is the union of (a) every name a sweep of the engine emits (`test/helpers/engine-node-names.ts`), (b) every kebab-case
@@ -118,10 +118,10 @@ const shapePattern = (shape: string): string =>
  * matching is linear.
  */
 const drawnNames = (shapes: readonly string[]): RegExp =>
-  new RegExp(`^(?:p\\d+-)?(?:${shapes.map(shapePattern).join("|")})(?:-(?:[efs]\\d+|edge))?$`);
+  new RegExp(`^(?:p\\d+-)?(?:${shapes.map(shapePattern).join("|")})(?:-(?:[efsu]\\d+|edge))?$`);
 
 /** The node a shape on the slide was drawn for, by name: a wedge's fan, a polygon's edges and a slice's outline carry its name and a suffix. */
-export const nodeNameOf = (shapeName: string): string => shapeName.replace(/-(?:[ef]\d+|edge)$/, "");
+export const nodeNameOf = (shapeName: string): string => shapeName.replace(/-(?:[efu]\d+|edge)$/, "");
 
 const ENGINE_NAME = drawnNames(ENGINE_NAME_SHAPES);
 const ELEMENT_NAME = drawnNames(ELEMENT_NAME_SHAPES);

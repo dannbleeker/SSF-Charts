@@ -444,9 +444,6 @@ function sliceNodes(ctx: SliceCtx): number {
   const clear = radius && model.pulled.size > 0 ? edge * 1.08 : edge;
   let angle = startAngle(model);
   let otherStart = 0;
-  // Only a whole pie has other slices behind every slice's centre: one with a pulled slice has a gap there. (A half
-  // ring is the gauge's, which is not drawn here: `semi` says nothing on a pie.)
-  const backed = model.pulled.size === 0;
   slices.forEach(({ v, c }, sliceIndex) => {
     const span = (v / denom) * 360;
     if (span <= 0) return;
@@ -471,7 +468,6 @@ function sliceNodes(ctx: SliceCtx): number {
       stroke: style.background,
       strokeWidth: 1,
       name: other ? "slice-other" : `slice-${c}`,
-      ...(backed ? { backed } : {}),
     });
     const place = ctx.insidePlan.at[sliceIndex];
     // A null budget: even the floor size does not fit between this label and its neighbour.
