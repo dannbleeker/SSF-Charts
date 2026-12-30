@@ -631,9 +631,9 @@ Marimekko columns.
   points the way the number went. The change is in whole percent, with as many more decimals (to three) as a small one needs
   not to read "0%": 1000 → 1004 prints "+0.4%". The arrow itself always stands beside the
   later of the two categories; when it points back at an earlier one, a dashed
-  level line runs from its tip to that column as well. On 100% stacked and
-  Marimekko charts, whose columns all reach the same top, there is no height to
-  measure between, so only the caption is drawn. On a clustered chart the arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
+  level line runs from its tip to that column as well. On 100% stacked charts
+  (column heights are shares) and Marimekko charts, only the caption is drawn,
+  and the growth arrow lies level. On a clustered chart the arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
   The caption stands right of the arrow; where the next column, candle or text is there it takes the first clear place: right of the arrow at other heights, then left of it at each height, then past its head or its tail. It stays put where none is clear.
   On a line or area chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption (on a small chart, where the caption would take over a quarter of the plot, only the arrow's own width, and the caption then stands over or under the arrow's end). Beside columns the names come after the arrow. With no arrow drawn the caption stands over the later column, above its total.
   Where a column between the CAGR arrow's two ends stands taller than they do, the plot gives up the room the arrow needs to pass
@@ -1637,7 +1637,8 @@ numbers Excel stores:
   day-first workbook, which could be 5 January or 1 May and so reads as empty —
   comes through as its ISO date instead (`2026-01-05`, or `2026-01-05 10:30`
   where the header shows the hour), and the other dates of that row or column in
-  the same format do too, so one axis has one spelling. A month in words of another language
+  the same format do too, so one axis has one spelling. The same goes for a date
+  header in a column too narrow to show it (`####`). A month in words of another language
   (`5. marts 2026`) stays as shown, a name and not a date. A month and a two-digit year get a hyphen (`maj 26` arrives as `maj-26`).
 - **Percent-formatted cells** arrive as percentage points: a cell showing
   `3.5%` is `3.5`, not `0.035`, so a `%` number-format suffix labels it `3.5%`.

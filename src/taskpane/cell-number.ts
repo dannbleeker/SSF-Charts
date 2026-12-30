@@ -98,6 +98,7 @@ const CURRENCY_ALL = new RegExp(CURRENCY, "gu");
 const MINUS_SIGNS = String.raw`\u{2212}\u{2012}\u{2013}\u{fe63}\u{ff0d}`;
 const LEADING_MINUS = new RegExp(`[${MINUS_SIGNS}-]`, "gu");
 const LEADING_SIGN = new RegExp(`[${MINUS_SIGNS}+-]`, "gu");
+const TYPED_MINUS = new RegExp(`[${MINUS_SIGNS}]`, "gu");
 const GROUP_GAP_ALL = new RegExp(GROUP_GAP, "gu");
 
 /**
@@ -259,7 +260,7 @@ export function typedNumber(text: string, locale = "en-US"): number {
   const m = /^([+-]?)([\d.,' \u{a0}\u{202f}\u{2009}\u{2019}]+)(e[+-]?\d+)?$/iu.exec(
     latinNumerals(String(text ?? ""))
       .trim()
-      .replace(/\u{2212}/gu, "-"),
+      .replace(TYPED_MINUS, "-"),
   );
   if (!m || !/\d/.test(m[2])) return NaN;
   const [, sign, spaced, exponent = ""] = m;

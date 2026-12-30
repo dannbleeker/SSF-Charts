@@ -61,12 +61,23 @@ function listedIds(json: string | undefined): string[] {
   }
 }
 
+/** The nonces this page has made, numbered in the order they were made. */
+const made = new Map<string, number>();
+
+/** A mark in time, for `drawnSince`. */
+export const drawMark = (): number => made.size;
+
+/** Whether a nonce was made after `mark`: the draw it names is one made since. */
+export const drawnSince = (mark: number, nonce: string | undefined): boolean => (made.get(nonce ?? "") ?? -1) >= mark;
+
 /** A fresh 128-bit nonce as hex, or undefined where the host has no secure random source (no owner is then written). */
 export function newDrawNonce(): string | undefined {
   const c = (globalThis as { crypto?: Crypto }).crypto;
   if (!c || typeof c.getRandomValues !== "function") return undefined;
   const bytes = c.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const nonce = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  made.set(nonce, made.size);
+  return nonce;
 }
 
 /** The value a part of this chart carries. */
