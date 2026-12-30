@@ -30,9 +30,21 @@ interface PlotBox {
   h: number;
 }
 
+/** The row each bracket stands in: ranges that overlap take rows of their own, the first free one from the top. */
+function bracketLanes(brackets: readonly { from: number; to: number }[]): number[] {
+  const lanes: { from: number; to: number }[][] = [];
+  return brackets.map((b) => {
+    let lane = lanes.findIndex((held) => held.every((o) => !(b.from < o.to && o.from < b.to)));
+    if (lane < 0) lane = lanes.push([]) - 1;
+    lanes[lane].push(b);
+    return lane;
+  });
+}
+
 /**
  * Bracket annotations above the timeline header. `spanLabel` is passed in so the brackets and the row loop write a
- * date the same way.
+ * date the same way. A label is fitted to its own span, as the next bracket may start where this one ends: shrunk,
+ * then a name is cut and a pair of dates left out.
  */
 function bracketNodes(
   brackets: readonly { label: string; from: number; to: number }[],
@@ -43,29 +55,36 @@ function bracketNodes(
   spanLabel: (s: number, e: number) => string,
 ): SceneNode[] {
   const out: SceneNode[] = [];
+  const lanes = bracketLanes(brackets);
   brackets.forEach((b, i) => {
     const x1 = toX(b.from);
     const x2 = toX(b.to);
-    const y = titleH + fs * 1.5;
+    const y = titleH + fs * 1.5 + lanes[i] * fs * 1.9;
+    const text = b.label || spanLabel(b.from, b.to);
+    let labelFs = fs * 0.9;
+    while (labelFs > MIN_LABEL_FS && textWidth(text, labelFs, true) > x2 - x1)
+      labelFs = Math.max(MIN_LABEL_FS, labelFs - 0.5);
+    const fits = textWidth(text, labelFs, true) <= x2 - x1;
     out.push(
       { kind: "line", x1, y1: y, x2, y2: y, stroke: style.text, strokeWidth: 1, name: `bracket-${i}` },
       { kind: "line", x1, y1: y, x2: x1, y2: y + 3.5, stroke: style.text, strokeWidth: 1, name: `bracket-tick-a-${i}` },
       { kind: "line", x1: x2, y1: y, x2, y2: y + 3.5, stroke: style.text, strokeWidth: 1, name: `bracket-tick-b-${i}` },
-      {
+    );
+    if (fits || b.label)
+      out.push({
         kind: "text",
         x: x1,
         y: y - fs * 1.35,
         w: x2 - x1,
         h: fs * 1.3,
-        text: b.label || spanLabel(b.from, b.to),
-        fontSize: fs * 0.9,
+        text: fits ? text : clipToWidth(text, labelFs, x2 - x1, true),
+        fontSize: labelFs,
         bold: true,
         color: style.text,
         align: "center",
         valign: "middle",
         name: `bracket-label-${i}`,
-      },
-    );
+      });
   });
   return out;
 }
@@ -341,7 +360,8 @@ function ganttGutters(cfg: ChartConfig, rows: GanttRows, fs: number): Gutters {
   const gutterBudget = Math.max(0, cfg.width * 0.8 - 6);
   let room = Math.max(0, gutterBudget - catW0 - ownerW0 - remarkW0);
   const fitted = rows.columns.filter((c) => {
-    if (c.w > room) return false;
+    // A figure too wide for the capped column at any readable size: it is never cut, so the column goes.
+    if (c.w > room || c.cells.some((t) => textWidth(t, MIN_LABEL_FS) > c.w - 6)) return false;
     room -= c.w;
     return true;
   });
@@ -376,7 +396,7 @@ interface GanttGeometry extends Gutters {
 function ganttGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, rows: GanttRows): GanttGeometry {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
-  const bracketH = rows.brackets.length ? fs * 1.9 : 0;
+  const bracketH = rows.brackets.length ? (maxOf(bracketLanes(rows.brackets)) + 1) * fs * 1.9 : 0;
   const headerH = fs * 1.6;
   const gutters = ganttGutters(cfg, rows, fs);
   const { catW, ownerW, remarkW, colsW } = gutters;
@@ -943,18 +963,24 @@ function gutterColumnNodes(env: RowEnv): SceneNode[] {
         valign: "middle",
         name: `col-head-${i}`,
       });
+    // One size for the column's figures, the widest of them inside it.
+    const widest = maxOf(
+      rows.isHeader.map((header, c) => textWidth(col.cells[c] ?? "", rowFs, header)),
+      0,
+    );
+    const colFs = widest > col.w - 6 ? (rowFs * (col.w - 6)) / widest : rowFs;
     rows.isHeader.forEach((header, c) => {
       // No room for a name is no room for the figure beside it: see the owner column.
-      if (!col.cells[c] || rowFs <= 0) return;
+      if (!col.cells[c] || rowFs <= 0 || colFs < MIN_LABEL_FS) return;
       const cy = plot.y + slotH * (c + 0.5);
       nodes.push({
         kind: "text",
         x: cx,
-        y: cy - rowFs * 0.75,
+        y: cy - colFs * 0.75,
         w: col.w - 6,
-        h: rowFs * 1.5,
+        h: colFs * 1.5,
         text: col.cells[c],
-        fontSize: rowFs,
+        fontSize: colFs,
         color: header ? style.text : style.mutedText,
         bold: header,
         align: "right",

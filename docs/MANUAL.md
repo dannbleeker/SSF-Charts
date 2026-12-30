@@ -439,7 +439,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 | `Trend` | OLS trend line with R² and p-value |
 | `Error`, `Error+`, `Error-` | read by the stacked, clustered, line and area charts (in any other kind, a waterfall included, the row is an ordinary series): error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
 | `Target` | read by the stacked, clustered, line, area and waterfall charts (in any other kind the row is an ordinary series); (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; a bar's own number moves off the tick, into the longer part of its bar or past the end of a short one; on waterfalls also a gap-to-target segment (hatched in the preview, grey with an edge in PowerPoint), with "Gap" and its size over or under it, or beside its bar on a horizontal chart (the size alone where there is little room); a bar's number moves out from under the hatching |
-| `Band low`, `Band high` | line charts, when both rows are there: shaded confidence/uncertainty ribbon. On an area chart, or with only one of them, the row is taken out and draws nothing (nor does a second row of the same name), and the pane says so under the preview, as for Error and Target (*The row "Band low" is not drawn: …*) |
+| `Band low`, `Band high` | plain line charts (no slope, bump or sparkline), when both rows are there: shaded confidence/uncertainty ribbon. On an area, slope or bump chart, a sparkline, or with only one of them, the row is taken out and draws nothing (nor does a second row of the same name), and the pane says so under the preview, as for Error and Target (*The row "Band low" is not drawn: …*) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
 | `Start`, `End`, `Milestone`, `After`, `Today`, `Holiday`, `Bracket <label>` | Gantt — see below |
@@ -562,7 +562,9 @@ plan — the MS-Project look — right-aligned under `<label>` as its heading. U
 one row per column (`Column Cost €k`, `Column FTE`): each resolves its own
 precision from its own values, so money and headcount don't share decimals. Put
 the unit in the label. Section-header rows show whatever value you type in
-them; nothing is summed for you. Unlike `Remark`, these align and format.
+them; nothing is summed for you. Unlike `Remark`, these align and format. A column
+is never cut: its figures shrink to fit, and a column that cannot hold them at a
+readable size, or no longer fits beside the plan, is left out.
 
 ## Options and decorations
 
@@ -580,7 +582,9 @@ Gridlines on the four charts only the JSON box can ask for that draw no value ax
 Marimekko columns.
 
 - **Toggles**: Segment labels (a column or bar segment too small for its label
-  hides it; a line's point labels are never hidden for size: they keep their size and
+  hides it; a line's point labels are never hidden for size (except on a sideways line
+  chart, where they shrink to the pitch of the rows, are left out below a readable size, and with date categories
+  one that would print over a close date's number is left out): they keep their size and
   move out of each other's way where the frame has room (the lower line's number goes under its own point, and
   above the stack only where there is no room below; so does a number that would stand on another line's marker;
   a pack of close lines is numbered under the pack, in the order of the lines; where the points of a line chart stand closer than a
@@ -889,7 +893,8 @@ Marimekko columns.
   It will refuse rather than half-do the job: if PowerPoint would not describe
   every slide, or some of the charts it was asked to redraw are gone from the
   slide or would not answer, or a chart sits inside a group you made yourself (say, grouped with
-  its source note — the pane names the slide and asks you to ungroup it), the
+  its source note — the pane names the slide and asks you to ungroup it, and so do
+  Same scale on a selection, **Edit** and **Explode** when such a group is selected), the
   pane says which and changes nothing rather than reporting a shared scale the
   deck does not have. If the chart open in the pane is one of
   them, the pane follows it to its redrawn shape and takes over the shared

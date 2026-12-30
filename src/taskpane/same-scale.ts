@@ -405,6 +405,18 @@ async function chartsToRescale(
     note(deckGapAdvice(scan), "err", { gap: inPaneLanguage(scanGap(scan)) });
     return undefined;
   }
+  if (picked?.nested) {
+    note(
+      tn(
+        picked.nested,
+        "1 selected chart sits inside a group you made — ungroup it first, then try again. Nothing was changed.",
+        "{n} selected charts sit inside groups you made — ungroup them first, then try again. Nothing was changed.",
+        { n: picked.nested },
+      ),
+      "err",
+    );
+    return undefined;
+  }
   if (picked?.overBudget) {
     note(
       tn(

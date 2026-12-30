@@ -19,8 +19,8 @@ import { groupReadRefused } from "./host-run";
  *
  * The caller may hand over a SUBSET of the chart (the shapes the host was willing to name); it is grouped like any
  * other list, but a member of the list it is given is never silently dropped (see the branch below). Grouping nothing is
- * a choice between two losses, not a safe fallback; the way out is upstream, where the members cannot be named because
- * the slide was added by this run (`docs/BACKLOG.md`).
+ * a choice between two losses, not a safe fallback. The commonest cause, a slide added by this run, is answered
+ * upstream by a second, later read (`group-reread.ts`).
  *
  * The one case that may still use `created`: a chart that never asked for a refresh. Nothing has been re-resolved
  * behind it, so `created` is the only handle there has ever been.

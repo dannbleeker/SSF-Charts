@@ -1,6 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { maxOf, minOf, pushAll, settle } from "../agg";
-import { textWidth, type SceneNode } from "../scene";
+import { textWidth, type SceneNode, type TextNode } from "../scene";
+import { overlaps, tightBox, type Box } from "../collide";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
 import { DEFAULT_DECOR, seriesColor } from "../style";
 import { inkOnCanvas, lerpColor, flatOver } from "../color";
@@ -726,13 +727,23 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
   };
 }
 
-/** The size of a sideways line's point numbers: no more than the closest two rows leave, and 0 where that is too little. */
-function sidewaysPointSize(fs: number, centers: readonly number[], slot: number): number {
-  const sorted = [...centers].sort((a, b) => a - b);
-  let pitch = slot;
-  for (let c = 1; c < sorted.length; c++)
-    if (sorted[c] - sorted[c - 1] > 0) pitch = Math.min(pitch, sorted[c] - sorted[c - 1]);
-  return bandFontSize(fs, pitch, 1.4);
+/**
+ * Date spacing puts some rows close together and leaves the rest wide apart. Only a number that would print over
+ * one on a row above is left out: the size stays that of an even row.
+ */
+function dropNumbersPrintedOver(nodes: SceneNode[], marks: ReadonlyMap<string, number>): void {
+  const numbers = nodes.filter((n): n is TextNode => n.kind === "text" && marks.has(n.name ?? ""));
+  numbers.sort((a, b) => a.y - b.y);
+  const kept: Box[] = [];
+  const dropped = new Set<SceneNode>();
+  for (const number of numbers) {
+    const box = tightBox(number);
+    if (kept.some((o) => overlaps(o, box))) dropped.add(number);
+    else kept.push(box);
+  }
+  let held = 0;
+  for (const node of nodes) if (!dropped.has(node)) nodes[held++] = node;
+  nodes.length = held;
 }
 
 /**
@@ -794,7 +805,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
     const divider = forecastDivider({ sideways: true, frame, centers }, decor.forecastFrom, style, n);
     if (divider) nodes.push(divider);
     const pointMarks = new Map<string, number>();
-    const pointFs = sidewaysPointSize(fs, centers, slotH);
+    const pointFs = bandFontSize(fs, slotH, 1.4);
     const lines: LineSeriesDraw = {
       cfg,
       style,
@@ -828,6 +839,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
     };
     data.series.forEach((s, si) => drawLineSeries(lines, s, si));
     separateSidewaysLabels(nodes, pointMarks, pointFs, frame.x, cfg.width);
+    dropNumbersPrintedOver(nodes, pointMarks);
   }
 
   return {

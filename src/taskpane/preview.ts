@@ -23,7 +23,7 @@ import { namesList } from "./same-scale-failures";
 import { currentConfig, mergedStyle, state } from "./pane-state";
 import { colourItems } from "./colour-items";
 import { displayHex } from "./colour-display";
-import { seriesNamesOf } from "./sheet-model";
+import { categoriesOf, seriesNamesOf } from "./sheet-model";
 
 /**
  * The live preview and what hangs off it: the debounced redraw, the Update / Insert button's label, and the per-series colour
@@ -92,7 +92,14 @@ function syncCarriedRowHint(): void {
   // Only a plain line chart shades the band, and only from both rows: an area, slope or bump chart, a sparkline and a lone
   // row take them out and draw nothing.
   const bounds = names.map((n) => BAND_ROW.exec(n.trim())?.[1]?.toLowerCase());
-  const cfg = currentConfig();
+  // Not `currentConfig()`: this runs on every edit of a sheet too large to read whole.
+  const cfg = {
+    kind: state.kind,
+    decorations: state.decorations,
+    data: { categories: categoriesOf(state.sheet), series: [] },
+    width: 0,
+    height: 0,
+  };
   const shaded = cfg.kind === "line" && !drawsSparkline(cfg) && !drawsSlope(cfg) && !drawsBump(cfg);
   const bandDrawn = shaded && bounds.includes("low") && bounds.includes("high");
   const text = names
@@ -112,7 +119,7 @@ function syncCarriedRowHint(): void {
       if (roles[i] === "band" && !bandDrawn)
         return [
           t(
-            'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.',
+            'The row "{name}" is not drawn: a plain line chart (no slope, bump or sparkline) shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.',
             { name: name.trim() },
           ),
         ];

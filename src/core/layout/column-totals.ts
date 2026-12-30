@@ -205,18 +205,22 @@ export function stackTotalNodes(
     const subTopQ = qOf(Math.max(0, ups[sp]));
     const total = settledSum(data.series.map((s) => ((s.stack ?? 0) === id ? (s.values[c] ?? 0) : 0)));
     // Same band as the per-category total: a sub-column reaches the top of the plot as readily.
-    const subFs = aboveMarkFontSize(fs * 0.95, frame.y + frame.h - subTopQ, titleInkBottom(cfg, style), 1.53);
+    const text = formatNumber(total, fmt);
+    let subFs = aboveMarkFontSize(fs * 0.95, frame.y + frame.h - subTopQ, titleInkBottom(cfg, style), 1.53);
+    // Fitted to its sub-column, then dropped past the floor: the next stack's total stands right beside it.
+    while (subFs > MIN_LABEL_FS && textWidth(text, subFs, true) > stackThick)
+      subFs = Math.max(MIN_LABEL_FS, subFs - 0.5);
     // As a RATIO of the unshrunk size, so a label that needed no shrinking is byte-identical (`0.95 * 1.53` is 1.4535,
     // not the 1.45 box).
     const subScale = subFs / (fs * 0.95);
-    if (subFs > 0)
+    if (subFs > 0 && textWidth(text, subFs, true) <= stackThick)
       out.push({
         kind: "text",
         x: subX - 4,
         y: frame.y + frame.h - subTopQ - fs * 1.45 * subScale,
         w: stackThick + 8,
         h: fs * 1.4 * subScale,
-        text: formatNumber(total, fmt),
+        text,
         fontSize: subFs,
         bold: true,
         color: style.text,

@@ -62,6 +62,16 @@ export function readInput(path, read) {
   }
 }
 
+/** The folder a script is to write into, made if it is not there: the same exit 2 and one sentence where it cannot be. */
+export function outFolder(path, make) {
+  try {
+    make(path);
+  } catch (err) {
+    console.error(`could not write to ${path}: ${oneLine(err.message)}`);
+    process.exit(2);
+  }
+}
+
 /** The list a report holds, for `readInput`: refused when it is no list, or when an item is not what the script goes on to read. */
 export function listOf(items, isOne, what) {
   if (!Array.isArray(items) || !items.every((item) => item && isOne(item)))

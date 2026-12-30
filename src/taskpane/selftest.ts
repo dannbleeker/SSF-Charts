@@ -988,10 +988,11 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
   // and the reason each chart was lost existed only in the trace — so reading a
   // round meant opening the log and joining it by hand, every time.
   //
-  // The mechanism is known now (`docs/BACKLOG.md`): the pre-grouping re-read
-  // comes back short or empty on a slide this run just added, so the chart is
-  // not grouped, so its tag falls back to a handle this host refuses. The deltas
-  // below put that on the verdict line itself.
+  // The mechanism in those rounds (`docs/BACKLOG.md`): the pre-grouping re-read
+  // came back short or empty on a slide the run had just added, so the chart was
+  // not grouped and its tag fell back to a handle the host refused. A settled
+  // retry answers that now; the deltas below put it on the verdict line if it
+  // comes back.
   // WHAT EACH SLIDE HOLDS, before a single chart is touched.
   //
   // The position-vs-load question survived four corrections on 2026-08-25

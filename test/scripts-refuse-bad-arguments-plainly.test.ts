@@ -67,11 +67,16 @@ describe("chart-sweep.mjs", () => {
   it.each([
     ["--baseline", "no-such-report.json"],
     ["--baseline", "package.json"],
-    ["--out", "package.json"],
   ])("refuses %s %s before it sweeps", (...args) => {
     const r = run("chart-sweep.mjs", "--count", "2", ...args);
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("could not read");
+    expect(r.stderr).not.toContain("    at ");
+  });
+  it("says it could not write to an --out that is a file", () => {
+    const r = run("chart-sweep.mjs", "--count", "2", "--out", "package.json");
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("could not write to");
     expect(r.stderr).not.toContain("    at ");
   });
 });

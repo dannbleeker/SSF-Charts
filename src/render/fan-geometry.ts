@@ -8,6 +8,9 @@ import { polar, segmentShape, wedgeFanChord, wedgeFanSteps } from "../core/geome
 import type { SceneNode, WedgeNode } from "../core/scene";
 import { nodeCorner } from "../core/scene-diff";
 
+/** How far behind the centre the tip of a solid slice's middle piece reaches, in points. */
+const TIP_LAP = 2;
+
 /** The unrotated frame of fan shape `i` of a wedge, drawn at (`dx`, `dy`), and the angle (`mid`) it runs along. */
 export function wedgeFanFrame(
   n: Pick<WedgeNode, "cx" | "cy" | "r" | "innerR" | "startAngle" | "endAngle">,
@@ -55,6 +58,15 @@ export function wedgeFanFrame(
     const from = Math.min(n.r, Math.max(n.innerR, fits));
     height = n.r - from;
     center = polar(dx + n.cx, dy + n.cy, (from + n.r) / 2, mid);
+  } else if (i > 0 && i < steps - 1) {
+    /**
+     * Triangles that share an edge let the background through near their tips, where the 1pt they overlap by at the
+     * rim is down to nothing: a pale spot at the pie's centre. A middle piece reaches a little past the centre, which
+     * makes it lap under its neighbours there; it is as wide at the rim as before. The end pieces keep the slice's edges.
+     */
+    height = n.r + TIP_LAP;
+    width = (width * height) / n.r;
+    center = polar(dx + n.cx, dy + n.cy, (n.r - TIP_LAP) / 2, mid);
   }
   return { left: center.x - width / 2, top: center.y - height / 2, width, height, mid: angle, annular };
 }

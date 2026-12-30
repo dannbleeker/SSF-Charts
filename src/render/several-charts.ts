@@ -13,3 +13,11 @@ export class SeveralChartsSelected extends Error {
     this.name = "SeveralChartsSelected";
   }
 }
+
+/** The selection is a group the person made, with a chart inside it, which no selection read reaches. */
+export class ChartInUserGroup extends Error {
+  constructor() {
+    super(say("The selected chart sits inside a group you made — ungroup it first, then select the chart."));
+    this.name = "ChartInUserGroup";
+  }
+}

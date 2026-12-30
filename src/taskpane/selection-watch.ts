@@ -1,5 +1,5 @@
 import { loadChartFromSelection } from "../render/powerpoint";
-import { SeveralChartsSelected } from "../render/several-charts";
+import { ChartInUserGroup, SeveralChartsSelected } from "../render/several-charts";
 import { unrelatedToStop } from "../render/view-settle";
 import { selectionIs } from "./selection-banner";
 import { writeInFlight } from "./write-turn";
@@ -86,7 +86,7 @@ async function refreshSelectionBanner(): Promise<void> {
     selectionIs(found?.target ?? null);
   } catch (err) {
     // Several charts: an answer, and "Edit it" would only refuse, so there is nothing to offer.
-    if (err instanceof SeveralChartsSelected) selectionIs(null);
+    if (err instanceof SeveralChartsSelected || err instanceof ChartInUserGroup) selectionIs(null);
     // Otherwise a hiccup or a deadline: leave the banner as it is, because hiding it loses a true offer and showing it makes a false one.
   } finally {
     selectionReadInFlight = false;

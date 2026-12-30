@@ -195,6 +195,12 @@ export const EN = {
     "The selection is not an SSF chart — select an inserted chart group first.",
   "{n} charts are selected — select one chart and try again. Nothing was changed.":
     "{n} charts are selected — select one chart and try again. Nothing was changed.",
+  "The selected chart sits inside a group you made — ungroup it first, then select the chart.":
+    "The selected chart sits inside a group you made — ungroup it first, then select the chart.",
+  "1 selected chart sits inside a group you made — ungroup it first, then try again. Nothing was changed.":
+    "1 selected chart sits inside a group you made — ungroup it first, then try again. Nothing was changed.",
+  "{n} selected charts sit inside groups you made — ungroup them first, then try again. Nothing was changed.":
+    "{n} selected charts sit inside groups you made — ungroup them first, then try again. Nothing was changed.",
   "Same scale needs at least two charts in the deck that can share an axis.":
     "Same scale needs at least two charts in the deck that can share an axis.",
   "Same scale needs at least two charts among the selected that can share an axis.":
@@ -731,8 +737,8 @@ export const EN = {
     'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.',
   'The row "{name}" is not drawn: the band takes the first row of that name. Rename it to draw it as a series.':
     'The row "{name}" is not drawn: the band takes the first row of that name. Rename it to draw it as a series.',
-  'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.':
-    'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.',
+  'The row "{name}" is not drawn: a plain line chart (no slope, bump or sparkline) shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.':
+    'The row "{name}" is not drawn: a plain line chart (no slope, bump or sparkline) shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.',
   "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane.":
     "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane.",
   "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane.":
