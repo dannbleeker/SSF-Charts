@@ -1559,11 +1559,10 @@ function errorBarNodes(
     /** A line along the VALUE axis, at `mid` on the cross axis. */
     const along = (v1: number, v2: number) =>
       H ? { x1: v1, y1: mid, x2: v2, y2: mid } : { x1: mid, y1: v1, x2: mid, y2: v2 };
-    /** A cap ACROSS the value axis, at value `v`. */
-    const across = (v: number) =>
-      H
-        ? { x1: v, y1: mid - capW / 2, x2: v, y2: mid + capW / 2 }
-        : { x1: mid - capW / 2, y1: v, x2: mid + capW / 2, y2: v };
+    /** A cap ACROSS the value axis, at value `v`, no further than the chart reaches. */
+    const from = Math.max(0, mid - capW / 2);
+    const to = Math.min(H ? cfg.height : cfg.width, mid + capW / 2);
+    const across = (v: number) => (H ? { x1: v, y1: from, x2: v, y2: to } : { x1: from, y1: v, x2: to, y2: v });
     nodes.push({ kind: "line", ...along(hi, lo), stroke: style.axis, strokeWidth: 1, name: `error-${c}` });
     if (plus != null)
       nodes.push({ kind: "line", ...across(hi), stroke: style.axis, strokeWidth: 1, name: `error-cap-hi-${c}` });
@@ -1761,7 +1760,8 @@ function drawBody(
   /** The map from a value to its position, whichever way the value axis runs. */
   const valueToPos = cfg.horizontal ? result.anchors.valueToX : result.anchors.valueToY;
   /** Where a value mark may be drawn: any kind that has them, either orientation. */
-  const markPos = decorless ? undefined : valueToPos;
+  // A bump chart's axis counts ranks: a whisker or a target given in values has no place on it.
+  const markPos = decorless || drawsBump(cfg) ? undefined : valueToPos;
   // Background bands go before the layout's nodes so they render behind the data (scatter/bubble draw their own, in
   // value units). `bandNodes` reads the orientation itself, so only the kind gates them.
   const bands =
@@ -1789,13 +1789,7 @@ function drawBody(
   const top = numbersTop(cfg, style, result.anchors);
   const tidy = nodesHeldBefore() + nodes.length <= MAX_TIDY_NODES;
   if (tidy && (errors || targets) && markPos)
-    clearWhiskers(
-      nodes,
-      cfg.kind === "line" ? "first" : cfg.kind === "area" ? "last" : null,
-      !!cfg.horizontal,
-      cfg,
-      top,
-    );
+    clearWhiskers(nodes, pointLabelOwner(cfg.kind, decor.barStyle), !!cfg.horizontal, cfg, top);
   if (tidy && targets && (cfg.kind === "stacked" || cfg.kind === "clustered"))
     clearTargetTicks(
       nodes,
@@ -2105,7 +2099,9 @@ function sharedRange(...[cfg, errors, targets]: Parameters<typeof drawnExtent>):
   const own = rowsExtent(rows);
   if (!own) return null;
   // The axis also grows to hold value lines, targets and whiskers, and none of these kinds takes in a zero.
-  const { min, max } = widenForAnatomy(own, cfg, errors, targets, []);
+  // Without the band rows: a whisker stands on the first series that is drawn.
+  const drawn = { ...cfg, data: splitBandRows(cfg.data).data };
+  const { min, max } = widenForAnatomy(own, drawn, errors, targets, []);
   return { min, low: min, max };
 }
 
@@ -2130,6 +2126,19 @@ function pinRange(...[cfg, errors, targets]: Parameters<typeof drawnExtent>): Va
   if (rows) return rowsExtent(rows);
   const decorations = { ...cfg.decorations, valueLines: undefined, valueLine: undefined };
   return drawnExtent({ ...cfg, decorations }, errors, targets);
+}
+
+/**
+ * Which of a category's numbers stands on its whisker, where the numbers stand by points and not on bars: a line's first
+ * series', an area's topmost, and on a dot, lollipop or range chart the one nearest it. Null on bars.
+ */
+function pointLabelOwner(
+  kind: ChartConfig["kind"],
+  barStyle: Decorations["barStyle"],
+): "first" | "last" | "nearest" | null {
+  if (kind === "line") return "first";
+  if (kind === "area") return "last";
+  return kind === "clustered" && barStyle && barStyle !== "bar" ? "nearest" : null;
 }
 
 /**

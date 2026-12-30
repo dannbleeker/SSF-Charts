@@ -1,30 +1,48 @@
-import { expect, it } from "vitest";
-import { insertColumn, removeColumn } from "../src/taskpane/sheet-model";
+// @vitest-environment jsdom
+import { beforeEach, expect, it } from "vitest";
+import type { ChartConfig } from "../src/core/types";
+import { installHost, makeSlide } from "./helpers/office-host";
+import { $, bootPane, sleep } from "./helpers/pane-boot";
 
-const sheet = () => [
-  ["", "Plan", "Build", "Test", "Ship"],
-  ["Start", "2026-01-01", "", "", ""],
-  ["End", "2026-02-01", "", "", ""],
-  ["After", "", "1", "2", "3"],
-];
-
-it("moves a number past a new column along with its task", () => {
-  const cells = sheet();
-  insertColumn(cells, 2, () => {});
-  expect(cells[3].slice(1)).toEqual(["", "", "1", "3", "4"]);
+const plan = (kind: ChartConfig["kind"], rows: string[]): ChartConfig => ({
+  kind,
+  width: 400,
+  height: 240,
+  data: {
+    categories: ["Kickoff", "Design gate", "Launch"],
+    series: rows.map((name) => ({ name, values: name === "After" ? [null, 1, 2] : [1, 5, 9] })),
+  },
 });
 
-it("moves a number past a removed column, and clears the one that named it", () => {
-  const cells = sheet();
-  expect(removeColumn(cells, 2, () => {})).toBe(true);
-  expect(cells[3].slice(1)).toEqual(["", "", "2"]);
+beforeEach(async () => {
+  installHost([makeSlide("s1")]);
+  await bootPane();
 });
 
-it("leaves a series that is only called After alone", () => {
-  const cells = [
-    ["", "A", "B"],
-    ["After", "5", "7"],
-  ];
-  insertColumn(cells, 1, () => {});
-  expect(cells[1].slice(1)).toEqual(["", "5", "7"]);
+/** Load `cfg`, put the cursor in the first task's column ("+ Column" adds one after it), press the sheet button, and read the After row back. */
+async function after(cfg: ChartConfig, button: string): Promise<(number | null)[]> {
+  ($("json-io") as HTMLTextAreaElement).value = JSON.stringify(cfg);
+  $("json-import").click();
+  await sleep(30);
+  $("datasheet").querySelector<HTMLInputElement>('input[data-row="1"][data-col="1"]')!.focus();
+  [...$("datasheet").querySelectorAll<HTMLButtonElement>(".sheet-controls button")]
+    .find((b) => b.textContent === button)!
+    .click();
+  await sleep(30);
+  $("json-export").click();
+  const out = JSON.parse(($("json-io") as HTMLTextAreaElement).value) as ChartConfig;
+  return out.data.series.find((s) => s.name === "After")!.values;
+}
+
+it.each([["Milestone"], ["Start", "Milestone"], ["Start", "End"]])(
+  "moves a gantt's numbers with their tasks on a plan of %s rows",
+  async (...rows) => {
+    const cfg = plan("gantt", [...rows, "After"]);
+    expect(await after(cfg, "+ Column")).toEqual([null, null, 1, 3]);
+    expect(await after(cfg, "− Column")).toEqual([null, 1]);
+  },
+);
+
+it("leaves a series called After alone on a chart that is no gantt", async () => {
+  expect(await after(plan("clustered", ["Start", "End", "After"]), "+ Column")).toEqual([null, null, 1, 2]);
 });

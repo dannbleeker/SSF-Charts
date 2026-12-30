@@ -513,7 +513,7 @@ vi.mock("../src/render/powerpoint", () => {
     // ... and whether an ungrouped chart's anchor is a picture; the double says it is, as the chart it loads is one.
     anchorIsPicture: vi.fn(async () => true),
     chartPiecesLeft: vi.fn(async () => false),
-    heldChartInUserGroup: vi.fn(async () => false),
+    heldChartInUserGroup: vi.fn(async () => "not" as const),
     // Explode with nothing selected reads the pane's own chart by its id; the double finds none, so it ends on its "nothing selected" note as before.
     loadChartFromTarget: vi.fn(async () => null),
     slideOccupancy: vi.fn(async () => new Map<string, number>()),
@@ -1864,11 +1864,28 @@ describe("Insert updates in place after loading a chart", () => {
     $("load-selection").click();
     await settle();
     const { heldChartInUserGroup } = await import("../src/render/powerpoint");
-    vi.mocked(heldChartInUserGroup).mockResolvedValueOnce(true);
+    vi.mocked(heldChartInUserGroup).mockResolvedValueOnce("held");
     $("insert").click();
     await settle();
     expect($("host-note").textContent).toMatch(/inside a group you made — ungroup it first/);
     expect($("insert").textContent).toBe("Update chart");
+  });
+
+  it("says to ungroup on an Explode with nothing selected, when its chart now sits inside a group you made", async () => {
+    host.loadSelectionResult = {
+      configJson: chartJson([1, 2, 3]),
+      target: { slideId: "s1", shapeId: "shape-9", left: 10, top: 20 },
+    };
+    $("load-selection").click();
+    await settle();
+    host.loadSelectionResult = null;
+    host.selectionEmpty = true;
+    const { heldChartInUserGroup } = await import("../src/render/powerpoint");
+    vi.mocked(heldChartInUserGroup).mockResolvedValueOnce("held");
+    $("explode").click();
+    await settle();
+    expect($("host-note").textContent).toMatch(/inside a group you made — ungroup it first/);
+    expect(host.calls.updateChart).toHaveLength(0);
   });
 
   it("Insert-new always drops a fresh chart even with a chart loaded", async () => {

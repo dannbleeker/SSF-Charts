@@ -261,8 +261,8 @@ export const EN = {
     "Select it on the slide and press Edit it, then Update chart (or Undo).",
   "PowerPoint would not say what was selected when you pressed, so nothing was changed. Select what you want and press the button again.":
     "PowerPoint would not say what was selected when you pressed, so nothing was changed. Select what you want and press the button again.",
-  "The chart you are editing sits inside a group you made — ungroup it first, then try again. Nothing was changed.":
-    "The chart you are editing sits inside a group you made — ungroup it first, then try again. Nothing was changed.",
+  "That chart sits inside a group you made — ungroup it first, then try again. Nothing was changed.":
+    "That chart sits inside a group you made — ungroup it first, then try again. Nothing was changed.",
   "A chart you had selected could not be found again when its turn came, so nothing was changed. Select what you want and press the button again.":
     "A chart you had selected could not be found again when its turn came, so nothing was changed. Select what you want and press the button again.",
   "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is.":
@@ -737,6 +737,8 @@ export const EN = {
     "1 category matches no tile of the map and is not drawn: {which}.",
   "{n} categories match no tile of the map and are not drawn: {which}.":
     "{n} categories match no tile of the map and are not drawn: {which}.",
+  'The row "{name}" is not drawn: a bump chart draws ranks, which have no error bars or target marks. Rename it to draw it as a series.':
+    'The row "{name}" is not drawn: a bump chart draws ranks, which have no error bars or target marks. Rename it to draw it as a series.',
   'The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.':
     'The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.',
   'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.':

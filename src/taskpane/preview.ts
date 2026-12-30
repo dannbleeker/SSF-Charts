@@ -103,8 +103,17 @@ function syncCarriedRowHint(): void {
   };
   const shaded = cfg.kind === "line" && !drawsSparkline(cfg) && !drawsSlope(cfg) && !drawsBump(cfg);
   const bandDrawn = shaded && bounds.includes("low") && bounds.includes("high");
+  // A bump chart draws ranks: it takes these rows out and draws nothing for them.
+  const ranked = !drawsSparkline(cfg) && !drawsSlope(cfg) && drawsBump(cfg);
   const text = names
     .flatMap((name, i) => {
+      if (ranked && (roles[i] === "error" || roles[i] === "target"))
+        return [
+          t(
+            'The row "{name}" is not drawn: a bump chart draws ranks, which have no error bars or target marks. Rename it to draw it as a series.',
+            { name: name.trim() },
+          ),
+        ];
       if (roles[i] === "error")
         return [
           t('The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.', {

@@ -249,27 +249,40 @@ export async function loadChartFromSelection(
 
 /**
  * Whether the chart whose anchor is `target` now sits inside a group the person made on its slide, where no lookup by id
- * reaches it. False where the host would not say.
+ * reaches it. "unknown" where the host would not say, or a group would not open: that is no proof the chart is gone.
  */
-export async function heldChartInUserGroup(target: EditTarget): Promise<boolean> {
-  if (!supports("1.8")) return false;
+export async function heldChartInUserGroup(target: EditTarget): Promise<"held" | "not" | "unknown"> {
+  if (!supports("1.8")) return "not";
   try {
     return await boundedRun(
       "looking for the chart inside your groups",
-      async (context) => {
-        const shapes = context.presentation.slides.getItemOrNullObject(target.slideId).shapes;
-        shapes.load("items/id,items/type");
-        await context.sync();
-        const groups = (loadedItems(shapes) ?? []).filter(isGroupShape).map((shape) => ({ slide: 0, shape }));
-        const left = { left: DECK_SCAN_CONFIG_BUDGET };
-        return (await chartsInsideUserGroups(context, groups, 0, 1, left)).ids.includes(target.shapeId);
-      },
+      (context) => lookInUserGroups(context, target),
       SELECTION_TIMEOUT_MS,
       true, // quiet: it only picks which sentence is said
     );
   } catch {
-    return false;
+    return "unknown";
   }
+}
+
+async function lookInUserGroups(context: PowerPoint.RequestContext, target: EditTarget) {
+  const slide = context.presentation.slides.getItemOrNullObject(target.slideId);
+  slide.load("id");
+  await context.sync();
+  if (slide.isNullObject) return "not";
+  const shapes = slide.shapes;
+  shapes.load("items/id,items/type");
+  await context.sync();
+  const items = loadedItems(shapes);
+  if (!items) return "unknown";
+  // Only the person's own groups: every chart group of ours carries the tag.
+  const all = items.filter(isGroupShape);
+  const keys = selectedKeys(all);
+  await context.sync();
+  const groups = all.filter((_, i) => configPresent(keys[i]) === false).map((shape) => ({ slide: 0, shape }));
+  const inside = await chartsInsideUserGroups(context, groups, 0, 1, { left: DECK_SCAN_CONFIG_BUDGET });
+  if (inside.ids.includes(target.shapeId)) return "held";
+  return inside.blind || unansweredKeys(keys) ? "unknown" : "not";
 }
 
 /**

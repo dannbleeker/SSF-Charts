@@ -670,6 +670,8 @@ function nearestClearSpot(
   endsN: number,
   budget: { left: number },
 ): { dx: number; dy: number } | undefined {
+  // Spent: not even the list of spots is built, which costs as much as trying them.
+  if (budget.left <= 0) return undefined;
   const cx = mine.x + mine.w / 2;
   const cy = mine.y + mine.h / 2;
   const edgy = others
@@ -679,6 +681,7 @@ function nearestClearSpot(
     .map((p) => p.o);
   const dxs = [0, ...edgy.flatMap((o) => [o.x - CALLOUT_GAP - mine.w - mine.x, o.x + o.w + CALLOUT_GAP - mine.x])];
   const dys = [0, ...edgy.flatMap((o) => [o.y - CALLOUT_GAP - mine.h - mine.y, o.y + o.h + CALLOUT_GAP - mine.y])];
+  const nearLines = nearestLines(lines, cx, cy);
   const cands: { dx: number; dy: number; d: number }[] = [];
   const onCanvas = (dx: number, dy: number) =>
     !(mine.x + dx < 0 || mine.x + dx + mine.w > canvasW || mine.y + dy < top || mine.y + dy + mine.h > canvasH);
@@ -689,7 +692,7 @@ function nearestClearSpot(
       cands.push({ dx, dy, d: Math.hypot(dx, dy) });
     }
     // Flush above and below the stretch of an arrow's line that runs under the bubble's width at this dx.
-    for (const l of lines) {
+    for (const l of nearLines) {
       const x0 = mine.x + dx;
       const lo = Math.max(x0, Math.min(l.x1, l.x2));
       const hi = Math.min(x0 + mine.w, Math.max(l.x1, l.x2));
@@ -704,6 +707,7 @@ function nearestClearSpot(
       }
     }
   }
+  budget.left -= cands.length;
   cands.sort((p, q) => p.d - q.d);
   const tailHits = (dx: number, dy: number): boolean => {
     if (!tail) return false;
@@ -726,7 +730,7 @@ function nearestClearSpot(
   let clear: { dx: number; dy: number; tier: number } | undefined;
   let least: { dx: number; dy: number; text: number; mark: number } | undefined;
   for (const c of cands) {
-    if ((clear && c.d > reach) || (budget.left -= others.length + marks.length) < most) break;
+    if ((clear && c.d > reach) || (budget.left -= others.length + marks.length + lines.length) < most) break;
     const moved = { ...mine, x: mine.x + c.dx, y: mine.y + c.dy };
     const mark = overlapArea(moved, marks);
     const text = overlapArea(moved, others);
@@ -757,6 +761,17 @@ interface Seg {
   y1: number;
   x2: number;
   y2: number;
+}
+
+/** The lines whose edges are tried as places for a bubble: as many as the obstacles, nearest first. */
+function nearestLines(lines: Seg[], x: number, y: number): Seg[] {
+  if (lines.length <= MAX_CALLOUT_EDGES) return lines;
+  const far = (l: Seg) => Math.hypot((l.x1 + l.x2) / 2 - x, (l.y1 + l.y2) / 2 - y);
+  return lines
+    .map((l) => ({ l, d: far(l) }))
+    .sort((p, q) => p.d - q.d)
+    .slice(0, MAX_CALLOUT_EDGES)
+    .map((p) => p.l);
 }
 
 /**
@@ -866,7 +881,7 @@ function climbIntoGap(node: TextNode, startY: number, reach: number, settled: Bo
  */
 export function clearWhiskers(
   nodes: SceneNode[],
-  labelOwner: "first" | "last" | null,
+  labelOwner: "first" | "last" | "nearest" | null,
   horizontal: boolean,
   canvas: { width: number; height: number },
   top: number,
@@ -1113,6 +1128,22 @@ class TextIndex {
 
 type LineNode = Extract<SceneNode, { kind: "line" }>;
 
+/** Give each category's whisker to the point number nearest it along the value axis. */
+function ownTheNearest(
+  labels: { node: TextNode; c: string; owner: boolean }[],
+  whiskers: Map<string, Box[]>,
+  horizontal: boolean,
+): void {
+  const mid = (b: Box) => (horizontal ? b.x + b.w / 2 : b.y + b.h / 2);
+  const best = new Map<string, { e: (typeof labels)[number]; d: number }>();
+  for (const e of labels) {
+    if (!e.node.name?.startsWith("label-")) continue;
+    const d = Math.abs(mid(tightBox(e.node)) - mid(unionOf(whiskers.get(e.c)!)));
+    if (d < (best.get(e.c)?.d ?? Infinity)) best.set(e.c, { e, d });
+  }
+  for (const { e } of best.values()) e.owner = true;
+}
+
 /** Each whisker's stem and caps, and each Target tick, as thin boxes by category; `ticks` holds the ticks alone. */
 function whiskerParts(nodes: SceneNode[]): { whiskers: Map<string, Box[]>; ticks: Map<string, Box[]> } {
   const parts = new Map<string, Box[]>();
@@ -1157,7 +1188,7 @@ const unionOf = (boxes: Box[]): Box => {
 function whiskerLabels(
   nodes: SceneNode[],
   whiskers: Map<string, Box[]>,
-  labelOwner: "first" | "last" | null,
+  labelOwner: "first" | "last" | "nearest" | null,
   horizontal: boolean,
 ): { node: TextNode; c: string; owner: boolean }[] {
   const out: { node: TextNode; c: string; owner: boolean }[] = [];
@@ -1190,6 +1221,7 @@ function whiskerLabels(
       out.push({ node: e.node, c, owner: own });
     }
   }
+  if (labelOwner === "nearest") ownTheNearest(out, whiskers, horizontal);
   if (labelOwner === "last")
     for (const e of out) {
       const m = /^label-(\d+)-/.exec(e.node.name ?? "");

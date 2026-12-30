@@ -280,7 +280,8 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     data.series.forEach((s, si) => drawLineSeries(lines, s, si));
     // No number is moved up into the title: its own size was fitted under it, and so is every place it is moved to.
     const ink = titleInkBottom(cfg, style);
-    const onTitle = (b: Box) => b.y < ink;
+    const titleW = cfg.title ? widestLine(String(cfg.title), titleFontSize(cfg, style), true) : 0;
+    const onTitle = (b: Box) => b.y < ink && b.x < titleW;
     separatePointLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, onTitle);
     separateNeighbourLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, cfg.kind !== "area", onTitle);
   }

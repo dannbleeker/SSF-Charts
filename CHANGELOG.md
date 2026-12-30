@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 181. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 182. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -59,7 +59,16 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 181, gantt tasks** keep pointing at the right task in the After row when a column is added or removed, and many section rows no longer slow the drawing down. Tests: `test/a-gantts-task-numbers-follow-their-tasks-when-a-column-comes-or-goes.test.ts`, `test/a-gantts-figure-column-is-measured-once-and-as-it-is-drawn.test.ts`.
 - **Round 181, category, series and line numbers** on low or crowded charts are no longer printed on each other, into the title or unevenly spread. Tests: `test/a-rescued-category-name-is-clear-of-the-names-beside-it.test.ts`, `test/a-line-number-is-moved-only-where-it-reads-better.test.ts`, `test/names-spread-to-fit-are-left-where-they-were-spread.test.ts`.
 - **Round 181, variance, dot and total numbers** fit the room they have, and stay by their own row and bar. Tests: `test/variance-numbers-fit-their-own-room.test.ts`, `test/a-sideways-dot-number-keeps-to-its-row-among-blank-ones.test.ts`, `test/a-falling-columns-total-is-lifted-past-its-target-tick-alone.test.ts`.
-- **Round 181, sparklines and pies** with error whiskers are scaled from the first series, and a pie that says semi is drawn like any other. Tests: `test/a-sparklines-whiskers-stand-on-its-first-series.test.ts`, `test/a-pie-is-laid-out-alike-whatever-semi-says.test.ts`.
+- **Round 181, sparklines** with error whiskers are scaled from the first series, and a pie that says semi is drawn like any other. Tests: `test/a-sparklines-whiskers-stand-on-its-first-series.test.ts`, `test/a-pie-is-laid-out-alike-whatever-semi-says.test.ts`.
+- **Round 182, a gantt's After numbers** follow their tasks when a task column is inserted or removed, on any gantt. Test: `test/a-gantts-task-numbers-follow-their-tasks-when-a-column-comes-or-goes.test.ts`.
+- **Round 182, a chart inside a group you made** is not called gone where PowerPoint would not say what your groups hold, and Explode with nothing selected asks you to ungroup it. Test: `test/a-chart-inside-a-group-you-made-is-not-left-out-of-the-selection.test.ts`.
+- **Round 182, dot, lollipop and range numbers** stand clear of error whiskers and target ticks. Test: `test/a-dot-charts-numbers-stand-clear-of-whiskers-and-targets.test.ts`.
+- **Round 182, a line's numbers** are moved off the title only where they are under its words. Test: `test/a-line-number-is-moved-only-where-it-reads-better.test.ts`.
+- **Round 182, callouts** on very crowded charts no longer take many seconds to place. Test: `test/a-spent-callout-search-builds-no-more-spots.test.ts`.
+- **Round 182, zeros on upright dot charts** are not struck through by the baseline. Test: `test/an-upright-dot-charts-zero-is-not-struck-by-the-baseline.test.ts`.
+- **Round 182, pies and waffles** asking to pull out a slice with nothing in it no longer shrinks the pie, and an empty waffle stays on its frame. Test: `test/a-slice-with-nothing-to-show-pulls-nothing.test.ts`.
+- **Round 182, bump charts and sparklines** draw no whiskers or target ticks off the chart, and Same scale reads a sparkline with band rows right. Test: `test/a-whisker-stays-where-it-has-a-place.test.ts`.
+- **Round 182, small charts** keep legend chips, totals, brackets and milestones on the chart. Test: `test/a-small-frame-keeps-its-marks-on-the-chart.test.ts`.
 - **Round 179, sideways line charts** with two close dates keep their other numbers, and sideways waterfall combos keep a space between numbers. Tests: `test/a-sideways-lines-close-dates-keep-the-other-numbers.test.ts`, `test/a-sideways-waterfall-combos-numbers-keep-a-space.test.ts`.
 - **Round 179, scatter** group legends stay above the plot when there are marginals on the right. Test: `test/a-scatters-group-legend-stays-above-the-plot.test.ts`.
 - **Round 179, dumbbell charts** with a blank last category put a colour chip beside each series name. Test: `test/a-dumbbell-with-a-blank-last-category-still-says-whose-name-is-whose.test.ts`.

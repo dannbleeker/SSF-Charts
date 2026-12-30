@@ -61,6 +61,8 @@ interface PieModel {
   slices: Slice[];
   /** Variable-radius pie: the metric each slice's radius encodes, and the largest of it. Null for a plain pie. */
   radius: { vals: (number | null)[]; max: number } | null;
+  /** The category indices whose slice is drawn pulled out. */
+  pulled: Set<number>;
 }
 
 /** Where the ring sits in the frame, and how big the labels around it may be. */
@@ -116,7 +118,10 @@ function pieModel(cfg: ChartConfig, decor: Decorations, values: number[], total:
     [...values, otherSum, ...(doughnut || notedTotal(cfg, decor) != null ? [total] : [])],
     cfg.numberFormat,
   );
-  return { values, total, denom, fmt, doughnut, breakout, hasBreakout, otherSum, slices, radius };
+  // The slices that are drawn pulled out: asking for one with nothing to show moves nothing.
+  const asks = new Set(cfg.pie?.explode ?? []);
+  const pulled = new Set(slices.flatMap(({ v, c }) => (v > 0 && c !== "other" && asks.has(c) ? [c] : [])));
+  return { values, total, denom, fmt, doughnut, breakout, hasBreakout, otherSum, slices, radius, pulled };
 }
 
 /** The angle the first slice starts at: 12 o'clock, or rotated so a breakout's "Other" faces 3 o'clock. */
@@ -150,7 +155,7 @@ function pieFrame(cfg: ChartConfig, style: ChartStyle, decor: Decorations, m: Pi
   // The radius stays positive: on a tiny frame the terms above go negative, which would mirror the wedges.
   // An exploded slice and its outside label move `rr * 0.08` outward, so the radius pays for that 8% here, not
   // the reservation above.
-  const explodes = (cfg.pie?.explode?.length ?? 0) > 0;
+  const explodes = m.pulled.size > 0;
   const r = Math.max(1, Math.min(rWidth, rHeight) / (explodes ? 1.08 : 1));
   // A doughnut is a ring: its slices stop at the hole's edge, and no disc is painted over the centre.
   const holeR = m.doughnut ? r * 0.55 : 0;
@@ -436,12 +441,12 @@ function sliceNodes(ctx: SliceCtx): number {
   const outsideFs = outsideLabelBudget(model, frame, ctx);
   const edge = outerRadius(model, r);
   // In a variable-radius pie an exploded slice stands out to 1.08 of its radius; labels beside it clear that (`outerRadius`).
-  const clear = radius && (cfg.pie?.explode?.length ?? 0) > 0 ? edge * 1.08 : edge;
+  const clear = radius && model.pulled.size > 0 ? edge * 1.08 : edge;
   let angle = startAngle(model);
   let otherStart = 0;
   // Only a whole pie has other slices behind every slice's centre: one with a pulled slice has a gap there. (A half
   // ring is the gauge's, which is not drawn here: `semi` says nothing on a pie.)
-  const backed = !slices.some(({ v, c }) => v > 0 && c !== "other" && cfg.pie?.explode?.includes(c));
+  const backed = model.pulled.size === 0;
   slices.forEach(({ v, c }, sliceIndex) => {
     const span = (v / denom) * 360;
     if (span <= 0) return;
@@ -449,7 +454,7 @@ function sliceNodes(ctx: SliceCtx): number {
     if (other) otherStart = angle;
     const rr = sliceRadius(model, r, c);
     const fill = other ? restColor(ctx) : seriesColor(style, c as number, cfg.data.series[0]?.colors?.[c as number]);
-    const exploded = !other && (cfg.pie?.explode?.includes(c as number) ?? false);
+    const exploded = !other && model.pulled.has(c as number);
     const off = exploded ? polar(0, 0, rr * 0.08, angle + span / 2) : { x: 0, y: 0 };
     const ecx = cx + off.x;
     const ecy = cy + off.y;
@@ -807,7 +812,7 @@ function drawSlices(ctx: SliceCtx, doughnut: boolean, base: number): SceneNode[]
  */
 function drawSlicesClearOfExploded(ctx: SliceCtx, doughnut: boolean): SceneNode[] {
   const base = ctx.nodes.length;
-  const exploded = new Set((ctx.cfg.pie?.explode ?? []).map(String));
+  const exploded = new Set([...ctx.model.pulled].map(String));
   let scene = drawSlices(ctx, doughnut, base);
   let over = slicesLabelledOverWedges(scene);
   if (!over.length) return scene;

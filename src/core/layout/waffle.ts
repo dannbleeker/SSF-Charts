@@ -18,7 +18,7 @@ function legendWidth(cfg: ChartConfig, entries: { name: string; pct: string }[],
   const widest =
     entries.length === 1
       ? Math.max(textWidth(entries[0].pct, fs * BIG_PCT, true), textWidth(entries[0].name, fs))
-      : maxOf(entries.map((e) => textWidth(nameBeside(e.name, e.pct).trimEnd(), fs)));
+      : Math.max(0, maxOf(entries.map((e) => textWidth(nameBeside(e.name, e.pct).trimEnd(), fs))));
   return Math.min(cfg.width * LEGEND_SHARE, widest + fs * 2.2);
 }
 
@@ -128,7 +128,9 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
    */
   const legendRoom = Math.max(0, cfg.height - footH - titleH);
   const legendBlockEm = single ? 4.8 : legendEntries.length * 1.7;
-  const legendFs = Math.min(fs, legendRoom / (legendBlockEm || 1));
+  // Chips also need their width beside the grid, which a narrow frame's floored grid can leave none of.
+  const chipRoom = single ? fs : (cfg.width - 4 - gridSize) / 2.3;
+  const legendFs = Math.min(fs, chipRoom, legendRoom / (legendBlockEm || 1));
   // Legend: single category gets the big-number treatment, several get chips.
   if (legendW > 0 && legendFs >= MIN_LABEL_FS) {
     const fs = legendFs;

@@ -38,14 +38,12 @@ export function removeRow(
 
 /**
  * A Gantt's `After` cells name tasks by their place, so a task column that comes or goes moves them as it moves the
- * formulas: a number past column `at` follows its task, and one that named a removed task is cleared. Only on a sheet
- * with `Start` and `End` rows, so a series that merely is called "After" keeps its values.
+ * formulas: a number past column `at` follows its task, and one that named a removed task is cleared. For the caller
+ * to run on a Gantt's sheet alone, which only the chart kind tells: a milestone plan has neither `Start` nor `End`.
  */
-function shiftTaskNumbers(cells: string[][], op: "insert" | "remove", at: number): void {
-  const named = (name: RegExp) => cells.find((r, i) => i > 0 && name.test(r[0]?.trim() ?? ""));
-  const after = named(/^(after|dep(endency)?)$/i);
-  if (!after || !named(/^start$/i) || !named(/^end$/i)) return;
-  after.forEach((text, c) => {
+export function shiftTaskNumbers(cells: string[][], op: "insert" | "remove", at: number): void {
+  const after = cells.find((r, i) => i > 0 && /^(after|dep(endency)?)$/i.test(r[0]?.trim() ?? ""));
+  after?.forEach((text, c) => {
     const task = c > 0 && /^\s*\d+\s*$/.test(text) ? Number(text) : 0;
     if (op === "remove" && task === at) after[c] = "";
     else if (op === "remove" && task > at) after[c] = String(task - 1);
@@ -67,7 +65,6 @@ export function removeColumn(
   const points = pointColumns(cells);
   cells.forEach((r) => r.splice(at, 1));
   shiftFormulas(cells, { axis: "col", op: "remove", at });
-  shiftTaskNumbers(cells, "remove", at);
   onStructure({ kind: "category-remove", index: at - 1, points });
   reportRowFlips(was, cells, onStructure, namesBefore);
   return true;
@@ -528,6 +525,5 @@ export function insertColumn(cells: string[][], at: number, onStructure: (change
   const points = pointColumns(cells);
   cells.forEach((r) => r.splice(at, 0, ""));
   shiftFormulas(cells, { axis: "col", op: "insert", at });
-  shiftTaskNumbers(cells, "insert", at);
   onStructure({ kind: "category-insert", index: at - 1, points });
 }

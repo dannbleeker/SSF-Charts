@@ -349,7 +349,7 @@ export function separateNeighbourLabels(
 const shared = (a: Box, b: Box) =>
   (Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * (Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
-/** A number another had no room to step away from goes back where it hung, where that is clear of every other. */
+/** A number another had no room to step away from goes back where it hung, where less of it is covered there. */
 function takeBack(
   gambles: readonly { label: TextNode; home: Box; was: { x: number; y: number } }[],
   at: Map<TextNode, Box>,
