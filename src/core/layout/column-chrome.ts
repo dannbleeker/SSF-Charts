@@ -108,6 +108,21 @@ function sidewaysValueAxis(
   return nodes;
 }
 
+/**
+ * The rows that carry a name: those with room for one, and of a tight cluster on a date-spaced line each that stands
+ * `pitch` clear of every row already named, so a cluster is not left with no name at all.
+ */
+function namedRows(rowFs: readonly number[], centers: readonly number[], pitch: number): boolean[] {
+  const named = rowFs.map((f) => f > 0);
+  const at = centers.filter((_, i) => named[i]);
+  named.forEach((done, i) => {
+    if (done || !at.every((y) => Math.abs(y - centers[i]) >= pitch)) return;
+    named[i] = true;
+    at.push(centers[i]);
+  });
+  return named;
+}
+
 /** Chrome for horizontal (bar) orientation: title, legend, left category labels, bottom axis. */
 export function horizontalChrome(
   cfg: ChartConfig,
@@ -168,9 +183,10 @@ export function horizontalChrome(
     })();
     // Zero means the rows cannot carry a legible name at any size, so the axis is dropped whole rather than drawn at a
     // size OOXML will not accept.
+    const named = catFs > 0 ? namedRows(rowFs, centers, catFs * 1.5) : [];
     if (catFs > 0)
       cfg.data.categories.forEach((cat, i) => {
-        if (!(rowFs[i] > 0)) return;
+        if (!named[i]) return;
         // Centred on its row, so a name with a line break grows both ways by half of the pitch of its further lines.
         const grow = extraLinesHeight(lineCount(cat), catFs);
         nodes.push({
