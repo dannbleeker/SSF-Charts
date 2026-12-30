@@ -157,7 +157,7 @@ function uprightPointLabel(
       number: pointLabelNumber(decor, v, p.fmt),
       fontSize: fs,
       bold: !!cellColor,
-      color: cellColor ?? style.text,
+      color: inkOnCanvas(cellColor ?? style.text, style.background, style.text),
       align: "center",
       valign: under ? "top" : "bottom",
       name: `label-${si}-${c}`,
@@ -849,7 +849,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
       sideways: true,
       n,
       pointAt: (v, c) => (v == null ? null : { x: toX(v), y: centers[c] }),
-      label: (s, si, c, v, pt) => {
+      label: (s, si, c, v, pt, cellColor) => {
         if (!pointFs) return null;
         // `labelContent` is read here as it is upright.
         const text = pointLabelText(decor, v, printedSeriesName(s), data.categories[c], fmt);
@@ -857,13 +857,15 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
         pointMarks.set(name, pt.x);
         return {
           kind: "text",
-          ...labelBesidePoint(pt.x, text, pointFs, 4, cfg.width, pointFs * 3),
+          ...labelBesidePoint(pt.x, text, pointFs, 4, cfg.width, pointFs * 3, !!cellColor),
           y: pt.y - pointFs * 0.75,
           h: pointFs * 1.5,
           text,
           number: pointLabelNumber(decor, v, fmt),
           fontSize: pointFs,
-          color: style.text,
+          // A cell with a colour of its own writes its number in it, bold, as upright.
+          color: inkOnCanvas(cellColor ?? style.text, style.background, style.text),
+          bold: !!cellColor,
           valign: "middle",
           name,
         };

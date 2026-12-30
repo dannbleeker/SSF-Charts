@@ -3,6 +3,7 @@ import type { Decorations } from "../core/types";
 import { loadThemePalette } from "../render/powerpoint";
 import { localeTag } from "../core/format";
 import { SCALE_KINDS } from "../core/chart";
+import { drawsBump } from "../core/layout/line";
 import { CHART_KINDS } from "../core/samples";
 import { optionsHost } from "./dom";
 import { syncHostOnlyButtons } from "./host-buttons";
@@ -215,7 +216,7 @@ export const CONTROL_KINDS: Record<PaneControl, readonly string[]> = {
   suffix: allExcept("waffle"),
   cagr: UPRIGHT_KINDS,
   difference: UPRIGHT_KINDS,
-  differenceSeries: ["stacked", "clustered", "stacked100", "mekko", "area", "combo"],
+  differenceSeries: ["stacked", "clustered", "stacked100", "mekko", "line", "area", "combo"],
   valueLines: ["stacked", "clustered", "waterfall", "line", "area", "combo", "boxplot", "violin", "candlestick"],
   segmentOrder: ["stacked", "clustered", "stacked100", "combo", "mekko", "area"],
   scale: SCALE_KINDS,
@@ -289,8 +290,21 @@ export function syncDataGatedControls(): void {
 
 /** Whether the panel offers `control` for `kind`. A kind this table does not know gets every control. */
 function offersControl(kind: string, control: PaneControl): boolean {
+  // A combo's columns decide what its column controls can do: a 100% or area base has no totals to print.
+  const columns = kind === "combo" && COLUMN_CONTROLS.includes(control) ? state.extras.combo?.columns : undefined;
+  if (columns && !CONTROL_KINDS[control].includes(columns)) return false;
   return !EVERY_KIND.includes(kind) || CONTROL_KINDS[control].includes(kind);
 }
+
+/** The controls a combo's columns read, rather than the overlay. */
+const COLUMN_CONTROLS: readonly PaneControl[] = [
+  "totals",
+  "grandTotal",
+  "connectors",
+  "valueLines",
+  "segmentOrder",
+  "axisBreak",
+];
 
 /** The checkboxes: one per decoration, plus the datamark-axis, horizontal and thousands-separator boxes, each appended to its own group. */
 function addToggles(G: Groups, d: Decor): void {
@@ -502,7 +516,11 @@ function addSegmentOrder(G: Groups): void {
  * scale there. (A radar's per-spoke scales are the other such case: each spoke has its own.)
  */
 function scaleHasNoAxis(): boolean {
-  if (state.kind === "line") return !!state.decorations.bump;
+  if (state.kind === "line") {
+    // Asked of the engine's own rule: a slope or a sparkline wins over a bump, and draws a scale.
+    const data = { categories: categoriesOf(state.sheet), series: [] };
+    return drawsBump({ kind: state.kind, decorations: state.decorations, data, width: 0, height: 0 });
+  }
   const columns = state.kind === "combo" ? state.extras.combo?.columns : undefined;
   return columns === "stacked100" || columns === "mekko";
 }

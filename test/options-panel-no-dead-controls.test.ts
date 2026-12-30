@@ -295,7 +295,8 @@ const SETTINGS: Record<string, ((c: Cfg) => Cfg)[]> = {
   cagr: [(c) => dec("cagr", { from: 0, to: lastCat(c) })(c), dec("cagr", undefined)],
   difference: [(c) => dec("difference", { from: 0, to: lastCat(c) })(c), dec("difference", undefined)],
   differenceSeries: [
-    (c) => dec("difference", { from: 0, to: lastCat(c), series: 0 })(c),
+    // The last series: the first is what no `series` at all reads.
+    (c) => dec("difference", { from: 0, to: lastCat(c), series: c.data.series.length - 1 })(c),
     (c) => dec("difference", { from: 0, to: lastCat(c) })(c),
   ],
   valueLines: [

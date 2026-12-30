@@ -295,8 +295,14 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     size && (readRows < size.rows || readCols < size.cols)
       ? { rows: size.rows, cols: size.cols, readRows, readCols, used: usedRange }
       : undefined;
-  // "Read only the first 257 of 900 rows" is for data that was left out; the rest of a selection can be blank.
-  if (clip && !usedRange && !reading.past && !reading.stopped && !(await dataBeyond(context, selected, clip, modern)))
+  // "Read only the first 257 of 900 rows" is for data that was left out; the rest of a selection can be blank, or
+  // hold nothing but hidden cells.
+  const hiddenOnly = !!clip && !reading.stopped && (await onlyHiddenPast(context, selected, cut, clip, modern));
+  const past = reading.past && !hiddenOnly;
+  if (
+    clip &&
+    (hiddenOnly || (!usedRange && !past && !reading.stopped && !(await dataBeyond(context, selected, clip, modern))))
+  )
     clip = undefined;
 
   // What is visible of the window, less the blank rows before the data and with one blank column standing for the blank columns before it (see `leadEdge`).
@@ -329,7 +335,7 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     firstColHidden: cut.keepCol[0] === false,
     clip,
     stopped: reading.stopped,
-    past: reading.past,
+    past,
     span: size ? { rows: size.rows, cols: size.cols } : { rows: readRows, cols: readCols },
   };
 }
@@ -374,6 +380,47 @@ function pastWindow(used: Excel.Range, selected: Excel.Range, read: { readRows: 
   const endCol = used.columnIndex + used.columnCount - selected.columnIndex;
   // A host that does not say where the used range lies cannot clear the sentence.
   return !(Number.isFinite(endRow) && Number.isFinite(endCol)) || endRow > read.readRows || endCol > read.readCols;
+}
+
+/** The most cells asked about past the window; a longer stretch keeps the sentence. */
+const MAX_PAST_CELLS = 100_000;
+
+/**
+ * Whether all that lies past the window, down or to the right, is in hidden columns or rows: a hidden helper column
+ * reaching further down than the table is nothing the reader could see was left out.
+ */
+async function onlyHiddenPast(
+  context: Excel.RequestContext,
+  selected: Excel.Range,
+  cut: { keepRow: boolean[]; keepCol: boolean[] },
+  read: { readRows: number; readCols: number },
+  modern: boolean,
+): Promise<boolean> {
+  if (!cut.keepRow.includes(false) && !cut.keepCol.includes(false)) return false;
+  try {
+    const used = modern ? selected.getUsedRange(true) : selected.getUsedRange();
+    used.load("rowIndex,rowCount,columnIndex,columnCount");
+    await context.sync();
+    const endRow = used.rowIndex + used.rowCount - selected.rowIndex;
+    const endCol = used.columnIndex + used.columnCount - selected.columnIndex;
+    const down = endRow > read.readRows;
+    // Past both edges, or neither, there is nothing to settle here.
+    if (down === endCol > read.readCols) return false;
+    const kept = down ? cut.keepCol : cut.keepRow;
+    const [r0, c0] = down ? [read.readRows, 0] : [0, read.readCols];
+    const rows = down ? endRow - read.readRows : read.readRows;
+    const cols = down ? read.readCols : endCol - read.readCols;
+    if (!kept.includes(false) || !(rows * cols <= MAX_PAST_CELLS)) return false;
+    const rest = selected.getCell(r0, c0).getBoundingRect(selected.getCell(r0 + rows - 1, c0 + cols - 1));
+    rest.load("values");
+    await context.sync();
+    return (rest.values as unknown[][]).every((row, r) =>
+      row.every((v, c) => v === "" || v == null || !kept[down ? c : r]),
+    );
+  } catch {
+    // Only a sentence depends on this, so whatever goes wrong, the sentence stays.
+    return false;
+  }
 }
 
 /** `grid` with one blank column in front when `lead`. */

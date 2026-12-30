@@ -567,6 +567,16 @@ export function liftGrandTotal(nodes: SceneNode[], top: number): boolean {
   return false;
 }
 
+/** Whether a text's centre stands within a mark. */
+const holds = (m: Box, b: Box): boolean =>
+  b.x + b.w / 2 >= m.x && b.x + b.w / 2 <= m.x + m.w && b.y + b.h / 2 >= m.y && b.y + b.h / 2 <= m.y + m.h;
+
+/**
+ * What a bubble's tail may not run through even where the bubble covers nothing: the growth caption and the numbers that
+ * stand in the open. A number inside a bar stays: a tail to a level within a stack has to pass it.
+ */
+const TAIL_KEEPS_OFF = /^(?:cagr-label$|grand-total$|total-|combo-label-|label-)/;
+
 /**
  * A callout bubble, moved off the text it sits on.
  *
@@ -581,8 +591,8 @@ export function liftGrandTotal(nodes: SceneNode[], top: number): boolean {
  * runs through none, it stays on the canvas under the title, and it covers no more of the data marks than it does now. A
  * bubble over plain marks is allowed, so where no such spot exists the nearest label-free one is taken, over marks or with its
  * tail through a label (a mekko's totals span the plot's ceiling, and below them is data); where there is none at all, the
- * spot covering least text, else the present one. A bubble that covers no label but whose tail runs through the growth
- * caption moves only where a spot clear in every way is found.
+ * spot covering least text, else the present one. A bubble that covers no label but whose tail runs through one of
+ * `TAIL_KEEPS_OFF` moves only where a spot clear in every way is found.
  *
  * The CAGR and difference arrows count too: the head and the start are kept clear like a label, and the line between them is
  * kept off where a spot within `reach` allows.
@@ -602,7 +612,10 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
   // The CAGR and difference arrows: both ends are opaque-bubble obstacles like a label, the line between is kept off where there is room.
   const arrows = arrowObstacles(nodes);
   const budget = { left: MAX_CHART_CALLOUT_TESTS };
-  const captions = texts.filter((t) => t.name === "cagr-label").map(obstacle);
+  const numbers = texts
+    .filter((t) => TAIL_KEEPS_OFF.test(t.name ?? ""))
+    .map(obstacle)
+    .filter((b) => !marks.some((m) => holds(m, b)));
   for (const text of texts) {
     const at = /^callout-text-(\d+)$/.exec(text.name ?? "");
     if (!at) continue;
@@ -617,8 +630,7 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
     // On the arrow's line alone, the bubble only moves to a spot that is clear in every way.
     const lineOnly = text0 <= 1;
     const line = tail?.kind === "line" ? tail : undefined;
-    // The growth caption stands mid-arrow, over the column a bubble's tail may point down to.
-    const struck = !!line && tailStrikes(line, mine, 0, 0, captions);
+    const struck = !!line && tailStrikes(line, mine, 0, 0, numbers);
     if (lineOnly && !struck && !arrows.lines.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, mine))) continue;
     const mark0 = overlapArea(mine, marks);
     const spot = nearestClearSpot(

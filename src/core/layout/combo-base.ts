@@ -188,7 +188,8 @@ export function comboColumnsChart(cfg: ChartConfig): ChartConfig {
 
 /**
  * The range of a combo whose lines share the columns' axis, or null where they have one of their own. `columnsExtent` answers for
- * the columns alone, drawn as the chart they are.
+ * the columns alone, drawn as the chart they are. An extent describes the DATA, so the stored axis minimum plays no part in
+ * it: one above the data gives way when drawn, and one Same Scale wrote itself is about to be replaced.
  */
 export function comboExtent(
   cfg: ChartConfig,
@@ -200,7 +201,7 @@ export function comboExtent(
   const { min, max } = columns ?? { min: 0, max: 0 };
   return {
     min: Math.min(min, lineMin),
-    max: topWithLabel(cfg, max, lineMax, cfg.scale?.min ?? Math.min(0, min, lineMin)),
+    max: topWithLabel(cfg, max, lineMax, Math.min(0, min, lineMin)),
   };
 }
 
