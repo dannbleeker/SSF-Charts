@@ -22,6 +22,7 @@ import {
 } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
 import { categoryAt } from "../authored-number";
+import { splitComboSeries } from "../combo-split";
 
 export interface Frame {
   /** Plot rectangle in chart coordinates. */
@@ -277,7 +278,9 @@ export function drawsLogAxis(cfg: ChartConfig): boolean {
   // The three pictures of a line chart that have no value axis.
   const { slope, bump, sparkline } = cfg.decorations ?? {};
   if (cfg.kind === "line" && (sparkline || ((slope || bump) && cfg.data.categories.length >= 2))) return false;
-  return cfg.data.series.some((s) => s.values.some((v) => v != null && v > 0));
+  // A combo goes by its columns: the lines are drawn on whatever axis those give.
+  const series = cfg.kind === "combo" ? splitComboSeries(cfg.data.series).cols : cfg.data.series;
+  return series.some((s) => s.values.some((v) => v != null && v > 0));
 }
 
 /** Has `v` a place on the value axis? A log axis has none for zero or less: a mark on its foot would read as the lowest decade. */

@@ -11,6 +11,7 @@ import { layoutWaterfall, waterfallExtent } from "./waterfall";
 import { layoutMekko } from "./mekko";
 import { layoutLine } from "./line";
 import { layoutColumns, type LayoutResult } from "./column";
+import { splitComboSeries } from "../combo-split";
 import { CHART_WIDTH, STRIP_ABOVE, decadeUnder, drawsLogAxis, logFloor, printedSeriesName } from "./frame";
 import { SECONDARY_ROW, lineNumberFormat, secondaryStripRoom } from "./combo-axis";
 
@@ -33,20 +34,6 @@ export interface ComboPlan {
   lineMax: number;
   /** The config the base chart is laid out from: the columns alone, on the scale the lines need. */
   colCfg: ChartConfig;
-}
-
-/** Drawn over the columns rather than as one: a line, or bare markers. */
-const isOverlay = (s: Pick<Series, "type">) => s.type === "line" || s.type === "marker";
-
-/** Which series are lines and which columns: `type: "line"` (or `"marker"`) makes a line; if none is marked, the last series does. */
-export function splitComboSeries<S extends Pick<Series, "type">>(all: S[]): { lines: S[]; cols: S[] } {
-  const marked = all.some(isOverlay);
-  const nSeries = all.length;
-  // Unmarked combo: the last series is the line, the rest are columns. A lone series is a plain column, not both a
-  // column and a line (which would double-render it).
-  const lines = marked ? all.filter(isOverlay) : nSeries > 1 ? all.slice(-1) : [];
-  const cols = marked ? all.filter((s) => !isOverlay(s)) : nSeries > 1 ? all.slice(0, nSeries - 1) : all;
-  return { lines, cols };
 }
 
 /**
@@ -282,3 +269,5 @@ export function comboBaseLayout(
   const narrower = { ...colCfg, width: cfg.width - stripRoom, [CHART_WIDTH]: cfg.width };
   return stripRoom > 0 ? baseAt(narrower) : result;
 }
+
+export { splitComboSeries };

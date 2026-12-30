@@ -2099,7 +2099,12 @@ function rowsExtent(rows: readonly (number | null)[][]): ValueExtent | null {
 /** `drawnExtent` for Same Scale, which must also say where the axis of a sparkline or a slope chart starts. */
 function sharedRange(...[cfg, errors, targets]: Parameters<typeof drawnExtent>): ValueExtent | null {
   const rows = followedRows(cfg);
-  return rows ? rowsExtent(rows) : drawnExtent(cfg, errors, targets);
+  if (!rows) return drawnExtent(cfg, errors, targets);
+  const own = rowsExtent(rows);
+  if (!own) return null;
+  // The axis also grows to hold value lines, targets and whiskers, and none of these kinds takes in a zero.
+  const { min, max } = widenForAnatomy(own, cfg, errors, targets, []);
+  return { min, low: min, max };
 }
 
 /**
@@ -2195,6 +2200,8 @@ function widenForAnatomy(
   cfg: ChartConfig,
   errors: { plus: (number | null)[]; minus: (number | null)[] } | null,
   targets: (number | null)[] | null,
+  // The value every axis holds; none for a kind whose axis follows its data.
+  always: number[] = [0],
 ): ValueExtent {
   // Only finite numbers widen an extent: a NaN or Infinity written through here would poison the scale of every chart Same Scale reads.
   const nums = (xs: (number | null | undefined)[] | null | undefined) =>
@@ -2219,8 +2226,8 @@ function widenForAnatomy(
   const lowOk = Number.isFinite(low) ? low : 0;
   const highOk = Number.isFinite(high) ? high : 0;
   const extent: ValueExtent = {
-    min: Math.min(lowOk, 0, minOf(targetVals), minOf(lineVals)),
-    max: Math.max(highOk, 0, maxOf(targetVals), maxOf(lineVals)),
+    min: Math.min(lowOk, ...always, minOf(targetVals), minOf(lineVals)),
+    max: Math.max(highOk, ...always, maxOf(targetVals), maxOf(lineVals)),
   };
   if (cfg.kind === "boxplot") {
     const low = Math.min(lowOk, minOf(targetVals), minOf(lineVals));
