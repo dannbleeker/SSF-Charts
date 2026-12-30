@@ -290,7 +290,8 @@ function slopeSeriesNodes(
           name: `line-${si}-${c}`,
         });
       }
-      const r = 2.4;
+      const cellColor = s.colors?.[c];
+      const r = cellColor ? 3.4 : 2.4;
       const mr = markInFrame(cfg, pt.x, pt.y, r);
       if (mr > 0)
         nodes.push({
@@ -299,7 +300,7 @@ function slopeSeriesNodes(
           y: pt.y - mr,
           w: mr * 2,
           h: mr * 2,
-          fill: color,
+          fill: cellColor ?? color,
           stroke: style.background,
           strokeWidth: 1,
           name: `marker-${si}-${c}`,

@@ -22,10 +22,10 @@
  *
  *   node scripts/host-regimes.mjs <round1.json> <round2.json> …
  *
- * Rounds are uploads, not repo files. Exit 0 always: this reports, it does not
- * gate.
+ * The archived rounds are in `rounds/`. This reports, it does not gate: exit 0,
+ * or 2 where no file named holds an answer.
  *
- * WHY THERE ARE FOUR VERDICTS AND NOT TWO. With three passes landing in three
+ * WHY THERE ARE FIVE VERDICTS AND NOT TWO. With three passes landing in three
  * different regimes, "every regime maps to one answer" is true by construction —
  * it cannot fail, so it is not evidence. A claim that had no chance to be
  * refuted is reported as `untested`, never as `explained`. This repo has been
@@ -91,6 +91,7 @@ export function readRoundSamples(path) {
  *                unfalsifiable, so it is not evidence either way
  *   coin       — some regime carries two different answers, so host state does
  *                not account for the flip
+ *   blind      — the stamp never varied, so it cannot say anything about the flip
  */
 export function explainBy(samples, field = "regime", neverAsked = NEVER_ASKED, uninformative = UNINFORMATIVE_ANSWERS) {
   /**

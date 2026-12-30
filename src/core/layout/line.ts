@@ -1,4 +1,4 @@
-import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
+import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { maxOf, minOf, pushAll, settle } from "../agg";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { overlaps, tightBox, type Box } from "../collide";
@@ -419,6 +419,7 @@ function sparkDots(
   single: boolean,
   color: string,
   style: ChartStyle,
+  colors?: Series["colors"],
 ): SceneNode[] {
   if (!pts.length) return [];
   let minP = pts[0];
@@ -445,7 +446,9 @@ function sparkDots(
       : [],
   );
   const lastDot = single || pts.length === 1 || pts[pts.length - 2].c < last.c - 1;
-  return [...lone, ...(single ? ends : []), ...(lastDot ? [dot(last, 2.1, color, `spark-last-${si}`)] : [])];
+  // A cell with a colour of its own is dotted in it, over the others.
+  const cells = pts.flatMap((p) => (colors?.[p.c] ? [dot(p, 2.4, colors[p.c]!, `spark-cell-${si}-${p.c}`)] : []));
+  return [...lone, ...(single ? ends : []), ...(lastDot ? [dot(last, 2.1, color, `spark-last-${si}`)] : []), ...cells];
 }
 
 /** Light area fill under a sparkline's line (area kind only): per-segment rects to the floor, none across a gap. */
@@ -547,7 +550,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
         name: `spark-${si}-${pts[i + 1].c}`,
       });
     }
-    pushAll(nodes, sparkDots(pts, si, single, color, style));
+    pushAll(nodes, sparkDots(pts, si, single, color, style, s.colors));
     if (endText && pts.length) {
       nodes.push({
         kind: "text",
@@ -698,7 +701,8 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
     s.values.forEach((v, c) => {
       checkNodeBudget(nodes.length, nodes);
       if (v == null) return;
-      const br = markInFrame(cfg, xs[c], toY(v), 4);
+      const cellColor = s.colors?.[c];
+      const br = markInFrame(cfg, xs[c], toY(v), cellColor ? 5 : 4);
       if (br > 0)
         nodes.push({
           kind: "ellipse",
@@ -706,7 +710,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, decor: Decorations): La
           cy: toY(v),
           rx: br,
           ry: br,
-          fill: color,
+          fill: cellColor ?? color,
           stroke: style.background,
           strokeWidth: 1.5,
           name: `bump-marker-${si}-${c}`,

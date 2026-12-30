@@ -83,22 +83,23 @@ function waterfallScale(
  * an estimated plot height), so the label keeps the chart's size. Not asked for when the columns reach higher than
  * the line, when labels are off, or for a horizontal combo (labels sit beside their marks).
  */
-function sharedTop(cfg: ChartConfig, stackMax: number, lineMax: number): number | undefined {
+function sharedTop(cfg: ChartConfig, stackMax: number, lineMax: number, low: number): number | undefined {
   const step = tickStepFloor(cfg.numberFormat);
   const top = ticksFromSetEnds(cfg.scale, 0, Math.max(stackMax, lineMax), step).pop();
-  const roomy = topWithLabel(cfg, stackMax, lineMax);
+  const roomy = topWithLabel(cfg, stackMax, lineMax, cfg.scale?.min ?? low);
   return top == null || top >= roomy ? top : ticksFromSetEnds(cfg.scale, 0, roomy, step).pop();
 }
 
 /** The highest value of the columns and the lines together, raised where a line's own label has to stand over it. */
-function topWithLabel(cfg: ChartConfig, stackMax: number, lineMax: number): number {
+function topWithLabel(cfg: ChartConfig, stackMax: number, lineMax: number, floor: number): number {
   // A logarithmic axis ends on a power of ten: headroom reckoned in points of value would add an empty decade, and the
   // line chart adds none either.
   const none = cfg.horizontal || cfg.decorations?.segmentLabels === false || drawsLogAxis(cfg);
   if (none || !(lineMax > 0) || lineMax < stackMax) return Math.max(stackMax, lineMax);
   const band = (cfg.style?.fontSize ?? 10) * 1.8;
   const share = Math.min(0.5, band / (cfg.height * 0.6));
-  return lineMax / (1 - share);
+  // The band is a share of the plot, which starts at the axis floor and not at zero.
+  return floor + (lineMax - floor) / (1 - share);
 }
 
 /** The config the base chart is laid out from, with the one scale shared by the columns and the lines. */
@@ -149,7 +150,7 @@ function comboColumnConfig(
               : {
                   ...cfg.scale,
                   min: cfg.scale?.min ?? (lowest > 0 ? decadeUnder(lowest) : sharedFloor),
-                  max: cfg.scale?.max ?? sharedTop(cfg, stackMax, lineMax),
+                  max: cfg.scale?.max ?? sharedTop(cfg, stackMax, lineMax, Math.min(0, colMin, lineMin)),
                 },
   };
 }
@@ -197,7 +198,10 @@ export function comboExtent(
   if (secondary || independent) return null;
   const columns = columnsExtent(comboColumnsChart(cfg));
   const { min, max } = columns ?? { min: 0, max: 0 };
-  return { min: Math.min(min, lineMin), max: topWithLabel(cfg, max, lineMax) };
+  return {
+    min: Math.min(min, lineMin),
+    max: topWithLabel(cfg, max, lineMax, cfg.scale?.min ?? Math.min(0, min, lineMin)),
+  };
 }
 
 /**

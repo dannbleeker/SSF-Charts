@@ -581,7 +581,8 @@ export function liftGrandTotal(nodes: SceneNode[], top: number): boolean {
  * runs through none, it stays on the canvas under the title, and it covers no more of the data marks than it does now. A
  * bubble over plain marks is allowed, so where no such spot exists the nearest label-free one is taken, over marks or with its
  * tail through a label (a mekko's totals span the plot's ceiling, and below them is data); where there is none at all, the
- * spot covering least text, else the present one. A bubble covering no label is not touched.
+ * spot covering least text, else the present one. A bubble that covers no label but whose tail runs through the growth
+ * caption moves only where a spot clear in every way is found.
  *
  * The CAGR and difference arrows count too: the head and the start are kept clear like a label, and the line between them is
  * kept off where a spot within `reach` allows.
@@ -601,6 +602,7 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
   // The CAGR and difference arrows: both ends are opaque-bubble obstacles like a label, the line between is kept off where there is room.
   const arrows = arrowObstacles(nodes);
   const budget = { left: MAX_CHART_CALLOUT_TESTS };
+  const captions = texts.filter((t) => t.name === "cagr-label").map(obstacle);
   for (const text of texts) {
     const at = /^callout-text-(\d+)$/.exec(text.name ?? "");
     if (!at) continue;
@@ -614,9 +616,11 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
     const text0 = overlapArea(mine, others);
     // On the arrow's line alone, the bubble only moves to a spot that is clear in every way.
     const lineOnly = text0 <= 1;
-    if (lineOnly && !arrows.lines.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, mine))) continue;
-    const mark0 = overlapArea(mine, marks);
     const line = tail?.kind === "line" ? tail : undefined;
+    // The growth caption stands mid-arrow, over the column a bubble's tail may point down to.
+    const struck = !!line && tailStrikes(line, mine, 0, 0, captions);
+    if (lineOnly && !struck && !arrows.lines.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, mine))) continue;
+    const mark0 = overlapArea(mine, marks);
     const spot = nearestClearSpot(
       mine,
       line,
@@ -836,6 +840,29 @@ function segmentEntry(x1: number, y1: number, x2: number, y2: number, b: Box): n
   return t0;
 }
 
+/** Whether the tail of the bubble `mine`, moved by (`dx`, `dy`), would run through one of `labels`. */
+function tailStrikes(
+  tail: { x1: number; x2: number; y2: number },
+  mine: Box,
+  dx: number,
+  dy: number,
+  labels: Box[],
+): boolean {
+  const x1 = tail.x1 + dx;
+  const y1 = tailStartY(mine.y + dy, mine.h, tail.y2);
+  const len = Math.hypot(tail.x2 - x1, tail.y2 - y1);
+  if (len <= TAIL_TIP) return false;
+  const k = (len - TAIL_TIP) / len;
+  // An arrow's start stands right over its column, so a tail to that column cannot avoid it: only labels count.
+  // A label standing on the anchor is the one `trimCalloutTails` stops the tail at, so it is not in the way either.
+  const onAnchor = (o: Box) =>
+    Math.abs(tail.x2 - Math.max(o.x, Math.min(tail.x2, o.x + o.w))) <= TAIL_ANCHOR_REACH &&
+    Math.abs(tail.y2 - Math.max(o.y, Math.min(tail.y2, o.y + o.h))) <= TAIL_ANCHOR_REACH;
+  return labels.some(
+    (o) => !onAnchor(o) && segmentHitsBox(x1, y1, x1 + (tail.x2 - x1) * k, y1 + (tail.y2 - y1) * k, o),
+  );
+}
+
 /**
  * Where a bubble should move, nearest first: a spot whose box covers no label, whose tail runs through none either, and which
  * covers no more of the data marks than now; failing that one that gives up the marks, then the tail, then both; failing all of
@@ -899,22 +926,8 @@ function nearestClearSpot(
   }
   budget.left -= cands.length;
   cands.sort((p, q) => p.d - q.d);
-  const tailHits = (dx: number, dy: number): boolean => {
-    if (!tail) return false;
-    const x1 = tail.x1 + dx;
-    const y1 = tailStartY(mine.y + dy, mine.h, tail.y2);
-    const len = Math.hypot(tail.x2 - x1, tail.y2 - y1);
-    if (len <= TAIL_TIP) return false;
-    const k = (len - TAIL_TIP) / len;
-    // An arrow's start stands right over its column, so a tail to that column cannot avoid it: only labels count.
-    // A label standing on the anchor is the one `trimCalloutTails` stops the tail at, so it is not in the way either.
-    const onAnchor = (o: Box) =>
-      Math.abs(tail.x2 - Math.max(o.x, Math.min(tail.x2, o.x + o.w))) <= TAIL_ANCHOR_REACH &&
-      Math.abs(tail.y2 - Math.max(o.y, Math.min(tail.y2, o.y + o.h))) <= TAIL_ANCHOR_REACH;
-    return others
-      .slice(0, others.length - endsN)
-      .some((o) => !onAnchor(o) && segmentHitsBox(x1, y1, x1 + (tail.x2 - x1) * k, y1 + (tail.y2 - y1) * k, o));
-  };
+  const labels = others.slice(0, others.length - endsN);
+  const tailHits = (dx: number, dy: number) => !!tail && tailStrikes(tail, mine, dx, dy, labels);
   const reach = mine.w + mine.h;
   const most = Math.max(0, budget.left - MAX_CALLOUT_TESTS);
   let clear: { dx: number; dy: number; tier: number } | undefined;

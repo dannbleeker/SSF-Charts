@@ -525,7 +525,9 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
       });
     // Shrunk where the frame's edge is closer than the marker's own half
     // extent, and dropped below a point of it — see `markInFrame`.
-    const r = markInFrame(cfg, pt.x, pt.y, markersOnly ? 3.2 : 2.4);
+    // A cell with a colour of its own is marked in it, larger, as on a line chart.
+    const cellColor = s.colors?.[c];
+    const r = markInFrame(cfg, pt.x, pt.y, (markersOnly ? 3.2 : 2.4) + (cellColor ? 1 : 0));
     if (r > 0)
       nodes.push({
         kind: "rect",
@@ -533,14 +535,14 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
         y: pt.y - r,
         w: r * 2,
         h: r * 2,
-        fill: color,
+        fill: cellColor ?? color,
         stroke: style.background,
         strokeWidth: 1,
         name: `combo-marker-${li}-${c}`,
       });
     // `pointFs` is 0 when the row is too thin for a legible label, and a zero-size font is rejected by OOXML.
     const label = comboPointLabel(ov, li, c, v, pt, r, neighbourFs);
-    if (label) nodes.push(label);
+    if (label) nodes.push(cellColor ? { ...label, color: cellColor, bold: true } : label);
     prev = pt;
     last = pt;
   }

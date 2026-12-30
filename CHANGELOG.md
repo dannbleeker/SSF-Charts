@@ -9,12 +9,18 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 195. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 196. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 196, a cell's own colour** is drawn on a combo's line and marker points, and on slope, bump and sparkline points. Test: `test/a-cell-colour-on-every-line-point-and-a-shared-floor.test.ts`.
+- **Round 196, Same Scale** no longer leaves numbers below the shared minimum on the first press where a set minimum gives way. Test: the same file.
+- **Round 196, a callout's tail** no longer strikes through the growth caption. Test: the same file.
+- **Round 196, a combo with a set axis minimum** counts the room for the line's number from that minimum. Test: the same file.
+- **Round 196, the pane** offers no Axis scale boxes on a bump chart or a combo over 100% or Mekko columns. Test: `test/no-axis-scale-boxes-where-no-axis-reads-them.test.ts`.
+- **Round 196, nits:** two docs sentences on which charts read Axis scale and radar panels, a script's header, and the tracker sweep's exit code with `--json`.
 - **Round 195, a set Axis scale end** no longer sends the other end far past the data when an Error or Target row, a value line, small multiples or a combo's line is added. Test: `test/a-set-axis-end-holds-the-other-near-the-data.test.ts`.
 - **Round 195, Gantt** dates of holidays outside the plan no longer stretch the axis. Test: `test/a-gantt-holiday-a-butterfly-share-and-a-gauge-leader.test.ts`.
 - **Round 195, a butterfly's negative value** shown as a share keeps its minus. Test: the same file.

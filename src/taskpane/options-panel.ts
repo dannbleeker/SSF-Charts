@@ -497,14 +497,23 @@ function addSegmentOrder(G: Groups): void {
   G.layout.body.appendChild(so);
 }
 
+/**
+ * A bump chart ranks its lines, and a combo over 100% or Mekko columns has no value axis: nothing would read an Axis
+ * scale there. (A radar's per-spoke scales are the other such case: each spoke has its own.)
+ */
+function scaleHasNoAxis(): boolean {
+  if (state.kind === "line") return !!state.decorations.bump;
+  const columns = state.kind === "combo" ? state.extras.combo?.columns : undefined;
+  return columns === "stacked100" || columns === "mekko";
+}
+
 /** Axis scale and break, axis title and log scale, segment order, and pie explode. */
 function addScaleAndLayout(G: Groups): void {
   addSegmentOrder(G);
 
   // Manual axis scale (think-cell's axis-handle dragging).
   const { bars, stacked, perSpoke } = (state.kind === "radar" && state.extras.radar) || {};
-  // Each spoke has a scale of its own there, so nothing would read these.
-  if (offersControl(state.kind, "scale") && (bars || stacked || !perSpoke)) {
+  if (offersControl(state.kind, "scale") && (bars || stacked || !perSpoke) && !scaleHasNoAxis()) {
     const [sc, scMin, scMax] = numberPair(["Axis scale min ", " max "], "auto", ["scaleMin", "scaleMax"]);
     scMin.setAttribute("aria-label", "Axis scale minimum");
     scMax.setAttribute("aria-label", "Axis scale maximum");
