@@ -48,10 +48,19 @@ export function markPaint(
   return paint;
 }
 
-/** Whether this chart's marks are painted in the notation `markPaint` gives: the columns that stack or cluster. */
+/** What a column kind draws its values as: bars, or the dot style that clustered columns alone take. */
+export const columnBarStyle = (
+  kind: ChartConfig["kind"],
+  barStyle: Decorations["barStyle"],
+): NonNullable<Decorations["barStyle"]> => (kind === "clustered" ? (barStyle ?? "bar") : "bar");
+
+/** Whether this chart's marks are painted in the notation `markPaint` gives: the bars of columns that stack or cluster. */
 function paintsNotation(cfg: ChartConfig): boolean {
-  if (cfg.kind === "combo") return !["waterfall", "mekko", "area"].includes(cfg.combo?.columns ?? "");
-  return cfg.kind === "stacked" || cfg.kind === "clustered" || cfg.kind === "stacked100";
+  const combo = cfg.kind === "combo" ? (cfg.combo?.columns ?? "stacked") : undefined;
+  if (combo && ["waterfall", "mekko", "area"].includes(combo)) return false;
+  const kind = combo ?? cfg.kind;
+  if (columnBarStyle(kind as ChartConfig["kind"], cfg.decorations?.barStyle) !== "bar") return false;
+  return !!combo || kind === "stacked" || kind === "clustered" || kind === "stacked100";
 }
 
 /** A legend chip's paint: the notation where the marks have it, and a solid block where the marks are solid. */

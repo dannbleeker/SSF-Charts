@@ -204,7 +204,7 @@ function rangeToConfig(
   const totals = new Set<number>();
   const data = sheetToData(sheet, kind === "waterfall" ? totals : undefined, report);
   // A config with no categories or no series is not a chart.
-  if (!data.categories.length || !data.series.length) {
+  if (!data.categories.length || !data.series.some((s) => s.values.some((v) => v != null))) {
     // Cells lie past the window that was read and the part read held no chart: that is a window that ended before the
     // data did (a stray cell far above a table), not "nothing to chart". Only where reading more could produce a
     // chart: it needs a header row AND a series below it, so a selection one row or one column wide never will.
@@ -215,7 +215,7 @@ function rangeToConfig(
       );
     }
     throw new Error(
-      `There is nothing to chart in ${sel.address} — select a header row (the categories) with at least one row of numbers under it${sel.hiddenKnown ? leftOut(sel) : ""}.`,
+      `There is nothing to chart in ${sel.address} — select a header row (the categories) with at least one row of numbers under it${sel.hiddenKnown ? leftOut(sel) : ""}.${textCellsSentence(report?.textCells ?? 0)}`,
     );
   }
   // Name a row whose column-A cell was blank. `sheetToData` leaves it blank because an invented name is wrong where

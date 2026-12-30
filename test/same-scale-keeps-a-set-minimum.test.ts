@@ -44,6 +44,12 @@ describe("Same scale and a minimum the user set", () => {
     const log = (values: number[], min: number) => ({ ...chart(values, { min }), logScale: true });
     expect(again([log([200, 500], 100), log([300, 900], 10)])).toEqual([10, 10]);
   });
+  it("does not keep a minimum over zero as yours when another chart's set one takes the axis below zero", () => {
+    const cfgs = [chart([30, -40, 50], { min: -100 }, "clustered"), chart([300, 800], { min: 10 }, "clustered")];
+    const [, b] = rescaleCharts(parsed(cfgs)).rescaled.map((r) => r.cfg);
+    const [again] = scalesAfter([structuredClone(b), chart([300, 400], undefined, "clustered")]);
+    expect(again?.min).toBeUndefined();
+  });
   it("gives both charts the same axis on the first press where one's set minimum is over its negative numbers", () => {
     const cfgs = [chart([30, -40, 50], { min: 20 }, "clustered"), chart([300, 800, 500], undefined, "clustered")];
     const [a, b] = scalesAfter(cfgs);

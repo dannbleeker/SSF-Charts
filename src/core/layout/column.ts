@@ -33,7 +33,7 @@ import {
 import { segmentOrder } from "./segment-order";
 import { maxOf, minOf, pushAll } from "../agg";
 import { horizontalChrome, sidewaysBaselineNode } from "./column-chrome";
-import { markPaint } from "./column-legend";
+import { columnBarStyle, markPaint } from "./column-legend";
 import {
   dotLabelReach,
   dotMarkNodes,
@@ -519,7 +519,7 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
   // Not forced to "bar" when horizontal: a Cleveland dot plot and a dumbbell range chart are normally horizontal,
   // and plain rectangles would lose the connector that carries their meaning. Stacked is excluded, because a stack
   // has no single point to mark.
-  const barStyle = stacked ? "bar" : (decor.barStyle ?? "bar");
+  const barStyle = columnBarStyle(cfg.kind, decor.barStyle);
   /**
    * A measured zero is a point; a zero-height bar is nothing to draw. `v !== 0` is right for a rectangle, but a
    * dot or lollipop is a point AT the value and zero is an ordinary place on the axis, so a zero somebody

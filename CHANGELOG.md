@@ -9,12 +9,18 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 193. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 194. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 194, Insert batch** draws each chart in the imported or deck style, under the chart's own. Test: `test/insert-batch-draws-in-the-style-in-force.test.ts`.
+- **Round 194, dot, lollipop and range charts** have solid legend chips, as their dots are. Test: `test/a-dot-chart-a-hidden-band-row-and-an-unsummable-index.test.ts`.
+- **Round 194, a band row that is not drawn** is no longer read by an arrow or a callout. Test: the same file.
+- **Round 194, security:** a chart with an object where a number or name belongs no longer leaves the pane without its controls. Test: the same file.
+- **Round 194, Excel** refuses a table whose numbers are not filled in, as the manual says. Test: `test/excel-generate-hygiene.test.ts`.
+- **Round 194, Same Scale** does not keep a minimum of zero or more as yours once the shared axis starts below zero. Test: `test/same-scale-keeps-a-set-minimum.test.ts`.
 - **Round 193, numbers in bars** are no longer moved off their bar by a value line and left white on the background, and a combo line's number over a broken axis is inked for the cut. Test: `test/a-number-in-its-bar-or-over-the-cut-stays-readable.test.ts`.
 - **Round 193, series names** under a callout's bubble step past a number to the room under it. Test: the same file.
 - **Round 193, legend chips** are solid for the charts whose marks are solid. Test: the same file.

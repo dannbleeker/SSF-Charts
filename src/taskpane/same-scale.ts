@@ -258,7 +258,8 @@ export function rescaleCharts(
       const foot = isLog(c) ? logMin : keepMin ? min : undefined;
       // A set minimum that gives way to a lower SET one stays yours: marked as ours, the next run would drop both.
       const own = isLog(c) ? setFoot(c) : bound(c) === setMin(c) ? setMin(c) : undefined;
-      const stillSet = own !== undefined && (isLog(c) ? logSet : wasSet);
+      // One at or over zero that the axis has to start below no longer says where this chart is cut off: ours then.
+      const stillSet = own !== undefined && (isLog(c) ? logSet : wasSet && !(own >= 0 && lowest < 0));
       const wrote = foot !== undefined && !stillSet && (isLog(c) ? setFoot(c) : setMin(c)) !== foot;
       const wroteMax = setMax(c) !== max;
       c.cfg.scale = {

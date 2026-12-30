@@ -59,12 +59,14 @@ export const isPareto = (cfg: Pick<ChartConfig, "kind" | "pareto">): boolean =>
   !!cfg.pareto && (cfg.kind === "clustered" || cfg.kind === "combo");
 
 type Read = (v: unknown) => unknown;
+/** An object or a list is no index: the pane does sums with what it is handed, and some objects cannot be summed. */
+const unread = (v: unknown) => (typeof v === "object" ? undefined : v);
 /** The category a number names, as `categoryAt` reads it; one past the end is left there. */
 const category: Read = (v) => {
   const n = finiteNumber(v);
-  return n === undefined ? v : Math.max(0, Math.round(n));
+  return n === undefined ? unread(v) : Math.max(0, Math.round(n));
 };
-const series: Read = (v) => finiteNumber(v) ?? v;
+const series: Read = (v) => finiteNumber(v) ?? unread(v);
 
 /** `part` with each of `fields` read; a null is no index, and is left out. Anything that is no object comes back as it is. */
 function reread(part: unknown, fields: Record<string, Read>): unknown {

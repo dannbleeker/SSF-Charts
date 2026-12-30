@@ -6,6 +6,7 @@ import {
   pinnedOnTable,
   withReadCells,
 } from "../core/chart";
+import { labelText } from "../core/authored-text";
 import { withReadIndices } from "../core/authored-indices";
 import { finiteNumber } from "../core/authored-number";
 import { fewFields } from "../core/config-parts";
@@ -399,6 +400,12 @@ export function pickedPalette(): string[] | undefined {
   return ["Default", OWN_PALETTE].includes(state.paletteName) ? undefined : namedPalette(state.paletteName);
 }
 
+/** A chart under the style in force: what its own style says wins. */
+export function underStyleInForce<T extends ChartConfig>(cfg: T, inForce = styleInForce()): T {
+  const style = { ...inForce, ...cfg.style };
+  return Object.keys(style).length ? { ...cfg, style } : cfg;
+}
+
 /** Style-file defaults + the palette preset chosen in the pane. */
 export function mergedStyle(): ChartConfig["style"] {
   // The loaded chart's own style beats the corporate defaults; an explicit
@@ -485,7 +492,7 @@ function paletteNameFor(palette?: string[]): string {
 function dataRows(data: ChartData): number[] {
   const roles = carriedRowRoles(
     "waterfall",
-    data.series.map((s) => String(s.name ?? "")),
+    data.series.map((s) => labelText(s.name)),
   );
   return data.series.map((_, i) => i).filter((i) => roles[i] === null);
 }

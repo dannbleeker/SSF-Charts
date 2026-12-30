@@ -60,6 +60,10 @@ describe("a selection with no data in it", () => {
       ["", ""],
     ],
     "a header row alone": [["", "A", "B"]],
+    "rows with names and no numbers yet": [
+      ["", "Q1", "Q2"],
+      ["North", "", ""],
+    ],
     "a column of labels and numbers, no header row": [["A"], [1], [2]],
   };
   for (const [name, values] of Object.entries(shapes)) {

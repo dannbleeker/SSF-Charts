@@ -66,10 +66,14 @@ export const firstSeriesHasData = (data: ChartData): boolean[] =>
 /**
  * Levels for series that each stand on the baseline: a series' level is its own value. Indexed by the config's series
  * list, band rows included, because that is the list a decoration's series index was written against. NaN where the series
- * has no value: there is no mark to point at.
+ * has no value, or is a band row that is not drawn (one edge alone, or a chart with no `ribbon`): there is no mark to
+ * point at.
  */
-export const ownValueLevels = (data: ChartData): number[][] =>
-  data.categories.map((_, c) => data.series.map((s) => s.values[c] ?? NaN));
+export const ownValueLevels = (data: ChartData, ribbon = true): number[][] => {
+  const { bandLow, bandHigh } = splitBandRows(data);
+  const hidden = ribbon && bandLow && bandHigh ? () => false : isBandRow;
+  return data.categories.map((_, c) => data.series.map((s) => (hidden(s) ? NaN : (s.values[c] ?? NaN))));
+};
 
 /**
  * The same spline for points that do not stand evenly along the category axis, as dates do not, or null where they do.
