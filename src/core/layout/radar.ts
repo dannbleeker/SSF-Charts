@@ -488,13 +488,26 @@ function clearRingNumbers(nodes: SceneNode[], cx: number): void {
   }
 }
 
-/** The outer ring's number stands under a spoke's name that reaches into it, and is left out where the next ring's number is there. */
-function ringNumbersOffTheNames(nodes: SceneNode[]): SceneNode[] {
+/**
+ * A ring's number stands under a spoke's name that reaches into it. It is left out where that would take it more than half
+ * a ring from its own ring, or onto the next ring's number. `plateAt` answers the plate a number needs where it lands.
+ */
+function ringNumbersOffTheNames(nodes: SceneNode[], plateAt?: (n: TextNode) => SceneNode | undefined): SceneNode[] {
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
   const names = texts.filter((n) => /^category-/.test(n.name ?? "")).map(tightBox);
   const numbers = texts.filter((n) => /^tick-/.test(n.name ?? ""));
   const overlap = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  // Where each ring crosses the 12 o'clock spoke: a circle's top, or a web's first corner.
+  const tops = nodes
+    .flatMap((n) => {
+      if (!/^grid-\d/.test(n.name ?? "")) return [];
+      return n.kind === "ellipse" ? [n.cy - n.ry] : n.kind === "polygon" && n.points.length ? [n.points[0].y] : [];
+    })
+    .sort((a, b) => a - b);
+  // A single ring's number has no other ring to be read by.
+  const gap = tops.length > 1 ? minOf(tops.slice(1).map((y, i) => y - tops[i])) : Infinity;
   const out = new Set<SceneNode>();
+  const added = new Map<SceneNode, SceneNode>();
   for (const n of numbers) {
     // A radial bar's number stands on a plate, which goes where it goes.
     const plate = nodes.find((p) => p.name === n.name!.replace("tick-", "tick-plate-"));
@@ -504,12 +517,15 @@ function ringNumbersOffTheNames(nodes: SceneNode[]): SceneNode[] {
     n.y += dy;
     if (plate?.kind === "rect") plate.y += dy;
     const box = tightBox(n);
-    if (numbers.some((o) => o !== n && overlap(box, tightBox(o)))) {
+    const under = plate ? undefined : plateAt?.(n);
+    if (under) added.set(n, under);
+    if (dy > gap / 2 || numbers.some((o) => o !== n && overlap(box, tightBox(o)))) {
       out.add(n);
       if (plate) out.add(plate);
     }
   }
-  return out.size ? nodes.filter((n) => !out.has(n)) : nodes;
+  if (!out.size && !added.size) return nodes;
+  return nodes.flatMap((n) => (out.has(n) ? [] : added.has(n) ? [added.get(n)!, n] : [n]));
 }
 
 /** The rings' numbers go over the series, which would tint or hide them, and on a plate where a strong fill is under them (as the radial bars' do). */
@@ -693,6 +709,16 @@ function radialRingNodes(
   return { rings: nodes, labels };
 }
 
+/** The plate under a radial ring's number that has been moved onto a bar, or nothing where no bar is under it. */
+function plateOnBar(n: TextNode, style: ChartStyle, onBar: (x: number, y: number) => boolean): SceneNode | undefined {
+  const w = textWidth(n.text, n.fontSize) + 2;
+  const x = n.align === "right" ? n.x + n.w - w + 1 : n.x - 1;
+  const under = [0, 0.25, 0.5, 0.75, 1].some((u) => [0.1, 0.5, 0.9].some((v) => onBar(x + w * u, n.y + n.h * v)));
+  if (!under) return undefined;
+  const name = n.name!.replace("tick-", "tick-plate-");
+  return { kind: "rect", x, y: n.y, w, h: n.h, fill: plateFill(style.background), name };
+}
+
 /**
  * Radial (polar) bar chart / coxcomb: each category is an equal-angle sector
  * whose bar radius encodes its value, drawn from a small inner hole so it reads
@@ -801,7 +827,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   pushAll(nodes, radarLegendNodes(cfg, style, web));
 
   return {
-    nodes: ringNumbersOffTheNames(nodes),
+    nodes: ringNumbersOffTheNames(nodes, (n) => plateOnBar(n, style, onBar)),
     anchors: {
       categoryX: data.categories.map((_, c) => polar(cx, cy, r, angle(c) + sector / 2).x),
       categoryWidth: data.categories.map(() => (r - innerR) / 2),

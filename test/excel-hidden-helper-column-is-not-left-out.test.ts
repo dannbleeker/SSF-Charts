@@ -40,3 +40,17 @@ describe("rows past the window, of whole columns and of hidden rows", () => {
     expect(out.note).not.toMatch(/Read only the first|Stopped reading early/);
   });
 });
+
+describe("hidden rows past the window", () => {
+  it("are in the count of rows left out", async () => {
+    sheet.reset();
+    table(0, 0, 257, 3);
+    sheet.hiddenRows.add(5);
+    for (let r = 258; r < 400; r++) {
+      sheet.cells.set(key(r, 1), r);
+      sheet.hiddenRows.add(r);
+    }
+    const out = await generate({ r0: 0, c0: 0, rows: 900, cols: 4 });
+    expect(out.note).toMatch(/143 hidden/);
+  });
+});

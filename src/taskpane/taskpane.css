@@ -1735,7 +1735,6 @@ input[type="checkbox"] {
   margin: 0;
   padding: 5px 13px;
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
   align-items: baseline;
   /* A long note scrolls in its own box (focusable, for the keyboard) rather than squeezing the working area to nothing. */
@@ -1745,6 +1744,15 @@ input[type="checkbox"] {
 .status-line:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+/* The note and the timer wrap among themselves, so Stop stays on the first line, where it is stuck in sight. */
+.status-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
 }
 .status-line .hint {
   margin: 0;

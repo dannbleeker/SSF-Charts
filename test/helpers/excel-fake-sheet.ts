@@ -37,17 +37,27 @@ class FakeRange {
     readonly columnCount: number,
     readonly unbounded = false,
   ) {}
+  /** As in Office.js, a property is there only once `load` has named it. */
+  private readonly loaded = new Set<string>();
+  private need(name: string) {
+    if (!this.loaded.has(name)) throw new Error(`PropertyNotLoaded: ${name}`);
+  }
   /** Where the range starts on the sheet, zero-based, as Excel's `rowIndex` and `columnIndex` say. */
   get rowIndex() {
+    this.need("rowIndex");
     return this.r0;
   }
   get columnIndex() {
+    this.need("columnIndex");
     return this.c0;
   }
   get address() {
+    this.need("address");
     return `Sheet1!R${this.r0 + 1}C${this.c0 + 1}:R${this.r0 + this.rowCount}C${this.c0 + this.columnCount}`;
   }
-  load() {}
+  load(names = "") {
+    for (const n of String(names).split(",")) this.loaded.add(n.trim());
+  }
   getCell(r: number, c: number) {
     return new FakeRange(this.r0 + r, this.c0 + c, 1, 1);
   }
@@ -84,10 +94,12 @@ class FakeRange {
     return out;
   }
   get values() {
+    this.need("values");
     if (!this.unbounded) sheet.served += this.rowCount * this.columnCount;
     return this.grid((v) => v);
   }
   get numberFormat() {
+    this.need("numberFormat");
     const out = this.grid(() => "General");
     if (out)
       for (const [k, code] of sheet.formats) {
@@ -98,6 +110,7 @@ class FakeRange {
     return out;
   }
   get text() {
+    this.need("text");
     const out = this.grid((v) => String(v));
     if (out)
       for (const [k, shown] of sheet.texts) {
@@ -108,10 +121,12 @@ class FakeRange {
     return out;
   }
   get rowHidden() {
+    this.need("rowHidden");
     const n = [...Array(this.rowCount).keys()].filter((i) => sheet.hiddenRows.has(this.r0 + i)).length;
     return n === 0 ? false : n === this.rowCount ? true : null;
   }
   get columnHidden() {
+    this.need("columnHidden");
     const n = [...Array(this.columnCount).keys()].filter((i) => sheet.hiddenCols.has(this.c0 + i)).length;
     return n === 0 ? false : n === this.columnCount ? true : null;
   }

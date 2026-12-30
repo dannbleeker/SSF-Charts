@@ -297,7 +297,8 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
       : undefined;
   // "Read only the first 257 of 900 rows" is for data that was left out; the rest of a selection can be blank, or
   // hold nothing but hidden cells.
-  const hiddenOnly = !!clip && !reading.stopped && (await onlyHiddenPast(context, range, cut, clip, modern));
+  const unread = !!clip && !reading.stopped ? await onlyHiddenPast(context, range, cut, clip, modern) : null;
+  const hiddenOnly = !!unread;
   const past = reading.past && !hiddenOnly;
   if (
     clip &&
@@ -328,8 +329,8 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     text: withLead(shownGrid(cut, cut.text, BLANK.text), leadColumn, BLANK.text),
     address,
     date1904: isDate1904(jan2000?.value),
-    hiddenRows: cut.keepRow.filter((k) => !k).length,
-    hiddenCols: cut.keepCol.filter((k) => !k).length,
+    hiddenRows: cut.keepRow.filter((k) => !k).length + (unread?.rows ?? 0),
+    hiddenCols: cut.keepCol.filter((k) => !k).length + (unread?.cols ?? 0),
     hiddenKnown: modern,
     firstRowHidden: cut.keepRow[0] === false,
     firstColHidden: cut.keepCol[0] === false,
@@ -395,7 +396,7 @@ async function onlyHiddenPast(
   cut: { keepRow: boolean[]; keepCol: boolean[] },
   read: { readRows: number; readCols: number },
   modern: boolean,
-): Promise<boolean> {
+): Promise<{ rows: number; cols: number } | null> {
   try {
     const used = modern ? selected.getUsedRange(true) : selected.getUsedRange();
     used.load("rowIndex,rowCount,columnIndex,columnCount");
@@ -404,7 +405,7 @@ async function onlyHiddenPast(
     const endCol = used.columnIndex + used.columnCount - selected.columnIndex;
     const down = endRow > read.readRows;
     // Past both edges, or neither, there is nothing to settle here.
-    if (down === endCol > read.readCols) return false;
+    if (down === endCol > read.readCols) return null;
     const kept = down ? cut.keepCol : cut.keepRow;
     const [r0, c0] = down ? [read.readRows, 0] : [0, read.readCols];
     const rows = down ? endRow - read.readRows : read.readRows;
@@ -414,17 +415,19 @@ async function onlyHiddenPast(
       // All of it hidden: filtered or hidden rows below the table, asked without reading a cell.
       rest.load(down ? "rowHidden" : "columnHidden");
       await context.sync();
-      if ((down ? rest.rowHidden : rest.columnHidden) === true) return true;
+      if ((down ? rest.rowHidden : rest.columnHidden) === true) return down ? { rows, cols: 0 } : { rows: 0, cols };
     }
-    if (!kept.includes(false) || !(rows * cols <= MAX_PAST_CELLS)) return false;
+    if (!kept.includes(false) || !(rows * cols <= MAX_PAST_CELLS)) return null;
     rest.load("values");
     await context.sync();
-    return (rest.values as unknown[][]).every((row, r) =>
+    const hidden = (rest.values as unknown[][]).every((row, r) =>
       row.every((v, c) => v === "" || v == null || !kept[down ? c : r]),
     );
+    // Their lines are counted in the window already, or are not rows or columns past it at all.
+    return hidden ? { rows: 0, cols: 0 } : null;
   } catch {
     // Only a sentence depends on this, so whatever goes wrong, the sentence stays.
-    return false;
+    return null;
   }
 }
 
@@ -465,7 +468,7 @@ async function usedWithin(
   asked: string,
 ): Promise<Excel.Range> {
   const used = modern ? range.getUsedRange(true) : range.getUsedRange();
-  used.load("address,rowCount,columnCount,columnIndex");
+  used.load("address,rowIndex,rowCount,columnCount,columnIndex");
   let empty = false;
   try {
     await context.sync();

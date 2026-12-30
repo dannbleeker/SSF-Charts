@@ -6,6 +6,7 @@ import { cagr, deltaDecimals, formatNumber, formatPercent, resolveFormat, yearsB
 import { contrastRatio, flatOver, zoneFill } from "./color";
 import { arrowEnds, underArrow } from "./growth-arrow";
 import { inkBox } from "./band-labels";
+import { columnBarStyle } from "./layout/column-legend";
 import type { Box } from "./collide";
 import { hasPlaceOnAxis, LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
@@ -74,17 +75,21 @@ function ownValuesOf(cfg: ChartConfig, a: LayoutAnchors, si: number | undefined)
  */
 const categoryMeasured = (a: LayoutAnchors, c: number) => a.columnHasData?.[c] ?? true;
 
+/** Whether this chart draws `v` as a point (a line, dots, lollipops, a range) and there is none: see `hasPlaceOnAxis`. */
+const lacksPoint = (cfg: ChartConfig, v: number): boolean =>
+  (cfg.kind === "line" || columnBarStyle(cfg.kind, cfg.decorations?.barStyle) !== "bar") && !hasPlaceOnAxis(cfg, v);
+
 /**
  * Does the end of a LEVEL arrow at category `c` stand on a measurement? Asked of the series itself when the layout publishes a
  * level for the series the arrow names (`si` indexes `cfg.data.series`), else of the category. A series with no place on this
- * chart's scale (NaN, see `levelOf`) cannot be pointed at either. On a line an end with no place on the axis (a zero on
- * a logarithmic one) has no point; a bar stands at the axis' foot.
+ * chart's scale (NaN, see `levelOf`) cannot be pointed at either. Where the marks are points an end with no place on the
+ * axis (a zero on a logarithmic one) has no point; a bar stands at the axis' foot.
  */
 function levelEndMeasured(cfg: ChartConfig, a: LayoutAnchors, c: number, si: number | undefined): boolean {
   const own = ownValuesOf(cfg, a, si);
   if (own) return Number.isFinite(own[c]);
   const level = levelOf(a, c, si);
-  if (cfg.kind === "line" && !hasPlaceOnAxis(cfg, level ?? a.columnValue[c])) return false;
+  if (lacksPoint(cfg, level ?? a.columnValue[c])) return false;
   if (level === undefined) return categoryMeasured(a, c);
   return Number.isFinite(cfg.data.series[si!]?.values[c]) && !Number.isNaN(level);
 }
@@ -106,13 +111,15 @@ function cagrEnd(
   si: number | undefined,
 ): { y: number; measured: boolean } {
   const sVals = si != null ? cfg.data.series[si]?.values : undefined;
-  if (!sVals)
-    return { y: a.valueToY ? a.valueToY(a.columnValue[c]) : a.columnTop[c], measured: categoryMeasured(a, c) };
+  if (!sVals) {
+    const measured = categoryMeasured(a, c) && !lacksPoint(cfg, a.columnValue[c]);
+    return { y: a.valueToY ? a.valueToY(a.columnValue[c]) : a.columnTop[c], measured };
+  }
   const level = levelOf(a, c, si);
   const at = level !== undefined && Number.isFinite(level) ? level : (sVals[c] ?? 0);
   return {
     y: a.valueToY ? a.valueToY(at) : a.columnTop[c],
-    measured: Number.isFinite(sVals[c]) && !Number.isNaN(level),
+    measured: Number.isFinite(sVals[c]) && !Number.isNaN(level) && !lacksPoint(cfg, at),
   };
 }
 

@@ -9,12 +9,18 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 198. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 199. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 199, a callout tail** stops short of a combo line's own number. Test: `test/a-callout-over-a-combo-number-and-a-covered-column-number.test.ts`.
+- **Round 199, a difference or growth arrow** is not drawn from a log-scale zero that has no point (dot, lollipop, range, and a line with no series named). Test: the same file.
+- **Round 199, a clustered combo with overlap** no longer moves a column's number under the next bar. Test: the same file.
+- **Round 199, a radar or radial ring number** moved off a name is left out instead of landing by another ring. Test: the same file.
+- **Round 199, Excel** no longer says rows are unread for whole columns (a fault from round 198), and counts hidden rows past the window among those left out. Test: `test/excel-hidden-helper-column-is-not-left-out.test.ts`; its fake now refuses a property nothing loaded.
+- **Round 199, nits:** Axis break stays live on a log scale with nothing over zero, the status strip keeps Stop on its first line, and two passages of the manual and one list in the docs. Test: `test/axis-break-is-greyed-on-a-log-scale.test.ts` and `test/status-note-scrolls-and-forced-colors.test.ts`.
 - **Round 198, a dot, lollipop or range chart on a log scale** draws no point for zero or less. Test: `test/a-log-dot-a-waterfall-combo-and-a-radial-number.test.ts`.
 - **Round 198, a combo over waterfall columns** reads a line's own numbers for an arrow or callout set to it. Test: the same file.
 - **Round 198, a callout** stays where it stood over a number lifted above its own point (a fault from round 197). Test: the same file.

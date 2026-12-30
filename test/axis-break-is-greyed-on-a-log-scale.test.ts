@@ -18,3 +18,16 @@ describe("axis break on a log scale", () => {
     expect(from().disabled).toBe(false);
   });
 });
+
+describe("axis break with Log scale ticked and nothing over zero", () => {
+  it("stays live, as the axis is an ordinary one", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importConfig({
+      kind: "clustered",
+      logScale: true,
+      data: { categories: ["a"], series: [{ name: "x", values: [-5] }] },
+    });
+    expect(document.querySelector<HTMLInputElement>('[aria-label="Axis break from value"]')!.disabled).toBe(false);
+  });
+});

@@ -67,3 +67,15 @@ describe("Windows high contrast", () => {
     expect(forced).toMatch(/\.status-bar > i \{[^}]*background:\s*Highlight/);
   });
 });
+
+describe("the status strip's Stop button", () => {
+  it("is outside the part that wraps, so it stays on the first line", async () => {
+    const { readFileSync } = await import("fs");
+    const html = readFileSync("src/taskpane/taskpane.html", "utf8");
+    expect(html).toMatch(
+      /<span class="status-text"[\s\S]*id="status-elapsed"[\s\S]*<\/span><\/span\s*>[\s\S]*id="status-stop"/,
+    );
+    const css = readFileSync("src/taskpane/taskpane.css", "utf8");
+    expect(/\n\.status-line \{[^}]*\}/.exec(css)![0]).not.toMatch(/flex-wrap/);
+  });
+});
