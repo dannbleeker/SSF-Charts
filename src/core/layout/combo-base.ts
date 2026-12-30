@@ -32,6 +32,8 @@ export interface ComboPlan {
   secondary: boolean;
   lineMin: number;
   lineMax: number;
+  /** The highest line value as it stands, with no zero taken in; none where the lines hold no value. */
+  lineTop?: number;
   /** The config the base chart is laid out from: the columns alone, on the scale the lines need. */
   colCfg: ChartConfig;
 }
@@ -169,6 +171,7 @@ export function comboPlan(cfg: ChartConfig): ComboPlan {
     secondary: (!!cfg.secondaryAxis || noPrimaryAxis) && !independent,
     lineMax: maxOf(lineValues, 0),
     lineMin: minOf(lineValues, 0),
+    ...(lineValues.length ? { lineTop: maxOf(lineValues) } : {}),
   };
   return { lines, cols, ...axes, colCfg: comboColumnConfig(cfg, cols, axes) };
 }
