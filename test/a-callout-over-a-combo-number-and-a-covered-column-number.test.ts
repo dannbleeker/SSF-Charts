@@ -119,3 +119,127 @@ describe("a radial ring's number", () => {
     }
   });
 });
+
+describe("a sideways clustered combo", () => {
+  const rows = (names: string[], values: number[][], line: number[]) => [
+    ...names.map((name, i) => ({ name, values: values[i] })),
+    { name: "L", values: line, type: "line" },
+  ];
+  it("keeps every line number over bars below zero", () => {
+    const all = nodes({
+      ...base,
+      kind: "combo",
+      horizontal: true,
+      combo: { columns: "clustered" },
+      data: data(
+        ["a", "b", "c", "d"],
+        ...rows(
+          ["A", "B", "C"],
+          [
+            [-88, -85, -28, -68],
+            [-72, -27, -22, -57],
+            [-32, -30, -38, -39],
+          ],
+          [-41, -52, -70, -29],
+        ),
+      ),
+      decorations: { segmentLabels: true },
+    });
+    expect(all.filter((n) => /^combo-label-/.test(n.name ?? "")).map((n) => n.text)).toEqual([
+      "-41",
+      "-52",
+      "-70",
+      "-29",
+    ]);
+  });
+
+  it.each(["sheet", "reverse", "ascending", "descending"])(
+    "keeps a column's number off the bar over it (%s order, either sign)",
+    (segmentOrder) => {
+      for (const sign of [1, -1]) {
+        const all = nodes({
+          width: 800,
+          height: 240,
+          kind: "combo",
+          horizontal: true,
+          overlap: 57,
+          segmentOrder,
+          combo: { columns: "clustered" },
+          data: data(
+            ["a", "b", "c", "d"],
+            ...rows(
+              ["s0", "s1"],
+              [[28, 37, 35, 46].map((v) => v * sign), [84, 47, 26, 38].map((v) => v * sign)],
+              [18, 79, 7, 19].map((v) => v * sign),
+            ),
+          ),
+          decorations: { segmentLabels: true },
+        });
+        // Later drawn lies on top: no number's middle is inside a bar drawn after its own.
+        const bars = all.filter((n) => /^seg-/.test(n.name ?? ""));
+        for (const [i, bar] of bars.entries()) {
+          const label = all.find((n) => n.name === `label-${bar.name!.slice(4)}`);
+          if (!label) continue;
+          const [x, y] = [label.x + label.w / 2, label.y + label.h / 2];
+          for (const over of bars.slice(i + 1))
+            expect(
+              x > over.x && x < over.x + over.w && y > over.y && y < over.y + over.h,
+              `${sign} ${label.name}`,
+            ).toBe(false);
+        }
+      }
+    },
+  );
+});
+
+describe("a ring number on a scale below zero", () => {
+  it("stays by its own ring or is left out", () => {
+    const names = ["Sales", "Marketing", "Research and development", "Operations", "Customer service", "Finance"];
+    const all = nodes({
+      kind: "radar",
+      width: 240,
+      height: 180,
+      style: { fontSize: 14 },
+      data: data([...names, "Human resources", "Legal"], {
+        name: "Gap",
+        values: [-13500000, -36000000, -26357143, -16714286, -39214286, -29571429, -19928571, -42428571],
+      }),
+    });
+    const top = (n: Node) => (n.points ? n.points[0].y : n.cy! - n.ry!);
+    const rings = all.filter((n) => /^grid-/.test(n.name ?? ""));
+    const gap = Math.abs(top(rings[1]) - top(rings[0]));
+    for (const t of all.filter((n) => /^tick--/.test(n.name ?? ""))) {
+      const ring = rings.find((n) => n.name === `grid-${t.name!.slice(5)}`)!;
+      expect(Math.abs(t.y + t.h / 2 - top(ring)), t.text).toBeLessThanOrEqual(gap / 2 + 0.01);
+    }
+  });
+});
+
+describe("an upright clustered combo in reverse Segment order", () => {
+  it("never moves a column's number under the bar drawn over it", () => {
+    const all = nodes({
+      ...base,
+      kind: "combo",
+      overlap: 30,
+      segmentOrder: "reverse",
+      combo: { columns: "clustered" },
+      data: data(
+        ["Nordics", "Benelux", "South", "Other"],
+        { name: "APAC", values: [88, 85, 28, 68] },
+        { name: "Core", values: [72, 27, 22, 57] },
+        { name: "North", values: [32, 30, 38, 39] },
+        { name: "Margin %", values: [22, 14, 13, 43], type: "line" },
+      ),
+      decorations: { segmentLabels: true },
+    });
+    const bars = all.filter((n) => /^seg-/.test(n.name ?? ""));
+    for (const [i, bar] of bars.entries()) {
+      const label = all.find((n) => n.name === `label-${bar.name!.slice(4)}`);
+      if (!label) continue;
+      const x = label.x + label.w / 2;
+      for (const over of bars.slice(i + 1))
+        if (over.name!.split("-")[2] === bar.name!.split("-")[2])
+          expect(x > over.x && x < over.x + over.w, label.name).toBe(false);
+    }
+  });
+});

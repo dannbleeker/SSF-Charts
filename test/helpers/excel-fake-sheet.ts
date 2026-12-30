@@ -33,8 +33,8 @@ class FakeRange {
   constructor(
     readonly r0: number,
     readonly c0: number,
-    readonly rowCount: number,
-    readonly columnCount: number,
+    private readonly height: number,
+    private readonly width: number,
     readonly unbounded = false,
   ) {}
   /** As in Office.js, a property is there only once `load` has named it. */
@@ -47,13 +47,21 @@ class FakeRange {
     this.need("rowIndex");
     return this.r0;
   }
+  get rowCount() {
+    this.need("rowCount");
+    return this.height;
+  }
+  get columnCount() {
+    this.need("columnCount");
+    return this.width;
+  }
   get columnIndex() {
     this.need("columnIndex");
     return this.c0;
   }
   get address() {
     this.need("address");
-    return `Sheet1!R${this.r0 + 1}C${this.c0 + 1}:R${this.r0 + this.rowCount}C${this.c0 + this.columnCount}`;
+    return `Sheet1!R${this.r0 + 1}C${this.c0 + 1}:R${this.r0 + this.height}C${this.c0 + this.width}`;
   }
   load(names = "") {
     for (const n of String(names).split(",")) this.loaded.add(n.trim());
@@ -65,16 +73,16 @@ class FakeRange {
     return new FakeRange(this.r0, this.c0, o.r0 - this.r0 + 1, o.c0 - this.c0 + 1);
   }
   getRow(i: number) {
-    return new FakeRange(this.r0 + i, this.c0, 1, this.columnCount);
+    return new FakeRange(this.r0 + i, this.c0, 1, this.width);
   }
   getColumn(j: number) {
-    return new FakeRange(this.r0, this.c0 + j, this.rowCount, 1);
+    return new FakeRange(this.r0, this.c0 + j, this.height, 1);
   }
   getUsedRange() {
     let [r0, r1, c0, c1] = [Infinity, -1, Infinity, -1];
     for (const [k, v] of sheet.cells) {
       const [r, c] = k.split(",").map(Number);
-      if (r < this.r0 || r >= this.r0 + this.rowCount || c < this.c0 || c >= this.c0 + this.columnCount) continue;
+      if (r < this.r0 || r >= this.r0 + this.height || c < this.c0 || c >= this.c0 + this.width) continue;
       if (v === "" || v == null) continue;
       [r0, r1, c0, c1] = [Math.min(r0, r), Math.max(r1, r), Math.min(c0, c), Math.max(c1, c)];
     }
@@ -85,17 +93,17 @@ class FakeRange {
   private grid<T>(f: (v: unknown) => T): T[][] | null {
     if (this.unbounded) return null;
     const blank = f("");
-    const out = Array.from({ length: this.rowCount }, () => new Array<T>(this.columnCount).fill(blank));
+    const out = Array.from({ length: this.height }, () => new Array<T>(this.width).fill(blank));
     for (const [k, v] of sheet.cells) {
       const [r, c] = k.split(",").map(Number);
       const [y, x] = [r - this.r0, c - this.c0];
-      if (y >= 0 && y < this.rowCount && x >= 0 && x < this.columnCount) out[y][x] = f(v);
+      if (y >= 0 && y < this.height && x >= 0 && x < this.width) out[y][x] = f(v);
     }
     return out;
   }
   get values() {
     this.need("values");
-    if (!this.unbounded) sheet.served += this.rowCount * this.columnCount;
+    if (!this.unbounded) sheet.served += this.height * this.width;
     return this.grid((v) => v);
   }
   get numberFormat() {
@@ -105,7 +113,7 @@ class FakeRange {
       for (const [k, code] of sheet.formats) {
         const [r, c] = k.split(",").map(Number);
         const [y, x] = [r - this.r0, c - this.c0];
-        if (y >= 0 && y < this.rowCount && x >= 0 && x < this.columnCount) out[y][x] = code;
+        if (y >= 0 && y < this.height && x >= 0 && x < this.width) out[y][x] = code;
       }
     return out;
   }
@@ -116,19 +124,19 @@ class FakeRange {
       for (const [k, shown] of sheet.texts) {
         const [r, c] = k.split(",").map(Number);
         const [y, x] = [r - this.r0, c - this.c0];
-        if (y >= 0 && y < this.rowCount && x >= 0 && x < this.columnCount) out[y][x] = shown;
+        if (y >= 0 && y < this.height && x >= 0 && x < this.width) out[y][x] = shown;
       }
     return out;
   }
   get rowHidden() {
     this.need("rowHidden");
-    const n = [...Array(this.rowCount).keys()].filter((i) => sheet.hiddenRows.has(this.r0 + i)).length;
-    return n === 0 ? false : n === this.rowCount ? true : null;
+    const n = [...Array(this.height).keys()].filter((i) => sheet.hiddenRows.has(this.r0 + i)).length;
+    return n === 0 ? false : n === this.height ? true : null;
   }
   get columnHidden() {
     this.need("columnHidden");
-    const n = [...Array(this.columnCount).keys()].filter((i) => sheet.hiddenCols.has(this.c0 + i)).length;
-    return n === 0 ? false : n === this.columnCount ? true : null;
+    const n = [...Array(this.width).keys()].filter((i) => sheet.hiddenCols.has(this.c0 + i)).length;
+    return n === 0 ? false : n === this.width ? true : null;
   }
 }
 

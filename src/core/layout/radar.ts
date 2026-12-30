@@ -500,7 +500,8 @@ function ringNumbersOffTheNames(nodes: SceneNode[], plateAt?: (n: TextNode) => S
   // Where each ring crosses the 12 o'clock spoke: a circle's top, or a web's first corner.
   const tops = nodes
     .flatMap((n) => {
-      if (!/^grid-\d/.test(n.name ?? "")) return [];
+      // A ring below zero is named `grid--40`, so no digit is asked for.
+      if (!/^grid-/.test(n.name ?? "")) return [];
       return n.kind === "ellipse" ? [n.cy - n.ry] : n.kind === "polygon" && n.points.length ? [n.points[0].y] : [];
     })
     .sort((a, b) => a - b);
