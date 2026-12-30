@@ -559,7 +559,7 @@ async function insertDemoDeckAsFile(items: { scene: Scene; title: string; config
     title: it.title,
     // What the FILE renderer drew, not what the Office.js one would have.
     // They disagree by design: a pie is one custGeom wedge here and a
-    // sixteen-triangle fan there, so `estimateOfficeShapes` measured five
+    // fan of triangles there, so `estimateOfficeShapes` measured five
     // perfect charts as wreckage on the first real run.
     shapes: built.shapesPerSlide[i] ?? estimateOfficeShapes(it.scene),
     chart: !!it.configJson,
@@ -1056,7 +1056,10 @@ function wireStepsPanel(): { revealSteps: () => void } {
     };
     const done = (n: number) => note(`Copied ${n} step(s).`, "ok");
     void Promise.resolve()
-      .then(() => navigator.clipboard?.writeText(text))
+      // No clipboard at all is the refusal too: an optional call answered "Copied" with nothing copied.
+      .then(() =>
+        navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error("no clipboard")),
+      )
       .then(() => done(lines.length))
       .catch(() => {
         if (selectAndCopy()) done(lines.length);

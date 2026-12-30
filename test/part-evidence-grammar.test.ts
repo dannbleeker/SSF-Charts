@@ -161,6 +161,7 @@ const INDEX_HOLES = new Set([
   "names[i]",
   "order[at.index]",
   "pts[i + 1].c",
+  "p.c",
   "r",
   "r.i",
   "rest",

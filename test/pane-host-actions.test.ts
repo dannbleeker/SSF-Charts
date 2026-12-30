@@ -3828,6 +3828,17 @@ describe("the live step list", () => {
     expect(lines[1]).toContain("name=first");
   });
 
+  it("does not say the steps were copied where there is no clipboard", async () => {
+    const trace = await paneTrace();
+    trace("selftest", "scenario starting", { name: "first" });
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    document.getElementById("demo-steps-copy")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    const said = document.getElementById("host-note")!.textContent;
+    expect(said).not.toContain("Copied");
+    expect(said).toContain("refused the clipboard");
+  });
+
   it("carries the data payload, which is where the phase and the verdict live", async () => {
     const trace = await paneTrace();
     const steps = document.getElementById("demo-steps")!;

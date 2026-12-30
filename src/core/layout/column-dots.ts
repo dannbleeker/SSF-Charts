@@ -105,9 +105,6 @@ function dotLineEnd(
  * its ink `LINE_CLEAR` above the line's centre: an overlapping number still reads where a dropped one does not.
  * Lifted, it leaves its own bar band, so it is fitted to the room between this row's line and the neighbour's
  * (`pitch`), and where that cannot carry a readable number it keeps its place on the line rather than vanishing.
- *
- * Upright, the line that crosses a label's row is the baseline: a number on it (a zero) is moved just off it, to its
- * value's side.
  */
 function dotLabel(
   ctx: DotLabelContext,
@@ -127,9 +124,6 @@ function dotLabel(
   const beside = labelBesidePoint(ptX, label, fs, dotR + 2, ctx.canvasW);
   let size = fs;
   let y = ptY - fs * 0.7;
-  // The ink of a `valign: middle` label reaches 0.57 of its size either side of the middle of its box.
-  if (!ctx.sideways && Math.abs(ptY - ctx.baseline) < fs * 0.57)
-    y = ptY > ctx.baseline ? ctx.baseline + LINE_CLEAR - fs * 0.13 : ctx.baseline - LINE_CLEAR - fs * (0.7 + 0.57);
   if (lineEnd != null) {
     const ink = textWidth(label, fs);
     const x0 = beside.align === "left" ? beside.x : beside.x + beside.w - ink;
@@ -169,7 +163,8 @@ interface Ink {
 interface CellInk extends Ink {
   si: number;
   c: number;
-  kind: "seg" | "stem" | "label";
+  /** `zero` is the baseline, which no category or series owns. */
+  kind: "seg" | "stem" | "label" | "zero";
   at: number;
 }
 
@@ -278,7 +273,8 @@ function elsewhere(t: TextNode, dot: Ink): TextNode[] {
  * A dot's label stands beside it, and in a cluster of close values that is where the next series' dot, stem or label
  * stands. Such a label goes to its free side, over its dot, or under it, whichever is clear (and inside the plot), at
  * its size or a fifth smaller; where none is, it is dropped, unless only a line runs through it. A label that only reaches
- * past the plot, where the names of the series stand, moves where it can. Run once the categories are drawn, over the nodes from `from` on, so a
+ * past the plot, where the names of the series stand, moves where it can. The baseline, at `zero` along the value axis,
+ * is a line like any other. Run once the categories are drawn, over the nodes from `from` on, so a
  * label sees the marks of both its neighbours.
  */
 export function separateDotLabels(
@@ -288,13 +284,17 @@ export function separateDotLabels(
   barStyle: string | undefined,
   sideways: boolean,
   categories: number,
+  zero: number,
 ): void {
   if (!barStyle || barStyle === "bar") return;
   const byCategory = cellInks(nodes, from);
   const inPlot = (i: Ink) =>
     i.x0 >= frame.x - 1 && i.x1 <= frame.x + frame.w + 1 && i.y0 >= frame.y && i.y1 <= frame.y + frame.h;
   const dropped = new Set<number>();
-  const grid = markGrid([...byCategory.values()].flat(), frame);
+  const axis: Ink = sideways
+    ? { x0: zero - 0.5, x1: zero + 0.5, y0: frame.y, y1: frame.y + frame.h }
+    : { x0: frame.x, x1: frame.x + frame.w, y0: zero - 0.5, y1: zero + 0.5 };
+  const grid = markGrid([...[...byCategory.values()].flat(), { ...axis, si: -1, c: -1, kind: "zero", at: -1 }], frame);
   const dotOf = new Map<CellInk, CellInk>();
   for (const cells of byCategory.values()) {
     const dots = new Map(cells.flatMap((o) => (o.kind === "seg" ? [[o.si, o] as const] : [])));
@@ -319,7 +319,7 @@ export function separateDotLabels(
         (o) =>
           meets(box, o) &&
           o !== mine &&
-          (lines || o.kind !== "stem") &&
+          (lines || (o.kind !== "stem" && o.kind !== "zero")) &&
           !(o.si === mine.si && o.c === mine.c && (o.kind === "seg" || (beside && !sideways && o.kind === "stem"))),
       );
     };

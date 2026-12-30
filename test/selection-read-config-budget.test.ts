@@ -109,4 +109,12 @@ describe("the selection read's config budget", () => {
     expect($("host-note")?.textContent ?? "").toMatch(/1 of the selected charts is too large.*Nothing was changed/);
     expect(parses(), "configs parsed").toBe(0);
   });
+
+  it("Same Scale on one chart too large on its own names that chart, not a smaller selection", async () => {
+    selectionOf(1, configOf(65 * MIB));
+    await bootPane();
+    const SS = await import("../src/taskpane/same-scale");
+    await SS.doSameScale("selection");
+    expect($("host-note")?.textContent ?? "").toMatch(/The selected chart is too large to read/);
+  });
 });

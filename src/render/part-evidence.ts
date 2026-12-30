@@ -78,7 +78,7 @@ export const ENGINE_NAME_SHAPES: readonly string[] = (
   "quadrant-y range-# remark-# row-# row-total-# row-total-bg-# rule-bottom rule-header rule-top rule-total " +
   "secondary-axis section-# seg-#-# series-# series-fill-# series-label series-label-# size-legend-# size-legend-label-# slice-# slice-other " +
   "slope-left-# slope-rail-# slope-right-# spacer-bridge-# spark-#-# spark-end-# spark-fill-#-#-# spark-label " +
-  "spark-last-# spark-max-# spark-min-# spoke-# stage-# stage-label-#-# stage-value-# stem-#-# step-# step-label-# " +
+  "spark-last-# spark-lone-#-# spark-max-# spark-min-# spoke-# stage-# stage-label-#-# stage-value-# stem-#-# step-# step-label-# " +
   "summary-# summary-cap-a-# summary-cap-b-# target-# target-gap-# target-gap-label-# tick-% tick-plate-% tick-%-l tick-%-r " +
   "tile-# tile-#-label tile-#-value tile-@ tile-code-# tile-code-@ tile-value-# tile-value-@ tilemap-error timeline " +
   "title today-label today-line total-# total-#-s# trajectory-# trajectory-head-# trend trend-seg-# trend-stats " +
@@ -114,7 +114,7 @@ const shapePattern = (shape: string): string =>
 
 /**
  * One anchored pattern for a list of shapes, as the HOST holds them: optional panel prefix, one shape, and the suffix of a node drawn
- * as several shapes (a half-filled Harvey ball is `harvey-fill-f0` and on). Each alternative is a literal with number runs, so
+ * as several shapes (a half-filled Harvey ball is `harvey-fill-u0` or `-f0` and on). Each alternative is a literal with number runs, so
  * matching is linear.
  */
 const drawnNames = (shapes: readonly string[]): RegExp =>

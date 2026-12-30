@@ -119,13 +119,15 @@ function lineScaleOf(
 
 /**
  * The label of an upright line point: above its mark, never above the canvas. One that would stand on the chart's title takes the
- * size the room under the title leaves it, and is not drawn where that is none.
+ * size the room under the title leaves it, and is not drawn where that is none. A point just under the zero line `zero`
+ * takes its label below it, where the line does not run through the number.
  */
 function uprightPointLabel(
   cfg: ChartConfig,
   style: ChartStyle,
   decor: Decorations,
   p: { fmt: NumberFormat; categories: string[] },
+  zero: number,
   marks?: Map<string, number>,
 ): LineSeriesDraw["label"] {
   const titleInk = titleInkBottom(cfg, style);
@@ -140,12 +142,13 @@ function uprightPointLabel(
     const ink = textWidth(text, fs, !!cellColor) + 4;
     const w = Math.max(60, ink);
     const half = Math.min(ink, cfg.width) / 2;
+    const under = pt.y > zero && pt.y - fs * 1.2 < zero;
     return {
       kind: "text",
       x: Math.min(Math.max(pt.x, half), cfg.width - half) - w / 2,
       // Never above the canvas: the label sits `fs * 1.65` over its point. Clamped rather than dropped, like a column
       // total, because it is the only place that point's value appears.
-      y: Math.max(0, pt.y - fs * 1.65),
+      y: under ? pt.y + fs * 0.25 : Math.max(0, pt.y - fs * 1.65),
       w,
       h: fs * 1.4,
       text,
@@ -154,7 +157,7 @@ function uprightPointLabel(
       bold: !!cellColor,
       color: cellColor ?? style.text,
       align: "center",
-      valign: "bottom",
+      valign: under ? "top" : "bottom",
       name: `label-${si}-${c}`,
     };
   };
@@ -269,7 +272,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
         const pv = plottable(v);
         return pv == null ? null : { x: slots.centers[c], y: scale.toY(pv) };
       },
-      label: uprightPointLabel(cfg, style, decor, { fmt, categories: data.categories }, pointMarks),
+      label: uprightPointLabel(cfg, style, decor, { fmt, categories: data.categories }, y0, pointMarks),
       onPoint: (si, c, pt) => {
         columnTop[c] = Math.min(columnTop[c], pt.y);
         // The LAST DRAWN point, which is the last category only when the line reaches it: a line that stopped early
@@ -396,17 +399,17 @@ export function withSparkGutters<T>(gutters: SparkGutters | undefined, build: ()
 }
 
 /**
- * The dots of one sparkline series: its lowest, highest and last value where it is the only series, to stay uncluttered. A series of
- * one value has no line to be on, so it has the last one beside others too, or it would not be there.
+ * The dots of one sparkline series: its lowest, highest and last value where it is the only series, to stay uncluttered. A value with a
+ * gap on both sides, as a series of one value, has no line to be on, so it has a dot beside others too, or it would not be there.
  */
 function sparkDots(
-  pts: { x: number; y: number; v: number }[],
+  pts: { x: number; y: number; v: number; c: number }[],
   si: number,
   single: boolean,
   color: string,
   style: ChartStyle,
 ): SceneNode[] {
-  if (!pts.length || (!single && pts.length > 1)) return [];
+  if (!pts.length) return [];
   let minP = pts[0];
   let maxP = pts[0];
   for (const p of pts) {
@@ -424,12 +427,18 @@ function sparkDots(
     name,
   });
   const ends = [dot(minP, 1.9, style.negative, `spark-min-${si}`), dot(maxP, 1.9, "#1a9e6e", `spark-max-${si}`)];
-  return [...(single ? ends : []), dot(last, 2.1, color, `spark-last-${si}`)];
+  const lone = pts.flatMap((p, i) =>
+    p !== last && !(pts[i - 1]?.c === p.c - 1) && !(pts[i + 1]?.c === p.c + 1)
+      ? [dot(p, 2.1, color, `spark-lone-${si}-${p.c}`)]
+      : [],
+  );
+  const lastDot = single || pts.length === 1 || pts[pts.length - 2].c < last.c - 1;
+  return [...lone, ...(single ? ends : []), ...(lastDot ? [dot(last, 2.1, color, `spark-last-${si}`)] : [])];
 }
 
-/** Light area fill under a sparkline's line (area kind only): per-segment rects to the floor. */
+/** Light area fill under a sparkline's line (area kind only): per-segment rects to the floor, none across a gap. */
 function sparkFill(
-  pts: { x: number; y: number }[],
+  pts: { x: number; y: number; c: number }[],
   si: number,
   fill: string,
   floor: number,
@@ -438,6 +447,7 @@ function sparkFill(
   const out: SceneNode[] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     checkNodeBudget(held.length + out.length, held);
+    if (pts[i + 1].c > pts[i].c + 1) continue;
     const span = pts[i + 1].x - pts[i].x;
     // Capped at 8: `slabSteps`' 24 is the column/area budget, and a sparkline exists to stay well under the
     // Office.js shape budget.
@@ -512,6 +522,8 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, decor: Decorations
     const pts = points[si];
     for (let i = 0; i < pts.length - 1; i++) {
       checkNodeBudget(nodes.length, nodes);
+      // A missing value is a gap, as on a line chart (**Bridge gaps** is not for a sparkline).
+      if (pts[i + 1].c > pts[i].c + 1) continue;
       nodes.push({
         kind: "line",
         x1: pts[i].x,

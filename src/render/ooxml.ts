@@ -493,7 +493,7 @@ async function dressedDeck(
     return m ? Math.max(max, Number(m[1])) : max;
   }, 0);
   // What each slide ACTUALLY holds: the caller cannot infer it, since this renderer draws a pie as one custGeom wedge where the
-  // Office.js one draws a sixteen-triangle fan, so `estimateOfficeShapes` would call a perfect pie wreckage.
+  // Office.js one draws a fan of triangles, so `estimateOfficeShapes` would call a perfect pie wreckage.
   const shapesPerSlide: number[] = [];
 
   for (let i = 0; i < dressing.length; i++) {

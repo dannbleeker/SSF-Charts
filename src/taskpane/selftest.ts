@@ -579,7 +579,7 @@ const duplicateSlot: Scenario = async (prefix) => {
   const outcome = await reconcileDeck(
     // The count the GENERATOR reported, not an estimate of what Office.js
     // would have drawn: the two disagree by design (a pie is one custGeom
-    // wedge in a file and a sixteen-triangle fan through Office.js), and
+    // wedge in a file and a fan of triangles through Office.js), and
     // estimating here measured five perfect charts as wreckage on a real run.
     titles.map((t, i) => ({ slot: i, title: t, shapes: shapesPerSlide[i], chart: true, wroteTag: true })),
     { before, after: afterInsert },
@@ -2952,6 +2952,8 @@ const stopMidDraw: Scenario = async (prefix) => {
   // Nothing else is wrong, and the one thing left to check needed a count the host
   // would not give: that is a skip, like every other unread count here.
   if (!problems.length && deckLeft === null) return countlessSkip();
+  // The same for a readback that could not see the deck: "no chart claims to be whole" was not observed.
+  if (!problems.length && stillClaimsToBeAChart.blind) return blindSkip(stillClaimsToBeAChart.gap);
   return {
     ok: problems.length === 0,
     detail: problems.length

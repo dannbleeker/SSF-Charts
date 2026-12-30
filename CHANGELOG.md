@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 182. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 183. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -41,7 +41,7 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 178, a combo's highest line number** keeps its full size on a logarithmic axis, a set maximum and a waterfall. Test: `test/a-combos-top-line-number-has-room.test.ts`.
 - **Round 178, sideways line charts** with many categories shrink or drop their numbers instead of printing them on each other, and sideways combo numbers keep a space between them. Tests: `test/a-sideways-lines-numbers-fit-their-rows.test.ts`, `test/a-sideways-combos-numbers-keep-a-space.test.ts`.
 - **Round 178, tints** of see-through colours match the colour you see, and the pane says when a slope, bump or sparkline chart leaves the band rows out. Tests: `test/a-see-through-colour-tints-as-it-is-seen.test.ts`, `test/carried-row-is-said-and-has-no-swatch.test.ts`.
-- **Round 179, no pale spot where a pie's slices meet.** PowerPoint for the web showed pale specks at the centre of a pie, where the thin triangles of a slice only just met. A slice's middle triangles now reach 2 pt past the centre, so they lap under each other there. Test: `test/a-pie-slices-pieces-lap-under-each-other-at-the-tip.test.ts`.
+- **Round 179, no pale spot where a pie's slices meet.** PowerPoint for the web showed pale specks at the centre of a pie, where the thin triangles of a slice only just met. A solid slice now has larger triangles under its tip instead (round 183). Test: `test/a-solid-slice-has-no-pale-tip.test.ts`.
 - **Round 179, Same scale** puts slope charts and sparklines on the shared scale too. Test: `test/same-scale-reads-where-a-slope-chart-or-sparkline-starts.test.ts`.
 - **Round 179, a chart inside a group you made** is no longer passed over in the selection: Same scale, Edit and Explode say to ungroup it. Test: `test/a-chart-inside-a-group-you-made-is-not-left-out-of-the-selection.test.ts`.
 - **Round 179, clustered-stacked totals** are fitted to their own column instead of printing through each other. Test: `test/a-clustered-stacks-totals-fit-their-own-columns.test.ts`.
@@ -49,7 +49,7 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 180, a chart inside a group you made** is also found when the group is nested deep, or is at least refused when the group will not open, and after a press made while the pane was writing, and by Insert, which no longer draws over it. Test: `test/a-chart-inside-a-group-you-made-is-not-left-out-of-the-selection.test.ts`, `test/a-press-made-while-a-write-runs-stays-refused.test.ts`.
 - **Round 180, gantt** bracket names and column headings use the room that is free, and a very low chart leaves bracket rows out instead of crowding the tasks. Test: `test/a-gantts-bracket-names-and-column-headings-use-their-room.test.ts`.
 - **Round 180, Same scale** on slope charts and sparklines takes their value lines, targets and whiskers into the scale, and a logarithmic combo whose columns have nothing over zero keeps its bars. Test: `test/same-scale-holds-a-slope-charts-lines-and-targets.test.ts`.
-- **Round 180, small, exploded and Harvey-ball pies** no longer show the pieces of a slice sticking out past the centre. Test: `test/a-pie-slices-pieces-lap-under-each-other-at-the-tip.test.ts`.
+- **Round 180, small, exploded and Harvey-ball pies** no longer show the pieces of a slice sticking out past the centre. Test: `test/a-solid-slice-has-no-pale-tip.test.ts`.
 - **Round 180, a paused very large sheet** is not read on each key by sunburst and tile map options. Test: `test/an-edit-of-a-paused-sheet-reads-none-of-it.test.ts`.
 - **Round 180, combo lines** with no value over zero have room for their numbers. Test: `test/a-combos-line-numbers-have-room-when-no-value-is-over-zero.test.ts`.
 - **Round 180, a target gap** no longer pushes a waterfall number onto the cut of a broken axis. Test: `test/a-target-gap-keeps-numbers-out-of-the-axis-break.test.ts`.
@@ -65,10 +65,15 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 182, dot, lollipop and range numbers** stand clear of error whiskers and target ticks. Test: `test/a-dot-charts-numbers-stand-clear-of-whiskers-and-targets.test.ts`.
 - **Round 182, a line's numbers** are moved off the title only where they are under its words. Test: `test/a-line-number-is-moved-only-where-it-reads-better.test.ts`.
 - **Round 182, callouts** on very crowded charts no longer take many seconds to place. Test: `test/a-spent-callout-search-builds-no-more-spots.test.ts`.
-- **Round 182, zeros on upright dot charts** are not struck through by the baseline. Test: `test/an-upright-dot-charts-zero-is-not-struck-by-the-baseline.test.ts`.
-- **Round 182, pies and waffles** asking to pull out a slice with nothing in it no longer shrinks the pie, and an empty waffle stays on its frame. Test: `test/a-slice-with-nothing-to-show-pulls-nothing.test.ts`.
+- **Round 182, zeros on upright dot charts** are not struck through by the baseline. Test: `test/a-number-is-not-struck-by-the-zero-line.test.ts`.
+- **Round 182, pies and waffles:** a pie asked to pull out a slice with nothing in it is no longer shrunk, and an empty waffle stays on its frame. Test: `test/a-slice-with-nothing-to-show-pulls-nothing.test.ts`.
 - **Round 182, bump charts and sparklines** draw no whiskers or target ticks off the chart, and Same scale reads a sparkline with band rows right. Test: `test/a-whisker-stays-where-it-has-a-place.test.ts`.
 - **Round 182, small charts** keep legend chips, totals, brackets and milestones on the chart. Test: `test/a-small-frame-keeps-its-marks-on-the-chart.test.ts`.
+- **Round 183, no pale specks at the tip of a slice.** In PowerPoint for the web, Harvey balls and exploded pie slices showed pale specks at the centre. A solid slice now has a few larger triangles under its fine ones there. Test: `test/a-solid-slice-has-no-pale-tip.test.ts`.
+- **Round 183, numbers and the zero line.** Dot, lollipop, range and line numbers are no longer struck through by the zero line, and a zero at the top of a chart stays on it. Test: `test/a-number-is-not-struck-by-the-zero-line.test.ts`.
+- **Round 183, sparklines** leave a gap at a missing value instead of drawing across it. Test: `test/a-sparkline-breaks-at-a-missing-value.test.ts`.
+- **Round 183, Bridge gaps** joins a combo chart's line too. Test: `test/bridge-gaps-joins-a-combo-line.test.ts`.
+- **Round 183, smaller ones:** one selected chart that is too large to read says so, a time of day in a narrow Excel column reads as the time, and Copy steps and the stop self-test no longer report what they could not see. Tests: `test/selection-read-config-budget.test.ts`, `test/a-narrow-time-header-reads-as-the-time.test.ts`, `test/pane-host-actions.test.ts`, `test/fix-h4-selftest-and-probes.test.ts`.
 - **Round 179, sideways line charts** with two close dates keep their other numbers, and sideways waterfall combos keep a space between numbers. Tests: `test/a-sideways-lines-close-dates-keep-the-other-numbers.test.ts`, `test/a-sideways-waterfall-combos-numbers-keep-a-space.test.ts`.
 - **Round 179, scatter** group legends stay above the plot when there are marginals on the right. Test: `test/a-scatters-group-legend-stays-above-the-plot.test.ts`.
 - **Round 179, dumbbell charts** with a blank last category put a colour chip beside each series name. Test: `test/a-dumbbell-with-a-blank-last-category-still-says-whose-name-is-whose.test.ts`.

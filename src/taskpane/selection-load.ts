@@ -2,6 +2,7 @@ import { isRecord } from "../core/config-parts";
 import { clipDeckText } from "../core/deck-text";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
+import { DECK_SCAN_CONFIG_BUDGET } from "../render/deck-scan";
 import { loadChartFromSelection } from "../render/powerpoint";
 import { ChartInUserGroup, SeveralChartsSelected } from "../render/several-charts";
 import { applyConfig } from "./apply-config";
@@ -33,6 +34,14 @@ export function saySeveralSelected(n: number): void {
 const sayChartInUserGroup = (): void =>
   note("The selected chart sits inside a group you made — ungroup it first, then select the chart.", "err");
 
+/** One selected chart past the budget on its own: there is no smaller selection to make, so the read's own sentence. */
+export const sayTooLargeToRead = (): void =>
+  note(
+    "The selected chart is too large to read: its settings and tags would pass {mb} MiB. Delete the chart and insert it again.",
+    "err",
+    { mb: DECK_SCAN_CONFIG_BUDGET / (1024 * 1024) },
+  );
+
 /** The note for a selection that was refused at the press, as the read at the action's turn would word it. */
 export function sayRefusedSelection({
   charts,
@@ -46,6 +55,7 @@ export function sayRefusedSelection({
   const all = charts + nested + overBudget;
   if (all > 1) saySeveralSelected(all);
   else if (nested) sayChartInUserGroup();
+  else if (overBudget === 1) sayTooLargeToRead();
   else if (overBudget)
     note("The selected charts are too large to read together — select one chart and try again.", "err");
 }
