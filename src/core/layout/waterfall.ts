@@ -311,7 +311,7 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   let labelFs = d.labelFs;
   if (!H && stacked && !b.isTotal) while (labelFs > MIN_LABEL_FS && wide(labelFs) > r0.w) labelFs -= 0.5;
   // Upright it has to fit the bar's width too: what runs past the bar is in the bar's ink, white on a white slide.
-  const fits = H ? r0.w >= textWidth(label, labelFs) + 2 : r0.h >= labelFs * 1.25 && wide(labelFs) <= r0.w;
+  const fits = H ? r0.w >= wide(labelFs) + 2 : r0.h >= labelFs * 1.25 && wide(labelFs) <= r0.w;
   const r = fits ? offZeroLine(d, r0, label, labelFs) : r0;
   // `labelFs` is 0 when the row is too thin for a legible label, which keeps a zero-size font (rejected by OOXML) out.
   if (!((fits || !stacked || b.isTotal) && labelFs > 0)) return null;

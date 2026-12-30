@@ -143,7 +143,15 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
       const hidden = total && isBar(n) && y >= lines[0] && y + ink.h <= lines[1];
       return !hidden && overlaps({ ...ink, y }, box);
     };
-    const freeAt = (loosely: boolean, air = 1) =>
+    /** A combo's line through a point's number at `y`: it reads struck through there as much as on the cut's line. */
+    const crossed = (y: number) =>
+      ofPoint &&
+      near.some(({ n }) => {
+        if (n.kind !== "line" || !/^combo-line-/.test(n.name ?? "")) return false;
+        const passes = lineBy(n, { ...ink, y });
+        return !!passes && overlaps({ ...ink, y }, passes);
+      });
+    const freeAt = (loosely: boolean, air = 1, offLines = false) =>
       places.find((y) => {
         const at = { ...ink, y };
         if (strikes(at) || onZero(at) || !clearOfLevels(at, air) || y < top || y + ink.h > bottom) return false;
@@ -152,7 +160,7 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
         if (!nudge && !point.reads(at, loosely)) return false;
         if (own && y + ink.h > lines[0] && y < lines[1]) return false;
         if (own && (y < own.box.y || y + ink.h > own.box.y + own.box.h)) return false;
-        return !beside.some((b) => b.n !== own?.n && hits(b, y));
+        return !(offLines && crossed(y)) && !beside.some((b) => b.n !== own?.n && hits(b, y));
       });
     // Where it stands a line of the cut may only graze it, which is better than far from its mark.
     // The lines of the cut climb from the left to the right, by `BREAK_SKEW` about their middle.
@@ -160,7 +168,7 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
     const cutHere = lines.map((y) => y + climb);
     const readable = clearOfLevels(ink, 0) && cutHere.every((y) => y < ink.y + ink.h * 0.2 || y > ink.y + ink.h * 0.8);
     const stays = readable && !beside.some((b) => b.n.kind === "text" && hits(b, ink.y));
-    const free = freeAt(false) ?? (stays ? undefined : (freeAt(false, 0) ?? freeAt(true)));
+    const free = freeAt(false, 1, true) ?? freeAt(false) ?? (stays ? undefined : (freeAt(false, 0) ?? freeAt(true)));
     if (free != null) t.y += free - ink.y;
   }
 }
