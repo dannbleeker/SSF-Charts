@@ -3,7 +3,7 @@
  * out from them). Split out of `column-combo.ts`.
  */
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
-import { niceTicks, tickStepFloor } from "../format";
+import { niceTicks, ticksFromSetEnds, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { maxOf, minOf } from "../agg";
 import { stackExtent } from "./totals";
@@ -65,9 +65,12 @@ function waterfallScale(
     const t = niceTicks(Math.min(lineMin, wf.min), Math.max(lineMax, wf.max), 5, minStep);
     return { ...cfg.scale, min: t[0], max: t[t.length - 1] };
   }
-  if (overflow) return { ...cfg.scale, max: niceTicks(0, Math.max(lineMax, wf.max), 5, minStep).pop() };
+  if (overflow) return { ...cfg.scale, max: ticksFromSetEnds(cfg.scale, 0, Math.max(lineMax, wf.max), minStep).pop() };
   if (underflow)
-    return { ...cfg.scale, min: niceTicks(Math.min(lineMin, wf.min), Math.max(lineMax, wf.max), 5, minStep)[0] };
+    return {
+      ...cfg.scale,
+      min: ticksFromSetEnds(cfg.scale, Math.min(lineMin, wf.min), Math.max(lineMax, wf.max), minStep)[0],
+    };
   return cfg.scale;
 }
 
@@ -82,9 +85,9 @@ function waterfallScale(
  */
 function sharedTop(cfg: ChartConfig, stackMax: number, lineMax: number): number | undefined {
   const step = tickStepFloor(cfg.numberFormat);
-  const top = niceTicks(0, Math.max(stackMax, lineMax), 5, step).pop();
+  const top = ticksFromSetEnds(cfg.scale, 0, Math.max(stackMax, lineMax), step).pop();
   const roomy = topWithLabel(cfg, stackMax, lineMax);
-  return top == null || top >= roomy ? top : niceTicks(0, roomy, 5, step).pop();
+  return top == null || top >= roomy ? top : ticksFromSetEnds(cfg.scale, 0, roomy, step).pop();
 }
 
 /** The highest value of the columns and the lines together, raised where a line's own label has to stand over it. */
@@ -124,7 +127,7 @@ function comboColumnConfig(
   // columns would.
   const sharedFloor =
     lineMin < colMin
-      ? niceTicks(lineMin, Math.max(stackMax, lineMax), 5, tickStepFloor(cfg.numberFormat))[0]
+      ? ticksFromSetEnds(cfg.scale, lineMin, Math.max(stackMax, lineMax), tickStepFloor(cfg.numberFormat))[0]
       : undefined;
   // A logarithmic axis has a power of ten for its foot: the one under the lowest number drawn on it, the lines' among
   // them.

@@ -367,9 +367,6 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   if (!shown) return;
   // Leader line from the arc edge toward the label, both ends held inside the chart.
   const leaderName = other ? "leader-other" : `leader-${c}`;
-  // A label moved off its slice's height has its leader routed once every label is down (`routeLeaders`).
-  if (!inside && !s.dy)
-    nodes.push(leaderNode(cfg, style, s.ecx, s.ecy, rr + 1, s.labelR + outerFs * 0.65, mid, leaderName));
   const node: TextNode = {
     kind: "text",
     x: inside ? p.x - w / 2 : rightHalf ? p.x : p.x - w,
@@ -384,6 +381,13 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
     valign: "middle",
     name: other ? "label-other" : `label-${c}`,
   };
+  // A label moved off its slice's height has its leader routed once every label is down (`routeLeaders`); a radial
+  // one stops short of its own label, which a label at twelve o'clock stands across.
+  if (!inside && !s.dy) {
+    const leader = leaderNode(cfg, style, s.ecx, s.ecy, rr + 1, s.labelR + outerFs * 0.65, mid, leaderName);
+    trimLeadersAtLabels([leader as LineNode], [node]);
+    nodes.push(leader);
+  }
   nodes.push(node);
   if (!inside && s.dy)
     ctx.leaderJobs.push({

@@ -1,10 +1,11 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { polar, textWidth, type SceneNode, type TextNode } from "../scene";
+import { polar, textWidth, type LineNode, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { MIN_LABEL_FS, READABLE_FS, footnoteH, titleHeight, titleInkBottom, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { anyColumnHasData } from "./totals";
 import { seriesColor } from "../style";
+import { dropSpeckLeaders, trimLeadersAtLabels } from "./pie-leaders";
 import {
   clearDrawnLabels,
   fitSliceLabel,
@@ -214,6 +215,8 @@ function gaugeSliceLabel(
     room,
     v,
   };
+  // As the pie's: the leader stops short of its own label, which one at twelve o'clock stands across.
+  trimLeadersAtLabels([leader as LineNode], [node]);
   return { leader, node, ring };
 }
 
@@ -307,6 +310,7 @@ export function layoutGauge(
     name: "gauge-total",
   };
   if (anyColumnHasData(data.series.slice(0, 1), data.categories.length)) nodes.push(totalN);
+  dropSpeckLeaders(nodes);
 
   return {
     // Checked again where the labels are drawn, as the ring's are: a label that

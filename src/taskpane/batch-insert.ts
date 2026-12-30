@@ -109,7 +109,11 @@ function asAsked(c: ChartConfig, inForce: ReturnType<typeof styleInForce>) {
  * Built BEFORE the slide is added, so the commonest reason to skip (a config that cannot be built) leaves no blank slide. After a host
  * failure the slide is taken back if it is empty, and `stranded` counts the others so the note can say.
  */
-export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOutcome> {
+export async function insertChartBatch(
+  configs: ChartConfig[],
+  // The style at the press, for every chart of the batch: a deck's or an imported one, as on every other way in.
+  inForce = styleInForce(),
+): Promise<BatchOutcome> {
   const out: BatchOutcome = {
     landed: 0,
     crowded: 0,
@@ -125,8 +129,6 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
   const slide = await slideSize();
   // As the single insert does (see `runInsert`).
   await deselectShapes();
-  // The style at the press, for every chart of the batch: a deck's or an imported one, as on every other way in.
-  const inForce = styleInForce();
   for (const [i, c] of configs.entries()) {
     if (isStopRequested()) {
       out.stopped = true;

@@ -776,6 +776,8 @@ Marimekko columns.
 - **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its
   own maximum so mixed-unit KPIs compare by shape. A spoke with a negative value
   starts at its lowest value, not at 0. **Axis scale** is not offered there.
+  Radar bars and a stacked radar ignore per-spoke scales and share one scale, so
+  **Axis scale** is offered for them.
 - **Missing-data bridge** (`decorations.bridgeGaps`): connect a line (also a bump chart's or a combo chart's line series, not a slope chart's or a sparkline's)
   straight across missing (null) points instead of breaking it; a smooth line breaks.
 - **Floating segments**: a stacked-column series with `color: "transparent"`
@@ -944,7 +946,8 @@ Marimekko columns.
   legend — **AC** solid, **PY** lighter, **PL** / **BU** outlined/hollow, **FC**
   hatched (a tint with an edge in the live add-in and in the skill's .pptx). The two-letter code is appended to the
   legend/label; give each scenario series the same `color` for the single-hue
-  IBCS look.
+  IBCS look. The dot, lollipop and range styles draw solid dots, so there only the
+  code after the name tells the scenarios apart.
 - **IBCS variance tier** (`decorations.variance`, JSON, column family): a strip
   below the columns showing an `actual` series' deviation from a `reference`
   (plan / previous year) per category, as signed bars from a zero line — absolute

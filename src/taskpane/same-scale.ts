@@ -237,7 +237,10 @@ export function rescaleCharts(
       const set = setMin(c);
       return set === undefined || (set > 0 && data < 0) ? data : set;
     };
-    const lowest = tidy(minOf(linear.map(bound)));
+    const first = minOf(linear.map(bound));
+    // A set minimum of zero cuts nothing off its own chart's negatives once another chart takes the axis below zero.
+    const reach = (c: Parsed) => (setMin(c) === 0 ? Math.min(0, c.extent.low ?? c.extent.min) : bound(c));
+    const lowest = tidy(first < 0 ? minOf(linear.map(reach)) : first);
     const wasSet = linear.some((c) => setMin(c) === lowest);
     const logSet = live.some((c) => setFoot(c) === logMin);
     const offZero = linear.some((c) => c.extent.low !== undefined);

@@ -565,7 +565,8 @@ export interface ChartConfig {
    * spokes carrying different KPI units become comparable in shape. The shared
    * numeric ticks are dropped for unlabelled fraction rings at 25/50/75/100 %
    * of each spoke's own scale (0 to its maximum, or from its lowest value where
-   * that is negative); the numbers themselves are not printed.
+   * that is negative); the numbers themselves are not printed. `bars` and
+   * `stacked` ignore it and share one scale.
    */
   radar?: {
     perSpoke?: boolean;

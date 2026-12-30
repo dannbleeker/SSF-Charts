@@ -433,7 +433,7 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
     const rowTotal = rowTotals[c];
     const cell = {
       value,
-      fraction: rowTotal > 0 ? Math.abs(value) / rowTotal : null,
+      fraction: rowTotal > 0 ? value / rowTotal : null,
       series: s.name,
       category: data.categories[c],
       fmt,

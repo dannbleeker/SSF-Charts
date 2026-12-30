@@ -97,7 +97,7 @@ import { liftNumbersFromBubbles, stepNumbersOffLines } from "./layout/step-off";
 import {
   formatNumber,
   niceEnds,
-  niceTicks,
+  ticksFromSetEnds,
   authoredDecimals,
   resolveFormat,
   yearsBetween,
@@ -1258,10 +1258,13 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     // zero in every panel's `toR`). The min is the data minimum, so a negative value is not clamped onto the centre.
     const allVals = dataSeries.flatMap((s) => s.values.filter((v): v is number => v != null));
     const shared = unionExtent(exts);
-    const global = shared
-      ? { logMin: shared.logMin, ...niceEnds(shared.low ?? shared.min, shared.max, tickStepFloor(cfg.numberFormat)) }
-      : { logMin: undefined, ...niceEnds(minOf(allVals, 0), maxOf(allVals, 0) || 1, tickStepFloor(cfg.numberFormat)) };
-    scale = usablePin(scale, unionExtent(panels.map((p) => panelExtent(p, pinRange))) ?? global);
+    const data = shared
+      ? { min: shared.low ?? shared.min, max: shared.max }
+      : { min: minOf(allVals, 0), max: maxOf(allVals, 0) || 1 };
+    scale = usablePin(scale, unionExtent(panels.map((p) => panelExtent(p, pinRange))) ?? data);
+    // The free end is rounded from the set one, as each panel's own axis is (`ticksFromSetEnds`).
+    const ends = niceEnds(scale.min ?? data.min, scale.max ?? data.max, tickStepFloor(cfg.numberFormat));
+    const global = { logMin: shared?.logMin, ...ends };
     const max = scale.max ?? global.max;
     if (global.logMin !== undefined && scale.min == null) logPanels = { min: global.logMin, max };
     scale = { min: scale.min ?? global.min, max };
@@ -1495,7 +1498,7 @@ function widenScaleForMarks(
   if (!(errors || targets) || (cfg.scale?.max != null && cfg.scale?.min != null)) return cfg;
   const ext = drawnExtent(cfg, errors, targets);
   if (!ext) return cfg;
-  const ticks = niceTicks(ext.min, ext.max, 5, tickStepFloor(cfg.numberFormat));
+  const ticks = ticksFromSetEnds(cfg.scale, ext.min, ext.max, tickStepFloor(cfg.numberFormat));
   return {
     ...cfg,
     scale: {
@@ -1529,10 +1532,10 @@ function scaleForValueLines(cfg: ChartConfig, decor: Decorations, a: LayoutAncho
   // An axis that follows its data (or is logarithmic) has no zero to count its round steps from: it ends at the line itself.
   const exact = log || cfg.kind === "candlestick" || cfg.kind === "boxplot" || cfg.kind === "violin";
   const ext = drawnExtent(cfg, null, null);
-  const ticks = niceTicks(
+  const ticks = ticksFromSetEnds(
+    cfg.scale,
     Math.min(0, lo, ext?.min ?? 0),
     Math.max(0, hi, ext?.max ?? 0),
-    5,
     tickStepFloor(cfg.numberFormat),
   );
   // An end that moves changes the step the other is rounded to, so the other is held too where a line stands past the data there.

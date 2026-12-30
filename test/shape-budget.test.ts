@@ -90,7 +90,7 @@ const BUDGET: Record<string, number> = {
   // instead of pie wedges with an opaque disc laid over the middle, so the
   // disc ("hole") is gone. The only budget in this table that went DOWN, and it
   // had to: a budget above the real figure fails.
-  doughnut: 54,
+  doughnut: 53,
   butterfly: 53,
   stacked: 47,
   // 45, from 46, on 2026-12-19: the bubble axes are widened by the largest
