@@ -71,7 +71,7 @@ function bracketNodes(
   brackets: readonly { label: string; from: number; to: number }[],
   { lanes, shownLanes }: { lanes: readonly number[]; shownLanes: number },
   toX: (v: number) => number,
-  { titleH, width }: { titleH: number; width: number },
+  { titleH, width, height }: { titleH: number; width: number; height: number },
   style: ChartStyle,
   spanLabel: (s: number, e: number) => string,
 ): SceneNode[] {
@@ -82,6 +82,7 @@ function bracketNodes(
     const x1 = toX(b.from);
     const x2 = toX(b.to);
     const y = titleH + fs * 1.5 + lanes[i] * fs * 1.9;
+    if (y + 3.5 > height) return;
     const text = b.label || spanLabel(b.from, b.to);
     const room = bracketRoom(brackets, lanes, i, toX, width);
     let labelFs = fs * 0.9;
@@ -949,7 +950,8 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
     const r = barH * 0.45;
     nodes.push({
       kind: "ellipse",
-      cx: toX(m),
+      // Held on the chart where the gutters leave the timeline no width at all.
+      cx: Math.max(r, Math.min(toX(m), env.width - r)),
       cy,
       rx: r,
       ry: r,
@@ -1158,7 +1160,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
   // PUSH ORDER IS PAINT ORDER: brackets above the header, both shadings behind everything the plot draws.
-  const bracketBox = { titleH: geo.titleH, width: cfg.width };
+  const bracketBox = { titleH: geo.titleH, width: cfg.width, height: cfg.height };
   pushAll(nodes, bracketNodes(rows.brackets, geo, scale.toX, bracketBox, style, spanLabel));
   if (!scale.workdays) pushAll(nodes, holidayNodes(rows.holidays, scale.toX, plot, style));
   if (span.weeks && !scale.workdays) pushAll(nodes, weekendNodes(span, scale.toX, plot, style));

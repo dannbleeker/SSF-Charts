@@ -145,6 +145,8 @@ export function legendRow(
     // A name with a line break is as many pitches tall as it has lines: the walk has already put the rows under it
     // that far down, so the box grows to hold its lines and the chip rides the middle of the block it names.
     const grow = extraLinesHeight(lineCount(e.label), fs);
+    // A row that starts below the foot of the chart is not drawn: a low chart has no room for all its names.
+    if (ry + fs * 0.35 + grow / 2 + chip > cfg.height) return;
     nodes.push(
       {
         kind: "rect",

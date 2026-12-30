@@ -105,6 +105,9 @@ function dotLineEnd(
  * its ink `LINE_CLEAR` above the line's centre: an overlapping number still reads where a dropped one does not.
  * Lifted, it leaves its own bar band, so it is fitted to the room between this row's line and the neighbour's
  * (`pitch`), and where that cannot carry a readable number it keeps its place on the line rather than vanishing.
+ *
+ * Upright, the line that crosses a label's row is the baseline: a number on it (a zero) is moved just off it, to its
+ * value's side.
  */
 function dotLabel(
   ctx: DotLabelContext,
@@ -124,6 +127,9 @@ function dotLabel(
   const beside = labelBesidePoint(ptX, label, fs, dotR + 2, ctx.canvasW);
   let size = fs;
   let y = ptY - fs * 0.7;
+  // The ink of a `valign: middle` label reaches 0.57 of its size either side of the middle of its box.
+  if (!ctx.sideways && Math.abs(ptY - ctx.baseline) < fs * 0.57)
+    y = ptY > ctx.baseline ? ctx.baseline + LINE_CLEAR - fs * 0.13 : ctx.baseline - LINE_CLEAR - fs * (0.7 + 0.57);
   if (lineEnd != null) {
     const ink = textWidth(label, fs);
     const x0 = beside.align === "left" ? beside.x : beside.x + beside.w - ink;

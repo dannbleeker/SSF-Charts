@@ -161,7 +161,7 @@ export const CHART_SETTINGS_GONE =
   "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.";
 /** What an action says of a chart it cannot reach by id because the person grouped it with something of their own. */
 export const CHART_HELD_IN_GROUP =
-  "The chart you are editing sits inside a group you made — ungroup it first, then try again. Nothing was changed.";
+  "That chart sits inside a group you made — ungroup it first, then try again. Nothing was changed.";
 let shownText = "";
 /** What was added to one of the STANDING_NOTES: it stays when the note is swapped or dropped, for it is still true. */
 let added = "";

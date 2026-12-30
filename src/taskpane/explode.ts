@@ -120,13 +120,17 @@ async function refusedAsNative(target: EditTarget): Promise<boolean> {
  * proven EMPTY (a plain shape or another chart selected is the person's choice), and read by id and draw nonce
  * (`loadChartFromTarget`), never by id alone: a freed id may belong to another chart now.
  */
-async function chartOfThePane(target: EditTarget | null): Promise<{ configJson: string; target: EditTarget } | null> {
+async function chartOfThePane(
+  target: EditTarget | null,
+): Promise<{ configJson: string; target: EditTarget } | "said" | null> {
   if (!target) return null;
   try {
     if (!(await readInsertSelection()).empty) return null;
     const found = await loadChartFromTarget(target);
     trace("pane", "explode: nothing selected, read the chart the pane is editing", { found: !!found });
-    return found;
+    if (found || (await heldChartInUserGroup(target)) !== "held") return found;
+    note(CHART_HELD_IN_GROUP, "err");
+    return "said";
   } catch {
     return null;
   }
@@ -155,6 +159,7 @@ async function chartToExplode(
   const selected = await oneSelectedChart();
   if (selected === "several") return null;
   const found = selected ?? (await chartOfThePane(held));
+  if (found === "said") return null;
   if (!found) note("Select an inserted chart first — Explode re-draws it as native shapes.", "err");
   return found;
 }
@@ -453,13 +458,14 @@ async function sayNoChart(target: EditTarget, answer: UpdateAnswer): Promise<voi
     note(CHART_SETTINGS_GONE, "err");
     return;
   }
-  if (answer.unconfirmed) {
+  // Grouped with something of the person's own it is still on the slide: the pane keeps it, and says how to reach it.
+  const held = answer.unconfirmed ? "unknown" : await heldChartInUserGroup(target);
+  if (held === "unknown") {
     const left = t("PowerPoint would not confirm that chart is still on the slide, so it was left as it is.");
     note([left, t("Try again.")].join(" "), "err");
     return;
   }
-  // Grouped with something of the person's own it is still on the slide: the pane keeps it, and says how to reach it.
-  if (await heldChartInUserGroup(target)) {
+  if (held === "held") {
     note(CHART_HELD_IN_GROUP, "err");
     return;
   }

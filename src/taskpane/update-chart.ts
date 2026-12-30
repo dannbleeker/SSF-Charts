@@ -409,10 +409,14 @@ export async function updateChartOnSlide(
  */
 async function sayChartGone(began: EditTarget): Promise<void> {
   // Grouped with something of the person's own it is still on the slide: the pane keeps it, and says how to reach it.
-  if (await heldChartInUserGroup(began)) {
-    noteOf(CHART_HELD_IN_GROUP);
-    return;
-  }
+  const held = await heldChartInUserGroup(began);
+  if (held === "held") return noteOf(CHART_HELD_IN_GROUP);
+  if (held === "unknown")
+    return noteOf(
+      t("PowerPoint would not confirm that chart is still on the slide, so it was left as it is.") +
+        " " +
+        tryAgain(began),
+    );
   dropTarget(began);
   // Ungrouped in PowerPoint: the group (and the settings on it) went, its shapes did not, and inserting again would draw a second chart.
   noteOf(

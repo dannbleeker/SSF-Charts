@@ -528,6 +528,7 @@ function valueProblem(cfg) {
       return {
         fatal: `a gantt needs series named Start and End (or Milestone), and its series are: ${
           seen.names
+            .filter(Boolean)
             .slice(0, 5)
             .map((n) => quoted(short(n, 30)))
             .join(", ") || "no series with a name"

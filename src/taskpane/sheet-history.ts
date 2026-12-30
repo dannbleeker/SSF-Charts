@@ -1,8 +1,8 @@
 import { isImeKey } from "./ime-key";
-import type { SheetModel } from "./sheet-model";
+import type { SheetModel, SheetStructureChange } from "./sheet-model";
 import { mountDatasheet } from "./datasheet";
 import { focusPast } from "./focus";
-import { seriesNamesOf } from "./sheet-model";
+import { seriesNamesOf, shiftTaskNumbers } from "./sheet-model";
 import { $ } from "./dom";
 import {
   followsPoints,
@@ -138,6 +138,13 @@ function chartTabActive(): boolean {
   return !tab || tab.classList.contains("active");
 }
 
+/** A task column that came or went moves a Gantt's task numbers; a sheet's place is one past the change's category. */
+function followTaskNumbers(change: SheetStructureChange): void {
+  if (state.kind !== "gantt") return;
+  if (change.kind === "category-insert") shiftTaskNumbers(state.sheet.cells, "insert", change.index + 1);
+  if (change.kind === "category-remove") shiftTaskNumbers(state.sheet.cells, "remove", change.index + 1);
+}
+
 /** Put a snapshot's sheet back into the grid and the pane. */
 export function setSheet(next: SheetModel): void {
   sheetApi.setSheet(next);
@@ -196,6 +203,7 @@ export function wireDatasheet(): void {
       if (change.kind === "points" && !followsPoints(state)) return;
       // Said to the history first: it keeps the fields as they stand, for the undo.
       noteStructure(change);
+      followTaskNumbers(change);
       // A transpose drops the mark (the swapped sheet has no opening total) and parks it for the way back.
       const opening = openingMark(state);
       const before = JSON.stringify(indexFieldsOf(state));

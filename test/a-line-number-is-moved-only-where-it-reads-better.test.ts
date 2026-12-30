@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
+import { overlaps, tightBox } from "../src/core/collide";
+import { widestLine } from "../src/core/layout/frame";
 
 it("leaves a number at home when the place it was moved to lies under more of the others", () => {
   const label = buildChart({
@@ -36,7 +38,29 @@ it.each([120, 200, 300])("moves no number up into the title of a %i-high chart",
     const title = nodes.find((n) => n.name === "title");
     if (title?.kind !== "text") throw new Error("no title");
     const ink = title.y + title.h / 2 + title.fontSize * 0.36;
+    const titleW = widestLine("Revenue per region", title.fontSize, true);
     for (const n of nodes)
-      if (n.kind === "text" && /^label-\d+-\d+$/.test(n.name ?? "")) expect(n.y).toBeGreaterThanOrEqual(ink - 1);
+      if (n.kind === "text" && /^label-\d+-\d+$/.test(n.name ?? ""))
+        expect(n.y >= ink - 1 || tightBox(n).x >= titleW - 1).toBe(true);
   }
+});
+
+it("lifts a number above its point beside a short title, where nothing is", () => {
+  const rows = {
+    North: [188995, 49039, 38809, 52087, 123348, 180061, 60612, 89431, 27002, 113122, 21583, 166495],
+    South: [137221, 91069, 50747, 11077, 104640, 24593, 103859, 148229, 31282, 180770, 83702, 96725],
+    West: [60582, 130322, 162261, 28040, 72201, 147825, 88072, 171404, 194181, 145543, 167846, 199570],
+  };
+  const numbers = buildChart({
+    kind: "line",
+    width: 480,
+    height: 200,
+    title: "Net revenue by region, DKK m",
+    data: {
+      categories: Array.from({ length: 12 }, (_, i) => `M${i + 1}`),
+      series: Object.entries(rows).map(([name, values]) => ({ name, values })),
+    },
+  }).nodes.flatMap((n) => (n.kind === "text" && (n.name === "label-1-9" || n.name === "label-2-10") ? [n] : []));
+  expect(numbers).toHaveLength(2);
+  expect(overlaps(tightBox(numbers[0]), tightBox(numbers[1]))).toBe(false);
 });

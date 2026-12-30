@@ -69,19 +69,21 @@ function marginTotals(margins: (number | null)[][], fmt: NumberFormat, fs: numbe
  * background's `bgW`. Below the legibility floor only the box is drawn; `text` is "" for a margin with nothing in it.
  */
 function marginTotal(
+  cfg: ChartConfig,
   name: string,
   [x, y, bgW, textW, h]: [number, number, number, number, number],
   text: string,
   fontSize: number,
   style: ChartStyle,
 ): SceneNode[] {
-  // A strip squeezed to nothing keeps its place at zero size: a negative extent is an invalid shape.
+  // A strip squeezed to nothing keeps its place at zero size: a negative extent is an invalid shape. The box stops at
+  // the chart's edge, which a strip priced in the font can pass on a small frame.
   const bg: SceneNode = {
     kind: "rect",
-    x,
-    y,
-    w: Math.max(0, bgW),
-    h: Math.max(0, h),
+    x: Math.min(x, cfg.width),
+    y: Math.min(y, cfg.height),
+    w: Math.max(0, Math.min(bgW, cfg.width - x)),
+    h: Math.max(0, Math.min(h, cfg.height - y)),
     fill: zoneFill(style.background, "#f0efec"),
     name: name.replace("-total-", "-total-bg-"),
   };
@@ -343,6 +345,7 @@ function rowTotalNodes(cfg: ChartConfig, style: ChartStyle, grid: HeatGrid, rows
   const x = plot.x + plot.w + 2;
   return rows.flatMap((_, ri) =>
     marginTotal(
+      cfg,
       `row-total-${ri}`,
       [x, plot.y + ri * ch, totalsW - 4, rowBox, ch - 1],
       rowTotals.text[ri],
@@ -370,6 +373,7 @@ function colTotalNodes(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat, g
   const y = plot.y + plot.h + 2;
   return data.categories.flatMap((_, c) =>
     marginTotal(
+      cfg,
       `col-total-${c}`,
       [plot.x + c * cw, y, cw - 1, colBox, totalsH - 4],
       colTotals.text[c],
@@ -399,6 +403,8 @@ function heatLegendNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations
   );
   // Not drawn once the clamp has walked it above the plot's top edge: it would print over the column headers.
   if (!(ly >= plot.y)) return nodes;
+  // Nor where the title leaves the strip no room above the foot of the chart.
+  if (ly + fs * 0.9 > cfg.height) return nodes;
   if (constant) return constantLegendNodes(cfg, style, scale, plot.x, ly, foot, blanks);
   const lw = Math.min(plot.w * 0.5, fs * 14);
   const steps = 24;

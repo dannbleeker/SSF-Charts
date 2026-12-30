@@ -13,6 +13,7 @@ const ELSEWHERE = new Set([
   "host-deadline.ts bareSync",
   "view-settle.ts syncViewMove", // its own callers are looked at below
   "selection-read.ts readSelectedCarriers", // both its callers are a `boundedRun`
+  "selection-read.ts lookInUserGroups", // its one caller is a `boundedRun`
   "slide-size.ts readExportedSize", // given up on by its caller a few lines on, and a late answer is still used
 ]);
 const HARNESS = new Set(["experiments.ts", "host-probe.ts"]);

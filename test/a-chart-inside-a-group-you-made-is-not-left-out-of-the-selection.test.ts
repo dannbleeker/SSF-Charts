@@ -95,7 +95,10 @@ it("finds the chart the pane holds inside a group you made, and only that one", 
   select(true);
   const { charts } = await listChartsInSelection();
   const loose = charts[0].target!;
-  await expect(heldChartInUserGroup(loose)).resolves.toBe(false);
+  await expect(heldChartInUserGroup(loose)).resolves.toBe("not");
   const slide = select(false);
-  await expect(heldChartInUserGroup({ slideId: "s1", shapeId: slide, left: 0, top: 0 })).resolves.toBe(true);
+  await expect(heldChartInUserGroup({ slideId: "s1", shapeId: slide, left: 0, top: 0 })).resolves.toBe("held");
+  faults.refuseGroupRead = true;
+  await expect(heldChartInUserGroup({ slideId: "s1", shapeId: slide, left: 0, top: 0 })).resolves.toBe("unknown");
+  faults.refuseGroupRead = false;
 });
