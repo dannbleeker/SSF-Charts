@@ -228,7 +228,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 | `After` (or `Dep`, `Dependency`) | Gantt dependency: 1-based predecessor index → elbow arrow |
 | `Today` | Gantt today line at the (single) value |
 | `Holiday` | Gantt: shade these dates |
-| `Bracket <label>` | Gantt: interval annotation spanning min→max of the row's values |
+| `Bracket <label>` | Gantt: interval annotation spanning min→max of the row's values. A chart too low for all bracket rows leaves some out, always drawing one |
 | `Column <label>` | Gantt: numeric table column beside the task labels (right-aligned, own precision; unit goes in the label) |
 | `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation; a chart with no other series draws the rows as ordinary series (the lib's `carriedRowRoles(kind, names)` says what each row becomes: "error", "target", "band" or null) |
 | `Target` | read by stacked/clustered/line/area/waterfall (in any other kind it is an ordinary series): bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); a total or point label the tick would strike stands above it, and a bar's own number moves off it into the longer part of its bar or past the end of a short one; on waterfalls also a gap-to-target segment (hatched in SVG, grey with an edge in PowerPoint) + label |

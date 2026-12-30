@@ -5,7 +5,7 @@ import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
 import { niceEnds } from "../core/format";
 import { drawsSparkline } from "../core/layout/line";
-import { PRESSED_CHART_LOST, type PressedSelection } from "./pressed-selection";
+import { PRESSED_CHART_LOST, PRESSED_SELECTION_UNREAD, type PressedSelection } from "./pressed-selection";
 import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
 import { buildStoredScene, isBuildable } from "../render/scene-limit";
@@ -395,8 +395,8 @@ async function chartsToRescale(
   selection: PressedSelection | undefined,
 ): Promise<{ target: EditTarget; configJson: string }[] | undefined> {
   const atPress = scan ? undefined : await selection?.charts();
-  if (atPress === "lost") {
-    note(PRESSED_CHART_LOST, "err");
+  if (atPress === "lost" || atPress === "unread") {
+    note(atPress === "lost" ? PRESSED_CHART_LOST : PRESSED_SELECTION_UNREAD, "err");
     return undefined;
   }
   if (Array.isArray(atPress)) return atPress;
@@ -410,7 +410,7 @@ async function chartsToRescale(
       tn(
         picked.nested,
         "1 selected chart sits inside a group you made — ungroup it first, then try again. Nothing was changed.",
-        "{n} selected charts sit inside groups you made — ungroup them first, then try again. Nothing was changed.",
+        "{n} selected charts were grouped by you — ungroup them first, then try again. Nothing was changed.",
         { n: picked.nested },
       ),
       "err",

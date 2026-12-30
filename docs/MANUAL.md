@@ -90,7 +90,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    Tab reaches it, jumps past the cells to the grid's own buttons (+ Row, + Column and the rest).
 3. Adjust options; the preview updates live.
 4. **Insert into slide.** If a placeholder or shape is selected, the chart
-   fills its bounds. On a slide with an **empty body or content placeholder**
+   fills its bounds (not a chart, nor a group of yours that holds one). On a slide with an **empty body or content placeholder**
    (a fresh "Title and Content" slide) and nothing selected, the chart fills
    that placeholder; an empty title placeholder is left alone, and a placeholder
    with text, a table or a picture in it counts as occupied. A placeholder is
@@ -450,7 +450,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 
 `Start`/`End` values (numbers or dates) become bars; `Milestone` circles;
 `After` (or `Dep`, `Dependency`: 1-based row number, not of a section header) draws dependency arrows; `Today` a dashed red
-line; `Holiday` shades dates; `Bracket <label>` spans an annotation. A chart too low for all its bracket rows leaves some out, so they never take more than a third of its height.
+line; `Holiday` shades dates; `Bracket <label>` spans an annotation. A chart too low for all its bracket rows leaves some out: they take at most a third of its height, though one row is always drawn.
 Category cells support `Activity | Owner | Remark` columns, a leading `>`
 for indenting, and section-header rows (no Start/End). Calendar timelines
 pick weeks (with weekend shading), months, quarters or years automatically.

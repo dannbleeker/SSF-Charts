@@ -1185,7 +1185,7 @@ export function rescaleLossNote(outcomes: (string | undefined)[], total: number)
   if (first === null) return "";
   const losses = outcomes.filter(Boolean).length;
   if (!rescaleShouldStop(outcomes))
-    return `; ${losses} of the ${outcomes.length} charts redrawn lost its config, the first at chart ${first} of ${total}`;
+    return `; ${losses} of the ${outcomes.length} charts redrawn lost ${losses === 1 ? "its" : "their"} config, the first at chart ${first} of ${total}`;
   const skipped = total - outcomes.length;
   return (
     `; the host flipped at chart ${first} of ${total}` +
@@ -3751,7 +3751,12 @@ const rotatedShapePlacement: Scenario = async (prefix) => {
     decorations: { segmentLabels: false },
   };
   const scene = buildChart(c);
-  const placed = await insertSceneIntoSlide(scene, { tagData: JSON.stringify(c), left, top });
+  const placed = await insertSceneIntoSlide(scene, {
+    tagData: JSON.stringify(c),
+    left,
+    top,
+    slideId: host.target.slideId,
+  });
 
   const drawn = await shapeGeometryByName(host.target.slideId, (n) => /^line-\d+-\d+$/.test(n));
   /**

@@ -425,7 +425,7 @@ export const KNOWN_ISSUES = {
     "waited the 90s readback one, Same Scale on a selection did the same through `listChartsInSelection`, and Use deck " +
     "theme ran `loadThemePalette` on bare `ppRun` with no deadline. All three are on `SELECTION_TIMEOUT_MS` since " +
     "2026-12-15 (the archive's 57 answered 'reading the selected chart' calls took at most 2,323ms). A timed-out read " +
-    "rejects with the give-up, it does not answer null; only `getSelectionBounds`, `getSlideShapeBounds` and " +
+    "rejects with the give-up, it does not answer null; only `readInsertSelection`, `getSlideShapeBounds` and " +
     "`loadThemePalette` catch to null. Re-triaged 2026-12-15 with the issue body read.",
   7111:
     'PowerPoint on the web: `setSelectedSlides()` leaves `context.sync()` pending, with an internal "SlideType is none" ' +

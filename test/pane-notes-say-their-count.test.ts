@@ -193,7 +193,7 @@ describe("the deck scan's gap says its own counts", () => {
   it("says more than one in the plural", () => {
     expect(scanGap(scan({ short: 2 }))).toBe("2 slides answered with fewer shapes than they hold");
     expect(scanGap(scan({ tagsUnread: 3 }))).toBe("3 shapes would not say whether they are charts");
-    expect(scanGap(scan({ nested: [{ slide: 1 }, { slide: 2 }] }))).toMatch(/^2 charts sit inside a group you made/);
+    expect(scanGap(scan({ nested: [{ slide: 1 }, { slide: 2 }] }))).toMatch(/^2 charts were grouped by you/);
     expect(scanGap(scan({ overBudget: 2 }))).toMatch(/^2 charts are too large to read with the others/);
   });
 });

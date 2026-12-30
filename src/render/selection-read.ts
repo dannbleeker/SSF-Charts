@@ -248,6 +248,31 @@ export async function loadChartFromSelection(
 }
 
 /**
+ * Whether the chart whose anchor is `target` now sits inside a group the person made on its slide, where no lookup by id
+ * reaches it. False where the host would not say.
+ */
+export async function heldChartInUserGroup(target: EditTarget): Promise<boolean> {
+  if (!supports("1.8")) return false;
+  try {
+    return await boundedRun(
+      "looking for the chart inside your groups",
+      async (context) => {
+        const shapes = context.presentation.slides.getItemOrNullObject(target.slideId).shapes;
+        shapes.load("items/id,items/type");
+        await context.sync();
+        const groups = (loadedItems(shapes) ?? []).filter(isGroupShape).map((shape) => ({ slide: 0, shape }));
+        const left = { left: DECK_SCAN_CONFIG_BUDGET };
+        return (await chartsInsideUserGroups(context, groups, 0, 1, left)).ids.includes(target.shapeId);
+      },
+      SELECTION_TIMEOUT_MS,
+      true, // quiet: it only picks which sentence is said
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The chart whose anchor is `target`, read by id AND draw nonce, with nothing selected: the config tag of that one shape.
  *
  * For an action on the chart the pane is editing when the selection holds nothing (right after an Update). An id alone is
@@ -293,7 +318,7 @@ export async function loadChartFromTarget(
 
 /** What the Insert's first read of the selection found: see `readInsertSelection`. */
 export interface InsertSelection {
-  /** The one plain shape's bounds, or null: nothing, a chart, several, or no answer. */
+  /** The one plain shape's bounds, or null: nothing, a chart, a group holding one, several, or no answer. */
   bounds: { left: number; top: number; width: number; height: number } | null;
   /**
    * The read ANSWERED, inside its budget, with a loaded, empty list of shapes. False for every other outcome (silence, a
@@ -371,14 +396,6 @@ export async function readSelectedSlideId(): Promise<string | null> {
   } catch {
     return null;
   }
-}
-
-/**
- * Bounds of the currently selected shape when it is NOT an SSF chart, to insert a new chart into a selected
- * placeholder/frame.
- */
-export async function getSelectionBounds(): Promise<InsertSelection["bounds"]> {
-  return (await readInsertSelection()).bounds;
 }
 
 /**

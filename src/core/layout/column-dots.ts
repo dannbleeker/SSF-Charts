@@ -281,6 +281,7 @@ export function separateDotLabels(
   frame: Frame,
   barStyle: string | undefined,
   sideways: boolean,
+  categories: number,
 ): void {
   if (!barStyle || barStyle === "bar") return;
   const byCategory = cellInks(nodes, from);
@@ -297,7 +298,7 @@ export function separateDotLabels(
     }
   }
   // Sideways a number over halfway to the next row reads as that row's own.
-  const reach = sideways ? frame.h / byCategory.size / 2 : Infinity;
+  const reach = sideways ? frame.h / categories / 2 : Infinity;
   const ownRow = (t: TextNode, dot: Ink) => Math.abs(t.y + t.h / 2 - (dot.y0 + dot.y1) / 2) < reach;
   /** Stand `mine` where its label is clear, or answer false where it has no place. */
   const place = (mine: CellInk, dot: CellInk): boolean => {

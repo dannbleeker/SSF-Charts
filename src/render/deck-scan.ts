@@ -135,18 +135,19 @@ export function scanGap(scan: DeckScan): string {
   if (scan.nested.length) {
     // Named (slide, and title when the config has one) so "ungroup it" can be followed. At most five, each title
     // clipped: the deck's text is not ours to repeat at any length.
-    const listed = scan.nested
-      .slice(0, 5)
-      .map(({ slide, title }) =>
-        title ? say('slide {slide} "{title}"', { slide, title: clipDeckText(title) }) : say("slide {slide}", { slide }),
-      );
-    const more = scan.nested.length - listed.length;
+    const named = scan.nested.map(({ slide, title }) =>
+      title ? say('slide {slide} "{title}"', { slide, title: clipDeckText(title) }) : say("slide {slide}", { slide }),
+    );
+    // Two untitled charts of one slide are one place.
+    const places = [...new Set(named)];
+    const listed = places.slice(0, 5);
+    const more = places.length - listed.length;
     const where = listed.join(", ") + (more > 0 ? `, ${say("and {more} more", { more })}` : "");
     parts.push(
       sayCount(
         scan.nested.length,
         "1 chart sits inside a group you made ({where}), which a deck-wide read cannot reach — ungroup it first",
-        "{n} charts sit inside a group you made ({where}), which a deck-wide read cannot reach — ungroup them first",
+        "{n} charts were grouped by you ({where}), which a deck-wide read cannot reach — ungroup them first",
         { where },
       ),
     );
@@ -191,20 +192,21 @@ export async function chartsInsideUserGroups(
   from: number,
   to: number,
   budget: { left: number },
-): Promise<{ found: { slide: number; title?: string }[]; blind: number }> {
+): Promise<{ found: { slide: number; title?: string }[]; blind: number; ids: string[] }> {
   const found: { slide: number; title?: string }[] = [];
+  const ids: string[] = [];
   let blind = 0;
   let level = groups;
   for (let depth = 0; level.length && depth < NESTED_GROUP_DEPTH; depth++) {
     try {
-      level = await openGroupLevel(context, level, { from, to, depth }, budget, found, () => blind++);
+      level = await openGroupLevel(context, level, { from, to, depth }, budget, { found, ids }, () => blind++);
     } catch (err) {
       trace("pane", "a group the user made would not open", { from, groups: level.length, error: errorText(err) });
       break;
     }
   }
   // Groups still unopened, refused or at the depth cap: not known to be empty of charts.
-  return { found, blind: blind + level.length };
+  return { found, blind: blind + level.length, ids };
 }
 
 /** One level of `chartsInsideUserGroups`: adds what it finds to `found` and returns the groups to open next. */
@@ -213,14 +215,14 @@ async function openGroupLevel(
   level: { slide: number; shape: PowerPoint.Shape }[],
   { from, to, depth }: { from: number; to: number; depth: number },
   budget: { left: number },
-  found: { slide: number; title?: string }[],
+  { found, ids }: { found: { slide: number; title?: string }[]; ids: string[] },
   countBlind: () => void,
 ): Promise<{ slide: number; shape: PowerPoint.Shape }[]> {
   const opened = level.map((g) => {
     let members: PowerPoint.ShapeScopedCollection | undefined;
     try {
       members = (g.shape as unknown as { group?: { shapes?: PowerPoint.ShapeScopedCollection } }).group?.shapes;
-      members?.load("items/type");
+      members?.load("items/id,items/type");
     } catch {
       members = undefined;
     }
@@ -275,8 +277,11 @@ async function openGroupLevel(
     if (a.present === undefined) countBlind();
     // A key and no settings: a chart is there and could not be read, as `chartsOfLookups` counts one on the slide itself.
     else if (a.present && a.read && !a.config) countBlind();
-    else if (a.present) found.push({ slide: a.slide, title: a.title });
-    else if (isGroupShape(a.shape)) next.push({ slide: a.slide, shape: a.shape });
+    else if (a.present) {
+      found.push({ slide: a.slide, title: a.title });
+      const id = loadedValue(() => a.shape.id);
+      if (id) ids.push(id);
+    } else if (isGroupShape(a.shape)) next.push({ slide: a.slide, shape: a.shape });
     untrack(a.shape);
   }
   return next;

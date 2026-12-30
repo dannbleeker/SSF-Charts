@@ -36,6 +36,23 @@ export function removeRow(
   return true;
 }
 
+/**
+ * A Gantt's `After` cells name tasks by their place, so a task column that comes or goes moves them as it moves the
+ * formulas: a number past column `at` follows its task, and one that named a removed task is cleared. Only on a sheet
+ * with `Start` and `End` rows, so a series that merely is called "After" keeps its values.
+ */
+function shiftTaskNumbers(cells: string[][], op: "insert" | "remove", at: number): void {
+  const named = (name: RegExp) => cells.find((r, i) => i > 0 && name.test(r[0]?.trim() ?? ""));
+  const after = named(/^(after|dep(endency)?)$/i);
+  if (!after || !named(/^start$/i) || !named(/^end$/i)) return;
+  after.forEach((text, c) => {
+    const task = c > 0 && /^\s*\d+\s*$/.test(text) ? Number(text) : 0;
+    if (op === "remove" && task === at) after[c] = "";
+    else if (op === "remove" && task > at) after[c] = String(task - 1);
+    else if (op === "insert" && task >= at) after[c] = String(task + 1);
+  });
+}
+
 /** − Column at `col`: false when there is nothing to remove (the header column, or the last category). */
 export function removeColumn(
   cells: string[][],
@@ -50,6 +67,7 @@ export function removeColumn(
   const points = pointColumns(cells);
   cells.forEach((r) => r.splice(at, 1));
   shiftFormulas(cells, { axis: "col", op: "remove", at });
+  shiftTaskNumbers(cells, "remove", at);
   onStructure({ kind: "category-remove", index: at - 1, points });
   reportRowFlips(was, cells, onStructure, namesBefore);
   return true;
@@ -510,5 +528,6 @@ export function insertColumn(cells: string[][], at: number, onStructure: (change
   const points = pointColumns(cells);
   cells.forEach((r) => r.splice(at, 0, ""));
   shiftFormulas(cells, { axis: "col", op: "insert", at });
+  shiftTaskNumbers(cells, "insert", at);
   onStructure({ kind: "category-insert", index: at - 1, points });
 }

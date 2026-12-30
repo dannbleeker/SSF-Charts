@@ -278,8 +278,11 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
       },
     };
     data.series.forEach((s, si) => drawLineSeries(lines, s, si));
-    separatePointLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h);
-    separateNeighbourLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, cfg.kind !== "area");
+    // No number is moved up into the title: its own size was fitted under it, and so is every place it is moved to.
+    const ink = titleInkBottom(cfg, style);
+    const onTitle = (b: Box) => b.y < ink;
+    separatePointLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, onTitle);
+    separateNeighbourLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, cfg.kind !== "area", onTitle);
   }
 
   nodes.push(baselineNode(frame, y0, style));

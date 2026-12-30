@@ -16,7 +16,6 @@ import {
   CHART_PARTS_TAG,
   CHART_TAG,
   CHART_ORIGIN_TAG,
-  getSelectionBounds,
   readInsertSelection,
   insertAgendaSlides,
   insertDemoDeck,
@@ -1374,7 +1373,7 @@ describe("looking away while a chart redraws", () => {
   });
 
   it("comes back from the Insert click's reads when the host stops answering", async () => {
-    // `getSelectionBounds` was the only selection read in the file not on
+    // the insert's selection read was the only selection read in the file not on
     // `boundedRun`, and it is the FIRST host call the Insert button makes —
     // so a quiet host took the whole insert with it: buttons disabled,
     // "Working…" counting up, nothing drawn and nothing said. `guard()` has no
@@ -1383,7 +1382,13 @@ describe("looking away while a chart redraws", () => {
     _setSelectionTimeoutForTest(20);
     faults.wedgeAfterSyncs = 0;
     try {
-      expect(await returnedWithin(200, getSelectionBounds()), "getSelectionBounds never returned").toBe(null);
+      expect(
+        await returnedWithin(
+          200,
+          readInsertSelection().then((r) => r.bounds),
+        ),
+        "the selection read never returned",
+      ).toBe(null);
       expect(await returnedWithin(200, getSlideShapeBounds()), "getSlideShapeBounds never returned").toBe(null);
     } finally {
       faults.wedgeAfterSyncs = null;
@@ -2157,18 +2162,18 @@ describe("selection readers", () => {
     expect(await loadChartFromSelection()).toBeNull();
   });
 
-  it("getSelectionBounds returns plain shape bounds but skips charts and multi-selects", async () => {
+  it("the selection bounds are plain shape bounds but skips charts and multi-selects", async () => {
     const slide = makeSlide("s1");
     const box = makeShape("geometric", "rectangle", { left: 7, top: 8, width: 100, height: 60 });
     installHost([slide], [box]);
-    expect(await getSelectionBounds()).toEqual({ left: 7, top: 8, width: 100, height: 60 });
+    expect(await readInsertSelection().then((r) => r.bounds)).toEqual({ left: 7, top: 8, width: 100, height: 60 });
 
     box.tagStore.set(CHART_TAG, "{}");
     installHost([slide], [box]);
-    expect(await getSelectionBounds()).toBeNull();
+    expect(await readInsertSelection().then((r) => r.bounds)).toBeNull();
 
     installHost([slide], [box, makeShape("geometric", "rectangle", { left: 0, top: 0, width: 1, height: 1 })]);
-    expect(await getSelectionBounds()).toBeNull();
+    expect(await readInsertSelection().then((r) => r.bounds)).toBeNull();
   });
 
   /**
@@ -2205,13 +2210,13 @@ describe("selection readers", () => {
     expect(await readInsertSelection(), "a refused read").toEqual({ bounds: null, empty: false });
   });
 
-  it("getSelectionBounds swallows host errors", async () => {
+  it("the selection read swallows host errors", async () => {
     vi.stubGlobal("PowerPoint", {
       run: async () => {
         throw new Error("no selection");
       },
     });
-    expect(await getSelectionBounds()).toBeNull();
+    expect(await readInsertSelection().then((r) => r.bounds)).toBeNull();
   });
 
   it("listChartsInSelection filters to tagged shapes", async () => {
@@ -5686,7 +5691,7 @@ describe("reading the presentation's slide size", () => {
           expect(lastLateSyncSeq, `set-up: ${what} did not answer late`).toBeGreaterThan(before);
         };
         await late("rung 1 of the slide size", () => slideSize());
-        await late("the selection's bounds", () => getSelectionBounds());
+        await late("the selection's bounds", () => readInsertSelection().then((r) => r.bounds));
         await late("the slide's shape bounds", () => getSlideShapeBounds("s1"));
         await late("the deselect's park", () => withSlideDeselected(["s1"], async () => 0));
         expect(lastLateSyncSeq, "the late answers should still be recorded").toBeGreaterThan(seq);

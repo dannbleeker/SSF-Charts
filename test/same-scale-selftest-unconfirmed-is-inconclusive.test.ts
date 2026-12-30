@@ -34,4 +34,9 @@ describe("same scale across the deck, self-test, on a host that would not confir
     expect(rescaleShouldStop(outcomes)).toBe(true);
     expect(rescaleLossNote(outcomes, 8)).toMatch(/host flipped at chart 1 of 8/);
   });
+
+  it("says its for one chart lost and their for several", () => {
+    expect(rescaleLossNote(["no-config"], 8)).toContain("lost its config");
+    expect(rescaleLossNote(["no-config", undefined, "no-config"], 8)).toContain("lost their config");
+  });
 });

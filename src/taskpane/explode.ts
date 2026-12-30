@@ -20,6 +20,7 @@ import {
   asStopped,
   isStopped,
   mayNotMatchOf,
+  heldChartInUserGroup,
   type EditTarget,
 } from "../render/powerpoint";
 import { buildStoredScene } from "../render/scene-limit";
@@ -32,12 +33,24 @@ import { noMarksSentence } from "./no-marks";
 import { adoptKeptSize, drawnSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
 import { sameChart, state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
-import { ChartInUserGroup } from "../render/several-charts";
-import { PRESSED_CHART_LOST, selectionAtPress, type PressedSelection } from "./pressed-selection";
-import { chartOfTag, lastLoad, oneSelectedChart, paneFingerprint, saySeveralSelected } from "./selection-load";
+import {
+  PRESSED_CHART_LOST,
+  PRESSED_SELECTION_UNREAD,
+  selectionAtPress,
+  type PressedSelection,
+} from "./pressed-selection";
+import {
+  chartOfTag,
+  lastLoad,
+  oneSelectedChart,
+  paneFingerprint,
+  saySeveralSelected,
+  sayRefusedSelection,
+} from "./selection-load";
 import {
   appendToNote,
   CHART_SETTINGS_GONE,
+  CHART_HELD_IN_GROUP,
   EXPLODED_APPLYING_NOTE,
   EXPLODED_WAITING_NOTE,
   inPlaceNote,
@@ -125,14 +138,13 @@ async function chartToExplode(
   selection: PressedSelection,
 ): Promise<{ configJson: string; target: EditTarget } | null> {
   const atPress = await selection.charts();
-  if (atPress === "lost") {
-    note(PRESSED_CHART_LOST, "err");
+  if (atPress === "lost" || atPress === "unread") {
+    note(atPress === "lost" ? PRESSED_CHART_LOST : PRESSED_SELECTION_UNREAD, "err");
     return null;
   }
   // Refused at the press, as the read at its turn would refuse it.
   if (atPress && !Array.isArray(atPress)) {
-    if (atPress.nested) throw new ChartInUserGroup();
-    note("The selected charts are too large to read together — select one chart and try again.", "err");
+    sayRefusedSelection(atPress);
     return null;
   }
   if (atPress?.length === 1) return atPress[0];
@@ -321,7 +333,7 @@ async function runExplode(pressed: PaneAtPress, phase: { writing: boolean }) {
   if (answer.untouched)
     throw markUntouched(asStopped(new Error("Stopped.")), { slideId: found.target.slideId, mayRemain: 0 });
   if (!next) {
-    sayNoChart(found.target, answer);
+    await sayNoChart(found.target, answer);
     return;
   }
   if (next.lost) {
@@ -436,7 +448,7 @@ function keepPaneThroughExplode(
  * Unconfirmed: the host could not say whether the picture is still there, nothing was changed, and the pane says to try
  * again, never "no longer on the slide".
  */
-function sayNoChart(target: EditTarget, answer: UpdateAnswer): void {
+async function sayNoChart(target: EditTarget, answer: UpdateAnswer): Promise<void> {
   if (answer.settingsGone) {
     note(CHART_SETTINGS_GONE, "err");
     return;
@@ -444,6 +456,11 @@ function sayNoChart(target: EditTarget, answer: UpdateAnswer): void {
   if (answer.unconfirmed) {
     const left = t("PowerPoint would not confirm that chart is still on the slide, so it was left as it is.");
     note([left, t("Try again.")].join(" "), "err");
+    return;
+  }
+  // Grouped with something of the person's own it is still on the slide: the pane keeps it, and says how to reach it.
+  if (await heldChartInUserGroup(target)) {
+    note(CHART_HELD_IN_GROUP, "err");
     return;
   }
   dropTarget(target);

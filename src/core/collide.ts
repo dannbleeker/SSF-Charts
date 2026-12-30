@@ -91,7 +91,11 @@ export function tightBox(n: TextNode): Box {
   return n.swatch ? { x: x - n.fontSize, y, w: w + n.fontSize, h } : { x, y, w, h };
 }
 
-export const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+/** Boxes that only touch do not overlap, also where the sums that placed them are a rounding error apart. */
+const TOUCH = 1e-6;
+
+export const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.w - TOUCH && a.x + a.w > b.x + TOUCH && a.y < b.y + b.h - TOUCH && a.y + a.h > b.y + TOUCH;
 
 /** A point's number a little smaller where it hangs over its mark, where that clears it: `true`, or `false` and as it was. */
 function smallerAtHome(node: TextNode, settled: BoxHash<Box>): boolean {
@@ -900,15 +904,18 @@ function placeStruck(
       const box = tightBox(node);
       if (!w || !w.some((p) => overlaps(box, p))) continue;
       const bars = w.filter((p) => !ticks.get(c)?.includes(p));
-      // Past the cap, and past a target's tick only where the tick would strike the number there.
-      const pastCap = unionOf(bars.length ? bars : w);
+      // Past the cap, and past a target's tick only where the tick would strike the number there. A number only the tick
+      // strikes keeps clear of the tick alone: the whisker may stand at the bar's other end, as under a falling column.
+      const tickOnly = bars.length > 0 && !bars.some((p) => overlaps(box, p));
+      const near = tickOnly ? (ticks.get(c) ?? w) : w;
+      const pastCap = unionOf(!tickOnly && bars.length ? bars : near);
       const there = horizontal
         ? { ...box, x: pastCap.x + pastCap.w + AIR_GAP + 2 }
         : { ...box, y: pastCap.y - AIR_GAP - box.h };
-      const reach = w.some((p) => overlaps(there, p)) ? unionOf(w) : pastCap;
+      const reach = near.some((p) => overlaps(there, p)) ? unionOf(near) : pastCap;
       // Beside only what stands at the label's own height: a wide tick further down would push it to the next point's number.
       const level = unionOf(
-        w.filter((p) =>
+        near.filter((p) =>
           horizontal ? p.x < box.x + box.w && box.x < p.x + p.w : p.y < box.y + box.h && box.y < p.y + p.h,
         ),
       );

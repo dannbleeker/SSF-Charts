@@ -199,8 +199,8 @@ export const EN = {
     "The selected chart sits inside a group you made — ungroup it first, then select the chart.",
   "1 selected chart sits inside a group you made — ungroup it first, then try again. Nothing was changed.":
     "1 selected chart sits inside a group you made — ungroup it first, then try again. Nothing was changed.",
-  "{n} selected charts sit inside groups you made — ungroup them first, then try again. Nothing was changed.":
-    "{n} selected charts sit inside groups you made — ungroup them first, then try again. Nothing was changed.",
+  "{n} selected charts were grouped by you — ungroup them first, then try again. Nothing was changed.":
+    "{n} selected charts were grouped by you — ungroup them first, then try again. Nothing was changed.",
   "Same scale needs at least two charts in the deck that can share an axis.":
     "Same scale needs at least two charts in the deck that can share an axis.",
   "Same scale needs at least two charts among the selected that can share an axis.":
@@ -259,6 +259,10 @@ export const EN = {
     "Select it on the slide and press Edit it, then Update chart.",
   "Select it on the slide and press Edit it, then Update chart (or Undo).":
     "Select it on the slide and press Edit it, then Update chart (or Undo).",
+  "PowerPoint would not say what was selected when you pressed, so nothing was changed. Select what you want and press the button again.":
+    "PowerPoint would not say what was selected when you pressed, so nothing was changed. Select what you want and press the button again.",
+  "The chart you are editing sits inside a group you made — ungroup it first, then try again. Nothing was changed.":
+    "The chart you are editing sits inside a group you made — ungroup it first, then try again. Nothing was changed.",
   "A chart you had selected could not be found again when its turn came, so nothing was changed. Select what you want and press the button again.":
     "A chart you had selected could not be found again when its turn came, so nothing was changed. Select what you want and press the button again.",
   "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is.":
@@ -926,8 +930,8 @@ export const EN = {
   "and {more} more": "and {more} more",
   "1 chart sits inside a group you made ({where}), which a deck-wide read cannot reach — ungroup it first":
     "1 chart sits inside a group you made ({where}), which a deck-wide read cannot reach — ungroup it first",
-  "{n} charts sit inside a group you made ({where}), which a deck-wide read cannot reach — ungroup them first":
-    "{n} charts sit inside a group you made ({where}), which a deck-wide read cannot reach — ungroup them first",
+  "{n} charts were grouped by you ({where}), which a deck-wide read cannot reach — ungroup them first":
+    "{n} charts were grouped by you ({where}), which a deck-wide read cannot reach — ungroup them first",
   "1 chart is too large to read with the others (a deck-wide read keeps at most {mb} MiB of chart settings and part lists), so it was left out":
     "1 chart is too large to read with the others (a deck-wide read keeps at most {mb} MiB of chart settings and part lists), so it was left out",
   "{n} charts are too large to read with the others (a deck-wide read keeps at most {mb} MiB of chart settings and part lists), so they were left out":
