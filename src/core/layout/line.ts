@@ -53,7 +53,6 @@ import {
   type LineSeriesDraw,
 } from "./line-draw";
 import {
-  besideOffZero,
   onZeroLine,
   separateNeighbourLabels,
   separatePointLabels,
@@ -301,10 +300,12 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     // No number is moved up into the title: its own size was fitted under it, and so is every place it is moved to.
     const ink = titleInkBottom(cfg, style);
     const titleW = cfg.title ? widestLine(String(cfg.title), titleFontSize(cfg, style), true) : 0;
+    const underHeading = (b: Box) => b.y < ink && b.x < titleW;
     const onZero = onZeroLine(y0, false);
-    const taken = (b: Box) => (b.y < ink && b.x < titleW) || onZero(b);
-    separatePointLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, taken);
-    separateNeighbourLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h, cfg.kind !== "area", taken);
+    const bottom = frame.y + frame.h;
+    separatePointLabels(nodes, pointMarks, style.fontSize, bottom, underHeading, onZero);
+    const below = cfg.kind !== "area";
+    separateNeighbourLabels(nodes, pointMarks, style.fontSize, bottom, below, underHeading, onZero);
   }
 
   nodes.push(baselineNode(frame, y0, style));
@@ -860,14 +861,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
         pointMarks.set(name, pt.x);
         return {
           kind: "text",
-          ...besideOffZero(
-            labelBesidePoint(pt.x, text, pointFs, 4, cfg.width, pointFs * 3),
-            textWidth(text, pointFs),
-            pt.x,
-            4,
-            x0,
-            frame.x,
-          ),
+          ...labelBesidePoint(pt.x, text, pointFs, 4, cfg.width, pointFs * 3),
           y: pt.y - pointFs * 0.75,
           h: pointFs * 1.5,
           text,
@@ -883,7 +877,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
       },
     };
     data.series.forEach((s, si) => drawLineSeries(lines, s, si));
-    separateSidewaysLabels(nodes, pointMarks, pointFs, frame.x, cfg.width, undefined, onZeroLine(x0, true));
+    separateSidewaysLabels(nodes, pointMarks, pointFs, frame.x, cfg.width, undefined, x0);
     dropNumbersPrintedOver(nodes, pointMarks);
   }
 

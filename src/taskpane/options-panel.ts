@@ -523,8 +523,8 @@ function addScaleAndLayout(G: Groups): void {
     G.axes.body.appendChild(sidewaysDead(ab));
   }
 
-  // Exploding slices (pie/doughnut only).
-  if (state.kind === "pie" || state.kind === "doughnut") {
+  // Exploding slices (pie/doughnut only). A semi-circle gauge has none to explode.
+  if (state.kind === "pie" || (state.kind === "doughnut" && !state.extras.pie?.semi)) {
     const ex = document.createElement("label");
     ex.className = "wide";
     const exInput = document.createElement("input");

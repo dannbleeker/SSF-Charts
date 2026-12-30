@@ -115,27 +115,8 @@ export const onZeroLine =
  * through a number over it, and there is room for one under it above `bottom`.
  */
 export const underZero = (ptY: number, fs: number, zero: number, bottom: number): boolean =>
-  ptY > zero && ptY - fs * 1.2 < zero && ptY + fs * 1.5 <= bottom;
-
-/**
- * The place beside its point for a sideways number, off the zero line standing at x = `zero`: as `beside` has it, or
- * the point's other side where that keeps clear of the line and inside the plot, or past the line.
- */
-export function besideOffZero(
-  beside: Pick<TextNode, "x" | "w" | "align">,
-  ink: number,
-  ptX: number,
-  pad: number,
-  zero: number,
-  plotLeft: number,
-): Pick<TextNode, "x" | "w" | "align"> {
-  const inkFrom = beside.align === "right" ? beside.x! + beside.w - ink : beside.x;
-  const struck = (x: number) => onZeroLine(zero, true)({ x, w: ink, y: 0, h: 0 });
-  if (!struck(inkFrom)) return beside;
-  const other = beside.align === "right" ? ptX + pad : ptX - pad - ink;
-  const x = !struck(other) && other >= plotLeft ? other : zero + 2;
-  return { x, w: ink + 4, align: "left" };
-}
+  // Over its point the digits reach from about 1.2 em above it to 0.45 em above it, and under it to 1.25 em below.
+  ptY - fs * 0.45 > zero && ptY - fs * 1.2 < zero && ptY + fs * 1.25 <= bottom;
 
 /**
  * The places beside its point for a number its own line runs through both over and under it, as on a steep climb: over the
@@ -222,7 +203,8 @@ export function separatePointLabels(
         let found = avoid && spot((b) => blocked(b) || avoid(b));
         if (!found) {
           Object.assign(label, home);
-          found = spot(blocked);
+          // One that stands on a marker only, and on no number, stays there rather than on what is better not stood on.
+          if (!avoid || placed.some((o) => overlap(box, o))) found = spot(blocked);
         }
         if (found) {
           box = found;
@@ -362,10 +344,15 @@ export function separateNeighbourLabels(
       );
       // A spot only a number still to come hangs over is better than touching one that is down: that one steps aside
       // in its turn.
+      // What is better not stood on gives way only to a number on a neighbour, or one that stands on it already.
+      const off = (b: Box) => !avoid?.(b);
       const spot =
-        clear.find((b) => !struck(b) && !avoid?.(b)) ??
-        clear.find((b) => !struck(b)) ??
-        (crowded ? (clear[0] ?? open[0]) : undefined);
+        clear.find((b) => !struck(b) && off(b)) ??
+        (crowded
+          ? (clear.find(off) ?? clear.find((b) => !struck(b)) ?? clear[0] ?? open.find(off) ?? open[0])
+          : off(home)
+            ? undefined
+            : clear.find((b) => !struck(b)));
       if (spot) {
         if (!clear.includes(spot)) gambles.push({ label, home, was: { x: label.x, y: label.y } });
         label.x += spot.x - home.x;
@@ -403,13 +390,37 @@ function takeBack(
   }
 }
 
+/** The first spot a little above or below `home`, inside its own row, at one of `xs`, that `fits`. */
+function clearOfItsLine(home: Box, xs: number[], pitch: number, fits: (b: Box) => boolean): Box | undefined {
+  return [-0.5, 0.5, -0.75, 0.75, -1, 1, -1.25, 1.25]
+    .map((k) => k * home.h)
+    .filter((dy) => Math.abs(dy) + home.h / 2 <= pitch / 2)
+    .flatMap((dy) => xs.map((x) => ({ ...home, x, y: home.y + dy })))
+    .find(fits);
+}
+
+/** The point labels of `nodes`, the ones `marks` names, together by the category their name ends in. */
+function labelsByCategory(nodes: SceneNode[], marks: ReadonlyMap<string, number>): Map<string, TextNode[]> {
+  const byCategory = new Map<string, TextNode[]>();
+  for (const n of nodes) {
+    if (n.kind !== "text" || !n.name || !marks.has(n.name)) continue;
+    const c = n.name.slice(n.name.lastIndexOf("-") + 1);
+    const group = byCategory.get(c);
+    if (group) group.push(n);
+    else byCategory.set(c, [n]);
+  }
+  return byCategory;
+}
+
 /**
  * `separatePointLabels` turned sideways: the lines' numbers of one category stand in one row, each beside its mark,
  * so two values closer than a number is wide would print one on the other. Per category, rightmost line first: a label
  * that lands on one already placed, or on another line's marker, goes to the other side of its own point, or flush
  * against a label placed there (never so far that it reads as another line's). Where none of those is clear it is
  * dropped: two numbers on each other are not read at all, and one clear number is. A number its line runs through, as
- * at a low point where both arms go right, goes to the other side of its point where nothing is in the way.
+ * at a low point where both arms go right, goes to the other side of its point where nothing is in the way. The zero
+ * line, standing at x = `zero`, is only better not stood on: a number on it goes to its point's other side, or past
+ * the line, and one with no other clear spot has it run through it.
  *
  * `marks` maps a label's node name to the x of the point it names, and `fixedAt` says whether a box meets text that
  * stands where it is: a number its line runs through is not moved onto such text. Nodes are compacted in place.
@@ -421,22 +432,17 @@ export function separateSidewaysLabels(
   plotLeft: number,
   canvasW: number,
   fixedAt?: (b: Box) => boolean,
-  zeroAt?: (b: Box) => boolean,
+  zero = NaN,
 ): void {
   if (marks.size > MAX_LABELS) return;
-  const byCategory = new Map<string, TextNode[]>();
-  for (const n of nodes) {
-    if (n.kind !== "text" || !n.name || !marks.has(n.name)) continue;
-    const c = n.name.slice(n.name.lastIndexOf("-") + 1);
-    const group = byCategory.get(c);
-    if (group) group.push(n);
-    else byCategory.set(c, [n]);
-  }
+  const byCategory = labelsByCategory(nodes, marks);
   const strokes = strokesOf(nodes, fs * 4);
   const struck = (b: Box) => {
     const core = { x: b.x + 1, y: b.y + b.h * 0.1, w: b.w - 2, h: b.h * 0.8 };
     return strokes.some(core, (l) => lineMeetsBox(l, core));
   };
+  const onZero = onZeroLine(zero, true);
+  const off = (b: Box) => !onZero(b);
   const dropped = new Set<SceneNode>();
   const gap = fs * NEIGHBOUR_AIR;
   const air = gap * 0.99;
@@ -467,8 +473,7 @@ export function separateSidewaysLabels(
         b.x >= 0 &&
         b.x + b.w <= canvasW &&
         !placed.some((o) => overlap({ ...b, x: b.x - air, w: b.w + air * 2 }, o)) &&
-        !struckByMark(b) &&
-        !zeroAt?.(b);
+        !struckByMark(b);
       let box = home;
       const move = (to: Box) => {
         box = to;
@@ -478,8 +483,9 @@ export function separateSidewaysLabels(
         movedPointLabels.add(label);
       };
       const left = { ...home, x: markX - 4 - ink };
-      if (clear(home)) {
-        if (left.x >= plotLeft - 1 && struck(home) && clear(left) && !struck(left) && !fixedAt?.(left)) move(left);
+      if (clear(home) && off(home)) {
+        if (left.x >= plotLeft - 1 && struck(home) && clear(left) && off(left) && !struck(left) && !fixedAt?.(left))
+          move(left);
       } else {
         const reach = fs * MAX_TRAVEL + placed.length * ink;
         // Its own point's other side first, then flush against what stands there, nearest its point first.
@@ -488,25 +494,34 @@ export function separateSidewaysLabels(
           // Not on its own mark either.
           .filter((x) => x >= markX + MARK_R || x + ink <= markX - MARK_R)
           .sort((p, q) => Math.abs(p - markX) - Math.abs(q - markX));
-        const spots = [left.x, ...flush].filter((x) => x >= plotLeft - 1 && Math.abs(x - homeX) <= reach + ink);
-        const found = spots.map((x) => ({ ...home, x })).find(clear);
+        const past = Number.isNaN(zero) ? [] : [zero + 2];
+        const spots = [left.x, ...past, ...flush].filter(
+          (x) => x >= plotLeft - 1 && Math.abs(x - homeX) <= reach + ink,
+        );
+        const open = spots.map((x) => ({ ...home, x })).filter(clear);
+        // A number that is clear where it hangs moves only off the zero line, and not onto text that stands there.
+        const found = clear(home) ? open.find((b) => off(b) && !fixedAt?.(b)) : (open.find(off) ?? open[0]);
         if (found) move(found);
-        else dropped.add(label);
+        else if (!clear(home)) dropped.add(label);
       }
       if (dropped.has(label)) continue;
       if (struck(box)) {
         // Its line runs through it on both sides: a little higher or lower, inside its own row.
-        const xsOf = [box.x, homeX, left.x, Math.min(markX - ink / 2, canvasW - ink)];
-        const spots = [-0.5, 0.5, -0.75, 0.75, -1, 1, -1.25, 1.25]
-          .map((k) => k * home.h)
-          .filter((dy) => Math.abs(dy) + home.h / 2 <= pitch / 2)
-          .flatMap((dy) => xsOf.map((x) => ({ ...home, x, y: home.y + dy })));
-        const off = spots.find(
-          (b) => b.x >= plotLeft - 1 && clear(b) && !struck(b) && !fixedAt?.(b) && !overlap(b, markBox(markX, home)),
+        const better = clearOfItsLine(
+          home,
+          [box.x, homeX, left.x, Math.min(markX - ink / 2, canvasW - ink)],
+          pitch,
+          (b) =>
+            b.x >= plotLeft - 1 &&
+            clear(b) &&
+            (off(b) || !off(box)) &&
+            !struck(b) &&
+            !fixedAt?.(b) &&
+            !overlap(b, markBox(markX, home)),
         );
-        if (off) {
-          label.y += off.y - home.y;
-          move(off);
+        if (better) {
+          label.y += better.y - home.y;
+          move(better);
         }
       }
       placed.push(box);

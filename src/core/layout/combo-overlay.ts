@@ -22,7 +22,7 @@ import {
 import type { LayoutResult } from "./column";
 import type { ComboPlan } from "./combo-base";
 import { lineNumberFormat } from "./combo-axis";
-import { MAX_LABELS, MAX_SEPARATED, besideOffZero, underZero } from "./line-labels";
+import { MAX_LABELS, MAX_SEPARATED, underZero } from "./line-labels";
 import {
   NAME_FLOOR,
   stepAsideOfNames,
@@ -217,15 +217,16 @@ function comboRowFontSizes(
   return out;
 }
 
-/**
- * Builds the overlay's shared state over the laid-out base chart. `lineToY` is the map
- * the lines share: the base chart's own, or the secondary axis's.
- */
+/** Where the zero line stands: its y upright, its x sideways. */
 function zeroLineAt(nodes: readonly SceneNode[], H: boolean): number {
   const line = nodes.find((n) => n.name === "baseline");
   return line?.kind === "line" ? (H ? line.x1 : line.y1) : NaN;
 }
 
+/**
+ * Builds the overlay's shared state over the laid-out base chart. `lineToY` is the map
+ * the lines share: the base chart's own, or the secondary axis's.
+ */
 export function comboOverlay(
   cfg: ChartConfig,
   style: ChartStyle,
@@ -326,11 +327,6 @@ function comboPointLabel(
   const comboLabelW = Math.max(0, Math.min(labelCap, plotRight - (pt.x + r + 2)));
   // Bounded by the plot on BOTH sides: left of it are the category names.
   const beside = H ? labelBesidePoint(pt.x, comboText, rowFs[li][c], r + 2, plotRight, comboLabelW) : null;
-  if (beside)
-    Object.assign(
-      beside,
-      besideOffZero(beside, textWidth(comboText, rowFs[li][c]), pt.x, r + 2, ov.zero, anchors.plot.x),
-    );
   const besideFits =
     beside != null &&
     (beside.align === "right"

@@ -1000,9 +1000,20 @@ function extractErrorRows(cfg: ChartConfig): {
 /** Kinds whose multi-series data splits cleanly into per-series panels. */
 const MULTIPLES_KINDS: ChartKind[] = ["stacked", "clustered", "line", "area", "waterfall", "radar"];
 
-/** Whether the config asks for small multiples: with two data series or more, each is then drawn in a panel of its own, as series 0. */
-export const asksForPanels = (kind: ChartKind, multiples: unknown): boolean =>
-  !!multiples && MULTIPLES_KINDS.includes(kind);
+/**
+ * Whether the config asks for small multiples: with two data series or more, each is then drawn in a panel of its own,
+ * as series 0. A radar whose spokes are scaled against one another, or with a peer band, is drawn whole: both compare
+ * the series, and a panel holds one.
+ */
+export function asksForPanels(
+  kind: ChartKind,
+  multiples: unknown,
+  radar?: ChartConfig["radar"],
+  decorations?: Partial<Decorations>,
+): boolean {
+  const compares = kind === "radar" && !radar?.stacked && !radar?.bars && !!(radar?.perSpoke || decorations?.radarBand);
+  return !!multiples && MULTIPLES_KINDS.includes(kind) && !compares;
+}
 
 /** Shift a scene's nodes by (dx, dy) and prefix their names. */
 function translateNodes(nodes: SceneNode[], dx: number, dy: number, prefix: string): SceneNode[] {
@@ -1093,7 +1104,7 @@ function onceEach(cfg: ChartConfig, rows: ChartConfig["data"]["series"]): ChartC
 /** The grid of a chart that is drawn as small multiples; null when the config doesn't call for it or it has no room. */
 function panelGrid(rawCfg: ChartConfig): PanelGrid | null {
   const multiples = rawCfg.multiples;
-  if (!multiples || !asksForPanels(rawCfg.kind, multiples)) return null;
+  if (!multiples || !asksForPanels(rawCfg.kind, multiples, rawCfg.radar, rawCfg.decorations)) return null;
   // Categories are sorted once, ranked across the full data, so every panel shares one x-axis (each panel sorting
   // itself would rank by its own single series).
   const cfg = sortCategories(rawCfg);
@@ -1149,6 +1160,15 @@ function panelDecorations(cfg: ChartConfig, dataSeries: ChartConfig["data"]["ser
   return { decorations, notHere };
 }
 
+/**
+ * The series of one panel, in the colour it has on the whole chart. One series of radial bars is coloured by category,
+ * so there each bar's cell is given that colour, where the sheet does not colour it.
+ */
+function panelSeries(cfg: ChartConfig, s: Series, color: string): Series {
+  if (cfg.kind !== "radar" || !cfg.radar?.bars) return { ...s, color };
+  return { ...s, color, colors: cfg.data.categories.map((_, c) => s.colors?.[c] ?? color) };
+}
+
 /** The chart each panel is, one per data series. */
 function panelConfigs(grid: PanelGrid): ChartConfig[] {
   const { cfg, style, dataSeries, carried, panelW, panelH } = grid;
@@ -1164,7 +1184,7 @@ function panelConfigs(grid: PanelGrid): ChartConfig[] {
     footnote: undefined,
     width: panelW,
     height: panelH,
-    data: { ...cfg.data, series: [{ ...s, color: seriesColor(style, si, s.color) }, ...carried] },
+    data: { ...cfg.data, series: [panelSeries(cfg, s, seriesColor(style, si, s.color)), ...carried] },
     decorations: panelDecorations(cfg, dataSeries, si).decorations,
     numberFormat: panelFormat,
   }));

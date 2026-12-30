@@ -147,7 +147,7 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   const offsets = s.extras.labelOffsets;
   if (!isObj(offsets)) return;
   // Every panel of small multiples draws one series, numbered 0: a row that comes or goes renumbers no label.
-  if (axis === "series" && asksForPanels(s.kind, s.extras.multiples)) return;
+  if (axis === "series" && asksForPanels(s.kind, s.extras.multiples, s.extras.radar, s.decorations)) return;
   const next: Record<string, unknown> = Object.create(null);
   // The live sheet is the one before the edit only when undo or redo moves the fields; the grid says it itself otherwise.
   let points: boolean[] | undefined = e.points;
@@ -207,7 +207,7 @@ const renumberListed = (s: AppState, prefix: string, kept: number[]): void =>
  * is on that series' panel only (`panelDecorations`). One nudge is then for the callouts at that place in every panel.
  */
 function panelsNumberTheirCallouts(s: AppState): boolean {
-  if (!asksForPanels(s.kind, s.extras.multiples)) return false;
+  if (!asksForPanels(s.kind, s.extras.multiples, s.extras.radar, s.decorations)) return false;
   const roles = carriedRowRoles(s.kind, seriesNamesOf(s.sheet));
   const named = (s.decorations.callouts ?? []).some((c) => isObj(c) && roles[c.series ?? -1] === null);
   return named && roles.filter((role) => role === null).length > 1;
@@ -351,7 +351,7 @@ function counted(
 /** A legend key's nudge stays with its series, wherever the keys now have it; `was` and `now` list the same rows. */
 function shiftLegend(s: AppState, was: number[], now: number[]): void {
   const offsets = s.extras.labelOffsets;
-  if (!isObj(offsets) || asksForPanels(s.kind, s.extras.multiples)) return;
+  if (!isObj(offsets) || asksForPanels(s.kind, s.extras.multiples, s.extras.radar, s.decorations)) return;
   const next: Record<string, unknown> = Object.create(null);
   for (const [key, value] of Object.entries(offsets)) {
     const m = nameAxes(s.kind, key)?.axes[0] === "legend" ? /^(\D+)(\d+)$/.exec(key) : null;

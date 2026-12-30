@@ -256,15 +256,25 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
     // as a blank.
     const firstSeries = 1 + (data.hundredPercent ? 1 : 0) + (data.xExtent ? 1 : 0);
     const opens = openingTotal({ ...cfg, data });
+    // The row the "e"s go in: the first that has a number. One blank above it would gain a number, and with it a
+    // legend entry the chart did not have.
+    const marks =
+      sheet.cells[
+        firstSeries +
+          Math.max(
+            0,
+            data.series.findIndex((s) => s.values.some((v) => v != null)),
+          )
+      ];
     for (const i of asArray<number>(cfg.waterfall?.totalIndices)) {
       if (!Number.isInteger(i) || i < 0 || i + 1 >= cols) continue;
       // The opening total sums nothing, so a value typed there is the opening level and an "e" would erase it: the
       // sheet keeps the value and the pane carries the mark (its index alone in `extras.waterfall.totalIndices`, see currentConfig).
-      if (i === opens && (sheet.cells[firstSeries]?.[i + 1] ?? "") !== "") {
+      if (i === opens && (marks?.[i + 1] ?? "") !== "") {
         opening = true;
         continue;
       }
-      if (sheet.cells[firstSeries]) sheet.cells[firstSeries][i + 1] = "e";
+      if (marks) marks[i + 1] = "e";
     }
     // The rest of the list lives in the sheet's "e" cells; only the opening column's mark is carried beside them.
     if (cfg.waterfall && typeof cfg.waterfall === "object" && !Array.isArray(cfg.waterfall)) {

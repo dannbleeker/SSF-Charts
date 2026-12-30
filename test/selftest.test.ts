@@ -876,6 +876,34 @@ describe("the scenarios the selection API unlocked", () => {
     }
     expect(r.ok, r.detail).toBe(false);
     expect(r.skipped, r.detail).toBeFalsy();
+    expect(r.detail).toContain("no-config");
+  });
+
+  it("files an update's own report of a lost config as a failure, also when the rescan is blind", async () => {
+    vi.unstubAllGlobals();
+    installHost([makeSlide("s1")]);
+    const name = "explode a degraded picture";
+    const { setSelfTestRasterizer } = await import("../src/taskpane/selftest");
+    setSelfTestRasterizer(async () => "data:image/png;base64,UE5H");
+    let r: ScenarioResult;
+    try {
+      const host = await import("../src/render/powerpoint");
+      const real = host.updateChartInSlide;
+      let updates = 0;
+      vi.spyOn(host, "updateChartInSlide").mockImplementation(async (...args) => {
+        const target = await real(...args);
+        // The second update is the explode: every scan after it reads nothing.
+        if (++updates < 2 || !target) return target;
+        faults.hollowReads = 500;
+        return { ...target, lost: "no-config" };
+      });
+      r = byName(await runSelfTest("probe", name))[name];
+    } finally {
+      faults.hollowReads = 0;
+      vi.restoreAllMocks();
+    }
+    expect(r.ok, r.detail).toBe(false);
+    expect(r.skipped, r.detail).toBeFalsy();
   });
 
   it("does not blame the user for a click the host would not describe", async () => {

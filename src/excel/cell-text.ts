@@ -155,33 +155,48 @@ function timeShown(serial: number, format: unknown): string {
   const pattern = formatPattern(format).toLowerCase();
   if (!/h/.test(pattern)) return "";
   // The time alone: a day near Excel's last, counted from 1970, is past year 9999 and is written longer.
-  return new Date(serialMs(serial) % 86400000)
+  // Rounded to the second, as the cell rounds it, and never on into the next day.
+  const ms = Math.min(Math.round((serialMs(serial) % 86400000) / 1000) * 1000, 86399000);
+  return new Date(ms)
     .toISOString()
     .slice(10, /s/.test(pattern) ? 19 : 16)
     .replace("T", " ");
 }
 
+/** The last day Excel has a date for (31-12-9999): a number above it is no time either. */
+const LAST_SERIAL = 2958465;
+
 /** A time of day or a duration as a time format without a date shows it, for a cell too narrow to show it itself. */
 function timeAlone(value: number, format: unknown): string {
+  if (value > LAST_SERIAL) return String(value);
   const raw = String(format).toLowerCase();
   const pattern = formatPattern(format).toLowerCase();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  // Seconds are rounded as the cell rounds them; hundredths only where the format shows them.
-  const unit = /s\.0/.test(pattern) ? 100 : 1;
-  const all = Math.round(value * 86400 * unit) / unit;
+  const pad = (n: number, digits = 2) => String(n).padStart(digits, "0");
+  // Seconds are rounded as the cell rounds them, to as many places as the format shows.
+  const places = Math.min(3, /s\.(0+)/.exec(pattern)?.[1].length ?? 0);
+  const all = Math.round(value * 86400 * 10 ** places) / 10 ** places;
   const whole = Math.floor(all);
-  const fraction = unit > 1 ? (all - whole).toFixed(2).slice(1) : "";
+  const fraction = places ? (all - whole).toFixed(places).slice(1) : "";
   const ss = pad(whole % 60) + fraction;
-  const seconds = /s/.test(pattern) ? `:${ss}` : "";
+  const seconds = pattern.includes("s") ? `:${ss}` : "";
+  const minute = Math.floor(whole / 60) % 60;
   // Brackets count on past the day or the hour.
-  if (/\[h+\]/.test(raw)) return `${Math.floor(whole / 3600)}:${pad(Math.floor(whole / 60) % 60)}${seconds}`;
+  const hours = /\[(h+)\]/.exec(raw);
+  if (hours) return `${pad(Math.floor(whole / 3600), hours[1].length)}:${pad(minute)}${seconds}`;
   if (/\[m+\]/.test(raw)) return `${Math.floor(whole / 60)}${seconds}`;
   if (/\[s+\]/.test(raw)) return `${whole}${fraction}`;
-  if (!pattern.includes("h")) return pattern.includes("m") ? `${pad(Math.floor(whole / 60) % 60)}:${ss}` : ss;
-  const time = timeShown(value, format).trim();
-  if (!/am\/pm|a\/p/.test(raw)) return time;
-  const hour = Number(time.slice(0, 2));
-  return `${hour % 12 || 12}${time.slice(2)} ${hour < 12 ? "AM" : "PM"}`;
+  if (!pattern.includes("h")) return pattern.includes("m") ? `${pad(minute)}:${ss}` : ss;
+  const hour = Math.floor(whole / 3600) % 24;
+  const half = /am\/pm|a\/p/.test(raw);
+  const clock = half ? hour % 12 || 12 : hour;
+  const suffix = half ? (hour < 12 ? " AM" : " PM") : "";
+  return `${pad(clock, pattern.includes("hh") ? 2 : 1)}:${pad(minute)}${seconds}${suffix}`;
+}
+
+/** A percent label as the cell shows it, with the format's decimals. */
+function percentLabel(value: number, format: unknown): string {
+  const places = Math.min(15, /\.(0+)/.exec(formatPattern(format))?.[1].length ?? 0);
+  return `${percentPoints(value).toFixed(places)}%`;
 }
 
 export { MAX_DATA_CELL_CHARS };
@@ -227,7 +242,7 @@ export function cellText(
       return precedesFirstDay(value, how.date1904) ? "" : String(value);
     }
     // A label keeps the sign the cell shows: without it 0.1 reads as ten of something.
-    if (isPercentFormat(format)) return String(percentPoints(value)) + (how.label ? "%" : "");
+    if (isPercentFormat(format)) return how.label ? percentLabel(value, format) : String(percentPoints(value));
   }
   // Too long to be a number, a date or a percent: a gap, never walked. Before the formula test, whose apostrophe lengthens it.
   if (typeof value === "string" && !how.label && value.length > MAX_DATA_CELL_CHARS) return "";

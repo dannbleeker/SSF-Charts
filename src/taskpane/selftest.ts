@@ -480,6 +480,10 @@ function noUpdate(gone: string): { ok: boolean; detail: string; skipped?: boolea
   };
 }
 
+/** A blind scan skips what it was needed for; a failure seen without it is still a failure. */
+const blindUnless = (problem: string | false, gap: string) =>
+  problem ? { ok: false, detail: problem } : blindSkip(gap);
+
 type Scenario = (prefix: string) => Promise<{ ok: boolean; detail: string; skipped?: boolean; blind?: boolean }>;
 
 /**
@@ -508,11 +512,11 @@ const insertTwice: Scenario = async (prefix) => {
   // add-in did not cause. Those sentences are what send a maintainer after the
   // tag-write path; this repo has already spent rounds on that hunt.
   const { found, blind, gap } = await probeCharts(`${prefix} twice`);
-  if (blind) return blindSkip(gap);
   // An unread count is not a growth of NaN — see `deckGrowth`. Round 360 filed
   // this scenario FAILED with "deck grew by NaN (want 4)", which reads as
   // measured data loss and was nothing of the kind.
   const grew = deckGrowth(before, after);
+  if (blind) return blindUnless(grew !== null && grew !== 4 && `the deck grew by ${grew} (want 4)`, gap);
   if (grew === null) return countlessSkip();
   const ok = grew === 4 && found.length === 4;
   return {
@@ -621,7 +625,6 @@ const duplicateSlot: Scenario = async (prefix) => {
     closing = await probeCharts(`${prefix} dup`);
   }
   const { found: kept, blind, gap } = closing;
-  if (blind) return blindSkip(gap);
   // Four slides in, two out, and both survivors still charts. A pass that
   // deleted both copies of one item would leave two slides and read as
   // success on the count alone — hence the second half of this.
@@ -629,6 +632,7 @@ const duplicateSlot: Scenario = async (prefix) => {
   // round 360's "4 slides inserted, NaN kept", and a verdict is exactly as
   // unfounded on an unread count here as it was on the opening one.
   const keptCount = deckGrowth(before, settled);
+  if (blind) return blindUnless(keptCount !== null && keptCount !== 2 && `4 slides inserted, ${keptCount} kept`, gap);
   if (keptCount === null) return countlessSkip();
   const ok = keptCount === 2 && kept.length === 2;
   return {
@@ -2361,7 +2365,8 @@ const explodePicture: Scenario = async (prefix) => {
   // add-in did not cause. Those sentences are what send a maintainer after the
   // tag-write path; this repo has already spent rounds on that hunt.
   const rescan = await probeCharts(prefix);
-  if (rescan.blind) return blindSkip(rescan.gap);
+  // The update's own account of a lost config stands whatever the scan saw.
+  if (rescan.blind && !exploded.lost) return blindSkip(rescan.gap);
   // THE SLIDE AS WELL AS THE SHAPE, and the update's own report first.
   //
   // This looked the exploded chart up by shape id alone, and shape ids are
@@ -2561,7 +2566,11 @@ const insertOntoUsedSlide: Scenario = async (prefix) => {
   // nobody has evidence either way, and a verdict that cannot be attributed
   // costs a whole real-host round to chase.
   const rescan = await probeCharts(prefix);
-  if (mineBlind || rescan.blind) return blindSkip(rescan.blind ? rescan.gap : mineGap);
+  if (mineBlind || rescan.blind) {
+    const grown = deckGrowth(before, after);
+    const why = rescan.blind ? rescan.gap : mineGap;
+    return blindUnless(!!grown && `the deck grew by ${grown} — an insert onto a slide added one`, why);
+  }
   /**
    * A SKIP, matching the rule three lines above rather than inventing a third
    * answer. `after !== before` was FALSE when the host answered neither, so an
@@ -2767,13 +2776,17 @@ const stopPartWay: Scenario = async (prefix) => {
   // not a guard, and this one is guarding a promise — that Stop is
   // non-destructive — which nothing else checks.
   const leftovers = await probeCharts(`${prefix} stopped`);
-  if (leftovers.blind && leftovers.found.length === 0) return blindSkip(leftovers.gap);
   // Same silence as the sibling above, guarding a stronger promise: that Stop
   // is non-destructive, which nothing else in this suite checks. `after !==
   // before` cannot fire when neither count was taken, so the one assertion
   // nobody else makes passed on no evidence. A SKIP for the same reason as
   // there — a verdict nobody can attribute is worse than no verdict.
   const grew = deckGrowth(before, after);
+  const blind = leftovers.blind && leftovers.found.length === 0;
+  if (blind) {
+    const ran = outcome !== "stopped" ? outcome : !!grew && `the deck grew by ${grew} — a stopped insert added a slide`;
+    return blindUnless(ran, leftovers.gap);
+  }
   if (grew === null) return countlessSkip();
   const problems = [
     outcome !== "stopped" && outcome,
@@ -4461,7 +4474,11 @@ const editViaRealClick: Scenario = async () => {
   const next = { ...was, title: `${title} (via a real click)` };
   const target = await updateChartChecked(buildChart(next), picked.target, { tagData: JSON.stringify(next) });
   if (!target) return noUpdate(`${read} — and the host would not edit through that target`);
-  if (target.lost) return { ok: false, detail: `${read}, but the edit through it lost the chart's config` };
+  if (target.lost)
+    return {
+      ok: false,
+      detail: `${read}, but the edit through it lost track of the chart or its settings (${target.lost})`,
+    };
   const round = await loadChartFromSelection(selectionBudgetMs()).catch(() => null);
   return {
     ok: true,

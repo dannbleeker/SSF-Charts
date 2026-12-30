@@ -32,6 +32,7 @@ import { loadedValue, tagValue } from "./office-proxy-read";
 import type { EditTarget } from "./render-types";
 import { buildStoredScene, SceneTooLargeError } from "./scene-limit";
 import type { ChartConfig } from "../core/types";
+import type { Scene } from "../core/scene";
 
 /**
  * Write a chart's parts list by shape id, in a context of its own. True only once the sync committed; "unanswered" when the sync
@@ -218,6 +219,12 @@ export function unlistedLoose(target: EditTarget): number {
   return target.looseUngrouped ? 0 : (target.looseShapes ?? 0);
 }
 
+/** Whether a drawing has shapes that one from before the fingerprint did not: a pie's underlays, a sideways line or area's zero line. */
+function gainedSince(config: ChartConfig, scene: Scene): boolean {
+  const line = config.horizontal && (config.kind === "line" || config.kind === "area");
+  return scene.nodes.some((n) => n.kind === "wedge" || (!!line && n.name === "baseline"));
+}
+
 /**
  * How many other shapes the chart a redraw just replaced had, when it was ungrouped and carried no parts list, so that only its
  * anchor could be deleted. `undefined` when nothing was left behind or there is nothing to say; `"unknown"` when shapes were left
@@ -261,7 +268,7 @@ export function unlistedOldShapes(chart: {
     const scene = buildStoredScene(config);
     // A count made from today's drawing says nothing of an older build's: its pie had no underlays, its chart no zero line.
     const drawn = chart.drawn && tagValue(chart.drawn);
-    const older = drawn ? drawn !== sceneFingerprint(scene) : scene.nodes.some((n) => n.kind === "wedge");
+    const older = drawn ? drawn !== sceneFingerprint(scene) : gainedSince(config, scene);
     if (older) return LEFT_BEHIND_UNKNOWN;
     const others = estimateOfficeShapes(scene) - 1;
     if (others > MAX_PART_IDS) return LEFT_BEHIND_UNKNOWN;

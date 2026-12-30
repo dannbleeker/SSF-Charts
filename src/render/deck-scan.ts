@@ -9,7 +9,7 @@ import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import { type EditTarget, targetRef } from "./render-types";
 import { ppRun, step, syncsSoFar } from "./host-run";
-import { withTimeout } from "./host-deadline";
+import { boundedSync, withTimeout } from "./host-deadline";
 import { READBACK_PAGE, READBACK_TIMEOUT_MS } from "./host-timing";
 import {
   DECK_SCAN_CONFIG_BUDGET,
@@ -25,7 +25,7 @@ import {
   readChartTagValues,
 } from "./chart-tags";
 import { supports } from "./host-support";
-import { slideCount } from "./deck-slides";
+import { idsOf, slideCount } from "./deck-slides";
 import { pushAll } from "../core/agg";
 
 /**
@@ -530,6 +530,22 @@ async function readChartsPage(
 const MAX_RECOUNTS = 3;
 
 /**
+ * The deck's size as it is now, and how many of the slides `read` it no longer lists, in one sync. A list shorter than
+ * the count says nothing of what was taken out.
+ */
+async function recount(read: ReadonlySet<string>): Promise<{ total: number; gone: number }> {
+  return ppRun(async (context) => {
+    const slides = context.presentation.slides;
+    slides.load("items/id");
+    const count = slides.getCount();
+    await boundedSync(context, "counting the deck's slides", READBACK_TIMEOUT_MS);
+    const listed = idsOf(slides);
+    const ids = listed?.length === count.value ? new Set(listed) : undefined;
+    return { total: count.value, gone: ids ? [...read].filter((id) => !ids.has(id)).length : 0 };
+  });
+}
+
+/**
  * Find every SSF Charts in the deck (any shape carrying the config tag), across all slides, for "Same scale".
  *
  * Paged, and a page that will not read is skipped rather than fatal, as in the repair pass (`readAddedSlides`): queuing
@@ -557,6 +573,8 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
   const budget = { left: DECK_SCAN_CONFIG_BUDGET };
   let recounts = 0;
   let failed = false;
+  // Slides read and since taken out of the deck: they stand for none of the slides the count now holds.
+  let gone = 0;
   for (let start = 0; start < total;) {
     const end = Math.min(start + READBACK_PAGE, total);
     try {
@@ -595,16 +613,17 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
     // read. So the count is asked again after the last page, and where fewer slides came back the deck is gone over once
     // more: the slides it has already are passed by.
     if (end === total && total > READBACK_PAGE && recounts++ < MAX_RECOUNTS) {
-      const now = await slideCount().catch(() => total);
-      if (Number.isFinite(now)) total = now;
-      if (!failed && unread === 0 && slidesRead.size < total) {
+      const now = await recount(slidesRead).catch(() => ({ total, gone }));
+      if (Number.isFinite(now.total)) total = now.total;
+      gone = now.gone;
+      if (!failed && unread === 0 && slidesRead.size - gone < total) {
         start = 0;
         continue;
       }
     }
     start = end;
   }
-  unread += Math.max(0, total - slidesRead.size - unread);
+  unread += Math.max(0, total - (slidesRead.size - gone) - unread);
   const scan = {
     charts,
     unread,

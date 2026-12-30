@@ -46,6 +46,9 @@ describe("a chart an older build drew", () => {
     expect(ask(base(), "Solid", "another drawing")).toBe(LEFT_BEHIND_UNKNOWN);
     // Without a fingerprint a pie cannot be counted: one drawn before the underlays has fewer shapes.
     expect(ask(JSON.parse(JSON.stringify(sampleConfig("pie"))) as ChartConfig, "Solid")).toBe(LEFT_BEHIND_UNKNOWN);
+    // Nor a sideways line or area, drawn before without the zero line.
+    for (const kind of ["line", "area"] as const)
+      expect(ask({ ...(sampleConfig(kind) as ChartConfig), horizontal: true }, "Solid")).toBe(LEFT_BEHIND_UNKNOWN);
   });
 });
 

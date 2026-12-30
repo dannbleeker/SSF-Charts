@@ -121,8 +121,7 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
       if (n.kind === "rect" && n.name?.startsWith("combo-marker-"))
         marks.set(n.name.replace("marker", "label"), n.x + n.w / 2);
     const right = anchors.plot.x + anchors.plot.w;
-    const zero = onZeroLine(overlay.zero, true);
-    separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, right, standingTexts(nodes), zero);
+    separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, right, standingTexts(nodes), overlay.zero);
   }
   // The column's own numbers step off the line's marks, so the line's numbers below are placed against where they end up.
   clearSegmentLabelsOfMarks(nodes, H, anchors.plot, style.text);
@@ -142,8 +141,14 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
     const onEdge = columnTops(nodes);
     const standing = standingTexts(nodes);
     const onZero = onZeroLine(overlay.zero, false);
-    const taken = (b: Box) => standing(b) || onZero(b);
-    separatePointLabels(nodes, marks, style.fontSize, anchors.plot.y + anchors.plot.h, taken, onEdge);
+    separatePointLabels(
+      nodes,
+      marks,
+      style.fontSize,
+      anchors.plot.y + anchors.plot.h,
+      standing,
+      (b) => onZero(b) || onEdge(b),
+    );
     separateNeighbourLabels(
       nodes,
       marks,
@@ -151,11 +156,8 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
       anchors.plot.y + anchors.plot.h,
       true,
       // Asked afresh: the numbers the pass above moved stand elsewhere now.
-      (
-        (now) => (b: Box) =>
-          now(b) || onZero(b)
-      )(standingTexts(nodes)),
-      onEdge,
+      standingTexts(nodes),
+      (b) => onZero(b) || onEdge(b),
     );
     settleDipNumbers(nodes, style.background, anchors.plot.y + anchors.plot.h);
   }

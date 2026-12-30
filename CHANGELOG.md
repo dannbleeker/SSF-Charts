@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 184. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 185. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -45,6 +45,12 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 179, a chart inside a group you made** is no longer passed over in the selection: Same scale, Edit and Explode say to ungroup it. Test: `test/a-chart-inside-a-group-you-made-is-not-left-out-of-the-selection.test.ts`.
 - **Round 179, clustered-stacked totals** are fitted to their own column instead of printing through each other. Test: `test/a-clustered-stacks-totals-fit-their-own-columns.test.ts`.
 - **Round 179, gantt** figure columns and bracket labels keep to their own room. Test: `test/a-gantts-figures-and-brackets-keep-to-their-own-room.test.ts`.
+- **Round 179, sideways line charts** with two close dates keep their other numbers, and sideways waterfall combos keep a space between numbers. Tests: `test/a-sideways-lines-close-dates-keep-the-other-numbers.test.ts`, `test/a-sideways-waterfall-combos-numbers-keep-a-space.test.ts`.
+- **Round 179, scatter** group legends stay above the plot when there are marginals on the right. Test: `test/a-scatters-group-legend-stays-above-the-plot.test.ts`.
+- **Round 179, dumbbell charts** with a blank last category put a colour chip beside each series name. Test: `test/a-dumbbell-with-a-blank-last-category-still-says-whose-name-is-whose.test.ts`.
+- **Round 179, an axis break** no longer strikes through a band's name or hides a dot. Test: `test/a-band-name-and-a-dot-keep-off-the-axis-break.test.ts`.
+- **Round 179, typing in a very large sheet** no longer stalls the pane on each key. Test: `test/an-edit-of-a-paused-sheet-reads-none-of-it.test.ts`.
+- **Round 179, dates** that do not exist are refused even with an hour and a zone beside them. Test: `test/a-time-beside-a-date-is-not-its-day.test.ts`.
 - **Round 180, a chart inside a group you made** is also found when the group is nested deep, or is at least refused when the group will not open, and after a press made while the pane was writing, and by Insert, which no longer draws over it. Test: `test/a-chart-inside-a-group-you-made-is-not-left-out-of-the-selection.test.ts`, `test/a-press-made-while-a-write-runs-stays-refused.test.ts`.
 - **Round 180, gantt** bracket names and column headings use the room that is free, and a very low chart leaves bracket rows out instead of crowding the tasks. Test: `test/a-gantts-bracket-names-and-column-headings-use-their-room.test.ts`.
 - **Round 180, Same scale** on slope charts and sparklines takes their value lines, targets and whiskers into the scale, and a logarithmic combo whose columns have nothing over zero keeps its bars. Test: `test/same-scale-holds-a-slope-charts-lines-and-targets.test.ts`.
@@ -77,12 +83,11 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 184, sideways totals** struck by a Target tick no longer print on a dot's number. Test: `test/a-moved-total-stays-off-the-dot-numbers.test.ts`.
 - **Round 184, narrow Excel columns:** durations, elapsed times and percent headers read as the cell shows them. Test: `test/a-narrow-time-header-reads-as-the-time.test.ts`.
 - **Round 184, smaller ones:** Update no longer gives a count of left-behind shapes for a chart an older build drew, two self-tests no longer report what they could not see, the short task pane keeps its out-of-date warning, and the manual and notes are corrected. Tests: `test/old-chart-is-one-shape-by-its-fill.test.ts`, `test/fix-h4-selftest-and-probes.test.ts`, `test/selftest.test.ts`.
-- **Round 179, sideways line charts** with two close dates keep their other numbers, and sideways waterfall combos keep a space between numbers. Tests: `test/a-sideways-lines-close-dates-keep-the-other-numbers.test.ts`, `test/a-sideways-waterfall-combos-numbers-keep-a-space.test.ts`.
-- **Round 179, scatter** group legends stay above the plot when there are marginals on the right. Test: `test/a-scatters-group-legend-stays-above-the-plot.test.ts`.
-- **Round 179, dumbbell charts** with a blank last category put a colour chip beside each series name. Test: `test/a-dumbbell-with-a-blank-last-category-still-says-whose-name-is-whose.test.ts`.
-- **Round 179, an axis break** no longer strikes through a band's name or hides a dot. Test: `test/a-band-name-and-a-dot-keep-off-the-axis-break.test.ts`.
-- **Round 179, typing in a very large sheet** no longer stalls the pane on each key. Test: `test/an-edit-of-a-paused-sheet-reads-none-of-it.test.ts`.
-- **Round 179, dates** that do not exist are refused even with an hour and a zone beside them. Test: `test/a-time-beside-a-date-is-not-its-day.test.ts`.
+- **Round 185, numbers and the zero line.** Keeping off the zero line no longer costs a number: line and combo numbers are drawn (with the line through them where there is no other place) instead of being left out or printed on each other, and the last step that moves labels keeps off it too. Test: `test/a-number-is-never-lost-to-the-zero-line.test.ts`.
+- **Round 185, slope charts** name a series that only has a value in a middle period. Test: `test/a-number-is-never-lost-to-the-zero-line.test.ts`.
+- **Round 185, radar small multiples** with per-spoke scales or a peer band are drawn as one chart, since both compare the series, and each panel of radial bars takes its series' colour. Test: `test/radar-small-multiples-compare-or-keep-colour.test.ts`.
+- **Round 185, reopening a waterfall** with an empty series row above its data no longer adds that series to the legend. Test: `test/pane-state.test.ts`.
+- **Round 185, smaller ones:** time and percent headers from a narrow Excel column follow the cell's format, and an absurdly large number there no longer stops Generate; a deck scan notices a slide replaced while it runs; a semi-circle gauge no longer offers Explode slices; and some notes and self-test verdicts are more exact. Tests: `test/a-narrow-time-header-reads-as-the-time.test.ts`, `test/deck-scan-reads-tag-keys-before-values.test.ts`, `test/a-gauge-offers-no-explode.test.ts`, `test/old-chart-is-one-shape-by-its-fill.test.ts`, `test/selftest.test.ts`.
 - **Round 175, a combo's nudged legend keys** follow their own series when a row is removed or added. Test: `test/a-combo-nudge-follows-its-own-series.test.ts`.
 - **Round 175, column totals on dot, lollipop and range charts** clear the marks and keep their size; a stacked chart set to dots no longer lifts its totals off its bars. Test: `test/a-total-clears-the-dot-only-where-there-is-one.test.ts`.
 - **Round 175, a small tile map set to mini bars** draws a plain map of the first series; it drew blank tiles. Test: `test/a-glyph-map-too-small-for-bars-is-a-plain-map.test.ts`.

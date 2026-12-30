@@ -392,6 +392,25 @@ describe("task pane — loading a chart config", () => {
     expect(exportConfig().waterfall?.totalIndices).toEqual([0, 4]);
   });
 
+  it("writes a total's e in a row with numbers, not in an empty one above it", () => {
+    const cfg = {
+      kind: "waterfall",
+      waterfall: { totalIndices: [2] },
+      data: {
+        categories: ["Open", "A", "Close"],
+        series: [
+          { name: "Series 1", values: [null, null, null] },
+          { name: "Delta", values: [40, 10, null] },
+        ],
+      },
+    } as unknown as Partial<ChartConfig>;
+    importConfig(cfg);
+    const out = exportConfig();
+    expect(out.data.series[0].values).toEqual([null, null, null]);
+    expect(out.data.series[1].values).toEqual([40, 10, 0]);
+    expect(out.waterfall?.totalIndices).toEqual([2]);
+  });
+
   it("keeps a combo's waterfall totals, which are not rebuilt from its sheet", () => {
     const cfg = {
       kind: "combo",
