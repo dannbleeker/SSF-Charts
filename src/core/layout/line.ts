@@ -419,7 +419,8 @@ function sparkDots(
   const last = pts[pts.length - 1];
   const dot = (p: { x: number; y: number }, r: number, fill: string, name: string): SceneNode => ({
     kind: "ellipse",
-    cx: p.x,
+    // With no leading label the first value stands on the chart's edge, where half its dot would be off it.
+    cx: Math.max(r, p.x),
     cy: p.y,
     rx: r,
     ry: r,

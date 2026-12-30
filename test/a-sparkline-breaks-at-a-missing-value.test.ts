@@ -33,3 +33,21 @@ it("a value with a gap on both sides is a dot, beside other series too", () => {
   const dots = nodes.filter((n) => n.kind === "ellipse").map((n) => n.name);
   expect(dots).toEqual(["spark-lone-0-0", "spark-lone-0-2", "spark-last-0"]);
 });
+
+it("a dot for the first value stays on the chart", () => {
+  const nodes = buildChart({
+    kind: "area",
+    width: 480,
+    height: 300,
+    data: {
+      categories: ["a", "b", "c"],
+      series: [
+        { name: "s", values: [60, 12, 35] },
+        { name: "t", values: [35, null, 60] },
+      ],
+    },
+    decorations: { sparkline: true },
+  }).nodes;
+  const off = nodes.flatMap((n) => (n.kind === "ellipse" && n.cx - n.rx < 0 ? [n.name] : []));
+  expect(off).toEqual([]);
+});
