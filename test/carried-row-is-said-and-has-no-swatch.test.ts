@@ -118,6 +118,6 @@ describe("a row the engine draws as error bars or target marks is said, and offe
     installHost([makeSlide("s1")]);
     await bootPane();
     await importConfig({ ...chart("line", ["A", "Band low", "Band high"]), decorations: { [look]: true } });
-    expect(hint().textContent).toContain('The row "Band low" is not drawn');
+    expect(hint().textContent).toContain('The row "Band low" is not drawn: a plain line chart (no slope, bump');
   });
 });

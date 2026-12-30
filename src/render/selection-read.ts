@@ -19,6 +19,7 @@ import {
   configTagValue,
   DECK_SCAN_CONFIG_BUDGET,
   drawNonceOf,
+  isGroupShape,
   isPlaceholderShape,
   nonceField,
   originOf,
@@ -26,7 +27,9 @@ import {
   readChartTagValues,
 } from "./chart-tags";
 import { getTargetSlide } from "./deck-slides";
-import { SeveralChartsSelected } from "./several-charts";
+import { ChartInUserGroup, SeveralChartsSelected } from "./several-charts";
+import { chartsInsideUserGroups } from "./deck-scan";
+import { supports } from "./host-support";
 
 /**
  * The config tag's KEY of each selected shape, queued (presence only, never the text: see `configKeyOf`). A shape the
@@ -100,6 +103,8 @@ interface SelectedCarriers {
   carriers: PowerPoint.Shape[];
   /** How many selected shapes the host would not say whether they carry one for (`unansweredKeys`). */
   unanswered: number;
+  /** The charts inside selected groups the person made, which nothing here reads: see `chartsInsideUserGroups`. */
+  nested: { slide: number; title?: string }[];
   /** The selected shapes, past the placeholders (the caller may `untrack` them when it is done). */
   selected: PowerPoint.Shape[];
 }
@@ -132,7 +137,9 @@ async function readSelectedCarriers(context: PowerPoint.RequestContext): Promise
   const keys = selectedKeys(selected);
   await context.sync();
   const carriers = selected.filter((_, i) => configPresent(keys[i]) === true);
-  const unanswered = unansweredKeys(keys);
+  let unanswered = unansweredKeys(keys);
+  // Every chart group of ours carries the tag, so a group that answered "none" is the person's own.
+  const groups = selected.filter((s, i) => configPresent(keys[i]) === false && isGroupShape(s));
   for (const k of keys) untrack(k);
 
   // The selected slide's id, matched against the deck's list rather than trusted. A host that will not name the slide
@@ -142,7 +149,21 @@ async function readSelectedCarriers(context: PowerPoint.RequestContext): Promise
   const slideId = deckIds.length ? deckIdForSelectedSlide(rangeId, deckIds) : rangeId;
   if (rangeId && slideId !== rangeId)
     trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
-  return { slideId, carriers, unanswered, selected };
+  let nested: { slide: number; title?: string }[] = [];
+  if (groups.length && supports("1.8")) {
+    const at = deckIds.indexOf(slideId ?? "");
+    const inside = await chartsInsideUserGroups(
+      context,
+      groups.map((shape) => ({ slide: at + 1, shape })),
+      at,
+      at + 1,
+      { left: DECK_SCAN_CONFIG_BUDGET },
+    );
+    nested = inside.found;
+    // A group that would not open may hold a chart: silence, as for a shape.
+    unanswered += inside.blind;
+  }
+  return { slideId, carriers, unanswered, nested, selected };
 }
 
 /** A chart read back from a shape's tags: its config text and the edit target that addresses it. */
@@ -193,13 +214,15 @@ export async function loadChartFromSelection(
   return boundedRun(
     "reading the selected chart",
     async (context) => {
-      const { slideId, carriers, unanswered } = await readSelectedCarriers(context);
+      const { slideId, carriers, unanswered, nested } = await readSelectedCarriers(context);
       // No slide id, no target: nothing a value read could hand on, so none is asked.
       if (typeof slideId !== "string") return null;
-      if (carriers.length > 1) throw new SeveralChartsSelected(carriers.length);
+      const charts = carriers.length + nested.length;
+      if (charts > 1) throw new SeveralChartsSelected(charts);
       // A shape the host would not answer for may be the chart, or a second one beside the chart that did answer:
       // either way this did not hear what is selected, and says so rather than guess.
       if (unanswered > 0) throw new Error(didNotAnswer(unanswered));
+      if (nested.length) throw new ChartInUserGroup();
       let found = null as ChartRead | null;
       const budget = { left: DECK_SCAN_CONFIG_BUDGET };
       const notRead = await readChartTagValues(
@@ -363,14 +386,15 @@ export async function getSelectionBounds(): Promise<InsertSelection["bounds"]> {
 export async function listChartsInSelection(): Promise<{
   charts: ChartRead[];
   overBudget: number;
+  nested: number;
 }> {
   // On the selection budget, not the 90s readback default: Same Scale on a selection is a button a person waits on.
   return boundedRun(
     "reading the charts in the selection",
     async (context) => {
-      const { slideId, carriers, unanswered, selected } = await readSelectedCarriers(context);
+      const { slideId, carriers, unanswered, nested, selected } = await readSelectedCarriers(context);
       // No slide id, no target: no value is asked for a chart that could never be handed on.
-      if (typeof slideId !== "string") return { charts: [], overBudget: 0 };
+      if (typeof slideId !== "string") return { charts: [], overBudget: 0, nested: 0 };
       // A shape the host would not answer for may be a chart, and Same Scale takes the union of ALL of them: refused
       // whole, as a selection past the budget is.
       if (unanswered > 0) throw new Error(didNotAnswer(unanswered));
@@ -391,7 +415,7 @@ export async function listChartsInSelection(): Promise<{
         budget,
       );
       for (const s of selected) untrack(s);
-      return { charts, overBudget: notAsked };
+      return { charts, overBudget: notAsked, nested: nested.length };
     },
     SELECTION_TIMEOUT_MS,
   );

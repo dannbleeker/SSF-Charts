@@ -538,11 +538,14 @@ function columnRows(nodes: readonly SceneNode[]) {
   return { byCategory, segments, columnLabels };
 }
 
-/** Sideways, a column's number that a line's number stands on goes along its bar to the nearest place clear of it, the marks and the lines. */
-function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): void {
+/** Sideways, a column's number that a line's number stands on goes along its bar to the nearest place clear of it, the marks and the lines. False where there is none. */
+function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): boolean {
   const home = tightBox(label);
   const space = label.fontSize * SPACE;
-  const taken = [...here.numbers.map(tightBox), ...here.marks];
+  const numbers = here.numbers.map(tightBox);
+  const taken = [...numbers, ...here.marks];
+  // A shade under a space, which is where a spot beside a number stands.
+  const air = space * 0.99;
   const spot = taken
     .flatMap((o) => [o.x + o.w + space, o.x - space - home.w])
     .sort((a, b) => Math.abs(a - home.x) - Math.abs(b - home.x))
@@ -551,10 +554,12 @@ function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): void {
       (b) =>
         b.x >= seg.x &&
         b.x + b.w <= seg.x + seg.w &&
-        !taken.some((o) => overlap(b, o)) &&
+        !here.marks.some((o) => overlap(b, o)) &&
+        !numbers.some((o) => overlap(b, { ...o, x: o.x - air, w: o.w + 2 * air })) &&
         !here.lines.some((l) => lineMeetsBox(l, b)),
     );
   if (spot) label.x += spot.x - home.x;
+  return !!spot;
 }
 
 /**
@@ -586,10 +591,7 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
     const air = sideways ? label.fontSize * SPACE : 0;
     const touches = (o: Box) => overlap(home, { ...o, x: o.x - air, w: o.w + 2 * air });
     if (!crossed && !here.numbers.some((n) => touches(tightBox(n)))) continue;
-    if (!crossed && sideways) {
-      besideLineNumbers(label, here, seg);
-      continue;
-    }
+    if (!crossed && sideways && besideLineNumbers(label, here, seg)) continue;
     // Only a waterfall has air beside its bars: in the other kinds the next segment, or its number, is there.
     if (sideways && here.bars.length && (home.x < seg.x || home.x + home.w > seg.x + seg.w)) {
       stepBesideBar(label, here, plot, ink);
@@ -603,7 +605,7 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       numbers.some((o) => overlap(b, { ...o, x: o.x - pad, w: o.w + 2 * pad }));
     // Off the line's stretches where it can be, and where that leaves no side, beside the mark all the same.
     const slide = (offLines: boolean, apart: boolean): boolean => {
-      const pad = apart ? space : 0;
+      const pad = apart ? space : air * 0.99;
       const clear = (b: Box) =>
         b.x >= seg.x &&
         b.x + b.w <= seg.x + seg.w &&
@@ -629,7 +631,7 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
         b.y + b.h <= seg.y + seg.h &&
         !here.marks.some((m) => near(b, m)) &&
         !(offLines && here.lines.some((l) => lineMeetsBox(l, b))) &&
-        !meetsNumber(b, apart ? space : 0);
+        !meetsNumber(b, apart ? space : air * 0.99);
       let dy: number | undefined;
       for (let d = 1; d <= seg.h && dy === undefined; d++) dy = [-d, d].find((k) => free({ ...home, y: home.y + k }));
       if (dy === undefined) return false;

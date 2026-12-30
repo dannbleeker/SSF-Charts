@@ -487,7 +487,9 @@ export function placeBreakMarker(
   const { yLow, yHigh } = scale.breakBand;
   const cut = cutOf(marker)!;
   const section = nodes.splice(from);
-  const marks = section.filter((n) => n.kind !== "text");
+  // A dot whose value falls in the cut is drawn over it: under it the dot is gone and its number names nothing.
+  const inCut = (n: SceneNode) => n.kind === "ellipse" && n.cy + n.ry > cut.from && n.cy - n.ry < cut.to;
+  const marks = section.filter((n) => n.kind !== "text" && !inCut(n));
   const texts = section.filter((n) => n.kind === "text");
   const dropped = new Set<SceneNode>();
   for (const t of texts) {
@@ -518,6 +520,7 @@ export function placeBreakMarker(
   }
   pushAll(nodes, marks);
   pushAll(nodes, marker);
+  pushAll(nodes, section.filter(inCut));
   pushAll(
     nodes,
     texts.filter((t) => !dropped.has(t)),
@@ -633,7 +636,12 @@ export const clusteredApart = (cfg: ChartConfig): boolean =>
  */
 export function nameChipW(cfg: ChartConfig, style: ChartStyle): number {
   const stacks = new Set(cfg.data.series.map((s) => (cfg.kind === "stacked" ? (s.stack ?? 0) : s)));
-  const sideBySide = !cfg.horizontal && (clusteredApart(cfg) || cfg.kind === "stacked") && stacks.size > 1;
+  // A dumbbell's name stands at its own dot, except where a series has none in the last category.
+  const dotless =
+    cfg.kind === "clustered" &&
+    cfg.decorations?.barStyle === "range" &&
+    cfg.data.series.some((s) => s.values[cfg.data.categories.length - 1] == null);
+  const sideBySide = !cfg.horizontal && (clusteredApart(cfg) || cfg.kind === "stacked" || dotless) && stacks.size > 1;
   return sideBySide ? style.fontSize : 0;
 }
 

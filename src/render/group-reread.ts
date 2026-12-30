@@ -129,7 +129,7 @@ function ourIdsForTrace(created: readonly PowerPoint.Shape[]): { ourFirstId: str
  * How long to wait before asking a slide for its shapes a SECOND time, when the first answer was short or empty.
  *
  * PowerPoint Online does not populate a slide's shapes collection immediately after the slide is added; the workaround
- * is to wait a second or two before reading it (office-js#2903, the issue `SETTLE_MS` quotes for another symptom).
+ * is to wait a second or two before reading it (office-js#2903).
  * Without the retry, a chart on a slide this run just added gets a short or empty re-read, so it is not grouped and its
  * tag falls back to a `created` handle, which this host refused about seven times in ten (measured). What the host does
  * today is in `docs/WHAT-WE-KNOW.md`, checked by `scripts/claims.mjs` (`fresh-slides-group`).

@@ -181,7 +181,7 @@ const NESTED_GROUP_DEPTH = 3;
  *
  * A group that will not open is returned as `blind`, counted with the tags nobody could ask about.
  */
-async function chartsInsideUserGroups(
+export async function chartsInsideUserGroups(
   context: PowerPoint.RequestContext,
   groups: { slide: number; shape: PowerPoint.Shape }[],
   from: number,

@@ -173,7 +173,7 @@ export function settleBandLabels(nodes: SceneNode[], width: number, background: 
   const standing = new BoxHash<Box>(gridCellRobust(boxes));
   for (const b of boxes) standing.insert(b, b);
   const arrows = nodes.filter(
-    (n) => n.kind === "line" && /^(?:cagr-line|diff-line|callout-tail-\d+)$/.test(n.name ?? ""),
+    (n) => n.kind === "line" && /^(?:cagr-line|diff-line|callout-tail-\d+|axis-break-(?:lo|hi))$/.test(n.name ?? ""),
   );
   const marks = dataMarks(nodes);
   const covering = new BoxHash<Mark>(gridCellRobust(marks.map((m) => m.box)));

@@ -33,6 +33,17 @@ describe("a day is judged by its own three parts, in every order, with or withou
     expect(parseDateToken(text)).not.toBeNull();
   });
 
+  it.each([
+    "31 Apr 2026 09 UTC",
+    "31-Apr-2026 09 GMT",
+    "Apr 31 2026 10 GMT",
+    "30 Feb 2026 18 GMT",
+    "29 Feb 2025 12 UTC",
+    "9 UTC 31 Apr 2026",
+  ])("is not fooled by an hour and a zone: refuses %s", (text) => {
+    expect(parseDateToken(text)).toBeNull();
+  });
+
   it.each(orders(29, 2025).concat(orders(31, 2026)).flatMap(timed))("refuses %s", (text) => {
     expect(parseDateToken(text)).toBeNull();
   });

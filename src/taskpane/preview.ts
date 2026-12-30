@@ -119,7 +119,7 @@ function syncCarriedRowHint(): void {
       if (roles[i] === "band" && !bandDrawn)
         return [
           t(
-            'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.',
+            'The row "{name}" is not drawn: a plain line chart (no slope, bump or sparkline) shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.',
             { name: name.trim() },
           ),
         ];

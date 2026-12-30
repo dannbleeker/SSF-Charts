@@ -822,20 +822,25 @@ function scatterFrame(
   const axisW = yAxisColumn(yTicks, yFmt, fs, cfg.width);
   // With a colour ramp the groups are named only where each has a shape of its own, beside the ramp's bar.
   const multiGroup = (!colorScale || !!markers) && new Set(pts.map((p) => p.group)).size > 1;
-  // Rows, not one row: this legend is hand-rolled and wraps. Reserved from a deliberately conservative width, since
-  // the frame is not computed yet; an extra empty row costs a few points where an unreserved one overlaps the plot.
-  // The width has no floor: flooring a width up reserves less, not more.
+  // A gutter costs real space: where what is left would stop being a chart, the marginals are dropped, not the plot.
+  // Declared here because the legend decision needs the same floor.
+  const MIN_PLOT = 60;
+  // Marginal gutters scale with the font size. The right one narrows the legend's rows as it narrows the plot.
+  const GUT = fs * 3.4;
+  const wantMx = decor.marginals === "x" || decor.marginals === "both";
+  const wantMy = decor.marginals === "y" || decor.marginals === "both";
+  const bodyW = cfg.width - axisW - 8;
+  const mRight = wantMy && bodyW - GUT >= MIN_PLOT ? GUT : 0;
+  // Rows, not one row: this legend is hand-rolled and wraps. The width has no floor: flooring a width up reserves
+  // less, not more.
   const groupLegendRows = multiGroup
     ? legendRowCount(
         [...new Set(pts.map((p) => p.group))].filter((g) => g !== undefined).map((g) => `Group ${g}`),
         fs,
         colorScale ? COLOR_BAR_W + 16 : 0,
-        Math.max(1, cfg.width - axisW - 8),
+        Math.max(1, bodyW - mRight),
       )
     : 0;
-  // A gutter costs real space: where what is left would stop being a chart, the marginals are dropped, not the plot.
-  // Declared here because the legend decision needs the same floor.
-  const MIN_PLOT = 60;
   // A wrapped group legend that would eat the chart is dropped rather than drawn over what is left; following the
   // fitted plot, as `legendTop` does, cannot save it.
   const legendWant = multiGroup ? fs * 1.8 * Math.max(1, groupLegendRows) : 0;
@@ -844,16 +849,10 @@ function scatterFrame(
   const legendH = Math.max(showGroupLegend ? legendWant : 0, colorScale ? fs * 1.8 : 0);
   // The top y tick sits on the plot's top edge, so its label ink reaches 0.4 of the font above it: keep that room.
   const chromeTop = Math.max(titleH + 6 + legendH, fs * 0.4);
-  // Marginal gutters scale with the font size.
-  const GUT = fs * 3.4;
-  const wantMx = decor.marginals === "x" || decor.marginals === "both";
-  const wantMy = decor.marginals === "y" || decor.marginals === "both";
   // NB: do not rewrite bodyH in terms of chromeTop: float subtraction is not associative, and the result differs for
   // many font sizes.
-  const bodyW = cfg.width - axisW - 8;
   const bodyH = cfg.height - titleH - 6 - legendH - fs * 1.6 - footnoteH(cfg, style, decor);
   const mTop = wantMx && bodyH - GUT >= MIN_PLOT ? GUT : 0;
-  const mRight = wantMy && bodyW - GUT >= MIN_PLOT ? GUT : 0;
   const plot = fitPlot(cfg, {
     x: axisW,
     y: chromeTop + mTop,

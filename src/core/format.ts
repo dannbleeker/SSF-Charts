@@ -817,20 +817,32 @@ export function parseDateToken(raw: string, locale?: string): number | null {
 
 /** A day, a month word and a year, in every order, whatever stands between them. */
 const YEAR_FIRST =
-  /(?:^|\D)(\d{4})[-/. ,]*(?:([a-z]{3,9})\.?[-/. ,]*(\d{1,2})|(\d{1,2})[-/. ,]*([a-z]{3,9}))(?![a-z\d])/i;
-const DAY_MONTH_YEAR = /(?:^|\D)(\d{1,2})[-/. ,]*([a-z]{3,9})\.?[-/. ,]*(\d{4}|\d\d)(?!\d)/i;
-const MONTH_DAY_YEAR = /([a-z]{3,9})\.?[-/. ,]*(\d{1,2})[-/. ,]+(\d{4}|\d\d)(?!\d)/i;
+  /(?:^|\D)(\d{4})[-/. ,]*(?:([a-z]{3,9})\.?[-/. ,]*(\d{1,2})|(\d{1,2})[-/. ,]*([a-z]{3,9}))(?![a-z\d])/gi;
+const DAY_MONTH_YEAR = /(?:^|\D)(\d{1,2})[-/. ,]*([a-z]{3,9})\.?[-/. ,]*(\d{4}|\d\d)(?!\d)/gi;
+const MONTH_DAY_YEAR = /(?:^|[^a-z])([a-z]{3,9})\.?[-/. ,]*(\d{1,2})[-/. ,]+(\d{4}|\d\d)(?!\d)/gi;
+
+/**
+ * The first match of `re` whose word names a month. The `2026 09 UTC` of a time and its zone has the shape of a date
+ * and is none, and must not hide the date written beside it.
+ */
+function monthMatch(re: RegExp, t: string, word: (m: RegExpExecArray) => string): RegExpExecArray | null {
+  re.lastIndex = 0;
+  for (let m = re.exec(t); m; m = re.exec(t)) {
+    if (monthOf(word(m)) != null) return m;
+    re.lastIndex = m.index + 1;
+  }
+  return null;
+}
 
 /** The day, month word and year a text names, as written. */
 function namedParts(t: string): [day: string, word: string, year: string] | null {
   // A four-digit year in front is the year, whatever follows the day.
-  const ymd = YEAR_FIRST.exec(t);
+  const ymd = monthMatch(YEAR_FIRST, t, (m) => m[2] ?? m[5]);
   if (ymd) return [ymd[3] ?? ymd[4], ymd[2] ?? ymd[5], ymd[1]];
-  const dmy = DAY_MONTH_YEAR.exec(t);
+  const dmy = monthMatch(DAY_MONTH_YEAR, t, (m) => m[2]);
   // `99-Mar-12`: a number no month has days for is the year.
-  if (dmy && monthOf(dmy[2]) != null)
-    return Number(dmy[1]) > 31 && dmy[3].length === 2 ? [dmy[3], dmy[2], dmy[1]] : [dmy[1], dmy[2], dmy[3]];
-  const mdy = MONTH_DAY_YEAR.exec(t);
+  if (dmy) return Number(dmy[1]) > 31 && dmy[3].length === 2 ? [dmy[3], dmy[2], dmy[1]] : [dmy[1], dmy[2], dmy[3]];
+  const mdy = monthMatch(MONTH_DAY_YEAR, t, (m) => m[1]);
   return mdy ? [mdy[2], mdy[1], mdy[3]] : null;
 }
 

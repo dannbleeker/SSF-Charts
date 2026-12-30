@@ -11,7 +11,7 @@
  * It bundles `src/` itself before running, so it never measures a stale build.
  * Every finding is a reason to look at the picture, not a verdict.
  */
-import { listOf, readArgs, readInput } from "./cli-args.mjs";
+import { listOf, outFolder, readArgs, readInput } from "./cli-args.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -141,7 +141,7 @@ async function main(argv) {
   // Read before the sweep, so that a mistyped path does not cost a long run and its report.
   const baseline = arg("baseline");
   const known = new Set(baseline ? readInput(baseline, readSeen) : []);
-  readInput(out, (folder) => fs.mkdirSync(folder, { recursive: true }));
+  outFolder(out, (folder) => fs.mkdirSync(folder, { recursive: true }));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chart-sweep-"));
   try {
     const enginePath = await bundle(dir);

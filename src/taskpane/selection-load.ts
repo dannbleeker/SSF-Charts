@@ -3,7 +3,7 @@ import { clipDeckText } from "../core/deck-text";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
 import { loadChartFromSelection } from "../render/powerpoint";
-import { SeveralChartsSelected } from "../render/several-charts";
+import { ChartInUserGroup, SeveralChartsSelected } from "../render/several-charts";
 import { applyConfig } from "./apply-config";
 import { shapeRefusal } from "./config-check";
 import { selectionIs } from "./selection-banner";
@@ -31,12 +31,16 @@ export function saySeveralSelected(n: number): void {
 
 /**
  * The one selected chart, for an action that works on one: null when the selection holds none, and `"several"` when it
- * holds more, with the note already written and nothing changed. Which of several charts is meant is not the pane's to guess.
+ * holds more or a chart inside a group, with the note already written and nothing changed. Which of several charts is meant is not the pane's to guess.
  */
 export async function oneSelectedChart(): Promise<Awaited<ReturnType<typeof loadChartFromSelection>> | "several"> {
   try {
     return await loadChartFromSelection();
   } catch (err) {
+    if (err instanceof ChartInUserGroup) {
+      note("The selected chart sits inside a group you made — ungroup it first, then select the chart.", "err");
+      return "several";
+    }
     if (!(err instanceof SeveralChartsSelected)) throw err;
     saySeveralSelected(err.charts);
     return "several";

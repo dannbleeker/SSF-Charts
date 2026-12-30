@@ -27,7 +27,9 @@ export function selectionAtPress(): PressedSelection {
   if (!writeInFlight()) return { charts: async () => undefined };
   const read = listChartsInSelection().then(
     (found) =>
-      found.overBudget ? [] : found.charts.map((c) => followPressed({ target: c.target as EditTarget | null })),
+      found.overBudget || found.nested
+        ? []
+        : found.charts.map((c) => followPressed({ target: c.target as EditTarget | null })),
     () => [],
   );
   return {

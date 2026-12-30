@@ -2010,7 +2010,7 @@ type ValueExtent = { min: number; max: number; logMin?: number; low?: number };
  * first and folded back in as the whiskers and ticks they become. Same Scale writes this back as a hard `scale`, which
  * suppresses the auto-widen, so anything under-reported renders off the shape.
  */
-export const valueExtent = (cfg: ChartConfig): ValueExtent | null => extentOf(cfg, drawnExtent);
+export const valueExtent = (cfg: ChartConfig): ValueExtent | null => extentOf(cfg, sharedRange);
 
 /** The range a pinned end of this chart is judged by, as `buildChart` does: of the chart it draws, so of the combo a Pareto becomes. */
 export const pinExtent = (cfg: ChartConfig): ValueExtent | null => extentOf(cfg, pinnedAxisRange);
@@ -2086,6 +2086,22 @@ function drawnExtent(
   return widenForAnatomy(base, clean, errors, targets);
 }
 
+/** The rows a sparkline or a slope chart lays its axis from: each series as it stands, never stacked, without band rows. */
+const followedRows = (cfg: ChartConfig): (number | null)[][] | null =>
+  drawsSparkline(cfg) || drawsSlope(cfg) ? splitBandRows(cfg.data).data.series.map((s) => s.values) : null;
+
+/** The range of an axis that follows its data rather than starting at zero. */
+function rowsExtent(rows: readonly (number | null)[][]): ValueExtent | null {
+  const values = rows.flatMap((r) => r.filter((v): v is number => v != null));
+  return values.length ? { min: minOf(values), low: minOf(values), max: maxOf(values) } : null;
+}
+
+/** `drawnExtent` for Same Scale, which must also say where the axis of a sparkline or a slope chart starts. */
+function sharedRange(...[cfg, errors, targets]: Parameters<typeof drawnExtent>): ValueExtent | null {
+  const rows = followedRows(cfg);
+  return rows ? rowsExtent(rows) : drawnExtent(cfg, errors, targets);
+}
+
 /**
  * The range a pinned end is judged by: the data the axis is laid out from, without the value lines, which it only grows to hold.
  * The kinds whose axis follows their data answer here and not in `drawnExtent`, as Same Scale leaves them out or gives them its own.
@@ -2103,13 +2119,8 @@ function pinRange(...[cfg, errors, targets]: Parameters<typeof drawnExtent>): Va
       ? candleRows(data)
       : kind === "violin"
         ? data.series.map((s) => s.values)
-        : drawsSparkline(cfg) || drawsSlope(cfg)
-          ? splitBandRows(data).data.series.map((s) => s.values)
-          : null;
-  if (rows) {
-    const values = rows.flatMap((r) => r.filter((v): v is number => v != null));
-    return values.length ? { min: minOf(values), low: minOf(values), max: maxOf(values) } : null;
-  }
+        : followedRows(cfg);
+  if (rows) return rowsExtent(rows);
   const decorations = { ...cfg.decorations, valueLines: undefined, valueLine: undefined };
   return drawnExtent({ ...cfg, decorations }, errors, targets);
 }
