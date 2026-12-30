@@ -87,7 +87,7 @@ export function inkOverZones(nodes: readonly SceneNode[], style: ChartStyle): vo
     const reads = (color: string) => [...grounds].every((g) => contrastRatio(color, g) >= READS);
     if (reads(ink.color)) return;
     const [first] = grounds;
-    const picked = inkOnCanvas(style.text, first, contrastInk(first));
+    const picked = inkOnCanvas(style.text, first, contrastInk(first, style.background));
     // On a mid-grey slide neither the first ground's ink nor the grey between reads: black or white may.
     ink.set([picked, MID, "#ffffff", "#000000"].find(reads) ?? picked);
   });

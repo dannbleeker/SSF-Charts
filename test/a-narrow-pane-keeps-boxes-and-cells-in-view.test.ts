@@ -22,6 +22,12 @@ describe("a narrow pane", () => {
     expect(panel.match(/className = "wide tickrow"/g)).toHaveLength(3);
   });
 
+  it("lets the full-width rule of an option group leave a tick row and the series colours their own display", () => {
+    const wide = [...css.matchAll(/^\.fgroup-body > div\.wide[^{]*/gm)].map((m) => m[0].trim());
+    expect(wide).toHaveLength(1);
+    expect(wide[0]).toContain(":not(.tickrow, .series-colors)");
+  });
+
   it("wraps a group's badge under its name and keeps the chevron beside them", () => {
     expect(css).toMatch(/\.fgroup-head\s*\{[^}]*flex-wrap:\s*wrap/);
     expect(/\.fgroup > summary\s*\{([^}]*)\}/.exec(css)?.[1]).not.toMatch(/flex-wrap/);

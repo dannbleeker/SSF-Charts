@@ -3,7 +3,7 @@
  * `column.ts`, which still exports `layoutCombo`; the base, the secondary axis and the overlay live in `combo-base.ts`,
  * `combo-axis.ts` and `combo-overlay.ts`.
  */
-import type { SceneNode } from "../scene";
+import type { RectNode, SceneNode } from "../scene";
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { comboBaseLayout, comboPlan } from "./combo-base";
 import { secondaryAxis } from "./combo-axis";
@@ -14,6 +14,7 @@ import {
   separatePointLabels,
   separateSidewaysLabels,
 } from "./line-labels";
+import { BoxHash } from "../grid";
 import { standingTexts, type Box } from "../collide";
 import { applyGutterSpread, settleSidewaysNames } from "./combo-names";
 import { settleDipNumbers } from "./combo-dips";
@@ -114,7 +115,8 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
     for (const n of nodes)
       if (n.kind === "rect" && n.name?.startsWith("combo-marker-"))
         marks.set(n.name.replace("marker", "label"), n.x + n.w / 2);
-    separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, anchors.plot.x + anchors.plot.w);
+    const right = anchors.plot.x + anchors.plot.w;
+    separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, right, standingTexts(nodes));
   }
   // The column's own numbers step off the line's marks, so the line's numbers below are placed against where they end up.
   clearSegmentLabelsOfMarks(nodes, H, anchors.plot, style.text);
@@ -167,6 +169,9 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
 
 /** Whether a number stands across a column's top, half on the fill and half off it, where one ink cannot serve both well. */
 function columnTops(nodes: readonly SceneNode[]): (b: Box) => boolean {
-  const columns = nodes.flatMap((n) => (n.kind === "rect" && /^seg-/.test(n.name ?? "") ? [n] : []));
-  return (b) => columns.some((c) => b.x < c.x + c.w && b.x + b.w > c.x && b.y + 1 < c.y && b.y + b.h - 1 > c.y);
+  // Each top edge is filed once: asked of every column, every spot of every number took seconds.
+  const tops = new BoxHash<RectNode>(32);
+  for (const n of nodes)
+    if (n.kind === "rect" && /^seg-/.test(n.name ?? "")) tops.insert({ x: n.x, y: n.y, w: n.w, h: 0 }, n);
+  return (b) => tops.some(b, (c) => b.x < c.x + c.w && b.x + b.w > c.x && b.y + 1 < c.y && b.y + b.h - 1 > c.y);
 }

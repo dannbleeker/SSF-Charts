@@ -210,7 +210,7 @@ function segmentNodes(env: MekkoEnv, col: MekkoColumn, lastSegMid: (number | nul
           h: fs * 1.5,
           text: label,
           fontSize: fs,
-          color: contrastInk(fill),
+          color: contrastInk(fill, style.background),
           align: "center",
           valign: "middle",
           name: `label-${si}-${c}`,

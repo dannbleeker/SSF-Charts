@@ -27,6 +27,7 @@ import {
   printedSeriesName,
 } from "./frame";
 import { horizontalChrome, sidewaysBaselineNode } from "./column-chrome";
+import { columnHasData } from "./totals";
 import { legendRow } from "./column-legend";
 import type { LayoutResult } from "./column";
 import { checkNodeBudget } from "../node-budget";
@@ -123,6 +124,8 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
   const detailOf = detailParents(cfg);
   const opens = openingTotal(cfg);
   const bars: Bar[] = [];
+  /** Where each "of which" group stands: kept per group, since a gap or an ordinary step may stand between its parts. */
+  const reached = new Map<number, number>();
   let running = 0;
   let peak = 0;
   for (let c = 0; c < n; c++) {
@@ -138,9 +141,9 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
       const p = bars[parent];
       const base = p.isTotal ? 0 : p.level - p.value;
       // Chain within the group: pick up where the previous detail left off.
-      const prev = detailOf.get(c - 1) === parent ? bars[c - 1] : null;
-      const from = prev ? prev.level : base;
+      const from = reached.get(parent) ?? base;
       const { segs, end } = stackColumn(cfg, c, nSeries, from, peak);
+      reached.set(parent, end);
       bars.push({ segs, isTotal: false, value: end - from, level: end });
       continue;
     }
@@ -331,7 +334,7 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
     text: cutLabel(label, number, outsideFs, b.isTotal, Math.max(1, boxW - 2)),
     number,
     fontSize: outsideFs,
-    color: fits ? contrastInk(fill) : style.text,
+    color: fits ? contrastInk(fill, style.background) : style.text,
     bold: b.isTotal,
     align: side ? (side.left ? "right" : "left") : "center",
     valign: "middle",
@@ -634,8 +637,9 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
       categoryWidth: data.categories.map(() => colThick),
       columnTop,
       columnValue: bars.map((b) => (b.isTotal ? b.value : b.level)),
-      // A spacer is a gap and a detail column a part of another: neither is a number of its own for a mean.
-      columnHasData: bars.map((_, c) => !chain.spacerSet.has(c)),
+      // A spacer is a gap and an empty step was never filled in: neither is measured. A detail column is a part of
+      // another, not a number of its own for a mean.
+      columnHasData: bars.map((b, c) => !chain.spacerSet.has(c) && (b.isTotal || columnHasData(data.series, c))),
       partOfAnother: bars.map((_, c) => chain.detailOf.has(c)),
       baselineY: y0,
       legendFoot,

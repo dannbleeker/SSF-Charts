@@ -2,7 +2,7 @@
  * think-cell's non-chart elements: harvey balls, checkboxes, process flows,
  * and a simple table — all as scenes for the same renderers as charts.
  */
-import { chevronDepth, type Scene, type SceneNode } from "./scene";
+import { chevronDepth, flattenPieces, type Scene, type SceneNode } from "./scene";
 import {
   contrastInk,
   ellipsize,
@@ -50,11 +50,12 @@ function arrowheadTip(cx: number, cy: number, angle: number, size: number): { x:
 }
 
 /** The two colours of a Harvey ball: its full part and ring in the ink of the text beside it, on a disc that ink reads on. */
-const ballInk = (text: string) => ({ full: text, disc: contrastInk(text) });
+const ballInk = (text: string, canvas: string) => ({ full: text, disc: contrastInk(text, canvas) });
 
 /** Harvey ball: fraction filled clockwise from 12 o'clock (0..1), in the text colour of the charts beside it (`chartStyle`). */
 export function buildHarveyBall(fraction: number, size = 24, chartStyle?: Partial<ChartStyle>): Scene {
-  const { full, disc } = ballInk(resolveStyle(authoredStyle(chartStyle)).text);
+  const style = resolveStyle(authoredStyle(chartStyle));
+  const { full, disc } = ballInk(style.text, style.background);
   const f = Math.max(0, Math.min(1, fraction || 0));
   const r = size / 2 - 1.5;
   const cx = size / 2;
@@ -80,6 +81,7 @@ export function buildHarveyBall(fraction: number, size = 24, chartStyle?: Partia
   // A text alternative: `sceneToSvg` marks every scene `role="img"`, and an unnamed one fails axe-core's role-img-alt.
   // A ball neither empty nor full is not described as one.
   const percent = f > 0 && f < 1 ? Math.min(99, Math.max(1, Math.round(f * 100))) : f * 100;
+  flattenPieces(nodes, style.background);
   return { width: size, height: size, desc: `Harvey ball, ${percent}% filled.`, nodes: finiteNodes(nodes) };
 }
 
@@ -184,7 +186,7 @@ export function buildProcessFlow(
         text: clipToWidth(label, fontSize, labelW, active),
         fontSize,
         bold: active,
-        color: contrastInk(fill),
+        color: contrastInk(fill, canvas),
         align: "center",
         valign: "middle",
         name: `step-label-${i}`,
@@ -449,7 +451,7 @@ function cellEffectNodes(
   let gx = x;
   if (cell.harvey != null) {
     const r = fs * 0.5;
-    const { full, disc } = ballInk(ink.text);
+    const { full, disc } = ballInk(ink.text, ink.background);
     nodes.push({
       kind: "ellipse",
       cx: gx + r,
@@ -626,7 +628,7 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
           strokeWidth: 0.75,
           name: `cell-${ri}-${c}`,
         });
-      const color = !rules && header ? contrastInk(fill) : ink.text;
+      const color = !rules && header ? contrastInk(fill, ink.background) : ink.text;
       pushAll(nodes, cellContentNodes(cell, { x, y, w, h: rowH }, { fs, bold: header || total, color, ink }, ri, c));
       x += w;
     }
@@ -639,5 +641,6 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
   }
   // `cols` is the widest row, which is what a ragged paste is drawn to; reusing it keeps the description equal to the grid.
   const tableDesc = `Table, ${rows} row${rows === 1 ? "" : "s"} by ${cols} column${cols === 1 ? "" : "s"}.`;
+  flattenPieces(nodes, ink.background);
   return { width, height: y, desc: tableDesc, nodes: finiteNodes(nodes) };
 }

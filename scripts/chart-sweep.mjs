@@ -11,6 +11,7 @@
  * It bundles `src/` itself before running, so it never measures a stale build.
  * Every finding is a reason to look at the picture, not a verdict.
  */
+import { readArgs } from "./cli-args.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -114,11 +115,21 @@ function markdown(report) {
   return lines.join("\n");
 }
 
+const USAGE =
+  "usage: node scripts/chart-sweep.mjs [--count n] [--from n] [--seed n] [--out dir] [--baseline report.json]";
+
 async function main(argv) {
-  const arg = (name, fallback) => {
-    const i = argv.indexOf(`--${name}`);
-    return i >= 0 ? argv[i + 1] : fallback;
-  };
+  const { flags } = readArgs(argv, {
+    usage: USAGE,
+    flags: { "--count": true, "--from": true, "--seed": true, "--out": true, "--baseline": true },
+    whole: ["--count", "--from", "--seed"],
+    max: 0,
+  });
+  if (flags["--count"] !== undefined && Number(flags["--count"]) === 0) {
+    console.error(`--count needs at least 1\n${USAGE}`);
+    process.exit(2);
+  }
+  const arg = (name, fallback) => flags[`--${name}`] ?? fallback;
   const out = path.resolve(arg("out", path.join(os.tmpdir(), "chart-sweep-out")));
   fs.mkdirSync(out, { recursive: true });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chart-sweep-"));

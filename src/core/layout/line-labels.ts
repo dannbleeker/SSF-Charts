@@ -337,7 +337,8 @@ export function separateNeighbourLabels(
  * dropped: two numbers on each other are not read at all, and one clear number is. A number its line runs through, as
  * at a low point where both arms go right, goes to the other side of its point where nothing is in the way.
  *
- * `marks` maps a label's node name to the x of the point it names. Nodes are compacted in place.
+ * `marks` maps a label's node name to the x of the point it names, and `fixedAt` says whether a box meets text that
+ * stands where it is: a number its line runs through is not moved onto such text. Nodes are compacted in place.
  */
 export function separateSidewaysLabels(
   nodes: SceneNode[],
@@ -345,6 +346,7 @@ export function separateSidewaysLabels(
   fs: number,
   plotLeft: number,
   canvasW: number,
+  fixedAt?: (b: Box) => boolean,
 ): void {
   if (marks.size > MAX_LABELS) return;
   const byCategory = new Map<string, TextNode[]>();
@@ -401,7 +403,7 @@ export function separateSidewaysLabels(
       };
       const left = { ...home, x: markX - 4 - ink };
       if (clear(home)) {
-        if (left.x >= plotLeft - 1 && struck(home) && clear(left) && !struck(left)) move(left);
+        if (left.x >= plotLeft - 1 && struck(home) && clear(left) && !struck(left) && !fixedAt?.(left)) move(left);
       } else {
         const reach = fs * MAX_TRAVEL + placed.length * ink;
         // Its own point's other side first, then flush against what stands there, nearest its point first.
@@ -424,7 +426,7 @@ export function separateSidewaysLabels(
           .filter((dy) => Math.abs(dy) + home.h / 2 <= pitch / 2)
           .flatMap((dy) => xsOf.map((x) => ({ ...home, x, y: home.y + dy })));
         const off = spots.find(
-          (b) => b.x >= plotLeft - 1 && clear(b) && !struck(b) && !overlap(b, markBox(markX, home)),
+          (b) => b.x >= plotLeft - 1 && clear(b) && !struck(b) && !fixedAt?.(b) && !overlap(b, markBox(markX, home)),
         );
         if (off) {
           label.y += off.y - home.y;

@@ -19,7 +19,7 @@ import {
 import { seriesColor } from "../style";
 import type { LayoutResult } from "./column";
 import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS, onCanvas } from "./frame";
-import { contrastRatio, lerpColor, zoneFill } from "../color";
+import { contrastRatio, flatOver, lerpColor, zoneFill } from "../color";
 import { maxOf, minOf, pushAll } from "../agg";
 
 /** A plot rectangle in points — the shape `fitPlot` returns. */
@@ -783,11 +783,11 @@ function taskLabelNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
 }
 
 /** The ink of a bar's label: the bar's own, the done part's where it stands on that alone, else the one that reads on both. */
-function labelInk(bar: string, done: string, doneTo: number, x: number, w: number): string {
-  if (x >= doneTo) return contrastInk(bar);
-  if (x + w <= doneTo) return contrastInk(done);
-  const worst = (ink: string) => Math.min(contrastRatio(ink, bar), contrastRatio(ink, done));
-  const [a, b] = [contrastInk(bar), contrastInk(done)];
+function labelInk(bar: string, done: string, doneTo: number, x: number, w: number, canvas: string): string {
+  if (x >= doneTo) return contrastInk(bar, canvas);
+  if (x + w <= doneTo) return contrastInk(done, canvas);
+  const worst = (ink: string) => minOf([bar, done].map((fill) => contrastRatio(ink, flatOver(fill, canvas))));
+  const [a, b] = [contrastInk(bar, canvas), contrastInk(done, canvas)];
   return worst(b) > worst(a) ? b : a;
 }
 
@@ -866,7 +866,14 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
           h: rowFs * 1.4,
           text: label,
           fontSize: smallRowFs,
-          color: labelInk(barFill, doneFill, bx + bw * (pct ?? 0), free.x + (free.w - labelW) / 2, labelW),
+          color: labelInk(
+            barFill,
+            doneFill,
+            bx + bw * (pct ?? 0),
+            free.x + (free.w - labelW) / 2,
+            labelW,
+            style.background,
+          ),
           align: "center",
           valign: "middle",
           name: `bar-label-${c}`,

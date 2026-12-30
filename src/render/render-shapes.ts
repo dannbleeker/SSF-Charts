@@ -260,7 +260,7 @@ export async function renderShapesChunked(
   let batchSize = opts.shapesPerSync ?? startBatchSize(slideKeyFor(opts, getSlide), ceiling);
   // The sink IS the accumulator when one was passed, so a throw leaves the caller holding exactly what got drawn.
   const created: PowerPoint.Shape[] = sink ?? [];
-  // SHAPES, not nodes: one node can be many shapes (a wedge fans out into up to 62 triangles, rectangles for a ring, a polygon is one line per edge), so
+  // SHAPES, not nodes: one node can be many shapes (a wedge fans out into up to 62 triangles or, for a ring, rectangles; a polygon is one line per edge), so
   // slicing nodes by batchSize flooded the host. Such a node is cut into its shapes: whole, a pie slice put 22 in the first
   // sync, which the web host never answered.
   const steps = drawSteps(scene, left, top, opts);

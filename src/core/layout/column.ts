@@ -497,7 +497,7 @@ function segmentLabelNode(
     fontSize: size,
     // Against the painted fill, not the original series colour: a hollow
     // PL/BU bar shows the canvas, and a PY/FC tint is far lighter than `fill`.
-    color: contrastInk(paint === "none" ? style.background : paint),
+    color: contrastInk(paint === "none" ? style.background : paint, style.background),
     align: "center",
     valign: "middle",
     name: `label-${si}-${c}`,

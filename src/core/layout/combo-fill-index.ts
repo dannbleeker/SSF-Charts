@@ -8,7 +8,7 @@
  * included), the one drawn last, which is the one on top.
  */
 import { BoxHash } from "../grid";
-import { contrastRatio } from "../color";
+import { contrastRatio, flatOver } from "../color";
 import { tightBox } from "../collide";
 import { minOf } from "../agg";
 import { contrastInk, type SceneNode, type TextNode } from "../scene";
@@ -73,7 +73,10 @@ export function inkOverFill(label: TextNode, fills: FillIndex, background: strin
   const b = tightBox(label);
   // Near its top and foot as well: a number across a column's top edge is half on the column.
   const under = [0.5, 0.15, 0.85].flatMap((down) =>
-    [0.5, 0, 1].map((at) => fills.fillAt(b.x + b.w * at, b.y + b.h * down)),
+    [0.5, 0, 1].map((at) => {
+      const fill = fills.fillAt(b.x + b.w * at, b.y + b.h * down);
+      return fill && flatOver(fill, background);
+    }),
   );
   const color = label.color as string;
   if (!under.some((fill) => fill && contrastRatio(color, fill) < 3)) return;
@@ -92,7 +95,7 @@ const worstOn = (ink: string, grounds: string[]) => minOf(grounds.map((g) => con
 
 /** The one of the grounds' own inks that is read best on all of them. */
 const inkFor = (grounds: string[]) =>
-  grounds.map(contrastInk).reduce((a, ink) => (worstOn(ink, grounds) > worstOn(a, grounds) ? ink : a));
+  grounds.map((g) => contrastInk(g, g)).reduce((a, ink) => (worstOn(ink, grounds) > worstOn(a, grounds) ? ink : a));
 
 function isFill(n: SceneNode): n is Extract<SceneNode, { kind: "rect" }> {
   return n.kind === "rect" && FILL_NAME.test(n.name ?? "") && typeof n.fill === "string";

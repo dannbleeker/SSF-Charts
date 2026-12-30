@@ -1101,7 +1101,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 15.JAN.1999	10606	points between day, month and year
 15.Jan.1999 23:30 -0100	10606	points between day, month and year
 29.Feb.1970	null
-29.Feb.1970 10:00 +02:00	59	points between day, month and year
+29.Feb.1970 10:00 +02:00	null	points between day, month and year
 31.Mar.2026	20543	points between day, month and year
 12.Apr.2023	19459	points between day, month and year
 12.apr.2023	19459	points between day, month and year
@@ -1557,7 +1557,7 @@ December5 1970 14:30 +0200	338	month and day without a space
 1970 12 JANUARY	11	the year before the day and the month
 1970 12 January 9:05 am UTC	11	the year before the day and the month
 2026 30 February	null
-2026 30 February 23:30 -0100	20514	the year before the day and the month
+2026 30 February 23:30 -0100	null	the year before the day and the month
 2023 28 March	19444	the year before the day and the month
 2023 28 March 10:00 +02:00	19444	the year before the day and the month
 2049 1 April	28945	the year before the day and the month
@@ -3405,7 +3405,7 @@ October 29 2023 2023 01:00 +0200	19659	a year said twice
 November 31 2049 2049	null
 november 31 2049 2049	null
 NOVEMBER 31 2049 2049	null
-November 31 2049 2049 14:30:15 UTC+0100	29189	a year said twice
+November 31 2049 2049 14:30:15 UTC+0100	null	a year said twice
 December 12 2024 2024	20069	a year said twice
 December 12 2024 2024 9:05 am UTC	20069	a year said twice
 1 Jan 2026T10:00	null
@@ -3521,7 +3521,7 @@ august 29 2050 z	29460
 AUGUST 29 2050 Z	29460
 August 29 2050 Z 01:00 +0200	29460	a zone before the time
 September 31 1999 Z	null
-September 31 1999 Z 14:30:15 UTC+0100	10865	a zone before the time
+September 31 1999 Z 14:30:15 UTC+0100	null	a zone before the time
 October 12 1970 Z	284
 October 12 1970 Z 9:05 am UTC	284	a zone before the time
 November 30 2026 Z	20787

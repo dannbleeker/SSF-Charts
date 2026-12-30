@@ -195,10 +195,13 @@ function markGrid(marks: CellInk[], frame: Frame) {
   const hash = new BoxHash<CellInk>(Math.max(16, frame.w / 48, frame.h / 48));
   const file = (o: CellInk) => hash.insert(boxOf(o), o);
   for (const o of marks) file(o);
+  let asks = 0;
   return {
     file,
     remove: (o: CellInk) => hash.remove(boxOf(o), o),
-    some: (i: Ink, test: (o: CellInk) => boolean) => hash.some(boxOf(i), test),
+    /** Whether the asking is used up (`MAX_ASKS`): every place then reads as taken. */
+    spent: () => asks > MAX_ASKS,
+    some: (i: Ink, test: (o: CellInk) => boolean) => hash.some(boxOf(i), (o) => ++asks > MAX_ASKS || test(o)),
   };
 }
 
@@ -232,6 +235,13 @@ function cellInks(nodes: SceneNode[], from: number): Map<number, CellInk[]> {
   }
   return byCategory;
 }
+
+/**
+ * The most marks all the labels of a chart are held against. Marks that stand on one another (thousands of equal values
+ * in a narrow frame) share every cell, so each label is asked of nearly all of them: minutes of it, for no label drawn.
+ * Far past what a chart with room for its labels asks; past it, no further label is placed.
+ */
+const MAX_ASKS = 3_000_000;
 
 /** How many places `elsewhere` offers. */
 const ELSEWHERE = 5;
@@ -288,6 +298,7 @@ export function separateDotLabels(
   }
   /** Stand `mine` where its label is clear, or answer false where it has no place. */
   const place = (mine: CellInk, dot: CellInk): boolean => {
+    if (grid.spent()) return false;
     const label = nodes[mine.at] as TextNode;
     // Upright its own stem is clear of a label beside the dot, and in the way of one over or under it. Sideways it is the
     // other way round, and the ink says so.
@@ -317,11 +328,12 @@ export function separateDotLabels(
   for (const [mine, dot] of dotOf) {
     if (place(mine, dot)) continue;
     dropped.add(mine.at);
-    grid.remove(mine);
+    // A grid that is asked no more need not be kept, and taking thousands out of one full cell is slow itself.
+    if (!grid.spent()) grid.remove(mine);
   }
   // A label may have found no place only because of one that was still to move, or to be dropped: ask again of the rest.
   for (const [mine, dot] of dotOf) {
-    if (!dropped.has(mine.at)) continue;
+    if (grid.spent() || !dropped.has(mine.at)) continue;
     grid.file(mine);
     if (place(mine, dot)) dropped.delete(mine.at);
     else grid.remove(mine);

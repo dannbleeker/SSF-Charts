@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 176. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 177. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -29,6 +29,12 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 176, a very long title in a huge font** builds in seconds. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
 - **Round 176, see-through colours** leave no stripes on pie slices and areas. Test: `test/a-see-through-colour-leaves-no-stripes-in-a-pieced-mark.test.ts`.
 - **Round 176, narrow charts and panes** keep the scatter colour key on the chart and the option boxes as wide as their hints. Test: `test/a-narrow-frame-holds-the-colour-key-and-the-hints.test.ts`.
+- **Round 177, a waterfall's mean** no longer counts empty steps or spacers, and an "of which" part after a gap stands on the part before it. Test: `test/a-waterfall-measures-what-was-filled-in.test.ts`.
+- **Round 177, numbers on see-through fills** are inked for the colour you see, so none is white on a pale fill, and Harvey balls have no stripes. Test: `test/ink-on-a-see-through-fill-is-judged-as-seen.test.ts`.
+- **Round 177, combo line numbers** stay sideways when a column's number is near, are inked in very large charts too, and add no empty decade to a logarithmic axis. Tests: `test/a-sideways-combo-keeps-its-line-numbers.test.ts`, `test/ink-on-a-see-through-fill-is-judged-as-seen.test.ts`.
+- **Round 177, large dot and combo charts** from a shared file can no longer stall PowerPoint for minutes. Test: `test/work-on-one-spot-is-bounded.test.ts`.
+- **Round 177, the options panel** keeps a tick box and the series colours on their own rows. Test: `test/a-narrow-pane-keeps-boxes-and-cells-in-view.test.ts`.
+- **Round 177, dates** that name no real day are refused in more spellings. Test: `test/a-date-is-read-at-one-bounded-entrance.test.ts`.
 - **Round 175, a combo's nudged legend keys** follow their own series when a row is removed or added. Test: `test/a-combo-nudge-follows-its-own-series.test.ts`.
 - **Round 175, column totals on dot, lollipop and range charts** clear the marks and keep their size; a stacked chart set to dots no longer lifts its totals off its bars. Test: `test/a-total-clears-the-dot-only-where-there-is-one.test.ts`.
 - **Round 175, a small tile map set to mini bars** draws a plain map of the first series; it drew blank tiles. Test: `test/a-glyph-map-too-small-for-bars-is-a-plain-map.test.ts`.

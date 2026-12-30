@@ -7,18 +7,18 @@ import { hex as pptxHex, alphaOf as pptxAlphaOf, CSS_NAMES } from "../skill/scri
 
 describe("contrastInk", () => {
   it("expands 3-digit hex and picks readable ink", () => {
-    expect(contrastInk("#fff")).toBe(contrastInk("#ffffff"));
-    expect(contrastInk("#000")).not.toBe(contrastInk("#fff"));
+    expect(contrastInk("#fff", "#ffffff")).toBe(contrastInk("#ffffff", "#ffffff"));
+    expect(contrastInk("#000", "#ffffff")).not.toBe(contrastInk("#fff", "#ffffff"));
   });
 
   it("reads rgb()/hsl() fills, not as black", () => {
     // A hex-only parser returned NaN->0 (pure black) for functional colours, so
     // a near-white rgb() fill wrongly got WHITE ink. These forms are valid config
     // (Series.color etc. are plain strings the renderer's PAINT_OK admits).
-    expect(contrastInk("rgb(250,250,250)")).toBe(contrastInk("#fafafa"));
-    expect(contrastInk("rgb(250,250,250)")).toBe("#0b0b0b"); // dark ink on near-white
-    expect(contrastInk("rgb(20,20,20)")).toBe("#ffffff"); // white ink on near-black
-    expect(contrastInk("hsl(0,0%,100%)")).toBe("#0b0b0b"); // hsl white
+    expect(contrastInk("rgb(250,250,250)", "#ffffff")).toBe(contrastInk("#fafafa", "#ffffff"));
+    expect(contrastInk("rgb(250,250,250)", "#ffffff")).toBe("#0b0b0b"); // dark ink on near-white
+    expect(contrastInk("rgb(20,20,20)", "#ffffff")).toBe("#ffffff"); // white ink on near-black
+    expect(contrastInk("hsl(0,0%,100%)", "#ffffff")).toBe("#0b0b0b"); // hsl white
   });
 });
 

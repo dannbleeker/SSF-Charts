@@ -54,6 +54,18 @@ describe("a path that is not what the script needs", () => {
   });
 });
 
+describe("chart-sweep.mjs", () => {
+  it.each([["--count", "abc"], ["--count", "0"], ["--from", "x"], ["--cuont", "3"], ["--seed"], ["extra"]])(
+    "refuses %s %s instead of sweeping nothing, or everything",
+    (...args) => {
+      const r = run("chart-sweep.mjs", ...args);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain("usage: node scripts/chart-sweep.mjs");
+      expect(r.stderr).not.toContain("    at ");
+    },
+  );
+});
+
 describe("mutation-scope.mjs --days", () => {
   for (const days of ["abc", "0", "-5", "1.5", ""]) {
     it(`refuses ${JSON.stringify(days)} instead of reading it as 7`, () => {
