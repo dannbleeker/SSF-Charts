@@ -170,33 +170,56 @@ const LAST_SERIAL = 2958465;
 function timeAlone(value: number, format: unknown): string {
   if (value > LAST_SERIAL) return String(value);
   const raw = String(format).toLowerCase();
-  const pattern = formatPattern(format).toLowerCase();
-  const pad = (n: number, digits = 2) => String(n).padStart(digits, "0");
+  const half = /am\/pm|a\/p/.exec(String(formatPattern(format)).toLowerCase())?.[0];
+  const pattern = formatPattern(format)
+    .toLowerCase()
+    .replace(/am\/pm|a\/p/g, "");
+  // Each unit is as wide as its letters ask: "m:ss" shows 5:00 and "[mm]:ss" 05:00.
+  const run = (unit: RegExp, text = pattern) => unit.exec(text)?.[0].length ?? 0;
+  const pad = (n: number, letters: number) => String(n).padStart(Math.min(2, letters) || 2, "0");
   // Seconds are rounded as the cell rounds them, to as many places as the format shows.
   const places = Math.min(3, /s\.(0+)/.exec(pattern)?.[1].length ?? 0);
   const all = Math.round(value * 86400 * 10 ** places) / 10 ** places;
   const whole = Math.floor(all);
   const fraction = places ? (all - whole).toFixed(places).slice(1) : "";
-  const ss = pad(whole % 60) + fraction;
-  const seconds = pattern.includes("s") ? `:${ss}` : "";
-  const minute = Math.floor(whole / 60) % 60;
-  // Brackets count on past the day or the hour.
-  const hours = /\[(h+)\]/.exec(raw);
-  if (hours) return `${pad(Math.floor(whole / 3600), hours[1].length)}:${pad(minute)}${seconds}`;
-  if (/\[m+\]/.test(raw)) return `${Math.floor(whole / 60)}${seconds}`;
-  if (/\[s+\]/.test(raw)) return `${whole}${fraction}`;
-  if (!pattern.includes("h")) return pattern.includes("m") ? `${pad(minute)}:${ss}` : ss;
+  const sW = run(/s+/);
+  const mW = run(/m+/);
+  const seconds = sW ? `:${pad(whole % 60, sW)}${fraction}` : "";
+  const minutes = mW ? `:${pad(Math.floor(whole / 60) % 60, mW)}` : "";
+  // Brackets count on past the day or the hour, padded to the letters between them.
+  const count = (unit: string, n: number) => {
+    const letters = new RegExp(`\\[(${unit}+)\\]`).exec(raw)?.[1].length;
+    return letters ? String(n).padStart(letters, "0") : undefined;
+  };
+  const hours = count("h", Math.floor(whole / 3600));
+  if (hours) return `${hours}${minutes}${seconds}`;
+  const total = count("m", Math.floor(whole / 60));
+  if (total) return `${total}${seconds}`;
+  const secondsOnly = count("s", whole);
+  if (secondsOnly) return `${secondsOnly}${fraction}`;
+  if (!pattern.includes("h")) {
+    const s = `${pad(whole % 60, sW)}${fraction}`;
+    return mW ? `${pad(Math.floor(whole / 60) % 60, mW)}:${s}` : s;
+  }
   const hour = Math.floor(whole / 3600) % 24;
-  const half = /am\/pm|a\/p/.test(raw);
-  const clock = half ? hour % 12 || 12 : hour;
-  const suffix = half ? (hour < 12 ? " AM" : " PM") : "";
-  return `${pad(clock, pattern.includes("hh") ? 2 : 1)}:${pad(minute)}${seconds}${suffix}`;
+  // "a/p" is written as one letter, in the case the format has it.
+  const one = half === "a/p" ? /a\/p/i.exec(String(format))?.[0].split("/")[hour < 12 ? 0 : 1] : undefined;
+  const suffix = half ? ` ${one ?? (hour < 12 ? "AM" : "PM")}` : "";
+  return `${pad(half ? hour % 12 || 12 : hour, run(/h+/))}${minutes}${seconds}${suffix}`;
 }
 
-/** A percent label as the cell shows it, with the format's decimals. */
+/** A percent label as the cell shows it: the format's zeros after the point, and as many more places as it has "#". */
 function percentLabel(value: number, format: unknown): string {
-  const places = Math.min(15, /\.(0+)/.exec(formatPattern(format))?.[1].length ?? 0);
-  return `${percentPoints(value).toFixed(places)}%`;
+  const after = /\.([0#?]+)/.exec(formatPattern(format))?.[1] ?? "";
+  const places = Math.min(15, after.length);
+  const fixed = Math.min(15, after.lastIndexOf("0") + 1);
+  const points = percentPoints(value);
+  // Half rounds away from zero, as in the cell, also where the binary number lands just under it.
+  const scaled = Math.round(Math.abs(points) * 10 ** places * (1 + 4 * Number.EPSILON));
+  let text = ((Math.sign(points) * scaled) / 10 ** places).toFixed(places);
+  while (text.length && places > fixed && text.endsWith("0") && text.split(".")[1]?.length > fixed)
+    text = text.slice(0, -1);
+  return `${text.replace(/\.$/, "")}%`;
 }
 
 export { MAX_DATA_CELL_CHARS };

@@ -138,6 +138,6 @@ describe("a slope series with a value in a middle period only", () => {
         { decorations: { slope: true } },
       ),
     ).nodes;
-    expect(text(nodes, "slope-right-1")?.text).toBe("South 25");
+    expect(text(nodes, "slope-right-1")?.text).toBe("South");
   });
 });

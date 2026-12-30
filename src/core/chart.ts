@@ -93,6 +93,7 @@ import {
   tickLabelsUnderPointLabels,
   tightBox,
 } from "./collide";
+import { stepNumbersOffLines } from "./layout/step-off";
 import {
   formatNumber,
   niceEnds,
@@ -1259,7 +1260,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     const shared = unionExtent(exts);
     const global = shared
       ? { logMin: shared.logMin, ...niceEnds(shared.low ?? shared.min, shared.max, tickStepFloor(cfg.numberFormat)) }
-      : { logMin: undefined, min: minOf(allVals, 0), max: maxOf(allVals, 0) || 1 };
+      : { logMin: undefined, ...niceEnds(minOf(allVals, 0), maxOf(allVals, 0) || 1, tickStepFloor(cfg.numberFormat)) };
     scale = usablePin(scale, unionExtent(panels.map((p) => panelExtent(p, pinRange))) ?? global);
     const max = scale.max ?? global.max;
     if (global.logMin !== undefined && scale.min == null) logPanels = { min: global.logMin, max };
@@ -1964,6 +1965,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // A scatter or bubble point label is allowed into the strip where the tick numbers live (a point's label is data, a
   // tick number is chrome), so where both still collide after de-collision and the combo drop, the tick number goes.
   if (tidy) removeNodes(nodes, tickLabelsUnderPointLabels(nodes));
+  // Last, when every number has its place: one on the zero line moves off it into free room.
+  if (tidy) stepNumbersOffLines(nodes, cfg.width, cfg.height);
 
   if (cfg.labelOffsets) applyLabelOffsets(nodes, cfg.labelOffsets);
   // Last of the labels to move: a callout's tail stops at the label over its anchor, wherever that ended up.

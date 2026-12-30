@@ -27,6 +27,20 @@ describe("small multiples of a radar chart", () => {
     expect(buildChart(radar({ decorations: { radarBand: true }, multiples: {} }))).toEqual(whole);
   });
 
+  it("have a ring at or beyond the highest value", () => {
+    const data = {
+      categories: ["A", "B", "C"],
+      series: [
+        { name: "Us", values: [9, 4, 2] },
+        { name: "Them", values: [3, 5, 1] },
+      ],
+    };
+    const ticks = buildChart(radar({ data, multiples: {} })).nodes.flatMap((n) =>
+      n.kind === "text" && /^p0-tick/.test(n.name ?? "") ? [Number(n.text)] : [],
+    );
+    expect(Math.max(...ticks)).toBeGreaterThanOrEqual(9);
+  });
+
   it("give each panel of radial bars its series' colour", () => {
     const nodes = buildChart(radar({ radar: { bars: true }, multiples: {} })).nodes;
     const fills = (panel: string) =>

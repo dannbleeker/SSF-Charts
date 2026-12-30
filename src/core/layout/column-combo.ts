@@ -13,7 +13,6 @@ import {
   separateNeighbourLabels,
   separatePointLabels,
   separateSidewaysLabels,
-  onZeroLine,
 } from "./line-labels";
 import { BoxHash } from "../grid";
 import { standingTexts, type Box } from "../collide";
@@ -121,7 +120,7 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
       if (n.kind === "rect" && n.name?.startsWith("combo-marker-"))
         marks.set(n.name.replace("marker", "label"), n.x + n.w / 2);
     const right = anchors.plot.x + anchors.plot.w;
-    separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, right, standingTexts(nodes), overlay.zero);
+    separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, right, standingTexts(nodes));
   }
   // The column's own numbers step off the line's marks, so the line's numbers below are placed against where they end up.
   clearSegmentLabelsOfMarks(nodes, H, anchors.plot, style.text);
@@ -139,26 +138,10 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
       if (n.kind === "text" && n.name?.startsWith("combo-label-") && !marks.has(n.name))
         marks.set(n.name, n.y + n.fontSize * 1.65);
     const onEdge = columnTops(nodes);
-    const standing = standingTexts(nodes);
-    const onZero = onZeroLine(overlay.zero, false);
-    separatePointLabels(
-      nodes,
-      marks,
-      style.fontSize,
-      anchors.plot.y + anchors.plot.h,
-      standing,
-      (b) => onZero(b) || onEdge(b),
-    );
-    separateNeighbourLabels(
-      nodes,
-      marks,
-      style.fontSize,
-      anchors.plot.y + anchors.plot.h,
-      true,
-      // Asked afresh: the numbers the pass above moved stand elsewhere now.
-      standingTexts(nodes),
-      (b) => onZero(b) || onEdge(b),
-    );
+    const bottom = anchors.plot.y + anchors.plot.h;
+    separatePointLabels(nodes, marks, style.fontSize, bottom, standingTexts(nodes), onEdge);
+    // Asked afresh: the numbers the pass above moved stand elsewhere now.
+    separateNeighbourLabels(nodes, marks, style.fontSize, bottom, true, standingTexts(nodes), onEdge);
     settleDipNumbers(nodes, style.background, anchors.plot.y + anchors.plot.h);
   }
   // ONE SPREAD OVER THE WHOLE GUTTER, replacing the column-only one: `layoutColumns` has already spread its own names

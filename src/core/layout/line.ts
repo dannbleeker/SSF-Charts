@@ -52,13 +52,7 @@ import {
   splineSegments,
   type LineSeriesDraw,
 } from "./line-draw";
-import {
-  onZeroLine,
-  separateNeighbourLabels,
-  separatePointLabels,
-  separateSidewaysLabels,
-  underZero,
-} from "./line-labels";
+import { separateNeighbourLabels, separatePointLabels, separateSidewaysLabels, underZero } from "./line-labels";
 import { sidewaysBaselineNode } from "./column-chrome";
 import { checkNodeBudget } from "../node-budget";
 import { POINT_WIDTH, arrowBandH, layoutSlope, periodHeaderNodes, placeEndLabels, valueRange } from "./line-slope";
@@ -301,11 +295,9 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     const ink = titleInkBottom(cfg, style);
     const titleW = cfg.title ? widestLine(String(cfg.title), titleFontSize(cfg, style), true) : 0;
     const underHeading = (b: Box) => b.y < ink && b.x < titleW;
-    const onZero = onZeroLine(y0, false);
     const bottom = frame.y + frame.h;
-    separatePointLabels(nodes, pointMarks, style.fontSize, bottom, underHeading, onZero);
-    const below = cfg.kind !== "area";
-    separateNeighbourLabels(nodes, pointMarks, style.fontSize, bottom, below, underHeading, onZero);
+    separatePointLabels(nodes, pointMarks, style.fontSize, bottom, underHeading);
+    separateNeighbourLabels(nodes, pointMarks, style.fontSize, bottom, cfg.kind !== "area", underHeading);
   }
 
   nodes.push(baselineNode(frame, y0, style));
@@ -877,7 +869,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
       },
     };
     data.series.forEach((s, si) => drawLineSeries(lines, s, si));
-    separateSidewaysLabels(nodes, pointMarks, pointFs, frame.x, cfg.width, undefined, x0);
+    separateSidewaysLabels(nodes, pointMarks, pointFs, frame.x, cfg.width);
     dropNumbersPrintedOver(nodes, pointMarks);
   }
 

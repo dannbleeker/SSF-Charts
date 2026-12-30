@@ -31,6 +31,24 @@ it("a number past the last day Excel has is itself, not an error", () => {
   expect(header(1e10, "[h]:mm")).toBe("10000000000");
 });
 
+it("a time header is as wide as the format's letters ask", () => {
+  const five = 5 / 1440;
+  expect(header(five, "m:ss")).toBe("5:00");
+  expect(header(five, "[mm]:ss")).toBe("05:00");
+  expect(header(5 / 86400, "[ss]")).toBe("05");
+  expect(header(5 / 86400, "s")).toBe("5");
+  expect(header(1.5, "[h]")).toBe("36");
+  expect(header(0.6, "h AM/PM")).toBe("2 PM");
+  expect(header(0.6, "h:mm a/p")).toBe("2:24 p");
+});
+
+it("a percent header shows the places its format asks for", () => {
+  expect(header(0.125, "0.##%")).toBe("12.5%");
+  expect(header(0.12, "0.##%")).toBe("12%");
+  expect(header(0.12345, "0.0#%")).toBe("12.35%");
+  expect(header(0.01005, "0.00%")).toBe("1.01%");
+});
+
 it("a percent header too wide for its column keeps its sign", () => {
   expect(header(0.1, "0%")).toBe("10%");
   expect(header(0.125, "0.0%")).toBe("12.5%");

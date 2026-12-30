@@ -411,6 +411,28 @@ describe("task pane — loading a chart config", () => {
     expect(out.waterfall?.totalIndices).toEqual([2]);
   });
 
+  it.each([
+    ["an empty row", [null, null, null]],
+    ["a Target row", [null, null, 60]],
+  ])("keeps an opening total with %s above the data", (above, values) => {
+    const cfg = {
+      kind: "waterfall",
+      waterfall: { totalIndices: [0, 2] },
+      data: {
+        categories: ["Open", "A", "Close"],
+        series: [
+          { name: above === "a Target row" ? "Target" : "Plan", values },
+          { name: "Delta", values: [40, 10, null] },
+        ],
+      },
+    } as unknown as Partial<ChartConfig>;
+    importConfig(cfg);
+    const out = exportConfig();
+    expect(out.data.series[0].values).toEqual(values);
+    expect(out.data.series[1].values).toEqual([40, 10, 0]);
+    expect(out.waterfall?.totalIndices).toEqual([0, 2]);
+  });
+
   it("keeps a combo's waterfall totals, which are not rebuilt from its sheet", () => {
     const cfg = {
       kind: "combo",

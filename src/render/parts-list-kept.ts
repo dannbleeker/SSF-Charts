@@ -222,7 +222,7 @@ export function unlistedLoose(target: EditTarget): number {
 /** Whether a drawing has shapes that one from before the fingerprint did not: a pie's underlays, a sideways line or area's zero line. */
 function gainedSince(config: ChartConfig, scene: Scene): boolean {
   const line = config.horizontal && (config.kind === "line" || config.kind === "area");
-  return scene.nodes.some((n) => n.kind === "wedge" || (!!line && n.name === "baseline"));
+  return scene.nodes.some((n) => n.kind === "wedge" || (!!line && /(?:^|-)baseline$/.test(n.name ?? "")));
 }
 
 /**
