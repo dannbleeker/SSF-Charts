@@ -9,12 +9,17 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 188. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 189. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 189, 100% charts** draw no difference arrow between two shares and no rising growth arrow, only the change in figures; a column with nothing positive reads its negative total. Test: `test/a-100-percent-chart-draws-no-change-from-its-shares.test.ts`.
+- **Round 189, numbers under callouts** move within their bar, and never onto a growth arrow or another line. Test: `test/a-lifted-number-and-a-name-keep-their-places.test.ts`.
+- **Round 189, series names** are not moved onto the title or a callout. Test: the same file.
+- **Round 189, Excel dates** in one row or column are all written the same way when one cell is too narrow to show its date. Test: `test/excel-date-time-headers.test.ts`.
+- **Round 189, the Excel page** no longer says that generating again refreshes the chart on the slide.
 - **Round 188, numbers under callouts** stay where they belong: a number inside a bar stays in it, and a total is no longer left hanging where a bubble was. Test: `test/a-lifted-number-and-a-name-keep-their-places.test.ts`.
 - **Round 188, a combo's numbers** are no longer dropped to make way for a value line's label that moves afterwards. Test: the same file.
 - **Round 188, a sideways line chart** keeps a number on its point's side of the zero line, where there is room. Test: the same file.

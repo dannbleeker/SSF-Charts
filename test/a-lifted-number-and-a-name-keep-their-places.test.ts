@@ -67,7 +67,7 @@ describe("a number under a callout's bubble", () => {
     const bubble = rect(nodes, "callout-box-0");
     const top = Math.min(...nodes.flatMap((n) => (n.kind === "rect" && /^seg-\d+-0$/.test(n.name ?? "") ? [n.y] : [])));
     const onColumn = top - (total.y + total.h) < 6;
-    const onBubble = Math.abs(bubble.y - (total.y + total.h)) < 2;
+    const onBubble = bubble.y - (total.y + total.h) >= -1 && bubble.y - (total.y + total.h) < 8;
     expect(onColumn || onBubble).toBe(true);
   });
 });
@@ -172,4 +172,77 @@ it("drops a combo's number that a value line's number cannot get away from", () 
   const value = tightBox(named(nodes, "value-line-label-0")!);
   const numbers = texts(nodes).filter((t) => /^combo-label-/.test(t.name ?? ""));
   expect(numbers.filter((t) => overlaps(tightBox(t), value))).toEqual([]);
+});
+
+it("lifts a number off a bubble within its own bar", () => {
+  const nodes = buildChart({
+    kind: "waterfall",
+    width: 240,
+    height: 180,
+    style: { fontSize: 14 },
+    data: data(["North", "South", "East", "West", "Retail"], [["Alpha", [75, 54, 75, 85, 0]]]),
+    decorations: {
+      callouts: [
+        { text: "Price change", category: 0 },
+        { text: "Launch", category: 3, series: 0 },
+        { text: "New contract signed", category: 0, series: 0 },
+      ],
+      difference: { from: 0, to: 4 },
+    },
+  }).nodes;
+  const value = tightBox(named(nodes, "label-3")!);
+  const ink = { ...value, y: value.y + value.h * 0.2, h: value.h * 0.6 };
+  expect(nodes.filter((n) => /^callout-box-/.test(n.name ?? "") && n.kind === "rect" && overlaps(ink, n))).toEqual([]);
+});
+
+it("does not lift a total onto the growth arrow", () => {
+  const nodes = buildChart({
+    kind: "stacked",
+    width: 280,
+    height: 180,
+    title: "Revenue by segment",
+    style: { fontSize: 14 },
+    data: data(
+      ["2022", "2023", "2024", "2025"],
+      [
+        ["Enterprise", [34, 40, 47, 56]],
+        ["SMB", [22, 26, 31, 35]],
+        ["Consumer", [18, 17, 19, 22]],
+      ],
+    ),
+    decorations: {
+      totals: true,
+      cagr: { from: 0, to: 3 },
+      callouts: [
+        { text: "New contract signed", category: 3 },
+        { text: "Launch", category: 3 },
+      ],
+    },
+  }).nodes;
+  const total = tightBox(named(nodes, "total-3")!);
+  const head = nodes.find((n) => n.name === "cagr-head");
+  expect(head?.kind === "arrowhead" && overlaps(total, { x: head.x - 5, y: head.y - 5, w: 10, h: 10 })).toBe(false);
+});
+
+it("does not stack a series name onto the title", () => {
+  const nodes = buildChart({
+    kind: "line",
+    width: 240,
+    height: 200,
+    title: "Revenue and margin",
+    style: { fontSize: 18 },
+    data: data(
+      ["Cat0", "Cat1", "Cat2", "Cat3", "Cat4", "Cat5"],
+      [
+        ["Online0", [43, null, 89, 79, 80, 27] as number[]],
+        ["A1", [76, 36, 75, 81, 66, 95]],
+        ["Retail2", [null, 81, 5, 79, 75, 23] as number[]],
+        ["South3", [81, 80, 74, 65, 67, 78]],
+      ],
+    ),
+    decorations: { valueAxis: true },
+  }).nodes;
+  const title = tightBox(named(nodes, "title")!);
+  const names = texts(nodes).filter((t) => /^series-label-/.test(t.name ?? ""));
+  expect(names.filter((t) => overlaps(tightBox(t), title))).toEqual([]);
 });

@@ -176,9 +176,11 @@ function cagrGeometry(
   // measured positive start that falls to a measured zero: there the arrow really does reach the baseline.
   const hasArrow = rate != null || (vFrom > 0 && vTo === 0);
   const tops = a.columnTop.map((y, c) => ({ x: a.categoryX[c], y: y - fs * 0.4 }));
+  // A 100% chart's column heights are shares: between two totals the arrow lies level, and the rate says what moved.
+  const level = a.shareTops && !sVals ? Math.min(fromEnd.y, toEnd.y) : undefined;
   const [start, tip] = [
-    { x: x1, y: fromEnd.y },
-    { x: x2, y: toEnd.y },
+    { x: x1, y: level ?? fromEnd.y },
+    { x: x2, y: level ?? toEnd.y },
   ];
   const placeOver = (over: readonly SceneNode[], ceiling: number) =>
     arrowEnds(
@@ -398,7 +400,8 @@ function differenceArrowNodes(
     // A kind with no value axis (100% stacked, mekko: every column shares the plot-ceiling top and `valueToY` is not published)
     // puts both ends of the arrow on one y, so the zero-length geometry is left out and the caption, which reads the columns'
     // own totals, stands alone beside the later column.
-    const measurable = !!a.valueToY || yFrom !== yTo;
+    // A 100% chart's tops are shares, which the caption's numbers are not: nothing is drawn between them.
+    const measurable = !!a.valueToY || (yFrom !== yTo && !a.shareTops);
     const level = (name: string, col: number, y: number): SceneNode => ({
       kind: "line",
       // Held inside the frame like `x`: with the arrow clamped back to the edge, the level of a column to its RIGHT would start

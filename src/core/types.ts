@@ -633,6 +633,8 @@ export interface LayoutAnchors {
   pointWidth?: number;
   /** y of the visual top of each column (min y across its segments). */
   columnTop: number[];
+  /** `columnTop` is each column's share of its own whole (a 100% chart), not where its `columnValue` stands on a scale. */
+  shareTops?: boolean;
   /** Column total values (signed sum, or cumulative value for waterfall totals). */
   columnValue: number[];
   /**

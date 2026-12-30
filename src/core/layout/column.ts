@@ -706,6 +706,20 @@ function dotContext(
 }
 
 /**
+ * What each column reads as. A 100% chart's tops are shares of each column's own whole (`shareTops`), and its values are
+ * the column's total: the negative one where nothing is positive, which is what it draws.
+ */
+function columnValues(
+  shape: Pick<ColumnShape, "pct" | "stacked" | "nStacks" | "posTotals" | "negTotals">,
+  signed: number[],
+  tops: number[],
+): Pick<LayoutAnchors, "columnValue" | "shareTops"> {
+  const whole = shape.stacked && shape.nStacks === 1 ? signed : tops;
+  const columnValue = shape.pct ? shape.posTotals.map((p, c) => p || shape.negTotals[c]) : whole;
+  return { columnValue, shareTops: shape.pct };
+}
+
+/**
  * Stacked / clustered / 100% column charts — and, following think-cell's
  * "a bar chart is a rotated column chart" model, the same layouts in
  * horizontal orientation when cfg.horizontal is set.
@@ -835,7 +849,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // was placed at (the tallest bar), because the sum of a clustered category is drawn nowhere on the chart, and
       // consumers put ink at whatever this says: the Error-row whiskers, the mean value line, and the number of
       // `decorations.difference` / `cagr`.
-      columnValue: pct ? shape.posTotals : stacked && shape.nStacks === 1 ? signedTotals : draw.drawnTopValue,
+      ...columnValues(shape, signedTotals, draw.drawnTopValue),
       // Which of those are measurements: the arrays above are built with `?? 0`, so an unfilled category is a zero
       // here (see LayoutAnchors) and the mean value line must not average it in. Every layout that builds
       // `columnValue` with `?? 0` has to answer this, not only this one.

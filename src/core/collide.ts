@@ -50,8 +50,8 @@ const FLIPPABLE = [/^combo-label-/];
 const MAX_ANCHORED_TRAVEL = 2;
 
 /**
- * The farthest `resolveLabelCollisions` carries a label that is not anchored to a single mark: ten upward steps of 0.55 em,
- * in multiples of its own size. A placer meant to do at least as well for series names must be allowed the same.
+ * The farthest `resolveLabelCollisions` climbs a label that is not anchored to a single mark: ten upward steps of 0.55 em,
+ * in multiples of its own size (a series name is first stacked over the one under it, `stackAbove`). A placer meant to do at least as well for series names must be allowed the same.
  */
 export const MAX_NUDGE_TRAVEL = 5.5;
 
@@ -144,14 +144,24 @@ const NAMES = /^(?:combo-)?series-label-/;
 /**
  * Starts a name over the one settled before it, the next one down. Climbing past a name that had not settled yet, the
  * lower one ended above it, and names in a gutter are matched to their lines by their order. Where there is no room
- * over it, the name stays where it was.
+ * over it (the top of the canvas, the title, a callout's bubble: `shut`), the name stays where it was.
  */
-function stackAbove(node: TextNode, below: Box): Box {
+function stackAbove(node: TextNode, below: Box, shut: readonly Box[]): Box {
   const box = tightBox(node);
   const up = box.y + box.h - below.y;
-  if (up < AIR || box.x >= below.x + below.w || below.x >= box.x + box.w || box.y - up - AIR < 0) return box;
+  if (up < AIR || box.x >= below.x + below.w || below.x >= box.x + box.w) return box;
+  const moved = { ...box, y: box.y - up - AIR };
+  if (moved.y < 0 || shut.some((s) => overlaps(moved, s))) return box;
   node.y -= up + AIR;
   return tightBox(node);
+}
+
+/** What no name is stacked onto: the title, and the callouts' bubbles. */
+function shutToNames(nodes: readonly SceneNode[]): Box[] {
+  return nodes.flatMap((n) => {
+    if (n.kind === "text") return n.name === "title" && n.text ? [tightBox(n)] : [];
+    return n.kind === "rect" && /^callout-box-/.test(n.name ?? "") ? [n] : [];
+  });
 }
 
 export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): void {
@@ -176,13 +186,15 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
   const settled = new BoxHash<Box>(gridCellRobust(boxes), gridCellFor(boxes));
   for (const b of fixed) settled.insert(b, b);
   const offCallouts = withCallouts(nodes, fixed, gridCellRobust(boxes), gridCellFor(boxes));
-  // What the names still to settle need over them: a name never climbs into it, or the top one has nowhere to stand.
+  // What the names still to settle need over them: a name never CLIMBS into it (stacking over the name below may), or the
+  // top one has nowhere to stand.
   let overhead = movable.reduce((h, m) => h + (NAMES.test(m.node.name ?? "") ? tightBox(m.node).h : 0), 0);
   let nameBelow: Box | undefined;
+  const shut = shutToNames(nodes);
   for (const { node } of movable) {
     const taken = KEEPS_OFF_CALLOUTS.test(node.name ?? "") ? offCallouts : settled;
     const name = NAMES.test(node.name ?? "");
-    let box = name && nameBelow ? stackAbove(node, nameBelow) : tightBox(node);
+    let box = name && nameBelow ? stackAbove(node, nameBelow, shut) : tightBox(node);
     // From here: a climb that fails goes back above the name under it, not onto it.
     const startY = node.y;
     if (name) overhead -= box.h;
@@ -192,7 +204,7 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
     // steps of 0.55 em, which would let a combo point label climb 5.5 times its font size, into the title band, where the
     // reader cannot tell which point it came from. Restored rather than left where the climb ran out, as the flip below is: a
     // label that moved and did not clear collides somewhere its author did not choose. Only the anchored ones (`FLIPPABLE`);
-    // a series label names a LINE and reads correctly anywhere along it, and a total names the column beneath it however high
+    // a series label names a LINE and reads correctly anywhere along it (its own limit is `overhead`), and a total names the column beneath it however high
     // it sits.
     // A line's number hung UNDER its point, with another line's point over it, never climbs: up is that point, whose number
     // it would push out. It goes farther down, or stays.
