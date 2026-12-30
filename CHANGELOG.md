@@ -9,15 +9,18 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 200. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 201. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 201, a combo column's number that only a line runs through** slides along its bar, so it is not left struck and the line keeps its number. Test: `test/a-segment-number-only-a-line-crosses-slides-along-its-bar.test.ts`.
+- **Round 201, a Pareto chart** greys Log scale, which it does not draw, instead of Axis break, and keeps its percent axis where the box was ticked. Test: `test/axis-break-is-greyed-on-a-log-scale.test.ts`.
+- **Round 201, nits:** a queued agenda insert keeps the colours of its press, the manual and the Excel note name the right manifest files, and the manual says when the pane names the style in force. Tests: `test/a-queued-agenda-insert-keeps-the-style-of-its-press.test.ts` and `test/excel-nohost.test.ts`.
 - **Round 200, a sideways clustered combo** keeps a line's number over bars below zero (a fault from round 199), and keeps a column's number off the bar over it in any Segment order. Test: `test/a-callout-over-a-combo-number-and-a-covered-column-number.test.ts`.
 - **Round 200, a ring number on a scale below zero** moved off a name is left out instead of landing by another ring. Test: the same file.
-- **Round 200, nits:** typing in a very large sheet with Log scale ticked no longer reads it whole on each key, the Excel tests' fake also refuses unloaded counts, and a comma in the handoff. Test: `test/axis-break-is-greyed-on-a-log-scale.test.ts`.
+- **Round 200, nits:** typing in a very large sheet with Log scale ticked no longer reads it whole on each key, the Excel tests' fake also refuses unloaded counts, and a comma in the handoff. Tests: `test/axis-break-is-greyed-on-a-log-scale.test.ts` and `test/excel-hidden-helper-column-is-not-left-out.test.ts`.
 - **Round 199, a callout tail** stops short of a combo line's own number. Test: `test/a-callout-over-a-combo-number-and-a-covered-column-number.test.ts`.
 - **Round 199, a difference or growth arrow** is not drawn from a log-scale zero that has no point (dot, lollipop, range, and a line with no series named). Test: the same file.
 - **Round 199, a clustered combo with overlap** no longer moves a column's number under the next bar. Test: the same file.

@@ -54,3 +54,14 @@ describe("hidden rows past the window", () => {
     expect(out.note).toMatch(/143 hidden/);
   });
 });
+
+describe("the excel fake's counts", () => {
+  it("are there only once loaded", async () => {
+    const g = globalThis as any;
+    await g.Excel.run(async (ctx: any) => {
+      const range = ctx.workbook.getSelectedRange();
+      expect(() => range.rowCount).toThrow("PropertyNotLoaded");
+      expect(() => range.columnCount).toThrow("PropertyNotLoaded");
+    });
+  });
+});

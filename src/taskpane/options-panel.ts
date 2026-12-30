@@ -5,6 +5,7 @@ import { localeTag } from "../core/format";
 import { SCALE_KINDS } from "../core/chart";
 import { drawsBump } from "../core/layout/line";
 import { drawsLogAxis } from "../core/layout/frame";
+import { isPareto } from "../core/authored-number";
 import { CHART_KINDS } from "../core/samples";
 import { optionsHost } from "./dom";
 import { syncHostOnlyButtons } from "./host-buttons";
@@ -263,6 +264,14 @@ function logDeadReason(): string | undefined {
     : undefined;
 }
 
+/** A Pareto's bars stack under its line, so the engine draws it no log axis. */
+function paretoDeadReason(): string | undefined {
+  const pareto = isPareto({ kind: state.kind, pareto: state.extras.pareto });
+  return pareto && state.extras.combo?.columns !== "clustered"
+    ? "A Pareto chart's axis is not logarithmic."
+    : undefined;
+}
+
 /** Mark a control, or the row round several, as one a sideways chart ignores (see `syncSidewaysControls`). */
 function sidewaysDead<T extends HTMLElement>(el: T): T {
   el.dataset.sidewaysDead = "";
@@ -276,7 +285,10 @@ function sidewaysDead<T extends HTMLElement>(el: T): T {
 function syncSidewaysControls(): void {
   const reason = sidewaysDeadReason(state.kind, state.horizontal);
   for (const el of optionsHost.querySelectorAll<HTMLElement>("[data-sideways-dead]")) {
-    const dead = reason ?? (el.dataset.logDead !== undefined ? logDeadReason() : undefined);
+    const dead =
+      reason ??
+      (el.dataset.logDead !== undefined ? logDeadReason() : undefined) ??
+      (el.dataset.paretoDead !== undefined ? paretoDeadReason() : undefined);
     const inner = el.matches("input, select")
       ? [el]
       : Array.from(el.querySelectorAll<HTMLInputElement>("input, select"));
@@ -618,7 +630,7 @@ function addAxisTitle(G: Groups): void {
     syncSidewaysControls();
     renderPreview();
   });
-  sidewaysDead(axLog);
+  sidewaysDead(axLog).dataset.paretoDead = "";
   axTitle.setAttribute("aria-label", "Axis title");
   ax.append(ownLabel("Axis title ", axTitle));
   const logBox = document.createElement("label");

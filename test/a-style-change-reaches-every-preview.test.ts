@@ -24,6 +24,7 @@ afterEach(() => vi.restoreAllMocks());
 async function expectPreviewsToBeWhatInsertDraws(background: string, sign: string) {
   const { harveyScene, flowScene } = await import("../src/taskpane/elements-ui");
   const { agendaSlide, agendaChapters } = await import("../src/taskpane/agenda-ui");
+  const { mergedStyle } = await import("../src/taskpane/pane-state");
   const drawn = (scene: Parameters<typeof sceneToSvg>[0]) => {
     const host = document.createElement("div");
     host.innerHTML = sceneToSvg(scene, { background });
@@ -31,7 +32,7 @@ async function expectPreviewsToBeWhatInsertDraws(background: string, sign: strin
   };
   expect($("harvey-preview").innerHTML).toBe(drawn(harveyScene()));
   expect($("flow-preview").innerHTML).toBe(drawn(flowScene()));
-  expect($("agenda-preview").innerHTML).toBe(drawn(agendaSlide(agendaChapters(), 0)));
+  expect($("agenda-preview").innerHTML).toBe(drawn(agendaSlide(agendaChapters(), 0, undefined, mergedStyle())));
   expect($("agenda-preview").innerHTML).toContain(sign);
 }
 

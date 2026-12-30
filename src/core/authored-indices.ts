@@ -54,10 +54,6 @@ export function bandAxis(axis: unknown): "x" | "y" {
   return typeof axis === "string" && axis.trim().toLowerCase() === "x" ? "x" : "y";
 }
 
-/** The kinds whose bars a Pareto sorts. On another one `pareto` is not read. */
-export const isPareto = (cfg: Pick<ChartConfig, "kind" | "pareto">): boolean =>
-  !!cfg.pareto && (cfg.kind === "clustered" || cfg.kind === "combo");
-
 type Read = (v: unknown) => unknown;
 /** An object or a list is no index: the pane does sums with what it is handed, and some objects cannot be summed. */
 const unread = (v: unknown) => (typeof v === "object" ? undefined : v);

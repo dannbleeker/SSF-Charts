@@ -406,6 +406,7 @@ export const EN = {
   "Not used here: a sunburst with parent names (A | B) prints no values.":
     "Not used here: a sunburst with parent names (A | B) prints no values.",
   "A logarithmic axis is never broken.": "A logarithmic axis is never broken.",
+  "A Pareto chart's axis is not logarithmic.": "A Pareto chart's axis is not logarithmic.",
   "Greyed-out controls are not used on a sideways chart. Switch Horizontal off to use them; what is set is kept.":
     "Greyed-out controls are not used on a sideways chart. Switch Horizontal off to use them; what is set is kept.",
   'This chart is of a type ("{kind}") this version of SSF Charts does not know, perhaps from a newer one. It was not opened and nothing was changed.':

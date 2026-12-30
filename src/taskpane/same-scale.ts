@@ -1,4 +1,4 @@
-import { isPareto } from "../core/authored-indices";
+import { isPareto } from "../core/authored-number";
 import { authoredScale, pinExtent, usablePin, valueExtent } from "../core/chart";
 import { plainParts } from "../core/config-parts";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";

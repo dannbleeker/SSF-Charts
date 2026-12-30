@@ -1,3 +1,5 @@
+import type { ChartConfig } from "./types";
+
 /**
  * Plain decimal or exponent syntax. Unambiguous: every digit run is matched by exactly one quantifier, so a failing match is
  * linear (`\d+\.?\d*` can split one run of digits two ways at every position).
@@ -39,3 +41,7 @@ export function categoryAt(index: unknown, n: number): number | null {
   const v = finiteNumber(index);
   return v === undefined ? null : Math.max(0, Math.min(n - 1, Math.round(v)));
 }
+
+/** The kinds whose bars a Pareto sorts. On another one `pareto` is not read. */
+export const isPareto = (cfg: Pick<ChartConfig, "kind" | "pareto">): boolean =>
+  !!cfg.pareto && (cfg.kind === "clustered" || cfg.kind === "combo");

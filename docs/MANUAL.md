@@ -9,9 +9,9 @@ section and `skill/reference.md`.
 ## Getting started
 
 1. Sideload the add-in: in PowerPoint, **Home ▸ Add-ins ▸ More add-ins ▸
-   My Add-ins ▸ Upload My Add-in** → pick `manifest.xml`. The dev server must
-   be running (`npm run dev`) and serve HTTPS; the certificate step is in the
-   README's [Sideload into PowerPoint](../README.md#sideload-into-powerpoint). The **SSF Charts** ribbon group has an **Insert chart**
+   My Add-ins ▸ Upload My Add-in** → pick `manifest-prod.xml` from the release. (Developing
+   locally, pick `manifest.xml` instead: the dev server must be running, `npm run dev`, and serve HTTPS; the certificate step is in the
+   README's [Sideload into PowerPoint](../README.md#sideload-into-powerpoint).) The **SSF Charts** ribbon group has an **Insert chart**
    button and menu (direct entries for the most common chart types) plus an
    **Insert element** menu (Harvey ball, checkbox, process flow, KPI tile,
    table) that opens the pane on the Elements tab with that element highlighted.
@@ -828,7 +828,7 @@ Marimekko columns.
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
   The bars' axis ends at their total, so the line starts at the top of the first bar and its 100% is all of them together
-  (not on a sideways chart, with a negative bar, a value line above the total, a log scale or an axis break, or where you set the axis yourself).
+  (not on a sideways chart, with a negative bar, a value line above the total, a log scale on clustered columns or an axis break, or where you set the axis yourself).
   Small multiples (`multiples`) draw their panels without it: no line, and the bars in the order typed.
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis. A value line outside the ranks is not drawn. A difference arrow names the two ranks ("1 → 3"), and a growth arrow says n/a.
 - **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it. So do a value line, a target mark and the growth and difference arrows over one.
@@ -1033,8 +1033,8 @@ Marimekko columns.
   and every chart they added drifted further; a style saved into the deck
   travels with the file.
   - The **deck's style wins** when it has one, so a colleague opening your deck
-    draws your brand without doing anything. The pane says which style is in
-    force whenever it changes.
+    draws your brand without doing anything. Each style button says which style
+    is in force after it.
   - **Importing** a style in the pane overrides the deck for the rest of the
     session — it is an explicit act, and the deck should not silently undo it.
     **Use deck style** switches back. On a PowerPoint older than API 1.7, which cannot read a deck style, it says so
@@ -1629,7 +1629,7 @@ asked for.
 
 ## Excel companion
 
-Sideload `manifest-excel.xml` in Excel, select a range, and **Generate**
+Sideload `manifest-excel-prod.xml` (from the release; `manifest-excel.xml` is for a local dev server) in Excel, select a range, and **Generate**
 turns it into SSF Charts JSON to paste into the pane's Automation box — the
 practical substitute for live data links. Its **Chart type** list holds ten of
 the types (stacked, clustered, 100%, waterfall, Mekko, line, area, combo, pie and

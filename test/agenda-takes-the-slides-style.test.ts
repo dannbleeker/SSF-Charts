@@ -4,7 +4,7 @@ import { buildAgendaScene } from "../src/core/agenda";
 import { contrastRatio as contrast } from "../src/core/color";
 import { sceneToSvg } from "../src/render/svg";
 import { agendaSlide, renderAgendaPreview } from "../src/taskpane/agenda-ui";
-import { state } from "../src/taskpane/pane-state";
+import { mergedStyle, state } from "../src/taskpane/pane-state";
 
 /**
  * An agenda on a dark slide was near-black ink on nothing: it took its colours from the defaults. It takes the
@@ -68,10 +68,10 @@ describe("the pane's agenda", () => {
     const before = state.style;
     try {
       state.style = { ...DARK };
-      const scene = agendaSlide(chapters, 1);
+      const scene = agendaSlide(chapters, 1, undefined, mergedStyle());
       expect(ink(named(scene, "agenda-title"))).toBe(DARK.text);
       state.style = undefined;
-      expect(ink(named(agendaSlide(chapters, 1), "agenda-title"))).toBe("#0b0b0b");
+      expect(ink(named(agendaSlide(chapters, 1, undefined, mergedStyle()), "agenda-title"))).toBe("#0b0b0b");
     } finally {
       state.style = before;
     }

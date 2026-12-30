@@ -13,8 +13,8 @@ import { maxOf, minOf, pushAll, settle, settledSum } from "./agg";
 import { MAX_CATEGORIES, MAX_DECORATION_ITEMS, MAX_SERIES } from "./node-estimate";
 import { DEFAULT_DECOR, resolveStyle, seriesColor } from "./style";
 import { isReadableColor, plateFill } from "./color";
-import { authoredNumber, categoryAt, finiteNumber } from "./authored-number";
-import { authoredDetailGroups, authoredIndices, bandAxis, isPareto, drawnValueLine } from "./authored-indices";
+import { authoredNumber, categoryAt, finiteNumber, isPareto } from "./authored-number";
+import { authoredDetailGroups, authoredIndices, bandAxis, drawnValueLine } from "./authored-indices";
 import { authoredStyle } from "./authored-style";
 import { capText, isNoText, isRest, labelText, nameText, oneLine, restName } from "./authored-text";
 import { cleanOffsets, fewFields, isRecord, type ObjectFields, plainParts } from "./config-parts";
@@ -869,7 +869,9 @@ const valueLinesOf = (decor?: Partial<Decorations> | null): NonNullable<Decorati
 function paretoScale(cfg: ChartConfig, bars: (number | null)[], total: number): ChartConfig["scale"] {
   const { axisBreak, logScale, horizontal } = cfg;
   const scale = livableScale(cfg.scale, [0, maxOf(bars.map((v) => v ?? 0))]);
-  const own = scale?.min != null || scale?.max != null || axisBreak || logScale || horizontal;
+  // A log scale is the author's own only where one is drawn: on clustered columns (see `drawsLogAxis`).
+  const log = logScale && cfg.combo?.columns === "clustered";
+  const own = scale?.min != null || scale?.max != null || axisBreak || log || horizontal;
   const over = valueLinesOf(cfg.decorations).some((l) => l.mode === "value" && (l.value ?? 0) > total);
   return own || over || !Number.isFinite(total) || bars.some((v) => (v ?? 0) < 0)
     ? cfg.scale

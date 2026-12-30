@@ -35,8 +35,8 @@ export function agendaDroppedCount(): number {
 export function agendaSlide(
   chapters: string[],
   highlight: number,
-  size?: { width: number; height: number },
-  style = mergedStyle(),
+  size: { width: number; height: number } | undefined,
+  style: ReturnType<typeof mergedStyle>,
 ): Scene {
   return buildAgendaScene(chapters, { ...size, highlight, style });
 }
@@ -46,7 +46,9 @@ export function renderAgendaPreview(): void {
   const chapters = agendaChapters();
   const host = $("agenda-preview");
   host.innerHTML = chapters.length
-    ? sceneToSvg(agendaSlide(chapters, 0), { background: mergedStyle()?.background ?? "#ffffff" })
+    ? sceneToSvg(agendaSlide(chapters, 0, undefined, mergedStyle()), {
+        background: mergedStyle()?.background ?? "#ffffff",
+      })
     : "";
 }
 
