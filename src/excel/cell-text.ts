@@ -233,7 +233,8 @@ export { MAX_DATA_CELL_CHARS };
  *  - A label (first row and column) is the displayed text, so "Jan-26", "10%" and "2024" stay as shown. Exceptions: a
  *    date label whose text the reader would take as another day (`displayNamesTheDay`) is delivered as the serial's ISO
  *    date (plus the time if the format shows the hour), and so are the other dates of that row or column in the same
- *    format (`misreadDateFormats`). A number in a column too narrow ("####") is read from its value.
+ *    format (`misreadDateFormats`). A number in a column too narrow ("####") is read from its value, and a date header
+ *    that narrow turns its row or column to ISO too.
  *  - A date becomes an ISO string, not its serial, so a Gantt draws a calendar. A number that is no calendar day stays
  *    the number, except one before the first day (0, a negative), which is a gap.
  *  - A percent is multiplied back up (3.5% is stored as 0.035; the pane's paste reads "3.5%" as 3.5).

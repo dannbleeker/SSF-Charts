@@ -51,7 +51,7 @@ const COLUMN = /^(?:seg|bar)-/;
 interface Standing {
   marks: Map<string, Box>;
   /** Whether a box covers anything drawn but `label` itself, or changes the column it lies on. */
-  covers: (box: Box, label: TextNode, was: Box) => boolean;
+  covers: (box: Box, label: TextNode, was: Box, passable?: (node: SceneNode) => boolean) => boolean;
   /** A number now stands at `box`, which the next to move keeps off. */
   put: (label: TextNode, box: Box) => void;
   /** Whether the zero line runs through a box. */
@@ -96,14 +96,15 @@ function standingOn(nodes: readonly SceneNode[]): Standing {
     put: (node, box) => index.insert(box, { box, node }),
     struck: (b) => !!zero?.(b),
     onTop,
-    covers: (box, label, was) => {
+    covers: (box, label, was, passable) => {
       const core = { x: box.x + 1, y: box.y + box.h * 0.1, w: box.w - 2, h: box.h * 0.8 };
       return (
         (onColumn(box) && !onColumn(was)) ||
         index.some(box, ({ box: b, node }) => {
-          if (node === label) return false;
+          if (node === label || passable?.(node)) return false;
           if (node.kind === "line") return lineMeetsBox(node, core);
-          return overlaps(box, b);
+          // An arrowhead's frame reaches well past its ink, as a line's does.
+          return overlaps(node.kind === "arrowhead" ? core : box, b);
         })
       );
     },
@@ -191,12 +192,18 @@ export function stepNumbersOffLines(nodes: readonly SceneNode[], width: number, 
   }
 }
 
+const TAIL = (n: SceneNode) => /^callout-tail-/.test(n.name ?? "");
+/** A tail, or any line but the arrows'. */
+const THIN = (n: SceneNode) => TAIL(n) || (n.kind === "line" && !/^(?:cagr-|diff-)/.test(n.name ?? ""));
+
 /** A column's total or a waterfall step's value, or a line's number. */
 const MARK_NUMBER = /^(?:total-\d|combo-label-|label-\d)/;
 
 /**
  * A number over a mark that a callout's bubble covers goes up over the bubble, or a little higher, where that is free: of
- * everything drawn, as for any other move. A number that stands IN a column stays in it: over the column it would read as its total.
+ * everything drawn but the callouts' tails, which are trimmed for it afterwards. Under an opaque bubble a number is not
+ * read at all, so where nothing is free it may cross a thin line; never the growth or difference arrow. A number
+ * that stands IN a column stays in it: over the column it would read as its total.
  *
  * ONCE, after every bubble has its last place (they are cleared again round a growth arrow): a number lifted for a bubble
  * that then moved on was left hanging far above its column.
@@ -215,12 +222,11 @@ export function liftNumbersFromBubbles(nodes: readonly SceneNode[]): void {
     const at = { x: own.x + own.w / 2, y: own.y + own.h / 2 };
     const inside = columns.find((c) => at.x > c.x && at.x < c.x + c.w && at.y > c.y && at.y < c.y + c.h);
     const low = minOf(over.map((b) => b.y)) - own.h - AIR;
-    const to = [0, 0.25, 0.5, 0.75, 1]
+    const spots = [0, 0.25, 0.5, 0.75, 1]
       .map((k) => ({ ...own, y: low - k * label.fontSize }))
-      .find(
-        (b) =>
-          b.y >= (inside?.y ?? 0) && own.y - b.y <= label.fontSize * MAX_NUDGE_TRAVEL && !stand.covers(b, label, own),
-      );
+      .filter((b) => b.y >= (inside?.y ?? 0) && own.y - b.y <= label.fontSize * MAX_NUDGE_TRAVEL);
+    const to =
+      spots.find((b) => !stand.covers(b, label, own, TAIL)) ?? spots.find((b) => !stand.covers(b, label, own, THIN));
     if (!to) continue;
     label.y += to.y - own.y;
     stand.put(label, to);

@@ -8,6 +8,7 @@ import {
   canInsertSlidesFromBase64,
   chartPiecesLeft,
   chartsOnSlide,
+  drawMark,
   frameOriginAt,
   isStopped,
   isStopRequested,
@@ -113,9 +114,10 @@ async function swapGate(
   scene: Scene,
   target: EditTarget,
   opts: { tagData?: string; pictureBase64?: string },
+  since: number,
 ): Promise<"swap" | "no" | "kept" | EditTarget> {
   if (!canInsertSlidesFromBase64() || !opts.tagData || opts.pictureBase64) return "no";
-  const seen = await chartsOnSlide(target, opts.tagData, estimateOfficeShapes(scene));
+  const seen = await chartsOnSlide(target, opts.tagData, estimateOfficeShapes(scene), since);
   // The new chart is whole on the slide: the redraw landed and something after it threw.
   if (seen.fresh) return { ...seen.fresh, ...(seen.oldThere ? { oldNotRemoved: 1 } : {}) };
   if (seen.oldThere) return "kept";
@@ -162,6 +164,7 @@ async function updateChartResilient(
   let stall: unknown;
   /** Set by an update that could not confirm the chart is still there: nothing was touched, and nothing below may run. */
   const answer: UpdateAnswer = {};
+  const since = drawMark();
   try {
     const next = await withSlideDeselected([target.slideId], () => updateChartInSlide(scene, target, opts, answer));
     if (answer.settingsGone) return { next: null, settingsGone: true };
@@ -183,7 +186,7 @@ async function updateChartResilient(
   // said they do not want, and the slowest would run after the cancel.
   if (isStopped(stall)) throw stall;
 
-  const gate = await swapGate(scene, target, opts);
+  const gate = await swapGate(scene, target, opts, since);
   if (gate === "kept")
     return {
       next: null,

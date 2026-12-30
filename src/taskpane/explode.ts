@@ -6,6 +6,7 @@ import {
   anchorIsPicture,
   canInsertPicture,
   chartsOnSlide,
+  drawMark,
   isTimeout,
   loadChartFromTarget,
   marksThisHostWillDrop,
@@ -178,13 +179,14 @@ async function readAfterAThrow(
   old: EditTarget,
   cfg: ChartConfig,
   drew: number,
+  since: number,
   err: unknown,
 ): Promise<EditTarget | "said" | null> {
   trace("pane", "explode stopped after the redraw started", {
     error: err instanceof Error ? err.message : String(err),
     drew,
   });
-  const seen = await chartsOnSlide(old, JSON.stringify(cfg), drew);
+  const seen = await chartsOnSlide(old, JSON.stringify(cfg), drew, since);
   if (seen.fresh) return { ...seen.fresh, ...(seen.oldThere ? { oldNotRemoved: 1 } : {}) };
   const said = isTimeout(err) ? [t("PowerPoint stopped answering before Explode finished.")] : [];
   if (seen.partial) {
@@ -313,6 +315,7 @@ async function runExplode(pressed: PaneAtPress, phase: { writing: boolean }) {
   const answer: UpdateAnswer = {};
   phase.writing = true;
   let saidWhatIsThere = false;
+  const since = drawMark();
   const next = await withSlideDeselected([found.target.slideId], () =>
     updateChartInSlide(scene, found.target, { tagData: JSON.stringify(cfg), ofPicture: true }, answer),
   ).catch(async (err: unknown) => {
@@ -325,7 +328,7 @@ async function runExplode(pressed: PaneAtPress, phase: { writing: boolean }) {
     }
     // The redraw may have landed and a read after it failed (seen on PowerPoint for the web: all shapes on the slide
     // and "InvalidParam passed to GetItem(id)"). Say what the slide holds.
-    const read = await readAfterAThrow(found.target, cfg, shapes, err);
+    const read = await readAfterAThrow(found.target, cfg, shapes, since, err);
     if (read === "said") {
       saidWhatIsThere = true;
       return null;

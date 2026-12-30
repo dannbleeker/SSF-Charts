@@ -5,14 +5,16 @@
  * new chart's shapes never landed, the old chart was still whole, and the pane still REPLACED the slide ("speaker notes, transition or
  * animation on it are gone") because its gate looked only at what the slide held, not at which chart it was. The read is the deck scan,
  * in a context of its own (never the one that failed), and a chart is identified the way every proof in this renderer is: by shape id AND
- * draw nonce, never by id alone, since a freed id can belong to another chart now.
+ * draw nonce, never by id alone, since a freed id can belong to another chart now. A chart is the new one only where
+ * its nonce was made since the write began (`drawMark`): a chart with the same settings that was there before is not.
  *
  * What it says is what was SEEN, never what was not: `oldThere` (the chart the update began with, by id and nonce), `fresh` (a chart that is
- * not the old one, holds the config the update wrote, and whose group holds every shape it drew), `partial` (the same, short of shapes),
+ * drawn by this write, holds the config the update wrote, and whose group holds every shape it drew), `partial` (the same, short of shapes),
  * and `complete` (the whole deck was read, so that the absence of a chart is a finding and not a gap in the read).
  */
 import { listChartsInDeck, scanIsComplete } from "./deck-scan";
 import { readChartShapes } from "./chart-shapes";
+import { drawnSince } from "./owner-tags";
 import type { EditTarget } from "./render-types";
 
 /** Whether a stored config is the one an update wrote: the same text, or the same chart once both are parsed. */
@@ -45,7 +47,12 @@ export interface ChartsOnSlide {
   complete: boolean;
 }
 
-export async function chartsOnSlide(old: EditTarget, wrote: string | undefined, drew: number): Promise<ChartsOnSlide> {
+export async function chartsOnSlide(
+  old: EditTarget,
+  wrote: string | undefined,
+  drew: number,
+  since: number,
+): Promise<ChartsOnSlide> {
   let scan;
   try {
     scan = await listChartsInDeck();
@@ -58,7 +65,9 @@ export async function chartsOnSlide(old: EditTarget, wrote: string | undefined, 
   const oldThere = here.some(isOld);
   let partial: ChartsOnSlide["partial"];
   if (wrote) {
-    for (const c of here.filter((x) => !isOld(x) && sameConfigText(x.configJson, wrote)).reverse()) {
+    for (const c of here
+      .filter((x) => !isOld(x) && drawnSince(since, x.target.nonce) && sameConfigText(x.configJson, wrote))
+      .reverse()) {
       const landed = await shapesOfGroupedChart(c.target);
       if (landed === undefined) continue;
       if (landed >= drew) return { oldThere, fresh: c.target, complete };

@@ -141,27 +141,56 @@ function underAPoint(label: string, nodes: readonly SceneNode[]): boolean {
 /** The series names of one gutter, which settle from the bottom up and keep that order. */
 const NAMES = /^(?:combo-)?series-label-/;
 
+/** Where the gutter's names begin: under the title, where the title reaches over them. */
+function nameCeiling(names: readonly TextNode[], texts: readonly TextNode[]): number {
+  const title = texts.find((t) => t.name === "title");
+  if (!title) return 0;
+  const box = tightBox(title);
+  const under = names.some((n) => {
+    const b = tightBox(n);
+    return b.x < box.x + box.w && box.x < b.x + b.w;
+  });
+  return under ? box.y + box.h : 0;
+}
+
 /**
- * Starts a name over the one settled before it, the next one down. Climbing past a name that had not settled yet, the
- * lower one ended above it, and names in a gutter are matched to their lines by their order. Where there is no room
- * over it (the top of the canvas, the title, a callout's bubble: `shut`), the name stays where it was.
+ * Gives a gutter's names their places BEFORE anything moves for anything else: none on another, none over the ceiling,
+ * and in the order of the lines they name (they are matched by that order). Up from the lowest, then down again from the
+ * ceiling where the upper ones ran out of room.
  */
-function stackAbove(node: TextNode, below: Box, shut: readonly Box[]): Box {
+function spreadNames(names: readonly TextNode[], ceiling: number): void {
+  const lowestFirst = [...names].sort((a, b) => b.y - a.y);
+  const share = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w;
+  lowestFirst.forEach((node, i) => {
+    for (const below of lowestFirst.slice(0, i)) {
+      const [box, under] = [tightBox(node), tightBox(below)];
+      const up = box.y + box.h - under.y;
+      if (share(box, under) && up > AIR) node.y -= up + AIR;
+    }
+  });
+  const highestFirst = lowestFirst.reverse();
+  highestFirst.forEach((node, i) => {
+    const down = ceiling - tightBox(node).y;
+    if (down > 0) node.y += down;
+    for (const above of highestFirst.slice(0, i)) {
+      const [box, over] = [tightBox(node), tightBox(above)];
+      const push = over.y + over.h - box.y;
+      if (share(box, over) && push > AIR) node.y += push + AIR;
+    }
+  });
+}
+
+/**
+ * Keeps a name over the one settled under it, which may have climbed: names in a gutter are matched to their lines by
+ * their order. Where there is no room over it (the ceiling), the name stays where it was.
+ */
+function stackAbove(node: TextNode, below: Box, ceiling: number): Box {
   const box = tightBox(node);
   const up = box.y + box.h - below.y;
   if (up < AIR || box.x >= below.x + below.w || below.x >= box.x + box.w) return box;
-  const moved = { ...box, y: box.y - up - AIR };
-  if (moved.y < 0 || shut.some((s) => overlaps(moved, s))) return box;
+  if (box.y - up - AIR < ceiling) return box;
   node.y -= up + AIR;
   return tightBox(node);
-}
-
-/** What no name is stacked onto: the title, and the callouts' bubbles. */
-function shutToNames(nodes: readonly SceneNode[]): Box[] {
-  return nodes.flatMap((n) => {
-    if (n.kind === "text") return n.name === "title" && n.text ? [tightBox(n)] : [];
-    return n.kind === "rect" && /^callout-box-/.test(n.name ?? "") ? [n] : [];
-  });
 }
 
 export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): void {
@@ -177,6 +206,9 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
   // Lower rank settles first and becomes an obstacle for the rest; within a rank, the LOWEST label settles first. The nudge
   // only goes up, so settling bottom-up moves a label AWAY from the one below it, which can never cross; in layout order the
   // series labels of a dense chart ended up reordered, each naming the wrong line.
+  const names = movable.flatMap((m) => (NAMES.test(m.node.name ?? "") ? [m.node] : []));
+  const ceiling = nameCeiling(names, texts);
+  spreadNames(names, ceiling);
   movable.sort((a, b) => a.rank - b.rank || b.node.y - a.node.y);
 
   // Spatial hash over the settled boxes so each movable label tests only its neighbourhood; the exact `overlaps` test still
@@ -188,13 +220,12 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
   const offCallouts = withCallouts(nodes, fixed, gridCellRobust(boxes), gridCellFor(boxes));
   // What the names still to settle need over them: a name never CLIMBS into it (stacking over the name below may), or the
   // top one has nowhere to stand.
-  let overhead = movable.reduce((h, m) => h + (NAMES.test(m.node.name ?? "") ? tightBox(m.node).h : 0), 0);
+  let overhead = names.reduce((h, n) => h + tightBox(n).h, ceiling);
   let nameBelow: Box | undefined;
-  const shut = shutToNames(nodes);
   for (const { node } of movable) {
     const taken = KEEPS_OFF_CALLOUTS.test(node.name ?? "") ? offCallouts : settled;
     const name = NAMES.test(node.name ?? "");
-    let box = name && nameBelow ? stackAbove(node, nameBelow, shut) : tightBox(node);
+    let box = name && nameBelow ? stackAbove(node, nameBelow, ceiling) : tightBox(node);
     // From here: a climb that fails goes back above the name under it, not onto it.
     const startY = node.y;
     if (name) overhead -= box.h;

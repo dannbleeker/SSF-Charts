@@ -120,6 +120,7 @@ export { frameOriginAt } from "./frame-origin";
 export { takeBackAddedSlide, takeChartWentToTheSelectedSlide } from "./own-slide";
 export type { OwnSlideFate } from "./own-slide";
 export { chartsOnSlide, sameConfigText, shapesOfGroupedChart } from "./chart-on-slide";
+export { drawMark } from "./owner-tags";
 export type { ChartsOnSlide } from "./chart-on-slide";
 export type { DeckScan, SlideInventory } from "./deck-scan";
 export { DEMO_SHAPE_BUDGET, wantsAutoPicture, insertDemoDeck } from "./demo-deck";

@@ -219,7 +219,9 @@ it("does not lift a total onto the growth arrow", () => {
       ],
     },
   }).nodes;
-  const total = tightBox(named(nodes, "total-3")!);
+  const box = tightBox(named(nodes, "total-3")!);
+  // The digits, not the box's air over and under them.
+  const total = { ...box, y: box.y + box.h * 0.2, h: box.h * 0.6 };
   const head = nodes.find((n) => n.name === "cagr-head");
   expect(head?.kind === "arrowhead" && overlaps(total, { x: head.x - 5, y: head.y - 5, w: 10, h: 10 })).toBe(false);
 });

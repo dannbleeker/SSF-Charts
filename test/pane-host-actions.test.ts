@@ -622,6 +622,7 @@ vi.mock("../src/render/powerpoint", () => {
     }),
     slideHoldsOnlyChart: vi.fn(async () => host.slideHoldsOnlyChart),
     // The fresh read of which chart is on the slide: a whole deck that holds neither the old chart nor a new one, so the gate falls to `slideHoldsOnlyChart`.
+    drawMark: vi.fn(() => 0),
     chartsOnSlide: vi.fn(async () => ({ oldThere: false, complete: true })),
     // The slide added for a chart: never reported missing, and never deleted, on this host.
     takeChartWentToTheSelectedSlide: () => undefined,

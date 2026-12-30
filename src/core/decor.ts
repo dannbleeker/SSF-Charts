@@ -176,8 +176,8 @@ function cagrGeometry(
   // measured positive start that falls to a measured zero: there the arrow really does reach the baseline.
   const hasArrow = rate != null || (vFrom > 0 && vTo === 0);
   const tops = a.columnTop.map((y, c) => ({ x: a.categoryX[c], y: y - fs * 0.4 }));
-  // A 100% chart's column heights are shares: between two totals the arrow lies level, and the rate says what moved.
-  const level = a.shareTops && !sVals ? Math.min(fromEnd.y, toEnd.y) : undefined;
+  // A 100% chart's column heights are shares: the arrow lies level, for a series too, and the rate says what moved.
+  const level = a.shareTops ? Math.min(fromEnd.y, toEnd.y) : undefined;
   const [start, tip] = [
     { x: x1, y: level ?? fromEnd.y },
     { x: x2, y: level ?? toEnd.y },
@@ -397,10 +397,9 @@ function differenceArrowNodes(
     // From top to foot with its head, which is longer than a small change.
     const tail = yTo + (yTo < yFrom ? 2 : -2) * DIFF_HEAD;
     const x = differenceArrowX(cfg, a, last, [Math.min(yFrom, yTo, tail), Math.max(yFrom, yTo, tail)], written, labelW);
-    // A kind with no value axis (100% stacked, mekko: every column shares the plot-ceiling top and `valueToY` is not published)
-    // puts both ends of the arrow on one y, so the zero-length geometry is left out and the caption, which reads the columns'
-    // own totals, stands alone beside the later column.
-    // A 100% chart's tops are shares, which the caption's numbers are not: nothing is drawn between them.
+    // Mekko columns share one top and publish no `valueToY`, so both ends of the arrow are on one y: the zero-length
+    // geometry is left out and the caption, which reads the columns' own totals, stands alone beside the later column.
+    // A 100% chart's tops are shares, which the caption's numbers are not: nothing is drawn between them either.
     const measurable = !!a.valueToY || (yFrom !== yTo && !a.shareTops);
     const level = (name: string, col: number, y: number): SceneNode => ({
       kind: "line",
