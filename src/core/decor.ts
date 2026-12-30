@@ -358,7 +358,7 @@ function differenceArrowNodes(
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
   // Total (column totals) by default; a level difference arrow when `series` names a series: it compares the cumulative stack
-  // level at that series.
+  // level at that series, or that series' own values where there is no value axis.
   const diffPair = decor.difference ? clampPair(decor.difference, a) : null;
   /** A value-line anchor gives the arrow a second END without a second category. */
   const spansValueLine =

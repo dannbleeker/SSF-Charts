@@ -1,3 +1,4 @@
+import { cutOf } from "./frame";
 import type { LineNode, RectNode, SceneNode, TextNode } from "../scene";
 import { minOf } from "../agg";
 import { textWidth } from "../scene";
@@ -670,6 +671,9 @@ function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): boolean 
 export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean, plot: Box, ink: string): void {
   const { byCategory, segments, columnLabels } = columnRows(nodes);
   if (!byCategory.size) return;
+  // The cut in a broken axis hides what stands in it: a number moves within its segment, never into the cut.
+  const cut = cutOf(nodes);
+  const inCut = (b: Box) => !!cut && b.y + b.h * 0.8 > cut.from && b.y + b.h * 0.2 < cut.to;
   for (const label of columnLabels) {
     const key = label.name!.slice(6);
     // A waterfall's are named by the category first (`label-2`, `label-2-s0`), the others' by the series (`label-0-2`).
@@ -723,6 +727,7 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       const free = (b: Box) =>
         b.y >= seg.y &&
         b.y + b.h <= seg.y + seg.h &&
+        !inCut(b) &&
         !here.marks.some((m) => near(b, m)) &&
         !(offLines && here.lines.some((l) => lineMeetsBox(l, b))) &&
         !meetsNumber(b, apart ? space : air * 0.99);
