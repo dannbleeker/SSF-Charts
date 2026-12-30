@@ -1,4 +1,6 @@
 import { cutOf } from "./frame";
+
+type Cut = NonNullable<ReturnType<typeof cutOf>>;
 import type { LineNode, RectNode, SceneNode, TextNode } from "../scene";
 import { minOf } from "../agg";
 import { textWidth } from "../scene";
@@ -566,11 +568,15 @@ function stepBesideBar(label: TextNode, here: ColumnRow, plot: Box, ink: string)
  * that is clear. One line's number over its mark in the bar then goes up over the bar, a short step and clear of the
  * line.
  */
-function stepOffBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): boolean {
+function stepOffBar(label: TextNode, here: ColumnRow, plot: Box, ink: string, cut?: Cut): boolean {
   const home = tightBox(label);
   const [bar] = here.bars;
   const taken = [...here.marks, ...here.numbers.map(tightBox)];
-  const y = [bar.y + bar.h + MARK_GAP, bar.y - MARK_GAP - home.h].find((top) => {
+  const under = bar.y + bar.h + MARK_GAP;
+  const over = bar.y - MARK_GAP - home.h;
+  // Past an axis break's cut, where one is given and the place would stand in it.
+  const inIt = (top: number) => !!cut && top + home.h * 0.8 > cut.from && top + home.h * 0.2 < cut.to;
+  const y = [inIt(under) ? cut!.to - home.h * 0.2 : under, inIt(over) ? cut!.from - home.h * 0.8 : over].find((top) => {
     const b = { ...home, y: top };
     if (top < plot.y || top + home.h > plot.y + plot.h) return false;
     return (
@@ -591,18 +597,6 @@ function stepOffBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): b
   if (up > 0 && up <= number.fontSize * 1.2 && lifted.y >= plot.y && !here.lines.some((l) => lineMeetsBox(l, lifted)))
     number.y -= up;
   return true;
-}
-
-/** `stepOffBar` for a number that stands in an axis break's cut: taken only where it lands out of the cut. */
-function stepOutOfCut(label: TextNode, here: ColumnRow, plot: Box, ink: string, inCut: (b: Box) => boolean): boolean {
-  const { y, color } = label;
-  const numbers = here.numbers.map((n) => n.y);
-  if (!stepOffBar(label, here, plot, ink)) return false;
-  if (!inCut(tightBox(label))) return true;
-  label.y = y;
-  label.color = color;
-  here.numbers.forEach((n, i) => (n.y = numbers[i]));
-  return false;
 }
 
 /** What stands in each category of a combo, its columns' segments by name, and the numbers of the columns. */
@@ -797,7 +791,7 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       );
     };
     // A sideways move leaves a number at its height, so one in the cut goes under or over its bar first, where that clears.
-    if (!sideways && here.bars.length === 1 && inCut(home) && stepOutOfCut(label, here, plot, ink, inCut)) continue;
+    if (!sideways && here.bars.length === 1 && inCut(home) && stepOffBar(label, here, plot, ink, cut)) continue;
     if (
       ![true, false].some((apart) => slide(true, apart) || nudge(true, apart) || sweep(apart)) &&
       !(!sideways && here.bars.length === 1 && stepOffBar(label, here, plot, ink)) &&

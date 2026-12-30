@@ -9,12 +9,15 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 203. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 204. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 204, a red check or an outside pull request** can no longer hold back the publishing of a build that passed. Test: `test/workflows.test.ts`.
+- **Round 204, a waterfall column's number at an axis break** goes past the break under or over its bar, where round 203 could still slide it into the cut or onto its line. Test: `test/a-slid-number-stays-out-of-the-axis-break.test.ts`.
+- **Round 204, nits:** the tool that waits for a release answers "live" when a later build holds the awaited change. Test: `test/fix-k7-harness-gaps-and-docs.test.ts`.
 - **Round 203, the live site and the skill download** always come from the newest build that passed its checks, also when several changes are merged in quick succession. Test: `test/workflows.test.ts`.
 - **Round 203, a waterfall column's number at the height of an axis break** no longer ends in the cut or costs a line its number (a fault from round 202). Test: `test/a-slid-number-stays-out-of-the-axis-break.test.ts`.
 - **Round 203, nits:** a Pareto with only lines prints their values without a percent sign, and a very large Pareto with clustered columns keeps its Log scale box. Test: `test/a-pareto-split-into-panels-keeps-its-log-scale.test.ts`.

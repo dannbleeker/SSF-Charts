@@ -17,9 +17,15 @@ on:
 permissions: {}
 
 # One upload at a time. A pending run that a later one cancels is not missed:
-# the later one picks the newest build itself.
+# the later one picks the newest build itself. A run that will upload nothing
+# gets a group of its own (the job's own test): GitHub takes the group before it
+# reads the job's `if`, and would cancel the pending upload for a skipped run.
 concurrency:
-  group: skill-latest
+  group: >-
+    ${{ (github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.head_repository.full_name == github.repository &&
+    github.event.workflow_run.event == 'push')
+    && 'skill-latest' || format('skill-skipped-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:

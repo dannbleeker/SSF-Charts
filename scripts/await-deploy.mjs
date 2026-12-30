@@ -22,13 +22,13 @@
  * finished first, and the two Deploy Pages runs both carried the second commit's
  * `headSha` while the later one published the first. A tool keyed to that column
  * printed "is live" for the second commit while the site served the first
- * (`docs/PUBLISHING.md`, "AND THE WAIT CAN NEVER END").
+ * (`docs/PUBLISHING.md`).
  *
  * So the run is identified by the commit it CHECKED OUT, which the build log
  * states (`HEAD is now at <sha>`), and not by any column the run list offers. A
  * hand-started run (`workflow_dispatch`) checks out the ref it was started on,
  * and there `headSha` is that commit. "Live" then means the most recent
- * successful deploy built this commit and none is still in flight: a later one
+ * successful deploy built this commit, or a later one that contains it, and none is still in flight: a later one
  * lands on top of an earlier one, and a tool that stops at the first success
  * says "live" about a site that is about to move.
  *
@@ -97,7 +97,7 @@ export function builtShaOf(row, readLog) {
  * published nothing and is left out; a run still in flight might yet publish
  * over this commit, so it holds the answer at "waiting".
  */
-export function judgeDeploy({ rows, sha, since, builtOf }) {
+export function judgeDeploy({ rows, sha, since, builtOf, contains = () => false }) {
   const mine = rows.filter(
     (r) =>
       r.name === "Deploy Pages" &&
@@ -120,20 +120,37 @@ export function judgeDeploy({ rows, sha, since, builtOf }) {
       note: `could not read which commit run ${unread.map((b) => b.run.databaseId).join(", ")} built`,
     };
 
-  const ours = built.filter((b) => sha.startsWith(b.sha));
+  // A deploy builds the newest commit that passed CI, so ours may be live inside a later one.
+  const holds = (b) => sha.startsWith(b.sha) || contains(b.sha, sha);
+  const ours = built.filter(holds);
   if (!ours.length) return { state: "waiting", note: "no Deploy Pages run has built it yet" };
 
   const published = built
     .filter((b) => b.run.conclusion === "success")
     .sort((a, b) => Date.parse(a.run.updatedAt) - Date.parse(b.run.updatedAt));
   const latest = published.at(-1);
-  if (latest && sha.startsWith(latest.sha)) return { state: "live", note: `run ${latest.run.databaseId}` };
+  if (latest && holds(latest)) return { state: "live", note: `run ${latest.run.databaseId}` };
   if (ours.some((b) => b.run.conclusion === "success"))
     return { state: "replaced", note: `run ${latest.run.databaseId} then published ${latest.sha} on top of it` };
   return { state: "failed", note: `failed: run ${ours.at(-1).run.databaseId} ${ours.at(-1).run.conclusion}` };
 }
 
 const ghDefault = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+
+/** Is `sha` part of the commit `built`? A newer one may not be fetched yet; unknown reads as no. */
+function containsDefault(built, sha) {
+  const git = (...args) => execFileSync("git", args, { stdio: "ignore" });
+  for (const fetch of [false, true]) {
+    try {
+      if (fetch) git("fetch", "--quiet", "origin", "main");
+      git("merge-base", "--is-ancestor", sha, built);
+      return true;
+    } catch {
+      // Not an ancestor, or a commit this clone does not have.
+    }
+  }
+  return false;
+}
 
 /**
  * Wait for `sha`. Returns the exit code; prints as it goes.
@@ -145,6 +162,7 @@ export async function awaitDeploy({
   sha,
   minutes = 30,
   gh = ghDefault,
+  contains = containsDefault,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   now = Date.now,
   say = console.log,
@@ -231,7 +249,7 @@ export async function awaitDeploy({
 
   lastSeen = "(not created yet)";
   while (now() < deadline) {
-    const verdict = judgeDeploy({ rows: rowsNow(), sha, since, builtOf });
+    const verdict = judgeDeploy({ rows: rowsNow(), sha, since, builtOf, contains });
     lastSeen = verdict.note;
     if (verdict.state === "live") {
       say(`  Deploy Pages: success (${verdict.note})`.padEnd(60));
@@ -242,7 +260,7 @@ export async function awaitDeploy({
       say(`  Deploy Pages: ${verdict.note}`.padEnd(60));
       if (verdict.state === "replaced") {
         warn(`  ${short} was deployed and then replaced: ${verdict.note}.`);
-        warn("  A deploy of a commit whose CI finished later lands on top of this one. Re-run the deploy by hand:");
+        warn("  A deploy started by hand published another commit on top of this one. To put main back:");
         warn('  `gh workflow run "Deploy Pages" --ref main` (docs/PUBLISHING.md).');
       }
       return 2;
