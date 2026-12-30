@@ -7,7 +7,7 @@
  * buried. Here a number moves only to a spot that covers nothing, so it costs no other.
  */
 
-import type { SceneNode, TextNode } from "../scene";
+import type { LineNode, SceneNode, TextNode } from "../scene";
 import { BoxHash, gridCellRobust } from "../grid";
 import { overlaps, tightBox, type Box } from "../collide";
 import { MAX_LABELS, lineMeetsBox, onZeroLine } from "./line-labels";
@@ -18,17 +18,35 @@ const MARK_R = 3.4;
 /** The numbers that name a point of a line, and the difference caption, which names no point. */
 const NUMBER = /^(?:combo-label-\d+-\d+|label-\d+-\d+|diff-label)$/;
 
+/** The frame a mark is drawn in; an arrowhead's, generously. None for text, a line, or a shape no chart of lines draws. */
 const markBox = (n: SceneNode): Box | null => {
-  if (n.kind === "rect") return n;
+  if (n.kind === "rect" || n.kind === "chevron") return n;
   if (n.kind === "ellipse") return { x: n.cx - n.rx, y: n.cy - n.ry, w: 2 * n.rx, h: 2 * n.ry };
   if (n.kind === "symbol") return { x: n.cx - n.size, y: n.cy - n.size, w: 2 * n.size, h: 2 * n.size };
+  if (n.kind === "arrowhead") return { x: n.x - n.size, y: n.y - n.size, w: 2 * n.size, h: 2 * n.size };
   return null;
 };
+
+const lineBox = (n: LineNode): Box => ({
+  x: Math.min(n.x1, n.x2),
+  y: Math.min(n.y1, n.y2),
+  w: Math.abs(n.x2 - n.x1),
+  h: Math.abs(n.y2 - n.y1),
+});
+
+/**
+ * What a number may lie on: gridlines, and the shading behind the plot. EVERYTHING ELSE DRAWN IS IN THE WAY, so a
+ * decoration added later is kept off without anyone listing it here.
+ */
+const UNDER_NUMBERS = /^(?:gridline|band-\d|area-)/;
+
+/** A column, stacked or clustered (`seg-`) or a waterfall's (`bar-`): a number stays on one or off them all. */
+const COLUMN = /^(?:seg|bar)-/;
 
 /** What a chart has standing, by where it is. */
 interface Standing {
   marks: Map<string, Box>;
-  /** Whether a box covers text, a mark or a line that is not `label`'s own, or changes the column it lies on. */
+  /** Whether a box covers anything drawn but `label` itself, or changes the column it lies on. */
   covers: (box: Box, label: TextNode, was: Box) => boolean;
   /** A number now stands at `box`, which the next to move keeps off. */
   put: (label: TextNode, box: Box) => void;
@@ -45,25 +63,19 @@ function standingOn(nodes: readonly SceneNode[]): Standing {
   let zero: ((b: Box) => boolean) | undefined;
   for (const node of nodes) {
     const name = node.name ?? "";
-    if (node.kind === "text" && node.text) things.push({ box: tightBox(node), node });
-    else if (node.kind === "line") {
-      if (name === "baseline") zero = node.y1 === node.y2 ? onZeroLine(node.y1, false) : onZeroLine(node.x1, true);
-      else if (/^(?:combo-)?line-/.test(name))
-        things.push({
-          box: {
-            x: Math.min(node.x1, node.x2),
-            y: Math.min(node.y1, node.y2),
-            w: Math.abs(node.x2 - node.x1),
-            h: Math.abs(node.y2 - node.y1),
-          },
-          node,
-        });
-    } else if (/^(?:combo-)?marker-/.test(name)) {
+    if (node.kind === "text") {
+      if (node.text) things.push({ box: tightBox(node), node });
+    } else if (name === "baseline" && node.kind === "line")
+      zero = node.y1 === node.y2 ? onZeroLine(node.y1, false) : onZeroLine(node.x1, true);
+    else if (UNDER_NUMBERS.test(name)) continue;
+    else if (node.kind === "line") things.push({ box: lineBox(node), node });
+    else if (node.kind === "rect" && COLUMN.test(name)) columns.push(node);
+    else {
       const box = markBox(node);
       if (!box) continue;
-      marks.set(name, box);
+      if (/^(?:combo-)?marker-/.test(name)) marks.set(name, box);
       things.push({ box, node });
-    } else if (node.kind === "rect" && /^seg-/.test(name)) columns.push(node);
+    }
   }
   const index = new BoxHash<(typeof things)[number]>(gridCellRobust(things.map((t) => t.box)));
   for (const t of things) index.insert(t.box, t);

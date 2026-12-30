@@ -433,6 +433,22 @@ describe("task pane — loading a chart config", () => {
     expect(out.waterfall?.totalIndices).toEqual([0, 2]);
   });
 
+  it("leaves a Target row out of the totals it writes into a table from a waterfall", async () => {
+    importConfig({
+      kind: "waterfall",
+      waterfall: { totalIndices: [0, 3] },
+      data: {
+        categories: ["Start", "Price", "Volume", "End"],
+        series: [
+          { name: "Delta", values: [100, 20, 30, 0] },
+          { name: "Target", values: [null, 140, null, 160] },
+        ],
+      },
+    } as unknown as Partial<ChartConfig>);
+    const { tableCells } = await import("../src/taskpane/pane-state");
+    expect(tableCells().find((row) => row[0] === "Delta")).toEqual(["Delta", "100", "20", "30", "150"]);
+  });
+
   it("keeps a combo's waterfall totals, which are not rebuilt from its sheet", () => {
     const cfg = {
       kind: "combo",

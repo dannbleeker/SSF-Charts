@@ -398,9 +398,7 @@ const blindSkip = (gap: string) => ({
 
 /** A blind rescan says nothing, but the update's own word that it lost the chart or its settings stands. */
 const blindUnlessLost = (lost: string | undefined, gap: string) =>
-  lost
-    ? { ok: false, detail: `the update redrew the chart and lost track of it or its settings (${lost})` }
-    : blindSkip(gap);
+  lost ? { ok: false, detail: `the update itself reported the chart or its settings lost (${lost})` } : blindSkip(gap);
 
 /**
  * How many slides the deck gained between two counts — or null when either
@@ -4573,8 +4571,8 @@ const whichSelectionCallWedges: Scenario = async (prefix) => {
  * knowing, because a host that does this will do it on every other add-in the
  * owner uses too.
  *
- * Asked on a scratch slide with a shape of our own, never on anything of the
- * user's. Placed after the ladder for the reason the ladder's own comment
+ * Asked with a probe chart on a settled slide of this run's, never on
+ * anything of the user's. Placed after the ladder for the reason the ladder's own comment
  * gives: it calls `setSelectedShapes`, so it must not be the first thing in the
  * run that does.
  */

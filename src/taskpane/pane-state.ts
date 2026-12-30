@@ -255,7 +255,7 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
     // every series when the data carries them, and a token written at row 1 would land in one of those and be read
     // as a blank.
     const firstSeries = 1 + (data.hundredPercent ? 1 : 0) + (data.xExtent ? 1 : 0);
-    const opens = openingTotal({ ...cfg, data });
+    const opens = openingTotal(dataOnly({ ...cfg, data }));
     // The row the "e"s go in: the first of the data's own that has a number. One blank above it would gain a number,
     // and with it a legend entry the chart did not have; a "Target" row would lose the number in that cell.
     const rows = dataRows(data);
@@ -490,6 +490,14 @@ function dataRows(data: ChartData): number[] {
   return data.series.map((_, i) => i).filter((i) => roles[i] === null);
 }
 
+/**
+ * A waterfall's chart without its "Target", "Error" and "Band" rows, as `buildChart` hands it to the waterfall's own
+ * arithmetic: whatever the pane asks that arithmetic goes through here, or a target is added into a total.
+ */
+function dataOnly(cfg: ChartConfig): ChartConfig {
+  return { ...cfg, data: { ...cfg.data, series: dataRows(cfg.data).map((i) => cfg.data.series[i]) } };
+}
+
 const hasNumber = (s: Series): boolean => s.values.some((v) => v != null);
 
 /**
@@ -504,11 +512,13 @@ function withOpeningTotal(totals: Set<number>, data: ChartData): number[] {
   const typed = dataRows(data).some((i) => data.series[i].values[mark] != null);
   if (mark === undefined || totals.has(mark) || !typed) return out;
   const all = [...out, mark].sort((a, b) => a - b);
-  const opens = openingTotal({
-    ...state.extras,
-    data,
-    waterfall: { ...state.extras.waterfall, totalIndices: all },
-  } as ChartConfig);
+  const opens = openingTotal(
+    dataOnly({
+      ...state.extras,
+      data,
+      waterfall: { ...state.extras.waterfall, totalIndices: all },
+    } as ChartConfig),
+  );
   return opens === mark ? all : out;
 }
 
@@ -636,7 +646,7 @@ export function tableCells(): string[][] {
     locale: cfg.numberFormat?.locale,
     grouping: cfg.numberFormat?.grouping,
   };
-  const bars = state.kind === "waterfall" ? waterfallChain(cfg) : [];
+  const bars = state.kind === "waterfall" ? waterfallChain(dataOnly(cfg)) : [];
   const formula = formulaReader(cells);
   return cells.map((row, r) =>
     row.map((raw, c) => {

@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 186. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 187. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -88,6 +88,10 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 185, radar small multiples** with per-spoke scales or a peer band are drawn as one chart, since both compare the series, and each panel of radial bars takes its series' colour. Test: `test/radar-small-multiples-compare-or-keep-colour.test.ts`.
 - **Round 185, reopening a waterfall** with an empty series row above its data no longer adds that series to the legend. Test: `test/pane-state.test.ts`.
 - **Round 185, smaller ones:** time and percent headers from a narrow Excel column follow the cell's format, and an absurdly large number there no longer stops Generate; a deck scan notices a slide replaced while it runs; a semi-circle gauge no longer offers Explode slices; and some notes and self-test verdicts are more exact. Tests: `test/a-narrow-time-header-reads-as-the-time.test.ts`, `test/deck-scan-reads-tag-keys-before-values.test.ts`, `test/a-gauge-offers-no-explode.test.ts`, `test/old-chart-is-one-shape-by-its-fill.test.ts`, `test/selftest.test.ts`.
+- **Round 187, line and combo numbers** no longer move onto target ticks, error bars, value lines or arrows when they step off the zero line, two numbers that had room are no longer left out, and the difference caption is no longer printed on one. Test: `test/a-number-keeps-clear-of-everything-drawn.test.ts`.
+- **Round 187, callouts:** a column total that a callout bubble would cover, with no other place for the bubble, goes up over it. Test: `test/a-number-keeps-clear-of-everything-drawn.test.ts`.
+- **Round 187, a table made from a waterfall** no longer adds a Target row into its totals. Test: `test/pane-state.test.ts`.
+- **Round 187, smaller ones:** narrow Excel columns show the decimals of elapsed seconds and very large percents in full. Test: `test/a-narrow-time-header-reads-as-the-time.test.ts`.
 - **Round 186, numbers beside the zero line.** A line or combo number moves off the zero line only after every number has its place and only into free room, so the move no longer drops or buries another number. A sideways number is no longer printed on its own point's marker. Test: `test/a-number-steps-off-a-line-only-into-free-room.test.ts`.
 - **Round 186, callouts** no longer lift a column total, or another number, off its column; series names, line labels and the difference caption still step clear of a callout. Test: `test/a-number-steps-off-a-line-only-into-free-room.test.ts`.
 - **Round 186, a waterfall's opening total** survives reopening the chart when an empty series row, or a Target row, stands above the data. Test: `test/pane-state.test.ts`.

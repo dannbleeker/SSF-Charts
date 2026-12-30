@@ -53,7 +53,7 @@ describe("numbers beside sideways lines", () => {
       },
     };
     const labels = texts(line, /^label-/);
-    expect(labels.length).toBe(3);
+    expect(labels.length).toBe(4);
     expect(narrowest(labels)).toBeGreaterThan(1.4);
     const near = combo(
       [30, 30, 30, 30],

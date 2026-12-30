@@ -38,6 +38,7 @@ it("a time header is as wide as the format's letters ask", () => {
   expect(header(5 / 86400, "[ss]")).toBe("05");
   expect(header(5 / 86400, "s")).toBe("5");
   expect(header(1.5, "[h]")).toBe("36");
+  expect(header(1.6 + 7.456 / 86400, "[ss].00")).toBe("138247.46");
   expect(header(0.6, "h AM/PM")).toBe("2 PM");
   expect(header(0.6, "h:mm a/p")).toBe("2:24 p");
 });
@@ -47,6 +48,8 @@ it("a percent header shows the places its format asks for", () => {
   expect(header(0.12, "0.##%")).toBe("12%");
   expect(header(0.12345, "0.0#%")).toBe("12.35%");
   expect(header(0.01005, "0.00%")).toBe("1.01%");
+  // `toFixed` answers with an exponent here, whose zeros are not places to drop.
+  expect(header(1.5e28, "0.##%")).toContain("e+30");
 });
 
 it("a percent header too wide for its column keeps its sign", () => {

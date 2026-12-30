@@ -465,13 +465,16 @@ export function separateSidewaysLabels(
       // On another line's marker, or past one: a number beyond a mark reads as that line's.
       const struckByMark = (b: Box) =>
         others.some((x) => (b.x < x + MARK_R && b.x + b.w > x - MARK_R) || (x - markX) * (x - (b.x + b.w / 2)) < 0);
-      const clear = (b: Box) =>
+      const open = (b: Box) =>
         b.x >= 0 &&
         b.x + b.w <= canvasW &&
         !placed.some((o) => overlap({ ...b, x: b.x - air, w: b.w + air * 2 }, o)) &&
-        !struckByMark(b) &&
-        // Nor on its own marker.
-        !(b.x < markX + MARK_R && b.x + b.w > markX - MARK_R);
+        !struckByMark(b);
+      // Nor on its own marker: level with its point, that is anywhere over it; above or below it, only the marker itself.
+      const clear = (b: Box) => open(b) && !(b.x < markX + MARK_R && b.x + b.w > markX - MARK_R);
+      const offMark = (b: Box) => open(b) && !overlap(b, markBox(markX, home));
+      const overOrUnder = (xs: number[], fits: (b: Box) => boolean) =>
+        clearOfItsLine(home, xs, pitch, (b) => b.x >= plotLeft - 1 && offMark(b) && !fixedAt?.(b) && fits(b));
       let box = home;
       const move = (to: Box) => {
         box = to;
@@ -497,20 +500,23 @@ export function separateSidewaysLabels(
         const spots = [left.x, markX + MARK_R + AIR, ...flush].filter(
           (x) => x >= plotLeft - 1 && Math.abs(x - homeX) <= reach + ink,
         );
-        const open = spots.map((x) => ({ ...home, x })).filter(clear);
-        const found = open.find((b) => !fixedAt?.(b)) ?? (free ? undefined : open[0]);
+        const level = spots.map((x) => ({ ...home, x })).filter(clear);
+        const found = level.find((b) => !fixedAt?.(b)) ?? (free ? undefined : level[0]);
         if (found) move(found);
-        else if (!free) dropped.add(label);
+        else if (!free) {
+          // No room level with its point: over it or under it, inside its own row.
+          const xs = [markX - ink / 2, homeX, left.x, markX + MARK_R + AIR];
+          const aside = overOrUnder(xs, (b) => !struck(b)) ?? overOrUnder(xs, () => true);
+          if (aside) {
+            label.y += aside.y - home.y;
+            move(aside);
+          } else dropped.add(label);
+        }
       }
       if (dropped.has(label)) continue;
       if (struck(box)) {
         // Its line runs through it on both sides: a little higher or lower, inside its own row.
-        const better = clearOfItsLine(
-          home,
-          [box.x, homeX, left.x, Math.min(markX - ink / 2, canvasW - ink)],
-          pitch,
-          (b) => b.x >= plotLeft - 1 && clear(b) && !struck(b) && !fixedAt?.(b) && !overlap(b, markBox(markX, home)),
-        );
+        const better = overOrUnder([box.x, homeX, left.x, Math.min(markX - ink / 2, canvasW - ink)], (b) => !struck(b));
         if (better) {
           label.y += better.y - home.y;
           move(better);

@@ -185,6 +185,6 @@ function columnTops(nodes: readonly SceneNode[]): (b: Box) => boolean {
   // Each top edge is filed once: asked of every column, every spot of every number took seconds.
   const tops = new BoxHash<RectNode>(32);
   for (const n of nodes)
-    if (n.kind === "rect" && /^seg-/.test(n.name ?? "")) tops.insert({ x: n.x, y: n.y, w: n.w, h: 0 }, n);
+    if (n.kind === "rect" && /^(?:seg|bar)-/.test(n.name ?? "")) tops.insert({ x: n.x, y: n.y, w: n.w, h: 0 }, n);
   return (b) => tops.some(b, (c) => b.x < c.x + c.w && b.x + b.w > c.x && b.y + 1 < c.y && b.y + b.h - 1 > c.y);
 }
