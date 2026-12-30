@@ -296,6 +296,9 @@ export function separateDotLabels(
       if (mine.kind === "label" && dot) dotOf.set(mine, dot);
     }
   }
+  // Sideways a number over halfway to the next row reads as that row's own.
+  const reach = sideways ? frame.h / byCategory.size / 2 : Infinity;
+  const ownRow = (t: TextNode, dot: Ink) => Math.abs(t.y + t.h / 2 - (dot.y0 + dot.y1) / 2) < reach;
   /** Stand `mine` where its label is clear, or answer false where it has no place. */
   const place = (mine: CellInk, dot: CellInk): boolean => {
     if (grid.spent()) return false;
@@ -318,7 +321,7 @@ export function separateDotLabels(
     // At its own size, then a fifth smaller.
     const to = [1, 0.8]
       .flatMap((k) => elsewhere({ ...label, fontSize: label.fontSize * k }, dot))
-      .find((t, i) => inPlot(inkOf(t)) && !blocked(t, i % ELSEWHERE === 0));
+      .find((t, i) => inPlot(inkOf(t)) && !blocked(t, i % ELSEWHERE === 0) && ownRow(t, dot));
     if (!to) return !met || !blocked(label, true, false);
     nodes[mine.at] = to;
     Object.assign(mine, inkOf(to));
