@@ -708,7 +708,10 @@ function namesOutOfBubbles(
       .flatMap((o) => [o.y - own.h - AIR, o.y + o.h + AIR])
       .filter((y) => y >= ceiling)
       .sort((p, q) => Math.abs(p - own.y) - Math.abs(q - own.y));
-    for (const spot of spots) {
+    for (const s0 of spots) {
+      // Under a bubble, the name steps past what it would land on, as the names below it do.
+      const at = { ...own, y: s0 };
+      const spot = s0 > own.y && (hidden(at) || lands(own, at)) ? under(own, s0) : s0;
       // The names below, each as far down as the one over it needs.
       let floor = spot + own.h;
       const moves = below.map((k) => {
@@ -1556,7 +1559,9 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
     const box = tightBox(t);
     // Of the numbers only these stand in a bar.
     const bar = t.name!.startsWith("label-") ? bars.get(t.name!.slice(6)) : undefined;
-    const seg = bar && box.y >= bar.y && box.y + box.h <= bar.y + bar.h ? bar : undefined;
+    // By its middle: a box may reach a little past its bar, and the number still stands in it, in the bar's ink.
+    const mid = box.y + box.h / 2;
+    const seg = bar && mid > bar.y && mid < bar.y + bar.h ? bar : undefined;
     const line = lines.find((l) => l.y1 > box.y && l.y1 < box.y + box.h && l.x1 < box.x + box.w && l.x2 > box.x);
     if (!line) continue;
     // Two points clear of the line, or one where a bar has no room for two.

@@ -9,12 +9,16 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 192. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 193. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 193, numbers in bars** are no longer moved off their bar by a value line and left white on the background, and a combo line's number over a broken axis is inked for the cut. Test: `test/a-number-in-its-bar-or-over-the-cut-stays-readable.test.ts`.
+- **Round 193, series names** under a callout's bubble step past a number to the room under it. Test: the same file.
+- **Round 193, legend chips** are solid for the charts whose marks are solid. Test: the same file.
+- **Round 193, Same Scale** keeps the lower set minimum on a second press. Test: `test/same-scale-keeps-a-set-minimum.test.ts`.
 - **Round 192, series names** moved out from under a bubble no longer land on other text, and the search has a work limit. Test: `test/a-moved-number-or-name-lands-on-nothing.test.ts`.
 - **Round 192, broken axes** keep a combo column's number out of the cut and a waterfall's off the zero line on both sides of it. Test: the same file.
 - **Round 192, Same Scale** gives both charts one axis on the first press where a set minimum is over a chart's negative numbers. Test: `test/same-scale-keeps-a-set-minimum.test.ts`.

@@ -231,7 +231,7 @@ export function rescaleCharts(
     const logMin = tidy(minOf(live.filter(isLog).map((c) => setFoot(c) ?? c.extent.logMin!)));
     const linear = live.filter((c) => !isLog(c));
     // A box plot, slope chart or sparkline starts near its lowest value, each at its own: with one in the set the shared minimum is always written.
-    // A set minimum over zero is no bound for a chart with negative numbers: it draws them all the same.
+    // A set minimum over zero is no bound for a chart that has negative numbers: they are part of what it shows.
     const bound = (c: Parsed) => {
       const data = c.extent.low ?? c.extent.min;
       const set = setMin(c);
@@ -239,6 +239,7 @@ export function rescaleCharts(
     };
     const lowest = tidy(minOf(linear.map(bound)));
     const wasSet = linear.some((c) => setMin(c) === lowest);
+    const logSet = live.some((c) => setFoot(c) === logMin);
     const offZero = linear.some((c) => c.extent.low !== undefined);
     // Where the data decide, the ends are the ones an axis of its own would take: past the values, on a labelled line.
     const nice = niceEnds(lowest, maxOf(live.map((c) => c.extent.max)));
@@ -255,7 +256,10 @@ export function rescaleCharts(
     for (const c of live) {
       // A bound that is not the chart's own set one was written by us: remembered, so the next run can tell and it follows the data.
       const foot = isLog(c) ? logMin : keepMin ? min : undefined;
-      const wrote = foot !== undefined && (isLog(c) ? setFoot(c) : setMin(c)) !== foot;
+      // A set minimum that gives way to a lower SET one stays yours: marked as ours, the next run would drop both.
+      const own = isLog(c) ? setFoot(c) : bound(c) === setMin(c) ? setMin(c) : undefined;
+      const stillSet = own !== undefined && (isLog(c) ? logSet : wasSet);
+      const wrote = foot !== undefined && !stillSet && (isLog(c) ? setFoot(c) : setMin(c)) !== foot;
       const wroteMax = setMax(c) !== max;
       c.cfg.scale = {
         min: foot,

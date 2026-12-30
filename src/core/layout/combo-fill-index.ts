@@ -13,8 +13,11 @@ import { tightBox } from "../collide";
 import { minOf } from "../agg";
 import { contrastInk, type SceneNode, type TextNode } from "../scene";
 
-/** The nodes a label's ink is measured against: a column segment, a waterfall's bar, an area's strip or a line's marker. */
-const FILL_NAME = /^(seg|bar|area|combo-marker)-/;
+/**
+ * The nodes a label's ink is measured against: a column segment, a waterfall's bar, an area's strip, a line's marker, or
+ * the band a broken axis draws over them.
+ */
+const FILL_NAME = /^(?:(?:seg|bar|area|combo-marker)-|axis-break$)/;
 
 /** A box spanning more than this many cells either way is kept out of the hash and scanned instead. */
 const MAX_SPAN_CELLS = 48;
@@ -98,7 +101,8 @@ const inkFor = (grounds: string[]) =>
   grounds.map((g) => contrastInk(g, g)).reduce((a, ink) => (worstOn(ink, grounds) > worstOn(a, grounds) ? ink : a));
 
 function isFill(n: SceneNode): n is Extract<SceneNode, { kind: "rect" }> {
-  return n.kind === "rect" && FILL_NAME.test(n.name ?? "") && typeof n.fill === "string";
+  // A band of no fill, on a transparent chart, hides nothing.
+  return n.kind === "rect" && FILL_NAME.test(n.name ?? "") && typeof n.fill === "string" && n.fill !== "transparent";
 }
 
 /**
