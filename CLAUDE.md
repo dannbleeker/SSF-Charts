@@ -666,10 +666,12 @@ style` flips back. `resolveStyleFile` is the whole decision, and it never
   through `customXmlParts.add`, which the host lists — and if that changes,
   relate it AND reference it from `p:custDataLst`.
 
-  **`getOnlyItemOrNullObject` REFUSES a namespace holding two parts**, it does
-  not pick one, so the write queues the new part and then deletes every part in the namespace it read.
-  A deck that quietly accumulated three styles would otherwise have no style at
-  all, and the fake models the refusal so that stays true.
+  **`getOnlyItemOrNullObject` answers a NULL object for a namespace holding two
+  parts**, it does not pick one (and does not throw, as the form without
+  OrNullObject does), so the
+  write queues the new part and then deletes every part in the namespace it
+  read. A deck that quietly accumulated three styles would otherwise have no
+  style at all, and the fake models that so it stays true.
 
 - **A chart cut and pasted on the WEB loses its config, permanently and
   silently — office-js#3784, triaged 2026-08-12.** Shape tags do not survive

@@ -2,7 +2,7 @@
  * The overlay of a combo: line and marker series drawn over the base chart, with their point labels and names.
  */
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat, Series } from "../types";
-import { textWidth, type TextNode } from "../scene";
+import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, niceTicks, resolveFormat, shareDecimals, valueLabelFormat } from "../format";
 import { seriesColor } from "../style";
@@ -22,7 +22,7 @@ import {
 import type { LayoutResult } from "./column";
 import type { ComboPlan } from "./combo-base";
 import { lineNumberFormat } from "./combo-axis";
-import { MAX_LABELS, MAX_SEPARATED } from "./line-labels";
+import { MAX_LABELS, MAX_SEPARATED, besideOffZero, underZero } from "./line-labels";
 import {
   NAME_FLOOR,
   stepAsideOfNames,
@@ -60,6 +60,8 @@ export interface ComboOverlay {
   result: LayoutResult;
   /** Horizontal (bar) base: the value axis runs left-to-right. */
   H: boolean;
+  /** Where the base chart's zero line stands on the value axis, or NaN where it drew none. */
+  zero: number;
   /**
    * The size a line's point labels are drawn at. Sideways a label is centred on its category's ROW in a box `fs * 1.4` tall,
    * so it is bound by the row pitch; upright it sits above its point and this is `fs`.
@@ -219,6 +221,11 @@ function comboRowFontSizes(
  * Builds the overlay's shared state over the laid-out base chart. `lineToY` is the map
  * the lines share: the base chart's own, or the secondary axis's.
  */
+function zeroLineAt(nodes: readonly SceneNode[], H: boolean): number {
+  const line = nodes.find((n) => n.name === "baseline");
+  return line?.kind === "line" ? (H ? line.x1 : line.y1) : NaN;
+}
+
 export function comboOverlay(
   cfg: ChartConfig,
   style: ChartStyle,
@@ -240,6 +247,7 @@ export function comboOverlay(
     plan,
     result,
     H,
+    zero: zeroLineAt(nodes, H),
     pointFs: H ? bandFontSize(fs, rowPitch, 1.4) : fs,
     rowPitch,
     toYs: comboLineScales(plan.lines, plan.independent, H, anchors.plot, lineToY),
@@ -318,6 +326,11 @@ function comboPointLabel(
   const comboLabelW = Math.max(0, Math.min(labelCap, plotRight - (pt.x + r + 2)));
   // Bounded by the plot on BOTH sides: left of it are the category names.
   const beside = H ? labelBesidePoint(pt.x, comboText, rowFs[li][c], r + 2, plotRight, comboLabelW) : null;
+  if (beside)
+    Object.assign(
+      beside,
+      besideOffZero(beside, textWidth(comboText, rowFs[li][c]), pt.x, r + 2, ov.zero, anchors.plot.x),
+    );
   const besideFits =
     beside != null &&
     (beside.align === "right"
@@ -338,6 +351,7 @@ function comboPointLabel(
     return null;
   // Categories run down a bar chart, so a label ABOVE its point would sit
   // on the neighbouring category's row; put it beside the mark instead.
+  const under = underZero(pt.y, uprightPointFs, ov.zero, anchors.plot.y + anchors.plot.h);
   return beside
     ? {
         kind: "text",
@@ -359,8 +373,8 @@ function comboPointLabel(
         kind: "text",
         x: pt.x - 30,
         // Upright the label sits ABOVE its mark, fitted to the band the mark leaves; below the legibility floor
-        // `uprightPointFs` is 0 and it is not drawn.
-        y: pt.y - uprightPointFs * 1.65,
+        // `uprightPointFs` is 0 and it is not drawn. Just under the zero line it goes below its mark, as a line's does.
+        y: under ? pt.y + uprightPointFs * 0.25 : pt.y - uprightPointFs * 1.65,
         w: 60,
         h: uprightPointFs * 1.4,
         text: comboText,
@@ -368,7 +382,7 @@ function comboPointLabel(
         fontSize: uprightPointFs,
         color: plan.independent ? color : style.text,
         align: "center",
-        valign: "bottom",
+        valign: under ? "top" : "bottom",
         name: `combo-label-${li}-${c}`,
       };
 }

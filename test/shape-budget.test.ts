@@ -77,7 +77,7 @@ const BUDGET: Record<string, number> = {
   // through between two bands.
   combo: 186,
   tilemap: 146,
-  area: 123,
+  area: 124,
   waffle: 107,
   sunburst: 101,
   heatmap: 100,
@@ -149,10 +149,11 @@ const BUDGET: Record<string, number> = {
  * and the violin and candlestick samples have a value axis, +5 and +4.
  *
  * 6439, from 6454, on 2026-12-29: a stacked radar's bands are a fill and an outline, and PowerPoint is sent the outline only.
+ * 6446, from 6444, on 2026-12-30: the two sideways profile charts draw their zero line.
  * 6444, from 6439, on 2026-12-30: a solid slice has wide triangles under its fan, so its tip is not frayed.
  * "Team capability (stacked radar)" -18, and its ring numbers have a plate, +3.
  */
-const TOTAL_BUDGET = 6444;
+const TOTAL_BUDGET = 6446;
 
 function measure(): { byKind: Map<string, number>; total: number; worst: Map<string, string> } {
   const items = JSON.parse(readFileSync("examples/showcase.json", "utf8")) as ChartConfig[];

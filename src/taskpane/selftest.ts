@@ -3032,14 +3032,15 @@ const chartAsItsOwnFile: Scenario = async (prefix) => {
   const leftBehind = deckGrowth(countBefore, countSwept);
   const problems = [
     grew !== null && grew !== 1 && `the deck grew by ${grew}, not 1`,
-    mine.length !== 1 && `${mine.length} of 1 charts from the file are re-editable`,
-    !scanIsComplete(scan) && `the deck scan was short, so "not found" may mean "not looked at" — ${scanGap(scan)}`,
+    // A short scan says nothing of how many there are.
+    scanIsComplete(scan) && mine.length !== 1 && `${mine.length} of 1 charts from the file are re-editable`,
     !swept && leftBehind !== null && leftBehind > 0 && "the slide the file added could not be taken back",
   ].filter(Boolean);
   // The first question — did the deck gain exactly one slide — cannot be answered
   // without both counts, and neither can "was it taken back" when the sweep said
   // it was not. Nothing else being wrong, that is a skip, not a pass.
   if (!problems.length && (grew === null || (!swept && leftBehind === null))) return countlessSkip();
+  if (!problems.length && !scanIsComplete(scan)) return blindSkip(scanGap(scan));
   return {
     ok: problems.length === 0,
     detail: problems.length
@@ -4460,6 +4461,7 @@ const editViaRealClick: Scenario = async () => {
   const next = { ...was, title: `${title} (via a real click)` };
   const target = await updateChartChecked(buildChart(next), picked.target, { tagData: JSON.stringify(next) });
   if (!target) return noUpdate(`${read} — and the host would not edit through that target`);
+  if (target.lost) return { ok: false, detail: `${read}, but the edit through it lost the chart's config` };
   const round = await loadChartFromSelection(selectionBudgetMs()).catch(() => null);
   return {
     ok: true,

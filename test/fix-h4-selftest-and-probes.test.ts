@@ -473,6 +473,13 @@ describe("the own-slide scenarios and an unread slide count", () => {
     expect(r.blind).toBe(true);
   });
 
+  it("a chart handed over as a file: a deck scan that could not see is a skip, not a chart gone missing", async () => {
+    hold.blindScan = true;
+    const { r } = await run("a chart handed over as a file", { blind: false, refuseDelete: false });
+    expect(readAsAPass(r), `passed on a blind scan: ${r.detail}`).toBe(false);
+    expect(r.blind, r.detail).toBe(true);
+  });
+
   it("a chart handed over as a file: still passes when the counts are readable", async () => {
     const { r } = await run("a chart handed over as a file", { blind: false, refuseDelete: false });
     expect(r.skipped, r.detail).toBeFalsy();

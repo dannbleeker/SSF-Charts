@@ -14,8 +14,8 @@ describe("a label cell whose column is too narrow to show it", () => {
   it("a number header comes through as its number", () => {
     expect(cellText(1234567, "#,##0", "#########", label)).toBe("1234567");
   });
-  it("a percent header comes through in percentage points, like a value cell", () => {
-    expect(cellText(0.1, "0%", "###", label)).toBe("10");
+  it("a percent header comes through as the cell shows it, sign and all", () => {
+    expect(cellText(0.1, "0%", "###", label)).toBe("10%");
   });
   it("keeps a label that merely contains a hash, and a hash run in a cell that holds text", () => {
     expect(cellText("Item #3", "General", "Item #3", label)).toBe("Item #3");

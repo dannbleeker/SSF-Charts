@@ -38,7 +38,7 @@ export function layoutCandlestick(cfg: ChartConfig, style: ChartStyle, decor: De
   const colThick = Math.min(slotLen * 0.5, 24);
   const centers = data.categories.map((_, c) => frame.x + slotLen * (c + 0.5));
 
-  const nodes: SceneNode[] = chromeNodes(cfg, style, { ...decor, seriesLabels: false }, frame, centers, scale);
+  const nodes: SceneNode[] = chromeNodes(cfg, style, { ...decor, seriesLabels: false }, frame, centers, scale, false);
   const up = "#1a9e6e";
   const down = style.negative;
 

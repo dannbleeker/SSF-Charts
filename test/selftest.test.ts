@@ -858,6 +858,26 @@ describe("the scenarios the selection API unlocked", () => {
     expect(selectionHandlerCount(), "left a selection handler behind").toBe(0);
   });
 
+  it("fails a real-click edit that loses the chart's config", async () => {
+    vi.unstubAllGlobals();
+    installHost([makeSlide("s1")]);
+    let r: ScenarioResult;
+    try {
+      const run = runSelfTest("probe", "edit the chart YOU click");
+      await vi.waitFor(() => expect(selectionHandlerCount()).toBeGreaterThan(0), SETTLE);
+      const chart = (await listChartsInDeck()).charts[0];
+      // The edit lands, and every writer of its config tag was refused: what the update then answers.
+      const host = await import("../src/render/powerpoint");
+      vi.spyOn(host, "updateChartInSlide").mockResolvedValue({ ...chart.target, lost: "no-config" });
+      userClicksShape(chart.target.shapeId);
+      r = byName(await run)["edit the chart YOU click"];
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(r.ok, r.detail).toBe(false);
+    expect(r.skipped, r.detail).toBeFalsy();
+  });
+
   it("does not blame the user for a click the host would not describe", async () => {
     // Two different findings that used to read identically. If the selection
     // read goes silent after a click, the person did their part and the HOST

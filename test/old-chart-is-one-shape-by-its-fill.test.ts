@@ -7,6 +7,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
+import { sceneFingerprint } from "../src/core/scene-diff";
+import { buildStoredScene } from "../src/render/scene-limit";
 import type { ChartConfig } from "../src/core/types";
 import { LEFT_BEHIND_UNKNOWN, unlistedOldShapes } from "../src/render/parts-list-kept";
 import { faults, hostSlideSize, installHost, makeSlide, type FakeShape } from "./helpers/office-host";
@@ -16,8 +18,9 @@ const live = (s: FakeShape) => !s.deleted;
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 const base = () => JSON.parse(JSON.stringify(sampleConfig("clustered"))) as ChartConfig;
-const ask = (config: ChartConfig, fill?: string) =>
+const ask = (config: ChartConfig, fill?: string, drawn?: string) =>
   unlistedOldShapes({
+    ...(drawn ? { drawn: { isNullObject: false, value: drawn } as never } : {}),
     target: { slideId: "s", shapeId: "a" } as never,
     old: { type: "GeometricShape", ...(fill ? { fill: { type: fill } } : {}) } as never,
     config: { value: JSON.stringify(config) } as never,
@@ -34,6 +37,15 @@ describe("unlistedOldShapes asks the shape", () => {
   it("an unanswered fill read is unknown: the stored flag is wrong both ways", () => {
     expect(ask({ ...base(), render: "image" })).toBe(LEFT_BEHIND_UNKNOWN);
     expect(ask(base())).toBe(LEFT_BEHIND_UNKNOWN);
+  });
+});
+
+describe("a chart an older build drew", () => {
+  it("is not counted from today's drawing, which may hold other shapes", () => {
+    expect(ask(base(), "Solid", sceneFingerprint(buildStoredScene(base())))).toBeGreaterThan(0);
+    expect(ask(base(), "Solid", "another drawing")).toBe(LEFT_BEHIND_UNKNOWN);
+    // Without a fingerprint a pie cannot be counted: one drawn before the underlays has fewer shapes.
+    expect(ask(JSON.parse(JSON.stringify(sampleConfig("pie"))) as ChartConfig, "Solid")).toBe(LEFT_BEHIND_UNKNOWN);
   });
 });
 

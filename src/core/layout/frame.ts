@@ -1530,6 +1530,7 @@ export function chromeNodes(
   frame: Frame,
   centers: number[],
   scale?: ValueScale,
+  zeroLine = true,
 ): SceneNode[] {
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
@@ -1537,7 +1538,8 @@ export function chromeNodes(
   if (t) nodes.push(t);
   if (decor.gridlines && scale) {
     for (const t of scale.ticks) {
-      if (t === 0) continue;
+      // The caller's zero line stands there, where it draws one (`zeroLine`).
+      if (t === 0 && zeroLine) continue;
       const y = scale.toY(t);
       nodes.push({
         kind: "line",

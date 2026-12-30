@@ -4,9 +4,9 @@
  * the localhost dev-server origin for the hosted (GitHub Pages) origin. Keeps
  * the two in lockstep: the ONLY difference between dev and prod is the URL —
  * GUIDs, requirement sets and ribbon layout stay identical, so PowerPoint
- * treats them as the same add-in.
+ * treats them as the same add-in. It writes the harness manifest too (the production one with `?harness=1`).
  *
- *   node scripts/build-manifest.mjs            # write manifest-*-prod.xml
+ *   node scripts/build-manifest.mjs            # write manifest-*-prod.xml and manifest-harness.xml
  *   node scripts/build-manifest.mjs --check    # fail if the prod files are stale
  *
  * The site is served from a custom domain at its root, so the origin has no
