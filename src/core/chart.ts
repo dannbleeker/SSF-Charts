@@ -55,6 +55,7 @@ import { layoutSunburst } from "./layout/sunburst";
 import { layoutViolin } from "./layout/violin";
 import { candleRows, layoutCandlestick } from "./layout/candlestick";
 import {
+  cutOf,
   drawsLogAxis,
   hasPlaceOnAxis,
   MIN_LABEL_FS,
@@ -1601,6 +1602,7 @@ function targetTickNodes(
     : { from: numbersTop(cfg, style, a), to: Math.min(cfg.height, minOf(names)) };
   // The gaps' hatches go under the cut of a broken axis, as the bars they lie on do: over it, the axis reads as whole there.
   const cut = drawn ? nodes.findIndex((n) => n.name === "axis-break") : -1;
+  const broken = drawn && !H ? cutOf(nodes) : undefined;
   const hatches: SceneNode[] = [];
   const inFront: { label: TextNode; plate: RectNode }[] = [];
   // The zero line, the connectors, the rule over a group of details and the lines at a value run across the rows or columns.
@@ -1625,7 +1627,7 @@ function targetTickNodes(
     if (!drawn || !barFormat) return;
     const gap = targetGapNodes(cfg, style, a, c, t, valueToPos, barFormat);
     const inColumn = drawn.get(c) ?? { bars: [], numbers: [] };
-    for (const label of clearTargetGap(gap, inColumn, H, style.text, canvas, crossLines))
+    for (const label of clearTargetGap(gap, inColumn, H, style.text, canvas, crossLines, broken))
       inFront.push({
         label,
         plate: {
