@@ -137,3 +137,15 @@ describe("a typed decimal comma", () => {
     expect(cell(1, 1).value).toBe("12.5");
   });
 });
+
+describe("a box the grid rebuilt while it was being typed in", () => {
+  it("writes nothing back over a paste (Chromium says change for a box as it removes it)", async () => {
+    await boot();
+    const old = cell(1, 1);
+    type(1, 1, "1,5", false);
+    paste(1, 1, "100\t200\r\n300\t400\r\n");
+    old.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(cell(1, 1).value).toBe("100");
+    expect(firstSeries()[0]).toBe(100);
+  });
+});

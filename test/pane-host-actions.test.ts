@@ -4003,7 +4003,7 @@ describe("the style a deck carries", () => {
     expect($("host-note").textContent, "claimed an absence on a host that cannot read").not.toMatch(
       /carries no style/i,
     );
-    expect($("host-note").textContent).toBe("This host cannot read a deck style (needs PowerPoint API 1.7).");
+    expect($("host-note").textContent).toBe("This host cannot read a deck style (needs PowerPointApi 1.7).");
   });
 
   it("saves the style the pane is actually drawing with", async () => {

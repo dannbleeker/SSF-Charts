@@ -857,15 +857,15 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
         pointMarks.set(name, pt.x);
         return {
           kind: "text",
-          ...labelBesidePoint(pt.x, text, pointFs, 4, cfg.width, pointFs * 3, !!cellColor),
+          ...labelBesidePoint(pt.x, text, pointFs, 4, cfg.width, pointFs * 3),
           y: pt.y - pointFs * 0.75,
           h: pointFs * 1.5,
           text,
           number: pointLabelNumber(decor, v, fmt),
           fontSize: pointFs,
-          // A cell with a colour of its own writes its number in it, bold, as upright.
+          // A cell with a colour of its own writes its number in it, not bold: sideways the wider writing cost numbers
+          // their places.
           color: inkOnCanvas(cellColor ?? style.text, style.background, style.text),
-          bold: !!cellColor,
           valign: "middle",
           name,
         };

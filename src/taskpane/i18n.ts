@@ -182,10 +182,10 @@ export const EN = {
   "Style saved into this deck — it travels with the file.": "Style saved into this deck — it travels with the file.",
   "Nothing to save — no style is in force in this pane. Import one first.":
     "Nothing to save — no style is in force in this pane. Import one first.",
-  "This host cannot store a deck style (needs PowerPoint API 1.7).":
-    "This host cannot store a deck style (needs PowerPoint API 1.7).",
-  "This host cannot read a deck style (needs PowerPoint API 1.7).":
-    "This host cannot read a deck style (needs PowerPoint API 1.7).",
+  "This host cannot store a deck style (needs PowerPointApi 1.7).":
+    "This host cannot store a deck style (needs PowerPointApi 1.7).",
+  "This host cannot read a deck style (needs PowerPointApi 1.7).":
+    "This host cannot read a deck style (needs PowerPointApi 1.7).",
   "Using this deck's own style.": "Using this deck's own style.",
   "The chart that is open keeps its own {fields}.": "The chart that is open keeps its own {fields}.",
   "This deck carries no style — charts use the default style.":
@@ -405,6 +405,7 @@ export const EN = {
   "the default style": "the default style",
   "Not used here: a sunburst with parent names (A | B) prints no values.":
     "Not used here: a sunburst with parent names (A | B) prints no values.",
+  "A logarithmic axis is never broken.": "A logarithmic axis is never broken.",
   "Greyed-out controls are not used on a sideways chart. Switch Horizontal off to use them; what is set is kept.":
     "Greyed-out controls are not used on a sideways chart. Switch Horizontal off to use them; what is set is kept.",
   'This chart is of a type ("{kind}") this version of SSF Charts does not know, perhaps from a newer one. It was not opened and nothing was changed.':

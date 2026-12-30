@@ -330,7 +330,8 @@ function comboPointLabel(
   const cellColor = plan.lines[li].colors?.[c];
   // As text on the canvas: a highlight too pale to be read there leaves the number in the chart's own ink.
   const plain = plan.independent ? color : style.text;
-  const ink = inkOnCanvas(cellColor ?? plain, style.background, style.text);
+  // Where the colour does not read, the number keeps what says whose it is.
+  const ink = inkOnCanvas(cellColor ?? plain, style.background, inkOnCanvas(plain, style.background, style.text));
   const number = ov.pointNumber(li, v);
   // 60pt is a number's box; a label that carries a name is as wide as the name needs. A plain number keeps the 60pt cap.
   const labelCap = comboText === formatNumber(v, lineFmts[li]) ? 60 : Math.max(60, textWidth(comboText, rowFs[li][c]));

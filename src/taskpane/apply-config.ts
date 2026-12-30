@@ -34,8 +34,7 @@ import { onRestoreChart, setSheet } from "./sheet-history";
  *
  * `history` is what the swap does to the undo timeline:
  * - `"swap"` (the default): ONE undo step. Ctrl+Z puts the previous chart back whole (kind, data and options) and Ctrl+Y the new one.
- * - `"baseline"`: a fresh timeline, for a chart that arrives with nothing before it worth returning to: the boot's link, or the
- *   exploded chart, which REPLACED the slide chart the pane held (its target is gone, so putting it back would edit missing shapes).
+ * - `"baseline"`: a fresh timeline, for a chart that arrives with nothing before it worth returning to: the boot's link.
  * - `"restoring"`: this call IS an undo or redo, and leaves the timeline alone.
  *
  * Returns true when the pane SAID something about the size in the host note, so the caller skips its own "loaded" note, which would

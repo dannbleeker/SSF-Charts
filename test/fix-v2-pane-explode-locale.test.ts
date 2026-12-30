@@ -541,6 +541,12 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     await idle("Update to finish");
     expect(hold.updates[1].target.slideId).toBe("s1");
     expect(hold.updates[1].target.shapeId).toBe(exploded[0].id);
+    // The chart it took the pane from is Ctrl+Z back.
+    for (let k = 0; k < 4 && titleBox() !== "B edited"; k++) {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }));
+      await idle("the undo to finish");
+    }
+    expect(titleBox()).toBe("B edited");
   });
 
   it("still loads the exploded chart into a pane that held none", async () => {

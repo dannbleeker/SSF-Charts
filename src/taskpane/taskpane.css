@@ -1735,6 +1735,7 @@ input[type="checkbox"] {
   margin: 0;
   padding: 5px 13px;
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: baseline;
   /* A long note scrolls in its own box (focusable, for the keyboard) rather than squeezing the working area to nothing. */
@@ -1747,12 +1748,15 @@ input[type="checkbox"] {
 }
 .status-line .hint {
   margin: 0;
+  flex: 1 1 10em;
+  min-width: 0;
 }
 /* Elapsed seconds: the one number we can honestly report mid-sync. */
 .status-elapsed {
   font-size: 11px;
   color: var(--muted, #6b7280);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* Stop: shown only while an action is in flight, pushed to the far end so it

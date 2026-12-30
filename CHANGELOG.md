@@ -9,12 +9,22 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 197. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 198. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 198, a dot, lollipop or range chart on a log scale** draws no point for zero or less. Test: `test/a-log-dot-a-waterfall-combo-and-a-radial-number.test.ts`.
+- **Round 198, a combo over waterfall columns** reads a line's own numbers for an arrow or callout set to it. Test: the same file.
+- **Round 198, a callout** stays where it stood over a number lifted above its own point (a fault from round 197). Test: the same file.
+- **Round 198, a horizontal line chart** colours a cell's number without making it bold, so none is lost (from round 197). Test: the same file.
+- **Round 198, radial bars** keep the outer ring's number off the category name over it. Test: the same file.
+- **Round 198, a pale cell colour** on independent line axes leaves the number its series colour. Test: the same file.
+- **Round 198, Explode** of a chart the pane did not hold can be undone with Ctrl+Z. Test: `test/fix-v2-pane-explode-locale.test.ts`.
+- **Round 198, a cell typed with a decimal comma** no longer writes itself back over an undo or a paste. Test: `test/datasheet-typed-decimal-comma.test.ts`.
+- **Round 198, Excel** also leaves the sentence out for whole columns, and where hidden rows are all that lie past the window. Test: `test/excel-hidden-helper-column-is-not-left-out.test.ts`.
+- **Round 198, nits:** Axis break is greyed on a log scale, the status strip no longer squeezes its note and timer, one spelling of PowerPointApi, a stale comment and two lists in the docs. Test: `test/axis-break-is-greyed-on-a-log-scale.test.ts`.
 - **Round 197, Same Scale** reads a combo's range from its data, not from an axis minimum already stored on it. Test: `test/a-cell-colour-and-a-struck-number-on-lines.test.ts`.
 - **Round 197, a callout's tail** no longer strikes through a combo's or a line's number or a column total. Test: the same file.
 - **Round 197, a cell's own colour** on a combo point colours the number without making it bold or the marker larger, so no name is cut and no number lost; on a line or combo point it is written only where it can be read on the background, and a horizontal line chart colours its numbers too. Test: the same file.

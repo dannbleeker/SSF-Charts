@@ -18,3 +18,25 @@ describe("rows past the window", () => {
     }
   });
 });
+
+describe("rows past the window, of whole columns and of hidden rows", () => {
+  it("are not said to be unread for a table that does not start in column A", async () => {
+    sheet.reset();
+    table(0, 1, 30, 3);
+    for (let r = 1; r < 900; r++) sheet.cells.set(key(r, 6), r);
+    sheet.hiddenCols.add(6);
+    const out = await generate({ r0: 0, c0: 0, rows: 1_048_576, cols: 7 });
+    expect(out.note).not.toMatch(/Read only the first|Stopped reading early/);
+  });
+
+  it("are not said to be unread when every row past the window is hidden", async () => {
+    sheet.reset();
+    table(0, 0, 256, 3);
+    for (let r = 257; r < 400; r++) {
+      sheet.cells.set(key(r, 1), r);
+      sheet.hiddenRows.add(r);
+    }
+    const out = await generate({ r0: 0, c0: 0, rows: 900, cols: 4 });
+    expect(out.note).not.toMatch(/Read only the first|Stopped reading early/);
+  });
+});

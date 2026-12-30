@@ -372,7 +372,7 @@ async function runExplode(pressed: PaneAtPress, phase: { writing: boolean }) {
     atStart === pressed.fingerprint &&
     state.renderImage === pressed.render
   )
-    applyConfig(next.size ? { ...cfg, ...next.size } : cfg, next, false, "baseline");
+    applyConfig(next.size ? { ...cfg, ...next.size } : cfg, next, false);
   else leftAlone = true;
   // With Auto-update on its way, the edit's own timer pushes it the moment Explode is done (`maybeAutoUpdate` waits out
   // a write). ARMED, NOT TICKED: ticking the box arms nothing, so an edit typed with the box clear is still waiting for

@@ -297,7 +297,7 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
       : undefined;
   // "Read only the first 257 of 900 rows" is for data that was left out; the rest of a selection can be blank, or
   // hold nothing but hidden cells.
-  const hiddenOnly = !!clip && !reading.stopped && (await onlyHiddenPast(context, selected, cut, clip, modern));
+  const hiddenOnly = !!clip && !reading.stopped && (await onlyHiddenPast(context, range, cut, clip, modern));
   const past = reading.past && !hiddenOnly;
   if (
     clip &&
@@ -387,7 +387,7 @@ const MAX_PAST_CELLS = 100_000;
 
 /**
  * Whether all that lies past the window, down or to the right, is in hidden columns or rows: a hidden helper column
- * reaching further down than the table is nothing the reader could see was left out.
+ * reaching further down than the table, or filtered rows below it, is nothing the reader could see was left out.
  */
 async function onlyHiddenPast(
   context: Excel.RequestContext,
@@ -396,7 +396,6 @@ async function onlyHiddenPast(
   read: { readRows: number; readCols: number },
   modern: boolean,
 ): Promise<boolean> {
-  if (!cut.keepRow.includes(false) && !cut.keepCol.includes(false)) return false;
   try {
     const used = modern ? selected.getUsedRange(true) : selected.getUsedRange();
     used.load("rowIndex,rowCount,columnIndex,columnCount");
@@ -410,8 +409,14 @@ async function onlyHiddenPast(
     const [r0, c0] = down ? [read.readRows, 0] : [0, read.readCols];
     const rows = down ? endRow - read.readRows : read.readRows;
     const cols = down ? read.readCols : endCol - read.readCols;
-    if (!kept.includes(false) || !(rows * cols <= MAX_PAST_CELLS)) return false;
     const rest = selected.getCell(r0, c0).getBoundingRect(selected.getCell(r0 + rows - 1, c0 + cols - 1));
+    if (modern) {
+      // All of it hidden: filtered or hidden rows below the table, asked without reading a cell.
+      rest.load(down ? "rowHidden" : "columnHidden");
+      await context.sync();
+      if ((down ? rest.rowHidden : rest.columnHidden) === true) return true;
+    }
+    if (!kept.includes(false) || !(rows * cols <= MAX_PAST_CELLS)) return false;
     rest.load("values");
     await context.sync();
     return (rest.values as unknown[][]).every((row, r) =>

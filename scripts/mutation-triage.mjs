@@ -47,11 +47,8 @@ import { firstChars, inertTitle } from "./inert.mjs";
  * The value is WHAT WAS DECIDED and why — never a bare "ok". A key met in a
  * future report can then be traced to a decision without re-deriving it.
  *
- * EMPTY ON PURPOSE, 2026-09-17. The job has produced zero reports in its life —
- * four runs killed at GitHub's 6h ceiling and five outright failures — so there
- * is not one real survivor to seed this with. Filling it from guesses would be
- * worse than leaving it bare: every guessed entry silences a finding nobody
- * looked at, which is the exact failure the table exists to prevent.
+ * Entered only from a real report, never from guesses: a guessed entry silences a finding nobody looked at, which is
+ * the failure the table exists to prevent. Keys carry the line, so an edit above a ruled mutant re-files it as new.
  */
 export const KNOWN_SURVIVORS = {
   // RULED ON 2026-12-23 (#723), `poolSettleAsks` in scripts/round-pools.mjs. 29 survived; 16 were killed by new
