@@ -41,30 +41,53 @@ function bracketLanes(brackets: readonly { from: number; to: number }[]): number
   });
 }
 
+/** The room a bracket's name has: its own span, and past it half the way to whatever stands next in its row. */
+function bracketRoom(
+  brackets: readonly { from: number; to: number }[],
+  lanes: readonly number[],
+  i: number,
+  toX: (v: number) => number,
+  width: number,
+): number {
+  const b = brackets[i];
+  const [x1, x2] = [toX(b.from), toX(b.to)];
+  let left = 0;
+  let right = width;
+  brackets.forEach((o, k) => {
+    if (k === i || lanes[k] !== lanes[i]) return;
+    if (o.to <= b.from) left = Math.max(left, (toX(o.to) + x1) / 2);
+    else right = Math.min(right, (toX(o.from) + x2) / 2);
+  });
+  const mid = (x1 + x2) / 2;
+  return Math.max(x2 - x1, 2 * Math.min(mid - left, right - mid));
+}
+
 /**
  * Bracket annotations above the timeline header. `spanLabel` is passed in so the brackets and the row loop write a
- * date the same way. A label is fitted to its own span, as the next bracket may start where this one ends: shrunk,
- * then a name is cut and a pair of dates left out.
+ * date the same way. A label is fitted to `bracketRoom`: shrunk, then a name is cut and a pair of dates left out. A
+ * bracket whose row the chart is too low for is not drawn.
  */
 function bracketNodes(
   brackets: readonly { label: string; from: number; to: number }[],
+  { lanes, shownLanes }: { lanes: readonly number[]; shownLanes: number },
   toX: (v: number) => number,
-  titleH: number,
-  fs: number,
+  { titleH, width }: { titleH: number; width: number },
   style: ChartStyle,
   spanLabel: (s: number, e: number) => string,
 ): SceneNode[] {
   const out: SceneNode[] = [];
-  const lanes = bracketLanes(brackets);
+  const fs = style.fontSize;
   brackets.forEach((b, i) => {
+    if (lanes[i] >= shownLanes) return;
     const x1 = toX(b.from);
     const x2 = toX(b.to);
     const y = titleH + fs * 1.5 + lanes[i] * fs * 1.9;
     const text = b.label || spanLabel(b.from, b.to);
+    const room = bracketRoom(brackets, lanes, i, toX, width);
     let labelFs = fs * 0.9;
-    while (labelFs > MIN_LABEL_FS && textWidth(text, labelFs, true) > x2 - x1)
+    while (labelFs > MIN_LABEL_FS && textWidth(text, labelFs, true) > room)
       labelFs = Math.max(MIN_LABEL_FS, labelFs - 0.5);
-    const fits = textWidth(text, labelFs, true) <= x2 - x1;
+    const fits = textWidth(text, labelFs, true) <= room;
     out.push(
       { kind: "line", x1, y1: y, x2, y2: y, stroke: style.text, strokeWidth: 1, name: `bracket-${i}` },
       { kind: "line", x1, y1: y, x2: x1, y2: y + 3.5, stroke: style.text, strokeWidth: 1, name: `bracket-tick-a-${i}` },
@@ -73,11 +96,11 @@ function bracketNodes(
     if (fits || b.label)
       out.push({
         kind: "text",
-        x: x1,
+        x: (x1 + x2 - room) / 2,
         y: y - fs * 1.35,
-        w: x2 - x1,
+        w: room,
         h: fs * 1.3,
-        text: fits ? text : clipToWidth(text, labelFs, x2 - x1, true),
+        text: fits ? text : clipToWidth(text, labelFs, room, true),
         fontSize: labelFs,
         bold: true,
         color: style.text,
@@ -341,6 +364,15 @@ interface Gutters {
   colsW: number;
 }
 
+/** The one size a column's figures are drawn at: `fs`, or what puts the widest inside it, section rows being bold. */
+function columnFont(col: GutterColumn, isHeader: readonly boolean[], fs: number): number {
+  const widest = maxOf(
+    isHeader.map((header, c) => textWidth(col.cells[c] ?? "", fs, header)),
+    0,
+  );
+  return widest > col.w - 6 ? (fs * (col.w - 6)) / widest : fs;
+}
+
 /**
  * The gutters either side of the timeline, sized from their longest strings and
  * then squeezed into a budget that leaves the timeline its share.
@@ -350,7 +382,7 @@ function ganttGutters(cfg: ChartConfig, rows: GanttRows, fs: number): Gutters {
   // The task-name gutter is reserved for the longest name at its own indent, as each row is drawn into `catW - 6 - indent * 10`.
   const catW0 = Math.min(
     cfg.width * 0.32,
-    Math.max(0, maxOf(acts.map((c, i) => textWidth(c, fs) + indents[i] * 10))) + 10,
+    Math.max(0, maxOf(acts.map((c, i) => textWidth(c, fs, rows.isHeader[i]) + indents[i] * 10))) + 10,
   );
   const ownerW0 = rows.hasOwners ? Math.max(0, maxOf(owners.map((o) => textWidth(o, fs)))) + 12 : 0;
   const remarkW0 = rows.hasRemarks ? Math.max(0, maxOf(remarks.map((o) => textWidth(o, fs * 0.9)))) + 12 : 0;
@@ -361,7 +393,7 @@ function ganttGutters(cfg: ChartConfig, rows: GanttRows, fs: number): Gutters {
   let room = Math.max(0, gutterBudget - catW0 - ownerW0 - remarkW0);
   const fitted = rows.columns.filter((c) => {
     // A figure too wide for the capped column at any readable size: it is never cut, so the column goes.
-    if (c.w > room || c.cells.some((t) => textWidth(t, MIN_LABEL_FS) > c.w - 6)) return false;
+    if (c.w > room || columnFont(c, rows.isHeader, fs) < MIN_LABEL_FS) return false;
     room -= c.w;
     return true;
   });
@@ -390,13 +422,21 @@ interface GanttGeometry extends Gutters {
   /** Where the columns right of the timeline start: past the half of a milestone that hangs over its end. */
   textX: number;
   barH: number;
+  /** The row each bracket stands in, and how many rows are drawn. */
+  lanes: number[];
+  shownLanes: number;
 }
 
 /** Fits the plot between the title/brackets/header above and the today strip/footnote below, then derives the row geometry from it. */
 function ganttGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, rows: GanttRows): GanttGeometry {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
-  const bracketH = rows.brackets.length ? (maxOf(bracketLanes(rows.brackets)) + 1) * fs * 1.9 : 0;
+  // The rows of brackets take at most a third of the height, and always one: more would grow the plot back through them.
+  const lanes = bracketLanes(rows.brackets);
+  const shownLanes = lanes.length
+    ? Math.min(maxOf(lanes) + 1, Math.max(1, Math.floor(cfg.height / 3 / (fs * 1.9))))
+    : 0;
+  const bracketH = shownLanes * fs * 1.9;
   const headerH = fs * 1.6;
   const gutters = ganttGutters(cfg, rows, fs);
   const { catW, ownerW, remarkW, colsW } = gutters;
@@ -433,7 +473,8 @@ function ganttGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, 
     w: Math.max(0, cfg.width - catW - colsW - ownerW - remarkW - 6 - msR),
     h: plotH,
   });
-  return { ...gutters, titleH, plot, headBand, headFs, slotH, rowFs, smallRowFs, barH, textX: plot.x + plot.w + msR };
+  const textX = plot.x + plot.w + msR;
+  return { ...gutters, titleH, plot, headBand, headFs, slotH, rowFs, smallRowFs, barH, textX, lanes, shownLanes };
 }
 
 /** The timeline's extent, its calendar granularity and the ticks that follow from it. */
@@ -685,7 +726,8 @@ function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   let colX = geo.catW;
   for (const col of geo.fitted) {
     if (col.cells[c]) {
-      nameEnd = Math.min(nameEnd, colX + col.w - 6 - textWidth(col.cells[c], rowFs, true));
+      const colFs = columnFont(col, isHeader, rowFs);
+      nameEnd = Math.min(nameEnd, colX + col.w - 6 - textWidth(col.cells[c], colFs, true));
       break;
     }
     colX += col.w;
@@ -948,6 +990,10 @@ function gutterColumnNodes(env: RowEnv): SceneNode[] {
   fitted.forEach((col, i) => {
     let cx = catW;
     for (let k = 0; k < i; k++) cx += fitted[k].w;
+    // The heading stays over its own column: shrunk, then cut.
+    let labelFs = headFs;
+    const labelW = textWidth(col.label, headFs, true);
+    if (labelW > col.w - 6) labelFs = Math.max(Math.min(headFs, MIN_LABEL_FS), (headFs * (col.w - 6)) / labelW);
     if (headFs > 0)
       nodes.push({
         kind: "text",
@@ -955,20 +1001,15 @@ function gutterColumnNodes(env: RowEnv): SceneNode[] {
         y: plot.y - headBand,
         w: col.w - 6,
         h: headBand,
-        text: col.label,
-        fontSize: headFs,
+        text: clipToWidth(col.label, labelFs, col.w - 6, true),
+        fontSize: labelFs,
         bold: true,
         color: style.mutedText,
         align: "right",
         valign: "middle",
         name: `col-head-${i}`,
       });
-    // One size for the column's figures, the widest of them inside it.
-    const widest = maxOf(
-      rows.isHeader.map((header, c) => textWidth(col.cells[c] ?? "", rowFs, header)),
-      0,
-    );
-    const colFs = widest > col.w - 6 ? (rowFs * (col.w - 6)) / widest : rowFs;
+    const colFs = columnFont(col, rows.isHeader, rowFs);
     rows.isHeader.forEach((header, c) => {
       // No room for a name is no room for the figure beside it: see the owner column.
       if (!col.cells[c] || rowFs <= 0 || colFs < MIN_LABEL_FS) return;
@@ -1116,7 +1157,8 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
   // PUSH ORDER IS PAINT ORDER: brackets above the header, both shadings behind everything the plot draws.
-  pushAll(nodes, bracketNodes(rows.brackets, scale.toX, geo.titleH, fs, style, spanLabel));
+  const bracketBox = { titleH: geo.titleH, width: cfg.width };
+  pushAll(nodes, bracketNodes(rows.brackets, geo, scale.toX, bracketBox, style, spanLabel));
   if (!scale.workdays) pushAll(nodes, holidayNodes(rows.holidays, scale.toX, plot, style));
   if (span.weeks && !scale.workdays) pushAll(nodes, weekendNodes(span, scale.toX, plot, style));
   // Pushed one by one throughout: a spread of a data-sized array overflows the call stack.

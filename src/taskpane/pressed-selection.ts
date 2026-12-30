@@ -9,13 +9,17 @@ type SelectedCharts = Awaited<ReturnType<typeof listChartsInSelection>>["charts"
 export const PRESSED_CHART_LOST =
   "A chart you had selected could not be found again when its turn came, so nothing was changed. Select what you want and press the button again.";
 
+/** A selection no action can work on: charts inside groups the person made, or more settings than one read takes. */
+export type RefusedSelection = { nested: number; overBudget: number };
+
 /** What was selected when a button was pressed that works on the selection. */
 export interface PressedSelection {
   /**
    * The charts selected then as they are on the slide now, undefined where the selection of this moment is the one to read, and
-   * "lost" when one of them is not to be found any more: what is selected now is something else, and nobody pressed for that.
+   * "lost" when one of them is not to be found any more, or the selection could not be read at the press: what is selected
+   * now is something else, and nobody pressed for that. A selection that was refused then stays refused.
    */
-  charts(): Promise<SelectedCharts | "lost" | undefined>;
+  charts(): Promise<SelectedCharts | RefusedSelection | "lost" | undefined>;
 }
 
 /**
@@ -26,16 +30,18 @@ export interface PressedSelection {
 export function selectionAtPress(): PressedSelection {
   if (!writeInFlight()) return { charts: async () => undefined };
   const read = listChartsInSelection().then(
-    (found) =>
-      found.overBudget || found.nested
-        ? []
-        : found.charts.map((c) => followPressed({ target: c.target as EditTarget | null })),
-    () => [],
+    ({ charts, nested, overBudget }) =>
+      nested || overBudget
+        ? { nested, overBudget }
+        : charts.map((c) => followPressed({ target: c.target as EditTarget | null })),
+    () => "lost" as const,
   );
   return {
     async charts() {
+      const pressed = await read;
+      if (!Array.isArray(pressed)) return pressed;
       const now: SelectedCharts = [];
-      for (const held of await read) {
+      for (const held of pressed) {
         // Read again by its id and draw nonce: the write ahead may have changed it, or taken it away.
         const chart = held.target && (await loadChartFromTarget(held.target));
         if (!chart) return "lost";

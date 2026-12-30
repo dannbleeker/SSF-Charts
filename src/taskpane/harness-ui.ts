@@ -130,6 +130,8 @@ import { maxOf, minOf } from "../core/agg";
 /** Vite replaces this at build time; see `vite.config.ts`. Module-scoped, so it is declared again here. */
 declare const __BUILD_STAMP__: string;
 
+type DemoResults = Awaited<ReturnType<typeof insertDemoDeck>>["results"];
+
 /**
  * Why a verification pass produced no verdict, when it produced none.
  *
@@ -140,8 +142,6 @@ declare const __BUILD_STAMP__: string;
  * Moved from `app.ts` with `repairDeckSpan` on 2026-09-29: once that left,
  * nothing in `app.ts` referenced this type at all.
  */
-type DemoResults = Awaited<ReturnType<typeof insertDemoDeck>>["results"];
-
 type VerifyResult =
   { kind: "ok"; outcome: ReconcileOutcome } | { kind: "unidentified"; why: string } | { kind: "error"; why: string };
 
@@ -1924,7 +1924,7 @@ export function wireHarness(paneGuard: Guard): void {
   // ever produce an empty file.
   $("demo-log").addEventListener("click", () => {
     if (!lastRunLog) {
-      note("No run to save yet — insert the demo deck first.", "err");
+      note("No run to save yet — run a test from this panel first.", "err");
       return;
     }
     // Half a run would count as saved, and the other half would not be offered back after a crash.

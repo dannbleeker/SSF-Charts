@@ -32,6 +32,7 @@ import { noMarksSentence } from "./no-marks";
 import { adoptKeptSize, drawnSize, dropTarget, followTarget, holdTarget, paneStillHolds } from "./edit-target";
 import { sameChart, state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
+import { ChartInUserGroup } from "../render/several-charts";
 import { PRESSED_CHART_LOST, selectionAtPress, type PressedSelection } from "./pressed-selection";
 import { chartOfTag, lastLoad, oneSelectedChart, paneFingerprint, saySeveralSelected } from "./selection-load";
 import {
@@ -126,6 +127,12 @@ async function chartToExplode(
   const atPress = await selection.charts();
   if (atPress === "lost") {
     note(PRESSED_CHART_LOST, "err");
+    return null;
+  }
+  // Refused at the press, as the read at its turn would refuse it.
+  if (atPress && !Array.isArray(atPress)) {
+    if (atPress.nested) throw new ChartInUserGroup();
+    note("The selected charts are too large to read together — select one chart and try again.", "err");
     return null;
   }
   if (atPress?.length === 1) return atPress[0];

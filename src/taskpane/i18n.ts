@@ -686,6 +686,8 @@ export const EN = {
   // Explode.
   "Select an inserted chart first — Explode re-draws it as native shapes.":
     "Select an inserted chart first — Explode re-draws it as native shapes.",
+  "The selected charts are too large to read together — select one chart and try again.":
+    "The selected charts are too large to read together — select one chart and try again.",
   "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane. Undo (Ctrl+Z) restores the picture.":
     "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane. Undo (Ctrl+Z) restores the picture.",
   "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track of them. Click the chart and press Edit it to carry on.":

@@ -2463,8 +2463,8 @@ export function fitInSlot(slot: Box, size: { width: number; height: number }, sl
  *
  * Several scenarios share a slide on purpose — `insertOntoUsedSlide` needs one
  * that already has a chart, `chartIsVisible` needs a before-and-after on a
- * surface the run already owns — and all of them pick the FIRST probe chart, so
- * they pick the same slide. Left to themselves they drew full-size at the
+ * surface the run already owns — and they pick their probe chart the same way
+ * (`leastLoadedChart`), so they can pick the same slide. Left to themselves they drew full-size at the
  * default origin and the owner opened a deck with four charts in a heap.
  *
  * The first fix put them in a fixed column down the right-hand edge, sized as a
@@ -2745,15 +2745,8 @@ const stopPartWay: Scenario = async (prefix) => {
   //
   // So the promise being tested is "a stop asked for BEFORE a draw prevents it",
   // which is worth testing and is not what `CLAUDE.md` claimed this was ("aborts
-  // a draw mid-flight"). The mid-flight promise has never been exercised.
+  // a draw mid-flight"). The mid-flight promise is `stopMidDraw`'s.
   //
-  // THE SEAM FOR THE REAL TEST IS RIGHT HERE: `onPhase("commit", …)` fires once
-  // per batch, so calling `requestStop()` from the first commit would abort a
-  // genuinely half-drawn chart. Deliberately not done in passing — a mid-draw
-  // abort leaves a PARTIALLY DRAWN SLIDE in the deck, and `same scale across the
-  // deck` discovers its chart population from that same deck, so it would
-  // contaminate every scenario after it. It wants its own pair, not a slipped-in
-  // change.
   let commits = 0;
   try {
     const target = await insertSceneIntoSlide(buildChart(c), { tagData: JSON.stringify(c) }, (phase) => {
@@ -3617,7 +3610,7 @@ const chartIsVisible: Scenario = async (prefix) => {
   // its first read, so this costs nothing, and a 4:3 or 16:10 deck puts the
   // corner somewhere else.
   // Slot 2 — the two `insertOntoUsedSlide` draws take 0 and 1 on this same
-  // slide, because both scenarios pick the first probe chart. See `sideSlot`.
+  // slide, because both scenarios can pick the same probe chart. See `sideSlot`.
   const { left, top, ...box } = sideSlot(2, await slideSize(), boxOf(host));
   // TWO categories, not the sample's full set — the box was already quarter
   // size and the shape count was not, which is what kept this scenario from
@@ -4182,8 +4175,8 @@ const kindCostSpread: Scenario = async (prefix) => {
         }),
       );
       drawn.push({ kind, drew: true, why: "" });
-      // Swept immediately, so the deck this scenario leaves is the deck it
-      // found. Same shape as the own-slide control's cleanup: group plus parts.
+      // Swept immediately, though the sweep does not always land (see above).
+      // Same shape as the own-slide control's cleanup: group plus parts.
       const ids = [t?.shapeId, ...(t?.partIds ?? [])].filter(Boolean) as string[];
       if (t && ids.length) await deleteShapesById(t.slideId, ids);
     } catch (err) {

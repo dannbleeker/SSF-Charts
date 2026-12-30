@@ -24,6 +24,17 @@ import { sheetToData, type SheetModel } from "./sheet-model";
  * edits to the next.
  */
 
+/**
+ * Cells past which an edit no longer redraws the preview by itself: drawing re-derives the whole chart from the sheet
+ * (`sheetToData`), and that ran after every keystroke. Update still writes the whole, exact chart: it reads the sheet itself.
+ */
+export const PREVIEW_PAUSE_CELLS = 100_000;
+
+/** The sheet's size in cells: the header row's width times the rows, as rows are rectangular. */
+export function cellCount(sheet: SheetModel): number {
+  return sheet.cells.length * (sheet.cells[0]?.length ?? 0);
+}
+
 interface Held {
   /** The cells as they were when read; compared, never exposed. */
   cells: string[][];

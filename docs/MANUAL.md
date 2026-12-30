@@ -882,7 +882,7 @@ Marimekko columns.
   on the next run. A maximum written by an older build carries no such mark and is kept as yours, so clear
   the **Axis scale** max on those charts once. The shared maximum and minimum
   are round numbers past the data, as on a chart of its own. The minimum is automatic (zero for
-  columns; box plots that all lie over zero share one just under the lowest of them) unless it goes below zero, or a chart in the set has an **Axis scale** minimum of
+  columns; box plots, slope charts and sparklines that all lie over zero share one just under the lowest of them) unless it goes below zero, or a chart in the set has an **Axis scale** minimum of
   its own that is the lowest bound: then every chart gets that minimum, so a truncated axis
   you set on purpose survives. When another chart in the set reaches lower than a minimum
   you set, the shared axis cannot start there and the minimum goes back to automatic.
@@ -893,8 +893,8 @@ Marimekko columns.
   It will refuse rather than half-do the job: if PowerPoint would not describe
   every slide, or some of the charts it was asked to redraw are gone from the
   slide or would not answer, or a chart sits inside a group you made yourself (say, grouped with
-  its source note — the pane names the slide and asks you to ungroup it, and so do
-  Same scale on a selection, **Edit** and **Explode** when such a group is selected), the
+  its source note — the pane names the slide and asks you to ungroup it;
+  Same scale on a selection, **Edit** and **Explode** ask you to ungroup it too when such a group is selected), the
   pane says which and changes nothing rather than reporting a shared scale the
   deck does not have. If the chart open in the pane is one of
   them, the pane follows it to its redrawn shape and takes over the shared

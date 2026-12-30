@@ -139,7 +139,7 @@ Rounds 53 to 147, four backlog items and the refactor are on `main` (pull reques
 - **Round 176:** 10 bugs, 3 security items and 9 nits, on `claude/hunt-176` (#855), which builds on round 175. Fixed in the cloud.
 - **Round 177:** 6 bugs, 2 security items and 10 nits, on `claude/hunt-177`, which builds on round 176. Fixed in the cloud; the live try is shared with 176 and 178.
 - **Round 178:** 6 bugs and 9 nits, no security items, on `claude/hunt-178`, which builds on round 177. Fixed in the cloud; the live try is shared with 176 and 177.
-- **Round 179:** 10 bugs and 7 nits, no security items, on `claude/hunt-179`, which builds on round 178. Fixed in the cloud; not yet tried in real PowerPoint.
+- **Round 179:** 10 bugs and 8 nits, no security items, on `claude/hunt-179`, which builds on round 178. Fixed in the cloud; not yet tried in real PowerPoint.
 - **Four items from the backlog** the hunt had left (whole numbers, the Pareto's axis, long series names, combos in Same scale), merged in #814.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
