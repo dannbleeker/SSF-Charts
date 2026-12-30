@@ -879,10 +879,13 @@ describe("the scenarios the selection API unlocked", () => {
     expect(r.detail).toContain("no-config");
   });
 
-  it("files an update's own report of a lost config as a failure, also when the rescan is blind", async () => {
+  it.each([
+    // The scenario and which of its updates is the one that loses the config.
+    ["explode a degraded picture", 2],
+    ["edit a chart on the visible slide", 1],
+  ])("files a lost config as a failure also when the rescan is blind: %s", async (name, which) => {
     vi.unstubAllGlobals();
     installHost([makeSlide("s1")]);
-    const name = "explode a degraded picture";
     const { setSelfTestRasterizer } = await import("../src/taskpane/selftest");
     setSelfTestRasterizer(async () => "data:image/png;base64,UE5H");
     let r: ScenarioResult;
@@ -892,8 +895,8 @@ describe("the scenarios the selection API unlocked", () => {
       let updates = 0;
       vi.spyOn(host, "updateChartInSlide").mockImplementation(async (...args) => {
         const target = await real(...args);
-        // The second update is the explode: every scan after it reads nothing.
-        if (++updates < 2 || !target) return target;
+        // Every scan after that update reads nothing.
+        if (++updates < which || !target) return target;
         faults.hollowReads = 500;
         return { ...target, lost: "no-config" };
       });

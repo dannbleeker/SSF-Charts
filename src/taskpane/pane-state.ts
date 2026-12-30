@@ -256,16 +256,10 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
     // as a blank.
     const firstSeries = 1 + (data.hundredPercent ? 1 : 0) + (data.xExtent ? 1 : 0);
     const opens = openingTotal({ ...cfg, data });
-    // The row the "e"s go in: the first that has a number. One blank above it would gain a number, and with it a
-    // legend entry the chart did not have.
-    const marks =
-      sheet.cells[
-        firstSeries +
-          Math.max(
-            0,
-            data.series.findIndex((s) => s.values.some((v) => v != null)),
-          )
-      ];
+    // The row the "e"s go in: the first of the data's own that has a number. One blank above it would gain a number,
+    // and with it a legend entry the chart did not have; a "Target" row would lose the number in that cell.
+    const rows = dataRows(data);
+    const marks = sheet.cells[firstSeries + (rows.find((i) => hasNumber(data.series[i])) ?? rows[0] ?? 0)];
     for (const i of asArray<number>(cfg.waterfall?.totalIndices)) {
       if (!Number.isInteger(i) || i < 0 || i + 1 >= cols) continue;
       // The opening total sums nothing, so a value typed there is the opening level and an "e" would erase it: the
@@ -487,6 +481,17 @@ function paletteNameFor(palette?: string[]): string {
   return Object.entries(PALETTES).find(([, p]) => p.join() === list.join())?.[0] ?? OWN_PALETTE;
 }
 
+/** The series of a waterfall that are its data, by index: not a target or an error row. */
+function dataRows(data: ChartData): number[] {
+  const roles = carriedRowRoles(
+    "waterfall",
+    data.series.map((s) => String(s.name ?? "")),
+  );
+  return data.series.map((_, i) => i).filter((i) => roles[i] === null);
+}
+
+const hasNumber = (s: Series): boolean => s.values.some((v) => v != null);
+
 /**
  * The waterfall's totals: the sheet's "e" cells, and the first column when the pane carries its mark
  * (`extras.waterfall.totalIndices` holds `0`) and the cell still has a value. That column sums nothing, so its value
@@ -495,7 +500,9 @@ function paletteNameFor(palette?: string[]): string {
 function withOpeningTotal(totals: Set<number>, data: ChartData): number[] {
   const out = [...totals];
   const mark = asArray<number>(state.extras.waterfall?.totalIndices)[0];
-  if (mark === undefined || totals.has(mark) || data.series[0]?.values[mark] == null) return out;
+  // Idle while no row of the data has a value there, whichever row that is.
+  const typed = dataRows(data).some((i) => data.series[i].values[mark] != null);
+  if (mark === undefined || totals.has(mark) || !typed) return out;
   const all = [...out, mark].sort((a, b) => a - b);
   const opens = openingTotal({
     ...state.extras,

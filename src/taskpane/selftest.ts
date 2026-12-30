@@ -396,6 +396,12 @@ const blindSkip = (gap: string) => ({
   detail: `the deck scan could not see the whole deck (${gap}), so nothing it did not find means anything`,
 });
 
+/** A blind rescan says nothing, but the update's own word that it lost the chart or its settings stands. */
+const blindUnlessLost = (lost: string | undefined, gap: string) =>
+  lost
+    ? { ok: false, detail: `the update redrew the chart and lost track of it or its settings (${lost})` }
+    : blindSkip(gap);
+
 /**
  * How many slides the deck gained between two counts — or null when either
  * count was never taken.
@@ -710,7 +716,7 @@ const editOnVisibleSlide: Scenario = async (prefix) => {
   // add-in did not cause. Those sentences are what send a maintainer after the
   // tag-write path; this repo has already spent rounds on that hunt.
   const { found: again, blind: againBlind, gap: againGap } = await probeCharts(prefix);
-  if (againBlind) return blindSkip(againGap);
+  if (againBlind) return blindUnlessLost(target.lost, againGap);
   const round = again.find((c) => c.cfg.title === next.title);
   return {
     ok: !!round,
@@ -1060,7 +1066,7 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
   // add-in did not cause. Those sentences are what send a maintainer after the
   // tag-write path; this repo has already spent rounds on that hunt.
   const { found: after, blind: afterBlind, gap: afterGap } = await probeCharts(prefix);
-  if (afterBlind) return blindSkip(afterGap);
+  if (afterBlind) return blindUnlessLost(Object.keys(lost).join(", ") || undefined, afterGap);
   const scaled = after.filter((c) => c.cfg.scale?.max === max).length;
   const shrunk = wasInk > 0 ? `, bars redraw at ${Math.round((nowInk / wasInk) * 100)}% of their height` : "";
   const why = Object.entries(lost)
@@ -1597,7 +1603,7 @@ const dragThenUpdate: Scenario = async (prefix) => {
   const target = await updateChartChecked(buildChart(next), atMoved.target, { tagData: JSON.stringify(next) });
   if (!target) return noUpdate("the chart was gone from the slide after the update");
   const { found: after, blind: afterBlind, gap: afterGap } = await probeCharts(prefix);
-  if (afterBlind) return blindSkip(afterGap);
+  if (afterBlind) return blindUnlessLost(target.lost, afterGap);
   const redrawn = after.find((c) => c.cfg.title === next.title);
   if (!redrawn || typeof redrawn.target.left !== "number" || typeof redrawn.target.top !== "number")
     return { ok: false, detail: "the moved chart is no longer re-editable — its config did not survive the redraw" };
@@ -2661,7 +2667,7 @@ const editViaSelection: Scenario = async (prefix) => {
     if (!target) return noUpdate("the chart was gone from the slide after editing the selection");
     // A blind READBACK is not a finding — see the sweep note above.
     const rescan = await probeCharts(prefix);
-    if (rescan.blind) return blindSkip(rescan.gap);
+    if (rescan.blind) return blindUnlessLost(target.lost, rescan.gap);
     const round = rescan.found.find((c) => c.cfg.title === next.title);
     return {
       ok: !!round,

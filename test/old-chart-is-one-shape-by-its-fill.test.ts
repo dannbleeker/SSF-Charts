@@ -48,7 +48,10 @@ describe("a chart an older build drew", () => {
     expect(ask(JSON.parse(JSON.stringify(sampleConfig("pie"))) as ChartConfig, "Solid")).toBe(LEFT_BEHIND_UNKNOWN);
     // Nor a sideways line or area, drawn before without the zero line.
     for (const kind of ["line", "area"] as const)
-      expect(ask({ ...(sampleConfig(kind) as ChartConfig), horizontal: true }, "Solid")).toBe(LEFT_BEHIND_UNKNOWN);
+      for (const multiples of [undefined, {}]) {
+        const cfg = { ...(sampleConfig(kind) as ChartConfig), horizontal: true, multiples };
+        expect(ask(cfg, "Solid")).toBe(LEFT_BEHIND_UNKNOWN);
+      }
   });
 });
 

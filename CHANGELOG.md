@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 185. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 186. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
@@ -88,6 +88,11 @@ reproduced before it was touched and carries a test that fails without it;
 - **Round 185, radar small multiples** with per-spoke scales or a peer band are drawn as one chart, since both compare the series, and each panel of radial bars takes its series' colour. Test: `test/radar-small-multiples-compare-or-keep-colour.test.ts`.
 - **Round 185, reopening a waterfall** with an empty series row above its data no longer adds that series to the legend. Test: `test/pane-state.test.ts`.
 - **Round 185, smaller ones:** time and percent headers from a narrow Excel column follow the cell's format, and an absurdly large number there no longer stops Generate; a deck scan notices a slide replaced while it runs; a semi-circle gauge no longer offers Explode slices; and some notes and self-test verdicts are more exact. Tests: `test/a-narrow-time-header-reads-as-the-time.test.ts`, `test/deck-scan-reads-tag-keys-before-values.test.ts`, `test/a-gauge-offers-no-explode.test.ts`, `test/old-chart-is-one-shape-by-its-fill.test.ts`, `test/selftest.test.ts`.
+- **Round 186, numbers beside the zero line.** A line or combo number moves off the zero line only after every number has its place and only into free room, so the move no longer drops or buries another number. A sideways number is no longer printed on its own point's marker. Test: `test/a-number-steps-off-a-line-only-into-free-room.test.ts`.
+- **Round 186, callouts** no longer lift a column total, or another number, off its column; series names, line labels and the difference caption still step clear of a callout. Test: `test/a-number-steps-off-a-line-only-into-free-room.test.ts`.
+- **Round 186, a waterfall's opening total** survives reopening the chart when an empty series row, or a Target row, stands above the data. Test: `test/pane-state.test.ts`.
+- **Round 186, slope charts** name a series that only has a value in a middle period without the value, which stood under the last period. Test: `test/a-number-is-never-lost-to-the-zero-line.test.ts`.
+- **Round 186, smaller ones:** radar small multiples have a ring at or beyond the highest value; time and percent headers from a narrow Excel column show the digits and decimals their format asks for; and some self-test and update counts are more exact. Tests: `test/radar-small-multiples-compare-or-keep-colour.test.ts`, `test/a-narrow-time-header-reads-as-the-time.test.ts`, `test/selftest.test.ts`, `test/old-chart-is-one-shape-by-its-fill.test.ts`.
 - **Round 175, a combo's nudged legend keys** follow their own series when a row is removed or added. Test: `test/a-combo-nudge-follows-its-own-series.test.ts`.
 - **Round 175, column totals on dot, lollipop and range charts** clear the marks and keep their size; a stacked chart set to dots no longer lifts its totals off its bars. Test: `test/a-total-clears-the-dot-only-where-there-is-one.test.ts`.
 - **Round 175, a small tile map set to mini bars** draws a plain map of the first series; it drew blank tiles. Test: `test/a-glyph-map-too-small-for-bars-is-a-plain-map.test.ts`.

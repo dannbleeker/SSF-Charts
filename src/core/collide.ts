@@ -77,6 +77,14 @@ const MAX_LOWER = 2;
 const canFlip = (name: string | undefined) => !!name && FLIPPABLE.some((re) => re.test(name));
 const canLower = (name: string | undefined) => !!name && LOWERABLE.some((re) => re.test(name));
 
+/**
+ * Text that finds its own place over a finished chart, a band's name and a callout: no number goes for it, and none
+ * that names a mark moves for it, or it would have left its mark before the bubble was asked to step aside
+ * (`clearCallouts`). A series name, a line's label and the difference caption do keep off a callout.
+ */
+const OVER_THE_DATA = /^(?:band-label|callout-text)-/;
+const KEEPS_OFF_CALLOUTS = /^(?:series-label|combo-series-label|value-line-label|diff-label)/;
+
 const movableRank = (name: string | undefined): number => {
   if (!name) return -1;
   return MOVABLE.findIndex((re) => re.test(name));
@@ -110,9 +118,19 @@ function smallerAtHome(node: TextNode, settled: BoxHash<Box>): boolean {
   return false;
 }
 
+/** The settled boxes as a name that can stand elsewhere sees them: with every callout's sentence among them. */
+function withCallouts(nodes: SceneNode[], fixed: Box[], cellW: number, cellH: number): BoxHash<Box> {
+  const hash = new BoxHash<Box>(cellW, cellH);
+  const callouts = nodes.filter(
+    (n): n is TextNode => n.kind === "text" && !!n.text && /^callout-text-/.test(n.name ?? ""),
+  );
+  for (const b of [...fixed, ...callouts.map(tightBox)]) hash.insert(b, b);
+  return hash;
+}
+
 export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): void {
   // A band's name settles last (`settleBandLabels`) and finds its own place: nothing here moves for it.
-  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && !/^band-label-/.test(n.name ?? ""));
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && !OVER_THE_DATA.test(n.name ?? ""));
   const fixed: Box[] = [];
   const movable: { node: TextNode; rank: number }[] = [];
   for (const t of texts) {
@@ -125,133 +143,102 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
   // series labels of a dense chart ended up reordered, each naming the wrong line.
   movable.sort((a, b) => a.rank - b.rank || b.node.y - a.node.y);
 
-  const onZero = levelZeroLine(nodes);
-
   // Spatial hash over the settled boxes so each movable label tests only its neighbourhood; the exact `overlaps` test still
   // decides. The cells are sized by a typical box so one wide title does not share a bucket with every label;
   // `climbIntoGap` looks at the cells of the widest box (`nearby`).
   const boxes = [...fixed, ...movable.map((m) => tightBox(m.node))];
   const settled = new BoxHash<Box>(gridCellRobust(boxes), gridCellFor(boxes));
   for (const b of fixed) settled.insert(b, b);
-  const blocked = (b: Box) => settled.some(b, (o) => overlaps(b, o));
+  const offCallouts = withCallouts(nodes, fixed, gridCellRobust(boxes), gridCellFor(boxes));
   for (const { node } of movable) {
-    // The zero line is better not moved onto, by a number that has to move at all: where no place off it is clear, a
-    // place on it is.
-    const avoid = onZero && KEPT_OFF_ZERO.test(node.name ?? "") ? onZero : undefined;
-    const { y, fontSize } = node;
-    if (avoid && blocked(tightBox(node)) && !seekPlace(node, settled, (b) => blocked(b) || avoid(b), canvasH)) {
-      node.y = y;
-      node.fontSize = fontSize;
-      seekPlace(node, settled, blocked, canvasH);
-    } else if (!avoid) seekPlace(node, settled, blocked, canvasH);
-    const box = tightBox(node);
-    settled.insert(box, box);
-  }
-}
-
-/** The movable labels that may stand where the zero line runs, and are not to be moved there. */
-const KEPT_OFF_ZERO = /^(?:combo-label-|diff-label$)/;
-
-/** Whether a box is met by an upright chart's zero line. A sideways one stands in the way of no move up or down. */
-function levelZeroLine(nodes: readonly SceneNode[]): ((b: Box) => boolean) | undefined {
-  const line = nodes.find((n) => n.name === "baseline");
-  if (line?.kind !== "line" || line.y1 !== line.y2) return undefined;
-  return (b) => b.y + 1 < line.y1 && b.y + b.h - 1 > line.y1;
-}
-
-/** Moves `node` up, or down, to a place `blocked` has nothing against, or leaves it home: whether a place was found. */
-function seekPlace(
-  node: TextNode,
-  settled: BoxHash<Box>,
-  blocked: (b: Box) => boolean,
-  canvasH: number | undefined,
-): boolean {
-  const startY = node.y;
-  let box = tightBox(node);
-  let tries = 0;
-  let clear = !blocked(box);
-  // How far a label anchored to a SINGLE MARK may travel before it stops being that mark's label. The budget below is ten
-  // steps of 0.55 em, which would let a combo point label climb 5.5 times its font size, into the title band, where the
-  // reader cannot tell which point it came from. Restored rather than left where the climb ran out, as the flip below is: a
-  // label that moved and did not clear collides somewhere its author did not choose. Only the anchored ones (`FLIPPABLE`);
-  // a series label names a LINE and reads correctly anywhere along it, and a total names the column beneath it however high
-  // it sits.
-  const cap = canFlip(node.name) ? node.fontSize * MAX_ANCHORED_TRAVEL : Infinity;
-  while (!clear && tries < 10) {
-    if (startY - node.y + node.fontSize * 0.55 > cap) {
-      node.y = startY;
+    const taken = KEEPS_OFF_CALLOUTS.test(node.name ?? "") ? offCallouts : settled;
+    const startY = node.y;
+    let box = tightBox(node);
+    let tries = 0;
+    let clear = !taken.some(box, (s) => overlaps(box, s));
+    // How far a label anchored to a SINGLE MARK may travel before it stops being that mark's label. The budget below is ten
+    // steps of 0.55 em, which would let a combo point label climb 5.5 times its font size, into the title band, where the
+    // reader cannot tell which point it came from. Restored rather than left where the climb ran out, as the flip below is: a
+    // label that moved and did not clear collides somewhere its author did not choose. Only the anchored ones (`FLIPPABLE`);
+    // a series label names a LINE and reads correctly anywhere along it, and a total names the column beneath it however high
+    // it sits.
+    const cap = canFlip(node.name) ? node.fontSize * MAX_ANCHORED_TRAVEL : Infinity;
+    while (!clear && tries < 10) {
+      if (startY - node.y + node.fontSize * 0.55 > cap) {
+        node.y = startY;
+        box = tightBox(node);
+        break;
+      }
+      node.y -= node.fontSize * 0.55; // nudge upward
       box = tightBox(node);
-      break;
+      tries++;
+      if (box.y < 0) {
+        // Nudging would push the label off the top of the canvas (y=0 for every chart). An overlapping label still reads; an
+        // off-canvas one is lost, so give up and restore.
+        node.y = startY;
+        box = tightBox(node);
+        break;
+      }
+      clear = !taken.some(box, (s) => overlaps(box, s));
     }
-    node.y -= node.fontSize * 0.55; // nudge upward
-    box = tightBox(node);
-    tries++;
-    if (box.y < 0) {
-      // Nudging would push the label off the top of the canvas (y=0 for every chart). An overlapping label still reads; an
-      // off-canvas one is lost, so give up and restore.
-      node.y = startY;
-      box = tightBox(node);
-      break;
+    // Not for a point label: its own flip decides it, and `tightLabelPriority` what is left.
+    if (!clear && !canFlip(node.name)) {
+      const climbed = node.y;
+      if (climbIntoGap(node, startY, Math.min(cap, node.fontSize * 5.5), taken)) {
+        box = tightBox(node);
+        clear = true;
+      } else node.y = climbed;
     }
-    clear = !blocked(box);
-  }
-  // Not for a point label: its own flip decides it, and `tightLabelPriority` what is left.
-  if (!clear && !canFlip(node.name)) {
-    const climbed = node.y;
-    if (climbIntoGap(node, startY, Math.min(cap, node.fontSize * 5.5), settled)) {
-      box = tightBox(node);
-      clear = true;
-    } else node.y = climbed;
-  }
-  // Up was blocked or spent, so try BELOW the mark, from the label's own starting point, never from wherever the failed climb
-  // left it. Only for a label anchored to a single point (see FLIPPABLE) or LOWERABLE, and only while the canvas height is
-  // known: without it there is no bottom edge to refuse at.
-  if (!clear && canvasH != null && (canFlip(node.name) || canLower(node.name))) {
-    node.y = startY;
-    /**
-     * HOW FAR BELOW ITS MARK A POINT LABEL MAY LAND, which the climb above caps and this loop would otherwise not: another
-     * label flipping into the space beneath the marker first can leave the only clear spot past it, inside the column
-     * beneath.
-     *
-     * Measured from the MARK, not from where the label started: the label starts above its marker, so getting just under it
-     * already costs 1.7-2.2 em, and the climb's own bound would refuse the ordinary flip. The mark is read off the label's
-     * own box (`valign` says which edge faces it: a point label hangs above its marker, so its bottom). Refused, the label
-     * stays home and `unplaceableComboLabels` decides whether it survives.
-     */
-    const home = tightBox(node);
-    const markY = node.valign === "bottom" ? home.y + home.h : node.valign === "top" ? home.y : home.y + home.h / 2;
-    const reach = POINT_LABEL.test(node.name ?? "")
-      ? markY + node.fontSize * MAX_ANCHORED_TRAVEL
-      : canLower(node.name)
-        ? home.y + node.fontSize * MAX_LOWER
-        : Infinity;
-    // On the way down a point's number passes its own mark: a place there is the last one taken.
-    const past = POINT_LABEL.test(node.name ?? "") ? markY + node.fontSize * 0.25 : -Infinity;
-    let onMark: number | undefined;
-    for (let down = 0; down < 10; down++) {
-      node.y += node.fontSize * 0.55;
-      const cand = tightBox(node);
-      if (cand.y + cand.h > canvasH) break;
-      if (cand.y > reach) break;
-      if (!blocked(cand)) {
-        if (cand.y < past) onMark ??= node.y;
-        else {
-          clear = true;
-          break;
+    // Up was blocked or spent, so try BELOW the mark, from the label's own starting point, never from wherever the failed climb
+    // left it. Only for a label anchored to a single point (see FLIPPABLE) or LOWERABLE, and only while the canvas height is
+    // known: without it there is no bottom edge to refuse at.
+    if (!clear && canvasH != null && (canFlip(node.name) || canLower(node.name))) {
+      node.y = startY;
+      /**
+       * HOW FAR BELOW ITS MARK A POINT LABEL MAY LAND, which the climb above caps and this loop would otherwise not: another
+       * label flipping into the space beneath the marker first can leave the only clear spot past it, inside the column
+       * beneath.
+       *
+       * Measured from the MARK, not from where the label started: the label starts above its marker, so getting just under it
+       * already costs 1.7-2.2 em, and the climb's own bound would refuse the ordinary flip. The mark is read off the label's
+       * own box (`valign` says which edge faces it: a point label hangs above its marker, so its bottom). Refused, the label
+       * stays home and `unplaceableComboLabels` decides whether it survives.
+       */
+      const home = tightBox(node);
+      const markY = node.valign === "bottom" ? home.y + home.h : node.valign === "top" ? home.y : home.y + home.h / 2;
+      const reach = POINT_LABEL.test(node.name ?? "")
+        ? markY + node.fontSize * MAX_ANCHORED_TRAVEL
+        : canLower(node.name)
+          ? home.y + node.fontSize * MAX_LOWER
+          : Infinity;
+      // On the way down a point's number passes its own mark: a place there is the last one taken.
+      const past = POINT_LABEL.test(node.name ?? "") ? markY + node.fontSize * 0.25 : -Infinity;
+      let onMark: number | undefined;
+      for (let down = 0; down < 10; down++) {
+        node.y += node.fontSize * 0.55;
+        const cand = tightBox(node);
+        if (cand.y + cand.h > canvasH) break;
+        if (cand.y > reach) break;
+        if (!taken.some(cand, (s) => overlaps(cand, s))) {
+          if (cand.y < past) onMark ??= node.y;
+          else {
+            clear = true;
+            break;
+          }
         }
       }
+      // Neither direction cleared: leave it where the layout put it, since a label moved and still colliding collides somewhere
+      // its author did not choose. A point's number that found a place only on its own mark is drawn a little smaller at home,
+      // or else takes it.
+      if (!clear) {
+        node.y = startY;
+        if (onMark !== undefined && !smallerAtHome(node, taken)) node.y = onMark;
+      }
+      box = tightBox(node);
     }
-    // Neither direction cleared: leave it where the layout put it, since a label moved and still colliding collides somewhere
-    // its author did not choose. A point's number that found a place only on its own mark is drawn a little smaller at home,
-    // or else takes it.
-    if (!clear) {
-      node.y = startY;
-      if (onMark !== undefined && !smallerAtHome(node, settled)) node.y = onMark;
-    }
-    box = tightBox(node);
+    settled.insert(box, box);
+    offCallouts.insert(box, box);
   }
-  // `climbIntoGap` looks only at what is settled, not at everything `blocked` may hold.
-  return clear && !blocked(box);
 }
 
 /**
@@ -368,7 +355,7 @@ function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): v
 export function unplaceableComboLabels(nodes: SceneNode[], priority: "columns" | "line" = "columns"): Set<SceneNode> {
   // `!!n.text`, never `n.text.trim()`: `text` is a number in a config someone pasted.
   // A band's name settles last and finds its own place, so no number goes for it.
-  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && !/^band-label-/.test(n.name ?? ""));
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && !OVER_THE_DATA.test(n.name ?? ""));
   const totals = texts.filter((t) => /^total-/.test(t.name ?? ""));
   const points = texts.filter((t) => /^combo-label-/.test(t.name ?? ""));
   const drop = new Set<SceneNode>();
