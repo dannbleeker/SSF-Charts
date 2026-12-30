@@ -93,7 +93,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // butterfly, scatter, bubble, gantt, pie, doughnut, radar, heatmap,
                                       // tilemap, cascade, funnel and waffle draw none, and say nothing
                                       // `series` (cagr / difference / callouts / variance) indexes
-                                      // data.series as written, Error / Target rows counted. A blank
+                                      // data.series as written, Error / Target rows counted; `difference.series`
+                                      // is read on stacked, clustered, stacked100, mekko, line, area and combo. A blank
                                       // end draws no arrow, and the mean skips blank categories
                                       // (on a waterfall also an empty step, a spacer and, for
                                       // the mean, an "of which" column).

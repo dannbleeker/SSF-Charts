@@ -3,6 +3,7 @@
  */
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat, Series } from "../types";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
+import { inkOnCanvas } from "../color";
 import { clipToWidth } from "../elements";
 import { formatNumber, niceTicks, resolveFormat, shareDecimals, valueLabelFormat } from "../format";
 import { seriesColor } from "../style";
@@ -198,7 +199,11 @@ function comboRowFontSizes(
     const here = lines
       .map((s, li) => ({ li, v: s.values[c] }))
       .filter((e): e is { li: number; v: number } => e.v != null)
-      .map((e) => ({ li: e.li, q: toYs[e.li](e.v), em: textWidth(pointText(e.li, c, e.v), 1) }))
+      .map((e) => ({
+        li: e.li,
+        q: toYs[e.li](e.v),
+        em: textWidth(pointText(e.li, c, e.v), 1),
+      }))
       .sort((a, b) => a.q - b.q);
     for (let i = 0; i < here.length; i++) {
       const me = here[i];
@@ -300,7 +305,8 @@ function neighbourFontSizes(ov: ComboOverlay, s: Series, li: number): number[] {
 /**
  * The label of line `li`'s point `pt` at category `c`, or null where the room cannot
  * carry one. `r` is the marker's radius, `neighbourFs` this line's per-category cap
- * from `neighbourFontSizes`.
+ * from `neighbourFontSizes`. A cell with a colour of its own is written in it, not bold as on a line chart: here
+ * the number stands among the columns' numbers, and the wider writing cut names and cost numbers their places.
  */
 function comboPointLabel(
   ov: ComboOverlay,
@@ -321,6 +327,10 @@ function comboPointLabel(
   // maximum, which IS the plot's right edge (a Pareto's line always ends at 100).
   const plotRight = anchors.plot.x + anchors.plot.w;
   const comboText = ov.pointText(li, c, v);
+  const cellColor = plan.lines[li].colors?.[c];
+  // As text on the canvas: a highlight too pale to be read there leaves the number in the chart's own ink.
+  const plain = plan.independent ? color : style.text;
+  const ink = inkOnCanvas(cellColor ?? plain, style.background, style.text);
   const number = ov.pointNumber(li, v);
   // 60pt is a number's box; a label that carries a name is as wide as the name needs. A plain number keeps the 60pt cap.
   const labelCap = comboText === formatNumber(v, lineFmts[li]) ? 60 : Math.max(60, textWidth(comboText, rowFs[li][c]));
@@ -360,7 +370,7 @@ function comboPointLabel(
         text: comboText,
         number,
         fontSize: rowFs[li][c],
-        color: plan.independent ? color : style.text,
+        color: ink,
         align: beside.align,
         valign: "middle",
         name: `combo-label-${li}-${c}`,
@@ -376,7 +386,7 @@ function comboPointLabel(
         text: comboText,
         number,
         fontSize: uprightPointFs,
-        color: plan.independent ? color : style.text,
+        color: ink,
         align: "center",
         valign: under ? "top" : "bottom",
         name: `combo-label-${li}-${c}`,
@@ -525,9 +535,10 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
       });
     // Shrunk where the frame's edge is closer than the marker's own half
     // extent, and dropped below a point of it — see `markInFrame`.
-    // A cell with a colour of its own is marked in it, larger, as on a line chart.
+    // A cell with a colour of its own is marked in it. Not larger, as on a line chart: here it stands among the columns'
+    // numbers, and a point more of it cost a number its place.
     const cellColor = s.colors?.[c];
-    const r = markInFrame(cfg, pt.x, pt.y, (markersOnly ? 3.2 : 2.4) + (cellColor ? 1 : 0));
+    const r = markInFrame(cfg, pt.x, pt.y, markersOnly ? 3.2 : 2.4);
     if (r > 0)
       nodes.push({
         kind: "rect",
@@ -542,7 +553,7 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
       });
     // `pointFs` is 0 when the row is too thin for a legible label, and a zero-size font is rejected by OOXML.
     const label = comboPointLabel(ov, li, c, v, pt, r, neighbourFs);
-    if (label) nodes.push(cellColor ? { ...label, color: cellColor, bold: true } : label);
+    if (label) nodes.push(label);
     prev = pt;
     last = pt;
   }

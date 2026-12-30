@@ -9,12 +9,18 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 196. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 197. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 197, Same Scale** reads a combo's range from its data, not from an axis minimum already stored on it. Test: `test/a-cell-colour-and-a-struck-number-on-lines.test.ts`.
+- **Round 197, a callout's tail** no longer strikes through a combo's or a line's number or a column total. Test: the same file.
+- **Round 197, a cell's own colour** on a combo point colours the number without making it bold or the marker larger, so no name is cut and no number lost; on a line or combo point it is written only where it can be read on the background, and a horizontal line chart colours its numbers too. Test: the same file.
+- **Round 197, the pane** offers a series for a line chart's difference arrow, leaves out column controls a combo's columns cannot use, and keeps Axis scale on a slope or sparkline chart that also says bump. Test: `test/pane-offers-what-the-chart-as-drawn-reads.test.ts`.
+- **Round 197, Excel** no longer says rows or columns were not read when only hidden cells lie past the window. Test: `test/excel-hidden-helper-column-is-not-left-out.test.ts`.
+- **Round 197, nits:** the manual and skill reference on which charts read a difference series and cell colours, and the experiment script's browser session folder.
 - **Round 196, a cell's own colour** is drawn on a combo's line and marker points, and on slope, bump and sparkline points. Test: `test/a-cell-colour-on-every-line-point-and-a-shared-floor.test.ts`.
 - **Round 196, Same Scale** no longer leaves numbers below the shared minimum on the first press where a set minimum gives way. Test: the same file.
 - **Round 196, a callout's tail** no longer strikes through the growth caption. Test: the same file.

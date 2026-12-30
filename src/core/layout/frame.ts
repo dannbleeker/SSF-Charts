@@ -187,8 +187,9 @@ export function labelBesidePoint(
   gap: number,
   canvasW: number,
   minW?: number,
+  bold = false,
 ): { x: number; w: number; align: "left" | "right" } {
-  const ink = textWidth(text, fs);
+  const ink = textWidth(text, fs, bold);
   const right = canvasW - (ptX + gap);
   // As wide as its text, or the passes that keep numbers apart take it for shorter than it is.
   const w = Math.max(minW ?? 0, ink + 4);

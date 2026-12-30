@@ -575,7 +575,8 @@ kinds that read it**: a box that would change nothing on the chart in front of y
 (Gridlines on a pie, Axis break on a line, Axis scale on a scatter, Column totals on
 a 100% column) is not in the panel, and a group none of whose controls apply is not
 shown. The same fields in JSON are accepted and kept, and are ignored by those
-kinds. Controls that need the right data to show a difference stay: the number
+kinds. A combo's column controls (totals, connector lines, value line, segment order, axis break) follow what its
+columns are drawn as. Controls that need the right data to show a difference stay: the number
 formats on a violin or candlestick (they print numbers once the value axis is on), a
 grouped box plot's Series labels, a glyph tile map's, a stacked waterfall's, a clustered combo's log scale. So do Value axis, Datamark axis and
 Gridlines on the four charts only the JSON box can ask for that draw no value axis: a line drawn as a slope, a bump or a sparkline, and a combo on
@@ -634,7 +635,8 @@ Marimekko columns.
   level line runs from its tip to that column as well. On 100% stacked charts
   (column heights are shares) and Marimekko charts, only the caption is drawn,
   and the growth arrow lies level. Where a series is named (`series`), both read
-  that series' own numbers. On a clustered chart the arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
+  that series' own numbers (the difference arrow on stacked, clustered, 100%, Marimekko, line, area and combo
+  charts; elsewhere it reads the totals). On a clustered chart the arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
   The caption stands right of the arrow; where the next column, candle or text is there it takes the first clear place: right of the arrow at other heights, then left of it at each height, then past its head or its tail. It stays put where none is clear.
   On a line or area chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption (on a small chart, where the caption would take over a quarter of the plot, only the arrow's own width, and the caption then stands over or under the arrow's end). Beside columns the names come after the arrow. With no arrow drawn the caption stands over the later column, above its total.
   Where a column between the CAGR arrow's two ends stands taller than they do, the plot gives up the room the arrow needs to pass
@@ -977,7 +979,7 @@ Marimekko columns.
   | Field | Drawn by | Not drawn by |
   | --- | --- | --- |
   | `series.color` | stacked, clustered, 100% stacked, line, area, combo, Mekko, butterfly, boxplot, violin, radar, tilemap (hue of the ramp), waterfall (the increase colour; stacked waterfall per series) | pie, doughnut, funnel, cascade, waffle, treemap, sunburst (colour by category: use `colors`), heatmap (`heatmap.color`), scatter and bubble (`Group`, `Color` row), Gantt, candlestick |
-  | `series.colors` (per cell, first series where there is one mark per category) | stacked, clustered, 100% stacked, line, combo, pie, doughnut, cascade, funnel, waffle, Mekko, butterfly, boxplot (ungrouped), violin, tilemap (tile fill), radar (only as `radar.bars` with one series), treemap and sunburst (flat, not grouped with `Group \| Item`) | area, the radar polygon, waterfall, scatter, bubble, Gantt, heatmap, candlestick |
+  | `series.colors` (per cell, first series where there is one mark per category) | stacked, clustered, 100% stacked, line (and an area drawn as a sparkline), combo (not its `area` or `waterfall` columns), pie, doughnut, cascade, funnel, waffle, Mekko, butterfly, boxplot (ungrouped), violin, tilemap (tile fill), radar (only as `radar.bars` with one series), treemap and sunburst (flat, not grouped with `Group \| Item`) | area (but see line), the radar polygon, waterfall, scatter, bubble, Gantt, heatmap, candlestick |
 
   A broken-out pie slice keeps the colour its category has in the plain pie.
 - **Palette** presets (the box says "Custom" for a chart in colours of its own; pick another entry to replace them), per-series colour pickers, and **Use deck theme** —
