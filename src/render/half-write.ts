@@ -42,7 +42,7 @@ import {
 import { boundedSync, isTimeout } from "./host-deadline";
 import { ppRun } from "./host-run";
 import { canRotate } from "./host-support";
-import { BATCH_TIMEOUT_MS } from "./host-timing";
+import { BATCH_TIMEOUT_MS, STOP_GRACE_MS } from "./host-timing";
 import { errorText } from "./office-error-text";
 import { tagValue } from "./office-proxy-read";
 import { begunTag, isBegun } from "./scene-tags";
@@ -262,7 +262,8 @@ const notAt = (r: Read, at: "new" | "old"): number[] =>
 export async function settleHalfWrite(w: WriteStarted, reread: Reread, repair: boolean): Promise<Settled> {
   const started = Date.now();
   const left = () => Math.max(1, TOTAL_BUDGETS * BATCH_TIMEOUT_MS - (Date.now() - started));
-  const budget = () => Math.min(BATCH_TIMEOUT_MS, left());
+  // After a Stop the chart is still read, to say what it is, but a silent host is not waited out.
+  const budget = () => Math.min(isStopRequested() ? STOP_GRACE_MS : BATCH_TIMEOUT_MS, left());
   let quiet = 0;
   let agreed: ChartVerdict | undefined;
   let last: Read | undefined;

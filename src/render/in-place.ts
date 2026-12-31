@@ -1,6 +1,8 @@
 /**
  * Updating a drawn chart in place instead of redrawing it.
  */
+import { STOP_GRACE_MS } from "./host-timing";
+import { withStopGrace } from "./run-stop";
 import type { Scene } from "../core/scene";
 import { clampDim } from "../core/chart";
 import type { ChartConfig } from "../core/types";
@@ -130,7 +132,8 @@ export function chartShapesOf(entry: {
 /** A bounded sync, its milliseconds pushed onto `into`: the in-place update's `syncMs`. */
 async function timedSync(context: PowerPoint.RequestContext, what: string, into: number[]): Promise<void> {
   const at = Date.now();
-  await boundedSync(context, what);
+  // A host that never answers would hold a Stop for the whole deadline.
+  await withStopGrace(boundedSync(context, what), STOP_GRACE_MS);
   into.push(Date.now() - at);
 }
 

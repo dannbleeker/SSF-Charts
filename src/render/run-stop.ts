@@ -88,3 +88,23 @@ export function onNextStop(wake: () => void): () => void {
     stopWaiters.delete(wake);
   };
 }
+
+/**
+ * `work`, unless a Stop is requested and it has still not answered `graceMs` later: then the caller is released with the
+ * user's own stop. For a write, which is not cut off the moment it is asked: a host that is answering finishes its batch.
+ */
+export function withStopGrace<T>(work: Promise<T>, graceMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let release: () => void = () => {};
+  const given = new Promise<never>((_, reject) => {
+    release = () => {
+      timer ??= setTimeout(() => reject(stopped()), graceMs);
+    };
+  });
+  if (stopRequested) release();
+  else stopWaiters.add(release);
+  return Promise.race([work, given]).finally(() => {
+    stopWaiters.delete(release);
+    clearTimeout(timer);
+  });
+}

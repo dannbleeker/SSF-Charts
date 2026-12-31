@@ -21,7 +21,9 @@ const cluster = (extra: Partial<ChartConfig> = {}): ChartConfig =>
 
 describe("a scatter's trail and size key", () => {
   it("runs the trail through the markers where they are drawn", () => {
-    const { nodes } = buildChart(cluster({ scatter: { spread: "x", spreadLimit: 8 }, decorations: { trajectory: true } }));
+    const { nodes } = buildChart(
+      cluster({ scatter: { spread: "x", spreadLimit: 8 }, decorations: { trajectory: true } }),
+    );
     const marks = nodes.filter((n) => n.name?.startsWith("point-"));
     const centres = marks.map((n) => (n.kind === "ellipse" ? [n.cx, n.cy] : [NaN, NaN]));
     const legs = nodes.filter((n) => n.kind === "line" && /^trajectory-\d+$/.test(n.name ?? ""));
