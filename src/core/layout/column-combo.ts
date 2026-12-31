@@ -3,19 +3,20 @@
  * `column.ts`, which still exports `layoutCombo`; the base, the secondary axis and the overlay live in `combo-base.ts`,
  * `combo-axis.ts` and `combo-overlay.ts`.
  */
-import type { RectNode, SceneNode } from "../scene";
+import type { RectNode, Scene, SceneNode } from "../scene";
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { comboBaseLayout, comboPlan } from "./combo-base";
-import { secondaryAxis } from "./combo-axis";
+import { differenceArrowRoom, secondaryAxis } from "./combo-axis";
 import { comboOverlay, drawComboLine } from "./combo-overlay";
 import {
   clearSegmentLabelsOfMarks,
   separateNeighbourLabels,
   separatePointLabels,
   separateSidewaysLabels,
+  lineMeetsBox,
 } from "./line-labels";
 import { BoxHash } from "../grid";
-import { standingTexts, unplaceableComboLabels, type Box } from "../collide";
+import { standingTexts, tightBox, type Box } from "../collide";
 import { applyGutterSpread, settleSidewaysNames } from "./combo-names";
 import { settleDipNumbers } from "./combo-dips";
 import { drawsLogAxis, onLogAxis } from "./frame";
@@ -112,7 +113,7 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
   /** Value → coordinate along the value axis (x when horizontal, y when not). */
   let lineToY = baseMap ?? ((v: number) => (H ? anchors.plot.x + v : anchors.plot.y + anchors.plot.h - v));
   if (secondary) {
-    const axis = secondaryAxis(cfg, style, anchors, nodes, plan.lineMin, plan.lineMax);
+    const axis = secondaryAxis(cfg, style, anchors, nodes, plan.lineMin, plan.lineMax, differenceArrowRoom(cfg, decor));
     lineToY = axis.toY;
     pushAll(nodes, axis.nodes);
   }
@@ -127,7 +128,7 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
     const right = anchors.plot.x + anchors.plot.w;
     separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, right, cfg.height, standingTexts(nodes));
   }
-  placeComboNumbers(nodes, H, anchors.plot, style, cfg.width);
+  placeColumnThenLineNumbers(nodes, H, anchors.plot, style, cfg.width);
   // ONE SPREAD OVER THE WHOLE GUTTER, replacing the column-only one: `layoutColumns` has already spread its own names
   // down this strip, knowing nothing of the lines, so those nodes are removed and the strip is laid out again with
   // every name in it, which gives a pitch that accounts for all of them. Skipped when there is nothing to add, so an
@@ -151,40 +152,52 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
   return result;
 }
 
+/** Whether a column's number may take a corner of its bar in the scene being built: see `buildComboBothWays`. */
+let corners = false;
+
 /**
- * The column numbers and then the lines' own, placed twice where one of the lines' is left with no room: a column's
- * number that may take a corner of its bar can stand where a line's number would go, and can also be what leaves it
- * room, so both are tried and the one that says more of the lines' numbers is kept.
+ * A combo's scene, built a second time where a line's number was left out or a column's number is left with a line or
+ * its marker through it. A column's number that may take a corner of its bar can stand where a line's number would go,
+ * and can also be what leaves it room, and only the finished chart says which: the build that says more of the lines'
+ * numbers is kept, then the one with fewer of the columns' numbers struck, then the first.
  */
-function placeComboNumbers(nodes: SceneNode[], H: boolean, plot: Box, style: ChartStyle, width: number): void {
-  const drawn = nodes.slice();
-  const before = drawn.map((n) => ({ ...n }));
-  const lost = () => [...unplaceableComboLabels(nodes)].filter((n) => /^combo-label-/.test(n.name ?? "")).length;
-  const restore = (to: readonly SceneNode[], as: readonly SceneNode[]) => {
-    nodes.length = 0;
-    to.forEach((n, i) => {
-      Object.assign(n, as[i]);
-      nodes.push(n);
-    });
-  };
-  placeColumnThenLineNumbers(nodes, H, plot, style, width, false);
-  const without = lost();
-  if (!without) return;
-  const kept = nodes.slice();
-  const keptAs = kept.map((n) => ({ ...n }));
-  restore(drawn, before);
-  placeColumnThenLineNumbers(nodes, H, plot, style, width, true);
-  if (lost() >= without) restore(kept, keptAs);
+export function buildComboBothWays(build: () => Scene): Scene {
+  const before = corners;
+  corners = false;
+  try {
+    const plain = build();
+    const count = (scene: Scene, name: RegExp) => scene.nodes.filter((n) => name.test(n.name ?? "")).length;
+    const struck = struckColumnNumbers(plain.nodes);
+    const said = count(plain, /^combo-label-/);
+    if (!count(plain, /^label-\d/) || (said >= count(plain, /^combo-marker-/) && !struck)) return plain;
+    corners = true;
+    const other = build();
+    const more = count(other, /^combo-label-/) - said;
+    return more > 0 || (!more && struckColumnNumbers(other.nodes) < struck) ? other : plain;
+  } finally {
+    corners = before;
+  }
 }
 
-function placeColumnThenLineNumbers(
-  nodes: SceneNode[],
-  H: boolean,
-  plot: Box,
-  style: ChartStyle,
-  width: number,
-  corners: boolean,
-): void {
+/** How many of the columns' numbers have a combo line or one of its markers through their digits. */
+function struckColumnNumbers(nodes: readonly SceneNode[]): number {
+  const strokes = nodes.filter(
+    (n) => (n.kind === "line" || n.kind === "rect") && /^combo-(line|marker)-/.test(n.name ?? ""),
+  );
+  return nodes.filter((n) => {
+    if (n.kind !== "text" || !/^label-\d/.test(n.name ?? "")) return false;
+    const t = tightBox(n);
+    const c = { x: t.x + 1, y: t.y + t.h * 0.28, w: t.w - 2, h: t.h * 0.44 };
+    return strokes.some((s) => {
+      if (s.kind === "line") return lineMeetsBox(s, c);
+      const m = s as RectNode;
+      return m.x < c.x + c.w && c.x < m.x + m.w && m.y < c.y + c.h && c.y < m.y + m.h;
+    });
+  }).length;
+}
+
+/** The column numbers, then the lines' own, placed against where those end up. */
+function placeColumnThenLineNumbers(nodes: SceneNode[], H: boolean, plot: Box, style: ChartStyle, width: number): void {
   // The column's own numbers step off the line's marks, so the line's numbers below are placed against where they end up.
   clearSegmentLabelsOfMarks(nodes, H, plot, style.text, corners);
   if (H) settleSidewaysNames(nodes, width);

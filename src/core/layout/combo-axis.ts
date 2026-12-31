@@ -2,7 +2,7 @@
  * The secondary value axis of a combo: the strip of tick numbers beside (or above) the
  * plot, the room it asks of the base chart, and the scale the lines are drawn on.
  */
-import type { ChartConfig, ChartStyle, LayoutAnchors, NumberFormat } from "../types";
+import type { ChartConfig, ChartStyle, LayoutAnchors, NumberFormat, Decorations } from "../types";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, niceTicks, percentSuffix, resolveAxisFormat, tickStepFloor } from "../format";
 import { CLIP_SLACK, MIN_LABEL_FS, printsOnTitle, tickGapScale, type Frame } from "./frame";
@@ -62,6 +62,8 @@ export function secondaryStripRoom(
   plot: Frame,
   canvasW: number,
   barsRight: number,
+  /** How far past the last bar a difference arrow reaches, 0 where none stands there: the strip starts beyond it. */
+  arrow: number,
 ): number {
   const ticks = niceTicks(Math.min(0, lineMin), lineMax, 5, tickStepFloor(fmt));
   const axisFmt = resolveAxisFormat(ticks, fmt);
@@ -76,11 +78,22 @@ export function secondaryStripRoom(
   if (scale <= 0) return 0;
   const boxW = fs * 3.4 * scale;
   const left = Math.max(0, Math.min(right + 2, canvasW - boxW));
+  // Or the arrow stands where the strip would start.
+  if (arrow && barsRight + arrow > right + 2)
+    return Math.max(0, Math.min(barsRight + arrow + boxW - canvasW, canvasW * 0.4));
   // Or the strip starts on the last bar, whose fill its grey numbers are lost on, or against it.
   if (left < barsRight + 2) return Math.min(right + Math.max(ink + 4, boxW + 2) - canvasW, canvasW * 0.4);
   if (left + ink <= canvasW + CLIP_SLACK) return 0;
   return Math.min(right + ink + 4 - canvasW, canvasW * 0.4);
 }
+
+/** How far past the last bar a difference arrow that ends on it reaches: ten points to its line, four to its head. */
+export const differenceArrowRoom = (cfg: ChartConfig, decor: Decorations): number =>
+  decor.difference &&
+  !cfg.horizontal &&
+  Math.max(decor.difference.from, decor.difference.to) >= cfg.data.categories.length - 1
+    ? 14
+    : 0;
 
 /** The height of the sideways strip's row, in font sizes. */
 export const SECONDARY_ROW = 1.5;
@@ -132,6 +145,7 @@ export function secondaryAxis(
   obstacles: readonly SceneNode[],
   lineMin: number,
   lineMax: number,
+  arrow: number,
 ): { toY: (v: number) => number; nodes: SceneNode[] } {
   const H = !!cfg.horizontal;
   const fs = style.fontSize;
@@ -183,6 +197,8 @@ export function secondaryAxis(
    */
   const stripShift =
     H && tickScale2 > 0 ? sidewaysStripShift(ticks2.map(lineToY), inks, boxW, fs * 1.7 * tickScale2, cfg.width) : 0;
+  const last = anchors.categoryX.length - 1;
+  const arrowEnd = arrow ? anchors.categoryX[last] + anchors.categoryWidth[last] / 2 + arrow : 0;
   const nodes: SceneNode[] = [];
   for (const t of tickScale2 > 0 && !Number.isNaN(stripShift) ? ticks2 : []) {
     // The base chart's own axis sits below (horizontal) or left (vertical), so the secondary strip goes on the
@@ -196,7 +212,7 @@ export function secondaryAxis(
     // And not on anything the base chart already drew — see `landsOnSomething`.
     const tx = H
       ? q - fs * 1.7 * tickScale2 + stripShift
-      : Math.max(0, Math.min(plot.x + plot.w + 2, cfg.width - boxW));
+      : Math.max(0, Math.min(Math.max(plot.x + plot.w + 2, arrowEnd), cfg.width - boxW));
     const ty = H ? Math.max(0, plot.y - fs * SECONDARY_ROW * tickScale2) : q - fs * 0.7 * tickScale2;
     if (landsOnSomething(tx, ty, boxW, fs * 1.4 * tickScale2)) continue;
     nodes.push({

@@ -64,10 +64,7 @@ export function updateGroupCounts() {
   for (const g of optionsHost.querySelectorAll<HTMLDetailsElement>(".fgroup")) {
     const on = g.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked').length;
     const pill = g.querySelector(".fgroup-count");
-    if (pill) {
-      pill.textContent = on ? `${on} on` : "";
-      pill.classList.toggle("zero", on === 0);
-    }
+    if (pill) pill.textContent = on ? `${on} on` : "";
   }
 }
 

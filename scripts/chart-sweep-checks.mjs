@@ -179,7 +179,8 @@ function crosses(line, b) {
 function struck(scene, engine) {
   const lines = scene.nodes.filter(
     (n) =>
-      n.kind === "line" && !/grid|baseline|axis|tick|leader|connector|whisker|stem|web|spoke|break/i.test(n.name ?? ""),
+      n.kind === "line" &&
+      !/grid|baseline|axis|tick|leader|connector|-bridge-|whisker|stem|web|spoke|break/i.test(n.name ?? ""),
   );
   const out = [];
   for (const t of scene.nodes) {

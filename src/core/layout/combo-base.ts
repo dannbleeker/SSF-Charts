@@ -13,7 +13,7 @@ import { layoutLine } from "./line";
 import { layoutColumns, type LayoutResult } from "./column";
 import { splitComboSeries } from "../combo-split";
 import { CHART_WIDTH, STRIP_ABOVE, decadeUnder, drawsLogAxis, logFloor, printedSeriesName } from "./frame";
-import { SECONDARY_ROW, lineNumberFormat, secondaryStripRoom } from "./combo-axis";
+import { SECONDARY_ROW, differenceArrowRoom, lineNumberFormat, secondaryStripRoom } from "./combo-axis";
 
 /** What a combo is made of, worked out from its config alone. */
 export interface ComboPlan {
@@ -275,6 +275,7 @@ export function comboBaseLayout(
           ),
           0,
         ),
+        differenceArrowRoom(cfg, decor),
       )
     : 0;
   const narrower = { ...colCfg, width: cfg.width - stripRoom, [CHART_WIDTH]: cfg.width };

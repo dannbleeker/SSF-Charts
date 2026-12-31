@@ -9,12 +9,15 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 209. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 210. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 210, combo numbers** are placed by judging the finished chart, so a column's number is no longer left under the line, and a line's number no longer lost, by round 209's choice. Test: `test/a-combo-arrow-and-line-numbers-keep-off-the-axis-and-rules.test.ts`.
+- **Round 210, a difference arrow** on a combo with a second axis no longer runs through that axis's numbers. Test: `test/a-combo-arrow-and-line-numbers-keep-off-the-axis-and-rules.test.ts`.
+- **Round 210, nits:** a combo line's number steps off a waterfall's dashed rules, a task pane class that styled nothing is gone, and the manifest script names the files it writes. Test: `test/a-combo-arrow-and-line-numbers-keep-off-the-axis-and-rules.test.ts`.
 - **Round 209, a combo line's number** is no longer left out because a column's number took a corner of its bar where the line's number would go. Test: `test/a-combo-column-number-keeps-off-lines-at-every-angle.test.ts`.
 - **Round 209, a heatmap's column headers** shrunk to fit are said whole, not cut to "J…" or left out at some widths; the Gantt column headings and the "no data" key likewise. Test: `test/a-heatmap-header-shrunk-to-fit-is-said-whole.test.ts`.
 - **Round 209, nits:** a very short heatmap no longer hangs its column totals over the title, and the skill's reference names the SVG script as the zip does. Tests: the same file and `test/skill-docs.test.ts`.
