@@ -202,6 +202,31 @@ export async function anchorIsPicture(slideId: string, shapeId: string): Promise
   }
 }
 
+/**
+ * The size of a chart that is one picture, or null when its anchor is no picture or PowerPoint would not say. Never through
+ * `.group`: the real host refuses the whole read for a shape that is no group.
+ */
+export async function pictureSizeOf(
+  slideId: string,
+  shapeId: string,
+): Promise<{ width: number; height: number } | null> {
+  if (!supports("1.3")) return null;
+  try {
+    return await ppRun(async (context) => {
+      const shape = context.presentation.slides.getItemOrNullObject(slideId).shapes.getItemOrNullObject(shapeId);
+      shape.load("type,width,height");
+      shape.fill.load("type");
+      await boundedSync(context, "reading the size of a chart's picture");
+      if (shapeIsPicture(shape) !== true) return null;
+      const width = loadedValue(() => shape.width);
+      const height = loadedValue(() => shape.height);
+      return width && height ? { width, height } : null;
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** `anchorIsPicture` of a shape whose `type` and fill type were asked for in a sync that has run. */
 export function shapeIsPicture(shape: PowerPoint.Shape): boolean | undefined {
   const kind = String(loadedValue(() => shape.type) ?? "").toLowerCase();

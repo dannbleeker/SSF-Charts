@@ -296,6 +296,34 @@ export function drawSwatches(nodes: SceneNode[]): SceneNode[] {
   });
 }
 
+/** How many font sizes tall `text`'s lines stand, one line counting as one: what a row's room is divided by. */
+export function inkLines(text: string): number {
+  return 1 + extraLinesHeight(lineCount(text), 1);
+}
+
+/** `inkLines` of the text among `texts` that holds the most lines. */
+export function maxLineInk(texts: readonly string[]): number {
+  return 1 + extraLinesHeight(maxLineCount(texts), 1);
+}
+
+/**
+ * Every text's box holds all of its lines: a layout sizes a box for one, and a name may hold a line break. The box grows
+ * away from the edge its `valign` holds it by, so the ink stays where it was.
+ */
+export function holdLines(nodes: SceneNode[]): SceneNode[] {
+  for (const n of nodes) {
+    if (n.kind !== "text") continue;
+    const lines = lineCount(n.text);
+    if (lines < 2) continue;
+    // One line's ink is `fontSize * 0.9`; each further line is a pitch below it.
+    const short = extraLinesHeight(lines, n.fontSize) + n.fontSize * 0.9 - n.h;
+    if (short <= 0) continue;
+    n.h += short;
+    n.y -= n.valign === "top" ? 0 : n.valign === "bottom" ? short : short / 2;
+  }
+  return nodes;
+}
+
 /**
  * A polygon with nothing to draw. `allNumbersFinite` passes an EMPTY point list trivially, and `pptx-paint.mjs` takes
  * the bounding box with `Math.min(...xs)`, which is `Infinity` for no points and writes `x="Infinity"` into the

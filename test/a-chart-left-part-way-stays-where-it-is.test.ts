@@ -274,6 +274,28 @@ describe("a chart an update left part-way stays where it is", () => {
     60_000,
   );
 
+  // With nothing else of the new size to go by, a near edge was taken for a far one: the chart jumped by what was added.
+  const NEAR = (["mekko", "funnel"] as const).flatMap((kind) =>
+    (["width", "height"] as const).map((side) => [kind, side] as const),
+  );
+  it.each(NEAR)(
+    "%s, stopped at write 4, the shape it had written given another %s by its near edge since: where it was",
+    async (kind, side) => {
+      const { from, to } = configs(kind, larger);
+      to.style = { ...to.style, fontSize: 12 };
+      const slide = await drawn(from, false);
+      await stopped(slide, to, 4);
+      const [k] = /~(\d+)/.exec(slide.created.flatMap((s) => [...s.tagStore.values()]).join(" "))!.slice(1);
+      const shape = (liveGroups(slide)[0].grouped as FakeShape[])[Number(k)];
+      shape[side === "width" ? "left" : "top"] -= shape[side] * 0.3;
+      shape[side] *= 1.3;
+      expect(await next(from)).toBeUndefined();
+      const [is, want] = [cornerOf(slide), cornerOf(await drawn(from, false))];
+      expect(Math.max(...is.map((v, i) => Math.abs(v - want[i])))).toBeLessThan(2);
+    },
+    60_000,
+  );
+
   const RESIZED = (["clustered", "waterfall", "stacked", "mekko", "stacked100", "butterfly"] as const).flatMap((kind) =>
     [1, 2, 3, 4, 5, 6, 7].map((nth) => [kind, nth] as const),
   );

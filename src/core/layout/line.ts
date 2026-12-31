@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { maxOf, minOf, pushAll, settle } from "../agg";
-import { textWidth, type SceneNode, type TextNode } from "../scene";
+import { textWidth, type SceneNode, type TextNode, extraLinesHeight, lineCount } from "../scene";
 import { overlaps, standingTexts, tightBox, type Box } from "../collide";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
 import { DEFAULT_DECOR, seriesColor } from "../style";
@@ -145,14 +145,16 @@ function uprightPointLabel(
     const ink = textWidth(text, fs, !!cellColor) + 4;
     const box = pointLabelBox(pt.x, ink, cfg.width);
     const under = underZero(pt.y, fs, zero, bottom);
+    // Measured with all its lines here: the labels are spread by their boxes.
+    const more = extraLinesHeight(lineCount(text), fs);
     return {
       kind: "text",
       x: box.x,
       // Never above the canvas: the label sits `fs * 1.65` over its point. Clamped rather than dropped, like a column
       // total, because it is the only place that point's value appears.
-      y: under ? pt.y + fs * 0.25 : Math.max(0, pt.y - fs * 1.65),
+      y: under ? pt.y + fs * 0.25 : Math.max(0, pt.y - fs * 1.65 - more),
       w: box.w,
-      h: fs * 1.4,
+      h: fs * 1.4 + more,
       text,
       number: pointLabelNumber(decor, v, p.fmt),
       fontSize: fs,

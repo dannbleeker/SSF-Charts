@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-30, 18 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-31, 15 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -54,17 +54,14 @@ numbers.
     28  where a value-axis unit goes on a crowded chart (owner)
     29  issue #723 (owner)
     32  the Excel page offers 10 of the 25 chart kinds (after launch)
-    33  a label with a line break is boxed as one line in some layouts
-    34  scatter: four inconsistencies
-    35  charts made by the skill carry no scene fingerprint
     36  legacy charts and copies that nothing can tell apart
-    37  a Stop during a stalled in-place write waits for its timeout
     38  behaviour not yet seen on a real host
     40  a crowded slide is slow to draw on
     41  the live harness: measurements nobody has finished
     42  a content-security policy for the pages (after launch)
     43  the Office.js address (owner)
-    49  a resize by hand: three cases that are not kept
+    49  a resize by hand: two cases that are not kept
+    50  the fake host is kinder than PowerPoint about .group on a shape that is no group
 
 ### For the owner
 
@@ -106,19 +103,6 @@ old address, which the policy names, and move after approval.
 
 **32. The Excel page.** It offers 10 of the pane's 25 chart kinds. Deferred until after launch by the owner on 2026-12-24.
 
-**33. Line breaks in labels.** These still get a one-line box, so the second line falls outside it: the names in butterfly, funnel, gantt,
-mekko and radar; the slope chart's period headers; the tile map's glyph legend; scatter and bubble axes; the ends of the heatmap and tile
-map scales; heatmap row and column names; a combo's secondary ticks and line names; data, segment and pie labels; callouts and the
-waffle legend. The shared tools are `labelLines` and `extraLinesHeight` in `src/core/scene.ts`.
-
-**34. Scatter.** `spreadCap` works out the ticks a second time instead of taking the layout's. The bubble size key is fitted against
-`chromeTop` where the other legends use `legendTop`. The trajectory joins the undisplaced points when `scatter.spread` has moved the
-markers. No gate sees that one: a fix needs a showcase chart with both options on.
-
-**35. Skill-made charts.** Their first edit in the add-in is a full redraw. Stamping the fingerprint was built and held back on purpose:
-members are matched by position, and a skill file's shapes had no names to check, so a reordered group could get text on the wrong bar.
-Each shape carries the engine's name since round 129, so what is left is to stamp and to try it in PowerPoint.
-
 **36. Legacy charts and copies.** "Legacy" means drawn by a build that wrote no owner tags or nonce.
 
 - One this build never touched has no binding. If only its anchor was dragged, it reads as a copy: it is redrawn and its old shapes stay,
@@ -128,8 +112,6 @@ Each shape carries the engine's name since round 129, so what is left is to stam
   the chart carries the fingerprint of its scene. What is left: a chart without one, and a list that names shapes of both charts.
 - A copy pasted to the same place on another slide is not told apart.
 - `withTrueAnchor` does not mend a deck chart of one shape. It moves by its ink offset on the first edit. A test pins it, so a change shows.
-
-**37. A Stop during a stalled in-place write** waits for its timeout. The half-written recolour that stood here was fixed in round 140.
 
 **38. Not seen on a real host.**
 
@@ -163,15 +145,21 @@ shape already there makes the next batch slower. The pane offers the chart a sli
 Microsoft's domains would be a second layer. It needs a trial on the real host, because Office.js loads more files itself and is moving
 domain (item 43). Deferred until after launch.
 
-**49. A resize by hand: three cases that are not kept.** Recorded in rounds 137 and 149.
+**49. A resize by hand: two cases that are not kept.** Recorded in rounds 137 and 149. The third, a picture chart at an Update, was
+closed on 2026-12-31. Neither of these is a small fix.
 
-- A picture chart goes back to its stored size at an Update that draws a new picture. The picture is made in the pane before the slide is
-  read, so keeping the size means reading the slide first and drawing the picture again. Explode does keep it. The manual says so.
 - On an untitled chart, deleting the topmost of several tick labels by hand still moves the chart at the next update (7 pt on a line chart,
-  62 pt on a box plot): the labels share one name, so the add-in cannot tell which of them is gone.
+  62 pt on a box plot): the labels share one name, so the add-in cannot tell which of them is gone. Names of their own would no longer
+  match the shapes of charts already in decks.
 - A chart WITHOUT A TITLE that an earlier version laid out another way goes back to its stored size at its next update. The size is read
   against what today's version draws from the stored settings; a title's box does not depend on the layout, and nothing else says the width.
   Storing the drawn size with the chart would cover it, but every write in place would have to keep that note true.
+
+**50. `.group` on a shape that is no group.** PowerPoint takes the access and refuses the whole sync. The fake host throws at the access,
+which the add-in catches, so the suite runs on a kinder host. An update of a chart with no parts list asks this and recovers by a second
+read (`update-resolve.ts`, "left until measured"). Seen on 2026-12-31, when it hid a fault in the picture chart's size. With the fake
+made strict everywhere (`faults.refuseGroupOfNonGroup` turns it on for one test), eight tests in six files fail. Which of them are the
+product's fault has not been looked at.
 
 ## 2. Rejected or already covered (do not re-propose)
 
@@ -244,7 +232,8 @@ domain (item 43). Deferred until after launch.
   cut it (hunt round 214), and on a half doughnut where the larger has no room beside its neighbour (round 213).
 - **A line may clip the top of the difference caption** on a crowded 240x180 line chart (round 214).
 - **A combo line's label may lie on its own marker** where it holds a category name as well, the line's axis is its own and a mean line
-  takes the place under the point (found in round 217, not fixed).
+  takes the place under the point (found in round 217). Looked at again on 2026-12-31: the places left are far from the point or across the
+  line itself, so it is left as it is.
 - **The own-slide offer gives advice and no seconds** (2026-09-05, item 20). The durations failed on data they were not fitted to.
 - **A partial group is kept only when it holds most of the chart** (2026-08-19). The shapes left out are not listed for deletion.
 - **`an edit after the person resizes a chart`** may kill the host at most 13 times per 1000 runs before the gate stops (2026-12-14).

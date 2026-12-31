@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
-import { contrastInk, textWidth, type SceneNode } from "../scene";
+import { contrastInk, textWidth, type SceneNode, maxLineInk } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, isoWeekday, categoryDays, resolveFormat } from "../format";
 import { divergingScale, lerpColor, noDataFill, sequentialScale, zoneFill, flatOver } from "../color";
@@ -263,7 +263,7 @@ function cellNodes(
   const sizeEncode = !!cfg.heatmap?.sizeEncode;
   const nodes: SceneNode[] = [];
   // A row label's ink is `fs` tall and centred in a row-high box, so it is bound by the row or names print through each other.
-  const rowFs = bandFontSize(fs, ch, 1.15);
+  const rowFs = bandFontSize(fs, ch, 0.15 + maxLineInk(rows.map((s) => s.name)));
   rows.forEach((s, ri) => {
     checkNodeBudget(held + nodes.length, nodes);
     if (rowFs > 0)

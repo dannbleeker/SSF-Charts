@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { contrastInk, textWidth, type SceneNode } from "../scene";
+import { contrastInk, textWidth, type SceneNode, maxLineInk } from "../scene";
 import { clipToWidth } from "../elements";
 import { authoredDecimals, formatPercent, resolveFormat, segmentLabel, shareDecimals } from "../format";
 import { MIN_LABEL_FS, bandFontSize, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
@@ -77,7 +77,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   // any font that already fits, `labelFs` is `fs` and nothing moves. Below `MIN_LABEL_FS` the band cannot hold a
   // readable label and the whole set is dropped; the bands still show the shape.
   const labelFs = (() => {
-    const f = Math.min(fs, bandH / 1.15);
+    const f = Math.min(fs, bandH / (0.15 + maxLineInk(data.categories)));
     return f >= MIN_LABEL_FS ? f : 0;
   })();
 

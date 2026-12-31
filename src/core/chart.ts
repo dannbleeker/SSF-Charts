@@ -110,7 +110,7 @@ import {
   isWhole,
 } from "./format";
 import type { RectNode, SceneNode, TextNode } from "./scene";
-import { clipTextToFrame, drawSwatches, finiteNodes } from "./scene";
+import { clipTextToFrame, drawSwatches, finiteNodes, holdLines } from "./scene";
 import type { LayoutResult } from "./layout/column";
 import { buildComboBothWays } from "./layout/column-combo";
 import { keepInCanvas, shifted } from "./multiples-fit";
@@ -2026,7 +2026,7 @@ function buildScene(rawCfg: ChartConfig): Scene {
   return {
     width: cfg.width,
     height: cfg.height,
-    nodes: drawSwatches(clipTextToFrame(aboveLabelFloor(finiteNodes(nodes), style.fontSize), cfg.width)),
+    nodes: drawSwatches(holdLines(clipTextToFrame(aboveLabelFloor(finiteNodes(nodes), style.fontSize), cfg.width))),
     ...a11y,
   };
 }

@@ -16,6 +16,14 @@ export function _setBatchTimeoutForTest(ms: number): void {
   BATCH_TIMEOUT_MS = ms;
 }
 
+/** How long a write already sent may still answer after a Stop before the pane stops waiting for it. */
+export let STOP_GRACE_MS = 10_000;
+
+/** Test-only: shorten the grace after a Stop. */
+export function _setStopGraceForTest(ms: number): void {
+  STOP_GRACE_MS = ms;
+}
+
 /**
  * How long a SELECTION round trip may take.
  *

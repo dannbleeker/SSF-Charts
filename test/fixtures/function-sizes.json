@@ -12,7 +12,9 @@
   "src/core/value-line-labels.ts::settleValueLineLabels": 114,
   "src/taskpane/sheet-formula.ts::evaluateWith": 110,
   "src/core/layout/tilemap.ts::tileNodes": 107,
+  "src/core/layout/scatter.ts::layoutScatter": 106,
   "src/taskpane/harness-ui.ts::wireRoundButton": 105,
   "src/render/shape-draw.ts::addNode": 104,
-  "src/core/layout/scatter.ts::axisNodes": 103
+  "src/core/layout/scatter.ts::axisNodes": 103,
+  "src/core/layout/butterfly.ts::layoutButterfly": 100
 }

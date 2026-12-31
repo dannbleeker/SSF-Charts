@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { contrastInk, ellipsizeName, nameBeside, textWidth, type SceneNode } from "../scene";
+import { contrastInk, ellipsizeName, nameBeside, textWidth, type SceneNode, inkLines, maxLineInk } from "../scene";
 import { authoredDecimals, formatNumber, formatPercent, resolveFormat, segmentLabel, shareDecimals } from "../format";
 import { seriesColor } from "../style";
 import {
@@ -202,11 +202,10 @@ function segmentNodes(env: MekkoEnv, col: MekkoColumn, lastSegMid: (number | nul
     // The label is centred in r.h and spans r.w in BOTH orientations, so the vertical fit is r.h either way.
     // Horizontal segments also need a length floor: the text box is deliberately 4pt wider than the segment, which
     // lets a row of hairline segments print their labels on top of each other.
-    const roomAcross = r.h >= fs * 1.25;
     const roomAlong = !H || r.w >= fs * 1.25;
-    if (decor.segmentLabels && roomAcross && roomAlong) {
+    if (decor.segmentLabels && r.h >= fs * 1.25 && roomAlong) {
       const label = segmentText(cfg, decor, fmt, v, totals[c], printedSeriesName(s), data.categories[c]);
-      if (label && textWidth(label, fs) <= r.w + 2) {
+      if (label && textWidth(label, fs) <= r.w + 2 && r.h >= fs * (0.25 + inkLines(label))) {
         nodes.push({
           kind: "text",
           x: r.x - 2,
@@ -323,7 +322,7 @@ function categoryNameNodes(
   for (let c = 0; c < n; c++) {
     if (H) {
       // Bounded by the gutter (width, shared) AND by the row it names (height, per row): the smaller wins.
-      const nameFs = bandFontSize(catFs, catRoom(c), 1.5);
+      const nameFs = bandFontSize(catFs, catRoom(c), 0.5 + maxLineInk(data.categories));
       if (nameFs > 0)
         nodes.push({
           kind: "text",

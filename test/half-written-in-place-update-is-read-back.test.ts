@@ -17,7 +17,7 @@ import {
   type EditTarget,
 } from "../src/render/powerpoint";
 import * as renderer from "../src/render/powerpoint";
-import { _setBatchTimeoutForTest } from "../src/render/host-timing";
+import { _setBatchTimeoutForTest, _setStopGraceForTest } from "../src/render/host-timing";
 import { settleTiming } from "../src/render/draw-first";
 import { setTracing, traceLog } from "../src/core/trace";
 import { faults, installHost, makeSlide, writeSyncCount, type FakeShape, type FakeSlide } from "./helpers/office-host";
@@ -55,6 +55,7 @@ afterEach(() => {
   faults.rollsBackOnStall = false;
   faults.stallNextDrawBatch = false;
   _setBatchTimeoutForTest(45_000);
+  _setStopGraceForTest(10_000);
   resetStop();
   setTracing(false);
   vi.unstubAllGlobals();
@@ -232,6 +233,35 @@ describe("a sync of an in-place update the host never answers", () => {
     expect(writeSyncCount(), "something was written after the Stop").toBe(3);
     expect(invariant(slide, from, to, thrown)).toBe("");
   });
+
+  it("a Stop ends a stalled write after the grace, not after the write's whole deadline", async () => {
+    const { slide, target } = await draw(from);
+    _setBatchTimeoutForTest(20_000);
+    _setStopGraceForTest(60);
+    faults.writeFates = [{ nth: 1, fate: "dropped" }];
+    const stopper = setTimeout(requestStop, 20);
+    const started = Date.now();
+    const { thrown } = await update(target, to);
+    clearTimeout(stopper);
+    expect(isStopped(thrown)).toBe(true);
+    expect(Date.now() - started, "the Stop waited for the deadline").toBeLessThan(5_000);
+    expect(sceneIs(slide, from, to)).toBe("a");
+  }, 30_000);
+
+  it("a Stop on a host that answers nothing more ends soon after it too, the look-up of the chart included", async () => {
+    const { slide, target } = await draw(from);
+    _setBatchTimeoutForTest(20_000);
+    _setStopGraceForTest(60);
+    faults.writeFates = [{ nth: 1, fate: "dropped", deadAfter: true }];
+    const stopper = setTimeout(requestStop, 20);
+    const started = Date.now();
+    const { thrown } = await update(target, to);
+    clearTimeout(stopper);
+    expect(isStopped(thrown)).toBe(true);
+    expect(Date.now() - started, "the Stop waited for a deadline").toBeLessThan(5_000);
+    expect(mayNotMatchOf(thrown)?.state).toBe("unreadable");
+    expect(sceneIs(slide, from, to)).toBe("a");
+  }, 90_000);
 
   it("a Stop after the stalled sync that wrote NOTHING is a Stop with the chart untouched, proven by the read", async () => {
     const { slide, target } = await draw(from);

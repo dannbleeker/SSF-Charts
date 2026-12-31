@@ -15,6 +15,13 @@ reproduced before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **Backlog, a label with a line break** now has room for both lines: its box holds them, and a name, a bar's number or a label beside a ring is made smaller, or left out, where its row or bar cannot take two lines. Test: `test/a-label-of-two-lines-stays-inside.test.ts`.
+- **Backlog, a scatter or bubble trajectory** runs through the markers where overlap relief has moved them. The relief cap and the size key now use the same ticks and legend position as the rest of the chart. Test: `test/a-scatter-trail-and-its-size-key.test.ts`.
+- **Backlog, a chart made by the skill** carries the fingerprint of what was drawn, so its first edit in the pane changes only the shapes that differ instead of redrawing the chart. Test: `test/fix-v3-datasheet-and-fingerprint.test.ts`.
+- **Backlog, Stop during an update** of a chart that PowerPoint has stopped answering about now ends within about half a minute of the press, not after the write's whole deadline, also where PowerPoint answers nothing at all. Test: `test/half-written-in-place-update-is-read-back.test.ts`.
+- **Backlog, a picture chart resized by hand** keeps that size when Update draws a new picture, as it already did for Explode. Test: `test/a-picture-chart-keeps-the-size-it-was-given.test.ts`.
+- **Backlog, a chart** whose redraw was interrupted no longer jumps at the next update when the shape that redraw had reached was
+  made taller or wider by hand from its top or left edge.
 - **Round 215, tests:** two slow tests have their own time limit, after one ran out of the general 20 seconds in the check on `main` and held back a publish. Test: `test/a-combo-lines-numbers-are-placed-and-inked-once-moved.test.ts`.
 - **Round 217, pasting** a column under a heading with two or more commas ("Sales, net, USD") keeps it one column, and a two-column text under "Month, Sales" is two columns again. Test: `test/a-plate-a-bubble-a-heading-and-a-name.test.ts`.
 - **Round 217, security (low):** pasting text with a very long run of brackets no longer freezes the pane. Test: `test/a-plate-a-bubble-a-heading-and-a-name.test.ts`.
