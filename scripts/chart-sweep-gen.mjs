@@ -134,7 +134,14 @@ const OPTIONS = {
   gantt: (r) => r.pick([{ lanes: "owner" }, { workdays: true }]),
   radar: (r) => r.pick([{ perSpoke: true }, { bars: true }, { stacked: true }]),
   combo: (r) =>
-    r.pick([{ columns: "clustered" }, { columns: "stacked100" }, { columns: "area" }, { lineAxes: "independent" }]),
+    r.pick([
+      { columns: "clustered" },
+      { columns: "stacked100" },
+      { columns: "area" },
+      { columns: "mekko" },
+      { columns: "waterfall" },
+      { lineAxes: "independent" },
+    ]),
 };
 
 /** Options that only mean something on one kind; asked only there, so they are not wasted draws. */

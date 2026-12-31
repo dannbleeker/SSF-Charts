@@ -180,7 +180,9 @@ const tidy = (n: number) => Number(n.toPrecision(12));
 
 /**
  * The ends the user SET, as the chart is drawn with them. One this feature wrote (`autoMin` names it and it still equals `min`)
- * is not one the user set: it follows the data again. Nor is one the chart's data cannot live in, which `buildChart` drops.
+ * is not one the user set: it follows the data again. Nor is one the chart's data cannot live in, which `buildChart` drops:
+ * each end is judged on its own, as it must stand once Same scale has rewritten the other. Judged together, a set minimum
+ * the data cannot live over was kept for the sake of the maximum beside it, and dropped on the next press.
  */
 function ownEnds({ cfg }: Parsed): { min?: number; max?: number } {
   const stored = cfg.scale as StoredScale | undefined;
@@ -188,7 +190,8 @@ function ownEnds({ cfg }: Parsed): { min?: number; max?: number } {
   const drawn = authoredScale(stored);
   const set = { min: own(drawn?.min, stored?.autoMin), max: own(drawn?.max, stored?.autoMax) };
   const range = set.min === undefined && set.max === undefined ? null : pinExtent(cfg);
-  return range ? usablePin(set, range) : set;
+  if (!range) return set;
+  return { min: usablePin({ min: set.min }, range).min, max: usablePin({ max: set.max }, range).max };
 }
 
 /**

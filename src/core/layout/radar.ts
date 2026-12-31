@@ -266,13 +266,14 @@ function ringNodes(
     }
     if (!perSpoke && tickFs >= 5) {
       // Tick label on the 12 o'clock spoke only.
+      const text = formatNumber(t, fmt);
       nodes.push({
         kind: "text",
         x: cx + 3,
         y: cy - rr - fs * 0.6 * tickScale,
-        w: fs * 3.4,
+        w: ringNumberWidth(text, tickFs, fs),
         h: fs * 1.2 * tickScale,
-        text: formatNumber(t, fmt),
+        text,
         fontSize: tickFs,
         color: style.mutedText,
         align: "left",
@@ -464,6 +465,13 @@ function seriesPolygonNodes(
   });
   return nodes;
 }
+
+/**
+ * The box of a ring's number. The geometry that keeps one off names and outlines takes the narrower of the box and the
+ * writing, so a box narrower than a long number ("5,000 million DKK") hid its tail from all of it.
+ */
+const ringNumberWidth = (text: string, size: number, fs: number): number =>
+  Math.max(fs * 3.4, textWidth(text, size) + 2);
 
 /** A ring's number stands right of the 12 o'clock spoke. Where an outline runs through it there and not on the left, it stands on the left. */
 function clearRingNumbers(nodes: SceneNode[], cx: number): void {
@@ -693,11 +701,12 @@ function radialRingNodes(
         fill: plateFill(style.background),
         name: `tick-plate-${t}`,
       });
+    const w = ringNumberWidth(text, tickFs, fs);
     labels.push({
       kind: "text",
-      x: right ? cx + 3 : cx - 3 - fs * 3.4,
+      x: right ? cx + 3 : cx - 3 - w,
       y,
-      w: fs * 3.4,
+      w,
       h,
       text,
       fontSize: tickFs,

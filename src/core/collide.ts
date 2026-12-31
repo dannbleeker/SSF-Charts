@@ -1535,6 +1535,27 @@ export const COLUMN_TOTAL = /^total-\d+(-s\d+)?$/;
 export const VALUE_NUMBER = /^(?:total|label|target-gap-label|combo-label|median-label)-\d/;
 
 /**
+ * A spot along the bar, at `box`'s height or one of `steps` off it, under fewer strokes than `was` and none of them new.
+ * The bar it stands in counts among the strokes, so it is not asked to be under none.
+ */
+function alongItsBar<T>(
+  box: Box,
+  fs: number,
+  steps: readonly number[],
+  was: ReadonlySet<T>,
+  free: (step: number, along: number) => boolean,
+  struck: (step: number, along: number) => ReadonlySet<T>,
+): { step: number; along: number } | undefined {
+  return [-1, 1, -2, 2]
+    .flatMap((k) => [0, ...steps].map((step) => ({ step, along: (k * (box.w + fs)) / 2 })))
+    .find((p) => {
+      if (!free(p.step, p.along)) return false;
+      const now = [...struck(p.step, p.along)];
+      return now.length < was.size && now.every((x) => was.has(x));
+    });
+}
+
+/**
  * A column total that a value line (the mean, a target) or a difference arrow's dotted level crosses is read through the line.
  * It moves up to stand just over the line when that place is clear of other text and on the canvas, and stays where it is when
  * there is none. It never lands on a line, arrowhead or box its digits do not already touch where it stands. A value's own number (in
@@ -1601,11 +1622,16 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
       return own ? [over, under].sort((p, q) => Math.abs(p) - Math.abs(q)) : [over];
     });
     // What the digits themselves cover. The air over and under them may touch the zero line, which is no leave to put them on it.
-    const inkAt = (step: number) => ({ ...box, y: box.y + step + t.fontSize * 0.265, h: box.h - t.fontSize * 0.53 });
+    const inkAt = (step: number, along = 0) => ({
+      ...box,
+      x: box.x + along,
+      y: box.y + step + t.fontSize * 0.265,
+      h: box.h - t.fontSize * 0.53,
+    });
     // Two lines at one height are one stroke.
-    const struck = (step: number) => {
+    const struck = (step: number, along = 0) => {
       const found = new Set<(typeof shapes)[number] | number>();
-      const ink = inkAt(step);
+      const ink = inkAt(step, along);
       shapeHash.some(ink, (x) => {
         if (x.hits(ink)) found.add(x.level ?? x);
         return false;
@@ -1613,21 +1639,26 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
       return found;
     };
     const was = struck(0);
-    const open = steps.filter((step) => {
-      const moved = { ...box, y: box.y + step };
+    const free = (step: number, along = 0) => {
+      const moved = { ...box, x: box.x + along, y: box.y + step };
       if (seg ? moved.y < seg.y || moved.y + moved.h > seg.y + seg.h : moved.y < 0) return false;
+      if (seg && (moved.x < seg.x || moved.x + moved.w > seg.x + seg.w)) return false;
       // Clear air of 0.6 em either side, so it never reads as one line with the text beside it ("Ø 92 74").
       const air = { ...moved, x: moved.x - t.fontSize * 0.6, w: moved.w + t.fontSize * 1.2 };
       if (hash.some(air, (o) => o.node !== t && overlaps(air, o.box))) return false;
       const padded = { x: moved.x - 2, y: moved.y - 2, w: moved.w + 4, h: moved.h + 4 };
       return !shapeHash.some(padded, (x) => x.hits(padded) && !x.hits(box));
-    });
+    };
+    const open = steps.filter((step) => free(step));
     // Nothing new on the digits, or else fewer strokes than they stand under now.
     const gained = (step: number) => [...struck(step)].filter((x) => !was.has(x)).length;
     const dy = open.find((step) => !gained(step)) ?? open.find((step) => struck(step).size < was.size);
-    if (dy === undefined) continue;
-    t.y += dy;
-    const at = { ...box, y: box.y + dy };
+    // With no room over or under, a number goes along its bar to where fewer strokes are on it.
+    const beside = dy === undefined && seg ? alongItsBar(box, t.fontSize, steps, was, free, struck) : undefined;
+    if (dy === undefined && !beside) continue;
+    t.x += beside?.along ?? 0;
+    t.y += dy ?? beside!.step;
+    const at = { ...box, x: box.x + (beside?.along ?? 0), y: box.y + (dy ?? beside!.step) };
     hash.insert(at, { node: t, box: at });
   }
 }

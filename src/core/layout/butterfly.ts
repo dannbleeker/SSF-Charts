@@ -211,8 +211,8 @@ function headerNodes(
     const band = Math.max(0, Math.min(headerH, cfg.height - titleH - footnoteH(cfg, style, decor)));
     let hf = bandFontSize(fs, band, 1.6);
     if (!hf) return;
-    while (hf > MIN_LABEL_FS && textWidth(name, hf) > half - 2) hf = Math.max(MIN_LABEL_FS, hf - 0.5);
-    if (textWidth(name, hf) > half - 2) return;
+    while (hf > MIN_LABEL_FS && textWidth(name, hf, true) > half - 2) hf = Math.max(MIN_LABEL_FS, hf - 0.5);
+    if (textWidth(name, hf, true) > half - 2) return;
     nodes.push({
       kind: "text",
       x: x0,

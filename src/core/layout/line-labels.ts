@@ -433,6 +433,7 @@ export function separateSidewaysLabels(
   fs: number,
   plotLeft: number,
   canvasW: number,
+  canvasH: number,
   fixedAt?: (b: Box) => boolean,
 ): void {
   if (marks.size > MAX_LABELS) return;
@@ -471,6 +472,8 @@ export function separateSidewaysLabels(
       const open = (b: Box) =>
         b.x >= 0 &&
         b.x + b.w <= canvasW &&
+        b.y >= 0 &&
+        b.y + b.h <= canvasH &&
         !placed.some((o) => overlap({ ...b, x: b.x - air, w: b.w + air * 2 }, o)) &&
         !struckByMark(b);
       // Nor on its own marker: level with its point, that is anywhere over it; above or below it, only the marker itself.
@@ -672,6 +675,17 @@ function alongSegment(label: TextNode, home: Box, seg: Box, clear: (b: Box) => b
   return false;
 }
 
+/** Up or down and along at once, inside its bar: a line that slants under a number leaves no room straight over it or level with it. */
+function intoCorner(label: TextNode, home: Box, seg: Box, clear: (b: Box) => boolean): boolean {
+  for (let d = 2; d <= seg.h; d += 2)
+    for (const y of [home.y - d, home.y + d]) {
+      if (y < seg.y || y + home.h > seg.y + seg.h || !alongSegment(label, { ...home, y }, seg, clear)) continue;
+      label.y += y - home.y;
+      return true;
+    }
+  return false;
+}
+
 /** Sideways, a column's number that a line's number stands on goes along its bar to the nearest place clear of it, the marks and the lines. False where there is none. */
 function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): boolean {
   const home = tightBox(label);
@@ -782,19 +796,16 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       continue;
     }
     // A number that only the line runs through has no mark to stand beside: any place along its bar will do.
-    const sweep = (apart: boolean): boolean => {
-      const pad = apart ? space : air * 0.99;
-      return alongSegment(label, home, seg, (b) =>
-        [here.marks.some((m) => near(b, m)), here.lines.some((l) => lineMeetsBox(l, b)), meetsNumber(b, pad)].every(
-          (hit) => !hit,
-        ),
-      );
-    };
+    const met = (b: Box, pad = air * 0.99) =>
+      here.marks.some((m) => near(b, m)) || here.lines.some((l) => lineMeetsBox(l, b)) || meetsNumber(b, pad);
+    const sweep = (apart: boolean): boolean =>
+      alongSegment(label, home, seg, (b) => !met(b, apart ? space : air * 0.99));
     // A sideways move leaves a number at its height, so one in the cut goes under or over its bar first, where that clears.
     if (!sideways && here.bars.length === 1 && inCut(home) && stepOffBar(label, here, plot, ink, cut)) continue;
     if (
       ![true, false].some((apart) => slide(true, apart) || nudge(true, apart) || sweep(apart)) &&
       !(!sideways && here.bars.length === 1 && stepOffBar(label, here, plot, ink)) &&
+      !intoCorner(label, home, seg, (b) => !inCut(b) && !met(b, space)) &&
       !slide(false, false) &&
       !(struck.length && nudge(false, false)) &&
       sideways &&

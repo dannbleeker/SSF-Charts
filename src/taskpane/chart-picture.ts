@@ -100,9 +100,9 @@ export const rescueStands = (pic: ChartPicture, landed: { lost?: unknown; pictur
  */
 export async function chartPicture(cfg: ChartConfig, scene: Scene): Promise<ChartPicture> {
   // MARKS THIS HOST CANNOT DRAW, asked before density because the chart would be WRONG, not slow. Below PowerPointApi 1.10 a wedge
-  // and an arrowhead draw nothing (a pie inserts as labels round empty space). Deliberately not `wantsAutoPicture`: that gates on
-  // `web`. The manifests require 1.10, so no host that installs the add-in gets past this; kept as `canRotate` is. The message
-  // does not offer Explode, which would rebuild the chart without those marks.
+  // and an arrowhead draw nothing (a pie inserts as labels round empty space). Deliberately not `wantsAutoPicture`, which gates
+  // on `web`: a desktop host can lack these marks too. The manifests require 1.10, so on every host that installs the add-in this
+  // finds nothing to do; kept as `canRotate` is. The message does not offer Explode, which would rebuild the chart without them.
   if (cfg.render !== "image") {
     const undrawable = await pictureForUndrawableMarks(scene);
     if (undrawable) return undrawable;

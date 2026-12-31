@@ -365,8 +365,8 @@ function comboPointLabel(
         // Bounded by the room beside the mark, not a fixed 60pt box, which on a narrow chart would span the frame and land on the
         // category names.
         x: beside.x,
-        // A mekko row can be thinner than its number, at the foot of the chart too.
-        y: Math.min(pt.y - rowFs[li][c] * 0.7, cfg.height - rowFs[li][c] * 1.4),
+        // A mekko row can be thinner than its number, at the head or the foot of the chart too.
+        y: Math.max(0, Math.min(pt.y - rowFs[li][c] * 0.7, cfg.height - rowFs[li][c] * 1.4)),
         w: beside.w,
         h: rowFs[li][c] * 1.4,
         text: comboText,

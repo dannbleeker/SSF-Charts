@@ -95,3 +95,12 @@ describe("Same scale and a minimum the user set", () => {
     expect(b?.min).toBe(-50);
   });
 });
+
+describe("Same scale pressed twice", () => {
+  it("gives the same scale the second time, where a set zero stood only for the maximum beside it", () => {
+    const cfgs = [chart([-20, -30], { min: 0, max: 50 }, "clustered"), chart([60, 80], undefined, "clustered")];
+    const first = rescaleCharts(parsed(cfgs)).rescaled.map((r) => r.cfg);
+    const again = scalesAfter(structuredClone(first));
+    expect(again.map((s) => [s?.min, s?.max])).toEqual(first.map((c) => [c.scale?.min, c.scale?.max]));
+  });
+});
