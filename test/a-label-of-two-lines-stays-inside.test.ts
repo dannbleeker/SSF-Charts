@@ -21,7 +21,7 @@ function twoLines(kind: ChartKind, W: number, H: number, fontSize?: number, segm
   return cfg;
 }
 
-const texts = (nodes: SceneNode[]) => nodes.filter((n): n is TextNode => n.kind === "text" && !n.rotate);
+const texts = (nodes: SceneNode[]) => nodes.filter((n): n is TextNode => n.kind === "text");
 
 /** Where a text's letters stand, every line of it. */
 function ink(n: TextNode) {

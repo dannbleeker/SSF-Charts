@@ -1326,6 +1326,8 @@ const features = [
       ],
     },
     scatter: { spread: "y", spreadLimit: 6 },
+    // The trail runs through the markers where they are drawn, not where they would stand unspread.
+    decorations: { trajectory: true },
   },
   {
     kind: "scatter",

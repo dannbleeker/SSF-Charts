@@ -72,7 +72,8 @@ export function spreadCap(cfg: ChartConfig): { axis: "x" | "y"; limit: number } 
   // Returning null also suppresses the footnote, so the chart never promises an approximation it did not make.
   if (cfg.decorations?.quadrants) return null;
   // The cap is measured against the same nice-ticked domain the plot maps, so the disclosed number matches the chart.
-  const ticks = niceTicks(...scatterDomain(cfg, axis), 5, tickStepFloor(cfg.numberFormat));
+  // The unpadded axis: the footnote is reserved before the plot is fitted, so a bubble's padding is not known yet.
+  const { ticks } = axisRange(cfg, axis, 0);
   const range = ticks[ticks.length - 1] - ticks[0];
   if (!(range > 0)) return null;
   const limit = cfg.scatter?.spreadLimit ?? range * 0.02;
@@ -423,18 +424,18 @@ function bandNodes(
  * rather than pushed, so the caller keeps the z-order.
  */
 function trajectoryNodes(
-  pts: readonly { x: number; y: number }[],
-  x: ScatterAxis,
-  y: ScatterAxis,
+  pts: readonly ScatterPoint[],
+  /** Where the markers are drawn: the trail runs through them, spread or not. */
+  place: ReturnType<typeof markerPlacement>,
   style: ChartStyle,
   cfg: ChartConfig,
 ): SceneNode[] {
   const out: SceneNode[] = [];
   for (let i = 0; i < pts.length - 1; i++) {
-    const ax = x.to(pts[i].x);
-    const ay = y.to(pts[i].y);
-    const bx = x.to(pts[i + 1].x);
-    const by = y.to(pts[i + 1].y);
+    const ax = place.px(pts[i], i);
+    const ay = place.py(pts[i], i);
+    const bx = place.px(pts[i + 1], i + 1);
+    const by = place.py(pts[i + 1], i + 1);
     out.push({
       kind: "line",
       x1: ax,
@@ -781,11 +782,9 @@ function pointEncoding(cfg: ChartConfig, style: ChartStyle, pts: readonly Scatte
 /** Where the plot sits, what chrome was reserved around it, and the two axes it maps. */
 interface ScatterFrame {
   titleH: number;
-  /** Where the plot starts before any marginal gutter — the legends' anchor. */
-  chromeTop: number;
   /**
    * Where the legends hang from: the fitted plot's top, not `chromeTop`, because `fitPlot` can move the plot up on a
-   * frame too short for its chrome. Equal to `chromeTop` whenever the plot fits.
+   * frame too short for its chrome.
    */
   legendTop: number;
   showGroupLegend: boolean;
@@ -866,7 +865,6 @@ function scatterFrame(
   const toY = (v: number) => plot.y + plot.h - ((v - y0) / (y1 - y0 || 1)) * plot.h;
   return {
     titleH,
-    chromeTop,
     legendTop: plot.y - mTop,
     showGroupLegend,
     mTop,
@@ -1314,7 +1312,7 @@ function markerPlacement(
  * unreadable. It takes the first corner (top right, top left, bottom right, bottom left) that is clear of the
  * bubbles, the trendline and its text, the group legend and the quadrants' names, else the one with least under it
  * (`pickKeyCorner`). Point labels are placed afterwards and keep clear of the key (`boxes`); `settledSizeKey` decides
- * what that may cost them. `legendRight` is how far the ink of the legends over the plot reaches (`groupLegendNodes`,
+ * what that may cost them. `legends` is how far right and down the legends over the plot reach (`groupLegendNodes`,
  * `colorLegendNodes`). `corner` forces a corner (0 is the usual one); `picked` says which was taken, and `corners`
  * lists them by what is under them.
  */
@@ -1324,11 +1322,11 @@ function sizeLegendNodes(
   pts: readonly ScatterPoint[],
   bubbles: BubbleScale,
   frame: ScatterFrame,
-  legendRight: number,
+  legends: { right: number; bottom: number },
   obstacles: KeyObstacles,
   corner?: number,
 ): SizeKey {
-  const { plot, chromeTop, mTop } = frame;
+  const { plot, mTop } = frame;
   const { maxSize, maxR } = bubbles;
   const fs = style.fontSize;
   const nodes: SceneNode[] = [];
@@ -1353,7 +1351,7 @@ function sizeLegendNodes(
   // left and the key sits at the right, so clearing the legend's whole band moved keys that were well placed.
   const keyLeft = plot.x + plot.w - 4 - 4 * refMaxR;
   // And of the bars over the plot (`marginals`), which stand between it and the legend.
-  const clearOf = (x: number) => (mTop > 0 ? plot.y : legendRight > x ? chromeTop : titleInkBottom(cfg, style));
+  const clearOf = (x: number) => (mTop > 0 ? plot.y : legends.right > x ? legends.bottom : titleInkBottom(cfg, style));
   const clearTo = clearOf(keyLeft);
   const legendShift = Math.max(0, clearTo + refMaxR + fs * 1.35 - fs * 0.36 - (plot.y + maxR * 1.1));
   // The shift has a ceiling too: the key belongs inside the plot, so where the shifted circles do not fit between its
@@ -1878,17 +1876,31 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
       offNames,
     );
   // How far the legends over the plot reach: the groups' and the colour ramp's.
+  const legends = [...colorLegend, ...groupLegend.nodes].filter((n) => n.kind === "rect" || n.kind === "text");
   const legendRight = colorLegend.reduce(
     (r, n) => (n.kind === "rect" || n.kind === "text" ? Math.max(r, n.x + n.w) : r),
     groupLegend.right,
   );
+  const legendBottom = maxOf(
+    legends.map((n) => n.y + n.h),
+    frame.legendTop,
+  );
   const keyIn = (corner?: number) =>
-    sizeLegendNodes(cfg, style, pts, bubbles, frame, legendRight, keyObstacles, corner);
+    sizeLegendNodes(
+      cfg,
+      style,
+      pts,
+      bubbles,
+      frame,
+      { right: legendRight, bottom: legendBottom },
+      keyObstacles,
+      corner,
+    );
   // Put in here, behind the marks, once its corner is settled with the names.
   const keyIndex = nodes.length;
 
   // Both go behind the markers: `nodes` is z-ordered by push order.
-  if (decor.trajectory && pts.length > 1) pushAll(nodes, trajectoryNodes(pts, xAxis, yAxis, style, cfg));
+  if (decor.trajectory && pts.length > 1) pushAll(nodes, trajectoryNodes(pts, place, style, cfg));
   if (frame.mTop > 0 || frame.mRight > 0)
     pushAll(
       nodes,
