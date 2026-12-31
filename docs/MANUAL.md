@@ -1689,7 +1689,9 @@ numbers Excel stores:
   of a sensitivity table) is read as a header too and gets no such word, unless the percents add up to 100%, which is a row of shares.
 - **Several separate ranges selected** (Ctrl-click) cannot be read together: Excel refuses to hand them over as one range. The note
   says that Generate needs one block of cells and how to get one — hide the columns or rows between them, or copy the ranges side by
-  side into one block and select that — and gives Excel's own message in brackets. Any other failure shows Excel's message alone.
+  side into one block and select that — and gives Excel's own message in brackets. With a chart or a shape selected the note says
+  instead that no cells are selected, and to click a cell or drag across the data (an Excel older than ExcelApi 1.9 cannot tell the two
+  apart and says several ranges). Any other failure shows Excel's message alone.
 - **A selection with nothing to chart** — one cell, blank cells, a header row with
   no numbers under it — says so (*There is nothing to chart in …*) and leaves the
   JSON box empty, as does any other failure: the box never holds the previous

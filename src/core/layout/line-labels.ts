@@ -686,6 +686,46 @@ function alongSegment(label: TextNode, home: Box, seg: Box, clear: (b: Box) => b
   return false;
 }
 
+/**
+ * Down or up and along at once, inside its bar, under first since a line's number hangs over its point: a line that slants under a number leaves no room straight over it or
+ * level with it. A bounded number of places, so a column as tall or wide as a large canvas is stepped through coarsely.
+ */
+function intoCorner(label: TextNode, home: Box, seg: Box, clear: (b: Box) => boolean): boolean {
+  const down = Math.max(2, seg.h / 40);
+  const along = Math.max(1, seg.w / 60);
+  for (let d = down; d <= seg.h; d += down)
+    for (const y of [home.y + d, home.y - d]) {
+      if (y < seg.y || y + home.h > seg.y + seg.h) continue;
+      for (let e = 0; e <= seg.w; e += along)
+        for (const x of [home.x - e, home.x + e]) {
+          if (x < seg.x || x + home.w > seg.x + seg.w || !clear({ ...home, x, y })) continue;
+          label.x += x - home.x;
+          label.y += y - home.y;
+          return true;
+        }
+    }
+  return false;
+}
+
+/**
+ * Along its bar, the lines no longer asked about. Where that leaves the number on a line's number, which would then be
+ * dropped, a corner of the bar is taken instead. False where there is no place along the bar.
+ */
+function alongKeepingNumbers(
+  label: TextNode,
+  along: () => boolean,
+  corner: () => boolean,
+  onNumber: () => boolean,
+): boolean {
+  const { x } = label;
+  if (!along()) return false;
+  if (!onNumber()) return true;
+  const moved = label.x;
+  label.x = x;
+  if (!corner()) label.x = moved;
+  return true;
+}
+
 /** Sideways, a column's number that a line's number stands on goes along its bar to the nearest place clear of it, the marks and the lines. False where there is none. */
 function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): boolean {
   const home = tightBox(label);
@@ -727,8 +767,9 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
   // The cut in a broken axis hides what stands in it: a number moves within its segment, never into the cut.
   const cut = cutOf(nodes);
   const inCut = (b: Box) => !!cut && b.y + b.h * 0.8 > cut.from && b.y + b.h * 0.2 < cut.to;
-  // The digits only: a box that ends on the zero line stands on it, unstruck.
-  const onRule = (b: Box) => rules.some((l) => lineMeetsBox(l, { ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 }));
+  // The digits only: a box that ends on the zero line stands on it, unstruck, over it or beside it.
+  const onRule = (b: Box) =>
+    rules.some((l) => lineMeetsBox(l, { x: b.x + 1.5, w: b.w - 3, y: b.y + b.h * 0.2, h: b.h * 0.6 }));
   for (const label of columnLabels) {
     const key = label.name!.slice(6);
     // A waterfall's are named by the category first (`label-2`, `label-2-s0`), the others' by the series (`label-0-2`).
@@ -808,11 +849,14 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       alongSegment(label, home, seg, (b) => !onRule(b) && !met(b, apart ? space : air * 0.99));
     // A sideways move leaves a number at its height, so one in the cut goes under or over its bar first, where that clears.
     if (!sideways && here.bars.length === 1 && inCut(home) && stepOffBar(label, off, plot, ink, cut)) continue;
+    const corner = () => intoCorner(label, home, seg, (b) => !inCut(b) && !onRule(b) && !met(b, space));
+    const onNumber = () => !sideways && meetsNumber(tightBox(label), 0);
     if (
       ![true, false].some((apart) => slide(true, apart) || nudge(true, apart) || sweep(apart)) &&
       !(!sideways && here.bars.length === 1 && stepOffBar(label, off, plot, ink)) &&
-      !slide(false, false) &&
+      !alongKeepingNumbers(label, () => slide(false, false), corner, onNumber) &&
       !(struck.length && nudge(false, false)) &&
+      !corner() &&
       sideways &&
       here.bars.length === 1
     )
