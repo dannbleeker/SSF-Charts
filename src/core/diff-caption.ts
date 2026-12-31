@@ -1,5 +1,5 @@
 import { BOLD_INK, type SceneNode, type TextNode } from "./scene";
-import { maxOf, minOf } from "./agg";
+import { maxOf, minOf, pushAll } from "./agg";
 import { BoxHash, gridCellRobust } from "./grid";
 import { overlaps, segmentHitsBox, tightBox, type Box, COLUMN_TOTAL } from "./collide";
 import { dataMarks, paint } from "./band-labels";
