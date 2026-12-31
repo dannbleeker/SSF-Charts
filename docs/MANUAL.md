@@ -637,7 +637,7 @@ Marimekko columns.
   and the growth arrow lies level. Where a series is named (`series`), both read
   that series' own numbers (the difference arrow on stacked, clustered, 100%, Marimekko, line, area and combo
   charts; elsewhere it reads the totals). On a clustered chart the arrows read the tallest bar of each category, also when the column totals (the sum) are printed over the columns.
-  The caption stands right of the arrow; where the next column, candle or text is there it takes the first clear place: right of the arrow at other heights, then left of it at each height, then past its head or its tail. It stays put where none is clear.
+  The caption stands right of the arrow; where the next column, candle or text is there it takes the first clear place: right of the arrow at other heights, then left of it at each height, then past its head or its tail. On a combo with a second axis it may then take the place of one of that axis's numbers, which is left out. It stays put where none is clear.
   On a line or area chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption (on a small chart, where the caption would take over a quarter of the plot, only the arrow's own width, and the caption then stands over or under the arrow's end). Beside columns the names come after the arrow. With no arrow drawn the caption stands over the later column, above its total.
   Where a column between the CAGR arrow's two ends stands taller than they do, the plot gives up the room the arrow needs to pass
   over it (at most a fifth of the chart's height). A chart whose axis maximum is set, by you or by Same scale, keeps its plot, so its columns still compare

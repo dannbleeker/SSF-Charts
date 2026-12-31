@@ -218,6 +218,9 @@ function columnVariance(cfg: ChartConfig, cols: Series[], v: Decorations["varian
   return actual < 0 || reference < 0 ? undefined : { ...v, actual, reference };
 }
 
+/** How often the gutter beside a difference arrow is widened: each turn leaves about a seventh of the gap before it. */
+const GUTTER_TURNS = 4;
+
 /**
  * The base chart of a combo (columns, waterfall, mekko or area) laid out from `plan.colCfg`, declaring the lines to
  * its legend.
@@ -259,27 +262,50 @@ export function comboBaseLayout(
     const row = style.fontSize * SECONDARY_ROW;
     return row <= result.anchors.plot.h / 4 ? baseAt({ ...colCfg, [STRIP_ABOVE]: row } as ChartConfig) : result;
   }
-  // An upright secondary axis whose numbers the strip beside the plot cannot hold takes its own gutter from the plot
-  // (`secondaryStripRoom`): the base is laid out again, narrower, and the strip stands in what that frees.
-  const stripRoom = plan.secondary
-    ? secondaryStripRoom(
-        plan.lineMin,
-        plan.lineMax,
-        lineNumberFormat(cfg),
-        style.fontSize,
-        result.anchors.plot,
-        cfg.width,
-        maxOf(
-          result.nodes.flatMap((n) =>
-            n.kind === "rect" && n.x < result.anchors.plot.x + result.anchors.plot.w ? [n.x + n.w] : [],
-          ),
-          0,
-        ),
-        differenceArrowEnd(cfg, decor, result.anchors),
-      )
-    : 0;
-  const narrower = { ...colCfg, width: cfg.width - stripRoom, [CHART_WIDTH]: cfg.width };
-  return stripRoom > 0 ? baseAt(narrower) : result;
+  // An upright secondary axis takes its own gutter from the plot where the strip beside it cannot hold the numbers.
+  return plan.secondary ? withSecondaryGutter(cfg, style, decor, plan, result, baseAt) : result;
+}
+
+/**
+ * The base chart laid out again, narrower, with the gutter `secondaryStripRoom` asks for, or `result` where it asks
+ * none. A difference arrow past the last column moves in by LESS than the plot gives up (its column only narrows with
+ * its slot), so the narrower chart is asked again until the numbers stand clear of the arrow.
+ */
+function withSecondaryGutter(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  plan: ComboPlan,
+  result: LayoutResult,
+  baseAt: (c: ChartConfig) => LayoutResult,
+): LayoutResult {
+  let out = result;
+  let taken = 0;
+  for (let turn = 0; turn < GUTTER_TURNS; turn++) {
+    const { plot } = out.anchors;
+    const arrowEnd = differenceArrowEnd(cfg, decor, out.anchors);
+    const short = secondaryStripRoom(
+      plan.lineMin,
+      plan.lineMax,
+      lineNumberFormat(cfg),
+      style.fontSize,
+      plot,
+      cfg.width,
+      maxOf(
+        out.nodes.flatMap((n) => (n.kind === "rect" && n.x < plot.x + plot.w ? [n.x + n.w] : [])),
+        0,
+      ),
+      arrowEnd,
+    );
+    // No more than the share of the chart one gutter may take, however often it is asked for.
+    const room = Math.min(taken + short, cfg.width * 0.4);
+    if (short <= 0 || room <= taken) break;
+    taken = room;
+    out = baseAt({ ...plan.colCfg, width: cfg.width - taken, [CHART_WIDTH]: cfg.width } as ChartConfig);
+    // Only an arrow lags behind the plot: without one the first gutter is the whole answer.
+    if (!arrowEnd) break;
+  }
+  return out;
 }
 
 export { splitComboSeries };

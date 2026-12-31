@@ -4,7 +4,7 @@
  */
 import { differenceStandsPast } from "./frame";
 import type { ChartConfig, ChartStyle, LayoutAnchors, NumberFormat, Decorations } from "../types";
-import { textWidth, type SceneNode, type TextNode } from "../scene";
+import { textWidth, type LineNode, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, niceTicks, percentSuffix, resolveAxisFormat, tickStepFloor } from "../format";
 import { CLIP_SLACK, MIN_LABEL_FS, printsOnTitle, tickGapScale, type Frame } from "./frame";
 import { tightBox } from "../collide";
@@ -146,7 +146,7 @@ function secondaryStrip(
  * The secondary value axis of a combo: its own scale over the line series, and the strip of tick numbers that labels
  * it. Returns the value→coordinate map the lines are drawn with and the strip's text nodes; `obstacles` is what the
  * base chart has drawn already, which the strip yields to. Upright no gutter is reserved for it (`secondaryStripRoom` makes
- * one only where numbers would be cut), and a small sideways chart has no row for it, so a tick keeps its gridline and loses its number rather than land on
+ * one only where numbers would be cut), and a small sideways chart has no row for it, so a tick's number is left out rather than land on
  * something drawn first.
  */
 export function secondaryAxis(
@@ -172,8 +172,7 @@ export function secondaryAxis(
     : (v: number) => plot.y + plot.h - ((v - min2) / (max2 - min2 || 1)) * plot.h;
   const fmt2 = resolveAxisFormat(ticks2, lineNumberFormat(cfg));
   /**
-   * How much of its size this strip may keep, from the gap between its own ticks; zero drops the numbers and leaves
-   * the axis to its gridlines. The two orientations need different dimensions (`tickGapScale`'s `want`): sideways the
+   * How much of its size this strip may keep, from the gap between its own ticks; zero drops the numbers. The two orientations need different dimensions (`tickGapScale`'s `want`): sideways the
    * labels sit at one y and spread along x, so a label needs its WIDTH; upright they stack down the right edge, so it
    * needs a line height.
    */
@@ -197,8 +196,8 @@ export function secondaryAxis(
   /**
    * THE STRIP YIELDS TO WHATEVER IS ALREADY THERE. A small chart has no gutter or row for it, so sideways it can be pinned onto the
    * title and upright it can land on the category names, the primary axis, the legend or the series names. The strip
-   * is the add-on, placed after the base chart, so it gives way: a tick that cannot be labelled keeps its gridline
-   * and loses its number. Tested against `obstacles` as it stands now (the base chart plus the title); what is drawn
+   * is the add-on, placed after the base chart, so it gives way: a tick that cannot be labelled goes without its
+   * number. Tested against `obstacles` as it stands now (the base chart plus the title); what is drawn
    * after is the overlay's own.
    */
   const placedText = obstacles.filter((n): n is TextNode => n.kind === "text" && !!String(n.text).trim()).map(tightBox);
@@ -221,8 +220,7 @@ export function secondaryAxis(
     // no room.
     const q = lineToY(t);
     // NOT ON THE TITLE, and not off the top of the chart: upright, the topmost label is centred on its tick, half a
-    // box above the plot's ceiling. A tick that cannot be labelled inside the chart keeps its gridline and loses its
-    // number.
+    // box above the plot's ceiling. A tick that cannot be labelled inside the chart goes without its number.
     if (!H && printsOnTitle(cfg, style, q - fs * 0.7)) continue;
     // And not on anything the base chart already drew — see `landsOnSomething`.
     const tx = H ? q - fs * 1.7 * tickScale2 + stripShift : stripX(plot.x + plot.w, arrowEnd, need, cfg.width);
@@ -247,4 +245,18 @@ export function secondaryAxis(
     });
   }
   return { toY: lineToY, nodes };
+}
+
+/**
+ * The zero line stops short of a second-axis number it would run through, where the strip stands over the plot's end,
+ * but never back past a bar that stands on it.
+ */
+export function endBaselineAtStrip(nodes: readonly SceneNode[], strip: readonly SceneNode[]): void {
+  const base = nodes.find((n): n is LineNode => n.kind === "line" && n.name === "baseline");
+  if (!base) return;
+  const y = base.y1;
+  const through = strip.filter((t): t is TextNode => t.kind === "text" && t.y < y && y < t.y + t.h && t.x < base.x2);
+  if (!through.length) return;
+  const bars = nodes.flatMap((n) => (n.kind === "rect" && n.y <= y + 0.5 && y <= n.y + n.h + 0.5 ? [n.x + n.w] : []));
+  base.x2 = Math.max(minOf(through.map((t) => t.x)) - 2, Math.min(maxOf(bars, 0), base.x2));
 }

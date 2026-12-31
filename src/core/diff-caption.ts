@@ -32,8 +32,8 @@ function nameRow(texts: { box: Box; node: TextNode }[], width: number): Box | un
 }
 
 /**
- * A place over a number of the second axis, which then goes: a gridline says roughly what it said, and nothing else says
- * the change.
+ * A place over a number of the second axis, which is then left out: the numbers around it still give the scale, and
+ * nothing else says the change.
  */
 function overTick(
   nodes: SceneNode[],
@@ -73,8 +73,8 @@ function columnSpots(texts: readonly { box: Box; node: TextNode }[], own: Box): 
 /**
  * The difference arrow's caption reads to the right of the arrow, and the column or candle after the arrow's is
  * often right there. It takes the first place clear of the data, the other text, the callouts' lines, the axis and the row of the names, the cut of a broken axis and its own level lines: right of the
- * arrow at each height along it, left of it, then past its head and past its tail. Where none is clear it stays
- * where the layout put it, and a caption that is clear already does not move. Its bold ink is allowed `BOLD_INK` times its
+ * arrow at each height along it, left of it, then past its head and past its tail. On a combo with a second axis it
+ * may then take the place of one of that axis's numbers. Where none is clear it stays where the layout put it, and a caption that is clear already does not move. Its bold ink is allowed `BOLD_INK` times its
  * estimate; on a crowded chart with no such place it tries again with a tenth.
  */
 export function settleDifferenceCaption(nodes: SceneNode[], width: number, height: number, bold = BOLD_INK): void {
