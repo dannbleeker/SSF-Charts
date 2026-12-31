@@ -568,6 +568,26 @@ function printsGrandTotal(cfg: ChartConfig, decor: Decorations): boolean {
 export const LINE_LABEL_LIFT = 1.35;
 
 /**
+ * Whether an upright chart's difference arrow stands past its last category. Mirrors `differenceArrowNodes`
+ * (decor.ts): the arrow is drawn between two different measured categories, or from a value line to one measured
+ * category (then from may equal to); only at the last is it past the plot.
+ */
+export function differenceStandsPast(cfg: ChartConfig, decor: Decorations): boolean {
+  const d = decor.difference;
+  if (!d || cfg.horizontal) return false;
+  const n = cfg.data.categories.length;
+  const [from, to] = [d.from, d.to].map((v) => categoryAt(v, n) ?? NaN);
+  const vls = decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []);
+  const fromLine = d.fromValueLine != null && !!vls[d.fromValueLine];
+  // A series the chart no longer has is read as "any", as the arrow reads it.
+  const named = d.series != null ? cfg.data.series[d.series] : undefined;
+  const measured = (c: number) =>
+    named ? Number.isFinite(named.values[c]) : cfg.data.series.some((x) => Number.isFinite(x.values[c]));
+  if (Number.isNaN(from + to) || (from === to && !fromLine) || Math.max(from, to) < n - 1) return false;
+  return (fromLine || measured(from)) && measured(to);
+}
+
+/**
  * How far right of the plot the series names start when the difference arrow stands past the last category: the
  * arrow, its caption beside it, and on a line or area chart the names after both. Beside columns the names come
  * after the arrow alone, less the gap after the last column that already holds part of it. Zero for a chart
@@ -580,24 +600,9 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
   if (!d || !(gutters || (decor.seriesLabels && names.length)) || cfg.horizontal) return 0;
   const columns = cfg.kind === "stacked" || cfg.kind === "clustered"; // and a combo, whose columns are laid out as one of them
   if (!columns && cfg.kind !== "line" && cfg.kind !== "area") return 0;
+  if (!differenceStandsPast(cfg, decor)) return 0;
   const n = cfg.data.categories.length;
-  const [from, to] = [d.from, d.to].map((v) => categoryAt(v, n) ?? NaN);
-  // Mirrors `differenceArrowNodes` (decor.ts): the arrow is drawn between two different measured categories, or
-  // from a value line to one measured category (then from may equal to); only at the last is it past the plot.
-  const vls = decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []);
-  const fromLine = d.fromValueLine != null && !!vls[d.fromValueLine];
-  // A series the chart no longer has is read as "any", as the arrow reads it.
-  const named = d.series != null ? cfg.data.series[d.series] : undefined;
-  const measured = (c: number) =>
-    named ? Number.isFinite(named.values[c]) : cfg.data.series.some((x) => Number.isFinite(x.values[c]));
-  if (
-    Number.isNaN(from + to) ||
-    (from === to && !fromLine) ||
-    Math.max(from, to) < n - 1 ||
-    (!fromLine && !measured(from)) ||
-    !measured(to)
-  )
-    return 0;
+  const to = categoryAt(d.to, n)!;
   const fs = style.fontSize;
   // The caption as wide as its biggest number could be: a percentage, or the largest total with its sign.
   const biggest = maxOf(cfg.data.series.map((x) => Math.abs(x.values[to] ?? 0)));

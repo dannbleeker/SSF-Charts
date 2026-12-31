@@ -414,7 +414,7 @@ polygons; the scale reaches the per-spoke sums.
 
 **Variable-radius pie** (`pie.variableRadius`, or add a `Radius` datasheet row):
 each slice's angle still encodes the first series while its radius encodes a
-second metric — a two-variable pie. Labels sit outside; pie only (no doughnut,
+second metric — a two-variable pie: the largest value draws the full radius, zero or a blank half of it. Labels sit outside; pie only (no doughnut,
 no breakout).
 
 **Heatmap cell-size encoding** (`heatmap.sizeEncode`): each cell shrinks to a

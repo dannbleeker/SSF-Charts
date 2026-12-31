@@ -1,5 +1,5 @@
 import { BOLD_INK, type SceneNode, type TextNode } from "./scene";
-import { maxOf, minOf } from "./agg";
+import { maxOf, minOf, pushAll } from "./agg";
 import { BoxHash, gridCellRobust } from "./grid";
 import { overlaps, segmentHitsBox, tightBox, type Box, COLUMN_TOTAL } from "./collide";
 import { dataMarks, paint } from "./band-labels";
@@ -32,6 +32,45 @@ function nameRow(texts: { box: Box; node: TextNode }[], width: number): Box | un
 }
 
 /**
+ * A place over a number of the second axis, which then goes: a gridline says roughly what it said, and nothing else says
+ * the change.
+ */
+function overTick(
+  nodes: SceneNode[],
+  ticks: ReadonlyMap<Box, SceneNode>,
+  at: readonly { x: number; y: number }[],
+  size: { w: number; h: number; bold: number },
+  struck: (box: Box, offNames: boolean, overTicks: boolean) => boolean,
+): { x: number; y: number } | undefined {
+  const { w, h, bold } = size;
+  const spot = at.find((p) => !struck({ x: p.x, y: p.y, w, h }, true, true));
+  if (spot)
+    for (const [box, node] of ticks)
+      if (overlaps({ x: spot.x, y: spot.y, w: w * bold, h }, box)) nodes.splice(nodes.indexOf(node), 1);
+  return spot;
+}
+
+/**
+ * Where a caption with no arrow may go: it is the later column's, so it stays in that column's span (its total's box is
+ * the span), above the column first, then beside its total, then below.
+ */
+function columnSpots(texts: readonly { box: Box; node: TextNode }[], own: Box): { x: number; y: number }[] {
+  const { w, h } = own;
+  const at: { x: number; y: number }[] = [];
+  const total = texts.find(
+    (t) => COLUMN_TOTAL.test(t.node.name ?? "") && t.box.x <= own.x + w / 2 && own.x + w / 2 <= t.box.x + t.box.w,
+  );
+  const [s0, s1] = total ? [total.box.x, total.box.x + total.box.w] : [own.x, own.x + w];
+  for (let d = h / 4; d <= own.y; d += h / 4) at.push({ x: own.x, y: own.y - d });
+  for (let dx = 3; own.x + dx + w <= s1 || own.x - dx >= s0; dx += 3) {
+    if (own.x + dx + w <= s1) at.push({ x: own.x + dx, y: own.y });
+    if (own.x - dx >= s0) at.push({ x: own.x - dx, y: own.y });
+  }
+  for (let d = h / 4; d <= h * 3; d += h / 4) at.push({ x: own.x, y: own.y + d });
+  return at;
+}
+
+/**
  * The difference arrow's caption reads to the right of the arrow, and the column or candle after the arrow's is
  * often right there. It takes the first place clear of the data, the other text, the callouts' lines, the axis and the row of the names, the cut of a broken axis and its own level lines: right of the
  * arrow at each height along it, left of it, then past its head and past its tail. Where none is clear it stays
@@ -49,6 +88,7 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   for (const n of nodes) if (n.kind === "text" && n.text && n !== cap) texts.push({ box: tightBox(n), node: n });
   const standing = new BoxHash<Box>(gridCellRobust(texts.map((t) => t.box)));
   for (const t of texts) standing.insert(t.box, t.box);
+  const ticks = new Map(texts.filter((t) => t.node.name === "secondary-axis").map((t) => [t.box, t.node]));
   const marks = dataMarks(nodes);
   const covering = new BoxHash<(typeof marks)[number]>(gridCellRobust(marks.map((m) => m.box)));
   for (const m of marks) covering.insert(m.box, m);
@@ -66,12 +106,12 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   const axis = base?.kind === "line" && base.y1 === base.y2 ? base : undefined;
   const names = axis && nameRow(texts, width);
 
-  const struck = (box: Box, offNames = true) => {
+  const struck = (box: Box, offNames = true, overTicks = false) => {
     // The ink is wider than the estimate: it must clear the data and the text too, and what is past the edge is cut off.
     const b = { ...box, w: box.w * bold };
     if (b.x < 0 || b.y < 0 || b.x + b.w > width || b.y + b.h > height) return true;
     const pad = { x: b.x - AIR, y: b.y - AIR, w: b.w + 2 * AIR, h: b.h + 2 * AIR };
-    if (standing.some(pad, (o) => overlaps(pad, o))) return true;
+    if (standing.some(pad, (o) => !(overTicks && ticks.has(o)) && overlaps(pad, o))) return true;
     if (cut && overlaps(pad, cut)) return true;
     if (offNames && names && overlaps(b, names)) return true;
     const ink = paint(b);
@@ -98,18 +138,7 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   // Among the names under the axis, by the arrow: for a chart with no other clear place.
   const last: { x: number; y: number }[] = [];
   if (line?.kind !== "line") {
-    // No arrow: the caption is the later column's, so it stays in that column's span (its total's box is the span):
-    // above the column first, then beside its total, then below.
-    const total = texts.find(
-      (t) => COLUMN_TOTAL.test(t.node.name ?? "") && t.box.x <= own.x + w / 2 && own.x + w / 2 <= t.box.x + t.box.w,
-    );
-    const [s0, s1] = total ? [total.box.x, total.box.x + total.box.w] : [own.x, own.x + w];
-    for (let d = h / 4; d <= own.y; d += h / 4) at.push({ x: own.x, y: own.y - d });
-    for (let dx = 3; own.x + dx + w <= s1 || own.x - dx >= s0; dx += 3) {
-      if (own.x + dx + w <= s1) at.push({ x: own.x + dx, y: own.y });
-      if (own.x - dx >= s0) at.push({ x: own.x - dx, y: own.y });
-    }
-    for (let d = h / 4; d <= h * 3; d += h / 4) at.push({ x: own.x, y: own.y + d });
+    pushAll(at, columnSpots(texts, own));
   } else {
     const mid = (tail + tip) / 2;
     const step = h / 4;
@@ -143,6 +172,8 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
       });
     spot = within(0) ?? within(h + cut.h);
   }
+  if (!spot && bold <= TIGHT_INK && standing.some(own, (o) => overlaps(own, o)))
+    spot = overTick(nodes, ticks, [own, ...at], { w, h, bold }, struck);
   if (!spot) {
     // A crowded chart has no spot at the full allowance: the estimate and a tenth, which is what the caption always had.
     if (bold > TIGHT_INK) return settleDifferenceCaption(nodes, width, height, TIGHT_INK);

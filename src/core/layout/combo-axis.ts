@@ -2,6 +2,7 @@
  * The secondary value axis of a combo: the strip of tick numbers beside (or above) the
  * plot, the room it asks of the base chart, and the scale the lines are drawn on.
  */
+import { differenceStandsPast } from "./frame";
 import type { ChartConfig, ChartStyle, LayoutAnchors, NumberFormat, Decorations } from "../types";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, niceTicks, percentSuffix, resolveAxisFormat, tickStepFloor } from "../format";
@@ -44,6 +45,13 @@ function sidewaysStripShift(ats: number[], inks: number[], boxW: number, half: n
 }
 
 /**
+ * Where the upright strip starts: just right of the plot, pulled in from the canvas's edge, and never left of a
+ * difference arrow (`arrowEnd`, 0 without one) while the box still fits beside it.
+ */
+const stripX = (plotRight: number, arrowEnd: number, boxW: number, canvasW: number): number =>
+  Math.max(0, Math.min(Math.max(arrowEnd, Math.min(plotRight + 2, canvasW - boxW)), canvasW - boxW));
+
+/**
  * The width the plot gives up so the upright SECONDARY value axis has a gutter of its own, or 0 while its labels are
  * neither cut nor against the last bar (most charts of up to five columns). Without a gutter the strip's box is
  * `fs * 3.4` pinned at the canvas's edge, so a long label is cut by the frame clip ("20,00…" for 20,000,000) or
@@ -62,8 +70,8 @@ export function secondaryStripRoom(
   plot: Frame,
   canvasW: number,
   barsRight: number,
-  /** How far past the last bar a difference arrow reaches, 0 where none stands there: the strip starts beyond it. */
-  arrow: number,
+  /** Where a difference arrow past the last category ends (`differenceArrowEnd`), 0 without one. */
+  arrowEnd: number,
 ): number {
   const ticks = niceTicks(Math.min(0, lineMin), lineMax, 5, tickStepFloor(fmt));
   const axisFmt = resolveAxisFormat(ticks, fmt);
@@ -77,23 +85,25 @@ export function secondaryStripRoom(
   // Where the strip starts today, and whether its widest label is cut there.
   if (scale <= 0) return 0;
   const boxW = fs * 3.4 * scale;
-  const left = Math.max(0, Math.min(right + 2, canvasW - boxW));
-  // Or the arrow stands where the strip would start.
-  if (arrow && barsRight + arrow > right + 2)
-    return Math.max(0, Math.min(barsRight + arrow + boxW - canvasW, canvasW * 0.4));
+  // Or the widest label does not fit between the arrow and the chart's edge.
+  if (arrowEnd && arrowEnd + Math.max(boxW, ink + 2) > canvasW)
+    return Math.max(0, Math.min(arrowEnd + Math.max(ink + 4, boxW + 2) - canvasW, canvasW * 0.4));
+  const left = stripX(right, arrowEnd, boxW, canvasW);
   // Or the strip starts on the last bar, whose fill its grey numbers are lost on, or against it.
   if (left < barsRight + 2) return Math.min(right + Math.max(ink + 4, boxW + 2) - canvasW, canvasW * 0.4);
   if (left + ink <= canvasW + CLIP_SLACK) return 0;
   return Math.min(right + ink + 4 - canvasW, canvasW * 0.4);
 }
 
-/** How far past the last bar a difference arrow that ends on it reaches: ten points to its line, four to its head. */
-export const differenceArrowRoom = (cfg: ChartConfig, decor: Decorations): number =>
-  decor.difference &&
-  !cfg.horizontal &&
-  Math.max(decor.difference.from, decor.difference.to) >= cfg.data.categories.length - 1
-    ? 14
-    : 0;
+/**
+ * Where a difference arrow standing past the last category ends, 0 without one: ten points past the mark to its line,
+ * four more to its head. A mekko's columns draw none.
+ */
+export function differenceArrowEnd(cfg: ChartConfig, decor: Decorations, a: LayoutAnchors): number {
+  if (cfg.combo?.columns === "mekko" || !differenceStandsPast(cfg, decor)) return 0;
+  const last = a.categoryX.length - 1;
+  return a.categoryX[last] + a.categoryWidth[last] / 2 + 14;
+}
 
 /** The height of the sideways strip's row, in font sizes. */
 export const SECONDARY_ROW = 1.5;
@@ -117,13 +127,14 @@ function secondaryStrip(
   sideways: boolean,
   plotRight: number,
   canvasW: number,
+  arrowEnd: number,
 ): { boxW: number; scale: number; inks: number[] } {
   const boxW = fs * 3.4 * gapScale;
   const inksAt = (scale: number) => texts.map((t) => textWidth(t, fs * 0.9 * scale));
   const inks = inksAt(gapScale);
   if (gapScale <= 0 || sideways) return { boxW, scale: gapScale, inks };
   const ink = Math.max(0, maxOf(inks));
-  const left = (w: number) => Math.max(0, Math.min(plotRight + 2, canvasW - w));
+  const left = (w: number) => stripX(plotRight, arrowEnd, w, canvasW);
   if (left(boxW) + ink <= canvasW + CLIP_SLACK) return { boxW, scale: gapScale, inks };
   const cap = canvasW * 0.4;
   if (ink + 2 <= cap) return { boxW: Math.max(boxW, Math.ceil(ink) + 2), scale: gapScale, inks };
@@ -145,7 +156,7 @@ export function secondaryAxis(
   obstacles: readonly SceneNode[],
   lineMin: number,
   lineMax: number,
-  arrow: number,
+  arrowEnd: number,
 ): { toY: (v: number) => number; nodes: SceneNode[] } {
   const H = !!cfg.horizontal;
   const fs = style.fontSize;
@@ -178,7 +189,11 @@ export function secondaryAxis(
    * them to each other, not to the box.
    */
   const texts2 = ticks2.map((t) => formatNumber(t, fmt2));
-  const { boxW, scale: tickScale2, inks } = secondaryStrip(texts2, fs, gapScale2, H, plot.x + plot.w, cfg.width);
+  const {
+    boxW,
+    scale: tickScale2,
+    inks,
+  } = secondaryStrip(texts2, fs, gapScale2, H, plot.x + plot.w, cfg.width, arrowEnd);
   /**
    * THE STRIP YIELDS TO WHATEVER IS ALREADY THERE. A small chart has no gutter or row for it, so sideways it can be pinned onto the
    * title and upright it can land on the category names, the primary axis, the legend or the series names. The strip
@@ -197,8 +212,8 @@ export function secondaryAxis(
    */
   const stripShift =
     H && tickScale2 > 0 ? sidewaysStripShift(ticks2.map(lineToY), inks, boxW, fs * 1.7 * tickScale2, cfg.width) : 0;
-  const last = anchors.categoryX.length - 1;
-  const arrowEnd = arrow ? anchors.categoryX[last] + anchors.categoryWidth[last] / 2 + arrow : 0;
+  // Placed by what the numbers need, not by their whole box, so a short one does not stand over the zero line's end.
+  const need = Math.min(boxW, Math.ceil(Math.max(0, maxOf(inks))) + 4);
   const nodes: SceneNode[] = [];
   for (const t of tickScale2 > 0 && !Number.isNaN(stripShift) ? ticks2 : []) {
     // The base chart's own axis sits below (horizontal) or left (vertical), so the secondary strip goes on the
@@ -210,11 +225,10 @@ export function secondaryAxis(
     // number.
     if (!H && printsOnTitle(cfg, style, q - fs * 0.7)) continue;
     // And not on anything the base chart already drew — see `landsOnSomething`.
-    const tx = H
-      ? q - fs * 1.7 * tickScale2 + stripShift
-      : Math.max(0, Math.min(Math.max(plot.x + plot.w + 2, arrowEnd), cfg.width - boxW));
+    const tx = H ? q - fs * 1.7 * tickScale2 + stripShift : stripX(plot.x + plot.w, arrowEnd, need, cfg.width);
+    const tw = H ? boxW : Math.min(boxW, cfg.width - tx);
     const ty = H ? Math.max(0, plot.y - fs * SECONDARY_ROW * tickScale2) : q - fs * 0.7 * tickScale2;
-    if (landsOnSomething(tx, ty, boxW, fs * 1.4 * tickScale2)) continue;
+    if (landsOnSomething(tx, ty, tw, fs * 1.4 * tickScale2)) continue;
     nodes.push({
       kind: "text",
       // No gutter is reserved, so on a column chart whose plot runs to the canvas edge the label is clamped onto the
@@ -222,7 +236,7 @@ export function secondaryAxis(
       // Sideways the correction is `stripShift`, applied to every label alike.
       x: tx,
       y: ty,
-      w: boxW,
+      w: tw,
       h: fs * 1.4 * tickScale2,
       text: formatNumber(t, fmt2),
       fontSize: fs * 0.9 * tickScale2,

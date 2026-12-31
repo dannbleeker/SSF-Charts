@@ -526,9 +526,10 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
       // ABOVE THE LINE, unless that is off the chart or onto the title: the label's ink reaches `fs * 1.29` over the line, so a
       // line at the top of the axis leaves too little. Below the line it keeps the room, as every label hung over a mark does.
       const above = !crowdedAbove && roomOver(y);
-      const text = (vl.mode === "mean" ? "Ø " : "") + formatNumber(value, vlFmt);
+      // A number on its own line that would leave the top of the chart is not said; the line stays.
+      const text = onLine && y < fs * 0.7 ? "" : (vl.mode === "mean" ? "Ø " : "") + formatNumber(value, vlFmt);
       const x = onLine ? across : a.plot.x + 2;
-      if (onLine) across += textWidth(text, fs * 0.95) + fs;
+      if (onLine && text) across += textWidth(text, fs * 0.95) + fs;
       nodes.push(
         {
           kind: "line",

@@ -2,6 +2,7 @@
  * The overlay of a combo: line and marker series drawn over the base chart, with their point labels and names.
  */
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat, Series } from "../types";
+import { differenceArrowEnd } from "./combo-axis";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { inkOnCanvas } from "../color";
 import { clipToWidth } from "../elements";
@@ -395,6 +396,13 @@ function comboPointLabel(
       };
 }
 
+/** An upright line's name starts past a difference arrow that stands in its column, where a readable size still fits. */
+function pastTheArrow(ov: ComboOverlay, name: string, x: number, w: number): { x: number; w: number } {
+  const past = differenceArrowEnd(ov.cfg, ov.decor, ov.result.anchors) + 2;
+  if (past <= x + 2 || past + textWidth(name, MIN_LABEL_FS) > ov.cfg.width) return { x, w };
+  return { x: past, w: Math.min(w, ov.cfg.width - past) };
+}
+
 /**
  * The name at the end of line `li`, whose last drawn point is `end`: drawn here, or
  * handed to the gutter spread (`ov.gutterExtras`) where the strip is merged.
@@ -411,14 +419,15 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
   // Use the REAL gutter when it is wide enough for a readable name, else the overhanging strip; taking the floor where a good
   // gutter exists drew the name across the column series labels that share the margin.
   // Sideways the name has the plot to itself between two rows, so it is as wide as it needs, up to half the chart.
-  const lw = H
+  const gutterW = H
     ? Math.max(80, Math.min(cfg.width / 2, textWidth(shown, fs) + 4))
     : gutter >= MIN_LABEL_FS * 3
       ? gutter
       : Math.max(fs * 3.4, gutter);
-  const lx = H
-    ? Math.max(0, Math.min(end.x - lw / 2, cfg.width - lw))
-    : Math.max(0, Math.min(anchors.plot.x + anchors.plot.w + 4, cfg.width - lw));
+  const atEdge = H
+    ? Math.max(0, Math.min(end.x - gutterW / 2, cfg.width - gutterW))
+    : Math.max(0, Math.min(anchors.plot.x + anchors.plot.w + 4, cfg.width - gutterW));
+  const { x: lx, w: lw } = pastTheArrow(ov, shown, atEdge, gutterW);
   // Sideways this name sits ON the plot beside the line's last point, so it takes the row bound of the point labels it sits
   // among: the CLEAR AIR between two rows' own labels (every row carries a category name and a total, both centred on it),
   // i.e. the pitch less one label's height. Where that is not a readable size the name is not drawn. Upright it keeps `fs`.

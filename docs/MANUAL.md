@@ -860,7 +860,7 @@ Marimekko columns.
 - **Stacked radar** (`radar.stacked`): series stack cumulatively along each
   spoke as nested filled bands (part-to-whole across dimensions), each closed all the way round.
 - **Variable-radius pie** (`pie.variableRadius`, or a `Radius` datasheet row):
-  slice angle encodes the first series while radius encodes a second metric.
+  slice angle encodes the first series while radius encodes a second metric: the largest value draws the full radius, zero or a blank half of it.
   The labels hang from the outer edge of the largest slice, with a leader line
   back to each slice, so a small slice's name is never printed over a larger one.
 - **Cell-size heatmap** (`heatmap.sizeEncode`): each cell's area encodes the
