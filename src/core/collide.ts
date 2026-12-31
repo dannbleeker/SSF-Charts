@@ -631,18 +631,25 @@ function easeBubblesOffTails(
 /** The same once every value line's number has its place: a tail is kept off those too. */
 export const TAIL_KEEPS_OFF_SETTLED = new RegExp(`${TAIL_KEEPS_OFF.source}|^value-line-label-`);
 
-/** A callout's tail runs through a value line's number. */
-export function tailThroughValueNumber(nodes: SceneNode[]): boolean {
-  const numbers = nodes.flatMap((n) =>
-    n.kind === "text" && /^value-line-label-\d+$/.test(n.name ?? "") ? [tightBox(n)] : [],
-  );
-  if (!numbers.length) return false;
-  return nodes.some(
-    (n) =>
-      n.kind === "line" &&
-      /^callout-tail-\d+$/.test(n.name ?? "") &&
-      numbers.some((b) => segmentHitsBox(n.x1, n.y1, n.x2, n.y2, b)),
-  );
+/** The callouts whose tail, as it will be drawn, runs through a value line's number, or whose box lies on one. */
+export function bubblesInTheWay(nodes: SceneNode[]): ReadonlySet<string> {
+  const out = new Set<string>();
+  // The digits alone, not the line spacing over and under them.
+  const numbers = nodes.flatMap((n) => {
+    if (n.kind !== "text" || !/^value-line-label-\d+$/.test(n.name ?? "")) return [];
+    const b = tightBox(n);
+    return [{ ...b, y: b.y + n.fontSize * 0.265, h: b.h - n.fontSize * 0.53 }];
+  });
+  if (!numbers.length) return out;
+  const copy = nodes.map((n) => (n.kind === "line" && /^callout-tail-/.test(n.name ?? "") ? { ...n } : n));
+  const cut = trimCalloutTails(copy);
+  for (const n of copy) {
+    const tail = n.kind === "line" && !cut.has(n) ? /^callout-tail-(\d+)$/.exec(n.name ?? "") : null;
+    if (n.kind === "line" && tail && numbers.some((b) => segmentHitsBox(n.x1, n.y1, n.x2, n.y2, b))) out.add(tail[1]);
+    const box = n.kind === "rect" ? /^callout-box-(\d+)$/.exec(n.name ?? "") : null;
+    if (n.kind === "rect" && box && numbers.some((b) => overlaps(n, b))) out.add(box[1]);
+  }
+  return out;
 }
 
 /**
@@ -671,6 +678,7 @@ export function clearCallouts(
   canvasH: number,
   top = 0,
   keptOff: RegExp = TAIL_KEEPS_OFF,
+  only?: ReadonlySet<string>,
 ): void {
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
   // A number's own plate is no data.
@@ -700,16 +708,19 @@ export function clearCallouts(
     // `i`, as in decor.ts where these names are built: the name grammar classifies
     // the hole by that spelling.
     const i = at[1];
+    if (only && !only.has(i)) continue;
     const box = nodes.find((n) => n.kind === "rect" && n.name === `callout-box-${i}`);
     const tail = nodes.find((n) => n.kind === "line" && n.name === `callout-tail-${i}`);
     const mine: Box = box?.kind === "rect" ? { x: box.x, y: box.y, w: box.w, h: box.h } : { ...text };
     const others = [...texts.filter((t) => t !== text).map(obstacle), ...arrows.ends];
     const text0 = overlapArea(mine, others);
     // On the arrow's line alone, the bubble only moves to a spot that is clear in every way.
-    const lineOnly = text0 <= 1;
+    // And a bubble named in `only` moves nowhere but to such a spot.
+    const lineOnly = !!only || text0 <= 1;
     const line = tail?.kind === "line" ? tail : undefined;
     const struck = !!line && tailStrikes(line, mine, 0, 0, numbers);
-    if (lineOnly && !struck && !arrows.lines.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, mine))) continue;
+    if (!only && lineOnly && !struck && !arrows.lines.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, mine)))
+      continue;
     const mark0 = overlapArea(mine, marks);
     const spot = nearestClearSpot(
       mine,

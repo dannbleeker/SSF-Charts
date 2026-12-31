@@ -9,13 +9,18 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 216. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 217. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
 - **Round 215, tests:** two slow tests have their own time limit, after one ran out of the general 20 seconds in the check on `main` and held back a publish. Test: `test/a-combo-lines-numbers-are-placed-and-inked-once-moved.test.ts`.
+- **Round 217, pasting** a column under a heading with two or more commas ("Sales, net, USD") keeps it one column, and a two-column text under "Month, Sales" is two columns again. Test: `test/a-plate-a-bubble-a-heading-and-a-name.test.ts`.
+- **Round 217, security (low):** pasting text with a very long run of brackets no longer freezes the pane. Test: `test/a-plate-a-bubble-a-heading-and-a-name.test.ts`.
+- **Round 217, a callout** moves off a value line's number where there is a clear spot, and stays put where there is none, so the second move no longer carries other bubbles across the chart. Test: `test/a-plate-a-bubble-a-heading-and-a-name.test.ts`.
+- **Round 217, a band's** name longer than its band is no longer printed over by a number or a bubble. Test: `test/a-plate-a-bubble-a-heading-and-a-name.test.ts`.
+- **Round 217, nits:** an arrow between two equal values leaves no dot; a generated slide's chart has its title as the alternative text's title; the manual and skill say that a change from zero or less is printed as an amount. Test: `test/a-plate-a-bubble-a-heading-and-a-name.test.ts`.
 - **Round 216, pasting** one Excel column under a heading with a comma ("Sales, USD") no longer splits its numbers into two columns. Test: `test/a-number-a-plate-a-caption-and-a-heading.test.ts`.
 - **Round 216, a value line's** number and a callout's tail no longer run through each other. Test: `test/a-number-a-plate-a-caption-and-a-heading.test.ts`.
 - **Round 216, a band's** plate no longer covers another band's name or cuts into a callout's box, and a name is no longer dropped for a piece of tail that is cut away afterwards. Test: `test/a-number-a-plate-a-caption-and-a-heading.test.ts`.

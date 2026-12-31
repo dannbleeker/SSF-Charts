@@ -109,6 +109,7 @@ export async function buildDeckBase64(
       origin: item.configJson ? [dx / IN, dy / IN] : undefined,
       // The chart's text alternative; without it the group carries no `descr`.
       desc: item.scene.desc,
+      altTitle: item.scene.title,
     });
   }
 

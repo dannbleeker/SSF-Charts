@@ -83,7 +83,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // a stacked radar defaults to 0.55)
     labelContent?: ("value"|"percent"|"series"|"category")[],  // read by columns, line, combo, mekko, pie, doughnut, scatter, bubble, waterfall, butterfly, funnel; ignored by area, gantt, boxplot, radar, heatmap, tilemap, cascade, waffle, treemap, sunburst, violin, candlestick. A combo's line points read it too ("percent" alone: they keep their value). A scatter/bubble "value" is `(x, y)`, joined by `; ` instead of `, ` when the locale's decimal mark is a comma
     cagr?: { from: number, to: number, series?: number },        // category indices; only stacked, clustered, stacked100, waterfall, mekko, line, area, combo, boxplot, violin, candlestick
-    difference?: { from, to, percent?, series?, fromValueLine? },  // kinds as `cagr`; the change in percent; percent: false prints it as a number
+    difference?: { from, to, percent?, series?, fromValueLine? },  // kinds as `cagr`; the change in percent (an amount from a start of zero or less); percent: false prints it as a number
     valueLines?: ({mode:"mean"} | {mode:"value", value:number})[],  // the mean of one number per category (a combo's: of its columns)
                                       // drawn by stacked, clustered, waterfall, line, area, combo, boxplot,
                                       // violin, candlestick; the other kinds (100% stacked, Marimekko,

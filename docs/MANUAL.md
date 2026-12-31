@@ -53,7 +53,9 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    its commas) — fills the cells as a table. One line is one value (`1,234` stays
    `1,234`), and so do a column of numbers (also with a unit or currency beside
    them: `3,5 kg`, `4,5 m²`, `DKK 1.234,50`, `1,234 units`), a column of `Last, First` names and
-   lines of uneven length. A tab-separated paste is never reinterpreted.
+   lines of uneven length. A first line is read as one heading over such a column when its commas stand inside brackets
+   (`Cost (DKK, excl. VAT)`) or it ends on a unit or currency after the last comma and a space (`Sales, USD`, `Omsætning, mio. kr.`);
+   `Month, Sales` over the same lines is two columns. A tab-separated paste is never reinterpreted.
    A clipboard that holds HTML and no plain text (some web pages, Teams and Outlook) is read from its first table; one with
    no table in it pastes nothing and says so (*Nothing was pasted — the clipboard holds no text and no table the sheet can read …*).
 
@@ -629,7 +631,7 @@ Marimekko columns.
   value line).
   The difference arrow reads in the direction you set: *from* 2 *to* 1 is the
   change from category 2 to category 1 (50 → 100 prints "+100%"), and the head
-  points the way the number went. The change is in whole percent, with as many more decimals (to three) as a small one needs
+  points the way the number went. From a start of zero or less the change is printed as an amount, as there is no percentage of it. Otherwise it is in whole percent, with as many more decimals (to three) as a small one needs
   not to read "0%": 1000 → 1004 prints "+0.4%". The arrow itself always stands beside the
   later of the two categories; when it points back at an earlier one, a dashed
   level line runs from its tip to that column as well. On 100% stacked charts

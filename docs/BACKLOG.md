@@ -243,6 +243,8 @@ domain (item 43). Deferred until after launch.
 - **A pie may name a smaller slice and not a larger one** where naming the larger would cost another name more than 1.5 points of size or
   cut it (hunt round 214), and on a half doughnut where the larger has no room beside its neighbour (round 213).
 - **A line may clip the top of the difference caption** on a crowded 240x180 line chart (round 214).
+- **A combo line's label may lie on its own marker** where it holds a category name as well, the line's axis is its own and a mean line
+  takes the place under the point (found in round 217, not fixed).
 - **The own-slide offer gives advice and no seconds** (2026-09-05, item 20). The durations failed on data they were not fitted to.
 - **A partial group is kept only when it holds most of the chart** (2026-08-19). The shapes left out are not listed for deletion.
 - **`an edit after the person resizes a chart`** may kill the host at most 13 times per 1000 runs before the gate stops (2026-12-14).

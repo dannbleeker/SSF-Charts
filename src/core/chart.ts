@@ -81,7 +81,7 @@ import { settleValueLineLabels } from "./value-line-labels";
 import { differenceHitsText, settleDifferenceCaption } from "./diff-caption";
 import {
   clearCallouts,
-  tailThroughValueNumber,
+  bubblesInTheWay,
   TAIL_KEEPS_OFF_SETTLED,
   clearComboLines,
   clearWhiskers,
@@ -1873,10 +1873,21 @@ function drawBody(
   // The difference caption takes a place the data, the text and its own arrow leave clear.
   if (tidy) settleDifferenceCaption(nodes, cfg.width, cfg.height);
   if (tidy && cfg.decorations?.sparkline) breakLevelsAtEndNumbers(nodes);
+  // An arrow between two equal values has no length, and as a shape is a dot beside its caption.
+  removeNodes(
+    nodes,
+    new Set(nodes.filter((n) => n.kind === "line" && n.name === "diff-line" && n.x1 === n.x2 && n.y1 === n.y2)),
+  );
   // A sparkline too small for the arrow and its caption is drawn without them, like the other chrome that cannot be paid for.
   if (cfg.decorations?.sparkline && differenceHitsText(nodes))
     removeNodes(nodes, new Set(nodes.filter((n) => n.name?.startsWith("diff-"))));
   return { result, nodes, skipDecor, tidy, grandStuck, arrowAt: bands.length + result.nodes.length };
+}
+
+/** A second turn for the callouts in the way of a value line's number: each moves only to a spot clear in every way. */
+function stepBubblesOffNumbers(nodes: SceneNode[], cfg: ChartConfig, style: ChartStyle): void {
+  const only = bubblesInTheWay(nodes);
+  if (only.size) clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style), TAIL_KEEPS_OFF_SETTLED, only);
 }
 
 /** The categories a treemap drew a tile for. */
@@ -1993,9 +2004,8 @@ function buildScene(rawCfg: ChartConfig): Scene {
   if (tidy) removeNodes(nodes, settleBandLabels(nodes, cfg.width, style.background));
   // A value line's number stands at the left end of its line and, where a column is under it there, takes a gap along the line or a plate.
   if (tidy) settleValueLineLabels(nodes, style.background);
-  // A bubble whose tail still runs through one of those numbers moves off it, now that the number stays where it is.
-  if (tidy && tailThroughValueNumber(nodes))
-    clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style), TAIL_KEEPS_OFF_SETTLED);
+  // A bubble still in the way of one of those numbers moves off it, now that the number stays where it is.
+  if (tidy) stepBubblesOffNumbers(nodes, cfg, style);
 
   // A scatter or bubble point label is allowed into the strip where the tick numbers live (a point's label is data, a
   // tick number is chrome), so where both still collide after de-collision and the combo drop, the tick number goes.

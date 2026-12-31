@@ -74,8 +74,8 @@ function csvBlock(text: string, whole: string[][], cut: Cut): string[][] | null 
     const grid = parseDelimited(text, delim, cut);
     const width = grid[0].length;
     if (width < 2 || grid.some((r) => r.length !== width)) continue;
-    // A comma ahead of a space, or inside brackets, is one heading's ("Sales, USD", "Owner (Last,First)"): the lines under it decide.
-    const from = delim === "," && width === 2 && isOneHeading(grid[0]) ? 1 : 0;
+    // A first line that is one heading ("Sales, net, USD", "Owner (Last,First)") is not counted: the lines under it decide.
+    const from = delim === "," && isOneHeading(whole[0][0] ?? "") ? 1 : 0;
     const lines = whole.slice(from);
     if (delim === "," && lines.every((r) => isOneNumber(r[0] ?? ""))) continue;
     // "Smith, John": two fields, the second after a space. With more fields ("Region, 2024, 2025") that is how a CSV is typed.
@@ -87,9 +87,6 @@ function csvBlock(text: string, whole: string[][], cut: Cut): string[][] | null 
   }
   return null;
 }
-
-const isOneHeading = ([first, second]: string[]): boolean =>
-  second.startsWith(" ") || (/\([^)]*$/.test(first) && /^[^(]*\)/.test(second));
 
 /** A cell that is a whole date with commas in it: a weekday and a date, or a month, its day and a four-digit year, then at most a time. "Mar 1, 2026, 150" and "Jan 5,100" are rows of a table. */
 const DATE_WITH_COMMAS =
@@ -110,6 +107,28 @@ const WORDLIKE_CODES = new Set(
 const CURRENCY_PREFIX = [...ISO_CURRENCY_CODES.filter((c) => !WORDLIKE_CODES.has(c)).map(anyCase), "[A-Z]{3}"].join(
   "|",
 );
+const UNIT = String.raw`(?:%|'000|000s|kg|g|t|km|m2|m²|m|mio|mia|mill|mn|bn|k|thousands?|millions?|billions?|hrs?|pcs|stk|FTE|${CURRENCY_PREFIX}|${CURRENCY_ABBREVIATION_PATTERN}|[$€£¥])\.?`;
+/** What a heading ends on after its last comma and a space: a unit or a currency ("USD", "mio. kr.", "in %"). */
+const HEADING_UNIT = new RegExp(String.raw`^ (?:in )?${UNIT}(?: +${UNIT})*$`, "u");
+
+/** One heading with commas in it: they all stand inside brackets, or what follows the last is its unit. */
+const isOneHeading = (line: string): boolean => {
+  let depth = 0;
+  let commas = 0;
+  let outside = 0;
+  for (const c of line) {
+    if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if (c === ",") {
+      commas++;
+      if (depth <= 0) outside++;
+    }
+  }
+  if (!commas) return false;
+  const last = line.slice(line.lastIndexOf(",") + 1).trimEnd();
+  return outside === 0 || (last.length <= 40 && HEADING_UNIT.test(last));
+};
+
 /** The digits a unit has of its own stand right behind a letter, or inside it behind a slash or a caret ("m2", "CO2", "l/100 km", "m^2"). Right behind the number a slash is a date's ("3/15/2026"), and after a space they are another field's ("5 Jan 2024"). A power is one digit behind a minus ("m s-2"); "Jan-24" is a month. */
 const UNIT_DIGITS = String.raw`[\p{L}/^]\p{Nd}{1,4}|[\p{L}^][\u{2212}-]\p{Nd}(?!\p{Nd})`;
 /** What the number between them is spelled with, up to its last digit: a mark behind that is the unit's ("5,5'"). `readsAsOne` says whether it is one. */
