@@ -240,6 +240,9 @@ domain (item 43). Deferred until after launch.
   those **9 keep only their labels**. The manifest now requires 1.10, so no certified host takes that path.
 - **A European paste is read by its own numbers** (item 11). Each pasted block decides whether a comma is a decimal mark.
 - **An ambiguous date is refused**, unless the chart's own locale settles it. See `CLAUDE.md`.
+- **A pie may name a smaller slice and not a larger one** where naming the larger would cost another name more than 1.5 points of size or
+  cut it (hunt round 214), and on a half doughnut where the larger has no room beside its neighbour (round 213).
+- **A line may clip the top of the difference caption** on a crowded 240x180 line chart (round 214).
 - **The own-slide offer gives advice and no seconds** (2026-09-05, item 20). The durations failed on data they were not fitted to.
 - **A partial group is kept only when it holds most of the chart** (2026-08-19). The shapes left out are not listed for deletion.
 - **`an edit after the person resizes a chart`** may kill the host at most 13 times per 1000 runs before the gate stops (2026-12-14).
