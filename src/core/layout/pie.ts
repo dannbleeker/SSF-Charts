@@ -565,11 +565,24 @@ function larger(a: readonly number[], b: readonly number[]): boolean {
   return i >= 0 && a[i] > (b[i] ?? 0);
 }
 
+/** How many points a name may give up so that a larger share is named. */
+const SHARE_SHRINK = 1.5;
+
+/** Whether no name drawn in both is smaller in `now` by more than `SHARE_SHRINK`, or cut where it was whole. */
+function noneSmaller(was: SceneNode[], now: SceneNode[], width: number): boolean {
+  const after = labelSizes(now, width);
+  return [...labelSizes(was, width)].every(([k, b]) => {
+    const a = after.get(k);
+    return !a || (a.f >= b.f - SHARE_SHRINK - 1e-9 && (!a.cut || b.cut));
+  });
+}
+
 /**
  * The slices drawn with labels allowed to move as far as the ring needs, and where a moved label's leader could not be
  * drawn clear of the wedges and labels beside it, again with a smaller reach, down to none: a leader that would cut across
  * a neighbour is a reason to move the label less before it is a reason to leave it out. The attempt that names the most
- * wedges stands; of equals the one naming the larger shares, then the largest reach. An exploded pie takes the largest
+ * wedges stands; of equals the one naming the larger shares without costing a name much of its size or cutting it, then the largest
+ * reach. An exploded pie takes the largest
  * reach among equals: `drawSlicesClearOfExploded` takes names out after this, so what is named here is not what prints.
  */
 function bestSliceNodes(ctx: SliceCtx): number {
@@ -591,8 +604,13 @@ function bestSliceNodes(ctx: SliceCtx): number {
     const named = nodes.slice(base).filter((n) => n.kind === "text" && /^label-/.test(n.name ?? "")).length;
     const shares = shareNamed(ctx.ringLabels, new Set(nodes.slice(base)));
     const tieBreak = !ctx.model.pulled.size;
-    if (!best || named > best.named || (tieBreak && named === best.named && larger(shares, best.shares)))
-      best = { named, shares, otherStart, nodes: nodes.slice(base), ringLabels: ctx.ringLabels };
+    const wins = (was: NonNullable<typeof best>) =>
+      named > was.named ||
+      (tieBreak &&
+        named === was.named &&
+        larger(shares, was.shares) &&
+        noneSmaller(was.nodes, nodes.slice(base), ctx.cfg.width));
+    if (!best || wins(best)) best = { named, shares, otherStart, nodes: nodes.slice(base), ringLabels: ctx.ringLabels };
     if (!ctx.routeDrops) break;
     nodes.length = base;
   }

@@ -149,6 +149,25 @@ function firstPlace(
   return undefined;
 }
 
+/** The box a plate paints round a name: what has to be clear of other text, and no less than what is drawn. */
+const platedBox = (b: Box): Box => ({ x: b.x - AIR, y: b.y - 1, w: b.w + 2 * AIR, h: b.h + 2 });
+
+/** The plate under a name drawn in front of the data: as wide as the name, inside the canvas and the stripe. */
+function plateOf(band: TextNode, name: Box, stripe: RectNode, width: number, background: unknown): RectNode {
+  const p = platedBox(name);
+  const [x0, x1] = [Math.max(0, p.x), Math.min(width, p.x + p.w)];
+  const [y0, y1] = [Math.max(stripe.y, p.y), Math.min(stripe.y + stripe.h, p.y + p.h)];
+  return {
+    kind: "rect",
+    x: x0,
+    y: y0,
+    w: x1 - x0,
+    h: y1 - y0,
+    fill: flatOver(stripe.fill, background),
+    name: band.name!.replace("band-label-", "band-plate-"),
+  };
+}
+
 /**
  * A band's name is secondary text that sits where its stripe STARTS, and the bands are drawn BEHIND
  * the data, so data can hide it. The data text, the arrows and their captions come first and
@@ -229,23 +248,12 @@ export function settleBandLabels(nodes: SceneNode[], width: number, background: 
         continue;
       }
       if (hidden) {
-        const clearOfText = (b: Box) => textStruck(b) || arrowStruck(b);
+        // The plate is wider and taller than the name: what it paints over is what has to be clear.
+        const clearOfText = (b: Box) => textStruck(platedBox(b)) || arrowStruck(b);
         const front = fitSmaller(band, (b) => firstPlace(stripe, b, clearOfText, (row) => spans(row, -1), room));
         if (front) {
           put(front.at, front.box);
-          const { x, y } = front.at;
-          // As wide as the name, inside the canvas, and no taller than the stripe holds.
-          const [x0, x1] = [Math.max(0, x - AIR), Math.min(width, x + front.box.w + AIR)];
-          const [y0, y1] = [Math.max(stripe.y, y - 1), Math.min(stripe.y + stripe.h, y + front.box.h + 1)];
-          const plate: RectNode = {
-            kind: "rect",
-            x: x0,
-            y: y0,
-            w: x1 - x0,
-            h: y1 - y0,
-            fill: flatOver(stripe.fill, background),
-            name: band.name!.replace("band-label-", "band-plate-"),
-          };
+          const plate = plateOf(band, { ...front.at, w: front.box.w, h: front.box.h }, stripe, width, background);
           plated.push({ label: band, plate });
           continue;
         }

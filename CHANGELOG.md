@@ -9,17 +9,20 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 213. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 214. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 214, a callout** moves off where its tail would run through a waterfall's "Gap" number or a median label, also one far above the column. Test: `test/a-callout-tail-and-a-band-plate-keep-off-numbers.test.ts`.
+- **Round 214, a pie or doughnut** no longer draws one side of the ring much smaller to name one more small slice. Test: `test/pie-label-largest-first.test.ts`.
+- **Round 214, nits:** the plate behind a band's name no longer covers part of a total beside it. Test: `test/a-callout-tail-and-a-band-plate-keep-off-numbers.test.ts`.
 - **Round 213, a waterfall** with a blank row in the datasheet keeps its total and value marks on the rows you typed them when re-opened in the pane. Test: `test/a-waterfall-mark-a-callout-tail-a-summary-box-and-a-steep-combo.test.ts`.
 - **Round 213, a callout's tail** no longer runs through a waterfall's "Gap" number or a median label. Test: `test/a-waterfall-mark-a-callout-tail-a-summary-box-and-a-steep-combo.test.ts`.
 - **Round 213, a pie or doughnut** that cannot name every slice names the larger ones. Test: `test/pie-label-largest-first.test.ts`.
 - **Round 213, security:** a combo of very many columns and steep lines no longer takes over ten seconds to build. Test: `test/a-waterfall-mark-a-callout-tail-a-summary-box-and-a-steep-combo.test.ts`.
-- **Round 213, nits:** a box plot's summary box stays inside the value scale, and "Same scale" says that charts may remain when you stop and abandon it. Test: `test/a-waterfall-mark-a-callout-tail-a-summary-box-and-a-steep-combo.test.ts`, `test/slide-adds-that-the-count-missed-and-stopped-same-scale.test.ts`.
+- **Round 213, nits:** a box plot's summary box stays inside the value scale, and "Same scale", stopped while it draws a chart, says what may be left on the slide. Test: `test/a-waterfall-mark-a-callout-tail-a-summary-box-and-a-steep-combo.test.ts`, `test/slide-adds-that-the-count-missed-and-stopped-same-scale.test.ts`.
 - **Round 212, long numbers** on a combo's line no longer run into one another, and are all drawn on a sideways chart; a line chart's numbers keep off the value axis's numbers. Test: `test/a-combo-number-box-and-arrow-gutter.test.ts`.
 - **Round 212, the second axis** stands clear of a difference arrow also with few columns, a wide gap or a large font. Test: `test/a-combo-number-box-and-arrow-gutter.test.ts`.
 - **Round 212, security:** a combo with very many steep lines no longer takes seconds longer to build. Test: `test/a-combo-number-box-and-arrow-gutter.test.ts`.
