@@ -133,6 +133,7 @@ function resizedFrame(
   scenes: Scene[],
   mark: Spot,
   at: Frame,
+  recorded: Corner,
   grouped: boolean,
 ): Corner | undefined {
   const [stored] = scenes;
@@ -153,7 +154,14 @@ function resizedFrame(
     const others = frameOfTheOthers(shapeOf, scenes, k, by, keepsAnEdge);
     if (typeof others === "object") return others;
     // Not a group resized for certain: a shape made larger by its far edge or corner keeps the corner it was given.
-    if (!grouped || !others) return { left: box.left - spot.x, top: box.top - spot.y };
+    // Made larger by its near edge or corner it keeps the far one, which then still stands where the corner on record
+    // puts it.
+    const side = (near: number, far: number, on: number) => (Math.abs(far - on) <= SAME_SIDE ? far : near);
+    if (!grouped || !others)
+      return {
+        left: side(box.left - spot.x, box.left + box.width - spot.x - spot.w, recorded.left),
+        top: side(box.top - spot.y, box.top + box.height - spot.y - spot.h, recorded.top),
+      };
   }
   return { left: at.left + (box.left - at.left) / by.sx - spot.x, top: at.top + (box.top - at.top) / by.sy - spot.y };
 }
@@ -187,7 +195,7 @@ export function withStandingFrame<I extends { target: EditTarget; scene: Scene }
   const stands = Math.abs(box.width - spot.w) <= SAME_SIDE && Math.abs(box.height - spot.h) <= SAME_SIDE;
   const frame = stands
     ? { left: box.left - spot.x, top: box.top - spot.y }
-    : (resizedFrame(shapeOf, [scene, it.scene], spot, at, members.length > 0) ?? { left: o.left, top: o.top });
+    : (resizedFrame(shapeOf, [scene, it.scene], spot, at, o, members.length > 0) ?? { left: o.left, top: o.top });
   trace("update", "the frame of a chart a write left part-way, read off the shape its mark names", {
     recorded: [o.left, o.top],
     frame: [frame.left, frame.top],
