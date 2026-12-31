@@ -342,6 +342,14 @@ describe("await-deploy names the run by the commit it built (r3-79)", () => {
     expect(judgeDeploy({ rows, sha: A, since: since(ciA), builtOf }).state).toBe("live");
   });
 
+  it("calls a commit live inside a later one the deploy built", () => {
+    // Since 2026-12-30 a deploy builds the newest commit that passed, so A's own run may publish B.
+    const contains = (built: string) => built === "dcf21b4";
+    const at = { rows: [p1], sha: A, since: since(ciB), builtOf };
+    expect(judgeDeploy({ ...at, contains }).state).toBe("live");
+    expect(judgeDeploy(at).state).toBe("waiting");
+  });
+
   it("does not count a deploy that started before CI for the commit concluded", () => {
     // CI for A concluded at 12:17:33, so p1 (created 12:17:22) was started by
     // something else; if it counted, A would have two runs and no clear latest.
@@ -424,6 +432,7 @@ describe("await-deploy names the run by the commit it built (r3-79)", () => {
         if (args[0] === "run" && args[1] === "view") return logs[Number(args[2])] ?? "";
         throw new Error(`unexpected gh ${args.join(" ")}`);
       },
+      contains: () => false,
       sleep: async () => {
         clock += 15_000;
       },

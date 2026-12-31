@@ -64,10 +64,19 @@ permissions: {}
 # pick step below): a run that started late, or a re-run of an old commit's CI,
 # then publishes the newest tested build again and cannot roll the site back.
 # It also makes a pending run that this group cancels harmless, as the run that
-# replaces it picks the newest one itself. Met on 2026-12-30, when seven merges
+# replaces it picks the newest one itself. That holds only for a run that will
+# publish: GitHub takes the group before it reads the job's `if`, so a run that
+# is about to be skipped (a red CI, a fork's pull request) gets a group of its
+# own, by the same test as that `if`. Met on 2026-12-30, when seven merges
 # in a row left the live site on the fourth of them.
 concurrency:
-  group: pages
+  group: >-
+    ${{ (github.event_name == 'workflow_dispatch' ||
+    (github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.head_repository.full_name == github.repository &&
+    (github.event.workflow_run.event == 'push' ||
+    github.event.workflow_run.event == 'workflow_dispatch')))
+    && 'pages' || format('pages-skipped-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:

@@ -151,49 +151,30 @@ mean to test — PowerPoint caches the pane aggressively, and a whole session ca
 otherwise go into testing code the host never fetched. Hard-reload if it is
 older. **Verbose trace** in the Testing section is on by default: leave it on.
 
-**AND THE WAIT CAN NEVER END, which is not the same as slow — met 2026-09-27.**
-`pages.yml` builds `workflow_run.head_sha`, the commit CI actually tested, which
-is the right choice and is what Phase 1 above describes. The consequence nobody
-had written down is that **the site tracks the last commit whose CI run
-triggered a deploy, not `main`.** Push a second commit before the first deploy
-fires and the site can settle on the earlier one and stay there. `round.mjs`
-refuses with `site-behind` (`deployed !== head`) for as long as it does, so a
-cycle cannot start at all.
+**Which commit a deploy builds.** `pages.yml` builds the newest commit of `main`
+whose CI passed, whichever run started it, so merges in quick succession cannot
+roll the site back. `publish-skill.yml` picks the skill zip the same way. A
+commit whose own CI has not passed yet is not live. **The `headSha` column in
+`gh run list` is the branch head, not the commit a run built**; the build log's
+`HEAD is now at <sha>` line says which that was.
 
-    HEAD                           dcf21b4
-    site build.json                bbfcf5b - 2026-09-27 12:18Z
-    gh run list "Deploy Pages"     dcf21b4  completed/success  x2
+`scripts/await-deploy.mjs` reads that line. It answers "live" when the published
+commit is the one it waited for or a later one that contains it, and "replaced"
+(exit 2) when a later deploy published a commit that does not contain it, which
+only a hand-started deploy does.
 
-Three deploys reported success "against `dcf21b4`" while the site served
-`bbfcf5b`. **The `headSha` column in `gh run list` is the branch head, NOT the
-`workflow_run.head_sha` the build checks out** — so the runs look like they
-built HEAD when they built its parent. `gh run rerun` does not help: it
-republished `bbfcf5b` with a fresh timestamp (12:45Z), which reads as a
-successful redeploy and is the most confusing outcome available.
-
-Since 2026-12-30 a deploy builds the newest commit whose CI passed, so the site no longer settles on an older
-one; a commit whose own CI has not passed yet is still not live.
-
-`scripts/await-deploy.mjs` keyed on that column too, until 2026-10-25, and
-printed "is live" for `dcf21b4` while the site served `bbfcf5b`. It now names a
-`workflow_run` deploy by the `HEAD is now at <sha>` line in its build log, and
-answers "replaced" (exit 2) when a later deploy published another commit on top
-of the one it waited for.
-
-**The escape is `workflow_dispatch`**, which `pages.yml` declares and which
+**To publish a ref by hand**, `pages.yml` declares `workflow_dispatch`, which
 checks out the ref you name:
 
 ```bash
 gh workflow run "Deploy Pages" --ref main
 ```
 
-The site reached `dcf21b4` about a minute later.
-
-**Tell this apart from an ordinary slow deploy before spending the half hour**
-it cost here: compare the SHA *inside* `build.json` with `git rev-parse --short
-HEAD`. Site SHA is an ANCESTOR of HEAD and the deploy runs are green → waiting
-never fixes it, dispatch. Site SHA IS HEAD but the timestamp is old → CDN cache,
-waiting works.
+**Tell a stale site apart from a slow one**: compare the SHA *inside*
+`build.json` with `git rev-parse --short HEAD`. Site SHA IS HEAD but the
+timestamp is old means the CDN cache, and waiting works. Before 2026-12-30 a
+deploy built the triggering run's commit and the site could settle on an older
+one for good.
 
 A **docs-only commit** is the likeliest way to meet this, because it is the
 change you least expect to matter to the site — and it still moves HEAD, which

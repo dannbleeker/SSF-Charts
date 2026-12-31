@@ -59,6 +59,21 @@ it.each([
       [28, 112, 123, 19, 33],
     ]),
   ],
+  [
+    "a number that goes under its bar, just past the cut",
+    chart(779, 325, 60, 101, [
+      [67, -1, 126, 108, 33],
+      [-17, 103, 24, 28, 76],
+    ]),
+  ],
+  [
+    "a number whose bar the break swallows",
+    chart(480, 540, 160, 840, [
+      [450, 210, null],
+      [1030, 830, 1460],
+      [1230, 60, 1500],
+    ]),
+  ],
 ])("%s", (_name, cfg) => {
   const nodes = buildChart(cfg).nodes;
   const cut = cutOf(nodes)!;

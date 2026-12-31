@@ -63,6 +63,19 @@ describe("the Pages deploy workflow", () => {
     ).not.toContain("action-gh-release");
   });
 
+  it("keeps a run that will publish nothing out of the publish queue", () => {
+    // GitHub keeps one pending run per group and takes the group before the job's `if`: a red run or a fork's pull
+    // request cancelled the pending publish of a good build and was then skipped.
+    const flat = (s: string) => s.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")");
+    const skill = readFileSync(".github/workflows/publish-skill.yml", "utf8");
+    for (const text of [pages, skill]) {
+      const gate = flat(/\n {4}if: >-\n((?: {6}.*\n)+)/.exec(text)![1]).trim();
+      const group = flat(/\n {2}group: >-\n((?: {4}.*\n)+)/.exec(text)![1]);
+      expect(group, "the queue and the job's test have drifted apart").toContain(gate);
+      expect(group).toContain("github.run_id");
+    }
+  });
+
   it("never cancels a Pages deploy that is already running", () => {
     // `cancel-in-progress: true` would mean a second merge kills the first
     // merge's deployment mid-flight, which is how a green pipeline ends up
