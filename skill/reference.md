@@ -12,8 +12,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                           // any other word or a missing kind, naming the nearest one ("agenda" is a slide)
                                           // other word options and true/false are read in any capitals, also as text; an unknown
                                           // word is an option not given
-  width?: 480, height?: 300,          // frame size in pt; a slide is 960 x 540, and render-pptx and render-batch fit a
-                                      // larger chart to it (render-svg too; any size is clamped to 7199)
+  width?: 480, height?: 300,          // frame size in pt; a slide is 960 x 540, and render-pptx and render-svg fit a
+                                      // larger chart to it (any size is clamped to 7199)
   title?: string,
   horizontal?: boolean,               // rotate columns/waterfall/mekko/boxplot/combo into bars/rows;
                                       // also line/area → a "profile chart" (categories down, values right).

@@ -561,7 +561,8 @@ export function extraLinesHeight(lines: number, fontSize: number): number {
 export function ellipsize(text: string, fontSize: number, bold: boolean, maxW: number): string {
   const s = String(text ?? "");
   let w = textWidth(s, fontSize, bold);
-  if (w <= maxW) return s;
+  // With a hair to spare for floating point: a text shrunk to fill its room exactly is not cut.
+  if (w <= maxW + 1e-6) return s;
   // Each LINE is cut to the room: the lines are drawn one under another, so the widest one must fit, and cutting the
   // end of the whole text would not narrow it.
   if (HAS_BREAK.test(s)) return ellipsizeLines(s, fontSize, bold, maxW);

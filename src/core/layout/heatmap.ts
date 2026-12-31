@@ -15,6 +15,7 @@ import {
   titleHeight,
   titleNode,
   titleInkBottom,
+  printsOnTitle,
 } from "./frame";
 import type { LayoutResult } from "./column";
 import { constantLegendNodes, noDataKeyNodes } from "./tilemap";
@@ -371,6 +372,8 @@ function colTotalNodes(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat, g
   const colBox = cw - 1;
   const colTotalFs = shrunkTo(colTotals.ink, colBox, totalFs);
   const y = plot.y + plot.h + 2;
+  // On a chart so short the strip would hang in the title, it is left out.
+  if (printsOnTitle(cfg, style, y)) return [];
   return data.categories.flatMap((_, c) =>
     marginTotal(
       cfg,

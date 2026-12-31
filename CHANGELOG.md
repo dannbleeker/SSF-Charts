@@ -9,12 +9,15 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 208. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 209. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 209, a combo line's number** is no longer left out because a column's number took a corner of its bar where the line's number would go. Test: `test/a-combo-column-number-keeps-off-lines-at-every-angle.test.ts`.
+- **Round 209, a heatmap's column headers** shrunk to fit are said whole, not cut to "J…" or left out at some widths; the Gantt column headings and the "no data" key likewise. Test: `test/a-heatmap-header-shrunk-to-fit-is-said-whole.test.ts`.
+- **Round 209, nits:** a very short heatmap no longer hangs its column totals over the title, and the skill's reference names the SVG script as the zip does. Tests: the same file and `test/skill-docs.test.ts`.
 - **Round 208, a column's number on a sideways combo** is moved off the line and its mark again, as on an upright one, and is no longer held on a mark by the zero line. Test: `test/a-combo-column-number-keeps-off-lines-at-every-angle.test.ts`.
 - **Round 208, a column's number with a line still through it** goes on to a clear place in its bar, and a chart with hundreds of value lines is drawn several times faster. Same test file.
 - **Round 208, a combo line's number** is said again where a column's number had taken its place. Same test file.
