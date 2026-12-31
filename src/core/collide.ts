@@ -590,9 +590,7 @@ const LIFTED = new RegExp(`^(?:${ANCHOR_NUMBERS})-`);
  * What a bubble's tail may not run through even where the bubble covers nothing: the growth caption and the numbers that
  * stand in the open. A number inside a bar stays: a tail to a level within a stack has to pass it.
  */
-const TAIL_KEEPS_OFF = new RegExp(
-  `^(?:cagr-label$|grand-total$|value-line-label-|variance-label-|(?:${ANCHOR_NUMBERS})-)`,
-);
+const TAIL_KEEPS_OFF = new RegExp(`^(?:cagr-label$|grand-total$|variance-label-|(?:${ANCHOR_NUMBERS})-)`);
 
 /**
  * A callout bubble, moved off the text it sits on.
@@ -1731,5 +1729,22 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
     t.y += to.step;
     const at = { ...box, x: box.x + to.along, y: box.y + to.step };
     hash.insert(at, { node: t, box: at });
+  }
+}
+
+/**
+ * A sparkline's end number is the only figure it prints, and a dashed level on its way to the arrow may run through it:
+ * the level is broken round the digits, and picked up again past them.
+ */
+export function breakLevelsAtEndNumbers(nodes: SceneNode[]): void {
+  const numbers = nodes.filter((n): n is TextNode => n.kind === "text" && /^spark-end-/.test(n.name ?? "") && !!n.text);
+  for (const t of numbers) {
+    const box = tightBox(t);
+    for (const line of nodes.filter(isLevelLine)) {
+      if (!(line.y1 > box.y && line.y1 < box.y + box.h && line.x1 < box.x + box.w && line.x2 > box.x)) continue;
+      const [end, past] = [line.x2, box.x + box.w + 1];
+      line.x2 = Math.max(line.x1, box.x - 1);
+      if (end > past + 1) nodes.push({ ...line, x1: past, x2: end, name: `${line.name}-past` });
+    }
   }
 }

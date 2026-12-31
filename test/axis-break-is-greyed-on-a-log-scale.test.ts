@@ -63,6 +63,7 @@ describe("a Pareto chart", () => {
 });
 
 describe("axis break on a very large sheet", () => {
+  // Over 10 seconds on a GitHub runner, too near the general limit for a slow one.
   it("is greyed with Log scale ticked without building the chart to ask", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
@@ -87,5 +88,5 @@ describe("axis break on a very large sheet", () => {
     log.click();
     expect(document.querySelector<HTMLInputElement>('[aria-label="Axis break from value"]')!.disabled).toBe(true);
     expect(asked).not.toHaveBeenCalled();
-  });
+  }, 60_000);
 });

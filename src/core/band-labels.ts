@@ -188,7 +188,16 @@ export function settleBandLabels(nodes: SceneNode[], width: number, background: 
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
   const bands = texts.filter((t) => /^band-label-/.test(t.name ?? ""));
   if (!bands.length) return drop;
-  const boxes = texts.filter((t) => !/^band-label-/.test(t.name ?? "")).map(tightBox);
+  const others = texts.filter((t) => !/^band-label-/.test(t.name ?? ""));
+  const boxes = others.map(tightBox);
+  // The digits alone: a text's box holds its line spacing over and under them.
+  const inks = others.map((t) => {
+    const b = tightBox(t);
+    return { ...b, y: b.y + t.fontSize * 0.265, h: b.h - t.fontSize * 0.53 };
+  });
+  const inked = new BoxHash<Box>(gridCellRobust(inks));
+  for (const b of inks) inked.insert(b, b);
+  const inkUnder = (b: Box) => inked.some(b, (o) => overlaps(b, o));
   const standing = new BoxHash<Box>(gridCellRobust(boxes));
   for (const b of boxes) standing.insert(b, b);
   const arrows = nodes.filter(
@@ -248,8 +257,8 @@ export function settleBandLabels(nodes: SceneNode[], width: number, background: 
         continue;
       }
       if (hidden) {
-        // The plate is wider and taller than the name: what it paints over is what has to be clear.
-        const clearOfText = (b: Box) => textStruck(platedBox(b)) || arrowStruck(b);
+        // The plate is wider and taller than the name: it may lie over another text's line spacing, never over its ink.
+        const clearOfText = (b: Box) => textStruck(b) || inkUnder(platedBox(b)) || arrowStruck(platedBox(b));
         const front = fitSmaller(band, (b) => firstPlace(stripe, b, clearOfText, (row) => spans(row, -1), room));
         if (front) {
           put(front.at, front.box);

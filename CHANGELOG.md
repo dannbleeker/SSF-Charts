@@ -9,14 +9,18 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 214. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 215. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 215, tests:** two slow tests have their own time limit, after one ran out of the general 20 seconds in the check on `main` and held back a publish. Test: `test/a-combo-lines-numbers-are-placed-and-inked-once-moved.test.ts`.
+- **Round 215, a sparkline's** dashed difference level no longer runs through the last value. Test: `test/a-sparkline-level-a-callout-and-a-band-plate.test.ts`.
+- **Round 215, a callout** is no longer moved aside for a value line's number that moves away afterwards. Test: `test/a-sparkline-level-a-callout-and-a-band-plate.test.ts`.
+- **Round 215, nits:** a band's name is kept where its plate only meets another label's line spacing, and the plate no longer covers part of an arrow or a callout's tail. Test: `test/a-sparkline-level-a-callout-and-a-band-plate.test.ts`.
 - **Round 214, a callout** moves off where its tail would run through a waterfall's "Gap" number or a median label, also one far above the column. Test: `test/a-callout-tail-and-a-band-plate-keep-off-numbers.test.ts`.
-- **Round 214, a pie or doughnut** no longer draws one side of the ring much smaller to name one more small slice. Test: `test/pie-label-largest-first.test.ts`.
+- **Round 214, a pie or doughnut** no longer draws one side of the ring much smaller so that a slightly larger slice is named instead of a smaller one. Test: `test/pie-label-largest-first.test.ts`.
 - **Round 214, nits:** the plate behind a band's name no longer covers part of a total beside it. Test: `test/a-callout-tail-and-a-band-plate-keep-off-numbers.test.ts`.
 - **Round 213, a waterfall** with a blank row in the datasheet keeps its total and value marks on the rows you typed them when re-opened in the pane. Test: `test/a-waterfall-mark-a-callout-tail-a-summary-box-and-a-steep-combo.test.ts`.
 - **Round 213, a callout's tail** no longer runs through a waterfall's "Gap" number or a median label. Test: `test/a-waterfall-mark-a-callout-tail-a-summary-box-and-a-steep-combo.test.ts`.

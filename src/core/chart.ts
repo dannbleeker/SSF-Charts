@@ -87,6 +87,7 @@ import {
   clearGrandTotal,
   liftGrandTotal,
   clearTotalsOfLevelLines,
+  breakLevelsAtEndNumbers,
   isLevelLine,
   resolveLabelCollisions,
   unplaceableComboLabels,
@@ -1869,6 +1870,7 @@ function drawBody(
   if (tidy && cfg.axisBreak && !skipDecor) clearNumbersOfCut(nodes, top, cfg.height);
   // The difference caption takes a place the data, the text and its own arrow leave clear.
   if (tidy) settleDifferenceCaption(nodes, cfg.width, cfg.height);
+  if (tidy && cfg.decorations?.sparkline) breakLevelsAtEndNumbers(nodes);
   // A sparkline too small for the arrow and its caption is drawn without them, like the other chrome that cannot be paid for.
   if (cfg.decorations?.sparkline && differenceHitsText(nodes))
     removeNodes(nodes, new Set(nodes.filter((n) => n.name?.startsWith("diff-"))));

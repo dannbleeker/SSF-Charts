@@ -33,6 +33,7 @@ const texts = (nodes: SceneNode[], re: RegExp) =>
   nodes.filter((n): n is TextNode => n.kind === "text" && re.test(n.name ?? ""));
 
 describe("a combo line's numbers", () => {
+  // 1,500 charts: 13 to over 20 seconds on a GitHub runner, past the general limit (the check on main, 2026-12-31).
   it("are inked for where they stand", () => {
     const bad: string[] = [];
     for (let i = 0; i < 1500; i++) {
@@ -45,7 +46,7 @@ describe("a combo line's numbers", () => {
       }
     }
     expect(bad).toEqual([]);
-  });
+  }, 60_000);
 
   it("step out of a line that runs through them, as a line chart's do", () => {
     const number = (name: string, x: number): TextNode => ({
