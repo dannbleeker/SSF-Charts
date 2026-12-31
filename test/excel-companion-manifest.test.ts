@@ -125,7 +125,7 @@ const AUDITED: Record<string, string | null> = {
  *
  * That is the whole reason the manifest still says 1.1 with these in the file.
  * Raising it would shrink the hosts the pane runs on (and move what Partner
- * Center certifies) for the sake of three conveniences, and
+ * Center certifies) for the sake of a few conveniences, and
  * `manifest-excel.xml` is explicit that the number has two ways to be wrong.
  * What keeps this honest is the test below that reads the source for the check.
  *
@@ -136,6 +136,7 @@ const AUDITED: Record<string, string | null> = {
  *   Workbook.functions               1.2   \
  *   Functions.date                   1.2    } DATE(2000,1,1), the one value that
  *   FunctionResult.value             1.2   /  differs between date systems
+ *   Workbook.getSelectedRanges       1.9   which tells a chart or shape from several ranges
  */
 const FEATURE_DETECTED: Record<string, string> = {
   "Range.rowHidden": "1.2",

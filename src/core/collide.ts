@@ -1535,9 +1535,10 @@ export const COLUMN_TOTAL = /^total-\d+(-s\d+)?$/;
 export const VALUE_NUMBER = /^(?:total|label|target-gap-label|combo-label|median-label)-\d/;
 
 /**
- * The nearest spot in its own bar, along it, up or down, or both at once, under fewer strokes than `was` and none of them
- * new. The bar it stands in counts among the strokes, so it is not asked to be under none. A bounded number of spots: a
- * column as tall as a large canvas is stepped through coarsely.
+ * The spot in its own bar, along it, up or down, or both at once, under the fewest strokes, and the nearest of those:
+ * fewer than `was` and none of them new. The bar it stands in counts among the strokes, so it is not asked to be under
+ * none. A bounded number of spots: a column as tall as a large canvas is stepped through coarsely, and `budget` is what
+ * is left to try on the whole chart.
  */
 function intoItsBar<T>(
   box: Box,
@@ -1547,22 +1548,29 @@ function intoItsBar<T>(
   was: ReadonlySet<T>,
   free: (step: number, along: number) => boolean,
   struck: (step: number, along: number) => ReadonlySet<T>,
+  budget: { left: number },
   /** A number that moves only for its neighbour goes along its bar, not up or down, and asks for no more of them. */
   crowded = false,
-): { step: number; along: number } | undefined {
+): { step: number; along: number; strokes: number } | undefined {
   const pitch = Math.max(2, seg.h / 40);
   const heights = [0, ...steps];
   for (let d = pitch; d <= seg.h; d += pitch) heights.push(-d, d);
   const half = (box.w + fs) / 2;
   const alongs = [0, -half, half, -2 * half, 2 * half, seg.x - box.x, seg.x + seg.w - box.w - box.x];
-  return alongs
+  const spots = alongs
     .flatMap((along) => heights.map((step) => ({ step, along })))
-    .sort((a, b) => Math.abs(a.step) + Math.abs(a.along) - Math.abs(b.step) - Math.abs(b.along))
-    .find((p) => {
-      if ((crowded && p.step) || !free(p.step, p.along)) return false;
-      const now = [...struck(p.step, p.along)];
-      return (crowded || now.length < was.size) && now.every((x) => was.has(x));
-    });
+    .sort((a, b) => Math.abs(a.step) + Math.abs(a.along) - Math.abs(b.step) - Math.abs(b.along));
+  // The bar itself is always one of them, so two is as clear as it gets where the number stays in its bar.
+  let best: { step: number; along: number; strokes: number } | undefined;
+  for (const p of spots) {
+    if (crowded && p.step) continue;
+    if (budget.left-- <= 0 || (best && best.strokes <= 1)) break;
+    if (!free(p.step, p.along)) continue;
+    const now = [...struck(p.step, p.along)];
+    if ((!crowded && now.length >= was.size) || !now.every((x) => was.has(x))) continue;
+    if (!best || now.length < best.strokes) best = { ...p, strokes: now.length };
+  }
+  return best;
 }
 
 /** A stretch of a combo's line. */
@@ -1625,6 +1633,8 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
       n.kind === "rect" && /^(seg|bar)-/.test(n.name ?? "") ? [[n.name!.slice(4), n] as const] : [],
     ),
   );
+  // Spots tried on the whole chart: a config of hundreds of lines must not hold the pane for seconds.
+  const budget = { left: 20000 };
   for (const t of texts) {
     if (!VALUE_NUMBER.test(t.name ?? "")) continue;
     const own = !t.name!.startsWith("total-");
@@ -1690,15 +1700,19 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
     // Nothing new on the digits, or else fewer strokes than they stand under now.
     const gained = (step: number) => [...struck(step)].filter((x) => !was.has(x)).length;
     const dy = open.find((step) => !gained(step)) ?? open.find((step) => struck(step).size < was.size);
-    // With no room over or under, a number goes along its bar to where fewer strokes are on it.
+    // With no room over or under, or a stroke left on it there, a number looks for a place in its bar with fewer.
+    const left = dy === undefined ? was.size : struck(dy).size;
+    const only = crowded && !line && !slashed;
     const into =
-      dy === undefined && seg
-        ? intoItsBar(box, t.fontSize, seg, steps, was, free, struck, crowded && !line && !slashed)
+      seg && (dy === undefined || left > 1)
+        ? intoItsBar(box, t.fontSize, seg, steps, was, free, struck, budget, only)
         : undefined;
-    if (dy === undefined && !into) continue;
-    t.x += into?.along ?? 0;
-    t.y += dy ?? into!.step;
-    const at = { ...box, x: box.x + (into?.along ?? 0), y: box.y + (dy ?? into!.step) };
+    const to =
+      into && (dy === undefined || into.strokes < left) ? into : dy === undefined ? undefined : { step: dy, along: 0 };
+    if (!to) continue;
+    t.x += to.along;
+    t.y += to.step;
+    const at = { ...box, x: box.x + to.along, y: box.y + to.step };
     hash.insert(at, { node: t, box: at });
   }
 }

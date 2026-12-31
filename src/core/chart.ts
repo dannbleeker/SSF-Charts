@@ -1862,6 +1862,8 @@ function drawBody(
     // And the bubble that no label can dodge: see `clearCallouts`.
     clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
   }
+  // Sideways only the numbers a line runs through are moved: the other passes are written for upright rows.
+  if (tidy && cfg.horizontal && !decorless) clearTotalsOfLevelLines(nodes);
   // After every pass that moves a number, none of which knows of the cut in a broken axis.
   if (tidy && cfg.axisBreak && !skipDecor) clearNumbersOfCut(nodes, top, cfg.height);
   // The difference caption takes a place the data, the text and its own arrow leave clear.
