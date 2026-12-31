@@ -582,11 +582,17 @@ export function liftGrandTotal(nodes: SceneNode[], top: number): boolean {
 const holds = (m: Box, b: Box): boolean =>
   b.x + b.w / 2 >= m.x && b.x + b.w / 2 <= m.x + m.w && b.y + b.h / 2 >= m.y && b.y + b.h / 2 <= m.y + m.h;
 
+/** The names of the numbers of one value: a column's, a point's or a slice's own. One list, for every rule that reads them. */
+const ANCHOR_NUMBERS = "total|label|combo-label|target-gap-label|median-label";
+const LIFTED = new RegExp(`^(?:${ANCHOR_NUMBERS})-`);
+
 /**
  * What a bubble's tail may not run through even where the bubble covers nothing: the growth caption and the numbers that
  * stand in the open. A number inside a bar stays: a tail to a level within a stack has to pass it.
  */
-const TAIL_KEEPS_OFF = /^(?:cagr-label$|grand-total$|total-|combo-label-|label-)/;
+const TAIL_KEEPS_OFF = new RegExp(
+  `^(?:cagr-label$|grand-total$|value-line-label-|variance-label-|(?:${ANCHOR_NUMBERS})-)`,
+);
 
 /**
  * A callout bubble, moved off the text it sits on.
@@ -771,8 +777,7 @@ const MIN_TAIL = 6;
  * How far over its anchor a number may still be the anchor's own: a column's may stand a line higher, over a value line
  * (`clearTotalsOfLevelLines`), and a combo line's hangs over its point (`combo-overlay.ts`).
  */
-const liftOf = (n: TextNode): number =>
-  /^(total|label|combo-label|target-gap-label|median-label)-/.test(n.name ?? "") ? n.fontSize * 1.5 : 0;
+const liftOf = (n: TextNode): number => (LIFTED.test(n.name ?? "") ? n.fontSize * 1.5 : 0);
 
 /**
  * A callout's tail ends just short of the label that sits over its anchor.
@@ -1544,7 +1549,7 @@ export const isLevelLine = (n: SceneNode): n is LineNode =>
 export const COLUMN_TOTAL = /^total-\d+(-s\d+)?$/;
 
 /** The number of one value, by the name of its node, which every layout gives with the place it stands for. */
-export const VALUE_NUMBER = /^(?:total|label|target-gap-label|combo-label|median-label)-\d/;
+export const VALUE_NUMBER = new RegExp(`^(?:${ANCHOR_NUMBERS})-\\d`);
 
 /**
  * The spot in its own bar, along it, up or down, or both at once, under the fewest strokes, and the nearest of those:
