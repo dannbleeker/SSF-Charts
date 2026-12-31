@@ -6169,9 +6169,6 @@
     "scatter": {
       "spread": "y",
       "spreadLimit": 6
-    },
-    "decorations": {
-      "trajectory": true
     }
   },
   {
