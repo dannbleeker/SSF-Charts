@@ -743,7 +743,8 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
           kind: "text",
           x: r.x + 3,
           y: r.y + 1,
-          w: Math.max(20, r.w - 6),
+          // No narrower than the name, which may run past a thin band: every pass measures it by this box.
+          w: Math.max(20, r.w - 6, textWidth(band.label, bf)),
           h: bf * (1.3 / 0.9),
           text: band.label,
           fontSize: bf,

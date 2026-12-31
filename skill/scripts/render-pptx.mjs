@@ -887,6 +887,7 @@ for (let i = 0; i < configs.length; i++) {
         // Not an object or a list, which would read "[object Object]" as the shape's name.
         title: (cfg?.title !== null && typeof cfg?.title === "object" ? undefined : cfg?.title) ?? `Chart ${i + 1}`,
         desc: scene.desc,
+        altTitle: scene.title,
         // Where the live renderer would have put the chart's frame, in points —
         // the same `[dx / IN, dy / IN]` the add-in's own deck builder hands the
         // injector (`pptx-deck.ts`), which measures the anchor off the group it

@@ -113,6 +113,8 @@ export interface SlideDressing {
    * `<p:cNvPr>`, which is where it lives.
    */
   desc?: string;
+  /** The chart's title, written beside `desc` as the alternative text's title, as the drawn route sets it. */
+  altTitle?: string;
 }
 
 /**
@@ -278,13 +280,17 @@ function nextRelId(relsXml: string): number {
   return max + 1;
 }
 
+/** The alternative text's two attributes, each left out when empty. */
+const altAttrs = (descr?: string, title?: string): string =>
+  (descr ? ` descr="${altAttr(descr)}"` : "") + (title ? ` title="${altAttr(title)}"` : "");
+
 /**
  * Wrap a slide's shapes in one group. The group's frame is the bounding box of its children, and `chOff`/`chExt` repeat it exactly,
  * so the child coordinate space is the slide's own and no child element is rewritten; that is what PowerPoint writes when a user
  * groups shapes, and anything else silently rescales. Returns the XML unchanged when there is nothing to group (fewer than two
  * shapes, or no measurable frame).
  */
-export function groupSlideShapes(slideXml: string, groupTagRid?: string, descr?: string): string {
+export function groupSlideShapes(slideXml: string, groupTagRid?: string, descr?: string, title?: string): string {
   const treeOpen = slideXml.indexOf("<p:spTree>");
   const treeClose = slideXml.indexOf("</p:spTree>");
   if (treeOpen < 0 || treeClose < 0) throw new Error("ooxml: slide has no <p:spTree>");
@@ -302,7 +308,7 @@ export function groupSlideShapes(slideXml: string, groupTagRid?: string, descr?:
   const id = maxShapeId(slideXml) + 1;
   // `descr` is alt text, escaped like every attribute here and omitted when empty: an empty `descr=""` reads to a screen-reader user
   // as a described object with an empty description.
-  const alt = descr ? ` descr="${altAttr(descr)}"` : "";
+  const alt = altAttrs(descr, title);
   const nvPr = groupTagRid
     ? `<p:nvPr><p:custDataLst><p:tags r:id="${groupTagRid}"/></p:custDataLst></p:nvPr>`
     : "<p:nvPr/>";
@@ -319,7 +325,7 @@ export function groupSlideShapes(slideXml: string, groupTagRid?: string, descr?:
  * is one picture, and one shape is not a group). Without it such a chart carries no `POWERCHART_CONFIG` and the pane cannot re-open
  * it. `<p:nvPr>` is where `custDataLst` belongs on both `<p:sp>` and `<p:pic>`.
  */
-export function tagFirstShape(slideXml: string, rid: string, descr?: string): string {
+export function tagFirstShape(slideXml: string, rid: string, descr?: string, title?: string): string {
   const at = slideXml.indexOf("</p:grpSpPr>");
   if (at < 0) return slideXml;
   // And NAME it, because a tag nobody can find is not a chart. Every consumer keys on the string "PowerChart" (`retagSlideChart`,
@@ -332,7 +338,7 @@ export function tagFirstShape(slideXml: string, rid: string, descr?: string): st
   const NAMED = new RegExp('(<p:cNvPr[^<>]*?name=")[^"]*(")');
   const head = slideXml.slice(0, at);
   // The same alt text `groupSlideShapes` gives a group, unless the shape already carries its own (the skill's picture does, with line breaks made spaces).
-  const alt = descr ? ` descr="${altAttr(descr)}"` : "";
+  const alt = altAttrs(descr, title);
   const tail = slideXml
     .slice(at)
     .replace(NAMED, (_m, open, close) => open + GROUP_NAME + close)
@@ -526,10 +532,10 @@ async function dressedDeck(
 
     shapesPerSlide.push(shapeCount);
     if (item.group !== false) {
-      const grouped = groupSlideShapes(slide, groupRid, item.desc);
+      const grouped = groupSlideShapes(slide, groupRid, item.desc, item.altTitle);
       // A one-shape slide has nothing to group (an image-mode chart is a single picture) but still needs its config tag to be
       // re-editable: hang it on the shape itself.
-      slide = grouped === slide && groupRid ? tagFirstShape(slide, groupRid, item.desc) : grouped;
+      slide = grouped === slide && groupRid ? tagFirstShape(slide, groupRid, item.desc, item.altTitle) : grouped;
     }
 
     if (item.slot !== undefined) {
