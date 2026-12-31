@@ -1347,7 +1347,11 @@ textarea {
   background: var(--line-2);
   color: var(--muted);
 }
-.options button:hover {
+.options button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.options button:hover:not(:disabled) {
   border-color: var(--accent-line);
   color: var(--accent-ink);
 }

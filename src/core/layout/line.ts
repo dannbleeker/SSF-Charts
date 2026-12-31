@@ -858,7 +858,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
         return {
           kind: "text",
           ...labelBesidePoint(pt.x, text, pointFs, 4, cfg.width, pointFs * 3),
-          y: pt.y - pointFs * 0.75,
+          y: Math.min(pt.y - pointFs * 0.75, cfg.height - pointFs * 1.5),
           h: pointFs * 1.5,
           text,
           number: pointLabelNumber(decor, v, fmt),

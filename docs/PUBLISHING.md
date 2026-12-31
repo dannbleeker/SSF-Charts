@@ -172,13 +172,10 @@ gh workflow run "Deploy Pages" --ref main
 
 **Tell a stale site apart from a slow one**: compare the SHA *inside*
 `build.json` with `git rev-parse --short HEAD`. Site SHA IS HEAD but the
-timestamp is old means the CDN cache, and waiting works. Before 2026-12-30 a
-deploy built the triggering run's commit and the site could settle on an older
-one for good.
-
-A **docs-only commit** is the likeliest way to meet this, because it is the
-change you least expect to matter to the site — and it still moves HEAD, which
-is all `round.mjs` compares.
+timestamp is old means the CDN cache, and waiting works. Site SHA is older than
+HEAD means HEAD is not published yet: look at its CI run and then its Deploy
+Pages run. `round.mjs` refuses with `site-behind` until they match, also after a
+docs-only commit, which moves HEAD like any other.
 
 **Beside it sits "Picture every slide", now ON by default, and it decides what a
 round can prove.** Left off, the round photographs the first twelve slides it

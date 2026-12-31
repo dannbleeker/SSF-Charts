@@ -226,7 +226,7 @@ export const CONTROL_KINDS: Record<PaneControl, readonly string[]> = {
   axisBreak: ["stacked", "clustered", "waterfall", "combo"],
   axisTitle: UPRIGHT_KINDS,
   logScale: ["clustered", "line", "combo"],
-  // The candlestick's up and down are the style's positive and negative colours.
+  // The candlestick's up is a fixed green and its down the style's negative colour; it reads no palette colour.
   palette: allExcept("candlestick"),
 };
 
