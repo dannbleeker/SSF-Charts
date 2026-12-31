@@ -808,12 +808,8 @@ function collapseOther(cfg: ChartConfig): ChartConfig {
   };
 }
 
-/**
- * Pareto helper: sort categories by the first bar series descending and overlay a computed cumulative-% line on a
- * secondary axis (the classic 80/20 view). Rewrites the config into a combo.
- */
-function applyPareto(cfg: ChartConfig): ChartConfig {
-  if (!cfg.pareto) return cfg;
+/** The series a Pareto sorts as its bars, if there is one. */
+function paretoBar(cfg: ChartConfig): ChartConfig["data"]["series"][number] | undefined {
   // The bars are the first series that is neither overlay kind (else a marker series written first would rank the
   // columns by its own benchmark), nor a special row such as Target (this runs before `extractErrorRows` takes them
   // out; `carriedRowRoles` is the test `sortCategories` uses), nor a band row, which is a line's: a bound is no measure to rank by.
@@ -821,9 +817,28 @@ function applyPareto(cfg: ChartConfig): ChartConfig {
     cfg.kind,
     cfg.data.series.map((s) => s.name),
   );
-  const bar = cfg.data.series.find(
+  return cfg.data.series.find(
     (s, i) => s.type !== "line" && s.type !== "marker" && roles[i] == null && !BAND_ROW.test(s.name.trim()),
   );
+}
+
+/**
+ * Whether the chart is drawn as a Pareto over stacked columns, which has no logarithmic axis. Small multiples draw
+ * their panels without it, and clustered columns keep the axis asked for.
+ */
+export function drawsStackedPareto(cfg: ChartConfig): boolean {
+  if (!isPareto(cfg) || cfg.combo?.columns === "clustered") return false;
+  const clean = normalizeConfig(cfg);
+  return !panelGrid(clean) && !!paretoBar(clean);
+}
+
+/**
+ * Pareto helper: sort categories by the first bar series descending and overlay a computed cumulative-% line on a
+ * secondary axis (the classic 80/20 view). Rewrites the config into a combo.
+ */
+function applyPareto(cfg: ChartConfig): ChartConfig {
+  if (!cfg.pareto) return cfg;
+  const bar = paretoBar(cfg);
   if (!bar) return cfg;
   const order = cfg.data.categories.map((_, c) => c).sort((a, b) => (bar.values[b] ?? 0) - (bar.values[a] ?? 0));
   const pick = <T>(arr: T[] | undefined) => (arr ? order.map((c) => arr[c]) : undefined);
@@ -869,7 +884,7 @@ const valueLinesOf = (decor?: Partial<Decorations> | null): NonNullable<Decorati
 function paretoScale(cfg: ChartConfig, bars: (number | null)[], total: number): ChartConfig["scale"] {
   const { axisBreak, logScale, horizontal } = cfg;
   const scale = livableScale(cfg.scale, [0, maxOf(bars.map((v) => v ?? 0))]);
-  // A log scale is the author's own only where one is drawn: on clustered columns (see `drawsLogAxis`).
+  // A log scale is the author's own only where one is drawn: on clustered columns.
   const log = logScale && cfg.combo?.columns === "clustered";
   const own = scale?.min != null || scale?.max != null || axisBreak || log || horizontal;
   const over = valueLinesOf(cfg.decorations).some((l) => l.mode === "value" && (l.value ?? 0) > total);

@@ -21,7 +21,7 @@ import {
   resolveFormat,
 } from "../format";
 import { maxOf, minOf, pushAll } from "../agg";
-import { categoryAt, isPareto } from "../authored-number";
+import { categoryAt } from "../authored-number";
 import { splitComboSeries } from "../combo-split";
 
 export interface Frame {
@@ -275,8 +275,6 @@ export function drawsLogAxis(cfg: ChartConfig): boolean {
   if (!cfg.logScale || cfg.horizontal) return false;
   if (cfg.kind !== "clustered" && cfg.kind !== "line" && !(cfg.kind === "combo" && cfg.combo?.columns === "clustered"))
     return false;
-  // A Pareto is rewritten to a combo over stacked columns, so it has no log axis unless its columns are told to cluster.
-  if (isPareto(cfg) && cfg.combo?.columns !== "clustered") return false;
   // The three pictures of a line chart that have no value axis.
   const { slope, bump, sparkline } = cfg.decorations ?? {};
   if (cfg.kind === "line" && (sparkline || ((slope || bump) && cfg.data.categories.length >= 2))) return false;

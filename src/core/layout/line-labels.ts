@@ -696,7 +696,7 @@ function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): boolean 
  * right, to the first place that is inside the segment and clear of every mark and every line number of its category.
  * Where neither side has room it moves up or down inside its segment to the nearest place clear of the marks, the
  * line's stretches and the line's numbers. A segment with no such place keeps it, except in a sideways waterfall,
- * where a number wider than its bar goes beside it, inside `plot` and in `ink` (`stepBesideBar`), and an upright one,
+ * where a number with no clear place in its bar goes beside it, inside `plot` and in `ink` (`stepBesideBar`), and an upright one,
  * where it goes under or over its bar (`stepOffBar`). Upright, a number that no mark crosses but a line's number
  * stands on moves inside its segment too, where there is room. Upright the line's number hangs above its mark and
  * sideways it stands to the right, so the left is the free side in both.
@@ -779,9 +779,12 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
     const sweep = (apart: boolean): boolean => {
       const pad = apart ? space : air * 0.99;
       return alongSegment(label, home, seg, (b) =>
-        [here.marks.some((m) => near(b, m)), here.lines.some((l) => lineMeetsBox(l, b)), meetsNumber(b, pad)].every(
-          (hit) => !hit,
-        ),
+        [
+          inCut(b),
+          here.marks.some((m) => near(b, m)),
+          here.lines.some((l) => lineMeetsBox(l, b)),
+          meetsNumber(b, pad),
+        ].every((hit) => !hit),
       );
     };
     if (
