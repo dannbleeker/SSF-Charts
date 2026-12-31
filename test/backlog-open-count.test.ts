@@ -115,7 +115,6 @@ describe("the backlog's open count", () => {
       "5",
       "23",
       "25",
-      "26",
       "27",
       "28",
       "29",

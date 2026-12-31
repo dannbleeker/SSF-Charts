@@ -677,7 +677,7 @@ Marimekko columns.
   Ascending and descending rank the series by their value in EACH category, so
   the order can differ from one category to the next; the legend and series names
   stay in datasheet order.
-- **Log scale** (upright clustered columns, lines, and a combo over clustered columns; a Pareto only with clustered columns): each step of the value axis is ten times
+- **Log scale** (upright clustered columns, lines, and a combo over clustered columns; a Pareto only with `combo.columns: "clustered"` in its JSON, or split into small multiples, which draw no Pareto): each step of the value axis is ten times
   the one before, and it runs from one whole step to another, also where a minimum or maximum typed into **Axis scale** lies between two. It has no zero, so a value of zero or less has no height on it: a line has a gap there, a dot, lollipop or range chart draws no point, number or arrow there, and a target or value line is not drawn. A chart with
   nothing over zero keeps an ordinary axis (a combo chart goes by its columns).
 - **Axis scale** min/max pinning (an end set alone that no value fits in, a minimum at or over the highest value or a maximum at or under
@@ -828,7 +828,7 @@ Marimekko columns.
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
   The bars' axis ends at their total, so the line starts at the top of the first bar and its 100% is all of them together
-  (not on a sideways chart, with a negative bar, a value line above the total, a log scale on clustered columns or an axis break, or where you set the axis yourself).
+  (not on a sideways chart, with a negative bar, a value line above the total, a log scale with `combo.columns: "clustered"` or an axis break, or where you set the axis yourself).
   Small multiples (`multiples`) draw their panels without it: no line, and the bars in the order typed.
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis. A value line outside the ranks is not drawn. A difference arrow names the two ranks ("1 → 3"), and a growth arrow says n/a.
 - **Names in a series colour**: the end names of a bump or slope chart, a butterfly's flank headings, a sparkline's last value and a waffle's big percentage keep the series colour where it stands out from the background (a contrast of 2:1 or more, which the built-in palette has on white), and use the chart's text colour where it does not, as for a deep purple on a dark slide or a bright yellow on a white one. In the same way, a label over a band or a quadrant, and a caption in the style's red (a trend's R², a gantt's "Today"), takes the text colour, or black or white, where its own does not stand out from what is behind it. So do a value line, a target mark and the growth and difference arrows over one.

@@ -266,7 +266,8 @@ function logDeadReason(): string | undefined {
 
 /** A Pareto's bars stack under its line, so the engine draws it no log axis. */
 function paretoDeadReason(): string | undefined {
-  if (!isPareto({ kind: state.kind, pareto: state.extras.pareto })) return undefined;
+  const asked = isPareto({ kind: state.kind, pareto: state.extras.pareto });
+  if (!asked || state.extras.combo?.columns === "clustered") return undefined;
   // A sheet too large to preview is not read whole on each key to ask whether it is split into panels.
   const large = !state.extras.multiples && cellCount(state.sheet) > PREVIEW_PAUSE_CELLS;
   return large || drawsStackedPareto(currentConfig()) ? "A Pareto chart's axis is not logarithmic." : undefined;

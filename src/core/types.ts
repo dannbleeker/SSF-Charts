@@ -394,7 +394,7 @@ export interface ChartConfig {
    * drawn: `categorySort` and `pareto` renumber them.
    */
   labelOffsets?: Record<string, { dx: number; dy: number }>;
-  /** Logarithmic value axis (decade ticks). Clustered/line charts, positive data. */
+  /** Logarithmic value axis (decade ticks). Clustered and line charts, and a combo over clustered columns; positive data. */
   logScale?: boolean;
   /**
    * Column-family gap between columns as a percentage of column width (0–500), as

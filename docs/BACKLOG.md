@@ -43,14 +43,13 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-28, 19 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-30, 18 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
     5  office-js reports to Microsoft (owner)
     23  submitting to AppSource (owner)
     25  hand checks in an ordinary browser, before submitting (owner)
-    26  release machinery: two choices (owner)
     27  design calls: five small ones (owner)
     28  where a value-axis unit goes on a crowded chart (owner)
     29  issue #723 (owner)
@@ -80,12 +79,6 @@ fails validation, because web, Windows, Mac and iPad are one host there (office-
 
 **25. Hand checks.** Update, Explode and Same Scale by hand in an ordinary browser, with a real mouse drag, and the charts in desktop
 PowerPoint. Every live result so far comes from one test browser, one account and one deck.
-
-**26. Release machinery.**
-
-- Pages publishes whichever tested commit's CI finishes last, so re-running CI on an older `main` commit rolls the live site back. The fix
-  would deploy only when the commit is the tip of `main`.
-- The `skill-latest` tag never moves, and a CI re-run on an old commit replaces its zip with an older build.
 
 **27. Design calls.**
 
@@ -277,7 +270,7 @@ Everything that was left open after rounds 53 and 54 is in §1: items 30 to 32 a
 
 ### The third bug hunt, 2026-10-25
 
-Its open decisions are items 26, 27 and 33 in §1.
+Its open decisions are items 27 and 33 in §1; item 26, the release machinery, was mended on 2026-12-30.
 
 **Closed afterwards.** The thousands separator is one switch (`numberFormat.grouping`). A combo's line labels follow `labelContent`. A
 thousands group cannot start with 0, so `0.500` is a half. Same Scale answers chart by chart.
