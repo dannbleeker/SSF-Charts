@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
-import { overlaps, segmentHitsBox, tightBox } from "../src/core/collide";
+import { overlaps, tightBox } from "../src/core/collide";
 import { textWidth } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 import type { LineNode, RectNode, SceneNode, TextNode } from "../src/core/scene";
