@@ -19,7 +19,7 @@ describe("Excel pane without a host", () => {
     await import("../src/excel/excel");
 
     expect((document.getElementById("generate") as HTMLButtonElement).disabled).toBe(true);
-    expect(document.getElementById("note")!.textContent).toContain("manifest-excel.xml");
+    expect(document.getElementById("note")!.textContent).toContain("sideload the Excel manifest");
 
     document.getElementById("copy")!.click();
     expect(writeText).toHaveBeenCalledWith('{"kind":"stacked"}');

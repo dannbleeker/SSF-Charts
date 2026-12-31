@@ -141,7 +141,7 @@ export function styleFromXml(xml: string | null | undefined): DeckStyle | null {
  * Which style the pane draws with, and why.
  *
  * THE DECK WINS BY DEFAULT, so a deck keeps its branding when it changes hands;
- * `prefer: "mine"` is the pane's override, and the pane says which is in force.
+ * `prefer: "mine"` is the pane's override, and its style buttons say which is in force.
  * Not a merge, deliberately: a mixed style is one neither source shows.
  */
 export function resolveStyleFile(

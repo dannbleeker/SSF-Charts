@@ -655,6 +655,17 @@ function cutToVisible(segments: Map<string, Box>, sideways: boolean): void {
   }
 }
 
+/** Move `label` along its segment to the nearest place `clear` accepts, to the left of `home` or else to its right. */
+function alongSegment(label: TextNode, home: Box, seg: Box, clear: (b: Box) => boolean): boolean {
+  for (let d = 1; d <= seg.w; d++)
+    for (const x of [home.x - d, home.x + d])
+      if (x >= seg.x && x + home.w <= seg.x + seg.w && clear({ ...home, x })) {
+        label.x += x - home.x;
+        return true;
+      }
+  return false;
+}
+
 /** Sideways, a column's number that a line's number stands on goes along its bar to the nearest place clear of it, the marks and the lines. False where there is none. */
 function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): boolean {
   const home = tightBox(label);
@@ -764,12 +775,20 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       if (!nudge(true, true)) nudge(true, false);
       continue;
     }
+    // A number that only the line runs through has no mark to stand beside: any place along its bar will do.
+    const sweep = (apart: boolean): boolean => {
+      const pad = apart ? space : air * 0.99;
+      return alongSegment(label, home, seg, (b) =>
+        [here.marks.some((m) => near(b, m)), here.lines.some((l) => lineMeetsBox(l, b)), meetsNumber(b, pad)].every(
+          (hit) => !hit,
+        ),
+      );
+    };
     if (
-      ![true, false].some((apart) => slide(true, apart) || nudge(true, apart)) &&
+      ![true, false].some((apart) => slide(true, apart) || nudge(true, apart) || sweep(apart)) &&
       !(!sideways && here.bars.length === 1 && stepOffBar(label, here, plot, ink)) &&
       !slide(false, false) &&
-      struck.length &&
-      !nudge(false, false) &&
+      !(struck.length && nudge(false, false)) &&
       sideways &&
       here.bars.length === 1
     )

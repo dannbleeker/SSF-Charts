@@ -633,7 +633,7 @@ function wire() {
   const inExcel = typeof Excel !== "undefined" && !!Office.context?.host;
   ($("generate") as HTMLButtonElement).disabled = !inExcel;
   if (!inExcel) {
-    $("note").textContent = "Not running inside Excel — sideload manifest-excel.xml to use the data bridge.";
+    $("note").textContent = "Not running inside Excel — sideload the Excel manifest to use the data bridge.";
   }
   $("generate").addEventListener("click", () => void generate());
   // The text was made with the earlier settings, so Copy would hand over a chart of the type no longer chosen.
