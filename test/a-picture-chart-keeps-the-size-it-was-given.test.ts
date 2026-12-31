@@ -31,7 +31,7 @@ async function chartOnASlide(render: ChartConfig["render"]) {
     left: 20,
     top: 20,
     ...(render === "image" ? { pictureBase64: PNG } : {}),
-  })) as { shapeId: string; slideId: string };
+  }))!;
   const chart = () => slides[0].created.find((s: FakeShape) => !s.deleted && s.tagStore.has("POWERCHART_CONFIG"))!;
   return { cfg, target, chart };
 }
