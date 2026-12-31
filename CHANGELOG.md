@@ -9,12 +9,20 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 205. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 206. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 206, numbers struck in a waterfall combo** by a value line or a line's stretch move along their bar, or up and along, where neither up nor along alone has room. Test: `test/a-waterfall-combo-number-leaves-the-lines.test.ts`.
+- **Round 206, a line's number at an axis break** is no longer moved onto its own marker where another place is clear. Test: `test/a-point-number-leaves-the-cut-clear-of-its-line.test.ts`.
+- **Round 206, a line's numbers on a sideways chart** stay on the canvas where they move off one another. Test: `test/a-sideways-number-stays-on-the-canvas.test.ts`.
+- **Round 206, a long ring number on a radar** ("5,000 million DKK") is moved or left out, not written across a spoke's name. Test: `test/a-radar-ring-number-clears-the-spoke-names.test.ts`.
+- **Round 206, a sideways Marimekko** reserves the share each name is printed with, so "Denmark (100%)" is not cut. Test: `test/a-sideways-mekko-keeps-a-name-beside-its-share.test.ts`.
+- **Round 206, Same scale pressed twice** gives the same scale the second time. Test: `test/same-scale-keeps-a-set-minimum.test.ts`.
+- **Round 206, a butterfly's series headers** are measured bold, as drawn. Test: `test/a-butterfly-header-is-fitted-as-bold-as-it-is-drawn.test.ts`.
+- **Round 206, nits, elsewhere:** the chart sweep draws Marimekko and waterfall combos, and the regression runbook, handoff page and a code comment are brought up to date.
 - **Round 205, a line's number at an axis break** is no longer moved off the break onto its own line, where another place is clear. Test: `test/a-point-number-leaves-the-cut-clear-of-its-line.test.ts`.
 - **Round 205, nits, on the chart:** a line's number at the foot of a sideways chart stays whole, and a sideways waterfall measures its bold total as bold. Test: `test/a-sideways-number-stays-on-the-canvas.test.ts`.
 - **Round 205, nits, elsewhere:** a greyed button among the options looks greyed, and the publishing runbook, handoff page and two code comments are brought up to date.

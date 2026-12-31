@@ -48,3 +48,34 @@ it("measures a sideways waterfall's total as bold as it draws it", () => {
       expect(textWidth(total.text, total.fontSize, true), `${big}`).toBeLessThanOrEqual(bar.w);
   }
 });
+
+it("keeps numbers on the canvas where the lines' numbers have to move off one another", () => {
+  for (const [width, height, fontSize, s0, l0, l1] of [
+    [480, 270, 12, [96, 172, 365, 2], [50, 18, 76, 75], [37, 36, 23, 80]],
+    [160, 200, 14, [-39, 96, -115, 129, 13, -31], [12, -138, 39, 27, 12, -149], null],
+  ] as const) {
+    const nodes = texts({
+      kind: "combo",
+      width,
+      height,
+      horizontal: true,
+      secondaryAxis: l1 === null,
+      combo: { columns: "mekko", ...(l1 === null ? { lineAxes: "independent" } : {}) },
+      style: { fontSize },
+      decorations: { segmentLabels: true, seriesLabels: true },
+      data: {
+        categories: s0.map((_, i) => `c${i}`),
+        series: [
+          { name: "s0", values: [...s0] },
+          ...(l1 ? [{ name: "s1", values: [166, 109, 377, 2] }] : []),
+          { name: "Margin0", type: "line", values: [...l0] },
+          ...(l1 ? [{ name: "Margin1", type: "line", values: [...l1] }] : []),
+        ],
+      },
+    });
+    for (const n of nodes.filter((t) => t.name?.startsWith("combo-label-"))) {
+      expect(n.y, `${width} ${n.text}`).toBeGreaterThanOrEqual(0);
+      expect(n.y + n.h, `${width} ${n.text}`).toBeLessThanOrEqual(height);
+    }
+  }
+});

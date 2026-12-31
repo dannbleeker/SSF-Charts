@@ -122,7 +122,7 @@ function mekkoFrame(
   style: ChartStyle,
   decor: Decorations,
   H: boolean,
-  units: boolean,
+  shares: readonly string[],
 ): { frame: Frame; legendX: number } {
   const { data } = cfg;
   const fs = style.fontSize;
@@ -133,11 +133,16 @@ function mekkoFrame(
   // The x the legend reservation was computed for, captured before the gutter
   // widening below moves `frame.x`.
   const legendX = sidewaysLegendX(cfg, style, frame.x);
-  if (H && !units && decor.categoryAxis) {
+  if (H && shares.some(Boolean) && decor.categoryAxis) {
     // Row labels carry a share suffix ("EMEA (32%)") the generic frame reservation does not know about: widen the left
     // gutter. Back through `fitPlot`, because this widening takes a fixed number of points however narrow the chart is
     // and could leave a negative width, which SVG drops and PowerPoint clamps to a sliver.
-    const extra = textWidth(" (00%)", fs);
+    // Reserved from the names as they are printed: "(100%)", or a locale's own percent sign, is wider than a stand-in.
+    const widest = (names: string[]) => maxOf(names.map((n) => textWidth(n, fs)));
+    const extra = Math.max(
+      textWidth(" (00%)", fs),
+      widest(data.categories.map((c, i) => (shares[i] ? nameBeside(c, shares[i]) : c))) - widest(data.categories),
+    );
     frame = fitPlot(cfg, { ...frame, x: frame.x + extra, w: frame.w - extra });
   }
   if (!H) frame = roomForArrows(cfg, style, decor, frame);
@@ -277,15 +282,22 @@ function columnTotalNode(env: MekkoEnv, col: MekkoColumn): SceneNode | null {
   };
 }
 
+/** The share each category's name carries ("(44%)"), kept apart so that a name cut to its gutter keeps it. */
+function shareSuffixes(cfg: ChartConfig, units: boolean, extents: number[], grand: number): string[] {
+  return cfg.data.categories.map((_, c) =>
+    units
+      ? ""
+      : `(${formatPercent(extents[c] / grand, shareDecimals(extents[c] / grand), false, cfg.numberFormat?.locale)})`,
+  );
+}
+
 /**
  * The category names: under each column, or in the left gutter beside each row.
  * The share suffix ("EMEA (32%)") is added for the %-axis variant.
  */
 function categoryNameNodes(
   env: MekkoEnv,
-  units: boolean,
-  extents: number[],
-  grand: number,
+  shares: readonly string[],
   centers: number[],
   widths: number[],
   gap: number,
@@ -295,12 +307,6 @@ function categoryNameNodes(
   const n = data.categories.length;
   const fs = style.fontSize;
   const nodes: SceneNode[] = [];
-  // The share a name carries ("(44%)"), kept apart so that a name cut to its gutter keeps it.
-  const shares = data.categories.map((_, c) =>
-    units
-      ? ""
-      : `(${formatPercent(extents[c] / grand, shareDecimals(extents[c] / grand), false, cfg.numberFormat?.locale)})`,
-  );
   const catLabels = data.categories.map((cat, c) => (shares[c] ? nameBeside(cat, shares[c]) : cat));
   // A category label sits under its own COLUMN and is as wide as it needs, so one wider than its column would overflow
   // into its neighbour and off the left edge. Shrunk together until the widest fits its column (labels that differ in
@@ -386,9 +392,10 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   );
 
   const decorFull = drawnDecor(decor);
-  const { frame: fitted, legendX } = mekkoFrame(cfg, style, decor, H, units);
-  let frame = fitted;
   const grand = extents.reduce((a, b) => a + b, 0) || 1;
+  const shares = shareSuffixes(cfg, units, extents, grand);
+  const { frame: fitted, legendX } = mekkoFrame(cfg, style, decor, H, shares);
+  let frame = fitted;
   /**
    * The gutter between columns, and the share of the axis it may take. A flat 2pt would be charged whatever the chart
    * can afford (at 230 categories the gaps alone want the whole axis, `catLen` reaches zero and segments get a
@@ -431,7 +438,7 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
 
   // Chrome: title only via chromeNodes, custom category labels per orientation.
   pushAll(nodes, chromeNodes(cfg, style, { ...decorFull, categoryAxis: false }, frame, centers));
-  if (decor.categoryAxis) pushAll(nodes, categoryNameNodes(env, units, extents, grand, centers, widths, gap));
+  if (decor.categoryAxis) pushAll(nodes, categoryNameNodes(env, shares, centers, widths, gap));
   if (H) {
     nodes.push({
       kind: "line",

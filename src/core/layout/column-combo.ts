@@ -125,7 +125,7 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
       if (n.kind === "rect" && n.name?.startsWith("combo-marker-"))
         marks.set(n.name.replace("marker", "label"), n.x + n.w / 2);
     const right = anchors.plot.x + anchors.plot.w;
-    separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, right, standingTexts(nodes));
+    separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, right, cfg.height, standingTexts(nodes));
   }
   // The column's own numbers step off the line's marks, so the line's numbers below are placed against where they end up.
   clearSegmentLabelsOfMarks(nodes, H, anchors.plot, style.text);

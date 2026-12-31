@@ -143,10 +143,11 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
       const hidden = total && isBar(n) && y >= lines[0] && y + ink.h <= lines[1];
       return !hidden && overlaps({ ...ink, y }, box);
     };
-    /** A combo's line through a point's number at `y`: it reads struck through there as much as on the cut's line. */
+    /** A combo's line through a point's number at `y`, or its own marker under it: it reads no better there than on the cut's line. */
     const crossed = (y: number) =>
       ofPoint &&
-      near.some(({ n }) => {
+      near.some(({ n, box }) => {
+        if (n.name === ownMarker) return overlaps({ ...ink, y }, box);
         if (n.kind !== "line" || !/^combo-line-/.test(n.name ?? "")) return false;
         const passes = lineBy(n, { ...ink, y });
         return !!passes && overlaps({ ...ink, y }, passes);
@@ -168,7 +169,11 @@ export function clearNumbersOfCut(nodes: readonly SceneNode[], top: number, bott
     const cutHere = lines.map((y) => y + climb);
     const readable = clearOfLevels(ink, 0) && cutHere.every((y) => y < ink.y + ink.h * 0.2 || y > ink.y + ink.h * 0.8);
     const stays = readable && !beside.some((b) => b.n.kind === "text" && hits(b, ink.y));
-    const free = freeAt(false, 1, true) ?? freeAt(false) ?? (stays ? undefined : (freeAt(false, 0) ?? freeAt(true)));
+    const free =
+      freeAt(false, 1, true) ??
+      (ofPoint ? freeAt(true, 1, true) : undefined) ??
+      freeAt(false) ??
+      (stays ? undefined : (freeAt(false, 0) ?? freeAt(true)));
     if (free != null) t.y += free - ink.y;
   }
 }

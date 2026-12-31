@@ -7,6 +7,9 @@ This catches host-only bugs the vitest fakes cannot (ellipse repaint, wedge
 tessellation, slide-timing races), which is the whole point: the fake asserts our
 intent, the deck asserts the host's behaviour.
 
+The shipped pane hides the Testing section that holds it: sideload
+`manifest-harness.xml` (which opens the pane with `?harness=1`) to see it.
+
 The deck is **self-identifying and self-summarising**: it opens with a **title
 slide** stamping the running build *and* the host (`Office.context.diagnostics` →
 `PowerPoint · OfficeOnline · 16.0.x`), a **contents** slide indexing every chart
