@@ -35,7 +35,8 @@ export function clipToWidth(text: string, fs: number, maxW: number, bold = false
   // Coerced: the value may be a number (a KPI value, a year in a table cell), and `(2024).length` is undefined, so the walk
   // would never run.
   const t = String(text ?? "");
-  if (textWidth(t, fs, bold) <= maxW) return t;
+  // A font shrunk so the widest text fills the room exactly is measured a hair over it (`ellipsize` allows for that).
+  if (textWidth(t, fs, bold) <= maxW + 1e-6) return t;
   // The shared walk (`ellipsize` in scene.ts), which does not cut a surrogate pair in half.
   return ellipsize(t, fs, bold, maxW);
 }

@@ -761,7 +761,14 @@ function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): boolean 
  * stands on moves inside its segment too, where there is room. Upright the line's number hangs above its mark and
  * sideways it stands to the right, so the left is the free side in both.
  */
-export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean, plot: Box, ink: string): void {
+export function clearSegmentLabelsOfMarks(
+  nodes: SceneNode[],
+  sideways: boolean,
+  plot: Box,
+  ink: string,
+  /** Whether a number may take a corner of its bar (`intoCorner`): a combo asks both ways, see `column-combo.ts`. */
+  corners: boolean,
+): void {
   const { byCategory, segments, columnLabels, rules } = columnRows(nodes, sideways);
   if (!byCategory.size) return;
   // The cut in a broken axis hides what stands in it: a number moves within its segment, never into the cut.
@@ -849,7 +856,7 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
       alongSegment(label, home, seg, (b) => !onRule(b) && !met(b, apart ? space : air * 0.99));
     // A sideways move leaves a number at its height, so one in the cut goes under or over its bar first, where that clears.
     if (!sideways && here.bars.length === 1 && inCut(home) && stepOffBar(label, off, plot, ink, cut)) continue;
-    const corner = () => intoCorner(label, home, seg, (b) => !inCut(b) && !onRule(b) && !met(b, space));
+    const corner = () => corners && intoCorner(label, home, seg, (b) => !inCut(b) && !onRule(b) && !met(b, space));
     const onNumber = () => !sideways && meetsNumber(tightBox(label), 0);
     if (
       ![true, false].some((apart) => slide(true, apart) || nudge(true, apart) || sweep(apart)) &&

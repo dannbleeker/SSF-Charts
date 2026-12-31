@@ -1560,7 +1560,7 @@ function intoItsBar<T>(
   const spots = alongs
     .flatMap((along) => heights.map((step) => ({ step, along })))
     .sort((a, b) => Math.abs(a.step) + Math.abs(a.along) - Math.abs(b.step) - Math.abs(b.along));
-  // The bar itself is always one of them, so two is as clear as it gets where the number stays in its bar.
+  // The bar itself is always one of them, so one is as clear as it gets where the number stays in its bar.
   let best: { step: number; along: number; strokes: number } | undefined;
   for (const p of spots) {
     if (crowded && p.step) continue;

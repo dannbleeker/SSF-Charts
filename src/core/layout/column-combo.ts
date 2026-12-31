@@ -15,7 +15,7 @@ import {
   separateSidewaysLabels,
 } from "./line-labels";
 import { BoxHash } from "../grid";
-import { standingTexts, type Box } from "../collide";
+import { standingTexts, unplaceableComboLabels, type Box } from "../collide";
 import { applyGutterSpread, settleSidewaysNames } from "./combo-names";
 import { settleDipNumbers } from "./combo-dips";
 import { drawsLogAxis, onLogAxis } from "./frame";
@@ -127,28 +127,7 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
     const right = anchors.plot.x + anchors.plot.w;
     separateSidewaysLabels(nodes, marks, style.fontSize, anchors.plot.x, right, cfg.height, standingTexts(nodes));
   }
-  // The column's own numbers step off the line's marks, so the line's numbers below are placed against where they end up.
-  clearSegmentLabelsOfMarks(nodes, H, anchors.plot, style.text);
-  if (H) settleSidewaysNames(nodes, cfg.width);
-  if (!H) {
-    // Upright, the numbers of close lines are kept off one another as a line chart's are: a label hangs
-    // `fontSize * 1.65` over its point, and one that cannot be placed clear is drawn where it hung.
-    // Every marker, numbered or not: a number must stay off the point of a line whose own was left out too.
-    const marks = new Map<string, number>();
-    for (const n of nodes)
-      if (n.kind === "rect" && n.name?.startsWith("combo-marker-"))
-        marks.set(n.name.replace("marker", "label"), n.y + n.h / 2);
-    for (const n of nodes)
-      // A number hung under its point has its mark already, or none to step around.
-      if (n.kind === "text" && n.name?.startsWith("combo-label-") && !marks.has(n.name))
-        marks.set(n.name, n.y + n.fontSize * 1.65);
-    const onEdge = columnTops(nodes);
-    const bottom = anchors.plot.y + anchors.plot.h;
-    separatePointLabels(nodes, marks, style.fontSize, bottom, standingTexts(nodes), onEdge);
-    // Asked afresh: the numbers the pass above moved stand elsewhere now.
-    separateNeighbourLabels(nodes, marks, style.fontSize, bottom, true, standingTexts(nodes), onEdge);
-    settleDipNumbers(nodes, style.background, anchors.plot.y + anchors.plot.h);
-  }
+  placeComboNumbers(nodes, H, anchors.plot, style, cfg.width);
   // ONE SPREAD OVER THE WHOLE GUTTER, replacing the column-only one: `layoutColumns` has already spread its own names
   // down this strip, knowing nothing of the lines, so those nodes are removed and the strip is laid out again with
   // every name in it, which gives a pitch that accounts for all of them. Skipped when there is nothing to add, so an
@@ -170,6 +149,64 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
   // label in this engine is drawn, and is left out only if there is none at that size either.
   if (!spreadApplied) for (const shrink of homeless) shrink();
   return result;
+}
+
+/**
+ * The column numbers and then the lines' own, placed twice where one of the lines' is left with no room: a column's
+ * number that may take a corner of its bar can stand where a line's number would go, and can also be what leaves it
+ * room, so both are tried and the one that says more of the lines' numbers is kept.
+ */
+function placeComboNumbers(nodes: SceneNode[], H: boolean, plot: Box, style: ChartStyle, width: number): void {
+  const drawn = nodes.slice();
+  const before = drawn.map((n) => ({ ...n }));
+  const lost = () => [...unplaceableComboLabels(nodes)].filter((n) => /^combo-label-/.test(n.name ?? "")).length;
+  const restore = (to: readonly SceneNode[], as: readonly SceneNode[]) => {
+    nodes.length = 0;
+    to.forEach((n, i) => {
+      Object.assign(n, as[i]);
+      nodes.push(n);
+    });
+  };
+  placeColumnThenLineNumbers(nodes, H, plot, style, width, false);
+  const without = lost();
+  if (!without) return;
+  const kept = nodes.slice();
+  const keptAs = kept.map((n) => ({ ...n }));
+  restore(drawn, before);
+  placeColumnThenLineNumbers(nodes, H, plot, style, width, true);
+  if (lost() >= without) restore(kept, keptAs);
+}
+
+function placeColumnThenLineNumbers(
+  nodes: SceneNode[],
+  H: boolean,
+  plot: Box,
+  style: ChartStyle,
+  width: number,
+  corners: boolean,
+): void {
+  // The column's own numbers step off the line's marks, so the line's numbers below are placed against where they end up.
+  clearSegmentLabelsOfMarks(nodes, H, plot, style.text, corners);
+  if (H) settleSidewaysNames(nodes, width);
+  if (!H) {
+    // Upright, the numbers of close lines are kept off one another as a line chart's are: a label hangs
+    // `fontSize * 1.65` over its point, and one that cannot be placed clear is drawn where it hung.
+    // Every marker, numbered or not: a number must stay off the point of a line whose own was left out too.
+    const marks = new Map<string, number>();
+    for (const n of nodes)
+      if (n.kind === "rect" && n.name?.startsWith("combo-marker-"))
+        marks.set(n.name.replace("marker", "label"), n.y + n.h / 2);
+    for (const n of nodes)
+      // A number hung under its point has its mark already, or none to step around.
+      if (n.kind === "text" && n.name?.startsWith("combo-label-") && !marks.has(n.name))
+        marks.set(n.name, n.y + n.fontSize * 1.65);
+    const onEdge = columnTops(nodes);
+    const bottom = plot.y + plot.h;
+    separatePointLabels(nodes, marks, style.fontSize, bottom, standingTexts(nodes), onEdge);
+    // Asked afresh: the numbers the pass above moved stand elsewhere now.
+    separateNeighbourLabels(nodes, marks, style.fontSize, bottom, true, standingTexts(nodes), onEdge);
+    settleDipNumbers(nodes, style.background, plot.y + plot.h);
+  }
 }
 
 /** How far the number over the highest line point would stick out of the canvas: it stands 1.65 em over its point. */

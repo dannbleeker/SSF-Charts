@@ -122,3 +122,47 @@ describe("a combo column number and the lines", () => {
     expect(onMarker(nodes, south)).toBe(false);
   });
 });
+
+describe("a column number's corner and the lines' numbers", () => {
+  const said = (nodes: SceneNode[]) =>
+    nodes.filter((n): n is TextNode => n.kind === "text" && /^combo-label-/.test(n.name ?? "")).map((n) => n.text);
+
+  it("is not taken where a line's number then has no room, over the point", () => {
+    const series = (name: string, values: number[], type?: string) => ({ name, values, type });
+    const nodes = build({
+      kind: "combo",
+      width: 480,
+      height: 300,
+      data: {
+        categories: ["2021", "2022", "2023", "2024", "2025", "2026", "2027", "2028"],
+        series: [
+          series("S0", [79, 68, 19, 21, 63, 45, 88, 31]),
+          series("S1", [24, 55, 54, 48, 71, 72, 51, 95]),
+          series("Margin", [32, 41, 94, 3, 38, 87, 81, 82], "line"),
+          series("Plan", [52, 21, 15, 4, 6, 68, 63, 34], "line"),
+        ],
+      },
+    });
+    expect(text(nodes, "combo-label-1-3")?.text).toBe("4");
+  });
+
+  it("nor under it, where a second line's number goes", () => {
+    const nodes = build({
+      kind: "combo",
+      width: 480,
+      height: 180,
+      data: {
+        categories: ["C1", "C3", "C4"],
+        series: [
+          { name: "S0", values: [78, 45, 8] },
+          { name: "S1", values: [84, 19, -17] },
+          { name: "Line 0", type: "marker", values: [6, 28, -52] },
+          { name: "Line 1", type: "line", values: [19, 38, 50] },
+        ],
+      },
+      style: { fontSize: 12 },
+      decorations: { segmentLabels: true, totals: true },
+    });
+    expect(said(nodes)).toContain("38");
+  });
+});

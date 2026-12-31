@@ -19,6 +19,10 @@ describe("skill documentation coverage", () => {
     });
   }
 
+  it("the shipped docs call the SVG script by the name the zip holds", () => {
+    expect(reference + skillMd).not.toContain("render-batch");
+  });
+
   it("SKILL.md names every chart kind at least once", () => {
     for (const { kind } of CHART_KINDS) {
       expect(skillMd.includes(kind)).toBe(true);
