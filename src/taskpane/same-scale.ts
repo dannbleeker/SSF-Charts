@@ -12,6 +12,8 @@ import { buildStoredScene, isBuildable } from "../render/scene-limit";
 import {
   isStopped,
   isStopRequested,
+  mayNotMatchOf,
+  untouchedOf,
   listChartsInDeck,
   listChartsInSelection,
   scanGap,
@@ -546,6 +548,11 @@ async function updateOneByOne(
       perItem.push(null);
       // A Stop is `guard`'s to word. A chart `onFailed` named comes back with its old target, as in a batch, so
       // `missed` does not count it twice; any other throw is left out of the targets, so the note counts it as missed.
+      // A Stop that abandons the batch names no chart, yet says what it left on the slide: kept as for any other.
+      if (isStopped(err) && !named && (untouchedOf(err) || mayNotMatchOf(err))) {
+        named = true;
+        onFailed(item, err);
+      }
       if (isStopped(err)) stopped = true;
       else if (named) refused = true;
       if (isStopped(err) || named) targets.push(item.target);

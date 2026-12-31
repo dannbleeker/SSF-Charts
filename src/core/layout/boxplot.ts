@@ -255,7 +255,10 @@ export function boxplotBoxes(cfg: ChartConfig): {
   const grouped = groupNames.map((g) => data.categories.map((_, c) => boxFor(g, c)));
   const all = grouped
     .flat()
-    .flatMap((b) => (b ? [b.min, b.max, ...b.outliers, ...(b.mean != null ? [b.mean] : [])] : []));
+    // The quartiles and the median too: a summary typed out of order still draws each where its number says.
+    .flatMap((b) =>
+      b ? [b.min, b.q1, b.median, b.q3, b.max, ...b.outliers, ...(b.mean != null ? [b.mean] : [])] : [],
+    );
   // The jitter overlay plots every raw observation. The box normally spans them, but the mean±SD whiskers stop at
   // mean ± 2·SD and report no outliers, so the scale needs the dots; the number format does not.
   const drawn = opts.jitter ? [...all, ...grouped.flat().flatMap((b) => b?.samples ?? [])] : all;

@@ -4,7 +4,7 @@
  */
 import { type LineNode, type RectNode, type SceneNode, type TextNode } from "../scene";
 import { type Box, tightBox } from "../collide";
-import { BoxHash, gridCellRobust } from "../grid";
+import { BoxHash, gridCellsRobust } from "../grid";
 import { besidePoint, lineMeetsBox, MAX_LABELS } from "./line-labels";
 import { FillIndex, inkOverFill } from "./combo-fill-index";
 
@@ -49,7 +49,7 @@ export function settleDipNumbers(nodes: readonly SceneNode[], background: string
   }
   const labels = things.filter(({ node }) => /^combo-label-\d+-\d+$/.test(node.name ?? ""));
   if (labels.length > MAX_LABELS) return;
-  const index = new BoxHash<(typeof things)[number]>(gridCellRobust(things.map((t) => t.box)));
+  const index = new BoxHash<(typeof things)[number]>(gridCellsRobust(things.map((t) => t.box)));
   for (const t of things) index.insert(t.box, t);
   const after = nextStretches(byName.keys());
   const fills = new FillIndex(nodes);

@@ -223,3 +223,32 @@ describe("a pie label cut short", () => {
     }
   });
 });
+
+describe("over many pies, a larger share is never left out for a smaller one", () => {
+  /** A small seeded generator, so a failure names a case that can be drawn again. */
+  const rng = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const skipped = (cfg: ChartConfig) => {
+    const values = cfg.data.series[0].values as number[];
+    const has = new Set(labelsOf(cfg).map(sliceOf));
+    return values.some((v, i) => !has.has(i) && values.some((w, j) => has.has(j) && v > w * 1.0001));
+  };
+
+  it("pies and doughnuts of large, small and tiny slices", () => {
+    const bad: number[][] = [];
+    for (let seed = 1; seed <= 600; seed++) {
+      const r = rng(seed * 7919);
+      const pick = () => [20 + Math.floor(r() * 41), 1 + Math.floor(r() * 8), (1 + Math.floor(r() * 30)) / 10];
+      const values = Array.from({ length: 4 + Math.floor(r() * 6) }, () => pick()[Math.floor(r() * 3)]).sort(
+        (a, b) => b - a,
+      );
+      const [w, h] = [
+        [360, 240],
+        [480, 300],
+        [720, 405],
+        [960, 540],
+      ][Math.floor(r() * 4)];
+      if (skipped(pie(values, r() < 0.5 ? { kind: "doughnut" } : {}, w, h))) bad.push(values);
+    }
+    expect(bad).toEqual([]);
+  });
+});

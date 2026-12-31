@@ -147,7 +147,7 @@ describe("the secondary value axis fits its own numbers", () => {
     }
   });
 
-  it("keeps the gridlines and the mapping when the numbers go", () => {
+  it("keeps the lines and the mapping when the numbers go", () => {
     // A dropped number loses a reading; the plot must still be drawn to the same
     // scale. The line's own points are positioned by `lineToY`, which the fit
     // does not touch — only the labels are sized by it.
