@@ -32,7 +32,7 @@ const markBox = (n: SceneNode): Box | null => {
   return null;
 };
 
-const lineBox = (n: LineNode): Box => ({
+export const lineBox = (n: LineNode): Box => ({
   x: Math.min(n.x1, n.x2),
   y: Math.min(n.y1, n.y2),
   w: Math.abs(n.x2 - n.x1),

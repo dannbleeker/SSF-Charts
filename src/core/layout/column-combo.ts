@@ -3,19 +3,21 @@
  * `column.ts`, which still exports `layoutCombo`; the base, the secondary axis and the overlay live in `combo-base.ts`,
  * `combo-axis.ts` and `combo-overlay.ts`.
  */
-import type { RectNode, Scene, SceneNode } from "../scene";
+import type { RectNode, Scene, SceneNode, TextNode } from "../scene";
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { comboBaseLayout, comboPlan } from "./combo-base";
-import { differenceArrowRoom, secondaryAxis } from "./combo-axis";
+import { differenceArrowEnd, secondaryAxis } from "./combo-axis";
 import { comboOverlay, drawComboLine } from "./combo-overlay";
 import {
+  MAX_LABELS,
   clearSegmentLabelsOfMarks,
   separateNeighbourLabels,
   separatePointLabels,
   separateSidewaysLabels,
   lineMeetsBox,
 } from "./line-labels";
-import { BoxHash } from "../grid";
+import { BoxHash, gridCellRobust } from "../grid";
+import { lineBox } from "./step-off";
 import { standingTexts, tightBox, type Box } from "../collide";
 import { applyGutterSpread, settleSidewaysNames } from "./combo-names";
 import { settleDipNumbers } from "./combo-dips";
@@ -113,7 +115,15 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
   /** Value → coordinate along the value axis (x when horizontal, y when not). */
   let lineToY = baseMap ?? ((v: number) => (H ? anchors.plot.x + v : anchors.plot.y + anchors.plot.h - v));
   if (secondary) {
-    const axis = secondaryAxis(cfg, style, anchors, nodes, plan.lineMin, plan.lineMax, differenceArrowRoom(cfg, decor));
+    const axis = secondaryAxis(
+      cfg,
+      style,
+      anchors,
+      nodes,
+      plan.lineMin,
+      plan.lineMax,
+      differenceArrowEnd(cfg, decor, anchors),
+    );
     lineToY = axis.toY;
     pushAll(nodes, axis.nodes);
   }
@@ -184,15 +194,19 @@ function struckColumnNumbers(nodes: readonly SceneNode[]): number {
   const strokes = nodes.filter(
     (n) => (n.kind === "line" || n.kind === "rect") && /^combo-(line|marker)-/.test(n.name ?? ""),
   );
-  return nodes.filter((n) => {
-    if (n.kind !== "text" || !/^label-\d/.test(n.name ?? "")) return false;
+  const labels = nodes.filter((n): n is TextNode => n.kind === "text" && /^label-\d/.test(n.name ?? ""));
+  if (!labels.length || labels.length > MAX_LABELS) return 0;
+  const boxes = strokes.map((s) => (s.kind === "line" ? lineBox(s) : (s as RectNode)));
+  const index = new BoxHash<{ box: Box; node: SceneNode }>(gridCellRobust(boxes));
+  strokes.forEach((node, i) => index.insert(boxes[i], { box: boxes[i], node }));
+  return labels.filter((n) => {
     const t = tightBox(n);
     const c = { x: t.x + 1, y: t.y + t.h * 0.28, w: t.w - 2, h: t.h * 0.44 };
-    return strokes.some((s) => {
-      if (s.kind === "line") return lineMeetsBox(s, c);
-      const m = s as RectNode;
-      return m.x < c.x + c.w && c.x < m.x + m.w && m.y < c.y + c.h && c.y < m.y + m.h;
-    });
+    return index.some(c, ({ box: b, node }) =>
+      node.kind === "line"
+        ? lineMeetsBox(node, c)
+        : b.x < c.x + c.w && c.x < b.x + b.w && b.y < c.y + c.h && c.y < b.y + b.h,
+    );
   }).length;
 }
 
