@@ -631,6 +631,8 @@ export const faults = {
   refuseGroupRead: false,
   /** Refuse the group read N times, then allow it — the case where a retry can pay. */
   refuseGroupReadTimes: 0,
+  /** `.group` of a shape that is no group refuses the sync, as the real host does, instead of throwing at the access. */
+  refuseGroupOfNonGroup: false,
   /**
    * Group members that answer for their id and for nothing else.
    *
@@ -2008,6 +2010,14 @@ export function makeShape(
         pendingHostError = new Error(
           'GeneralException | code=GeneralException | debugInfo={"code":"GeneralException","message":"GeneralException","errorLocation":"Shape.group"}',
         );
+      }
+      // Asked of a shape that is no group, the real one takes the access and refuses the SYNC (seen live 2026-12-31). Behind a
+      // fault: much of the suite was written against the throw at the access (see the backlog, `.group` on a shape that is no group).
+      if (!shape.grouped && faults.refuseGroupOfNonGroup) {
+        pendingHostError = new Error(
+          'GeneralException | code=GeneralException | debugInfo={"code":"GeneralException","message":"GeneralException","errorLocation":"Shape.group"}',
+        );
+        return undefined as never;
       }
       if (!shape.grouped) throw new Error("shape is not a group");
       const live = (): { deleted: boolean }[] =>

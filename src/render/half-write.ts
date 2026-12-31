@@ -39,7 +39,7 @@ import {
   type ChartVerdict,
   type NodeVerdict,
 } from "./half-write-attrs";
-import { boundedSync, isTimeout } from "./host-deadline";
+import { boundedSync, isTimeout, withTimeout } from "./host-deadline";
 import { ppRun } from "./host-run";
 import { canRotate } from "./host-support";
 import { BATCH_TIMEOUT_MS, STOP_GRACE_MS } from "./host-timing";
@@ -47,7 +47,7 @@ import { errorText } from "./office-error-text";
 import { tagValue } from "./office-proxy-read";
 import { begunTag, isBegun } from "./scene-tags";
 import type { EditTarget } from "./render-types";
-import { isStopRequested, untilStopped } from "./run-stop";
+import { isStopRequested, untilStopped, withStopGrace } from "./run-stop";
 import { applyAltText, applyNodeInPlace } from "./shape-draw";
 import type { WriteStarted } from "./shape-evidence";
 
@@ -121,13 +121,27 @@ function tagState(w: WriteStarted, tag: PowerPoint.Tag | undefined): Read["tag"]
 const silent = (err: unknown): boolean => isTimeout(err);
 
 /**
+ * The chart's shapes, on the same clock as the reads and writes that follow. The look-up has syncs of its own with the general
+ * deadline, and a silent host was waited out in them: on a Stop, or on its own budget, the whole look-up is let go.
+ */
+const lookUp = (
+  reread: Reread,
+  context: PowerPoint.RequestContext,
+  budgetMs: number,
+): Promise<ChartShapes | undefined> =>
+  withStopGrace(
+    withTimeout(reread(context), budgetMs, "looking the chart up after an update stopped part-way"),
+    STOP_GRACE_MS,
+  );
+
+/**
  * Read the chart in a fresh context: geometry and the tag in one sync, fill, line, text and font in a second, because a
  * host may refuse those loads and the geometry must not go with them. Undefined when the host would not say.
  */
 async function readChart(w: WriteStarted, reread: Reread, budgetMs: number): Promise<Read | undefined> {
   try {
     return await ppRun(async (context) => {
-      const chart = await reread(context);
+      const chart = await lookUp(reread, context, budgetMs);
       if (!chart) return undefined;
       const rotatable = canRotate();
       const tag = chart.old.tags.getItemOrNullObject(CHART_TAG);
@@ -188,7 +202,7 @@ async function writeNodes(
 ): Promise<void> {
   if (!positions.length) return;
   await ppRun(async (context) => {
-    const chart = await reread(context);
+    const chart = await lookUp(reread, context, budgetMs);
     if (!chart) throw new Error("the chart's shapes could not be found to write them");
     const scene = to === "new" ? w.it.scene : w.prev;
     // The shape the mark names goes back with the first of them (it is the first of the plan), and the mark says so in the same sync.
@@ -217,7 +231,7 @@ async function writeTags(w: WriteStarted, reread: Reread, to: "new" | "old", bud
   if (config === undefined || scene === undefined)
     throw new Error("the chart's tags are not known, so they cannot be written");
   await ppRun(async (context) => {
-    const chart = await reread(context);
+    const chart = await lookUp(reread, context, budgetMs);
     if (!chart) throw new Error("the chart's shapes could not be found to tag them");
     chart.old.tags.add(CHART_TAG, config);
     chart.old.tags.add(CHART_SCENE_TAG, scene);
@@ -238,7 +252,7 @@ async function writeOrigin(
 ): Promise<void> {
   try {
     await ppRun(async (context) => {
-      const chart = await reread(context);
+      const chart = await lookUp(reread, context, budgetMs);
       if (!chart) return;
       if (moved) chart.old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([w.dx, w.dy, moved.left, moved.top]));
       chart.old.tags.add(CHART_SCENE_TAG, sceneFingerprint(w.it.scene));
@@ -267,7 +281,7 @@ export async function settleHalfWrite(w: WriteStarted, reread: Reread, repair: b
   let quiet = 0;
   let agreed: ChartVerdict | undefined;
   let last: Read | undefined;
-  for (let pass = 0; pass < halfWriteTiming.passes && left() > 1 && quiet < 2; pass++) {
+  for (let pass = 0; pass < halfWriteTiming.passes && left() > 1 && quiet < (isStopRequested() ? 1 : 2); pass++) {
     const r = await readChart(w, reread, budget());
     if (!r) {
       quiet++;

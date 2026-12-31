@@ -248,6 +248,21 @@ describe("a sync of an in-place update the host never answers", () => {
     expect(sceneIs(slide, from, to)).toBe("a");
   }, 30_000);
 
+  it("a Stop on a host that answers nothing more ends soon after it too, the look-up of the chart included", async () => {
+    const { slide, target } = await draw(from);
+    _setBatchTimeoutForTest(20_000);
+    _setStopGraceForTest(60);
+    faults.writeFates = [{ nth: 1, fate: "dropped", deadAfter: true }];
+    const stopper = setTimeout(requestStop, 20);
+    const started = Date.now();
+    const { thrown } = await update(target, to);
+    clearTimeout(stopper);
+    expect(isStopped(thrown)).toBe(true);
+    expect(Date.now() - started, "the Stop waited for a deadline").toBeLessThan(5_000);
+    expect(mayNotMatchOf(thrown)?.state).toBe("unreadable");
+    expect(sceneIs(slide, from, to)).toBe("a");
+  }, 90_000);
+
   it("a Stop after the stalled sync that wrote NOTHING is a Stop with the chart untouched, proven by the read", async () => {
     const { slide, target } = await draw(from);
     faults.writeFates = [{ nth: 1, fate: "dropped" }];

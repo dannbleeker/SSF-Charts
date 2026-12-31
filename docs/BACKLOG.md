@@ -54,7 +54,6 @@ numbers.
     28  where a value-axis unit goes on a crowded chart (owner)
     29  issue #723 (owner)
     32  the Excel page offers 10 of the 25 chart kinds (after launch)
-    35  the fingerprint on charts made by the skill waits for a try in PowerPoint
     36  legacy charts and copies that nothing can tell apart
     38  behaviour not yet seen on a real host
     40  a crowded slide is slow to draw on
@@ -62,6 +61,7 @@ numbers.
     42  a content-security policy for the pages (after launch)
     43  the Office.js address (owner)
     49  a resize by hand: two cases that are not kept
+    50  the fake host is kinder than PowerPoint about .group on a shape that is no group
 
 ### For the owner
 
@@ -102,10 +102,6 @@ old address, which the policy names, and move after approval.
 ### Product work
 
 **32. The Excel page.** It offers 10 of the pane's 25 chart kinds. Deferred until after launch by the owner on 2026-12-24.
-
-**35. Skill-made charts.** The skill stamps the scene fingerprint again since 2026-12-31, so a first edit in the add-in writes only what
-differs. Members are matched by position and checked by the engine's name, which each shape carries since round 129. What is left is to
-open a skill file in PowerPoint, edit a chart in it, and see that each text lands on its own bar.
 
 **36. Legacy charts and copies.** "Legacy" means drawn by a build that wrote no owner tags or nonce.
 
@@ -158,6 +154,12 @@ closed on 2026-12-31. Neither of these is a small fix.
 - A chart WITHOUT A TITLE that an earlier version laid out another way goes back to its stored size at its next update. The size is read
   against what today's version draws from the stored settings; a title's box does not depend on the layout, and nothing else says the width.
   Storing the drawn size with the chart would cover it, but every write in place would have to keep that note true.
+
+**50. `.group` on a shape that is no group.** PowerPoint takes the access and refuses the whole sync. The fake host throws at the access,
+which the add-in catches, so the suite runs on a kinder host. An update of a chart with no parts list asks this and recovers by a second
+read (`update-resolve.ts`, "left until measured"). Seen on 2026-12-31, when it hid a fault in the picture chart's size. With the fake
+made strict everywhere (`faults.refuseGroupOfNonGroup` turns it on for one test), eight tests in six files fail. Which of them are the
+product's fault has not been looked at.
 
 ## 2. Rejected or already covered (do not re-propose)
 

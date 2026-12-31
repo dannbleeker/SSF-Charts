@@ -4,7 +4,7 @@
  */
 import { trace } from "../core/trace";
 import type { ChartConfig } from "../core/types";
-import { anchorIsPicture, loadChartFromTarget, readChartShapes, type EditTarget } from "../render/powerpoint";
+import { loadChartFromTarget, pictureSizeOf, type EditTarget } from "../render/powerpoint";
 import { buildStoredScene } from "../render/scene-limit";
 
 /** The host reads sizes back to about a tenth of a point. */
@@ -21,10 +21,9 @@ export async function atPictureSize(cfg: ChartConfig, target: EditTarget): Promi
     const stored = buildStoredScene(JSON.parse(found.configJson) as ChartConfig);
     const asked = buildStoredScene(cfg);
     if (asked.width !== stored.width || asked.height !== stored.height) return null;
-    if ((await anchorIsPicture(target.slideId, target.shapeId)) !== true) return null;
-    const live = (await readChartShapes(target.slideId, target.shapeId))?.group;
-    const { width, height } = live ?? {};
-    if (!width || !height) return null;
+    const live = await pictureSizeOf(target.slideId, target.shapeId);
+    if (!live) return null;
+    const { width, height } = live;
     if (Math.abs(width - stored.width) < SAME && Math.abs(height - stored.height) < SAME) return null;
     trace("pane", "drawing the new picture at the size the user gave the old one", { width, height });
     return { ...cfg, width: Math.round(width * 10) / 10, height: Math.round(height * 10) / 10 };
