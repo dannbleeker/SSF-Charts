@@ -109,6 +109,7 @@ import {
 import type { RectNode, SceneNode, TextNode } from "./scene";
 import { clipTextToFrame, drawSwatches, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
+import { buildComboBothWays } from "./layout/column-combo";
 import { keepInCanvas, shifted } from "./multiples-fit";
 import { endPassContext } from "./end-pass";
 import { checkNodeBudget, nodesHeldBefore, withEndPass, withNodesHeld } from "./node-budget";
@@ -1889,6 +1890,10 @@ const GRAND_TOTAL_LINE = 1.4;
 
 /** Build a renderer-agnostic scene from a chart config. Pure and synchronous. */
 export function buildChart(rawCfg: ChartConfig): Scene {
+  return buildComboBothWays(() => buildScene(rawCfg));
+}
+
+function buildScene(rawCfg: ChartConfig): Scene {
   const cfg0 = normalizeConfig(rawCfg);
   const multiples = buildMultiples(cfg0);
   if (multiples) return { ...multiples, title: cfg0.title };

@@ -55,7 +55,7 @@ interface Standing {
   covers: (box: Box, label: TextNode, was: Box, passable?: (node: SceneNode) => boolean) => boolean;
   /** A number now stands at `box`, which the next to move keeps off. */
   put: (label: TextNode, box: Box) => void;
-  /** Whether the zero line or the growth arrow runs through a box. */
+  /** Whether the zero line, the growth arrow or a waterfall's dashed rule runs through a box. */
   struck: (box: Box) => boolean;
   /** Whether a box lies across a column's top, half on the fill and half off it. */
   onTop: (box: Box) => boolean;
@@ -66,6 +66,7 @@ function standingOn(nodes: readonly SceneNode[]): Standing {
   const things: { box: Box; node: SceneNode }[] = [];
   const columns: Box[] = [];
   // The growth arrow is drawn after the numbers have their places: one it could not pass over steps off it too.
+  // A waterfall's own dashed rules are read the same way.
   const arrows: LineNode[] = [];
   let zero: ((b: Box) => boolean) | undefined;
   for (const node of nodes) {
@@ -74,7 +75,7 @@ function standingOn(nodes: readonly SceneNode[]): Standing {
       if (node.text) things.push({ box: tightBox(node), node });
       continue;
     }
-    if (name === "cagr-line" && node.kind === "line") arrows.push(node);
+    if (/^(?:cagr-line$|connector-|(?:spacer|empty)-bridge-)/.test(name) && node.kind === "line") arrows.push(node);
     if (name === "baseline" && node.kind === "line")
       zero = node.y1 === node.y2 ? onZeroLine(node.y1, false) : onZeroLine(node.x1, true);
     else if (UNDER_NUMBERS.test(name)) continue;
@@ -167,7 +168,7 @@ function readsAsItsOwn(box: Box, own: Box, marks: readonly Box[], sideways: bool
   });
 }
 
-/** Moves the numbers that stand on the zero line or under the growth arrow, where there is free room. In place. */
+/** Moves the numbers that stand on the zero line, a waterfall's dashed rule or under the growth arrow, where there is free room. In place. */
 export function stepNumbersOffLines(nodes: readonly SceneNode[], width: number, height: number): void {
   const labels = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && NUMBER.test(n.name ?? ""));
   if (!labels.length || labels.length > MAX_LABELS) return;
