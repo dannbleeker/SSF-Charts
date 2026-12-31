@@ -10,7 +10,7 @@ import { $, bootPane, sleep } from "./helpers/pane-boot";
  * current slide because PowerPoint would not add a slide" and nothing of the blank slides. It now says slides may have been added.
  * W2: A Stop between Same scale's charts says how many were rescaled, or that nothing was changed.
  */
-const run = { stopAfter: 0, calls: 0, stopAtScan: false };
+const run = { stopAfter: 0, calls: 0, stopAtScan: false, abandonAt: 0 };
 vi.mock("../src/render/powerpoint", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/render/powerpoint")>();
   return {
@@ -22,6 +22,11 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
     },
     updateChartsInSlides: async (...a: Parameters<typeof real.updateChartsInSlides>) => {
       run.calls++;
+      // The batch gives up on a Stop while its new chart is checked: no chart is named, the error says what stayed.
+      if (run.abandonAt === run.calls) {
+        real.requestStop();
+        throw real.markUntouched(real.asStopped(new Error("stopped")), { slideId: "s1", mayRemain: 2 });
+      }
       if (run.stopAfter && run.calls === run.stopAfter + 1) real.requestStop();
       return real.updateChartsInSlides(...a);
     },
@@ -33,6 +38,7 @@ afterEach(() => {
   run.stopAfter = 0;
   run.calls = 0;
   run.stopAtScan = false;
+  run.abandonAt = 0;
 });
 
 const press = async (id: string, ms = 600) => {
@@ -75,6 +81,13 @@ describe("a stopped Same scale", () => {
       });
     }
   };
+  it("that abandons a chart says what may remain", async () => {
+    await twoCharts();
+    run.calls = 0;
+    run.abandonAt = 2;
+    const said = await press("same-scale");
+    expect(said).toMatch(/may remain/);
+  }, 90000);
   it("between charts says how many were rescaled", async () => {
     await twoCharts();
     run.calls = 0;

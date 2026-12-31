@@ -5,7 +5,7 @@ import type { LineNode, RectNode, SceneNode, TextNode } from "../scene";
 import { minOf } from "../agg";
 import { textWidth } from "../scene";
 import { movedPointLabels, SPACE, tightBox } from "../collide";
-import { BoxHash, gridCellRobust } from "../grid";
+import { BoxHash, gridCellRobust, gridCellsRobust } from "../grid";
 
 type Box = ReturnType<typeof tightBox>;
 
@@ -238,13 +238,16 @@ const NEIGHBOUR_AIR = 0.15;
 
 /** The lines' own stretches, by where they run. */
 function strokesOf(nodes: SceneNode[], cell: number): BoxHash<LineNode> {
-  const strokes = new BoxHash<LineNode>(cell);
-  for (const n of nodes)
-    if (n.kind === "line" && /^(?:combo-)?line-/.test(n.name ?? ""))
-      strokes.insert(
-        { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) },
-        n,
-      );
+  const lines = nodes.filter((n): n is LineNode => n.kind === "line" && /^(?:combo-)?line-/.test(n.name ?? ""));
+  const boxes = lines.map((n) => ({
+    x: Math.min(n.x1, n.x2),
+    y: Math.min(n.y1, n.y2),
+    w: Math.abs(n.x2 - n.x1),
+    h: Math.abs(n.y2 - n.y1),
+  }));
+  // Cells as tall as the stretches are: a steep one would otherwise be filed in thousands of label-sized cells.
+  const strokes = new BoxHash<LineNode>({ w: cell, h: Math.max(cell, gridCellsRobust(boxes).h) });
+  lines.forEach((n, i) => strokes.insert(boxes[i], n));
   return strokes;
 }
 

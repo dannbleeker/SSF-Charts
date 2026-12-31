@@ -22,6 +22,7 @@ import { repairStoredStyle } from "./style-check";
 import { dataToSheet, sheetSaysStacks, fractionalDays, restoreFractionalDays, type SheetModel } from "./sheet-model";
 import { formulaReader } from "./sheet-formula";
 import { clipChartData } from "./sheet-budget";
+import { isSeriesRow } from "./sheet-rows";
 import { sheetData } from "./sheet-data-memo";
 
 /**
@@ -252,16 +253,15 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
     // Bounded: an out-of-range index would write past the row's end and leave a sparse row, which the grid renders
     // as a stray cell under no header. Such an index is dropped in silence.
     const cols = sheet.cells[0]?.length ?? 0;
-    // The first series row, which is not always row 1: `dataToSheet` writes the "100%=" and "X extent" rows ahead of
-    // every series when the data carries them, and a token written at row 1 would land in one of those and be read
-    // as a blank.
-    const firstSeries = 1 + (data.hundredPercent ? 1 : 0) + (data.xExtent ? 1 : 0);
+    // The sheet's own series rows, in the data's order: ahead of and between them stand the "100%=" and "X extent"
+    // rows and the blank rows that part the stacks, so a series' index is not its row.
+    const sheetRows = sheet.cells.map((_, r) => r).filter((r) => isSeriesRow(sheet.cells, r));
     const opens = openingTotal(dataOnly({ ...cfg, data }));
     // The row an "e" goes in: the first of the data's own that has a number, and of those one with nothing in that
     // column, or the "e" would stand where a typed number was. A blank row above would gain a number, and with it a
     // legend entry the chart did not have; a "Target" row would lose the number in that cell.
     const rows = dataRows(data);
-    const marks = sheet.cells[firstSeries + (rows.find((i) => hasNumber(data.series[i])) ?? rows[0] ?? 0)];
+    const marks = sheet.cells[sheetRows[rows.find((i) => hasNumber(data.series[i])) ?? rows[0] ?? 0]];
     for (const i of asArray<number>(cfg.waterfall?.totalIndices)) {
       if (!Number.isInteger(i) || i < 0 || i + 1 >= cols) continue;
       // The opening total sums nothing, so a value typed there is the opening level and an "e" would erase it: the
@@ -271,7 +271,7 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
         continue;
       }
       const free = rows.find((r) => hasNumber(data.series[r]) && !data.series[r].values[i]);
-      const row = free === undefined ? marks : sheet.cells[firstSeries + free];
+      const row = free === undefined ? marks : sheet.cells[sheetRows[free]];
       if (row) row[i + 1] = "e";
     }
     // The rest of the list lives in the sheet's "e" cells; only the opening column's mark is carried beside them.

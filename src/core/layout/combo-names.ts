@@ -86,7 +86,7 @@ export function legendNamesItAndSomethingIsInTheWay(
  *
  * Tick numbers are obstacles first: a spot among them is preferred to a tick given up, because the axis is what makes the
  * line's values readable. Only when no spot clear of the ticks is near enough do they stop being obstacles, and the caller
- * then drops the ones the name stands on (a tick that cannot be labelled keeps its gridline and loses its number).
+ * then drops the ones the name stands on (a tick that cannot be labelled goes without its number).
  *
  * `limits` bound the name's own extent: the title's ink above, the foot of the plot below, and, tightened by the caller, the
  * names of the other lines already drawn, so the gutter reads in the order the lines end.
@@ -225,7 +225,7 @@ export function applyGutterSpread(
   }
   pushAll(nodes, gutter);
   // The secondary strip shares this gutter, and its own rule ran before the lines existed, so it yields again to these
-  // names: a tick that cannot be labelled inside the chart keeps its gridline and loses its number.
+  // names: a tick that cannot be labelled inside the chart goes without its number.
   const gutterBoxes = gutter.flatMap((n) => (n.kind === "text" ? [tightBox(n)] : []));
   for (let i = nodes.length - 1; i >= 0; i--) {
     const n = nodes[i];

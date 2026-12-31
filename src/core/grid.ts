@@ -16,20 +16,26 @@ export interface GridBox {
 /** Cells one box may occupy before it is treated as degenerate: far past anything a layout produces. */
 const MAX_CELLS_PER_BOX = 4096;
 
+/** A cell's size: square, or its own width and height where the boxes are far from square (steep strokes). */
+export type Cell = number | { w: number; h: number };
+
 /** One grid of cells: a box is registered in every cell it overlaps. */
 class Cells<T> {
-  private readonly inv: number;
+  private readonly invX: number;
+  private readonly invY: number;
   private readonly buckets = new Map<string, T[]>();
 
-  constructor(cell: number) {
-    this.inv = 1 / Math.max(1e-6, cell);
+  constructor(cell: Cell) {
+    const { w, h } = typeof cell === "number" ? { w: cell, h: cell } : cell;
+    this.invX = 1 / Math.max(1e-6, w);
+    this.invY = 1 / Math.max(1e-6, h);
   }
 
   private forEachCell(b: GridBox, fn: (key: string) => void): void {
-    const x0 = Math.floor(b.x * this.inv);
-    const x1 = Math.floor((b.x + b.w) * this.inv);
-    const y0 = Math.floor(b.y * this.inv);
-    const y1 = Math.floor((b.y + b.h) * this.inv);
+    const x0 = Math.floor(b.x * this.invX);
+    const x1 = Math.floor((b.x + b.w) * this.invX);
+    const y0 = Math.floor(b.y * this.invY);
+    const y1 = Math.floor((b.y + b.h) * this.invY);
     // A box whose corners are not finite has no cells to visit: a label at 1e300 (a datasheet value of 1e308)
     // would otherwise loop without bound.
     if (!Number.isFinite(x0) || !Number.isFinite(x1) || !Number.isFinite(y0) || !Number.isFinite(y1)) return;
@@ -92,7 +98,7 @@ export class BoxHash<T> {
   private readonly fine: Cells<T>;
   private readonly coarse: Cells<T> | null;
 
-  constructor(cell: number, neighbourhood: number = cell) {
+  constructor(cell: Cell, neighbourhood: Cell = cell) {
     this.fine = new Cells<T>(cell);
     this.coarse = neighbourhood === cell ? null : new Cells<T>(neighbourhood);
   }
@@ -155,4 +161,21 @@ export function gridCellRobust(boxes: { w: number; h: number }[], min = 8): numb
   sizes.sort((a, b) => a - b);
   const typical = sizes[Math.floor(0.9 * (sizes.length - 1))];
   return Math.min(widest, Math.max(min, typical, widest / 48));
+}
+
+/**
+ * `gridCellRobust` for each axis by itself, for boxes far from square: the stretches of a steep line are narrow and
+ * tall, and a square cell either files each in thousands of cells or puts the whole chart in one.
+ */
+export function gridCellsRobust(boxes: { w: number; h: number }[], min = 8): { w: number; h: number } {
+  return {
+    w: gridCellRobust(
+      boxes.map((b) => ({ w: b.w, h: 0 })),
+      min,
+    ),
+    h: gridCellRobust(
+      boxes.map((b) => ({ w: 0, h: b.h })),
+      min,
+    ),
+  };
 }

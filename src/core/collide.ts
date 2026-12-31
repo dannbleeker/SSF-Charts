@@ -1,7 +1,7 @@
-import type { SceneNode, TextNode } from "./scene";
+import type { RectNode, SceneNode, TextNode } from "./scene";
 import { extraLinesHeight, lineCount, textWidth } from "./scene";
 import { maxOf, minOf } from "./agg";
-import { BoxHash, gridCellFor, gridCellRobust } from "./grid";
+import { BoxHash, gridCellFor, gridCellRobust, gridCellsRobust } from "./grid";
 import { MIN_LABEL_FS } from "./layout/frame";
 
 /**
@@ -129,13 +129,23 @@ function withCallouts(nodes: SceneNode[], fixed: Box[], cellW: number, cellH: nu
 }
 
 /** Whether another line's point of the same category stands above the point a combo's number names. */
-function underAPoint(label: string, nodes: readonly SceneNode[]): boolean {
-  const category = label.slice(label.lastIndexOf("-"));
-  const points = nodes.filter((n) => n.kind === "rect" && /^combo-marker-\d+-\d+$/.test(n.name ?? ""));
-  const own = points.find((n) => n.name === label.replace("label", "marker"));
-  return (
-    own?.kind === "rect" && points.some((n) => n.kind === "rect" && n.name!.endsWith(category) && n.y < own.y - 0.5)
-  );
+function underAPoint(label: string, points: ReadonlyMap<string, readonly RectNode[]>): boolean {
+  const same = points.get(label.slice(label.lastIndexOf("-"))) ?? [];
+  const own = same.find((n) => n.name === label.replace("label", "marker"));
+  return !!own && same.some((n) => n.y < own.y - 0.5);
+}
+
+/** The combo lines' points by category, gathered once: asked for each number, over all nodes, it grew with their square. */
+function pointsByCategory(nodes: readonly SceneNode[]): Map<string, RectNode[]> {
+  const points = new Map<string, RectNode[]>();
+  for (const n of nodes) {
+    if (n.kind !== "rect" || !/^combo-marker-\d+-\d+$/.test(n.name ?? "")) continue;
+    const category = n.name!.slice(n.name!.lastIndexOf("-"));
+    const of = points.get(category);
+    if (of) of.push(n);
+    else points.set(category, [n]);
+  }
+  return points;
 }
 
 /** The series names of one gutter, which settle from the bottom up and keep that order. */
@@ -222,6 +232,7 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
   // top one has nowhere to stand.
   let overhead = names.reduce((h, n) => h + tightBox(n).h, ceiling);
   let nameBelow: Box | undefined;
+  const points = pointsByCategory(nodes);
   for (const { node } of movable) {
     const taken = KEEPS_OFF_CALLOUTS.test(node.name ?? "") ? offCallouts : settled;
     const name = NAMES.test(node.name ?? "");
@@ -239,7 +250,7 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
     // it sits.
     // A line's number hung UNDER its point, with another line's point over it, never climbs: up is that point, whose number
     // it would push out. It goes farther down, or stays.
-    const hung = POINT_LABEL.test(node.name ?? "") && node.valign === "top" && underAPoint(node.name!, nodes);
+    const hung = POINT_LABEL.test(node.name ?? "") && node.valign === "top" && underAPoint(node.name!, points);
     const anchored = canFlip(node.name) ? node.fontSize * MAX_ANCHORED_TRAVEL : Infinity;
     const cap = hung ? 0 : name ? Math.max(0, box.y - overhead) : anchored;
     while (!clear && tries < 10) {
@@ -760,7 +771,8 @@ const MIN_TAIL = 6;
  * How far over its anchor a number may still be the anchor's own: a column's may stand a line higher, over a value line
  * (`clearTotalsOfLevelLines`), and a combo line's hangs over its point (`combo-overlay.ts`).
  */
-const liftOf = (n: TextNode): number => (/^(total|label|combo-label)-/.test(n.name ?? "") ? n.fontSize * 1.5 : 0);
+const liftOf = (n: TextNode): number =>
+  /^(total|label|combo-label|target-gap-label|median-label)-/.test(n.name ?? "") ? n.fontSize * 1.5 : 0;
 
 /**
  * A callout's tail ends just short of the label that sits over its anchor.
@@ -1340,7 +1352,7 @@ class TextIndex {
       w: Math.abs(l.x2 - l.x1),
       h: Math.abs(l.y2 - l.y1),
     });
-    this.strokes = new BoxHash(gridCellRobust(lines.map(boxOf)));
+    this.strokes = new BoxHash(gridCellsRobust(lines.map(boxOf)));
     for (const l of lines) this.strokes.insert(boxOf(l), l);
   }
 
