@@ -1,6 +1,15 @@
 import { plateFill } from "../color";
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
-import { ellipsize, polar, textWidth, type SceneNode, type TextNode } from "../scene";
+import {
+  ellipsize,
+  extraLinesHeight,
+  lineCount,
+  maxLineCount,
+  polar,
+  textWidth,
+  type SceneNode,
+  type TextNode,
+} from "../scene";
 import { formatNumber, niceTicks, resolveAxisFormat, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { bandFontSize, fitPlot, footnoteH, legendRowCount, livableScale, titleHeight, titleNode } from "./frame";
@@ -62,7 +71,8 @@ function radarWeb(cfg: ChartConfig, style: ChartStyle, decor: Decorations, legen
   );
   // `fs * 2` is the vertical room for the perimeter ring: it sits `fs * 0.6` off the web and the label above it (or,
   // at 180 degrees, below it) is `1.4 * fs` tall.
-  const rWant = Math.min(box.w / 2 - labelW - fs, box.h / 2 - fs * 2);
+  const more = extraLinesHeight(maxLineCount(data.categories), fs);
+  const rWant = Math.min(box.w / 2 - labelW - fs, box.h / 2 - fs * 2 - more);
   // A web smaller than a dot (`rWant < 1`) has no room for the perimeter ring: the ring is dropped (`ringFits`)
   // rather than drawn off the chart.
   return { titleH, legendH, legendEntries, cx, cy, r: Math.max(1, rWant), ringFits: rWant >= 1 };
@@ -83,11 +93,15 @@ function perimeterBox(p: { x: number; y: number }, a: number, name: string, size
   const align: "center" | "left" | "right" = centred ? "center" : a < 180 ? "left" : "right";
   const text = ellipsize(name, size, false, frameW * PERIM_NAME_SHARE * (centred ? 2 : 1));
   const w = textWidth(text, size) + 4;
+  // Lines past the first grow away from the web: up over the top spoke, down under the bottom one, both ways beside it.
+  const more = extraLinesHeight(lineCount(text), size);
+  const top = a < 10 || a > 350;
+  const bottom = Math.abs(a - 180) < 10;
   return {
     x: align === "center" ? p.x - w / 2 : align === "left" ? p.x : p.x - w,
-    y: p.y - (a < 10 || a > 350 ? size * 1.4 : Math.abs(a - 180) < 10 ? 0 : size * 0.7),
+    y: p.y - (top ? size * 1.4 + more : bottom ? 0 : size * 0.7 + more / 2),
     w,
-    h: size * 1.4,
+    h: size * 1.4 + more,
     align,
     text,
   };

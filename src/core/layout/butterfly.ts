@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
-import { contrastInk, cutLabel, textWidth, type SceneNode } from "../scene";
+import { contrastInk, cutLabel, textWidth, type SceneNode, maxLineInk, inkLines } from "../scene";
 import { clipToWidth } from "../elements";
 import {
   authoredDecimals,
@@ -328,13 +328,14 @@ function flankBars(
     if (decor.segmentLabels) {
       const { text: label, number } = labelOf(s, c, v);
       const single = series.length === 1;
-      const inside = len >= textWidth(label, fs) + 4 && barH >= fs * 1.25;
+      const inside = len >= textWidth(label, fs) + 4 && barH >= fs * (0.25 + inkLines(label));
       // Stacked segments only label when the value fits inside; single
       // flanks fall back to an outside label (classic behaviour).
       const tip = dir < 0 ? x - 2 : x + len + 2;
       const room = Math.max(1, Math.abs(end - tip));
       // Where the frame could not pay for the whole number it is printed smaller, not cut.
-      let size = rowFs;
+      // A label of two lines has that many lines of its row.
+      let size = Math.min(rowFs, bandFontSize(fs, barH / BAR_SHARE, 0.5 + inkLines(label)));
       while (!inside && size > MIN_LABEL_FS && textWidth(number ?? label, size) > room)
         size = Math.max(MIN_LABEL_FS, size - 0.5);
       if (label && (inside || single) && rowFs > 0) {
@@ -469,7 +470,9 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
   }
   if (decor.gridlines) pushAll(nodes, gridlineNodes(style, frame, ticks, qOf));
 
-  const nameFs = categoryFontSize(data.categories, fs, gutterW, rowFs);
+  // A name with line breaks takes that many lines of its row, or it runs into the next row's name.
+  const nameRoom = bandFontSize(fs, slotH, 0.5 + maxLineInk(data.categories));
+  const nameFs = categoryFontSize(data.categories, fs, gutterW, nameRoom);
   const columnTop: number[] = [];
   for (let c = 0; c < n; c++) {
     const cy = plot.y + slotH * (c + 0.5);

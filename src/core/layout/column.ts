@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "../types";
-import { contrastInk, textWidth, type SceneNode } from "../scene";
+import { contrastInk, textWidth, type SceneNode, inkLines } from "../scene";
 import { authoredDecimals, formatNumber, niceTicks, segmentLabel, tickStepFloor, valueLabelFormat } from "../format";
 import { seriesColor } from "../style";
 import {
@@ -484,10 +484,12 @@ function segmentLabelNode(
   // neighbour.
   // Sideways every row is as thin as the next, so the size follows the bar: held at `style.fontSize`, one series more
   // took every number off the chart.
-  const size = H ? bandFontSize(fs, across, LABEL_FIT) : fs;
+  // A label of two lines needs a line more of its bar.
+  const need = LABEL_FIT - 1 + inkLines(label);
+  const size = H ? bandFontSize(fs, across, need) : fs;
   const fits = H
     ? size > 0 && along >= textWidth(label, size) + 2
-    : along >= fs * LABEL_FIT && textWidth(label, fs) <= across;
+    : along >= fs * need && textWidth(label, fs) <= across;
   if (!fits) return null;
   return {
     kind: "text",

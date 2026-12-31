@@ -1,5 +1,17 @@
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors } from "../types";
-import { contrastInk, ellipsizeName, nameBeside, polar, textWidth, type SceneNode, type TextNode } from "../scene";
+import {
+  contrastInk,
+  ellipsizeName,
+  extraLinesHeight,
+  inkLines,
+  lineCount,
+  maxLineCount,
+  nameBeside,
+  polar,
+  textWidth,
+  type SceneNode,
+  type TextNode,
+} from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
 import { airAcrossMiddle } from "./pie-labels";
@@ -108,7 +120,8 @@ function ringGeometry(
   );
   // Only the label's own half-height clears the canvas edge; the rest of the box
   // is centred on the label anchor.
-  const beside = Math.min(box.w / 2 - labelW - fs * 0.9, box.h / 2 - fs * 1.4);
+  const more = extraLinesHeight(maxLineCount(outerLabels), fs * LABEL_SCALE);
+  const beside = Math.min(box.w / 2 - labelW - fs * 0.9, box.h / 2 - fs * 1.4 - more / 2);
   const alone = Math.min(box.w, box.h) / 2 - fs * 0.5;
   // Names that would leave no ring to speak of are not drawn, and take no room.
   const outerLabelsFit = outerLabels.length > 0 && beside >= Math.min(fs * 2, alone * 0.5);
@@ -200,9 +213,9 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
     kind: "text",
     x: outside ? (rightHalf ? p.x : p.x - w) : p.x - w / 2,
     // As a RATIO of the unshrunk size, so the box and the font move together and nothing moves when nothing shrank.
-    y: p.y - fs * 0.7 * lfScale,
+    y: p.y - fs * 0.7 * lfScale - extraLinesHeight(lineCount(shown), lf) / 2,
     w,
-    h: fs * 1.4 * lfScale,
+    h: fs * 1.4 * lfScale + extraLinesHeight(lineCount(shown), lf),
     text: shown,
     fontSize: lf,
     color,
@@ -358,14 +371,19 @@ const INK_RATIO = 1.01;
 /** How snugly a label shrunk to a gap fills it: just inside. */
 const SNUG = 0.95;
 
+/** The half of each neighbour's ink the gap between them has to carry. */
+function halfInks(a: OutsideLabel, b: OutsideLabel): number {
+  return (a.node.fontSize * inkLines(a.node.text) + b.node.fontSize * inkLines(b.node.text)) / 2;
+}
+
 /**
  * The one of two neighbours that goes: past the floor shrinking cannot separate them, so ONE goes, the smaller font (the narrower
  * wedge, the smaller share). Dropping both loses a label the survivor's room could have carried.
  */
 function smallerOfTwoTooClose(prev: OutsideLabel, cur: OutsideLabel): OutsideLabel | undefined {
   const gap = cur.cy - prev.cy;
-  if (((prev.node.fontSize + cur.node.fontSize) / 2) * INK_RATIO <= gap || (gap / INK_RATIO) * SNUG >= MIN_LABEL_FS)
-    return undefined;
+  const fit = (gap / INK_RATIO / ((inkLines(prev.node.text) + inkLines(cur.node.text)) / 2)) * SNUG;
+  if (halfInks(prev, cur) * INK_RATIO <= gap || fit >= MIN_LABEL_FS) return undefined;
   return prev.node.fontSize <= cur.node.fontSize ? prev : cur;
 }
 
@@ -393,9 +411,8 @@ function fitOutsideLabels(outside: OutsideLabel[], fs: number): Set<TextNode> {
       kept.push(cur);
       if (!prev) continue;
       const gap = cur.cy - prev.cy;
-      const need = (prev.node.fontSize + cur.node.fontSize) / 2;
-      if (need * INK_RATIO <= gap) continue;
-      const fit = (gap / INK_RATIO) * SNUG;
+      if (halfInks(prev, cur) * INK_RATIO <= gap) continue;
+      const fit = (gap / INK_RATIO / ((inkLines(prev.node.text) + inkLines(cur.node.text)) / 2)) * SNUG;
       for (const l of [prev, cur]) {
         if (l.node.fontSize <= fit) continue;
         // Re-clip at the new size: a smaller font fits more characters into the same room.
@@ -408,8 +425,9 @@ function fitOutsideLabels(outside: OutsideLabel[], fs: number): Set<TextNode> {
         // Re-anchored from the ring point, not nudged from the old box: a
         // right-aligned label's x is `px - w`, so a narrower box moves it.
         l.node.x = l.rightHalf ? l.px : l.px - l.node.w;
-        l.node.y = l.cy - fs * 0.7 * scale;
-        l.node.h = fs * 1.4 * scale;
+        const more = extraLinesHeight(lineCount(l.node.text), fit);
+        l.node.y = l.cy - fs * 0.7 * scale - more / 2;
+        l.node.h = fs * 1.4 * scale + more;
       }
     }
   }
@@ -426,8 +444,7 @@ function nameThinSlices(ctx: RingCtx, standing: OutsideLabel[]): void {
     const placed = placeLabel(ctx, { ...spec, spanDeg: 360 });
     if (!placed) continue;
     const meets = (o: OutsideLabel) =>
-      o.rightHalf === placed.rightHalf &&
-      Math.abs(o.cy - placed.cy) < ((o.node.fontSize + placed.node.fontSize) / 2) * INK_RATIO;
+      o.rightHalf === placed.rightHalf && Math.abs(o.cy - placed.cy) < halfInks(o, placed) * INK_RATIO;
     if (standing.some(meets)) continue;
     standing.push(placed);
     ctx.nodes.push(placed.node);

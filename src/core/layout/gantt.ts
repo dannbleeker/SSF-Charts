@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { finiteNumber } from "../authored-number";
-import { contrastInk, textWidth, type SceneNode } from "../scene";
+import { contrastInk, textWidth, type SceneNode, maxLineInk } from "../scene";
 import { clipToWidth } from "../elements";
 import {
   chartWideFormat,
@@ -460,7 +460,8 @@ function ganttGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, 
   // The three row texts (activity, owner, remark) are centred on their row in a box `fs * 1.5` tall, so they are
   // bound by the row and shrunk together, so one row reads at one size. Zero means the row cannot carry a name: it
   // is dropped and the bar still shows the span.
-  const rowFs = bandFontSize(fs, slotH, 1.5);
+  // A name with line breaks takes that many lines of its row.
+  const rowFs = bandFontSize(fs, slotH, 0.5 + maxLineInk(cfg.data.categories));
   /** The in-bar span label and the remark are drawn at 0.9 of the row font, so they floor later; zero means no room. */
   const smallRowFs = rowFs * 0.9 >= MIN_LABEL_FS ? rowFs * 0.9 : 0;
   const barH = Math.min(slotH * 0.55, fs * 1.4);

@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { contrastInk, cutLabel, textWidth, type SceneNode } from "../scene";
+import { contrastInk, cutLabel, textWidth, type SceneNode, inkLines } from "../scene";
 import { tightBox } from "../collide";
 import { authoredDecimals, resolveFormat, labelNumber, segmentLabel, tickStepFloor } from "../format";
 import { maxOf, minOf, pushAll, settle, settledSum } from "../agg";
@@ -311,7 +311,9 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   let labelFs = d.labelFs;
   if (!H && stacked && !b.isTotal) while (labelFs > MIN_LABEL_FS && wide(labelFs) > r0.w) labelFs -= 0.5;
   // Upright it has to fit the bar's width too: what runs past the bar is in the bar's ink, white on a white slide.
-  const fits = H ? r0.w >= wide(labelFs) + 2 : r0.h >= labelFs * 1.25 && wide(labelFs) <= r0.w;
+  const fits = H
+    ? r0.w >= wide(labelFs) + 2 && r0.h >= labelFs * (inkLines(label) - 1)
+    : r0.h >= labelFs * (0.25 + inkLines(label)) && wide(labelFs) <= r0.w;
   const r = fits ? offZeroLine(d, r0, label, labelFs) : r0;
   // `labelFs` is 0 when the row is too thin for a legible label, which keeps a zero-size font (rejected by OOXML) out.
   if (!((fits || !stacked || b.isTotal) && labelFs > 0)) return null;
@@ -321,7 +323,8 @@ function segmentLabelNode(d: WaterfallDraw, b: Bar, c: number, seg: Seg, r0: Rec
   const boxW = side ? side.w : H ? r.w + 12 : Math.min(r.w + 12, slotLen);
   // A label that does not fit INSIDE its bar is drawn above it, and above a bar that reaches the top of the plot there
   // is only the chart's edge: fitted to the band the bar leaves, and dropped where that cannot carry a readable number.
-  const sideFs = side?.fs ?? labelFs;
+  // Beside its bar a label of two lines has that many lines of its row.
+  const sideFs = Math.min(side?.fs ?? labelFs, bandFontSize(labelFs, slotLen, 0.5 + inkLines(label)) || labelFs);
   const outsideFs = fits || H ? sideFs : aboveMarkFontSize(labelFs, r.y, d.top, 1.45);
   // Left out, not cut, where even the smallest legible size does not fit the box.
   if (!(outsideFs > 0 && (H || textWidth(label, outsideFs, b.isTotal) <= Math.max(1, boxW - 2)))) return null;
