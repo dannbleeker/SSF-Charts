@@ -270,8 +270,15 @@ describe("the value axis's column is sized to the labels it holds (r3-4, r3-7, r
       },
       decorations: { valueAxis: true, categoryAxis: true, seriesLabels: false },
     });
-    expect(baselineRight(cfg(2))).toBe(DEFAULT_SIZE.width - 4);
-    expect(baselineRight(cfg(3))).toBeLessThan(DEFAULT_SIZE.width - 30);
+    // The columns say how wide the plot is: the zero line itself stops short of the second axis's "0" it would strike.
+    const bars = (c: ChartConfig) =>
+      buildChart(c).nodes.flatMap((n) => (n.kind === "rect" && n.name?.startsWith("seg") ? [[n.x, n.w]] : []));
+    const shared = (columns: number): ChartConfig => ({ ...cfg(columns), secondaryAxis: false });
+    expect(bars(cfg(2))).toHaveLength(2);
+    expect(bars(cfg(2))).toEqual(bars(shared(2)));
+    expect(bars(cfg(3))[2][0]).toBeLessThan(bars(shared(3))[2][0]);
+    const zero = textsNamed(cfg(2), "secondary-axis").find((t) => t.text === "0")!;
+    expect(baselineRight(cfg(2))).toBeLessThanOrEqual(zero.x);
   });
 });
 

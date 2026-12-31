@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { maxOf, minOf, pushAll, settle } from "../agg";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
-import { overlaps, tightBox, type Box } from "../collide";
+import { overlaps, standingTexts, tightBox, type Box } from "../collide";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
 import { DEFAULT_DECOR, seriesColor } from "../style";
 import { inkOnCanvas, lerpColor, flatOver } from "../color";
@@ -20,6 +20,7 @@ import {
   fitPlot,
   footnoteH,
   labelBesidePoint,
+  pointLabelBox,
   markInFrame,
   titleFontSize,
   titleInkBottom,
@@ -142,16 +143,15 @@ function uprightPointLabel(
     marks?.set(`label-${si}-${c}`, pt.y);
     // Centred on its point, and as far inward as the canvas asks: cut at the edge it would lose its end, which is the number.
     const ink = textWidth(text, fs, !!cellColor) + 4;
-    const w = Math.max(60, ink);
-    const half = Math.min(ink, cfg.width) / 2;
+    const box = pointLabelBox(pt.x, ink, cfg.width);
     const under = underZero(pt.y, fs, zero, bottom);
     return {
       kind: "text",
-      x: Math.min(Math.max(pt.x, half), cfg.width - half) - w / 2,
+      x: box.x,
       // Never above the canvas: the label sits `fs * 1.65` over its point. Clamped rather than dropped, like a column
       // total, because it is the only place that point's value appears.
       y: under ? pt.y + fs * 0.25 : Math.max(0, pt.y - fs * 1.65),
-      w,
+      w: box.w,
       h: fs * 1.4,
       text,
       number: pointLabelNumber(decor, v, p.fmt),
@@ -294,10 +294,12 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     // No number is moved up into the title: its own size was fitted under it, and so is every place it is moved to.
     const ink = titleInkBottom(cfg, style);
     const titleW = cfg.title ? widestLine(String(cfg.title), titleFontSize(cfg, style), true) : 0;
-    const underHeading = (b: Box) => b.y < ink && b.x < titleW;
+    // Nor onto a number of the value axis, where neither could be read.
+    const standing = standingTexts(nodes.filter((n) => n.name?.startsWith("value-axis")));
+    const fixed = (b: Box) => (b.y < ink && b.x < titleW) || standing(b);
     const bottom = frame.y + frame.h;
-    separatePointLabels(nodes, pointMarks, style.fontSize, bottom, underHeading);
-    separateNeighbourLabels(nodes, pointMarks, style.fontSize, bottom, cfg.kind !== "area", underHeading);
+    separatePointLabels(nodes, pointMarks, style.fontSize, bottom, fixed);
+    separateNeighbourLabels(nodes, pointMarks, style.fontSize, bottom, cfg.kind !== "area", fixed);
   }
 
   nodes.push(baselineNode(frame, y0, style));

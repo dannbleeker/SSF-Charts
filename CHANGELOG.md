@@ -9,12 +9,16 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 211. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 212. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 212, long numbers** on a combo's line no longer run into one another, and are all drawn on a sideways chart; a line chart's numbers keep off the value axis's numbers. Test: `test/a-combo-number-box-and-arrow-gutter.test.ts`.
+- **Round 212, the second axis** stands clear of a difference arrow also with few columns, a wide gap or a large font. Test: `test/a-combo-number-box-and-arrow-gutter.test.ts`.
+- **Round 212, security:** a combo with very many steep lines no longer takes seconds longer to build. Test: `test/a-combo-number-box-and-arrow-gutter.test.ts`.
+- **Round 212, nits:** a waterfall re-opened in the pane keeps a number typed in a total column on the row you typed it; the manual says when a second-axis number makes way for the change caption; a combo's zero line no longer runs through the second axis's "0". Test: `test/a-combo-number-box-and-arrow-gutter.test.ts`. (not the manual line).
 - **Round 211, the second axis** of a combo keeps all its numbers beside a difference arrow, whatever the columns and however long the numbers, and a line's own name starts past the arrow. Test: `test/a-combo-arrow-and-line-numbers-keep-off-the-axis-and-rules.test.ts`.
 - **Round 211, security:** a combo of very many columns and lines built from a deck or pasted settings no longer freezes the pane for minutes. Test: `test/a-combo-arrow-and-line-numbers-keep-off-the-axis-and-rules.test.ts`.
 - **Round 211, nits:** the change caption stands over a second-axis number before it covers a series name, the second axis's "0" no longer reads as "-0", a value line's number is left out where it would leave the top of a short chart, and the manual says where a variable pie's radius starts. Test: `test/a-combo-arrow-and-line-numbers-keep-off-the-axis-and-rules.test.ts` (not the manual line).

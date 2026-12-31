@@ -257,8 +257,9 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
     // as a blank.
     const firstSeries = 1 + (data.hundredPercent ? 1 : 0) + (data.xExtent ? 1 : 0);
     const opens = openingTotal(dataOnly({ ...cfg, data }));
-    // The row the "e"s go in: the first of the data's own that has a number. One blank above it would gain a number,
-    // and with it a legend entry the chart did not have; a "Target" row would lose the number in that cell.
+    // The row an "e" goes in: the first of the data's own that has a number, and of those one with nothing in that
+    // column, or the "e" would stand where a typed number was. A blank row above would gain a number, and with it a
+    // legend entry the chart did not have; a "Target" row would lose the number in that cell.
     const rows = dataRows(data);
     const marks = sheet.cells[firstSeries + (rows.find((i) => hasNumber(data.series[i])) ?? rows[0] ?? 0)];
     for (const i of asArray<number>(cfg.waterfall?.totalIndices)) {
@@ -269,7 +270,9 @@ export function stateFromConfig(given: ChartConfig): Omit<AppState, "editTarget"
         opening = true;
         continue;
       }
-      if (marks) marks[i + 1] = "e";
+      const free = rows.find((r) => hasNumber(data.series[r]) && !data.series[r].values[i]);
+      const row = free === undefined ? marks : sheet.cells[firstSeries + free];
+      if (row) row[i + 1] = "e";
     }
     // The rest of the list lives in the sheet's "e" cells; only the opening column's mark is carried beside them.
     if (cfg.waterfall && typeof cfg.waterfall === "object" && !Array.isArray(cfg.waterfall)) {

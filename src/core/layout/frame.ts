@@ -197,6 +197,16 @@ export function labelBesidePoint(
 }
 
 /**
+ * The box of a number hung over or under its point: as wide as its ink, because every collision pass reads no more
+ * than the box, and pulled inward where the canvas asks.
+ */
+export function pointLabelBox(ptX: number, ink: number, canvasW: number): { x: number; w: number } {
+  const w = Math.max(60, ink);
+  const half = Math.min(ink, canvasW) / 2;
+  return { x: Math.min(Math.max(ptX, half), canvasW - half) - w / 2, w };
+}
+
+/**
  * Clamp a plot rectangle into the chart frame.
  *
  * On a frame too small for its chrome the plot's height subtracts to a negative, which inverts the value axis.

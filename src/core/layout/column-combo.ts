@@ -6,7 +6,7 @@
 import type { RectNode, Scene, SceneNode, TextNode } from "../scene";
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { comboBaseLayout, comboPlan } from "./combo-base";
-import { differenceArrowEnd, secondaryAxis } from "./combo-axis";
+import { differenceArrowEnd, endBaselineAtStrip, secondaryAxis } from "./combo-axis";
 import { comboOverlay, drawComboLine } from "./combo-overlay";
 import {
   MAX_LABELS,
@@ -125,6 +125,7 @@ export function layoutCombo(asked: ChartConfig, style: ChartStyle, decor: Decora
       differenceArrowEnd(cfg, decor, anchors),
     );
     lineToY = axis.toY;
+    if (!H) endBaselineAtStrip(nodes, axis.nodes);
     pushAll(nodes, axis.nodes);
   }
   const overlay = comboOverlay(cfg, style, decor, plan, result, lineToY);
@@ -189,13 +190,17 @@ export function buildComboBothWays(build: () => Scene): Scene {
   }
 }
 
+/** Column numbers times line strokes past which the struck ones are not counted. */
+const MAX_STRUCK_TESTS = 1_000_000;
+
 /** How many of the columns' numbers have a combo line or one of its markers through their digits. */
 function struckColumnNumbers(nodes: readonly SceneNode[]): number {
   const strokes = nodes.filter(
     (n) => (n.kind === "line" || n.kind === "rect") && /^combo-(line|marker)-/.test(n.name ?? ""),
   );
   const labels = nodes.filter((n): n is TextNode => n.kind === "text" && /^label-\d/.test(n.name ?? ""));
-  if (!labels.length || labels.length > MAX_LABELS) return 0;
+  // It only chooses between two placements, and steep lines fill the index, so past a budget both count none struck.
+  if (!labels.length || labels.length > MAX_LABELS || labels.length * strokes.length > MAX_STRUCK_TESTS) return 0;
   const boxes = strokes.map((s) => (s.kind === "line" ? lineBox(s) : (s as RectNode)));
   const index = new BoxHash<{ box: Box; node: SceneNode }>(gridCellRobust(boxes));
   strokes.forEach((node, i) => index.insert(boxes[i], { box: boxes[i], node }));

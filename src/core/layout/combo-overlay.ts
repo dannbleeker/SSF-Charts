@@ -13,6 +13,7 @@ import {
   titleInkBottom,
   aboveMarkFontSize,
   labelBesidePoint,
+  pointLabelBox,
   pointLabelNumber,
   pointLabelText,
   bandFontSize,
@@ -318,7 +319,7 @@ function comboPointLabel(
   r: number,
   neighbourFs: number[],
 ): TextNode | null {
-  const { cfg, style, plan, H, pointFs, rowFs, lineFmts } = ov;
+  const { cfg, style, plan, H, pointFs, rowFs } = ov;
   const { anchors } = ov.result;
   const fs = style.fontSize;
   const color = seriesColor(style, plan.cols.length + li, plan.lines[li].color);
@@ -334,8 +335,8 @@ function comboPointLabel(
   // Where the colour does not read, the number keeps what says whose it is.
   const ink = inkOnCanvas(cellColor ?? plain, style.background, inkOnCanvas(plain, style.background, style.text));
   const number = ov.pointNumber(li, v);
-  // 60pt is a number's box; a label that carries a name is as wide as the name needs. A plain number keeps the 60pt cap.
-  const labelCap = comboText === formatNumber(v, lineFmts[li]) ? 60 : Math.max(60, textWidth(comboText, rowFs[li][c]));
+  // 60pt is a short number's box; a longer number, or one that carries a name, is as wide as its ink.
+  const labelCap = Math.max(60, textWidth(comboText, rowFs[li][c]));
   const comboLabelW = Math.max(0, Math.min(labelCap, plotRight - (pt.x + r + 2)));
   // Bounded by the plot on BOTH sides: left of it are the category names.
   const beside = H ? labelBesidePoint(pt.x, comboText, rowFs[li][c], r + 2, plotRight, comboLabelW) : null;
@@ -360,6 +361,7 @@ function comboPointLabel(
   // Categories run down a bar chart, so a label ABOVE its point would sit
   // on the neighbouring category's row; put it beside the mark instead.
   const under = underZero(pt.y, uprightPointFs, ov.zero, anchors.plot.y + anchors.plot.h);
+  const hung = pointLabelBox(pt.x, textWidth(comboText, uprightPointFs) + 4, cfg.width);
   return beside
     ? {
         kind: "text",
@@ -380,11 +382,11 @@ function comboPointLabel(
       }
     : {
         kind: "text",
-        x: pt.x - 30,
+        x: hung.x,
         // Upright the label sits ABOVE its mark, fitted to the band the mark leaves; below the legibility floor
         // `uprightPointFs` is 0 and it is not drawn. Just under the zero line it goes below its mark, as a line's does.
         y: under ? pt.y + uprightPointFs * 0.25 : pt.y - uprightPointFs * 1.65,
-        w: 60,
+        w: hung.w,
         h: uprightPointFs * 1.4,
         text: comboText,
         number,
