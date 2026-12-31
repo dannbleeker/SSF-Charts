@@ -4,7 +4,7 @@ import { alphaOf, flatOver } from "./color";
 import { textWidth } from "./scene";
 import { BoxHash, gridCellRobust } from "./grid";
 import { MIN_LABEL_FS } from "./layout/frame";
-import { overlaps, segmentHitsBox, tightBox, type Box } from "./collide";
+import { overlaps, segmentHitsBox, tightBox, trimCalloutTails, type Box } from "./collide";
 
 /** The air kept between a name and a shape or text it is placed beside, in points. */
 const AIR = 2;
@@ -168,6 +168,32 @@ function plateOf(band: TextNode, name: Box, stripe: RectNode, width: number, bac
   };
 }
 
+/** What a plate may not paint over besides the settled names: the digits of every other text, and the callouts' boxes. */
+function plateKeepsOff(nodes: SceneNode[], others: TextNode[]): BoxHash<Box> {
+  // The digits alone: a text's box holds its line spacing over and under them.
+  const inks = others.map((t) => {
+    const b = tightBox(t);
+    return { ...b, y: b.y + t.fontSize * 0.265, h: b.h - t.fontSize * 0.53 };
+  });
+  const inked = new BoxHash<Box>(gridCellRobust(inks));
+  for (const b of inks) inked.insert(b, b);
+  // A callout's box is opaque: a plate may not cut into it.
+  for (const n of nodes) if (n.kind === "rect" && /^callout-box-/.test(n.name ?? "")) inked.insert(n, n);
+  return inked;
+}
+
+/** The arrows, a broken axis and the callouts' tails as these will be drawn: `trimCalloutTails` shortens them after the names settle. */
+function strokesAsDrawn(nodes: SceneNode[]): SceneNode[] {
+  // Without the band names, which have no place yet for a tail to stop at.
+  const copy = nodes
+    .filter((n) => !/^band-label-/.test(n.name ?? ""))
+    .map((n) => (n.kind === "line" && /^callout-tail-/.test(n.name ?? "") ? { ...n } : n));
+  const cut = trimCalloutTails(copy);
+  return copy.filter(
+    (n) => !cut.has(n) && /^(?:cagr-line|diff-line|callout-tail-\d+|axis-break-(?:lo|hi))$/.test(n.name ?? ""),
+  );
+}
+
 /**
  * A band's name is secondary text that sits where its stripe STARTS, and the bands are drawn BEHIND
  * the data, so data can hide it. The data text, the arrows and their captions come first and
@@ -190,19 +216,11 @@ export function settleBandLabels(nodes: SceneNode[], width: number, background: 
   if (!bands.length) return drop;
   const others = texts.filter((t) => !/^band-label-/.test(t.name ?? ""));
   const boxes = others.map(tightBox);
-  // The digits alone: a text's box holds its line spacing over and under them.
-  const inks = others.map((t) => {
-    const b = tightBox(t);
-    return { ...b, y: b.y + t.fontSize * 0.265, h: b.h - t.fontSize * 0.53 };
-  });
-  const inked = new BoxHash<Box>(gridCellRobust(inks));
-  for (const b of inks) inked.insert(b, b);
+  const inked = plateKeepsOff(nodes, others);
   const inkUnder = (b: Box) => inked.some(b, (o) => overlaps(b, o));
   const standing = new BoxHash<Box>(gridCellRobust(boxes));
   for (const b of boxes) standing.insert(b, b);
-  const arrows = nodes.filter(
-    (n) => n.kind === "line" && /^(?:cagr-line|diff-line|callout-tail-\d+|axis-break-(?:lo|hi))$/.test(n.name ?? ""),
-  );
+  const arrows = strokesAsDrawn(nodes);
   const marks = dataMarks(nodes);
   const covering = new BoxHash<Mark>(gridCellRobust(marks.map((m) => m.box)));
   for (const m of marks) covering.insert(m.box, m);
@@ -235,7 +253,11 @@ export function settleBandLabels(nodes: SceneNode[], width: number, background: 
       const ink = paint(b);
       return covering.some(ink, (m) => m.at > stripeAt && overlaps(ink, m.box) && m.hits(ink));
     };
-    const settle = (b: Box) => standing.insert(b, b);
+    // A settled name, or its plate, is kept off by every later name and plate.
+    const settle = (b: Box) => {
+      standing.insert(b, b);
+      inked.insert(b, b);
+    };
     const own = inkBox(band);
     const text = textStruck(own);
     const hidden = markStruck(own);
@@ -263,6 +285,7 @@ export function settleBandLabels(nodes: SceneNode[], width: number, background: 
         if (front) {
           put(front.at, front.box);
           const plate = plateOf(band, { ...front.at, w: front.box.w, h: front.box.h }, stripe, width, background);
+          settle(plate);
           plated.push({ label: band, plate });
           continue;
         }

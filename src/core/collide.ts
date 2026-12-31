@@ -592,6 +592,59 @@ const LIFTED = new RegExp(`^(?:${ANCHOR_NUMBERS})-`);
  */
 const TAIL_KEEPS_OFF = new RegExp(`^(?:cagr-label$|grand-total$|variance-label-|(?:${ANCHOR_NUMBERS})-)`);
 
+/** A bubble that another callout's tail all but touches steps the few points away from it, where that covers no text. */
+function easeBubblesOffTails(
+  nodes: SceneNode[],
+  texts: TextNode[],
+  obstacle: (t: TextNode) => Box,
+  canvasW: number,
+): void {
+  const air = 3;
+  const tails = nodes.filter((n): n is LineNode => n.kind === "line" && /^callout-tail-\d+$/.test(n.name ?? ""));
+  if (tails.length < 2) return;
+  for (const box of nodes) {
+    if (box.kind !== "rect" || !/^callout-box-\d+$/.test(box.name ?? "")) continue;
+    const i = box.name!.slice("callout-box-".length);
+    for (const tail of tails) {
+      if (tail.name === `callout-tail-${i}`) continue;
+      const near = { x: box.x - air, y: box.y, w: box.w + 2 * air, h: box.h };
+      if (!segmentHitsBox(tail.x1, tail.y1, tail.x2, tail.y2, near)) continue;
+      // Where the tail passes the bubble's top and foot: it moves clear of the nearer of the two.
+      const at = [box.y, box.y + box.h].map((y) => {
+        const t = (y - tail.y1) / (tail.y2 - tail.y1 || 1);
+        return tail.x1 + (tail.x2 - tail.x1) * Math.max(0, Math.min(1, t));
+      });
+      const right = (at[0] + at[1]) / 2 < box.x + box.w / 2;
+      const dx = right ? Math.max(at[0], at[1]) + air - box.x : Math.min(at[0], at[1]) - air - (box.x + box.w);
+      const moved = { x: box.x + dx, y: box.y, w: box.w, h: box.h };
+      const mine = texts.find((n) => n.name === `callout-text-${i}`);
+      const covers = () => texts.some((n) => n !== mine && overlaps(moved, obstacle(n)));
+      if (Math.abs(dx) > 2 * air || moved.x < 0 || moved.x + moved.w > canvasW || covers()) continue;
+      box.x += dx;
+      if (mine) mine.x += dx;
+      const own = tails.find((n) => n.name === `callout-tail-${i}`);
+      if (own) own.x1 += dx;
+    }
+  }
+}
+
+/** The same once every value line's number has its place: a tail is kept off those too. */
+export const TAIL_KEEPS_OFF_SETTLED = new RegExp(`${TAIL_KEEPS_OFF.source}|^value-line-label-`);
+
+/** A callout's tail runs through a value line's number. */
+export function tailThroughValueNumber(nodes: SceneNode[]): boolean {
+  const numbers = nodes.flatMap((n) =>
+    n.kind === "text" && /^value-line-label-\d+$/.test(n.name ?? "") ? [tightBox(n)] : [],
+  );
+  if (!numbers.length) return false;
+  return nodes.some(
+    (n) =>
+      n.kind === "line" &&
+      /^callout-tail-\d+$/.test(n.name ?? "") &&
+      numbers.some((b) => segmentHitsBox(n.x1, n.y1, n.x2, n.y2, b)),
+  );
+}
+
 /**
  * A callout bubble, moved off the text it sits on.
  *
@@ -612,9 +665,19 @@ const TAIL_KEEPS_OFF = new RegExp(`^(?:cagr-label$|grand-total$|variance-label-|
  * The CAGR and difference arrows count too: the head and the start are kept clear like a label, and the line between them is
  * kept off where a spot within `reach` allows.
  */
-export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: number, top = 0): void {
+export function clearCallouts(
+  nodes: SceneNode[],
+  canvasW: number,
+  canvasH: number,
+  top = 0,
+  keptOff: RegExp = TAIL_KEEPS_OFF,
+): void {
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
-  const marks = nodes.filter(isDataMark).map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h }));
+  // A number's own plate is no data.
+  const marks = nodes
+    .filter(isDataMark)
+    .filter((n) => !/-plate-\d+$/.test(n.name ?? ""))
+    .map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h }));
   // Another callout is an obstacle by its BOX, which is opaque and wider than its sentence.
   const boxes = new Map<string, Box>();
   for (const n of nodes) if (n.kind === "rect" && n.name?.startsWith("callout-box-")) boxes.set(n.name, n);
@@ -628,7 +691,7 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
   const arrows = arrowObstacles(nodes);
   const budget = { left: MAX_CHART_CALLOUT_TESTS };
   const numbers = texts
-    .filter((t) => TAIL_KEEPS_OFF.test(t.name ?? ""))
+    .filter((t) => keptOff.test(t.name ?? ""))
     .map((t) => ({ ...obstacle(t), lifted: liftOf(t) }))
     .filter((b) => !marks.some((m) => holds(m, b)));
   for (const text of texts) {
@@ -677,6 +740,7 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
   }
   const bubbles = [...boxes.values()].map(({ x, y, w, h }) => ({ x, y, w, h }));
   namesOutOfBubbles(texts, bubbles, arrows.ends, canvasH, top);
+  easeBubblesOffTails(nodes, texts, obstacle, canvasW);
 }
 
 /** Boxes compared, over all names of a chart, before the rest stay where they are: a crafted chart built for seconds. */
@@ -1734,7 +1798,8 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
 
 /**
  * A sparkline's end number is the only figure it prints, and a dashed level on its way to the arrow may run through it:
- * the level is broken round the digits, and picked up again past them.
+ * the level ends short of the digits. It is not picked up again past them: the few points left beside the arrow's caption
+ * read as its minus sign.
  */
 export function breakLevelsAtEndNumbers(nodes: SceneNode[]): void {
   const numbers = nodes.filter((n): n is TextNode => n.kind === "text" && /^spark-end-/.test(n.name ?? "") && !!n.text);
@@ -1742,9 +1807,7 @@ export function breakLevelsAtEndNumbers(nodes: SceneNode[]): void {
     const box = tightBox(t);
     for (const line of nodes.filter(isLevelLine)) {
       if (!(line.y1 > box.y && line.y1 < box.y + box.h && line.x1 < box.x + box.w && line.x2 > box.x)) continue;
-      const [end, past] = [line.x2, box.x + box.w + 1];
       line.x2 = Math.max(line.x1, box.x - 1);
-      if (end > past + 1) nodes.push({ ...line, x1: past, x2: end, name: `${line.name}-past` });
     }
   }
 }

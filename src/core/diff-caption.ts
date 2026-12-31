@@ -152,8 +152,9 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
     };
     for (const y of [past(tip, up), past(tail, !up)]) beside(y);
     if (axis) beside(axis.y1 + AIR + 0.5, last);
-    // Then higher over the head, past the numbers at the columns' ends.
+    // Then further past the head, beyond the numbers at the columns' ends, and then further past the tail.
     for (let d = h / 2; d <= h * 3; d += h / 2) beside(past(tip, up) + (up ? -d : d));
+    for (let d = h / 2; d <= h * 3; d += h / 2) beside(past(tail, !up) + (up ? d : -d));
   }
   let spot = at.find((p) => !struck({ x: p.x, y: p.y, w, h }));
   // The row of the names is the last resort: between two names it is read with care, on a bar or a line it is not read at all.

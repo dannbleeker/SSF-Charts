@@ -9,13 +9,20 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 215. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 216. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
 - **Round 215, tests:** two slow tests have their own time limit, after one ran out of the general 20 seconds in the check on `main` and held back a publish. Test: `test/a-combo-lines-numbers-are-placed-and-inked-once-moved.test.ts`.
+- **Round 216, pasting** one Excel column under a heading with a comma ("Sales, USD") no longer splits its numbers into two columns. Test: `test/a-number-a-plate-a-caption-and-a-heading.test.ts`.
+- **Round 216, a value line's** number and a callout's tail no longer run through each other. Test: `test/a-number-a-plate-a-caption-and-a-heading.test.ts`.
+- **Round 216, a band's** plate no longer covers another band's name or cuts into a callout's box, and a name is no longer dropped for a piece of tail that is cut away afterwards. Test: `test/a-number-a-plate-a-caption-and-a-heading.test.ts`.
+- **Round 216, a difference** arrow pointing down has its caption moved past its tail where that is where the room is. Test: `test/a-number-a-plate-a-caption-and-a-heading.test.ts`.
+- **Round 216, a sparkline's** difference level ends at the last value and is not picked up past it, where the short piece read as a minus sign. Test: `test/a-number-a-plate-a-caption-and-a-heading.test.ts`.
+- **Round 216, nit:** a callout steps the few points off another callout's tail. Test: `test/a-number-a-plate-a-caption-and-a-heading.test.ts`.
+- **Round 216, nits:** two sentences in the manual on which pie names are left out. Test: none, wording only.
 - **Round 215, a sparkline's** dashed difference level no longer runs through the last value. Test: `test/a-sparkline-level-a-callout-and-a-band-plate.test.ts`.
 - **Round 215, a callout** is no longer moved aside for a value line's number that moves away afterwards. Test: `test/a-sparkline-level-a-callout-and-a-band-plate.test.ts`.
 - **Round 215, nits:** a band's name is kept where its plate only meets another label's line spacing, and the plate no longer covers part of an arrow or a callout's tail. Test: `test/a-sparkline-level-a-callout-and-a-band-plate.test.ts`.
