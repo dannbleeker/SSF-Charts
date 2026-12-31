@@ -97,6 +97,13 @@ function plateUnder(label: TextNode, ink: Box, row: Box, background: unknown): R
   };
 }
 
+/** A number kept where it was carried: an arrow or a tail through it there is broken by its plate. */
+function plateWhereStruck(label: TextNode, strokes: LineNode[], row: Box, background: unknown): RectNode | undefined {
+  const at = inkBox(label);
+  const through = strokes.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, at));
+  return through ? plateUnder(label, at, row, background) : undefined;
+}
+
 /**
  * Settles each value line's number. It starts at the left end of its line unless a shape under it (the first column, a
  * waterfall's grey total) would make it unreadable; then it takes the first place along its line, from the left, clear of
@@ -197,6 +204,8 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     standing.some(row, (b) => end(b, Math.max(AIR, beside + 0.01)));
     if (wasAt === undefined) standing.some(row, (b) => end(b));
     if (total) starts.push(total.air.x + total.air.w);
+    // And past each arrow or callout's tail that crosses the row.
+    for (const l of strokes) if (segmentHitsBox(l.x1, l.y1, l.x2, l.y2, row)) starts.push(Math.max(l.x1, l.x2) + AIR);
     const taken = (b: Box) => struck(b) || onText(b);
     const mayCover = onLine || wasAt !== undefined;
     // With another line through it all along, only a text or number under it is a reason to move.
@@ -217,6 +226,8 @@ export function settleValueLineLabels(nodes: SceneNode[], background: unknown): 
     if (x === undefined && wasAt !== undefined) {
       label.y = wasAt;
       settle();
+      const plate = plateWhereStruck(label, strokes, row, background);
+      if (plate) plated.push({ label, plate });
       continue;
     }
     if (x !== undefined) {

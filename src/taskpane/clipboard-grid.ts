@@ -74,16 +74,22 @@ function csvBlock(text: string, whole: string[][], cut: Cut): string[][] | null 
     const grid = parseDelimited(text, delim, cut);
     const width = grid[0].length;
     if (width < 2 || grid.some((r) => r.length !== width)) continue;
-    if (delim === "," && whole.every((r) => isOneNumber(r[0] ?? ""))) continue;
+    // A comma ahead of a space, or inside brackets, is one heading's ("Sales, USD", "Owner (Last,First)"): the lines under it decide.
+    const from = delim === "," && width === 2 && isOneHeading(grid[0]) ? 1 : 0;
+    const lines = whole.slice(from);
+    if (delim === "," && lines.every((r) => isOneNumber(r[0] ?? ""))) continue;
     // "Smith, John": two fields, the second after a space. With more fields ("Region, 2024, 2025") that is how a CSV is typed.
-    if (delim === "," && width === 2 && grid.every((r) => r[1].startsWith(" "))) continue;
+    if (delim === "," && width === 2 && grid.slice(from).every((r) => r[1].startsWith(" "))) continue;
     // "Monday, January 5, 2026" (Excel's long date) or "Jan 5, 2026, 10:30 AM": one cell a line.
-    if (delim === "," && whole.every((r) => DATE_WITH_COMMAS.test(r[0] ?? "") && parseDateToken(r[0]) != null))
+    if (delim === "," && lines.every((r) => DATE_WITH_COMMAS.test(r[0] ?? "") && parseDateToken(r[0]) != null))
       continue;
     return grid;
   }
   return null;
 }
+
+const isOneHeading = ([first, second]: string[]): boolean =>
+  second.startsWith(" ") || (/\([^)]*$/.test(first) && /^[^(]*\)/.test(second));
 
 /** A cell that is a whole date with commas in it: a weekday and a date, or a month, its day and a four-digit year, then at most a time. "Mar 1, 2026, 150" and "Jan 5,100" are rows of a table. */
 const DATE_WITH_COMMAS =

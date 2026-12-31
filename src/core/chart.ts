@@ -81,6 +81,8 @@ import { settleValueLineLabels } from "./value-line-labels";
 import { differenceHitsText, settleDifferenceCaption } from "./diff-caption";
 import {
   clearCallouts,
+  tailThroughValueNumber,
+  TAIL_KEEPS_OFF_SETTLED,
   clearComboLines,
   clearWhiskers,
   trimCalloutTails,
@@ -1991,6 +1993,9 @@ function buildScene(rawCfg: ChartConfig): Scene {
   if (tidy) removeNodes(nodes, settleBandLabels(nodes, cfg.width, style.background));
   // A value line's number stands at the left end of its line and, where a column is under it there, takes a gap along the line or a plate.
   if (tidy) settleValueLineLabels(nodes, style.background);
+  // A bubble whose tail still runs through one of those numbers moves off it, now that the number stays where it is.
+  if (tidy && tailThroughValueNumber(nodes))
+    clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style), TAIL_KEEPS_OFF_SETTLED);
 
   // A scatter or bubble point label is allowed into the strip where the tick numbers live (a point's label is data, a
   // tick number is chrome), so where both still collide after de-collision and the combo drop, the tick number goes.
