@@ -25,6 +25,7 @@ import {
 } from "../render/powerpoint";
 import { isTimeout } from "../render/host-deadline";
 import { chartPicture, rasterizeScene } from "./chart-picture";
+import { atPictureSize } from "./picture-size";
 import {
   explainRefusedLookup,
   hostStalledHelp,
@@ -304,7 +305,7 @@ export async function updateChartOnSlide(
   // A push made because the pane goes to another chart starts before it has gone (`pushNow`): what is said here is said after that.
   await Promise.resolve();
   paneLeft = !paneStillHolds(began);
-  const scene = buildPaneScene(cfg);
+  let scene = buildPaneScene(cfg);
   // No marks to draw (all-zero or empty values): the redraw would delete the chart and leave the slide empty (a picture of
   // nothing too), then blame PowerPoint for the missing settings. Leave the chart as it is, before the picture is made.
   const nothing = noMarksSentence("update", scene, cfg);
@@ -312,7 +313,14 @@ export async function updateChartOnSlide(
     noteOf(nothing);
     return;
   }
-  const { png, warn, editNote } = await chartPicture(cfg, scene);
+  let { png, warn, editNote } = await chartPicture(cfg, scene);
+  // A picture keeps the size it was given by hand: read it, and make the picture again at that size.
+  const resized = png ? await atPictureSize(cfg, began) : null;
+  if (resized) {
+    cfg = resized;
+    scene = buildPaneScene(cfg);
+    ({ png, warn, editNote } = await chartPicture(cfg, scene));
+  }
   // Adopt the target the update hands back: every shape was replaced, so the one just used is dead, and a second
   // update would resolve a shape id that no longer exists.
   const {
@@ -382,6 +390,8 @@ export async function updateChartOnSlide(
     return;
   }
   if (next) {
+    // The box fields take the size the picture was drawn at.
+    if (resized) next.size ??= { width: resized.width!, height: resized.height! };
     followTarget(began, next, sizeAtStart);
     // Only while the pane still shows this chart: adopting `next` over a chart the user opened mid-write would write
     // that chart's config over this one.
