@@ -9,12 +9,20 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 206. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 207. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 207, a column's number under a combo's line** is moved once every line is drawn, so it lands on no value line, difference level or zero line, and one in a bar with room is no longer left struck. Test: `test/a-number-moved-off-a-combo-line-keeps-off-every-line.test.ts`.
+- **Round 207, a column's number beside a line's number** moves along its bar, so "+9" and "95" do not read as one. Same test file.
+- **Round 207, a line's number under the growth arrow** steps to the side of its point. Same test file.
+- **Round 207, a combo of many long lines** no longer takes some twenty seconds to draw (security, low). Same test file.
+- **Round 207, a ring number on radial bars** moved off one spoke's name is checked against the next too. Test: `test/a-radar-ring-number-clears-the-next-spoke-name-too.test.ts`.
+- **Round 207, the SVG preview of a chart larger than a slide** is drawn at the size the deck draws it. Test: `test/render-batch-size-bound.test.ts`.
+- **Round 207, Excel with a chart or a shape selected** says no cells are selected, not that several ranges are. Test: `test/excel-multi-area-selection-note.test.ts`.
+- **Round 207, nits:** a short heatmap drops its legend's zero with the two ends, a short calendar drops month names with no line for them, and picking a saved template another pane removed says so. Tests: `test/a-heatmap-legend-and-calendar-months-stay-on-the-chart.test.ts`, `test/template-delete-of-one-already-gone.test.ts`.
 - **Round 206, numbers struck in a waterfall combo** by a value line or a line's stretch move along their bar, or up and along, where neither up nor along alone has room. Test: `test/a-waterfall-combo-number-leaves-the-lines.test.ts`.
 - **Round 206, a line's number at an axis break** is no longer moved onto its own marker where another place is clear. Test: `test/a-point-number-leaves-the-cut-clear-of-its-line.test.ts`.
 - **Round 206, a line's numbers on a sideways chart** stay on the canvas where they move off one another. Test: `test/a-sideways-number-stays-on-the-canvas.test.ts`.

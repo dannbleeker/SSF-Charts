@@ -552,17 +552,39 @@ function overLimits(data: ChartConfig["data"], clip?: SelectedRange["clip"], sto
 
 /**
  * The note for a Generate that threw: Excel's own message after "Failed: ", except `InvalidSelection`, which
- * `getSelectedRange()` answers with when several separate ranges are selected (Ctrl-click) and whose message gives
- * nothing to act on. Matched on the code, not the message, which is translated with Excel.
+ * `getSelectedRange()` answers with when several separate ranges are selected (Ctrl-click), or a chart or a shape, and
+ * whose message gives nothing to act on. Matched on the code, not the message, which is translated with Excel.
  */
-function failedNote(err: unknown): string {
+function failedNote(err: unknown, noCells: boolean): string {
   const message = err instanceof Error ? err.message : String(err);
-  if ((err as { code?: unknown } | null)?.code !== "InvalidSelection") return `Failed: ${message}`;
+  if (!isInvalidSelection(err)) return `Failed: ${message}`;
+  const says = message ? ` (Excel says: ${message})` : "";
+  if (noCells)
+    return `Failed: no cells are selected. Click a cell, or drag across the data, and press Generate again.${says}`;
   return (
     "Failed: Generate needs one block of cells, and the selection is several separate ranges. " +
     "Hide the columns or rows between them, or copy the ranges side by side into one block, " +
-    `then select that block and press Generate again.${message ? ` (Excel says: ${message})` : ""}`
+    `then select that block and press Generate again.${says}`
   );
+}
+
+const isInvalidSelection = (err: unknown) => (err as { code?: unknown } | null)?.code === "InvalidSelection";
+
+/**
+ * Whether the selection holds no cells at all (a chart or a shape): Excel refuses `getSelectedRanges()` for that and
+ * answers it for several ranges. Unknown, on a host without it (ExcelApi 1.9), is taken for several ranges.
+ */
+async function selectsNoCells(): Promise<boolean> {
+  if (!Office.context?.requirements?.isSetSupported("ExcelApi", "1.9")) return false;
+  try {
+    await Excel.run(async (context) => {
+      context.workbook.getSelectedRanges().load("areaCount");
+      await context.sync();
+    });
+    return false;
+  } catch (err) {
+    return isInvalidSelection(err);
+  }
 }
 
 /** The number of the latest Generate: only the newest of overlapping presses may write the output, the note or a failure. */
@@ -593,7 +615,8 @@ async function generate() {
       note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${textCellsSentence(report.textCells)}${scaledCellsSentence(sel)}${overLimits(cfg.data, sel.clip, sel.stopped)}${headerNote(sel, transpose)} Paste into SSF Charts → Automation → Import.`;
     });
   } catch (err) {
-    if (run === latestRun) note.textContent = failedNote(err);
+    const noCells = isInvalidSelection(err) && (await selectsNoCells());
+    if (run === latestRun) note.textContent = failedNote(err, noCells);
   } finally {
     if (run === latestRun) generating = false;
   }

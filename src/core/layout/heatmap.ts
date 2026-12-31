@@ -468,19 +468,20 @@ function heatLegendNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations
      */
     // Printed in the chart's own number format, like the two ends beside it.
     const zeroText = formatNumber(0, fmt);
-    const zeroW = textWidth(zeroText, fs * 0.85);
+    // No bigger than the two ends, and left out with them where the foot of the chart has no line for it.
+    const zeroW = textWidth(zeroText, endFs);
     const zeroInk = { lo: zx - zeroW / 2, hi: zx + zeroW / 2 };
     const minInk = plot.x + textWidth(formatNumber(min, fmt), endFs);
     const maxInk = plot.x + lw - textWidth(formatNumber(max, fmt), endFs);
-    if (zeroInk.lo > minInk + 2 && zeroInk.hi < maxInk - 2)
+    if (endFs >= MIN_LABEL_FS && zeroInk.lo > minInk + 2 && zeroInk.hi < maxInk - 2)
       nodes.push({
         kind: "text",
         x: zx - Math.max(fs, zeroW / 2 + 1),
         y: ly + fs * 0.95,
         w: Math.max(fs * 2, zeroW + 2),
-        h: fs * 1.2,
+        h: Math.min(fs * 1.2, endBand),
         text: zeroText,
-        fontSize: fs * 0.85,
+        fontSize: endFs,
         color: style.mutedText,
         align: "center",
         valign: "top",
@@ -726,6 +727,7 @@ function monthNodes(
   minDay: number,
   nWeeks: number,
   right: number,
+  height: number,
 ): SceneNode[] {
   const fs = style.fontSize;
   const nodes: SceneNode[] = [];
@@ -743,6 +745,8 @@ function monthNodes(
   }
   // Dense calendars have more months than room: print every k-th, the smallest k at which each printed name's ink clears the next.
   const monthFs = fs * 0.85;
+  // A title that leaves the names no line above the foot of the chart leaves them out.
+  if (titleH + monthH / 2 + monthFs * 0.6 > height) return nodes;
   // Over several years the first name printed in each carries its year.
   const textAt = (i: number, k: number, from: number) => {
     const { month, year } = monthLabels[i];
@@ -854,7 +858,7 @@ function calendarLayout(
       });
     }
   }
-  pushAll(nodes, monthNodes(style, titleH, monthH, gridX, cell, weekStart, minDay, nWeeks, cfg.width));
+  pushAll(nodes, monthNodes(style, titleH, monthH, gridX, cell, weekStart, minDay, nWeeks, cfg.width, cfg.height));
   days.forEach((d, i) => {
     if (!drawn.has(i)) return;
     const v = values[i];

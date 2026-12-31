@@ -643,6 +643,24 @@ function tilemapProblem(cfg) {
   return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by ${by}`;
 }
 
+/** A chart or agenda larger than the slide, at the size that fits it, each side it states by the same share: centred, it would hang over both edges. */
+function fitToSlide(cfg, index) {
+  const size = (v) => Math.max(0, finiteNumber(v) ?? 0);
+  const [w, h] = [size(cfg?.width), size(cfg?.height)];
+  // A wide slide's points, 13.333 x 7.5 inches: the deck's, and the size a preview is read at.
+  const [slideW, slideH] = [960, 540];
+  const by = Math.min(1, slideW / w, slideH / h);
+  if (by === 1) return cfg;
+  // At least 1: the engine takes a side of 0 for one that is not set.
+  const side = (v) => Math.max(1, Math.round(v * by));
+  const at = { ...(w ? { width: side(w) } : {}), ...(h ? { height: side(h) } : {}) };
+  const unset = isAgenda(cfg) ? { width: slideW, height: slideH } : DEFAULT_SIZE;
+  console.error(
+    `chart ${index + 1}: note: larger than the slide, which is ${slideW} x ${slideH} pt, so it is drawn at ${at.width ?? unset.width} x ${at.height ?? unset.height}`,
+  );
+  return { ...cfg, ...at };
+}
+
 // END shared with the other render script
 
 /** Whether a chart is written as one picture; the option is read as the engine reads it. */
@@ -702,23 +720,6 @@ function agendaScene(cfg) {
     width: cfg.width,
     height: cfg.height,
   });
-}
-
-/** A chart or agenda larger than the slide, at the size that fits it, each side it states by the same share: centred, it would hang over both edges. */
-function fitToSlide(cfg, index) {
-  const size = (v) => Math.max(0, finiteNumber(v) ?? 0);
-  const [w, h] = [size(cfg?.width), size(cfg?.height)];
-  const [slideW, slideH] = [Math.round(SLIDE.w / IN), Math.round(SLIDE.h / IN)];
-  const by = Math.min(1, slideW / w, slideH / h);
-  if (by === 1) return cfg;
-  // At least 1: the engine takes a side of 0 for one that is not set.
-  const side = (v) => Math.max(1, Math.round(v * by));
-  const at = { ...(w ? { width: side(w) } : {}), ...(h ? { height: side(h) } : {}) };
-  const unset = isAgenda(cfg) ? { width: slideW, height: slideH } : DEFAULT_SIZE;
-  console.error(
-    `chart ${index + 1}: note: larger than the slide, which is ${slideW} x ${slideH} pt, so it is drawn at ${at.width ?? unset.width} x ${at.height ?? unset.height}`,
-  );
-  return { ...cfg, ...at };
 }
 
 /** Build the scene for one config: an agenda slide, or a chart. */

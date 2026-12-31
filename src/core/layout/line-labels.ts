@@ -549,20 +549,28 @@ interface ColumnRow {
   bars: Box[];
 }
 
-/** A sideways waterfall's number with no clear place in its bar goes along the row to the nearest one beside it. */
-function stepBesideBar(label: TextNode, here: ColumnRow, plot: Box, ink: string): void {
+/**
+ * A sideways waterfall's number with no clear place in its bar goes along the row to the nearest one beside it, a line
+ * higher or lower in its row where the zero line or a line's stretch runs through every place level with it.
+ */
+function stepBesideBar(label: TextNode, here: ColumnRow, plot: Box, ink: string, onRule: (b: Box) => boolean): void {
   const home = tightBox(label);
   const taken = [...here.bars, ...here.marks, ...here.numbers.map(tightBox)];
   const pad = Math.max(MARK_GAP + AIR, label.fontSize * SPACE);
+  const [bar] = here.bars;
+  const rows = [0, -home.h, home.h]
+    .map((dy) => home.y + dy)
+    .filter((y) => y === home.y || (y >= bar.y && y + home.h <= bar.y + bar.h));
   const spots = taken
     .flatMap((o) => [o.x - pad - home.w, o.x + o.w + pad])
     .filter((x) => x >= plot.x && x + home.w <= plot.x + plot.w)
     .sort((a, b) => Math.abs(a - home.x) - Math.abs(b - home.x))
-    .map((x) => ({ ...home, x }))
+    .flatMap((x) => rows.map((y) => ({ ...home, x, y })))
     .filter((b) => !taken.some((o) => overlap(b, { ...o, x: o.x - MARK_GAP, w: o.w + 2 * MARK_GAP })));
-  const spot = spots.find((b) => !here.lines.some((l) => lineMeetsBox(l, b))) ?? spots[0];
+  const spot = spots.find((b) => !onRule(b) && !here.lines.some((l) => lineMeetsBox(l, b))) ?? spots[0];
   if (!spot) return;
   label.x += spot.x - home.x;
+  label.y += spot.y - home.y;
   label.color = ink;
 }
 
@@ -607,6 +615,8 @@ function columnRows(nodes: readonly SceneNode[], sideways: boolean) {
   const byCategory = new Map<string, ColumnRow>();
   const segments = new Map<string, RectNode>();
   const columnLabels: TextNode[] = [];
+  // The zero line and the rules that carry a waterfall's level: no number moves onto one.
+  const rules: LineNode[] = [];
   // The last category each line has a mark at, which is where its next stretch starts.
   const reached = new Map<string, number>();
   const entry = (c: string) => {
@@ -617,6 +627,7 @@ function columnRows(nodes: readonly SceneNode[], sideways: boolean) {
   for (const n of nodes) {
     const name = n.name ?? "";
     if (n.kind === "line") {
+      if (/^(?:baseline$|connector-|(?:spacer|empty)-bridge-)/.test(name)) rules.push(n);
       // The stretch named for category c runs to c from the mark before it (further than c - 1 where a gap is
       // bridged), so it crosses every column between.
       const stretch = /^combo-line-(\d+)-(\d+)$/.exec(name);
@@ -640,7 +651,7 @@ function columnRows(nodes: readonly SceneNode[], sideways: boolean) {
     }
   }
   cutToVisible(segments, sideways);
-  return { byCategory, segments, columnLabels };
+  return { byCategory, segments, columnLabels, rules };
 }
 
 /**
@@ -672,17 +683,6 @@ function alongSegment(label: TextNode, home: Box, seg: Box, clear: (b: Box) => b
         label.x += x - home.x;
         return true;
       }
-  return false;
-}
-
-/** Up or down and along at once, inside its bar: a line that slants under a number leaves no room straight over it or level with it. */
-function intoCorner(label: TextNode, home: Box, seg: Box, clear: (b: Box) => boolean): boolean {
-  for (let d = 2; d <= seg.h; d += 2)
-    for (const y of [home.y - d, home.y + d]) {
-      if (y < seg.y || y + home.h > seg.y + seg.h || !alongSegment(label, { ...home, y }, seg, clear)) continue;
-      label.y += y - home.y;
-      return true;
-    }
   return false;
 }
 
@@ -722,11 +722,13 @@ function besideLineNumbers(label: TextNode, here: ColumnRow, seg: Box): boolean 
  * sideways it stands to the right, so the left is the free side in both.
  */
 export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean, plot: Box, ink: string): void {
-  const { byCategory, segments, columnLabels } = columnRows(nodes, sideways);
+  const { byCategory, segments, columnLabels, rules } = columnRows(nodes, sideways);
   if (!byCategory.size) return;
   // The cut in a broken axis hides what stands in it: a number moves within its segment, never into the cut.
   const cut = cutOf(nodes);
   const inCut = (b: Box) => !!cut && b.y + b.h * 0.8 > cut.from && b.y + b.h * 0.2 < cut.to;
+  // The digits only: a box that ends on the zero line stands on it, unstruck.
+  const onRule = (b: Box) => rules.some((l) => lineMeetsBox(l, { ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 }));
   for (const label of columnLabels) {
     const key = label.name!.slice(6);
     // A waterfall's are named by the category first (`label-2`, `label-2-s0`), the others' by the series (`label-0-2`).
@@ -742,10 +744,12 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
     const air = sideways ? label.fontSize * SPACE : 0;
     const touches = (o: Box) => overlap(home, { ...o, x: o.x - air, w: o.w + 2 * air });
     if (!crossed && !here.numbers.some((n) => touches(tightBox(n)))) continue;
-    if (!crossed && sideways && besideLineNumbers(label, here, seg)) continue;
+    // The row with the rules among its lines: what a number moves to, not what moves it.
+    const off = { ...here, lines: [...here.lines, ...rules] };
+    if (!crossed && sideways && besideLineNumbers(label, off, seg)) continue;
     // Only a waterfall has air beside its bars: in the other kinds the next segment, or its number, is there.
     if (sideways && here.bars.length && (home.x < seg.x || home.x + home.w > seg.x + seg.w)) {
-      stepBesideBar(label, here, plot, ink);
+      stepBesideBar(label, here, plot, ink, onRule);
       continue;
     }
     // Sideways the line's number stands beside its mark and is kept off. Upright it hangs over the mark and climbs
@@ -761,6 +765,7 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
         b.x >= seg.x &&
         b.x + b.w <= seg.x + seg.w &&
         !here.marks.some((m) => near(b, m)) &&
+        !onRule(b) &&
         !(offLines && here.lines.some((l) => lineMeetsBox(l, b))) &&
         !((sideways || apart) && meetsNumber(b, pad));
       for (const m of struck) {
@@ -782,6 +787,7 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
         b.y + b.h <= seg.y + seg.h &&
         !inCut(b) &&
         !here.marks.some((m) => near(b, m)) &&
+        !onRule(b) &&
         !(offLines && here.lines.some((l) => lineMeetsBox(l, b))) &&
         !meetsNumber(b, apart ? space : air * 0.99);
       let dy: number | undefined;
@@ -799,18 +805,17 @@ export function clearSegmentLabelsOfMarks(nodes: SceneNode[], sideways: boolean,
     const met = (b: Box, pad = air * 0.99) =>
       here.marks.some((m) => near(b, m)) || here.lines.some((l) => lineMeetsBox(l, b)) || meetsNumber(b, pad);
     const sweep = (apart: boolean): boolean =>
-      alongSegment(label, home, seg, (b) => !met(b, apart ? space : air * 0.99));
+      alongSegment(label, home, seg, (b) => !onRule(b) && !met(b, apart ? space : air * 0.99));
     // A sideways move leaves a number at its height, so one in the cut goes under or over its bar first, where that clears.
-    if (!sideways && here.bars.length === 1 && inCut(home) && stepOffBar(label, here, plot, ink, cut)) continue;
+    if (!sideways && here.bars.length === 1 && inCut(home) && stepOffBar(label, off, plot, ink, cut)) continue;
     if (
       ![true, false].some((apart) => slide(true, apart) || nudge(true, apart) || sweep(apart)) &&
-      !(!sideways && here.bars.length === 1 && stepOffBar(label, here, plot, ink)) &&
-      !intoCorner(label, home, seg, (b) => !inCut(b) && !met(b, space)) &&
+      !(!sideways && here.bars.length === 1 && stepOffBar(label, off, plot, ink)) &&
       !slide(false, false) &&
       !(struck.length && nudge(false, false)) &&
       sideways &&
       here.bars.length === 1
     )
-      stepBesideBar(label, here, plot, ink);
+      stepBesideBar(label, here, plot, ink, onRule);
   }
 }

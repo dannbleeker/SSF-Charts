@@ -9,17 +9,28 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
  */
 let failWith: unknown = null;
 let rangeValues: unknown[][] = [];
+/** What `getSelectedRanges()` is refused with: a chart or a shape is selected, so there are no cells at all. */
+let rangesFailWith: unknown = null;
+let asked = "";
 
 /** What Office.js throws: an Error carrying the host's `code`. */
 const officeError = (code: string, message: string) => Object.assign(new Error(message), { code });
 
 beforeAll(async () => {
   document.body.innerHTML = `<select id="kind"><option value="stacked">s</option></select><input id="title" value=""><input type="checkbox" id="transpose"><button id="generate"></button><button id="copy"></button><textarea id="output"></textarea><p id="note"></p>`;
-  vi.stubGlobal("Office", { onReady: (cb: () => void) => cb(), context: { host: "Excel" } });
+  vi.stubGlobal("Office", {
+    onReady: (cb: () => void) => cb(),
+    context: { host: "Excel", requirements: { isSetSupported: (_: string, v: string) => v === "1.9" } },
+  });
   vi.stubGlobal("Excel", {
     run: async (cb: any) =>
       cb({
         workbook: {
+          getSelectedRanges: () => ({
+            load() {
+              asked = "ranges";
+            },
+          }),
           getSelectedRange: () => ({
             load() {},
             get values() {
@@ -30,7 +41,11 @@ beforeAll(async () => {
         },
         // The first sync is the one that carries `getSelectedRange`, so that is where the host refuses.
         sync: async () => {
-          if (failWith) throw failWith;
+          const ranges = asked === "ranges";
+          asked = "";
+          if (ranges) {
+            if (rangesFailWith) throw rangesFailWith;
+          } else if (failWith) throw failWith;
         },
       }),
   });
@@ -68,6 +83,17 @@ describe("the Excel companion with several separate ranges selected", () => {
     const r = await gen();
     expect(r.note).toContain("one block of cells");
     expect(r.note).not.toContain("Excel says");
+  });
+});
+
+describe("the Excel companion with a chart or a shape selected", () => {
+  it("says no cells are selected, not several ranges", async () => {
+    failWith = officeError("InvalidSelection", "The current selection is invalid for this operation.");
+    rangesFailWith = failWith;
+    const r = await gen();
+    rangesFailWith = null;
+    expect(r.note).toContain("no cells are selected");
+    expect(r.note).not.toContain("separate ranges");
   });
 });
 

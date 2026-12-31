@@ -55,7 +55,7 @@ interface Standing {
   covers: (box: Box, label: TextNode, was: Box, passable?: (node: SceneNode) => boolean) => boolean;
   /** A number now stands at `box`, which the next to move keeps off. */
   put: (label: TextNode, box: Box) => void;
-  /** Whether the zero line runs through a box. */
+  /** Whether the zero line or the growth arrow runs through a box. */
   struck: (box: Box) => boolean;
   /** Whether a box lies across a column's top, half on the fill and half off it. */
   onTop: (box: Box) => boolean;
@@ -65,12 +65,17 @@ function standingOn(nodes: readonly SceneNode[]): Standing {
   const marks = new Map<string, Box>();
   const things: { box: Box; node: SceneNode }[] = [];
   const columns: Box[] = [];
+  // The growth arrow is drawn after the numbers have their places: one it could not pass over steps off it too.
+  const arrows: LineNode[] = [];
   let zero: ((b: Box) => boolean) | undefined;
   for (const node of nodes) {
     const name = node.name ?? "";
     if (node.kind === "text") {
       if (node.text) things.push({ box: tightBox(node), node });
-    } else if (name === "baseline" && node.kind === "line")
+      continue;
+    }
+    if (name === "cagr-line" && node.kind === "line") arrows.push(node);
+    if (name === "baseline" && node.kind === "line")
       zero = node.y1 === node.y2 ? onZeroLine(node.y1, false) : onZeroLine(node.x1, true);
     else if (UNDER_NUMBERS.test(name)) continue;
     else if (node.kind === "line") things.push({ box: lineBox(node), node });
@@ -95,7 +100,7 @@ function standingOn(nodes: readonly SceneNode[]): Standing {
   return {
     marks,
     put: (node, box) => index.insert(box, { box, node }),
-    struck: (b) => !!zero?.(b),
+    struck: (b) => !!zero?.(b) || arrows.some((l) => lineMeetsBox(l, { ...b, y: b.y + b.h * 0.2, h: b.h * 0.6 })),
     onTop,
     covers: (box, label, was, passable) => {
       const core = { x: box.x + 1, y: box.y + box.h * 0.1, w: box.w - 2, h: box.h * 0.8 };
@@ -135,6 +140,9 @@ function spotsAround(box: Box, mark: Box | undefined, fs: number, sideways: bool
     ...nudged.map((dy) => ({ ...box, y: box.y + dy })),
     { ...box, x: cx - MARK_R - 1 - box.w, y: cy - box.h / 2 },
     { ...box, x: cx + MARK_R + 1, y: cy - box.h / 2 },
+    // Level with where it is, to one side of its point: over a column's top there is no room lower down.
+    { ...box, x: cx - MARK_R - 1 - box.w },
+    { ...box, x: cx + MARK_R + 1 },
   ];
 }
 
@@ -159,7 +167,7 @@ function readsAsItsOwn(box: Box, own: Box, marks: readonly Box[], sideways: bool
   });
 }
 
-/** Moves the numbers that stand on the zero line, where there is free room. In place. */
+/** Moves the numbers that stand on the zero line or under the growth arrow, where there is free room. In place. */
 export function stepNumbersOffLines(nodes: readonly SceneNode[], width: number, height: number): void {
   const labels = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && NUMBER.test(n.name ?? ""));
   if (!labels.length || labels.length > MAX_LABELS) return;
