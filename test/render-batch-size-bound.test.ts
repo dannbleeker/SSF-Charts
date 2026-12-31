@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -44,5 +44,19 @@ describe("render-batch refuses a chart too big for an SVG preview", () => {
     // The small chart is drawn; the big one has no file.
     expect(readdirSync(join(dir, "out"))).toHaveLength(1);
     expect(Date.now() - t0).toBeLessThan(5000);
+  }, 20000);
+});
+
+describe("render-batch draws a chart larger than a slide at the size the deck does", () => {
+  it("fits it and says so", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rb-fit-"));
+    const big = { ...grid("stacked", 3, 2), width: 2000, height: 1000 };
+    writeFileSync(join(dir, "c.json"), JSON.stringify([big]));
+    const r = spawnSync(process.execPath, ["scripts/render-batch.mjs", join(dir, "c.json"), join(dir, "out")], {
+      encoding: "utf8",
+    });
+    expect(r.stderr).toContain("larger than the slide, which is 960 x 540 pt, so it is drawn at 960 x 480");
+    const [file] = readdirSync(join(dir, "out"));
+    expect(readFileSync(join(dir, "out", file), "utf8")).toContain('width="960" height="480"');
   }, 20000);
 });

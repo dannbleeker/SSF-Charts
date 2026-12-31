@@ -280,6 +280,12 @@ export function wireTemplates(): void {
     const [source, name] = [value.slice(0, sep), value.slice(sep + 1)];
     const stored = loadTemplates();
     const listed = source !== "builtin" && hasTemplate(stored, name);
+    // Removed by another pane since the list was filled: a pick that did nothing would read as a broken list.
+    if (source !== "builtin" && !listed) {
+      renderTemplateList();
+      note("“{name}” was already deleted.", "none", { name });
+      return;
+    }
     const cfg = source === "builtin" ? BUILTIN_TEMPLATES.find((t) => t.name === name)?.config : stored[name];
     // `listed`, not `cfg`: a stored entry that holds a falsy value is still the person's, and a pick of it says why it will not open.
     if (cfg || listed) openTemplate(cfg as ChartConfig);

@@ -392,6 +392,7 @@ export const EN = {
     "“{name}” is a starter and can't be deleted — only templates you saved yourself can.",
   "“{name}” was already deleted, so there is nothing to delete.":
     "“{name}” was already deleted, so there is nothing to delete.",
+  "“{name}” was already deleted.": "“{name}” was already deleted.",
   "Pick one of your saved templates first, then press Delete.":
     "Pick one of your saved templates first, then press Delete.",
   "A template needs a name.": "A template needs a name.",

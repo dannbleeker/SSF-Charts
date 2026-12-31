@@ -520,10 +520,15 @@ function ringNumbersOffTheNames(nodes: SceneNode[], plateAt?: (n: TextNode) => S
   for (const n of numbers) {
     // A radial bar's number stands on a plate, which goes where it goes.
     const plate = nodes.find((p) => p.name === n.name!.replace("tick-", "tick-plate-"));
-    const over = names.filter((b) => overlap(b, tightBox(n)));
-    if (!over.length) continue;
-    const dy = maxOf(over.map((b) => b.y + b.h - tightBox(n).y));
-    n.y += dy;
+    let dy = 0;
+    // Down past every name it meets, the next spoke's too, until it is clear or too far from its ring.
+    for (let over = names.filter((b) => overlap(b, tightBox(n))); over.length && dy <= gap / 2;) {
+      const step = maxOf(over.map((b) => b.y + b.h - tightBox(n).y));
+      n.y += step;
+      dy += step;
+      over = names.filter((b) => overlap(b, tightBox(n)));
+    }
+    if (!dy) continue;
     if (plate?.kind === "rect") plate.y += dy;
     const box = tightBox(n);
     const under = plate ? undefined : plateAt?.(n);

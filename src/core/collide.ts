@@ -1535,24 +1535,71 @@ export const COLUMN_TOTAL = /^total-\d+(-s\d+)?$/;
 export const VALUE_NUMBER = /^(?:total|label|target-gap-label|combo-label|median-label)-\d/;
 
 /**
- * A spot along the bar, at `box`'s height or one of `steps` off it, under fewer strokes than `was` and none of them new.
- * The bar it stands in counts among the strokes, so it is not asked to be under none.
+ * The nearest spot in its own bar, along it, up or down, or both at once, under fewer strokes than `was` and none of them
+ * new. The bar it stands in counts among the strokes, so it is not asked to be under none. A bounded number of spots: a
+ * column as tall as a large canvas is stepped through coarsely.
  */
-function alongItsBar<T>(
+function intoItsBar<T>(
   box: Box,
   fs: number,
+  seg: Box,
   steps: readonly number[],
   was: ReadonlySet<T>,
   free: (step: number, along: number) => boolean,
   struck: (step: number, along: number) => ReadonlySet<T>,
+  /** A number that moves only for its neighbour goes along its bar, not up or down, and asks for no more of them. */
+  crowded = false,
 ): { step: number; along: number } | undefined {
-  return [-1, 1, -2, 2]
-    .flatMap((k) => [0, ...steps].map((step) => ({ step, along: (k * (box.w + fs)) / 2 })))
+  const pitch = Math.max(2, seg.h / 40);
+  const heights = [0, ...steps];
+  for (let d = pitch; d <= seg.h; d += pitch) heights.push(-d, d);
+  const half = (box.w + fs) / 2;
+  const alongs = [0, -half, half, -2 * half, 2 * half, seg.x - box.x, seg.x + seg.w - box.w - box.x];
+  return alongs
+    .flatMap((along) => heights.map((step) => ({ step, along })))
+    .sort((a, b) => Math.abs(a.step) + Math.abs(a.along) - Math.abs(b.step) - Math.abs(b.along))
     .find((p) => {
-      if (!free(p.step, p.along)) return false;
+      if ((crowded && p.step) || !free(p.step, p.along)) return false;
       const now = [...struck(p.step, p.along)];
-      return now.length < was.size && now.every((x) => was.has(x));
+      return (crowded || now.length < was.size) && now.every((x) => was.has(x));
     });
+}
+
+/** A stretch of a combo's line. */
+const isComboLine = (n: SceneNode): boolean => n.kind === "line" && /^combo-line-/.test(n.name ?? "");
+
+/** The drawn things a number is read through: every line, arrowhead and box, with what it takes to hit each. */
+function strokesOf(nodes: readonly SceneNode[]) {
+  return nodes.flatMap((n) => {
+    if (n.kind === "line")
+      return [
+        {
+          box: { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) },
+          hits: (b: Box) => segmentHitsBox(n.x1, n.y1, n.x2, n.y2, b),
+          level: isLevelLine(n) ? n.y1 : undefined,
+          combo: isComboLine(n),
+        },
+      ];
+    if (n.kind === "arrowhead")
+      return [
+        {
+          box: { x: n.x - n.size, y: n.y - n.size, w: 2 * n.size, h: 2 * n.size },
+          hits: (b: Box) => overlaps(b, { x: n.x - n.size, y: n.y - n.size, w: 2 * n.size, h: 2 * n.size }),
+          level: undefined,
+          combo: false,
+        },
+      ];
+    if (n.kind === "rect")
+      return [
+        {
+          box: { x: n.x, y: n.y, w: n.w, h: n.h },
+          hits: (b: Box) => overlaps(b, { x: n.x, y: n.y, w: n.w, h: n.h }),
+          level: undefined,
+          combo: false,
+        },
+      ];
+    return [];
+  });
 }
 
 /**
@@ -1564,38 +1611,13 @@ function alongItsBar<T>(
  */
 export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
   const lines = nodes.filter(isLevelLine);
-  if (!lines.length) return;
+  // A combo's line through a column's number is answered here too: every line is drawn by now.
+  if (!lines.length && !nodes.some(isComboLine)) return;
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && n.name !== "grand-total");
   const boxes = texts.map(tightBox);
   const hash = new BoxHash<{ node: TextNode; box: Box }>(gridCellRobust(boxes));
   texts.forEach((t, i) => hash.insert(boxes[i], { node: t, box: boxes[i] }));
-  const shapes = nodes.flatMap((n) => {
-    if (n.kind === "line")
-      return [
-        {
-          box: { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) },
-          hits: (b: Box) => segmentHitsBox(n.x1, n.y1, n.x2, n.y2, b),
-          level: isLevelLine(n) ? n.y1 : undefined,
-        },
-      ];
-    if (n.kind === "arrowhead")
-      return [
-        {
-          box: { x: n.x - n.size, y: n.y - n.size, w: 2 * n.size, h: 2 * n.size },
-          hits: (b: Box) => overlaps(b, { x: n.x - n.size, y: n.y - n.size, w: 2 * n.size, h: 2 * n.size }),
-          level: undefined,
-        },
-      ];
-    if (n.kind === "rect")
-      return [
-        {
-          box: { x: n.x, y: n.y, w: n.w, h: n.h },
-          hits: (b: Box) => overlaps(b, { x: n.x, y: n.y, w: n.w, h: n.h }),
-          level: undefined,
-        },
-      ];
-    return [];
-  });
+  const shapes = strokesOf(nodes);
   const shapeHash = new BoxHash<(typeof shapes)[number]>(gridCellRobust(shapes.map((x) => x.box)));
   for (const x of shapes) shapeHash.insert(x.box, x);
   const bars = new Map(
@@ -1614,11 +1636,11 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
     const mid = box.y + box.h / 2;
     const seg = bar && mid > bar.y && mid < bar.y + bar.h ? bar : undefined;
     const line = lines.find((l) => l.y1 > box.y && l.y1 < box.y + box.h && l.x1 < box.x + box.w && l.x2 > box.x);
-    if (!line) continue;
+    if (!line && !seg) continue;
     // Two points clear of the line, or one where a bar has no room for two.
-    const steps = [2, 1].flatMap((gap) => {
-      const over = line.y1 - gap - (box.y + box.h);
-      const under = line.y1 + gap - box.y;
+    const steps = (line ? [2, 1] : []).flatMap((gap) => {
+      const over = line!.y1 - gap - (box.y + box.h);
+      const under = line!.y1 + gap - box.y;
       return own ? [over, under].sort((p, q) => Math.abs(p) - Math.abs(q)) : [over];
     });
     // What the digits themselves cover. The air over and under them may touch the zero line, which is no leave to put them on it.
@@ -1632,21 +1654,36 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
     const struck = (step: number, along = 0) => {
       const found = new Set<(typeof shapes)[number] | number>();
       const ink = inkAt(step, along);
-      shapeHash.some(ink, (x) => {
-        if (x.hits(ink)) found.add(x.level ?? x);
+      // A combo's line slants and is thick: it is read through a number sooner than a level one grazing its edge.
+      const wide = { ...ink, y: box.y + step + box.h * 0.15, h: box.h * 0.7 };
+      shapeHash.some(wide, (x) => {
+        if (x.hits(x.combo ? wide : ink)) found.add(x.level ?? x);
         return false;
       });
       return found;
     };
     const was = struck(0);
+    // A number in a bar that a line's own number stands beside reads as one with it ("+9 95").
+    const beside = { x: box.x - t.fontSize * 0.6, y: box.y + box.h / 4, w: box.w + t.fontSize * 1.2, h: box.h / 2 };
+    const crowded =
+      !!seg && hash.some(beside, (o) => /^combo-label-/.test(o.node.name ?? "") && overlaps(beside, o.box));
+    const slashed = [...was].some((x) => typeof x !== "number" && x.combo);
+    if (!line && !crowded && !slashed) continue;
     const free = (step: number, along = 0) => {
       const moved = { ...box, x: box.x + along, y: box.y + step };
-      if (seg ? moved.y < seg.y || moved.y + moved.h > seg.y + seg.h : moved.y < 0) return false;
-      if (seg && (moved.x < seg.x || moved.x + moved.w > seg.x + seg.w)) return false;
+      // In a bar it is the digits that must stay in it, not the air of their line.
+      const spare = seg ? t.fontSize * 0.265 : 0;
+      if (seg ? moved.y + spare < seg.y || moved.y + moved.h - spare > seg.y + seg.h : moved.y < 0) return false;
+      if (seg && along && (moved.x < seg.x || moved.x + moved.w > seg.x + seg.w)) return false;
       // Clear air of 0.6 em either side, so it never reads as one line with the text beside it ("Ø 92 74").
       const air = { ...moved, x: moved.x - t.fontSize * 0.6, w: moved.w + t.fontSize * 1.2 };
       if (hash.some(air, (o) => o.node !== t && overlaps(air, o.box))) return false;
       const padded = { x: moved.x - 2, y: moved.y - 2, w: moved.w + 4, h: moved.h + 4 };
+      // In a bar, the air beside the digits is the bar's: the next column over is no stroke on them.
+      if (seg && moved.x >= seg.x && moved.x + moved.w <= seg.x + seg.w) {
+        padded.x = Math.max(padded.x, seg.x);
+        padded.w = Math.min(moved.x + moved.w + 2, seg.x + seg.w) - padded.x;
+      }
       return !shapeHash.some(padded, (x) => x.hits(padded) && !x.hits(box));
     };
     const open = steps.filter((step) => free(step));
@@ -1654,11 +1691,14 @@ export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
     const gained = (step: number) => [...struck(step)].filter((x) => !was.has(x)).length;
     const dy = open.find((step) => !gained(step)) ?? open.find((step) => struck(step).size < was.size);
     // With no room over or under, a number goes along its bar to where fewer strokes are on it.
-    const beside = dy === undefined && seg ? alongItsBar(box, t.fontSize, steps, was, free, struck) : undefined;
-    if (dy === undefined && !beside) continue;
-    t.x += beside?.along ?? 0;
-    t.y += dy ?? beside!.step;
-    const at = { ...box, x: box.x + (beside?.along ?? 0), y: box.y + (dy ?? beside!.step) };
+    const into =
+      dy === undefined && seg
+        ? intoItsBar(box, t.fontSize, seg, steps, was, free, struck, crowded && !line && !slashed)
+        : undefined;
+    if (dy === undefined && !into) continue;
+    t.x += into?.along ?? 0;
+    t.y += dy ?? into!.step;
+    const at = { ...box, x: box.x + (into?.along ?? 0), y: box.y + (dy ?? into!.step) };
     hash.insert(at, { node: t, box: at });
   }
 }

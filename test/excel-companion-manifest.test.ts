@@ -143,6 +143,8 @@ const FEATURE_DETECTED: Record<string, string> = {
   "Workbook.functions": "1.2",
   "Functions.date": "1.2",
   "FunctionResult.value": "1.2",
+  // Only to word a refusal: tells a chart or a shape selected from several ranges.
+  "Workbook.getSelectedRanges": "1.9",
 };
 
 /**

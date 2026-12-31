@@ -479,6 +479,24 @@ function tilemapProblem(cfg) {
   return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by ${by}`;
 }
 
+/** A chart or agenda larger than the slide, at the size that fits it, each side it states by the same share: centred, it would hang over both edges. */
+function fitToSlide(cfg, index) {
+  const size = (v) => Math.max(0, finiteNumber(v) ?? 0);
+  const [w, h] = [size(cfg?.width), size(cfg?.height)];
+  // A wide slide's points, 13.333 x 7.5 inches: the deck's, and the size a preview is read at.
+  const [slideW, slideH] = [960, 540];
+  const by = Math.min(1, slideW / w, slideH / h);
+  if (by === 1) return cfg;
+  // At least 1: the engine takes a side of 0 for one that is not set.
+  const side = (v) => Math.max(1, Math.round(v * by));
+  const at = { ...(w ? { width: side(w) } : {}), ...(h ? { height: side(h) } : {}) };
+  const unset = isAgenda(cfg) ? { width: slideW, height: slideH } : DEFAULT_SIZE;
+  console.error(
+    `chart ${index + 1}: note: larger than the slide, which is ${slideW} x ${slideH} pt, so it is drawn at ${at.width ?? unset.width} x ${at.height ?? unset.height}`,
+  );
+  return { ...cfg, ...at };
+}
+
 // END shared with the other render script
 
 /**
@@ -599,7 +617,9 @@ function sceneFor(cfg, index) {
 const SLUG_MAX = 60;
 
 let failed = 0;
-configs.forEach((cfg, i) => {
+configs.forEach((stated, i) => {
+  // Drawn at the size the deck draws it: a preview of a chart larger than a slide would not be of the chart built.
+  const cfg = fitToSlide(stated, i);
   // Isolate each config, as the pptx renderer does: one bad chart in a batch
   // must not throw away the previews of all the others.
   try {
