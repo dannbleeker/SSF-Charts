@@ -713,7 +713,12 @@ export async function tryInPlaceUpdate(
   // compares identical nodes, writes nothing and reports success while the slide keeps its native shapes. The auto-picture fallback is
   // what the add-in reaches for when the host has already failed to draw shapes, so that path must not be skipped. Refused rather
   // than taught: the fast path writes a closed set of properties per node kind, and a picture fill is none of them.
-  if (it.opts.pictureBase64) return no("this update draws a picture, which is not in the scene the differ compares");
+  if (it.opts.pictureBase64) {
+    const declined = no("this update draws a picture, which is not in the scene the differ compares");
+    // What was done to the chart by hand is read all the same, for the redraw to keep.
+    measureResize(entry, seen);
+    return declined;
+  }
   if (!tags.config) return no("the chart carries no stored config to diff against");
   const found = findShapesForNodes(entry, no);
   // No size is read as the person's off a chart that a write left part-way: its shapes have two scenes' sizes.

@@ -339,16 +339,21 @@ export function separateDotLabels(
       );
     };
     const met = blocked(label, true);
-    // One line may reach below the plot (the category names start lower); a label of several would stand in them.
+    // One line may reach below the plot (the category names start lower); a label of several would stand in them,
+    // and over the chart's top edge its first line would be cut.
     const low = lineCount(label.text) > 1 && mine.y1 > frame.y + frame.h;
-    if (!met && !low && (sideways || mine.x1 <= frame.x + frame.w + 1)) return true;
+    const high = mine.y0 < 0;
+    if (!met && !low && !high && (sideways || mine.x1 <= frame.x + frame.w + 1)) return true;
     // At its own size, then a fifth smaller.
-    const to = [1, 0.8]
-      .flatMap((k) =>
+    // One over the top edge is tried lowered to it first, and may stand there over the plot's own top.
+    const lowered = high ? [{ ...label, y: label.y - mine.y0 }] : [];
+    const to = [
+      ...lowered,
+      ...[1, 0.8].flatMap((k) =>
         elsewhere({ ...label, fontSize: label.fontSize * k }, dot, sideways ? null : zero, frame.y + frame.h),
-      )
-      .find((t) => inPlot(inkOf(t)) && !blocked(t, t.align !== "center") && ownRow(t, dot));
-    if (!to) return !low && (!met || !blocked(label, true, false));
+      ),
+    ].find((t) => (lowered.includes(t) || inPlot(inkOf(t))) && !blocked(t, t.align !== "center") && ownRow(t, dot));
+    if (!to) return !low && !high && (!met || !blocked(label, true, false));
     nodes[mine.at] = to;
     Object.assign(mine, inkOf(to));
     grid.file(mine);

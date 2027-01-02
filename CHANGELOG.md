@@ -9,12 +9,17 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 218. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/HUNT-ROUNDS.md` counts them round by round, and `docs/BACKLOG.md` has what was decided.
 
 ### Changed
 
+- **Round 220, names and labels of two lines** stay inside cascade, combo, slope, scatter quadrant, line point and dot charts. Test: `test/a-label-of-two-lines-stays-inside.test.ts`.
+- **Round 220, a waterfall number** that did not fit outside its bar, or only smaller there, is set inside the bar. Test: `test/a-label-of-two-lines-stays-inside.test.ts`.
+- **Round 220, a title deleted by hand** no longer moves a picture chart down at an Update, and a hand-given size is read again after PowerPoint refused a group read. Test: `test/a-picture-chart-keeps-the-size-it-was-given.test.ts`.
+- **Round 220, Stop** also ends Same scale's reads of picture sizes. Test: `test/a-picture-chart-keeps-the-size-it-was-given.test.ts`.
+- **Round 220, pasting** a column under more unit headings ("Sales, KG", "Salg, antal", "Sales, i mio. kr.") keeps it one column, and a crafted heading no longer stalls the paste. Test: `test/clipboard-grid.test.ts`.
 - **Round 219, a picture chart resized by hand** keeps its size when Same scale redraws it, and the pane is told the size the chart was kept at. Test: `test/a-picture-chart-keeps-the-size-it-was-given.test.ts`.
 - **Round 219, Stop** on a redraw PowerPoint was silent about leaves no loose shapes behind. Test: `test/a-stop-ends-a-draw-the-host-is-silent-on.test.ts`.
 - **Round 219, names and labels of two lines** stay off headers and titles on bump, slope, waterfall, butterfly, funnel and pie charts. Test: `test/a-label-of-two-lines-stays-inside.test.ts`.

@@ -451,3 +451,173 @@ describe("the further lines of a label are counted where it is placed", () => {
           ).toBe(false);
   });
 });
+
+/** The texts of `nodes` whose letters leave a chart `W` by `H`. */
+const outside = (nodes: TextNode[], W: number, H: number): string[] =>
+  nodes.flatMap((n) => {
+    const b = ink(n);
+    return b.x < -1 || b.y < -0.5 || b.x + b.w > W + 1 || b.y + b.h > H + 0.5 ? [`${n.name} ${n.text}`] : [];
+  });
+
+const rects = (nodes: SceneNode[]) => new Map(nodes.flatMap((n) => (n.kind === "rect" ? [[n.name!, n] as const] : [])));
+
+describe("a name of two lines, where a height was asked for one", () => {
+  const cascade = (categories: string[], values: number[]): ChartConfig => ({
+    kind: "cascade",
+    width: 480,
+    height: 300,
+    title: "T",
+    footnote: "F",
+    style: { fontSize: 10 },
+    data: { categories, series: [{ name: "v", values }] },
+  });
+
+  it.each([
+    [
+      ["Total contacts", "Answered\nby us\nin time", "Solved"],
+      [5000, 300, 100],
+    ],
+    [
+      ["Total contacts", "Answered | Dropped\nbefore\nanswer", "Solved | Not\nsolved"],
+      [5000, 4990, 30],
+    ],
+  ])("keeps a cascade's names in their bars or over them (%j)", (categories, values) => {
+    const cfg = cascade(categories, values);
+    const nodes = buildChart(cfg).nodes;
+    const bars = rects(nodes);
+    for (const n of texts(nodes)) {
+      const at = /^stage-label-(\d+)/.exec(n.name ?? "");
+      if (!at) continue;
+      const bar = bars.get(`stage-${at[1]}`)!;
+      const b = ink(n);
+      // In its bar, or wholly over it.
+      expect(
+        b.y + b.h <= bar.y + 0.5 || (b.y >= bar.y - 0.5 && b.y + b.h <= bar.y + bar.h + 0.5),
+        `${n.name} ${n.text}`,
+      ).toBe(true);
+    }
+    const all = texts(nodes).filter((n) => /^(stage|drop)-/.test(n.name ?? ""));
+    expect(outside(all, cfg.width, cfg.height)).toEqual([]);
+    expect(struck(all)).toEqual([]);
+  });
+
+  it("keeps the period names of a slope chart off its points", () => {
+    const cfg: ChartConfig = {
+      kind: "line",
+      width: 240,
+      height: 140,
+      footnote: "Source: one",
+      style: { fontSize: 10 },
+      decorations: { slope: true },
+      data: {
+        categories: ["2022", "2023"],
+        series: [
+          { name: "Consumer\nmore\nlines", values: [34, 40] },
+          { name: "SMB\nmore\nlines", values: [12, 26] },
+          { name: "Enterprise\nmore\nlines", values: [28, 31] },
+        ],
+      },
+    };
+    expect(struck(texts(buildChart(cfg).nodes)).filter((s) => /category|footnote/.test(s))).toEqual([]);
+  });
+
+  it.each([
+    [false, 600, 200, 22],
+    [true, 160, 240, 26],
+  ] as const)("keeps a combo's line name on the chart (sideways %s)", (horizontal, W, H, fontSize) => {
+    const cfg = { ...twoLines("combo", W, H, fontSize), horizontal, secondaryAxis: !horizontal };
+    const all = texts(buildChart(cfg).nodes);
+    expect(
+      outside(
+        all.filter((n) => /series/.test(n.name ?? "")),
+        W,
+        H,
+      ),
+    ).toEqual([]);
+    expect(struck(all).filter((s) => /series/.test(s))).toEqual([]);
+  });
+
+  it("keeps a scatter's quadrant names in their quadrants", () => {
+    const cfg: ChartConfig = {
+      kind: "scatter",
+      width: 360,
+      height: 220,
+      data: {
+        categories: ["a", "b", "c"],
+        series: [
+          { name: "x", values: [1, 2, 3] },
+          { name: "y", values: [1, 3, 2] },
+        ],
+      },
+      decorations: { quadrants: { x: 2, y: 1.15, labels: ["Stars", "Cows", "Dogs\nexit now", "Question\nmarks"] } },
+    };
+    const nodes = buildChart(cfg).nodes;
+    const zones = rects(nodes);
+    for (const n of texts(nodes)) {
+      const at = /^quadrant-label-(\d)/.exec(n.name ?? "");
+      if (!at) continue;
+      const zone = zones.get(`quadrant-${at[1]}`)!;
+      expect(n.y + n.h, n.name).toBeLessThanOrEqual(zone.y + zone.h + 0.5);
+    }
+  });
+
+  it("keeps the label of the highest dot on the chart", () => {
+    const cfg = {
+      kind: "clustered",
+      width: 480,
+      height: 300,
+      style: { fontSize: 7 },
+      decorations: { barStyle: "dot", segmentLabels: true, labelContent: ["series", "value"] },
+      data: {
+        categories: ["a", "b", "c"],
+        series: [
+          { name: "Net\nsales", values: [40, 100, 3] },
+          { name: "Other", values: [20, 5, 50] },
+        ],
+      },
+    } as unknown as ChartConfig;
+    expect(outside(texts(buildChart(cfg).nodes), cfg.width, cfg.height)).toEqual([]);
+  });
+
+  it("keeps a line's point label over its own point where there is room", () => {
+    const cfg: ChartConfig = {
+      kind: "line",
+      width: 480,
+      height: 300,
+      decorations: { segmentLabels: true, labelContent: ["series", "value"] },
+      data: {
+        categories: ["a", "b", "c"],
+        series: [
+          { name: "North\nregion", values: [10, 30, 10] },
+          { name: "South\nregion", values: [12, 28, 14] },
+        ],
+      },
+    };
+    const nodes = buildChart(cfg).nodes;
+    const label = texts(nodes).find((n) => n.name === "label-0-2")!;
+    const marker = rects(nodes).get("marker-0-2")!;
+    expect(label.y + label.h).toBeLessThanOrEqual(marker.y + 1);
+  });
+});
+
+describe("a waterfall number that does not fit over its bar", () => {
+  it("is set inside the bar, at a size that fits it", () => {
+    const cfg: ChartConfig = {
+      kind: "waterfall",
+      width: 480,
+      height: 280,
+      decorations: { segmentLabels: true },
+      waterfall: { totalIndices: [7] },
+      data: {
+        categories: ["Open", "a", "b", "c", "d", "e", "f", "Total"],
+        series: [{ name: "v", values: [-12500000, 1200000, 900000, -800000, 700000, -600000, 500000, 0] }],
+      },
+    };
+    const nodes = buildChart(cfg).nodes;
+    const bars = rects(nodes);
+    for (const c of [0, 7]) {
+      const n = texts(nodes).find((t) => t.name === `label-${c}`)!;
+      expect(n.y, n.name).toBeGreaterThanOrEqual(bars.get(`bar-${c}`)!.y - 0.5);
+    }
+  });
+});

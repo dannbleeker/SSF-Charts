@@ -125,3 +125,44 @@ describe("a one-column paste whose heading ends on a unit", () => {
     expect(parseClipboardGrid("Month, Sales\n1,5\n2,5")[0]).toHaveLength(2);
   });
 });
+
+describe("more units a heading ends on", () => {
+  const heads = [
+    "antal",
+    "KG",
+    "Kg",
+    "Km",
+    "M2",
+    "tons",
+    "styk",
+    "1000 kr.",
+    "1000 DKK",
+    "tusind kr.",
+    "i mio. kr.",
+    "DKK in millions",
+    "EUR M",
+    "BN DKK",
+    "minutes",
+    "seconds",
+    "tCO2e",
+    "ktCO2e",
+    "kt",
+    "GB",
+    "MB",
+    "per cent",
+    "% of total",
+    "(%)",
+    "kr/m2",
+    "index",
+    "Headcount",
+  ];
+  it.each(heads)("keeps 'Sales, %s' one column", (unit) => {
+    expect(parseClipboardGrid(`Sales, ${unit}\n12,5\n13,5`).map((r) => r.length)).toEqual([1, 1, 1]);
+  });
+
+  it("does not stall on a crafted heading", () => {
+    const t = performance.now();
+    parseClipboardGrid(`a, ${"t kr. ".repeat(6)}t.!\n1,5\n2,5`);
+    expect(performance.now() - t).toBeLessThan(200);
+  });
+});

@@ -364,13 +364,15 @@ export function layoutSlope(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const titleH = titleHeight(cfg, style);
   const headerH = fs * 1.5 + extraLinesHeight(maxLineCount(cfg.data.categories), fs); // period labels above the rails
   const arrowH = arrowBandH(cfg, style, decor);
+  // A name of several lines stands half its further height above its point and under it, clear of header and footnote.
+  const halfMore = extraLinesHeight(maxLineCount(data.series.map(printedSeriesName)), fs) / 2;
   // Through `fitPlot`, like every other layout: subtracting the chrome directly would give a frame too short for it a
   // NEGATIVE height, which is an inverted axis (`toY` mapping larger values downward), not a small plot.
   const plot = fitPlot(cfg, {
     x: labels.gutterL,
-    y: titleH + headerH + arrowH + 4,
+    y: titleH + headerH + halfMore + arrowH + 4,
     w: cfg.width - labels.gutterL - labels.gutterR - labels.lead,
-    h: cfg.height - titleH - headerH - arrowH - 4 - footnoteH(cfg, style, decor) - 6,
+    h: cfg.height - titleH - headerH - halfMore * 2 - arrowH - 4 - footnoteH(cfg, style, decor) - 6,
   });
   const pad = plot.h * 0.08;
   const geom: SlopeGeom = {

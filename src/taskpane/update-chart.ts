@@ -132,12 +132,14 @@ async function asOnTheSlide(
   scene: Scene,
   target: EditTarget,
   opts: { tagData?: string; pictureBase64?: string },
-): Promise<{ scene: Scene; opts: typeof opts; size?: OnSlideSize["size"] }> {
+): Promise<{ scene: Scene; opts: typeof opts; size?: OnSlideSize["size"]; cornerLost?: OnSlideSize["cornerLost"] }> {
   const sized =
     opts.tagData && !opts.pictureBase64 ? await atSlideSize(JSON.parse(opts.tagData) as ChartConfig, target) : null;
-  return sized
-    ? { scene: buildStoredScene(sized.cfg), opts: { ...opts, tagData: JSON.stringify(sized.cfg) }, size: sized.size }
-    : { scene, opts };
+  if (!sized) return { scene, opts };
+  const { cfg, size, cornerLost } = sized;
+  return size
+    ? { scene: buildStoredScene(cfg), opts: { ...opts, tagData: JSON.stringify(cfg) }, size, cornerLost }
+    : { scene, opts, cornerLost };
 }
 
 /**
@@ -220,7 +222,8 @@ async function updateChartResilient(
     try {
       note("Rebuilding that slide…", "busy");
       // At the frame the chart had (its left and top), not centred: the chart keeps its place, size and mode.
-      const at = frameOriginAt(target, { left: target.left, top: target.top });
+      const lost = (target.origin && sized.cornerLost) || { x: 0, y: 0 };
+      const at = frameOriginAt(target, { left: target.left - lost.x, top: target.top - lost.y });
       const slide = { scene: sized.scene, title: "Chart", configJson: sized.opts.tagData, at };
       const built = await buildDeckBase64([slide], await slideSize());
       // Stop pressed while the slide was built: nothing is on the deck yet, and nothing goes on it.

@@ -5,7 +5,7 @@ import { sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
 import { faults, hostSlideSize, installHost, makeSlide, trips, type FakeShape } from "./helpers/office-host";
 import { bootPane } from "./helpers/pane-boot";
-import { userResizes } from "./helpers/group-resize";
+import { groupBoxFollowsMembers, userResizes } from "./helpers/group-resize";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -201,5 +201,57 @@ describe("Same scale of a chart too dense for shapes", () => {
     const kept = JSON.parse(chart().tagStore.get("POWERCHART_CONFIG")!) as ChartConfig;
     expect(kept.width).toBeCloseTo(360, -1);
     expect(kept.height).toBeCloseTo(240, -1);
+  });
+});
+
+describe("a picture drawn of a chart whose title was deleted by hand", () => {
+  it("stands where the chart's frame stood, not lower", async () => {
+    const { cfg, target, chart } = await chartOnASlide("shapes");
+    const group = chart();
+    const kids = group.grouped as FakeShape[];
+    const title = kids.splice(
+      kids.findIndex((s) => s.name === "title"),
+      1,
+    )[0];
+    title.deleted = true;
+    groupBoxFollowsMembers(group);
+    expect(group.top).toBeGreaterThan(25);
+    const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
+    await updateChartOnSlide({ ...cfg, render: "image" }, target, { width: 480, height: 300 });
+    expect(chart().top).toBeCloseTo(target.origin!.top, 0);
+  });
+});
+
+describe("reading a chart's size after PowerPoint refused a group read", () => {
+  it("asks again", async () => {
+    const { cfg, target, chart } = await chartOnASlide("shapes");
+    const { _setGroupReadRefusedForTest } = await import("../src/render/host-run");
+    _setGroupReadRefusedForTest();
+    const { atSlideSize } = await import("../src/render/size-on-slide");
+    // Read off the members: a label dragged out of the chart says no size, the group's own box would.
+    const kids = chart().grouped as FakeShape[];
+    groupBoxFollowsMembers(chart());
+    kids[kids.length - 1].left += 300;
+    expect(await atSlideSize(cfg, target)).toBeNull();
+  });
+});
+
+describe("a Stop before Same scale reads the picture sizes", () => {
+  it("reads none", async () => {
+    const { chart, cfg, slides, R } = await chartOnASlide("image");
+    slides.push(makeSlide("s2"));
+    await R.insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), slideId: "s2", pictureBase64: PNG });
+    resize(chart(), 360, 240);
+    const picture = await import("../src/taskpane/chart-picture");
+    vi.spyOn(picture, "chartPicture").mockImplementation(async () => {
+      R.requestStop();
+      return { png: PNG } as never;
+    });
+    const size = await import("../src/render/size-on-slide");
+    const asked = vi.spyOn(size, "atSlideSize");
+    const { doSameScale } = await import("../src/taskpane/same-scale");
+    await doSameScale("deck");
+    expect(asked).not.toHaveBeenCalled();
+    R.resetStop();
   });
 });

@@ -440,12 +440,15 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
   // Sideways this name sits ON the plot beside the line's last point, so it takes the row bound of the point labels it sits
   // among: the CLEAR AIR between two rows' own labels (every row carries a category name and a total, both centred on it),
   // i.e. the pitch less one label's height. Where that is not a readable size the name is not drawn. Upright it keeps `fs`.
-  const nameFs = H ? bandFontSize(fs, Math.max(0, rowPitch - pointFs * 1.4), 1.05) : fs;
+  const lines = lineCount(shown);
+  const nameFs = H ? bandFontSize(fs, Math.max(0, rowPitch - pointFs * 1.4), 1.05 + extraLinesHeight(lines, 1)) : fs;
+  // The box holds every line of the name.
+  const boxH = nameFs * 1.4 + extraLinesHeight(lines, nameFs);
   let lf = nameFs;
   while (lf > MIN_LABEL_FS && textWidth(shown, lf) > lw) lf = Math.max(MIN_LABEL_FS, lf - 0.5);
   let nameY = H
-    ? horizontalNameY(end.y, nameFs, cfg.height, rowPitch)
-    : uprightNameY(end.y, fs, cfg.height, titleInkBottom(cfg, style));
+    ? horizontalNameY(end.y, nameFs, cfg.height, rowPitch, extraLinesHeight(lines, nameFs))
+    : uprightNameY(end.y, fs, cfg.height, titleInkBottom(cfg, style), extraLinesHeight(lines, fs));
   /**
    * UPRIGHT, WHERE THE GUTTER IS MERGED, this name is not drawn here: it is handed to the gutter layout and spread with the
    * column names (`gutterExtras`). Sideways it stays, since there it sits on the plot in a row of its own.
@@ -473,7 +476,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
       // movable, so de-collision can still lift it off whatever it lands on.
       y,
       w: lw,
-      h: nameFs * 1.4,
+      h: boxH,
       text: clipToWidth(shown, f, lw),
       fontSize: f,
       color: style.text,
@@ -507,7 +510,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
    * collides with. The test is by NAME, not "a legend exists": a legend that names some series and not others must not take a
    * line's only name. Upright there is no legend (the column names stand down the right margin), so every name stays.
    */
-  const nameBox = { x: lx, y: nameY ?? 0, w: lw, h: nameFs * 1.4 };
+  const nameBox = { x: lx, y: nameY ?? 0, w: lw, h: boxH };
   if (nameFs <= 0 || nameY == null || legendNamesItAndSomethingIsInTheWay(nodes, shown, nameBox)) return;
   // Smaller where it has no place at its size, and over a bar's edge only where it has none at any.
   const step = Math.max(1, lf / 24);

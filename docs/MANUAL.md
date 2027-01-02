@@ -179,7 +179,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    redrawn at the size in the pane's settings, and so is one whose stacking order
    inside the chart's group you changed (Bring to Front on a single bar or label).
    A chart that stands on the slide as a picture keeps the size you gave it too,
-   when an update draws a new picture and when you explode it.
+   when an update draws a new picture and when you explode it. Same scale and
+   "Insert as picture" keep it as well.
    A chart an earlier version laid out another way keeps your size when it has a title, which is what the size is read from.
    If PowerPoint will not report the sizes of the bars and labels themselves, the
    chart's own outline stands in for them: a resize of more than about 5% is still

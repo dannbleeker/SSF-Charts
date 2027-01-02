@@ -589,7 +589,7 @@ export function nodeCorner(n: SceneNode, rotatable = true): [number, number] | n
     case "symbol":
       return [n.cx - n.size, n.cy - n.size];
     case "line": {
-      // A sloped solid line is a turned bar, and both the file and the host frame it unturned.
+      // A sloped solid line is a turned bar, and the file frames it unturned.
       const seg = segmentShape(n.x1, n.y1, n.x2, n.y2, n.strokeWidth, n.dash, rotatable);
       return seg.kind === "bar" ? [seg.left, seg.top] : [Math.min(n.x1, n.x2), Math.min(n.y1, n.y2)];
     }
